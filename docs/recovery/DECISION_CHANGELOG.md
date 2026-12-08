@@ -7,6 +7,19 @@ Status istilah:
 - OPEN: belum diputuskan.
 - CONFLICT: sumber berbeda.
 
+## 2026-12-08 — Penyatuan Spesifikasi Produk dan MVP v1.0
+Status: BASELINE SCOPE IMPORTED FROM USER CHAT.
+Menetapkan tingkatan MVP Inti, MVP Lanjutan, MVP tahap ekosistem, dan Roadmap; mengklasifikasikan modul A–F; menetapkan aturan bahwa kompleksitas/urutan implementasi tidak boleh menurunkan fitur MVP menjadi Roadmap. Menegaskan arsitektur lintas modul: isolasi usaha, transaksi atomik/idempotent, ledger, histori korektif append-only, snapshot harga/aturan, otorisasi business logic, offline-first, antrean sinkronisasi, backup terenkripsi, metadata file terpisah, Keystore, migrasi.
+Sumber arsip: docs/recovery/chat-archives/2026-12-08-product-mvp-unification.md.
+Spesifikasi: docs/recovery/PRODUCT_SCOPE_MVP_SPEC_V1.md.
+
+## 2026-12-08 — Audit Konsistensi Lintas Modul Putaran 01
+Status: AUDIT; tidak mengesahkan DDL atau keputusan struktur baru.
+Memetakan batas local-first laundry, layanan pusat ekosistem, dan panel admin pusat; memisahkan pembayaran dasar MVP Inti dari fitur keuangan lanjutan; mencatat isu revisi order setelah DP, pembatalan setelah produksi, serah terima parsial, inventory tanpa supplier/payables penuh, kredit/poin mitra offline, backup lintas perangkat, permission sensitif, dan snapshot konfigurasi.
+Temuan batas sistem: sinkronisasi pusat untuk lisensi/kredit/poin/approval dapat menjadi bagian MVP ekosistem tanpa menjadikan replikasi cloud seluruh data operasional atau multi-device sebagai MVP. Panel admin pusat harus dibatasi dari web operasional laundry.
+Sumber: docs/recovery/CROSS_MODULE_CONSISTENCY_AUDIT_01.md.
+Tidak ada keputusan final baru tentang settlement_id, revision table, cancellation fee, per-item payment, purchase-order scope, atau cloud backup.
+
 ## 20.11.9.14 — Finalisasi Kontrak Database Fisik
 Status CONTRACT. Menetapkan standar SQLite/Room lokal, PostgreSQL sebagai rekomendasi server, UUID, integer money/weight, UTC, tenant composite FK, append-only ledger, reversal, idempotensi, snapshot, migration eksplisit, backup/restore, transactional outbox, keamanan, dan performa. Enkripsi Room, KDF, framework backend, klasifikasi H, relasi E, detail reversal masih open.
 Sumber: kutipan pengguna dalam percakapan 2026-12-08.
