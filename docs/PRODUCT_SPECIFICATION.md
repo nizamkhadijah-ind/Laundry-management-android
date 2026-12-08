@@ -1,0 +1,264 @@
+# Product Specification — Laundry Management Android
+
+**Status:** baseline produk hasil pembahasan 5–8 Desember 2026.  
+**Kedudukan:** spesifikasi induk kebutuhan produk. Dokumen ini bukan perintah membangun seluruh fitur sekaligus. Implementasi mengikuti roadmap dan klasifikasi MVP.
+
+## 1. Visi dan model produk
+
+Aplikasi membantu usaha laundry mengelola pelanggan, pesanan, produksi, QC, serah-terima, keuangan, loyalitas, dan operasional secara offline-first.
+
+Pemilik usaha juga menjalankan bisnis penjualan parfum laundry dan chemical kebersihan (antara lain sabun cuci piring dan pembersih lantai). Model mitra parfum dapat memberi akses aplikasi melalui program pembelian/kredit. Aplikasi juga dapat dijual sebagai software berlangganan kepada laundry umum.
+
+Dua kelompok pelanggan bisnis:
+1. **Subscriber umum:** membayar langganan software. Dapat memperoleh apresiasi penggunaan aplikasi, tetapi tidak otomatis memperoleh reward khusus mitra parfum.
+2. **Mitra parfum:** mengikuti program pembelian dan kredit parfum. Kredit pemakaian aplikasi, poin, dan reward mitra dipisahkan dari lisensi/berlangganan.
+
+Rencana kemungkinan aplikasi untuk kafe/restoran adalah visi jangka panjang, bukan ruang lingkup pembangunan sekarang.
+
+## 2. Prinsip produk
+
+- Offline-first untuk operasional utama; sinkronisasi pusat dilakukan ketika koneksi tersedia.
+- Data transaksi dan histori harus dapat ditelusuri.
+- Tidak menghapus histori transaksi ketika paket/langganan berakhir.
+- Hak akses, paket, dan status mitra tidak boleh menghilangkan kemampuan backup/export data.
+- Nilai ekonomi (uang, kredit, poin, stok) harus dicatat sebagai transaksi/ledger, bukan edit saldo.
+- Perubahan master berlaku untuk transaksi baru; transaksi lama mempertahankan snapshot.
+- Tidak ada auto-merge pelanggan.
+- MVP dibangun bertahap, diuji pada perangkat Android fisik sebelum milestone berikutnya.
+- Target perangkat awal RAM 4 GB; hindari proses berat dan pemuatan data sekaligus.
+
+## 3. Pengguna dan peran
+
+- Pemilik usaha: konfigurasi, persetujuan, keuangan, pengelolaan staf, dan kontrol operasional.
+- Staf: akses sesuai izin yang diberikan pemilik.
+- Admin pusat: mengelola registrasi, paket, lisensi, program mitra, persetujuan, pengumuman, dan audit melalui panel pusat terpisah.
+- Pelanggan laundry: pihak yang memiliki pesanan dan dapat ikut membership/loyalty secara opsional.
+- Mitra parfum: laundry yang ikut program pembelian dan reward parfum.
+
+Satu identitas usaha memiliki satu lisensi utama; staf adalah anggota business. Satu perangkat utama per laundry adalah asumsi MVP awal.
+
+## 4. Navigasi dan pengalaman pengguna
+
+Navigasi utama lima menu:
+1. Beranda
+2. Pesanan
+3. Pelanggan
+4. Keuangan
+5. Lainnya
+
+Responsif:
+- HP: bottom navigation.
+- Tablet: navigation rail/panel.
+- Quick Add Order dapat dijangkau dari konteks utama.
+- Pencarian cepat.
+- Menu dan aksi disesuaikan dengan peran serta paket.
+- Material 3, ukuran target sentuh memadai, dukungan pembesaran font dan orientasi perangkat.
+- Tema Light, Dark, System.
+- Seluruh UI berbahasa Indonesia; mata uang IDR; waktu penyimpanan UTC dan tampilan mengikuti zona waktu usaha (default Asia/Jakarta).
+
+Setiap layar wajib memiliki state loading, empty, error, offline, dan success yang relevan; tidak boleh ada halaman placeholder kosong tanpa penjelasan.
+
+## 5. Dashboard
+
+Kartu ringkasan:
+- Pesanan baru.
+- Sedang diproses.
+- Menunggu QC.
+- Siap diambil.
+- Belum diambil.
+- Pembayaran tertunda: jumlah dan nominal.
+- Penerimaan uang aktual hari ini.
+
+Kartu membuka daftar yang sudah difilter. Tampilan disesuaikan dengan hak pemilik/staf. Grafik laporan meliputi jumlah pesanan harian/bulanan, pembayaran aktual diterima, layanan teratas, dan tren pelanggan.
+
+## 6. Pelanggan dan CRM
+
+- Nomor member otomatis menjadi identitas pelanggan MVP.
+- QR Code dan kartu/member digital ditunda ke roadmap.
+- Nama dan nomor telepon bukan identitas unik; telepon boleh kosong.
+- Pelanggan nonmember tetap dapat bertransaksi.
+- CRM sederhana MVP terintegrasi pada profil pelanggan: preferensi, catatan hubungan/penanganan khusus, dan pengingat tindak lanjut.
+- CRM tidak membuat duplikasi profil, riwayat pesanan, loyalitas, keluhan, promosi, segmentasi, atau analitik.
+- Preferensi pelanggan tidak diterapkan otomatis ke pesanan tanpa konfirmasi staf.
+- Penggabungan pelanggan duplikat hanya setelah konfirmasi pemilik; semua relasi histori harus dipertahankan.
+- Pelanggan yang memiliki transaksi diarsipkan, bukan dihapus.
+
+## 7. Katalog layanan dan harga
+
+- Layanan awal: kiloan dan satuan.
+- Satu pesanan dapat memiliki beberapa baris layanan.
+- Katalog memiliki kategori, nama, unit, harga, estimasi selesai, instruksi, dan status aktif.
+- Varian layanan dapat mencakup Regular, Express, Same Day dengan tarif, estimasi, minimum berat/biaya, aturan pembulatan, dan cutoff opsional.
+- Biaya tambahan dapat berupa nominal tetap, per unit, atau persentase, dengan kondisi opsional.
+- Berat aktual disimpan terpisah dari berat tagihan. Berat aktual tidak otomatis dibulatkan; berat tagihan mengikuti minimum dan aturan yang dikonfigurasi.
+- Perubahan layanan/harga tidak mengubah item transaksi historis.
+- Layanan yang sudah digunakan dinonaktifkan, bukan dihapus.
+
+## 8. Pesanan dan pemeriksaan awal
+
+Pembuatan pesanan meliputi pelanggan, satu atau lebih layanan, kuantitas/berat, harga, pemeriksaan opsional, total, diskon, DP, estimasi selesai, dan penyimpanan.
+
+- Nomor pesanan human-readable, unik, immutable, tidak pernah digunakan ulang; UUID terpisah sebagai identitas teknis.
+- Pesanan tersimpan harus idempotent; double tap/retry tidak boleh membuat pesanan/kredit ganda.
+- Untuk mitra parfum, satu kredit dikonsumsi setelah pesanan baru berhasil disimpan.
+- Pemeriksaan kondisi opsional: noda, sobek, risiko luntur, isi kantong, instruksi khusus; foto opsional.
+- Perubahan berat, jumlah, layanan, pembatalan, dan pengecualian harus menyimpan alasan dan histori.
+- Kelompok kerja/batch produksi dapat memecah pekerjaan tanpa menciptakan pesanan atau konsumsi kredit baru.
+
+## 9. Produksi, QC, dan serah-terima
+
+- Preset kompleksitas produksi: Simple, Medium, Detailed. Preset default belum diputuskan.
+- Perubahan workflow berlaku untuk pesanan baru; pesanan lama memakai snapshot.
+- Tahap produksi dan event perubahan tahap dicatat.
+- QC memiliki pemeriksaan dan temuan; kegagalan QC mengembalikan pekerjaan ke tahap relevan.
+- QC dapat berlaku per item/baris layanan.
+- Pengemasan sederhana termasuk operasional; lokasi simpan opsional. Barcode/rak bukan MVP.
+- Pengambilan sebagian dapat diaktifkan per konfigurasi. Setiap serah-terima mencatat item/kuantitas/waktu/staf. Pesanan belum dianggap selesai sampai seluruh barang diserahkan.
+- Default pembayaran lunas sebelum serah-terima; pemilik/staf berizin dapat mengizinkan serah-terima belum lunas.
+- Poin pelanggan dan mitra diberikan setelah full handover, sekali per pesanan.
+- Pesanan terbengkalai: pengingat dan biaya penyimpanan opsional; tidak ada pembuangan otomatis.
+
+## 10. Nota dan komunikasi
+
+Nota mendukung:
+- Tampilan digital.
+- Berbagi melalui WhatsApp.
+- Simpan/cetak PDF.
+- Printer Bluetooth yang kompatibel.
+
+Pemilik dapat mengatur identitas usaha, logo, susunan informasi, catatan, dan elemen yang tampil. Nota transaksi lama harus mempertahankan snapshot template yang digunakan.
+
+WhatsApp:
+- Pesan disiapkan untuk ditinjau staf dan dibuka/dikirim manual.
+- Membuka WhatsApp bukan bukti pesan terkirim.
+- Catat status dibuka/terkonfirmasi terkirim secara terpisah.
+- Tidak ada WhatsApp API otomatis pada MVP.
+
+## 11. Keuangan
+
+MVP:
+- Metode pembayaran yang dapat dikonfigurasi.
+- DP, pembayaran sebagian, pelunasan.
+- Beberapa pembayaran dan metode untuk satu pesanan.
+- Konfirmasi pembayaran manual.
+- Status belum bayar/sebagian/lunas.
+- Riwayat pembayaran.
+
+Metode: tunai, transfer, QRIS, e-wallet, kartu debit/kredit, lainnya. Metode pembayaran berbeda dari rekening penerima dan transaksi pembayaran.
+
+Kebutuhan lanjutan:
+- Alokasi lintas pesanan/pelanggan.
+- Deposit dan kredit pelanggan.
+- Refund lanjutan.
+- Rekonsiliasi multi-akun.
+- Piutang komprehensif.
+
+Deposit dan kelebihan pembayaran adalah liabilitas/sumber pelunasan, bukan penerimaan kas baru ketika digunakan. Pembayar dapat berbeda dari pelanggan/debitur. Transfer/QRIS hanya dianggap diterima setelah diverifikasi. Tunai mencatat uang diterima dan kembalian; non-tunai tidak memiliki kembalian.
+
+## 12. Membership dan loyalitas pelanggan
+
+- Program membership laundry terpisah dari program mitra parfum.
+- Level, kriteria naik level, diskon, poin, hadiah, masa berlaku, dan penukaran dapat dikonfigurasi.
+- Keikutsertaan opsional; persetujuan marketing terpisah.
+- Poin diberikan setelah full handover, sekali per pesanan, berdasarkan nilai eligible dan aturan snapshot.
+- Pesanan batal/tidak diserahterimakan tidak memperoleh poin.
+- Reward melalui persetujuan; poin dipotong setelah disetujui. Penolakan tidak memotong poin; pembatalan setelah potong harus reversal tercatat.
+
+## 13. Program mitra parfum
+
+- Kredit berdasarkan volume pembelian parfum sesuai aturan pusat.
+- Lot kredit memiliki masa berlaku 12 bulan; konsumsi menggunakan FEFO.
+- Kredit habis mengunci pembuatan pesanan baru saja. Fitur lain dan data tetap tersedia selama masa tenggang yang dapat dikonfigurasi (rancangan awal 30 hari).
+- Setelah masa tenggang, fungsi mitra dapat dinonaktifkan; data tetap dapat diekspor.
+- Pengembalian kredit berdasarkan alasan dan persetujuan pusat; tidak boleh edit saldo langsung.
+- Permintaan saat offline masuk antrean dan tetap pending sampai persetujuan pusat.
+- Poin mitra diberikan setelah full handover, sekali per pesanan.
+- Penukaran kelebihan kredit menjadi parfum direncanakan memberi poin seperti pembelian parfum, tetapi batas ekonomi dan anti-double-counting belum final.
+
+## 14. Promosi dan segmentasi
+
+- Segmen: baru, aktif, tidak aktif, member, frekuensi tinggi; overlap diperbolehkan.
+- Perubahan aturan segmen tidak mengubah histori audience yang sudah dibuat.
+- Status kampanye: Draft, Scheduled, Active, Ended, Cancelled.
+- Audience disnapshot.
+- Pesan WhatsApp ditinjau dan dikirim manual.
+- Lacak audience, konfirmasi pengiriman, penggunaan, konversi, biaya diskon/reward.
+- Analitik: frekuensi, nilai, inaktivitas, reaktivasi, pertumbuhan, retensi; rekomendasi berbasis aturan, keputusan tetap di tangan pemilik.
+
+## 15. Persediaan, pembelian, pemasok, dan aset
+
+Inventaris ada dalam rancangan 171 tabel, tetapi implementasi lengkap bukan bagian awal MVP.
+- Inventory movement adalah sumber kebenaran stok.
+- Purchase order/dokumen pembelian tidak menambah stok; penerimaan barang yang valid menambah stok.
+- Penerimaan parsial didukung.
+- Barang rusak ditelusuri.
+- Penyesuaian dan reversal tercatat.
+- Satuan dasar item dan satuan beli/pakai dapat berbeda dengan rasio integer dan snapshot; tabel konversi belum disetujui.
+- Valuasi FIFO versus weighted average belum diputuskan.
+- Tidak ada konsumsi chemical otomatis per kg sampai data nyata mendukung.
+- Aset dipisahkan dari inventaris; pemeliharaan dapat menjadi fitur tahap lanjut; depresiasi ditunda.
+
+## 16. Paket, langganan, lisensi, dan admin pusat
+
+- Paket dan add-on bersifat tetap; Basic/Business/Professional masih konsep, nama/harga/fitur belum final.
+- Trial gratis; admin mengatur durasi, fitur, batas perangkat/staf, perpanjangan, dan konversi.
+- Masa paket berakhir dapat membatasi pembuatan pesanan/operasi berbayar, tetapi tidak menghapus data dan tidak boleh memblokir backup/export/histori.
+- Satu business memiliki identitas/lisensi utama; staf berada di bawah business.
+- Registrasi mandiri memerlukan persetujuan; pemilik dan detail usaha, paket/trial dipilih saat registrasi.
+- Registrasi lokal, registrasi pusat, dan aktivasi lisensi adalah proses berbeda.
+- Perubahan nomor telepon pemilik harus diverifikasi.
+- Registrasi offline diantrikan; hak belum aktif sebelum validasi pusat.
+- Panel admin pusat terpisah; satu Super Admin untuk tahap awal; MFA direkomendasikan.
+- Pusat mengelola akun, paket, lisensi, mitra, kredit/poin, persetujuan, kebijakan, promosi, dan audit.
+- Pengumuman dapat mewajibkan acknowledgement, tetapi tidak boleh mengunci seluruh aplikasi; pembatasan kritis tidak boleh memblokir backup/export.
+- Update aplikasi menggunakan versi/changelog dan migrasi aman; tidak memaksa interupsi operasional.
+
+## 17. Pengaturan, laporan, dan pengingat
+
+Pengaturan meliputi profil usaha, layanan/harga, operasional, keuangan, pelanggan, staf/izin, inventaris/aset, nota/dokumen, pengingat, keamanan, dan tampilan. Perubahan konfigurasi perlu versioning/audit.
+
+Pengingat MVP:
+- Pesanan melewati estimasi selesai.
+- Pesanan selesai belum diambil.
+- Pembayaran tertunda.
+- Jadwal pengambilan/pengantaran.
+Aturan dan frekuensi harus dapat dikonfigurasi agar tidak berlebihan.
+
+Laporan MVP:
+- Operasional pesanan.
+- Keuangan/penerimaan aktual.
+- Pelanggan.
+Filter rentang tanggal dan kategori sesuai rancangan laporan.
+
+## 18. Onboarding
+
+Onboarding bertahap dan dapat disimpan sebagai draft/diteruskan:
+- Profil usaha.
+- Layanan dan harga.
+- Varian/biaya tambahan.
+- Alur produksi.
+- Format nota dan nomor pesanan.
+- Akun keuangan.
+- Inventaris (opsional sesuai fase).
+- Staf dan izin.
+- Pengingat.
+Boleh melewati langkah opsional; jangan mengunci aplikasi secara tidak perlu.
+
+## 19. Keamanan, privasi, backup, dan restore
+
+- Satu perangkat utama per laundry untuk MVP.
+- Room lokal; enkripsi SQLCipher atau alternatif setara masih perlu diputuskan; Android Keystore.
+- Ledger append-only dan idempotency.
+- Perangkat rooted/patched memiliki risiko yang tidak dapat dihilangkan sepenuhnya.
+- Backup default harian; pemilik memilih harian/mingguan.
+- SAF folder; simpan versi, ukuran, status, checksum, manifest, DB dan file terkait.
+- Backup terenkripsi.
+- Recovery password khusus; tidak disimpan plaintext.
+- Perangkat baru memiliki Keystore key baru; backup tidak dapat dipulihkan bila recovery password hilang.
+- Kandidat KDF Argon2id atau PBKDF2-HMAC-SHA256; parameter harus diuji pada tablet RAM 4 GB.
+- Restore melalui preflight/staging/atomic swap; pertahankan operation IDs dan jangan replay operasi yang sudah diterima server.
+- Kebijakan retensi belum final.
+
+## 20. Batas ruang lingkup
+
+Dokumen ini mencatat seluruh rancangan produk, bukan instruksi membangun semuanya dalam MVP. Klasifikasi MVP/later per modul dan per tabel harus ditetapkan pada roadmap dan spesifikasi database. Jangan menghilangkan kebutuhan hanya karena implementasinya ditunda.
