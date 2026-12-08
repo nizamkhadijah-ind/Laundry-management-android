@@ -50,6 +50,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.nizamkhadijah.laundrymanagement.R
 import com.nizamkhadijah.laundrymanagement.domain.model.ThemeMode
@@ -63,10 +64,25 @@ import com.nizamkhadijah.laundrymanagement.ui.screens.OrdersScreen
 import com.nizamkhadijah.laundrymanagement.ui.viewmodel.HomeUiState
 import com.nizamkhadijah.laundrymanagement.ui.viewmodel.OrderFilter
 
-private enum class NavigationLayoutMode {
+internal enum class NavigationLayoutMode {
     BOTTOM_BAR,
     RAIL,
     EXTENDED_RAIL
+}
+
+internal fun resolveNavigationLayoutMode(
+    windowWidth: Dp,
+    windowHeight: Dp
+): NavigationLayoutMode {
+    val isLandscape = windowWidth > windowHeight
+    if (!isLandscape) {
+        return NavigationLayoutMode.BOTTOM_BAR
+    }
+    return when {
+        windowWidth >= 840.dp && windowHeight >= 480.dp -> NavigationLayoutMode.EXTENDED_RAIL
+        windowWidth >= 600.dp -> NavigationLayoutMode.RAIL
+        else -> NavigationLayoutMode.BOTTOM_BAR
+    }
 }
 
 @Composable
@@ -91,11 +107,10 @@ fun LaundryAppShell(
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
     ) {
-        val layoutMode = when {
-            maxWidth >= 840.dp -> NavigationLayoutMode.EXTENDED_RAIL
-            maxWidth >= 600.dp -> NavigationLayoutMode.RAIL
-            else -> NavigationLayoutMode.BOTTOM_BAR
-        }
+        val layoutMode = resolveNavigationLayoutMode(
+            windowWidth = maxWidth,
+            windowHeight = maxHeight
+        )
 
         when (layoutMode) {
             NavigationLayoutMode.BOTTOM_BAR -> {
@@ -284,41 +299,46 @@ private fun TabletNavigationRail(
         ),
         modifier = Modifier.fillMaxHeight()
     ) {
-        Spacer(modifier = Modifier.height(12.dp))
-        MainDestination.entries.forEach { destination ->
-            val isSelected = destination == selectedDestination
-            val label = stringResource(destination.labelRes)
-            NavigationRailItem(
-                selected = isSelected,
-                onClick = { onSelectDestination(destination) },
-                alwaysShowLabel = true,
-                icon = {
-                    Icon(
-                        imageVector = if (isSelected) {
-                            destination.selectedIcon
-                        } else {
-                            destination.unselectedIcon
-                        },
-                        contentDescription = label
-                    )
-                },
-                label = {
-                    Text(
-                        text = label,
-                        style = MaterialTheme.typography.labelMedium,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                },
-                colors = NavigationRailItemDefaults.colors(
-                    selectedIconColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                    selectedTextColor = MaterialTheme.colorScheme.primary,
-                    indicatorColor = MaterialTheme.colorScheme.secondaryContainer,
-                    unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                    unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
-                ),
-                modifier = Modifier.testTag(destination.testTag)
-            )
+        Column(
+            modifier = Modifier.verticalScroll(rememberScrollState()),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Spacer(modifier = Modifier.height(12.dp))
+            MainDestination.entries.forEach { destination ->
+                val isSelected = destination == selectedDestination
+                val label = stringResource(destination.labelRes)
+                NavigationRailItem(
+                    selected = isSelected,
+                    onClick = { onSelectDestination(destination) },
+                    alwaysShowLabel = true,
+                    icon = {
+                        Icon(
+                            imageVector = if (isSelected) {
+                                destination.selectedIcon
+                            } else {
+                                destination.unselectedIcon
+                            },
+                            contentDescription = label
+                        )
+                    },
+                    label = {
+                        Text(
+                            text = label,
+                            style = MaterialTheme.typography.labelMedium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    },
+                    colors = NavigationRailItemDefaults.colors(
+                        selectedIconColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                        selectedTextColor = MaterialTheme.colorScheme.primary,
+                        indicatorColor = MaterialTheme.colorScheme.secondaryContainer,
+                        unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                        unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
+                    ),
+                    modifier = Modifier.testTag(destination.testTag)
+                )
+            }
         }
     }
 }
