@@ -15,9 +15,15 @@ Aplikasi manajemen operasional laundry berbasis Android dengan pendekatan offlin
 - Dokumen dan file lampiran disimpan terpisah dari database relasional.
 - Fitur lanjutan tidak boleh menghambat penyelesaian MVP.
 
-## Dokumentasi
+## Dokumentasi induk
 
 - [Baseline proyek dan keputusan produk](docs/PROJECT_BASELINE.md)
+- [Inventaris 171 tabel Domain A–H](docs/DATABASE_INVENTORY.md)
+- [ERD Induk Domain A–H](docs/DATABASE_ERD.md)
+- [Arsitektur sistem](docs/SYSTEM_ARCHITECTURE.md)
+- [Roadmap implementasi M0–M6](docs/IMPLEMENTATION_ROADMAP.md)
+
+**Catatan database:** ERD adalah peta relasi konseptual. ERD dan inventaris bukan DDL final. Sebelum implementasi database, seluruh definisi kolom, PK/FK, constraint, indeks, dan migration harus direkonsiliasi dalam spesifikasi fisik.
 
 ## Teknologi sasaran
 
