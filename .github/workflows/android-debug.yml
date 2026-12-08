@@ -3,10 +3,9 @@ name: Android Debug APK
 on:
   push:
     branches:
-      - feature/m1-android-ui-shell
+      - main
   pull_request:
     branches:
-      - feature/m1-android-ui-shell
       - main
   workflow_dispatch:
 
@@ -26,14 +25,15 @@ jobs:
 
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: "9.3.1"
+
+      - name: Grant execute permission for Gradle Wrapper
+        run: chmod +x ./gradlew
 
       - name: Run unit tests
-        run: gradle :app:testDebugUnitTest
+        run: ./gradlew :app:testDebugUnitTest
 
       - name: Build Debug APK
-        run: gradle :app:assembleDebug
+        run: ./gradlew :app:assembleDebug
 
       - name: Upload Debug APK artifact
         uses: actions/upload-artifact@v4
