@@ -42,11 +42,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.nizamkhadijah.laundrymanagement.R
 import com.nizamkhadijah.laundrymanagement.ui.state.UiState
-import com.nizamkhadijah.laundrymanagement.ui.theme.LocalIsDarkTheme
-import com.nizamkhadijah.laundrymanagement.ui.theme.OnSuccessContainerDark
-import com.nizamkhadijah.laundrymanagement.ui.theme.OnSuccessContainerLight
-import com.nizamkhadijah.laundrymanagement.ui.theme.SuccessContainerDark
-import com.nizamkhadijah.laundrymanagement.ui.theme.SuccessContainerLight
+import com.nizamkhadijah.laundrymanagement.ui.theme.LocalSemanticColors
 
 @Composable
 fun <T> UiStateHost(
@@ -107,9 +103,8 @@ fun LoadingStateCard(
         modifier = modifier
             .fillMaxWidth()
             .testTag("state_loading_card"),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surface
-        ),
+        shape = MaterialTheme.shapes.medium,
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
     ) {
         Column(
@@ -120,9 +115,9 @@ fun LoadingStateCard(
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             CircularProgressIndicator(
-                modifier = Modifier.size(36.dp),
+                modifier = Modifier.size(34.dp),
                 strokeWidth = 3.dp,
-                color = MaterialTheme.colorScheme.primary
+                color = MaterialTheme.colorScheme.secondary
             )
             Text(
                 text = message,
@@ -153,39 +148,38 @@ fun EmptyStateCard(
         modifier = modifier
             .fillMaxWidth()
             .testTag("state_empty_card"),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surface
-        ),
+        shape = MaterialTheme.shapes.medium,
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 24.dp, vertical = 28.dp),
+                .padding(horizontal = 24.dp, vertical = 26.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Surface(
                 shape = CircleShape,
-                color = MaterialTheme.colorScheme.primaryContainer,
-                modifier = Modifier.size(56.dp)
+                color = MaterialTheme.colorScheme.surfaceVariant,
+                modifier = Modifier.size(52.dp)
             ) {
                 Box(contentAlignment = Alignment.Center) {
                     Icon(
                         imageVector = icon,
                         contentDescription = stringResource(R.string.cd_state_icon),
-                        tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                        modifier = Modifier.size(28.dp)
+                        tint = MaterialTheme.colorScheme.secondary,
+                        modifier = Modifier.size(26.dp)
                     )
                 }
             }
-            Spacer(modifier = Modifier.height(16.dp))
+            Spacer(modifier = Modifier.height(14.dp))
             Text(
                 text = title,
                 style = MaterialTheme.typography.titleMedium,
                 color = MaterialTheme.colorScheme.onSurface,
                 textAlign = TextAlign.Center
             )
-            Spacer(modifier = Modifier.height(8.dp))
+            Spacer(modifier = Modifier.height(6.dp))
             Text(
                 text = description,
                 style = MaterialTheme.typography.bodyMedium,
@@ -217,10 +211,11 @@ fun ErrorStateCard(
         modifier = modifier
             .fillMaxWidth()
             .testTag("state_error_card"),
+        shape = MaterialTheme.shapes.medium,
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.55f)
         ),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.35f))
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.3f))
     ) {
         Column(
             modifier = Modifier
@@ -231,18 +226,18 @@ fun ErrorStateCard(
             Surface(
                 shape = CircleShape,
                 color = MaterialTheme.colorScheme.errorContainer,
-                modifier = Modifier.size(52.dp)
+                modifier = Modifier.size(48.dp)
             ) {
                 Box(contentAlignment = Alignment.Center) {
                     Icon(
                         imageVector = Icons.Outlined.ErrorOutline,
                         contentDescription = stringResource(R.string.cd_state_icon),
                         tint = MaterialTheme.colorScheme.onErrorContainer,
-                        modifier = Modifier.size(26.dp)
+                        modifier = Modifier.size(24.dp)
                     )
                 }
             }
-            Spacer(modifier = Modifier.height(14.dp))
+            Spacer(modifier = Modifier.height(12.dp))
             Text(
                 text = title,
                 style = MaterialTheme.typography.titleMedium,
@@ -281,13 +276,14 @@ fun OfflineStateCard(
     description: String,
     modifier: Modifier = Modifier
 ) {
+    val semantic = LocalSemanticColors.current
     StatusBannerCard(
         icon = Icons.Outlined.CloudOff,
         title = title,
         description = description,
-        containerColor = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.65f),
-        contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
-        borderColor = MaterialTheme.colorScheme.tertiary.copy(alpha = 0.35f),
+        containerColor = semantic.warningContainer,
+        contentColor = semantic.onWarningContainer,
+        borderColor = semantic.warning.copy(alpha = 0.32f),
         modifier = modifier.testTag("state_offline_card")
     )
 }
@@ -298,17 +294,14 @@ fun SuccessBanner(
     description: String,
     modifier: Modifier = Modifier
 ) {
-    val isDark = LocalIsDarkTheme.current
-    val container = if (isDark) SuccessContainerDark else SuccessContainerLight
-    val content = if (isDark) OnSuccessContainerDark else OnSuccessContainerLight
-
+    val semantic = LocalSemanticColors.current
     StatusBannerCard(
         icon = Icons.Outlined.CheckCircle,
         title = title,
         description = description,
-        containerColor = container,
-        contentColor = content,
-        borderColor = content.copy(alpha = 0.25f),
+        containerColor = semantic.successContainer,
+        contentColor = semantic.onSuccessContainer,
+        borderColor = semantic.success.copy(alpha = 0.28f),
         modifier = modifier.testTag("state_success_card")
     )
 }
@@ -325,6 +318,7 @@ private fun StatusBannerCard(
 ) {
     Card(
         modifier = modifier.fillMaxWidth(),
+        shape = MaterialTheme.shapes.medium,
         colors = CardDefaults.cardColors(containerColor = containerColor),
         border = BorderStroke(1.dp, borderColor)
     ) {
@@ -333,7 +327,7 @@ private fun StatusBannerCard(
                 .fillMaxWidth()
                 .padding(16.dp),
             verticalAlignment = Alignment.Top,
-            horizontalArrangement = Arrangement.spacedBy(14.dp)
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Icon(
                 imageVector = icon,
@@ -341,9 +335,9 @@ private fun StatusBannerCard(
                 tint = contentColor,
                 modifier = Modifier
                     .padding(top = 2.dp)
-                    .size(24.dp)
+                    .size(22.dp)
             )
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Text(
                     text = title,
                     style = MaterialTheme.typography.titleSmall,
@@ -352,7 +346,7 @@ private fun StatusBannerCard(
                 Text(
                     text = description,
                     style = MaterialTheme.typography.bodyMedium,
-                    color = contentColor.copy(alpha = 0.9f)
+                    color = contentColor.copy(alpha = 0.92f)
                 )
             }
         }

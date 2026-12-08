@@ -6,28 +6,44 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.LocalLaundryService
-import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationBarItemDefaults
+import androidx.compose.material3.NavigationDrawerItem
+import androidx.compose.material3.NavigationDrawerItemDefaults
+import androidx.compose.material3.NavigationRail
+import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.NavigationRailItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
-import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteDefaults
-import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteScaffold
+import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -37,16 +53,22 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.nizamkhadijah.laundrymanagement.R
 import com.nizamkhadijah.laundrymanagement.domain.model.ThemeMode
+import com.nizamkhadijah.laundrymanagement.ui.components.AppTopBar
+import com.nizamkhadijah.laundrymanagement.ui.components.OfflineIndicator
 import com.nizamkhadijah.laundrymanagement.ui.screens.CustomersScreen
 import com.nizamkhadijah.laundrymanagement.ui.screens.FinanceScreen
 import com.nizamkhadijah.laundrymanagement.ui.screens.HomeScreen
 import com.nizamkhadijah.laundrymanagement.ui.screens.MoreScreen
 import com.nizamkhadijah.laundrymanagement.ui.screens.OrdersScreen
-import com.nizamkhadijah.laundrymanagement.ui.state.PreviewStateType
 import com.nizamkhadijah.laundrymanagement.ui.viewmodel.HomeUiState
 import com.nizamkhadijah.laundrymanagement.ui.viewmodel.OrderFilter
 
-@OptIn(ExperimentalMaterial3Api::class)
+private enum class NavigationLayoutMode {
+    BOTTOM_BAR,
+    RAIL,
+    EXTENDED_RAIL
+}
+
 @Composable
 fun LaundryAppShell(
     selectedDestination: MainDestination,
@@ -58,40 +80,311 @@ fun LaundryAppShell(
     customerSearchQuery: String,
     onCustomerSearchQueryChange: (String) -> Unit,
     themeMode: ThemeMode,
-    onSelectThemeMode: (ThemeMode) -> Unit,
-    previewStateType: PreviewStateType,
-    onSelectPreviewState: (PreviewStateType) -> Unit
+    onSelectThemeMode: (ThemeMode) -> Unit
 ) {
     BackHandler(enabled = selectedDestination != MainDestination.BERANDA) {
         onSelectDestination(MainDestination.BERANDA)
     }
 
-    val navItemColors = NavigationSuiteDefaults.itemColors(
-        navigationBarItemColors = NavigationBarItemDefaults.colors(
-            selectedIconColor = MaterialTheme.colorScheme.onPrimaryContainer,
-            selectedTextColor = MaterialTheme.colorScheme.primary,
-            indicatorColor = MaterialTheme.colorScheme.primaryContainer,
-            unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
-            unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
-        ),
-        navigationRailItemColors = NavigationRailItemDefaults.colors(
-            selectedIconColor = MaterialTheme.colorScheme.onPrimaryContainer,
-            selectedTextColor = MaterialTheme.colorScheme.primary,
-            indicatorColor = MaterialTheme.colorScheme.primaryContainer,
-            unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
-            unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-    )
+    BoxWithConstraints(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background)
+    ) {
+        val layoutMode = when {
+            maxWidth >= 840.dp -> NavigationLayoutMode.EXTENDED_RAIL
+            maxWidth >= 600.dp -> NavigationLayoutMode.RAIL
+            else -> NavigationLayoutMode.BOTTOM_BAR
+        }
 
-    NavigationSuiteScaffold(
-        navigationSuiteColors = NavigationSuiteDefaults.colors(
-            navigationBarContainerColor = MaterialTheme.colorScheme.surface,
-            navigationRailContainerColor = MaterialTheme.colorScheme.surface
-        ),
-        navigationSuiteItems = {
+        when (layoutMode) {
+            NavigationLayoutMode.BOTTOM_BAR -> {
+                Scaffold(
+                    modifier = Modifier.fillMaxSize(),
+                    containerColor = MaterialTheme.colorScheme.background,
+                    contentWindowInsets = WindowInsets.safeDrawing,
+                    topBar = { ShellTopBar() },
+                    bottomBar = {
+                        PhoneBottomNavigationBar(
+                            selectedDestination = selectedDestination,
+                            onSelectDestination = onSelectDestination
+                        )
+                    }
+                ) { innerPadding ->
+                    DestinationContentHost(
+                        selectedDestination = selectedDestination,
+                        onSelectDestination = onSelectDestination,
+                        homeUiState = homeUiState,
+                        selectedOrderFilter = selectedOrderFilter,
+                        onSelectOrderFilter = onSelectOrderFilter,
+                        onOpenOrdersWithFilter = onOpenOrdersWithFilter,
+                        customerSearchQuery = customerSearchQuery,
+                        onCustomerSearchQueryChange = onCustomerSearchQueryChange,
+                        themeMode = themeMode,
+                        onSelectThemeMode = onSelectThemeMode,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(innerPadding)
+                    )
+                }
+            }
+
+            NavigationLayoutMode.RAIL -> {
+                Row(modifier = Modifier.fillMaxSize()) {
+                    TabletNavigationRail(
+                        selectedDestination = selectedDestination,
+                        onSelectDestination = onSelectDestination
+                    )
+                    VerticalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                    Scaffold(
+                        modifier = Modifier.weight(1f),
+                        containerColor = MaterialTheme.colorScheme.background,
+                        contentWindowInsets = WindowInsets.safeDrawing.only(
+                            WindowInsetsSides.Top + WindowInsetsSides.End + WindowInsetsSides.Bottom
+                        ),
+                        topBar = { ShellTopBar() }
+                    ) { innerPadding ->
+                        DestinationContentHost(
+                            selectedDestination = selectedDestination,
+                            onSelectDestination = onSelectDestination,
+                            homeUiState = homeUiState,
+                            selectedOrderFilter = selectedOrderFilter,
+                            onSelectOrderFilter = onSelectOrderFilter,
+                            onOpenOrdersWithFilter = onOpenOrdersWithFilter,
+                            customerSearchQuery = customerSearchQuery,
+                            onCustomerSearchQueryChange = onCustomerSearchQueryChange,
+                            themeMode = themeMode,
+                            onSelectThemeMode = onSelectThemeMode,
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(innerPadding)
+                        )
+                    }
+                }
+            }
+
+            NavigationLayoutMode.EXTENDED_RAIL -> {
+                Row(modifier = Modifier.fillMaxSize()) {
+                    ExtendedTabletRail(
+                        selectedDestination = selectedDestination,
+                        onSelectDestination = onSelectDestination
+                    )
+                    VerticalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                    Scaffold(
+                        modifier = Modifier.weight(1f),
+                        containerColor = MaterialTheme.colorScheme.background,
+                        contentWindowInsets = WindowInsets.safeDrawing.only(
+                            WindowInsetsSides.Top + WindowInsetsSides.End + WindowInsetsSides.Bottom
+                        ),
+                        topBar = { ShellTopBar(showBrandTitle = false) }
+                    ) { innerPadding ->
+                        DestinationContentHost(
+                            selectedDestination = selectedDestination,
+                            onSelectDestination = onSelectDestination,
+                            homeUiState = homeUiState,
+                            selectedOrderFilter = selectedOrderFilter,
+                            onSelectOrderFilter = onSelectOrderFilter,
+                            onOpenOrdersWithFilter = onOpenOrdersWithFilter,
+                            customerSearchQuery = customerSearchQuery,
+                            onCustomerSearchQueryChange = onCustomerSearchQueryChange,
+                            themeMode = themeMode,
+                            onSelectThemeMode = onSelectThemeMode,
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(innerPadding)
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ShellTopBar(
+    showBrandTitle: Boolean = true
+) {
+    AppTopBar(
+        title = if (showBrandTitle) {
+            stringResource(R.string.app_name)
+        } else {
+            stringResource(R.string.app_shell_subtitle)
+        },
+        subtitle = if (showBrandTitle) {
+            stringResource(R.string.app_shell_subtitle)
+        } else {
+            null
+        },
+        trailingContent = {
+            OfflineIndicator()
+        }
+    )
+}
+
+@Composable
+private fun PhoneBottomNavigationBar(
+    selectedDestination: MainDestination,
+    onSelectDestination: (MainDestination) -> Unit
+) {
+    Column(modifier = Modifier.fillMaxWidth()) {
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+        NavigationBar(
+            containerColor = MaterialTheme.colorScheme.surface,
+            tonalElevation = 0.dp
+        ) {
             MainDestination.entries.forEach { destination ->
                 val isSelected = destination == selectedDestination
-                item(
+                val label = stringResource(destination.labelRes)
+                NavigationBarItem(
+                    selected = isSelected,
+                    onClick = { onSelectDestination(destination) },
+                    alwaysShowLabel = true,
+                    icon = {
+                        Icon(
+                            imageVector = if (isSelected) {
+                                destination.selectedIcon
+                            } else {
+                                destination.unselectedIcon
+                            },
+                            contentDescription = label
+                        )
+                    },
+                    label = {
+                        Text(
+                            text = label,
+                            style = MaterialTheme.typography.labelMedium,
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    },
+                    colors = NavigationBarItemDefaults.colors(
+                        selectedIconColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                        selectedTextColor = MaterialTheme.colorScheme.primary,
+                        indicatorColor = MaterialTheme.colorScheme.secondaryContainer,
+                        unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                        unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
+                    ),
+                    modifier = Modifier.testTag(destination.testTag)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun TabletNavigationRail(
+    selectedDestination: MainDestination,
+    onSelectDestination: (MainDestination) -> Unit
+) {
+    NavigationRail(
+        containerColor = MaterialTheme.colorScheme.surface,
+        windowInsets = WindowInsets.safeDrawing.only(
+            WindowInsetsSides.Vertical + WindowInsetsSides.Start
+        ),
+        modifier = Modifier.fillMaxHeight()
+    ) {
+        Spacer(modifier = Modifier.height(12.dp))
+        MainDestination.entries.forEach { destination ->
+            val isSelected = destination == selectedDestination
+            val label = stringResource(destination.labelRes)
+            NavigationRailItem(
+                selected = isSelected,
+                onClick = { onSelectDestination(destination) },
+                alwaysShowLabel = true,
+                icon = {
+                    Icon(
+                        imageVector = if (isSelected) {
+                            destination.selectedIcon
+                        } else {
+                            destination.unselectedIcon
+                        },
+                        contentDescription = label
+                    )
+                },
+                label = {
+                    Text(
+                        text = label,
+                        style = MaterialTheme.typography.labelMedium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                },
+                colors = NavigationRailItemDefaults.colors(
+                    selectedIconColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                    selectedTextColor = MaterialTheme.colorScheme.primary,
+                    indicatorColor = MaterialTheme.colorScheme.secondaryContainer,
+                    unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                    unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
+                ),
+                modifier = Modifier.testTag(destination.testTag)
+            )
+        }
+    }
+}
+
+@Composable
+private fun ExtendedTabletRail(
+    selectedDestination: MainDestination,
+    onSelectDestination: (MainDestination) -> Unit
+) {
+    Surface(
+        color = MaterialTheme.colorScheme.surface,
+        modifier = Modifier
+            .width(216.dp)
+            .fillMaxHeight()
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .windowInsetsPadding(
+                    WindowInsets.safeDrawing.only(
+                        WindowInsetsSides.Vertical + WindowInsetsSides.Start
+                    )
+                )
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 12.dp, vertical = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 8.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Surface(
+                    shape = MaterialTheme.shapes.small,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(34.dp)
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = Icons.Outlined.LocalLaundryService,
+                            contentDescription = stringResource(R.string.cd_app_logo),
+                            tint = MaterialTheme.colorScheme.onPrimary,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                }
+                Text(
+                    text = stringResource(R.string.app_name),
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+
+            HorizontalDivider(
+                color = MaterialTheme.colorScheme.outlineVariant,
+                modifier = Modifier.padding(vertical = 6.dp)
+            )
+
+            MainDestination.entries.forEach { destination ->
+                val isSelected = destination == selectedDestination
+                val label = stringResource(destination.labelRes)
+                NavigationDrawerItem(
                     selected = isSelected,
                     onClick = { onSelectDestination(destination) },
                     icon = {
@@ -101,91 +394,76 @@ fun LaundryAppShell(
                             } else {
                                 destination.unselectedIcon
                             },
-                            contentDescription = stringResource(destination.labelRes)
+                            contentDescription = label
                         )
                     },
                     label = {
                         Text(
-                            text = stringResource(destination.labelRes),
+                            text = label,
+                            style = MaterialTheme.typography.labelLarge,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
                     },
-                    colors = navItemColors,
-                    modifier = Modifier.testTag(destination.testTag)
+                    shape = MaterialTheme.shapes.medium,
+                    colors = NavigationDrawerItemDefaults.colors(
+                        selectedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
+                        selectedIconColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                        selectedTextColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                        unselectedContainerColor = MaterialTheme.colorScheme.surface,
+                        unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                        unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag(destination.testTag)
                 )
             }
         }
-    ) {
-        Scaffold(
-            modifier = Modifier.fillMaxSize(),
-            containerColor = MaterialTheme.colorScheme.background,
-            contentWindowInsets = WindowInsets.safeDrawing,
-            topBar = {
-                TopAppBar(
-                    colors = TopAppBarDefaults.topAppBarColors(
-                        containerColor = MaterialTheme.colorScheme.surface,
-                        titleContentColor = MaterialTheme.colorScheme.onSurface
-                    ),
-                    title = {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Surface(
-                                shape = MaterialTheme.shapes.small,
-                                color = MaterialTheme.colorScheme.primaryContainer,
-                                modifier = Modifier.size(32.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Outlined.LocalLaundryService,
-                                    contentDescription = stringResource(R.string.cd_app_logo),
-                                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                                    modifier = Modifier.padding(6.dp)
-                                )
-                            }
-                            Spacer(modifier = Modifier.width(10.dp))
-                            Text(
-                                text = stringResource(R.string.app_name),
-                                style = MaterialTheme.typography.titleMedium,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                    }
-                )
-            }
-        ) { innerPadding ->
-            AnimatedContent(
-                targetState = selectedDestination,
-                transitionSpec = {
-                    fadeIn(animationSpec = tween(180)) togetherWith fadeOut(animationSpec = tween(140))
-                },
-                label = "main_destination_transition",
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(innerPadding)
-            ) { destination ->
-                when (destination) {
-                    MainDestination.BERANDA -> HomeScreen(
-                        uiState = homeUiState,
-                        onNavigateToOrders = onOpenOrdersWithFilter,
-                        onNavigateToDestination = onSelectDestination
-                    )
-                    MainDestination.PESANAN -> OrdersScreen(
-                        selectedFilter = selectedOrderFilter,
-                        onSelectFilter = onSelectOrderFilter
-                    )
-                    MainDestination.PELANGGAN -> CustomersScreen(
-                        searchQuery = customerSearchQuery,
-                        onSearchQueryChange = onCustomerSearchQueryChange
-                    )
-                    MainDestination.KEUANGAN -> FinanceScreen()
-                    MainDestination.LAINNYA -> MoreScreen(
-                        themeMode = themeMode,
-                        onSelectThemeMode = onSelectThemeMode,
-                        previewStateType = previewStateType,
-                        onSelectPreviewState = onSelectPreviewState
-                    )
-                }
-            }
+    }
+}
+
+@Composable
+private fun DestinationContentHost(
+    selectedDestination: MainDestination,
+    onSelectDestination: (MainDestination) -> Unit,
+    homeUiState: HomeUiState,
+    selectedOrderFilter: OrderFilter,
+    onSelectOrderFilter: (OrderFilter) -> Unit,
+    onOpenOrdersWithFilter: (OrderFilter) -> Unit,
+    customerSearchQuery: String,
+    onCustomerSearchQueryChange: (String) -> Unit,
+    themeMode: ThemeMode,
+    onSelectThemeMode: (ThemeMode) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    AnimatedContent(
+        targetState = selectedDestination,
+        transitionSpec = {
+            fadeIn(animationSpec = tween(180)) togetherWith fadeOut(animationSpec = tween(140))
+        },
+        label = "main_destination_transition",
+        modifier = modifier
+    ) { destination ->
+        when (destination) {
+            MainDestination.BERANDA -> HomeScreen(
+                uiState = homeUiState,
+                onNavigateToOrders = onOpenOrdersWithFilter,
+                onNavigateToDestination = onSelectDestination
+            )
+            MainDestination.PESANAN -> OrdersScreen(
+                selectedFilter = selectedOrderFilter,
+                onSelectFilter = onSelectOrderFilter
+            )
+            MainDestination.PELANGGAN -> CustomersScreen(
+                searchQuery = customerSearchQuery,
+                onSearchQueryChange = onCustomerSearchQueryChange
+            )
+            MainDestination.KEUANGAN -> FinanceScreen()
+            MainDestination.LAINNYA -> MoreScreen(
+                themeMode = themeMode,
+                onSelectThemeMode = onSelectThemeMode
+            )
         }
     }
 }

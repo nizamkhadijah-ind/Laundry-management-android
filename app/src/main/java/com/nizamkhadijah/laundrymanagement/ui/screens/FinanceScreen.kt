@@ -2,7 +2,6 @@ package com.nizamkhadijah.laundrymanagement.ui.screens
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -16,33 +15,42 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AccountBalanceWallet
+import androidx.compose.material.icons.outlined.PendingActions
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.nizamkhadijah.laundrymanagement.R
 import com.nizamkhadijah.laundrymanagement.ui.components.EmptyStateCard
+import com.nizamkhadijah.laundrymanagement.ui.components.MetricDisplay
+import com.nizamkhadijah.laundrymanagement.ui.theme.LocalSemanticColors
 
 @Composable
 fun FinanceScreen(
     modifier: Modifier = Modifier
 ) {
-    Box(
+    BoxWithConstraints(
         modifier = modifier.fillMaxSize(),
         contentAlignment = Alignment.TopCenter
     ) {
+        val isWideTablet = maxWidth >= 840.dp
+
         LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
-                .widthIn(max = 960.dp),
-            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
+                .widthIn(max = 1040.dp),
+            contentPadding = PaddingValues(
+                horizontal = if (isWideTablet) 24.dp else 16.dp,
+                vertical = 18.dp
+            ),
+            verticalArrangement = Arrangement.spacedBy(18.dp)
         ) {
             item(key = "finance_header") {
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -60,32 +68,69 @@ fun FinanceScreen(
             }
 
             item(key = "finance_summary_placeholders") {
-                BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-                    val twoCols = maxWidth >= 520.dp
-                    if (twoCols) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(12.dp)
-                        ) {
-                            FinancePlaceholderCard(
-                                title = stringResource(R.string.metric_actual_cash_today),
-                                modifier = Modifier.weight(1f)
-                            )
-                            FinancePlaceholderCard(
-                                title = stringResource(R.string.metric_pending_payment),
-                                modifier = Modifier.weight(1f)
-                            )
-                        }
-                    } else {
-                        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                            FinancePlaceholderCard(
-                                title = stringResource(R.string.metric_actual_cash_today),
-                                modifier = Modifier.fillMaxWidth()
-                            )
-                            FinancePlaceholderCard(
-                                title = stringResource(R.string.metric_pending_payment),
-                                modifier = Modifier.fillMaxWidth()
-                            )
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = MaterialTheme.shapes.medium,
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                ) {
+                    BoxWithConstraints(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(16.dp)
+                    ) {
+                        val sideBySide = maxWidth >= 440.dp
+                        if (sideBySide) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(16.dp),
+                                verticalAlignment = Alignment.Top
+                            ) {
+                                MetricDisplay(
+                                    label = stringResource(R.string.metric_actual_cash_today),
+                                    value = stringResource(R.string.placeholder_currency_dash),
+                                    supportingText = stringResource(R.string.placeholder_no_db),
+                                    icon = Icons.Outlined.AccountBalanceWallet,
+                                    iconTint = MaterialTheme.colorScheme.secondary,
+                                    emphasized = true,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                VerticalDivider(
+                                    color = MaterialTheme.colorScheme.outlineVariant,
+                                    modifier = Modifier.height(78.dp)
+                                )
+                                MetricDisplay(
+                                    label = stringResource(R.string.metric_pending_payment),
+                                    value = stringResource(R.string.placeholder_currency_dash),
+                                    supportingText = stringResource(R.string.placeholder_order_count_dash),
+                                    icon = Icons.Outlined.PendingActions,
+                                    iconTint = LocalSemanticColors.current.warning,
+                                    emphasized = true,
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
+                        } else {
+                            Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                                MetricDisplay(
+                                    label = stringResource(R.string.metric_actual_cash_today),
+                                    value = stringResource(R.string.placeholder_currency_dash),
+                                    supportingText = stringResource(R.string.placeholder_no_db),
+                                    icon = Icons.Outlined.AccountBalanceWallet,
+                                    iconTint = MaterialTheme.colorScheme.secondary,
+                                    emphasized = true,
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                                MetricDisplay(
+                                    label = stringResource(R.string.metric_pending_payment),
+                                    value = stringResource(R.string.placeholder_currency_dash),
+                                    supportingText = stringResource(R.string.placeholder_order_count_dash),
+                                    icon = Icons.Outlined.PendingActions,
+                                    iconTint = LocalSemanticColors.current.warning,
+                                    emphasized = true,
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                            }
                         }
                     }
                 }
@@ -110,41 +155,6 @@ fun FinanceScreen(
             item(key = "finance_spacer") {
                 Spacer(modifier = Modifier.height(8.dp))
             }
-        }
-    }
-}
-
-@Composable
-private fun FinancePlaceholderCard(
-    title: String,
-    modifier: Modifier = Modifier
-) {
-    Card(
-        modifier = modifier,
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.titleSmall,
-                color = MaterialTheme.colorScheme.onSurface
-            )
-            Text(
-                text = stringResource(R.string.placeholder_currency_dash),
-                style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            Text(
-                text = stringResource(R.string.placeholder_no_db),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
         }
     }
 }

@@ -1,13 +1,14 @@
 package com.nizamkhadijah.laundrymanagement.ui.screens
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
@@ -15,6 +16,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.LocalLaundryService
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -33,15 +35,20 @@ fun OrdersScreen(
     onSelectFilter: (OrderFilter) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    Box(
+    BoxWithConstraints(
         modifier = modifier.fillMaxSize(),
         contentAlignment = Alignment.TopCenter
     ) {
+        val isWideTablet = maxWidth >= 840.dp
+
         LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
-                .widthIn(max = 960.dp),
-            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 16.dp),
+                .widthIn(max = 1040.dp),
+            contentPadding = PaddingValues(
+                horizontal = if (isWideTablet) 24.dp else 16.dp,
+                vertical = 18.dp
+            ),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             item(key = "orders_header") {
@@ -68,8 +75,26 @@ fun OrdersScreen(
                         FilterChip(
                             selected = filter == selectedFilter,
                             onClick = { onSelectFilter(filter) },
-                            label = { Text(text = orderFilterLabel(filter)) },
-                            modifier = Modifier.testTag("orders_filter_${filter.name.lowercase()}")
+                            label = {
+                                Text(
+                                    text = orderFilterLabel(filter),
+                                    style = MaterialTheme.typography.labelLarge
+                                )
+                            },
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
+                                selectedLabelColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                                containerColor = MaterialTheme.colorScheme.surface,
+                                labelColor = MaterialTheme.colorScheme.onSurfaceVariant
+                            ),
+                            border = FilterChipDefaults.filterChipBorder(
+                                enabled = true,
+                                selected = filter == selectedFilter,
+                                borderColor = MaterialTheme.colorScheme.outlineVariant
+                            ),
+                            modifier = Modifier
+                                .heightIn(min = 48.dp)
+                                .testTag("orders_filter_${filter.name.lowercase()}")
                         )
                     }
                 }

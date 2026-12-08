@@ -8,12 +8,22 @@
     <string name="nav_customers">Pelanggan</string>
     <string name="nav_finance">Keuangan</string>
     <string name="nav_more">Lainnya</string>
-    <string name="app_shell_subtitle">Operasional Offline-First</string>
+    <string name="app_shell_subtitle">Operasional Laundry</string>
+    <string name="status_offline_ready">Siap Offline</string>
 
     <!-- Beranda / Dashboard -->
-    <string name="home_section_finance_title">Ringkasan Keuangan Hari Ini</string>
-    <string name="home_section_operations_title">Status Operasional Pesanan</string>
-    <string name="home_section_system_title">Status Fondasi Sistem</string>
+    <string name="home_greeting_default">Ringkasan Operasional</string>
+    <string name="home_business_unconfigured">Profil usaha belum diatur</string>
+    <string name="home_section_finance_title">Ringkasan Keuangan</string>
+    <string name="home_section_operations_title">Alur Pesanan Hari Ini</string>
+    <string name="home_section_activity_title">Aktivitas Terbaru</string>
+
+    <string name="action_create_order">Buat Pesanan Baru</string>
+    <string name="action_create_order_desc">Pencatatan order kiloan dan satuan akan aktif setelah penyimpanan lokal tersedia.</string>
+    <string name="action_badge_upcoming">Tahap Berikutnya</string>
+    <string name="dialog_upcoming_title">Modul Pesanan Belum Aktif</string>
+    <string name="dialog_upcoming_order_desc">Fitur pembuatan pesanan baru sedang disiapkan untuk milestone database lokal dan transaksi. Data belum dapat disimpan pada kerangka UI awal ini.</string>
+    <string name="dialog_close">Tutup</string>
 
     <string name="metric_new_orders">Pesanan baru</string>
     <string name="metric_in_progress">Sedang diproses</string>
@@ -21,55 +31,74 @@
     <string name="metric_ready_pickup">Siap diambil</string>
     <string name="metric_not_picked_up">Belum diambil</string>
     <string name="metric_pending_payment">Pembayaran tertunda</string>
-    <string name="metric_actual_cash_today">Penerimaan uang aktual hari ini</string>
+    <string name="metric_actual_cash_today">Penerimaan uang hari ini</string>
 
     <string name="placeholder_value_dash">—</string>
     <string name="placeholder_currency_dash">Rp —</string>
-    <string name="placeholder_no_db">Belum ada data (menunggu database lokal)</string>
-    <string name="home_empty_banner_title">Kerangka UI Operasional Siap</string>
-    <string name="home_empty_banner_desc">Ringkasan di atas belum menampilkan angka transaksi karena penyimpanan lokal Room/SQLite baru akan dibangun pada milestone database berikutnya.</string>
+    <string name="placeholder_order_count_dash">— pesanan</string>
+    <string name="placeholder_no_db">Data belum tersedia</string>
+    <string name="home_empty_activity_title">Belum Ada Aktivitas Operasional</string>
+    <string name="home_empty_activity_desc">Catatan pesanan masuk, proses cuci, QC, dan penerimaan pembayaran akan tampil otomatis setelah modul database lokal diaktifkan.</string>
 
     <!-- Pesanan -->
     <string name="orders_title">Pesanan</string>
-    <string name="orders_subtitle">Pantau alur cuci, QC, dan serah-terima</string>
+    <string name="orders_subtitle">Pantau penerimaan, proses cuci, QC, dan serah-terima</string>
     <string name="orders_filter_all">Semua</string>
     <string name="orders_filter_new">Baru</string>
     <string name="orders_filter_process">Diproses</string>
     <string name="orders_filter_qc">QC</string>
     <string name="orders_filter_ready">Siap</string>
-    <string name="orders_empty_title">Belum Ada Data Pesanan</string>
-    <string name="orders_empty_desc">Daftar pesanan, pemeriksaan awal, dan pembaruan tahap produksi akan tersedia setelah modul database lokal dan transaksi pesanan diimplementasikan.</string>
+    <string name="orders_empty_title">Belum Ada Daftar Pesanan</string>
+    <string name="orders_empty_desc">Pencatatan pesanan kiloan/satuan, pemeriksaan kondisi awal, dan pelacakan tahap produksi akan aktif pada milestone berikutnya.</string>
 
     <!-- Pelanggan -->
     <string name="customers_title">Pelanggan</string>
-    <string name="customers_subtitle">Data pelanggan, nomor member, dan catatan layanan</string>
+    <string name="customers_subtitle">Profil pelanggan, nomor member, dan catatan layanan</string>
     <string name="customers_search_placeholder">Cari nama atau nomor member…</string>
     <string name="customers_empty_title">Belum Ada Data Pelanggan</string>
-    <string name="customers_empty_desc">Pencarian pelanggan, nomor member otomatis, serta catatan preferensi akan aktif setelah modul pelanggan dan database lokal selesai dibangun.</string>
+    <string name="customers_empty_desc">Daftar pelanggan, penomoran member otomatis, dan catatan preferensi layanan akan tersedia setelah modul pelanggan dan database lokal selesai dibangun.</string>
+    <string name="customers_search_empty_desc">Pencarian belum dapat menampilkan hasil karena data pelanggan belum tersimpan di perangkat.</string>
 
     <!-- Keuangan -->
     <string name="finance_title">Keuangan</string>
-    <string name="finance_subtitle">Penerimaan kas aktual, DP, dan pelunasan</string>
-    <string name="finance_empty_title">Belum Ada Catatan Keuangan</string>
-    <string name="finance_empty_desc">Pencatatan penerimaan aktual, pembayaran tertunda, dan riwayat metode pembayaran akan terhubung pada milestone keuangan berikutnya.</string>
-    <string name="finance_currency_note">Mata uang: IDR • Waktu tampilan: Asia/Jakarta (WIB)</string>
+    <string name="finance_subtitle">Penerimaan uang aktual, DP, dan pembayaran tertunda</string>
+    <string name="finance_empty_title">Belum Ada Transaksi Keuangan</string>
+    <string name="finance_empty_desc">Pencatatan penerimaan tunai/non-tunai, uang muka, dan pelunasan pesanan akan tersedia pada milestone keuangan berikutnya.</string>
+    <string name="finance_currency_note">Mata uang: IDR • Zona waktu tampilan: Asia/Jakarta (WIB)</string>
 
     <!-- Lainnya & Pengaturan -->
     <string name="more_title">Lainnya</string>
-    <string name="more_subtitle">Tampilan aplikasi, kondisi UI, dan informasi sistem</string>
+    <string name="more_subtitle">Pengaturan tampilan, struktur modul, dan informasi aplikasi</string>
     <string name="settings_theme_section">Tampilan &amp; Tema</string>
-    <string name="settings_theme_desc">Pilih mode warna yang nyaman untuk kondisi pencahayaan konter laundry.</string>
+    <string name="settings_theme_desc">Sesuaikan mode warna agar nyaman digunakan di area kasir maupun ruangan redup.</string>
     <string name="theme_light">Terang</string>
     <string name="theme_dark">Gelap</string>
     <string name="theme_system">Sistem</string>
 
-    <string name="ui_states_section">Pratinjau Kondisi UI</string>
-    <string name="ui_states_desc">Uji tampilan standar komponen Loading, Empty, Error, Offline, dan Success tanpa simulasi server atau database.</string>
+    <string name="more_group_operations">Operasional</string>
+    <string name="more_item_services">Katalog Layanan &amp; Harga</string>
+    <string name="more_item_services_desc">Atur layanan kiloan, satuan, dan estimasi selesai</string>
+    <string name="more_item_inventory">Inventaris &amp; Peralatan</string>
+    <string name="more_item_inventory_desc">Pantau bahan kimia, parfum, dan peralatan usaha</string>
+
+    <string name="more_group_team">Tim &amp; Kemitraan</string>
+    <string name="more_item_staff">Karyawan &amp; Tugas</string>
+    <string name="more_item_staff_desc">Kelola akun staf dan pembagian hak akses operasional</string>
+    <string name="more_item_partner">Mitra Parfum &amp; Chemical</string>
+    <string name="more_item_partner_desc">Informasi program kemitraan dan kredit transaksi</string>
+
+    <string name="more_group_settings">Pengaturan Usaha</string>
+    <string name="more_item_business_profile">Profil Usaha &amp; Nota</string>
+    <string name="more_item_business_profile_desc">Identitas outlet, format nomor pesanan, dan template nota</string>
+    <string name="more_item_device_backup">Perangkat &amp; Cadangan Data</string>
+    <string name="more_item_device_backup_desc">Pengelolaan penyimpanan lokal dan pencadangan terenkripsi</string>
+    <string name="more_status_upcoming">Tahap Lanjutan</string>
+
     <string name="state_label_loading">Loading</string>
-    <string name="state_label_empty">Empty</string>
+    <string name="state_label_empty">Belum Ada Data</string>
     <string name="state_label_error">Error</string>
     <string name="state_label_offline">Offline</string>
-    <string name="state_label_success">Success</string>
+    <string name="state_label_success">Berhasil</string>
 
     <string name="state_loading_title">Memuat data…</string>
     <string name="state_loading_desc">Menyiapkan tampilan halaman secara ringan dan responsif.</string>
@@ -79,25 +108,26 @@
     <string name="state_error_desc">Operasi tidak dapat diselesaikan saat ini. Silakan coba muat ulang.</string>
     <string name="state_error_retry">Coba Lagi</string>
     <string name="state_offline_title">Mode Offline Aktif</string>
-    <string name="state_offline_desc">Perangkat bekerja secara lokal. Operasional inti tetap dapat digunakan tanpa koneksi internet.</string>
+    <string name="state_offline_desc">Perangkat bekerja secara lokal tanpa ketergantungan koneksi internet.</string>
     <string name="state_success_title">Operasi Berhasil</string>
-    <string name="state_success_desc">Perubahan tampilan atau status telah diterapkan pada perangkat.</string>
+    <string name="state_success_desc">Perubahan tampilan telah diterapkan pada perangkat.</string>
 
     <string name="app_info_section">Informasi Aplikasi</string>
     <string name="app_info_name_label">Nama Aplikasi</string>
     <string name="app_info_id_label">Application ID</string>
     <string name="app_info_id_value">com.nizamkhadijah.laundrymanagement</string>
-    <string name="app_info_stage_label">Tahap Implementasi</string>
-    <string name="app_info_stage_value">Kerangka UI Awal (UI Shell)</string>
-    <string name="app_info_locale_label">Bahasa &amp; Zona Waktu</string>
+    <string name="app_info_stage_label">Tahap Pengembangan</string>
+    <string name="app_info_stage_value">Fondasi UI Awal (M0)</string>
+    <string name="app_info_locale_label">Bahasa &amp; Mata Uang</string>
     <string name="app_info_locale_value">Indonesia • IDR • Asia/Jakarta</string>
     <string name="app_info_memory_label">Optimasi Perangkat</string>
-    <string name="app_info_memory_value">Ringan untuk Android RAM 4 GB</string>
+    <string name="app_info_memory_value">HP &amp; Tablet Android (RAM 4 GB)</string>
 
     <!-- Aksesibilitas / Content Descriptions -->
     <string name="cd_app_logo">Ikon Laundry Management</string>
-    <string name="cd_refresh_state">Segarkan status</string>
+    <string name="cd_clear_search">Hapus pencarian</string>
     <string name="cd_state_icon">Ikon status</string>
     <string name="cd_theme_option">Pilihan tema</string>
     <string name="cd_open_section">Buka bagian terkait</string>
+    <string name="cd_open_settings">Buka pengaturan di Lainnya</string>
 </resources>

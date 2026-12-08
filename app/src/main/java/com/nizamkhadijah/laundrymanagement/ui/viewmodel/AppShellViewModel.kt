@@ -32,8 +32,8 @@ class AppShellViewModel(
     val themeMode: StateFlow<ThemeMode> = themePreferencesStore.themeMode
         .stateIn(
             scope = viewModelScope,
-            started = SharingStarted.WhileSubscribed(5_000),
-            initialValue = ThemeMode.SYSTEM
+            started = SharingStarted.Eagerly,
+            initialValue = themePreferencesStore.initialThemeMode
         )
 
     private val _selectedOrderFilter = MutableStateFlow(OrderFilter.ALL)
