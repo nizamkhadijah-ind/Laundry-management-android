@@ -1,0 +1,187 @@
+# Arsitektur Sistem — Laundry Management Android
+
+**Status:** rancangan arsitektur sasaran hasil konsolidasi pembahasan.  
+**Implementasi:** belum ada kode aplikasi dalam repository saat dokumen ini dibuat.  
+**Prinsip:** MVP offline-first, satu perangkat utama per usaha, modular tetapi tidak over-engineered.
+
+## 1. Gambaran arsitektur
+
+### Android client
+- Kotlin.
+- Jetpack Compose dan Material 3.
+- MVVM untuk state dan lifecycle UI.
+- Repository sebagai batas akses data dan aturan aplikasi.
+- Room/SQLite untuk penyimpanan operasional lokal.
+- StateFlow/Flow untuk aliran data UI.
+- WorkManager untuk pekerjaan latar yang dapat diulang.
+- Android Keystore untuk melindungi material kunci.
+- Storage Access Framework untuk pemilihan lokasi backup/ekspor.
+
+### Central backend (tahap lanjutan)
+- Modular monolith, bukan microservices pada awal.
+- PostgreSQL sebagai kandidat database pusat.
+- REST API berbasis HTTPS, prefix versi `/v1`.
+- Framework, hosting, autentikasi, dan deployment belum diputuskan.
+
+Android harus tetap dapat menjalankan alur operasional inti ketika jaringan tidak tersedia. Backend pusat diperlukan untuk fitur yang memang membutuhkan otoritas pusat, misalnya registrasi/aktivasi, langganan, keputusan persetujuan, dan program mitra parfum.
+
+## 2. Batas tanggung jawab
+
+### UI / Compose
+- Menampilkan state, menerima input, dan menyampaikan aksi pengguna.
+- Tidak mengakses DAO langsung.
+- Tidak menjadi satu-satunya tempat pemeriksaan izin.
+
+### ViewModel
+- Mengelola state UI dan lifecycle.
+- Memanggil use case/repository.
+- Tidak menyimpan aturan ekonomi atau melakukan query SQL langsung.
+
+### Domain / use case
+- Menjalankan aturan bisnis yang perlu konsisten dan dapat diuji.
+- Memvalidasi otorisasi tindakan melalui konteks pengguna.
+- Mengatur operasi yang melibatkan beberapa repository bila diperlukan.
+
+### Repository
+- Menjadi batas akses data lokal/server.
+- Mengatur transaksi dan pemetaan model.
+- Menyediakan hasil yang dapat diamati UI.
+- Menerapkan idempotensi pada operasi yang berisiko terulang.
+
+### Data layer
+- Room DAO dan Entity untuk database lokal.
+- Klien API untuk komunikasi pusat pada milestone yang memerlukannya.
+- File lampiran disimpan di luar database; Room menyimpan metadata dan relasi.
+
+## 3. Struktur kode awal yang disarankan
+
+Mulai dengan satu Gradle application module. Gunakan package berdasarkan tanggung jawab, bukan memecah menjadi banyak Gradle module sebelum ada kebutuhan terukur.
+
+Contoh struktur konseptual:
+
+```text
+app/src/main/java/<application-package>/
+  data/
+    local/
+      dao/
+      entity/
+      migration/
+    remote/
+    repository/
+  domain/
+    model/
+    usecase/
+  security/
+  ui/
+    navigation/
+    theme/
+    onboarding/
+    customers/
+    orders/
+    finance/
+  worker/
+```
+
+Struktur aktual harus mengikuti repository saat implementasi dimulai. Contoh ini bukan instruksi untuk memindahkan file yang sudah ada.
+
+## 4. Database dan pemisahan sumber kebenaran
+
+### Database lokal Android
+Menyimpan data operasional yang diperlukan agar usaha tetap berjalan offline. Inventaris tabel kerja lokal berjumlah 139 tabel lintas Domain A–H; tidak semuanya masuk MVP.
+
+### Database server pusat
+Menyimpan data yang membutuhkan otoritas pusat, termasuk registrasi pusat, paket/langganan, lisensi, keputusan persetujuan, sinkronisasi, pengumuman, dan aturan program mitra. Inventaris kerja server berjumlah 32 tabel.
+
+Tidak boleh membuat foreign key lintas database. Hubungan lokal-server memakai ID stabil dan kontrak API/sinkronisasi.
+
+### Sumber kebenaran
+- Data operasional harian: database lokal selama mode offline.
+- Status registrasi pusat, langganan, lisensi, keputusan persetujuan, dan aturan program mitra: server pusat.
+- Cache lokal tidak boleh dianggap sebagai otoritas keputusan pusat atau saldo mitra.
+- Konflik ekonomi tidak diselesaikan dengan last-write-wins.
+
+## 5. Strategi offline dan sinkronisasi (tahap lanjutan)
+
+Saat sinkronisasi diimplementasikan:
+1. Operasi lokal yang perlu dikirim dicatat dalam transactional outbox.
+2. Setiap operasi memiliki `operation_id` stabil dan idempotency key.
+3. Server menyimpan identitas operasi yang telah diterima untuk mencegah pemrosesan ganda.
+4. Retry menggunakan backoff dan jitter.
+5. Cursor/acknowledgement dipertahankan untuk melanjutkan proses.
+6. Konflik ekonomi masuk jalur resolusi eksplisit; jangan menimpa saldo atau ledger dengan last-write-wins.
+7. Permintaan persetujuan pusat yang dibuat offline tetap berstatus pending sampai keputusan server diterima.
+
+Sinkronisasi multi-perangkat bukan bagian dari MVP operasional awal.
+
+## 6. Keamanan
+
+- Isolasi data usaha harus ditegakkan di lapisan aplikasi dan server.
+- Otorisasi diperiksa pada lapisan bisnis/repository, bukan hanya pada UI.
+- Password/PIN tidak boleh disimpan dalam bentuk mentah.
+- Token dan rahasia tidak boleh ditulis ke log.
+- Android Keystore digunakan untuk melindungi material kunci.
+- Database lokal terenkripsi merupakan kebutuhan desain, tetapi pilihan SQLCipher atau alternatifnya belum diputuskan; lakukan uji kompatibilitas dan performa pada perangkat sasaran sebelum memilih.
+- Backup terenkripsi dengan AES-GCM direncanakan.
+- Password pemulihan backup tidak disimpan dalam bentuk plaintext; KDF dan parameternya perlu ditetapkan dan diuji pada perangkat 4 GB.
+- Ledger uang, kredit, dan poin bersifat append-only melalui operasi aplikasi yang terkontrol.
+- Perubahan saldo langsung dilarang; koreksi dilakukan melalui transaksi koreksi/reversal yang tercatat.
+- Batas keamanan pada perangkat rooted/patched harus dijelaskan; jangan menjanjikan perlindungan absolut.
+
+## 7. File dan backup
+
+- File foto/dokumen tidak disimpan sebagai BLOB database.
+- Database menyimpan metadata, checksum, status ketersediaan, dan relasi file.
+- Backup konsisten mencakup database, metadata lampiran, file lampiran, dan manifest.
+- Restore melakukan validasi manifest, versi, identitas usaha, integritas file, dan kompatibilitas sebelum mengganti database aktif.
+- Restore dilakukan melalui staging dan pergantian yang aman; kegagalan tidak boleh merusak data aktif.
+- Restore tidak boleh memutar ulang operasi bisnis yang telah diterima server. ID operasi dan idempotency key dipertahankan.
+- Penjadwalan backup memakai pekerjaan yang dapat dilanjutkan; kegagalan harus dilaporkan dan tidak boleh menimpa backup valid.
+
+## 8. Kinerja perangkat
+
+Target awal termasuk perangkat Android dengan RAM 4 GB:
+- Query memakai pagination untuk daftar panjang.
+- Hindari memuat semua pelanggan/pesanan sekaligus.
+- File tetap di luar database.
+- Proses backup, restore, dan sinkronisasi dilakukan bertahap/batch.
+- Hindari pekerjaan berat pada main thread.
+- Ukur penggunaan memori dan waktu query pada perangkat fisik, bukan hanya emulator.
+
+## 9. Pengujian
+
+Minimal:
+- Unit test aturan domain dan perhitungan.
+- DAO test dan constraint database.
+- Repository test.
+- Migration test dari versi yang didukung.
+- Integration test transaksi lintas tabel.
+- UI test untuk alur utama.
+- Uji perangkat fisik: offline, restart, penyimpanan penuh, memori terbatas, izin file, dan pemulihan.
+- Uji idempotensi dan retry saat fitur sinkronisasi mulai dibangun.
+
+Tidak ada milestone yang dinyatakan lulus hanya berdasarkan laporan AI. Gunakan hasil build/test aktual dari CI dan pengujian fisik.
+
+## 10. Urutan implementasi yang disarankan
+
+1. M0 — fondasi proyek Android, navigasi, tema, konfigurasi build.
+2. M1 — database lokal dan identitas usaha/pengguna.
+3. M2 — pelanggan, CRM dasar, dan katalog layanan.
+4. M3 — pesanan dan aturan transaksi.
+5. M4 — produksi, QC, insiden, dan serah terima.
+6. M5 — pembayaran dasar dan nota.
+7. M6 — backup, pengingat, dan laporan dasar.
+
+Server pusat, langganan, lisensi, sinkronisasi multi-perangkat, dan program mitra dibangun pada milestone terpisah setelah kontrak lokal dan kebutuhan bisnisnya siap.
+
+## 11. Keputusan teknis yang masih terbuka
+
+Jangan menganggap hal-hal ini sudah diputuskan:
+- SQLCipher atau alternatif enkripsi SQLite.
+- Framework dan hosting backend.
+- Mekanisme autentikasi pusat dan pengelolaan token.
+- Parameter KDF backup dan pengujian performanya.
+- Detail kontrak API dan kebijakan konflik sinkronisasi.
+- Kebijakan retensi dan pemulihan data.
+- Platform desktop masa depan (web atau Windows).
+
+Keputusan terbuka harus diselesaikan saat diperlukan oleh milestone terkait, bukan menjadi alasan menunda fondasi MVP yang tidak bergantung padanya.
