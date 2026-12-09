@@ -1510,6 +1510,8 @@ Aturan:
 
 * Satu pembayaran yang sudah dikonfirmasi tidak boleh diposting dua kali.
 
+**Gap schema:** belum ada header/group identifier yang mengikat beberapa record `payments` menjadi satu proses pembayaran campuran. `payer_name` adalah snapshot teks; belum ada FK opsional ke customer terdaftar untuk mengidentifikasi payer yang juga merupakan customer. Kedua hal ini harus ditutup sebelum DDL final.
+
 ### D4. `payment_order_allocations`
 
 MVP Inti
@@ -1534,6 +1536,8 @@ Constraint:
 * Satu pembayaran dapat mempunyai beberapa alokasi.
 
 * Alokasi tidak membuat posting kas baru.
+
+**Gap schema:** cross-customer allocation dimungkinkan secara konseptual melalui beberapa `order_id`, tetapi aturan tenant-aware composite FK dan pengelompokan satu proses settlement belum ditetapkan secara fisik.
 
 ### D5. `payment_deposit_allocations`
 
@@ -1604,6 +1608,8 @@ Tepat satu dari lima kolom sumber harus terisi:
 * `account_transfer_id`
 
 Masing-masing sumber hanya boleh menghasilkan satu posting transaksi keuangan yang sah.
+
+**Gap schema:** daftar sumber belum mencakup koreksi/penyesuaian akun yang disetujui harus beralasan dan diaudit. Entitas adjustment dan aturan postingnya harus dirancang sebelum DDL final.
 
 Jangan membuat `financial_transactions` untuk alokasi pembayaran. Alokasi hanya membagi tujuan penggunaan uang yang sudah tercatat.
 
@@ -1835,6 +1841,8 @@ Mencatat pemindahan deposit antar pelanggan.
 | created_at             | INTEGER | Wajib     |
 
 Transfer harus atomik: debit dari deposit asal dan kredit ke deposit tujuan. Jika salah satu gagal, seluruh transfer dibatalkan.
+
+**Gap schema:** tabel ini hanya mencatat transfer deposit. Transfer saldo titipan/customer credit antar pelanggan juga telah disetujui untuk MVP, tetapi belum memiliki struktur ledger/tabel yang ditetapkan.
 
 ### D18. `customer_credits`
 
