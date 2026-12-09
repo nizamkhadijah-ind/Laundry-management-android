@@ -196,3 +196,30 @@ Pekerjaan berikutnya bukan menulis ulang seluruh 171/172 tabel. Prioritas yang t
 3. Rekonsiliasi nama kolom dan status bisnis sebelum migrasi v3.
 4. Setelah Domain A diputuskan, lanjutkan ke Domain B yang dibutuhkan untuk milestone M2: customers, customer_notes/preferences/follow-ups/consents, service_categories, services.
 5. Tabel server pusat tetap di dokumen PostgreSQL terpisah; jangan pernah menambahkannya ke Room hanya untuk menyamakan inventaris.
+
+
+## 13. Uji sintaks kandidat DDL Domain A (32)
+
+Blok SQL kandidat dari transkrip dijalankan pada SQLite in-memory dengan foreign key diaktifkan.
+
+- Eksekusi seluruh `CREATE TABLE` dan `CREATE INDEX`: **PASS**.
+- Jumlah tabel terbentuk: 7.
+- Jumlah index eksplisit terbentuk: 6.
+- `PRAGMA foreign_key_check`: tidak menemukan pelanggaran pada database kosong.
+
+Batas hasil uji:
+- Ini hanya membuktikan sintaks dan deklarasi FK kandidat dapat dibuat oleh SQLite yang tersedia pada lingkungan audit.
+- Ini bukan bukti kompatibilitas dengan versi SQLite minimum Android, Room schema validation, migrasi dari Room v2, atau perilaku aplikasi.
+- Pengujian database kosong tidak membuktikan tenant isolation saat insert/update data nyata.
+
+### Satu acceptance item terbukti belum ada di DDL
+
+Bagian koreksi teknis pada pesan sumber meminta satu usaha hanya mempunyai satu perangkat utama aktif. Namun kandidat SQL tidak memiliki partial unique index untuk aturan tersebut. Bentuk yang perlu dievaluasi (belum disetujui sebagai DDL final):
+
+```sql
+CREATE UNIQUE INDEX uq_one_primary_active_device
+ON registered_devices(business_id)
+WHERE is_primary = 1 AND device_status = 'ACTIVE';
+```
+
+Aturan ini baru tepat bila bisnis memang boleh memiliki perangkat non-utama dan hanya satu perangkat utama aktif. Jika MVP mengunci satu perangkat total, aturan uniknya perlu berbeda.
