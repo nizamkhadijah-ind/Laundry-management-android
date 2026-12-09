@@ -23,7 +23,7 @@ Alur umum: order diterima → workflow snapshot → proses item/work group → Q
 
 Payments mencatat uang yang benar-benar diterima. Allocation menghubungkan pembayaran dengan satu atau banyak order; customer pemilik tagihan diperoleh dari order, sedangkan payer dicatat terpisah. Metode pembayaran berbeda dari rekening penerima. Transfer/QRIS/non-tunai perlu konfirmasi sebelum diposting. Tunai mencatat diterima/kembalian; non-tunai tanpa kembalian.
 
-Deposit sukarela dan saldo titipan dari kelebihan pembayaran tetap terpisah, tidak kedaluwarsa otomatis, dapat dipakai ke satu atau beberapa pesanan, dan memiliki ledger sendiri. Pemindahan antar pelanggan memerlukan persetujuan owner dan debit/kredit atomik. Piutang mendukung limit per pelanggan, jatuh tempo, pengingat, write-off oleh owner dengan alasan, serta pembayaran kembali setelah write-off.
+Deposit sukarela dan saldo titipan dari kelebihan pembayaran tetap terpisah, tidak kedaluwarsa otomatis, dapat dipakai ke satu atau beberapa pesanan, dan memiliki ledger sendiri. Pemindahan antar pelanggan memerlukan persetujuan owner dan debit/kredit atomik. Piutang mendukung limit per pelanggan (termasuk tanpa batas), peringatan mendekati limit, approval owner saat terlampaui, jatuh tempo 7/14/30 hari atau tanggal khusus, penanda overdue, reminder yang berhenti saat lunas, write-off owner dengan alasan, serta pembayaran kembali yang tertaut ke piutang asal.
 
 Semua posting/alokasi harus atomik dan idempotent. Penggunaan saldo bukan penerimaan kas baru. Refund/reversal tidak menghapus transaksi asal. Integrasi otomatis penyedia pembayaran bukan syarat MVP; metode manual tetap tersedia.
 
