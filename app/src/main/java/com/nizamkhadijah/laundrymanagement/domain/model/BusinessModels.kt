@@ -67,3 +67,9 @@ sealed interface BusinessResult<out T> {
     data object BusinessNotFound : BusinessResult<Nothing>
     data class DatabaseError(val message: String, val cause: Throwable? = null) : BusinessResult<Nothing>
 }
+
+sealed interface PrimaryBusinessCheckResult {
+    data object Found : PrimaryBusinessCheckResult
+    data object NotFound : PrimaryBusinessCheckResult
+    data class DatabaseError(val message: String, val cause: Throwable? = null) : PrimaryBusinessCheckResult
+}

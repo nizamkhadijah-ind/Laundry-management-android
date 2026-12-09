@@ -7,6 +7,7 @@ import com.nizamkhadijah.laundrymanagement.domain.model.BusinessResult
 import com.nizamkhadijah.laundrymanagement.domain.model.BusinessStatus
 import com.nizamkhadijah.laundrymanagement.domain.model.CreateBusinessInput
 import com.nizamkhadijah.laundrymanagement.domain.model.DEFAULT_BUSINESS_TIMEZONE
+import com.nizamkhadijah.laundrymanagement.domain.model.PrimaryBusinessCheckResult
 import com.nizamkhadijah.laundrymanagement.domain.model.RegistrationStatus
 import com.nizamkhadijah.laundrymanagement.domain.model.UpdateBusinessProfileInput
 import java.time.ZoneId
@@ -145,21 +146,15 @@ class BusinessRepositoryImpl(
         return writeMutex.withLock {
             withContext(ioDispatcher) {
                 try {
-                    val existing = businessDao.getPrimaryBusiness()
-                        ?: return@withContext BusinessResult.BusinessNotFound
-
-                    val nowUtcMillis = utcTimeProvider()
-                    val updatedEntity = existing.copy(
+                    val updatedEntity = businessDao.updatePrimaryBusinessProfileAtomically(
                         businessName = validatedName,
                         ownerName = validatedOwner,
                         ownerPhone = normalizedPhone,
                         businessAddress = normalizedAddress,
                         businessTimezone = validatedTimezone,
-                        updatedAt = nowUtcMillis
+                        nowUtcMillisProvider = utcTimeProvider
                     )
-
-                    val affectedRows = businessDao.update(updatedEntity)
-                    if (affectedRows == 0) {
+                    if (updatedEntity == null) {
                         BusinessResult.BusinessNotFound
                     } else {
                         BusinessResult.Success(updatedEntity.toDomain())
@@ -176,14 +171,21 @@ class BusinessRepositoryImpl(
         }
     }
 
-    override suspend fun hasPrimaryBusiness(): Boolean {
+    override suspend fun hasPrimaryBusiness(): PrimaryBusinessCheckResult {
         return withContext(ioDispatcher) {
             try {
-                businessDao.count() > 0
+                if (businessDao.count() > 0) {
+                    PrimaryBusinessCheckResult.Found
+                } else {
+                    PrimaryBusinessCheckResult.NotFound
+                }
             } catch (e: CancellationException) {
                 throw e
-            } catch (_: Exception) {
-                false
+            } catch (e: Exception) {
+                PrimaryBusinessCheckResult.DatabaseError(
+                    message = "Gagal memeriksa keberadaan data usaha lokal",
+                    cause = e
+                )
             }
         }
     }

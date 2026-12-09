@@ -11,19 +11,23 @@ import com.nizamkhadijah.laundrymanagement.domain.model.BusinessResult
 import com.nizamkhadijah.laundrymanagement.domain.model.BusinessStatus
 import com.nizamkhadijah.laundrymanagement.domain.model.CreateBusinessInput
 import com.nizamkhadijah.laundrymanagement.domain.model.DEFAULT_BUSINESS_TIMEZONE
+import com.nizamkhadijah.laundrymanagement.domain.model.PrimaryBusinessCheckResult
 import com.nizamkhadijah.laundrymanagement.domain.model.RegistrationStatus
 import com.nizamkhadijah.laundrymanagement.domain.model.UpdateBusinessProfileInput
 import java.io.File
 import java.util.UUID
+import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
@@ -67,7 +71,7 @@ class BusinessRepositoryPersistenceTest {
 
     @Test
     fun `1_createPrimaryBusiness succeeds and updates hasPrimaryBusiness`() = runBlocking {
-        assertFalse(repository.hasPrimaryBusiness())
+        assertEquals(PrimaryBusinessCheckResult.NotFound, repository.hasPrimaryBusiness())
 
         val result = repository.createPrimaryBusiness(
             CreateBusinessInput(
@@ -86,7 +90,7 @@ class BusinessRepositoryPersistenceTest {
         assertEquals("Jl. Melati No. 10", created.businessAddress)
         assertNull(created.centralBusinessId)
         assertNull(created.identityVerifiedAt)
-        assertTrue(repository.hasPrimaryBusiness())
+        assertEquals(PrimaryBusinessCheckResult.Found, repository.hasPrimaryBusiness())
     }
 
     @Test
@@ -366,7 +370,7 @@ class BusinessRepositoryPersistenceTest {
                     ioDispatcher = Dispatchers.IO
                 )
 
-                assertTrue(repoSecondSession.hasPrimaryBusiness())
+                assertEquals(PrimaryBusinessCheckResult.Found, repoSecondSession.hasPrimaryBusiness())
                 val restored = (repoSecondSession.getPrimaryBusiness() as BusinessResult.Success).data
                 assertNotNull(restored)
                 assertEquals(created, restored)
@@ -415,5 +419,250 @@ class BusinessRepositoryPersistenceTest {
         val app = context as ZamiraWashApplication
         assertNotNull(app.appContainer)
         assertNotNull(app.appContainer.businessRepository)
+    }
+
+    @Test
+    fun `A_hasPrimaryBusiness distinguishes empty database, found business, database error, and caller guard`() = runBlocking {
+        assertEquals(PrimaryBusinessCheckResult.NotFound, repository.hasPrimaryBusiness())
+
+        repository.createPrimaryBusiness(
+            CreateBusinessInput(businessName = "Zamira Wash", ownerName = "Nizam")
+        )
+        assertEquals(PrimaryBusinessCheckResult.Found, repository.hasPrimaryBusiness())
+
+        val failingDao = object : BusinessDao {
+            override suspend fun getPrimaryBusiness(): BusinessEntity? = error("unused")
+            override fun observePrimaryBusiness(): Flow<BusinessEntity?> = error("unused")
+            override suspend fun count(): Int = throw IllegalStateException("Simulasi gagal baca database")
+            override suspend fun insert(business: BusinessEntity) = error("unused")
+            override suspend fun update(business: BusinessEntity): Int = error("unused")
+        }
+        val failingRepository = BusinessRepositoryImpl(
+            businessDao = failingDao,
+            ioDispatcher = Dispatchers.IO
+        )
+
+        val checkErrorResult = failingRepository.hasPrimaryBusiness()
+        assertTrue(checkErrorResult is PrimaryBusinessCheckResult.DatabaseError)
+
+        // Ensure caller handles all 3 outcomes and NEVER triggers business creation on error
+        val createCallCount = AtomicInteger(0)
+        val callerOutcome: BusinessResult<Unit> = when (val check = failingRepository.hasPrimaryBusiness()) {
+            PrimaryBusinessCheckResult.Found -> BusinessResult.BusinessAlreadyExists
+            PrimaryBusinessCheckResult.NotFound -> {
+                createCallCount.incrementAndGet()
+                BusinessResult.Success(Unit)
+            }
+            is PrimaryBusinessCheckResult.DatabaseError -> {
+                BusinessResult.DatabaseError(message = check.message, cause = check.cause)
+            }
+        }
+
+        assertEquals(0, createCallCount.get())
+        assertTrue(callerOutcome is BusinessResult.DatabaseError)
+    }
+
+    @Test
+    fun `A_hasPrimaryBusiness propagates CancellationException without returning NotFound`() = runBlocking {
+        val cancellingDao = object : BusinessDao {
+            override suspend fun getPrimaryBusiness(): BusinessEntity? = error("unused")
+            override fun observePrimaryBusiness(): Flow<BusinessEntity?> = error("unused")
+            override suspend fun count(): Int = throw CancellationException("Coroutine cancelled")
+            override suspend fun insert(business: BusinessEntity) = error("unused")
+            override suspend fun update(business: BusinessEntity): Int = error("unused")
+        }
+        val cancellingRepository = BusinessRepositoryImpl(
+            businessDao = cancellingDao,
+            ioDispatcher = Dispatchers.IO
+        )
+
+        var caughtCancellation = false
+        try {
+            cancellingRepository.hasPrimaryBusiness()
+        } catch (_: CancellationException) {
+            caughtCancellation = true
+        }
+        assertTrue(caughtCancellation)
+    }
+
+    @Test
+    fun `B_updatePrimaryBusinessProfile guarantees strictly increasing updatedAt on same or backward clock`() = runBlocking {
+        val initialTime = 1_735_689_600_000L
+        clockMillis.set(initialTime)
+
+        val created = (repository.createPrimaryBusiness(
+            CreateBusinessInput(
+                businessName = "Zamira Wash",
+                ownerName = "Nizam"
+            )
+        ) as BusinessResult.Success).data
+
+        // Same clock millisecond -> updatedAt becomes previous + 1
+        val sameClockUpdate = (repository.updatePrimaryBusinessProfile(
+            UpdateBusinessProfileInput(
+                businessName = "Zamira Wash Update 1",
+                ownerName = "Nizam"
+            )
+        ) as BusinessResult.Success).data
+
+        assertEquals(created.id, sameClockUpdate.id)
+        assertEquals(created.createdAt, sameClockUpdate.createdAt)
+        assertEquals(initialTime + 1L, sameClockUpdate.updatedAt)
+
+        // Second update with same clock -> updatedAt becomes previous + 2
+        val secondSameClockUpdate = (repository.updatePrimaryBusinessProfile(
+            UpdateBusinessProfileInput(
+                businessName = "Zamira Wash Update 2",
+                ownerName = "Nizam"
+            )
+        ) as BusinessResult.Success).data
+
+        assertEquals(created.id, secondSameClockUpdate.id)
+        assertEquals(created.createdAt, secondSameClockUpdate.createdAt)
+        assertEquals(initialTime + 2L, secondSameClockUpdate.updatedAt)
+
+        // Backward clock jump -> updatedAt still strictly increases
+        clockMillis.set(initialTime - 50_000L)
+        val backwardClockUpdate = (repository.updatePrimaryBusinessProfile(
+            UpdateBusinessProfileInput(
+                businessName = "Zamira Wash Update 3",
+                ownerName = "Nizam"
+            )
+        ) as BusinessResult.Success).data
+
+        assertEquals(created.id, backwardClockUpdate.id)
+        assertEquals(created.createdAt, backwardClockUpdate.createdAt)
+        assertEquals(initialTime + 3L, backwardClockUpdate.updatedAt)
+        assertTrue(backwardClockUpdate.updatedAt > secondSameClockUpdate.updatedAt)
+    }
+
+    @Test
+    fun `B_updatePrimaryBusinessProfile guards against Long overflow`() = runBlocking {
+        clockMillis.set(Long.MAX_VALUE)
+        val created = (repository.createPrimaryBusiness(
+            CreateBusinessInput(
+                businessName = "Zamira Wash Max",
+                ownerName = "Nizam"
+            )
+        ) as BusinessResult.Success).data
+
+        val overflowAttempt = repository.updatePrimaryBusinessProfile(
+            UpdateBusinessProfileInput(
+                businessName = "Zamira Wash Overflow",
+                ownerName = "Nizam"
+            )
+        )
+
+        assertTrue(overflowAttempt is BusinessResult.DatabaseError)
+        val persisted = (repository.getPrimaryBusiness() as BusinessResult.Success).data!!
+        assertEquals(created.id, persisted.id)
+        assertEquals(Long.MAX_VALUE, persisted.updatedAt)
+        assertEquals("Zamira Wash Max", persisted.businessName)
+    }
+
+    @Test
+    fun `B_concurrent updates across two repository instances produce strictly unique increasing timestamps`() = runBlocking {
+        clockMillis.set(1_735_689_600_000L)
+        val created = (repository.createPrimaryBusiness(
+            CreateBusinessInput(
+                businessName = "Zamira Wash Awal",
+                ownerName = "Nizam"
+            )
+        ) as BusinessResult.Success).data
+
+        val secondRepository = BusinessRepositoryImpl(
+            businessDao = database.businessDao(),
+            ioDispatcher = Dispatchers.IO,
+            utcTimeProvider = { clockMillis.get() }
+        )
+
+        val startGate = CompletableDeferred<Unit>()
+        val jobs = (1..6).map { index ->
+            val targetRepo = if (index % 2 == 0) repository else secondRepository
+            async(Dispatchers.IO) {
+                startGate.await()
+                targetRepo.updatePrimaryBusinessProfile(
+                    UpdateBusinessProfileInput(
+                        businessName = "Zamira Update $index",
+                        ownerName = "Nizam"
+                    )
+                )
+            }
+        }
+        startGate.complete(Unit)
+        val results = jobs.awaitAll()
+
+        assertTrue(results.all { it is BusinessResult.Success })
+        val updatedModels = results.map { (it as BusinessResult.Success).data }
+        val distinctTimestamps = updatedModels.map { it.updatedAt }.distinct()
+        assertEquals(6, distinctTimestamps.size)
+        assertTrue(updatedModels.all { it.id == created.id && it.createdAt == created.createdAt })
+        assertTrue(updatedModels.all { it.updatedAt > created.updatedAt })
+
+        val latestPersisted = (repository.getPrimaryBusiness() as BusinessResult.Success).data!!
+        assertEquals(updatedModels.maxOf { it.updatedAt }, latestPersisted.updatedAt)
+    }
+
+    @Test
+    fun `C_concurrent creation across two distinct repository instances sharing one Room database allows only one business`() = runBlocking {
+        repeat(5) { iteration ->
+            val tempDbFile = File(context.cacheDir, "test_concurrent_${iteration}_${UUID.randomUUID()}.db")
+            val dbWalFile = File("${tempDbFile.absolutePath}-wal")
+            val dbShmFile = File("${tempDbFile.absolutePath}-shm")
+
+            val sharedDb = Room.databaseBuilder(
+                context,
+                AppDatabase::class.java,
+                tempDbFile.absolutePath
+            ).build()
+
+            try {
+                val repoInstanceA = BusinessRepositoryImpl(
+                    businessDao = sharedDb.businessDao(),
+                    ioDispatcher = Dispatchers.IO
+                )
+                val repoInstanceB = BusinessRepositoryImpl(
+                    businessDao = sharedDb.businessDao(),
+                    ioDispatcher = Dispatchers.IO
+                )
+
+                val startGate = CompletableDeferred<Unit>()
+                val callA = async(Dispatchers.IO) {
+                    startGate.await()
+                    repoInstanceA.createPrimaryBusiness(
+                        CreateBusinessInput(
+                            businessName = "Usaha Instance A #$iteration",
+                            ownerName = "Pemilik A"
+                        )
+                    )
+                }
+                val callB = async(Dispatchers.IO) {
+                    startGate.await()
+                    repoInstanceB.createPrimaryBusiness(
+                        CreateBusinessInput(
+                            businessName = "Usaha Instance B #$iteration",
+                            ownerName = "Pemilik B"
+                        )
+                    )
+                }
+
+                startGate.complete(Unit)
+                val results = awaitAll(callA, callB)
+
+                val successResults = results.filterIsInstance<BusinessResult.Success<*>>()
+                val alreadyExistsResults = results.filter { it === BusinessResult.BusinessAlreadyExists }
+
+                assertEquals(1, successResults.size)
+                assertEquals(1, alreadyExistsResults.size)
+                assertEquals(1, sharedDb.businessDao().count())
+                assertEquals(PrimaryBusinessCheckResult.Found, repoInstanceA.hasPrimaryBusiness())
+                assertEquals(PrimaryBusinessCheckResult.Found, repoInstanceB.hasPrimaryBusiness())
+            } finally {
+                sharedDb.close()
+                tempDbFile.delete()
+                dbWalFile.delete()
+                dbShmFile.delete()
+            }
+        }
     }
 }

@@ -35,4 +35,40 @@ interface BusinessDao {
         insert(business)
         return true
     }
+
+    @Transaction
+    suspend fun updatePrimaryBusinessProfileAtomically(
+        businessName: String,
+        ownerName: String,
+        ownerPhone: String?,
+        businessAddress: String?,
+        businessTimezone: String,
+        nowUtcMillisProvider: () -> Long
+    ): BusinessEntity? {
+        val existing = getPrimaryBusiness() ?: return null
+        val nextUpdatedAt = computeNextUpdatedAt(
+            previousUpdatedAt = existing.updatedAt,
+            nowUtcMillis = nowUtcMillisProvider()
+        )
+        val updatedEntity = existing.copy(
+            businessName = businessName,
+            ownerName = ownerName,
+            ownerPhone = ownerPhone,
+            businessAddress = businessAddress,
+            businessTimezone = businessTimezone,
+            updatedAt = nextUpdatedAt
+        )
+        val affectedRows = update(updatedEntity)
+        return if (affectedRows > 0) updatedEntity else null
+    }
+}
+
+internal fun computeNextUpdatedAt(previousUpdatedAt: Long, nowUtcMillis: Long): Long {
+    if (nowUtcMillis > previousUpdatedAt) {
+        return nowUtcMillis
+    }
+    if (previousUpdatedAt == Long.MAX_VALUE) {
+        throw ArithmeticException("Timestamp updated_at mencapai batas maksimum Long")
+    }
+    return previousUpdatedAt + 1L
 }
