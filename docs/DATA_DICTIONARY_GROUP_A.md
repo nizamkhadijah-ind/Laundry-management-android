@@ -1,3 +1,5 @@
+> **Status verifikasi 2026-12-10:** dokumen ini adalah mirror Domain A, bukan sumber kebenaran terpisah. Pemeriksaan A1–A10 menunjukkan nama kolom, tipe data, dan aturan constraint yang dibandingkan cocok dengan bagian A pada `DATA_DICTIONARY_FINAL.md`; perbedaan yang terlihat hanya format Markdown. Jika keduanya kelak berbeda, `DATA_DICTIONARY_FINAL.md` menjadi acuan kanonis dan mirror ini harus diperbarui atau diarsipkan.
+
 # Tahap 8 — Kamus Data Final
 
 ## Kelompok A: Identitas Usaha, Pengguna, dan Hak Akses
