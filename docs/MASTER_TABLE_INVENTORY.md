@@ -29,7 +29,7 @@
 
 ## 3. Master inventory — 173 identitas fisik
 
-**Ownership disahkan 2026-12-10:** tiga tabel pengaturan→G; approval queue, announcement cache dan acknowledgement queue→H LOCAL; `supplier_payments`→D; `inventory_batch_allocations`→F; `partner_program_rules` (cache LOCAL dan sumber SERVER) serta `central_partner_rewards` SERVER→E. Baseline H=8 LOCAL+30 SERVER; E=25 LOCAL+2 SERVER. Total global tetap 141 LOCAL+32 SERVER. Definisi/ID ERD dan Data Dictionary masih perlu direlokasi dan diverifikasi.
+**Ownership disahkan 2026-12-10:** tiga tabel pengaturan→G; approval queue, announcement cache dan acknowledgement queue→H LOCAL; `supplier_payments`→D; `inventory_batch_allocations`→F; `partner_program_rules` (cache LOCAL dan sumber SERVER) serta `central_partner_rewards` SERVER→E. Baseline H=8 LOCAL+30 SERVER; E=26 LOCAL+2 SERVER. Total global tetap 141 LOCAL+32 SERVER. Definisi/ID ERD dan Data Dictionary masih perlu direlokasi dan diverifikasi.
 
 | No. | Nama tabel | Domain kandidat | Database | ERD rinci | Data Dictionary ID | Definisi kolom | Relasi/constraint | Sumber transkrip | Persetujuan pengguna | Status |
 |---:|---|---|---|---|---|---|---|---|---|---|
@@ -191,14 +191,14 @@
 | 156 | `central_approval_requests` | H | SERVER | Ya | H31 | Ada entri; kelengkapan belum diverifikasi | Belum diaudit | Domain H; pesan spesifik belum ditautkan | Belum diverifikasi | OPEN — audit detail |
 | 157 | `central_businesses` | H | SERVER | Ya | H7 | Ada entri; kelengkapan belum diverifikasi | Belum diaudit | Domain H; pesan spesifik belum ditautkan | Belum diverifikasi | OPEN — audit detail |
 | 158 | `central_devices` | H | SERVER | Ya | H25 | Ada entri; kelengkapan belum diverifikasi | Belum diaudit | Domain H; pesan spesifik belum ditautkan | Belum diverifikasi | OPEN — audit detail |
-| 159 | `central_partner_rewards` | E | SERVER | Relokasi H→E | E27 (ID H38 lama; reindex pending) | Definisi H38 perlu dipindah | Katalog hadiah pusat | Domain E, 25 LOCAL+2 SERVER | APPROVED-USER | OPEN — relokasi definisi/ERD E |
+| 159 | `central_partner_rewards` | E | SERVER | Relokasi H→E | E28 (ID H38 lama; reindex pending) | Definisi H38 perlu dipindah | Katalog hadiah pusat | Domain E, 26 LOCAL+2 SERVER | APPROVED-USER | OPEN — relokasi definisi/ERD E |
 | 160 | `device_license_bindings` | H | SERVER | Ya | H26 | Ada entri; kelengkapan belum diverifikasi | Belum diaudit | Domain H; pesan spesifik belum ditautkan | Belum diverifikasi | OPEN — audit detail |
 | 161 | `license_claims` | H | SERVER | Ya | H27 | Ada entri; kelengkapan belum diverifikasi | Belum diaudit | Domain H; pesan spesifik belum ditautkan | Belum diverifikasi | OPEN — audit detail |
 | 162 | `manual_feature_grants` | H | SERVER | Ya | H18 | Ada entri; kelengkapan belum diverifikasi | Belum diaudit | Domain H; pesan spesifik belum ditautkan | Belum diverifikasi | OPEN — audit detail |
 | 163 | `package_addons` | H | SERVER | Ya | H15 | Ada entri; kelengkapan belum diverifikasi | Belum diaudit | Domain H; pesan spesifik belum ditautkan | Belum diverifikasi | OPEN — audit detail |
 | 164 | `package_feature_assignments` | H | SERVER | Ya | H12 | Ada entri; kelengkapan belum diverifikasi | Belum diaudit | Domain H; pesan spesifik belum ditautkan | Belum diverifikasi | OPEN — audit detail |
 | 165 | `package_features` | H | SERVER | Ya | H11 | Ada entri; kelengkapan belum diverifikasi | Belum diaudit | Domain H; pesan spesifik belum ditautkan | Belum diverifikasi | OPEN — audit detail |
-| 166 | `partner_program_rules` | E | SERVER | Relokasi H→E | E26 (ID H34 lama; reindex pending) | Definisi H34 perlu dipindah | Authoritative rules; cache E12 lokal | Domain E, 25 LOCAL+2 SERVER | APPROVED-USER | OPEN — relokasi definisi/ERD E |
+| 166 | `partner_program_rules` | E | SERVER | Relokasi H→E | E27 (ID H34 lama; reindex pending) | Definisi H34 perlu dipindah | Authoritative rules; cache E12 lokal | Domain E, 26 LOCAL+2 SERVER | APPROVED-USER | OPEN — relokasi definisi/ERD E |
 | 167 | `subscription_history` | H | SERVER | Ya | H14 | Ada entri; kelengkapan belum diverifikasi | Belum diaudit | Domain H; pesan spesifik belum ditautkan | Belum diverifikasi | OPEN — audit detail |
 | 168 | `subscription_invoice_items` | H | SERVER | Ya | H22 | Ada entri; kelengkapan belum diverifikasi | Belum diaudit | Domain H; pesan spesifik belum ditautkan | Belum diverifikasi | OPEN — audit detail |
 | 169 | `subscription_invoices` | H | SERVER | Ya | H21 | Ada entri; kelengkapan belum diverifikasi | Belum diaudit | Domain H; pesan spesifik belum ditautkan | Belum diverifikasi | OPEN — audit detail |
@@ -284,7 +284,7 @@ Status `APPROVED-USER` hanya untuk keputusan yang benar-benar disetujui pengguna
 | `supplier_payments` | D | LOCAL | `inventory_purchase_payments` tetap penghubung pembayaran ke pembelian. |
 | `inventory_batch_allocations` | F | LOCAL | Tambahkan ke ERD rinci. |
 | Cache pengumuman dan acknowledgement queue | H | LOCAL | Pulihkan definisi H7/H8. |
-| `partner_program_rules` LOCAL+SERVER dan `central_partner_rewards` SERVER | E | LOCAL/SERVER | E terdiri dari 25 LOCAL+2 SERVER; relokasi ID H34/H38 menjadi E26/E27. |
+| `partner_program_rules` LOCAL+SERVER dan `central_partner_rewards` SERVER | E | LOCAL/SERVER | E terdiri dari 26 LOCAL+2 SERVER; relokasi ID H34/H38 menjadi E26/E27. |
 | Domain H | H | 8 LOCAL+30 SERVER | Server acknowledgement memakai `announcement_acknowledgements`. |
 
 Ownership telah disahkan; kolom, PK/FK, index, constraint, dan relasi belum otomatis VERIFIED. Jangan membuat DDL/migration dari keputusan ownership saja.
