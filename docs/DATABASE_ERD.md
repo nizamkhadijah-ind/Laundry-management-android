@@ -1,3 +1,5 @@
+> **STATUS: DOKUMEN HISTORIS / SUDAH DIGANTIKAN.** Gunakan [ERD Induk Final](./ERD_INDUK_FINAL.md) sebagai acuan konseptual terbaru. Dokumen ini dipertahankan untuk jejak pembahasan dan tidak boleh dijadikan sumber jumlah tabel atau instruksi implementasi baru karena inventarisnya masih 171 tabel dan mendahului konsolidasi 172 tabel. Detail fisik tetap harus dicocokkan dengan kamus data dan migration yang disetujui.
+
 # ERD Induk — Laundry Management Android
 
 **Status:** konsolidasi ERD konseptual A–H berdasarkan pembahasan tahap 17–20 (7–8 Desember 2026).  
