@@ -23,6 +23,9 @@ Membuktikan requirement, business rules, integritas data, security dan UX pada A
 | Member number unique per business | B | TC-CUS-001 |
 | Telepon nullable/non-unique | B | TC-CUS-002 |
 | Archive customer bertransaksi | B | TC-CUS-003 |
+| Customer notes/preferences/follow-ups are linked to one customer and tenant | B | TC-CRM-001 |
+| Preferences are suggestions and never auto-apply to a new order | B | TC-CRM-002 |
+| Follow-up reminders can be scheduled/completed/cancelled without duplicate delivery | B | TC-CRM-003 |
 | Harga master berubah, histori tetap | Snapshot | TC-SRV-001 |
 | Multi-item order atomik | B | TC-ORD-001 |
 | Retry/double tap idempotent | Idempotency | TC-ORD-002 |
