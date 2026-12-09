@@ -1,45 +1,58 @@
-# Laundry Management Android
+# Zamira Wash — Laundry Management Android
 
-Aplikasi manajemen operasional laundry berbasis Android dengan pendekatan offline-first.
+Aplikasi manajemen operasional laundry Android dengan pendekatan offline-first.
 
 ## Status proyek
 
-**Tahap: dokumentasi produk, aturan bisnis, ERD, dan konsolidasi spesifikasi database.** Repository ini belum berisi aplikasi Android maupun DDL database final. Implementasi mengikuti roadmap M0–M6; seluruh rancangan produk tidak berarti semua fitur dibangun dalam MVP.
+Repository berisi implementasi Android awal (termasuk fondasi onboarding/setup) sekaligus dokumen produk, aturan bisnis, arsitektur, ERD, dan spesifikasi database. Implementasi berjalan bertahap mengikuti roadmap M0–M6; rancangan seluruh roadmap bukan berarti semua fitur masuk MVP.
 
 ## Prinsip produk dan teknis
 
 - MVP dibangun bertahap dan diuji pada perangkat Android fisik.
 - Operasional inti harus tetap dapat berjalan saat offline.
 - Data transaksi dan histori harus dapat ditelusuri.
-- Perubahan yang berdampak pada uang, kredit, poin, atau stok harus melalui transaksi/ledger; saldo tidak boleh diedit langsung.
-- Dokumen dan file lampiran disimpan terpisah dari database relasional.
+- Perubahan uang, kredit, poin, dan stok menggunakan transaksi/ledger; saldo tidak diedit langsung.
+- Perubahan master tidak mengubah snapshot transaksi historis.
 - Fitur lanjutan tidak boleh menghambat penyelesaian MVP.
-- Dokumen ini adalah sumber acuan; keputusan yang belum final harus tetap ditandai terbuka, bukan ditebak.
+- Keputusan OPEN/DEFERRED tidak boleh diasumsikan final.
 
-## Dokumentasi induk
+## Dokumen utama
 
-### Produk dan bisnis
-- [Spesifikasi produk](docs/PRODUCT_SPECIFICATION.md)
-- [Aturan bisnis dan invariants transaksi](docs/BUSINESS_RULES.md)
-- [Baseline proyek dan keputusan produk](docs/PROJECT_BASELINE.md)
+### Produk dan pelaksanaan
+- [Product Specification](docs/PRODUCT_SPECIFICATION.md)
+- [Project Baseline](docs/PROJECT_BASELINE.md)
+- [Implementation Roadmap M0–M6](docs/IMPLEMENTATION_ROADMAP.md)
+- [MVP Scope & Acceptance Criteria](docs/MVP_SCOPE_AND_ACCEPTANCE.md)
+- [Functional Specification A–H](docs/FUNCTIONAL_SPECIFICATION_A-H.md)
 
-### Database
-- [Inventaris 171 tabel Domain A–H](docs/DATABASE_INVENTORY.md)
-- [ERD Induk Domain A–H](docs/DATABASE_ERD.md)
-- [Standar spesifikasi fisik database](docs/DATABASE_PHYSICAL_SPECIFICATION.md)
+### Database dan arsitektur
+- [Database Inventory](docs/DATABASE_INVENTORY.md)
+- [ERD Induk](docs/ERD_INDUK_FINAL.md)
+- [Database Physical Specification](docs/DATABASE_PHYSICAL_SPECIFICATION.md)
+- [Data Dictionary](docs/DATA_DICTIONARY_FINAL.md)
+- [System Architecture](docs/SYSTEM_ARCHITECTURE.md)
+- [Business Rules](docs/BUSINESS_RULES.md)
 
-### Arsitektur dan pelaksanaan
-- [Arsitektur sistem](docs/SYSTEM_ARCHITECTURE.md)
-- [Roadmap implementasi M0–M6](docs/IMPLEMENTATION_ROADMAP.md)
+### Operasi, keamanan, dan kualitas
+- [API & Synchronization Contract](docs/API_SYNC_CONTRACT.md)
+- [Security, Privacy & Backup](docs/SECURITY_PRIVACY_BACKUP.md)
+- [UI/UX Specification](docs/UI_UX_SPECIFICATION.md)
+- [Test Strategy & Acceptance Matrix](docs/TEST_STRATEGY_ACCEPTANCE_MATRIX.md)
 
-## Status kelengkapan database
+### Governance
+- [Decision Register](docs/DECISION_REGISTER.md)
+- [Change Log](docs/CHANGE_LOG.md)
+- [Open Issues & Risk Register](docs/OPEN_ISSUES_RISK_REGISTER.md)
+- [Indeks pemulihan dokumen dari transkrip](docs/arsip-chat-lama/README.md)
 
-ERD dan inventaris bukan DDL final. Spesifikasi fisik global dan invariants telah didokumentasikan, tetapi data dictionary per kolom untuk seluruh 171 tabel, DDL lokal/server, serta migration executable belum lengkap dan belum boleh dianggap siap implementasi. Setiap tabel harus direkonsiliasi dengan ERD, tenant isolation, constraints, indexes, source-of-truth, dan aturan bisnis sebelum dibuat di Room atau server.
+## Status database
 
-## Teknologi sasaran
+ERD, inventory, Data Dictionary, dan DDL adalah artefak berbeda. DDL historis Domain A/B masih merupakan bahan pemulihan, bukan migration final. Seluruh tabel lokal harus direkonsiliasi dengan Room aktual; desain server harus tetap terpisah. Migration hanya dibuat setelah kolom, relasi, constraints, indexes, source of truth, dan aturan bisnis tervalidasi.
 
-Kotlin, Jetpack Compose, Material 3, Room/SQLite, MVVM, dan WorkManager. Backend pusat merupakan komponen terpisah yang dibangun sesuai milestone. Pilihan teknis yang belum diputuskan ditandai terbuka dalam dokumentasi.
+## Teknologi
 
-## Kontribusi dan perubahan
+Kotlin, Jetpack Compose, Material 3, Room/SQLite, MVVM. Backend pusat adalah komponen terpisah dan dibangun sesuai milestone. Pilihan teknis yang belum disetujui tetap ditandai terbuka.
 
-Perubahan spesifikasi, database, dan implementasi harus mengikuti keputusan produk yang telah disepakati. Jangan menghapus atau mengubah perilaku historis tanpa migrasi dan aturan kompatibilitas yang jelas. Perubahan pada keputusan yang telah disepakati harus dicatat sebagai revisi eksplisit.
+## Aturan perubahan
+
+Jangan menghapus atau mengubah perilaku historis tanpa migration dan aturan kompatibilitas yang jelas. Perubahan keputusan produk/arsitektur harus dicatat di Decision Register dan Change Log. Build/test/CI hanya dinyatakan lulus jika bukti aktual tersedia.
