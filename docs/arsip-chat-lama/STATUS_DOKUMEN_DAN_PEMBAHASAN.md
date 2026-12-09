@@ -76,3 +76,12 @@ Pemulihan dokumen bukan audit teknis penuh. DDL arsip bukan migration. Test case
 - Rekonsiliasi inventaris 171/172 tabel dan konflik kepemilikan tabel masih terbuka. Ini tidak menghalangi penyimpanan backup, tetapi harus diselesaikan sebelum DDL/migration final.
 
 Jadi, **backup dokumen hasil pemulihan di GitHub sudah selesai; validasi dan finalisasi teknis isi dokumen belum selesai.** Tidak ada CI/workflow yang dijalankan dalam pekerjaan backup ini.
+
+
+## Pembaruan audit 2026-12-10 — rekonsiliasi inventaris dan arsip SQL
+
+Audit ulang terhadap ZIP transkrip mentah dan dokumen ERD/Data Dictionary menemukan bahwa angka 172 dapat direkonstruksi dari gabungan 172 nama tabel unik pada kedua dokumen, tetapi daftar masing-masing dokumen belum konsisten. Data Dictionary memiliki 169 nama unik; daftar terperinci ERD memiliki 165 nama unik. Tujuh nama hanya ditemukan pada Data Dictionary dan tiga nama hanya ditemukan pada ERD. Rincian lengkap dan daftar nama tercatat pada [Audit Rekonsiliasi Inventaris Database A–H](AUDIT_KONFLIK_INVENTARIS_171_172.md). Status tetap OPEN; belum ada tabel yang ditambah, dihapus, atau dipindahkan.
+
+Pemindaian ulang 36 percakapan menemukan 77 blok kode berlabel `sql`: 76 statement/constraint/fragmen SQL telah diarsipkan, sedangkan satu blok berisi perintah diagnostik SQLite PRAGMA dan tidak dihitung sebagai fragmen DDL. Indeks arsip dan peta pemulihan DDL telah diperjelas.
+
+Batas pekerjaan: hasil ini belum menjadi persetujuan final atas pemilik domain, belum menjadi DDL final, dan tidak boleh digunakan untuk membuat migration. Pemeriksaan Room aktif dan keputusan implementasi tetap dilakukan terpisah.
