@@ -1,0 +1,4552 @@
+### Tahap 8 — Kamus Data Final
+
+### Kelompok A: Identitas Usaha, Pengguna, dan Hak Akses
+
+Kita mulai menerjemahkan ERD Induk menjadi spesifikasi struktur tabel. Mulai tahap ini, setiap tabel harus mempunyai definisi kolom yang cukup jelas agar nantinya dapat dibuat menjadi Room Entity dan database server tanpa menebak-nebak.
+
+Standar yang berlaku: UUID v4 sebagai ID, timestamp UTC Unix milliseconds, uang rupiah INTEGER, dan seluruh tabel operasional lokal terisolasi berdasarkan `business_id`.
+
+### A1. `businesses`
+
+Identitas utama usaha
+
+Menyimpan identitas usaha yang menggunakan aplikasi.
+
+| Kolom                | Tipe    | Ketentuan                               |
+| -------------------- | ------- | --------------------------------------- |
+| id                   | TEXT    | PK, UUID                                |
+| central_business_id  | TEXT    | Nullable, ID usaha di server            |
+| business_name        | TEXT    | Wajib                                   |
+| owner_name           | TEXT    | Wajib                                   |
+| owner_phone          | TEXT    | Nullable                                |
+| business_address     | TEXT    | Nullable                                |
+| business_status      | TEXT    | ACTIVE, INACTIVE, SUSPENDED             |
+| registration_status  | TEXT    | LOCAL_ONLY, PENDING, VERIFIED, REJECTED |
+| identity_verified_at | INTEGER | Nullable                                |
+| business_timezone    | TEXT    | Default Asia/Jakarta                    |
+| created_at           | INTEGER | Wajib                                   |
+| updated_at           | INTEGER | Wajib                                   |
+
+Aturan:
+
+* Satu instalasi lokal mempunyai satu usaha utama pada MVP.
+
+* `central_business_id` tidak boleh dibuat sendiri oleh aplikasi sebelum server mengonfirmasinya.
+
+* Status lokal dan status lisensi tidak boleh disatukan.
+
+* Penghapusan usaha tidak boleh menghapus histori transaksi secara otomatis.
+
+Catatan arsitektur: `businesses` adalah identitas operasional lokal. Identitas pusat tetap berada pada `central_businesses`.
+
+### A2. `users`
+
+Akun pemilik dan karyawan
+
+| Kolom         | Tipe    | Ketentuan            |
+| ------------- | ------- | -------------------- |
+| id            | TEXT    | PK, UUID             |
+| business_id   | TEXT    | FK ke businesses     |
+| display_name  | TEXT    | Wajib                |
+| phone         | TEXT    | Nullable             |
+| pin_hash      | TEXT    | Wajib                |
+| pin_salt      | TEXT    | Wajib                |
+| role          | TEXT    | OWNER atau EMPLOYEE  |
+| status        | TEXT    | ACTIVE atau INACTIVE |
+| created_at    | INTEGER | Wajib                |
+| last_login_at | INTEGER | Nullable             |
+
+Constraint:
+
+* UNIQUE `(business_id, id)`.
+
+* Composite FK ke `businesses`.
+
+* Setiap usaha harus mempunyai minimal satu pemilik aktif.
+
+* Nomor telepon tidak menjadi identitas unik pengguna.
+
+* PIN tidak boleh disimpan dalam bentuk teks biasa atau hash cepat tanpa KDF.
+
+Keamanan PIN: gunakan KDF yang sesuai untuk autentikasi lokal, dengan salt acak per pengguna dan parameter yang diuji pada perangkat Android kelas 4 GB RAM.
+
+### A3. `user_permissions`
+
+Pengaturan izin individual
+
+| Kolom           | Tipe    | Ketentuan   |
+| --------------- | ------- | ----------- |
+| id              | TEXT    | PK, UUID    |
+| business_id     | TEXT    | Wajib       |
+| user_id         | TEXT    | FK ke users |
+| permission_code | TEXT    | Wajib       |
+| is_allowed      | INTEGER | 0 atau 1    |
+| created_at      | INTEGER | Wajib       |
+| updated_at      | INTEGER | Wajib       |
+
+Constraint:
+
+* UNIQUE `(business_id, user_id, permission_code)`.
+
+* Composite FK `(business_id, user_id)` ke users.
+
+* Izin sensitif menggunakan prinsip default-deny.
+
+Contoh `permission_code`:
+
+* `ORDER_CREATE`
+
+* `ORDER_EDIT`
+
+* `ORDER_CANCEL`
+
+* `PAYMENT_RECEIVE`
+
+* `PAYMENT_REFUND_REQUEST`
+
+* `CUSTOMER_VIEW`
+
+* `INVENTORY_ADJUST`
+
+* `REPORT_VIEW`
+
+* `SETTINGS_MANAGE`
+
+Penting: izin karyawan tidak boleh memberikan kewenangan mengubah saldo kredit atau poin secara langsung. Persetujuan pusat tetap wajib untuk tindakan ekonomi yang memang memerlukannya.
+
+### A4. `user_sessions`
+
+MVP Inti
+
+Mencatat sesi penggunaan akun pada perangkat lokal.
+
+| Kolom            | Tipe    | Ketentuan                |
+| ---------------- | ------- | ------------------------ |
+| id               | TEXT    | PK, UUID                 |
+| business_id      | TEXT    | Wajib                    |
+| user_id          | TEXT    | FK ke users              |
+| device_id        | TEXT    | FK ke registered_devices |
+| started_at       | INTEGER | Wajib                    |
+| last_activity_at | INTEGER | Wajib                    |
+| locked_at        | INTEGER | Nullable                 |
+| ended_at         | INTEGER | Nullable                 |
+| status           | TEXT    | ACTIVE, LOCKED, ENDED    |
+
+Aturan:
+
+* Satu pengguna dapat memiliki banyak histori sesi.
+
+* Satu sesi hanya mempunyai satu pengguna dan satu perangkat.
+
+* Sesi berakhir ketika logout atau dinyatakan tidak aktif berdasarkan kebijakan.
+
+* PIN tetap diperlukan untuk membuka sesi yang terkunci sesuai kebijakan keamanan.
+
+### A5. `registered_devices`
+
+MVP Inti
+
+Mencatat perangkat yang terdaftar pada instalasi usaha.
+
+| Kolom               | Tipe    | Ketentuan                 |
+| ------------------- | ------- | ------------------------- |
+| id                  | TEXT    | PK, UUID                  |
+| business_id         | TEXT    | FK ke businesses          |
+| device_name         | TEXT    | Wajib                     |
+| device_type         | TEXT    | PHONE, TABLET, OTHER      |
+| app_installation_id | TEXT    | Wajib                     |
+| central_device_id   | TEXT    | Nullable                  |
+| is_primary          | INTEGER | 0 atau 1                  |
+| status              | TEXT    | ACTIVE, REVOKED, REPLACED |
+| registered_at       | INTEGER | Wajib                     |
+| last_seen_at        | INTEGER | Nullable                  |
+
+Constraint:
+
+* UNIQUE `(business_id, id)`.
+
+* UNIQUE `(business_id, app_installation_id)`.
+
+* Maksimal satu perangkat utama aktif pada MVP.
+
+Jangan menggunakan IMEI atau identitas perangkat sensitif sebagai kunci utama. `app_installation_id` harus dibuat oleh aplikasi dan dapat diganti melalui prosedur registrasi perangkat.
+
+### A6. `audit_logs`
+
+Histori tindakan penting
+
+| Kolom          | Tipe    | Ketentuan           |
+| -------------- | ------- | ------------------- |
+| id             | TEXT    | PK, UUID            |
+| business_id    | TEXT    | Wajib               |
+| actor_user_id  | TEXT    | Nullable            |
+| actor_type     | TEXT    | USER, SYSTEM, ADMIN |
+| action         | TEXT    | Wajib               |
+| entity_type    | TEXT    | Wajib               |
+| entity_id      | TEXT    | Wajib               |
+| before_data    | TEXT    | Nullable            |
+| after_data     | TEXT    | Nullable            |
+| reason         | TEXT    | Nullable            |
+| device_id      | TEXT    | Nullable            |
+| correlation_id | TEXT    | Nullable            |
+| created_at     | INTEGER | Wajib               |
+
+Aturan:
+
+* Audit log bersifat append-only.
+
+* Tidak boleh diedit atau dihapus melalui aplikasi biasa.
+
+* `before_data` dan `after_data` harus menggunakan format terstruktur dan berversi.
+
+* Jangan memasukkan PIN, token, password, atau kunci enkripsi.
+
+* `entity_type` dan `entity_id` hanya untuk penelusuran audit, bukan pengganti foreign key transaksi.
+
+Untuk mendeteksi perubahan tidak sah, rancangan dapat menggunakan hash chain. Namun hash chain lokal bukan jaminan mutlak terhadap manipulasi perangkat yang sudah dikuasai penyerang.
+
+### A7. `onboarding_progress`
+
+MVP Inti
+
+Menyimpan kemajuan pengaturan awal usaha.
+
+| Kolom        | Tipe    | Ketentuan                                    |
+| ------------ | ------- | -------------------------------------------- |
+| id           | TEXT    | PK, UUID                                     |
+| business_id  | TEXT    | FK ke businesses                             |
+| step_code    | TEXT    | Wajib                                        |
+| status       | TEXT    | NOT_STARTED, IN_PROGRESS, COMPLETED, SKIPPED |
+| completed_at | INTEGER | Nullable                                     |
+| updated_at   | INTEGER | Wajib                                        |
+
+Constraint:
+
+\- UNIQUE `(business_id, step_code)`.
+
+Contoh langkah:
+
+* `BUSINESS_PROFILE`
+
+* `SERVICE_SETUP`
+
+* `PRODUCTION_SETUP`
+
+* `FINANCE_SETUP`
+
+* `STAFF_SETUP`
+
+* `RECEIPT_SETUP`
+
+* `BACKUP_SETUP`
+
+Pengguna boleh menyimpan progres dan melanjutkan nanti. Pengaturan opsional boleh dilewati.
+
+### A8. `business_settings`
+
+MVP Inti
+
+Menyimpan pengaturan usaha yang berlaku saat ini.
+
+| Kolom              | Tipe    | Ketentuan                      |
+| ------------------ | ------- | ------------------------------ |
+| id                 | TEXT    | PK, UUID                       |
+| business_id        | TEXT    | FK ke businesses               |
+| setting_key        | TEXT    | Wajib                          |
+| setting_value      | TEXT    | Wajib                          |
+| value_type         | TEXT    | STRING, INTEGER, BOOLEAN, JSON |
+| updated_by_user_id | TEXT    | Nullable                       |
+| updated_at         | INTEGER | Wajib                          |
+
+Constraint:
+
+* UNIQUE `(business_id, setting_key)`.
+
+* Composite FK untuk `updated_by_user_id`.
+
+Contoh pengaturan:
+
+* zona waktu;
+
+* mata uang;
+
+* kebijakan penyerahan;
+
+* pengaturan pengingat;
+
+* tema tampilan;
+
+* konfigurasi operasional sederhana.
+
+Jangan menaruh seluruh konfigurasi bisnis sebagai satu JSON besar. Pengaturan yang membutuhkan relasi, histori, atau validasi khusus tetap menggunakan tabel domain masing-masing.
+
+### A9. `business_setting_versions`
+
+MVP Inti
+
+Mencatat versi historis pengaturan yang berdampak terhadap transaksi atau operasional.
+
+| Kolom              | Tipe    | Ketentuan |
+| ------------------ | ------- | --------- |
+| id                 | TEXT    | PK, UUID  |
+| business_id        | TEXT    | Wajib     |
+| setting_key        | TEXT    | Wajib     |
+| version_number     | INTEGER | Wajib     |
+| setting_value      | TEXT    | Wajib     |
+| effective_from     | INTEGER | Wajib     |
+| effective_until    | INTEGER | Nullable  |
+| created_by_user_id | TEXT    | Nullable  |
+| created_at         | INTEGER | Wajib     |
+
+Constraint:
+
+* UNIQUE `(business_id, setting_key, version_number)`.
+
+* Versi historis tidak boleh ditimpa.
+
+* Periode berlaku tidak boleh tumpang tindih untuk pengaturan yang hanya boleh memiliki satu versi aktif.
+
+* Transaksi menyimpan referensi versi yang digunakan jika pengaturan tersebut memengaruhi perhitungan.
+
+### A10. `document_number_sequences`
+
+MVP Inti
+
+Mengatur nomor dokumen yang ditampilkan kepada pengguna.
+
+| Kolom         | Tipe    | Ketentuan                            |
+| ------------- | ------- | ------------------------------------ |
+| id            | TEXT    | PK, UUID                             |
+| business_id   | TEXT    | FK ke businesses                     |
+| document_type | TEXT    | ORDER, RECEIPT, OTHER                |
+| period_key    | TEXT    | Wajib, gunakan '' jika tanpa periode |
+| prefix        | TEXT    | Nullable                             |
+| last_number   | INTEGER | Default 0                            |
+| number_width  | INTEGER | Default sesuai konfigurasi           |
+| updated_at    | INTEGER | Wajib                                |
+
+Constraint:
+
+* UNIQUE `(business_id, document_type, period_key)`.
+
+* `last_number` tidak boleh negatif.
+
+* Pengambilan nomor harus dilakukan atomik.
+
+* Nomor yang sudah pernah dipakai tidak boleh digunakan ulang, termasuk nomor pesanan yang dibatalkan.
+
+Contoh nomor pesanan:
+
+```text
+ORD-202612-000001
+ORD-202612-000002
+ORD-202612-000003
+```
+
+Nomor internal UUID tetap terpisah dari nomor dokumen yang dibaca pengguna.
+
+### 8.11. Ringkasan relasi Kelompok A
+
+```mermaid
+
+erDiagram
+    BUSINESSES ||--o{ USERS : memiliki
+    BUSINESSES ||--o{ REGISTERED_DEVICES : mendaftarkan
+    USERS ||--o{ USER_PERMISSIONS : menerima
+    USERS ||--o{ USER_SESSIONS : menggunakan
+    REGISTERED_DEVICES ||--o{ USER_SESSIONS : digunakan
+    BUSINESSES ||--o{ AUDIT_LOGS : mencatat
+    USERS o|--o{ AUDIT_LOGS : melakukan
+    BUSINESSES ||--o{ ONBOARDING_PROGRESS : menyimpan
+    BUSINESSES ||--o{ BUSINESS_SETTINGS : mengatur
+    BUSINESSES ||--o{ BUSINESS_SETTING_VERSIONS : memiliki
+    BUSINESSES ||--o{ DOCUMENT_NUMBER_SEQUENCES : menggunakan
+```
+
+### 8.12. Temuan audit Kelompok A
+
+Ada tiga hal yang harus diperhatikan ketika implementasi nanti:
+
+* Pemilik usaha tidak boleh terkunci keluar. Sistem harus menjamin setidaknya satu akun OWNER aktif, termasuk ketika akun pemilik lain dinonaktifkan.
+
+* Nomor dokumen harus tahan terhadap aplikasi yang berhenti mendadak. Pengambilan nomor dan penyimpanan pesanan harus dirancang agar tidak menghasilkan nomor ganda.
+
+* Pengaturan historis tidak boleh tertimpa. Perubahan harga dan aturan operasional harus menggunakan versi atau snapshot yang sesuai.
+
+Kelompok A
+
+10 tabel diperinci
+
+Spesifikasi kolom, tipe data, relasi, dan aturan utama sudah disusun. Belum menjadi SQL final atau Room Entity.
+
+Berikutnya: Kelompok B — Pelanggan, Layanan, Tarif, Pesanan, dan Revisi.
+
+Kelompok ini sangat penting karena menjadi pusat transaksi aplikasi. Kita akan memastikan perhitungan harga, berat aktual, berat tagihan, diskon, biaya tambahan, dan revisi pesanan tidak menimbulkan ketidaksesuaian antara nota, pembayaran, dan laporan.
+
+### Tahap 8 — Kamus Data Final
+
+### Kelompok B: Pelanggan, Layanan, Tarif, Pesanan, dan Revisi
+
+Kelompok ini merupakan inti operasional aplikasi. Struktur harus mampu menangani laundry kiloan, satuan, variasi layanan, biaya tambahan, diskon, dan perubahan pesanan tanpa merusak histori transaksi.
+
+Ada 15 tabel dalam kelompok ini.
+
+### B1. `customers`
+
+MVP Inti
+
+Menyimpan profil pelanggan milik satu usaha laundry.
+
+| Kolom            | Tipe    | Ketentuan             |
+| ---------------- | ------- | --------------------- |
+| id               | TEXT    | PK, UUID              |
+| business_id      | TEXT    | FK ke businesses      |
+| customer_number  | TEXT    | Wajib, unik per usaha |
+| name             | TEXT    | Wajib                 |
+| normalized_name  | TEXT    | Untuk pencarian       |
+| phone            | TEXT    | Nullable              |
+| normalized_phone | TEXT    | Nullable              |
+| address          | TEXT    | Nullable              |
+| notes            | TEXT    | Nullable              |
+| status           | TEXT    | ACTIVE, ARCHIVED      |
+| created_at       | INTEGER | Wajib                 |
+| updated_at       | INTEGER | Wajib                 |
+
+Constraint:
+
+* UNIQUE `(business_id, id)`.
+
+* UNIQUE `(business_id, customer_number)`.
+
+* Nama dan nomor telepon tidak boleh menjadi UNIQUE.
+
+* Nomor telepon boleh kosong.
+
+* Pelanggan yang mempunyai transaksi tidak boleh dihapus sembarangan.
+
+Aturan bisnis:
+
+* Nomor pelanggan dibuat otomatis.
+
+* Pencarian dapat menggunakan nama dan nomor telepon.
+
+* Sistem boleh memberi peringatan dugaan pelanggan duplikat, tetapi tidak boleh otomatis menggabungkan profil.
+
+### B2. `customer_notes`
+
+MVP Lanjutan
+
+Menyimpan catatan hubungan dan penanganan khusus pelanggan.
+
+| Kolom              | Tipe    | Ketentuan                          |
+| ------------------ | ------- | ---------------------------------- |
+| id                 | TEXT    | PK                                 |
+| business_id        | TEXT    | Wajib                              |
+| customer_id        | TEXT    | FK ke customers                    |
+| note_type          | TEXT    | GENERAL, SERVICE, COMPLAINT, OTHER |
+| content            | TEXT    | Wajib                              |
+| created_by_user_id | TEXT    | Nullable                           |
+| created_at         | INTEGER | Wajib                              |
+| updated_at         | INTEGER | Wajib                              |
+| status             | TEXT    | ACTIVE, ARCHIVED                   |
+
+Catatan harus memiliki pembuat dan waktu pembuatan. Catatan historis penting tidak boleh diubah tanpa jejak audit.
+
+### B3. `customer_preferences`
+
+MVP Lanjutan
+
+Menyimpan preferensi pelanggan yang digunakan untuk pelayanan.
+
+| Kolom              | Tipe    | Ketentuan                      |
+| ------------------ | ------- | ------------------------------ |
+| id                 | TEXT    | PK                             |
+| business_id        | TEXT    | Wajib                          |
+| customer_id        | TEXT    | FK                             |
+| preference_key     | TEXT    | Wajib                          |
+| preference_value   | TEXT    | Wajib                          |
+| value_type         | TEXT    | STRING, INTEGER, BOOLEAN, JSON |
+| updated_by_user_id | TEXT    | Nullable                       |
+| updated_at         | INTEGER | Wajib                          |
+
+Constraint:
+
+\- UNIQUE `(business_id, customer_id, preference_key)`.
+
+Contoh:
+
+* pewangi pilihan;
+
+* cara pelipatan;
+
+* perhatian terhadap bahan tertentu;
+
+* instruksi pelayanan.
+
+Preferensi tidak boleh otomatis diterapkan ke pesanan tanpa dapat diperiksa dan dikonfirmasi petugas.
+
+### B4. `customer_follow_ups`
+
+MVP Lanjutan
+
+Menyimpan tindak lanjut hubungan pelanggan.
+
+| Kolom            | Tipe    | Ketentuan                          |
+| ---------------- | ------- | ---------------------------------- |
+| id               | TEXT    | PK                                 |
+| business_id      | TEXT    | Wajib                              |
+| customer_id      | TEXT    | FK                                 |
+| follow_up_type   | TEXT    | SERVICE, COMPLAINT, PAYMENT, OTHER |
+| description      | TEXT    | Wajib                              |
+| due_at           | INTEGER | Nullable                           |
+| status           | TEXT    | PENDING, COMPLETED, CANCELLED      |
+| assigned_user_id | TEXT    | Nullable                           |
+| completed_at     | INTEGER | Nullable                           |
+| created_at       | INTEGER | Wajib                              |
+
+Pengingat tindak lanjut harus dapat dinonaktifkan atau diselesaikan. Tidak boleh terus menghasilkan notifikasi setelah status selesai.
+
+### B5. `customer_consents`
+
+Riwayat persetujuan
+
+Mencatat persetujuan pelanggan secara terpisah untuk keanggotaan dan pemasaran.
+
+| Kolom               | Tipe    | Ketentuan             |
+| ------------------- | ------- | --------------------- |
+| id                  | TEXT    | PK                    |
+| business_id         | TEXT    | Wajib                 |
+| customer_id         | TEXT    | FK                    |
+| consent_type        | TEXT    | MEMBERSHIP, MARKETING |
+| consent_status      | TEXT    | GRANTED, REVOKED      |
+| source              | TEXT    | FORM, STAFF, OTHER    |
+| recorded_by_user_id | TEXT    | Nullable              |
+| created_at          | INTEGER | Wajib                 |
+| notes               | TEXT    | Nullable              |
+
+Penting: tabel ini merupakan histori append-only. Jangan memakai UNIQUE `(business_id, customer_id, consent_type)` karena pelanggan dapat memberikan persetujuan, mencabutnya, lalu memberikan persetujuan kembali.
+
+Status persetujuan terkini ditentukan dari peristiwa terakhir yang sah.
+
+### B6. `service_categories`
+
+MVP Inti
+
+| Kolom       | Tipe    | Ketentuan        |
+| ----------- | ------- | ---------------- |
+| id          | TEXT    | PK               |
+| business_id | TEXT    | Wajib            |
+| name        | TEXT    | Wajib            |
+| code        | TEXT    | Wajib            |
+| description | TEXT    | Nullable         |
+| sort_order  | INTEGER | Default 0        |
+| status      | TEXT    | ACTIVE, INACTIVE |
+| created_at  | INTEGER | Wajib            |
+| updated_at  | INTEGER | Wajib            |
+
+Constraint:
+
+* UNIQUE `(business_id, code)`.
+
+* Kategori yang sudah digunakan tidak dihapus, tetapi dinonaktifkan.
+
+Contoh kategori:
+
+* Kiloan.
+
+* Satuan.
+
+* Sepatu.
+
+* Tas.
+
+* Karpet.
+
+### B7. `services`
+
+MVP Inti
+
+Menyimpan katalog layanan utama.
+
+| Kolom                      | Tipe    | Ketentuan                   |
+| -------------------------- | ------- | --------------------------- |
+| id                         | TEXT    | PK                          |
+| business_id                | TEXT    | Wajib                       |
+| category_id                | TEXT    | FK                          |
+| service_code               | TEXT    | Wajib                       |
+| name                       | TEXT    | Wajib                       |
+| unit_code                  | TEXT    | KG, PCS, PAIR, ITEM, dll.   |
+| pricing_mode               | TEXT    | PER_WEIGHT, PER_UNIT, FIXED |
+| base_price                 | INTEGER | Rupiah                      |
+| estimated_duration_minutes | INTEGER | Nullable                    |
+| description                | TEXT    | Nullable                    |
+| status                     | TEXT    | ACTIVE, INACTIVE            |
+| created_at                 | INTEGER | Wajib                       |
+| updated_at                 | INTEGER | Wajib                       |
+
+Constraint:
+
+* UNIQUE `(business_id, service_code)`.
+
+* `base_price` tidak boleh negatif.
+
+* Layanan yang sudah digunakan tidak boleh dihapus.
+
+* Harga transaksi lama tetap memakai snapshot.
+
+### B8. `service_variants`
+
+MVP Inti
+
+Menyimpan variasi layanan seperti Reguler, Express, dan Same Day.
+
+| Kolom                           | Tipe    | Ketentuan                     |
+| ------------------------------- | ------- | ----------------------------- |
+| id                              | TEXT    | PK                            |
+| business_id                     | TEXT    | Wajib                         |
+| service_id                      | TEXT    | FK                            |
+| variant_code                    | TEXT    | Wajib                         |
+| name                            | TEXT    | Wajib                         |
+| pricing_mode                    | TEXT    | FIXED_PRICE, PRICE_ADJUSTMENT |
+| fixed_price                     | INTEGER | Nullable                      |
+| adjustment_type                 | TEXT    | FIXED_AMOUNT, PERCENTAGE      |
+| adjustment_value                | INTEGER | Nullable                      |
+| minimum_weight_grams            | INTEGER | Nullable                      |
+| minimum_fee                     | INTEGER | Nullable                      |
+| weight_rounding_mode            | TEXT    | NONE, UP, DOWN, NEAREST       |
+| weight_rounding_increment_grams | INTEGER | Nullable                      |
+| estimated_duration_minutes      | INTEGER | Nullable                      |
+| cutoff_time                     | TEXT    | Nullable                      |
+| status                          | TEXT    | ACTIVE, INACTIVE              |
+| created_at                      | INTEGER | Wajib                         |
+| updated_at                      | INTEGER | Wajib                         |
+
+Validasi:
+
+* `FIXED_PRICE` wajib mempunyai `fixed_price` dan tidak memakai `adjustment_type`.
+
+* `PRICE_ADJUSTMENT` wajib mempunyai `adjustment_type` dan `adjustment_value`.
+
+* Persentase menggunakan basis point.
+
+* `minimum_weight_grams` dan `minimum_fee` tidak boleh negatif.
+
+* Jika pembulatan aktif, increment wajib lebih dari nol.
+
+* Nilai konfigurasi harus divalidasi sesuai jenis layanan.
+
+Contoh:
+
+Harga Reguler Rp8.000/kg. Express menambahkan Rp3.000/kg.
+
+* Mode: `PRICE_ADJUSTMENT`
+
+* Adjustment: `FIXED_AMOUNT`
+
+* Nilai: 3000
+
+Harga akhir: Rp11.000/kg.
+
+### B9. `service_additional_fees`
+
+MVP Inti
+
+Menyimpan biaya tambahan seperti layanan khusus atau biaya penanganan.
+
+| Kolom               | Tipe    | Ketentuan                   |
+| ------------------- | ------- | --------------------------- |
+| id                  | TEXT    | PK                          |
+| business_id         | TEXT    | Wajib                       |
+| service_id          | TEXT    | Nullable                    |
+| fee_code            | TEXT    | Wajib                       |
+| name                | TEXT    | Wajib                       |
+| applicability_scope | TEXT    | SERVICE_ITEM, ORDER         |
+| calculation_type    | TEXT    | FIXED, PER_UNIT, PERCENTAGE |
+| amount              | INTEGER | Wajib                       |
+| is_optional         | INTEGER | 0 atau 1                    |
+| application_mode    | TEXT    | MANUAL, AUTOMATIC           |
+| description         | TEXT    | Nullable                    |
+| status              | TEXT    | ACTIVE, INACTIVE            |
+
+Aturan:
+
+* `SERVICE_ITEM` dapat terkait dengan layanan tertentu.
+
+* `ORDER` berlaku pada keseluruhan pesanan.
+
+* `MANUAL` memerlukan tindakan pengguna.
+
+* `AUTOMATIC` hanya boleh diterapkan jika syaratnya jelas dan dapat diuji.
+
+* Jangan membangun rule engine bebas pada MVP.
+
+### B10. `orders`
+
+MVP Inti
+
+Tabel utama pesanan laundry.
+
+| Kolom                   | Tipe    | Ketentuan             |
+| ----------------------- | ------- | --------------------- |
+| id                      | TEXT    | PK                    |
+| business_id             | TEXT    | Wajib                 |
+| customer_id             | TEXT    | FK                    |
+| order_number            | TEXT    | Wajib, unik per usaha |
+| idempotency_key         | TEXT    | Wajib                 |
+| order_status            | TEXT    | Status operasional    |
+| payment_status          | TEXT    | UNPAID, PARTIAL, PAID |
+| subtotal                | INTEGER | Rupiah                |
+| discount_total          | INTEGER | Rupiah                |
+| additional_fee_total    | INTEGER | Rupiah                |
+| grand_total             | INTEGER | Rupiah                |
+| estimated_completion_at | INTEGER | Nullable              |
+| actual_completed_at     | INTEGER | Nullable              |
+| handed_over_at          | INTEGER | Nullable              |
+| notes                   | TEXT    | Nullable              |
+| created_by_user_id      | TEXT    | FK                    |
+| created_at              | INTEGER | Wajib                 |
+| updated_at              | INTEGER | Wajib                 |
+
+Constraint:
+
+* UNIQUE `(business_id, id)`.
+
+* UNIQUE `(business_id, order_number)`.
+
+* UNIQUE `(business_id, idempotency_key)`.
+
+* Composite FK ke pelanggan dan pengguna.
+
+### Catatan penting tentang status
+
+`order_status` dan `payment_status` harus terpisah.
+
+Contoh:
+
+* Pesanan selesai, belum dibayar.
+
+* Pesanan sedang diproses, sudah dibayar lunas.
+
+* Pesanan siap diambil, pembayaran masih sebagian.
+
+Jangan menyimpulkan status produksi dari status pembayaran atau sebaliknya.
+
+### Catatan perhitungan
+
+Rumus dasar:
+
+\\text{Grand Total} =
+\\text{Subtotal} -
+\\text{Diskon} +
+\\text{Biaya Tambahan}
+
+Nilai yang tersimpan harus merupakan hasil perhitungan yang dapat direkonstruksi dari rincian transaksi dan snapshot harga.
+
+### B11. `order_items`
+
+MVP Inti
+
+Menyimpan setiap layanan yang dipesan.
+
+| Kolom                    | Tipe    | Ketentuan |
+| ------------------------ | ------- | --------- |
+| id                       | TEXT    | PK        |
+| business_id              | TEXT    | Wajib     |
+| order_id                 | TEXT    | FK        |
+| service_id               | TEXT    | FK        |
+| service_name_snapshot    | TEXT    | Wajib     |
+| service_code_snapshot    | TEXT    | Wajib     |
+| unit_code_snapshot       | TEXT    | Wajib     |
+| variant_id               | TEXT    | Nullable  |
+| variant_name_snapshot    | TEXT    | Nullable  |
+| quantity                 | INTEGER | Wajib     |
+| actual_weight_grams      | INTEGER | Nullable  |
+| billable_weight_grams    | INTEGER | Nullable  |
+| unit_price               | INTEGER | Rupiah    |
+| base_price_snapshot      | INTEGER | Rupiah    |
+| pricing_formula_snapshot | TEXT    | Wajib     |
+| line_subtotal            | INTEGER | Rupiah    |
+| line_discount            | INTEGER | Rupiah    |
+| line_additional_fee      | INTEGER | Rupiah    |
+| line_total               | INTEGER | Rupiah    |
+| created_at               | INTEGER | Wajib     |
+
+### Arti kolom berat
+
+* `actual_weight_grams`: berat aktual yang ditimbang.
+
+* `billable_weight_grams`: berat yang digunakan dalam perhitungan tagihan.
+
+Keduanya tidak boleh dicampur.
+
+### Arti `unit_price`
+
+* Untuk layanan kiloan: harga per kg dalam rupiah.
+
+* Untuk layanan satuan: harga per unit dalam rupiah.
+
+Nilai kuantitas tetap disimpan sesuai satuan yang digunakan. Berat disimpan dalam gram untuk menghindari masalah pembulatan desimal.
+
+### B12. `order_adjustments`
+
+MVP Inti
+
+Mencatat diskon, biaya tambahan, dan koreksi harga.
+
+| Kolom               | Tipe    | Ketentuan                                  |
+| ------------------- | ------- | ------------------------------------------ |
+| id                  | TEXT    | PK                                         |
+| business_id         | TEXT    | Wajib                                      |
+| order_id            | TEXT    | FK                                         |
+| order_item_id       | TEXT    | Nullable                                   |
+| adjustment_type     | TEXT    | DISCOUNT, ADDITIONAL_FEE, PRICE_CORRECTION |
+| calculation_type    | TEXT    | FIXED, PERCENTAGE                          |
+| calculation_value   | INTEGER | Wajib                                      |
+| calculated_amount   | INTEGER | Rupiah                                     |
+| reason              | TEXT    | Nullable                                   |
+| approved_by_user_id | TEXT    | Nullable                                   |
+| created_by_user_id  | TEXT    | Wajib                                      |
+| created_at          | INTEGER | Wajib                                      |
+
+Aturan:
+
+* Diskon persentase memakai basis point.
+
+* Penyesuaian manual harus menyimpan alasan.
+
+* Koreksi harga tidak menghapus nilai sebelumnya.
+
+* Persetujuan pemilik wajib sesuai batas kewenangan.
+
+### B13. `order_revisions`
+
+MVP Inti
+
+Mencatat perubahan pesanan setelah disimpan.
+
+| Kolom               | Tipe    | Ketentuan                         |
+| ------------------- | ------- | --------------------------------- |
+| id                  | TEXT    | PK                                |
+| business_id         | TEXT    | Wajib                             |
+| order_id            | TEXT    | FK                                |
+| revision_number     | INTEGER | Wajib                             |
+| revision_type       | TEXT    | EDIT, PRICE_CHANGE, CANCEL, OTHER |
+| before_snapshot     | TEXT    | Wajib                             |
+| after_snapshot      | TEXT    | Wajib                             |
+| reason              | TEXT    | Wajib                             |
+| created_by_user_id  | TEXT    | Wajib                             |
+| approved_by_user_id | TEXT    | Nullable                          |
+| created_at          | INTEGER | Wajib                             |
+
+Constraint:
+
+* UNIQUE `(business_id, order_id, revision_number)`.
+
+* Snapshot harus mempunyai versi format.
+
+* Perubahan tidak boleh menghapus histori pembayaran.
+
+* Perubahan harga atau diskon di luar kewenangan harus menunggu persetujuan.
+
+### B14. `order_work_groups`
+
+MVP Lanjutan
+
+Mendukung pembagian pekerjaan satu pesanan menjadi beberapa kelompok kerja.
+
+| Kolom       | Tipe    | Ketentuan                      |
+| ----------- | ------- | ------------------------------ |
+| id          | TEXT    | PK                             |
+| business_id | TEXT    | Wajib                          |
+| order_id    | TEXT    | FK                             |
+| group_name  | TEXT    | Wajib                          |
+| status      | TEXT    | PENDING, PROCESSING, COMPLETED |
+| created_at  | INTEGER | Wajib                          |
+| updated_at  | INTEGER | Wajib                          |
+
+Satu pesanan dapat memiliki beberapa kelompok kerja, tetapi tidak menciptakan pesanan baru.
+
+### B15. `order_work_group_items`
+
+MVP Lanjutan
+
+Mengalokasikan bagian rincian pesanan ke kelompok kerja.
+
+| Kolom              | Tipe    | Ketentuan |
+| ------------------ | ------- | --------- |
+| id                 | TEXT    | PK        |
+| business_id        | TEXT    | Wajib     |
+| work_group_id      | TEXT    | FK        |
+| order_item_id      | TEXT    | FK        |
+| allocated_quantity | INTEGER | Wajib     |
+| created_at         | INTEGER | Wajib     |
+
+Constraint:
+
+* Kuantitas harus lebih dari nol.
+
+* Alokasi tidak boleh melebihi kuantitas pesanan.
+
+* Pemeriksaan harus dilakukan atomik jika terdapat beberapa kelompok kerja.
+
+### 8.16. Peta relasi Kelompok B
+
+```mermaid
+
+erDiagram
+    CUSTOMERS ||--o{ ORDERS : memiliki
+    SERVICE_CATEGORIES ||--o{ SERVICES : mengelompokkan
+    SERVICES ||--o{ SERVICE_VARIANTS : memiliki
+    SERVICES ||--o{ SERVICE_ADDITIONAL_FEES : memiliki
+    ORDERS ||--|{ ORDER_ITEMS : berisi
+    SERVICES ||--o{ ORDER_ITEMS : digunakan
+    ORDERS ||--o{ ORDER_ADJUSTMENTS : memiliki
+    ORDERS ||--o{ ORDER_REVISIONS : direvisi
+    ORDERS ||--o{ ORDER_WORK_GROUPS : dibagi
+    ORDER_WORK_GROUPS ||--o{ ORDER_WORK_GROUP_ITEMS : memiliki
+    ORDER_ITEMS ||--o{ ORDER_WORK_GROUP_ITEMS : dialokasikan
+    CUSTOMERS ||--o{ CUSTOMER_NOTES : memiliki
+    CUSTOMERS ||--o{ CUSTOMER_PREFERENCES : memiliki
+    CUSTOMERS ||--o{ CUSTOMER_FOLLOW_UPS : memiliki
+    CUSTOMERS ||--o{ CUSTOMER_CONSENTS : memiliki
+```
+
+### 8.17. Temuan audit Kelompok B
+
+Ada empat hal yang wajib diperhatikan saat membuat implementasi:
+
+* Perhitungan kiloan: berat aktua
+n berat tagihan harus terpisah.
+Harga historis: seluruh harga, varian, biaya, dan diskon harus mempunyai snapshot.
+Revisi pesanan: perubahan harus mencatat sebelum dan sesudah, bukan hanya menyimpan nilai terakhir.
+Persetujuan: karyawan tidak boleh mengubah harga atau memberikan diskon di luar kewenangannya.
+Ada satu hal tambahan yang perlu dibakukan pada implementasi: perubahan rincian pesanan yang sudah mempunyai pembayaran harus menghitung ulang kewajiban secara konsisten, tanpa mengubah atau menghapus transaksi pembayaran sebelumnya.
+Kelompok B
+Spesifikasi konseptual kolom, relasi, dan aturan utama telah disusun. Belum menjadi SQL final atau Room Entity.
+
+### Tahap 8 — Kamus Data Final
+
+### Kelompok C: Produksi, QC, Penyerahan, dan Insiden
+
+Kelompok ini mengatur perjalanan pesanan sejak masuk ke proses produksi sampai seluruh barang diserahkan kepada pelanggan.
+
+Ada 15 tabel. Sebagian besar merupakan bagian MVP Inti, sedangkan penyimpanan lokasi dan pekerjaan ulang yang lebih kompleks masuk MVP Lanjutan.
+
+Prinsip penting: perubahan workflow tidak boleh mengubah tahapan pesanan lama. Setiap pesanan harus mempunyai snapshot alur produksi yang digunakan ketika pesanan dibuat.
+
+### C1. `production_workflows`
+
+MVP Inti
+
+Menyimpan konfigurasi alur produksi milik usaha.
+
+| Kolom          | Tipe    | Ketentuan                        |
+| -------------- | ------- | -------------------------------- |
+| id             | TEXT    | PK, UUID                         |
+| business_id    | TEXT    | Wajib                            |
+| name           | TEXT    | Wajib                            |
+| workflow_type  | TEXT    | SIMPLE, MEDIUM, DETAILED, CUSTOM |
+| description    | TEXT    | Nullable                         |
+| is_default     | INTEGER | 0 atau 1                         |
+| status         | TEXT    | ACTIVE, INACTIVE                 |
+| version_number | INTEGER | Wajib                            |
+| created_at     | INTEGER | Wajib                            |
+| updated_at     | INTEGER | Wajib                            |
+
+Constraint:
+
+* UNIQUE `(business_id, id)`.
+
+* Maksimal satu workflow default yang aktif per usaha.
+
+* Versi workflow yang sudah digunakan tidak boleh ditimpa.
+
+* `CUSTOM` disediakan untuk perluasan; editor workflow bebas bukan bagian MVP.
+
+### C2. `production_stages`
+
+MVP Inti
+
+Menyimpan daftar tahapan dalam suatu workflow.
+
+| Kolom           | Tipe    | Ketentuan                  |
+| --------------- | ------- | -------------------------- |
+| id              | TEXT    | PK                         |
+| business_id     | TEXT    | Wajib                      |
+| workflow_id     | TEXT    | FK ke production_workflows |
+| stage_code      | TEXT    | Wajib                      |
+| stage_name      | TEXT    | Wajib                      |
+| sequence_number | INTEGER | Wajib                      |
+| is_required     | INTEGER | 0 atau 1                   |
+| is_active       | INTEGER | 0 atau 1                   |
+| created_at      | INTEGER | Wajib                      |
+
+Constraint:
+
+* UNIQUE `(business_id, workflow_id, stage_code)`.
+
+* UNIQUE `(business_id, workflow_id, sequence_number)`.
+
+* Urutan tahapan harus valid dan tidak boleh memiliki nomor urut ganda.
+
+* Tahapan yang sudah digunakan dalam snapshot pesanan tidak boleh dihapus.
+
+Contoh tahapan:
+
+| Kode        | Nama                 |
+| ----------- | -------------------- |
+| RECEIVED    | Diterima             |
+| SORTING     | Pemilahan            |
+| WASHING     | Pencucian            |
+| DRYING      | Pengeringan          |
+| FINISHING   | Finishing            |
+| QC          | Pemeriksaan kualitas |
+| READY       | Siap diambil         |
+| HANDED_OVER | Diserahkan           |
+
+Pemilik dapat mengaktifkan atau menonaktifkan tahapan yang sudah disediakan sesuai preset.
+
+### C3. `order_item_production_stages`
+
+MVP Inti
+
+Menyimpan snapshot tahapan produksi untuk setiap rincian layanan dalam pesanan.
+
+| Kolom                | Tipe    | Ketentuan                                |
+| -------------------- | ------- | ---------------------------------------- |
+| id                   | TEXT    | PK                                       |
+| business_id          | TEXT    | Wajib                                    |
+| order_id             | TEXT    | FK ke orders                             |
+| order_item_id        | TEXT    | FK ke order_items                        |
+| workflow_id          | TEXT    | Referensi workflow asal                  |
+| workflow_version     | INTEGER | Wajib                                    |
+| stage_code_snapshot  | TEXT    | Wajib                                    |
+| stage_name_snapshot  | TEXT    | Wajib                                    |
+| sequence_number      | INTEGER | Wajib                                    |
+| is_required_snapshot | INTEGER | 0 atau 1                                 |
+| status               | TEXT    | PENDING, IN_PROGRESS, COMPLETED, SKIPPED |
+| started_at           | INTEGER | Nullable                                 |
+| completed_at         | INTEGER | Nullable                                 |
+| updated_at           | INTEGER | Wajib                                    |
+
+Constraint:
+
+* UNIQUE `(business_id, id)`.
+
+* UNIQUE `(business_id, order_item_id, sequence_number)`.
+
+* Composite FK ke order dan order item.
+
+* Status `COMPLETED` membutuhkan waktu penyelesaian.
+
+* Tahapan wajib tidak boleh dilewati tanpa aturan atau otorisasi yang sah.
+
+Alasan memakai snapshot: jika pemilik mengubah workflow bulan depan, pesanan lama tetap mengikuti tahapan yang berlaku saat pesanan tersebut dibuat.
+
+### C4. `production_stage_events`
+
+MVP Inti
+
+Menyimpan histori setiap perubahan tahapan produksi.
+
+| Kolom                | Tipe    | Ketentuan                             |
+| -------------------- | ------- | ------------------------------------- |
+| id                   | TEXT    | PK                                    |
+| business_id          | TEXT    | Wajib                                 |
+| order_id             | TEXT    | FK                                    |
+| order_item_id        | TEXT    | FK                                    |
+| production_stage_id  | TEXT    | FK                                    |
+| event_type           | TEXT    | STARTED, COMPLETED, SKIPPED, REOPENED |
+| previous_status      | TEXT    | Nullable                              |
+| new_status           | TEXT    | Wajib                                 |
+| performed_by_user_id | TEXT    | Nullable                              |
+| notes                | TEXT    | Nullable                              |
+| created_at           | INTEGER | Wajib                                 |
+
+Aturan:
+
+* Histori append-only.
+
+* Perubahan status dicatat sebagai event baru.
+
+* Koreksi dilakukan dengan event baru, bukan mengubah histori lama.
+
+* Perubahan status harus memvalidasi tahapan sebelumnya dan aturan workflow.
+
+### C5. `tasks`
+
+MVP Inti
+
+Menyimpan tugas operasional yang perlu dikerjakan karyawan.
+
+| Kolom              | Tipe    | Ketentuan                                     |
+| ------------------ | ------- | --------------------------------------------- |
+| id                 | TEXT    | PK                                            |
+| business_id        | TEXT    | Wajib                                         |
+| task_code          | TEXT    | Wajib                                         |
+| title              | TEXT    | Wajib                                         |
+| description        | TEXT    | Nullable                                      |
+| task_type          | TEXT    | PRODUCTION, QC, HANDOVER, FOLLOW_UP, OTHER    |
+| target_type        | TEXT    | ORDER, ORDER_ITEM, PRODUCTION_STAGE, INCIDENT |
+| target_id          | TEXT    | Wajib                                         |
+| priority           | TEXT    | LOW, NORMAL, HIGH, URGENT                     |
+| status             | TEXT    | PENDING, IN_PROGRESS, COMPLETED, CANCELLED    |
+| due_at             | INTEGER | Nullable                                      |
+| created_by_user_id | TEXT    | Nullable                                      |
+| completed_at       | INTEGER | Nullable                                      |
+| created_at         | INTEGER | Wajib                                         |
+| updated_at         | INTEGER | Wajib                                         |
+
+Catatan relasi penting: `target_type` dan `target_id` merupakan referensi operasional fleksibel, bukan foreign key database. Integritas target harus divalidasi oleh domain service.
+
+Jangan memakai pola polimorfik ini untuk relasi keuangan, ledger, atau data yang membutuhkan integritas FK mutlak.
+
+### C6. `task_assignees`
+
+MVP Inti
+
+Menghubungkan tugas dengan karyawan yang bertanggung jawab.
+
+| Kolom               | Tipe    | Ketentuan                  |
+| ------------------- | ------- | -------------------------- |
+| id                  | TEXT    | PK                         |
+| business_id         | TEXT    | Wajib                      |
+| task_id             | TEXT    | FK ke tasks                |
+| user_id             | TEXT    | FK ke users                |
+| assigned_by_user_id | TEXT    | Nullable                   |
+| assigned_at         | INTEGER | Wajib                      |
+| unassigned_at       | INTEGER | Nullable                   |
+| status              | TEXT    | ACTIVE, COMPLETED, REMOVED |
+
+Constraint:
+
+* Composite FK ke tasks dan users.
+
+* Satu karyawan tidak boleh mempunyai penugasan aktif ganda pada tugas yang sama.
+
+* Penugasan lama tetap disimpan sebagai histori.
+
+### C7. `quality_checks`
+
+MVP Inti
+
+Mencatat pemeriksaan kualitas pesanan atau rincian layanan.
+
+| Kolom              | Tipe    | Ketentuan  |
+| ------------------ | ------- | ---------- |
+| id                 | TEXT    | PK         |
+| business_id        | TEXT    | Wajib      |
+| order_id           | TEXT    | FK         |
+| order_item_id      | TEXT    | FK         |
+| attempt_number     | INTEGER | Wajib      |
+| check_status       | TEXT    | PASS, FAIL |
+| checked_by_user_id | TEXT    | Wajib      |
+| checked_at         | INTEGER | Wajib      |
+| notes              | TEXT    | Nullable   |
+| created_at         | INTEGER | Wajib      |
+
+Constraint:
+
+* UNIQUE `(business_id, order_item_id, attempt_number)`.
+
+* Setiap pemeriksaan baru mendapatkan nomor percobaan berikutnya.
+
+* Pemeriksaan gagal tidak menghapus pemeriksaan sebelumnya.
+
+* Satu pesanan dapat mempunyai pemeriksaan berbeda untuk setiap rincian layanan.
+
+### C8. `quality_check_findings`
+
+MVP Inti
+
+Menyimpan temuan spesifik dalam pemeriksaan kualitas.
+
+| Kolom               | Tipe    | Ketentuan                         |
+| ------------------- | ------- | --------------------------------- |
+| id                  | TEXT    | PK                                |
+| business_id         | TEXT    | Wajib                             |
+| quality_check_id    | TEXT    | FK                                |
+| finding_code        | TEXT    | Wajib                             |
+| finding_type        | TEXT    | STAIN, DAMAGE, COLOR, ODOR, OTHER |
+| description         | TEXT    | Wajib                             |
+| severity            | TEXT    | LOW, MEDIUM, HIGH                 |
+| resolution_status   | TEXT    | OPEN, RESOLVED, ACCEPTED          |
+| resolution_notes    | TEXT    | Nullable                          |
+| resolved_by_user_id | TEXT    | Nullable                          |
+| resolved_at         | INTEGER | Nullable                          |
+| created_at          | INTEGER | Wajib                             |
+
+Temuan dapat berupa noda tersisa, kerusakan, warna luntur, atau bau yang belum hilang.
+
+Jika ditemukan masalah, petugas dapat mengembalikan pekerjaan ke tahap yang relevan. Histori pemeriksaan sebelumnya tetap dipertahankan.
+
+### C9. `storage_locations`
+
+MVP Lanjutan
+
+Menyimpan lokasi penyimpanan barang yang sudah selesai diproses.
+
+| Kolom         | Tipe    | Ketentuan        |
+| ------------- | ------- | ---------------- |
+| id            | TEXT    | PK               |
+| business_id   | TEXT    | Wajib            |
+| location_code | TEXT    | Wajib            |
+| location_name | TEXT    | Wajib            |
+| description   | TEXT    | Nullable         |
+| status        | TEXT    | ACTIVE, INACTIVE |
+| created_at    | INTEGER | Wajib            |
+| updated_at    | INTEGER | Wajib            |
+
+Constraint:
+
+* UNIQUE `(business_id, location_code)`.
+
+* Lokasi yang pernah digunakan tidak boleh dihapus jika masih mempunyai histori penempatan barang.
+
+### C10. `order_item_storage`
+
+MVP Lanjutan
+
+Mencatat penempatan dan perpindahan barang pesanan.
+
+| Kolom               | Tipe    | Ketentuan |
+| ------------------- | ------- | --------- |
+| id                  | TEXT    | PK        |
+| business_id         | TEXT    | Wajib     |
+| order_id            | TEXT    | FK        |
+| order_item_id       | TEXT    | FK        |
+| storage_location_id | TEXT    | FK        |
+| quantity            | INTEGER | Wajib     |
+| stored_at           | INTEGER | Wajib     |
+| removed_at          | INTEGER | Nullable  |
+| stored_by_user_id   | TEXT    | Nullable  |
+| removed_by_user_id  | TEXT    | Nullable  |
+| notes               | TEXT    | Nullable  |
+
+Aturan:
+
+* Kuantitas harus lebih dari nol.
+
+* Penempatan dan pengeluaran barang harus tercatat.
+
+* Kuantitas tersimpan tidak boleh melebihi sisa barang yang belum diserahkan.
+
+* Riwayat perpindahan tidak boleh dihapus.
+
+### C11. `order_handovers`
+
+MVP Inti
+
+Mencatat peristiwa penyerahan barang kepada pelanggan.
+
+| Kolom                  | Tipe    | Ketentuan            |
+| ---------------------- | ------- | -------------------- |
+| id                     | TEXT    | PK                   |
+| business_id            | TEXT    | Wajib                |
+| order_id               | TEXT    | FK                   |
+| handover_number        | INTEGER | Wajib                |
+| recipient_name         | TEXT    | Nullable             |
+| recipient_relation     | TEXT    | Nullable             |
+| handover_status        | TEXT    | COMPLETED, CANCELLED |
+| payment_override_used  | INTEGER | 0 atau 1             |
+| override_reason        | TEXT    | Nullable             |
+| handed_over_by_user_id | TEXT    | Wajib                |
+| handed_over_at         | INTEGER | Wajib                |
+| notes                  | TEXT    | Nullable             |
+| created_at             | INTEGER | Wajib                |
+
+Constraint:
+
+* UNIQUE `(business_id, order_id, handover_number)`.
+
+* Jika pembayaran belum lunas, penyerahan memerlukan izin sesuai kebijakan.
+
+* Pembatalan pencatatan penyerahan harus menghasilkan histori koreksi.
+
+* Pesanan baru dinyatakan sepenuhnya diserahkan jika seluruh kuantitas yang wajib diserahkan sudah terpenuhi.
+
+### C12. `order_handover_items`
+
+MVP Inti
+
+Mencatat rincian barang yang diserahkan pada setiap peristiwa penyerahan.
+
+| Kolom                | Tipe    | Ketentuan |
+| -------------------- | ------- | --------- |
+| id                   | TEXT    | PK        |
+| business_id          | TEXT    | Wajib     |
+| handover_id          | TEXT    | FK        |
+| order_id             | TEXT    | FK        |
+| order_item_id        | TEXT    | FK        |
+| quantity_handed_over | INTEGER | Wajib     |
+| notes                | TEXT    | Nullable  |
+| created_at           | INTEGER | Wajib     |
+
+Aturan:
+
+* Kuantitas harus lebih dari nol.
+
+* Total kuantitas yang diserahkan tidak boleh melebihi kuantitas pesanan.
+
+* Penyerahan sebagian diperbolehkan jika kebijakan usaha mengizinkan.
+
+* Sisa kuantitas harus dapat dihitung dengan akurat.
+
+* Poin loyalitas baru diberikan setelah seluruh pesanan memenuhi kondisi penyerahan penuh, bukan setiap kali penyerahan sebagian.
+
+### C13. `incidents`
+
+MVP Inti
+
+Menyimpan laporan kejadian atau masalah yang berkaitan dengan pesanan.
+
+| Kolom               | Tipe    | Ketentuan                                         |
+| ------------------- | ------- | ------------------------------------------------- |
+| id                  | TEXT    | PK                                                |
+| business_id         | TEXT    | Wajib                                             |
+| order_id            | TEXT    | FK                                                |
+| order_item_id       | TEXT    | Nullable, FK                                      |
+| incident_number     | TEXT    | Wajib                                             |
+| incident_type       | TEXT    | DAMAGE, LOST, STAIN, COLOR_BLEED, MISMATCH, OTHER |
+| severity            | TEXT    | LOW, MEDIUM, HIGH                                 |
+| description         | TEXT    | Wajib                                             |
+| reported_by_user_id | TEXT    | Wajib                                             |
+| assigned_to_user_id | TEXT    | Nullable                                          |
+| status              | TEXT    | OPEN, INVESTIGATING, RESOLVED, CLOSED             |
+| resolution_summary  | TEXT    | Nullable                                          |
+| resolved_by_user_id | TEXT    | Nullable                                          |
+| resolved_at         | INTEGER | Nullable                                          |
+| created_at          | INTEGER | Wajib                                             |
+| updated_at          | INTEGER | Wajib                                             |
+
+Constraint:
+
+* UNIQUE `(business_id, incident_number)`.
+
+* Satu insiden dapat terkait seluruh pesanan atau satu rincian layanan.
+
+* Status dan keputusan penyelesaian harus tercatat.
+
+* Insiden tidak otomatis mengubah status pembayaran atau pesanan.
+
+### C14. `incident_events`
+
+MVP Inti
+
+Mencatat histori penanganan insiden.
+
+| Kolom                | Tipe    | Ketentuan                                                              |
+| -------------------- | ------- | ---------------------------------------------------------------------- |
+| id                   | TEXT    | PK                                                                     |
+| business_id          | TEXT    | Wajib                                                                  |
+| incident_id          | TEXT    | FK                                                                     |
+| event_type           | TEXT    | REPORTED, ASSIGNED, INVESTIGATED, DECISION, RESOLVED, CLOSED, REOPENED |
+| previous_status      | TEXT    | Nullable                                                               |
+| new_status           | TEXT    | Nullable                                                               |
+| description          | TEXT    | Nullable                                                               |
+| decision_type        | TEXT    | Nullable                                                               |
+| performed_by_user_id | TEXT    | Nullable                                                               |
+| created_at           | INTEGER | Wajib                                                                  |
+
+Contoh keputusan:
+
+* Cuci ulang.
+
+* Perbaikan.
+
+* Penggantian.
+
+* Kompensasi.
+
+* Pengembalian uang.
+
+* Penjelasan kepada pelanggan tanpa kompensasi.
+
+Keputusan yang berdampak keuangan harus diteruskan ke modul keuangan melalui transaksi yang sesuai. Jangan mencatat kompensasi hanya sebagai perubahan status insiden.
+
+### C15. `rework_jobs`
+
+MVP Lanjutan
+
+Mencatat pekerjaan ulang akibat kegagalan QC atau insiden.
+
+| Kolom                   | Tipe    | Ketentuan                                  |
+| ----------------------- | ------- | ------------------------------------------ |
+| id                      | TEXT    | PK                                         |
+| business_id             | TEXT    | Wajib                                      |
+| order_id                | TEXT    | FK                                         |
+| order_item_id           | TEXT    | FK                                         |
+| incident_id             | TEXT    | Nullable, FK                               |
+| source_quality_check_id | TEXT    | Nullable, FK                               |
+| rework_type             | TEXT    | REWASH, REPROCESS, REPAIR, OTHER           |
+| description             | TEXT    | Wajib                                      |
+| status                  | TEXT    | PENDING, IN_PROGRESS, COMPLETED, CANCELLED |
+| assigned_to_user_id     | TEXT    | Nullable                                   |
+| created_by_user_id      | TEXT    | Wajib                                      |
+| completed_at            | INTEGER | Nullable                                   |
+| created_at              | INTEGER | Wajib         
+
+Aturan:
+Pekerjaan ulang tetap terkait pesanan asli.
+Tidak menciptakan order baru.
+Tidak mengonsumsi kredit transaksi baru.
+Tidak menghasilkan poin loyalitas baru.
+Jika ada biaya atau kompensasi, catat melalui modul keuangan yang sesuai.
+
+8.17. Temuan audit Kelompok C
+Ada enam kontrol yang tidak boleh diabaikan saat implementasi.
+Snapshot workflow: perubahan alur produksi hanya berlaku untuk pesanan baru.
+Histori tahap: setiap perubahan tahap harus tercatat dan tidak boleh menghapus event lama.
+QC berulang: pemeriksaan gagal tidak boleh menimpa hasil pemeriksaan sebelumnya.
+Penyerahan sebagian: akumulasi barang yang diserahkan harus selalu berada dalam batas kuantitas pesanan.
+Poin loyalitas: poin baru diperoleh setelah penyerahan seluruh pesanan, satu kali saja.
+Insiden dan keuangan: keputusan kompensasi atau refund harus melalui modul keuangan, bukan sekadar mengubah status insiden.
+Satu hal yang perlu diperhatikan pada desain ini
+
+tasks.target_type dan tasks.target_id sengaja dibuat fleksibel. Konsekuensinya, integritas relasinya tidak dapat dijamin oleh foreign key biasa. Implementasi wajib memvalidasi bahwa target benar-benar ada dan berasal dari usaha yang sama. Untuk MVP, ini dapat diterima karena tabel tugas hanya mendukung penugasan operasional.
+
+Kelompok C
+Kamus data konseptual sudah diperinci. Constraint lintas tabel dan kesesuaian dengan tabel attachment, pembayaran, serta loyalty tetap masuk audit silang akhir.
+
+
+### Tahap 8 — Kamus Data Final
+
+### Kelompok D: Keuangan, Pembayaran, Pengeluaran, Piutang, dan Refund
+
+Kelompok ini mencakup pencatatan uang masuk dan keluar, pembayaran pesanan, pembayaran bertahap, pengeluaran operasional, piutang, deposit pelanggan, dan pengembalian uang.
+
+Ada 21 tabel dalam rancangan Kelompok D.
+
+Prinsip utamanya: saldo tidak boleh diubah langsung. Semua perubahan harus berasal dari transaksi yang tercatat dan dapat ditelusuri.
+
+### D1. `financial_accounts`
+
+MVP Inti
+
+Menyimpan rekening atau tempat penyimpanan uang usaha.
+
+| Kolom                 | Tipe    | Ketentuan                  |
+| --------------------- | ------- | -------------------------- |
+| id                    | TEXT    | PK, UUID                   |
+| business_id           | TEXT    | Wajib                      |
+| account_code          | TEXT    | Wajib, unik per usaha      |
+| account_name          | TEXT    | Wajib                      |
+| account_type          | TEXT    | CASH, BANK, EWALLET, OTHER |
+| provider_name         | TEXT    | Nullable                   |
+| account_number_masked | TEXT    | Nullable                   |
+| opening_balance       | INTEGER | Rupiah                     |
+| is_default            | INTEGER | 0 atau 1                   |
+| status                | TEXT    | ACTIVE, INACTIVE           |
+| created_at            | INTEGER | Wajib                      |
+| updated_at            | INTEGER | Wajib                      |
+
+Aturan:
+
+* Rekening tidak boleh dihapus jika sudah mempunyai transaksi.
+
+* Saldo berjalan dihitung dari saldo awal dan posting transaksi.
+
+* Nomor rekening sensitif tidak perlu disimpan lengkap jika tidak dibutuhkan.
+
+### D2. `payment_methods`
+
+MVP Inti
+
+Menyimpan metode pembayaran yang dapat digunakan usaha.
+
+| Kolom                        | Tipe    | Ketentuan                                  |
+| ---------------------------- | ------- | ------------------------------------------ |
+| id                           | TEXT    | PK                                         |
+| business_id                  | TEXT    | Wajib                                      |
+| method_code                  | TEXT    | Wajib                                      |
+| method_name                  | TEXT    | Wajib                                      |
+| method_type                  | TEXT    | CASH, TRANSFER, QRIS, EWALLET, CARD, OTHER |
+| requires_manual_confirmation | INTEGER | 0 atau 1                                   |
+| default_account_id           | TEXT    | Nullable, FK                               |
+| status                       | TEXT    | ACTIVE, INACTIVE                           |
+| created_at                   | INTEGER | Wajib                                      |
+| updated_at                   | INTEGER | Wajib                                      |
+
+Contoh metode: tunai, transfer bank, QRIS, dompet digital, kartu debit/kredit, dan metode manual lainnya.
+
+Metode pembayaran berbeda dari rekening penerima. Satu metode dapat diarahkan ke rekening usaha yang sesuai.
+
+### D3. `payments`
+
+MVP Inti
+
+Mencatat penerimaan pembayaran pelanggan.
+
+| Kolom                | Tipe    | Ketentuan                              |
+| -------------------- | ------- | -------------------------------------- |
+| id                   | TEXT    | PK                                     |
+| business_id          | TEXT    | Wajib                                  |
+| payment_number       | TEXT    | Wajib, unik per usaha                  |
+| idempotency_key      | TEXT    | Wajib                                  |
+| payment_method_id    | TEXT    | FK                                     |
+| financial_account_id | TEXT    | FK                                     |
+| payer_name           | TEXT    | Nullable                               |
+| payer_type           | TEXT    | CUSTOMER, THIRD_PARTY, OTHER           |
+| received_amount      | INTEGER | Rupiah                                 |
+| change_amount        | INTEGER | Rupiah, default 0                      |
+| net_received_amount  | INTEGER | Rupiah                                 |
+| payment_status       | TEXT    | PENDING, CONFIRMED, REJECTED, REVERSED |
+| reference_number     | TEXT    | Nullable                               |
+| confirmed_by_user_id | TEXT    | Nullable                               |
+| confirmed_at         | INTEGER | Nullable                               |
+| received_by_user_id  | TEXT    | Wajib                                  |
+| received_at          | INTEGER | Wajib                                  |
+| notes                | TEXT    | Nullable                               |
+
+Aturan:
+
+* Pembayaran yang belum dikonfirmasi tidak menambah saldo kas.
+
+* Pembayaran tunai mencatat uang diterima dan uang kembalian.
+
+* Pembayaran non-tunai tidak memiliki uang kembalian.
+
+* Pembayaran campuran dibuat sebagai beberapa transaksi pembayaran.
+
+* Satu pembayaran yang sudah dikonfirmasi tidak boleh diposting dua kali.
+
+### D4. `payment_order_allocations`
+
+MVP Inti
+
+Mengalokasikan pembayaran ke pesanan.
+
+| Kolom            | Tipe    | Ketentuan |
+| ---------------- | ------- | --------- |
+| id               | TEXT    | PK        |
+| business_id      | TEXT    | Wajib     |
+| payment_id       | TEXT    | FK        |
+| order_id         | TEXT    | FK        |
+| allocated_amount | INTEGER | Rupiah    |
+| created_at       | INTEGER | Wajib     |
+
+Constraint:
+
+* Jumlah alokasi tidak boleh melebihi nilai pembayaran bersih.
+
+* Alokasi tidak boleh melebihi kewajiban pesanan yang masih tersisa, kecuali kelebihan dialihkan ke kredit/deposit pelanggan melalui mekanisme yang sah.
+
+* Satu pembayaran dapat mempunyai beberapa alokasi.
+
+* Alokasi tidak membuat posting kas baru.
+
+### D5. `payment_deposit_allocations`
+
+MVP Lanjutan
+
+Menghubungkan pembayaran dengan transaksi deposit pelanggan.
+
+| Kolom                  | Tipe    | Ketentuan |
+| ---------------------- | ------- | --------- |
+| id                     | TEXT    | PK        |
+| business_id            | TEXT    | Wajib     |
+| payment_id             | TEXT    | FK        |
+| deposit_transaction_id | TEXT    | FK        |
+| allocated_amount       | INTEGER | Rupiah    |
+| created_at             | INTEGER | Wajib     |
+
+Alokasi ini digunakan ketika penerimaan pembayaran menghasilkan penambahan deposit, bukan pendapatan langsung dari layanan laundry.
+
+### D6. `payment_credit_allocations`
+
+MVP Lanjutan
+
+Menghubungkan pembayaran dengan transaksi kredit pelanggan.
+
+| Kolom                 | Tipe    | Ketentuan |
+| --------------------- | ------- | --------- |
+| id                    | TEXT    | PK        |
+| business_id           | TEXT    | Wajib     |
+| payment_id            | TEXT    | FK        |
+| credit_transaction_id | TEXT    | FK        |
+| allocated_amount      | INTEGER | Rupiah    |
+| created_at            | INTEGER | Wajib     |
+
+Kredit pelanggan berbeda dari deposit dan tidak boleh digabung menjadi satu saldo.
+
+### D7. `financial_transactions`
+
+MVP Inti
+
+Menjadi header setiap kejadian keuangan yang benar-benar menghasilkan pergerakan uang.
+
+| Kolom                         | Tipe    | Ketentuan                                                    |
+| ----------------------------- | ------- | ------------------------------------------------------------ |
+| id                            | TEXT    | PK                                                           |
+| business_id                   | TEXT    | Wajib                                                        |
+| transaction_type              | TEXT    | PAYMENT, EXPENSE, REFUND, SUPPLIER_PAYMENT, ACCOUNT_TRANSFER |
+| payment_id                    | TEXT    | Nullable, FK                                                 |
+| expense_payment_allocation_id | TEXT    | Nullable, FK                                                 |
+| refund_id                     | TEXT    | Nullable, FK                                                 |
+| supplier_payment_id           | TEXT    | Nullable, FK                                                 |
+| account_transfer_id           | TEXT    | Nullable, FK                                                 |
+| amount                        | INTEGER | Rupiah                                                       |
+| direction                     | TEXT    | IN, OUT, TRANSFER                                            |
+| status                        | TEXT    | POSTED, REVERSED                                             |
+| idempotency_key               | TEXT    | Wajib                                                        |
+| created_at                    | INTEGER | Wajib                                                        |
+
+Constraint kritis:
+
+Tepat satu dari lima kolom sumber harus terisi:
+
+* `payment_id`
+
+* `expense_payment_allocation_id`
+
+* `refund_id`
+
+* `supplier_payment_id`
+
+* `account_transfer_id`
+
+Masing-masing sumber hanya boleh menghasilkan satu posting transaksi keuangan yang sah.
+
+Jangan membuat `financial_transactions` untuk alokasi pembayaran. Alokasi hanya membagi tujuan penggunaan uang yang sudah tercatat.
+
+### D8. `account_transactions`
+
+MVP Inti
+
+Mencatat pergerakan uang pada setiap rekening usaha.
+
+| Kolom                    | Tipe    | Ketentuan       |
+| ------------------------ | ------- | --------------- |
+| id                       | TEXT    | PK              |
+| business_id              | TEXT    | Wajib           |
+| financial_transaction_id | TEXT    | FK              |
+| financial_account_id     | TEXT    | FK              |
+| direction                | TEXT    | IN, OUT         |
+| amount                   | INTEGER | Rupiah          |
+| balance_after            | INTEGER | Nullable, cache |
+| created_at               | INTEGER | Wajib           |
+
+Aturan:
+
+* Setiap posting mengacu pada satu kejadian keuangan.
+
+* Transfer antarrekening menghasilkan dua posting: OUT dari rekening asal dan IN ke rekening tujuan.
+
+* Jumlah kedua sisi transfer harus sama.
+
+* Saldo tidak boleh diperbaiki dengan mengedit posting lama.
+
+* Koreksi menggunakan transaksi pembalik atau penyesuaian yang memiliki audit.
+
+### D9. `expense_categories`
+
+MVP Inti
+
+| Kolom         | Tipe    | Ketentuan        |
+| ------------- | ------- | ---------------- |
+| id            | TEXT    | PK               |
+| business_id   | TEXT    | Wajib            |
+| category_code | TEXT    | Wajib            |
+| category_name | TEXT    | Wajib            |
+| description   | TEXT    | Nullable         |
+| status        | TEXT    | ACTIVE, INACTIVE |
+| created_at    | INTEGER | Wajib            |
+
+Contoh: listrik, air, sewa, gaji, transportasi, perawatan alat, dan kebutuhan operasional.
+
+### D10. `expenses`
+
+MVP Inti
+
+Mencatat kewajiban atau biaya operasional usaha.
+
+| Kolom              | Tipe    | Ketentuan             |
+| ------------------ | ------- | --------------------- |
+| id                 | TEXT    | PK                    |
+| business_id        | TEXT    | Wajib                 |
+| expense_number     | TEXT    | Wajib                 |
+| category_id        | TEXT    | FK                    |
+| description        | TEXT    | Wajib                 |
+| total_amount       | INTEGER | Rupiah                |
+| expense_date       | INTEGER | Wajib                 |
+| due_date           | INTEGER | Nullable              |
+| payment_status     | TEXT    | UNPAID, PARTIAL, PAID |
+| created_by_user_id | TEXT    | Wajib                 |
+| created_at         | INTEGER | Wajib                 |
+| updated_at         | INTEGER | Wajib                 |
+
+Pengeluaran yang belum dibayar tidak boleh langsung mengurangi saldo kas. Pencatatan pengeluaran dan pencatatan pembayaran pengeluaran merupakan dua kejadian berbeda.
+
+### D11. `expense_payment_allocations`
+
+MVP Inti
+
+Mencatat pembayaran atas pengeluaran.
+
+| Kolom                | Tipe    | Ketentuan                    |
+| -------------------- | ------- | ---------------------------- |
+| id                   | TEXT    | PK                           |
+| business_id          | TEXT    | Wajib                        |
+| expense_id           | TEXT    | FK                           |
+| financial_account_id | TEXT    | FK                           |
+| payment_method_id    | TEXT    | FK                           |
+| paid_amount          | INTEGER | Rupiah                       |
+| payment_reference    | TEXT    | Nullable                     |
+| paid_by_user_id      | TEXT    | Wajib                        |
+| paid_at              | INTEGER | Wajib                        |
+| payment_status       | TEXT    | PENDING, CONFIRMED, REVERSED |
+
+Setiap pembayaran yang dikonfirmasi menghasilkan satu `financial_transactions` dan posting rekening terkait.
+
+### D12. `refunds`
+
+MVP Inti
+
+Mencatat pengembalian uang kepada pelanggan.
+
+| Kolom                | Tipe    | Ketentuan                           |
+| -------------------- | ------- | ----------------------------------- |
+| id                   | TEXT    | PK                                  |
+| business_id          | TEXT    | Wajib                               |
+| refund_number        | TEXT    | Wajib                               |
+| payment_id           | TEXT    | FK ke pembayaran asal               |
+| order_id             | TEXT    | Nullable, FK                        |
+| refund_amount        | INTEGER | Rupiah                              |
+| refund_method_id     | TEXT    | FK                                  |
+| refund_account_id    | TEXT    | FK                                  |
+| reason               | TEXT    | Wajib                               |
+| refund_status        | TEXT    | REQUESTED, APPROVED, PAID, REJECTED |
+| requested_by_user_id | TEXT    | Wajib                               |
+| approved_by_user_id  | TEXT    | Nullable                            |
+| paid_at              | INTEGER | Nullable                            |
+| created_at           | INTEGER | Wajib                               |
+
+Aturan:
+
+* Refund tidak boleh melebihi jumlah pembayaran yang masih dapat dikembalikan.
+
+* Metode refund boleh berbeda dari metode pembayaran awal.
+
+* Refund yang baru diminta atau disetujui belum mengurangi saldo kas.
+
+* Pengurangan kas terjadi setelah refund benar-benar dibayarkan.
+
+* Pembayaran asal tidak dihapus.
+
+### D13. `receivables`
+
+MVP Lanjutan
+
+Mencatat piutang pelanggan.
+
+| Kolom              | Tipe    | Ketentuan                           |
+| ------------------ | ------- | ----------------------------------- |
+| id                 | TEXT    | PK                                  |
+| business_id        | TEXT    | Wajib                               |
+| customer_id        | TEXT    | FK                                  |
+| order_id           | TEXT    | FK, nullable                        |
+| receivable_number  | TEXT    | Wajib                               |
+| original_amount    | INTEGER | Rupiah                              |
+| outstanding_amount | INTEGER | Rupiah, cache                       |
+| due_date           | INTEGER | Nullable                            |
+| status             | TEXT    | OPEN, PARTIAL, SETTLED, WRITTEN_OFF |
+| created_at         | INTEGER | Wajib                               |
+| updated_at         | INTEGER | Wajib                               |
+
+Saldo piutang harus dapat direkonstruksi dari kewajiban, alokasi pembayaran, write-off, dan koreksi yang sah.
+
+### D14. `receivable_write_offs`
+
+MVP Lanjutan
+
+Mencatat penghapusan piutang sebagai kerugian usaha.
+
+| Kolom               | Tipe    | Ketentuan |
+| ------------------- | ------- | --------- |
+| id                  | TEXT    | PK        |
+| business_id         | TEXT    | Wajib     |
+| receivable_id       | TEXT    | FK        |
+| amount              | INTEGER | Rupiah    |
+| reason              | TEXT    | Wajib     |
+| approved_by_user_id | TEXT    | Wajib     |
+| created_at          | INTEGER | Wajib     |
+
+Write-off bukan pembayaran. Jika pelanggan membayar kembali utang yang sudah dihapus, catat sebagai penerimaan baru dan hubungkan dengan piutang asal.
+
+### D15. `customer_deposits`
+
+MVP Lanjutan
+
+Mencatat akun deposit pelanggan.
+
+| Kolom          | Tipe    | Ketentuan      |
+| -------------- | ------- | -------------- |
+| id             | TEXT    | PK             |
+| business_id    | TEXT    | Wajib          |
+| customer_id    | TEXT    | FK             |
+| deposit_number | TEXT    | Wajib          |
+| status         | TEXT    | ACTIVE, CLOSED |
+| created_at     | INTEGER | Wajib          |
+| updated_at     | INTEGER | Wajib          |
+
+Saldo deposit tidak disimpan sebagai sumber kebenaran di tabel ini. Saldo dihitung dari ledger transaksi deposit.
+
+### D16. `customer_deposit_transactions`
+
+MVP Lanjutan
+
+Mencatat mutasi deposit pelanggan.
+
+| Kolom                    | Tipe    | Ketentuan                                     |
+| ------------------------ | ------- | --------------------------------------------- |
+| id                       | TEXT    | PK                                            |
+| business_id              | TEXT    | Wajib                                         |
+| deposit_id               | TEXT    | FK                                            |
+| transaction_type         | TEXT    | TOP_UP, PAYMENT, REFUND, REVERSAL, ADJUSTMENT |
+| direction                | TEXT    | IN, OUT                                       |
+| amount                   | INTEGER | Rupiah                                        |
+| source_payment_id        | TEXT    | Nullable                                      |
+| source_order_id          | TEXT    | Nullable                                      |
+| reference_transaction_id | TEXT    | Nullable                                      |
+| reason                   | TEXT    | Nullable                                      |
+| created_by_user_id       | TEXT    | Nullable                                      |
+| created_at               | INTEGER | Wajib                                         |
+
+Aturan:
+
+* Tidak boleh mengubah saldo secara langsung.
+
+* Deposit tidak kedaluwarsa otomatis.
+
+* Refund ke deposit harus tercatat sebagai transaksi IN.
+
+* Penggunaan deposit untuk pesanan tercatat sebagai OUT.
+
+* Reversal harus merujuk transaksi asal.
+
+### D17. `customer_deposit_transfers`
+
+MVP Lanjutan
+
+Mencatat pemindahan deposit antar pelanggan.
+
+| Kolom                  | Tipe    | Ketentuan |
+| ---------------------- | ------- | --------- |
+| id                     | TEXT    | PK        |
+| business_id            | TEXT    | Wajib     |
+| source_deposit_id      | TEXT    | FK        |
+| destination_deposit_id | TEXT    | FK        |
+| amount                 | INTEGER | Rupiah    |
+| reason                 | TEXT    | Wajib     |
+| approved_by_user_id    | TEXT    | Wajib     |
+| created_at             | INTEGER | Wajib     |
+
+Transfer harus atomik: debit dari deposit asal dan kredit ke deposit tujuan. Jika salah satu gagal, seluruh transfer dibatalkan.
+
+### D18. `customer_credits`
+
+MVP Lanjutan
+
+Menyimpan akun kredit pelanggan yang berasal dari kelebihan pembayaran atau mekanisme lain yang sah.
+
+| Kolom         | Tipe    | Ketentuan      |
+| ------------- | ------- | -------------- |
+| id            | TEXT    | PK             |
+| business_id   | TEXT    | Wajib          |
+| customer_id   | TEXT    | FK             |
+| credit_number | TEXT    | Wajib          |
+| status        | TEXT    | ACTIVE, CLOSED |
+| created_at    | INTEGER | Wajib          |
+| updated_at    | INTEGER | Wajib          |
+
+Kredit pelanggan berbeda dari deposit. Jangan menyatukan kedua saldo tersebut.
+
+### D19. `customer_credit_transactions`
+
+MVP Lanjutan
+
+Mencatat mutasi kredit pelanggan.
+
+| Kolom                    | Tipe    | Ketentuan                             |
+| ------------------------ | ------- | ------------------------------------- |
+| id                       | TEXT    | PK                                    |
+| business_id              | TEXT    | Wajib                                 |
+| credit_id        
+
+D19. customer_credit_transactions
+Mencatat mutasi kredit pelanggan.
+Kolom Tipe Ketentuan
+id TEXT PK
+business_id TEXT Wajib
+credit_id TEXT FK
+transaction_type TEXT TOP_UP, PAYMENT, REVERSAL, ADJUSTMENT
+direction TEXT IN, OUT
+amount INTEGER Rupiah
+source_payment_id TEXT Nullable
+source_order_id TEXT Nullable
+reference_transaction_id TEXT Nullable
+reason TEXT Nullable
+created_at INTEGER Wajib
+
+
+Semua mutasi harus mempunyai sumber yang dapat ditelusuri. Saldo negatif dilarang kecuali ada kebijakan khusus yang disetujui dan dirancang terpisah.
+
+D20. supplier_payments
+Mencatat pembayaran kepada pemasok.
+Kolom Tipe Ketentuan
+id TEXT PK
+business_id TEXT Wajib
+supplier_id TEXT FK
+payment_number TEXT Wajib
+financial_account_id TEXT FK
+payment_method_id TEXT FK
+amount INTEGER Rupiah
+payment_status TEXT PENDING, CONFIRMED, REVERSED
+reference_number TEXT Nullable
+paid_by_user_id TEXT Wajib
+paid_at INTEGER Wajib
+created_at INTEGER wajib
+
+Pembayaran pemasok adalah uang keluar. Jangan mencampurnya dengan payments yang mencatat uang masuk dari pelanggan.
+
+D21. account_transfers
+Mencatat perpindahan uang antarrekening usaha.
+Tipe Ketentuan
+TEXT PK
+business_id TEXT Wajib
+transfer_number TEXT Wajib
+source_account_id TEXT FK
+destination_account_id TEXT FK
+INTEGER Rupiah
+transfer_status TEXT PENDING, CONFIRMED, REVERSED
+TEXT Nullable
+created_by_user_id TEXT Wajib
+confirmed_at INTEGER Nullable
+created_at INTEGER Wajib
+
+Constraint:
+Rekening asal dan tujuan harus berbeda.
+Jumlah harus lebih dari nol.
+Transfer yang dikonfirmasi menghasilkan posting OUT dan IN dengan jumlah identik.
+Transfer tidak dihitung sebagai pendapatan atau pengeluaran usaha.
+
+8.23. Temuan audit Kelompok D
+Ada beberapa masalah yang wajib dibereskan sebelum skema fisik dibuat.
+Jangan menghitung uang dua kali. Satu pembayaran menghasilkan satu posting kas. Alokasi ke pesanan hanya membagi penggunaannya.
+Pengeluaran belum dibayar bukan arus kas keluar. Posting hanya terjadi saat pembayaran benar-benar dilakukan.
+Refund harus terpisah dari pembatalan pesanan. Pembatalan tidak otomatis menghapus pembayaran.
+
+Refund harus terpisah dari pembatalan pesanan. Pembatalan tidak otomatis menghapus pembayaran.
+Deposit dan kredit pelanggan harus terpisah. Keduanya mempunyai ledger dan aturan penggunaan sendiri.
+Transfer rekening bukan pendapatan atau biaya. Hanya memindahkan uang antarpos kas.
+Saldo merupakan hasil ledger. Kolom saldo cache boleh dipakai untuk mempercepat tampilan, tetapi harus bisa dibangun ulang.
+Alokasi lintas pelanggan dan lintas pesanan perlu memvalidasi kepemilikan pelanggan, sumber pembayaran, dan batas alokasi secara atomik.
+Koreksi teknis penting
+Ada satu kekurangan yang harus diselesaikan dalam rancangan ini: financial_transactions harus memiliki constraint bahwa tepat satu sumber transaksi terisi, dan sumber tersebut harus unik. Ini perlu diwujudkan melalui CHECK constraint dan unique partial index di database, bukan hanya validasi UI.
+Selain itu, rancangan payment_order_allocations dan tabel alokasi deposit/kredit harus memastikan bahwa seluruh alokasi berasal dari transaksi dan usaha yang sama. Composite foreign key wajib diterapkan.
+
+Kelompok D
+Spesifikasi konseptual kolom dan aturan utama sudah diperinci. Belum menjadi SQL final. Validasi ledger, posting, dan alokasi lintas tabel masih harus diperiksa pada audit silang akhir.
+Berikutnya: Kelompok E —
+
+Tidak otomatis. Jumlah tabel database tidak berbanding lurus dengan ukuran file APK. Aplikasi dengan 172 tabel belum tentu lebih besar daripada aplikasi dengan 50 tabel.
+
+Ada beberapa hal yang perlu dibedakan.
+
+### 1\. Dampak jumlah tabel terhadap ukuran aplikasi
+
+| Komponen                                  | Pengaruh terhadap ukuran APK |
+| ----------------------------------------- | ---------------------------- |
+| Definisi tabel Room/SQLite                | Sangat kecil                 |
+| Kolom, indeks, dan foreign key            | Kecil                        |
+| Entity, DAO, dan Repository               | Relatif kecil                |
+| Logika bisnis dan kode UI                 | Bisa bertambah signifikan    |
+| Library PDF, gambar, printer, dan lainnya | Bisa besar                   |
+| File gambar, font, dan aset bawaan        | Bisa besar                   |
+
+Misalnya, definisi 172 tabel yang hanya berisi struktur dan relasi biasanya jauh lebih ringan daripada satu library pemrosesan PDF atau sekumpulan aset gambar beresolusi tinggi.
+
+### 2\. Dampak yang lebih penting justru pada performa
+
+Untuk aplikasi laundry ini, saya lebih memperhatikan:
+
+* Waktu membuka database dan menjalankan migrasi.
+
+* Jumlah indeks yang benar-benar diperlukan.
+
+* Query yang memuat terlalu banyak data sekaligus.
+
+* Ukuran histori transaksi dan audit log.
+
+* Proses sinkronisasi dan backup.
+
+* Penggunaan RAM saat membuka laporan dan mengekspor data.
+
+Dengan perangkat sasaran RAM 4 GB, kita perlu menggunakan pagination, query terukur, dan pekerjaan berat melalui background processing.
+
+### 3\. Cara mencegah aplikasi menjadi terlalu berat
+
+Saya merekomendasikan:
+
+* Database lokal dan server dipisahkan. Jangan memasukkan seluruh 32 tabel server ke database Android.
+
+* MVP hanya mengaktifkan fitur yang diperlukan. Tabel untuk fitur Lanjutan dan Roadmap tidak harus langsung dibuat pada rilis pertama.
+
+* Tidak menyimpan foto atau PDF sebagai BLOB di SQLite. Simpan file di penyimpanan, database hanya menyimpan metadata dan referensinya.
+
+* Indeks berdasarkan kebutuhan query. Jangan membuat indeks untuk setiap kolom.
+
+* Laporan menggunakan agregasi database. Hindari memuat seluruh transaksi ke RAM.
+
+* Migrasi database bertahap dan diuji. Jangan membuat seluruh struktur sekaligus jika belum dibutuhkan.
+
+Satu hal yang perlu saya tegaskan: banyak tabel bukan berarti over-engineering. Pemisahan tabel ledger, pembayaran, dan histori justru diperlukan agar data keuangan tidak tercampur. Yang harus kita hindari adalah membuat tabel yang belum mempunyai kebutuhan nyata pada tahap MVP.
+
+Kesimpulan: kita tidak perlu mengurangi tabel hanya demi mengecilkan APK. Kita perlu mengendalikan kode, dependensi, query, aset, dan jumlah data yang dimuat.
+
+### Tahap 8 — Kamus Data Final
+
+### Kelompok E: Keanggotaan, Loyalitas, Kredit Mitra, dan Reward
+
+Kelompok ini perlu memisahkan tiga sistem ekonomi yang berbeda:
+
+* Loyalitas pelanggan laundry: pelanggan memperoleh poin dari transaksi laundry.
+
+* Loyalitas mitra parfum: mitra laundry memperoleh poin berdasarkan pesanan yang sudah diserahkan sepenuhnya.
+
+* Kredit transaksi mitra parfum: kredit digunakan untuk membuat pesanan laundry, bukan sebagai poin reward.
+
+Ketiganya tidak boleh dicampur dalam satu saldo atau satu ledger.
+
+### E1. Program keanggotaan pelanggan laundry
+
+### E1. `membership_programs`
+
+MVP Lanjutan
+
+Konfigurasi program keanggotaan milik usaha laundry.
+
+| Kolom           | Tipe    | Ketentuan           |
+| --------------- | ------- | ------------------- |
+| id              | TEXT    | PK                  |
+| business_id     | TEXT    | Wajib               |
+| program_name    | TEXT    | Wajib               |
+| is_enabled      | INTEGER | 0 atau 1            |
+| enrollment_mode | TEXT    | OPTIONAL, AUTOMATIC |
+| created_at      | INTEGER | Wajib               |
+| updated_at      | INTEGER | Wajib               |
+
+Program dapat dinonaktifkan tanpa menghapus histori keanggotaan.
+
+### E2. `membership_tiers`
+
+MVP Lanjutan
+
+Menyimpan tingkatan keanggotaan.
+
+| Kolom                     | Tipe    | Ketentuan        |
+| ------------------------- | ------- | ---------------- |
+| id                        | TEXT    | PK               |
+| business_id               | TEXT    | Wajib            |
+| program_id                | TEXT    | FK               |
+| tier_code                 | TEXT    | Wajib            |
+| tier_name                 | TEXT    | Wajib            |
+| tier_level                | INTEGER | Wajib            |
+| minimum_eligible_value    | INTEGER | Nullable         |
+| minimum_transaction_count | INTEGER | Nullable         |
+| benefit_config            | TEXT    | JSON             |
+| status                    | TEXT    | ACTIVE, INACTIVE |
+| created_at                | INTEGER | Wajib            |
+| updated_at                | INTEGER | Wajib            |
+
+Ketentuan:
+
+* Tingkatan tidak boleh mempunyai level ganda dalam satu program.
+
+* Perubahan manfaat tidak boleh mengubah histori manfaat yang sudah diperoleh.
+
+* `benefit_config` harus memiliki versi format dan validasi.
+
+### E3. `customer_memberships`
+
+MVP Lanjutan
+
+Menghubungkan pelanggan dengan program keanggotaan.
+
+| Kolom             | Tipe    | Ketentuan                 |
+| ----------------- | ------- | ------------------------- |
+| id                | TEXT    | PK                        |
+| business_id       | TEXT    | Wajib                     |
+| customer_id       | TEXT    | FK                        |
+| program_id        | TEXT    | FK                        |
+| current_tier_id   | TEXT    | Nullable, FK              |
+| membership_number | TEXT    | Wajib                     |
+| status            | TEXT    | ACTIVE, INACTIVE, EXPIRED |
+| joined_at         | INTEGER | Wajib                     |
+| ended_at          | INTEGER | Nullable                  |
+
+Constraint:
+
+* Satu pelanggan tidak boleh mempunyai keanggotaan aktif ganda pada program yang sama.
+
+* Keanggotaan tidak boleh dipaksakan kepada pelanggan tanpa memenuhi mekanisme persetujuan yang berlaku.
+
+* Riwayat tetap ada ketika program dinonaktifkan.
+
+### E4. `membership_tier_history`
+
+MVP Lanjutan
+
+Mencatat perubahan tingkat keanggotaan.
+
+| Kolom            | Tipe    | Ketentuan |
+| ---------------- | ------- | --------- |
+| id               | TEXT    | PK        |
+| business_id      | TEXT    | Wajib     |
+| membership_id    | TEXT    | FK        |
+| previous_tier_id | TEXT    | Nullable  |
+| new_tier_id      | TEXT    | FK        |
+| change_reason    | TEXT    | Wajib     |
+| effective_at     | INTEGER | Wajib     |
+| created_at       | INTEGER | Wajib     |
+
+Histori bersifat append-only.
+
+### E2. Loyalitas pelanggan laundry
+
+### E5. `customer_loyalty_programs`
+
+MVP Lanjutan
+
+Konfigurasi sistem poin pelanggan.
+
+| Kolom                    | Tipe    | Ketentuan                      |
+| ------------------------ | ------- | ------------------------------ |
+| id                       | TEXT    | PK                             |
+| business_id              | TEXT    | Wajib                          |
+| program_name             | TEXT    | Wajib                          |
+| is_enabled               | INTEGER | 0 atau 1                       |
+| earning_rate             | INTEGER | Poin per basis nilai transaksi |
+| minimum_eligible_amount  | INTEGER | Rupiah                         |
+| maximum_points_per_order | INTEGER | Nullable                       |
+| expiry_mode              | TEXT    | NEVER, PERIOD                  |
+| expiry_days              | INTEGER | Nullable                       |
+| created_at               | INTEGER | Wajib                          |
+| updated_at               | INTEGER | Wajib                          |
+
+Perhitungan poin menggunakan nilai transaksi yang memenuhi syarat, bukan sekadar jumlah uang yang diterima jika pelanggan masih memiliki kewajiban pembayaran.
+
+### E6. `customer_point_lots`
+
+MVP Lanjutan
+
+Menyimpan kelompok poin berdasarkan waktu dan sumber perolehan.
+
+| Kolom            | Tipe    | Ketentuan                 |
+| ---------------- | ------- | ------------------------- |
+| id               | TEXT    | PK                        |
+| business_id      | TEXT    | Wajib                     |
+| customer_id      | TEXT    | FK                        |
+| program_id       | TEXT    | FK                        |
+| source_order_id  | TEXT    | Nullable                  |
+| points_granted   | INTEGER | Wajib                     |
+| points_remaining | INTEGER | Cache                     |
+| earned_at        | INTEGER | Wajib                     |
+| expires_at       | INTEGER | Nullable                  |
+| status           | TEXT    | ACTIVE, EXPIRED, DEPLETED |
+
+Aturan:
+
+* Satu pesanan hanya boleh menghasilkan poin satu kali.
+
+* Poin diberikan setelah pesanan diserahkan sepenuhnya.
+
+* Poin dari pesanan batal atau belum diserahkan tidak boleh diberikan.
+
+* Lot yang kedaluwarsa tidak dapat digunakan.
+
+### E7. `customer_point_transactions`
+
+MVP Lanjutan
+
+Ledger seluruh mutasi poin pelanggan.
+
+| Kolom                    | Tipe    | Ketentuan                                  |
+| ------------------------ | ------- | ------------------------------------------ |
+| id                       | TEXT    | PK                                         |
+| business_id              | TEXT    | Wajib                                      |
+| customer_id              | TEXT    | FK                                         |
+| point_lot_id             | TEXT    | Nullable, FK                               |
+| transaction_type         | TEXT    | EARN, REDEEM, EXPIRE, REVERSAL, ADJUSTMENT |
+| direction                | TEXT    | IN, OUT                                    |
+| points                   | INTEGER | Wajib                                      |
+| source_order_id          | TEXT    | Nullable                                   |
+| reference_transaction_id | TEXT    | Nullable                                   |
+| reason                   | TEXT    | Nullable                                   |
+| created_at               | INTEGER | Wajib                                      |
+
+Saldo tidak boleh diedit langsung. Koreksi dilakukan dengan transaksi pembalik.
+
+### E8. `customer_rewards`
+
+MVP Lanjutan
+
+Katalog hadiah pelanggan laundry.
+
+| Kolom           | Tipe    | Ketentuan                              |
+| --------------- | ------- | -------------------------------------- |
+| id              | TEXT    | PK                                     |
+| business_id     | TEXT    | Wajib                                  |
+| reward_code     | TEXT    | Wajib                                  |
+| reward_name     | TEXT    | Wajib                                  |
+| reward_type     | TEXT    | DISCOUNT, FREE_SERVICE, PRODUCT, OTHER |
+| points_required | INTEGER | Wajib                                  |
+| reward_terms    | TEXT    | Wajib                                  |
+| valid_from      | INTEGER | Nullable                               |
+| valid_until     | INTEGER | Nullable                               |
+| quota           | INTEGER | Nullable                               |
+| status          | TEXT    | ACTIVE, INACTIVE                       |
+| created_at      | INTEGER | Wajib                                  |
+
+Reward yang sudah pernah ditukar tetap memiliki snapshot persyaratan lama meskipun katalog berubah.
+
+### E9. `customer_reward_redemptions`
+
+MVP Lanjutan
+
+Mencatat permintaan dan pelaksanaan penukaran reward.
+
+| Kolom                    | Tipe    | Ketentuan                                         |
+| ------------------------ | ------- | ------------------------------------------------- |
+| id                       | TEXT    | PK                                                |
+| business_id              | TEXT    | Wajib                                             |
+| customer_id              | TEXT    | FK                                                |
+| reward_id                | TEXT    | FK                                                |
+| reward_name_snapshot     | TEXT    | Wajib                                             |
+| points_required_snapshot | INTEGER | Wajib                                             |
+| status                   | TEXT    | PENDING, APPROVED, REJECTED, FULFILLED, CANCELLED |
+| requested_by_user_id     | TEXT    | Nullable                                          |
+| approved_by_user_id      | TEXT    | Nullable                                          |
+| requested_at             | INTEGER | Wajib                                             |
+| fulfilled_at             | INTEGER | Nullable                                          |
+
+Aturan:
+
+* Permintaan pending belum memotong poin.
+
+* Penolakan tidak mengubah saldo.
+
+* Pembatalan setelah poin dipotong membutuhkan transaksi reversal.
+
+* Penukaran khusus atau bernilai besar dapat memerlukan persetujuan pemilik.
+
+### E10. `customer_point_redemption_allocations`
+
+MVP Lanjutan
+
+Menghubungkan penukaran reward dengan satu atau beberapa lot poin.
+
+| Kolom         | Tipe    | Ketentuan |
+| ------------- | ------- | --------- |
+| id            | TEXT    | PK        |
+| business_id   | TEXT    | Wajib     |
+| redemption_id | TEXT    | FK        |
+| point_lot_id  | TEXT    | FK        |
+| points_used   | INTEGER | Wajib     |
+| created_at    | INTEGER | Wajib     |
+
+Alokasi mengikuti FEFO: poin yang paling dahulu kedaluwarsa digunakan terlebih dahulu.
+
+### E3. Program mitra parfum
+
+### E11. `perfume_partner_profiles`
+
+MVP Inti untuk program mitra
+
+Menghubungkan identitas usaha laundry dengan program mitra parfum.
+
+| Kolom          | Tipe    | Ketentuan                              |
+| -------------- | ------- | -------------------------------------- |
+| id             | TEXT    | PK                                     |
+| business_id    | TEXT    | FK ke businesses                       |
+| partner_code   | TEXT    | Wajib                                  |
+| partner_status | TEXT    | PENDING, ACTIVE, SUSPENDED, TERMINATED |
+| joined_at      | INTEGER | Nullable                               |
+| activated_at   | INTEGER | Nullable                               |
+| terminated_at  | INTEGER | Nullable                               |
+| created_at     | INTEGER | Wajib                                  |
+| updated_at     | INTEGER | Wajib                                  |
+
+Constraint:
+
+* Satu usaha hanya mempunyai satu profil mitra aktif.
+
+* Profil mitra tidak membuat identitas usaha baru.
+
+* Identitas mitra pusat tetap diverifikasi server.
+
+### E12. `partner_program_rules`
+
+MVP Inti untuk program mitra
+
+Menyimpan salinan aturan program pusat yang berlaku pada mitra.
+
+| Kolom           | Tipe    | Ketentuan                       |
+| --------------- | ------- | ------------------------------- |
+| id              | TEXT    | PK                              |
+| business_id     | TEXT    | Wajib                           |
+| central_rule_id | TEXT    | ID aturan pusat                 |
+| rule_version    | INTEGER | Wajib                           |
+| rule_type       | TEXT    | CREDIT, POINT, EXCHANGE, REWARD |
+| rule_config     | TEXT    | JSON                            |
+| effective_from  | INTEGER | Wajib                           |
+| effective_until | INTEGER | Nullable                        |
+| synced_at       | INTEGER | Nullable                        |
+| created_at      | INTEGER | Wajib                           |
+
+Aturan:
+
+* Server merupakan sumber aturan resmi.
+
+* Aplikasi menyimpan cache versi aturan untuk penggunaan offline.
+
+* Aturan lama tetap digunakan untuk transaksi yang sudah terbentuk sesuai ketentuan transisinya.
+
+* Perubahan aturan tidak boleh mengubah histori kredit dan poin.
+
+### E13. `partner_credit_lots`
+
+MVP Inti
+
+Mencatat kredit transaksi yang diberikan berdasarkan pembelian parfum.
+
+| Kolom              | Tipe    | Ketentuan                 |
+| ------------------ | ------- | ------------------------- |
+| id                 | TEXT    | PK                        |
+| business_id        | TEXT    | Wajib                     |
+| partner_profile_id | TEXT    | FK                        |
+| grant_reference_id | TEXT    | Referensi pemberian pusat |
+| credits_granted    | INTEGER | Wajib                     |
+| credits_remaining  | INTEGER | Cache                     |
+| granted_at         | INTEGER | Wajib                     |
+| expires_at         | INTEGER | Wajib                     |
+| status             | TEXT    | ACTIVE, EXPIRED, DEPLETED |
+
+Aturan:
+
+* Setiap pemberian kredit mempunyai lot dan tanggal kedaluwarsa sendiri.
+
+* Kredit kedaluwarsa 12 bulan setelah tanggal pemberian lot tersebut.
+
+* Kredit terpakai mengikuti FEFO.
+
+* Kredit yang kedaluwarsa tidak dapat digunakan.
+
+* Tidak ada pengeditan saldo langsung.
+
+### E14. `partner_credit_transactions`
+
+MVP Inti
+
+Ledger mutasi kredit mitra.
+
+| Kolom                    | Tipe    | Ketentuan                                       |
+| ------------------------ | ------- | ----------------------------------------------- |
+| id                       | TEXT    | PK                                              |
+| business_id              | TEXT    | Wajib                                           |
+| partner_profile_id       | TEXT    | FK                                              |
+| credit_lot_id            | TEXT    | Nullable, FK                                    |
+| transaction_type         | TEXT    | GRANT, USE, EXPIRE, RESTORE, EXCHANGE, REVERSAL |
+| direction                | TEXT    | IN, OUT                                         |
+| credits                  | INTEGER | Wajib                                           |
+| source_order_id          | TEXT    | Nullable                                        |
+| reference_transaction_id | TEXT    | Nullable                                        |
+| central_approval_id      | TEXT    | Nullable                                        |
+| created_at               | INTEGER | Wajib                                           |
+
+Satu pesanan yang berhasil disimpan menggunakan satu kredit. Jika pesanan dibatalkan, pengembalian kredit memerlukan alasan dan persetujuan pusat sesuai aturan program.
+
+### E15. `partner_credit_usage_allocations`
+
+MVP Inti
+
+Menghubungkan penggunaan satu kredit pesanan dengan lot kredit asal.
+
+| Kolom                 | Tipe    | Ketentuan |
+| --------------------- | ------- | --------- |
+| id                    | TEXT    | PK        |
+| business_id           | TEXT    | Wajib     |
+| credit_transaction_id | TEXT    | FK        |
+| credit_lot_id         | TEXT    | FK        |
+| order_id              | TEXT    | FK        |
+| credits_used          | INTEGER | Wajib     |
+| created_at            | INTEGER | Wajib     |
+
+Constraint:
+
+* Satu order hanya mengonsumsi satu kredit berdasarkan aturan saat ini.
+
+* Alokasi lot harus berasal dari mitra yang sama.
+
+* Alokasi tidak boleh melebihi sisa kredit lot.
+
+* Penyimpanan order dan pemakaian kredit wajib atomik.
+
+### E16. `partner_point_lots`
+
+MVP Inti
+
+Menyimpan kelompok poin mitra parfum.
+
+| Kolom              | Tipe    | Ketentuan                 |
+| ------------------ | ------- | ------------------------- |
+| id                 | TEXT    | PK                        |
+| business_id        | TEXT    | Wajib                     |
+| partner_profile_id | TEXT    | FK                        |
+| source_order_id    | TEXT    | Nullable                  |
+| points_granted     | INTEGER | Wajib                     |
+| points_remaining   | INTEGER | Cache                     |
+| earned_at          | INTEGER | Wajib                     |
+| expires_at         | INTEGER | Nullable                  |
+| status             | TEXT    | ACTIVE, EXPIRED, DEPLETED |
+
+Poin mitra diberikan setelah pesanan diserahkan sepenuhnya. Satu pesanan hanya menghasilkan poin satu kali.
+
+### E17. `partner_point_transactions`
+
+MVP Inti
+
+Ledger seluruh mutasi poin mitra.
+
+| Kolom                    | Tipe    | Ke
+edger seluruh mutasi poin mitra.
+Kolom Tipe Ketentuan
+id TEXT PK
+business_id TEXT Wajib
+partner_profile_id TEXT FK
+point_lot_id TEXT Nullable, FK
+transaction_type TEXT EARN, REDEEM, EXPIRE, REVERSAL, ADJUSTMENT
+direction TEXT IN, OUT
+points INTEGER Wajib
+source_order_id TEXT Nullable
+reference_transaction_id TEXT Nullable
+central_approval_id TEXT Nullable
+created_at INTEGER 
+
+Poin mitra tidak dapat dikonversi menjadi kredit transaksi. Ini mencegah siklus reward tanpa batas.
+E18. partner_credit_exchange_requests
+Mencatat permintaan penukaran kredit transaksi menjadi parfum atau produk yang memenuhi program.
+
+Kolom Tipe Ketentuan
+id TEXT PK
+business_id TEXT Wajib
+partner_profile_id TEXT FK
+request_number TEXT Wajib
+product_reference_id TEXT Referensi katalog pusat
+product_name_snapshot TEXT Wajib
+quantity INTEGER Wajib
+credits_required INTEGER Wajib
+status TEXT PENDING, APPROVED, REJECTED, FULFILLED, CANCELLED
+requested_at INTEGER Wajib
+approved_at INTEGER Nullable
+fulfilled_at INTEGER Nullable
+Permintaan harus menyimpan snapshot produk, jumlah, kredit yang diperlukan, dan syarat penukaran.
+E19. partner_credit_exchange_allocations
+Menghubungkan permintaan penukaran dengan lot kredit yang digunakan.
+
+Permintaan harus menyimpan snapshot produk, jumlah, kredit yang diperlukan, dan syarat penukaran.
+E19. partner_credit_exchange_allocations
+Menghubungkan permintaan penukaran dengan lot kredit yang digunakan.
+Kolom Tipe Ketentuan
+id TEXT PK
+business_id TEXT Wajib
+exchange_request_id TEXT FK
+credit_lot_id TEXT FK
+credits_used INTEGER Wajib
+created_at INTEGER Wajib
+Penggunaan kredit dilakukan setelah persetujuan sesuai kebijakan pusat. Penolakan tidak boleh memotong saldo kredit.
+E20. partner_rewards
+Cache katalog reward yang sumber kebenarannya berada di server.
+Kolom Tipe Ketentuan
+
+Cache katalog reward yang sumber kebenarannya berada di server.
+Kolom Tipe Ketentuan
+id TEXT PK lokal
+business_id TEXT Wajib
+central_reward_id TEXT ID reward pusat
+reward_version INTEGER Wajib
+reward_name TEXT Wajib
+reward_type TEXT PRODUCT, DISCOUNT, OTHER
+points_required INTEGER Wajib
+reward_terms TEXT Wajib
+valid_from INTEGER Nullable
+valid_until INTEGER Nullable
+status TEXT ACTIVE, INACTIVE
+synced_at INTEGER Nullable
+Katalog lokal tidak boleh menjadi sumber kebenaran untuk perubahan harga, syarat, atau ketersediaan reward pusat.
+E21. partner_reward_redemptions
+
+Mencatat penukaran poin mitra menjadi reward.
+Kolom Tipe Ketentuan
+
+id TEXT PK
+business_id TEXT Wajib
+
+Mencatat penukaran poin mitra menjadi reward.
+Kolom Tipe Ketentuan
+id TEXT PK
+business_id TEXT Wajib
+partner_profile_id TEXT FK
+reward_id TEXT FK
+reward_name_snapshot TEXT Wajib
+points_required_snapshot INTEGER Wajib
+status TEXT PENDING, APPROVED, REJECTED, FULFILLED, CANCELLED
+requested_at INTEGER Wajib
+approved_at INTEGER Nullable
+fulfilled_at INTEGER Nullable
+Katalog boleh berubah, tetapi histori penukaran harus tetap mempertahankan persyaratan ketika permintaan dibuat.
+E22. partner_point_redemption_allocations
+Menghubungkan penukaran reward dengan lot poin mitra.
+
+Katalog boleh berubah, tetapi histori penukaran harus tetap mempertahankan persyaratan ketika permintaan dibuat.
+E22. partner_point_redemption_allocations
+Menghubungkan penukaran reward dengan lot poin mitra.
+Kolom Tipe Ketentuan
+id TEXT PK
+business_id TEXT Wajib
+redemption_id TEXT FK
+point_lot_id TEXT FK
+points_used INTEGER Wajib
+created_at INTEGER Wajib
+Alokasi mengikuti FEFO dan tidak boleh memakai poin milik mitra lain.
+E4. Promosi dan segmentasi pelanggan
+E23. promotions
+Menyimpan program promosi usaha laundry.
+
+Menyimpan program promosi usaha laundry.
+Kolom Tipe Ketentuan
+id TEXT PK
+business_id TEXT Wajib
+promotion_code TEXT Wajib
+promotion_name TEXT Wajib
+promotion_type TEXT DISCOUNT, REWARD, OTHER
+promotion_config TEXT JSON
+start_at INTEGER Wajib
+end_at INTEGER Wajib
+status TEXT DRAFT, SCHEDULED, ACTIVE, ENDED, CANCELLED
+created_at INTEGER Wajib
+updated_at INTEGER Wajib
+Snapshot promosi yang digunakan transaksi harus disimpan pada transaksi terkait, bukan hanya mengandalkan konfigurasi promosi saat ini.
+E24. promotion_audiences
+Menentukan target pelanggan promosi.
+
+E24. promotion_audiences
+Menentukan target pelanggan promosi.
+Kolom Tipe Ketentuan
+id TEXT PK
+business_id TEXT Wajib
+promotion_id TEXT FK
+audience_type TEXT ALL, SEGMENT, SELECTED_CUSTOMERS
+segment_id TEXT Nullable
+customer_id TEXT Nullable
+created_at INTEGER Wajib
+
+Validasi harus memastikan bentuk target konsisten. Misalnya, target SELECTED_CUSTOMERS harus mempunyai customer_id.
+E25. customer_segments
+Menyimpan definisi segmentasi pelanggan.
+Kolom Tipe Ketentuan
+id TEXT PK
+business_id TEXT Wajib
+segment_code TEXT Wajib
+segment_name TEXT Wajib
+criteria_config TEXT JSON
+is_system_segment INTEGER 0 atau 1
+status TEXT ACTIVE, INACTIVE
+created_at INTEGER Wajib
+updated_at INTEGER Wajib
+Contoh:
+Pelanggan baru.
+Pelanggan aktif.
+Pelanggan tidak aktif.
+Pelanggan sering bertransaksi.
+Pelanggan anggota.
+Kriteria segmentasi dapat berubah, tetapi perubahan tidak boleh mengubah histori promosi yang telah dikirim.
+
+E26. promotion_communications
+Mencatat pelaksanaan komunikasi promosi.
+Kolom Tipe Ketentuan
+id TEXT PK
+business_id TEXT Wajib
+promotion_id TEXT FK
+customer_id TEXT FK
+communication_log_id TEXT Nullable, FK
+status TEXT PREPARED, OPENED, CONFIRMED_SENT, CANCELLED
+prepared_at INTEGER Wajib
+opened_at INTEGER Nullable
+confirmed_sent_at INTEGER Nullable
+created_by_user_id TEXT Nullable
+Membuka WhatsApp tidak berarti pesan sudah dikirim. Pengiriman dikonfirmasi secara manual oleh petugas.
+8.27. Catatan konsolidasi jumlah tabel
+Ada satu ketidaksesuaian yang harus saya tandai secara terbuka: inventaris Kelompok E sebelumnya tercatat 25 tabel, sedangkan daftar rincian yang berhasil ditelusuri dari desain konseptual menghasilkan 26 nama tabel di atas.
+
+29. Temuan audit Kelompok E
+Ada tujuh kontrol penting:
+Tiga saldo terpisah: poin pelanggan, poin mitra, dan kredit transaksi mitra.
+Pemberian poin satu kali: pesanan yang sudah diserahkan sepenuhnya tidak boleh menghasilkan poin dua kali.
+FEFO: penggunaan lot kredit dan poin harus memprioritaskan lot yang paling dahulu kedaluwarsa.
+Persetujuan pusat: pengembalian kredit transaksi dan tindakan ekonomi tertentu tidak boleh diselesaikan hanya oleh aplikasi offline.
+Reward snapshot: perubahan katalog tidak mengubah permintaan reward yang sudah dibuat.
+Tidak ada loop ekonomi: poin tidak dapat dikonversi menjadi kredit transaksi.
+Offline dan idempotensi: setiap permintaan penukaran, pemberian poin, dan pemakaian kredit membutuhkan identitas operasi unik agar sinkronisasi ulang tidak menggandakan transaksi.
+
+Kelompok E
+Daftar rinci sudah disusun. Selisih satu tabel terhadap inventaris induk sebelumnya wajib direkonsiliasi sebelum ERD fisik dibekukan.
+Berikutnya: Kelompok F 
+
+### Tahap 8 — Kamus Data Final
+
+### Kelompok F: Inventaris, Pembelian, Stok, Pemasok, dan Aset Usaha
+
+Kelompok ini mengatur dua hal yang berbeda:
+
+* Inventaris: barang habis pakai dan bahan operasional laundry, seperti deterjen, parfum, pewangi, plastik, dan kemasan.
+
+* Aset usaha: barang atau peralatan berumur panjang, seperti mesin cuci, mesin pengering, setrika, timbangan, dan kendaraan.
+
+Keduanya perlu dipisahkan karena perlakuan stok, pemakaian, perawatan, dan pencatatan biayanya berbeda.
+
+Ada 23 tabel dalam rancangan Kelompok F.
+
+### F1. Kategori dan master inventaris
+
+### F1. `inventory_categories`
+
+MVP Inti
+
+| Kolom         | Tipe    | Ketentuan             |
+| ------------- | ------- | --------------------- |
+| id            | TEXT    | PK, UUID              |
+| business_id   | TEXT    | Wajib                 |
+| category_code | TEXT    | Wajib, unik per usaha |
+| category_name | TEXT    | Wajib                 |
+| description   | TEXT    | Nullable              |
+| status        | TEXT    | ACTIVE, INACTIVE      |
+| created_at    | INTEGER | Wajib                 |
+| updated_at    | INTEGER | Wajib                 |
+
+Kategori digunakan untuk mengelompokkan bahan dan barang inventaris. Kategori yang sudah digunakan tidak boleh dihapus sembarangan.
+
+### F2. `inventory_items`
+
+MVP Inti
+
+Master barang inventaris.
+
+| Kolom          | Tipe    | Ketentuan             |
+| -------------- | ------- | --------------------- |
+| id             | TEXT    | PK                    |
+| business_id    | TEXT    | Wajib                 |
+| category_id    | TEXT    | FK                    |
+| item_code      | TEXT    | Wajib, unik per usaha |
+| item_name      | TEXT    | Wajib                 |
+| base_unit_code | TEXT    | Wajib                 |
+| minimum_stock  | INTEGER | Default 0             |
+| track_expiry   | INTEGER | 0 atau 1              |
+| track_batch    | INTEGER | 0 atau 1              |
+| status         | TEXT    | ACTIVE, INACTIVE      |
+| created_at     | INTEGER | Wajib                 |
+| updated_at     | INTEGER | Wajib                 |
+
+Aturan:
+
+* Satuan dasar harus konsisten, misalnya ml, gram, pcs, atau liter.
+
+* Kuantitas stok disimpan dalam satuan dasar menggunakan angka integer.
+
+* Satuan dasar tidak boleh diubah sembarangan setelah barang memiliki transaksi.
+
+* Jika konversi satuan diperlukan, konversi harus memiliki faktor dan snapshot yang jelas.
+
+* Barang yang pernah digunakan hanya boleh dinonaktifkan, bukan dihapus.
+
+### F2. Mutasi dan pemakaian stok
+
+### F3. `inventory_movements`
+
+MVP Inti
+
+Ledger seluruh pergerakan stok.
+
+| Kolom                           | Tipe    | Ketentuan           |
+| ------------------------------- | ------- | ------------------- |
+| id                              | TEXT    | PK                  |
+| business_id                     | TEXT    | Wajib               |
+| inventory_item_id               | TEXT    | FK                  |
+| movement_type                   | TEXT    | IN, OUT, ADJUSTMENT |
+| quantity                        | INTEGER | Wajib, positif      |
+| direction                       | TEXT    | IN, OUT             |
+| source_purchase_receipt_item_id | TEXT    | Nullable, FK        |
+| source_inventory_usage_item_id  | TEXT    | Nullable, FK        |
+| source_stocktake_item_id        | TEXT    | Nullable, FK        |
+| source_adjustment_item_id       | TEXT    | Nullable, FK        |
+| unit_cost_snapshot              | INTEGER | Nullable, rupiah    |
+| created_by_user_id              | TEXT    | Wajib               |
+| created_at                      | INTEGER | Wajib               |
+
+Constraint kritis:
+
+* Tepat satu dari empat referensi sumber harus terisi.
+
+* Setiap sumber hanya boleh menghasilkan satu pergerakan stok yang sah.
+
+* Perubahan stok harus dibuat dalam transaksi database yang atomik.
+
+* Tidak boleh mengubah histori pergerakan lama untuk memperbaiki stok.
+
+### F4. `inventory_usages`
+
+MVP Inti
+
+Header pencatatan pemakaian barang.
+
+| Kolom                 | Tipe    | Ketentuan                            |
+| --------------------- | ------- | ------------------------------------ |
+| id                    | TEXT    | PK                                   |
+| business_id           | TEXT    | Wajib                                |
+| usage_number          | TEXT    | Wajib                                |
+| usage_type            | TEXT    | OPERATIONAL, PRODUCTION, MAINTENANCE |
+| order_id              | TEXT    | Nullable, FK                         |
+| maintenance_record_id | TEXT    | Nullable, FK                         |
+| usage_date            | INTEGER | Wajib                                |
+| notes                 | TEXT    | Nullable                             |
+| created_by_user_id    | TEXT    | Wajib                                |
+| created_at            | INTEGER | Wajib                                |
+
+Aturan:
+
+* Pemakaian operasional tidak harus terkait pesanan.
+
+* Pemakaian produksi dapat dihubungkan ke pesanan.
+
+* Pemakaian untuk perawatan harus merujuk catatan perawatan.
+
+* Tipe pemakaian harus konsisten dengan referensinya.
+
+### F5. `inventory_usage_items`
+
+MVP Inti
+
+Detail barang yang digunakan.
+
+| Kolom               | Tipe    | Ketentuan |
+| ------------------- | ------- | --------- |
+| id                  | TEXT    | PK        |
+| business_id         | TEXT    | Wajib     |
+| usage_id            | TEXT    | FK        |
+| inventory_item_id   | TEXT    | FK        |
+| quantity            | INTEGER | Wajib     |
+| unit_cost_snapshot  | INTEGER | Nullable  |
+| total_cost_snapshot | INTEGER | Nullable  |
+| created_at          | INTEGER | Wajib     |
+
+Saat pemakaian disimpan, stok harus berkurang melalui `inventory_movements` dalam satu transaksi atomik.
+
+### F3. Pemasok dan pembelian inventaris
+
+### F6. `suppliers`
+
+MVP Lanjutan
+
+| Kolom         | Tipe    | Ketentuan        |
+| ------------- | ------- | ---------------- |
+| id            | TEXT    | PK               |
+| business_id   | TEXT    | Wajib            |
+| supplier_code | TEXT    | Wajib            |
+| supplier_name | TEXT    | Wajib            |
+| phone         | TEXT    | Nullable         |
+| address       | TEXT    | Nullable         |
+| notes         | TEXT    | Nullable         |
+| status        | TEXT    | ACTIVE, INACTIVE |
+| created_at    | INTEGER | Wajib            |
+| updated_at    | INTEGER | Wajib            |
+
+Pemasok yang sudah terkait pembelian tidak dihapus, melainkan dinonaktifkan.
+
+### F7. `inventory_purchases`
+
+MVP Lanjutan
+
+Header pembelian barang.
+
+| Kolom              | Tipe    | Ketentuan                       |
+| ------------------ | ------- | ------------------------------- |
+| id                 | TEXT    | PK                              |
+| business_id        | TEXT    | Wajib                           |
+| purchase_number    | TEXT    | Wajib                           |
+| supplier_id        | TEXT    | FK                              |
+| purchase_date      | INTEGER | Wajib                           |
+| total_amount       | INTEGER | Rupiah                          |
+| received_status    | TEXT    | NOT_RECEIVED, PARTIAL, COMPLETE |
+| payment_status     | TEXT    | UNPAID, PARTIAL, PAID           |
+| notes              | TEXT    | Nullable                        |
+| created_by_user_id | TEXT    | Wajib                           |
+| created_at         | INTEGER | Wajib                           |
+| updated_at         | INTEGER | Wajib                           |
+
+Pembelian dan penerimaan barang merupakan kejadian berbeda. Barang belum boleh menambah stok hanya karena dokumen pembelian dibuat.
+
+### F8. `inventory_purchase_items`
+
+MVP Lanjutan
+
+Detail barang dalam pembelian.
+
+| Kolom                       | Tipe    | Ketentuan               |
+| --------------------------- | ------- | ----------------------- |
+| id                          | TEXT    | PK                      |
+| business_id                 | TEXT    | Wajib                   |
+| purchase_id                 | TEXT    | FK                      |
+| inventory_item_id           | TEXT    | FK                      |
+| item_name_snapshot          | TEXT    | Wajib                   |
+| ordered_quantity            | INTEGER | Wajib                   |
+| base_unit_quantity          | INTEGER | Wajib                   |
+| unit_cost                   | INTEGER | Rupiah per satuan dasar |
+| line_total                  | INTEGER | Rupiah                  |
+| package_conversion_snapshot | TEXT    | Nullable                |
+| created_at                  | INTEGER | Wajib                   |
+
+Jika pemasok menjual barang per jeriken, botol, atau karton, jumlah dan harga harus dikonversi ke satuan dasar. Faktor konversinya disimpan sebagai snapshot agar histori tidak berubah ketika konfigurasi satuan diperbarui.
+
+### F9. `inventory_purchase_receipts`
+
+MVP Lanjutan
+
+Header penerimaan barang dari pemasok.
+
+| Kolom               | Tipe    | Ketentuan |
+| ------------------- | ------- | --------- |
+| id                  | TEXT    | PK        |
+| business_id         | TEXT    | Wajib     |
+| receipt_number      | TEXT    | Wajib     |
+| purchase_id         | TEXT    | FK        |
+| received_at         | INTEGER | Wajib     |
+| received_by_user_id | TEXT    | Wajib     |
+| notes               | TEXT    | Nullable  |
+| created_at          | INTEGER | Wajib     |
+
+Satu pembelian dapat diterima dalam beberapa pengiriman.
+
+### F10. `inventory_purchase_receipt_items`
+
+MVP Lanjutan
+
+Detail barang yang benar-benar diterima.
+
+| Kolom              | Tipe    | Ketentuan                   |
+| ------------------ | ------- | --------------------------- |
+| id                 | TEXT    | PK                          |
+| business_id        | TEXT    | Wajib                       |
+| receipt_id         | TEXT    | FK                          |
+| purchase_item_id   | TEXT    | FK                          |
+| received_quantity  | INTEGER | Wajib                       |
+| unit_cost_snapshot | INTEGER | Rupiah                      |
+| condition_status   | TEXT    | ACCEPTED, REJECTED, PARTIAL |
+| batch_reference    | TEXT    | Nullable                    |
+| expiry_date        | INTEGER | Nullable                    |
+| created_at         | INTEGER | Wajib                       |
+
+Constraint:
+
+* Kombinasi `receipt_id` dan `purchase_item_id` harus unik dalam satu penerimaan.
+
+* Jumlah kumulatif penerimaan tidak boleh melebihi jumlah pesanan tanpa mekanisme persetujuan khusus.
+
+* Barang yang ditolak tidak boleh menambah stok tersedia.
+
+### F11. `inventory_purchase_payments`
+
+MVP Lanjutan
+
+Menghubungkan pembayaran pemasok dengan pembelian.
+
+| Kolom               | Tipe    | Ketentuan |
+| ------------------- | ------- | --------- |
+| id                  | TEXT    | PK        |
+| business_id         | TEXT    | Wajib     |
+| purchase_id         | TEXT    | FK        |
+| supplier_payment_id | TEXT    | FK        |
+| allocated_amount    | INTEGER | Rupiah    |
+| created_at          | INTEGER | Wajib     |
+
+Satu pembayaran pemasok dapat dialokasikan ke beberapa pembelian jika memang pembayaran tersebut mencakup beberapa tagihan.
+
+`Supplier_payments` sendiri berada pada domain keuangan Kelompok D. Tabel ini hanya menghubungkan pembayaran tersebut dengan pembelian, bukan membuat transaksi kas baru.
+
+### F4. Stock opname dan penyesuaian
+
+### F12. `stocktakes`
+
+MVP Lanjutan
+
+Header pemeriksaan stok fisik.
+
+| Kolom               | Tipe    | Ketentuan                                     |
+| ------------------- | ------- | --------------------------------------------- |
+| id                  | TEXT    | PK                                            |
+| business_id         | TEXT    | Wajib                                         |
+| stocktake_number    | TEXT    | Wajib                                         |
+| status              | TEXT    | DRAFT, COUNTING, REVIEW, COMPLETED, CANCELLED |
+| started_at          | INTEGER | Wajib                                         |
+| completed_at        | INTEGER | Nullable                                      |
+| created_by_user_id  | TEXT    | Wajib                                         |
+| approved_by_user_id | TEXT    | Nullable                                      |
+| notes               | TEXT    | Nullable                                      |
+| created_at          | INTEGER | Wajib                                         |
+
+### F13. `stocktake_items`
+
+MVP Lanjutan
+
+Detail hasil pemeriksaan fisik.
+
+| Kolom                    | Tipe    | Ketentuan |
+| ------------------------ | ------- | --------- |
+| id                       | TEXT    | PK        |
+| business_id              | TEXT    | Wajib     |
+| stocktake_id             | TEXT    | FK        |
+| inventory_item_id        | TEXT    | FK        |
+| system_quantity_snapshot | INTEGER | Wajib     |
+| physical_quantity        | INTEGER | Nullable  |
+| difference_quantity      | INTEGER | Nullable  |
+| counted_by_user_id       | TEXT    | Nullable  |
+| counted_at               | INTEGER | Nullable  |
+| notes                    | TEXT    | Nullable  |
+
+Masalah teknis yang harus diperhatikan: stok dapat berubah ketika pemeriksaan fisik berlangsung. Karena itu, stock opname tidak boleh sekadar menimpa jumlah stok sistem dengan jumlah hasil hitung.
+
+Penerapan harus memakai snapshot dan menghitung perubahan pergerakan stok setelah snapshot. Selisih final kemudian dibuat sebagai penyesuaian.
+
+### F14. `inventory_adjustments`
+
+MVP Lanjutan
+
+Header penyesuaian stok.
+
+| Kolom               | Tipe    | Ketentuan                              |
+| ------------------- | ------- | -------------------------------------- |
+| id                  | TEXT    | PK                                     |
+| business_id         | TEXT    | Wajib                                  |
+| adjustment_number   | TEXT    | Wajib                                  |
+| adjustment_type     | TEXT    | CORRECTION, DAMAGE, LOSS, FOUND, OTHER |
+| reason              | TEXT    | Wajib                                  |
+| status              | TEXT    | DRAFT, APPROVED, REJECTED              |
+| created_by_user_id  | TEXT    | Wajib                                  |
+| approved_by_user_id | TEXT    | Nullable                               |
+| created_at          | INTEGER | Wajib                                  |
+| approved_at         | INTEGER | Nullable                               |
+
+### F15. `inventory_adjustment_items`
+
+MVP Lanjutan
+
+Detail penyesuaian.
+
+| Kolom               | Tipe    | Ketentuan |
+| ------------------- | ------- | --------- |
+| id                  | TEXT    | PK        |
+| business_id         | TEXT    | Wajib     |
+| adjustment_id       | TEXT    | FK        |
+| inventory_item_id   | TEXT    | FK        |
+| quantity_difference | INTEGER | Wajib     |
+| unit_cost_snapshot  | INTEGER | Nullable  |
+| created_at          | INTEGER | Wajib     |
+
+Penyesuaian hanya menambah atau mengurangi stok setelah disetujui sesuai kewenangan pengguna.
+
+### F5. Batch dan kedaluwarsa stok
+
+### F16. `inventory_stock_batches`
+
+MVP Lanjutan
+
+Menyimpan batch barang yang memiliki identitas dan masa berlaku tersendiri.
+
+| Kolom              | Tipe    | Ketentuan                          |
+| ------------------ | ------- | ---------------------------------- |
+| id                 | TEXT    | PK                                 |
+| business_id        | TEXT    | Wajib                              |
+| inventory_item_id  | TEXT    | FK                                 |
+| batch_number       | TEXT    | Wajib                              |
+| manufactured_at    | INTEGER | Nullable                           |
+| received_at        | INTEGER | Wajib                              |
+| expiry_date        | INTEGER | Nullable                           |
+| initial_quantity   | INTEGER | Wajib                              |
+| unit_cost_snapshot | INTEGER | Nullable                           |
+| status             | TEXT    | ACTIVE, EXPIRED, DEPLETED, BLOCKED |
+| created_at         | INTEGER | Wajib                              |
+
+Kombinasi barang dan nomor batch harus unik per usaha.
+
+### F17. `inventory_batch_allocations`
+
+MVP Lanjutan
+
+Menghubungkan pergerakan stok dengan batch tertentu.
+
+| Kolom                 | Tipe    | Ketentuan |
+| --------------------- | ------- | --------- |
+| id                    | TEXT    | PK        |
+| business_id           | TEXT    | Wajib     |
+| inventory_movement_id | TEXT    | FK        |
+| stock_batch_id        | TEXT    | FK        |
+| allocated_quantity    | INTEGER | Wajib     |
+| created_at            | INTEGER | Wajib     |
+
+Tabel ini diperlukan untuk memastikan pemakaian stok benar-benar mengurangi batch yang sesuai.
+
+Aturan:
+
+* Batch yang lebih dahulu kedaluwarsa diprioritaskan.
+
+* Batch kedaluwarsa tidak boleh dipakai.
+
+* Batch rusak atau diblokir tidak boleh digunakan.
+
+* Total alokasi harus sama dengan jumlah pergerakan yang terkait.
+
+* Batch tidak boleh mempunyai stok negatif.
+
+Catatan: FEFO tidak cukup hanya dengan menyimpan tanggal kedaluwarsa. Alokasi batch harus benar-benar dicatat dan dikendalikan.
+
+### F6. Aset dan pemeliharaan
+
+### F18. `asset_categories`
+
+MVP Lanjutan
+
+| Kolom         | Tipe    | Ketentuan        |
+| ------------- | ------- | ---------------- |
+| id            | TEXT    | PK               |
+| business_id   | TEXT    | Wajib            |
+| category_code | TEXT    | Wajib            |
+| category_name | TEXT    | Wajib            |
+| description   | TEXT    | Nullable         |
+| status        | TEXT    | ACTIVE, INACTIVE |
+| created_at    | INTEGER | Wajib            |
+
+Contoh kategori: mesin laundry, peralatan kerja, kendaraan, dan perlengkapan toko.
+
+### F19. `business_assets`
+
+MVP Lanjutan
+
+Master aset usaha.
+
+| Kolom                | Tipe    | Ketentuan                              |
+| -------------------- | ------- | -------------------------------------- |
+| id                   | TEXT    | PK                                     |
+| business_id          | TEXT    | Wajib                                  |
+| asset_category_id    | TEXT    | FK                                     |
+| asset_code           | TEXT    | Wajib                                  |
+| asset_name           | TEXT    | Wajib                                  |
+| brand                | TEXT    | Nullable                               |
+| model                | TEXT    | Nullable                               |
+| serial_number        | TEXT    | Nullable                               |
+| purchase_date        | INTEGER | Nullable                               |
+| purchase_cost        | INTEGER | Nullable, rupiah                       |
+| warranty_until       | INTEGER | Nullable                               |
+| asset_status         | TEXT    | ACTIVE, DAMAGED, MAINTENANCE, DISPOSED |
+| location_description | TEXT    | Nullable                               |
+| created_at           | INTEGER | Wajib                                  |
+| updated_at           | INTEGER | Wajib                                  |
+
+Aset yang telah memiliki histori tidak dihapus. Perubahan status harus dicatat.
+
+### F20. `asset_incidents`
+
+MVP Lanjutan
+
+Mencatat kerusakan atau kejadian pada aset.
+
+| Kolom               | Tipe    | Ketentuan                           |
+| ------------------- | ------- | ----------------------------------- |
+| id                  | TEXT    | PK                                  |
+| business_id         | TEXT    | Wajib                               |
+| asset_id            | TEXT    | FK                                  |
+| incident_type       | TEXT    | DAMAGE, FAILURE, LOST, OTHER        |
+| description         | TEXT    | Wajib                               |
+| severity            | TEXT    | LOW, MEDIUM, HIGH, CRITICAL         |
+| status              | TEXT    | OPEN, IN_PROGRESS, RESOLVED, CLOSED |
+| reported_by_user_id | TEXT    | Wajib                               |
+| reported_at         | INTEGER | Wajib                               |
+
+Mencatat kerusakan atau kejadian pada aset.
+Kolom Tipe Ketentuan
+id TEXT PK
+business_id TEXT Wajib
+asset_id TEXT FK
+incident_type TEXT DAMAGE, FAILURE, LOST, OTHER
+description TEXT Wajib
+severity TEXT LOW, MEDIUM, HIGH, CRITICAL
+status TEXT OPEN, IN_PROGRESS, RESOLVED, CLOSED
+reported_by_user_id TEXT Wajib
+reported_at INTEGER Wajib
+resolved_at INTEGER Nullable
+created_at INTEGER Wajib
+Foto kerusakan disimpan melalui sistem attachment Kelompok G, bukan BLOB di tabel ini.
+F21. asset_maintenance_schedules
+
+F21. asset_maintenance_schedules
+Jadwal pemeliharaan rutin aset.
+Kolom Tipe Ketentuan
+id TEXT PK
+business_id TEXT Wajib
+asset_id TEXT FK
+schedule_name TEXT Wajib
+maintenance_interval_type TEXT DAYS, WEEKS, MONTHS, USAGE_BASED
+interval_value INTEGER Wajib
+next_due_at INTEGER Nullable
+last_completed_at INTEGER Nullable
+is_enabled INTEGER 0 atau 1
+created_at INTEGER Wajib
+updated_at INTEGER Wajib
+Untuk interval berbasis pemakaian mesin, diperlukan pencatatan meter atau counter. Fitur ini tidak perlu dipaksakan masuk MVP Inti.
+F22. asset_maintenance_records
+
+Mencatat kegiatan perawatan atau perbaikan aset.
+Kolom Tipe Ketentuan
+id TEXT PK
+business_id TEXT Wajib
+asset_id TEXT FK
+schedule_id TEXT Nullable, FK
+incident_id TEXT Nullable, FK
+maintenance_type TEXT PREVENTIVE, CORRECTIVE, INSPECTION
+description TEXT Wajib
+performed_by TEXT Nullable
+started_at INTEGER Nullable
+completed_at INTEGER Nullable
+status TEXT PLANNED, IN_PROGRESS, COMPLETED, CANCELLED
+created_by_user_id TEXT Wajib
+created_at INTEGER Wajib
+F23. asset_maintenance_costs
+Mencatat biaya pemeliharaan aset.
+
+F23. asset_maintenance_costs
+Mencatat biaya pemeliharaan aset.
+Kolom Tipe Ketentuan
+id TEXT PK
+business_id TEXT Wajib
+maintenance_record_id TEXT FK
+expense_id TEXT Nullable, FK
+cost_type TEXT PARTS, LABOR, SERVICE, OTHER
+description TEXT Wajib
+amount INTEGER Rupiah
+created_at INTEGER Wajib
+Biaya yang sudah dicatat sebagai expenses tidak boleh kembali diposting sebagai pengeluaran kedua. Relasi expense_id berfungsi menghubungkan biaya perawatan dengan pengeluaran keuangan.
+8.30. Peta relasi Kelompok F
+
+.31. Hasil audit Kelompok F
+Ada beberapa hal yang harus dijaga dalam implementasi:
+Stok hanya berubah melalui ledger. Jangan mengizinkan pengguna mengubah angka stok langsung.
+Pembelian berbeda dari penerimaan. Barang baru masuk stok ketika benar-benar diterima.
+Penerimaan parsial didukung. Satu pembelian dapat datang beberapa kali.
+Stock opname tidak boleh menimpa transaksi terbaru. Gunakan snapshot dan perhitungan delta.
+Batch dan FEFO harus benar-benar terhubung dengan mutasi stok. Kolom tanggal kedaluwarsa saja tidak cukup.
+Biaya perawatan tidak boleh dihitung dua kali. Pengeluaran keuangan dan biaya aset harus saling terhubung.
+Satuan dasar harus stabil. Mengubah kg menjadi gram atau liter menjadi ml harus menggunakan mekanisme konversi yang eksplisit.
+Pemakaian stok harus atomik. Jika stok tidak mencukupi, transaksi pemakaian harus ditolak seluruhnya.
+8.32. Batas implementasi
+Fitur Prioritas
+Kategori dan master inventaris MVP Inti
+Mutasi stok MVP Inti
+Pemakaian stok manual MVP Inti
+Pembelian dan pemasok MVP Lanjutan
+Penerimaan barang parsial MVP Lanjutan
+Stock opname dan penyesuaian MVP Lanjutan
+Batch dan FEFO MVP Lanjutan
+Data aset dan pemeliharaan MVP Lanjutan
+Multi-gudang Roadmap
+Kelompok F
+Rincian konseptual kolom, relasi, dan aturan utama telah disusun. Belum menjadi SQL final atau implementasi Room.
+Berikutnya: Kelompok G — Pengaturan Usaha, Nota, Pengingat, Notifikasi, Lampiran, Backup, Restore, dan Ekspor Data.
+
+### Tahap 8 — Kamus Data Final
+
+### Kelompok G: Pengaturan Usaha, Nota, Pengingat, Notifikasi, Lampiran, Backup, Restore, dan Ekspor Data
+
+Kelompok G menjadi fondasi pengaturan operasional dan perlindungan data aplikasi.
+
+Ada 25 tabel dalam inventaris Kelompok G. Rinciannya mencakup pengaturan, versi konfigurasi, dokumen transaksi, pengingat, komunikasi, lampiran, backup, pemulihan, dan ekspor.
+
+### G1. Pengaturan usaha
+
+### G1. `business_settings`
+
+MVP Inti
+
+Menyimpan konfigurasi usaha yang digunakan aplikasi.
+
+| Kolom              | Tipe    | Ketentuan                     |
+| ------------------ | ------- | ----------------------------- |
+| id                 | TEXT    | PK, UUID                      |
+| business_id        | TEXT    | Wajib                         |
+| setting_key        | TEXT    | Wajib, unik per usaha         |
+| setting_value      | TEXT    | JSON atau nilai sederhana     |
+| value_type         | TEXT    | STRING, NUMBER, BOOLEAN, JSON |
+| updated_by_user_id | TEXT    | Nullable                      |
+| updated_at         | INTEGER | Wajib                         |
+
+Contoh pengaturan:
+
+* Format nomor pesanan.
+
+* Zona waktu.
+
+* Tema tampilan.
+
+* Pengaturan operasional.
+
+* Kebijakan pengambilan pesanan.
+
+* Preferensi pengingat.
+
+Jangan memasukkan seluruh data usaha ke satu JSON besar. Data yang memiliki relasi, histori, atau aturan bisnis khusus tetap harus mempunyai tabel tersendiri.
+
+### G2. `business_setting_versions`
+
+MVP Inti
+
+Mencatat versi perubahan pengaturan penting.
+
+| Kolom                  | Tipe    | Ketentuan |
+| ---------------------- | ------- | --------- |
+| id                     | TEXT    | PK        |
+| business_id            | TEXT    | Wajib     |
+| setting_key            | TEXT    | Wajib     |
+| version_number         | INTEGER | Wajib     |
+| setting_value_snapshot | TEXT    | Wajib     |
+| effective_from         | INTEGER | Wajib     |
+| effective_until        | INTEGER | Nullable  |
+| changed_by_user_id     | TEXT    | Nullable  |
+| change_reason          | TEXT    | Nullable  |
+| created_at             | INTEGER | Wajib     |
+
+Constraint:
+
+* Kombinasi usaha, kunci pengaturan, dan nomor versi harus unik.
+
+* Versi lama tidak boleh ditimpa.
+
+* Perubahan pengaturan tidak mengubah transaksi historis.
+
+### G3. `document_number_sequences`
+
+MVP Inti
+
+Mengatur nomor otomatis dokumen usaha.
+
+| Kolom          | Tipe    | Ketentuan                               |
+| -------------- | ------- | --------------------------------------- |
+| id             | TEXT    | PK                                      |
+| business_id    | TEXT    | Wajib                                   |
+| document_type  | TEXT    | ORDER, RECEIPT, PAYMENT, EXPENSE, OTHER |
+| period_key     | TEXT    | Wajib, default ''                       |
+| prefix         | TEXT    | Nullable                                |
+| next_number    | INTEGER | Wajib                                   |
+| padding_length | INTEGER | Wajib                                   |
+| reset_policy   | TEXT    | NEVER, YEARLY, MONTHLY                  |
+| updated_at     | INTEGER | Wajib                                   |
+
+Constraint:
+
+* Kombinasi usaha, jenis dokumen, dan periode harus unik.
+
+* `period_key` tidak boleh NULL agar constraint unik konsisten di SQLite.
+
+* Pengambilan nomor harus atomik.
+
+* Nomor yang sudah diterbitkan tidak boleh digunakan ulang, termasuk untuk pesanan yang dibatalkan.
+
+### G2. Nota dan dokumen transaksi
+
+### G4. `receipt_templates`
+
+MVP Inti
+
+Menyimpan identitas dan konfigurasi template nota.
+
+| Kolom         | Tipe    | Ketentuan                             |
+| ------------- | ------- | ------------------------------------- |
+| id            | TEXT    | PK                                    |
+| business_id   | TEXT    | Wajib                                 |
+| template_name | TEXT    | Wajib                                 |
+| document_type | TEXT    | ORDER_RECEIPT, PAYMENT_RECEIPT, OTHER |
+| is_default    | INTEGER | 0 atau 1                              |
+| status        | TEXT    | ACTIVE, INACTIVE                      |
+| created_at    | INTEGER | Wajib                                 |
+| updated_at    | INTEGER | Wajib                                 |
+
+### G5. `receipt_template_versions`
+
+MVP Inti
+
+Menyimpan versi konfigurasi template nota.
+
+| Kolom              | Tipe    | Ketentuan |
+| ------------------ | ------- | --------- |
+| id                 | TEXT    | PK        |
+| business_id        | TEXT    | Wajib     |
+| template_id        | TEXT    | FK        |
+| version_number     | INTEGER | Wajib     |
+| template_config    | TEXT    | JSON      |
+| effective_from     | INTEGER | Wajib     |
+| effective_until    | INTEGER | Nullable  |
+| created_by_user_id | TEXT    | Nullable  |
+| created_at         | INTEGER | Wajib     |
+
+Konfigurasi dapat berisi:
+
+* Logo dan identitas usaha.
+
+* Susunan informasi nota.
+
+* Informasi pelanggan dan pesanan.
+
+* Rincian harga dan pembayaran.
+
+* Catatan khusus.
+
+* Footer dan ketentuan usaha.
+
+Perubahan template hanya berlaku untuk dokumen baru.
+
+### G6. `receipt_documents`
+
+MVP Inti
+
+Menyimpan snapshot dokumen yang sudah diterbitkan.
+
+| Kolom               | Tipe    | Ketentuan                             |
+| ------------------- | ------- | ------------------------------------- |
+| id                  | TEXT    | PK                                    |
+| business_id         | TEXT    | Wajib                                 |
+| document_number     | TEXT    | Wajib                                 |
+| document_type       | TEXT    | ORDER_RECEIPT, PAYMENT_RECEIPT, OTHER |
+| template_version_id | TEXT    | FK                                    |
+| order_id            | TEXT    | Nullable, FK                          |
+| payment_id          | TEXT    | Nullable, FK                          |
+| document_snapshot   | TEXT    | Wajib                                 |
+| file_attachment_id  | TEXT    | Nullable, FK                          |
+| issued_at           | INTEGER | Wajib                                 |
+| created_by_user_id  | TEXT    | Nullable                              |
+
+Aturan:
+
+* Tepat satu sumber transaksi harus terisi sesuai jenis dokumen.
+
+* Isi nota lama tidak boleh berubah ketika template diperbarui.
+
+* Dokumen dapat dibuat ulang dari snapshot, bukan dari konfigurasi terbaru.
+
+* File PDF dapat disimpan sebagai lampiran jika memang diperlukan.
+
+### G3. Pengingat dan notifikasi
+
+### G7. `reminder_rules`
+
+MVP Inti
+
+Menyimpan aturan pengingat operasional.
+
+| Kolom                   | Tipe    | Ketentuan                                      |
+| ----------------------- | ------- | ---------------------------------------------- |
+| id                      | TEXT    | PK                                             |
+| business_id             | TEXT    | Wajib                                          |
+| rule_code               | TEXT    | Wajib                                          |
+| rule_name               | TEXT    | Wajib                                          |
+| target_type             | TEXT    | ORDER, PAYMENT, PICKUP, DELIVERY, OTHER        |
+| trigger_type            | TEXT    | BEFORE_DUE, AFTER_DUE, STATUS_BASED, SCHEDULED |
+| delay_minutes           | INTEGER | Default 0                                      |
+| repeat_interval_minutes | INTEGER | Nullable                                       |
+| maximum_repeats         | INTEGER | Nullable                                       |
+| is_enabled              | INTEGER | 0 atau 1                                       |
+| created_at              | INTEGER | Wajib                                          |
+| updated_at              | INTEGER | Wajib                                          |
+
+Contoh aturan:
+
+* Pesanan melewati estimasi selesai.
+
+* Pesanan selesai tetapi belum diambil.
+
+* Pembayaran masih tertunda.
+
+* Jadwal pengambilan atau pengantaran.
+
+Pemilik dapat mengatur frekuensi agar pengingat tidak berlebihan.
+
+### G8. `reminder_instances`
+
+MVP Inti
+
+Mencatat kejadian pengingat yang dihasilkan dari aturan.
+
+| Kolom              | Tipe    | Ketentuan                                       |
+| ------------------ | ------- | ----------------------------------------------- |
+| id                 | TEXT    | PK                                              |
+| business_id        | TEXT    | Wajib                                           |
+| reminder_rule_id   | TEXT    | FK                                              |
+| target_order_id    | TEXT    | Nullable, FK                                    |
+| target_payment_id  | TEXT    | Nullable, FK                                    |
+| target_entity_type | TEXT    | Nullable                                        |
+| target_entity_id   | TEXT    | Nullable                                        |
+| scheduled_at       | INTEGER | Wajib                                           |
+| status             | TEXT    | PENDING, SHOWN, DISMISSED, COMPLETED, CANCELLED |
+| repeat_number      | INTEGER | Default 0                                       |
+| created_at         | INTEGER | Wajib                                           |
+
+Catatan desain:
+
+* Referensi target yang penting harus menggunakan FK eksplisit.
+
+* `target_entity_type/entity_id` hanya boleh dipakai untuk navigasi terhadap objek yang tidak membutuhkan integritas FK.
+
+* Pengingat untuk pesanan yang sudah diambil harus dihentikan.
+
+* Pengingat yang sudah diselesaikan tidak boleh dibuat ulang akibat sinkronisasi berulang.
+
+### G9. `reminder_delivery_attempts`
+
+MVP Inti
+
+Mencatat percobaan penyampaian pengingat.
+
+| Kolom                | Tipe    | Ketentuan                        |
+| -------------------- | ------- | -------------------------------- |
+| id                   | TEXT    | PK                               |
+| business_id          | TEXT    | Wajib                            |
+| reminder_instance_id | TEXT    | FK                               |
+| delivery_channel     | TEXT    | IN_APP, WHATSAPP_INTENT, OTHER   |
+| attempt_status       | TEXT    | SUCCESS, FAILED, OPENED, UNKNOWN |
+| attempted_at         | INTEGER | Wajib                            |
+| error_code           | TEXT    | Nullable                         |
+| error_message        | TEXT    | Nullable                         |
+
+Membuka WhatsApp tidak berarti pesan berhasil dikirim.
+
+### G10. `notifications`
+
+MVP Inti
+
+Menyimpan notifikasi di dalam aplikasi.
+
+| Kolom             | Tipe    | Ketentuan                               |
+| ----------------- | ------- | --------------------------------------- |
+| id                | TEXT    | PK                                      |
+| business_id       | TEXT    | Wajib                                   |
+| user_id           | TEXT    | Nullable, FK                            |
+| notification_type | TEXT    | ORDER, PAYMENT, REMINDER, SYSTEM, OTHER |
+| title             | TEXT    | Wajib                                   |
+| message           | TEXT    | Wajib                                   |
+| reference_type    | TEXT    | Nullable                                |
+| reference_id      | TEXT    | Nullable                                |
+| priority          | TEXT    | LOW, NORMAL, HIGH, CRITICAL             |
+| is_read           | INTEGER | 0 atau 1                                |
+| created_at        | INTEGER | Wajib                                   |
+| read_at           | INTEGER | Nullable                                |
+
+Notifikasi dapat ditujukan kepada satu pengguna atau seluruh pengguna sesuai hak akses.
+
+### G11. `notification_delivery_logs`
+
+MVP Inti
+
+Mencatat penyampaian notifikasi melalui kanal tertentu.
+
+| Kolom           | Tipe    | Ketentuan                           |
+| --------------- | ------- | ----------------------------------- |
+| id              | TEXT    | PK                                  |
+| business_id     | TEXT    | Wajib                               |
+| notification_id | TEXT    | FK                                  |
+| channel         | TEXT    | IN_APP, ANDROID_LOCAL, OTHER        |
+| delivery_status | TEXT    | PENDING, DELIVERED, FAILED, UNKNOWN |
+| attempted_at    | INTEGER | Nullable                            |
+| delivered_at    | INTEGER | Nullable                            |
+| error_code      | TEXT    | Nullable                            |
+
+Jangan menyamakan notifikasi yang dibuat dengan notifikasi yang benar-benar diterima sistem operasi.
+
+### G4. Template pesan dan komunikasi
+
+### G12. `message_templates`
+
+MVP Inti
+
+Template pesan untuk WhatsApp atau kanal komunikasi lain.
+
+| Kolom            | Tipe    | Ketentuan                |
+| ---------------- | ------- | ------------------------ |
+| id               | TEXT    | PK                       |
+| business_id      | TEXT    | Wajib                    |
+| template_code    | TEXT    | Wajib                    |
+| template_name    | TEXT    | Wajib                    |
+| message_category | TEXT    | OPERATIONAL, PROMOTIONAL |
+| message_content  | TEXT    | Wajib                    |
+| status           | TEXT    | ACTIVE, INACTIVE         |
+| created_at       | INTEGER | Wajib                    |
+| updated_at       | INTEGER | Wajib                    |
+
+Template operasional dan promosi harus dipisahkan. Pesan promosi hanya boleh ditujukan kepada pelanggan yang memiliki persetujuan pemasaran yang berlaku.
+
+### G13. `communication_logs`
+
+MVP Inti
+
+Mencatat riwayat komunikasi dengan pelanggan.
+
+| Kolom                      | Tipe    | Ketentuan                                   |
+| -------------------------- | ------- | ------------------------------------------- |
+| id                         | TEXT    | PK                                          |
+| business_id                | TEXT    | Wajib                                       |
+| customer_id                | TEXT    | Nullable, FK                                |
+| message_template_id        | TEXT    | Nullable, FK                                |
+| promotion_communication_id | TEXT    | Nullable, FK                                |
+| channel                    | TEXT    | WHATSAPP, SMS, OTHER                        |
+| message_category           | TEXT    | OPERATIONAL, PROMOTIONAL                    |
+| message_snapshot           | TEXT    | Wajib                                       |
+| status                     | TEXT    | PREPARED, OPENED, CONFIRMED_SENT, CANCELLED |
+| prepared_by_user_id        | TEXT    | Nullable                                    |
+| prepared_at                | INTEGER | Wajib                                       |
+| opened_at                  | INTEGER | Nullable                                    |
+| confirmed_sent_at          | INTEGER | Nullable                                    |
+
+Pesan yang dibuka tetapi belum dikonfirmasi terkirim tidak boleh dihitung sebagai pesan terkirim dalam laporan.
+
+### G5. Lampiran dan dokumen pendukung
+
+### G14. `attachments`
+
+MVP Inti
+
+Menyimpan metadata file, bukan isi file.
+
+| Kolom              | Tipe    | Ketentuan                             |
+| ------------------ | ------- | ------------------------------------- |
+| id                 | TEXT    | PK                                    |
+| business_id        | TEXT    | Wajib                                 |
+| file_name          | TEXT    | Wajib                                 |
+| mime_type          | TEXT    | Wajib                                 |
+| file_size_bytes    | INTEGER | Wajib                                 |
+| storage_path       | TEXT    | Wajib                                 |
+| checksum_sha256    | TEXT    | Wajib                                 |
+| attachment_type    | TEXT    | PHOTO, PAYMENT_PROOF, DOCUMENT, OTHER |
+| status             | TEXT    | ACTIVE, MISSING, DELETED              |
+| created_by_user_id | TEXT    | Nullable                              |
+| created_at         | INTEGER | Wajib                                 |
+
+File disimpan di penyimpanan perangkat. Database hanya menyimpan referensi dan metadata.
+
+### G15. `order_attachments`
+
+MVP Inti
+
+| Kolom              | Tipe    | Ketentuan        |
+| ------------------ | ------- | ---------------- |
+| id                 | TEXT    | PK               |
+| business_id        | TEXT    | Wajib            |
+| order_id           | TEXT    | FK               |
+| attachment_id      | TEXT    | FK               |
+| attachment_purpose | TEXT    | CONDITION, OTHER |
+| created_at         | INTEGER | Wajib            |
+
+### G16. `incident_attachments`
+
+MVP Inti
+
+| Kolom         | Tipe    | Ketentuan |
+| ------------- | ------- | --------- |
+| id            | TEXT    | PK        |
+| business_id   | TEXT    | Wajib     |
+| incident_id   | TEXT    | FK        |
+| attachment_id | TEXT    | FK        |
+| created_at    | INTEGER | Wajib     |
+
+### G17. `payment_attachments`
+
+MVP Inti
+
+| Kolom              | Tipe    | Ketentuan    |
+| ------------------ | ------- | ------------ |
+| id                 | TEXT    | PK           |
+| business_id        | TEXT    | Wajib        |
+| payment_id         | TEXT    | FK           |
+| attachment_id      | TEXT    | FK           |
+| attachment_purpose | TEXT    | PROOF, OTHER |
+| created_at         | INTEGER | Wajib        |
+
+### G18. `asset_attachments`
+
+MVP Lanjutan
+
+| Kolom         | Tipe    | Ketentuan |
+| ------------- | ------- | --------- |
+| id            | TEXT    | PK        |
+| business_id   | TEXT    | Wajib     |
+| asset_id      | TEXT    | FK        |
+| attachment_id | TEXT    | FK        |
+| created_at    | INTEGER | Wajib     |
+
+### G19. `maintenance_attachments`
+
+MVP Lanjutan
+
+| Kolom                 | Tipe    | Ketentuan |
+| --------------------- | ------- | --------- |
+| id                    | TEXT    | PK        |
+| business_id           | TEXT    | Wajib     |
+| maintenance_record_id | TEXT    | FK        |
+| attachment_id         | TEXT    | FK        |
+| created_at            | INTEGER | Wajib     |
+
+### G20. `attachment_revisions`
+
+MVP Inti
+
+Mencatat perubahan atau penggantian file lampiran.
+
+| Kolom              | Tipe    | Ketentuan                |
+| ------------------ | ------- | ------------------------ |
+| id                 | TEXT    | PK                       |
+| business_id        | TEXT    | Wajib                    |
+| attachment_id      | TEXT    | FK                       |
+| previous_checksum  | TEXT    | Nullable                 |
+| new_checksum       | TEXT    | Nullable                 |
+| revision_action    | TEXT    | REPLACE, DELETE, RESTORE |
+| reason             | TEXT    | Wajib                    |
+| changed_by_user_id | TEXT    | Wajib                    |
+| created_at         | INTEGER | Wajib                    |
+
+File bukti transaksi atau kondisi barang tidak boleh diganti tanpa jejak perubahan.
+
+### G6. Backup dan pemulihan data
+
+### G21. `backup_jobs`
+
+MVP Inti
+
+Mencatat proses backup.
+
+| Kolom              | Tipe    | Ketentuan                          |
+| ------------------ | ------- | ---------------------------------- |
+| id                 | TEXT    | PK                                 |
+| business_id        | TEXT    | Wajib                              |
+| backup_type        | TEXT    | MANUAL, AUTOMATIC                  |
+| backup_scope       | TEXT    | FULL, SELECTIVE                    |
+| status             | TEXT    | QUEUED, RUNNING, COMPLETED, FAILED |
+| started_at         | INTEGER | Nullable                           |
+| completed_at       | INTEGER | Nullable                           |
+| total_size_bytes   | INTEGER | Nullable                           |
+| manifest_checksum  | TEXT    | Nullable                           |
+| error_code         | TEXT    | Nullable                           |
+| created_by_user_id | TEXT    | Nullable                           |
+| created_at         | INTEGER | Wajib                              |
+
+Backup harus mencakup database, file lampiran, manifest, dan antrean operasi yang perlu dipertahankan.
+
+
+G22. backup_files
+Daftar file dalam satu paket backup.
+Kolom Tipe Ketentuan
+
+
+Daftar file dalam satu paket backup.
+Kolom Tipe Ketentuan
+id TEXT PK
+business_id TEXT Wajib
+backup_job_id TEXT FK
+file_category TEXT DATABASE, ATTACHMENT, MANIFEST, SYNC_QUEUE
+file_path TEXT Wajib
+file_size_bytes INTEGER Wajib
+checksum_sha256 TEXT Wajib
+encryption_version TEXT Wajib
+created_at INTEGER Wajib
+Manifest harus memuat daftar file, checksum, versi format backup, identitas usaha, dan informasi kompatibilitas.
+G23. restore_jobs
+Mencatat pemulihan backup.
+Kolom Tipe Ketentuan
+id TEXT PK
+
+Kolom Tipe Ketentuan
+id TEXT PK
+business_id TEXT Wajib
+backup_job_id TEXT Nullable, FK
+source_manifest_checksum TEXT Wajib
+status TEXT PREFLIGHT, VALIDATED, CONFIRMED, RUNNING, COMPLETED, FAILED, ROLLED_BACK
+validation_result TEXT Nullable
+started_at INTEGER Nullable
+completed_at INTEGER Nullable
+initiated_by_user_id TEXT Wajib
+created_at INTEGER Wajib
+Pemulihan wajib melewati tahapan:
+Validasi identitas usaha dan versi backup.
+Verifikasi checksum dan kelengkapan file.
+Verifikasi kunci pemulihan.
+Konfirmasi pengguna.
+Pemulihan ke lingkungan sementara.
+Pemeriksaan integritas.
+Penggantian database aktif secara aman.
+
+G7. Ekspor data
+G24. export_jobs
+Mencatat permintaan ekspor.
+Tipe Ketentuan
+TEXT PK
+business_id TEXT Wajib
+export_type TEXT CUSTOMERS, ORDERS, PAYMENTS, INVENTORY, REPORT, FULL_DATA
+file_format TEXT CSV, XLSX, PDF
+filter_snapshot TEXT JSON
+TEXT QUEUED, RUNNING, COMPLETED, FAILED
+requested_by_user_id TEXT Wajib
+started_at INTEGER Nullable
+completed_at INTEGER Nullable
+created_at INTEGER Wajib
+G25. data_export_files
+
+Kolom Tipe Ketentuan
+id TEXT PK
+business_id TEXT Wajib
+export_job_id TEXT FK
+file_name TEXT Wajib
+file_path TEXT Wajib
+file_size_bytes INTEGER Wajib
+checksum_sha256 TEXT Wajib
+created_at INTEGER Wajib
+expires_at INTEGER Nullable
+Hak ekspor data tetap berlaku meskipun langganan berakhir. File hasil ekspor tidak boleh menjadi satu-satunya salinan data usaha.
+8.33. Peta relasi Kelompok G
+
+Snapshot nota: transaksi lama harus mempertahankan isi nota ketika template berubah.
+File terpisah dari database: SQLite hanya menyimpan metadata dan referensi file.
+Relasi lampiran eksplisit: jangan mengandalkan entity_type/entity_id sebagai satu-satunya penghubung file penting.
+Backup harus utuh: database tanpa file lampiran bukan backup lengkap.
+Restore harus aman: backup yang rusak tidak boleh menimpa database aktif.
+Ekspor tidak tergantung langganan: pelanggan tetap memiliki hak atas data usahanya.
+WhatsApp manual: aplikasi menyiapkan pesan, pengguna mengirimnya sendiri.
+Riwayat pengaturan: perubahan konfigurasi tidak boleh mengubah transaksi yang sudah terjadi.
+Koreksi arsitektur penting
+Ada satu hal yang tidak boleh kita abaikan: storage_path pada lampiran dan file_path pada backup tidak boleh dianggap sebagai jalur file permanen yang selalu valid. Android dapat membatasi akses penyimpanan, pengguna dapat memindahkan file, dan izin SAF dapat dicabut.
+
+Ada satu hal yang tidak boleh kita abaikan: storage_path pada lampiran dan file_path pada backup tidak boleh dianggap sebagai jalur file permanen yang selalu valid. Android dapat membatasi akses penyimpanan, pengguna dapat memindahkan file, dan izin SAF dapat dicabut.
+Karena itu:
+Simpan referensi URI atau lokasi penyimpanan yang dikelola aplikasi secara konsisten.
+Periksa keberadaan file sebelum menampilkan atau mengekspornya.
+Backup harus mengemas file yang benar-benar tersedia.
+Jika file hilang, tampilkan status MISSING, bukan membuat file kosong seolah-olah berhasil.
+8.35. Prioritas implementasi
+Fitur Prioritas
+Pengaturan usaha dan versi konfigurasi MVP Inti
+Nomor dokumen otomatis MVP Inti
+Template dan snapshot nota MVP Inti
+Pengingat dan notifikasi lokal MVP Inti
+Template dan log komunikasi MVP Inti
+Foto pesanan, insiden, bukti pembayaran MVP Inti
+
+Fitur Prioritas
+Pengaturan usaha dan versi konfigurasi MVP Inti
+Nomor dokumen otomatis MVP Inti
+Template dan snapshot nota MVP Inti
+Pengingat dan notifikasi lokal MVP Inti
+Template dan log komunikasi MVP Inti
+Foto pesanan, insiden, bukti pembayaran MVP Inti
+Backup terenkripsi dan restore MVP Inti
+Ekspor CSV, Excel, PDF MVP Inti
+Lampiran aset dan perawatan MVP Lanjutan
+Pengumuman pusat dan riwayat update aplikasi MVP Lanjutan
+Kelompok G
+Kamus data konseptual sudah diperinci. Belum menjadi implementasi Room atau SQL final.
+Berikutnya: Kelompok H — Registrasi Pusat, Paket Langganan, Lisensi, Admin, Persetujuan, dan Sinkronisasi Offline–Online. Setelah Kelompok H, kita akan melakukan rekonsiliasi jumlah tabel dan audit akhir seluruh kamus data sebelum membekukan ERD fisik.
+
+Ya. Tabel MVP Lanjutan tetap kita masukkan ke rancangan ERD sekarang, tetapi bukan berarti seluruh fiturnya langsung dibuat dalam aplikasi.
+
+Kita perlu membedakan tiga hal:
+
+* ERD induk: mencakup tabel MVP Inti, MVP Lanjutan, dan kebutuhan roadmap yang memang sudah disepakati.
+
+* Implementasi MVP Inti: hanya membuat tabel dan fitur yang diperlukan untuk rilis pertama.
+
+* Implementasi bertahap berikutnya: tabel MVP Lanjutan dibuat ketika milestone fiturnya dimulai.
+
+Ada alasan teknis mengapa tabel lanjutan perlu dirancang dari sekarang: kita bisa memeriksa relasi dan mencegah desain MVP Inti menghambat pengembangan berikutnya.
+
+Namun, saya tidak akan menyarankan membuat seluruh 172 tabel sekaligus di database aplikasi. Itu justru menambah beban migrasi, pengujian, dan pemeliharaan tanpa manfaat langsung.
+
+Jadi, kita bekukan desain ERD induk secara menyeluruh, tetapi implementasi database dilakukan bertahap sesuai prioritas.
+
+### Tahap 8 — Kamus Data Final
+
+### Kelompok H: Registrasi Pusat, Paket, Lisensi, Admin, Persetujuan, dan Sinkronisasi
+
+Kelompok H menghubungkan aplikasi Android yang bekerja offline dengan layanan pusat yang bekerja online.
+
+Pemisahan ini penting: database lokal tetap dapat menjalankan operasional usaha, sedangkan server menjadi sumber kebenaran untuk identitas pusat, lisensi, paket, hak fitur, dan persetujuan yang membutuhkan otorisasi pusat.
+
+Kelompok H memiliki:
+
+* 6 tabel lokal
+
+* 32 tabel server
+
+* Total 38 tabel
+
+Tidak semua tabel ini harus dibuat pada rilis pertama. Tabel yang diperlukan untuk registrasi, lisensi dasar, dan antrean sinkronisasi diprioritaskan.
+
+### H1. Database lokal Android
+
+### H1. `business_registration_requests`
+
+MVP Inti
+
+Antrean permintaan registrasi usaha ketika perangkat offline.
+
+| Kolom                   | Tipe    | Ketentuan                                     |
+| ----------------------- | ------- | --------------------------------------------- |
+| id                      | TEXT    | PK                                            |
+| business_id             | TEXT    | FK ke businesses                              |
+| request_idempotency_key | TEXT    | Wajib, unik                                   |
+| business_name_snapshot  | TEXT    | Wajib                                         |
+| owner_name_snapshot     | TEXT    | Wajib                                         |
+| phone_snapshot          | TEXT    | Wajib                                         |
+| address_snapshot        | TEXT    | Nullable                                      |
+| service_types_snapshot  | TEXT    | JSON                                          |
+| request_status          | TEXT    | QUEUED, SUBMITTED, APPROVED, REJECTED, FAILED |
+| central_business_id     | TEXT    | Nullable                                      |
+| submitted_at            | INTEGER | Nullable                                      |
+| resolved_at             | INTEGER | Nullable                                      |
+| error_code              | TEXT    | Nullable                                      |
+| created_at              | INTEGER | Wajib                                         |
+
+Aturan:
+
+* Registrasi offline boleh disimpan sebagai permintaan lokal.
+
+* Hak lisensi pusat belum aktif sebelum validasi berhasil.
+
+* Pengiriman ulang menggunakan idempotency key yang sama.
+
+* Penolakan registrasi tidak boleh menghapus data lokal.
+
+### H2. `license_cache`
+
+MVP Inti
+
+Menyimpan salinan hak lisensi yang telah diverifikasi server.
+
+| Kolom                         | Tipe    | Ketentuan                           |
+| ----------------------------- | ------- | ----------------------------------- |
+| id                            | TEXT    | PK                                  |
+| business_id                   | TEXT    | Wajib                               |
+| central_license_id            | TEXT    | Wajib                               |
+| license_status                | TEXT    | ACTIVE, EXPIRED, SUSPENDED, REVOKED |
+| package_code                  | TEXT    | Nullable                            |
+| feature_entitlements_snapshot | TEXT    | JSON                                |
+| license_version               | INTEGER | Wajib                               |
+| issued_at                     | INTEGER | Wajib                               |
+| valid_until                   | INTEGER | Nullable                            |
+| last_validated_at             | INTEGER | Nullable                            |
+| signature_payload             | TEXT    | Wajib                               |
+| signature_algorithm           | TEXT    | Wajib                               |
+| created_at                    | INTEGER | Wajib                               |
+| updated_at                    | INTEGER | Wajib                               |
+
+Aturan:
+
+* Hak fitur tidak boleh ditentukan hanya dari data yang dapat diedit pengguna.
+
+* Snapshot harus diverifikasi menggunakan tanda tangan digital server.
+
+* Lisensi yang kedaluwarsa tidak menghapus data usaha.
+
+* Kebijakan penggunaan offline harus memiliki batas validasi dan perilaku yang jelas.
+
+### H3. `central_approval_request_queue`
+
+MVP Inti
+
+Antrean permintaan persetujuan yang membutuhkan otorisasi pusat.
+
+| Kolom                   | Tipe    | Ketentuan                                     |
+| ----------------------- | ------- | --------------------------------------------- |
+| id                      | TEXT    | PK                                            |
+| business_id             | TEXT    | Wajib                                         |
+| request_idempotency_key | TEXT    | Wajib, unik                                   |
+| request_type            | TEXT    | CREDIT_RESTORE, CREDIT_ADJUSTMENT, OTHER      |
+| target_entity_id        | TEXT    | Wajib                                         |
+| request_payload         | TEXT    | JSON                                          |
+| reason                  | TEXT    | Wajib                                         |
+| requested_by_user_id    | TEXT    | Wajib                                         |
+| request_status          | TEXT    | QUEUED, SUBMITTED, APPROVED, REJECTED, FAILED |
+| central_request_id      | TEXT    | Nullable                                      |
+| decision_snapshot       | TEXT    | Nullable                                      |
+| created_at              | INTEGER | Wajib                                         |
+| submitted_at            | INTEGER | Nullable                                      |
+| resolved_at             | INTEGER | Nullable                                      |
+
+Aturan:
+
+* Permintaan tidak langsung mengubah saldo kredit atau poin.
+
+* Keputusan pusat harus dapat diverifikasi.
+
+* Persetujuan yang diterima tidak boleh diterapkan dua kali.
+
+* Permintaan offline tetap tersimpan sampai dapat dikirim atau diselesaikan.
+
+### H4. `sync_operations`
+
+MVP Inti
+
+Antrean operasi lokal yang harus dikirim ke server.
+
+| Kolom            | Tipe    | Ketentuan                                     |
+| ---------------- | ------- | --------------------------------------------- |
+| id               | TEXT    | PK                                            |
+| business_id      | TEXT    | Wajib                                         |
+| operation_type   | TEXT    | Wajib                                         |
+| entity_type      | TEXT    | Wajib                                         |
+| entity_id        | TEXT    | Wajib                                         |
+| idempotency_key  | TEXT    | Wajib                                         |
+| payload          | TEXT    | JSON                                          |
+| payload_hash     | TEXT    | Wajib                                         |
+| operation_status | TEXT    | PENDING, PROCESSING, SYNCED, FAILED, CONFLICT |
+| retry_count      | INTEGER | Default 0                                     |
+| last_error_code  | TEXT    | Nullable                                      |
+| created_at       | INTEGER | Wajib                                         |
+| last_attempt_at  | INTEGER | Nullable                                      |
+| synced_at        | INTEGER | Nullable                                      |
+
+Aturan:
+
+* Setiap operasi penting memiliki identitas unik.
+
+* Pengiriman ulang tidak boleh membuat transaksi ganda.
+
+* Payload hash mencegah penggunaan ulang idempotency key dengan isi berbeda.
+
+* Operasi yang gagal tidak boleh diam-diam dihapus.
+
+### H5. `sync_cursors`
+
+MVP Inti
+
+Menyimpan posisi sinkronisasi terakhir.
+
+| Kolom                   | Tipe    | Ketentuan |
+| ----------------------- | ------- | --------- |
+| id                      | TEXT    | PK        |
+| business_id             | TEXT    | Wajib     |
+| sync_stream             | TEXT    | Wajib     |
+| last_server_cursor      | TEXT    | Nullable  |
+| last_successful_sync_at | INTEGER | Nullable  |
+| updated_at              | INTEGER | Wajib     |
+
+UNIQUE: `(business_id, sync_stream)`.
+
+Cursor harus diperbarui hanya setelah data yang terkait berhasil diproses.
+
+### H6. `sync_conflicts`
+
+MVP Inti
+
+Menyimpan konflik sinkronisasi yang memerlukan penyelesaian.
+
+| Kolom              | Tipe    | Ketentuan                                |
+| ------------------ | ------- | ---------------------------------------- |
+| id                 | TEXT    | PK                                       |
+| business_id        | TEXT    | Wajib                                    |
+| operation_id       | TEXT    | FK ke sync_operations                    |
+| entity_type        | TEXT    | Wajib                                    |
+| entity_id          | TEXT    | Wajib                                    |
+| local_payload      | TEXT    | JSON                                     |
+| server_payload     | TEXT    | JSON                                     |
+| conflict_type      | TEXT    | VERSION, DUPLICATE, INVALID_STATE, OTHER |
+| resolution_status  | TEXT    | OPEN, RESOLVED, REJECTED                 |
+| resolution_payload | TEXT    | Nullable                                 |
+| resolved_by        | TEXT    | Nullable                                 |
+| resolved_at        | INTEGER | Nullable                                 |
+| created_at         | INTEGER | Wajib                                    |
+
+Tidak boleh menggunakan strategi last-write-wins untuk transaksi keuangan, kredit, poin, dan data historis penting.
+
+### H2. Database server pusat
+
+Bagian ini adalah rancangan tabel server. Tabel-tabel berikut tidak menjadi tabel Room di Android.
+
+### H2.1 Identitas pusat dan registrasi
+
+### H7. `central_businesses`
+
+MVP Inti
+
+Identitas usaha resmi di server.
+
+| Kolom         | Tipe    | Ketentuan                 |
+| ------------- | ------- | ------------------------- |
+| id            | TEXT    | PK                        |
+| business_code | TEXT    | Wajib, unik               |
+| business_name | TEXT    | Wajib                     |
+| owner_name    | TEXT    | Wajib                     |
+| owner_phone   | TEXT    | Wajib                     |
+| address       | TEXT    | Nullable                  |
+| status        | TEXT    | ACTIVE, SUSPENDED, CLOSED |
+| verified_at   | INTEGER | Nullable                  |
+| created_at    | INTEGER | Wajib                     |
+| updated_at    | INTEGER | Wajib                     |
+
+### H8. `business_registrations`
+
+MVP Inti
+
+Riwayat proses registrasi.
+
+| Kolom                   | Tipe    | Ketentuan                   |
+| ----------------------- | ------- | --------------------------- |
+| id                      | TEXT    | PK                          |
+| central_business_id     | TEXT    | FK                          |
+| registration_number     | TEXT    | Unik                        |
+| request_idempotency_key | TEXT    | Unik                        |
+| registration_status     | TEXT    | PENDING, APPROVED, REJECTED |
+| submitted_at            | INTEGER | Wajib                       |
+| reviewed_by_admin_id    | TEXT    | Nullable                    |
+| reviewed_at             | INTEGER | Nullable                    |
+| rejection_reason        | TEXT    | Nullable                    |
+| created_at              | INTEGER | Wajib                       |
+
+### H9. `business_registration_services`
+
+MVP Inti
+
+Jenis layanan laundry yang didaftarkan.
+
+| Kolom                 | Tipe    | Ketentuan |
+| --------------------- | ------- | --------- |
+| id                    | TEXT    | PK        |
+| registration_id       | TEXT    | FK        |
+| service_type_code     | TEXT    | Wajib     |
+| service_name_snapshot | TEXT    | Wajib     |
+| created_at            | INTEGER | Wajib     |
+
+Satu registrasi dapat memiliki beberapa jenis layanan.
+
+### H2.2 Paket dan hak fitur
+
+### H10. `subscription_packages`
+
+MVP Lanjutan
+
+| Kolom          | Tipe    | Ketentuan              |
+| -------------- | ------- | ---------------------- |
+| id             | TEXT    | PK                     |
+| package_code   | TEXT    | Unik                   |
+| package_name   | TEXT    | Wajib                  |
+| description    | TEXT    | Nullable               |
+| price_amount   | INTEGER | Rupiah                 |
+| billing_period | TEXT    | MONTHLY, YEARLY, OTHER |
+| status         | TEXT    | ACTIVE, INACTIVE       |
+| created_at     | INTEGER | Wajib                  |
+| updated_at     | INTEGER | Wajib                  |
+
+### H11. `package_features`
+
+MVP Lanjutan
+
+| Kolom        | Tipe | Ketentuan             |
+| ------------ | ---- | --------------------- |
+| id           | TEXT | PK                    |
+| feature_code | TEXT | Unik                  |
+| feature_name | TEXT | Wajib                 |
+| description  | TEXT | Nullable              |
+| feature_type | TEXT | BOOLEAN, LIMIT, QUOTA |
+| status       | TEXT | ACTIVE, INACTIVE      |
+
+### H12. `package_feature_assignments`
+
+MVP Lanjutan
+
+| Kolom         | Tipe    | Ketentuan |
+| ------------- | ------- | --------- |
+| id            | TEXT    | PK        |
+| package_id    | TEXT    | FK        |
+| feature_id    | TEXT    | FK        |
+| feature_value | TEXT    | Wajib     |
+| created_at    | INTEGER | Wajib     |
+
+UNIQUE: `(package_id, feature_id)`.
+
+### H13. `business_subscriptions`
+
+MVP Lanjutan
+
+| Kolom               | Tipe    | Ketentuan                  |
+| ------------------- | ------- | -------------------------- |
+| id                  | TEXT    | PK                         |
+| central_business_id | TEXT    | FK                         |
+| package_id          | TEXT    | FK                         |
+| subscription_status | TEXT    | ACTIVE, EXPIRED, CANCELLED |
+| starts_at           | INTEGER | Wajib                      |
+| expires_at          | INTEGER | Nullable                   |
+| created_at          | INTEGER | Wajib                      |
+
+### H14. `subscription_history`
+
+MVP Lanjutan
+
+Mencatat perubahan paket dan langganan.
+
+| Kolom               | Tipe    | Ketentuan                                         |
+| ------------------- | ------- | ------------------------------------------------- |
+| id                  | TEXT    | PK                                                |
+| subscription_id     | TEXT    | FK                                                |
+| previous_package_id | TEXT    | Nullable                                          |
+| new_package_id      | TEXT    | Nullable                                          |
+| change_type         | TEXT    | CREATED, UPGRADED, DOWNGRADED, RENEWED, CANCELLED |
+| reason              | TEXT    | Nullable                                          |
+| changed_by_admin_id | TEXT    | Nullable                                          |
+| created_at          | INTEGER | Wajib                                             |
+
+### H15. `package_addons`
+
+MVP Lanjutan
+
+Katalog tambahan fitur berbayar.
+
+| Kolom        | Tipe    | Ketentuan        |
+| ------------ | ------- | ---------------- |
+| id           | TEXT    | PK               |
+| addon_code   | TEXT    | Unik             |
+| addon_name   | TEXT    | Wajib            |
+| description  | TEXT    | Nullable         |
+| price_amount | INTEGER | Rupiah           |
+| status       | TEXT    | ACTIVE, INACTIVE |
+| created_at   | INTEGER | Wajib            |
+
+### H16. `business_addon_subscriptions`
+
+MVP Lanjutan
+
+| Kolom               | Tipe    | Ketentuan                  |
+| ------------------- | ------- | -------------------------- |
+| id                  | TEXT    | PK                         |
+| central_business_id | TEXT    | FK                         |
+| addon_id            | TEXT    | FK                         |
+| status              | TEXT    | ACTIVE, EXPIRED, CANCELLED |
+| starts_at           | INTEGER | Wajib                      |
+| expires_at          | INTEGER | Nullable                   |
+| created_at          | INTEGER | Wajib                      |
+
+### H17. `business_feature_entitlements`
+
+MVP Lanjutan
+
+Hak fitur efektif yang dimiliki usaha.
+
+| Kolom                        | Tipe    | Ketentuan |
+| ---------------------------- | ------- | --------- |
+| id                           | TEXT    | PK        |
+| central_business_id          | TEXT    | FK        |
+| feature_id                   | TEXT    | FK        |
+| feature_value                | TEXT    | Wajib     |
+| source_subscription_id       | TEXT    | Nullable  |
+| source_addon_subscription_id | TEXT    | Nullable  |
+| source_trial_id              | TEXT    | Nullable  |
+| source_manual_grant_id       | TEXT    | Nullable  |
+| effective_from               | INTEGER | Wajib     |
+| effective_until              | INTEGER | Nullable  |
+| created_at                   | INTEGER | Wajib     |
+
+Constraint: tepat satu sumber pemberian hak fitur harus terisi.
+
+### H18. `manual_feature_grants`
+
+MVP Lanjutan
+
+Pemberian hak fitur khusus oleh administrator pusat.
+
+| Kolom               | Tipe    | Ketentuan |
+| ------------------- | ------- | --------- |
+| id                  | TEXT    | PK        |
+| central_business_id | TEXT    | FK        |
+| feature_id          | TEXT    | FK        |
+| feature_value       | TEXT    | Wajib     |
+| reason              | TEXT    | Wajib     |
+| granted_by_admin_id | TEXT    | FK        |
+| starts_at           | INTEGER | Wajib     |
+| expires_at          | INTEGER | Nullable  |
+| created_at          | INTEGER | Wajib     |
+
+### H2.3 Program trial
+
+### H19. `trial_policies`
+
+MVP Lanjutan
+
+Kebijakan trial yang dapat dikonfigurasi pusat.
+
+| Kolom             | Tipe    | Ketentuan        |
+| ----------------- | ------- | ---------------- |
+| id                | TEXT    | PK               |
+| policy_name       | TEXT    | Wajib            |
+| duration_days     | INTEGER | Wajib            |
+| feature_snapshot  | TEXT    | JSON             |
+| device_limit      | INTEGER | Nullable         |
+| employee_limit    | INTEGER | Nullable         |
+| extension_allowed | INTEGER | 0 atau 1         |
+| status            | TEXT    | ACTIVE, INACTIVE |
+| created_at        | INTEGER | Wajib            |
+
+### H20. `business_trials`
+
+MVP Lanjutan
+
+Riwayat trial usaha.
+
+| Kolom               | Tipe    | Ketentuan                             |
+| ------------------- | ------- | ------------------------------------- |
+| id                  | TEXT    | PK                                    |
+| central_business_id | TEXT    | FK                                    |
+| trial_policy_id     | TEXT    | FK                                    |
+| trial_status        | TEXT    | ACTIVE, EXPIRED, CONVERTED, CANCELLED |
+| starts_at           | INTEGER | Wajib                                 |
+| expires_at          | INTEGER | Wajib                                 |
+| extended_until      | INTEGER | Nullable                              |
+| created_at          | INTEGER | Wajib                                 |
+
+### H2.4 Tagihan dan pembayaran langganan
+
+### H21. `subscription_invoices`
+
+MVP Lanjutan
+
+| Kolom               | Tipe    | Ketentuan                               |
+| -------------
+
+H2.4 Tagihan dan pembayaran langganan
+H21. subscription_invoices
+Kolom Tipe Ketentuan
+id TEXT PK
+central_business_id TEXT FK
+invoice_number TEXT Unik
+total_amount INTEGER Rupiah
+invoice_status TEXT DRAFT, ISSUED, PAID, OVERDUE, CANCELLED
+issued_at INTEGER Wajib
+due_at INTEGER Nullable
+created_at INTEGER Wajib
+H22. subscription_invoice_items
+Kolom Tipe Ketentuan
+id TEXT PK
+invoice_id TEXT FK
+item_type TEXT PACKAGE, ADDON, OTHER
+reference_id TEXT Nullable
+
+Kolom Tipe Ketentuan
+id TEXT PK
+invoice_id TEXT FK
+payment_reference TEXT Unik
+amount INTEGER Rupiah
+payment_method TEXT Wajib
+payment_status TEXT PENDING, CONFIRMED, FAILED, REFUNDED
+
+unit_price INTEGER Rupiah
+line_total INTEGER Rupiah
+H23. subscription_payments
+Kolom Tipe Ketentuan
+id TEXT PK
+invoice_id TEXT FK
+payment_reference TEXT Unik
+amount INTEGER Rupiah
+payment_method TEXT Wajib
+payment_status TEXT PENDING, CONFIRMED, FAILED, REFUNDED
+provider_reference TEXT Nullable
+paid_at INTEGER Nullable
+created_at INTEGER Wajib
+H2.5 Lisensi dan perangkat
+H24. business_licenses
+Lisensi utama usaha.
+Kolom Tipe Ketentuan
+
+Kolom Tipe Ketentuan
+id TEXT PK
+central_business_id TEXT FK
+license_code TEXT Unik
+license_status TEXT ACTIVE, EXPIRED, SUSPENDED, REVOKED
+issued_at INTEGER Wajib
+expires_at INTEGER Nullable
+license_version INTEGER Wajib
+created_at INTEGER Wajib
+H25. central_devices
+Perangkat yang terdaftar pada layanan pusat.
+Kolom Tipe Ketentuan
+id TEXT PK
+device_uuid TEXT Unik
+platform TEXT ANDROID, OTHER
+device_label TEXT Nullable
+app_version TEXT Nullable
+
+Perangkat yang terdaftar pada layanan pusat.
+Kolom Tipe Ketentuan
+id TEXT PK
+device_uuid TEXT Unik
+platform TEXT ANDROID, OTHER
+device_label TEXT Nullable
+app_version TEXT Nullable
+device_status TEXT ACTIVE, BLOCKED, REVOKED
+first_registered_at INTEGER Wajib
+last_seen_at INTEGER Nullable
+Identitas perangkat menggunakan ID aplikasi, bukan IMEI atau identitas hardware sensitif.
+H26. device_license_bindings
+Hubungan lisensi dengan perangkat.
+Kolom Tipe Ketentuan
+id TEXT PK
+license_id TEXT FK
+device_id TEXT FK
+
+Hubungan lisensi dengan perangkat.
+Kolom Tipe Ketentuan
+id TEXT PK
+license_id TEXT FK
+device_id TEXT FK
+binding_status TEXT ACTIVE, REVOKED
+bound_at INTEGER Wajib
+revoked_at INTEGER Nullable
+H27. license_claims
+Riwayat klaim atau aktivasi lisensi.
+Kolom Tipe Ketentuan
+id TEXT PK
+license_id TEXT FK
+device_id TEXT FK
+claim_idempotency_key TEXT Unik
+claim_status TEXT PENDING, APPROVED, REJECTED
+claimed_at INTEGER Wajib
+resolved_at INTEGER Nullable
+
+resolved_at INTEGER Nullable
+H2.6 Administrasi pusat
+H28. central_admin_users
+Akun administrator pusat.
+Kolom Tipe Ketentuan
+id TEXT PK
+username TEXT Unik
+email TEXT Unik
+password_hash TEXT Wajib
+password_salt TEXT Wajib
+mfa_enabled INTEGER 0 atau 1
+admin_status TEXT ACTIVE, LOCKED, DISABLED
+created_at INTEGER Wajib
+last_login_at INTEGER Nullable
+Struktur disiapkan agar dapat berkembang, meskipun pada tahap awal hanya ada satu Super Admin.
+H29. central_admin_sessions
+
+admin_user_id TEXT FK
+session_token_hash TEXT Wajib
+started_at INTEGER Wajib
+last_activity_at INTEGER Wajib
+expires_at INTEGER Wajib
+revoked_at INTEGER Nullable
+Token sesi tidak disimpan dalam bentuk teks biasa.
+H30. central_admin_audit_logs
+Kolom Tipe Ketentuan
+id TEXT PK
+admin_user_id TEXT Nullable, FK
+action_code TEXT Wajib
+entity_type TEXT Wajib
+entity_id TEXT Nullable
+before_snapshot TEXT Nullable
+after_snapshot TEXT Nullable
+reason TEXT Nullable
+ip_address TEXT Nullable
+created_at INTEGER Wajib
+
+created_at INTEGER Wajib
+Log administratif bersifat append-only.
+H2.7 Persetujuan pusat
+H31. central_approval_requests
+Permintaan persetujuan yang diterima server.
+Kolom Tipe Ketentuan
+id TEXT PK
+central_business_id TEXT FK
+request_idempotency_key TEXT Unik
+request_type TEXT Wajib
+target_entity_id TEXT Wajib
+request_payload TEXT JSON
+reason TEXT Wajib
+request_status TEXT PENDING, APPROVED, REJECTED
+submitted_at INTEGER Wajib
+created_at INTEGER Wajib
+H32. central_approval_decisions
+
+H32. central_approval_decisions
+Keputusan resmi pusat.
+Kolom Tipe Ketentuan
+id TEXT PK
+approval_request_id TEXT FK
+decision TEXT APPROVED, REJECTED
+decision_payload TEXT JSON
+decided_by_admin_id TEXT FK
+decision_reason TEXT Nullable
+decision_signature TEXT Wajib
+decided_at INTEGER Wajib
+Keputusan harus ditandatangani server dan dapat diverifikasi aplikasi.
+H2.8 Sinkronisasi pusat
+H33. sync_events
+Catatan operasi yang diterima dan diproses server.
+Kolom Tipe Ketentuan
+
+Kolom Tipe Ketentuan
+id TEXT PK
+central_business_id TEXT FK
+operation_id TEXT Wajib
+operation_type TEXT Wajib
+payload_hash TEXT Wajib
+processing_status TEXT RECEIVED, PROCESSED, REJECTED
+server_sequence INTEGER Wajib
+received_at INTEGER Wajib
+processed_at INTEGER Nullable
+UNIQUE: (central_business_id, operation_id).
+Server harus mengembalikan hasil operasi sebelumnya jika menerima operasi identik yang dikirim ulang.
+H2.9 Kebijakan program mitra parfum
+H34. partner_program_rules
+Kebijakan kredit dan poin mitra yang ditetapkan pusat.
+Kolom Tipe Ketentuan
+
+id TEXT PK
+rule_code TEXT Wajib
+version_number INTEGER Wajib
+rule_snapshot TEXT JSON
+effective_from INTEGER Wajib
+effective_until INTEGER Nullable
+status TEXT DRAFT, ACTIVE, INACTIVE
+created_by_admin_id TEXT FK
+created_at INTEGER Wajib
+Aturan:
+Satu versi kebijakan tidak boleh ditimpa.
+Kebijakan baru tidak boleh mengubah histori kredit dan poin lama.
+Perubahan harus memiliki tanggal efektif.
+Aplikasi menggunakan salinan kebijakan yang sudah diverifikasi server.
+H2.10 Pengumuman pusat
+H35. central_announcements
+Kolom Tipe Ketentuan
+
+content TEXT Wajib
+category TEXT GENERAL, UPDATE, POLICY, CRITICAL
+priority TEXT LOW, NORMAL, HIGH, CRITICAL
+is_mandatory INTEGER 0 atau 1
+published_at INTEGER Nullable
+expires_at INTEGER Nullable
+created_by_admin_id TEXT FK
+created_at INTEGER Wajib
+H36. announcement_targets
+Menentukan penerima pengumuman.
+Kolom Tipe Ketentuan
+id TEXT PK
+announcement_id TEXT FK
+target_type TEXT ALL, PACKAGE, BUSINESS, PARTNER
+target_reference_id TEXT Nullable
+created_at INTEGER Wajib
+
+Menentukan penerima pengumuman.
+Kolom Tipe Ketentuan
+id TEXT PK
+announcement_id TEXT FK
+target_type TEXT ALL, PACKAGE, BUSINESS, PARTNER
+target_reference_id TEXT Nullable
+created_at INTEGER Wajib
+H37. announcement_acknowledgements
+Bukti bahwa pengumuman wajib telah dibaca atau diakui.
+Kolom Tipe Ketentuan
+id TEXT PK
+announcement_id TEXT FK
+central_business_id TEXT FK
+user_reference_id TEXT Nullable
+acknowledged_at INTEGER Wajib
+announcement_version INTEGER Wajib
+Pengumuman wajib tidak boleh menghalangi akses backup dan ekspor data.
+
+Pengumuman wajib tidak boleh menghalangi akses backup dan ekspor data.
+H2.11 Katalog hadiah mitra pusat
+H38. central_partner_rewards
+Katalog hadiah resmi yang dikelola pusat.
+Kolom Tipe Ketentuan
+id TEXT PK
+reward_code TEXT Unik
+reward_name TEXT Wajib
+description TEXT Nullable
+reward_type TEXT PRODUCT, VOUCHER, OTHER
+point_cost INTEGER Nullable
+credit_cost INTEGER Nullable
+reward_snapshot TEXT JSON
+status TEXT ACTIVE, INACTIVE
+effective_from INTEGER Wajib
+effective_until INTEGER Nullable
+created_at INTEGER Wajib
+updated_at INTEGER Wajib
+
+created_at INTEGER Wajib
+updated_at INTEGER Wajib
+partner_rewards di database lokal berfungsi sebagai cache katalog pusat. Saat penukaran dibuat, detail hadiah, biaya, dan ketentuannya harus disimpan sebagai snapshot agar perubahan katalog tidak mengubah transaksi yang telah terjadi.
+8.36. Peta hubungan lokal dan server
+Alur yang harus dijaga:
+
+Operasi yang membutuhkan server masuk antrean.
+Server memvalidasi identitas, izin, idempotency key, dan aturan bisnis.
+Server mengembalikan hasil yang dapat diverifikasi.
+Aplikasi memperbarui status lokal.
+Konflik masuk antrean penyelesaian, bukan ditimpa secara otomatis.
+8.37. Klasifikasi prioritas Kelompok H
+Bagian Prioritas
+Registrasi usaha dan antrean registrasi MVP Inti
+Lisensi utama dan validasi MVP Inti
+Satu perangkat utama MVP Inti
+Sinkronisasi operasi dasar MVP Inti
+Persetujuan pusat untuk kredit MVP Inti untuk mitra
+Kebijakan program mitra MVP Inti untuk mitra
+Katalog hadiah pusat MVP Inti untuk mitra
+Paket dan add-on fleksibel MVP Lanjutan
+Trial terkonfigurasi MVP Lanjutan
+
+Satu perangkat utama MVP Inti
+Sinkronisasi operasi dasar MVP Inti
+Persetujuan pusat untuk kredit MVP Inti untuk mitra
+Kebijakan program mitra MVP Inti untuk mitra
+Katalog hadiah pusat MVP Inti untuk mitra
+Paket dan add-on fleksibel MVP Lanjutan
+Trial terkonfigurasi MVP Lanjutan
+Tagihan dan pembayaran otomatis MVP Lanjutan
+Panel admin yang lebih lengkap MVP Lanjutan
+Pengumuman dan acknowledgement MVP Lanjutan
+Multi-perangkat dan multi-platform Roadmap
+Catatan: satu Super Admin tetap menjadi konfigurasi operasional awal. Struktur tabel tidak berarti kita harus membuat sistem multi-admin kompleks sejak awal.
+8.38. Audit integrasi Kelompok H
+Ada enam kontrol penting:
+Identitas lokal dan pusat berbeda. businesses.id adalah identitas lokal, sedangkan central_businesses.id adalah identitas server. Hubungannya menggunakan central_business_id, tanpa FK lintas database.
+
+Identitas lokal dan pusat berbeda. businesses.id adalah identitas lokal, sedangkan central_businesses.id adalah identitas server. Hubungannya menggunakan central_business_id, tanpa FK lintas database.
+Lisensi diverifikasi server. Aplikasi tidak boleh memberikan hak fitur hanya berdasarkan nilai lokal yang dapat diubah.
+Persetujuan tidak boleh dipalsukan. Keputusan pusat harus memiliki tanda tangan digital dan identitas permintaan.
+Sinkronisasi harus idempotent. Pengiriman ulang tidak boleh membuat transaksi ganda.
+Konflik tidak boleh diselesaikan dengan menimpa histori. Keuangan, kredit, dan poin harus memiliki aturan resolusi khusus.
+Kebijakan harus berversi. Perubahan aturan berlaku ke depan sesuai tanggal efektif, bukan mengubah transaksi masa lalu.
+8.39. Hasil Kelompok H
+Database lokal
+6 tabel
+Database server
+32 tabel
+
+Sekarang kita memiliki rancangan kamus data untuk delapan kelompok domain. Sebelum membekukan ERD, ada satu pekerjaan yang wajib dilakukan: rekonsiliasi seluruh tabel dan audit konsistensi antar-kelompok.
+Saya tidak akan langsung menyatakan angka 172 sudah final hanya berdasarkan penjumlahan daftar sebelumnya. Kita perlu memastikan tidak ada tabel ganda, tabel yang terlewat, relasi yang belum memiliki induk, dan klasifikasi MVP yang salah.
+Tahap berikutnya:
+Rekonsiliasi seluruh tabel lokal dan server.
+Periksa ulang FK, UNIQUE, indeks, dan aturan penghapusan.
+Periksa hubungan antara tabel MVP Inti dan MVP Lanjutan.
+Periksa tabel yang hanya menjadi cache agar tidak dianggap sebagai sumber data utama.
+Bekukan ERD induk dan susun dokumen spesifikasi yang akan disimpan di GitHub sebagai sumber kebenaran proyek.
+Status saat ini: kamus data konseptual A–H telah disusun; ERD fisik dan SQL final belum dibekukan.
+
