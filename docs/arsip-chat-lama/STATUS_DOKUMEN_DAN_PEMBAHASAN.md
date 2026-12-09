@@ -88,7 +88,7 @@ Batas pekerjaan: hasil ini belum menjadi persetujuan final atas pemilik domain, 
 
 ## Pembaruan 2026-12-10 — Master Table Inventory
 
-Master Table Inventory telah dibuat di `docs/MASTER_TABLE_INVENTORY.md` sebagai satu daftar kerja gabungan. Ekstraksi terkoreksi menghasilkan 172 nama unik: 165 nama pada daftar rinci ERD (134 lokal + 31 server), 169 nama unik pada Data Dictionary, dan 172 nama pada union keduanya. Data Dictionary memuat 181 kemunculan entri bernomor dan 173 ID unik; pengulangan nama lintas domain tidak dihitung sebagai tabel fisik baru.
+Master Table Inventory telah dibuat di `docs/MASTER_TABLE_INVENTORY.md` sebagai daftar kerja berdasarkan identitas fisik `(database, table_name)`. Ekstraksi terkoreksi menghasilkan 173 identitas fisik sementara (141 LOCAL +32 SERVER) dan 172 nama berbeda. ERD rinci memiliki 165 identitas fisik; Data Dictionary memiliki 170 identitas fisik setelah tiga duplikasi A/G pada database lokal digabung. Data Dictionary memuat 181 kemunculan entri bernomor dan 173 ID unik. `partner_program_rules` E12 LOCAL cache dan H34 SERVER authoritative source adalah dua tabel fisik berbeda.
 
 Master memuat satu baris per nama unik, ID/domain DD, kandidat lokasi database, keberadaan di ERD/DD, status kelengkapan definisi, status audit relasi, sumber arsip domain, persetujuan, dan status OPEN. Kolom sumber transkrip spesifik per pesan masih perlu ditautkan; tidak ada persetujuan yang diasumsikan dari pesan assistant atau jawaban “Lanjut”.
 
@@ -125,3 +125,8 @@ Audit Data Dictionary Domain D menemukan gap fisik yang harus ditutup sebelum DD
 Audit ulang memakai kunci `(database, table_name)` menemukan bahwa 172 adalah jumlah nama berbeda, bukan jumlah tabel fisik. `partner_program_rules` memiliki dua identitas fisik yang sah: E12 cache LOCAL dan H34 authoritative SERVER. Hasil sementara: ERD 165 identitas fisik; Data Dictionary 170 identitas fisik setelah tiga duplikasi A/G digabung; union 173 identitas fisik (141 LOCAL +32 SERVER) dengan 172 nama berbeda. Master Table Inventory diperbarui menjadi 173 baris.
 
 Tiga tabel pengaturan A/G tetap konflik karena berada pada database lokal yang sama. `central_approval_request_queue` E/H dan `supplier_payments` D/F tetap konflik. Cache lokal `partner_program_rules` belum tercantum di ERD. Semua ini masih OPEN; tidak ada perubahan schema fisik atau migration.
+
+
+## Pembaruan 2026-12-10 — koreksi klasifikasi CRM sederhana
+
+`customer_notes` (B2), `customer_preferences` (B3), dan `customer_follow_ups` (B4) diselaraskan menjadi MVP Inti sesuai keputusan CRM sederhana yang sudah disetujui. Arsip audit Domain B dan Data Dictionary diperbarui; matriks test menambahkan validasi tenant, preferensi tidak otomatis diterapkan ke order baru, dan reminder follow-up tanpa duplikasi. `customer_consents` serta work group tidak otomatis berubah klasifikasinya.
