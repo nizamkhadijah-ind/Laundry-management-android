@@ -30,6 +30,8 @@ Folder ini memisahkan hasil pemulihan pembahasan dari ekspor chat lama. Arsip in
 ## Pemulihan DDL
 
 - [Pemulihan DDL dari transkrip](PEMULIHAN_DDL_DARI_TRANSKRIP.md): peta lokasi contoh SQL, kelompok tabel yang ditemukan, dan daftar validasi.\n- [Audit pemulihan DDL dan rekonsiliasi Room](AUDIT_PEMULIHAN_DDL_DAN_KONFLIK.md): konflik antarversi rancangan, perbandingan kandidat Domain A dengan Room v2, dan prioritas koreksi.\n- [Kandidat DDL Domain A dari percakapan (32)](sql/domain-a-chat32-candidate-historical.sql): blok SQL historis lengkap; DRAFT, bukan untuk dieksekusi langsung.
+- [Audit pemulihan Domain B dan konflik skema](AUDIT_DOMAIN_B_DAN_DDL.md): 15 tabel, bukti SQL, perbedaan antarversi, aturan bisnis, dan keputusan yang masih terbuka.
+- [Blueprint SQL historis Domain B dari percakapan (26)](sql/domain-b-chat26-blueprint-historical.sql): empat blok CREATE TABLE yang ditemukan; parsial dan bukan migration final.
 - [Status seluruh dokumen dan pembahasan](STATUS_DOKUMEN_DAN_PEMBAHASAN.md): matriks lengkap DOC-001 sampai DOC-015.
 
 ## Makna status
