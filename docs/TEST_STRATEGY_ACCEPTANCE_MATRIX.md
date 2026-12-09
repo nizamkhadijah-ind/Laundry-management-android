@@ -31,7 +31,15 @@ Membuktikan requirement, business rules, integritas data, security dan UX pada A
 | QC fail menghasilkan rework | C | TC-QC-001 |
 | Handover tidak melebihi item qty | C | TC-HND-001 |
 | Partial/multiple payment benar | D | TC-FIN-001 |
-| Deposit usage bukan cash receipt | D | TC-FIN-002 |
+| Deposit/saldo titipan usage bukan cash receipt | D | TC-FIN-002 |
+| Satu proses multi-metode memiliki satu settlement group dan tidak double post | D | TC-FIN-003 |
+| Satu pembayaran dialokasikan lintas order dan customer; payer berbeda dari debtor | D | TC-FIN-004 |
+| Kelebihan pembayaran dikembalikan atau masuk saldo titipan, bukan revenue | D | TC-FIN-005 |
+| Deposit dan saldo titipan terpisah, transfer owner-approved atomik | D | TC-FIN-006 |
+| Credit limit, due date, reminder, write-off dan repayment kembali benar | D | TC-FIN-007 |
+| Multi-account, expense, account transfer, cash deposit/withdrawal seimbang | D | TC-FIN-008 |
+| Account adjustment append-only dengan reason/actor/reference/audit | D | TC-FIN-009 |
+| Refund penuh/sebagian tidak melebihi payment net yang refundable | D | TC-FIN-010 |
 | Receipt snapshot immutable | G | TC-RCP-001 |
 | Restore gagal tidak merusak DB aktif | Security/backup | TC-BKP-001 |
 | Sync retry tidak menggandakan | H | TC-SYNC-001 |
@@ -39,7 +47,7 @@ Membuktikan requirement, business rules, integritas data, security dan UX pada A
 ID di atas adalah penanda traceability awal, bukan klaim test telah dibuat atau dijalankan.
 
 ## Skenario negatif
-Input kosong/format salah/negatif/batas; save failure; force close saat operasi; offline sebelum/saat/setelah save; timeout setelah server menerima; retry/double tap; user switch; permission revoked; storage penuh; lampiran hilang/korup; migration lama; restore invalid; timezone/day boundary; dataset besar.
+Input kosong/format salah/negatif/batas; save failure; force close saat operasi; offline sebelum/saat/setelah save; timeout setelah server menerima; retry/double tap; user switch; permission revoked; storage penuh; lampiran hilang/korup; migration lama; restore invalid; timezone/day boundary; dataset besar; multi-customer allocation mismatch; payer/debtor mismatch; settlement partial failure; duplicate posting; transfer one-sided failure; adjustment without reason; refund exceeding refundable amount.
 
 ## Release gate
 **M0:** build aktual, install/launch, navigasi, secrets tidak masuk repo.
@@ -47,7 +55,7 @@ Input kosong/format salah/negatif/batas; save failure; force close saat operasi;
 **M2:** member number, phone nullable, duplicate handling, CRM linkage, archive, catalog CRUD/snapshot.
 **M3:** multi-item calculation, idempotency, revision/cancel history, offline/restart.
 **M4:** state transition, QC/rework, partial/full handover cap, point timing.
-**M5:** partial/multiple method, non-cash, refund/reversal, receipt snapshot, PDF/WhatsApp/printer.
+**M5:** all configurable methods; mixed-method settlement grouping; partial/full; cross-order/cross-customer and third-party payer; receivable limit/due date/write-off; deposit/saldo titipan and transfers; refunds; multiple cash/bank/e-wallet accounts; expenses; inter-account transfers/deposit/withdrawal; audited adjustment; receipt snapshot, PDF/WhatsApp/printer.
 **M6:** DB+attachment backup, manifest/checksum, valid/invalid restore, no duplicate sync.
 
 ## Pelaporan
