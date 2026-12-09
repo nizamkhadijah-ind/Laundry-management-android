@@ -102,5 +102,8 @@ APPROVED-USER = persetujuan eksplisit pengguna; APPROVED-BASELINE = termuat seba
 | DEC-OPEN-10 | Biaya penyimpanan barang terbengkalai | OPEN |
 | DEC-OPEN-11 | Default partial handover | OPEN |
 | DEC-OPEN-12 | Nama final tabel alokasi deposit/customer credit | OPEN |
+| DEC-OPEN-13 | Pemilik kanonis `business_settings`, `business_setting_versions`, `document_number_sequences`: Domain A atau G; satu definisi fisik per tabel | OPEN |
+| DEC-OPEN-14 | Pemilik `central_approval_request_queue` (E atau H) dan koreksi daftar `supplier_payments` (D/F) versus `inventory_batch_allocations` (F) | OPEN |
+| DEC-OPEN-15 | Baseline Domain H: 8 LOCAL +30 SERVER blueprint atau 6 LOCAL +32 SERVER Data Dictionary; termasuk nama acknowledgement server dan penempatan cache | OPEN |
 
 Keputusan baru wajib memiliki ID, tanggal, sumber percakapan/commit, opsi, alasan, dampak dokumen/schema/kode. Keputusan yang diganti tidak dihapus; tandai SUPERSEDED.
