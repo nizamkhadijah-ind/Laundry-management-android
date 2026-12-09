@@ -165,17 +165,17 @@
 | 130 | `reminder_instances` | G | LOCAL | Ya | G8 | Ada entri; kelengkapan belum diverifikasi | Belum diaudit | Domain G; pesan spesifik belum ditautkan | Belum diverifikasi | OPEN — audit detail |
 | 131 | `reminder_rules` | G | LOCAL | Ya | G7 | Ada entri; kelengkapan belum diverifikasi | Belum diaudit | Domain G; pesan spesifik belum ditautkan | Belum diverifikasi | OPEN — audit detail |
 | 132 | `restore_jobs` | G | LOCAL | Ya | G23 | Ada entri; kelengkapan belum diverifikasi | Belum diaudit | Domain G; pesan spesifik belum ditautkan | Belum diverifikasi | OPEN — audit detail |
-| 133 | `business_registration_requests` | H | LOCAL | Tidak | H1 | Ada entri; kelengkapan belum diverifikasi | Belum diaudit | Domain H; pesan spesifik belum ditautkan | Belum diverifikasi | OPEN — belum ada pada ERD rinci |
+| 133 | `business_registration_requests` | H | LOCAL | Ya | H1 | Ada entri; kelengkapan belum diverifikasi | Belum diaudit | Domain H; pesan spesifik belum ditautkan | Belum diverifikasi | OPEN — belum ada pada ERD rinci |
 | 134 | `central_approval_request_queue` | H | LOCAL | Koreksi E→H | H3 | Definisi H3 kanonis | Tanpa FK lintas DB | Domain H, antrean integrasi pusat | APPROVED-USER | OPEN — audit detail dan koreksi ERD |
-| 135 | `license_cache` | H | LOCAL | Tidak | H2 | Ada entri; kelengkapan belum diverifikasi | Belum diaudit | Domain H; pesan spesifik belum ditautkan | Belum diverifikasi | OPEN — belum ada pada ERD rinci |
-| 136 | `sync_conflicts` | H | LOCAL | Tidak | H6 | Ada entri; kelengkapan belum diverifikasi | Belum diaudit | Domain H; pesan spesifik belum ditautkan | Belum diverifikasi | OPEN — belum ada pada ERD rinci |
-| 137 | `sync_cursors` | H | LOCAL | Tidak | H5 | Ada entri; kelengkapan belum diverifikasi | Belum diaudit | Domain H; pesan spesifik belum ditautkan | Belum diverifikasi | OPEN — belum ada pada ERD rinci |
-| 138 | `sync_operations` | H | LOCAL | Tidak | H4 | Ada entri; kelengkapan belum diverifikasi | Belum diaudit | Domain H; pesan spesifik belum ditautkan | Belum diverifikasi | OPEN — belum ada pada ERD rinci |
-| 139 | `announcement_acknowledgement_queue` | H | LOCAL | Koreksi G→H | H-L08 (definisi perlu dipulihkan) | Belum ada di DD | Outbox acknowledgement; idempotency perlu audit | Blueprint Domain H 8 LOCAL | APPROVED-USER | OPEN — tambahkan DD dan koreksi ERD |
+| 135 | `license_cache` | H | LOCAL | Ya | H2 | Ada entri; kelengkapan belum diverifikasi | Belum diaudit | Domain H; pesan spesifik belum ditautkan | Belum diverifikasi | OPEN — belum ada pada ERD rinci |
+| 136 | `sync_conflicts` | H | LOCAL | Ya | H6 | Ada entri; kelengkapan belum diverifikasi | Belum diaudit | Domain H; pesan spesifik belum ditautkan | Belum diverifikasi | OPEN — belum ada pada ERD rinci |
+| 137 | `sync_cursors` | H | LOCAL | Ya | H5 | Ada entri; kelengkapan belum diverifikasi | Belum diaudit | Domain H; pesan spesifik belum ditautkan | Belum diverifikasi | OPEN — belum ada pada ERD rinci |
+| 138 | `sync_operations` | H | LOCAL | Ya | H4 | Ada entri; kelengkapan belum diverifikasi | Belum diaudit | Domain H; pesan spesifik belum ditautkan | Belum diverifikasi | OPEN — belum ada pada ERD rinci |
+| 139 | `announcement_acknowledgement_queue` | H | LOCAL | Ya | H-L08 | Definisi ditambahkan; perlu audit detail | Outbox acknowledgement; idempotency perlu audit | Blueprint Domain H 8 LOCAL | APPROVED-USER | OPEN — audit detail dan constraints |
 | 140 | `app_update_records` | — | LOCAL | Ya | — | Tidak ada entri DD | Belum diaudit | Belum dipetakan; pesan spesifik belum ditautkan | Belum diverifikasi | OPEN — belum ada pada Data Dictionary |
-| 141 | `central_announcement_cache` | H | LOCAL | Koreksi G→H | H-L07 (definisi perlu dipulihkan) | Belum ada di DD | Cache lokal; bukan sumber resmi | Blueprint Domain H 8 LOCAL | APPROVED-USER | OPEN — tambahkan DD dan koreksi ERD |
-| 142 | `announcement_acknowledgements` | H | SERVER | Ya | H37 | Ada entri; kelengkapan belum diverifikasi | Belum diaudit | Domain H; pesan spesifik belum ditautkan | Belum diverifikasi | OPEN — audit detail |
-| 143 | `announcement_targets` | H | SERVER | Ya | H36 | Ada entri; kelengkapan belum diverifikasi | Belum diaudit | Domain H; pesan spesifik belum ditautkan | Belum diverifikasi | OPEN — audit detail |
+| 141 | `central_announcement_cache` | H | LOCAL | Ya | H-L07 | Definisi ditambahkan; perlu audit detail | Cache lokal; bukan sumber resmi | Blueprint Domain H 8 LOCAL | APPROVED-USER | OPEN — audit detail dan constraints |
+| 142 | `announcement_acknowledgements` | H | SERVER | Ya | H36 | Ada entri; kelengkapan belum diverifikasi | Belum diaudit | Domain H; pesan spesifik belum ditautkan | Belum diverifikasi | OPEN — audit detail |
+| 143 | `announcement_targets` | H | SERVER | Ya | H35 | Ada entri; kelengkapan belum diverifikasi | Belum diaudit | Domain H; pesan spesifik belum ditautkan | Belum diverifikasi | OPEN — audit detail |
 | 144 | `business_addon_subscriptions` | H | SERVER | Ya | H16 | Ada entri; kelengkapan belum diverifikasi | Belum diaudit | Domain H; pesan spesifik belum ditautkan | Belum diverifikasi | OPEN — audit detail |
 | 145 | `business_feature_entitlements` | H | SERVER | Ya | H17 | Ada entri; kelengkapan belum diverifikasi | Belum diaudit | Domain H; pesan spesifik belum ditautkan | Belum diverifikasi | OPEN — audit detail |
 | 146 | `business_licenses` | H | SERVER | Ya | H24 | Ada entri; kelengkapan belum diverifikasi | Belum diaudit | Domain H; pesan spesifik belum ditautkan | Belum diverifikasi | OPEN — audit detail |
@@ -260,10 +260,10 @@ Baris baru boleh menjadi VERIFIED setelah:
 Status `APPROVED-USER` hanya untuk keputusan yang benar-benar disetujui pengguna. Status `VERIFIED` berarti pemeriksaan sumber/teknis selesai; keduanya tidak saling menggantikan.
 
 ## 6. Urutan penyelesaian dokumen
-1. Tutup konflik ownership A/G, E/H lokal approval queue, dan D/F supplier payments.
-2. Konfirmasi dua tabel `partner_program_rules` LOCAL/SERVER dan lengkapi ERD cache lokal.
-3. Tutup selisih 8+30 vs 6+32 Domain H berdasarkan persetujuan pengguna, bukan urutan pesan assistant.
-4. Selaraskan daftar rinci ERD dengan master ini.
+1. Audit perbedaan kolom A8–A10 versus definisi kanonis G1–G3 sebelum memensiunkan referensi legacy.
+2. Audit E12 cache LOCAL versus E27 authoritative SERVER; pastikan tidak ada FK lintas database.
+3. Audit H-L07/H-L08, terutama idempotency acknowledgement dan aturan cache kedaluwarsa.
+4. Selaraskan seluruh daftar ERD, Data Dictionary, dan master inventory; hitung ulang subtotal.
 5. Lengkapi Data Dictionary untuk semua baris yang belum memiliki definisi atau kolomnya belum lengkap.
 6. Audit PK/FK/composite FK/UNIQUE/CHECK/default/nullability/index/delete policy dan relasi lintas domain.
 7. Hitung ulang subtotal domain dan LOCAL/SERVER; sinkronkan ERD, Data Dictionary, DATABASE_INVENTORY, README, status, dan Decision Register.
@@ -272,7 +272,7 @@ Status `APPROVED-USER` hanya untuk keputusan yang benar-benar disetujui pengguna
 ## 7. Batas dan catatan
 - Sumber transkrip spesifik per tabel belum ditautkan sampai tingkat pesan; kolom sumber masih menunjukkan arsip domain.
 - Definisi kolom dan relasi belum diaudit penuh untuk 173 identitas fisik.
-- Tidak ada tabel yang ditambah, dihapus, atau dipindahkan oleh pembuatan master ini.
+- Keputusan ownership tidak menambah atau menghapus identitas fisik; perpindahan pemilik domain sudah dicatat dan daftar ERD/DD mulai diselaraskan.
 - Tidak ada DDL, migration, build, test, atau workflow yang dijalankan.
 
 ## 5. Keputusan ownership yang telah disahkan
@@ -283,8 +283,8 @@ Status `APPROVED-USER` hanya untuk keputusan yang benar-benar disetujui pengguna
 | `central_approval_request_queue` | H | LOCAL | Bukan tabel Domain E. |
 | `supplier_payments` | D | LOCAL | `inventory_purchase_payments` tetap penghubung pembayaran ke pembelian. |
 | `inventory_batch_allocations` | F | LOCAL | Tambahkan ke ERD rinci. |
-| Cache pengumuman dan acknowledgement queue | H | LOCAL | Pulihkan definisi H7/H8. |
-| `partner_program_rules` LOCAL+SERVER dan `central_partner_rewards` SERVER | E | LOCAL/SERVER | E terdiri dari 26 LOCAL+2 SERVER; relokasi ID H34/H38 menjadi E26/E27. |
+| Cache pengumuman dan acknowledgement queue | H | LOCAL | Definisi H-L07/H-L08 sudah dipulihkan; audit kolom dan idempotency masih terbuka. |
+| `partner_program_rules` LOCAL+SERVER dan `central_partner_rewards` SERVER | E | LOCAL/SERVER | E terdiri dari 26 LOCAL+2 SERVER; relokasi ID H34/H38 menjadi E27/E28. |
 | Domain H | H | 8 LOCAL+30 SERVER | Server acknowledgement memakai `announcement_acknowledgements`. |
 
 Ownership telah disahkan; kolom, PK/FK, index, constraint, dan relasi belum otomatis VERIFIED. Jangan membuat DDL/migration dari keputusan ownership saja.
