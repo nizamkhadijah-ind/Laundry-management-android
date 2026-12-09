@@ -1884,7 +1884,8 @@ Semua mutasi harus mempunyai sumber yang dapat ditelusuri. Saldo negatif dilaran
 
 D20. supplier_payments
 Mencatat pembayaran kepada pemasok.
-Kolom Tipe Ketentuan
+
+MVP LanjutanKolom Tipe Ketentuan
 id TEXT PK
 business_id TEXT Wajib
 supplier_id TEXT FK
@@ -1902,7 +1903,8 @@ Pembayaran pemasok adalah uang keluar. Jangan mencampurnya dengan payments yang 
 
 D21. account_transfers
 Mencatat perpindahan uang antarrekening usaha.
-Tipe Ketentuan
+
+MVP IntiTipe Ketentuan
 TEXT PK
 business_id TEXT Wajib
 transfer_number TEXT Wajib
