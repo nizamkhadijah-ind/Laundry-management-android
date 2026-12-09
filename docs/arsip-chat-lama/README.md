@@ -26,14 +26,14 @@ Folder ini menyimpan hasil ekstraksi materi dari ekspor transkrip. Dokumen konso
 
 ### Fondasi Domain A–B
 - [Peta pemulihan DDL](PEMULIHAN_DDL_DARI_TRANSKRIP.md)
-- [78 blok SQL literal dari transkrip](sql/seluruh-fragmen-sql-literal-dari-transkrip.md) — urutan historis dipertahankan; mencakup statement lengkap dan fragmen constraint, bukan satu migration.
+- [76 blok SQL literal dari transkrip](sql/seluruh-fragmen-sql-literal-dari-transkrip.md) — urutan historis dipertahankan; mencakup statement lengkap dan fragmen constraint, bukan satu migration.
 - [Audit pemulihan DDL dan konflik](AUDIT_PEMULIHAN_DDL_DAN_KONFLIK.md)
 - [Audit konflik inventaris 171/172 tabel](AUDIT_KONFLIK_INVENTARIS_171_172.md)
 - [Kandidat DDL Domain A](sql/domain-a-chat32-candidate-historical.sql) — draft historis, bukan migration.
 - [Audit Domain B dan DDL](AUDIT_DOMAIN_B_DAN_DDL.md)
 - [SQL historis Domain B](sql/domain-b-chat26-blueprint-historical.sql) — hanya empat CREATE TABLE historis, parsial.
 
-### Domain C–H — spesifikasi fisik + blueprint DDL dari transkrip
+### Domain C–H — dokumen rekonstruksi spesifikasi fisik\n\nEnam dokumen C–H adalah rekonstruksi/konsolidasi spesifikasi berdasarkan materi proyek dan jejak transkrip, bukan salinan verbatim atau enam file DDL lengkap. Konflik dan rincian yang belum pasti tetap ditandai di dokumen status/audit.
 - [Domain C — Produksi, QC, Serah Terima, Insiden, Penyimpanan, Rework](domain-c-produksi-ddl-dan-spesifikasi.md)
 - [Domain D — Keuangan, Pembayaran, Pengeluaran, Piutang, Deposit, Kredit, Transfer](domain-d-keuangan-ddl-dan-spesifikasi.md)
 - [Domain E — Membership, Loyalitas, Kredit Mitra Parfum, Reward, Promosi](domain-e-membership-loyalitas-ddl-dan-spesifikasi.md)
