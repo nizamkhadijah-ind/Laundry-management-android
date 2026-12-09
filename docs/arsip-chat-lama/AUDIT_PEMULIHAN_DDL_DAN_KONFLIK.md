@@ -58,7 +58,7 @@ Hal berikut tidak boleh diselesaikan dengan menimpa salah satu versi secara diam
 
 | ID | Konflik | Bukti / dampak | Tindakan |
 |---|---|---|---|
-| DDL-01 | Format waktu berbeda: INTEGER UTC Unix milliseconds pada standar umum, tetapi DDL Domain A (32) memakai TEXT | Risiko perbandingan waktu, sorting, query, dan konversi Room tidak konsisten | Tetapkan satu standar untuk seluruh database lokal; cek implementasi Room yang sudah ada |
+| DDL-01 | Standar waktu dalam transkrip tidak konsisten: blueprint (26) memakai INTEGER epoch milliseconds, sedangkan Paket DDL M1 (32) secara eksplisit menetapkan ISO-8601 dan memakai TEXT | Room aktif memakai Long/INTEGER; kandidat (32) tidak kompatibel langsung, tetapi blueprint (26) justru sejalan | Jangan menyatakan satu standar historis sebagai konsensus; tetapkan standar implementasi berdasarkan Room aktif dan kontrak API |
 | DDL-02 | Model pemilik berbeda: beberapa rancangan menyimpan owner_name/owner_phone di businesses; rancangan lain mengaitkan pemilik melalui users | Potensi duplikasi identitas dan relasi melingkar | Gunakan users sebagai akun; bedakan kontak usaha yang memang bukan identitas akun |
 | DDL-03 | Komposisi Domain A berbeda: inventaris lama memuat 10 tabel, audit berikutnya menetapkan 7 tabel dan memindahkan pengaturan ke Domain G | Risiko hitungan dan cakupan tidak konsisten | Jadikan inventaris kanonis terbaru sebagai dasar; catat pemindahan tabel |
 | DDL-04 | Inventaris keseluruhan berubah: beberapa bagian menyebut 139/140 tabel lokal dan 171/172 total | Total tidak dapat dipakai sebagai angka final sebelum rekonsiliasi tabel | Buat daftar nama tabel unik per domain dan hitung ulang |
@@ -78,7 +78,7 @@ Hal berikut tidak boleh diselesaikan dengan menimpa salah satu versi secara diam
 - Uang: INTEGER rupiah.
 - Berat: INTEGER gram.
 - Persentase: integer basis points.
-- Waktu standar yang berulang: UTC Unix milliseconds (INTEGER) untuk database lokal.
+- Waktu: ada dua keputusan historis yang bertentangan. Blueprint (26) memakai INTEGER epoch milliseconds; Paket DDL M1 (32) menyatakan ISO-8601 TEXT. Room aktif saat ini memakai INTEGER/Long.
 - Boolean SQLite: INTEGER 0/1.
 - Enum: TEXT dengan validasi.
 - Data transaksi/ledger: append-only atau koreksi melalui reversal/kompensasi.
@@ -151,3 +151,48 @@ Temuan terverifikasi:
 
 **Status rekonsiliasi Domain A:** sebagian cocok; belum lulus.  
 **Status skema aktif repository:** Room v2, 2 entitas; tidak boleh disamakan dengan DDL Domain A 7 tabel.
+
+
+## 10. Koreksi akurasi arsip historis
+
+File `sql/domain-a-chat32-candidate-historical.sql` sudah dikoreksi agar sama dengan blok DDL yang benar-benar muncul pada pesan transkrip Paket DDL M1 (32). Versi sebelumnya sempat memasukkan kolom PIN yang tidak ada pada kandidat historis tersebut. Kolom PIN aktif berasal dari implementasi Room saat ini, bukan dari DDL kandidat (32).
+
+Perbedaan standar waktu juga harus dicatat dengan tepat:
+- Blueprint SQL lintas domain pada percakapan (26) menggunakan `INTEGER` untuk waktu lokal.
+- Paket DDL M1 pada percakapan (32) menyebut ISO-8601 dan menggunakan `TEXT`.
+- Room aktif menggunakan `Long` / SQLite `INTEGER`.
+
+Jadi, konflik waktu adalah konflik antarversi rancangan, bukan kesimpulan bahwa seluruh transkrip menyepakati Unix milliseconds.
+
+## 11. Temuan skema M1 dari tiga sumber
+
+| Elemen | Blueprint SQL (26) | Paket DDL M1 (32) | Room aktif v2 | Penilaian |
+|---|---|---|---|---|
+| `businesses` | application_code, owner_user_id, status, INTEGER timestamps | owner_name, phone, address, timezone, currency_code, TEXT timestamps | business_name, owner_name, owner_phone, address, business_status, registration_status, timezone, INTEGER timestamps | Tiga bentuk berbeda; perlu satu kontrak identitas usaha |
+| `users` | display_name, phone_number, user_status, INTEGER timestamps | full_name, role, account_status, TEXT timestamps | display_name, phone, pin_hash, pin_salt, role, status, INTEGER timestamps | Room sudah menambah data autentikasi PIN; kandidat (32) tidak mencakupnya |
+| `user_permissions` | granted_at, granted_by | is_granted, updated_at | Belum ada | Dua model izin berbeda: grant event vs effective state |
+| `registered_devices` | installation_id, INTEGER timestamps | device_fingerprint_hash, is_primary, TEXT timestamps | Belum ada | installation_id lebih sesuai daripada hardware fingerprint; tetapkan identitas instalasi acak |
+| `user_sessions` | Tidak ada dalam blok SQL (26) | issued_at, expires_at, revoked_at | Belum ada | Struktur kandidat belum memuat hash token/session secret; perlu ditinjau terhadap autentikasi lokal berbasis PIN |
+| `audit_logs` | before_snapshot, after_snapshot, INTEGER timestamp; FK hanya business | before_summary, after_summary, operation_id, TEXT timestamp; FK aktor komposit | Belum ada | Kandidat (32) lebih lengkap untuk idempotensi dan relasi aktor; sanitasi data sensitif wajib |
+| `onboarding_progress` | Tidak ada dalam blok SQL (26) | satu row per business, JSON completed steps | Belum ada | Belum diimplementasikan; cek apakah status onboarding sebenarnya sudah tersimpan di repository melalui alur setup |
+| Server pusat | business_registrations, central_businesses, subscription_packages, package_features, package_feature_assignments (PostgreSQL) | Tidak dibahas dalam kandidat lokal M1 | Tidak ada di Room | Benar dipisahkan dari database lokal; belum cukup untuk kontrak API/server lengkap |
+
+### Temuan teknis tambahan
+
+1. **Blueprint (26) tidak dapat dianggap sebagai satu skrip siap eksekusi.** Contoh `order_items` merujuk `services`, dan `services` merujuk `service_categories`; definisi penuh dan urutan seluruh dependensi belum terkumpul dalam satu artefak.
+2. **FK komposit perlu konsisten.** Tabel induk harus memiliki `UNIQUE(business_id, id)`; semua tabel anak tenant harus memakai FK `(business_id, parent_id)`. Contoh `customers` di blueprint (26) hanya FK ke `businesses(id)`, sedangkan relasi anak menggunakan FK komposit.
+3. **`businesses.owner_user_id` pada blueprint (26) belum diberi FK** dalam blok yang ditemukan. Jangan menambahkan FK sebelum diputuskan apakah pemilik adalah user pertama atau akun pemilik khusus.
+4. **`user_permissions` belum diputuskan sebagai current-state atau event history.** Bila satu row per permission, perlu aturan revoke/update dan katalog izin. Bila append-only, model tabel harus berbeda.
+5. **Pembatasan satu perangkat utama** disebut sebagai koreksi setelah kandidat (32), tetapi partial unique index belum ada dalam SQL kandidat. Ini masih acceptance item, bukan implementasi DDL.
+6. **Sesi autentikasi** pada kandidat (32) hanya menyimpan waktu dan relasi user/device. Belum ada session token hash, last activity, atau mekanisme revocation yang cukup untuk menyimpulkan sesi aman.
+7. **Room v2 memiliki dua entity aktif, bukan tujuh.** Setup usaha dan OWNER saat ini menyimpan data bisnis dan akun; jangan membuat tabel duplikat hanya karena inventaris lama memuat nama tabel.
+
+## 12. Prioritas rekonsiliasi berikutnya
+
+Pekerjaan berikutnya bukan menulis ulang seluruh 171/172 tabel. Prioritas yang terukur:
+
+1. Bekukan keputusan fisik yang sudah benar-benar dipakai Room v2: tipe waktu INTEGER/Long, tabel `businesses` dan `users`, kolom PIN hash/salt, serta migrasi 1→2.
+2. Bandingkan rancangan 5 tabel Domain A yang belum ada dengan kebutuhan MVP aktual. Jangan otomatis membuat `registered_devices` atau `user_sessions` bila satu perangkat dan autentikasi PIN lokal belum memerlukan tabel terpisah.
+3. Rekonsiliasi nama kolom dan status bisnis sebelum migrasi v3.
+4. Setelah Domain A diputuskan, lanjutkan ke Domain B yang dibutuhkan untuk milestone M2: customers, customer_notes/preferences/follow-ups/consents, service_categories, services.
+5. Tabel server pusat tetap di dokumen PostgreSQL terpisah; jangan pernah menambahkannya ke Room hanya untuk menyamakan inventaris.
