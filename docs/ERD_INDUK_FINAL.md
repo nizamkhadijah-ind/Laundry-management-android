@@ -1,4 +1,4 @@
-> **Koreksi ownership per 2026-12-10:** tiga tabel pengaturan dimiliki G; `central_approval_request_queue`, `central_announcement_cache`, dan `announcement_acknowledgement_queue` dimiliki H LOCAL; `supplier_payments` hanya D; `inventory_batch_allocations` F; `partner_program_rules` (LOCAL cache dan SERVER source) serta `central_partner_rewards` SERVER dimiliki E. Baseline domain: E=26 LOCAL+2 SERVER; H=8 LOCAL+30 SERVER. Total global sementara tetap 173 identitas fisik (141 LOCAL+32 SERVER), 172 nama berbeda. **Daftar rinci dokumen ini masih snapshot lama dan wajib direlokasi/direnumber sebelum ERD dinyatakan VERIFIED; jangan gunakan sebagai DDL final.**
+> **Koreksi ownership dan daftar tabel per 2026-12-10:** tiga tabel pengaturan berada di G; delapan tabel integrasi LOCAL berada di H; `supplier_payments` hanya D; `inventory_batch_allocations` F; `partner_program_rules` LOCAL cache+SERVER authoritative dan `central_partner_rewards` SERVER berada di E. Baseline: E=26 LOCAL+2 SERVER; H=8 LOCAL+30 SERVER; total 173 identitas fisik (141 LOCAL+32 SERVER), 172 nama berbeda. **Daftar relasi, kolom, PK/FK, index, dan constraints tetap belum TECH-VERIFIED.**
 
 ### Tahap 7 — Penyusunan ERD Induk Final
 
@@ -2021,7 +2021,7 @@ Constraint tabel penghubung
 
 Aturan ditetapkan
 
-Koreksi inventaris: penambahan `inventory_batch_allocations` membuat jumlah rancangan menjadi 171 tabel: 140 lokal dan 31 server, dengan asumsi seluruh inventaris sebelumnya tetap dipertahankan.
+> **Snapshot historis — bukan baseline aktif:** perhitungan 171 tabel (140 LOCAL+31 SERVER) pada tahap ini telah digantikan oleh rekonsiliasi database-qualified 173 identitas fisik (141 LOCAL+32 SERVER). Pertahankan paragraf berikut sebagai histori proses, jangan gunakan angka ini untuk implementasi.
 
 ### Tahap berikutnya — Bagian 7: Finalisasi Constraint, Indeks, dan Aturan Penghapusan
 
