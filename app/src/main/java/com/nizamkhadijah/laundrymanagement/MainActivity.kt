@@ -12,12 +12,22 @@ import androidx.compose.runtime.getValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.nizamkhadijah.laundrymanagement.ui.navigation.LaundryAppShell
 import com.nizamkhadijah.laundrymanagement.ui.navigation.MainDestination
+import com.nizamkhadijah.laundrymanagement.ui.screens.SetupScreen
+import com.nizamkhadijah.laundrymanagement.ui.screens.StartupErrorScreen
+import com.nizamkhadijah.laundrymanagement.ui.screens.StartupLoadingScreen
 import com.nizamkhadijah.laundrymanagement.ui.theme.LaundryManagementTheme
 import com.nizamkhadijah.laundrymanagement.ui.viewmodel.AppShellViewModel
 import com.nizamkhadijah.laundrymanagement.ui.viewmodel.HomeViewModel
+import com.nizamkhadijah.laundrymanagement.ui.viewmodel.OnboardingViewModel
+import com.nizamkhadijah.laundrymanagement.ui.viewmodel.StartupUiState
 
 class MainActivity : ComponentActivity() {
 
+    private val onboardingViewModel: OnboardingViewModel by viewModels {
+        OnboardingViewModel.Factory {
+            (application as ZamiraWashApplication).appContainer.onboardingRepository
+        }
+    }
     private val appShellViewModel: AppShellViewModel by viewModels()
     private val homeViewModel: HomeViewModel by viewModels()
 
@@ -29,12 +39,19 @@ class MainActivity : ComponentActivity() {
         )
 
         setContent {
+            val startupState by onboardingViewModel.startupState.collectAsStateWithLifecycle()
             val selectedDestination by appShellViewModel.selectedDestination.collectAsStateWithLifecycle()
             val homeUiState by homeViewModel.uiState.collectAsStateWithLifecycle()
             val selectedOrderFilter by appShellViewModel.selectedOrderFilter.collectAsStateWithLifecycle()
             val customerSearchQuery by appShellViewModel.customerSearchQuery.collectAsStateWithLifecycle()
 
-            val isHeroHeaderActive = selectedDestination == MainDestination.BERANDA
+            val isHeroHeaderActive = when (startupState) {
+                is StartupUiState.NeedsFullSetup,
+                is StartupUiState.NeedsOwnerSetup -> true
+                is StartupUiState.Ready -> selectedDestination == MainDestination.BERANDA
+                StartupUiState.Loading,
+                is StartupUiState.Error -> false
+            }
             DisposableEffect(isHeroHeaderActive) {
                 enableEdgeToEdge(
                     statusBarStyle = if (isHeroHeaderActive) {
@@ -48,16 +65,59 @@ class MainActivity : ComponentActivity() {
             }
 
             LaundryManagementTheme {
-                LaundryAppShell(
-                    selectedDestination = selectedDestination,
-                    onSelectDestination = appShellViewModel::selectDestination,
-                    homeUiState = homeUiState,
-                    selectedOrderFilter = selectedOrderFilter,
-                    onSelectOrderFilter = appShellViewModel::selectOrderFilter,
-                    onOpenOrdersWithFilter = appShellViewModel::openOrdersWithFilter,
-                    customerSearchQuery = customerSearchQuery,
-                    onCustomerSearchQueryChange = appShellViewModel::updateCustomerSearchQuery
-                )
+                when (val currentStartup = startupState) {
+                    StartupUiState.Loading -> {
+                        StartupLoadingScreen()
+                    }
+                    is StartupUiState.Error -> {
+                        StartupErrorScreen(
+                            message = currentStartup.message,
+                            onRetry = onboardingViewModel::loadStartupStatus
+                        )
+                    }
+                    is StartupUiState.NeedsFullSetup -> {
+                        SetupScreen(
+                            formState = currentStartup.form,
+                            existingBusiness = null,
+                            onBusinessNameChange = onboardingViewModel::onBusinessNameChanged,
+                            onBusinessAddressChange = onboardingViewModel::onBusinessAddressChanged,
+                            onBusinessTimezoneChange = onboardingViewModel::onBusinessTimezoneChanged,
+                            onOwnerNameChange = onboardingViewModel::onOwnerNameChanged,
+                            onOwnerPhoneChange = onboardingViewModel::onOwnerPhoneChanged,
+                            onPinChange = onboardingViewModel::onPinChanged,
+                            onConfirmPinChange = onboardingViewModel::onConfirmPinChanged,
+                            onSubmit = onboardingViewModel::submitSetup
+                        )
+                    }
+                    is StartupUiState.NeedsOwnerSetup -> {
+                        SetupScreen(
+                            formState = currentStartup.form,
+                            existingBusiness = currentStartup.existingBusiness,
+                            onBusinessNameChange = onboardingViewModel::onBusinessNameChanged,
+                            onBusinessAddressChange = onboardingViewModel::onBusinessAddressChanged,
+                            onBusinessTimezoneChange = onboardingViewModel::onBusinessTimezoneChanged,
+                            onOwnerNameChange = onboardingViewModel::onOwnerNameChanged,
+                            onOwnerPhoneChange = onboardingViewModel::onOwnerPhoneChanged,
+                            onPinChange = onboardingViewModel::onPinChanged,
+                            onConfirmPinChange = onboardingViewModel::onConfirmPinChanged,
+                            onSubmit = onboardingViewModel::submitSetup
+                        )
+                    }
+                    is StartupUiState.Ready -> {
+                        LaundryAppShell(
+                            selectedDestination = selectedDestination,
+                            onSelectDestination = appShellViewModel::selectDestination,
+                            homeUiState = homeUiState.copy(
+                                configuredBusinessName = currentStartup.business.businessName
+                            ),
+                            selectedOrderFilter = selectedOrderFilter,
+                            onSelectOrderFilter = appShellViewModel::selectOrderFilter,
+                            onOpenOrdersWithFilter = appShellViewModel::openOrdersWithFilter,
+                            customerSearchQuery = customerSearchQuery,
+                            onCustomerSearchQueryChange = appShellViewModel::updateCustomerSearchQuery
+                        )
+                    }
+                }
             }
         }
     }

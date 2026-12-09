@@ -134,4 +134,59 @@
     <string name="cd_state_icon">Ikon status</string>
     <string name="cd_open_section">Buka bagian terkait</string>
     <string name="cd_open_settings">Buka pengaturan di Lainnya</string>
+    <string name="cd_toggle_pin_visibility">Tampilkan atau sembunyikan PIN</string>
+
+    <!-- Setup Awal Usaha & Akun OWNER -->
+    <string name="startup_loading_title">Menyiapkan Aplikasi…</string>
+    <string name="startup_loading_desc">Memeriksa profil usaha dan akun pemilik yang tersimpan di perangkat.</string>
+    <string name="startup_error_title">Gagal Membaca Database Lokal</string>
+    <string name="startup_error_desc">Aplikasi tidak dapat memastikan status usaha dan akun pemilik. Silakan coba lagi.</string>
+
+    <string name="setup_header_badge">Setup Awal</string>
+    <string name="setup_full_title">Atur Usaha &amp; Akun Pemilik</string>
+    <string name="setup_full_subtitle">Lengkapi identitas usaha laundry dan buat PIN keamanan pemilik sebelum mulai menggunakan Zamira Wash.</string>
+    <string name="setup_owner_only_title">Lengkapi Akun Pemilik</string>
+    <string name="setup_owner_only_subtitle">Profil usaha sudah tersimpan di perangkat. Buat PIN 6 digit untuk mengaktifkan akun OWNER tanpa membuat usaha baru.</string>
+
+    <string name="setup_existing_business_title">Profil Usaha Tersimpan</string>
+    <string name="setup_existing_business_note">Akun OWNER akan ditautkan langsung ke usaha ini.</string>
+    <string name="setup_existing_owner_label">Pemilik: %1$s</string>
+    <string name="setup_existing_timezone_label">Zona waktu: %1$s</string>
+
+    <string name="setup_section_business_title">Identitas Usaha</string>
+    <string name="setup_section_business_desc">Informasi dasar outlet laundry Anda untuk pencatatan lokal.</string>
+    <string name="setup_business_name_label">Nama Usaha *</string>
+    <string name="setup_business_name_placeholder">Contoh: Zamira Wash</string>
+    <string name="setup_business_address_label">Alamat Usaha (Opsional)</string>
+    <string name="setup_business_address_placeholder">Masukkan alamat lengkap outlet</string>
+    <string name="setup_business_timezone_label">Zona Waktu Usaha</string>
+    <string name="setup_business_timezone_hint">Default Asia/Jakarta (WIB). Pilih zona waktu sesuai lokasi outlet.</string>
+    <string name="setup_timezone_wib">WIB</string>
+    <string name="setup_timezone_wita">WITA</string>
+    <string name="setup_timezone_wit">WIT</string>
+
+    <string name="setup_section_owner_title">Profil Pemilik (OWNER)</string>
+    <string name="setup_section_owner_desc">Digunakan sebagai pemilik utama pada perangkat ini.</string>
+    <string name="setup_owner_name_label">Nama Pemilik *</string>
+    <string name="setup_owner_name_placeholder">Masukkan nama lengkap pemilik</string>
+    <string name="setup_owner_phone_label">Nomor Telepon (Opsional)</string>
+    <string name="setup_owner_phone_placeholder">Contoh: 081234567890</string>
+
+    <string name="setup_section_security_title">PIN Keamanan OWNER</string>
+    <string name="setup_section_security_desc">PIN terdiri dari tepat 6 digit angka dan disimpan secara terenkripsi menggunakan PBKDF2-HMAC-SHA256.</string>
+    <string name="setup_pin_label">PIN 6 Digit *</string>
+    <string name="setup_pin_placeholder">Masukkan 6 digit angka</string>
+    <string name="setup_confirm_pin_label">Konfirmasi PIN *</string>
+    <string name="setup_confirm_pin_placeholder">Ulangi 6 digit PIN</string>
+
+    <string name="setup_submit_button">Simpan &amp; Mulai</string>
+    <string name="setup_owner_submit_button">Aktifkan Akun Pemilik</string>
+    <string name="setup_submitting_button">Menyimpan…</string>
+    <string name="setup_submit_error_title">Setup Tidak Dapat Disimpan</string>
+
+    <string name="setup_error_business_name_required">Nama usaha wajib diisi.</string>
+    <string name="setup_error_business_timezone_invalid">Zona waktu tidak valid. Gunakan format IANA seperti Asia/Jakarta.</string>
+    <string name="setup_error_owner_name_required">Nama pemilik wajib diisi.</string>
+    <string name="setup_error_pin_invalid">PIN harus terdiri dari tepat 6 digit angka (0–9).</string>
+    <string name="setup_error_confirm_pin_mismatch">Konfirmasi PIN tidak cocok dengan PIN di atas.</string>
 </resources>

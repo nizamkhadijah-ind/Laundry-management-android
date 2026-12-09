@@ -151,7 +151,8 @@ fun HomeScreen(
                         appName = stringResource(R.string.app_name),
                         greeting = greeting,
                         formattedDate = formattedDate,
-                        businessStatus = stringResource(R.string.home_business_unconfigured),
+                        businessStatus = uiState.configuredBusinessName
+                            ?: stringResource(R.string.home_business_unconfigured),
                         offlineLabel = stringResource(R.string.status_offline_ready),
                         isCompactLandscape = isCompactLandscape,
                         isTabletWidth = isTabletWidth

@@ -8,6 +8,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
 data class HomeUiState(
+    val configuredBusinessName: String? = null,
     val financialHighlights: List<DashboardSummaryItem> = listOf(
         DashboardSummaryItem(
             type = DashboardMetricType.ACTUAL_CASH_TODAY,
