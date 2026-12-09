@@ -218,3 +218,22 @@ Karena itu:
 - Prioritas: **P1 — sebelum ERD dan Data Dictionary dibekukan**.
 - Tidak ada tabel yang dihapus, ditambahkan, atau dipindahkan pada audit ini.
 - Tidak ada DDL final atau migration yang dibuat.
+
+## 11. Hasil keputusan ownership — 2026-12-10
+
+Status konflik ownership kini **RESOLVED AT DOMAIN-OWNERSHIP LEVEL** berdasarkan instruksi eksplisit pengguna agar mengikuti rekomendasi teknis. Tidak ada tabel fisik yang ditambah atau dihapus.
+
+| Konflik lama | Keputusan |
+|---|---|
+| Tiga tabel pengaturan A/G | Satu tabel fisik per nama di G LOCAL; G1–G3 kanonis; A8–A10 duplikasi historis. |
+| `central_approval_request_queue` E/H | H LOCAL. |
+| `supplier_payments` D/F | D LOCAL saja; F menggunakan `inventory_purchase_payments` untuk alokasi pembelian. |
+| `inventory_batch_allocations` | F LOCAL. |
+| `central_announcement_cache`, `announcement_acknowledgement_queue` | H LOCAL. |
+| `partner_program_rules` dan `central_partner_rewards` | Domain E SERVER; `partner_program_rules` juga memiliki cache LOCAL E12. |
+| Baseline H | 8 LOCAL+30 SERVER; dua tabel mitra server ditempatkan di E sehingga total server global tetap 32. |
+| Server acknowledgement | `announcement_acknowledgements`; tidak membuat tabel berbeda bernama `central_announcement_acknowledgements` tanpa bukti struktur berbeda. |
+
+Komposisi disepakati: E=25 LOCAL+2 SERVER; H=8 LOCAL+30 SERVER; total global sementara tetap 141 LOCAL+32 SERVER=173 identitas fisik dan 172 nama berbeda.
+
+**Batas:** relokasi ID/definisi kolom (E26/E27, H7/H8, A8–A10) dan sinkronisasi daftar rinci ERD/DD masih OPEN. Jangan menurunkan DDL sebelum technical verification selesai.
