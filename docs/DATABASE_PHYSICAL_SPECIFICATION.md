@@ -172,3 +172,13 @@ Untuk setiap tabel, dokumentasikan:
 10. DAO/query/use case dan pengujian integritas.
 
 Dokumen ini merupakan standar kerja fisik, bukan DDL siap migrasi. DDL harus dibuat setelah Data Dictionary direkonsiliasi dengan Master Table Inventory dan ERD dan keputusan terbuka ditutup.
+
+## Keputusan ownership domain — 2026-12-10
+
+- G: `business_settings`, `business_setting_versions`, `document_number_sequences`.
+- H LOCAL: `central_approval_request_queue`, `central_announcement_cache`, `announcement_acknowledgement_queue`; H=8 LOCAL+30 SERVER.
+- E SERVER: `partner_program_rules` authoritative dan `central_partner_rewards`; E LOCAL juga memiliki cache `partner_program_rules`.
+- D LOCAL: `supplier_payments`; F LOCAL: `inventory_batch_allocations`.
+- Server acknowledgement: `announcement_acknowledgements`.
+
+Ini menetapkan ownership, bukan kelengkapan schema. Kolom, PK/FK, unique/check, index, tenant constraints, dan migration tetap perlu diaudit.
