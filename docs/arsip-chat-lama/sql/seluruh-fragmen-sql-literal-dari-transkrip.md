@@ -2,7 +2,7 @@
 
 ## Hasil ekstraksi final
 
-Dari 36 percakapan Laundry, ditemukan tepat **76 blok kode berlabel SQL** yang memuat statement, constraint, atau fragmen SQL. Semua 76 blok sudah disimpan dalam tiga berkas arsip berurutan. Urutan kronologis dipertahankan; blok berulang tidak dihapus.
+Dari 36 percakapan Laundry, ditemukan **77 blok kode berlabel `sql`**. Sebanyak **76 blok** memuat statement, constraint, atau fragmen SQL dan seluruhnya disimpan dalam tiga berkas arsip berurutan. Satu blok lainnya berisi perintah validasi SQLite `PRAGMA integrity_check` dan `PRAGMA foreign_key_check`; blok diagnostik tersebut tidak dihitung sebagai fragmen DDL. Urutan kronologis dipertahankan dan pengulangan tidak dihapus.
 
 ## Arsip lengkap
 
