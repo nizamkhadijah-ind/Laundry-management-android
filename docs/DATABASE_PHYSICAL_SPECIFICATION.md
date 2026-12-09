@@ -144,8 +144,12 @@ CHECK SQL saja tidak cukup untuk aturan lintas baris atau agregat. Aturan terseb
 
 - Seluruh kolom, tipe, nullable, default, PK/FK, unique/index, CHECK, dan ON DELETE per 171 tabel.
 - DDL final lokal dan server.
+- Struktur payment batch/settlement untuk mengelompokkan beberapa metode dalam satu proses.
+- Identitas payer terstruktur dan alokasi lintas order/customer tenant-aware.
+- Transfer saldo titipan/customer credit antar pelanggan.
+- Entitas/sumber ledger untuk koreksi akun.
+- Nama kolom lengkap account_transfers.
 - Nama dan bentuk final alokasi deposit/customer credit.
-- Struktur pembayaran campuran/settlement lintas order/customer.
 - Desain referensi sumber polimorfik yang final.
 - FIFO vs weighted average.
 - Tabel/aturan konversi unit.
