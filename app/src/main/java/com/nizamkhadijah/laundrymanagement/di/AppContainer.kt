@@ -4,6 +4,9 @@ import android.content.Context
 import com.nizamkhadijah.laundrymanagement.data.local.database.AppDatabase
 import com.nizamkhadijah.laundrymanagement.data.repository.BusinessRepository
 import com.nizamkhadijah.laundrymanagement.data.repository.BusinessRepositoryImpl
+import com.nizamkhadijah.laundrymanagement.data.repository.UserRepository
+import com.nizamkhadijah.laundrymanagement.data.repository.UserRepositoryImpl
+import com.nizamkhadijah.laundrymanagement.domain.security.PinHasher
 
 class AppContainer(context: Context) {
     private val appContext = context.applicationContext
@@ -14,5 +17,16 @@ class AppContainer(context: Context) {
 
     val businessRepository: BusinessRepository by lazy {
         BusinessRepositoryImpl(businessDao = database.businessDao())
+    }
+
+    val pinHasher: PinHasher by lazy {
+        PinHasher()
+    }
+
+    val userRepository: UserRepository by lazy {
+        UserRepositoryImpl(
+            userDao = database.userDao(),
+            pinHasher = pinHasher
+        )
     }
 }
