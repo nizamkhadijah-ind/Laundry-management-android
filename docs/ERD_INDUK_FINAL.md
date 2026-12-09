@@ -1,4 +1,4 @@
-> **Koreksi hitungan per 2026-12-10:** angka 140 LOCAL +32 SERVER /172 pada ringkasan historis di dokumen ini bukan inventaris kanonis. Master Table Inventory memakai identitas `(database, table_name)` dan menemukan union sementara 173 identitas fisik (141 LOCAL +32 SERVER), 172 nama berbeda. Tambahan satu identitas adalah cache lokal `partner_program_rules` E12 yang terpisah dari sumber aturan SERVER H34. Daftar rinci ERD masih belum sinkron; status tetap OPEN.
+> **Koreksi ownership per 2026-12-10:** tiga tabel pengaturan dimiliki G; `central_approval_request_queue`, `central_announcement_cache`, dan `announcement_acknowledgement_queue` dimiliki H LOCAL; `supplier_payments` hanya D; `inventory_batch_allocations` F; `partner_program_rules` (LOCAL cache dan SERVER source) serta `central_partner_rewards` SERVER dimiliki E. Baseline domain: E=25 LOCAL+2 SERVER; H=8 LOCAL+30 SERVER. Total global sementara tetap 173 identitas fisik (141 LOCAL+32 SERVER), 172 nama berbeda. **Daftar rinci dokumen ini masih snapshot lama dan wajib direlokasi/direnumber sebelum ERD dinyatakan VERIFIED; jangan gunakan sebagai DDL final.**
 
 ### Tahap 7 — Penyusunan ERD Induk Final
 
@@ -2591,7 +2591,8 @@ Setiap kelompok akan menghasilkan spesifikasi kolom, tipe data, PK, FK, UNIQUE, 
 
 Setelah Kamus Data selesai, barulah kita menghasilkan paket dokumentasi resmi untuk GitHub sebagai sumber kebenaran desain proyek.
 
+## Catatan keputusan ownership — 2026-12-10
 
+A: identitas/pengguna/akses; E: loyalitas dan program mitra termasuk aturan cache+server dan katalog hadiah pusat; D: pembayaran pemasok; F: alokasi batch; G: tiga tabel pengaturan, dokumen, backup, ekspor; H: delapan tabel LOCAL termasuk approval queue, announcement cache, acknowledgement queue, serta 30 tabel SERVER. Nama server acknowledgement adalah `announcement_acknowledgements`.
 
-
-
+**Daftar tabel bernomor pada bagian lama belum diperbarui.** Relokasi bagian/ID dan penghitungan ulang subtotal harus dilakukan sebelum dokumen ini menjadi ERD kanonis.
