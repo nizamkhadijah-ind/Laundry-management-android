@@ -1,45 +1,38 @@
-# Arsip Dokumen Perancangan dari Chat Lama
+# Arsip dan Indeks Pemulihan Dokumen Laundry
 
-Folder ini memisahkan hasil pemulihan pembahasan dari ekspor chat lama. Arsip ini berada di branch `main` dan tidak mengganti dokumen aktif di folder `docs/`.
+Folder ini menyimpan bukti pemulihan dari ekspor transkrip. Dokumen konsolidasi aktif berada di folder docs utama. Arsip transkrip asli tetap sumber mentah; rekonstruksi bukan salinan byte-for-byte.
 
-## Dokumen induk yang sudah memiliki dokumen aktif
+## 15 dokumen induk
 
 | ID | Dokumen aktif | Status |
 |---|---|---|
-| DOC-001 | [Product Specification](../PRODUCT_SPECIFICATION.md) dan [Project Baseline](../PROJECT_BASELINE.md) | **LULUS PEMBAHASAN** |
-| DOC-002 | [Implementation Roadmap](../IMPLEMENTATION_ROADMAP.md) dan [Product Specification](../PRODUCT_SPECIFICATION.md) | **LULUS PEMBAHASAN** |
-| DOC-005 | [Database ERD](../DATABASE_ERD.md), [ERD Induk Final](../ERD_INDUK_FINAL.md), [Database Physical Specification](../DATABASE_PHYSICAL_SPECIFICATION.md) | **LULUS PEMBAHASAN** |
-| DOC-006 | [Data Dictionary Final](../DATA_DICTIONARY_FINAL.md), [Data Dictionary Group A](../DATA_DICTIONARY_GROUP_A.md) | **LULUS PEMBAHASAN** |
-| DOC-007 | [System Architecture](../SYSTEM_ARCHITECTURE.md) dan [Project Baseline](../PROJECT_BASELINE.md) | **LULUS PEMBAHASAN** |
-| DOC-009 | [Business Rules](../BUSINESS_RULES.md) | **LULUS PEMBAHASAN** |
+| DOC-001 | [Product Specification](../PRODUCT_SPECIFICATION.md), [Project Baseline](../PROJECT_BASELINE.md) | Baseline terkonsolidasi |
+| DOC-002 | [Implementation Roadmap](../IMPLEMENTATION_ROADMAP.md) | Baseline terkonsolidasi |
+| DOC-003 | [MVP Scope & Acceptance](../MVP_SCOPE_AND_ACCEPTANCE.md) | Dipulihkan; acceptance rinci per fitur menyusul |
+| DOC-004 | [Functional Specification A–H](../FUNCTIONAL_SPECIFICATION_A-H.md) | Dipulihkan; detail layar/permission menyusul |
+| DOC-005 | [Database ERD](../DATABASE_ERD.md), [ERD Induk](../ERD_INDUK_FINAL.md), [Physical Specification](../DATABASE_PHYSICAL_SPECIFICATION.md) | Dokumen ada; DDL dan Room belum final |
+| DOC-006 | [Data Dictionary](../DATA_DICTIONARY_FINAL.md) | Dokumen ada; rekonsiliasi tabel/kolom masih perlu |
+| DOC-007 | [System Architecture](../SYSTEM_ARCHITECTURE.md) | Baseline terkonsolidasi |
+| DOC-008 | [API & Sync Contract](../API_SYNC_CONTRACT.md) | Dipulihkan; endpoint/payload belum dibekukan |
+| DOC-009 | [Business Rules](../BUSINESS_RULES.md) | Baseline terkonsolidasi; validasi per domain berlanjut |
+| DOC-010 | [Security, Privacy & Backup](../SECURITY_PRIVACY_BACKUP.md) | Dipulihkan; parameter dan kebijakan tertentu terbuka |
+| DOC-011 | [UI/UX Specification](../UI_UX_SPECIFICATION.md) | Dipulihkan; wireflow rinci per milestone |
+| DOC-012 | [Test Strategy & Acceptance Matrix](../TEST_STRATEGY_ACCEPTANCE_MATRIX.md) | Dipulihkan; test case aktual per milestone |
+| DOC-013 | [Decision Register](../DECISION_REGISTER.md) | Dipulihkan; status approval dibedakan |
+| DOC-014 | [Change Log](../CHANGE_LOG.md) | Dipulihkan; beberapa tanggal/revisi perlu verifikasi |
+| DOC-015 | [Open Issues & Risk Register](../OPEN_ISSUES_RISK_REGISTER.md) | Dipulihkan; owner/target diisi saat isu dijadwalkan |
 
-## Dokumen yang pembahasannya belum lengkap atau belum terkonsolidasi
+## Arsip pemulihan DDL
 
-| ID | Dokumen pemulihan | Status |
-|---|---|---|
-| DOC-003 | [MVP Scope & Acceptance Criteria](DOC-003_MVP_SCOPE_DAN_ACCEPTANCE_GAPS.md) | **KURANG PEMBAHASAN** |
-| DOC-004 | [Functional Specification A–H](DOC-004_FUNCTIONAL_SPEC_A_H_GAPS.md) | **KURANG PEMBAHASAN** |
-| DOC-008 | [API & Synchronization Contract](DOC-008_API_SYNC_CONTRACT_GAPS.md) | **KURANG PEMBAHASAN** |
-| DOC-010 | [Security, Privacy & Backup](DOC-010_SECURITY_PRIVACY_BACKUP_GAPS.md) | **KURANG PEMBAHASAN** |
-| DOC-011 | [UI/UX Navigation & Interaction](DOC-011_UI_UX_SPEC_GAPS.md) | **KURANG PEMBAHASAN** |
-| DOC-012 | [Test Strategy & Acceptance Matrix](DOC-012_TEST_STRATEGY_ACCEPTANCE_GAPS.md) | **KURANG PEMBAHASAN** |
-| DOC-013 | [Decision Register](DOC-013_DECISION_REGISTER_GAPS.md) | **TERSEBAR / BELUM DIREGISTER** |
-| DOC-014 | [Change Log](DOC-014_CHANGE_LOG_GAPS.md) | **TERSEBAR / BELUM DIREGISTER** |
-| DOC-015 | [Open Issues & Risk Register](DOC-015_OPEN_ISSUES_RISK_REGISTER_GAPS.md) | **TERSEBAR / BELUM DIREGISTER** |
-
-## Pemulihan DDL
-
-- [Pemulihan DDL dari transkrip](PEMULIHAN_DDL_DARI_TRANSKRIP.md): peta lokasi contoh SQL, kelompok tabel yang ditemukan, dan daftar validasi.\n- [Audit pemulihan DDL dan rekonsiliasi Room](AUDIT_PEMULIHAN_DDL_DAN_KONFLIK.md): konflik antarversi rancangan, perbandingan kandidat Domain A dengan Room v2, dan prioritas koreksi.\n- [Kandidat DDL Domain A dari percakapan (32)](sql/domain-a-chat32-candidate-historical.sql): blok SQL historis lengkap; DRAFT, bukan untuk dieksekusi langsung.
-- [Audit pemulihan Domain B dan konflik skema](AUDIT_DOMAIN_B_DAN_DDL.md): 15 tabel, bukti SQL, perbedaan antarversi, aturan bisnis, dan keputusan yang masih terbuka.
-- [Blueprint SQL historis Domain B dari percakapan (26)](sql/domain-b-chat26-blueprint-historical.sql): empat blok CREATE TABLE yang ditemukan; parsial dan bukan migration final.
-- [Status seluruh dokumen dan pembahasan](STATUS_DOKUMEN_DAN_PEMBAHASAN.md): matriks lengkap DOC-001 sampai DOC-015.
+- [Peta pemulihan DDL](PEMULIHAN_DDL_DARI_TRANSKRIP.md)
+- [Audit pemulihan DDL dan konflik](AUDIT_PEMULIHAN_DDL_DAN_KONFLIK.md)
+- [Kandidat DDL Domain A](sql/domain-a-chat32-candidate-historical.sql) — draft historis, bukan migration.
+- [Audit Domain B dan DDL](AUDIT_DOMAIN_B_DAN_DDL.md)
+- [SQL historis Domain B](sql/domain-b-chat26-blueprint-historical.sql) — hanya empat CREATE TABLE historis, parsial.
+- [Status dokumen dan pembahasan](STATUS_DOKUMEN_DAN_PEMBAHASAN.md)
 
 ## Makna status
 
-- **LULUS PEMBAHASAN** tidak berarti dokumen/DDL sudah lulus audit teknis atau siap produksi.
-- **KURANG PEMBAHASAN** berarti topik sudah pernah dibicarakan, tetapi masih ada bagian penting yang belum ditetapkan.
-- **TERSEBAR / BELUM DIREGISTER** berarti isi keputusan ada dalam percakapan atau commit, tetapi belum dirapikan ke satu register.
+“Dipulihkan” berarti materi pembahasan yang dapat ditelusuri telah dikonsolidasikan ke dokumen. Itu **tidak** berarti seluruh detail sudah diputuskan, DDL sudah final, implementasi sudah sesuai, atau pengujian sudah lulus. Status OPEN/DEFERRED harus tetap terlihat; rekomendasi tidak boleh dinaikkan menjadi keputusan pengguna tanpa persetujuan.
 
-## Batas arsip
-
-Ini adalah backup hasil pemisahan dan rekonstruksi dokumen perancangan. File ekspor ZIP asli tetap menjadi sumber transkrip mentah; folder ini tidak mengklaim sebagai salinan byte-for-byte dari ZIP. Potongan DDL yang dicatat di sini adalah bahan pemulihan, bukan skrip migrasi final.
+Dokumen gap lama di folder ini dipertahankan sebagai jejak pemulihan awal. Gunakan dokumen aktif yang ditautkan di atas untuk pekerjaan berikutnya.
