@@ -1,0 +1,1 @@
+ + JSON.stringify(transcript_map) + 
