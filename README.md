@@ -43,6 +43,8 @@ Repository berisi implementasi Android awal (termasuk fondasi onboarding/setup) 
 - [Decision Register](docs/DECISION_REGISTER.md)
 - [Change Log](docs/CHANGE_LOG.md)
 - [Open Issues & Risk Register](docs/OPEN_ISSUES_RISK_REGISTER.md)
+- [Master Table Inventory](docs/MASTER_TABLE_INVENTORY.md) — daftar kerja rekonsiliasi, belum final.
+- [Verification Matrix & Plan](docs/VERIFICATION_MATRIX_AND_PLAN.md) — urutan dan kriteria verifikasi dokumen.
 - [Indeks pemulihan dokumen dari transkrip](docs/arsip-chat-lama/README.md)
 
 ## Status database
