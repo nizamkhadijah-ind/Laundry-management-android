@@ -22,6 +22,10 @@ Folder ini menyimpan hasil ekstraksi materi dari ekspor transkrip. Dokumen konso
 | DOC-014 | [Change Log](../CHANGE_LOG.md) | Dipulihkan; beberapa tanggal/revisi perlu verifikasi |
 | DOC-015 | [Open Issues & Risk Register](../OPEN_ISSUES_RISK_REGISTER.md) | Dipulihkan; owner/target diisi saat isu dijadwalkan |
 
+## Verifikasi dokumen
+
+- [Verification Matrix & Plan](../VERIFICATION_MATRIX_AND_PLAN.md) — prioritas, temuan awal, kriteria, dan urutan verifikasi DOC-001–DOC-015.
+
 ## Arsip pemulihan DDL dan spesifikasi fisik
 
 ### Fondasi Domain A–B
