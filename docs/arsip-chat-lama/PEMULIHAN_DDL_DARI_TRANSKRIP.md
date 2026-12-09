@@ -11,11 +11,11 @@
 | `CREATE TABLE` | 33 |
 | `CREATE INDEX` / `CREATE UNIQUE INDEX` | 33 |
 | `ALTER TABLE` | 1 |
-| Blok kode ```sql | 77 |
+| Blok kode SQL/fragmen SQL terdeteksi | 78 |
 
 Angka tersebut menghitung kemunculan dalam transkrip, bukan jumlah objek final. Beberapa tabel/indeks muncul berulang sebagai contoh, revisi, atau alternatif.
 
-## Kelompok DDL yang ditemukan
+## Arsip ekstraksi lengkap\n\nSeluruh 78 blok kode SQL/fragmen SQL yang terdeteksi telah disimpan berurutan pada [arsip seluruh fragmen SQL literal](sql/seluruh-fragmen-sql-literal-dari-transkrip.md). Pengulangan dan fragmen constraint sengaja dipertahankan.\n\n## Kelompok DDL yang ditemukan
 
 ### Contoh awal / draft domain pelanggan dan pesanan
 - Sekitar baris 21.197: `customers`, `orders`.
