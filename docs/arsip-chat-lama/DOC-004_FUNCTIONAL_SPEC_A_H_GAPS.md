@@ -1,18 +1,10 @@
-# DOC-004 — Functional Specification A–H
+# Arsip awal — DOC-004 — Functional Specification A–H
 
-**Status: KURANG PEMBAHASAN**
+**Status:** DIGANTIKAN oleh dokumen konsolidasi aktif.
 
-## Yang sudah dibahas
-- Domain A–H dan pembagian kelompok fitur/tabel telah dibicarakan.
-- Banyak aturan operasional, transaksi, keuangan, pelanggan, produksi, dan pengaturan sudah muncul dalam percakapan.
-- Dokumen ERD, Data Dictionary, dan Business Rules menjadi referensi lintas modul.
+Dokumen gap ini dipertahankan sebagai jejak tahap pemulihan awal. Gunakan dokumen aktif berikut sebagai sumber kerja:
+[DOC-004 — Functional Specification A–H](../FUNCTIONAL_SPECIFICATION_A-H.md)
 
-## Yang belum lengkap
-- Spesifikasi per modul A–H dengan tujuan, aktor, prasyarat, alur utama, alur alternatif, dan hasil.
-- Validasi input dan aturan transisi status.
-- Hak akses per tindakan.
-- Penanganan kegagalan, retry, offline, duplikasi, dan konkurensi.
-- Hubungan eksplisit antar-modul dan urutan dependensi.
+Status pemulihan saat ini tercatat di [STATUS_DOKUMEN_DAN_PEMBAHASAN.md](STATUS_DOKUMEN_DAN_PEMBAHASAN.md).
 
-## Tindak lanjut
-Susun per domain berdasarkan keputusan yang sudah ada. Jangan menciptakan ulang aturan yang sudah disepakati; tandai konflik sebagai isu terbuka.
+Catatan: dokumen aktif merupakan konsolidasi materi yang dapat ditelusuri, bukan klaim seluruh keputusan teknis telah final. Isu yang belum diputuskan tetap ditandai OPEN/DEFERRED di dokumen aktif.
