@@ -10,7 +10,7 @@ P1 blocker: menghambat milestone aktif/berisiko data atau security. P2 high: tut
 |---|---|---|---|
 | R-DB-01 | DDL Domain A/B belum direkonsiliasi dengan Room aktual | P1 | Audit per tabel/kolom; arsip SQL jangan dieksekusi langsung |
 | R-DB-02 | Konflik ERD/dictionary Domain B pada notes/preferences/follow-ups/consents/services/fees | P1 | Tetapkan kontrak tabel sebelum migration |
-| R-DB-03 | Inventaris tabel belum kanonis: ERD rinci 165 nama unik (134 lokal + 31 server), Data Dictionary 169 nama unik, union sementara 172 | P1 | Verifikasi sumber dan kepemilikan; jangan gunakan 172 sebagai DDL final |
+| R-DB-03 | Inventaris belum kanonis: ERD 165 identitas fisik, Data Dictionary 170 identitas fisik, union 173 identitas fisik (141 LOCAL +32 SERVER; 172 nama berbeda) | P1 | Verifikasi sumber/ownership; jangan gunakan angka sementara sebagai DDL final |
 | R-DB-04 | DDL services membutuhkan service_categories; dependency historis tidak lengkap | P2 | Dependency order + FK test |
 | R-DB-05 | owner_name/phone berpotensi terduplikasi pada business dan user | P2 | Tetapkan source of truth |
 | R-DB-06 | Timestamp ISO TEXT vs INTEGER epoch ms | P1 | Pertahankan Room Long/INTEGER sampai keputusan/migration |
