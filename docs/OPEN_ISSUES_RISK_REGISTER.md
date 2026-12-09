@@ -31,6 +31,10 @@ P1 blocker: menghambat milestone aktif/berisiko data atau security. P2 high: tut
 | R-PROD-09 | Template baru mengubah receipt historis | P2 | Immutable receipt snapshot |
 | R-PROD-10 | WhatsApp dibuka tetapi pesan belum terkirim | P2 | Status komunikasi terpisah |
 | R-PROD-11 | Kredit/poin mitra double count/abuse | P2 | FEFO, idempotency, approval, anti-double-count |
+| R-FIN-01 | Pembayaran lintas pesanan/pelanggan belum memiliki kontrak batch settlement dan identitas payer terstruktur | P1 | Verifikasi payment grouping, payer/customer reference, dan composite tenant FK sebelum DDL |
+| R-FIN-02 | Transfer saldo titipan/customer credit antar pelanggan belum memiliki ledger/table yang jelas | P1 | Rancang debit-kredit atomik untuk deposit dan saldo titipan secara terpisah |
+| R-FIN-03 | Koreksi saldo akun belum memiliki sumber transaksi/entitas adjustment yang eksplisit | P1 | Rancang adjustment append-only dengan alasan, aktor, referensi, dan posting seimbang |
+| R-FIN-04 | Klasifikasi tabel piutang/deposit/customer credit masih MVP Lanjutan meski sudah disetujui untuk MVP | P1 | Selaraskan klasifikasi Data Dictionary, MVP, Product Spec, Functional Spec, dan Roadmap |
 
 ## Security, privacy, backup
 | ID | Risiko/isu | Prioritas | Tindakan |
