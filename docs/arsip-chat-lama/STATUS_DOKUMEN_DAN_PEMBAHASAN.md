@@ -5,8 +5,8 @@ Sumber: ekspor transkrip ChatGPT yang diunggah pengguna, dokumen aktif repositor
 Branch: main.
 
 ## Arti status
-- **TERKONSOLIDASI:** dokumen aktif telah tersedia dan materi utama sudah dipetakan.
-- **DIPULIHKAN — DETAIL TERBUKA:** pembahasan yang dapat ditelusuri telah disusun; detail tertentu sengaja tetap OPEN/DEFERRED.
+- **TERKONSOLIDASI:** dokumen aktif tersedia dan materi utama sudah dipetakan.
+- **DIPULIHKAN — DETAIL TERBUKA:** pesan sumber yang dapat ditelusuri telah diekstrak/disusun; detail tertentu sengaja tetap OPEN/DEFERRED.
 - **PERLU VALIDASI TEKNIS:** isi harus dicocokkan dengan Room/DDL/kode/test sebelum implementasi.
 Status ini bukan klaim seluruh dokumen siap produksi.
 
@@ -28,11 +28,9 @@ Status ini bukan klaim seluruh dokumen siap produksi.
 | DOC-012 | Test Strategy & Acceptance Matrix | TEST_STRATEGY_ACCEPTANCE_MATRIX.md | DIPULIHKAN — test case aktual per milestone |
 | DOC-013 | Decision Register | DECISION_REGISTER.md | DIPULIHKAN — klasifikasi approval perlu dipelihara |
 | DOC-014 | Change Log | CHANGE_LOG.md | DIPULIHKAN — tanggal/revisi tertentu perlu verifikasi |
-| DOC-015 | Open Issues & Risk Register | OPEN_ISSUES_RISK_REGISTER.md | DIPULIHKAN — owner/target diisi saat dijadwalkan |
+| DOC-015 | Open Issues & Risk Register | OPEN_ISSUES_RISK_REGISTER.md | DIPULIHKAN — owner/target diisi saat isu dijadwalkan |
 
 ## DDL dan database
-
-DDL memang muncul dalam transkrip, termasuk CREATE TABLE, CREATE INDEX dan ALTER TABLE. Hasil scan historis menunjukkan pengulangan/revisi; jumlah kemunculan bukan jumlah tabel final.
 
 ### Domain A
 Kandidat DDL dari percakapan (32) sudah diarsipkan sebagai draft historis. Kandidat tersebut bukan schema Room final. Room aktual yang pernah diperiksa menggunakan INTEGER/Long timestamps dan memiliki implementasi PIN yang tidak identik dengan DDL historis. Rekonsiliasi harus dilakukan sebelum migration.
@@ -41,16 +39,24 @@ Kandidat DDL dari percakapan (32) sudah diarsipkan sebagai draft historis. Kandi
 Audit menginventarisasi 15 tabel. Empat blok CREATE TABLE historis ditemukan/direkonstruksi; definisi lain hanya blueprint kolom/relasi. Ada konflik ERD vs Data Dictionary pada customer notes/preferences/follow-ups/consents/services/additional fees. SQL historis bukan DDL final.
 
 ### Domain C–H
-Pembahasan domain dan aturan bisnis sudah tersebar di ERD, Data Dictionary, Business Rules, Product Specification dan transkrip. Belum seluruh DDL per domain dipulihkan dan diverifikasi menjadi file SQL final. Jangan menyatakan DDL 171/172 tabel sudah lengkap atau siap dijalankan.
+Materi sumber kini telah dipulihkan menjadi enam arsip terpisah:
+- C: produksi, QC, handover, insiden, penyimpanan, rework.
+- D: akun keuangan, pembayaran dan alokasi, transaksi/ledger, pengeluaran, piutang/deposit/kredit/transfer.
+- E: membership, poin/loyalitas, mitra parfum, kredit, reward, promosi.
+- F: inventaris, pergerakan stok, penggunaan, supplier, pembelian/penerimaan, stocktake, aset.
+- G: pengaturan, nomor dokumen, template/snapshot nota, reminder, notifikasi, lampiran, backup/restore/ekspor.
+- H: database lokal Android dan server PostgreSQL untuk registrasi, bisnis pusat, paket, lisensi, perangkat, admin, approval, sinkronisasi, dan pengumuman.
+
+Setiap arsip memuat dua pesan sumber transkrip: spesifikasi fisik domain (tahap 20.11.9.20–25) dan blueprint DDL (tahap 20.11.7.4–9). **Ini pemulihan isi pembahasan/blueprint, bukan enam file SQL siap eksekusi.** Banyak definisi berupa daftar kolom, relasi, aturan constraint, dan potongan DDL; bukan CREATE TABLE lengkap untuk seluruh tabel.
 
 ## Pekerjaan teknis yang masih perlu
-1. Audit seluruh inventory dan selesaikan jumlah tabel/local/server serta klasifikasi MVP.
-2. Pulihkan blok DDL historis per domain menurut urutan revisi, bukan mencampur draft.
-3. Rekonsiliasi setiap tabel terhadap ERD dan Data Dictionary.
-4. Pisahkan Room/SQLite lokal dari PostgreSQL/server candidate.
-5. Cocokkan kandidat dengan entity/DAO/database Room aktual.
-6. Audit PK/FK/composite FK/unique/index/CHECK/default/nullability/delete policy.
-7. Buat migration hanya setelah kontrak tabel disetujui; uji fresh install dan upgrade.
+1. Verifikasi ulang jumlah tabel per domain dan batas lokal/server terhadap ERD induk dan inventory.
+2. Ekstrak seluruh blok SQL literal dari transkrip, urutkan berdasarkan revisi, dan pisahkan dari uraian blueprint.
+3. Rekonsiliasi setiap tabel terhadap ERD, Data Dictionary, Physical Specification, dan Business Rules.
+4. Audit PK/FK/composite FK/unique/index/CHECK/default/nullability/delete policy serta relasi polimorfik.
+5. Cocokkan tabel lokal dengan entity/DAO/schema Room aktual; desain server tetap terpisah.
+6. Selesaikan konflik terbuka pada settlement/alokasi pembayaran, ledger, konversi satuan/stok, referensi polimorfik, dan migrasi.
+7. Buat migration hanya setelah kontrak tabel disetujui; uji fresh install, upgrade, rollback/restore, dan integritas data.
 8. Turunkan test case aktual dari DOC-012 dan tutup risiko P1 sebelum milestone terkait.
 
 ## Batas klaim
