@@ -85,3 +85,11 @@ Audit ulang terhadap ZIP transkrip mentah dan dokumen ERD/Data Dictionary menemu
 Pemindaian ulang 36 percakapan menemukan 77 blok kode berlabel `sql`: 76 statement/constraint/fragmen SQL telah diarsipkan, sedangkan satu blok berisi perintah diagnostik SQLite PRAGMA dan tidak dihitung sebagai fragmen DDL. Indeks arsip dan peta pemulihan DDL telah diperjelas.
 
 Batas pekerjaan: hasil ini belum menjadi persetujuan final atas pemilik domain, belum menjadi DDL final, dan tidak boleh digunakan untuk membuat migration. Pemeriksaan Room aktif dan keputusan implementasi tetap dilakukan terpisah.
+
+## Pembaruan 2026-12-10 — Master Table Inventory
+
+Master Table Inventory telah dibuat di `docs/MASTER_TABLE_INVENTORY.md` sebagai satu daftar kerja gabungan. Ekstraksi terkoreksi menghasilkan 172 nama unik: 165 nama pada daftar rinci ERD (134 lokal + 31 server), 169 nama unik pada Data Dictionary, dan 172 nama pada union keduanya. Data Dictionary memuat 181 kemunculan entri bernomor dan 173 ID unik; pengulangan nama lintas domain tidak dihitung sebagai tabel fisik baru.
+
+Master memuat satu baris per nama unik, ID/domain DD, kandidat lokasi database, keberadaan di ERD/DD, status kelengkapan definisi, status audit relasi, sumber arsip domain, persetujuan, dan status OPEN. Kolom sumber transkrip spesifik per pesan masih perlu ditautkan; tidak ada persetujuan yang diasumsikan dari pesan assistant atau jawaban “Lanjut”.
+
+Tiga konflik settings A/G, `partner_program_rules` E/H, `central_approval_request_queue` E/H, `supplier_payments` D/F, dan selisih Domain H 8+30 vs 6+32 tetap OPEN. Master ini belum membekukan inventaris final dan tidak boleh digunakan untuk membuat DDL/migration. Tidak ada tabel yang ditambah, dihapus, atau dipindahkan.
