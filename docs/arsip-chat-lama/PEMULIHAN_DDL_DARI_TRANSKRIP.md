@@ -11,7 +11,9 @@
 | `CREATE TABLE` | 33 |
 | `CREATE INDEX` / `CREATE UNIQUE INDEX` | 33 |
 | `ALTER TABLE` | 1 |
-| Blok kode SQL/fragmen SQL terdeteksi | 76 |
+| Blok kode berlabel `sql` dalam transkrip | 77 |
+| Blok statement, constraint, atau fragmen SQL yang diarsipkan | 76 |
+| Blok `PRAGMA` validasi SQLite yang tidak dihitung sebagai fragmen DDL | 1 |
 
 Angka tersebut menghitung kemunculan dalam transkrip, bukan jumlah objek final. Beberapa tabel/indeks muncul berulang sebagai contoh, revisi, atau alternatif.
 
