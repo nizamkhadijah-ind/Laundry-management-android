@@ -68,12 +68,7 @@
 
     <!-- Lainnya & Pengaturan -->
     <string name="more_title">Lainnya</string>
-    <string name="more_subtitle">Pengaturan tampilan, struktur modul, dan informasi aplikasi</string>
-    <string name="settings_theme_section">Tampilan &amp; Tema</string>
-    <string name="settings_theme_desc">Sesuaikan mode warna agar nyaman digunakan di area kasir maupun ruangan redup.</string>
-    <string name="theme_light">Terang</string>
-    <string name="theme_dark">Gelap</string>
-    <string name="theme_system">Sistem</string>
+    <string name="more_subtitle">Pengaturan usaha, struktur modul, dan informasi aplikasi</string>
 
     <string name="more_group_operations">Operasional</string>
     <string name="more_item_services">Katalog Layanan &amp; Harga</string>
@@ -127,7 +122,6 @@
     <string name="cd_app_logo">Ikon Laundry Management</string>
     <string name="cd_clear_search">Hapus pencarian</string>
     <string name="cd_state_icon">Ikon status</string>
-    <string name="cd_theme_option">Pilihan tema</string>
     <string name="cd_open_section">Buka bagian terkait</string>
     <string name="cd_open_settings">Buka pengaturan di Lainnya</string>
 </resources>

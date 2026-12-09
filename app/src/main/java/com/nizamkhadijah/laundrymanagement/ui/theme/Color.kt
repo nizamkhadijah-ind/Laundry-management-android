@@ -2,79 +2,63 @@ package com.nizamkhadijah.laundrymanagement.ui.theme
 
 import androidx.compose.ui.graphics.Color
 
-// Light Palette - Premium Laundry Business Management
-val NavyPrimaryLight = Color(0xFF18324B)
-val NavyOnPrimaryLight = Color(0xFFFFFFFF)
-val NavyPrimaryContainerLight = Color(0xFFDCE7F3)
-val NavyOnPrimaryContainerLight = Color(0xFF0E2236)
+// Official Brand & Primary Palette — Premium Gradient Light Theme
+val ElectricBlue = Color(0xFF4169F5)
+val RoyalViolet = Color(0xFF7952E8)
+val AquaCyan = Color(0xFF19B9D5)
 
-val TealSecondaryLight = Color(0xFF087E8B)
-val TealOnSecondaryLight = Color(0xFFFFFFFF)
-val TealSecondaryContainerLight = Color(0xFFD6EFF2)
-val TealOnSecondaryContainerLight = Color(0xFF04343A)
+// Supporting Palette
+val CoralAccent = Color(0xFFFF8B5E)
+val MintSuccess = Color(0xFF20B990)
+val AppBackground = Color(0xFFF5F7FC)
+val TextPrimary = Color(0xFF202A40)
 
-val AmberTertiaryLight = Color(0xFFD99024)
-val AmberOnTertiaryLight = Color(0xFFFFFFFF)
-val AmberTertiaryContainerLight = Color(0xFFFBF0DB)
-val AmberOnTertiaryContainerLight = Color(0xFF4F3000)
+// Harmonious Surface, Text, Border & Derived Light Tokens
+val SurfaceWhite = Color(0xFFFFFFFF)
+val SurfaceMuted = Color(0xFFECF0FA)
+val SurfaceElevated = Color(0xFFF9FAFE)
 
-val ErrorLight = Color(0xFFC53939)
-val OnErrorLight = Color(0xFFFFFFFF)
-val ErrorContainerLight = Color(0xFFFCE8E8)
-val OnErrorContainerLight = Color(0xFF5F1414)
+val TextSecondary = Color(0xFF5A6680)
+val TextMuted = Color(0xFF7B87A1)
 
-val BackgroundLight = Color(0xFFF4F7FA)
-val OnBackgroundLight = Color(0xFF172B3A)
-val SurfaceLight = Color(0xFFFFFFFF)
-val OnSurfaceLight = Color(0xFF172B3A)
-val SurfaceVariantLight = Color(0xFFEAF0F5)
-val OnSurfaceVariantLight = Color(0xFF637381)
-val OutlineLight = Color(0xFF8E9EAE)
-val OutlineVariantLight = Color(0xFFE1E8EF)
+val BorderSubtle = Color(0xFFD6DEEE)
+val DividerSubtle = Color(0xFFE5EAF5)
 
-// Dark Palette - Purpose-Crafted Deep Navy Slate (High Contrast, Low Glare)
-val NavyPrimaryDark = Color(0xFF8AB9E6)
-val NavyOnPrimaryDark = Color(0xFF0B2238)
-val NavyPrimaryContainerDark = Color(0xFF1F3B57)
-val NavyOnPrimaryContainerDark = Color(0xFFDDEBF9)
+val DisabledContainer = Color(0xFFEAEFF8)
+val DisabledContent = Color(0xFF9AA5BD)
 
-val TealSecondaryDark = Color(0xFF4AC2CE)
-val TealOnSecondaryDark = Color(0xFF02343A)
-val TealSecondaryContainerDark = Color(0xFF104951)
-val TealOnSecondaryContainerDark = Color(0xFFCDEFF3)
+// Container & On-Container Pairs
+val ElectricBlueOn = Color(0xFFFFFFFF)
+val ElectricBlueContainer = Color(0xFFE7EDFF)
+val ElectricBlueOnContainer = Color(0xFF15296B)
 
-val AmberTertiaryDark = Color(0xFFEAB45B)
-val AmberOnTertiaryDark = Color(0xFF422700)
-val AmberTertiaryContainerDark = Color(0xFF533608)
-val AmberOnTertiaryContainerDark = Color(0xFFFBE6C2)
+val RoyalVioletOn = Color(0xFFFFFFFF)
+val RoyalVioletContainer = Color(0xFFEEE9FE)
+val RoyalVioletOnContainer = Color(0xFF2D196E)
 
-val ErrorDark = Color(0xFFEF8B85)
-val OnErrorDark = Color(0xFF521313)
-val ErrorContainerDark = Color(0xFF4D1C1C)
-val OnErrorContainerDark = Color(0xFFFAD8D5)
+val AquaCyanOn = Color(0xFFFFFFFF)
+val AquaCyanContainer = Color(0xFFE0F7FB)
+val AquaCyanOnContainer = Color(0xFF0A4955)
 
-val BackgroundDark = Color(0xFF0D1721)
-val OnBackgroundDark = Color(0xFFEAF0F6)
-val SurfaceDark = Color(0xFF142230)
-val OnSurfaceDark = Color(0xFFEAF0F6)
-val SurfaceVariantDark = Color(0xFF1C2E3F)
-val OnSurfaceVariantDark = Color(0xFF9FB0C0)
-val OutlineDark = Color(0xFF586E82)
-val OutlineVariantDark = Color(0xFF263A4D)
+// Semantic Status Tokens
+val SuccessColor = MintSuccess
+val SuccessContainer = Color(0xFFE4F8F2)
+val OnSuccessContainer = Color(0xFF0B5340)
 
-// Semantic Operational Status Tokens
-val SuccessLight = Color(0xFF1B874B)
-val SuccessContainerLight = Color(0xFFE4F5EC)
-val OnSuccessContainerLight = Color(0xFF0D4A28)
+val WarningColor = CoralAccent
+val WarningContainer = Color(0xFFFFEFE8)
+val OnWarningContainer = Color(0xFF7A3214)
 
-val SuccessDark = Color(0xFF55C787)
-val SuccessContainerDark = Color(0xFF143C27)
-val OnSuccessContainerDark = Color(0xFFC2F0D6)
+val InfoColor = AquaCyan
+val InfoContainer = AquaCyanContainer
+val OnInfoContainer = AquaCyanOnContainer
 
-val WarningLight = Color(0xFFD99024)
-val WarningContainerLight = Color(0xFFFBF0DB)
-val OnWarningContainerLight = Color(0xFF543300)
+val ErrorColor = Color(0xFFE14D5E)
+val OnErrorColor = Color(0xFFFFFFFF)
+val ErrorContainerColor = Color(0xFFFCE9EC)
+val OnErrorContainerColor = Color(0xFF6B1622)
 
-val WarningDark = Color(0xFFEAB45B)
-val WarningContainerDark = Color(0xFF462E09)
-val OnWarningContainerDark = Color(0xFFFBE6C2)
+// Gradient Endpoint Variations
+val ElectricBlueLightEnd = Color(0xFF5C82FF)
+val RoyalVioletLightEnd = Color(0xFF936FF5)
+val AquaCyanLightEnd = Color(0xFF3FD0E8)

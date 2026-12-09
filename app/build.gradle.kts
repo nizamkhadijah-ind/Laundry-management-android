@@ -53,7 +53,8 @@ dependencies {
     implementation(libs.androidx.compose.material3.adaptive.navigation.suite)
     implementation(libs.androidx.compose.material.icons.extended)
 
-    implementation(libs.androidx.datastore.preferences)
+    // Unused after Light-only theme lock; uncomment when preference storage is needed in later milestones
+    // implementation(libs.androidx.datastore.preferences)
 
     debugImplementation(libs.androidx.compose.ui.tooling)
 

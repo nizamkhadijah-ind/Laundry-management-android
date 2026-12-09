@@ -1,130 +1,96 @@
 package com.nizamkhadijah.laundrymanagement.ui.theme
 
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
-import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.staticCompositionLocalOf
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
-import com.nizamkhadijah.laundrymanagement.domain.model.ThemeMode
-
-val LocalIsDarkTheme = staticCompositionLocalOf { false }
-
-@Immutable
-data class SemanticColors(
-    val success: Color,
-    val successContainer: Color,
-    val onSuccessContainer: Color,
-    val warning: Color,
-    val warningContainer: Color,
-    val onWarningContainer: Color
-)
-
-private val LightSemanticColors = SemanticColors(
-    success = SuccessLight,
-    successContainer = SuccessContainerLight,
-    onSuccessContainer = OnSuccessContainerLight,
-    warning = WarningLight,
-    warningContainer = WarningContainerLight,
-    onWarningContainer = OnWarningContainerLight
-)
-
-private val DarkSemanticColors = SemanticColors(
-    success = SuccessDark,
-    successContainer = SuccessContainerDark,
-    onSuccessContainer = OnSuccessContainerDark,
-    warning = WarningDark,
-    warningContainer = WarningContainerDark,
-    onWarningContainer = OnWarningContainerDark
-)
 
 val LocalSemanticColors = staticCompositionLocalOf { LightSemanticColors }
+val LocalLaundryGradients = staticCompositionLocalOf { DefaultLaundryGradients }
+val LocalLaundrySpacing = staticCompositionLocalOf { DefaultLaundrySpacing }
+val LocalLaundryElevation = staticCompositionLocalOf { DefaultLaundryElevation }
+val LocalLaundryDesignShapes = staticCompositionLocalOf { DefaultLaundryDesignShapes }
 
 private val LightColorScheme = lightColorScheme(
-    primary = NavyPrimaryLight,
-    onPrimary = NavyOnPrimaryLight,
-    primaryContainer = NavyPrimaryContainerLight,
-    onPrimaryContainer = NavyOnPrimaryContainerLight,
-    secondary = TealSecondaryLight,
-    onSecondary = TealOnSecondaryLight,
-    secondaryContainer = TealSecondaryContainerLight,
-    onSecondaryContainer = TealOnSecondaryContainerLight,
-    tertiary = AmberTertiaryLight,
-    onTertiary = AmberOnTertiaryLight,
-    tertiaryContainer = AmberTertiaryContainerLight,
-    onTertiaryContainer = AmberOnTertiaryContainerLight,
-    error = ErrorLight,
-    onError = OnErrorLight,
-    errorContainer = ErrorContainerLight,
-    onErrorContainer = OnErrorContainerLight,
-    background = BackgroundLight,
-    onBackground = OnBackgroundLight,
-    surface = SurfaceLight,
-    onSurface = OnSurfaceLight,
-    surfaceVariant = SurfaceVariantLight,
-    onSurfaceVariant = OnSurfaceVariantLight,
-    outline = OutlineLight,
-    outlineVariant = OutlineVariantLight
-)
-
-private val DarkColorScheme = darkColorScheme(
-    primary = NavyPrimaryDark,
-    onPrimary = NavyOnPrimaryDark,
-    primaryContainer = NavyPrimaryContainerDark,
-    onPrimaryContainer = NavyOnPrimaryContainerDark,
-    secondary = TealSecondaryDark,
-    onSecondary = TealOnSecondaryDark,
-    secondaryContainer = TealSecondaryContainerDark,
-    onSecondaryContainer = TealOnSecondaryContainerDark,
-    tertiary = AmberTertiaryDark,
-    onTertiary = AmberOnTertiaryDark,
-    tertiaryContainer = AmberTertiaryContainerDark,
-    onTertiaryContainer = AmberOnTertiaryContainerDark,
-    error = ErrorDark,
-    onError = OnErrorDark,
-    errorContainer = ErrorContainerDark,
-    onErrorContainer = OnErrorContainerDark,
-    background = BackgroundDark,
-    onBackground = OnBackgroundDark,
-    surface = SurfaceDark,
-    onSurface = OnSurfaceDark,
-    surfaceVariant = SurfaceVariantDark,
-    onSurfaceVariant = OnSurfaceVariantDark,
-    outline = OutlineDark,
-    outlineVariant = OutlineVariantDark
+    primary = ElectricBlue,
+    onPrimary = ElectricBlueOn,
+    primaryContainer = ElectricBlueContainer,
+    onPrimaryContainer = ElectricBlueOnContainer,
+    secondary = RoyalViolet,
+    onSecondary = RoyalVioletOn,
+    secondaryContainer = RoyalVioletContainer,
+    onSecondaryContainer = RoyalVioletOnContainer,
+    tertiary = AquaCyan,
+    onTertiary = AquaCyanOn,
+    tertiaryContainer = AquaCyanContainer,
+    onTertiaryContainer = AquaCyanOnContainer,
+    error = ErrorColor,
+    onError = OnErrorColor,
+    errorContainer = ErrorContainerColor,
+    onErrorContainer = OnErrorContainerColor,
+    background = AppBackground,
+    onBackground = TextPrimary,
+    surface = SurfaceWhite,
+    onSurface = TextPrimary,
+    surfaceVariant = SurfaceMuted,
+    onSurfaceVariant = TextSecondary,
+    outline = BorderSubtle,
+    outlineVariant = DividerSubtle
 )
 
 val LaundryShapes = Shapes(
-    small = RoundedCornerShape(8.dp),
-    medium = RoundedCornerShape(14.dp),
-    large = RoundedCornerShape(18.dp)
+    extraSmall = RoundedCornerShape(8.dp),
+    small = RoundedCornerShape(14.dp),
+    medium = RoundedCornerShape(20.dp),
+    large = RoundedCornerShape(22.dp),
+    extraLarge = RoundedCornerShape(26.dp)
 )
+
+object LaundryTheme {
+    val colors: SemanticColors
+        @Composable
+        @ReadOnlyComposable
+        get() = LocalSemanticColors.current
+
+    val gradients: LaundryGradients
+        @Composable
+        @ReadOnlyComposable
+        get() = LocalLaundryGradients.current
+
+    val spacing: LaundrySpacing
+        @Composable
+        @ReadOnlyComposable
+        get() = LocalLaundrySpacing.current
+
+    val elevation: LaundryElevation
+        @Composable
+        @ReadOnlyComposable
+        get() = LocalLaundryElevation.current
+
+    val shapes: LaundryDesignShapes
+        @Composable
+        @ReadOnlyComposable
+        get() = LocalLaundryDesignShapes.current
+}
 
 @Composable
 fun LaundryManagementTheme(
-    themeMode: ThemeMode = ThemeMode.SYSTEM,
     content: @Composable () -> Unit
 ) {
-    val useDarkTheme = when (themeMode) {
-        ThemeMode.LIGHT -> false
-        ThemeMode.DARK -> true
-        ThemeMode.SYSTEM -> isSystemInDarkTheme()
-    }
-
-    val semanticColors = if (useDarkTheme) DarkSemanticColors else LightSemanticColors
-
     CompositionLocalProvider(
-        LocalIsDarkTheme provides useDarkTheme,
-        LocalSemanticColors provides semanticColors
+        LocalSemanticColors provides LightSemanticColors,
+        LocalLaundryGradients provides DefaultLaundryGradients,
+        LocalLaundrySpacing provides DefaultLaundrySpacing,
+        LocalLaundryElevation provides DefaultLaundryElevation,
+        LocalLaundryDesignShapes provides DefaultLaundryDesignShapes
     ) {
         MaterialTheme(
-            colorScheme = if (useDarkTheme) DarkColorScheme else LightColorScheme,
+            colorScheme = LightColorScheme,
             typography = LaundryTypography,
             shapes = LaundryShapes,
             content = content

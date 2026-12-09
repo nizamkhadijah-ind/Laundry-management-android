@@ -42,7 +42,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.nizamkhadijah.laundrymanagement.R
 import com.nizamkhadijah.laundrymanagement.ui.state.UiState
-import com.nizamkhadijah.laundrymanagement.ui.theme.LocalSemanticColors
+import com.nizamkhadijah.laundrymanagement.ui.theme.LaundryTheme
 
 @Composable
 fun <T> UiStateHost(
@@ -80,7 +80,7 @@ fun <T> UiStateHost(
                 title = currentState.title,
                 description = currentState.description
             )
-            is UiState.Success -> Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            is UiState.Success -> Column(verticalArrangement = Arrangement.spacedBy(LaundryTheme.spacing.sm)) {
                 currentState.bannerMessage?.let { message ->
                     SuccessBanner(
                         title = stringResource(R.string.state_success_title),
@@ -103,21 +103,22 @@ fun LoadingStateCard(
         modifier = modifier
             .fillMaxWidth()
             .testTag("state_loading_card"),
-        shape = MaterialTheme.shapes.medium,
+        shape = LaundryTheme.shapes.card,
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+        elevation = CardDefaults.cardElevation(defaultElevation = LaundryTheme.elevation.card),
+        border = BorderStroke(1.dp, LaundryTheme.colors.divider)
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 24.dp, vertical = 28.dp),
+                .padding(horizontal = LaundryTheme.spacing.xl, vertical = 28.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+            verticalArrangement = Arrangement.spacedBy(LaundryTheme.spacing.sm)
         ) {
             CircularProgressIndicator(
                 modifier = Modifier.size(34.dp),
                 strokeWidth = 3.dp,
-                color = MaterialTheme.colorScheme.secondary
+                color = MaterialTheme.colorScheme.primary
             )
             Text(
                 text = message,
@@ -148,26 +149,27 @@ fun EmptyStateCard(
         modifier = modifier
             .fillMaxWidth()
             .testTag("state_empty_card"),
-        shape = MaterialTheme.shapes.medium,
+        shape = LaundryTheme.shapes.card,
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+        elevation = CardDefaults.cardElevation(defaultElevation = LaundryTheme.elevation.card),
+        border = BorderStroke(1.dp, LaundryTheme.colors.divider)
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 24.dp, vertical = 26.dp),
+                .padding(horizontal = LaundryTheme.spacing.xl, vertical = 26.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Surface(
                 shape = CircleShape,
-                color = MaterialTheme.colorScheme.surfaceVariant,
+                color = MaterialTheme.colorScheme.primaryContainer,
                 modifier = Modifier.size(52.dp)
             ) {
                 Box(contentAlignment = Alignment.Center) {
                     Icon(
                         imageVector = icon,
                         contentDescription = stringResource(R.string.cd_state_icon),
-                        tint = MaterialTheme.colorScheme.secondary,
+                        tint = MaterialTheme.colorScheme.primary,
                         modifier = Modifier.size(26.dp)
                     )
                 }
@@ -187,9 +189,10 @@ fun EmptyStateCard(
                 textAlign = TextAlign.Center
             )
             if (actionLabel != null && onAction != null) {
-                Spacer(modifier = Modifier.height(16.dp))
+                Spacer(modifier = Modifier.height(LaundryTheme.spacing.md))
                 Button(
                     onClick = onAction,
+                    shape = LaundryTheme.shapes.button,
                     modifier = Modifier.testTag("empty_state_action_button")
                 ) {
                     Text(text = actionLabel)
@@ -211,33 +214,33 @@ fun ErrorStateCard(
         modifier = modifier
             .fillMaxWidth()
             .testTag("state_error_card"),
-        shape = MaterialTheme.shapes.medium,
+        shape = LaundryTheme.shapes.card,
         colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.55f)
+            containerColor = LaundryTheme.colors.errorContainer.copy(alpha = 0.65f)
         ),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.3f))
+        border = BorderStroke(1.dp, LaundryTheme.colors.error.copy(alpha = 0.28f))
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 24.dp, vertical = 24.dp),
+                .padding(horizontal = LaundryTheme.spacing.xl, vertical = LaundryTheme.spacing.xl),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Surface(
                 shape = CircleShape,
-                color = MaterialTheme.colorScheme.errorContainer,
+                color = LaundryTheme.colors.errorContainer,
                 modifier = Modifier.size(48.dp)
             ) {
                 Box(contentAlignment = Alignment.Center) {
                     Icon(
                         imageVector = Icons.Outlined.ErrorOutline,
                         contentDescription = stringResource(R.string.cd_state_icon),
-                        tint = MaterialTheme.colorScheme.onErrorContainer,
+                        tint = LaundryTheme.colors.onErrorContainer,
                         modifier = Modifier.size(24.dp)
                     )
                 }
             }
-            Spacer(modifier = Modifier.height(12.dp))
+            Spacer(modifier = Modifier.height(LaundryTheme.spacing.sm))
             Text(
                 text = title,
                 style = MaterialTheme.typography.titleMedium,
@@ -252,9 +255,10 @@ fun ErrorStateCard(
                 textAlign = TextAlign.Center
             )
             if (onRetry != null) {
-                Spacer(modifier = Modifier.height(16.dp))
+                Spacer(modifier = Modifier.height(LaundryTheme.spacing.md))
                 Button(
                     onClick = onRetry,
+                    shape = LaundryTheme.shapes.button,
                     modifier = Modifier.testTag("error_state_retry_button")
                 ) {
                     Icon(
@@ -262,7 +266,7 @@ fun ErrorStateCard(
                         contentDescription = null,
                         modifier = Modifier.size(18.dp)
                     )
-                    Spacer(modifier = Modifier.width(8.dp))
+                    Spacer(modifier = Modifier.width(LaundryTheme.spacing.xs))
                     Text(text = retryLabel)
                 }
             }
@@ -276,14 +280,14 @@ fun OfflineStateCard(
     description: String,
     modifier: Modifier = Modifier
 ) {
-    val semantic = LocalSemanticColors.current
+    val semantic = LaundryTheme.colors
     StatusBannerCard(
         icon = Icons.Outlined.CloudOff,
         title = title,
         description = description,
-        containerColor = semantic.warningContainer,
-        contentColor = semantic.onWarningContainer,
-        borderColor = semantic.warning.copy(alpha = 0.32f),
+        containerColor = semantic.infoContainer,
+        contentColor = semantic.onInfoContainer,
+        borderColor = semantic.info.copy(alpha = 0.30f),
         modifier = modifier.testTag("state_offline_card")
     )
 }
@@ -294,7 +298,7 @@ fun SuccessBanner(
     description: String,
     modifier: Modifier = Modifier
 ) {
-    val semantic = LocalSemanticColors.current
+    val semantic = LaundryTheme.colors
     StatusBannerCard(
         icon = Icons.Outlined.CheckCircle,
         title = title,
@@ -318,16 +322,16 @@ private fun StatusBannerCard(
 ) {
     Card(
         modifier = modifier.fillMaxWidth(),
-        shape = MaterialTheme.shapes.medium,
+        shape = LaundryTheme.shapes.card,
         colors = CardDefaults.cardColors(containerColor = containerColor),
         border = BorderStroke(1.dp, borderColor)
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(16.dp),
+                .padding(LaundryTheme.spacing.md),
             verticalAlignment = Alignment.Top,
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
+            horizontalArrangement = Arrangement.spacedBy(LaundryTheme.spacing.sm)
         ) {
             Icon(
                 imageVector = icon,

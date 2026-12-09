@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.LocalLaundryService
@@ -47,13 +48,13 @@ import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.nizamkhadijah.laundrymanagement.R
-import com.nizamkhadijah.laundrymanagement.domain.model.ThemeMode
 import com.nizamkhadijah.laundrymanagement.ui.components.AppTopBar
 import com.nizamkhadijah.laundrymanagement.ui.components.OfflineIndicator
 import com.nizamkhadijah.laundrymanagement.ui.screens.CustomersScreen
@@ -61,6 +62,7 @@ import com.nizamkhadijah.laundrymanagement.ui.screens.FinanceScreen
 import com.nizamkhadijah.laundrymanagement.ui.screens.HomeScreen
 import com.nizamkhadijah.laundrymanagement.ui.screens.MoreScreen
 import com.nizamkhadijah.laundrymanagement.ui.screens.OrdersScreen
+import com.nizamkhadijah.laundrymanagement.ui.theme.LaundryTheme
 import com.nizamkhadijah.laundrymanagement.ui.viewmodel.HomeUiState
 import com.nizamkhadijah.laundrymanagement.ui.viewmodel.OrderFilter
 
@@ -94,9 +96,7 @@ fun LaundryAppShell(
     onSelectOrderFilter: (OrderFilter) -> Unit,
     onOpenOrdersWithFilter: (OrderFilter) -> Unit,
     customerSearchQuery: String,
-    onCustomerSearchQueryChange: (String) -> Unit,
-    themeMode: ThemeMode,
-    onSelectThemeMode: (ThemeMode) -> Unit
+    onCustomerSearchQueryChange: (String) -> Unit
 ) {
     BackHandler(enabled = selectedDestination != MainDestination.BERANDA) {
         onSelectDestination(MainDestination.BERANDA)
@@ -135,8 +135,6 @@ fun LaundryAppShell(
                         onOpenOrdersWithFilter = onOpenOrdersWithFilter,
                         customerSearchQuery = customerSearchQuery,
                         onCustomerSearchQueryChange = onCustomerSearchQueryChange,
-                        themeMode = themeMode,
-                        onSelectThemeMode = onSelectThemeMode,
                         modifier = Modifier
                             .fillMaxSize()
                             .padding(innerPadding)
@@ -168,8 +166,6 @@ fun LaundryAppShell(
                             onOpenOrdersWithFilter = onOpenOrdersWithFilter,
                             customerSearchQuery = customerSearchQuery,
                             onCustomerSearchQueryChange = onCustomerSearchQueryChange,
-                            themeMode = themeMode,
-                            onSelectThemeMode = onSelectThemeMode,
                             modifier = Modifier
                                 .fillMaxSize()
                                 .padding(innerPadding)
@@ -202,8 +198,6 @@ fun LaundryAppShell(
                             onOpenOrdersWithFilter = onOpenOrdersWithFilter,
                             customerSearchQuery = customerSearchQuery,
                             onCustomerSearchQueryChange = onCustomerSearchQueryChange,
-                            themeMode = themeMode,
-                            onSelectThemeMode = onSelectThemeMode,
                             modifier = Modifier
                                 .fillMaxSize()
                                 .padding(innerPadding)
@@ -245,7 +239,7 @@ private fun PhoneBottomNavigationBar(
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
         NavigationBar(
             containerColor = MaterialTheme.colorScheme.surface,
-            tonalElevation = 0.dp
+            tonalElevation = LaundryTheme.elevation.none
         ) {
             MainDestination.entries.forEach { destination ->
                 val isSelected = destination == selectedDestination
@@ -274,9 +268,9 @@ private fun PhoneBottomNavigationBar(
                         )
                     },
                     colors = NavigationBarItemDefaults.colors(
-                        selectedIconColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                        selectedIconColor = MaterialTheme.colorScheme.primary,
                         selectedTextColor = MaterialTheme.colorScheme.primary,
-                        indicatorColor = MaterialTheme.colorScheme.secondaryContainer,
+                        indicatorColor = MaterialTheme.colorScheme.primaryContainer,
                         unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
                         unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
                     ),
@@ -330,9 +324,9 @@ private fun TabletNavigationRail(
                         )
                     },
                     colors = NavigationRailItemDefaults.colors(
-                        selectedIconColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                        selectedIconColor = MaterialTheme.colorScheme.primary,
                         selectedTextColor = MaterialTheme.colorScheme.primary,
-                        indicatorColor = MaterialTheme.colorScheme.secondaryContainer,
+                        indicatorColor = MaterialTheme.colorScheme.primaryContainer,
                         unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
                         unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
                     ),
@@ -373,19 +367,19 @@ private fun ExtendedTabletRail(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                Surface(
-                    shape = MaterialTheme.shapes.small,
-                    color = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(34.dp)
+                Box(
+                    modifier = Modifier
+                        .size(34.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(LaundryTheme.gradients.primary),
+                    contentAlignment = Alignment.Center
                 ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            imageVector = Icons.Outlined.LocalLaundryService,
-                            contentDescription = stringResource(R.string.cd_app_logo),
-                            tint = MaterialTheme.colorScheme.onPrimary,
-                            modifier = Modifier.size(18.dp)
-                        )
-                    }
+                    Icon(
+                        imageVector = Icons.Outlined.LocalLaundryService,
+                        contentDescription = stringResource(R.string.cd_app_logo),
+                        tint = MaterialTheme.colorScheme.onPrimary,
+                        modifier = Modifier.size(18.dp)
+                    )
                 }
                 Text(
                     text = stringResource(R.string.app_name),
@@ -425,11 +419,11 @@ private fun ExtendedTabletRail(
                             overflow = TextOverflow.Ellipsis
                         )
                     },
-                    shape = MaterialTheme.shapes.medium,
+                    shape = LaundryTheme.shapes.button,
                     colors = NavigationDrawerItemDefaults.colors(
-                        selectedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
-                        selectedIconColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                        selectedTextColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                        selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                        selectedIconColor = MaterialTheme.colorScheme.primary,
+                        selectedTextColor = MaterialTheme.colorScheme.primary,
                         unselectedContainerColor = MaterialTheme.colorScheme.surface,
                         unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
                         unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
@@ -453,8 +447,6 @@ private fun DestinationContentHost(
     onOpenOrdersWithFilter: (OrderFilter) -> Unit,
     customerSearchQuery: String,
     onCustomerSearchQueryChange: (String) -> Unit,
-    themeMode: ThemeMode,
-    onSelectThemeMode: (ThemeMode) -> Unit,
     modifier: Modifier = Modifier
 ) {
     AnimatedContent(
@@ -480,10 +472,7 @@ private fun DestinationContentHost(
                 onSearchQueryChange = onCustomerSearchQueryChange
             )
             MainDestination.KEUANGAN -> FinanceScreen()
-            MainDestination.LAINNYA -> MoreScreen(
-                themeMode = themeMode,
-                onSelectThemeMode = onSelectThemeMode
-            )
+            MainDestination.LAINNYA -> MoreScreen()
         }
     }
 }
