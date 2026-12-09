@@ -9,23 +9,25 @@ import org.junit.Test
 class DesignSystemTokensTest {
 
     @Test
-    fun `official palette hex codes match design system specification`() {
+    fun `official soft sky blue palette hex codes match design system specification`() {
         assertEquals(Color(0xFF4169F5), ElectricBlue)
         assertEquals(Color(0xFF7952E8), RoyalViolet)
         assertEquals(Color(0xFF19B9D5), AquaCyan)
         assertEquals(Color(0xFFFF8B5E), CoralAccent)
         assertEquals(Color(0xFF20B990), MintSuccess)
-        assertEquals(Color(0xFFF5F7FC), AppBackground)
+        assertEquals(Color(0xFFEAF2FF), AppBackground)
+        assertEquals(Color(0xFFDCEAFF), PaleBlueNav)
         assertEquals(Color(0xFF202A40), TextPrimary)
         assertEquals(Color(0xFFFFFFFF), SurfaceWhite)
     }
 
     @Test
-    fun `semantic light tokens map cleanly to official colors`() {
+    fun `semantic light tokens map cleanly to soft sky blue and pale blue navigation`() {
         assertEquals(MintSuccess, LightSemanticColors.success)
         assertEquals(CoralAccent, LightSemanticColors.warning)
         assertEquals(AquaCyan, LightSemanticColors.info)
         assertEquals(AppBackground, LightSemanticColors.background)
+        assertEquals(PaleBlueNav, LightSemanticColors.navBackground)
         assertEquals(TextPrimary, LightSemanticColors.textPrimary)
         assertEquals(SurfaceWhite, LightSemanticColors.surface)
     }

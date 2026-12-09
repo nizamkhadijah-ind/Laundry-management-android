@@ -102,6 +102,8 @@ fun LaundryAppShell(
         onSelectDestination(MainDestination.BERANDA)
     }
 
+    val showStandardTopBar = selectedDestination != MainDestination.BERANDA
+
     BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
@@ -117,8 +119,18 @@ fun LaundryAppShell(
                 Scaffold(
                     modifier = Modifier.fillMaxSize(),
                     containerColor = MaterialTheme.colorScheme.background,
-                    contentWindowInsets = WindowInsets.safeDrawing,
-                    topBar = { ShellTopBar() },
+                    contentWindowInsets = if (showStandardTopBar) {
+                        WindowInsets.safeDrawing
+                    } else {
+                        WindowInsets.safeDrawing.only(
+                            WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom
+                        )
+                    },
+                    topBar = {
+                        if (showStandardTopBar) {
+                            ShellTopBar()
+                        }
+                    },
                     bottomBar = {
                         PhoneBottomNavigationBar(
                             selectedDestination = selectedDestination,
@@ -148,14 +160,24 @@ fun LaundryAppShell(
                         selectedDestination = selectedDestination,
                         onSelectDestination = onSelectDestination
                     )
-                    VerticalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                    VerticalDivider(color = LaundryTheme.colors.border)
                     Scaffold(
                         modifier = Modifier.weight(1f),
                         containerColor = MaterialTheme.colorScheme.background,
-                        contentWindowInsets = WindowInsets.safeDrawing.only(
-                            WindowInsetsSides.Top + WindowInsetsSides.End + WindowInsetsSides.Bottom
-                        ),
-                        topBar = { ShellTopBar() }
+                        contentWindowInsets = if (showStandardTopBar) {
+                            WindowInsets.safeDrawing.only(
+                                WindowInsetsSides.Top + WindowInsetsSides.End + WindowInsetsSides.Bottom
+                            )
+                        } else {
+                            WindowInsets.safeDrawing.only(
+                                WindowInsetsSides.End + WindowInsetsSides.Bottom
+                            )
+                        },
+                        topBar = {
+                            if (showStandardTopBar) {
+                                ShellTopBar()
+                            }
+                        }
                     ) { innerPadding ->
                         DestinationContentHost(
                             selectedDestination = selectedDestination,
@@ -180,14 +202,24 @@ fun LaundryAppShell(
                         selectedDestination = selectedDestination,
                         onSelectDestination = onSelectDestination
                     )
-                    VerticalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                    VerticalDivider(color = LaundryTheme.colors.border)
                     Scaffold(
                         modifier = Modifier.weight(1f),
                         containerColor = MaterialTheme.colorScheme.background,
-                        contentWindowInsets = WindowInsets.safeDrawing.only(
-                            WindowInsetsSides.Top + WindowInsetsSides.End + WindowInsetsSides.Bottom
-                        ),
-                        topBar = { ShellTopBar(showBrandTitle = false) }
+                        contentWindowInsets = if (showStandardTopBar) {
+                            WindowInsets.safeDrawing.only(
+                                WindowInsetsSides.Top + WindowInsetsSides.End + WindowInsetsSides.Bottom
+                            )
+                        } else {
+                            WindowInsets.safeDrawing.only(
+                                WindowInsetsSides.End + WindowInsetsSides.Bottom
+                            )
+                        },
+                        topBar = {
+                            if (showStandardTopBar) {
+                                ShellTopBar(showBrandTitle = false)
+                            }
+                        }
                     ) { innerPadding ->
                         DestinationContentHost(
                             selectedDestination = selectedDestination,
@@ -235,10 +267,11 @@ private fun PhoneBottomNavigationBar(
     selectedDestination: MainDestination,
     onSelectDestination: (MainDestination) -> Unit
 ) {
+    val semantic = LaundryTheme.colors
     Column(modifier = Modifier.fillMaxWidth()) {
-        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+        HorizontalDivider(color = semantic.border)
         NavigationBar(
-            containerColor = MaterialTheme.colorScheme.surface,
+            containerColor = semantic.navBackground,
             tonalElevation = LaundryTheme.elevation.none
         ) {
             MainDestination.entries.forEach { destination ->
@@ -270,9 +303,9 @@ private fun PhoneBottomNavigationBar(
                     colors = NavigationBarItemDefaults.colors(
                         selectedIconColor = MaterialTheme.colorScheme.primary,
                         selectedTextColor = MaterialTheme.colorScheme.primary,
-                        indicatorColor = MaterialTheme.colorScheme.primaryContainer,
-                        unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                        unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
+                        indicatorColor = semantic.navActiveIndicator,
+                        unselectedIconColor = semantic.navInactive,
+                        unselectedTextColor = semantic.navInactive
                     ),
                     modifier = Modifier.testTag(destination.testTag)
                 )
@@ -286,8 +319,9 @@ private fun TabletNavigationRail(
     selectedDestination: MainDestination,
     onSelectDestination: (MainDestination) -> Unit
 ) {
+    val semantic = LaundryTheme.colors
     NavigationRail(
-        containerColor = MaterialTheme.colorScheme.surface,
+        containerColor = semantic.navBackground,
         windowInsets = WindowInsets.safeDrawing.only(
             WindowInsetsSides.Vertical + WindowInsetsSides.Start
         ),
@@ -326,9 +360,9 @@ private fun TabletNavigationRail(
                     colors = NavigationRailItemDefaults.colors(
                         selectedIconColor = MaterialTheme.colorScheme.primary,
                         selectedTextColor = MaterialTheme.colorScheme.primary,
-                        indicatorColor = MaterialTheme.colorScheme.primaryContainer,
-                        unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                        unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
+                        indicatorColor = semantic.navActiveIndicator,
+                        unselectedIconColor = semantic.navInactive,
+                        unselectedTextColor = semantic.navInactive
                     ),
                     modifier = Modifier.testTag(destination.testTag)
                 )
@@ -342,8 +376,9 @@ private fun ExtendedTabletRail(
     selectedDestination: MainDestination,
     onSelectDestination: (MainDestination) -> Unit
 ) {
+    val semantic = LaundryTheme.colors
     Surface(
-        color = MaterialTheme.colorScheme.surface,
+        color = semantic.navBackground,
         modifier = Modifier
             .width(216.dp)
             .fillMaxHeight()
@@ -391,7 +426,7 @@ private fun ExtendedTabletRail(
             }
 
             HorizontalDivider(
-                color = MaterialTheme.colorScheme.outlineVariant,
+                color = semantic.border,
                 modifier = Modifier.padding(vertical = 6.dp)
             )
 
@@ -421,12 +456,12 @@ private fun ExtendedTabletRail(
                     },
                     shape = LaundryTheme.shapes.button,
                     colors = NavigationDrawerItemDefaults.colors(
-                        selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                        selectedContainerColor = semantic.navActiveIndicator,
                         selectedIconColor = MaterialTheme.colorScheme.primary,
                         selectedTextColor = MaterialTheme.colorScheme.primary,
-                        unselectedContainerColor = MaterialTheme.colorScheme.surface,
-                        unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                        unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
+                        unselectedContainerColor = semantic.navBackground,
+                        unselectedIconColor = semantic.navInactive,
+                        unselectedTextColor = semantic.navInactive
                     ),
                     modifier = Modifier
                         .fillMaxWidth()

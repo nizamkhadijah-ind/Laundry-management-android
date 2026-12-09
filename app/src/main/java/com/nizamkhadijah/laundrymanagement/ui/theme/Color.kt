@@ -2,7 +2,7 @@ package com.nizamkhadijah.laundrymanagement.ui.theme
 
 import androidx.compose.ui.graphics.Color
 
-// Official Brand & Primary Palette — Premium Gradient Light Theme
+// Official Brand & Primary Palette — Premium Gradient Soft Sky Blue
 val ElectricBlue = Color(0xFF4169F5)
 val RoyalViolet = Color(0xFF7952E8)
 val AquaCyan = Color(0xFF19B9D5)
@@ -10,30 +10,34 @@ val AquaCyan = Color(0xFF19B9D5)
 // Supporting Palette
 val CoralAccent = Color(0xFFFF8B5E)
 val MintSuccess = Color(0xFF20B990)
-val AppBackground = Color(0xFFF5F7FC)
-val TextPrimary = Color(0xFF202A40)
+val AppBackground = Color(0xFFEAF2FF) // Soft Sky Blue
+val PaleBlueNav = Color(0xFFDCEAFF) // Pale Blue for Navigation & Supporting Chrome
+val TextPrimary = Color(0xFF202A40) // Text Navy
+val SurfaceWhite = Color(0xFFFFFFFF) // Pure White for Cards & Surface
 
-// Harmonious Surface, Text, Border & Derived Light Tokens
-val SurfaceWhite = Color(0xFFFFFFFF)
-val SurfaceMuted = Color(0xFFECF0FA)
-val SurfaceElevated = Color(0xFFF9FAFE)
+// Harmonious Surface, Navigation, Text, Border & Derived Light Tokens
+val SurfaceMuted = Color(0xFFE2ECFD)
+val SurfaceElevated = Color(0xFFF6FAFF)
 
-val TextSecondary = Color(0xFF5A6680)
-val TextMuted = Color(0xFF7B87A1)
+val NavActiveIndicator = Color(0xFFC8DCFF)
+val NavInactiveContent = Color(0xFF5D6E8C)
 
-val BorderSubtle = Color(0xFFD6DEEE)
-val DividerSubtle = Color(0xFFE5EAF5)
+val TextSecondary = Color(0xFF51607D)
+val TextMuted = Color(0xFF7282A0)
 
-val DisabledContainer = Color(0xFFEAEFF8)
-val DisabledContent = Color(0xFF9AA5BD)
+val BorderSubtle = Color(0xFFCDDDF4)
+val DividerSubtle = Color(0xFFDCE6F7)
+
+val DisabledContainer = Color(0xFFE4EEFD)
+val DisabledContent = Color(0xFF96A5C2)
 
 // Container & On-Container Pairs
 val ElectricBlueOn = Color(0xFFFFFFFF)
-val ElectricBlueContainer = Color(0xFFE7EDFF)
+val ElectricBlueContainer = Color(0xFFE3EBFF)
 val ElectricBlueOnContainer = Color(0xFF15296B)
 
 val RoyalVioletOn = Color(0xFFFFFFFF)
-val RoyalVioletContainer = Color(0xFFEEE9FE)
+val RoyalVioletContainer = Color(0xFFECE6FE)
 val RoyalVioletOnContainer = Color(0xFF2D196E)
 
 val AquaCyanOn = Color(0xFFFFFFFF)
@@ -42,11 +46,11 @@ val AquaCyanOnContainer = Color(0xFF0A4955)
 
 // Semantic Status Tokens
 val SuccessColor = MintSuccess
-val SuccessContainer = Color(0xFFE4F8F2)
+val SuccessContainer = Color(0xFFE2F8F1)
 val OnSuccessContainer = Color(0xFF0B5340)
 
 val WarningColor = CoralAccent
-val WarningContainer = Color(0xFFFFEFE8)
+val WarningContainer = Color(0xFFFFEEE7)
 val OnWarningContainer = Color(0xFF7A3214)
 
 val InfoColor = AquaCyan

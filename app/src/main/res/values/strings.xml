@@ -12,11 +12,21 @@
     <string name="status_offline_ready">Siap Offline</string>
 
     <!-- Beranda / Dashboard -->
+    <string name="home_greeting_morning">Selamat pagi</string>
+    <string name="home_greeting_afternoon">Selamat siang</string>
+    <string name="home_greeting_evening">Selamat sore</string>
+    <string name="home_greeting_night">Selamat malam</string>
     <string name="home_greeting_default">Ringkasan Operasional</string>
     <string name="home_business_unconfigured">Profil usaha belum diatur</string>
+    <string name="home_section_summary_title">Ringkasan Hari Ini</string>
     <string name="home_section_finance_title">Ringkasan Keuangan</string>
-    <string name="home_section_operations_title">Alur Pesanan Hari Ini</string>
+    <string name="home_section_operations_title">Status Operasional</string>
+    <string name="home_section_attention_title">Perlu Perhatian</string>
     <string name="home_section_activity_title">Aktivitas Terbaru</string>
+
+    <string name="summary_revenue_today_label">Omzet Hari Ini</string>
+    <string name="summary_orders_today_label">Pesanan Hari Ini</string>
+    <string name="summary_empty_hint">Menunggu data transaksi</string>
 
     <string name="action_create_order">Buat Pesanan Baru</string>
     <string name="action_create_order_desc">Pencatatan order kiloan dan satuan akan aktif setelah penyimpanan lokal tersedia.</string>
@@ -25,20 +35,20 @@
     <string name="dialog_upcoming_order_desc">Fitur pembuatan pesanan baru sedang disiapkan untuk milestone database lokal dan transaksi. Data belum dapat disimpan pada kerangka UI awal ini.</string>
     <string name="dialog_close">Tutup</string>
 
-    <string name="metric_new_orders">Pesanan baru</string>
-    <string name="metric_in_progress">Sedang diproses</string>
+    <string name="metric_new_orders">Pesanan Baru</string>
+    <string name="metric_in_progress">Diproses</string>
     <string name="metric_waiting_qc">Menunggu QC</string>
-    <string name="metric_ready_pickup">Siap diambil</string>
-    <string name="metric_not_picked_up">Belum diambil</string>
-    <string name="metric_pending_payment">Pembayaran tertunda</string>
+    <string name="metric_ready_pickup">Siap Diambil</string>
+    <string name="metric_not_picked_up">Belum Diambil</string>
+    <string name="metric_pending_payment">Pembayaran Tertunda</string>
     <string name="metric_actual_cash_today">Penerimaan uang hari ini</string>
 
     <string name="placeholder_value_dash">—</string>
     <string name="placeholder_currency_dash">Rp —</string>
     <string name="placeholder_order_count_dash">— pesanan</string>
-    <string name="placeholder_no_db">Data belum tersedia</string>
-    <string name="home_empty_activity_title">Belum Ada Aktivitas Operasional</string>
-    <string name="home_empty_activity_desc">Catatan pesanan masuk, proses cuci, QC, dan penerimaan pembayaran akan tampil otomatis setelah modul database lokal diaktifkan.</string>
+    <string name="placeholder_no_db">Belum ada data</string>
+    <string name="home_empty_activity_title">Belum Ada Aktivitas Terbaru</string>
+    <string name="home_empty_activity_desc">Catatan pesanan masuk, proses cuci, QC, dan penerimaan pembayaran akan tampil otomatis setelah modul transaksi aktif.</string>
 
     <!-- Pesanan -->
     <string name="orders_title">Pesanan</string>

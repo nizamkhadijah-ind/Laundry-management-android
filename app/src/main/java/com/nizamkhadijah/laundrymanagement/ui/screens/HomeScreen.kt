@@ -1,9 +1,7 @@
 package com.nizamkhadijah.laundrymanagement.ui.screens
 
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -12,14 +10,12 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.FactCheck
-import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.outlined.ReceiptLong
 import androidx.compose.material.icons.outlined.AccountBalanceWallet
 import androidx.compose.material.icons.outlined.FiberNew
 import androidx.compose.material.icons.outlined.History
@@ -27,18 +23,13 @@ import androidx.compose.material.icons.outlined.Inventory2
 import androidx.compose.material.icons.outlined.LocalLaundryService
 import androidx.compose.material.icons.outlined.PendingActions
 import androidx.compose.material.icons.outlined.Schedule
-import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -50,21 +41,23 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.nizamkhadijah.laundrymanagement.R
 import com.nizamkhadijah.laundrymanagement.domain.model.DashboardMetricType
 import com.nizamkhadijah.laundrymanagement.domain.model.DashboardSummaryItem
+import com.nizamkhadijah.laundrymanagement.ui.components.AttentionStatusRow
+import com.nizamkhadijah.laundrymanagement.ui.components.DashboardHeroHeader
 import com.nizamkhadijah.laundrymanagement.ui.components.EmptyStateCard
-import com.nizamkhadijah.laundrymanagement.ui.components.MetricDisplay
-import com.nizamkhadijah.laundrymanagement.ui.components.PrimaryActionCard
+import com.nizamkhadijah.laundrymanagement.ui.components.GradientSummaryCard
+import com.nizamkhadijah.laundrymanagement.ui.components.OperationalStatusCard
+import com.nizamkhadijah.laundrymanagement.ui.components.QuickOrderActionCard
 import com.nizamkhadijah.laundrymanagement.ui.components.SectionHeader
 import com.nizamkhadijah.laundrymanagement.ui.navigation.MainDestination
-import com.nizamkhadijah.laundrymanagement.ui.theme.CompactMetricTextStyle
-import com.nizamkhadijah.laundrymanagement.ui.theme.LocalSemanticColors
+import com.nizamkhadijah.laundrymanagement.ui.theme.LaundryTheme
 import com.nizamkhadijah.laundrymanagement.ui.viewmodel.HomeUiState
 import com.nizamkhadijah.laundrymanagement.ui.viewmodel.OrderFilter
 import java.time.LocalDate
+import java.time.LocalTime
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -78,14 +71,15 @@ fun HomeScreen(
 ) {
     var showUpcomingOrderDialog by remember { mutableStateOf(false) }
 
+    val jakartaZone = remember { ZoneId.of("Asia/Jakarta") }
     val formattedDate = remember {
-        val jakartaZone = ZoneId.of("Asia/Jakarta")
         val indonesianLocale = Locale.forLanguageTag("id-ID")
         val formatter = DateTimeFormatter.ofPattern("EEEE, d MMMM yyyy", indonesianLocale)
         LocalDate.now(jakartaZone).format(formatter).replaceFirstChar {
             if (it.isLowerCase()) it.titlecase(indonesianLocale) else it.toString()
         }
     }
+    val greeting = timeOfDayGreeting(hourOfDay = remember { LocalTime.now(jakartaZone).hour })
 
     if (showUpcomingOrderDialog) {
         AlertDialog(
@@ -114,259 +108,180 @@ fun HomeScreen(
         )
     }
 
+    val cashTodayItem = uiState.financialHighlights.firstOrNull {
+        it.type == DashboardMetricType.ACTUAL_CASH_TODAY
+    } ?: DashboardSummaryItem(type = DashboardMetricType.ACTUAL_CASH_TODAY, isCurrency = true)
+
+    val pendingPaymentItem = uiState.financialHighlights.firstOrNull {
+        it.type == DashboardMetricType.PENDING_PAYMENT
+    } ?: DashboardSummaryItem(type = DashboardMetricType.PENDING_PAYMENT, isCurrency = true)
+
+    val notPickedUpItem = uiState.operationalSummaries.firstOrNull {
+        it.type == DashboardMetricType.NOT_PICKED_UP
+    } ?: DashboardSummaryItem(type = DashboardMetricType.NOT_PICKED_UP)
+
+    val operationalStatusItems = listOf(
+        DashboardMetricType.NEW_ORDERS,
+        DashboardMetricType.IN_PROGRESS,
+        DashboardMetricType.WAITING_QC,
+        DashboardMetricType.READY_FOR_PICKUP
+    ).map { metricType ->
+        uiState.operationalSummaries.firstOrNull { it.type == metricType }
+            ?: DashboardSummaryItem(type = metricType)
+    }
+
     BoxWithConstraints(
         modifier = modifier.fillMaxSize(),
         contentAlignment = Alignment.TopCenter
     ) {
         val isWideTablet = maxWidth >= 840.dp
+        val isTabletWidth = maxWidth >= 600.dp
+        val isCompactLandscape = maxWidth > maxHeight && maxWidth >= 600.dp
+        val horizontalPadding = if (isTabletWidth) 24.dp else 16.dp
 
-        LazyColumn(
-            modifier = Modifier
-                .fillMaxSize()
-                .widthIn(max = 1040.dp),
-            contentPadding = PaddingValues(
-                horizontal = if (isWideTablet) 24.dp else 16.dp,
-                vertical = 18.dp
-            ),
-            verticalArrangement = Arrangement.spacedBy(20.dp)
-        ) {
-            item(key = "home_header") {
-                BerandaHeader(
-                    formattedDate = formattedDate,
-                    onOpenSettings = { onNavigateToDestination(MainDestination.LAINNYA) }
-                )
-            }
+        Column(modifier = Modifier.fillMaxSize()) {
+            LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(bottom = 20.dp),
+                verticalArrangement = Arrangement.spacedBy(20.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                item(key = "hero_header") {
+                    DashboardHeroHeader(
+                        appName = stringResource(R.string.app_name),
+                        greeting = greeting,
+                        formattedDate = formattedDate,
+                        businessStatus = stringResource(R.string.home_business_unconfigured),
+                        offlineLabel = stringResource(R.string.status_offline_ready),
+                        isCompactLandscape = isCompactLandscape,
+                        isTabletWidth = isTabletWidth
+                    )
+                }
 
-            if (isWideTablet) {
-                item(key = "tablet_dashboard_grid") {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(20.dp),
-                        verticalAlignment = Alignment.Top
-                    ) {
-                        Column(
-                            modifier = Modifier.weight(0.46f),
-                            verticalArrangement = Arrangement.spacedBy(20.dp)
+                if (isWideTablet) {
+                    item(key = "tablet_top_summary_and_activity") {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .widthIn(max = 1040.dp)
+                                .padding(horizontal = horizontalPadding),
+                            horizontalArrangement = Arrangement.spacedBy(20.dp),
+                            verticalAlignment = Alignment.Top
                         ) {
-                            PrimaryActionCard(
-                                title = stringResource(R.string.action_create_order),
-                                description = stringResource(R.string.action_create_order_desc),
-                                badgeLabel = stringResource(R.string.action_badge_upcoming),
-                                onClick = { showUpcomingOrderDialog = true },
-                                modifier = Modifier.testTag("primary_action_create_order")
-                            )
+                            Column(
+                                modifier = Modifier.weight(0.52f),
+                                verticalArrangement = Arrangement.spacedBy(18.dp)
+                            ) {
+                                SummaryHighlightsSection(
+                                    cashTodayItem = cashTodayItem,
+                                    onOpenFinance = { onNavigateToDestination(MainDestination.KEUANGAN) },
+                                    onOpenOrders = { onNavigateToOrders(OrderFilter.ALL) }
+                                )
 
-                            FinanceOverviewSection(
-                                items = uiState.financialHighlights,
-                                onOpenFinance = { onNavigateToDestination(MainDestination.KEUANGAN) }
-                            )
-                        }
+                                QuickOrderActionCard(
+                                    title = stringResource(R.string.action_create_order),
+                                    description = stringResource(R.string.action_create_order_desc),
+                                    badgeLabel = stringResource(R.string.action_badge_upcoming),
+                                    onClick = { showUpcomingOrderDialog = true },
+                                    modifier = Modifier.testTag("primary_action_create_order")
+                                )
+                            }
 
-                        Column(
-                            modifier = Modifier.weight(0.54f),
-                            verticalArrangement = Arrangement.spacedBy(20.dp)
-                        ) {
-                            OperationalPipelineSection(
-                                items = uiState.operationalSummaries,
-                                onMetricClick = { metricType ->
-                                    onNavigateToOrders(mapMetricToOrderFilter(metricType))
-                                }
-                            )
+                            Column(
+                                modifier = Modifier.weight(0.48f),
+                                verticalArrangement = Arrangement.spacedBy(18.dp)
+                            ) {
+                                AttentionSection(
+                                    notPickedUpItem = notPickedUpItem,
+                                    pendingPaymentItem = pendingPaymentItem,
+                                    onOpenReadyOrders = { onNavigateToOrders(OrderFilter.READY) },
+                                    onOpenFinance = { onNavigateToDestination(MainDestination.KEUANGAN) }
+                                )
+
+                                RecentActivitySection()
+                            }
                         }
                     }
-                }
-            } else {
-                item(key = "primary_action") {
-                    PrimaryActionCard(
-                        title = stringResource(R.string.action_create_order),
-                        description = stringResource(R.string.action_create_order_desc),
-                        badgeLabel = stringResource(R.string.action_badge_upcoming),
-                        onClick = { showUpcomingOrderDialog = true },
-                        modifier = Modifier.testTag("primary_action_create_order")
-                    )
-                }
 
-                item(key = "finance_overview") {
-                    FinanceOverviewSection(
-                        items = uiState.financialHighlights,
-                        onOpenFinance = { onNavigateToDestination(MainDestination.KEUANGAN) }
-                    )
-                }
-
-                item(key = "operational_pipeline") {
-                    OperationalPipelineSection(
-                        items = uiState.operationalSummaries,
-                        onMetricClick = { metricType ->
-                            onNavigateToOrders(mapMetricToOrderFilter(metricType))
-                        }
-                    )
-                }
-            }
-
-            item(key = "recent_activity") {
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    SectionHeader(
-                        title = stringResource(R.string.home_section_activity_title),
-                        trailingLabel = stringResource(R.string.state_label_empty)
-                    )
-                    EmptyStateCard(
-                        title = stringResource(R.string.home_empty_activity_title),
-                        description = stringResource(R.string.home_empty_activity_desc),
-                        icon = Icons.Outlined.History
-                    )
-                }
-            }
-
-            item(key = "bottom_spacer") {
-                Spacer(modifier = Modifier.height(8.dp))
-            }
-        }
-    }
-}
-
-@Composable
-private fun BerandaHeader(
-    formattedDate: String,
-    onOpenSettings: () -> Unit
-) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Column(
-            modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(3.dp)
-        ) {
-            Text(
-                text = formattedDate,
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.secondary
-            )
-            Text(
-                text = stringResource(R.string.home_greeting_default),
-                style = MaterialTheme.typography.headlineMedium,
-                color = MaterialTheme.colorScheme.onBackground
-            )
-            Text(
-                text = stringResource(R.string.home_business_unconfigured),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
-
-        Surface(
-            shape = MaterialTheme.shapes.small,
-            color = MaterialTheme.colorScheme.surface,
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
-        ) {
-            IconButton(
-                onClick = onOpenSettings,
-                modifier = Modifier
-                    .size(48.dp)
-                    .testTag("home_open_settings_button")
-            ) {
-                Icon(
-                    imageVector = Icons.Outlined.Settings,
-                    contentDescription = stringResource(R.string.cd_open_settings),
-                    tint = MaterialTheme.colorScheme.onSurface
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun FinanceOverviewSection(
-    items: List<DashboardSummaryItem>,
-    onOpenFinance: () -> Unit
-) {
-    val cashToday = items.firstOrNull { it.type == DashboardMetricType.ACTUAL_CASH_TODAY }
-        ?: DashboardSummaryItem(type = DashboardMetricType.ACTUAL_CASH_TODAY, isCurrency = true)
-    val pendingPayment = items.firstOrNull { it.type == DashboardMetricType.PENDING_PAYMENT }
-        ?: DashboardSummaryItem(type = DashboardMetricType.PENDING_PAYMENT, isCurrency = true)
-
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        SectionHeader(
-            title = stringResource(R.string.home_section_finance_title)
-        )
-
-        Card(
-            onClick = onOpenFinance,
-            modifier = Modifier
-                .fillMaxWidth()
-                .testTag("card_financial_overview"),
-            shape = MaterialTheme.shapes.medium,
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
-        ) {
-            BoxWithConstraints(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(16.dp)
-            ) {
-                val sideBySide = maxWidth >= 420.dp
-                if (sideBySide) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(16.dp),
-                        verticalAlignment = Alignment.Top
-                    ) {
-                        MetricDisplay(
-                            label = metricLabel(cashToday.type),
-                            value = stringResource(R.string.placeholder_currency_dash),
-                            supportingText = stringResource(R.string.placeholder_no_db),
-                            icon = metricIcon(cashToday.type),
-                            iconTint = MaterialTheme.colorScheme.secondary,
-                            emphasized = true,
+                    item(key = "tablet_operational_status_grid") {
+                        OperationalStatusSection(
+                            items = operationalStatusItems,
+                            columns = 4,
+                            onMetricClick = { metricType ->
+                                onNavigateToOrders(mapMetricToOrderFilter(metricType))
+                            },
                             modifier = Modifier
-                                .weight(1f)
-                                .testTag("card_${cashToday.type.name.lowercase()}")
-                        )
-
-                        VerticalDivider(
-                            color = MaterialTheme.colorScheme.outlineVariant,
-                            modifier = Modifier.height(78.dp)
-                        )
-
-                        MetricDisplay(
-                            label = metricLabel(pendingPayment.type),
-                            value = stringResource(R.string.placeholder_currency_dash),
-                            supportingText = stringResource(R.string.placeholder_order_count_dash),
-                            icon = metricIcon(pendingPayment.type),
-                            iconTint = LocalSemanticColors.current.warning,
-                            emphasized = true,
-                            modifier = Modifier
-                                .weight(1f)
-                                .testTag("card_${pendingPayment.type.name.lowercase()}")
+                                .fillMaxWidth()
+                                .widthIn(max = 1040.dp)
+                                .padding(horizontal = horizontalPadding)
                         )
                     }
                 } else {
-                    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                        MetricDisplay(
-                            label = metricLabel(cashToday.type),
-                            value = stringResource(R.string.placeholder_currency_dash),
-                            supportingText = stringResource(R.string.placeholder_no_db),
-                            icon = metricIcon(cashToday.type),
-                            iconTint = MaterialTheme.colorScheme.secondary,
-                            emphasized = true,
+                    item(key = "summary_highlights") {
+                        SummaryHighlightsSection(
+                            cashTodayItem = cashTodayItem,
+                            onOpenFinance = { onNavigateToDestination(MainDestination.KEUANGAN) },
+                            onOpenOrders = { onNavigateToOrders(OrderFilter.ALL) },
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .testTag("card_${cashToday.type.name.lowercase()}")
-                        )
-                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                        MetricDisplay(
-                            label = metricLabel(pendingPayment.type),
-                            value = stringResource(R.string.placeholder_currency_dash),
-                            supportingText = stringResource(R.string.placeholder_order_count_dash),
-                            icon = metricIcon(pendingPayment.type),
-                            iconTint = LocalSemanticColors.current.warning,
-                            emphasized = true,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("card_${pendingPayment.type.name.lowercase()}")
+                                .widthIn(max = 1040.dp)
+                                .padding(horizontal = horizontalPadding)
                         )
                     }
+
+                    item(key = "operational_status_grid") {
+                        OperationalStatusSection(
+                            items = operationalStatusItems,
+                            columns = if (isCompactLandscape) 4 else 2,
+                            onMetricClick = { metricType ->
+                                onNavigateToOrders(mapMetricToOrderFilter(metricType))
+                            },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .widthIn(max = 1040.dp)
+                                .padding(horizontal = horizontalPadding)
+                        )
+                    }
+
+                    item(key = "quick_order_action") {
+                        QuickOrderActionCard(
+                            title = stringResource(R.string.action_create_order),
+                            description = stringResource(R.string.action_create_order_desc),
+                            badgeLabel = stringResource(R.string.action_badge_upcoming),
+                            onClick = { showUpcomingOrderDialog = true },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .widthIn(max = 1040.dp)
+                                .padding(horizontal = horizontalPadding)
+                                .testTag("primary_action_create_order")
+                        )
+                    }
+
+                    item(key = "attention_section") {
+                        AttentionSection(
+                            notPickedUpItem = notPickedUpItem,
+                            pendingPaymentItem = pendingPaymentItem,
+                            onOpenReadyOrders = { onNavigateToOrders(OrderFilter.READY) },
+                            onOpenFinance = { onNavigateToDestination(MainDestination.KEUANGAN) },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .widthIn(max = 1040.dp)
+                                .padding(horizontal = horizontalPadding)
+                        )
+                    }
+
+                    item(key = "recent_activity") {
+                        RecentActivitySection(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .widthIn(max = 1040.dp)
+                                .padding(horizontal = horizontalPadding)
+                        )
+                    }
+                }
+
+                item(key = "bottom_spacer") {
+                    Spacer(modifier = Modifier.height(4.dp))
                 }
             }
         }
@@ -374,82 +289,119 @@ private fun FinanceOverviewSection(
 }
 
 @Composable
-private fun OperationalPipelineSection(
-    items: List<DashboardSummaryItem>,
-    onMetricClick: (DashboardMetricType) -> Unit
+private fun SummaryHighlightsSection(
+    cashTodayItem: DashboardSummaryItem,
+    onOpenFinance: () -> Unit,
+    onOpenOrders: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
-    val activePair = items.filter {
-        it.type == DashboardMetricType.NEW_ORDERS || it.type == DashboardMetricType.IN_PROGRESS
-    }
-    val completionList = items.filter {
-        it.type == DashboardMetricType.WAITING_QC ||
-            it.type == DashboardMetricType.READY_FOR_PICKUP ||
-            it.type == DashboardMetricType.NOT_PICKED_UP
-    }
+    Column(
+        modifier = modifier,
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        SectionHeader(
+            title = stringResource(R.string.home_section_summary_title)
+        )
 
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+            val sideBySide = maxWidth >= 320.dp
+            if (sideBySide) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    GradientSummaryCard(
+                        label = stringResource(R.string.summary_revenue_today_label),
+                        value = stringResource(R.string.placeholder_currency_dash),
+                        supportingText = stringResource(R.string.placeholder_no_db),
+                        icon = Icons.Outlined.AccountBalanceWallet,
+                        gradient = LaundryTheme.gradients.primaryBlue,
+                        onClick = onOpenFinance,
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("card_${cashTodayItem.type.name.lowercase()}")
+                    )
+
+                    GradientSummaryCard(
+                        label = stringResource(R.string.summary_orders_today_label),
+                        value = stringResource(R.string.placeholder_value_dash),
+                        supportingText = stringResource(R.string.placeholder_no_db),
+                        icon = Icons.AutoMirrored.Outlined.ReceiptLong,
+                        gradient = LaundryTheme.gradients.secondaryViolet,
+                        onClick = onOpenOrders,
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("card_orders_today")
+                    )
+                }
+            } else {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    GradientSummaryCard(
+                        label = stringResource(R.string.summary_revenue_today_label),
+                        value = stringResource(R.string.placeholder_currency_dash),
+                        supportingText = stringResource(R.string.placeholder_no_db),
+                        icon = Icons.Outlined.AccountBalanceWallet,
+                        gradient = LaundryTheme.gradients.primaryBlue,
+                        onClick = onOpenFinance,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("card_${cashTodayItem.type.name.lowercase()}")
+                    )
+
+                    GradientSummaryCard(
+                        label = stringResource(R.string.summary_orders_today_label),
+                        value = stringResource(R.string.placeholder_value_dash),
+                        supportingText = stringResource(R.string.placeholder_no_db),
+                        icon = Icons.AutoMirrored.Outlined.ReceiptLong,
+                        gradient = LaundryTheme.gradients.secondaryViolet,
+                        onClick = onOpenOrders,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("card_orders_today")
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun OperationalStatusSection(
+    items: List<DashboardSummaryItem>,
+    columns: Int,
+    onMetricClick: (DashboardMetricType) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Column(
+        modifier = modifier,
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
         SectionHeader(
             title = stringResource(R.string.home_section_operations_title)
         )
 
-        // Primary Intake & Production Pair
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            activePair.forEach { item ->
-                OperationalHighlightCard(
-                    item = item,
-                    onClick = { onMetricClick(item.type) },
-                    modifier = Modifier.weight(1f)
-                )
-            }
-        }
-
-        // Secondary QC & Handover Queue Card
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            shape = MaterialTheme.shapes.medium,
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
-        ) {
-            BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-                val horizontalThreeColumns = maxWidth >= 520.dp
-                if (horizontalThreeColumns) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        completionList.forEachIndexed { index, item ->
-                            CompactQueueColumnItem(
-                                item = item,
-                                onClick = { onMetricClick(item.type) },
-                                modifier = Modifier.weight(1f)
-                            )
-                            if (index < completionList.lastIndex) {
-                                VerticalDivider(
-                                    color = MaterialTheme.colorScheme.outlineVariant,
-                                    modifier = Modifier.height(64.dp)
-                                )
-                            }
-                        }
+        val rows = items.chunked(columns)
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            rows.forEach { rowItems ->
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    rowItems.forEach { item ->
+                        OperationalStatusCard(
+                            label = metricLabel(item.type),
+                            value = stringResource(R.string.placeholder_value_dash),
+                            supportingText = stringResource(R.string.placeholder_no_db),
+                            icon = metricIcon(item.type),
+                            iconTint = metricTint(item.type),
+                            onClick = { onMetricClick(item.type) },
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("card_${item.type.name.lowercase()}")
+                        )
                     }
-                } else {
-                    Column(modifier = Modifier.fillMaxWidth()) {
-                        completionList.forEachIndexed { index, item ->
-                            QueueStatusRow(
-                                item = item,
-                                onClick = { onMetricClick(item.type) }
-                            )
-                            if (index < completionList.lastIndex) {
-                                HorizontalDivider(
-                                    color = MaterialTheme.colorScheme.outlineVariant,
-                                    modifier = Modifier.padding(horizontal = 16.dp)
-                                )
-                            }
-                        }
+                    repeat(columns - rowItems.size) {
+                        Spacer(modifier = Modifier.weight(1f))
                     }
                 }
             }
@@ -458,145 +410,83 @@ private fun OperationalPipelineSection(
 }
 
 @Composable
-private fun OperationalHighlightCard(
-    item: DashboardSummaryItem,
-    onClick: () -> Unit,
+private fun AttentionSection(
+    notPickedUpItem: DashboardSummaryItem,
+    pendingPaymentItem: DashboardSummaryItem,
+    onOpenReadyOrders: () -> Unit,
+    onOpenFinance: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val label = metricLabel(item.type)
-    val tint = metricTint(item.type)
-
-    Card(
-        onClick = onClick,
-        modifier = modifier.testTag("card_${item.type.name.lowercase()}"),
-        shape = MaterialTheme.shapes.medium,
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
-    ) {
-        MetricDisplay(
-            label = label,
-            value = stringResource(R.string.placeholder_value_dash),
-            supportingText = stringResource(R.string.placeholder_no_db),
-            icon = metricIcon(item.type),
-            iconTint = tint,
-            emphasized = false,
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(16.dp)
-        )
-    }
-}
-
-@Composable
-private fun CompactQueueColumnItem(
-    item: DashboardSummaryItem,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    val label = metricLabel(item.type)
-    val tint = metricTint(item.type)
-
     Column(
-        modifier = modifier
-            .clickable(onClick = onClick)
-            .padding(14.dp)
-            .testTag("card_${item.type.name.lowercase()}"),
-        verticalArrangement = Arrangement.spacedBy(6.dp)
+        modifier = modifier,
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            Icon(
-                imageVector = metricIcon(item.type),
-                contentDescription = label,
-                tint = tint,
-                modifier = Modifier.size(16.dp)
-            )
-            Text(
-                text = label,
-                style = MaterialTheme.typography.titleSmall,
-                color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-        }
-        Text(
-            text = stringResource(R.string.placeholder_value_dash),
-            style = CompactMetricTextStyle,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
+        SectionHeader(
+            title = stringResource(R.string.home_section_attention_title)
         )
-        Text(
-            text = stringResource(R.string.placeholder_no_db),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-        )
-    }
-}
 
-@Composable
-private fun QueueStatusRow(
-    item: DashboardSummaryItem,
-    onClick: () -> Unit
-) {
-    val label = metricLabel(item.type)
-    val tint = metricTint(item.type)
-
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .heightIn(min = 56.dp)
-            .clickable(onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 12.dp)
-            .testTag("card_${item.type.name.lowercase()}"),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
-        Surface(
-            shape = MaterialTheme.shapes.small,
-            color = tint.copy(alpha = 0.12f),
-            modifier = Modifier.size(34.dp)
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            shape = LaundryTheme.shapes.card,
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+            elevation = CardDefaults.cardElevation(defaultElevation = LaundryTheme.elevation.card),
+            border = BorderStroke(1.dp, LaundryTheme.colors.border)
         ) {
-            Box(contentAlignment = Alignment.Center) {
-                Icon(
-                    imageVector = metricIcon(item.type),
-                    contentDescription = label,
-                    tint = tint,
-                    modifier = Modifier.size(18.dp)
+            Column(modifier = Modifier.fillMaxWidth()) {
+                AttentionStatusRow(
+                    label = metricLabel(notPickedUpItem.type),
+                    value = stringResource(R.string.placeholder_value_dash),
+                    supportingText = stringResource(R.string.placeholder_no_db),
+                    icon = metricIcon(notPickedUpItem.type),
+                    accentColor = LaundryTheme.colors.warning,
+                    onClick = onOpenReadyOrders,
+                    modifier = Modifier.testTag("card_${notPickedUpItem.type.name.lowercase()}")
+                )
+                HorizontalDivider(
+                    color = LaundryTheme.colors.divider,
+                    modifier = Modifier.padding(horizontal = 16.dp)
+                )
+                AttentionStatusRow(
+                    label = metricLabel(pendingPaymentItem.type),
+                    value = stringResource(R.string.placeholder_currency_dash),
+                    supportingText = stringResource(R.string.placeholder_order_count_dash),
+                    icon = metricIcon(pendingPaymentItem.type),
+                    accentColor = LaundryTheme.colors.info,
+                    onClick = onOpenFinance,
+                    modifier = Modifier.testTag("card_${pendingPaymentItem.type.name.lowercase()}")
                 )
             }
         }
+    }
+}
 
-        Column(
-            modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(2.dp)
-        ) {
-            Text(
-                text = label,
-                style = MaterialTheme.typography.titleSmall,
-                color = MaterialTheme.colorScheme.onSurface
-            )
-            Text(
-                text = stringResource(R.string.placeholder_no_db),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
-
-        Text(
-            text = stringResource(R.string.placeholder_value_dash),
-            style = CompactMetricTextStyle,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
+@Composable
+private fun RecentActivitySection(
+    modifier: Modifier = Modifier
+) {
+    Column(
+        modifier = modifier,
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        SectionHeader(
+            title = stringResource(R.string.home_section_activity_title),
+            trailingLabel = stringResource(R.string.state_label_empty)
         )
-
-        Icon(
-            imageVector = Icons.AutoMirrored.Outlined.KeyboardArrowRight,
-            contentDescription = stringResource(R.string.cd_open_section),
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.size(18.dp)
+        EmptyStateCard(
+            title = stringResource(R.string.home_empty_activity_title),
+            description = stringResource(R.string.home_empty_activity_desc),
+            icon = Icons.Outlined.History
         )
+    }
+}
+
+@Composable
+private fun timeOfDayGreeting(hourOfDay: Int): String {
+    return when (hourOfDay) {
+        in 4..10 -> stringResource(R.string.home_greeting_morning)
+        in 11..14 -> stringResource(R.string.home_greeting_afternoon)
+        in 15..17 -> stringResource(R.string.home_greeting_evening)
+        else -> stringResource(R.string.home_greeting_night)
     }
 }
 
@@ -638,14 +528,13 @@ private fun metricIcon(type: DashboardMetricType): ImageVector {
 
 @Composable
 private fun metricTint(type: DashboardMetricType): Color {
-    val semantic = LocalSemanticColors.current
     return when (type) {
         DashboardMetricType.NEW_ORDERS -> MaterialTheme.colorScheme.primary
         DashboardMetricType.IN_PROGRESS -> MaterialTheme.colorScheme.secondary
-        DashboardMetricType.WAITING_QC -> semantic.warning
-        DashboardMetricType.READY_FOR_PICKUP -> semantic.success
-        DashboardMetricType.NOT_PICKED_UP -> semantic.warning
-        DashboardMetricType.PENDING_PAYMENT -> semantic.warning
-        DashboardMetricType.ACTUAL_CASH_TODAY -> MaterialTheme.colorScheme.secondary
+        DashboardMetricType.WAITING_QC -> LaundryTheme.colors.warning
+        DashboardMetricType.READY_FOR_PICKUP -> LaundryTheme.colors.success
+        DashboardMetricType.NOT_PICKED_UP -> LaundryTheme.colors.warning
+        DashboardMetricType.PENDING_PAYMENT -> LaundryTheme.colors.info
+        DashboardMetricType.ACTUAL_CASH_TODAY -> MaterialTheme.colorScheme.primary
     }
 }
