@@ -1,17 +1,10 @@
-# DOC-014 — Change Log
+# Arsip awal — DOC-014 — Change Log
 
-**Status: TERSEBAR / BELUM DIREGISTER**
+**Status:** DIGANTIKAN oleh dokumen konsolidasi aktif.
 
-## Yang sudah dibahas
-- Riwayat perubahan kode dapat ditelusuri melalui commit Git.
-- Perubahan rancangan dan revisi keputusan terjadi di beberapa percakapan.
+Dokumen gap ini dipertahankan sebagai jejak tahap pemulihan awal. Gunakan dokumen aktif berikut sebagai sumber kerja:
+[DOC-014 — Change Log](../CHANGE_LOG.md)
 
-## Yang belum lengkap
-- Catatan perubahan produk/arsitektur yang tidak tercermin langsung dalam commit.
-- Versi dokumen dan tanggal efektif.
-- Alasan perubahan dan dampak kompatibilitas.
-- Referensi keputusan yang mengotorisasi perubahan.
-- Hubungan perubahan skema dengan migration dan data existing.
+Status pemulihan saat ini tercatat di [STATUS_DOKUMEN_DAN_PEMBAHASAN.md](STATUS_DOKUMEN_DAN_PEMBAHASAN.md).
 
-## Tindak lanjut
-Gunakan Git commit untuk perubahan kode dan change log untuk perubahan rancangan/keputusan. Jangan menggandakan seluruh commit message ke dokumen.
+Catatan: dokumen aktif merupakan konsolidasi materi yang dapat ditelusuri, bukan klaim seluruh keputusan teknis telah final. Isu yang belum diputuskan tetap ditandai OPEN/DEFERRED di dokumen aktif.
