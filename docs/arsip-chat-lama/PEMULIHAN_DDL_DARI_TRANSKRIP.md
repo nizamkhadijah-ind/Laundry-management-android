@@ -11,11 +11,11 @@
 | `CREATE TABLE` | 33 |
 | `CREATE INDEX` / `CREATE UNIQUE INDEX` | 33 |
 | `ALTER TABLE` | 1 |
-| Blok kode SQL/fragmen SQL terdeteksi | 78 |
+| Blok kode SQL/fragmen SQL terdeteksi | 76 |
 
 Angka tersebut menghitung kemunculan dalam transkrip, bukan jumlah objek final. Beberapa tabel/indeks muncul berulang sebagai contoh, revisi, atau alternatif.
 
-## Arsip ekstraksi lengkap\n\nSeluruh 78 blok kode SQL/fragmen SQL yang terdeteksi telah disimpan berurutan pada [arsip seluruh fragmen SQL literal](sql/seluruh-fragmen-sql-literal-dari-transkrip.md). Pengulangan dan fragmen constraint sengaja dipertahankan.\n\n## Kelompok DDL yang ditemukan
+## Arsip ekstraksi lengkap\n\nSeluruh 76 blok kode SQL/fragmen SQL yang terdeteksi telah disimpan dalam tiga file: [indeks](sql/seluruh-fragmen-sql-literal-dari-transkrip.md), [blok 01–25](sql/fragmen-sql-transkrip-01.md), [blok 26–50](sql/fragmen-sql-transkrip-02.md), dan [blok 51–76](sql/fragmen-sql-transkrip-03.md). Pengulangan dan fragmen constraint sengaja dipertahankan.\n\n## Kelompok DDL yang ditemukan
 
 ### Contoh awal / draft domain pelanggan dan pesanan
 - Sekitar baris 21.197: `customers`, `orders`.
@@ -211,3 +211,8 @@ CREATE TABLE package_feature_assignments (
 ## Keputusan kerja
 
 DDL yang ditemukan **dipulihkan sebagai bahan rancangan**. Statusnya belum boleh dinaikkan menjadi `LULUS VALIDASI` sebelum rekonsiliasi dan pengujian di atas selesai. Implementasi milestone tetap dapat berjalan untuk bagian yang dependensinya sudah jelas dan tidak bertentangan dengan rancangan ini.
+
+
+## Pembatasan status backup
+
+Backup dokumen hasil pemulihan sudah disimpan di GitHub. ZIP ekspor mentah tidak disalin ke repository. Peta sumber hanya indeks 36 percakapan; arsip C–H merupakan rekonstruksi/konsolidasi, bukan transkripsi verbatim. DDL di dokumen ini dan file SQL historis bukan migration final.
