@@ -25,6 +25,7 @@ Catat tanggal, dokumen/Decision ID, perubahan, alasan, dampak database/kode/migr
 | 10 Des 2026 | CRM sederhana: B2 `customer_notes`, B3 `customer_preferences`, B4 `customer_follow_ups` dikoreksi menjadi MVP Inti; test acceptance CRM ditambahkan | Data Dictionary, Audit Domain B, Test Strategy, Verification Matrix |
 | 10 Des 2026 | A1–A10 Data Dictionary Group A dibandingkan dengan Data Dictionary Final; field dan tipe sama, aturan/constraint yang dibandingkan cocok; Group A ditandai mirror | `DATA_DICTIONARY_GROUP_A.md`; `DATA_DICTIONARY_FINAL.md`; Verification Matrix |
 | 10 Des 2026 | Perbedaan qualified tables Domain H dipetakan sampai nama cache, acknowledgement, dan dua server additions; source-only acknowledgement tidak dihitung sebelum keputusan rename | Master Table Inventory; Audit Inventaris; Verification Matrix |
+| 10 Des 2026 | DEC-OPEN-13–15 dan R-DB-11 mencatat tiga kelompok persetujuan pengguna yang dibutuhkan untuk menutup konflik ownership A/G, E/H dan D/F, serta baseline Domain H | Decision Register; Risk Register; Verification Matrix |
 
 ## Implementasi yang tercatat
 - Android Kotlin, Jetpack Compose, Material 3, Room.
