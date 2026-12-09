@@ -134,14 +134,25 @@ Catatan penting:
 ## 7. Perubahan Domain H dari sumber historis
 
 Sumber historis tidak seragam:
-- Blueprint Domain H pada percakapan `Rancang Aplikasi Laundry (28)` menyebut 8 tabel lokal dan 30 tabel server.
-- Data Dictionary yang lebih baru membagi H menjadi 6 tabel lokal (H1–H6) dan 32 tabel server (H7–H38).
+- Transkrip memuat dua versi: percakapan `Rancang Aplikasi Laundry (20)` pada 2026-12-07 14:02 menyebut 6 tabel lokal + 32 server; percakapan `Rancang Aplikasi Laundry (27)` pada 2026-12-07 22:49 dan `Rancang Aplikasi Laundry (28)` pada 2026-12-07 23:08 secara eksplisit menyebut 8 tabel lokal + 30 server.
+- Data Dictionary yang tersimpan saat ini membagi H menjadi 6 tabel lokal (H1–H6) dan 32 tabel server (H7–H38). Dengan demikian, dokumen saat ini tidak otomatis lebih baru/lebih otoritatif daripada percakapan 8+30; urutan keputusan dan persetujuannya masih harus ditelusuri.
 - Dua nama lokal `central_announcement_cache` dan `announcement_acknowledgement_queue` muncul pada daftar Domain G/ERD, bukan pada H1–H6 Data Dictionary.
 - `app_update_records` juga berada pada daftar G di ERD, tetapi belum memiliki definisi tabel pada Data Dictionary.
 - `central_partner_rewards` muncul sebagai tambahan katalog hadiah pusat.
 - `partner_program_rules` muncul pada E dan H di Data Dictionary, sehingga harus mempunyai satu pemilik kanonis.
 
-Perubahan 8+30 menjadi 6+32 dapat dipahami sebagai perubahan klasifikasi dan penambahan/relokasi tabel, bukan bukti bahwa dua tabel lokal harus dihapus. Akan tetapi, daftar perubahan dan keputusan pemiliknya belum ditulis secara konsisten dalam seluruh dokumen.
+Perbedaan 8+30 pada transkrip dengan 6+32 pada Data Dictionary dapat mencerminkan perubahan klasifikasi dan penempatan tabel, tetapi belum ada bukti cukup untuk menetapkan arah perubahan atau menyebutnya keputusan final. Dua tabel lokal yang muncul pada versi 8+30 juga muncul di daftar G ERD; ini mendukung hipotesis relokasi/duplikasi domain, bukan penghapusan fisik. Penambahan `central_partner_rewards` dan penempatan `partner_program_rules` pada E/H perlu ditelusuri sebagai perubahan terpisah.
+
+### 7.1 Jejak sumber transkrip yang relevan
+
+| Percakapan | Waktu UTC | Temuan sumber |
+|---|---|---|
+| `Rancang Aplikasi Laundry (20)` | 2026-12-07 14:02 | Versi H 6 lokal + 32 server |
+| `Rancang Aplikasi Laundry (27)` | 2026-12-07 22:49 | Blueprint H 8 lokal + 30 server |
+| `Rancang Aplikasi Laundry (28)` | 2026-12-07 23:08 | Data Dictionary Domain H menyebut 8 lokal + 30 server; Domain G juga memuat cache pengumuman, antrean acknowledgement, dan app update |
+| `Rancang Aplikasi Laundry (29)` | 2026-12-07 23:21–23:49 | `central_partner_rewards` muncul sebagai katalog resmi server dalam Domain E; inventaris H 8+30 masih dipakai |
+
+Catatan: cuplikan sumber di atas berasal dari pesan assistant dalam ekspor. Pesan tersebut membuktikan riwayat rancangan, tetapi tidak sendirinya membuktikan persetujuan eksplisit pengguna.
 
 ## 8. Status bukti dan persetujuan
 
