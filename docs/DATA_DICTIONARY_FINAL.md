@@ -1537,8 +1537,7 @@ Constraint:
 
 ### D5. `payment_deposit_allocations`
 
-MVP Lanjutan
-
+MVP Inti
 Menghubungkan pembayaran dengan transaksi deposit pelanggan.
 
 | Kolom                  | Tipe    | Ketentuan |
@@ -1554,8 +1553,7 @@ Alokasi ini digunakan ketika penerimaan pembayaran menghasilkan penambahan depos
 
 ### D6. `payment_credit_allocations`
 
-MVP Lanjutan
-
+MVP Inti
 Menghubungkan pembayaran dengan transaksi kredit pelanggan.
 
 | Kolom                 | Tipe    | Ketentuan |
@@ -1735,8 +1733,7 @@ Aturan:
 
 ### D13. `receivables`
 
-MVP Lanjutan
-
+MVP Inti
 Mencatat piutang pelanggan.
 
 | Kolom              | Tipe    | Ketentuan                           |
@@ -1757,8 +1754,7 @@ Saldo piutang harus dapat direkonstruksi dari kewajiban, alokasi pembayaran, wri
 
 ### D14. `receivable_write_offs`
 
-MVP Lanjutan
-
+MVP Inti
 Mencatat penghapusan piutang sebagai kerugian usaha.
 
 | Kolom               | Tipe    | Ketentuan |
@@ -1775,8 +1771,7 @@ Write-off bukan pembayaran. Jika pelanggan membayar kembali utang yang sudah dih
 
 ### D15. `customer_deposits`
 
-MVP Lanjutan
-
+MVP Inti
 Mencatat akun deposit pelanggan.
 
 | Kolom          | Tipe    | Ketentuan      |
@@ -1793,8 +1788,7 @@ Saldo deposit tidak disimpan sebagai sumber kebenaran di tabel ini. Saldo dihitu
 
 ### D16. `customer_deposit_transactions`
 
-MVP Lanjutan
-
+MVP Inti
 Mencatat mutasi deposit pelanggan.
 
 | Kolom                    | Tipe    | Ketentuan                                     |
@@ -1826,8 +1820,7 @@ Aturan:
 
 ### D17. `customer_deposit_transfers`
 
-MVP Lanjutan
-
+MVP Inti
 Mencatat pemindahan deposit antar pelanggan.
 
 | Kolom                  | Tipe    | Ketentuan |
@@ -1845,8 +1838,7 @@ Transfer harus atomik: debit dari deposit asal dan kredit ke deposit tujuan. Jik
 
 ### D18. `customer_credits`
 
-MVP Lanjutan
-
+MVP Inti
 Menyimpan akun kredit pelanggan yang berasal dari kelebihan pembayaran atau mekanisme lain yang sah.
 
 | Kolom         | Tipe    | Ketentuan      |
@@ -1863,8 +1855,7 @@ Kredit pelanggan berbeda dari deposit. Jangan menyatukan kedua saldo tersebut.
 
 ### D19. `customer_credit_transactions`
 
-MVP Lanjutan
-
+MVP Inti
 Mencatat mutasi kredit pelanggan.
 
 | Kolom                    | Tipe    | Ketentuan                             |
