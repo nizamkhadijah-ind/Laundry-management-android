@@ -1,18 +1,10 @@
-# DOC-003 — MVP Scope & Acceptance Criteria
+# Arsip awal — DOC-003 — MVP Scope & Acceptance Criteria
 
-**Status: KURANG PEMBAHASAN**
+**Status:** DIGANTIKAN oleh dokumen konsolidasi aktif.
 
-## Yang sudah dibahas
-- Batas MVP dan roadmap bertahap M0–M6 telah dibahas.
-- Urutan implementasi dan prinsip tidak memasukkan fitur lanjutan terlalu dini sudah ditetapkan.
-- Beberapa aturan produk dan penerimaan fitur dibahas pada percakapan masing-masing.
+Dokumen gap ini dipertahankan sebagai jejak tahap pemulihan awal. Gunakan dokumen aktif berikut sebagai sumber kerja:
+[DOC-003 — MVP Scope & Acceptance Criteria](../MVP_SCOPE_AND_ACCEPTANCE.md)
 
-## Yang belum lengkap
-- Daftar seluruh fitur MVP dengan ID unik.
-- Kriteria penerimaan Given/When/Then per fitur.
-- Kriteria negatif, edge case, kondisi offline, kegagalan simpan, restart, dan pemulihan.
-- Definisi bukti kelulusan: unit test, instrumented test, uji perangkat fisik, atau verifikasi manual.
-- Traceability antara fitur, business rule, tabel, layar, dan test case.
+Status pemulihan saat ini tercatat di [STATUS_DOKUMEN_DAN_PEMBAHASAN.md](STATUS_DOKUMEN_DAN_PEMBAHASAN.md).
 
-## Tindak lanjut
-Lengkapi acceptance criteria per milestone sebelum fitur terkait dinyatakan selesai. Jangan menahan implementasi fitur yang spesifikasinya sudah cukup jelas.
+Catatan: dokumen aktif merupakan konsolidasi materi yang dapat ditelusuri, bukan klaim seluruh keputusan teknis telah final. Isu yang belum diputuskan tetap ditandai OPEN/DEFERRED di dokumen aktif.
