@@ -46,7 +46,7 @@ Sinkronisasi penuh, admin pusat, lisensi, program mitra dan multi-device tidak d
 - Metode pembayaran dapat dikonfigurasi pemilik; satu proses dapat memakai satu atau beberapa metode.
 - Pembayaran dapat mencakup satu atau beberapa pesanan milik satu atau beberapa pelanggan; pembayar pihak ketiga diperbolehkan dan dicatat terpisah dari pemilik tagihan.
 - Pembayaran sebagian, pelunasan, pembayaran piutang, deposit, saldo titipan, kelebihan pembayaran, refund, dan pengembalian deposit didukung.
-- Piutang mendukung batas kredit pelanggan, jatuh tempo, pengingat, write-off dengan persetujuan pemilik, dan histori pembayaran.
+- Piutang mendukung batas kredit per pelanggan (termasuk tanpa batas), peringatan mendekati batas dan persetujuan pemilik saat terlampaui; jatuh tempo 7/14/30 hari atau tanggal khusus; penanda keterlambatan; pengingat yang berhenti saat lunas; write-off dengan alasan/persetujuan pemilik; dan pembayaran kembali yang tertaut ke histori piutang.
 - Deposit dan saldo titipan tidak kedaluwarsa otomatis; transfer antar pelanggan memerlukan persetujuan pemilik dan proses atomik.
 - Multi-akun kas/bank/e-wallet, pengeluaran, transfer antar-akun, setoran/penarikan, serta koreksi dengan alasan dan audit didukung.
 - Deposit/saldo titipan usage bukan penerimaan kas baru.
