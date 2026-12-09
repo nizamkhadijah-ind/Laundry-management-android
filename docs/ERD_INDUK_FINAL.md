@@ -1,3 +1,5 @@
+> **Koreksi hitungan per 2026-12-10:** angka 140 LOCAL +32 SERVER /172 pada ringkasan historis di dokumen ini bukan inventaris kanonis. Master Table Inventory memakai identitas `(database, table_name)` dan menemukan union sementara 173 identitas fisik (141 LOCAL +32 SERVER), 172 nama berbeda. Tambahan satu identitas adalah cache lokal `partner_program_rules` E12 yang terpisah dari sumber aturan SERVER H34. Daftar rinci ERD masih belum sinkron; status tetap OPEN.
+
 ### Tahap 7 — Penyusunan ERD Induk Final
 
 ### Bagian 1: Konvensi Database dan Pemisahan Lokal–Server
