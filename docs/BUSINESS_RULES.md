@@ -66,34 +66,38 @@
 
 ## 7. Pembayaran dan penerimaan kas
 
-1. Metode pembayaran, rekening penerima, payment record, financial transaction, dan account posting adalah konsep terpisah.
-2. Metode: cash, transfer, QRIS, e-wallet, debit/credit card, other.
-3. Satu order dapat menerima DP, pembayaran parsial, dan pelunasan; beberapa pembayaran/metode diperbolehkan.
-4. Konfirmasi pembayaran non-tunai memerlukan verifikasi. Transfer/QRIS yang belum diverifikasi bukan penerimaan final.
-5. Tunai mencatat uang diterima dan kembalian. Non-tunai tidak memiliki kembalian.
-6. Pembayar dapat berbeda dari pelanggan/debitur; catat pihak pembayar terpisah.
-7. `payments` mencatat uang yang benar-benar diterima, bukan wadah umum untuk penggunaan deposit/kredit.
-8. Deposit dan customer credit adalah kewajiban/saldo tersimpan yang digunakan sebagai sumber settlement; pemakaiannya bukan penerimaan kas baru.
-9. Kelebihan pembayaran tidak boleh diam-diam menjadi pendapatan; perlakukan sebagai deposit/kredit yang tercatat atau refund.
-10. Refund penuh/sebagian tidak boleh melebihi uang yang benar-benar diterima. Metode refund dapat berbeda dari metode penerimaan, tetapi keduanya harus dicatat.
-11. Pengembalian uang tunai adalah cash outflow; konversi ke deposit/kredit adalah perubahan liabilitas, bukan cash refund.
-12. Write-off hanya oleh owner/role yang diotorisasi, wajib alasan; write-off adalah kerugian, bukan pembayaran.
-13. Penagihan piutang yang pulih setelah write-off dicatat sebagai penerimaan baru yang tertaut ke piutang lama.
-14. Transfer deposit antar pelanggan memerlukan persetujuan owner dan debit/kredit terkait harus atomik.
-15. Alokasi pembayaran lintas order/customer merupakan fitur lanjutan dan harus menjaga total alokasi tidak melebihi sumber.
+1. Metode pembayaran dapat ditambah/dinonaktifkan oleh pemilik; metode bawaan dapat mencakup tunai, transfer, QRIS, e-wallet, kartu debit/kredit, dan metode lain. Integrasi API otomatis bukan syarat MVP.
+2. Metode pembayaran, rekening penerima, payment record, financial transaction, dan account posting adalah konsep terpisah.
+3. Satu proses pembayaran dapat menggunakan satu atau beberapa metode melalui transaksi pembayaran terpisah yang terhubung ke satu proses settlement.
+4. Pembayaran dapat berupa DP, parsial, pelunasan, pembayaran sekaligus, pembayaran piutang, dan alokasi ke satu atau banyak pesanan.
+5. Satu proses pembayaran dapat dialokasikan ke pesanan milik satu atau banyak pelanggan. Pembayar dapat berbeda dari pemilik tagihan; payer dan debtor/customer wajib dapat dibedakan.
+6. Konfirmasi pembayaran non-tunai memerlukan verifikasi. Transfer/QRIS yang belum diverifikasi bukan penerimaan final.
+7. Tunai mencatat uang diterima dan kembalian. Non-tunai tidak memiliki kembalian.
+8. `payments` mencatat uang yang benar-benar diterima, bukan wadah umum untuk penggunaan deposit/saldo titipan/kredit.
+9. Deposit sukarela dan saldo titipan dari kelebihan pembayaran adalah dua kewajiban/saldo tersimpan yang berbeda; keduanya memiliki ledger terpisah dan tidak kedaluwarsa otomatis.
+10. Kelebihan pembayaran tidak boleh diam-diam menjadi pendapatan; pemilik dapat mengembalikan atau menyimpannya sebagai saldo titipan. Pilihan dan transaksi harus tercatat.
+11. Deposit dan saldo titipan dapat digunakan untuk membayar satu atau beberapa pesanan; pemakaian bukan penerimaan kas baru.
+12. Refund penuh/sebagian tidak boleh melebihi uang yang benar-benar diterima. Metode refund boleh berbeda dari metode penerimaan; keduanya harus dicatat.
+13. Pengembalian uang tunai adalah cash outflow; konversi ke deposit/saldo titipan adalah perubahan liabilitas, bukan cash refund.
+14. Transfer deposit maupun saldo titipan antar pelanggan memerlukan persetujuan owner, identitas asal/penerima, alasan, serta debit/kredit atomik. Saldo sengketa/blokir tidak dapat dipindahkan.
+15. Pembayaran pihak ketiga tidak memindahkan kewajiban dari pelanggan pemilik tagihan; identitas pembayar dan pemilik tagihan tetap terpisah.
+16. Piutang dapat dibayar sebagian/lunas, memiliki limit per pelanggan dan jatuh tempo; write-off memerlukan persetujuan owner, alasan, dan histori. Pembayaran setelah write-off dicatat sebagai penerimaan baru yang tertaut ke piutang lama.
 
 ## 8. Ledger keuangan dan akun
 
-1. Financial transaction mencatat kejadian finansial; account transaction mencatat posting aktual pada akun kas/bank.
+1. Financial transaction mencatat kejadian finansial; account transaction mencatat posting aktual pada akun kas/bank/e-wallet.
 2. Setiap sumber financial transaction harus tepat satu jenis sumber yang sah (whitelist); tidak boleh referensi polimorfik tanpa validasi.
 3. Satu kejadian uang tidak boleh menghasilkan posting akun ganda.
 4. Account transfer menghasilkan pasangan posting OUT dan IN yang seimbang dalam satu transaksi atomik.
 5. Expense dan expense payment adalah entitas berbeda; biaya pengeluaran tidak otomatis berarti uang sudah dibayar.
-6. `supplier_payments` mencatat uang keluar aktual ke pemasok; `inventory_purchase_payments` hanya mengalokasikan pembayaran ke dokumen pembelian.
-7. Tidak boleh ada dua account movement untuk satu supplier payment.
-8. Saldo akun/deposit/kredit/piutang merupakan proyeksi ledger. Dilarang edit saldo langsung.
-9. Koreksi dilakukan dengan reversal/adjustment yang memiliki referensi ke transaksi asal dan audit.
-10. Semua posting, alokasi, dan perubahan status yang saling bergantung harus atomik.
+6. Pengeluaran operasional, pembayaran pengeluaran, transfer antarakun, setoran tunai ke bank, dan penarikan tunai dari bank dicatat sebagai kejadian yang tepat; transfer bukan pendapatan atau biaya.
+7. `supplier_payments` mencatat uang keluar aktual ke pemasok; `inventory_purchase_payments` hanya mengalokasikan pembayaran ke dokumen pembelian.
+8. Tidak boleh ada dua account movement untuk satu supplier payment.
+9. Pemilik dapat mengelola beberapa akun kas/bank/e-wallet dan akun penerimaan lain. Akun yang sudah memiliki transaksi dinonaktifkan, bukan dihapus.
+10. Saldo akun/deposit/saldo titipan/piutang merupakan proyeksi ledger. Dilarang edit saldo langsung.
+11. Koreksi dilakukan dengan reversal/adjustment yang memiliki referensi ke transaksi asal, alasan, aktor, waktu, dan audit. Tidak boleh mengedit posting lama.
+12. Semua posting, alokasi, transfer, dan perubahan status yang saling bergantung harus atomik dan idempotent.
+
 
 ## 9. Kredit mitra parfum
 
