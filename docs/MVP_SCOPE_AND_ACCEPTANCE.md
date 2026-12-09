@@ -19,9 +19,9 @@ MVP menyediakan operasional laundry offline-first pada Android. Setiap milestone
 Sinkronisasi penuh, admin pusat, lisensi, program mitra dan multi-device tidak dipaksakan ke MVP lokal awal.
 
 ## 3. Ruang lingkup
-**MVP operasional:** setup satu usaha/perangkat utama; owner/PIN; dashboard data nyata; pelanggan dan nomor member otomatis; CRM terintegrasi (preferensi, catatan penanganan, follow-up); katalog kiloan/satuan; pesanan multi-item; pemeriksaan awal opsional; produksi/QC/serah-terima; pembayaran manual/parsial; nota digital, WhatsApp manual, PDF, printer Bluetooth kompatibel; backup/export.
+**MVP operasional:** setup satu usaha/perangkat utama; owner/PIN; dashboard data nyata; pelanggan dan nomor member otomatis; CRM terintegrasi (preferensi, catatan penanganan, follow-up); katalog kiloan/satuan; pesanan multi-item; pemeriksaan awal opsional; produksi/QC/serah-terima; modul keuangan komprehensif (metode pembayaran custom, pembayaran campuran/bertahap, alokasi lintas pesanan dan pelanggan, pembayaran pihak ketiga, piutang, deposit, saldo titipan, refund, multi-akun, pengeluaran, transfer dan koreksi ber-audit); nota digital, WhatsApp manual, PDF, printer Bluetooth kompatibel; backup/export.
 
-**MVP lanjutan:** loyalty pelanggan, promosi/segmentasi, batch/work group, pengambilan sebagian, keuangan lanjutan, inventory/purchasing/aset, admin pusat dan program mitra.
+**MVP lanjutan:** loyalty pelanggan, promosi/segmentasi, batch/work group, inventory/purchasing/aset, admin pusat dan program mitra. Kompleksitas modul keuangan MVP dibangun bertahap per sub-milestone; kemampuan pembayaran/piutang/deposit/saldo titipan yang telah disetujui tidak dipindahkan ke roadmap.
 
 **Ditunda:** QR member, WhatsApp API otomatis, barcode/rak, konsumsi chemical otomatis per kg, sync multi-device penuh, aplikasi kafe/restoran. Ekspansi kafe/restoran hanya visi jangka panjang.
 
@@ -43,8 +43,13 @@ Sinkronisasi penuh, admin pusat, lisensi, program mitra dan multi-device tidak d
 - Nomor order human-readable terpisah dari UUID, unik, immutable, tidak reuse.
 - Perubahan order tersimpan memerlukan alasan dan revision history.
 - Status order dan payment terpisah.
-- Satu order dapat menerima beberapa pembayaran/metode.
-- Deposit/credit usage bukan penerimaan kas baru.
+- Metode pembayaran dapat dikonfigurasi pemilik; satu proses dapat memakai satu atau beberapa metode.
+- Pembayaran dapat mencakup satu atau beberapa pesanan milik satu atau beberapa pelanggan; pembayar pihak ketiga diperbolehkan dan dicatat terpisah dari pemilik tagihan.
+- Pembayaran sebagian, pelunasan, pembayaran piutang, deposit, saldo titipan, kelebihan pembayaran, refund, dan pengembalian deposit didukung.
+- Piutang mendukung batas kredit pelanggan, jatuh tempo, pengingat, write-off dengan persetujuan pemilik, dan histori pembayaran.
+- Deposit dan saldo titipan tidak kedaluwarsa otomatis; transfer antar pelanggan memerlukan persetujuan pemilik dan proses atomik.
+- Multi-akun kas/bank/e-wallet, pengeluaran, transfer antar-akun, setoran/penarikan, serta koreksi dengan alasan dan audit didukung.
+- Deposit/saldo titipan usage bukan penerimaan kas baru.
 - QC gagal menghasilkan temuan/rework; handover kumulatif tidak boleh melebihi kuantitas.
 - Loyalty points diberikan setelah full handover, sekali per order.
 - Receipt historis mempertahankan snapshot template.
@@ -54,4 +59,4 @@ Sinkronisasi penuh, admin pusat, lisensi, program mitra dan multi-device tidak d
 Bukti minimal: commit/diff yang dapat diperiksa; hasil build/test aktual bila relevan; migration/database test; uji perangkat fisik; catatan versi APK/commit, langkah, hasil dan defect. Laporan AI Studio bukan bukti. CI hanya dinyatakan lulus jika workflow benar-benar dijalankan.
 
 ## 7. Hal terbuka
-Acceptance rinci per layar/transisi; default workflow produksi; tarif paket dan rasio kredit/poin mitra; biaya penyimpanan; klasifikasi tabel Domain E/F/H; kebijakan pengambilan sebagian; kontrak sync. Jangan mengubah rekomendasi menjadi keputusan final tanpa persetujuan.
+Acceptance rinci per layar/transisi; desain fisik alokasi pembayaran lintas pelanggan; identitas terstruktur untuk pembayar yang merupakan pelanggan terdaftar; mekanisme transfer saldo titipan (customer credit) antar pelanggan; tabel/ledger koreksi akun; default workflow produksi; tarif paket dan rasio kredit/poin mitra; biaya penyimpanan; klasifikasi tabel Domain E/F/H; kontrak sync. Jangan mengubah rekomendasi menjadi keputusan final tanpa persetujuan.
