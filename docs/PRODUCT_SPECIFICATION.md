@@ -145,7 +145,7 @@ WhatsApp:
 - Pembayaran piutang, kelebihan pembayaran, refund penuh/sebagian, dan pengembalian deposit.
 - Deposit sukarela dan saldo titipan dari kelebihan pembayaran dikelola sebagai dua jenis saldo terpisah; keduanya dapat dipakai untuk satu atau beberapa pesanan dan tidak kedaluwarsa otomatis.
 - Pemindahan deposit maupun saldo titipan antar pelanggan memerlukan persetujuan pemilik, alasan, identitas asal/penerima, serta debit-kredit atomik.
-- Pengelolaan piutang: daftar per pelanggan/pesanan, pembayaran sebagian/lunas, batas kredit per pelanggan, jatuh tempo yang dapat dikonfigurasi, pengingat, write-off oleh pemilik dengan alasan, dan pencatatan penerimaan kembali setelah write-off.
+- Pengelolaan piutang: daftar per pelanggan/pesanan, pembayaran sebagian/lunas, batas kredit per pelanggan (termasuk tanpa batas), peringatan mendekati batas dan approval owner saat terlampaui, jatuh tempo 7/14/30 hari atau tanggal khusus, penanda keterlambatan, pengingat yang berhenti saat lunas, write-off owner dengan alasan, dan pencatatan penerimaan kembali setelah write-off.
 - Pengelolaan beberapa akun kas, rekening bank, e-wallet, dan akun penerimaan lain; saldo awal, riwayat mutasi, serta status aktif/nonaktif.
 - Pengeluaran operasional, pembayaran pengeluaran, transfer antar-akun, setoran tunai ke bank, penarikan tunai dari bank, refund, dan koreksi transaksi/saldo dengan alasan serta audit.
 - Semua transaksi/alokasi/posting yang saling bergantung harus atomik, idempotent, dan dapat direkonstruksi dari ledger.
