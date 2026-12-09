@@ -38,3 +38,5 @@ Catat tanggal, dokumen/Decision ID, perubahan, alasan, dampak database/kode/migr
 Tanggal efektif beberapa revisi inventory (171/172; 139/140 local), konflik DDL/ERD/dictionary, perubahan applicationId, dan perbedaan tema awal vs baseline implementasi perlu ditelusuri ke commit/transkrip sebelum diberi tanggal final.
 
 Format entri: YYYY-MM-DD | DOC/DEC ID | perubahan | alasan | dampak | migration | commit | status verifikasi.
+
+| 10 Des 2026 | DEC-OPEN-13–15 disahkan mengikuti rekomendasi teknis: settings→G; approval queue dan announcement cache/outbox→H; supplier_payments→D; inventory_batch_allocations→F; Domain E=25 LOCAL+2 SERVER dan H=8 LOCAL+30 SERVER; server acknowledgement memakai `announcement_acknowledgements` | Ownership baseline disepakati; ERD/Data Dictionary masih perlu relokasi definisi dan ID; tidak ada DDL/migration dibuat |
