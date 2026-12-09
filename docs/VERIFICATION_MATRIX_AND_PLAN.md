@@ -41,7 +41,7 @@ Verifikasi dibedakan menjadi:
 
 Transkrip mentah `Rancang Aplikasi Laundry (7)` tanggal 7 Desember 2026 telah diperiksa pada rangkaian pesan pembayaran. Pengguna secara eksplisit menyetujui metode pembayaran yang dapat dikonfigurasi, pembayaran gabungan/metode campuran, pembayaran lintas pesanan dan lintas pelanggan, payer pihak ketiga, deposit, saldo titipan, piutang, refund, pengeluaran, transfer akun, setoran/penarikan, serta koreksi beralasan dan audit. Keputusan dicatat sebagai DEC-068–DEC-071.
 
-Dokumen Product Specification, MVP Scope, Functional Specification, dan Business Rules telah diselaraskan pada tingkat ruang lingkup. Data Dictionary D5, D6, D13–D19 telah diklasifikasikan ulang sebagai MVP Inti. **Ini belum berarti skema fisiknya lulus:** grouping satu proses pembayaran multi-metode, identitas payer terstruktur, transfer saldo titipan antar pelanggan, dan sumber transaksi koreksi akun masih harus dirancang dan diverifikasi. Risk Register mencatat R-FIN-01 sampai R-FIN-04.
+Dokumen Product Specification, MVP Scope, Functional Specification, dan Business Rules telah diselaraskan pada tingkat ruang lingkup. Data Dictionary D5, D6, D13–D19 telah diklasifikasikan ulang sebagai MVP Inti. **Ini belum berarti skema fisiknya lulus:** grouping satu proses pembayaran multi-metode, identitas payer terstruktur, transfer saldo titipan antar pelanggan, sumber transaksi koreksi akun, dan field credit limit per customer masih harus dirancang dan diverifikasi. Risk Register mencatat R-FIN-01 sampai R-FIN-04.
 
 ## 3. Urutan kerja verifikasi
 
