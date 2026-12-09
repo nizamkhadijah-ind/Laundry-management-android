@@ -118,3 +118,10 @@ Verifikasi teknis belum lulus. Gap yang tersisa: grouping satu proses pembayaran
 Matriks pengujian diperluas dengan skenario M5 untuk pembayaran multi-metode/lintas pelanggan, payer pihak ketiga, kelebihan pembayaran, deposit/saldo titipan, piutang, refund, multi-akun, transfer, dan koreksi. Aturan piutang 7/14/30 hari, limit per pelanggan, reminder, dan write-off juga diperinci di Product Specification, MVP Scope, Functional Specification, dan Business Rules.
 
 Audit Data Dictionary Domain D menemukan gap fisik yang harus ditutup sebelum DDL: grouping payment campuran, payer customer reference, transfer saldo titipan/customer credit, account adjustment source, credit limit per customer, serta tiga nama kolom yang hilang pada `account_transfers`. D5/D6/D13–D19 dan D21 ditandai MVP Inti; D20 supplier payments tetap MVP Lanjutan mengikuti inventory/purchasing. Tidak ada tabel baru ditambahkan.
+
+
+## Pembaruan 2026-12-10 — koreksi identitas fisik inventaris
+
+Audit ulang memakai kunci `(database, table_name)` menemukan bahwa 172 adalah jumlah nama berbeda, bukan jumlah tabel fisik. `partner_program_rules` memiliki dua identitas fisik yang sah: E12 cache LOCAL dan H34 authoritative SERVER. Hasil sementara: ERD 165 identitas fisik; Data Dictionary 170 identitas fisik setelah tiga duplikasi A/G digabung; union 173 identitas fisik (141 LOCAL +32 SERVER) dengan 172 nama berbeda. Master Table Inventory diperbarui menjadi 173 baris.
+
+Tiga tabel pengaturan A/G tetap konflik karena berada pada database lokal yang sama. `central_approval_request_queue` E/H dan `supplier_payments` D/F tetap konflik. Cache lokal `partner_program_rules` belum tercantum di ERD. Semua ini masih OPEN; tidak ada perubahan schema fisik atau migration.
