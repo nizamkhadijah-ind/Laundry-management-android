@@ -120,7 +120,7 @@
     <string name="app_info_section">Informasi Aplikasi</string>
     <string name="app_info_name_label">Nama Aplikasi</string>
     <string name="app_info_id_label">Application ID</string>
-    <string name="app_info_id_value">com.nizamkhadijah.laundrymanagement</string>
+    <string name="app_info_id_value">com.sumberbarokah.zamira</string>
     <string name="app_info_stage_label">Tahap Pengembangan</string>
     <string name="app_info_stage_value">Fondasi UI Awal (M0)</string>
     <string name="app_info_locale_label">Bahasa &amp; Mata Uang</string>
