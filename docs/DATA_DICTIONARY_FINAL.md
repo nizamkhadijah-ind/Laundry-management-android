@@ -1883,45 +1883,52 @@ created_at INTEGER Wajib
 Semua mutasi harus mempunyai sumber yang dapat ditelusuri. Saldo negatif dilarang kecuali ada kebijakan khusus yang disetujui dan dirancang terpisah.
 
 D20. supplier_payments
+
 Mencatat pembayaran kepada pemasok.
 
-MVP LanjutanKolom Tipe Ketentuan
-id TEXT PK
-business_id TEXT Wajib
-supplier_id TEXT FK
-payment_number TEXT Wajib
-financial_account_id TEXT FK
-payment_method_id TEXT FK
-amount INTEGER Rupiah
-payment_status TEXT PENDING, CONFIRMED, REVERSED
-reference_number TEXT Nullable
-paid_by_user_id TEXT Wajib
-paid_at INTEGER Wajib
-created_at INTEGER wajib
+**MVP Lanjutan** — mengikuti tahap inventory/purchasing; bukan bagian dari perluasan pembayaran pelanggan yang disetujui untuk MVP inti.
 
-Pembayaran pemasok adalah uang keluar. Jangan mencampurnya dengan payments yang mencatat uang masuk dari pelanggan.
+| Kolom | Tipe | Ketentuan |
+|---|---|---|
+| id | TEXT | PK |
+| business_id | TEXT | Wajib |
+| supplier_id | TEXT | FK |
+| payment_number | TEXT | Wajib |
+| financial_account_id | TEXT | FK |
+| payment_method_id | TEXT | FK |
+| amount | INTEGER | Rupiah |
+| payment_status | TEXT | PENDING, CONFIRMED, REVERSED |
+| reference_number | TEXT | Nullable |
+| paid_by_user_id | TEXT | Wajib |
+| paid_at | INTEGER | Wajib |
+| created_at | INTEGER | Wajib |
+
+Pembayaran pemasok adalah uang keluar. Jangan mencampurnya dengan `payments` yang mencatat uang masuk dari pelanggan.
 
 D21. account_transfers
+
 Mencatat perpindahan uang antarrekening usaha.
 
-MVP IntiTipe Ketentuan
-TEXT PK
-business_id TEXT Wajib
-transfer_number TEXT Wajib
-source_account_id TEXT FK
-destination_account_id TEXT FK
-INTEGER Rupiah
-transfer_status TEXT PENDING, CONFIRMED, REVERSED
-TEXT Nullable
-created_by_user_id TEXT Wajib
-confirmed_at INTEGER Nullable
-created_at INTEGER Wajib
+**MVP Inti**
+
+**Definisi kolom belum lengkap pada sumber Data Dictionary saat ini:** nama kolom untuk tiga elemen bertipe `TEXT PK`, `INTEGER Rupiah`, dan `TEXT Nullable` tidak tercantum. Nama kolom harus ditelusuri ke transkrip sebelum schema final; jangan menebak.
+
+| Kolom yang teridentifikasi | Tipe | Ketentuan |
+|---|---|---|
+| business_id | TEXT | Wajib |
+| transfer_number | TEXT | Wajib |
+| source_account_id | TEXT | FK |
+| destination_account_id | TEXT | FK |
+| transfer_status | TEXT | PENDING, CONFIRMED, REVERSED |
+| created_by_user_id | TEXT | Wajib |
+| confirmed_at | INTEGER | Nullable |
+| created_at | INTEGER | Wajib |
 
 Constraint:
-Rekening asal dan tujuan harus berbeda.
-Jumlah harus lebih dari nol.
-Transfer yang dikonfirmasi menghasilkan posting OUT dan IN dengan jumlah identik.
-Transfer tidak dihitung sebagai pendapatan atau pengeluaran usaha.
+- Rekening asal dan tujuan harus berbeda.
+- Jumlah harus lebih dari nol.
+- Transfer yang dikonfirmasi menghasilkan posting OUT dan IN dengan jumlah identik.
+- Transfer tidak dihitung sebagai pendapatan atau pengeluaran usaha.
 
 8.23. Temuan audit Kelompok D
 Ada beberapa masalah yang wajib dibereskan sebelum skema fisik dibuat.
