@@ -140,3 +140,8 @@ Perbandingan A1–A10 antara `DATA_DICTIONARY_GROUP_A.md` dan bagian A pada `DAT
 ## Pembaruan 2026-12-10 — rincian perbedaan Domain H
 
 Perbandingan qualified table antara arsip blueprint H8+30 dan Data Dictionary H6+32 menemukan: dua cache/queue pengumuman berpindah owner domain G/H tetapi tetap lokal; blueprint server memakai `central_announcement_acknowledgements` sedangkan DD memakai `announcement_acknowledgements`; DD memuat `partner_program_rules` dan `central_partner_rewards` sebagai tabel server tambahan. Kandidat `central_announcement_acknowledgements` tidak dihitung dalam 173 identitas master karena belum jelas apakah rename atau tabel berbeda. Semua perubahan ownership/nama tetap OPEN karena blueprint yang ditemukan merupakan pesan assistant, bukan persetujuan eksplisit pengguna.
+
+
+## Pembaruan 2026-12-10 — keputusan pengguna untuk menutup rekonsiliasi V2
+
+Decision Register menambahkan DEC-OPEN-13 sampai DEC-OPEN-15 untuk tiga kelompok keputusan yang tidak dapat disahkan dari rekomendasi assistant: owner tabel pengaturan A/G, owner approval queue dan koreksi supplier payment/inventory allocation, serta baseline Domain H dan nama acknowledgement server. Risk Register menambahkan R-DB-11. Semua tetap OPEN menunggu keputusan eksplisit pengguna.
