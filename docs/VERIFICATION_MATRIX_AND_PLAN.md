@@ -92,3 +92,13 @@ Dokumen Product Specification, MVP Scope, Functional Specification, dan Business
 - Tidak menjalankan workflow/build/test tanpa izin dan bukti aktual.
 - Setiap koreksi dokumen harus memperbarui indeks, status, Decision Register, dan Change Log bila relevan.
 - Pekerjaan dimulai dari V1 dan V2; dokumen P2 tidak boleh memperlebar scope MVP.
+
+
+## 2B. Persetujuan pengguna yang dibutuhkan untuk menutup V2
+
+Rekonsiliasi sumber telah mempersempit konflik menjadi tiga keputusan yang belum dapat disimpulkan dari pesan assistant atau balasan “Lanjut”:
+1. Pemilik tiga tabel pengaturan A8–A10 vs G1–G3 (satu tabel fisik per nama pada LOCAL).
+2. Pemilik `central_approval_request_queue` (ERD E vs DD H3) dan koreksi `supplier_payments` D/F dengan `inventory_batch_allocations` F17.
+3. Baseline Domain H 8 LOCAL+30 SERVER vs 6 LOCAL+32 SERVER, termasuk dua cache lokal, dua server additions, dan nama acknowledgement server.
+
+Keputusan ini harus dicatat di Decision Register sebelum daftar tabel dan domain ownership dibekukan.
