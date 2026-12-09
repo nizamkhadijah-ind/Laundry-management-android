@@ -1,17 +1,10 @@
-# DOC-015 — Open Issues & Risk Register
+# Arsip awal — DOC-015 — Open Issues & Risk Register
 
-**Status: TERSEBAR / BELUM DIREGISTER**
+**Status:** DIGANTIKAN oleh dokumen konsolidasi aktif.
 
-## Yang sudah dibahas
-- Sejumlah risiko teknis dan bisnis telah disebut, termasuk konsistensi data, sinkronisasi, keamanan, backup, dan ketergantungan antar-domain.
-- Beberapa masalah DDL dan acceptance criteria telah teridentifikasi.
+Dokumen gap ini dipertahankan sebagai jejak tahap pemulihan awal. Gunakan dokumen aktif berikut sebagai sumber kerja:
+[DOC-015 — Open Issues & Risk Register](../OPEN_ISSUES_RISK_REGISTER.md)
 
-## Yang belum lengkap
-- ID isu/risiko, deskripsi, kategori, probabilitas, dampak, dan prioritas.
-- Owner dan target penyelesaian.
-- Mitigasi, contingency plan, dan trigger eskalasi.
-- Status serta tanggal tinjau terakhir.
-- Keterkaitan dengan milestone dan keputusan terkait.
+Status pemulihan saat ini tercatat di [STATUS_DOKUMEN_DAN_PEMBAHASAN.md](STATUS_DOKUMEN_DAN_PEMBAHASAN.md).
 
-## Tindak lanjut
-Mulai dari risiko yang menghambat milestone aktif. Jangan mengisi daftar dengan risiko generik yang tidak memiliki tindakan mitigasi.
+Catatan: dokumen aktif merupakan konsolidasi materi yang dapat ditelusuri, bukan klaim seluruh keputusan teknis telah final. Isu yang belum diputuskan tetap ditandai OPEN/DEFERRED di dokumen aktif.
