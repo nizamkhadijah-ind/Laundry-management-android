@@ -16,16 +16,16 @@
 
 | Ukuran | Hasil |
 |---|---:|
-| Identitas fisik pada ERD rinci | 165 (134 LOCAL + 31 SERVER) |
-| Identitas fisik pada Data Dictionary setelah duplikasi ID/nama pada DB yang sama digabung | 170 (138 LOCAL + 32 SERVER) |
-| ID unik Data Dictionary | 173 |
-| Identitas fisik yang ada pada kedua dokumen | 162 |
-| Hanya ada pada ERD (database-qualified) | 3 |
-| Hanya ada pada Data Dictionary (database-qualified) | 8 |
+| Identitas fisik pada ERD rinci setelah rekonsiliasi daftar | 173 (141 LOCAL +32 SERVER) |
+| Identitas fisik Data Dictionary setelah duplikasi A8–A10 digabung | 172 (140 LOCAL +32 SERVER) |
+| ID tabel/legacy unik pada Data Dictionary | 175 |
+| Identitas fisik yang ada pada kedua dokumen | 172 |
+| Hanya ada pada ERD (database-qualified) | 1 (`app_update_records`) |
+| Hanya ada pada Data Dictionary (database-qualified) | 0 |
 | **Union identitas fisik sementara** | **173 (141 LOCAL + 32 SERVER)** |
 | Nama tabel berbeda tanpa membedakan database | 172 |
 
-**Koreksi hitungan:** sebelumnya 172 diperlakukan sebagai jumlah tabel fisik. Itu hanya jumlah nama berbeda tanpa kualifikasi database. Karena `partner_program_rules` muncul sebagai cache LOCAL (E12) dan sumber resmi SERVER (H34), identitas fisik gabungan menjadi **173**, terdiri dari 141 lokal +32 server. Angka ini tetap sementara karena konflik ownership dan daftar yang belum sinkron belum selesai.
+**Koreksi hitungan:** 172 adalah jumlah nama tabel berbeda; 173 adalah identitas fisik database-qualified karena `partner_program_rules` mempunyai cache LOCAL E12 dan authoritative SERVER E27. Setelah daftar ERD dan Data Dictionary diselaraskan, satu-satunya identitas yang masih belum memiliki definisi DD adalah `app_update_records`.
 
 ## 3. Master inventory — 173 identitas fisik
 
@@ -260,14 +260,13 @@ Baris baru boleh menjadi VERIFIED setelah:
 Status `APPROVED-USER` hanya untuk keputusan yang benar-benar disetujui pengguna. Status `VERIFIED` berarti pemeriksaan sumber/teknis selesai; keduanya tidak saling menggantikan.
 
 ## 6. Urutan penyelesaian dokumen
-1. Audit perbedaan kolom A8–A10 versus definisi kanonis G1–G3 sebelum memensiunkan referensi legacy.
-2. Audit E12 cache LOCAL versus E27 authoritative SERVER; pastikan tidak ada FK lintas database.
-3. Audit H-L07/H-L08, terutama idempotency acknowledgement dan aturan cache kedaluwarsa.
-4. Selaraskan seluruh daftar ERD, Data Dictionary, dan master inventory; hitung ulang subtotal.
-5. Lengkapi Data Dictionary untuk semua baris yang belum memiliki definisi atau kolomnya belum lengkap.
-6. Audit PK/FK/composite FK/UNIQUE/CHECK/default/nullability/index/delete policy dan relasi lintas domain.
-7. Hitung ulang subtotal domain dan LOCAL/SERVER; sinkronkan ERD, Data Dictionary, DATABASE_INVENTORY, README, status, dan Decision Register.
-8. Bekukan spesifikasi sebelum membuat DDL/migration.
+1. Audit perbedaan kolom A8–A10 versus G1–G3 dan putuskan definisi fisik final setelah sumber ditelusuri.
+2. Audit E12 cache LOCAL versus E27 authoritative SERVER; pastikan sinkronisasi tidak membuat FK lintas database.
+3. Audit H-L07/H-L08, terutama idempotency acknowledgement, retensi cache, dan status konfirmasi server.
+4. Verifikasi apakah `app_update_records` benar-benar disetujui sebagai tabel fisik; lengkapi DD jika ya, atau keluarkan dari ERD jika tidak.
+5. Audit seluruh PK/FK/composite FK/UNIQUE/CHECK/default/nullability/index/delete policy dan relasi lintas domain.
+6. Sinkronkan ringkasan, README, status, Decision Register, dan Change Log.
+7. Bekukan spesifikasi sebelum membuat DDL/migration.
 
 ## 7. Batas dan catatan
 - Sumber transkrip spesifik per tabel belum ditautkan sampai tingkat pesan; kolom sumber masih menunjukkan arsip domain.
@@ -275,7 +274,7 @@ Status `APPROVED-USER` hanya untuk keputusan yang benar-benar disetujui pengguna
 - Keputusan ownership tidak menambah atau menghapus identitas fisik; perpindahan pemilik domain sudah dicatat dan daftar ERD/DD mulai diselaraskan.
 - Tidak ada DDL, migration, build, test, atau workflow yang dijalankan.
 
-## 5. Keputusan ownership yang telah disahkan
+## 8. Keputusan ownership yang telah disahkan
 
 | Keputusan | Pemilik | Database | Tindakan dokumentasi |
 |---|---|---|---|
