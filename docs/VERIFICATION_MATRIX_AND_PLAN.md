@@ -1,0 +1,88 @@
+# Verification Matrix & Plan — Zamira Wash
+
+Tanggal: 2026-12-10  
+Branch acuan: `main`  
+Status: **OPEN — inventaris dokumen sudah ditriase; verifikasi isi per dokumen belum selesai.**
+
+## 1. Tujuan dan batas
+
+Dokumen ini menetapkan dokumen mana yang harus diverifikasi, bukti apa yang diperlukan, urutan kerjanya, dan kapan sebuah dokumen boleh dinyatakan VERIFIED. Fokusnya menyelesaikan dokumen yang menjadi dasar spesifikasi dan implementasi MVP. Tidak membuka fitur atau domain baru.
+
+Verifikasi dibedakan menjadi:
+- **Source verification:** klaim/keputusan cocok dengan pesan pengguna pada transkrip asli; rekomendasi assistant tidak otomatis menjadi keputusan.
+- **Cross-document verification:** istilah, aturan, batas MVP, nama tabel, relasi, dan status konsisten antar dokumen.
+- **Technical verification:** tipe data, PK/FK, constraint, index, transaksi, migration, serta kecocokan dengan Room/DDL yang benar-benar ada.
+- **Implementation evidence:** build/test/perangkat hanya dapat dinyatakan lulus jika bukti aktual tersedia. Dokumen test bukan bukti test sudah dijalankan.
+
+## 2. Prioritas dokumen
+
+| Prioritas | ID | Dokumen aktif | Yang harus diverifikasi | Temuan awal | Status |
+|---|---|---|---|---|---|
+| P0 | DOC-013 | `DECISION_REGISTER.md` | Status APPROVED-USER vs baseline; tautan pesan sumber; keputusan OPEN/DEFERRED; nomor dan tanggal keputusan | Beberapa keputusan berstatus APPROVED-BASELINE tanpa rujukan persetujuan eksplisit; DEC-059 memakai angka sebelum master terkoreksi; ditemukan literal `\\n\\n` pada heading bagian terakhir yang merusak format Markdown | OPEN |
+| P0 | DOC-005 | `ERD_INDUK_FINAL.md`, `DATABASE_ERD.md`, `DATABASE_PHYSICAL_SPECIFICATION.md` | Inventaris nama unik; lokasi LOCAL/SERVER; pemilik domain; relasi; cardinality; composite FK; delete/update; index; constraint; migration boundary | ERD induk, ERD lama, dan physical spec bukan satu baseline konsisten; 171/172 dan 139/140; detail FK fisik belum lengkap | OPEN |
+| P0 | DOC-006 | `DATA_DICTIONARY_FINAL.md`, `DATA_DICTIONARY_GROUP_A.md` | Satu definisi kanonis per tabel; ID/domain; kolom; tipe; nullability/default; PK/FK; unique/check/index; relasi | 169 nama unik, 173 ID unik; nama lintas domain berulang; 7 nama hanya DD dan 3 hanya ERD; DD A dan salinan Group A perlu dibandingkan | OPEN |
+| P0 | — | `MASTER_TABLE_INVENTORY.md` | 172 nama gabungan; sumber per tabel; domain owner; lokasi database; status persetujuan; sinkronisasi ERD/DD | Master kerja sudah dibuat, tetapi kolom sumber per pesan belum ditautkan dan kepemilikan konflik tetap OPEN | OPEN |
+| P0 | DOC-009 | `BUSINESS_RULES.md` | Aturan transaksi/ledger, order, payment, handover, reward, stock, tenant, offline; keputusan terbuka | FIFO vs weighted average, konversi unit, preset produksi, ekonomi kredit/poin, dan beberapa default masih OPEN | OPEN |
+| P0 | DOC-004 | `FUNCTIONAL_SPECIFICATION_A-H.md` | Alur per domain; aktor/permission; validasi; state; error/offline; sinkronisasi aturan dengan business rules dan schema | Domain B memiliki konflik tabel; beberapa alur belum memiliki state/permission detail; aturan yang belum diputuskan masih harus ditandai | OPEN |
+| P0 | DOC-003 | `MVP_SCOPE_AND_ACCEPTANCE.md` | Batas MVP vs lanjutan; acceptance per fitur; dependency; bukti penerimaan | Acceptance per fitur masih diselesaikan saat milestone; status tabel/domain lanjutan perlu konsisten dengan roadmap | OPEN |
+| P1 | DOC-001 | `PRODUCT_SPECIFICATION.md`, `PROJECT_BASELINE.md` | Visi, model bisnis, peran, fitur, aturan pelanggan/CRM, nota, loyalty, partner, inventory; semua keputusan pengguna | Beberapa default dan batas ekonomi belum final; baseline dan product spec perlu pemeriksaan silang | OPEN |
+| P1 | DOC-002 | `IMPLEMENTATION_ROADMAP.md`, bagian roadmap pada Product Spec | Urutan milestone, dependency, status aktual, acceptance gate | Roadmap menyatakan M0–M6 belum dimulai, sementara repository sudah berisi kode Android dan Room schema; status milestone wajib dicocokkan ke commit dan bukti, tidak boleh diasumsikan | OPEN |
+| P1 | DOC-007 | `SYSTEM_ARCHITECTURE.md` | Offline-first, boundary lokal/server, layer, tenant, keamanan, storage, performa perangkat | Backend/hosting/auth server belum diputuskan; SQLCipher atau enkripsi DB lokal belum dipilih | OPEN |
+| P1 | DOC-010 | `SECURITY_PRIVACY_BACKUP.md` | PIN/KDF, lockout, session, permission enforcement, PII, retention, backup encryption/recovery | Parameter KDF/backoff/lock/recovery, retensi, format dan enkripsi backup belum final | OPEN |
+| P1 | DOC-011 | `UI_UX_SPECIFICATION.md` | Navigasi, tema, state layar, validasi, responsive, alur per milestone | Detail wireflow/permission per layar belum lengkap; ada catatan konflik Dark/System dengan baseline tema terang | OPEN |
+| P1 | DOC-012 | `TEST_STRATEGY_ACCEPTANCE_MATRIX.md` | Traceability requirement→test, skenario negatif, release gate, bukti aktual | Matriks awal tersedia; test case rinci dan bukti eksekusi harus dibuat per milestone; jangan menyatakan PASS dari dokumen saja | OPEN |
+| P1 | DOC-015 | `OPEN_ISSUES_RISK_REGISTER.md` | Issue masih relevan, prioritas, mitigasi, dependency, status | R-DB-03 masih memakai hitungan lama; perlu merujuk master terbaru; ditemukan literal `\\n` di dalam tabel yang merusak satu baris Markdown | OPEN |
+| P1 | DOC-014 | `CHANGE_LOG.md` | Riwayat revisi, tanggal efektif, perubahan keputusan, commit dan sumber | Dokumen menyebut tanggal/revisi inventaris dan tema yang belum dipastikan; perlu cocokkan ke transkrip/commit | OPEN |
+| P2 | DOC-008 | `API_SYNC_CONTRACT.md` | Semantik idempotency, error, auth, versioning, tenant, endpoint/payload | Arsitektur kontrak dasar tersedia; endpoint/payload belum dibekukan dan sinkronisasi penuh bukan dependensi MVP lokal pertama | OPEN — verifikasi baseline saja; detail ditunda |
+| P2 | — | `README.md`, `docs/arsip-chat-lama/README.md`, status dokumen | Indeks, tautan, klaim status, versi sumber, batas arsip | Harus mencerminkan status verifikasi, bukan hanya status file tersimpan | OPEN |
+| P2 | — | Arsip Domain A–H, peta transkrip, 3 file fragmen SQL, audit pemulihan | Kecocokan dengan 36 percakapan; provenance; pengulangan; batas SQL historis | Arsip C–H adalah rekonstruksi, bukan verbatim; 76 fragmen SQL bukan migration lengkap | OPEN — validasi sumber/arsip |
+
+## 3. Urutan kerja verifikasi
+
+### Tahap V1 — Sumber keputusan dan batas MVP
+1. Cocokkan Decision Register dengan transkrip asli. Hanya pesan pengguna yang jelas menyetujui keputusan boleh berstatus APPROVED-USER.
+2. Verifikasi Product Specification dan Project Baseline terhadap keputusan tersebut.
+3. Selaraskan MVP Scope, Business Rules, dan Functional Specification.
+4. Catat keputusan yang memang belum dibuat sebagai OPEN/DEFERRED; jangan mengisinya dengan rekomendasi sepihak.
+
+**Gate V1:** tidak ada konflik keputusan pengguna, rekomendasi assistant, dan aturan baseline yang tersembunyi.
+
+### Tahap V2 — Database kanonis
+1. Verifikasi Master Table Inventory terhadap ERD dan Data Dictionary.
+2. Telusuri sumber transkrip untuk setiap konflik domain/lokasi.
+3. Tentukan satu nama tabel fisik, satu pemilik domain, dan satu database untuk setiap tabel.
+4. Selaraskan ERD, Data Dictionary, Database ERD, Inventory historis, dan Physical Specification.
+5. Audit kolom, tipe, PK/FK/composite FK, unique/check, index, nullability/default, dan delete/update policy.
+
+**Gate V2:** satu inventaris kanonis; tidak ada tabel ganda atau FK lintas database yang tidak sah; seluruh definisi MVP siap diturunkan menjadi DDL.
+
+### Tahap V3 — Arsitektur, keamanan, UI dan pengujian
+1. Pastikan arsitektur tidak bertentangan dengan batas offline-first dan database lokal/server.
+2. Tutup parameter keamanan yang diperlukan sebelum fitur sensitif dirilis.
+3. Lengkapi state/alur UI sesuai Functional Specification.
+4. Turunkan acceptance test yang dapat dieksekusi dan bukti perangkat fisik.
+
+**Gate V3:** spesifikasi implementasi MVP tidak memiliki celah kritis; keputusan lanjutan yang belum dibutuhkan tetap ditunda secara eksplisit.
+
+### Tahap V4 — Sinkronisasi dan penguncian dokumen
+1. Perbarui Roadmap, Risk Register, Change Log, README, dan status DOC-001–015.
+2. Pastikan semua tautan dan nomor dokumen benar.
+3. Bekukan versi dokumen yang sudah VERIFIED; perubahan berikutnya melalui Decision Register dan Change Log.
+
+## 4. Kriteria status
+
+- **STORED:** file tersimpan di GitHub.
+- **SOURCE-VERIFIED:** isi penting cocok dengan pesan pengguna/transkrip atau sumber teknis yang ditetapkan.
+- **CROSS-VERIFIED:** tidak bertentangan dengan dokumen induk lain.
+- **TECH-VERIFIED:** definisi teknis diperiksa; untuk schema, termasuk constraint dan relasi.
+- **APPROVED-USER:** keputusan eksplisit pengguna, bukan hasil audit assistant.
+- **FINAL:** seluruh gerbang yang relevan lulus dan status di atas dicatat. File tidak menjadi FINAL hanya karena namanya mengandung kata FINAL.
+
+## 5. Batas eksekusi
+
+- Tidak mengubah keputusan produk/database yang belum mendapat persetujuan.
+- Tidak menambah/menghapus/memindahkan tabel sebelum bukti sumber dan dampaknya diperiksa.
+- Tidak membuat DDL/migration dari arsip SQL historis.
+- Tidak menjalankan workflow/build/test tanpa izin dan bukti aktual.
+- Setiap koreksi dokumen harus memperbarui indeks, status, Decision Register, dan Change Log bila relevan.
+- Pekerjaan dimulai dari V1 dan V2; dokumen P2 tidak boleh memperlebar scope MVP.
