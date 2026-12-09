@@ -12,7 +12,7 @@
 5. Blueprint Domain H (tahap 20.11.7.9) menyebut 8 tabel lokal, sedangkan inventaris final ERD bagian 8.1 dan Data Dictionary final menunjukkan 6 tabel lokal H. Ini konflik klasifikasi/daftar yang belum dijelaskan.
 6. Penambahan `central_partner_rewards` di server tercatat pada ERD sebagai koreksi katalog hadiah mitra. Hal ini menjelaskan salah satu perubahan hitungan server, tetapi tidak otomatis menyelesaikan konflik lokal.
 
-## Mengapa belum boleh menetapkan angka baru
+### Pemeriksaan tambahan Data Dictionary Final\n\nPemeriksaan terprogram terhadap baris definisi ber-ID tabel (A1–H38) menemukan:\n\n- 181 kemunculan ID/nama tabel.\n- 169 nama tabel unik setelah pengulangan identik dihitung satu kali.\n- 12 kemunculan berulang: 8 pengulangan ID/nama di domain yang sama dan 4 nama yang dipakai lintas domain.\n- Empat nama lintas domain: `business_settings`, `business_setting_versions`, `document_number_sequences` (A/G), dan `partner_program_rules` (E/H).\n\nHasil ekstraksi heading ini bukan bukti bahwa jumlah final seharusnya 169. Namun, angka itu belum cocok dengan 172 yang dinyatakan ERD. Artinya, Data Dictionary perlu direkonsiliasi dan tiga nama yang belum terwakili pada hasil unik harus ditelusuri dari daftar kanonis—bukan ditebak atau ditambahkan begitu saja.\n\n## Mengapa belum boleh menetapkan angka baru
 
 Ada setidaknya dua jenis kesalahan yang mungkin terjadi:
 - **Duplikasi lintas domain:** tabel pengaturan yang sama dicatat di A dan G.
