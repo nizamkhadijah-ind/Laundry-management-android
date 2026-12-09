@@ -15,7 +15,7 @@ P1 blocker: menghambat milestone aktif/berisiko data atau security. P2 high: tut
 | R-DB-05 | owner_name/phone berpotensi terduplikasi pada business dan user | P2 | Tetapkan source of truth |
 | R-DB-06 | Timestamp ISO TEXT vs INTEGER epoch ms | P1 | Pertahankan Room Long/INTEGER sampai keputusan/migration |
 | R-DB-07 | Composite tenant FK/index belum tervalidasi semua tabel | P1 | Audit relasi tenant |
-| R-DB-08 | Migration destruktif berisiko hilangkan data | P1 | Migration eksplisit, backup/preflight, upgrade test |\n| R-DB-09 | Tiga tabel pengaturan muncul di kelompok A dan G; Domain H lokal 8 pada blueprint tetapi 6 pada ERD/Data Dictionary | P1 | Audit konflik inventaris; jangan menghapus/memindahkan tabel sebelum daftar kanonis dan relasi diverifikasi |
+| R-DB-08 | Migration destruktif berisiko hilangkan data | P1 | Migration eksplisit, backup/preflight, upgrade test |\n| R-DB-09 | Tiga tabel pengaturan muncul di A dan G, `partner_program_rules` muncul di E dan H, hasil ekstraksi Data Dictionary 169 nama unik belum cocok dengan 172 ERD, dan Domain H lokal 8 pada blueprint tetapi 6 pada ERD/Data Dictionary | P1 | Audit konflik inventaris; jangan menghapus/memindahkan tabel sebelum daftar kanonis dan relasi diverifikasi |
 
 ## Produk dan transaksi
 | ID | Risiko/isu | Prioritas | Tindakan |
