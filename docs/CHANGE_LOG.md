@@ -23,6 +23,7 @@ Catat tanggal, dokumen/Decision ID, perubahan, alasan, dampak database/kode/migr
 | 10 Des 2026 | Source verification Rancang Aplikasi Laundry (7): keputusan keuangan MVP DEC-068–DEC-071 dicatat; Product/MVP/Functional/Business Rules/ERD/Physical Spec/Data Dictionary/Roadmap/Test Strategy diselaraskan; gap schema dicatat | Transkrip sumber, commit dokumentasi, Risk Register R-FIN-01/02/03/05/06 |
 | 10 Des 2026 | Koreksi inventaris memakai kunci `(database, table_name)`: 173 identitas fisik (141 LOCAL +32 SERVER), 172 nama berbeda; `partner_program_rules` LOCAL cache dan SERVER source dihitung terpisah | Master Table Inventory 173 baris; audit inventaris; Decision Register DEC-059 |
 | 10 Des 2026 | CRM sederhana: B2 `customer_notes`, B3 `customer_preferences`, B4 `customer_follow_ups` dikoreksi menjadi MVP Inti; test acceptance CRM ditambahkan | Data Dictionary, Audit Domain B, Test Strategy, Verification Matrix |
+| 10 Des 2026 | A1–A10 Data Dictionary Group A dibandingkan dengan Data Dictionary Final; field dan tipe sama, aturan/constraint yang dibandingkan cocok; Group A ditandai mirror | `DATA_DICTIONARY_GROUP_A.md`; `DATA_DICTIONARY_FINAL.md`; Verification Matrix |
 
 ## Implementasi yang tercatat
 - Android Kotlin, Jetpack Compose, Material 3, Room.
