@@ -26,6 +26,7 @@ Folder ini menyimpan hasil ekstraksi materi dari ekspor transkrip. Dokumen konso
 
 ### Fondasi Domain A–B
 - [Peta pemulihan DDL](PEMULIHAN_DDL_DARI_TRANSKRIP.md)
+- [78 blok SQL literal dari transkrip](sql/seluruh-fragmen-sql-literal-dari-transkrip.md) — urutan historis dipertahankan; mencakup statement lengkap dan fragmen constraint, bukan satu migration.
 - [Audit pemulihan DDL dan konflik](AUDIT_PEMULIHAN_DDL_DAN_KONFLIK.md)
 - [Kandidat DDL Domain A](sql/domain-a-chat32-candidate-historical.sql) — draft historis, bukan migration.
 - [Audit Domain B dan DDL](AUDIT_DOMAIN_B_DAN_DDL.md)
