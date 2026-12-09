@@ -47,7 +47,7 @@ Materi sumber kini telah dipulihkan menjadi enam arsip terpisah:
 - G: pengaturan, nomor dokumen, template/snapshot nota, reminder, notifikasi, lampiran, backup/restore/ekspor.
 - H: database lokal Android dan server PostgreSQL untuk registrasi, bisnis pusat, paket, lisensi, perangkat, admin, approval, sinkronisasi, dan pengumuman.
 
-Setiap arsip memuat dua pesan sumber transkrip: spesifikasi fisik domain (tahap 20.11.9.20–25) dan blueprint DDL (tahap 20.11.7.4–9). **Ini pemulihan isi pembahasan/blueprint, bukan enam file SQL siap eksekusi.** Banyak definisi berupa daftar kolom, relasi, aturan constraint, dan potongan DDL; bukan CREATE TABLE lengkap untuk seluruh tabel.
+Dokumen C–H yang ada adalah rekonstruksi/konsolidasi spesifikasi fisik dari materi pembahasan, bukan transkripsi verbatim semua pesan atau enam file SQL siap eksekusi. Banyak definisi berupa daftar kolom, relasi, aturan constraint, dan potongan DDL; bukan CREATE TABLE lengkap untuk seluruh tabel. Statusnya: dokumen backup tersedia, tetapi detailnya tetap perlu dicocokkan ke sumber sebelum menjadi spesifikasi implementasi final.
 
 ## Pekerjaan teknis yang masih perlu
 1. Rekonsiliasi jumlah tabel dan batas lokal/server. Konflik terperinci sudah dicatat di [Audit Konflik Inventaris 171/172](AUDIT_KONFLIK_INVENTARIS_171_172.md); temuan mencakup tiga tabel pengaturan yang muncul pada A dan G serta perbedaan 8 vs 6 tabel lokal Domain H.
@@ -58,7 +58,21 @@ Setiap arsip memuat dua pesan sumber transkrip: spesifikasi fisik domain (tahap 
 6. Buat migration hanya setelah kontrak tabel disetujui; uji fresh install, upgrade, rollback/restore, dan integritas data.
 7. Turunkan test case aktual dari DOC-012 dan tutup risiko P1 sebelum milestone terkait.
 
-Ekstraksi 78 blok SQL literal telah dilakukan dan disimpan pada [arsip SQL transkrip](sql/seluruh-fragmen-sql-literal-dari-transkrip.md). Blok berulang dan fragmen constraint sengaja dipertahankan. Arsip ini bukan migration tunggal.
+Ekstraksi final menemukan 76 blok SQL literal dari 36 percakapan. Seluruh blok sudah disimpan dalam tiga file: [indeks](sql/seluruh-fragmen-sql-literal-dari-transkrip.md), [blok 01–25](sql/fragmen-sql-transkrip-01.md), [blok 26–50](sql/fragmen-sql-transkrip-02.md), dan [blok 51–76](sql/fragmen-sql-transkrip-03.md). Blok berulang dan fragmen constraint dipertahankan. Arsip ini bukan migration tunggal.
 
 ## Batas klaim
 Pemulihan dokumen bukan audit teknis penuh. DDL arsip bukan migration. Test case yang didaftarkan bukan bukti telah dijalankan. Build/CI hanya dinyatakan lulus dengan hasil workflow aktual. Dokumen yang belum final tidak boleh menghambat fitur yang dependensinya sudah jelas, tetapi konflik yang menyentuh integritas data wajib ditutup sebelum implementasi terkait.
+
+
+## Status backup dokumen — 10 Desember 2026
+
+**Status penyimpanan dokumen hasil pemulihan: SELESAI.** Dokumen DOC-001–DOC-015, arsip Domain A–H, audit, peta sumber 36 percakapan, serta 76 fragmen SQL sudah tersedia di repository pada branch `main`.
+
+**Batas yang tidak boleh disalahartikan:**
+- File ZIP ekspor percakapan mentah (25 MB) tetap menjadi file sumber yang diunggah pada percakapan; file ZIP tersebut tidak disalin ke repository.
+- Peta sumber adalah indeks, bukan salinan seluruh pesan mentah.
+- Domain C–H merupakan rekonstruksi/konsolidasi, bukan pemulihan verbatim setiap pesan.
+- Dokumen DOC-003/004/008/010/011/012/013/014/015 tetap berstatus rekonstruksi/konsolidasi dan memiliki rincian terbuka yang disebutkan pada tabel status.
+- Rekonsiliasi inventaris 171/172 tabel dan konflik kepemilikan tabel masih terbuka. Ini tidak menghalangi penyimpanan backup, tetapi harus diselesaikan sebelum DDL/migration final.
+
+Jadi, **backup dokumen hasil pemulihan di GitHub sudah selesai; validasi dan finalisasi teknis isi dokumen belum selesai.** Tidak ada CI/workflow yang dijalankan dalam pekerjaan backup ini.
