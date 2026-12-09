@@ -135,3 +135,8 @@ Tiga tabel pengaturan A/G tetap konflik karena berada pada database lokal yang s
 ## Pembaruan 2026-12-10 — verifikasi Data Dictionary Domain A
 
 Perbandingan A1–A10 antara `DATA_DICTIONARY_GROUP_A.md` dan bagian A pada `DATA_DICTIONARY_FINAL.md` menunjukkan nama kolom dan tipe data sama untuk seluruh 10 tabel. Pemeriksaan aturan/constraint yang tercantum juga cocok; perbedaan yang ditemukan hanya format Markdown. `DATA_DICTIONARY_GROUP_A.md` diberi status mirror, sedangkan `DATA_DICTIONARY_FINAL.md` menjadi satu-satunya acuan kanonis untuk Domain A agar tidak terjadi drift.
+
+
+## Pembaruan 2026-12-10 — rincian perbedaan Domain H
+
+Perbandingan qualified table antara arsip blueprint H8+30 dan Data Dictionary H6+32 menemukan: dua cache/queue pengumuman berpindah owner domain G/H tetapi tetap lokal; blueprint server memakai `central_announcement_acknowledgements` sedangkan DD memakai `announcement_acknowledgements`; DD memuat `partner_program_rules` dan `central_partner_rewards` sebagai tabel server tambahan. Kandidat `central_announcement_acknowledgements` tidak dihitung dalam 173 identitas master karena belum jelas apakah rename atau tabel berbeda. Semua perubahan ownership/nama tetap OPEN karena blueprint yang ditemukan merupakan pesan assistant, bukan persetujuan eksplisit pengguna.
