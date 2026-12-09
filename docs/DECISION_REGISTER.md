@@ -78,6 +78,15 @@ APPROVED-USER = persetujuan eksplisit pengguna; APPROVED-BASELINE = termuat seba
 | DEC-066 | Kredit habis mengunci pembuatan order baru saja; data tidak dihapus | APPROVED-BASELINE |
 | DEC-067 | Refund kredit melalui alasan, approval pusat, ledger reversal | APPROVED-BASELINE |
 
+## Keuangan MVP — keputusan eksplisit pengguna
+
+| ID | Keputusan | Status | Sumber |
+|---|---|---|---|
+| DEC-068 | Metode pembayaran dapat dikonfigurasi; pembayaran satu/gabungan metode, bertahap/sekaligus, satu/banyak pesanan, satu/banyak pelanggan, dan pihak ketiga masuk MVP. Payer harus dibedakan dari pemilik tagihan. | APPROVED-USER | Rancang Aplikasi Laundry (7), 7 Des 2026 |
+| DEC-069 | Kelebihan pembayaran dapat dikembalikan atau disimpan sebagai saldo titipan; deposit sukarela dan saldo titipan berbeda, tidak kedaluwarsa otomatis, dapat dipakai untuk pesanan berikutnya; transfer antar pelanggan memerlukan persetujuan owner dan proses atomik. | APPROVED-USER | Rancang Aplikasi Laundry (7), 7 Des 2026 |
+| DEC-070 | Pengelolaan piutang masuk MVP: pembayaran sebagian/lunas, batas kredit per pelanggan, jatuh tempo, pengingat, write-off oleh owner dengan alasan, dan pencatatan pembayaran kembali. | APPROVED-USER | Rancang Aplikasi Laundry (7), 7 Des 2026 |
+| DEC-071 | Manajemen beberapa akun kas/rekening, metode pembayaran, pengeluaran, transfer antar-akun, setoran/penarikan, refund, dan koreksi keuangan dengan alasan serta audit masuk MVP. | APPROVED-USER | Rancang Aplikasi Laundry (7), 7 Des 2026 |
+
 ## Open/deferred decisions\n\nCatatan DEC-059: lihat [Audit Konflik Inventaris 171/172](arsip-chat-lama/AUDIT_KONFLIK_INVENTARIS_171_172.md). Jangan menetapkan ulang jumlah atau memindahkan tabel sampai rekonsiliasi kanonis selesai.
 | ID | Topik | Status |
 |---|---|---|
