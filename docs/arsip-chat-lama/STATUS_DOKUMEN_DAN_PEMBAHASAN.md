@@ -102,3 +102,12 @@ Dibuat `docs/VERIFICATION_MATRIX_AND_PLAN.md` untuk mengurutkan verifikasi DOC-0
 Temuan awal yang langsung diperbaiki: DEC-059 dan R-DB-03 diperbarui agar tidak lagi menyebut angka ERD sebagai 172; angka hasil ekstraksi adalah ERD rinci 165 nama unik, Data Dictionary 169, dan union sementara 172. Kesalahan format Markdown pada heading Decision Register, baris R-DB-08/R-DB-09, serta heading indeks arsip juga diperbaiki. Perbaikan ini tidak menetapkan pemilik tabel atau mengubah keputusan bisnis.
 
 Catatan penting: roadmap menyatakan M0–M6 belum dimulai, sedangkan README dan repository menunjukkan fondasi Android/onboarding sudah ada. Status milestone harus dicocokkan dengan commit dan bukti implementasi sebelum roadmap dinyatakan akurat. Belum ada workflow/build/test yang dijalankan dalam pekerjaan verifikasi dokumen ini.
+
+
+## Pembaruan 2026-12-10 — verifikasi sumber keputusan keuangan MVP
+
+Transkrip `Rancang Aplikasi Laundry (7)` tanggal 7 Desember 2026 telah diperiksa untuk rangkaian keputusan keuangan. Keputusan eksplisit pengguna dicatat sebagai DEC-068–DEC-071: metode pembayaran custom dan campuran; pembayaran lintas order/customer dan pihak ketiga; piutang; deposit dan saldo titipan; refund; multi-akun; pengeluaran; transfer; setoran/penarikan; serta koreksi dengan alasan dan audit.
+
+Koreksi sinkronisasi telah diterapkan pada `PRODUCT_SPECIFICATION.md`, `MVP_SCOPE_AND_ACCEPTANCE.md`, `FUNCTIONAL_SPECIFICATION_A-H.md`, `BUSINESS_RULES.md`, `DATA_DICTIONARY_FINAL.md`, `DATABASE_ERD.md`, `DATABASE_PHYSICAL_SPECIFICATION.md`, dan `IMPLEMENTATION_ROADMAP.md`. Tabel D5, D6, D13–D19, dan D21 sekarang diklasifikasikan MVP Inti; D20 pembayaran pemasok tetap MVP Lanjutan karena mengikuti inventory/purchasing.
+
+Verifikasi teknis belum lulus. Gap yang tersisa: grouping satu proses pembayaran campuran, payer terstruktur, transfer saldo titipan/customer credit antar pelanggan, sumber ledger untuk koreksi akun, dan nama kolom yang hilang pada D21 `account_transfers`. Risk Register memuat R-FIN-01/02/03/05. Tidak ada tabel baru yang ditambahkan atau dihapus. Tidak ada build/test/workflow yang dijalankan.
