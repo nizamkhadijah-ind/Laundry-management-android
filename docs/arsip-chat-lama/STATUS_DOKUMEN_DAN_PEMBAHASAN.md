@@ -93,3 +93,12 @@ Master Table Inventory telah dibuat di `docs/MASTER_TABLE_INVENTORY.md` sebagai 
 Master memuat satu baris per nama unik, ID/domain DD, kandidat lokasi database, keberadaan di ERD/DD, status kelengkapan definisi, status audit relasi, sumber arsip domain, persetujuan, dan status OPEN. Kolom sumber transkrip spesifik per pesan masih perlu ditautkan; tidak ada persetujuan yang diasumsikan dari pesan assistant atau jawaban “Lanjut”.
 
 Tiga konflik settings A/G, `partner_program_rules` E/H, `central_approval_request_queue` E/H, `supplier_payments` D/F, dan selisih Domain H 8+30 vs 6+32 tetap OPEN. Master ini belum membekukan inventaris final dan tidak boleh digunakan untuk membuat DDL/migration. Tidak ada tabel yang ditambah, dihapus, atau dipindahkan.
+
+
+## Pembaruan 2026-12-10 — triase verifikasi dokumen
+
+Dibuat `docs/VERIFICATION_MATRIX_AND_PLAN.md` untuk mengurutkan verifikasi DOC-001–DOC-015 dan dokumen pendukung. Prioritas P0: Decision Register, ERD/Physical Specification, Data Dictionary, Master Table Inventory, Business Rules, Functional Specification, dan MVP Scope. Prioritas P1: Product/Baseline, Roadmap, System Architecture, Security/Backup, UI/UX, Test Strategy, Risk Register, dan Change Log. API/Sync Contract serta arsip/indeks diverifikasi sesuai kebutuhan milestone dan provenance sumber.
+
+Temuan awal yang langsung diperbaiki: DEC-059 dan R-DB-03 diperbarui agar tidak lagi menyebut angka ERD sebagai 172; angka hasil ekstraksi adalah ERD rinci 165 nama unik, Data Dictionary 169, dan union sementara 172. Kesalahan format Markdown pada heading Decision Register, baris R-DB-08/R-DB-09, serta heading indeks arsip juga diperbaiki. Perbaikan ini tidak menetapkan pemilik tabel atau mengubah keputusan bisnis.
+
+Catatan penting: roadmap menyatakan M0–M6 belum dimulai, sedangkan README dan repository menunjukkan fondasi Android/onboarding sudah ada. Status milestone harus dicocokkan dengan commit dan bukti implementasi sebelum roadmap dinyatakan akurat. Belum ada workflow/build/test yang dijalankan dalam pekerjaan verifikasi dokumen ini.
