@@ -169,9 +169,9 @@
 | 136 | `sync_conflicts` | H | LOCAL | Tidak | H6 | Ada entri; kelengkapan belum diverifikasi | Belum diaudit | Domain H; pesan spesifik belum ditautkan | Belum diverifikasi | OPEN — belum ada pada ERD rinci |
 | 137 | `sync_cursors` | H | LOCAL | Tidak | H5 | Ada entri; kelengkapan belum diverifikasi | Belum diaudit | Domain H; pesan spesifik belum ditautkan | Belum diverifikasi | OPEN — belum ada pada ERD rinci |
 | 138 | `sync_operations` | H | LOCAL | Tidak | H4 | Ada entri; kelengkapan belum diverifikasi | Belum diaudit | Domain H; pesan spesifik belum ditautkan | Belum diverifikasi | OPEN — belum ada pada ERD rinci |
-| 139 | `announcement_acknowledgement_queue` | — | LOCAL | Ya | — | Tidak ada entri DD | Belum diaudit | Belum dipetakan; pesan spesifik belum ditautkan | Belum diverifikasi | OPEN — belum ada pada Data Dictionary |
+| 139 | `announcement_acknowledgement_queue` | G/H | LOCAL | Ya | — | Tidak ada entri DD | Belum diaudit | Domain G ERD + Domain H blueprint; pesan spesifik belum ditautkan | Belum diverifikasi | OPEN — owner G/H belum ditetapkan |
 | 140 | `app_update_records` | — | LOCAL | Ya | — | Tidak ada entri DD | Belum diaudit | Belum dipetakan; pesan spesifik belum ditautkan | Belum diverifikasi | OPEN — belum ada pada Data Dictionary |
-| 141 | `central_announcement_cache` | — | LOCAL | Ya | — | Tidak ada entri DD | Belum diaudit | Belum dipetakan; pesan spesifik belum ditautkan | Belum diverifikasi | OPEN — belum ada pada Data Dictionary |
+| 141 | `central_announcement_cache` | G/H | LOCAL | Ya | — | Tidak ada entri DD | Belum diaudit | Domain G ERD + Domain H blueprint; pesan spesifik belum ditautkan | Belum diverifikasi | OPEN — owner G/H belum ditetapkan |
 | 142 | `announcement_acknowledgements` | H | SERVER | Ya | H37 | Ada entri; kelengkapan belum diverifikasi | Belum diaudit | Domain H; pesan spesifik belum ditautkan | Belum diverifikasi | OPEN — audit detail |
 | 143 | `announcement_targets` | H | SERVER | Ya | H36 | Ada entri; kelengkapan belum diverifikasi | Belum diaudit | Domain H; pesan spesifik belum ditautkan | Belum diverifikasi | OPEN — audit detail |
 | 144 | `business_addon_subscriptions` | H | SERVER | Ya | H16 | Ada entri; kelengkapan belum diverifikasi | Belum diaudit | Domain H; pesan spesifik belum ditautkan | Belum diverifikasi | OPEN — audit detail |
@@ -235,12 +235,17 @@
 - Keduanya adalah dua identitas fisik berbeda karena database dan fungsi berbeda. ERD rinci sudah memuat versi server, tetapi belum memuat cache lokal E12. Pertahankan dua baris dalam master sampai nama atau pemetaan cache disetujui.
 
 ### 4.5 Konflik Domain H
+- Blueprint Domain H menyebut server `central_announcement_acknowledgements`; Data Dictionary memakai `announcement_acknowledgements`. Ini kandidat rename, belum dipastikan sebagai entitas yang sama.
+- Data Dictionary H34 `partner_program_rules` dan H38 `central_partner_rewards` adalah dua server tables yang tidak ada dalam daftar server blueprint H8+30.
 - Blueprint assistant pada percakapan 27/28 menyebut 8 LOCAL +30 SERVER.
 - Data Dictionary saat ini H1–H6 LOCAL + H7–H38 SERVER (6 LOCAL +32 SERVER).
 - Pesan blueprint tersebut adalah pesan assistant, bukan persetujuan eksplisit pengguna. Tetap OPEN sampai pemilik menyetujui pemetaan lokal/server dan owner domain.
 - `central_announcement_cache` dan `announcement_acknowledgement_queue` muncul di ERD lokal Domain G serta blueprint H; harus diberi satu owner dan dihitung sekali per database.
 - `app_update_records` ada di ERD G tetapi belum ada definisi DD.
 
+### 4.6 Kandidat yang hanya muncul pada arsip Domain H
+- `central_announcement_acknowledgements` SERVER — muncul pada arsip blueprint Domain H, tetapi tidak ada pada ERD/DD aktif; Data Dictionary memakai `announcement_acknowledgements`. Jangan dihitung sebagai tabel tambahan sebelum diputuskan apakah ini rename.
+ 
 ## 5. Kriteria penyelesaian setiap baris
 Baris baru boleh menjadi VERIFIED setelah:
 1. Nama dan domain pemilik cocok dengan sumber pembahasan yang relevan.
