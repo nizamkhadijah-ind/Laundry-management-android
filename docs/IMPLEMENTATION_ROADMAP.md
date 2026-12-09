@@ -161,32 +161,56 @@ Uji fisik:
 - Pengambilan sebagian dan pelunasan/serah terima penuh.
 - Restart di tengah proses.
 
-## M5 — Pembayaran dasar dan nota
+## M5 — Keuangan MVP dan nota (sub-milestone bertahap)
 
-Ruang lingkup:
-- Metode pembayaran yang dapat dikonfigurasi.
-- Pembayaran awal/DP dan pelunasan.
-- Beberapa pembayaran dan metode untuk satu pesanan.
-- Konfirmasi pembayaran manual.
-- Status belum bayar/sebagian/lunas.
-- Histori pembayaran dan nota.
-- Izin khusus untuk serah terima ketika belum lunas.
+Cakupan keuangan komprehensif sudah disetujui sebagai MVP. Agar tidak membangun seluruh kompleksitas sekaligus, implementasi dibagi menjadi sub-milestone tanpa memindahkan fitur yang sudah disetujui ke roadmap pasca-MVP.
 
-Kriteria penerimaan:
-- Pembayaran aktual tidak tercampur dengan deposit/kredit pelanggan.
-- Penerimaan tunai mencatat uang diterima dan kembalian.
-- Transfer/QRIS manual baru dianggap diterima setelah diverifikasi.
-- Alokasi pembayaran tidak melebihi jumlah bersih diterima.
-- Tidak ada duplikasi penerimaan saat retry.
+### M5-A — Pembayaran dasar dan nota
+- Metode pembayaran yang dapat dikonfigurasi pemilik.
+- Tunai/non-tunai; konfirmasi manual; satu metode atau gabungan.
+- DP, pembayaran sebagian, pelunasan, histori dan nota.
+- Status belum bayar/sebagian/lunas; izin serah-terima belum lunas sesuai hak akses.
 - Nota historis mempertahankan snapshot template.
 
+### M5-B — Pembayaran lintas pesanan/pelanggan
+- Satu proses pembayaran dapat mencakup beberapa pesanan dan pelanggan.
+- Payer pihak ketiga didukung; payer harus berbeda secara eksplisit dari pemilik tagihan.
+- Alokasi per order/customer harus atomik, idempotent, dan tidak melebihi jumlah bersih diterima.
+- Pembayaran campuran harus memiliki satu identitas proses settlement yang mengelompokkan tiap instrumen/metode.
+
+### M5-C — Piutang, deposit, saldo titipan dan refund
+- Piutang per pelanggan/order, batas kredit, jatuh tempo, pengingat, pembayaran sebagian/lunas, write-off owner-approved.
+- Deposit sukarela dan saldo titipan dari kelebihan pembayaran dipisah; keduanya tidak kedaluwarsa otomatis.
+- Penggunaan deposit/saldo titipan ke satu atau banyak pesanan.
+- Refund penuh/sebagian, pengembalian deposit, dan transfer deposit/saldo titipan antar pelanggan dengan approval owner dan debit-kredit atomik.
+
+### M5-D — Akun keuangan dan pengeluaran
+- Multi-akun kas/bank/e-wallet, saldo awal, riwayat mutasi.
+- Pengeluaran operasional dan pembayaran pengeluaran.
+- Transfer antar-akun, setoran tunai ke bank, penarikan tunai dari bank.
+- Koreksi saldo melalui adjustment/reversal beralasan dan audit; dilarang edit saldo langsung.
+
+Kriteria penerimaan lintas M5:
+- Pembayaran aktual tidak tercampur dengan deposit/saldo titipan/kredit pelanggan.
+- Payer dan pemilik tagihan selalu dapat dibedakan.
+- Tunai mencatat uang diterima dan kembalian; non-tunai hanya diposting setelah verifikasi.
+- Penggunaan saldo bukan penerimaan kas baru.
+- Alokasi tidak melebihi dana atau kewajiban; transfer internal seimbang.
+- Tidak ada duplikasi saat retry/double tap.
+- Kegagalan salah satu posting/alokasi membatalkan seluruh transaksi terkait.
+- Semua koreksi/refund/write-off mencatat alasan, aktor, waktu, dan referensi transaksi asal.
+
 Uji fisik:
-- Tunai dengan kembalian.
-- Transfer/QRIS manual.
-- DP dan beberapa pelunasan.
-- Gabungan metode pembayaran.
-- Pembayaran gagal/terputus dan retry.
+- Tunai dengan kembalian; transfer/QRIS manual.
+- DP, cicilan, pelunasan, beberapa metode dalam satu proses.
+- Pembayaran satu transaksi untuk beberapa order dan beberapa pelanggan, termasuk pembayar pihak ketiga.
+- Deposit dan saldo titipan: top-up, penggunaan, refund, transfer antar pelanggan.
+- Piutang: limit, jatuh tempo, pembayaran sebagian, write-off, pembayaran kembali.
+- Multi-akun, pengeluaran, transfer kas-bank, setoran/penarikan dan koreksi.
+- Simulasikan force close/offline/retry pada setiap alur atomik.
 - Bagikan/simpan/cetak nota sesuai perangkat yang tersedia.
+
+**Gerbang teknis:** sub-milestone M5-B/C/D tidak boleh dimulai sebelum gap schema pada Domain D ditutup di Data Dictionary, ERD, dan Physical Specification.
 
 ## M6 — Backup, pengingat, dan laporan dasar
 
