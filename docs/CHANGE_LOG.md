@@ -1,0 +1,33 @@
+# DOC-014 — Change Log
+
+**Status:** RECOVERED / INITIAL HISTORY. Git commit adalah sumber rinci perubahan kode; dokumen ini mencatat perubahan spesifikasi/arsitektur.
+
+## Aturan
+Catat tanggal, dokumen/Decision ID, perubahan, alasan, dampak database/kode/migration, commit, dan status verifikasi. Jangan menggandakan seluruh commit history.
+
+## Riwayat
+| Periode | Perubahan | Dampak/sumber |
+|---|---|---|
+| 5–8 Des 2026 | Konsolidasi Product Specification dan Project Baseline | Visi laundry, subscriber umum vs mitra, roadmap |
+| 5–8 Des 2026 | Navigasi lima menu dan dashboard data nyata | UX/app shell |
+| 5–8 Des 2026 | CRM sederhana masuk MVP, terintegrasi ke profil pelanggan | Domain B |
+| 5–8 Des 2026 | Nomor member otomatis; QR ditunda | Customer schema/UI |
+| 5–8 Des 2026 | Nota digital/WhatsApp/PDF/Bluetooth dan template configurable + snapshot historis | Receipt domain |
+| 5–8 Des 2026 | Ekspansi kafe/restoran dinyatakan visi jangka panjang, bukan scope implementasi | Batas produk |
+| Tahap 20.10 | Struktur 15 dokumen induk dan status APPROVED/PROPOSED/OPEN/DEFERRED/DEPRECATED | Transkrip Rancang Aplikasi Laundry (24) |
+| 7–9 Des 2026 | Pemulihan DDL Domain A sebagai kandidat historis, bukan migration final | Arsip chat lama |
+| 7–9 Des 2026 | Audit Domain B: 15 tabel, empat CREATE TABLE historis, konflik ERD/dictionary | Arsip chat lama |
+| 9 Des 2026 | Indeks status DOC-001 sampai DOC-015 dan catatan gap dipublikasikan | docs/arsip-chat-lama |
+| 10 Des 2026 | DOC-003/004/008/010/011/012/013/014/015 dipulihkan sebagai dokumen konsolidasi | Commit pemulihan dokumen |
+
+## Implementasi yang tercatat
+- Android Kotlin, Jetpack Compose, Material 3, Room.
+- Onboarding/setup usaha dan owner sudah diimplementasikan.
+- Commit implementasi onboarding yang tercatat pada baseline konteks: 83f2a77bf8a0608941ac4af74bdc23d6040a0469.
+- Alur setup/recovery/dashboard, repository onboarding, transaksi atomik business+owner, PBKDF2 PIN dan proteksi double-submit disebut dalam implementasi.
+- Laporan AI Studio bukan bukti CI; changelog tidak menyatakan workflow lulus tanpa run aktual.
+
+## Belum dapat dipastikan
+Tanggal efektif beberapa revisi inventory (171/172; 139/140 local), konflik DDL/ERD/dictionary, perubahan applicationId, dan perbedaan tema awal vs baseline implementasi perlu ditelusuri ke commit/transkrip sebelum diberi tanggal final.
+
+Format entri: YYYY-MM-DD | DOC/DEC ID | perubahan | alasan | dampak | migration | commit | status verifikasi.
