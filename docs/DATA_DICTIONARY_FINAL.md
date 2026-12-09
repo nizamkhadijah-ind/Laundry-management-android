@@ -1758,6 +1758,8 @@ Mencatat piutang pelanggan.
 
 Saldo piutang harus dapat direkonstruksi dari kewajiban, alokasi pembayaran, write-off, dan koreksi yang sah.
 
+**Catatan:** pilihan jatuh tempo 7/14/30 hari atau tanggal khusus, penanda overdue, dan reminder adalah aturan aplikasi. Credit limit disimpan per customer (belum ditetapkan lokasi fisiknya).
+
 ### D14. `receivable_write_offs`
 
 MVP Inti
