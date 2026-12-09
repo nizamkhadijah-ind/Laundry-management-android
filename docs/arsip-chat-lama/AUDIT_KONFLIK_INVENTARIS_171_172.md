@@ -1,38 +1,176 @@
-# Audit Konflik Inventaris 171 vs 172 Tabel
+# Audit Rekonsiliasi Inventaris Database A–H (171/172/169)
 
-**Status: OPEN — tidak boleh diselesaikan dengan asumsi.**  
-**Sumber yang dibandingkan:** `ERD_INDUK_FINAL.md`, `DATA_DICTIONARY_FINAL.md`, `DATABASE_INVENTORY.md`, serta arsip blueprint Domain A/G/H dari transkrip.
+**Status: OPEN — rekonsiliasi nama dan kepemilikan belum selesai.**  
+**Tanggal audit ulang:** 2026-12-10  
+**Branch:** main  
+**Sumber:** ZIP ekspor transkrip pengguna (36 percakapan Laundry), `ERD_INDUK_FINAL.md`, `DATA_DICTIONARY_FINAL.md`, `DATABASE_INVENTORY.md`, dan arsip Domain A–H.
 
-## Temuan terverifikasi
+## 1. Kesimpulan sementara
 
-1. `ERD_INDUK_FINAL.md` pada bagian 8.1 menyatakan **172 tabel = 140 lokal + 32 server**.
-2. Rincian lokal ERD tersebut: A=10, B=15, C=15, D=21, E=25, F=23, G=25, H=6; jumlah aritmetisnya 140.
-3. `DATABASE_INVENTORY.md` versi lama menyatakan **171 tabel = 139 lokal + 32 server**, dengan A=7, B=15, C=15, D=21, E=25, F=23, G=25, H=8.
-4. Data Dictionary Final mencantumkan `business_settings`, `business_setting_versions`, dan `document_number_sequences` pada kelompok A (A8–A10) sekaligus pada kelompok G (G1–G3). Ketiga nama tabel ini muncul ganda lintas domain dalam dokumen.
-5. Blueprint Domain H (tahap 20.11.7.9) menyebut 8 tabel lokal, sedangkan inventaris final ERD bagian 8.1 dan Data Dictionary final menunjukkan 6 tabel lokal H. Ini konflik klasifikasi/daftar yang belum dijelaskan.
-6. Penambahan `central_partner_rewards` di server tercatat pada ERD sebagai koreksi katalog hadiah mitra. Hal ini menjelaskan salah satu perubahan hitungan server, tetapi tidak otomatis menyelesaikan konflik lokal.
+Angka **172** mempunyai dasar aritmetis yang dapat direkonstruksi: gabungan nama unik dari daftar tabel terperinci ERD dan Data Dictionary menghasilkan 172 nama, dengan klasifikasi gabungan 140 tabel lokal dan 32 tabel server.
 
-### Pemeriksaan tambahan Data Dictionary Final\n\nPemeriksaan terprogram terhadap baris definisi ber-ID tabel (A1–H38) menemukan:\n\n- 181 kemunculan ID/nama tabel.\n- 169 nama tabel unik setelah pengulangan identik dihitung satu kali.\n- 12 kemunculan berulang: 8 pengulangan ID/nama di domain yang sama dan 4 nama yang dipakai lintas domain.\n- Empat nama lintas domain: `business_settings`, `business_setting_versions`, `document_number_sequences` (A/G), dan `partner_program_rules` (E/H).\n\nHasil ekstraksi heading ini bukan bukti bahwa jumlah final seharusnya 169. Namun, angka itu belum cocok dengan 172 yang dinyatakan ERD. Artinya, Data Dictionary perlu direkonsiliasi dan tiga nama yang belum terwakili pada hasil unik harus ditelusuri dari daftar kanonis—bukan ditebak atau ditambahkan begitu saja.\n\n## Mengapa belum boleh menetapkan angka baru
+Namun, **172 belum merupakan inventaris kanonis yang konsisten**. ERD dan Data Dictionary memuat daftar yang berbeda. Masing-masing mempunyai nama yang tidak terdapat pada dokumen lainnya, dan terdapat beberapa perbedaan pemilik domain. Karena itu, angka 172 boleh dipertahankan sebagai hasil rekonsiliasi gabungan sementara, tetapi belum boleh diberi status final atau digunakan untuk membuat DDL/migration.
 
-Ada setidaknya dua jenis kesalahan yang mungkin terjadi:
-- **Duplikasi lintas domain:** tabel pengaturan yang sama dicatat di A dan G.
-- **Perubahan klasifikasi/kelengkapan Domain H:** dua tabel lokal ada di blueprint historis tetapi tidak terlihat dalam daftar lokal final yang dikutip.
+Angka 171 pada `DATABASE_INVENTORY.md` adalah snapshot historis yang sudah ditandai digantikan. Angka 169 adalah jumlah nama unik dalam Data Dictionary setelah nama tabel yang berulang lintas domain dihitung satu kali. Ketiga angka tersebut mengukur himpunan/snapshot yang berbeda; bukan bukti bahwa satu angka pasti benar dan yang lain salah.
 
-Menghapus dua tabel atau memindahkan domain tanpa memeriksa keseluruhan daftar dan relasi berisiko merusak ERD serta urutan migrasi. Karena itu angka 172 adalah angka yang dinyatakan oleh bagian final ERD, tetapi belum dapat dianggap sebagai jumlah tabel unik yang tervalidasi.
+## 2. Metode penghitungan
 
-## Tindakan rekonsiliasi wajib
+Penghitungan dilakukan pada nama tabel, bukan jumlah baris, heading, atau kemunculan teks:
+- Heading/ID tabel Data Dictionary dibaca sebagai entri bernomor.
+- ID yang muncul ulang dalam narasi atau salinan bagian tidak dihitung sebagai entitas baru.
+- Nama tabel yang sama pada dua domain dihitung satu entitas fisik sampai ada bukti bahwa keduanya memang tabel berbeda.
+- Tabel cache lokal dan tabel sumber resmi server tetap dihitung terpisah jika namanya berbeda dan tanggung jawabnya berbeda.
 
-1. Bentuk satu daftar kanonis seluruh nama tabel dari Bagian 2 dan 3 ERD final.
-2. Normalisasi nama tabel, hitung nama unik, dan tandai duplikasi lintas domain.
-3. Cocokkan setiap nama dengan kelompok Data Dictionary A–H.
-4. Cocokkan ulang daftar Domain H lokal terhadap 8 tabel pada blueprint dan 6 tabel pada ERD/Data Dictionary.
-5. Tetapkan satu domain pemilik untuk setiap tabel; jangan menggandakan tabel untuk mengakomodasi pembagian domain.
-6. Hitung ulang total lokal/server dan seluruh subtotal setelah rekonsiliasi nama unik.
-7. Perbarui ERD, Data Dictionary, inventory, DDL blueprint, dan Decision Register dalam satu perubahan yang saling konsisten.
+## 3. Hasil Data Dictionary Final
 
-## Keputusan sementara
+Pemeriksaan struktur `DATA_DICTIONARY_FINAL.md` menghasilkan:
+- 181 kemunculan baris yang memuat ID/nama tabel.
+- 173 ID tabel berbeda setelah pengulangan ID yang sama diabaikan.
+- 169 nama tabel unik setelah nama identik lintas domain dihitung satu kali.
 
-- Jangan gunakan `DATABASE_INVENTORY.md` sebagai sumber jumlah final; dokumen itu sendiri sudah ditandai historis.
-- Jangan mengubah angka ERD final atau menghapus/memindahkan tabel sebelum daftar kanonis selesai.
-- Tidak ada migration yang boleh dibuat dari angka 171/172 ini.
-- Status: **OPEN**, prioritas **P1 untuk pembekuan database**, bukan blocker untuk pekerjaan UI/MVP yang tidak bergantung pada tabel-tabel konflik tersebut.
+Jumlah ID unik per kelompok:
+| Kelompok | ID unik |
+|---|---:|
+| A | 10 |
+| B | 15 |
+| C | 15 |
+| D | 21 |
+| E | 26 |
+| F | 23 |
+| G | 25 |
+| H | 38 |
+| **Total ID** | **173** |
+
+Empat nama yang memiliki lebih dari satu ID/domain:
+| Nama tabel | ID/domain yang muncul | Catatan |
+|---|---|---|
+| `business_settings` | A8 dan G1 | Satu nama, kepemilikan A/G belum konsisten |
+| `business_setting_versions` | A9 dan G2 | Satu nama, kepemilikan A/G belum konsisten |
+| `document_number_sequences` | A10 dan G3 | Satu nama, kepemilikan A/G belum konsisten |
+| `partner_program_rules` | E12 dan H34 | Satu tabel server, pemilik domain E/H belum konsisten |
+
+Dengan demikian 173 ID tidak sama dengan 173 tabel fisik. Setelah empat nama ganda dikonsolidasikan, tersisa 169 nama unik.
+
+Delapan ID juga muncul ulang pada baris/uraian lain: D19, E19, E22, E24, F21, F23, H21, dan H32. Pengulangan tersebut tidak menambah jumlah entitas.
+
+## 4. Hasil daftar tabel terperinci ERD
+
+### 4.1 Database lokal
+
+Bagian 2 ERD memuat 135 baris tabel A–G. Nama `supplier_payments` muncul dua kali, yaitu pada kelompok D dan F. Karena itu:
+- Baris tabel lokal: 135.
+- Nama unik pada daftar lokal terperinci: 134.
+
+### 4.2 Database server
+
+Bagian 3 ERD memuat 31 baris tabel server. Tabel `central_partner_rewards` belum muncul pada daftar terperinci Bagian 3, tetapi disebut sebagai penambahan pada Bagian 8.1 dan tercantum di Data Dictionary sebagai H38.
+
+### 4.3 Ketidakkonsistenan ringkasan internal ERD
+
+- Bagian 2.8 menyatakan 135 tabel lokal.
+- Bagian 3.11 menyatakan 31 tabel server.
+- Bagian 8.1 kemudian menyatakan 140 lokal + 32 server = 172.
+
+Ringkasan Bagian 8.1 tidak cocok langsung dengan daftar terperinci Bagian 2 dan 3. Perbedaan tersebut dapat dijelaskan sebagian dengan tabel yang hanya ada di Data Dictionary dan tabel yang belum dimasukkan ke daftar ERD, tetapi dokumen belum menyajikan satu daftar gabungan yang eksplisit.
+
+## 5. Perbandingan nama ERD dan Data Dictionary
+
+Hasil pencocokan himpunan nama:
+- Nama unik ERD terperinci: 165.
+- Nama unik Data Dictionary: 169.
+- Nama yang ada pada keduanya: 162.
+- Nama yang hanya ada pada Data Dictionary: 7.
+- Nama yang hanya ada pada ERD: 3.
+- Gabungan nama unik: 172.
+
+### 5.1 Ada di Data Dictionary, belum ada di daftar ERD terperinci
+
+| Nama | Dugaan lokasi | Status |
+|---|---|---|
+| `central_partner_rewards` | Server | Disebut sebagai penambahan katalog pusat; belum masuk daftar server rinci Bagian 3 |
+| `inventory_batch_allocations` | Lokal | Ada di Data Dictionary F, tidak ditemukan pada daftar rinci ERD |
+| `business_registration_requests` | Lokal | H1 Data Dictionary; belum masuk daftar rinci ERD |
+| `license_cache` | Lokal | H2 Data Dictionary; belum masuk daftar rinci ERD |
+| `sync_operations` | Lokal | H4 Data Dictionary; belum masuk daftar rinci ERD |
+| `sync_cursors` | Lokal | H5 Data Dictionary; belum masuk daftar rinci ERD |
+| `sync_conflicts` | Lokal | H6 Data Dictionary; belum masuk daftar rinci ERD |
+
+### 5.2 Ada di ERD, belum ada di Data Dictionary
+
+| Nama | Lokasi pada ERD | Status |
+|---|---|---|
+| `central_announcement_cache` | Lokal, kelompok G | Tidak ditemukan sebagai definisi tabel di Data Dictionary |
+| `announcement_acknowledgement_queue` | Lokal, kelompok G | Tidak ditemukan sebagai definisi tabel di Data Dictionary |
+| `app_update_records` | Lokal, kelompok G | Tidak ditemukan sebagai definisi tabel di Data Dictionary |
+
+Kesembilan nama tersebut belum boleh ditambahkan atau dihapus secara otomatis. Nama-nama itu harus dicocokkan terhadap blueprint Domain G/H dan percakapan sumber yang membahas perpindahan domain.
+
+### 5.3 Penjelasan komposisi 140 lokal + 32 server
+
+Dari gabungan dua daftar:
+- Daftar ERD rinci memiliki 134 nama lokal unik dan 31 nama server.
+- Enam nama lokal dan satu nama server tambahan muncul di Data Dictionary tetapi belum tercantum pada daftar ERD rinci.
+- Hasil gabungan menjadi 140 nama lokal dan 32 nama server.
+
+Ini menjelaskan mengapa angka 172 pada ringkasan ERD dapat muncul, tetapi tidak membuktikan bahwa kedua dokumen telah sinkron.
+
+## 6. Konflik kepemilikan domain yang wajib diselesaikan
+
+| Nama | ERD | Data Dictionary | Masalah |
+|---|---|---|---|
+| `business_settings` | A | A dan G | Pemilik A/G |
+| `business_setting_versions` | A | A dan G | Pemilik A/G |
+| `document_number_sequences` | A | A dan G | Pemilik A/G |
+| `partner_program_rules` | H | E dan H | Nama server ganda E/H |
+| `central_approval_request_queue` | E | H | Penempatan lokal E/H |
+| `supplier_payments` | D dan F | D | Baris ganda pada ERD |
+
+Catatan penting:
+- `partner_rewards` dan `central_partner_rewards` adalah dua tabel berbeda: cache lokal dan katalog resmi server.
+- `central_announcements` dan `central_announcement_cache` adalah dua tabel berbeda: sumber resmi dan cache lokal.
+- `announcement_acknowledgements` dan `announcement_acknowledgement_queue` adalah dua tabel berbeda: bukti server dan antrean lokal.
+- `supplier_payments` dan `inventory_purchase_payments` adalah dua tabel berbeda: transaksi pembayaran pemasok dan tabel penghubung pembayaran ke pembelian.
+
+## 7. Perubahan Domain H dari sumber historis
+
+Sumber historis tidak seragam:
+- Blueprint Domain H pada percakapan `Rancang Aplikasi Laundry (28)` menyebut 8 tabel lokal dan 30 tabel server.
+- Data Dictionary yang lebih baru membagi H menjadi 6 tabel lokal (H1–H6) dan 32 tabel server (H7–H38).
+- Dua nama lokal `central_announcement_cache` dan `announcement_acknowledgement_queue` muncul pada daftar Domain G/ERD, bukan pada H1–H6 Data Dictionary.
+- `app_update_records` juga berada pada daftar G di ERD, tetapi belum memiliki definisi tabel pada Data Dictionary.
+- `central_partner_rewards` muncul sebagai tambahan katalog hadiah pusat.
+- `partner_program_rules` muncul pada E dan H di Data Dictionary, sehingga harus mempunyai satu pemilik kanonis.
+
+Perubahan 8+30 menjadi 6+32 dapat dipahami sebagai perubahan klasifikasi dan penambahan/relokasi tabel, bukan bukti bahwa dua tabel lokal harus dihapus. Akan tetapi, daftar perubahan dan keputusan pemiliknya belum ditulis secara konsisten dalam seluruh dokumen.
+
+## 8. Status bukti dan persetujuan
+
+Dokumen konsolidasi dan sebagian inventaris historis berisi keluaran assistant yang merangkum rancangan. Keluaran tersebut merupakan bukti riwayat pembahasan, tetapi tidak otomatis membuktikan persetujuan eksplisit pengguna atas setiap perubahan jumlah atau pemilik domain.
+
+Karena itu:
+- Jangan menganggap label “final” pada judul dokumen sebagai bukti bahwa setiap baris sudah disetujui.
+- Jangan mengubah pemilik tabel hanya berdasarkan kalimat rekomendasi assistant.
+- Keputusan yang belum dapat ditautkan ke persetujuan pengguna harus diberi status OPEN/NEEDS_CONFIRMATION.
+- Jangan mengubah schema Room atau membuat migration dari hasil rekonsiliasi ini.
+
+## 9. Rencana penutupan rekonsiliasi
+
+1. Buat satu master inventory dengan satu baris per nama tabel unik, kolom: nama, domain pemilik, lokasi (LOCAL/SERVER), sumber ERD, sumber Data Dictionary, sumber transkrip, status definisi kolom, status relasi/constraint, dan status persetujuan.
+2. Cocokkan seluruh 172 nama gabungan terhadap percakapan sumber, bukan hanya dokumen konsolidasi.
+3. Putuskan kepemilikan tiga tabel pengaturan A/G, `partner_program_rules`, dan `central_approval_request_queue`.
+4. Selesaikan tabel yang belum cocok: `inventory_batch_allocations`, tiga cache/update lokal, enam tabel H lokal, dan `central_partner_rewards`.
+5. Perbaiki daftar terperinci ERD agar sama persis dengan master inventory.
+6. Perbaiki Data Dictionary agar setiap nama fisik mempunyai satu ID/domain kanonis dan definisi kolom lengkap.
+7. Hitung ulang subtotal domain, lokal, server, dan total setelah semua nama unik dan pemiliknya disepakati.
+8. Baru setelah itu perbarui `DATABASE_INVENTORY.md`, ringkasan ERD, README, status dokumen, dan Decision Register secara konsisten.
+
+## 10. Keputusan sementara
+
+- Angka 171: snapshot historis, bukan acuan final.
+- Angka 169: jumlah nama unik Data Dictionary saat ini.
+- Angka 165: jumlah nama unik daftar tabel terperinci ERD Bagian 2 dan 3 saat ini.
+- Angka 172 (140 lokal + 32 server): dapat direkonstruksi dari gabungan nama unik ERD dan Data Dictionary, tetapi belum menjadi master inventory yang disepakati.
+- Status rekonsiliasi: **OPEN**.
+- Prioritas: **P1 — sebelum ERD dan Data Dictionary dibekukan**.
+- Tidak ada tabel yang dihapus, ditambahkan, atau dipindahkan pada audit ini.
+- Tidak ada DDL final atau migration yang dibuat.
