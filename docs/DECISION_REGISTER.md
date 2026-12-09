@@ -64,7 +64,7 @@ APPROVED-USER = persetujuan eksplisit pengguna; APPROVED-BASELINE = termuat seba
 | DEC-056 | Snapshot untuk master yang dapat berubah | APPROVED-BASELINE |
 | DEC-057 | Migration eksplisit non-destruktif | APPROVED-BASELINE |
 | DEC-058 | PostgreSQL pusat masih kandidat | OPEN |
-| DEC-059 | Inventaris tabel A–H belum kanonis: ERD rinci 165 nama unik (134 lokal + 31 server), Data Dictionary 169 nama unik, union sementara 172 nama unik | OPEN |
+| DEC-059 | Inventaris tabel A–H belum kanonis: ERD rinci 165 identitas fisik (134 LOCAL +31 SERVER), Data Dictionary 170 identitas fisik/169 nama, union sementara 173 identitas fisik (141 LOCAL +32 SERVER) dan 172 nama berbeda | OPEN |
 
 ## Security dan program mitra
 | ID | Keputusan | Status |
