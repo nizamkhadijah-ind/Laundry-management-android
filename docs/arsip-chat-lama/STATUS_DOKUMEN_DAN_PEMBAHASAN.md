@@ -130,3 +130,8 @@ Tiga tabel pengaturan A/G tetap konflik karena berada pada database lokal yang s
 ## Pembaruan 2026-12-10 — koreksi klasifikasi CRM sederhana
 
 `customer_notes` (B2), `customer_preferences` (B3), dan `customer_follow_ups` (B4) diselaraskan menjadi MVP Inti sesuai keputusan CRM sederhana yang sudah disetujui. Arsip audit Domain B dan Data Dictionary diperbarui; matriks test menambahkan validasi tenant, preferensi tidak otomatis diterapkan ke order baru, dan reminder follow-up tanpa duplikasi. `customer_consents` serta work group tidak otomatis berubah klasifikasinya.
+
+
+## Pembaruan 2026-12-10 — verifikasi Data Dictionary Domain A
+
+Perbandingan A1–A10 antara `DATA_DICTIONARY_GROUP_A.md` dan bagian A pada `DATA_DICTIONARY_FINAL.md` menunjukkan nama kolom dan tipe data sama untuk seluruh 10 tabel. Pemeriksaan aturan/constraint yang tercantum juga cocok; perbedaan yang ditemukan hanya format Markdown. `DATA_DICTIONARY_GROUP_A.md` diberi status mirror, sedangkan `DATA_DICTIONARY_FINAL.md` menjadi satu-satunya acuan kanonis untuk Domain A agar tidak terjadi drift.
