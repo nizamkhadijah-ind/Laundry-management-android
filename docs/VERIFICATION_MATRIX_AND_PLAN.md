@@ -19,9 +19,9 @@ Verifikasi dibedakan menjadi:
 | Prioritas | ID | Dokumen aktif | Yang harus diverifikasi | Temuan awal | Status |
 |---|---|---|---|---|---|
 | P0 | DOC-013 | `DECISION_REGISTER.md` | Status APPROVED-USER vs baseline; tautan pesan sumber; keputusan OPEN/DEFERRED; nomor dan tanggal keputusan | Beberapa keputusan berstatus APPROVED-BASELINE tanpa rujukan persetujuan eksplisit; DEC-059 memakai angka sebelum master terkoreksi; ditemukan literal `\\n\\n` pada heading bagian terakhir yang merusak format Markdown | OPEN |
-| P0 | DOC-005 | `ERD_INDUK_FINAL.md`, `DATABASE_ERD.md`, `DATABASE_PHYSICAL_SPECIFICATION.md` | Inventaris nama unik; lokasi LOCAL/SERVER; pemilik domain; relasi; cardinality; composite FK; delete/update; index; constraint; migration boundary | ERD induk, ERD lama, dan physical spec bukan satu baseline konsisten; 171 historical vs 172 names/173 database-qualified physical identities; 139/140/141 local counts are from different snapshots; detail FK fisik belum lengkap | OPEN |
-| P0 | DOC-006 | `DATA_DICTIONARY_FINAL.md`, `DATA_DICTIONARY_GROUP_A.md` | Satu definisi kanonis per tabel; ID/domain; kolom; tipe; nullability/default; PK/FK; unique/check/index; relasi | 169 nama berbeda/170 physical identities, 173 ID unik; 3 same-DB A/G ownership duplicates, partner_program_rules LOCAL/SERVER distinct; 8 qualified identities only DD and 3 only ERD; DD A and Group A need comparison | OPEN |
-| P0 | — | `MASTER_TABLE_INVENTORY.md` | 173 physical identities (172 distinct names); source per table; domain owner; database location; approval status; ERD/DD sync | Master kerja sudah dibuat, tetapi kolom sumber per pesan belum ditautkan dan kepemilikan konflik tetap OPEN | OPEN |
+| P0 | DOC-005 | `ERD_INDUK_FINAL.md`, `DATABASE_ERD.md`, `DATABASE_PHYSICAL_SPECIFICATION.md` | Inventaris nama unik; lokasi LOCAL/SERVER; pemilik domain; relasi; cardinality; composite FK; delete/update; index; constraint; migration boundary | Ownership disahkan 2026-12-10: settings→G; approval queue→H; supplier_payments→D; inventory_batch_allocations→F; H=8 LOCAL+30 SERVER; E=25 LOCAL+2 SERVER. Daftar rinci, relokasi ID dan FK masih belum sinkron | OPEN |
+| P0 | DOC-006 | `DATA_DICTIONARY_FINAL.md`, `DATA_DICTIONARY_GROUP_A.md` | Satu definisi kanonis per tabel; ID/domain; kolom; tipe; nullability/default; PK/FK; unique/check/index; relasi | Ownership disahkan; DD masih perlu menghapus duplikasi A8–A10 setelah diff kolom, merelokasi H34/H38 menjadi E26/E27, menambah definisi H7/H8, dan mempertahankan H=30 tabel server | OPEN |
+| P0 | — | `MASTER_TABLE_INVENTORY.md` | 173 physical identities (172 distinct names); source per table; domain owner; database location; approval status; ERD/DD sync | Owner konflik sudah diputuskan; master masih worklist sampai seluruh definisi, relasi, dan daftar ERD/DD cocok | OPEN |
 | P0 | DOC-009 | `BUSINESS_RULES.md` | Aturan transaksi/ledger, order, payment, handover, reward, stock, tenant, offline; keputusan terbuka | Cakupan pembayaran lintas order/customer, deposit, saldo titipan, piutang, multi-akun dan koreksi kini diselaraskan dengan keputusan eksplisit 7 Des 2026; schema masih memiliki gap. FIFO/unit/preset/ekonomi mitra tetap OPEN | OPEN |
 | P0 | DOC-004 | `FUNCTIONAL_SPECIFICATION_A-H.md` | Alur per domain; aktor/permission; validasi; state; error/offline; sinkronisasi aturan dengan business rules dan schema | Domain D diperbarui mengikuti keputusan pembayaran komprehensif; payer terstruktur, grouping multi-metode, transfer saldo titipan, dan koreksi akun masih perlu rancangan fisik. Domain B tetap perlu rekonsiliasi | OPEN |
 | P0 | DOC-003 | `MVP_SCOPE_AND_ACCEPTANCE.md` | Batas MVP vs lanjutan; acceptance per fitur; dependency; bukti penerimaan | Cakupan keuangan diperluas sesuai keputusan eksplisit; acceptance rinci lintas pelanggan, saldo, piutang, akun, dan koreksi masih harus diturunkan menjadi test case | OPEN |
@@ -87,18 +87,19 @@ Dokumen Product Specification, MVP Scope, Functional Specification, dan Business
 ## 5. Batas eksekusi
 
 - Tidak mengubah keputusan produk/database yang belum mendapat persetujuan.
-- Tidak menambah/menghapus/memindahkan tabel sebelum bukti sumber dan dampaknya diperiksa.
+- Ownership yang telah disahkan boleh direlokasi dalam dokumen; jangan membuat DDL/migration tanpa audit kolom, relasi, dan dampaknya.
 - Tidak membuat DDL/migration dari arsip SQL historis.
 - Tidak menjalankan workflow/build/test tanpa izin dan bukti aktual.
 - Setiap koreksi dokumen harus memperbarui indeks, status, Decision Register, dan Change Log bila relevan.
 - Pekerjaan dimulai dari V1 dan V2; dokumen P2 tidak boleh memperlebar scope MVP.
 
 
-## 2B. Persetujuan pengguna yang dibutuhkan untuk menutup V2
+## 2B. Keputusan ownership yang sudah disahkan dan pekerjaan tersisa
 
-Rekonsiliasi sumber telah mempersempit konflik menjadi tiga keputusan yang belum dapat disimpulkan dari pesan assistant atau balasan “Lanjut”:
-1. Pemilik tiga tabel pengaturan A8–A10 vs G1–G3 (satu tabel fisik per nama pada LOCAL).
-2. Pemilik `central_approval_request_queue` (ERD E vs DD H3) dan koreksi `supplier_payments` D/F dengan `inventory_batch_allocations` F17.
-3. Baseline Domain H 8 LOCAL+30 SERVER vs 6 LOCAL+32 SERVER, termasuk dua cache lokal, dua server additions, dan nama acknowledgement server.
+Pengguna menyetujui rekomendasi teknis pada 2026-12-10. Tidak ada lagi pertanyaan kepada pengguna tentang tiga konflik ownership tersebut.
 
-Keputusan ini harus dicatat di Decision Register sebelum daftar tabel dan domain ownership dibekukan.
+1. Tiga tabel pengaturan berada di G LOCAL; A8–A10 adalah definisi duplikat historis yang harus dibandingkan lalu dipensiunkan.
+2. `central_approval_request_queue` berada di H LOCAL; `supplier_payments` hanya D LOCAL; `inventory_batch_allocations` berada di F LOCAL.
+3. Domain H memakai 8 LOCAL+30 SERVER; Domain E memuat 25 LOCAL+2 SERVER, termasuk aturan mitra cache/authoritative dan katalog reward pusat. Cache pengumuman dan acknowledgement queue berada di H LOCAL; nama server acknowledgement adalah `announcement_acknowledgements`.
+
+**Tugas verifikasi berikutnya:** relokasi definisi dan ID di Data Dictionary, koreksi daftar rinci ERD, sinkronisasi physical spec/master inventory, lalu audit kolom dan relasi. Keputusan owner tidak berarti schema sudah TECH-VERIFIED.
