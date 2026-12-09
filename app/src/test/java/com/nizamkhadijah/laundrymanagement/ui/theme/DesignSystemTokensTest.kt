@@ -22,12 +22,15 @@ class DesignSystemTokensTest {
     }
 
     @Test
-    fun `semantic light tokens map cleanly to soft sky blue and pale blue navigation`() {
+    fun `semantic light tokens map cleanly to soft sky blue and electric blue navigation`() {
         assertEquals(MintSuccess, LightSemanticColors.success)
         assertEquals(CoralAccent, LightSemanticColors.warning)
         assertEquals(AquaCyan, LightSemanticColors.info)
         assertEquals(AppBackground, LightSemanticColors.background)
-        assertEquals(PaleBlueNav, LightSemanticColors.navBackground)
+        assertEquals(ElectricBlue, LightSemanticColors.navBackground)
+        assertEquals(SurfaceWhite, LightSemanticColors.navActiveIndicator)
+        assertEquals(ElectricBlue, LightSemanticColors.navActiveContent)
+        assertEquals(SurfaceWhite, LightSemanticColors.navInactive)
         assertEquals(TextPrimary, LightSemanticColors.textPrimary)
         assertEquals(SurfaceWhite, LightSemanticColors.surface)
     }

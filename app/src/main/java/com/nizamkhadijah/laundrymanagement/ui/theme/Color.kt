@@ -19,8 +19,11 @@ val SurfaceWhite = Color(0xFFFFFFFF) // Pure White for Cards & Surface
 val SurfaceMuted = Color(0xFFE2ECFD)
 val SurfaceElevated = Color(0xFFF6FAFF)
 
-val NavActiveIndicator = Color(0xFFC8DCFF)
-val NavInactiveContent = Color(0xFF5D6E8C)
+val NavBackgroundElectricBlue = ElectricBlue
+val NavActiveIndicatorWhite = SurfaceWhite
+val NavActiveContentElectricBlue = ElectricBlue
+val NavInactiveWhite = SurfaceWhite
+val NavDividerOnElectricBlue = Color(0x38FFFFFF)
 
 val TextSecondary = Color(0xFF51607D)
 val TextMuted = Color(0xFF7282A0)

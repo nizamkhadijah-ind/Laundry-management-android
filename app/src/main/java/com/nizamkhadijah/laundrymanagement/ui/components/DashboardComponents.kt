@@ -89,7 +89,7 @@ fun DashboardHeroHeader(
                 .statusBarsPadding()
                 .padding(
                     horizontal = if (isTabletWidth) 24.dp else 20.dp,
-                    vertical = if (isCompactLandscape) 14.dp else 18.dp
+                    vertical = if (isCompactLandscape) 14.dp else 16.dp
                 )
         ) {
             if (isCompactLandscape) {
@@ -141,7 +141,7 @@ fun DashboardHeroHeader(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .heightIn(min = if (isTabletWidth) 144.dp else 156.dp),
+                        .heightIn(min = if (isTabletWidth) 132.dp else 140.dp),
                     verticalArrangement = Arrangement.SpaceBetween
                 ) {
                     Row(
@@ -157,7 +157,7 @@ fun DashboardHeroHeader(
                         HeaderStatusPill(label = offlineLabel)
                     }
 
-                    Spacer(modifier = Modifier.height(14.dp))
+                    Spacer(modifier = Modifier.height(10.dp))
 
                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text(

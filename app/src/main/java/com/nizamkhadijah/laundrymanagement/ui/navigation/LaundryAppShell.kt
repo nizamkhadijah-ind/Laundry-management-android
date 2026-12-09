@@ -51,6 +51,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -294,15 +295,17 @@ private fun PhoneBottomNavigationBar(
                     label = {
                         Text(
                             text = label,
-                            style = MaterialTheme.typography.labelMedium,
+                            style = MaterialTheme.typography.labelMedium.copy(
+                                fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium
+                            ),
                             maxLines = 1,
                             softWrap = false,
                             overflow = TextOverflow.Ellipsis
                         )
                     },
                     colors = NavigationBarItemDefaults.colors(
-                        selectedIconColor = MaterialTheme.colorScheme.primary,
-                        selectedTextColor = MaterialTheme.colorScheme.primary,
+                        selectedIconColor = semantic.navActiveContent,
+                        selectedTextColor = semantic.navInactive,
                         indicatorColor = semantic.navActiveIndicator,
                         unselectedIconColor = semantic.navInactive,
                         unselectedTextColor = semantic.navInactive
@@ -352,14 +355,16 @@ private fun TabletNavigationRail(
                     label = {
                         Text(
                             text = label,
-                            style = MaterialTheme.typography.labelMedium,
+                            style = MaterialTheme.typography.labelMedium.copy(
+                                fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium
+                            ),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
                     },
                     colors = NavigationRailItemDefaults.colors(
-                        selectedIconColor = MaterialTheme.colorScheme.primary,
-                        selectedTextColor = MaterialTheme.colorScheme.primary,
+                        selectedIconColor = semantic.navActiveContent,
+                        selectedTextColor = semantic.navInactive,
                         indicatorColor = semantic.navActiveIndicator,
                         unselectedIconColor = semantic.navInactive,
                         unselectedTextColor = semantic.navInactive
@@ -406,27 +411,27 @@ private fun ExtendedTabletRail(
                     modifier = Modifier
                         .size(34.dp)
                         .clip(RoundedCornerShape(10.dp))
-                        .background(LaundryTheme.gradients.primary),
+                        .background(semantic.navActiveIndicator),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
                         imageVector = Icons.Outlined.LocalLaundryService,
                         contentDescription = stringResource(R.string.cd_app_logo),
-                        tint = MaterialTheme.colorScheme.onPrimary,
+                        tint = semantic.navActiveContent,
                         modifier = Modifier.size(18.dp)
                     )
                 }
                 Text(
                     text = stringResource(R.string.app_name),
                     style = MaterialTheme.typography.titleSmall,
-                    color = MaterialTheme.colorScheme.onSurface,
+                    color = semantic.navInactive,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
             }
 
             HorizontalDivider(
-                color = semantic.border,
+                color = semantic.navDivider,
                 modifier = Modifier.padding(vertical = 6.dp)
             )
 
@@ -457,8 +462,8 @@ private fun ExtendedTabletRail(
                     shape = LaundryTheme.shapes.button,
                     colors = NavigationDrawerItemDefaults.colors(
                         selectedContainerColor = semantic.navActiveIndicator,
-                        selectedIconColor = MaterialTheme.colorScheme.primary,
-                        selectedTextColor = MaterialTheme.colorScheme.primary,
+                        selectedIconColor = semantic.navActiveContent,
+                        selectedTextColor = semantic.navActiveContent,
                         unselectedContainerColor = semantic.navBackground,
                         unselectedIconColor = semantic.navInactive,
                         unselectedTextColor = semantic.navInactive
