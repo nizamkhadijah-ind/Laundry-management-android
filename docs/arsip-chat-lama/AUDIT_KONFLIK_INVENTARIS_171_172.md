@@ -175,6 +175,18 @@ Catatan: cuplikan sumber di atas berasal dari pesan assistant dalam ekspor. Pesa
 
 **Catatan persetujuan:** pada rentang percakapan yang relevan, balasan pengguna umumnya berupa “Lanjut”. README arsip sudah mengingatkan bahwa “Lanjut” tidak otomatis berarti persetujuan atas seluruh rekomendasi sebelumnya. Karena itu, baris yang bersumber dari kesimpulan assistant tetap berstatus bukti riwayat/rekomendasi, bukan keputusan pengguna yang sudah disahkan.
 
+### 7.3 Perbedaan qualified table pada Domain H blueprint dan Data Dictionary
+
+| Aspek | Blueprint Domain H (8 LOCAL +30 SERVER) | Data Dictionary H (6 LOCAL +32 SERVER) | Penilaian |
+|---|---|---|---|
+| Cache pengumuman | `central_announcement_cache` sebagai H-L07 LOCAL | Tidak ada di H; ERD menempatkannya di Domain G LOCAL | Database tetap LOCAL; ownership G/H belum diputuskan |
+| Antrean acknowledgement | `announcement_acknowledgement_queue` sebagai H-L08 LOCAL | Tidak ada di H; ERD menempatkannya di Domain G LOCAL | Database tetap LOCAL; ownership G/H belum diputuskan |
+| Bukti acknowledgement server | `central_announcement_acknowledgements` SERVER | `announcement_acknowledgements` H37 SERVER | Kandidat rename; perlu cocokkan kolom dan relasi |
+| Aturan program mitra | Tidak ada pada daftar server H-S01–H-S30 | `partner_program_rules` H34 SERVER; E12 LOCAL adalah cache | Penambahan server source dan cache lokal perlu direkonsiliasi |
+| Katalog hadiah pusat | Tidak ada pada daftar server H-S01–H-S30 | `central_partner_rewards` H38 SERVER | Penambahan server catalog perlu direkonsiliasi |
+
+Jadi perbedaan H8+30 dan H6+32 bukan sekadar perubahan angka. Ada perpindahan owner dua tabel cache lokal G/H, satu kandidat rename tabel acknowledgement server, dan dua tabel server yang muncul pada Data Dictionary. Semua sumber H blueprint yang diperiksa merupakan pesan assistant; belum ditemukan persetujuan eksplisit pengguna atas pemetaan tersebut. Status tetap OPEN.
+
 ## 8. Status bukti dan persetujuan
 
 Dokumen konsolidasi dan sebagian inventaris historis berisi keluaran assistant yang merangkum rancangan. Keluaran tersebut merupakan bukti riwayat pembahasan, tetapi tidak otomatis membuktikan persetujuan eksplisit pengguna atas setiap perubahan jumlah atau pemilik domain.
