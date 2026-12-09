@@ -582,13 +582,25 @@ class UserRepositoryAndPinSecurityTest {
     }
 
     @Test
-    fun `C11b_legacy hash below production minimum iterations requires reauthentication upgrade without mutating account`() = runBlocking {
+    fun `C11b_legacy hash below production minimum verifies PIN cryptographically and requires upgrade only on correct PIN`() = runBlocking {
         val business = seedPrimaryBusiness()
         val legacyHasher = PinHasher.createForTesting(
             defaultIterations = 120_000,
             minAllowedIterations = 120_000
         )
         val legacyHashed = legacyHasher.hashPin("123456")
+
+        // Direct PinHasher verification against production policy:
+        // Wrong PIN -> Mismatch; Right PIN -> ReauthenticationUpgradeRequired (never Match)
+        assertEquals(
+            PinHashVerificationOutcome.Mismatch,
+            pinHasher.verifyPin("654321", legacyHashed.pinHash, legacyHashed.pinSalt)
+        )
+        assertEquals(
+            PinHashVerificationOutcome.ReauthenticationUpgradeRequired,
+            pinHasher.verifyPin("123456", legacyHashed.pinHash, legacyHashed.pinSalt)
+        )
+
         val legacyUserId = UUID.randomUUID().toString()
         val legacyEntity = UserEntity(
             id = legacyUserId,
@@ -604,12 +616,29 @@ class UserRepositoryAndPinSecurityTest {
         )
         userDao.insert(legacyEntity)
 
-        val result = userRepository.verifyUserPin(legacyUserId, "123456")
-        assertEquals(PinVerificationResult.ReauthenticationUpgradeRequired, result)
+        // Wrong PIN via repository must fail as InvalidCredentials and keep row untouched
+        val wrongResult = userRepository.verifyUserPin(legacyUserId, "000000")
+        assertEquals(PinVerificationResult.InvalidCredentials, wrongResult)
+        assertEquals(legacyEntity, userDao.getUserById(legacyUserId))
 
-        // Account and stored hash/salt must remain untouched
-        val reloaded = userDao.getUserById(legacyUserId)
-        assertEquals(legacyEntity, reloaded)
+        // Correct PIN via repository must yield ReauthenticationUpgradeRequired and keep row untouched
+        val correctResult = userRepository.verifyUserPin(legacyUserId, "123456")
+        assertEquals(PinVerificationResult.ReauthenticationUpgradeRequired, correctResult)
+        assertEquals(legacyEntity, userDao.getUserById(legacyUserId))
+    }
+
+    @Test
+    fun `C11c_production hash verifies Match for right PIN and Mismatch for wrong PIN`() {
+        val prodHashed = pinHasher.hashPin("741852")
+        assertTrue(prodHashed.pinHash.startsWith("pbkdf2-sha256\$v1\$${PinHasher.MIN_ALLOWED_ITERATIONS}\$"))
+        assertEquals(
+            PinHashVerificationOutcome.Match,
+            pinHasher.verifyPin("741852", prodHashed.pinHash, prodHashed.pinSalt)
+        )
+        assertEquals(
+            PinHashVerificationOutcome.Mismatch,
+            pinHasher.verifyPin("741853", prodHashed.pinHash, prodHashed.pinSalt)
+        )
     }
 
     @Test

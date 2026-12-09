@@ -56,20 +56,17 @@ class PinHasher private constructor(
         secureRandom.nextBytes(saltBytes)
 
         val pinChars = pin.toCharArray()
-        val derivedBytes = try {
-            deriveKey(
+        var derivedBytes: ByteArray? = null
+        return try {
+            val generated = deriveKey(
                 pinChars = pinChars,
                 saltBytes = saltBytes,
                 iterations = defaultIterations,
                 keyLengthBits = KEY_LENGTH_BITS
             )
-        } finally {
-            pinChars.fill('\u0000')
-        }
-
-        return try {
+            derivedBytes = generated
             val encodedSalt = encoder.encodeToString(saltBytes)
-            val encodedDerived = encoder.encodeToString(derivedBytes)
+            val encodedDerived = encoder.encodeToString(generated)
             val formattedHash = listOf(
                 ALGORITHM_ID,
                 FORMAT_VERSION,
@@ -81,8 +78,9 @@ class PinHasher private constructor(
                 pinSalt = encodedSalt
             )
         } finally {
+            pinChars.fill('\u0000')
             saltBytes.fill(0)
-            derivedBytes.fill(0)
+            derivedBytes?.fill(0)
         }
     }
 
@@ -95,16 +93,8 @@ class PinHasher private constructor(
             return PinHashVerificationOutcome.Mismatch
         }
 
-        val parsedHash = when (val parseResult = parseStoredHash(storedPinHash)) {
-            is HashParseResult.Valid -> parseResult.parsed
-            HashParseResult.BelowPolicyMinimum -> {
-                val saltBytes = decodeSalt(storedPinSalt)
-                    ?: return PinHashVerificationOutcome.UnrecognizedFormat
-                saltBytes.fill(0)
-                return PinHashVerificationOutcome.ReauthenticationUpgradeRequired
-            }
-            HashParseResult.Invalid -> return PinHashVerificationOutcome.UnrecognizedFormat
-        }
+        val parsedHash = parseStoredHash(storedPinHash)
+            ?: return PinHashVerificationOutcome.UnrecognizedFormat
 
         val saltBytes = decodeSalt(storedPinSalt)
         if (saltBytes == null) {
@@ -121,10 +111,11 @@ class PinHasher private constructor(
                 iterations = parsedHash.iterations,
                 keyLengthBits = KEY_LENGTH_BITS
             )
-            if (MessageDigest.isEqual(candidateDerived, parsedHash.expectedDerivedBytes)) {
-                PinHashVerificationOutcome.Match
-            } else {
-                PinHashVerificationOutcome.Mismatch
+            val matches = MessageDigest.isEqual(candidateDerived, parsedHash.expectedDerivedBytes)
+            when {
+                !matches -> PinHashVerificationOutcome.Mismatch
+                parsedHash.meetsPolicyMinimum -> PinHashVerificationOutcome.Match
+                else -> PinHashVerificationOutcome.ReauthenticationUpgradeRequired
             }
         } catch (_: Exception) {
             PinHashVerificationOutcome.UnrecognizedFormat
@@ -136,10 +127,10 @@ class PinHasher private constructor(
         }
     }
 
-    private fun parseStoredHash(storedPinHash: String): HashParseResult {
+    private fun parseStoredHash(storedPinHash: String): ParsedPinHash? {
         val parts = storedPinHash.split(DELIMITER)
         if (parts.size != EXPECTED_HASH_PARTS) {
-            return HashParseResult.Invalid
+            return null
         }
 
         val algorithm = parts[0]
@@ -148,46 +139,34 @@ class PinHasher private constructor(
         val encodedDerived = parts[3]
 
         if (algorithm != ALGORITHM_ID || version != FORMAT_VERSION) {
-            return HashParseResult.Invalid
+            return null
         }
 
-        val iterations = iterationsRaw.toIntOrNull() ?: return HashParseResult.Invalid
+        val iterations = iterationsRaw.toIntOrNull() ?: return null
         if (iterations <= 0 || iterations > maxAllowedIterations) {
-            return HashParseResult.Invalid
+            return null
         }
 
         if (encodedDerived.isEmpty()) {
-            return HashParseResult.Invalid
+            return null
         }
 
         val expectedBytes = try {
             decoder.decode(encodedDerived)
         } catch (_: IllegalArgumentException) {
-            return HashParseResult.Invalid
+            return null
         }
 
         if (expectedBytes.size != KEY_LENGTH_BYTES) {
             expectedBytes.fill(0)
-            return HashParseResult.Invalid
+            return null
         }
 
-        if (iterations < minAllowedIterations) {
-            expectedBytes.fill(0)
-            return HashParseResult.BelowPolicyMinimum
-        }
-
-        return HashParseResult.Valid(
-            ParsedPinHash(
-                iterations = iterations,
-                expectedDerivedBytes = expectedBytes
-            )
+        return ParsedPinHash(
+            iterations = iterations,
+            expectedDerivedBytes = expectedBytes,
+            meetsPolicyMinimum = iterations >= minAllowedIterations
         )
-    }
-
-    private sealed interface HashParseResult {
-        data class Valid(val parsed: ParsedPinHash) : HashParseResult
-        data object BelowPolicyMinimum : HashParseResult
-        data object Invalid : HashParseResult
     }
 
     private fun decodeSalt(storedPinSalt: String): ByteArray? {
@@ -223,7 +202,8 @@ class PinHasher private constructor(
 
     private class ParsedPinHash(
         val iterations: Int,
-        val expectedDerivedBytes: ByteArray
+        val expectedDerivedBytes: ByteArray,
+        val meetsPolicyMinimum: Boolean
     )
 
     companion object {
