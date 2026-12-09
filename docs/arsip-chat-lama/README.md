@@ -46,3 +46,8 @@ Folder ini menyimpan hasil ekstraksi materi dari ekspor transkrip. Dokumen konso
 ## Makna status dan batas teknis
 
 “Dipulihkan” berarti pesan sumber yang relevan telah diekstrak dan disimpan agar tidak hilang. Itu **tidak** berarti semua isi merupakan SQL executable. Khusus Domain C–H, arsip menggabungkan spesifikasi fisik dan blueprint DDL naratif yang ditemukan pada tahap terkait; sebagian besar bukan kumpulan CREATE TABLE lengkap. Status OPEN/DEFERRED harus tetap terlihat. Jangan menjalankan arsip sebagai migration dan jangan menaikkan rekomendasi menjadi keputusan pengguna tanpa persetujuan.
+
+
+## Master inventaris tabel
+
+Gunakan [Master Table Inventory](../MASTER_TABLE_INVENTORY.md) sebagai daftar kerja gabungan nama tabel unik dari ERD dan Data Dictionary. Statusnya masih OPEN; dokumen ini tidak menggantikan persetujuan pengguna, audit definisi kolom/relasi, atau DDL final.
