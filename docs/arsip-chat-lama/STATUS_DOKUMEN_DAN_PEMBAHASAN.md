@@ -1,59 +1,57 @@
-# Arsip Perancangan dari Transkrip Chat Lama
+# Status Pemulihan Dokumen dan Pembahasan
 
-Tanggal pemulihan: 2026-12-09  
-Sumber: ekspor percakapan ChatGPT yang diunggah pengguna.  
-Branch tujuan: `main`.
+Tanggal pembaruan: 2026-12-10  
+Sumber: ekspor transkrip ChatGPT yang diunggah pengguna, dokumen aktif repository, dan audit arsip DDL.  
+Branch: main.
 
-## Cara membaca status
+## Arti status
+- **TERKONSOLIDASI:** dokumen aktif telah tersedia dan materi utama sudah dipetakan.
+- **DIPULIHKAN — DETAIL TERBUKA:** pembahasan yang dapat ditelusuri telah disusun; detail tertentu sengaja tetap OPEN/DEFERRED.
+- **PERLU VALIDASI TEKNIS:** isi harus dicocokkan dengan Room/DDL/kode/test sebelum implementasi.
+Status ini bukan klaim seluruh dokumen siap produksi.
 
-- **LULUS PEMBAHASAN**: topik dan keputusan utamanya telah dibahas secara substansial di chat lama dan memiliki dokumen aktif di `docs/`. Status ini bukan persetujuan bahwa seluruh detail sudah benar secara teknis atau siap dieksekusi.
-- **KURANG PEMBAHASAN**: topik pernah dibahas, tetapi rincian, acceptance criteria, kontrak, atau keputusan final belum lengkap.
-- **TERSEBAR / BELUM DIREGISTER**: keputusan dan pembahasan ada di beberapa percakapan, tetapi belum dikonsolidasikan menjadi dokumen kendali yang utuh.
+## Daftar 15 dokumen induk
 
-## Daftar 15 dokumen induk yang disebut dalam chat lama
-
-| ID | Dokumen | Status pembahasan | Dokumen aktif / lokasi |
+| ID | Dokumen | Dokumen aktif | Status |
 |---|---|---|---|
-| DOC-001 | Product Vision & Business Model | **LULUS PEMBAHASAN** | `docs/PRODUCT_SPECIFICATION.md`, `docs/PROJECT_BASELINE.md` |
-| DOC-002 | Product Feature Map & Roadmap | **LULUS PEMBAHASAN** | `docs/IMPLEMENTATION_ROADMAP.md`, `docs/PRODUCT_SPECIFICATION.md` |
-| DOC-003 | MVP Scope & Acceptance Criteria | **KURANG PEMBAHASAN** | Scope MVP ada di `docs/PRODUCT_SPECIFICATION.md`; acceptance criteria per fitur belum lengkap |
-| DOC-004 | Functional Specification A–H | **KURANG PEMBAHASAN** | Aturan dan cakupan domain tersebar; belum menjadi spesifikasi fungsional lengkap per modul |
-| DOC-005 | Database Architecture & ERD | **LULUS PEMBAHASAN** | `docs/DATABASE_ERD.md`, `docs/ERD_INDUK_FINAL.md`, `docs/DATABASE_PHYSICAL_SPECIFICATION.md` |
-| DOC-006 | Data Dictionary A–H | **LULUS PEMBAHASAN** | `docs/DATA_DICTIONARY_FINAL.md`, `docs/DATA_DICTIONARY_GROUP_A.md` |
-| DOC-007 | Technical Architecture | **LULUS PEMBAHASAN** | `docs/SYSTEM_ARCHITECTURE.md`, `docs/PROJECT_BASELINE.md` |
-| DOC-008 | API & Synchronization Contract | **KURANG PEMBAHASAN** | Konsep sinkronisasi ada; endpoint, payload, konflik, retry, idempotency, dan versi kontrak belum final |
-| DOC-009 | Business Rules Catalog | **LULUS PEMBAHASAN** | `docs/BUSINESS_RULES.md` |
-| DOC-010 | Security, Privacy & Backup Specification | **KURANG PEMBAHASAN** | Keputusan keamanan dan backup tersebar; belum lengkap sebagai spesifikasi yang dapat diuji |
-| DOC-011 | UI/UX Navigation & Interaction Specification | **KURANG PEMBAHASAN** | Navigasi dan sejumlah interaksi dibahas; spesifikasi layar, state, validasi, dan edge case belum lengkap |
-| DOC-012 | Test Strategy & Acceptance Matrix | **KURANG PEMBAHASAN** | Prinsip pengujian dibahas; matriks requirement-rule-data-test dan kriteria lulus belum lengkap |
-| DOC-013 | Decision Register | **TERSEBAR / BELUM DIREGISTER** | Keputusan ada di percakapan dan dokumen; belum ada register tunggal dengan ID, tanggal, status, dan dampak |
-| DOC-014 | Change Log | **TERSEBAR / BELUM DIREGISTER** | Riwayat commit tersedia di Git; perubahan keputusan produk belum dicatat secara konsisten dalam change log |
-| DOC-015 | Open Issues & Risk Register | **TERSEBAR / BELUM DIREGISTER** | Isu dan risiko disebut dalam diskusi; belum ada daftar terpusat dengan owner, prioritas, mitigasi, dan status |
+| DOC-001 | Product Vision & Business Model | PRODUCT_SPECIFICATION.md, PROJECT_BASELINE.md | TERKONSOLIDASI |
+| DOC-002 | Product Feature Map & Roadmap | IMPLEMENTATION_ROADMAP.md, PRODUCT_SPECIFICATION.md | TERKONSOLIDASI |
+| DOC-003 | MVP Scope & Acceptance Criteria | MVP_SCOPE_AND_ACCEPTANCE.md | DIPULIHKAN — acceptance per fitur dilengkapi saat milestone |
+| DOC-004 | Functional Specification A–H | FUNCTIONAL_SPECIFICATION_A-H.md | DIPULIHKAN — layar/permission rinci menyusul |
+| DOC-005 | Database Architecture & ERD | DATABASE_ERD.md, ERD_INDUK_FINAL.md, DATABASE_PHYSICAL_SPECIFICATION.md | TERKONSOLIDASI — PERLU VALIDASI TEKNIS |
+| DOC-006 | Data Dictionary A–H | DATA_DICTIONARY_FINAL.md, DATA_DICTIONARY_GROUP_A.md | TERKONSOLIDASI — PERLU REKONSILIASI |
+| DOC-007 | Technical Architecture | SYSTEM_ARCHITECTURE.md, PROJECT_BASELINE.md | TERKONSOLIDASI |
+| DOC-008 | API & Synchronization Contract | API_SYNC_CONTRACT.md | DIPULIHKAN — endpoint/payload belum final |
+| DOC-009 | Business Rules Catalog | BUSINESS_RULES.md | TERKONSOLIDASI — validasi per domain berlanjut |
+| DOC-010 | Security, Privacy & Backup | SECURITY_PRIVACY_BACKUP.md | DIPULIHKAN — parameter/policy terbuka |
+| DOC-011 | UI/UX Navigation & Interaction | UI_UX_SPECIFICATION.md | DIPULIHKAN — wireflow rinci per milestone |
+| DOC-012 | Test Strategy & Acceptance Matrix | TEST_STRATEGY_ACCEPTANCE_MATRIX.md | DIPULIHKAN — test case aktual per milestone |
+| DOC-013 | Decision Register | DECISION_REGISTER.md | DIPULIHKAN — klasifikasi approval perlu dipelihara |
+| DOC-014 | Change Log | CHANGE_LOG.md | DIPULIHKAN — tanggal/revisi tertentu perlu verifikasi |
+| DOC-015 | Open Issues & Risk Register | OPEN_ISSUES_RISK_REGISTER.md | DIPULIHKAN — owner/target diisi saat dijadwalkan |
 
-## Catatan penting tentang DDL
+## DDL dan database
 
-DDL **memang dibahas** dalam transkrip. Pemindaian teks menemukan contoh `CREATE TABLE`, `CREATE INDEX`, dan `ALTER TABLE`, termasuk rancangan Room/SQLite dan PostgreSQL. Lokasi contoh penting di transkrip antara lain:
+DDL memang muncul dalam transkrip, termasuk CREATE TABLE, CREATE INDEX dan ALTER TABLE. Hasil scan historis menunjukkan pengulangan/revisi; jumlah kemunculan bukan jumlah tabel final.
 
-- Baris sekitar 21.197 dan 59.644: contoh awal tabel pelanggan dan pesanan.
-- Baris sekitar 71.624: pelanggan dan catatan pelanggan.
-- Baris sekitar 96.626–96.791: blueprint Room Domain A dan PostgreSQL untuk registrasi/paket.
-- Baris sekitar 96.903–98.608: contoh DDL domain pelanggan, layanan, pesanan, item pesanan, akun keuangan, dan pembayaran.
-- Baris sekitar 130.593–130.699: revisi/kelanjutan blueprint Domain A, termasuk sesi pengguna dan onboarding.
+### Domain A
+Kandidat DDL dari percakapan (32) sudah diarsipkan sebagai draft historis. Kandidat tersebut bukan schema Room final. Room aktual yang pernah diperiksa menggunakan INTEGER/Long timestamps dan memiliki implementasi PIN yang tidak identik dengan DDL historis. Rekonsiliasi harus dilakukan sebelum migration.
 
-Angka temuan pemindaian pada salinan teks: 33 kemunculan `CREATE TABLE`, 33 kemunculan `CREATE INDEX`, 1 kemunculan `ALTER TABLE`. Kemunculan dapat mencakup revisi atau contoh berulang, jadi **bukan** jumlah tabel final.
+### Domain B
+Audit menginventarisasi 15 tabel. Empat blok CREATE TABLE historis ditemukan/direkonstruksi; definisi lain hanya blueprint kolom/relasi. Ada konflik ERD vs Data Dictionary pada customer notes/preferences/follow-ups/consents/services/additional fees. SQL historis bukan DDL final.
 
-### Status DDL
+### Domain C–H
+Pembahasan domain dan aturan bisnis sudah tersebar di ERD, Data Dictionary, Business Rules, Product Specification dan transkrip. Belum seluruh DDL per domain dipulihkan dan diverifikasi menjadi file SQL final. Jangan menyatakan DDL 171/172 tabel sudah lengkap atau siap dijalankan.
 
-**KURANG PEMBAHASAN UNTUK DIANGGAP FINAL / BELUM LULUS VALIDASI.** DDL pernah dirancang, tetapi perlu rekonsiliasi per versi dengan ERD dan Data Dictionary, pemisahan Room/SQLite lokal dari PostgreSQL server, pemeriksaan seluruh constraint/index, serta uji migrasi dan eksekusi. Jangan mengeksekusi potongan SQL dari transkrip secara langsung.
-
-## Urutan pemulihan yang disarankan
-
-1. Pulihkan DDL dari percakapan berdasarkan urutan waktu dan revisinya; jangan mencampur draft lama dengan versi terakhir.
-2. Cocokkan DDL lokal dengan ERD/Data Dictionary lokal.
-3. Cocokkan DDL server secara terpisah dengan desain server.
-4. Tandai tiap tabel/kolom/constraint: disepakati, berubah, belum diputuskan, atau perlu validasi.
-5. Setelah bagian yang menjadi dependensi milestone aktif tervalidasi, lanjutkan implementasi. Dokumen yang belum lengkap tidak boleh menahan implementasi fitur yang dependensinya sudah jelas.
+## Pekerjaan teknis yang masih perlu
+1. Audit seluruh inventory dan selesaikan jumlah tabel/local/server serta klasifikasi MVP.
+2. Pulihkan blok DDL historis per domain menurut urutan revisi, bukan mencampur draft.
+3. Rekonsiliasi setiap tabel terhadap ERD dan Data Dictionary.
+4. Pisahkan Room/SQLite lokal dari PostgreSQL/server candidate.
+5. Cocokkan kandidat dengan entity/DAO/database Room aktual.
+6. Audit PK/FK/composite FK/unique/index/CHECK/default/nullability/delete policy.
+7. Buat migration hanya setelah kontrak tabel disetujui; uji fresh install dan upgrade.
+8. Turunkan test case aktual dari DOC-012 dan tutup risiko P1 sebelum milestone terkait.
 
 ## Batas klaim
-
-Arsip ini adalah indeks pemulihan dan penilaian kelengkapan pembahasan, bukan pengganti transkrip asli, bukan DDL final, dan bukan bukti bahwa semua isi dokumen aktif sudah diaudit ulang baris demi baris. Dokumen aktif yang sudah ada tidak ditimpa oleh arsip ini.
+Pemulihan dokumen bukan audit teknis penuh. DDL arsip bukan migration. Test case yang didaftarkan bukan bukti telah dijalankan. Build/CI hanya dinyatakan lulus dengan hasil workflow aktual. Dokumen yang belum final tidak boleh menghambat fitur yang dependensinya sudah jelas, tetapi konflik yang menyentuh integritas data wajib ditutup sebelum implementasi terkait.
