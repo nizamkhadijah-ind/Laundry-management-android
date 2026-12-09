@@ -1,3 +1,5 @@
+> **STATUS: DOKUMEN HISTORIS / SUDAH DIGANTIKAN.** Gunakan [ERD Induk Final](./ERD_INDUK_FINAL.md) untuk inventaris konseptual terbaru (140 tabel lokal + 32 tabel server = 172). Daftar 171 tabel di bawah ini adalah snapshot lama; jangan gunakan untuk menentukan cakupan implementasi atau membuat tabel baru.
+
 # Inventaris Database A–H
 
 **Status:** inventaris kerja hasil rekonsiliasi pembahasan; bukan DDL final.  
