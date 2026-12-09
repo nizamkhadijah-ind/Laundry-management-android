@@ -64,7 +64,7 @@ APPROVED-USER = persetujuan eksplisit pengguna; APPROVED-BASELINE = termuat seba
 | DEC-056 | Snapshot untuk master yang dapat berubah | APPROVED-BASELINE |
 | DEC-057 | Migration eksplisit non-destruktif | APPROVED-BASELINE |
 | DEC-058 | PostgreSQL pusat masih kandidat | OPEN |
-| DEC-059 | Total tabel/inventory 171 vs 172 dan jumlah local/server perlu rekonsiliasi | OPEN |
+| DEC-059 | Total tabel unik A–H belum tervalidasi: ERD menyatakan 172 (140 lokal + 32 server), inventory historis 171 (139 + 32), dan ekstraksi ID/nama Data Dictionary menghasilkan 169 nama unik dengan duplikasi lintas domain | OPEN |
 
 ## Security dan program mitra
 | ID | Keputusan | Status |
@@ -78,7 +78,7 @@ APPROVED-USER = persetujuan eksplisit pengguna; APPROVED-BASELINE = termuat seba
 | DEC-066 | Kredit habis mengunci pembuatan order baru saja; data tidak dihapus | APPROVED-BASELINE |
 | DEC-067 | Refund kredit melalui alasan, approval pusat, ledger reversal | APPROVED-BASELINE |
 
-## Open/deferred decisions
+## Open/deferred decisions\n\nCatatan DEC-059: lihat [Audit Konflik Inventaris 171/172](arsip-chat-lama/AUDIT_KONFLIK_INVENTARIS_171_172.md). Jangan menetapkan ulang jumlah atau memindahkan tabel sampai rekonsiliasi kanonis selesai.
 | ID | Topik | Status |
 |---|---|---|
 | DEC-OPEN-01 | Default preset workflow produksi | OPEN |
