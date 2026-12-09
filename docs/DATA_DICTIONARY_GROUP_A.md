@@ -1,4 +1,4 @@
-> **Status verifikasi 2026-12-10:** dokumen ini adalah mirror Domain A, bukan sumber kebenaran terpisah. Pemeriksaan A1–A10 menunjukkan nama kolom, tipe data, dan aturan constraint yang dibandingkan cocok dengan bagian A pada `DATA_DICTIONARY_FINAL.md`; perbedaan yang terlihat hanya format Markdown. Jika keduanya kelak berbeda, `DATA_DICTIONARY_FINAL.md` menjadi acuan kanonis dan mirror ini harus diperbarui atau diarsipkan.
+> **Status verifikasi 2026-12-10:** dokumen ini adalah mirror Domain A, bukan sumber kebenaran terpisah. A1–A7 tetap tabel fisik Domain A. A8–A10 hanya referensi legacy untuk tiga tabel yang sekarang dimiliki Domain G; jangan membuat tabel A duplikat. Definisi G1–G3 pada `DATA_DICTIONARY_FINAL.md` menjadi acuan pemilik tabel, tetapi perbedaan kolom A/G masih perlu direkonsiliasi.
 
 # Tahap 8 — Kamus Data Final
 
@@ -207,7 +207,7 @@ Menyimpan kemajuan pengaturan awal usaha.
 
 Pengguna boleh menyimpan progres dan melanjutkan nanti. Pengaturan opsional boleh dilewati.
 
-## A8. `business_settings`
+## A8. Legacy duplicate pointer — `business_settings` (lihat G1; bukan tabel A terpisah)
 
 **MVP Inti**
 
@@ -237,7 +237,7 @@ Menyimpan pengaturan usaha yang berlaku saat ini.
 
 Jangan menaruh seluruh konfigurasi bisnis sebagai satu JSON besar. Pengaturan yang membutuhkan relasi, histori, atau validasi khusus tetap menggunakan tabel domain masing-masing.
 
-## A9. `business_setting_versions`
+## A9. Legacy duplicate pointer — `business_setting_versions` (lihat G2; bukan tabel A terpisah)
 
 **MVP Inti**
 
@@ -261,7 +261,7 @@ Mencatat versi historis pengaturan yang berdampak terhadap transaksi atau operas
 - Periode berlaku tidak boleh tumpang tindih untuk pengaturan yang hanya boleh memiliki satu versi aktif.
 - Transaksi menyimpan referensi versi yang digunakan jika pengaturan tersebut memengaruhi perhitungan.
 
-## A10. `document_number_sequences`
+## A10. Legacy duplicate pointer — `document_number_sequences` (lihat G3; bukan tabel A terpisah)
 
 **MVP Inti**
 
