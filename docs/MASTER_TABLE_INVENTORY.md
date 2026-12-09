@@ -244,7 +244,7 @@
 - `app_update_records` ada di ERD G tetapi belum ada definisi DD.
 
 ### 4.6 Kandidat yang hanya muncul pada arsip Domain H
-- `central_announcement_acknowledgements` SERVER — muncul pada arsip blueprint Domain H, tetapi tidak ada pada ERD/DD aktif; Data Dictionary memakai `announcement_acknowledgements`. Jangan dihitung sebagai tabel tambahan sebelum diputuskan apakah ini rename.
+- `central_announcement_acknowledgements` SERVER — muncul pada arsip blueprint Domain H, tetapi tidak ada pada ERD/DD aktif; Data Dictionary memakai `announcement_acknowledgements`. Kandidat ini tidak dihitung dalam union 173 sampai diputuskan apakah hanya rename atau tabel berbeda.
  
 ## 5. Kriteria penyelesaian setiap baris
 Baris baru boleh menjadi VERIFIED setelah:
