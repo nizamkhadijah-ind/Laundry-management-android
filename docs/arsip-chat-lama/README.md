@@ -2,7 +2,7 @@
 
 Folder ini menyimpan hasil ekstraksi materi dari ekspor transkrip. Dokumen konsolidasi aktif berada di folder `docs/` utama. Arsip di bawah mempertahankan isi pesan sumber yang relevan; arsip bukan salinan ekspor percakapan lengkap.
 
-## 15 dokumen induk
+## Peta sumber\n\n- [Peta sumber 36 percakapan](PETA_SUMBER_TRANSKRIP.md) — indeks judul, waktu, heading/topik, dan lokasi konsolidasi. Kata “Lanjut” tidak otomatis dianggap persetujuan atas seluruh rekomendasi sebelumnya.\n\n## 15 dokumen induk
 
 | ID | Dokumen aktif | Status |
 |---|---|---|
