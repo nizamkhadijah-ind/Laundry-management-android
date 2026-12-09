@@ -136,24 +136,23 @@ WhatsApp:
 
 ## 11. Keuangan
 
-MVP:
-- Metode pembayaran yang dapat dikonfigurasi.
-- DP, pembayaran sebagian, pelunasan.
-- Beberapa pembayaran dan metode untuk satu pesanan.
-- Konfirmasi pembayaran manual.
-- Status belum bayar/sebagian/lunas.
-- Riwayat pembayaran.
+**MVP — cakupan keuangan operasional lengkap dan dapat dikonfigurasi:**
 
-Metode: tunai, transfer, QRIS, e-wallet, kartu debit/kredit, lainnya. Metode pembayaran berbeda dari rekening penerima dan transaksi pembayaran.
+- Pemilik dapat membuat dan mengelola metode pembayaran sendiri; metode bawaan dapat mencakup tunai, transfer bank, QRIS, e-wallet, kartu debit/kredit, dan metode lain yang relevan. Integrasi API otomatis dengan penyedia pembayaran bukan syarat MVP; metode manual tetap didukung.
+- Metode pembayaran, akun penerimaan/sumber dana, transaksi pembayaran, dan alokasi pembayaran adalah entitas berbeda.
+- Pembayaran DP, sebagian, pelunasan, sekaligus, satu metode, maupun gabungan beberapa metode.
+- Satu pembayaran dapat dialokasikan ke beberapa pesanan dan beberapa pelanggan. Pembayar dapat berbeda dari pemilik tagihan; keduanya harus tercatat terpisah.
+- Pembayaran piutang, kelebihan pembayaran, refund penuh/sebagian, dan pengembalian deposit.
+- Deposit sukarela dan saldo titipan dari kelebihan pembayaran dikelola sebagai dua jenis saldo terpisah; keduanya dapat dipakai untuk satu atau beberapa pesanan dan tidak kedaluwarsa otomatis.
+- Pemindahan deposit maupun saldo titipan antar pelanggan memerlukan persetujuan pemilik, alasan, identitas asal/penerima, serta debit-kredit atomik.
+- Pengelolaan piutang: daftar per pelanggan/pesanan, pembayaran sebagian/lunas, batas kredit per pelanggan, jatuh tempo yang dapat dikonfigurasi, pengingat, write-off oleh pemilik dengan alasan, dan pencatatan penerimaan kembali setelah write-off.
+- Pengelolaan beberapa akun kas, rekening bank, e-wallet, dan akun penerimaan lain; saldo awal, riwayat mutasi, serta status aktif/nonaktif.
+- Pengeluaran operasional, pembayaran pengeluaran, transfer antar-akun, setoran tunai ke bank, penarikan tunai dari bank, refund, dan koreksi transaksi/saldo dengan alasan serta audit.
+- Semua transaksi/alokasi/posting yang saling bergantung harus atomik, idempotent, dan dapat direkonstruksi dari ledger.
 
-Kebutuhan lanjutan:
-- Alokasi lintas pesanan/pelanggan.
-- Deposit dan kredit pelanggan.
-- Refund lanjutan.
-- Rekonsiliasi multi-akun.
-- Piutang komprehensif.
+**Batas integrasi:** konfirmasi transfer/QRIS/non-tunai dapat dilakukan manual pada MVP. Integrasi otomatis dengan bank/QRIS/e-wallet memerlukan API/kerja sama penyedia dan dibahas terpisah. Tunai mencatat uang diterima dan kembalian; non-tunai tidak memiliki kembalian.
 
-Deposit dan kelebihan pembayaran adalah liabilitas/sumber pelunasan, bukan penerimaan kas baru ketika digunakan. Pembayar dapat berbeda dari pelanggan/debitur. Transfer/QRIS hanya dianggap diterima setelah diverifikasi. Tunai mencatat uang diterima dan kembalian; non-tunai tidak memiliki kembalian.
+**Pemisahan sumber saldo:** pembayaran aktual, piutang, deposit, saldo titipan, refund, kredit transaksi mitra, dan poin loyalitas tidak boleh dicampur. Penggunaan deposit/saldo titipan untuk melunasi tagihan bukan penerimaan kas baru. Pembayaran pihak ketiga tidak otomatis memindahkan kewajiban dari pelanggan pemilik tagihan.
 
 ## 12. Membership dan loyalitas pelanggan
 
