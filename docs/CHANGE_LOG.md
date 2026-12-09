@@ -20,7 +20,7 @@ Catat tanggal, dokumen/Decision ID, perubahan, alasan, dampak database/kode/migr
 | 9 Des 2026 | Indeks status DOC-001 sampai DOC-015 dan catatan gap dipublikasikan | docs/arsip-chat-lama |
 | 10 Des 2026 | DOC-003/004/008/010/011/012/013/014/015 dipulihkan sebagai dokumen konsolidasi | Commit pemulihan dokumen |
 | 10 Des 2026 | Verification Matrix dibuat; prioritas P0/P1/P2 dan gerbang V1–V4 ditetapkan; DEC-059/R-DB-03 dan format Markdown terkait dikoreksi | `VERIFICATION_MATRIX_AND_PLAN.md`; master inventory; commit dokumentasi |
-| 10 Des 2026 | Source verification Rancang Aplikasi Laundry (7): keputusan keuangan MVP DEC-068–DEC-071 dicatat; Product/MVP/Functional/Business Rules/ERD/Physical Spec/Data Dictionary/Roadmap diselaraskan; gap schema dicatat | Transkrip sumber, commit dokumentasi, Risk Register R-FIN-01/02/03/05 |
+| 10 Des 2026 | Source verification Rancang Aplikasi Laundry (7): keputusan keuangan MVP DEC-068–DEC-071 dicatat; Product/MVP/Functional/Business Rules/ERD/Physical Spec/Data Dictionary/Roadmap/Test Strategy diselaraskan; gap schema dicatat | Transkrip sumber, commit dokumentasi, Risk Register R-FIN-01/02/03/05/06 |
 
 ## Implementasi yang tercatat
 - Android Kotlin, Jetpack Compose, Material 3, Room.
