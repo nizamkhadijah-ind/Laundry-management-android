@@ -1,20 +1,10 @@
-# DOC-010 — Security, Privacy & Backup Specification
+# Arsip awal — DOC-010 — Security, Privacy & Backup
 
-**Status: KURANG PEMBAHASAN**
+**Status:** DIGANTIKAN oleh dokumen konsolidasi aktif.
 
-## Yang sudah dibahas
-- PIN pribadi enam digit untuk owner/staff.
-- Penyimpanan PIN menggunakan KDF (PBKDF2), bukan PIN mentah.
-- Retry/backoff, auto-lock/manual lock, pergantian pengguna, persetujuan tindakan sensitif, dan audit.
-- Prinsip data lokal dan rencana backup.
+Dokumen gap ini dipertahankan sebagai jejak tahap pemulihan awal. Gunakan dokumen aktif berikut sebagai sumber kerja:
+[DOC-010 — Security, Privacy & Backup](../SECURITY_PRIVACY_BACKUP.md)
 
-## Yang belum lengkap
-- Parameter KDF final dan strategi peningkatan parameter.
-- Siklus hidup sesi, batas percobaan, reset/recovery PIN, dan perlindungan data saat perangkat hilang.
-- Klasifikasi data sensitif dan aturan retensi/penghapusan.
-- Format backup, enkripsi, integritas, versi, restore, dan penanganan backup korup.
-- Kebijakan izin Android, penyimpanan file, log redaction, dan threat model.
-- Matriks pengujian keamanan dan pemulihan.
+Status pemulihan saat ini tercatat di [STATUS_DOKUMEN_DAN_PEMBAHASAN.md](STATUS_DOKUMEN_DAN_PEMBAHASAN.md).
 
-## Tindak lanjut
-Lengkapi spesifikasi keamanan yang berdampak pada milestone aktif terlebih dahulu. Jangan menandai keamanan lulus hanya karena PIN sudah diimplementasikan.
+Catatan: dokumen aktif merupakan konsolidasi materi yang dapat ditelusuri, bukan klaim seluruh keputusan teknis telah final. Isu yang belum diputuskan tetap ditandai OPEN/DEFERRED di dokumen aktif.
