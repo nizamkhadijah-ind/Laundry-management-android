@@ -81,7 +81,9 @@
 13. Pengembalian uang tunai adalah cash outflow; konversi ke deposit/saldo titipan adalah perubahan liabilitas, bukan cash refund.
 14. Transfer deposit maupun saldo titipan antar pelanggan memerlukan persetujuan owner, identitas asal/penerima, alasan, serta debit/kredit atomik. Saldo sengketa/blokir tidak dapat dipindahkan.
 15. Pembayaran pihak ketiga tidak memindahkan kewajiban dari pelanggan pemilik tagihan; identitas pembayar dan pemilik tagihan tetap terpisah.
-16. Piutang dapat dibayar sebagian/lunas, memiliki limit per pelanggan dan jatuh tempo; write-off memerlukan persetujuan owner, alasan, dan histori. Pembayaran setelah write-off dicatat sebagai penerimaan baru yang tertaut ke piutang lama.
+16. Piutang dapat dibayar sebagian/lunas dan memiliki limit per pelanggan. Limit dapat tanpa batas; sistem memberi peringatan saat mendekati batas, dan transaksi yang melewati batas memerlukan persetujuan owner. Perubahan limit dicatat dalam audit.
+17. Jatuh tempo dapat ditentukan per pesanan dengan pilihan cepat 7, 14, 30 hari atau tanggal khusus. Piutang terlambat ditandai otomatis; pengingat dapat dikonfigurasi dan berhenti saat lunas. Perubahan jatuh tempo memerlukan alasan dan audit.
+18. Write-off piutang hanya disetujui owner, wajib alasan, dicatat sebagai kerugian bukan pembayaran, dan tidak menghapus histori. Pembayaran setelah write-off dicatat sebagai penerimaan baru yang tertaut ke piutang lama.
 
 ## 8. Ledger keuangan dan akun
 
@@ -93,7 +95,7 @@
 6. Pengeluaran operasional, pembayaran pengeluaran, transfer antarakun, setoran tunai ke bank, dan penarikan tunai dari bank dicatat sebagai kejadian yang tepat; transfer bukan pendapatan atau biaya.
 7. `supplier_payments` mencatat uang keluar aktual ke pemasok; `inventory_purchase_payments` hanya mengalokasikan pembayaran ke dokumen pembelian.
 8. Tidak boleh ada dua account movement untuk satu supplier payment.
-9. Pemilik dapat mengelola beberapa akun kas/bank/e-wallet dan akun penerimaan lain. Akun yang sudah memiliki transaksi dinonaktifkan, bukan dihapus.
+9. Pemilik dapat mengelola beberapa akun kas/bank/e-wallet dan akun penerimaan lain, mencatat saldo awal, dan menonaktifkan akun yang tidak digunakan. Akun yang sudah memiliki transaksi dinonaktifkan, bukan dihapus.
 10. Saldo akun/deposit/saldo titipan/piutang merupakan proyeksi ledger. Dilarang edit saldo langsung.
 11. Koreksi dilakukan dengan reversal/adjustment yang memiliki referensi ke transaksi asal, alasan, aktor, waktu, dan audit. Tidak boleh mengedit posting lama.
 12. Semua posting, alokasi, transfer, dan perubahan status yang saling bergantung harus atomik dan idempotent.
