@@ -1,0 +1,120 @@
+# Audit Pemulihan DDL — Temuan dari Transkrip Asli
+
+**Status dokumen:** hasil penelusuran awal; belum merupakan DDL final atau skema siap migrasi.  
+**Sumber primer:** ekspor ChatGPT pengguna, percakapan `Rancang Aplikasi Laundry (10), (17), (20), (24), (26), (28)–(32)`.  
+**Aturan:** contoh SQL dari percakapan lama dipertahankan sebagai bukti historis, bukan otomatis dianggap keputusan final.
+
+## 1. Hasil pemulihan awal
+
+Transkrip memuat beberapa tingkat artefak yang harus dibedakan:
+
+1. Contoh SQL parsial untuk menjelaskan composite foreign key.
+2. Contoh constraint dan index.
+3. Blueprint SQL untuk sebagian domain.
+4. Kandidat DDL SQLite Domain A (7 tabel) yang paling eksplisit.
+5. DDL PostgreSQL server pusat untuk sebagian tabel.
+6. Rancangan kolom/relasi yang belum pernah diterjemahkan menjadi DDL lengkap.
+
+Dengan demikian, pernyataan bahwa “DDL tidak pernah dibahas” adalah keliru. Namun, pernyataan bahwa “seluruh DDL 172 tabel sudah lengkap dan final” juga tidak didukung transkrip.
+
+## 2. Bukti SQL yang ditemukan
+
+| Percakapan | Isi SQL yang ditemukan | Penilaian |
+|---|---|---|
+| Rancang Aplikasi Laundry (10), 7 Des 2026 | Contoh `CREATE TABLE customers` dan `orders` dengan composite FK | Contoh prinsip, bukan skema lengkap |
+| (17), 7 Des 2026 | Composite FK, partial unique index untuk template nota dan langganan, contoh CHECK | Standar constraint/index |
+| (20), 7 Des 2026 | Contoh `customers` dan `customer_notes` | Contoh FK tenant |
+| (24), 7 Des 2026 | `PRAGMA integrity_check` dan `PRAGMA foreign_key_check` | Perintah validasi SQLite |
+| (26), 7 Des 2026 | DDL beberapa tabel lokal dan server: businesses, users, user_permissions, registered_devices, audit_logs, business_registrations, central_businesses, subscription_packages, package_features, package_feature_assignments, customers, services, orders, order_items, financial_accounts, payments; serta beberapa index unik | Blueprint SQL parsial lintas domain |
+| (28)–(31), 7–8 Des 2026 | Index pesanan, binding aktif, alokasi pembayaran, pergerakan stok; contoh struktur order/order_items/customers | Potongan SQL/index yang perlu dicocokkan |
+| (32), 8 Des 2026 | Kandidat DDL SQLite Domain A dengan PRAGMA FK, 7 tabel dan index | Kandidat paling eksplisit untuk M1; belum FROZEN |
+
+## 3. DDL Domain A yang pernah ditulis
+
+Percakapan (32) memuat kandidat SQLite untuk tujuh tabel:
+
+- `businesses`
+- `users`
+- `user_permissions`
+- `registered_devices`
+- `user_sessions`
+- `audit_logs`
+- `onboarding_progress`
+
+Index yang dicantumkan:
+
+- `idx_users_business_status`
+- `idx_user_permissions_user`
+- `idx_sessions_user_expiry`
+- `idx_devices_business_status`
+- `idx_audit_business_time`
+- `idx_audit_entity`
+
+DDL tersebut secara eksplisit diberi status DRAFT dan belum FROZEN. Catatan yang belum selesai di transkrip mencakup onboarding_progress (satu baris terkini vs histori), mekanisme autentikasi/sesi, stabilitas identitas perangkat, sanitasi snapshot audit, katalog izin, dan semantik central_business_id.
+
+## 4. Konflik dan inkonsistensi yang ditemukan
+
+Hal berikut tidak boleh diselesaikan dengan menimpa salah satu versi secara diam-diam.
+
+| ID | Konflik | Bukti / dampak | Tindakan |
+|---|---|---|---|
+| DDL-01 | Format waktu berbeda: INTEGER UTC Unix milliseconds pada standar umum, tetapi DDL Domain A (32) memakai TEXT | Risiko perbandingan waktu, sorting, query, dan konversi Room tidak konsisten | Tetapkan satu standar untuk seluruh database lokal; cek implementasi Room yang sudah ada |
+| DDL-02 | Model pemilik berbeda: beberapa rancangan menyimpan owner_name/owner_phone di businesses; rancangan lain mengaitkan pemilik melalui users | Potensi duplikasi identitas dan relasi melingkar | Gunakan users sebagai akun; bedakan kontak usaha yang memang bukan identitas akun |
+| DDL-03 | Komposisi Domain A berbeda: inventaris lama memuat 10 tabel, audit berikutnya menetapkan 7 tabel dan memindahkan pengaturan ke Domain G | Risiko hitungan dan cakupan tidak konsisten | Jadikan inventaris kanonis terbaru sebagai dasar; catat pemindahan tabel |
+| DDL-04 | Inventaris keseluruhan berubah: beberapa bagian menyebut 139/140 tabel lokal dan 171/172 total | Total tidak dapat dipakai sebagai angka final sebelum rekonsiliasi tabel | Buat daftar nama tabel unik per domain dan hitung ulang |
+| DDL-05 | Composite FK digunakan pada beberapa contoh, tetapi tidak konsisten di semua DDL yang ditulis | Isolasi tenant dapat gagal jika FK hanya memeriksa ID | Audit semua relasi lokal lintas entitas agar memakai (business_id, parent_id) |
+| DDL-06 | Audit log memakai entity_type/entity_id sebagai referensi logis, sementara beberapa relasi lain mengharuskan FK nyata | Relasi polimorfik tidak bisa menjamin integritas referensial | Pertahankan referensi logis hanya untuk target audit; gunakan FK nyata untuk transaksi/domain penting |
+| DDL-07 | Struktur sesi hanya mencatat issued_at/expires_at/revoked_at pada kandidat terakhir | Belum cukup untuk mengunci sesi, pergantian pengguna, atau mencabut sesi secara aman | Cocokkan dengan aturan session lifecycle dan implementasi autentikasi |
+| DDL-08 | device_fingerprint_hash dan aturan perangkat utama belum lengkap | Hardware identifier Android dapat tidak stabil/terbatas | Gunakan installation ID acak yang dibuat aplikasi; hindari IMEI/serial/hardware ID |
+| DDL-09 | Kandidat DDL Domain A mengandung UNIQUE (business_id, id) dan FK komposit pada child; perlu cek target key dan definisi parent | SQLite mensyaratkan parent key yang dirujuk cocok dengan PK/UNIQUE | Validasi seluruh DDL dengan SQLite aktual |
+| DDL-10 | Blueprint (26) memiliki DDL lintas domain, tetapi tidak mencakup semua tabel dan tidak membuktikan urutan migrasi | Tidak dapat langsung dijalankan sebagai schema lengkap | Ekstrak setiap blok SQL, identifikasi dependensi, susun urutan create table |
+
+## 5. Standar teknis yang muncul berulang dalam transkrip
+
+- Android lokal: SQLite melalui Room.
+- Server pusat: PostgreSQL terpisah secara fisik.
+- Tidak ada foreign key lintas database; komunikasi melalui API dan ID referensi.
+- ID: UUID v4 disimpan sebagai TEXT pada SQLite; PostgreSQL menggunakan UUID.
+- Uang: INTEGER rupiah.
+- Berat: INTEGER gram.
+- Persentase: integer basis points.
+- Waktu standar yang berulang: UTC Unix milliseconds (INTEGER) untuk database lokal.
+- Boolean SQLite: INTEGER 0/1.
+- Enum: TEXT dengan validasi.
+- Data transaksi/ledger: append-only atau koreksi melalui reversal/kompensasi.
+- Penghapusan transaksi penting: RESTRICT; master yang telah digunakan diarsipkan/nonaktifkan.
+- Operasi penting: idempotency key.
+- FK SQLite wajib diaktifkan.
+- Validasi tambahan yang disebut: `PRAGMA integrity_check` dan `PRAGMA foreign_key_check`.
+
+## 6. Yang belum boleh diberi status “DDL lulus”
+
+Belum ditemukan bukti dalam transkrip bahwa:
+- seluruh tabel lokal telah memiliki CREATE TABLE final;
+- seluruh tabel server telah memiliki CREATE TABLE final;
+- semua FK, UNIQUE, CHECK, dan index telah divalidasi bersama;
+- urutan pembuatan tabel dan siklus FK telah diuji;
+- DDL telah dijalankan pada versi SQLite minimum yang didukung;
+- Room Entity cocok 1:1 dengan skema fisik;
+- seluruh migrasi Room diuji dari versi sebelumnya;
+- PostgreSQL DDL diuji pada PostgreSQL aktual;
+- isolasi tenant telah dibuktikan dengan test negatif lintas business_id.
+
+## 7. Langkah rekonsiliasi berikutnya
+
+Urutan kerja yang disarankan:
+
+1. Ekstrak dan simpan setiap blok SQL historis secara utuh dengan metadata percakapan/tanggal/status.
+2. Bandingkan blok DDL Domain A (32) dengan skema Room yang sudah ada di repository; jangan mengganti schema aktif sebelum perbandingan selesai.
+3. Rekonsiliasi nama tabel dan jumlah tabel pada ERD, inventaris, dan kamus data.
+4. Bangun matriks DDL per tabel: CREATE TABLE tersedia/tidak, PK, FK, UNIQUE, CHECK, index, timestamp, nullable/default, dan prioritas MVP.
+5. Validasi SQLite/Room untuk Domain A terlebih dahulu karena itu dependency implementasi M1.
+6. Setelah Domain A lulus, lanjut Domain B dan seterusnya sesuai milestone; DDL server ditangani sebagai artefak PostgreSQL terpisah.
+
+## 8. Status saat ini
+
+**Pemulihan bukti DDL: BERHASIL DIMULAI.**  
+**Rekonsiliasi DDL terhadap repository: BELUM DILAKUKAN.**  
+**DDL final siap implementasi: BELUM LULUS.**
+
+Jangan meminta AI Studio menulis ulang semua database dari dokumen ini. Dokumen ini adalah indeks audit pemulihan, bukan instruksi perubahan kode.
