@@ -50,14 +50,15 @@ Materi sumber kini telah dipulihkan menjadi enam arsip terpisah:
 Setiap arsip memuat dua pesan sumber transkrip: spesifikasi fisik domain (tahap 20.11.9.20–25) dan blueprint DDL (tahap 20.11.7.4–9). **Ini pemulihan isi pembahasan/blueprint, bukan enam file SQL siap eksekusi.** Banyak definisi berupa daftar kolom, relasi, aturan constraint, dan potongan DDL; bukan CREATE TABLE lengkap untuk seluruh tabel.
 
 ## Pekerjaan teknis yang masih perlu
-1. Verifikasi ulang jumlah tabel per domain dan batas lokal/server terhadap ERD induk dan inventory.
-2. Ekstrak seluruh blok SQL literal dari transkrip, urutkan berdasarkan revisi, dan pisahkan dari uraian blueprint.
-3. Rekonsiliasi setiap tabel terhadap ERD, Data Dictionary, Physical Specification, dan Business Rules.
-4. Audit PK/FK/composite FK/unique/index/CHECK/default/nullability/delete policy serta relasi polimorfik.
-5. Cocokkan tabel lokal dengan entity/DAO/schema Room aktual; desain server tetap terpisah.
-6. Selesaikan konflik terbuka pada settlement/alokasi pembayaran, ledger, konversi satuan/stok, referensi polimorfik, dan migrasi.
-7. Buat migration hanya setelah kontrak tabel disetujui; uji fresh install, upgrade, rollback/restore, dan integritas data.
-8. Turunkan test case aktual dari DOC-012 dan tutup risiko P1 sebelum milestone terkait.
+1. Rekonsiliasi jumlah tabel dan batas lokal/server. Konflik terperinci sudah dicatat di [Audit Konflik Inventaris 171/172](AUDIT_KONFLIK_INVENTARIS_171_172.md); temuan mencakup tiga tabel pengaturan yang muncul pada A dan G serta perbedaan 8 vs 6 tabel lokal Domain H.
+2. Cocokkan setiap tabel terhadap ERD, Data Dictionary, Physical Specification, dan Business Rules.
+3. Audit PK/FK/composite FK/unique/index/CHECK/default/nullability/delete policy serta relasi polimorfik.
+4. Cocokkan tabel lokal dengan entity/DAO/schema Room aktual; desain server tetap terpisah.
+5. Selesaikan konflik terbuka pada settlement/alokasi pembayaran, ledger, konversi satuan/stok, referensi polimorfik, dan migrasi.
+6. Buat migration hanya setelah kontrak tabel disetujui; uji fresh install, upgrade, rollback/restore, dan integritas data.
+7. Turunkan test case aktual dari DOC-012 dan tutup risiko P1 sebelum milestone terkait.
+
+Ekstraksi 78 blok SQL literal telah dilakukan dan disimpan pada [arsip SQL transkrip](sql/seluruh-fragmen-sql-literal-dari-transkrip.md). Blok berulang dan fragmen constraint sengaja dipertahankan. Arsip ini bukan migration tunggal.
 
 ## Batas klaim
 Pemulihan dokumen bukan audit teknis penuh. DDL arsip bukan migration. Test case yang didaftarkan bukan bukti telah dijalankan. Build/CI hanya dinyatakan lulus dengan hasil workflow aktual. Dokumen yang belum final tidak boleh menghambat fitur yang dependensinya sudah jelas, tetapi konflik yang menyentuh integritas data wajib ditutup sebelum implementasi terkait.
