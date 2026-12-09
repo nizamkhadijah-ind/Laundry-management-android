@@ -50,43 +50,41 @@ Uji fisik:
 
 ## M1 — Database lokal dan identitas
 
-**Tujuan:** membangun fondasi data dan konteks usaha/pengguna.
+**Tujuan:** mengimplementasikan Domain A ERD secara bertahap, tanpa membuat seluruh 10 tabel sekaligus.
 
-Tabel dalam batas awal:
-- businesses
-- users
-- user_permissions
-- user_sessions
-- registered_devices
-- audit_logs
-- onboarding_progress
+**Acuan desain:** [ERD Induk Final](./ERD_INDUK_FINAL.md) dan [Kamus Data Kelompok A](./DATA_DICTIONARY_GROUP_A.md). ERD Induk adalah rancangan konseptual keseluruhan; implementasi hanya mengambil tabel sesuai milestone dan tidak boleh menebak detail fisik yang belum ditetapkan.
 
-Ruang lingkup:
-- Room Entity, DAO, database, repository.
-- Migration eksplisit.
-- Identitas usaha dan akun pemilik.
-- Pengguna/karyawan serta pemeriksaan izin di lapisan bisnis.
-- Sesi lokal dengan kedaluwarsa/pencabutan.
-- Registrasi perangkat lokal.
-- Audit perubahan penting.
-- Penyimpanan progres onboarding.
+### Urutan sub-milestone
 
-Kriteria penerimaan:
-- Relasi dan isolasi business_id teruji.
-- Tidak ada password/PIN/token mentah.
-- Pengguna nonaktif atau tanpa izin tidak dapat menjalankan operasi terlindungi.
-- Perubahan yang wajib diaudit dan audit-nya konsisten dalam transaksi.
-- Onboarding bertahan setelah aplikasi ditutup/restart.
-- Migration mempertahankan data.
-- Tidak ada destructive migration.
+| Sub-milestone | Tabel | Ruang lingkup |
+|---|---|---|
+| M1-01 | `businesses` | Fondasi Room, identitas usaha lokal, repository, validasi satu usaha utama, transaksi update atomik, dan migration awal. |
+| M1-02 | `users` | Akun OWNER/EMPLOYEE, relasi tenant ke `businesses`, pembuatan akun OWNER melalui repository, validasi enam digit PIN, KDF dengan salt acak per pengguna, dan verifikasi PIN untuk pengujian. Belum membuat UI login atau manajemen staf. |
+| M1-03 | `user_permissions` | Izin individual, default-deny untuk tindakan yang dilindungi, unique per business/user/permission, dan pemeriksaan izin di domain/repository. |
+| M1-04 | `registered_devices`, `user_sessions` | Identitas instalasi perangkat lokal, satu perangkat utama pada MVP, sesi multi-pengguna, lock/resume, auto-lock, dan pergantian pengguna. |
+| M1-05 | `audit_logs` | Audit append-only untuk tindakan penting; actor, approver, alasan, dan correlation ditelusuri sesuai keputusan autentikasi/approval. Rahasia autentikasi tidak boleh masuk log. |
+| M1-06 | `onboarding_progress` | Progres pengaturan awal yang dapat dilanjutkan dan disimpan lokal. |
+| M1-07 | `business_settings`, `business_setting_versions` | Pengaturan terstruktur per key dan versi historis immutable; perubahan konfigurasi tidak menimpa histori. |
+| M1-08 | `document_number_sequences` | Alokasi nomor dokumen yang atomik, unik per usaha/jenis/periode, dan tidak menggunakan ulang nomor yang sudah diterbitkan. |
 
-Uji fisik:
-- Buat usaha dan akun pemilik.
-- Buat akun staf dan uji perbedaan izin.
-- Tutup paksa dan buka kembali.
-- Restart perangkat.
-- Lanjutkan onboarding.
-- Upgrade aplikasi tanpa kehilangan data.
+### Aturan implementasi M1
+
+- Semua tabel Domain A diklasifikasikan sebagai MVP Inti pada ERD Induk, tetapi dibuat berurutan sesuai dependensi dan kapasitas pengujian.
+- Semua tabel lokal milik usaha membawa `business_id`; relasi antartabel satu usaha wajib menjaga tenant boundary melalui composite foreign key sesuai spesifikasi fisik yang telah diverifikasi.
+- Setiap tabel induk yang direferensikan secara komposit harus menyediakan unique key yang cocok. Jangan mengasumsikan FK hanya dari diagram konseptual.
+- UUID v4 disimpan sebagai TEXT; timestamp sebagai UTC Unix milliseconds; enum divalidasi; boolean SQLite disimpan sebagai 0/1.
+- Room schema version harus dinaikkan setiap kali skema berubah. Tambahkan migration eksplisit dan uji dari versi sebelumnya; destructive migration dilarang.
+- Jangan mengimplementasikan tabel Domain B–H selama M1 hanya karena tabel tersebut tercantum pada ERD Induk.
+- Tidak ada UI login, UI staf, sinkronisasi server, atau multi-perangkat pada M1-02.
+- PIN tidak boleh disimpan sebagai teks biasa atau hash cepat. Algoritma, versi, parameter, dan waktu derivasi harus dipertimbangkan; benchmark dilakukan pada perangkat Android sasaran.
+- Operasi yang melibatkan beberapa tabel harus atomik. Nomor dokumen dan penyimpanan transaksi nantinya harus berada dalam transaksi database yang sama.
+- Audit dan approval harus membedakan pemohon dari penyetuju; persetujuan terikat pada tindakan spesifik, bukan membuka akses umum.
+- Pertahankan satu OWNER aktif minimal per usaha. Penonaktifan akun tidak boleh membuat usaha kehilangan seluruh akun OWNER aktif.
+
+### Status M1 saat ini
+
+- **M1-01:** kode dan hardening telah diaudit pada commit `052ea98785aaf339bf33436f5bd3485488c09089`; laporan lokal yang diberikan menyebut 33 unit test lulus dan Debug APK terbangun. Ini bukan bukti CI GitHub. Uji fisik pasca-perubahan masih harus dikonfirmasi.
+- **Langkah berikutnya:** M1-02 — tabel `users` dan fondasi akun OWNER/PIN aman, tanpa UI login.
 
 ## M2 — Pelanggan, CRM dasar, dan katalog layanan
 
