@@ -234,6 +234,6 @@ Status konflik ownership kini **RESOLVED AT DOMAIN-OWNERSHIP LEVEL** berdasarkan
 | Baseline H | 8 LOCAL+30 SERVER; dua tabel mitra server ditempatkan di E sehingga total server global tetap 32. |
 | Server acknowledgement | `announcement_acknowledgements`; tidak membuat tabel berbeda bernama `central_announcement_acknowledgements` tanpa bukti struktur berbeda. |
 
-Komposisi disepakati: E=25 LOCAL+2 SERVER; H=8 LOCAL+30 SERVER; total global sementara tetap 141 LOCAL+32 SERVER=173 identitas fisik dan 172 nama berbeda.
+Komposisi disepakati: E=26 LOCAL+2 SERVER; H=8 LOCAL+30 SERVER; total global sementara tetap 141 LOCAL+32 SERVER=173 identitas fisik dan 172 nama berbeda.
 
-**Batas:** relokasi ID/definisi kolom (E26/E27, H7/H8, A8–A10) dan sinkronisasi daftar rinci ERD/DD masih OPEN. Jangan menurunkan DDL sebelum technical verification selesai.
+**Batas:** relokasi ID/definisi kolom (E27/E28, H7/H8, A8–A10) dan sinkronisasi daftar rinci ERD/DD masih OPEN. Jangan menurunkan DDL sebelum technical verification selesai.
