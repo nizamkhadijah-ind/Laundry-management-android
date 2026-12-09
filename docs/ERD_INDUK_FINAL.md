@@ -428,9 +428,6 @@ Klasifikasi:
 | 5   | registered_devices        | Identitas perangkat aplikasi | MVP Inti    |
 | 6   | audit_logs                | Histori aktivitas penting    | MVP Inti    |
 | 7   | onboarding_progress       | Progres konfigurasi awal     | MVP Inti    |
-| 8   | business_settings         | Pengaturan usaha             | MVP Inti    |
-| 9   | business_setting_versions | Histori versi pengaturan     | MVP Inti    |
-| 10  | document_number_sequences | Pembentuk nomor dokumen      | MVP Inti    |
 
 Keputusan final:
 
@@ -557,7 +554,7 @@ Catatan: pembayaran dasar untuk satu order tetap MVP Inti. Tabel alokasi komplek
 | 80  | partner_rewards                       | Hadiah mitra                | MVP Lanjutan                           |
 | 81  | partner_reward_redemptions            | Penukaran hadiah mitra      | MVP Lanjutan                           |
 | 82  | partner_point_redemption_allocations  | Alokasi lot poin mitra      | MVP Lanjutan                           |
-| 83  | central_approval_request_queue        | Antrean persetujuan lokal   | MVP Inti jika program mitra diaktifkan |
+| 83  | partner_program_rules                 | Cache aturan program mitra  | MVP Inti jika program mitra diaktifkan |
 | 84  | promotions                            | Program promosi laundry     | MVP Lanjutan                           |
 | 85  | promotion_audiences                   | Sasaran promosi             | MVP Lanjutan                           |
 | 86  | customer_segments                     | Segmentasi pelanggan        | MVP Lanjutan                           |
@@ -588,7 +585,7 @@ Pemisahan penting:
 | 94  | inventory_purchase_receipts      | Penerimaan barang                   | MVP Lanjutan              |
 | 95  | inventory_purchase_receipt_items | Detail penerimaan                   | MVP Lanjutan              |
 | 96  | inventory_purchase_payments      | Penghubung pembelian dan pembayaran | MVP Lanjutan              |
-| 97  | supplier_payments                | Pembayaran pemasok                  | MVP Lanjutan              |
+| 97  | inventory_batch_allocations      | Alokasi stok dari batch             | MVP Lanjutan              |
 | 98  | inventory_usages                 | Header pemakaian barang             | MVP Inti                  |
 | 99  | inventory_usage_items            | Detail pemakaian barang             | MVP Inti                  |
 | 100 | stocktakes                       | Proses stock opname                 | MVP Lanjutan              |
@@ -631,31 +628,41 @@ Koreksi final: `inventory_purchase_payments` wajib masuk daftar karena sebelumny
 | 130 | restore_jobs                       | Proses pemulihan               | MVP Inti     |
 | 131 | export_jobs                        | Proses ekspor data             | MVP Inti     |
 | 132 | data_export_files                  | File hasil ekspor              | MVP Inti     |
-| 133 | central_announcement_cache         | Cache pengumuman pusat         | MVP Inti     |
-| 134 | announcement_acknowledgement_queue | Antrean pengakuan lokal        | MVP Lanjutan |
-| 135 | app_update_records                 | Cache informasi pembaruan      | MVP Lanjutan |
+| 133 | business_settings                  | Pengaturan usaha               | MVP Inti     |
+| 134 | business_setting_versions          | Histori versi pengaturan       | MVP Inti     |
+| 135 | document_number_sequences          | Pembentuk nomor dokumen        | MVP Inti     |
+| 136 | app_update_records                 | Cache informasi pembaruan      | MVP Lanjutan |
 
-### 2.8. Ringkasan inventaris database lokal
+### 2.8. Kelompok H — Integrasi lokal Android
 
-### 135 tabel
+| No. | Nama tabel | Fungsi | Klasifikasi |
+|---:|---|---|---|
+| H-L01 | business_registration_requests | Antrean registrasi usaha offline | MVP Inti |
+| H-L02 | license_cache | Cache lisensi tervalidasi server | MVP Inti |
+| H-L03 | central_approval_request_queue | Antrean permintaan persetujuan pusat | MVP Inti untuk program mitra |
+| H-L04 | sync_operations | Transactional outbox operasi lokal | MVP Inti |
+| H-L05 | sync_cursors | Posisi sinkronisasi | MVP Inti |
+| H-L06 | sync_conflicts | Catatan konflik sinkronisasi | MVP Inti |
+| H-L07 | central_announcement_cache | Cache pengumuman pusat | MVP Lanjutan |
+| H-L08 | announcement_acknowledgement_queue | Antrean acknowledgement offline | MVP Lanjutan |
 
-Jumlah inventaris lokal setelah penggabungan kelompok A–G, termasuk tabel batch dan penghubung pembayaran pemasok.
+### 2.9. Ringkasan inventaris database lokal
 
-Kelompok A–G 135
+### 141 tabel
 
-Identitas dan akses 10
+Jumlah inventaris database lokal setelah penggabungan kelompok A–H. Baris H-L01 sampai H-L08 adalah tabel lokal; tabel server tidak dihitung di subtotal ini.
 
-Pelanggan dan pesanan 15
-
-Produksi dan serah terima 15
-
-Keuangan 21
-
-Loyalitas dan mitra 26
-
-Persediaan dan aset 23
-
-Pengaturan dan dokumen 25
+| Kelompok | Jumlah LOCAL |
+|---|---:|
+| A — Identitas dan akses | 7 |
+| B — Pelanggan dan pesanan | 15 |
+| C — Produksi dan serah terima | 15 |
+| D — Keuangan | 21 |
+| E — Loyalitas dan mitra | 26 |
+| F — Persediaan dan aset | 23 |
+| G — Pengaturan dan dokumen | 26 |
+| H — Integrasi lokal | 8 |
+| **Total LOCAL** | **141** |
 
 Catatan audit: jumlah di atas adalah inventaris tabel rancangan, bukan jumlah tabel yang harus langsung dibuat dalam Room. Ada tabel yang hanya diperlukan ketika fitur lanjutan diaktifkan.
 
@@ -958,13 +965,14 @@ Aturan:
 
 * Server tidak boleh menganggap perubahan saldo lokal sebagai fakta yang otomatis sah.
 
-### 3.9. Kelompok H9 — Kebijakan program mitra parfum
+### 3.9. Domain E — Tabel server program mitra parfum
 
-| No. | Nama tabel            | Fungsi                        |
-| --- | --------------------- | ----------------------------- |
-| 28  | partner_program_rules | Kebijakan resmi program mitra |
+| No. | Nama tabel | Fungsi | Database |
+|---:|---|---|---|
+| E-S01 | partner_program_rules | Kebijakan resmi program mitra | SERVER |
+| E-S02 | central_partner_rewards | Katalog hadiah mitra pusat | SERVER |
 
-Tabel ini berada di server karena aturan program merupakan kewenangan pusat.
+`partner_program_rules` pada database lokal E12 adalah cache untuk penggunaan offline; tabel SERVER di sini merupakan sumber aturan resmi. `central_partner_rewards` merupakan katalog pusat, sedangkan `partner_rewards` lokal adalah cache. Tidak ada foreign key langsung lintas database.
 
 Data yang perlu mempunyai versi:
 
@@ -1014,9 +1022,9 @@ Keduanya bukan sumber data resmi server.
 
 ### 3.11. Ringkasan inventaris server
 
-### 31 tabel
+### 32 tabel SERVER
 
-Inventaris database server pusat setelah konsolidasi kelompok H.
+Inventaris server gabungan: 30 tabel Domain H dan 2 tabel Domain E untuk program mitra.
 
 | Kelompok                 | Jumlah |
 | ------------------------ | ------ |
@@ -1028,9 +1036,9 @@ Inventaris database server pusat setelah konsolidasi kelompok H.
 | Administrasi pusat       | 3      |
 | Persetujuan              | 2      |
 | Sinkronisasi             | 1      |
-| Kebijakan mitra          | 1      |
-| Pengumuman               | 3      |
-| Total                    | 31     |
+| Kebijakan mitra (E)      | 2      |
+| Pengumuman (H)           | 3      |
+| **Total SERVER**         | **32** |
 
 ### 3.12. Audit batas database lokal dan server
 
@@ -1110,19 +1118,21 @@ Rinciannya setelah menghapus duplikasi `supplier_payments` dan memasukkan tabel 
 
 | Database      | Jumlah final inventaris |
 | ------------- | ----------------------- |
-| Android lokal | 139                     |
-| Server pusat  | 31                      |
-| Total         | 170                     |
+| Android lokal | 141                     |
+| Server pusat  | 32                      |
+| Total         | 173                     |
 
 Koreksi pengelompokan:
 
 * `supplier_payments` hanya satu tabel, ditempatkan di kelompok keuangan. `inventory_purchase_payments` tetap menjadi tabel penghubung pembayaran pembelian persediaan.
 
-* `central_approval_request_queue` dipindahkan ke kelompok integrasi lokal, bukan kelompok loyalitas.
+* `central_approval_request_queue` berada di Domain H LOCAL, bukan Domain E.
 
-* Enam tabel integrasi lokal yang harus tercantum adalah `business_registration_requests`, `license_cache`, `central_approval_request_queue`, `sync_operations`, `sync_cursors`, dan `sync_conflicts`.
+* Delapan tabel integrasi lokal H tercantum pada bagian 2.8, termasuk dua cache pengumuman.
 
-* `central_announcement_cache` dan `announcement_acknowledgement_queue` sudah tercantum pada kelompok pengaturan dan dokumen.
+* `supplier_payments` hanya tercantum di D; `inventory_batch_allocations` hanya di F.
+
+* Dua tabel server program mitra (`partner_program_rules`, `central_partner_rewards`) dimiliki Domain E, bukan H.
 
 Angka 170 ini adalah jumlah inventaris rancangan, bukan jumlah tabel yang wajib dibuat pada MVP.
 
