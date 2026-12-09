@@ -1,0 +1,215 @@
+package com.nizamkhadijah.laundrymanagement.data.repository
+
+import com.nizamkhadijah.laundrymanagement.data.local.dao.BusinessDao
+import com.nizamkhadijah.laundrymanagement.data.local.entity.BusinessEntity
+import com.nizamkhadijah.laundrymanagement.domain.model.Business
+import com.nizamkhadijah.laundrymanagement.domain.model.BusinessResult
+import com.nizamkhadijah.laundrymanagement.domain.model.BusinessStatus
+import com.nizamkhadijah.laundrymanagement.domain.model.CreateBusinessInput
+import com.nizamkhadijah.laundrymanagement.domain.model.DEFAULT_BUSINESS_TIMEZONE
+import com.nizamkhadijah.laundrymanagement.domain.model.RegistrationStatus
+import com.nizamkhadijah.laundrymanagement.domain.model.UpdateBusinessProfileInput
+import java.time.ZoneId
+import java.util.UUID
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+
+class BusinessRepositoryImpl(
+    private val businessDao: BusinessDao,
+    private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
+    private val utcTimeProvider: () -> Long = { System.currentTimeMillis() },
+    private val uuidGenerator: () -> String = { UUID.randomUUID().toString() }
+) : BusinessRepository {
+
+    private val writeMutex = Mutex()
+
+    override suspend fun createPrimaryBusiness(input: CreateBusinessInput): BusinessResult<Business> {
+        val validatedName = input.businessName.trim()
+        if (validatedName.isEmpty()) {
+            return BusinessResult.ValidationError(
+                field = "business_name",
+                message = "Nama usaha wajib diisi"
+            )
+        }
+
+        val validatedOwner = input.ownerName.trim()
+        if (validatedOwner.isEmpty()) {
+            return BusinessResult.ValidationError(
+                field = "owner_name",
+                message = "Nama pemilik wajib diisi"
+            )
+        }
+
+        val validatedTimezone = resolveValidatedTimezone(input.businessTimezone)
+            ?: return BusinessResult.ValidationError(
+                field = "business_timezone",
+                message = "Zona waktu usaha tidak valid"
+            )
+
+        val normalizedPhone = input.ownerPhone?.trim()?.takeIf { it.isNotEmpty() }
+        val normalizedAddress = input.businessAddress?.trim()?.takeIf { it.isNotEmpty() }
+
+        return writeMutex.withLock {
+            withContext(ioDispatcher) {
+                try {
+                    val nowUtcMillis = utcTimeProvider()
+                    val entity = BusinessEntity(
+                        id = uuidGenerator(),
+                        centralBusinessId = null,
+                        businessName = validatedName,
+                        ownerName = validatedOwner,
+                        ownerPhone = normalizedPhone,
+                        businessAddress = normalizedAddress,
+                        businessStatus = BusinessStatus.ACTIVE.name,
+                        registrationStatus = RegistrationStatus.LOCAL_ONLY.name,
+                        identityVerifiedAt = null,
+                        businessTimezone = validatedTimezone,
+                        createdAt = nowUtcMillis,
+                        updatedAt = nowUtcMillis
+                    )
+
+                    val inserted = businessDao.insertIfEmpty(entity)
+                    if (!inserted) {
+                        BusinessResult.BusinessAlreadyExists
+                    } else {
+                        BusinessResult.Success(entity.toDomain())
+                    }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    BusinessResult.DatabaseError(
+                        message = "Gagal menyimpan data usaha lokal",
+                        cause = e
+                    )
+                }
+            }
+        }
+    }
+
+    override suspend fun getPrimaryBusiness(): BusinessResult<Business?> {
+        return withContext(ioDispatcher) {
+            try {
+                BusinessResult.Success(businessDao.getPrimaryBusiness()?.toDomain())
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                BusinessResult.DatabaseError(
+                    message = "Gagal membaca data usaha lokal",
+                    cause = e
+                )
+            }
+        }
+    }
+
+    override fun observePrimaryBusiness(): Flow<Business?> {
+        return businessDao.observePrimaryBusiness()
+            .map { entity -> entity?.toDomain() }
+            .flowOn(ioDispatcher)
+    }
+
+    override suspend fun updatePrimaryBusinessProfile(
+        input: UpdateBusinessProfileInput
+    ): BusinessResult<Business> {
+        val validatedName = input.businessName.trim()
+        if (validatedName.isEmpty()) {
+            return BusinessResult.ValidationError(
+                field = "business_name",
+                message = "Nama usaha wajib diisi"
+            )
+        }
+
+        val validatedOwner = input.ownerName.trim()
+        if (validatedOwner.isEmpty()) {
+            return BusinessResult.ValidationError(
+                field = "owner_name",
+                message = "Nama pemilik wajib diisi"
+            )
+        }
+
+        val validatedTimezone = resolveValidatedTimezone(input.businessTimezone)
+            ?: return BusinessResult.ValidationError(
+                field = "business_timezone",
+                message = "Zona waktu usaha tidak valid"
+            )
+
+        val normalizedPhone = input.ownerPhone?.trim()?.takeIf { it.isNotEmpty() }
+        val normalizedAddress = input.businessAddress?.trim()?.takeIf { it.isNotEmpty() }
+
+        return writeMutex.withLock {
+            withContext(ioDispatcher) {
+                try {
+                    val existing = businessDao.getPrimaryBusiness()
+                        ?: return@withContext BusinessResult.BusinessNotFound
+
+                    val nowUtcMillis = utcTimeProvider()
+                    val updatedEntity = existing.copy(
+                        businessName = validatedName,
+                        ownerName = validatedOwner,
+                        ownerPhone = normalizedPhone,
+                        businessAddress = normalizedAddress,
+                        businessTimezone = validatedTimezone,
+                        updatedAt = nowUtcMillis
+                    )
+
+                    val affectedRows = businessDao.update(updatedEntity)
+                    if (affectedRows == 0) {
+                        BusinessResult.BusinessNotFound
+                    } else {
+                        BusinessResult.Success(updatedEntity.toDomain())
+                    }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    BusinessResult.DatabaseError(
+                        message = "Gagal memperbarui profil usaha lokal",
+                        cause = e
+                    )
+                }
+            }
+        }
+    }
+
+    override suspend fun hasPrimaryBusiness(): Boolean {
+        return withContext(ioDispatcher) {
+            try {
+                businessDao.count() > 0
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                false
+            }
+        }
+    }
+
+    private fun resolveValidatedTimezone(rawTimezone: String): String? {
+        val trimmed = rawTimezone.trim()
+        val candidate = trimmed.ifEmpty { DEFAULT_BUSINESS_TIMEZONE }
+        return runCatching {
+            ZoneId.of(candidate).id
+        }.getOrNull()
+    }
+
+    private fun BusinessEntity.toDomain(): Business {
+        return Business(
+            id = id,
+            centralBusinessId = centralBusinessId,
+            businessName = businessName,
+            ownerName = ownerName,
+            ownerPhone = ownerPhone,
+            businessAddress = businessAddress,
+            businessStatus = BusinessStatus.fromStorage(businessStatus),
+            registrationStatus = RegistrationStatus.fromStorage(registrationStatus),
+            identityVerifiedAt = identityVerifiedAt,
+            businessTimezone = businessTimezone,
+            createdAt = createdAt,
+            updatedAt = updatedAt
+        )
+    }
+}
