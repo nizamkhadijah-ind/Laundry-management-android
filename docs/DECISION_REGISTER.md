@@ -114,6 +114,6 @@ Pengguna menginstruksikan agar rekonsiliasi dilanjutkan mengikuti rekomendasi te
 
 - **DEC-OPEN-13 (disahkan):** Domain G menjadi pemilik tunggal `business_settings`, `business_setting_versions`, dan `document_number_sequences` di LOCAL. Definisi A8–A10 adalah duplikasi historis; bandingkan kolomnya lalu pensiunkan sebagai definisi kanonis.
 - **DEC-OPEN-14 (disahkan):** `central_approval_request_queue` dimiliki H LOCAL; `supplier_payments` hanya D LOCAL; `inventory_batch_allocations` dimiliki F LOCAL.
-- **DEC-OPEN-15 (disahkan):** H memakai 8 LOCAL+30 SERVER. Cache pengumuman dan antrean acknowledgement berada di H LOCAL. E memuat `partner_program_rules` LOCAL cache, `partner_program_rules` SERVER authoritative, dan `central_partner_rewards` SERVER; total E=25 LOCAL+2 SERVER. Nama server acknowledgement kanonis `announcement_acknowledgements`.
+- **DEC-OPEN-15 (disahkan):** H memakai 8 LOCAL+30 SERVER. Cache pengumuman dan antrean acknowledgement berada di H LOCAL. E memuat `partner_program_rules` LOCAL cache, `partner_program_rules` SERVER authoritative, dan `central_partner_rewards` SERVER; total E=26 LOCAL+2 SERVER. Nama server acknowledgement kanonis `announcement_acknowledgements`.
 
-Keputusan menetapkan domain owner/lokasi database, bukan mengesahkan definisi fisik. ID lama H34/H38 perlu direlokasi menjadi E26/E27; H7/H8 perlu dipulihkan. Total global sementara tetap 173 identitas fisik (141 LOCAL+32 SERVER), 172 nama berbeda. Tidak ada FK lintas database.
+Keputusan menetapkan domain owner/lokasi database, bukan mengesahkan definisi fisik. ID lama H34/H38 perlu direlokasi menjadi E27/E28; H7/H8 perlu dipulihkan. Total global sementara tetap 173 identitas fisik (141 LOCAL+32 SERVER), 172 nama berbeda. Tidak ada FK lintas database.
