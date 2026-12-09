@@ -1,20 +1,10 @@
-# DOC-011 — UI/UX Navigation & Interaction Specification
+# Arsip awal — DOC-011 — UI/UX Specification
 
-**Status: KURANG PEMBAHASAN**
+**Status:** DIGANTIKAN oleh dokumen konsolidasi aktif.
 
-## Yang sudah dibahas
-- Navigasi utama: Beranda, Pesanan, Pelanggan, Keuangan, Lainnya.
-- Identitas visual dan tema terang.
-- Sejumlah alur onboarding, setup usaha, dan prinsip dashboard memakai data nyata/empty state.
+Dokumen gap ini dipertahankan sebagai jejak tahap pemulihan awal. Gunakan dokumen aktif berikut sebagai sumber kerja:
+[DOC-011 — UI/UX Specification](../UI_UX_SPECIFICATION.md)
 
-## Yang belum lengkap
-- Inventaris layar lengkap per modul.
-- Wireflow dari entry point sampai selesai untuk tiap tugas.
-- State loading, empty, error, offline, permission denied, dan data konflik.
-- Aturan validasi, konfirmasi, undo, dan pencegahan double tap.
-- Responsivitas ukuran layar dan keyboard.
-- Accessibility, ukuran target sentuh, dan perilaku back navigation.
-- Spesifikasi komponen bersama dan konsistensi teks.
+Status pemulihan saat ini tercatat di [STATUS_DOKUMEN_DAN_PEMBAHASAN.md](STATUS_DOKUMEN_DAN_PEMBAHASAN.md).
 
-## Tindak lanjut
-Buat spesifikasi layar mengikuti urutan milestone, bukan mendesain seluruh aplikasi sekaligus.
+Catatan: dokumen aktif merupakan konsolidasi materi yang dapat ditelusuri, bukan klaim seluruh keputusan teknis telah final. Isu yang belum diputuskan tetap ditandai OPEN/DEFERRED di dokumen aktif.
