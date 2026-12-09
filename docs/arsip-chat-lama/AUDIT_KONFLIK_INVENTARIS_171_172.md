@@ -154,6 +154,23 @@ Perbedaan 8+30 pada transkrip dengan 6+32 pada Data Dictionary dapat mencerminka
 
 Catatan: cuplikan sumber di atas berasal dari pesan assistant dalam ekspor. Pesan tersebut membuktikan riwayat rancangan, tetapi tidak sendirinya membuktikan persetujuan eksplisit pengguna.
 
+
+### 7.2 Bukti tambahan untuk nama yang belum cocok dan dugaan salah tempat
+
+| Nama/konflik | Bukti transkrip yang ditemukan | Penilaian sementara |
+|---|---|---|
+| `inventory_batch_allocations` | `Rancang Aplikasi Laundry (29)`, 2026-12-07 23:36 dan 23:49 UTC; muncul pada inventaris/definisi Domain F sebagai tabel lokal F17 | Memang bagian rancangan F; ketidakhadirannya pada daftar rinci ERD perlu diperbaiki setelah pemilik disetujui |
+| `central_partner_rewards` | `Rancang Aplikasi Laundry (29)`, 2026-12-07 23:33 dan 23:49 UTC; dibedakan dari `partner_rewards` sebagai katalog resmi server | Dua tabel berbeda; ERD Bagian 3 perlu memuat tabel pusat ini |
+| `business_registration_requests`, `license_cache`, `sync_operations`, `sync_cursors`, `sync_conflicts` | Blueprint Domain H `Rancang Aplikasi Laundry (27)` dan `(28)`, 2026-12-07 22:49–23:08 UTC | Lima tabel lokal H mempunyai bukti historis; daftar ERD rinci belum memuatnya |
+| `central_announcement_cache`, `announcement_acknowledgement_queue` | Domain G dan Domain H pada `Rancang Aplikasi Laundry (28)`, 2026-12-07 23:05–23:08 UTC | Muncul sebagai tabel lokal di daftar G dan juga daftar H 8-tabel; harus dihitung sekali dan diberi satu pemilik |
+| `app_update_records` | Domain G, antara lain `Rancang Aplikasi Laundry (18)` dan daftar G pada ERD | Ada bukti fungsi cache/update lokal; definisi tabel belum ada pada Data Dictionary saat ini |
+| `supplier_payments` | Domain D pada `Rancang Aplikasi Laundry (29)–(31)`; Domain F membedakan `inventory_purchase_payments` sebagai alokasi pembelian dan memuat `inventory_batch_allocations` | ERD F yang kembali mencantumkan `supplier_payments` sangat mungkin salah salin/penggantian nama. Jangan koreksi otomatis sebelum master list dikunci |
+| Tiga tabel pengaturan A/G | `Rancang Aplikasi Laundry (21)`, 2026-12-07 14:32 UTC, menyatakan A dikoreksi menjadi 7 dan tiga tabel pengaturan dipindah ke G | Ada jejak rekomendasi pemindahan, tetapi ERD sekarang masih A8–A10 dan Data Dictionary mendefinisikannya pada A serta G. Persetujuan pengguna belum dibuktikan |
+| `partner_program_rules` E/H | Muncul di daftar Domain E pada `Rancang Aplikasi Laundry (29)`, dan kemudian muncul sebagai kelompok server H pada `Rancang Aplikasi Laundry (31)` | Satu tabel server dengan penempatan domain berubah; perlu satu pemilik dan jejak keputusan |
+| `central_approval_request_queue` E/H | Muncul pada daftar Domain E ERD, tetapi pada blueprint Domain H (27)/(28) sebagai antrean lokal H | Satu tabel lokal; fungsi integrasi mendukung H, tetapi perpindahan domain belum dikonfirmasi pengguna |
+
+**Catatan persetujuan:** pada rentang percakapan yang relevan, balasan pengguna umumnya berupa “Lanjut”. README arsip sudah mengingatkan bahwa “Lanjut” tidak otomatis berarti persetujuan atas seluruh rekomendasi sebelumnya. Karena itu, baris yang bersumber dari kesimpulan assistant tetap berstatus bukti riwayat/rekomendasi, bukan keputusan pengguna yang sudah disahkan.
+
 ## 8. Status bukti dan persetujuan
 
 Dokumen konsolidasi dan sebagian inventaris historis berisi keluaran assistant yang merangkum rancangan. Keluaran tersebut merupakan bukti riwayat pembahasan, tetapi tidak otomatis membuktikan persetujuan eksplisit pengguna atas setiap perubahan jumlah atau pemilik domain.
