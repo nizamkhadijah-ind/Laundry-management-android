@@ -1,19 +1,10 @@
-# DOC-012 — Test Strategy & Acceptance Matrix
+# Arsip awal — DOC-012 — Test Strategy & Acceptance Matrix
 
-**Status: KURANG PEMBAHASAN**
+**Status:** DIGANTIKAN oleh dokumen konsolidasi aktif.
 
-## Yang sudah dibahas
-- Pengujian bertahap per milestone.
-- Kebutuhan uji perangkat fisik Android.
-- Skenario umum seperti offline, restart, kegagalan simpan, duplikasi, dan validasi alur.
+Dokumen gap ini dipertahankan sebagai jejak tahap pemulihan awal. Gunakan dokumen aktif berikut sebagai sumber kerja:
+[DOC-012 — Test Strategy & Acceptance Matrix](../TEST_STRATEGY_ACCEPTANCE_MATRIX.md)
 
-## Yang belum lengkap
-- Matriks requirement → business rule → data/table → UI/use case → test ID.
-- Pembagian unit, DAO/database, integration, UI, instrumented, dan manual device tests.
-- Data uji dan langkah reproduksi yang deterministik.
-- Expected result untuk setiap skenario.
-- Definisi severity dan kriteria release gate.
-- Pencatatan hasil uji dan bukti CI/perangkat.
+Status pemulihan saat ini tercatat di [STATUS_DOKUMEN_DAN_PEMBAHASAN.md](STATUS_DOKUMEN_DAN_PEMBAHASAN.md).
 
-## Tindak lanjut
-Setiap milestone harus memiliki checklist uji spesifik sebelum dinyatakan lulus. Jangan menganggap laporan AI Studio sebagai bukti; verifikasi artefak dan hasil test secara langsung.
+Catatan: dokumen aktif merupakan konsolidasi materi yang dapat ditelusuri, bukan klaim seluruh keputusan teknis telah final. Isu yang belum diputuskan tetap ditandai OPEN/DEFERRED di dokumen aktif.
