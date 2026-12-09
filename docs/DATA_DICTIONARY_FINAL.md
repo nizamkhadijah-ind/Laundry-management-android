@@ -434,7 +434,7 @@ Aturan bisnis:
 
 ### B2. `customer_notes`
 
-MVP Lanjutan
+MVP Inti
 
 Menyimpan catatan hubungan dan penanganan khusus pelanggan.
 
@@ -454,7 +454,7 @@ Catatan harus memiliki pembuat dan waktu pembuatan. Catatan historis penting tid
 
 ### B3. `customer_preferences`
 
-MVP Lanjutan
+MVP Inti
 
 Menyimpan preferensi pelanggan yang digunakan untuk pelayanan.
 
@@ -487,7 +487,7 @@ Preferensi tidak boleh otomatis diterapkan ke pesanan tanpa dapat diperiksa dan 
 
 ### B4. `customer_follow_ups`
 
-MVP Lanjutan
+MVP Inti
 
 Menyimpan tindak lanjut hubungan pelanggan.
 
