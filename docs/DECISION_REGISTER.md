@@ -1,0 +1,97 @@
+# DOC-013 — Decision Register
+
+**Status:** RECOVERED / INITIAL REGISTER. APPROVED-USER dibedakan dari baseline konsolidasi dan rekomendasi.
+
+## Status
+APPROVED-USER = persetujuan eksplisit pengguna; APPROVED-BASELINE = termuat sebagai baseline dokumen, tetapi bukti persetujuan eksplisit perlu dirujuk; PROPOSED = rekomendasi; OPEN = belum diputuskan; DEFERRED = sengaja ditunda; SUPERSEDED = diganti dan histori dipertahankan.
+
+## Produk
+| ID | Keputusan | Status |
+|---|---|---|
+| DEC-001 | Produk utama aplikasi manajemen laundry Android | APPROVED-BASELINE |
+| DEC-002 | Operasional utama offline-first | APPROVED-BASELINE |
+| DEC-003 | Pengembangan bertahap dan uji perangkat fisik | APPROVED-USER |
+| DEC-004 | Ekspansi kafe/restoran hanya visi jangka panjang; arsitektur boleh extensible, tidak dibangun sekarang | APPROVED-USER |
+| DEC-005 | Brand Zamira Wash terpisah dari identitas usaha pengguna | APPROVED-BASELINE |
+| DEC-006 | Dashboard hanya data nyata atau empty state | APPROVED-BASELINE |
+| DEC-007 | Navigasi: Beranda, Pesanan, Pelanggan, Keuangan, Lainnya | APPROVED-BASELINE |
+
+## Pelanggan dan layanan
+| ID | Keputusan | Status |
+|---|---|---|
+| DEC-010 | Nomor member otomatis menjadi identitas pelanggan MVP | APPROVED-USER |
+| DEC-011 | QR/member digital ditunda | APPROVED-USER |
+| DEC-012 | CRM sederhana terintegrasi: preferensi, catatan khusus, follow-up | APPROVED-USER |
+| DEC-013 | Preferensi tidak diterapkan otomatis tanpa konfirmasi staf | APPROVED-BASELINE |
+| DEC-014 | Nama/telepon bukan unique; telepon nullable; no auto-merge | APPROVED-BASELINE |
+| DEC-015 | Customer bertransaksi diarsipkan, bukan dihapus | APPROVED-BASELINE |
+| DEC-016 | Layanan awal kiloan/satuan; satu order multi-item | APPROVED-BASELINE |
+| DEC-017 | Berat aktual dipisah dari berat tagihan | APPROVED-BASELINE |
+| DEC-018 | Snapshot harga/layanan untuk histori | APPROVED-BASELINE |
+
+## Order, production, finance
+| ID | Keputusan | Status |
+|---|---|---|
+| DEC-020 | Nomor order tampilan terpisah dari UUID; unik dan tidak reuse | APPROVED-BASELINE |
+| DEC-021 | Revisi order setelah tersimpan menyimpan alasan dan histori | APPROVED-BASELINE |
+| DEC-022 | Retry/double tap tidak membuat order/kredit ganda | APPROVED-BASELINE |
+| DEC-023 | Workflow order lama memakai snapshot | APPROVED-BASELINE |
+| DEC-024 | QC fail memiliki temuan/rework tercatat | APPROVED-BASELINE |
+| DEC-025 | Partial handover dapat dikonfigurasi | APPROVED-BASELINE |
+| DEC-026 | Poin setelah full handover, satu kali per order | APPROVED-BASELINE |
+| DEC-027 | Order status dan payment status terpisah | APPROVED-BASELINE |
+| DEC-028 | Beberapa pembayaran/metode untuk satu order | APPROVED-BASELINE |
+| DEC-029 | Deposit/credit usage bukan cash receipt baru | APPROVED-BASELINE |
+| DEC-030 | Refund/reversal tidak menghapus transaksi asal | APPROVED-BASELINE |
+
+## Receipt dan komunikasi
+| ID | Keputusan | Status |
+|---|---|---|
+| DEC-040 | Nota digital, WhatsApp, PDF dan printer Bluetooth kompatibel | APPROVED-USER |
+| DEC-041 | Owner mengatur identitas/logo/susunan/catatan/elemen nota | APPROVED-BASELINE |
+| DEC-042 | Nota historis mempertahankan template snapshot | APPROVED-BASELINE |
+| DEC-043 | WhatsApp MVP manual; pesan ditinjau staf; opened bukan sent | APPROVED-BASELINE |
+
+## Arsitektur dan database
+| ID | Keputusan | Status |
+|---|---|---|
+| DEC-050 | Android Room/SQLite terpisah dari database pusat; tidak ada FK lintas DB | APPROVED-BASELINE |
+| DEC-051 | UUID v4 PK teknis | APPROVED-BASELINE |
+| DEC-052 | Tenant/business isolation wajib | APPROVED-BASELINE |
+| DEC-053 | Uang INTEGER rupiah, berat gram, volume ml, persentase basis points | APPROVED-BASELINE |
+| DEC-054 | Waktu lokal UTC Unix milliseconds; jangan campur ISO TEXT tanpa keputusan/migration | APPROVED-BASELINE |
+| DEC-055 | Ledger append-only; saldo adalah proyeksi | APPROVED-BASELINE |
+| DEC-056 | Snapshot untuk master yang dapat berubah | APPROVED-BASELINE |
+| DEC-057 | Migration eksplisit non-destruktif | APPROVED-BASELINE |
+| DEC-058 | PostgreSQL pusat masih kandidat | OPEN |
+| DEC-059 | Total tabel/inventory 171 vs 172 dan jumlah local/server perlu rekonsiliasi | OPEN |
+
+## Security dan program mitra
+| ID | Keputusan | Status |
+|---|---|---|
+| DEC-060 | PIN pribadi enam digit; PIN mentah tidak disimpan | APPROVED-BASELINE |
+| DEC-061 | PBKDF2 digunakan implementasi baseline; parameter perlu audit | APPROVED-BASELINE |
+| DEC-062 | Backoff, auto/manual lock, switch user, approval aksi sensitif, audit | APPROVED-BASELINE |
+| DEC-063 | Subscriber umum terpisah dari mitra parfum | APPROVED-BASELINE |
+| DEC-064 | Kredit mitra per lot 12 bulan dan FEFO | APPROVED-BASELINE |
+| DEC-065 | Satu kredit per order baru yang berhasil disimpan; idempotent | APPROVED-BASELINE |
+| DEC-066 | Kredit habis mengunci pembuatan order baru saja; data tidak dihapus | APPROVED-BASELINE |
+| DEC-067 | Refund kredit melalui alasan, approval pusat, ledger reversal | APPROVED-BASELINE |
+
+## Open/deferred decisions
+| ID | Topik | Status |
+|---|---|---|
+| DEC-OPEN-01 | Default preset workflow produksi | OPEN |
+| DEC-OPEN-02 | Paket, harga langganan, fitur dan batas | OPEN |
+| DEC-OPEN-03 | Rasio pembelian parfum/kredit/poin dan batas ekonomi | OPEN |
+| DEC-OPEN-04 | FIFO vs weighted average | OPEN |
+| DEC-OPEN-05 | Konversi satuan inventory | OPEN |
+| DEC-OPEN-06 | Backend, hosting, database pusat final | DEFERRED |
+| DEC-OPEN-07 | Endpoint/payload/version API final | DEFERRED |
+| DEC-OPEN-08 | Enkripsi DB lokal dan backup | OPEN |
+| DEC-OPEN-09 | Retensi/penghapusan data | OPEN |
+| DEC-OPEN-10 | Biaya penyimpanan barang terbengkalai | OPEN |
+| DEC-OPEN-11 | Default partial handover | OPEN |
+| DEC-OPEN-12 | Nama final tabel alokasi deposit/customer credit | OPEN |
+
+Keputusan baru wajib memiliki ID, tanggal, sumber percakapan/commit, opsi, alasan, dampak dokumen/schema/kode. Keputusan yang diganti tidak dihapus; tandai SUPERSEDED.
