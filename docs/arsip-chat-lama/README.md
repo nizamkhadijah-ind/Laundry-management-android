@@ -1,6 +1,6 @@
 # Arsip dan Indeks Pemulihan Dokumen Laundry
 
-Folder ini menyimpan bukti pemulihan dari ekspor transkrip. Dokumen konsolidasi aktif berada di folder docs utama. Arsip transkrip asli tetap sumber mentah; rekonstruksi bukan salinan byte-for-byte.
+Folder ini menyimpan hasil ekstraksi materi dari ekspor transkrip. Dokumen konsolidasi aktif berada di folder `docs/` utama. Arsip di bawah mempertahankan isi pesan sumber yang relevan; arsip bukan salinan ekspor percakapan lengkap.
 
 ## 15 dokumen induk
 
@@ -22,17 +22,25 @@ Folder ini menyimpan bukti pemulihan dari ekspor transkrip. Dokumen konsolidasi 
 | DOC-014 | [Change Log](../CHANGE_LOG.md) | Dipulihkan; beberapa tanggal/revisi perlu verifikasi |
 | DOC-015 | [Open Issues & Risk Register](../OPEN_ISSUES_RISK_REGISTER.md) | Dipulihkan; owner/target diisi saat isu dijadwalkan |
 
-## Arsip pemulihan DDL
+## Arsip pemulihan DDL dan spesifikasi fisik
 
+### Fondasi Domain A–B
 - [Peta pemulihan DDL](PEMULIHAN_DDL_DARI_TRANSKRIP.md)
 - [Audit pemulihan DDL dan konflik](AUDIT_PEMULIHAN_DDL_DAN_KONFLIK.md)
 - [Kandidat DDL Domain A](sql/domain-a-chat32-candidate-historical.sql) — draft historis, bukan migration.
 - [Audit Domain B dan DDL](AUDIT_DOMAIN_B_DAN_DDL.md)
 - [SQL historis Domain B](sql/domain-b-chat26-blueprint-historical.sql) — hanya empat CREATE TABLE historis, parsial.
+
+### Domain C–H — spesifikasi fisik + blueprint DDL dari transkrip
+- [Domain C — Produksi, QC, Serah Terima, Insiden, Penyimpanan, Rework](domain-c-produksi-ddl-dan-spesifikasi.md)
+- [Domain D — Keuangan, Pembayaran, Pengeluaran, Piutang, Deposit, Kredit, Transfer](domain-d-keuangan-ddl-dan-spesifikasi.md)
+- [Domain E — Membership, Loyalitas, Kredit Mitra Parfum, Reward, Promosi](domain-e-membership-loyalitas-ddl-dan-spesifikasi.md)
+- [Domain F — Inventaris, Stok, Pembelian, Pemasok, Stocktake, Aset](domain-f-inventaris-ddl-dan-spesifikasi.md)
+- [Domain G — Pengaturan, Nota, Pengingat, Notifikasi, Lampiran, Backup, Restore, Ekspor](domain-g-pengaturan-ddl-dan-spesifikasi.md)
+- [Domain H — Registrasi Pusat, Paket, Lisensi, Admin, Approval, Sinkronisasi, Pengumuman](domain-h-server-pusat-ddl-dan-spesifikasi.md)
+
 - [Status dokumen dan pembahasan](STATUS_DOKUMEN_DAN_PEMBAHASAN.md)
 
-## Makna status
+## Makna status dan batas teknis
 
-“Dipulihkan” berarti materi pembahasan yang dapat ditelusuri telah dikonsolidasikan ke dokumen. Itu **tidak** berarti seluruh detail sudah diputuskan, DDL sudah final, implementasi sudah sesuai, atau pengujian sudah lulus. Status OPEN/DEFERRED harus tetap terlihat; rekomendasi tidak boleh dinaikkan menjadi keputusan pengguna tanpa persetujuan.
-
-Dokumen gap lama di folder ini dipertahankan sebagai jejak pemulihan awal. Gunakan dokumen aktif yang ditautkan di atas untuk pekerjaan berikutnya.
+“Dipulihkan” berarti pesan sumber yang relevan telah diekstrak dan disimpan agar tidak hilang. Itu **tidak** berarti semua isi merupakan SQL executable. Khusus Domain C–H, arsip menggabungkan spesifikasi fisik dan blueprint DDL naratif yang ditemukan pada tahap terkait; sebagian besar bukan kumpulan CREATE TABLE lengkap. Status OPEN/DEFERRED harus tetap terlihat. Jangan menjalankan arsip sebagai migration dan jangan menaikkan rekomendasi menjadi keputusan pengguna tanpa persetujuan.
