@@ -8,7 +8,7 @@ android {
     compileSdk = 36
 
     defaultConfig {
-        applicationId = "com.nizamkhadijah.laundrymanagement"
+        applicationId = "com.sumberbarokah.zamira"
         minSdk = 26
         targetSdk = 36
         versionCode = 1
