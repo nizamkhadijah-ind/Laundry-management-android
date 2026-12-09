@@ -189,4 +189,24 @@
     <string name="setup_error_owner_name_required">Nama pemilik wajib diisi.</string>
     <string name="setup_error_pin_invalid">PIN harus terdiri dari tepat 6 digit angka (0–9).</string>
     <string name="setup_error_confirm_pin_mismatch">Konfirmasi PIN tidak cocok dengan PIN di atas.</string>
+
+    <!-- Login PIN OWNER (Cold Start) -->
+    <string name="pin_login_badge">Terkunci</string>
+    <string name="pin_login_title">Masuk dengan PIN Pemilik</string>
+    <string name="pin_login_subtitle">Masukkan 6 digit PIN OWNER untuk membuka operasional %1$s.</string>
+    <string name="pin_login_owner_chip">Pemilik: %1$s</string>
+    <string name="pin_login_prompt">Masukkan 6 digit PIN Anda</string>
+    <string name="pin_login_dots_cd">%1$d dari 6 digit PIN terisi</string>
+    <string name="pin_login_clear">Hapus</string>
+    <string name="pin_login_cd_clear">Hapus seluruh input PIN</string>
+    <string name="pin_login_cd_backspace">Hapus satu digit PIN</string>
+    <string name="pin_login_confirm">Konfirmasi &amp; Masuk</string>
+    <string name="pin_login_verifying">Memverifikasi PIN…</string>
+
+    <string name="pin_login_error_invalid_format">PIN harus terdiri dari tepat 6 digit angka.</string>
+    <string name="pin_login_error_invalid_credentials">PIN salah. Silakan masukkan kembali PIN OWNER yang benar.</string>
+    <string name="pin_login_error_user_inactive">Akun OWNER tidak aktif dan tidak dapat digunakan untuk masuk.</string>
+    <string name="pin_login_error_upgrade_required">Format keamanan PIN memerlukan pembaruan sebelum autentikasi dapat dilanjutkan.</string>
+    <string name="pin_login_error_unrecognized_hash">Data verifikasi PIN lokal tidak valid.</string>
+    <string name="pin_login_error_database">Gagal membaca data autentikasi dari database lokal.</string>
 </resources>

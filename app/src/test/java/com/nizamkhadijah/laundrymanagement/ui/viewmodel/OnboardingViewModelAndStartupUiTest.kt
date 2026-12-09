@@ -24,6 +24,7 @@ import com.nizamkhadijah.laundrymanagement.domain.model.CreateBusinessInput
 import com.nizamkhadijah.laundrymanagement.domain.model.InitialSetupInput
 import com.nizamkhadijah.laundrymanagement.domain.model.InitialSetupOutcome
 import com.nizamkhadijah.laundrymanagement.domain.model.InitialSetupResult
+import com.nizamkhadijah.laundrymanagement.domain.model.OwnerPinAuthResult
 import com.nizamkhadijah.laundrymanagement.domain.model.RegistrationStatus
 import com.nizamkhadijah.laundrymanagement.domain.model.StartupSetupStatus
 import com.nizamkhadijah.laundrymanagement.domain.model.User
@@ -32,6 +33,7 @@ import com.nizamkhadijah.laundrymanagement.domain.model.UserStatus
 import com.nizamkhadijah.laundrymanagement.domain.security.PinHasher
 import com.nizamkhadijah.laundrymanagement.ui.navigation.LaundryAppShell
 import com.nizamkhadijah.laundrymanagement.ui.navigation.MainDestination
+import com.nizamkhadijah.laundrymanagement.ui.screens.PinLoginScreen
 import com.nizamkhadijah.laundrymanagement.ui.screens.SetupScreen
 import com.nizamkhadijah.laundrymanagement.ui.screens.StartupErrorScreen
 import com.nizamkhadijah.laundrymanagement.ui.screens.StartupLoadingScreen
@@ -368,6 +370,15 @@ class OnboardingViewModelAndStartupUiTest {
                         onConfirmPinChange = {},
                         onSubmit = {}
                     )
+                    is StartupUiState.NeedsPinLogin -> PinLoginScreen(
+                        business = state.business,
+                        owner = state.owner,
+                        loginState = state.loginState,
+                        onDigitPress = {},
+                        onBackspace = {},
+                        onClear = {},
+                        onConfirm = {}
+                    )
                     is StartupUiState.Ready -> LaundryAppShell(
                         selectedDestination = MainDestination.BERANDA,
                         onSelectDestination = {},
@@ -456,6 +467,10 @@ class OnboardingViewModelAndStartupUiTest {
             submitCalls.incrementAndGet()
             deferredSubmitResult?.let { return it.await() }
             return submitResult ?: error("submitResult not configured")
+        }
+
+        override suspend fun verifyActiveOwnerPin(pin: String): OwnerPinAuthResult {
+            return OwnerPinAuthResult.InvalidCredentials
         }
     }
 }

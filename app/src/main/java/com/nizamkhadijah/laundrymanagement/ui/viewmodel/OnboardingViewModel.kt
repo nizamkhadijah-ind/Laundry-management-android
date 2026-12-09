@@ -4,15 +4,15 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.nizamkhadijah.laundrymanagement.data.repository.OnboardingRepository
-import com.nizamkhadijah.laundrymanagement.domain.model.Business
 import com.nizamkhadijah.laundrymanagement.domain.model.CompleteOwnerSetupInput
 import com.nizamkhadijah.laundrymanagement.domain.model.DEFAULT_BUSINESS_TIMEZONE
 import com.nizamkhadijah.laundrymanagement.domain.model.InitialSetupInput
 import com.nizamkhadijah.laundrymanagement.domain.model.InitialSetupResult
+import com.nizamkhadijah.laundrymanagement.domain.model.OwnerPinAuthResult
 import com.nizamkhadijah.laundrymanagement.domain.model.SetupValidationField
 import com.nizamkhadijah.laundrymanagement.domain.model.StartupSetupStatus
-import com.nizamkhadijah.laundrymanagement.domain.model.User
 import com.nizamkhadijah.laundrymanagement.domain.security.PinHasher
+import com.nizamkhadijah.laundrymanagement.domain.security.ProcessAuthSessionStore
 import java.time.ZoneId
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -21,129 +21,9 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
-enum class SetupFieldError {
-    BUSINESS_NAME_REQUIRED,
-    BUSINESS_TIMEZONE_INVALID,
-    OWNER_NAME_REQUIRED,
-    PIN_INVALID_FORMAT,
-    CONFIRM_PIN_MISMATCH
-}
-
-class SetupFormState(
-    val businessName: String = "",
-    val businessAddress: String = "",
-    val businessTimezone: String = DEFAULT_BUSINESS_TIMEZONE,
-    val ownerName: String = "",
-    val ownerPhone: String = "",
-    val pin: String = "",
-    val confirmPin: String = "",
-    val businessNameError: SetupFieldError? = null,
-    val businessTimezoneError: SetupFieldError? = null,
-    val ownerNameError: SetupFieldError? = null,
-    val pinError: SetupFieldError? = null,
-    val confirmPinError: SetupFieldError? = null,
-    val submitErrorMessage: String? = null,
-    val isSubmitting: Boolean = false
-) {
-    fun copy(
-        businessName: String = this.businessName,
-        businessAddress: String = this.businessAddress,
-        businessTimezone: String = this.businessTimezone,
-        ownerName: String = this.ownerName,
-        ownerPhone: String = this.ownerPhone,
-        pin: String = this.pin,
-        confirmPin: String = this.confirmPin,
-        businessNameError: SetupFieldError? = this.businessNameError,
-        businessTimezoneError: SetupFieldError? = this.businessTimezoneError,
-        ownerNameError: SetupFieldError? = this.ownerNameError,
-        pinError: SetupFieldError? = this.pinError,
-        confirmPinError: SetupFieldError? = this.confirmPinError,
-        submitErrorMessage: String? = this.submitErrorMessage,
-        isSubmitting: Boolean = this.isSubmitting
-    ): SetupFormState {
-        return SetupFormState(
-            businessName = businessName,
-            businessAddress = businessAddress,
-            businessTimezone = businessTimezone,
-            ownerName = ownerName,
-            ownerPhone = ownerPhone,
-            pin = pin,
-            confirmPin = confirmPin,
-            businessNameError = businessNameError,
-            businessTimezoneError = businessTimezoneError,
-            ownerNameError = ownerNameError,
-            pinError = pinError,
-            confirmPinError = confirmPinError,
-            submitErrorMessage = submitErrorMessage,
-            isSubmitting = isSubmitting
-        )
-    }
-
-    override fun equals(other: Any?): Boolean {
-        if (this === other) return true
-        if (other !is SetupFormState) return false
-        return businessName == other.businessName &&
-            businessAddress == other.businessAddress &&
-            businessTimezone == other.businessTimezone &&
-            ownerName == other.ownerName &&
-            ownerPhone == other.ownerPhone &&
-            pin == other.pin &&
-            confirmPin == other.confirmPin &&
-            businessNameError == other.businessNameError &&
-            businessTimezoneError == other.businessTimezoneError &&
-            ownerNameError == other.ownerNameError &&
-            pinError == other.pinError &&
-            confirmPinError == other.confirmPinError &&
-            submitErrorMessage == other.submitErrorMessage &&
-            isSubmitting == other.isSubmitting
-    }
-
-    override fun hashCode(): Int {
-        var result = businessName.hashCode()
-        result = 31 * result + businessAddress.hashCode()
-        result = 31 * result + businessTimezone.hashCode()
-        result = 31 * result + ownerName.hashCode()
-        result = 31 * result + ownerPhone.hashCode()
-        result = 31 * result + pin.hashCode()
-        result = 31 * result + confirmPin.hashCode()
-        result = 31 * result + (businessNameError?.hashCode() ?: 0)
-        result = 31 * result + (businessTimezoneError?.hashCode() ?: 0)
-        result = 31 * result + (ownerNameError?.hashCode() ?: 0)
-        result = 31 * result + (pinError?.hashCode() ?: 0)
-        result = 31 * result + (confirmPinError?.hashCode() ?: 0)
-        result = 31 * result + (submitErrorMessage?.hashCode() ?: 0)
-        result = 31 * result + isSubmitting.hashCode()
-        return result
-    }
-
-    override fun toString(): String {
-        return "SetupFormState(" +
-            "businessName='$businessName', " +
-            "businessTimezone='$businessTimezone', " +
-            "ownerName='$ownerName', " +
-            "pin='***', " +
-            "confirmPin='***', " +
-            "isSubmitting=$isSubmitting" +
-            ")"
-    }
-}
-
-sealed interface StartupUiState {
-    data object Loading : StartupUiState
-    data class NeedsFullSetup(val form: SetupFormState = SetupFormState()) : StartupUiState
-    data class NeedsOwnerSetup(
-        val existingBusiness: Business,
-        val form: SetupFormState
-    ) : StartupUiState
-    data class Ready(
-        val business: Business,
-        val owner: User
-    ) : StartupUiState
-    data class Error(val message: String) : StartupUiState
-}
-
 class OnboardingViewModel(
     private val onboardingRepository: OnboardingRepository,
+    private val sessionStore: ProcessAuthSessionStore = ProcessAuthSessionStore(),
     autoLoad: Boolean = true
 ) : ViewModel() {
 
@@ -152,6 +32,9 @@ class OnboardingViewModel(
 
     @Volatile
     private var submissionInFlight: Boolean = false
+
+    @Volatile
+    private var loginVerifyingInFlight: Boolean = false
 
     init {
         if (autoLoad) {
@@ -170,11 +53,13 @@ class OnboardingViewModel(
         try {
             when (val status = onboardingRepository.checkStartupStatus()) {
                 StartupSetupStatus.NeedsFullSetup -> {
+                    sessionStore.clear()
                     _startupState.value = StartupUiState.NeedsFullSetup(
                         form = SetupFormState(submitErrorMessage = bannerError)
                     )
                 }
                 is StartupSetupStatus.NeedsOwnerSetup -> {
+                    sessionStore.clear()
                     _startupState.value = StartupUiState.NeedsOwnerSetup(
                         existingBusiness = status.existingBusiness,
                         form = SetupFormState(
@@ -188,10 +73,18 @@ class OnboardingViewModel(
                     )
                 }
                 is StartupSetupStatus.Completed -> {
-                    _startupState.value = StartupUiState.Ready(
-                        business = status.business,
-                        owner = status.owner
-                    )
+                    if (sessionStore.isAuthenticatedFor(status.business.id, status.owner.id)) {
+                        _startupState.value = StartupUiState.Ready(
+                            business = status.business,
+                            owner = status.owner
+                        )
+                    } else {
+                        sessionStore.clear()
+                        _startupState.value = StartupUiState.NeedsPinLogin(
+                            business = status.business,
+                            owner = status.owner
+                        )
+                    }
                 }
                 is StartupSetupStatus.DatabaseError -> {
                     _startupState.value = StartupUiState.Error(status.message)
@@ -349,9 +242,198 @@ class OnboardingViewModel(
         }
     }
 
+    fun onLoginPinDigitPressed(digit: Char) {
+        if (digit !in '0'..'9') return
+        updateLoginState { login ->
+            if (login.isVerifying || login.pin.length >= PinHasher.PIN_LENGTH) {
+                login
+            } else {
+                login.copy(
+                    pin = login.pin + digit,
+                    errorType = null,
+                    errorMessageOverride = null
+                )
+            }
+        }
+    }
+
+    fun onLoginPinBackspace() {
+        updateLoginState { login ->
+            if (login.isVerifying || login.pin.isEmpty()) {
+                login
+            } else {
+                login.copy(
+                    pin = login.pin.dropLast(1),
+                    errorType = null,
+                    errorMessageOverride = null
+                )
+            }
+        }
+    }
+
+    fun onLoginPinClear() {
+        updateLoginState { login ->
+            if (login.isVerifying) {
+                login
+            } else {
+                login.copy(
+                    pin = "",
+                    errorType = null,
+                    errorMessageOverride = null
+                )
+            }
+        }
+    }
+
+    fun onLoginPinChanged(rawPin: String) {
+        updateLoginState { login ->
+            if (login.isVerifying) {
+                login
+            } else {
+                login.copy(
+                    pin = rawPin.take(PinHasher.PIN_LENGTH),
+                    errorType = null,
+                    errorMessageOverride = null
+                )
+            }
+        }
+    }
+
+    fun submitPinLogin() {
+        val currentState = _startupState.value as? StartupUiState.NeedsPinLogin ?: return
+        val currentLogin = currentState.loginState
+
+        if (loginVerifyingInFlight || currentLogin.isVerifying) {
+            return
+        }
+
+        if (!isValidSixDigitAsciiPin(currentLogin.pin)) {
+            updateLoginState { login ->
+                login.copy(
+                    errorType = PinLoginErrorType.INVALID_PIN_FORMAT,
+                    errorMessageOverride = null
+                )
+            }
+            return
+        }
+
+        val pinToVerify = currentLogin.pin
+        loginVerifyingInFlight = true
+        updateLoginState { login ->
+            login.copy(
+                isVerifying = true,
+                errorType = null,
+                errorMessageOverride = null
+            )
+        }
+
+        viewModelScope.launch {
+            try {
+                handlePinLoginResult(onboardingRepository.verifyActiveOwnerPin(pinToVerify))
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                updateLoginState { login ->
+                    login.copy(
+                        pin = "",
+                        isVerifying = false,
+                        errorType = PinLoginErrorType.DATABASE_ERROR,
+                        errorMessageOverride = e.message
+                    )
+                }
+            } finally {
+                loginVerifyingInFlight = false
+            }
+        }
+    }
+
+    private suspend fun handlePinLoginResult(result: OwnerPinAuthResult) {
+        when (result) {
+            is OwnerPinAuthResult.Verified -> {
+                sessionStore.markAuthenticated(
+                    businessId = result.business.id,
+                    ownerId = result.owner.id
+                )
+                _startupState.value = StartupUiState.Ready(
+                    business = result.business,
+                    owner = result.owner
+                )
+            }
+            OwnerPinAuthResult.InvalidPinFormat -> {
+                updateLoginState { login ->
+                    login.copy(
+                        pin = "",
+                        isVerifying = false,
+                        errorType = PinLoginErrorType.INVALID_PIN_FORMAT,
+                        errorMessageOverride = null
+                    )
+                }
+            }
+            OwnerPinAuthResult.InvalidCredentials -> {
+                updateLoginState { login ->
+                    login.copy(
+                        pin = "",
+                        isVerifying = false,
+                        errorType = PinLoginErrorType.INVALID_CREDENTIALS,
+                        errorMessageOverride = null
+                    )
+                }
+            }
+            OwnerPinAuthResult.UserInactive -> {
+                updateLoginState { login ->
+                    login.copy(
+                        pin = "",
+                        isVerifying = false,
+                        errorType = PinLoginErrorType.USER_INACTIVE,
+                        errorMessageOverride = null
+                    )
+                }
+            }
+            OwnerPinAuthResult.ReauthenticationUpgradeRequired -> {
+                updateLoginState { login ->
+                    login.copy(
+                        pin = "",
+                        isVerifying = false,
+                        errorType = PinLoginErrorType.REAUTHENTICATION_UPGRADE_REQUIRED,
+                        errorMessageOverride = null
+                    )
+                }
+            }
+            OwnerPinAuthResult.UnrecognizedHashFormat -> {
+                updateLoginState { login ->
+                    login.copy(
+                        pin = "",
+                        isVerifying = false,
+                        errorType = PinLoginErrorType.UNRECOGNIZED_HASH_FORMAT,
+                        errorMessageOverride = null
+                    )
+                }
+            }
+            OwnerPinAuthResult.PrimaryBusinessNotFound,
+            OwnerPinAuthResult.ActiveOwnerNotFound -> {
+                sessionStore.clear()
+                refreshStartupStatus()
+            }
+            is OwnerPinAuthResult.DatabaseError -> {
+                updateLoginState { login ->
+                    login.copy(
+                        pin = "",
+                        isVerifying = false,
+                        errorType = PinLoginErrorType.DATABASE_ERROR,
+                        errorMessageOverride = result.message
+                    )
+                }
+            }
+        }
+    }
+
     private suspend fun handleSetupResult(result: InitialSetupResult) {
         when (result) {
             is InitialSetupResult.Success -> {
+                sessionStore.markAuthenticated(
+                    businessId = result.outcome.business.id,
+                    ownerId = result.outcome.owner.id
+                )
                 _startupState.value = StartupUiState.Ready(
                     business = result.outcome.business,
                     owner = result.outcome.owner
@@ -480,13 +562,26 @@ class OnboardingViewModel(
         }
     }
 
+    private fun updateLoginState(transform: (PinLoginFormState) -> PinLoginFormState) {
+        _startupState.update { state ->
+            when (state) {
+                is StartupUiState.NeedsPinLogin -> state.copy(loginState = transform(state.loginState))
+                else -> state
+            }
+        }
+    }
+
     class Factory(
-        private val onboardingRepositoryProvider: () -> OnboardingRepository
+        private val onboardingRepositoryProvider: () -> OnboardingRepository,
+        private val sessionStoreProvider: () -> ProcessAuthSessionStore
     ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T {
             if (modelClass.isAssignableFrom(OnboardingViewModel::class.java)) {
-                return OnboardingViewModel(onboardingRepositoryProvider()) as T
+                return OnboardingViewModel(
+                    onboardingRepository = onboardingRepositoryProvider(),
+                    sessionStore = sessionStoreProvider()
+                ) as T
             }
             throw IllegalArgumentException("Unknown ViewModel class: ${modelClass.name}")
         }

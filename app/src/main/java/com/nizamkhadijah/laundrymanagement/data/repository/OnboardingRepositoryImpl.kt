@@ -13,12 +13,14 @@ import com.nizamkhadijah.laundrymanagement.domain.model.DEFAULT_BUSINESS_TIMEZON
 import com.nizamkhadijah.laundrymanagement.domain.model.InitialSetupInput
 import com.nizamkhadijah.laundrymanagement.domain.model.InitialSetupOutcome
 import com.nizamkhadijah.laundrymanagement.domain.model.InitialSetupResult
+import com.nizamkhadijah.laundrymanagement.domain.model.OwnerPinAuthResult
 import com.nizamkhadijah.laundrymanagement.domain.model.RegistrationStatus
 import com.nizamkhadijah.laundrymanagement.domain.model.SetupValidationField
 import com.nizamkhadijah.laundrymanagement.domain.model.StartupSetupStatus
 import com.nizamkhadijah.laundrymanagement.domain.model.User
 import com.nizamkhadijah.laundrymanagement.domain.model.UserRole
 import com.nizamkhadijah.laundrymanagement.domain.model.UserStatus
+import com.nizamkhadijah.laundrymanagement.domain.security.PinHashVerificationOutcome
 import com.nizamkhadijah.laundrymanagement.domain.security.PinHasher
 import java.time.ZoneId
 import java.util.UUID
@@ -57,6 +59,7 @@ class OnboardingRepositoryImpl internal constructor(
     )
 
     private val writeMutex = Mutex()
+    private val authMutex = Mutex()
 
     override suspend fun checkStartupStatus(): StartupSetupStatus {
         return withContext(ioDispatcher) {
@@ -270,6 +273,69 @@ class OnboardingRepositoryImpl internal constructor(
                 } catch (e: Exception) {
                     InitialSetupResult.DatabaseError(
                         message = "Gagal menyimpan akun pemilik usaha lokal",
+                        cause = e
+                    )
+                }
+            }
+        }
+    }
+
+    override suspend fun verifyActiveOwnerPin(pin: String): OwnerPinAuthResult {
+        if (!pinHasher.isValidPinFormat(pin)) {
+            return OwnerPinAuthResult.InvalidPinFormat
+        }
+
+        return authMutex.withLock {
+            withContext(ioDispatcher) {
+                try {
+                    val snapshot = database.withTransaction {
+                        val business = businessDao.getPrimaryBusiness()
+                            ?: return@withTransaction null to null
+                        val activeOwner = userDao.getUsersByRoleAndStatus(
+                            businessId = business.id,
+                            role = UserRole.OWNER.name,
+                            status = UserStatus.ACTIVE.name
+                        ).firstOrNull()
+                        business to activeOwner
+                    }
+
+                    val businessEntity = snapshot.first
+                        ?: return@withContext OwnerPinAuthResult.PrimaryBusinessNotFound
+                    val ownerEntity = snapshot.second
+                        ?: return@withContext OwnerPinAuthResult.ActiveOwnerNotFound
+
+                    if (UserStatus.fromStorage(ownerEntity.status) != UserStatus.ACTIVE) {
+                        return@withContext OwnerPinAuthResult.UserInactive
+                    }
+
+                    when (
+                        pinHasher.verifyPin(
+                            pin = pin,
+                            storedPinHash = ownerEntity.pinHash,
+                            storedPinSalt = ownerEntity.pinSalt
+                        )
+                    ) {
+                        PinHashVerificationOutcome.Match -> {
+                            OwnerPinAuthResult.Verified(
+                                business = businessEntity.toDomain(),
+                                owner = ownerEntity.toDomain()
+                            )
+                        }
+                        PinHashVerificationOutcome.Mismatch -> {
+                            OwnerPinAuthResult.InvalidCredentials
+                        }
+                        PinHashVerificationOutcome.ReauthenticationUpgradeRequired -> {
+                            OwnerPinAuthResult.ReauthenticationUpgradeRequired
+                        }
+                        PinHashVerificationOutcome.UnrecognizedFormat -> {
+                            OwnerPinAuthResult.UnrecognizedHashFormat
+                        }
+                    }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    OwnerPinAuthResult.DatabaseError(
+                        message = "Gagal memverifikasi PIN pemilik dari database lokal",
                         cause = e
                     )
                 }

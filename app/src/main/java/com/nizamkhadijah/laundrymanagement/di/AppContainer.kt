@@ -9,6 +9,7 @@ import com.nizamkhadijah.laundrymanagement.data.repository.OnboardingRepositoryI
 import com.nizamkhadijah.laundrymanagement.data.repository.UserRepository
 import com.nizamkhadijah.laundrymanagement.data.repository.UserRepositoryImpl
 import com.nizamkhadijah.laundrymanagement.domain.security.PinHasher
+import com.nizamkhadijah.laundrymanagement.domain.security.ProcessAuthSessionStore
 
 class AppContainer(context: Context) {
     private val appContext = context.applicationContext
@@ -37,5 +38,9 @@ class AppContainer(context: Context) {
             database = database,
             pinHasher = pinHasher
         )
+    }
+
+    val processAuthSessionStore: ProcessAuthSessionStore by lazy {
+        ProcessAuthSessionStore()
     }
 }

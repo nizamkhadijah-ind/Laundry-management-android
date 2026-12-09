@@ -12,6 +12,7 @@ import androidx.compose.runtime.getValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.nizamkhadijah.laundrymanagement.ui.navigation.LaundryAppShell
 import com.nizamkhadijah.laundrymanagement.ui.navigation.MainDestination
+import com.nizamkhadijah.laundrymanagement.ui.screens.PinLoginScreen
 import com.nizamkhadijah.laundrymanagement.ui.screens.SetupScreen
 import com.nizamkhadijah.laundrymanagement.ui.screens.StartupErrorScreen
 import com.nizamkhadijah.laundrymanagement.ui.screens.StartupLoadingScreen
@@ -24,9 +25,11 @@ import com.nizamkhadijah.laundrymanagement.ui.viewmodel.StartupUiState
 class MainActivity : ComponentActivity() {
 
     private val onboardingViewModel: OnboardingViewModel by viewModels {
-        OnboardingViewModel.Factory {
-            (application as ZamiraWashApplication).appContainer.onboardingRepository
-        }
+        val container = (application as ZamiraWashApplication).appContainer
+        OnboardingViewModel.Factory(
+            onboardingRepositoryProvider = { container.onboardingRepository },
+            sessionStoreProvider = { container.processAuthSessionStore }
+        )
     }
     private val appShellViewModel: AppShellViewModel by viewModels()
     private val homeViewModel: HomeViewModel by viewModels()
@@ -47,7 +50,8 @@ class MainActivity : ComponentActivity() {
 
             val isHeroHeaderActive = when (startupState) {
                 is StartupUiState.NeedsFullSetup,
-                is StartupUiState.NeedsOwnerSetup -> true
+                is StartupUiState.NeedsOwnerSetup,
+                is StartupUiState.NeedsPinLogin -> true
                 is StartupUiState.Ready -> selectedDestination == MainDestination.BERANDA
                 StartupUiState.Loading,
                 is StartupUiState.Error -> false
@@ -101,6 +105,17 @@ class MainActivity : ComponentActivity() {
                             onPinChange = onboardingViewModel::onPinChanged,
                             onConfirmPinChange = onboardingViewModel::onConfirmPinChanged,
                             onSubmit = onboardingViewModel::submitSetup
+                        )
+                    }
+                    is StartupUiState.NeedsPinLogin -> {
+                        PinLoginScreen(
+                            business = currentStartup.business,
+                            owner = currentStartup.owner,
+                            loginState = currentStartup.loginState,
+                            onDigitPress = onboardingViewModel::onLoginPinDigitPressed,
+                            onBackspace = onboardingViewModel::onLoginPinBackspace,
+                            onClear = onboardingViewModel::onLoginPinClear,
+                            onConfirm = onboardingViewModel::submitPinLogin
                         )
                     }
                     is StartupUiState.Ready -> {

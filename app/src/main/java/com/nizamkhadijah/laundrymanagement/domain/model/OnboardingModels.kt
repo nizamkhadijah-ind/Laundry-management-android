@@ -57,3 +57,15 @@ sealed interface InitialSetupResult {
     data object PrimaryBusinessNotFound : InitialSetupResult
     data class DatabaseError(val message: String, val cause: Throwable? = null) : InitialSetupResult
 }
+
+sealed interface OwnerPinAuthResult {
+    data class Verified(val business: Business, val owner: User) : OwnerPinAuthResult
+    data object InvalidPinFormat : OwnerPinAuthResult
+    data object InvalidCredentials : OwnerPinAuthResult
+    data object PrimaryBusinessNotFound : OwnerPinAuthResult
+    data object ActiveOwnerNotFound : OwnerPinAuthResult
+    data object UserInactive : OwnerPinAuthResult
+    data object ReauthenticationUpgradeRequired : OwnerPinAuthResult
+    data object UnrecognizedHashFormat : OwnerPinAuthResult
+    data class DatabaseError(val message: String, val cause: Throwable? = null) : OwnerPinAuthResult
+}
