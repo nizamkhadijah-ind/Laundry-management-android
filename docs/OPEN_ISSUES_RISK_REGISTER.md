@@ -10,13 +10,13 @@ P1 blocker: menghambat milestone aktif/berisiko data atau security. P2 high: tut
 |---|---|---|---|
 | R-DB-01 | DDL Domain A/B belum direkonsiliasi dengan Room aktual | P1 | Audit per tabel/kolom; arsip SQL jangan dieksekusi langsung |
 | R-DB-02 | Konflik ERD/dictionary Domain B pada notes/preferences/follow-ups/consents/services/fees | P1 | Tetapkan kontrak tabel sebelum migration |
-| R-DB-03 | Inventaris belum kanonis: ERD 165 identitas fisik, Data Dictionary 170 identitas fisik, union 173 identitas fisik (141 LOCAL +32 SERVER; 172 nama berbeda) | P1 | Verifikasi sumber/ownership; jangan gunakan angka sementara sebagai DDL final |
-| R-DB-11 | Domain H memiliki konflik ownership cache dan perbedaan nama acknowledgement server antara blueprint dan DD | P1 | Putuskan owner G/H, verifikasi rename, dan sinkronkan ERD/DD sebelum schema freeze |
+| R-DB-03 | Inventaris fisik belum kanonis: union kerja 173 identitas (141 LOCAL+32 SERVER; 172 nama); ownership disahkan tetapi ERD/DD masih perlu direlokasi | P1 | Sinkronkan daftar rinci, ID E/H, definisi kolom, PK/FK, index dan constraint; jangan gunakan union sementara sebagai DDL final |
+| R-DB-11 | Konflik ownership cache/approval queue dan batas Domain E/H | P1 | CLOSED — owner disahkan 2026-12-10; relokasi ERD/DD dilanjutkan pada R-DB-03 dan R-DB-09 |
 | R-DB-04 | DDL services membutuhkan service_categories; dependency historis tidak lengkap | P2 | Dependency order + FK test |
 | R-DB-05 | owner_name/phone berpotensi terduplikasi pada business dan user | P2 | Tetapkan source of truth |
 | R-DB-06 | Timestamp ISO TEXT vs INTEGER epoch ms | P1 | Pertahankan Room Long/INTEGER sampai keputusan/migration |
 | R-DB-07 | Composite tenant FK/index belum tervalidasi semua tabel | P1 | Audit relasi tenant |
-| R-DB-08 | Migration destruktif berisiko hilangkan data | P1 | Migration eksplisit, backup/preflight, upgrade test |\n| R-DB-09 | Tiga tabel pengaturan muncul di A dan G, `partner_program_rules` muncul di E dan H, hasil ekstraksi Data Dictionary 169 nama unik belum cocok dengan 172 ERD, dan Domain H lokal 8 pada blueprint tetapi 6 pada ERD/Data Dictionary | P1 | Audit konflik inventaris; jangan menghapus/memindahkan tabel sebelum daftar kanonis dan relasi diverifikasi |
+| R-DB-08 | Migration destruktif berisiko hilangkan data | P1 | Migration eksplisit, backup/preflight, upgrade test |\n| R-DB-09 | Definisi lama masih menggandakan pengaturan A/G dan menempatkan dua tabel mitra pada H; DD H masih 6 LOCAL+32 SERVER, belum sesuai keputusan 8+30 | P1 | Relokasi A8–A10→G1–G3 setelah diff kolom; H34/H38→E26/E27; tambahkan H7/H8; sinkronkan ERD sebelum schema freeze |
 
 ## Produk dan transaksi
 | ID | Risiko/isu | Prioritas | Tindakan |
