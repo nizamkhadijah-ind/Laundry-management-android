@@ -1,6 +1,6 @@
 ### Tahap 8 — Kamus Data Final
 
-> **Catatan ownership 2026-12-10:** G memiliki tiga tabel pengaturan; H memiliki 8 tabel LOCAL+30 SERVER termasuk approval queue, announcement cache, acknowledgement queue; E memiliki 26 LOCAL+2 SERVER termasuk `partner_program_rules` LOCAL cache/SERVER authoritative dan `central_partner_rewards` SERVER; D memiliki `supplier_payments`; F memiliki `inventory_batch_allocations`. A8–A10 adalah duplikasi historis G1–G3; E27/E28 adalah tabel server Domain E; H-L07/H-L08 adalah tabel lokal Domain H. **Isi rinci/ID masih snapshot lama dan harus direlokasi serta diverifikasi; jangan gunakan sebagai DDL final.**
+> **Status ownership dan daftar tabel per 2026-12-10:** G memiliki tiga tabel pengaturan; H memiliki 8 LOCAL+30 SERVER; E memiliki 26 LOCAL+2 SERVER; D memiliki `supplier_payments`; F memiliki `inventory_batch_allocations`. E27/E28 dan H-L07/H-L08 telah ditambahkan; A8–A10 dipertahankan hanya sebagai referensi legacy untuk audit variasi kolom terhadap G1–G3. Definisi, tipe, nullability, PK/FK, index, dan constraints masih belum TECH-VERIFIED.
 
 ### Kelompok A: Identitas Usaha, Pengguna, dan Hak Akses
 
