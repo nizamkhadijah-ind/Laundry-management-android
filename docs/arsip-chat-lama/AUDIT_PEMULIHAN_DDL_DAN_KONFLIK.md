@@ -118,3 +118,36 @@ Urutan kerja yang disarankan:
 **DDL final siap implementasi: BELUM LULUS.**
 
 Jangan meminta AI Studio menulis ulang semua database dari dokumen ini. Dokumen ini adalah indeks audit pemulihan, bukan instruksi perubahan kode.
+
+
+## 9. Perbandingan awal dengan repository GitHub (main)
+
+**Diperiksa langsung pada repository setelah commit arsip pemulihan.** File yang diperiksa:
+- `app/src/main/java/com/nizamkhadijah/laundrymanagement/data/local/database/AppDatabase.kt`
+- `app/src/main/java/com/nizamkhadijah/laundrymanagement/data/local/entity/BusinessEntity.kt`
+- `app/src/main/java/com/nizamkhadijah/laundrymanagement/data/local/entity/UserEntity.kt`
+- `app/schemas/com.nizamkhadijah.laundrymanagement.data.local.database.AppDatabase/2.json`
+
+Temuan terverifikasi:
+
+| Area | Kondisi di repository saat ini | Hasil rekonsiliasi |
+|---|---|---|
+| Versi Room | `AppDatabase` version 2; migration 1→2 membuat tabel `users` | Database aktif masih tahap fondasi |
+| Entitas terdaftar | Hanya `BusinessEntity` dan `UserEntity` | Baru 2 dari 7 tabel kandidat Domain A yang ada |
+| Tabel belum ada | `user_permissions`, `registered_devices`, `user_sessions`, `audit_logs`, `onboarding_progress` | Belum diimplementasikan sebagai Room Entity |
+| Waktu | Kolom `created_at`, `updated_at`, `last_login_at` memakai INTEGER/Long | Sesuai standar UTC Unix milliseconds yang ditetapkan; kandidat DDL transkrip (32) yang memakai TEXT tidak cocok |
+| Identitas pemilik | `businesses` menyimpan `owner_name`/kontak; `users` menyimpan `display_name`/phone | Ada potensi data nama/kontak ganda; belum otomatis salah, tetapi sumber kebenaran harus ditetapkan sebelum fitur edit profil |
+| FK pengguna | `users.business_id` → `businesses.id`, ON DELETE RESTRICT | FK satu kolom; belum menerapkan pola composite FK tenant untuk relasi turunan |
+| Unique key | `users` punya unique index `(business_id, id)` | Mendukung FK komposit dari tabel anak di masa depan |
+| Migrasi | Migration 1→2 eksplisit dan schema export v2 tersedia | Bukti migrasi ada; belum membuktikan seluruh migrasi berikutnya atau pengujian upgrade di perangkat |
+
+### Keputusan sementara dari hasil perbandingan
+
+1. Jangan menyalin DDL Domain A (32) mentah-mentah ke Room. Skema aktif sudah memiliki dua entitas dan migrasi; perubahan harus melanjutkan versi 2 secara eksplisit.
+2. Pertahankan tipe waktu INTEGER/Long pada database Android. Jangan mengubahnya menjadi TEXT hanya untuk mengikuti satu draft lama.
+3. Sebelum menambahkan tabel Domain A yang tersisa, selesaikan sumber kebenaran nama/kontak pemilik dan rancangan relasi komposit.
+4. Kandidat Domain A perlu direvisi agar konsisten dengan model PIN yang benar-benar digunakan sekarang: `pin_hash` dan `pin_salt` berada pada `users`.
+5. Belum ada alasan untuk mengubah kode aplikasi pada tahap audit ini. Perubahan kode database hanya dilakukan setelah matriks DDL Domain A selesai dan diuji.
+
+**Status rekonsiliasi Domain A:** sebagian cocok; belum lulus.  
+**Status skema aktif repository:** Room v2, 2 entitas; tidak boleh disamakan dengan DDL Domain A 7 tabel.
