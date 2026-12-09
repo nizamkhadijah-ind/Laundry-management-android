@@ -179,7 +179,17 @@ erDiagram
     CUSTOMER_CREDITS ||--o{ CUSTOMER_CREDIT_TRANSACTIONS : ledger
 ```
 
-**Belum final:** semantik pengelompokan pembayaran campuran/per-source payments, rekonsiliasi, dan FK/struktur final untuk alokasi deposit/kredit. Terdapat usulan mengganti nama `payment_deposit_allocations`/`payment_credit_allocations` menjadi `order_deposit_allocations`/`order_credit_allocations`; ini **usulan rekonsiliasi, belum keputusan schema**. Jangan mengubah nama tabel tanpa keputusan eksplisit dan pembaruan inventaris/ERD/migration.
+**Cakupan bisnis MVP telah disetujui pengguna:** metode custom, multi-metode, pembayaran lintas order/customer, payer pihak ketiga, piutang, deposit, saldo titipan, refund, multi-akun, pengeluaran, transfer, setoran/penarikan, dan koreksi ber-audit. Persetujuan cakupan ini tidak berarti skema fisik sudah lengkap.
+
+**Belum final — gap schema yang wajib ditutup sebelum DDL:**
+- Header/group ID untuk mengikat beberapa payment-method records menjadi satu proses settlement.
+- Identitas payer terstruktur bila payer adalah customer terdaftar; `payer_name` harus tetap menjadi snapshot.
+- Validasi alokasi lintas customer/order dengan tenant-aware composite FK dan transaksi atomik.
+- Transfer saldo titipan/customer credit antar pelanggan; tabel saat ini hanya mencatat transfer deposit.
+- Sumber ledger/entitas untuk koreksi akun; daftar sumber `financial_transactions` saat ini belum memuat account adjustment.
+- Nama kolom lengkap `account_transfers`; beberapa nama kolom hilang dari Data Dictionary.
+- Rekonsiliasi dan detail FK untuk alokasi deposit/kredit.
+- Ada usulan rename `payment_deposit_allocations`/`payment_credit_allocations` menjadi `order_deposit_allocations`/`order_credit_allocations`; ini **belum keputusan schema**. Jangan mengubah nama tabel tanpa keputusan eksplisit dan pembaruan inventaris/ERD/migration.
 
 ## 7. Domain E — Membership, loyalitas, mitra parfum, promosi (27 tabel: 25 lokal, 2 server)
 
