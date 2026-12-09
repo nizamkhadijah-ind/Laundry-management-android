@@ -1,6 +1,6 @@
 # Physical Database Specification — Laundry Management Android
 
-**Status:** standar fisik global dan keputusan implementasi yang telah dibahas; spesifikasi per kolom 171 tabel belum seluruhnya direkonsiliasi.  
+**Status:** standar fisik global dan keputusan implementasi yang telah dibahas; spesifikasi per kolom untuk 172 nama tabel unik pada Master Table Inventory belum seluruhnya direkonsiliasi; 172 adalah union sementara, bukan inventaris kanonis.  
 **Authority:** dibaca bersama `DATABASE_INVENTORY.md`, `DATABASE_ERD.md`, dan `BUSINESS_RULES.md`. Dokumen ini sengaja tidak mengarang definisi kolom yang belum memiliki sumber keputusan.
 
 ## 1. Database boundary
@@ -142,7 +142,7 @@ CHECK SQL saja tidak cukup untuk aturan lintas baris atau agregat. Aturan terseb
 
 ## 10. Hal yang belum final — jangan dijadikan asumsi
 
-- Seluruh kolom, tipe, nullable, default, PK/FK, unique/index, CHECK, dan ON DELETE per 171 tabel.
+- Seluruh kolom, tipe, nullable, default, PK/FK, unique/index, CHECK, dan ON DELETE untuk seluruh nama pada Master Table Inventory (172 nama unik sementara).
 - DDL final lokal dan server.
 - Struktur payment batch/settlement untuk mengelompokkan beberapa metode dalam satu proses.
 - Identitas payer terstruktur dan alokasi lintas order/customer tenant-aware.
@@ -171,4 +171,4 @@ Untuk setiap tabel, dokumentasikan:
 9. Migration awal dan strategi perubahan.
 10. DAO/query/use case dan pengujian integritas.
 
-Dokumen ini merupakan standar kerja fisik, bukan DDL siap migrasi. DDL harus dibuat setelah data dictionary 171 tabel direkonsiliasi dengan ERD dan keputusan terbuka ditutup.
+Dokumen ini merupakan standar kerja fisik, bukan DDL siap migrasi. DDL harus dibuat setelah Data Dictionary direkonsiliasi dengan Master Table Inventory dan ERD dan keputusan terbuka ditutup.
