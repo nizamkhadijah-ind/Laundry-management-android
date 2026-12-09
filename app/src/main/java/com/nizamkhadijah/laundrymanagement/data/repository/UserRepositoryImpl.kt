@@ -106,6 +106,9 @@ class UserRepositoryImpl(
                     PinHashVerificationOutcome.Mismatch -> {
                         PinVerificationResult.InvalidCredentials
                     }
+                    PinHashVerificationOutcome.ReauthenticationUpgradeRequired -> {
+                        PinVerificationResult.ReauthenticationUpgradeRequired
+                    }
                     PinHashVerificationOutcome.UnrecognizedFormat -> {
                         PinVerificationResult.UnrecognizedHashFormat
                     }
@@ -146,9 +149,10 @@ class UserRepositoryImpl(
             try {
                 val business = userDao.getPrimaryBusinessForOwnerSetup()
                     ?: return@withContext UserResult.Success(null)
-                val owner = userDao.getUsersByRole(
+                val owner = userDao.getUsersByRoleAndStatus(
                     businessId = business.id,
-                    role = UserRole.OWNER.name
+                    role = UserRole.OWNER.name,
+                    status = UserStatus.ACTIVE.name
                 ).firstOrNull()
                 UserResult.Success(owner?.toDomain())
             } catch (e: CancellationException) {

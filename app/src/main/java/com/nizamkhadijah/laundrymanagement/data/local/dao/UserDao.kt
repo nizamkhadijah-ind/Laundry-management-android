@@ -29,11 +29,17 @@ interface UserDao {
     @Query("SELECT * FROM users WHERE business_id = :businessId AND role = :role ORDER BY created_at ASC")
     suspend fun getUsersByRole(businessId: String, role: String): List<UserEntity>
 
+    @Query("SELECT * FROM users WHERE business_id = :businessId AND role = :role AND status = :status ORDER BY created_at ASC")
+    suspend fun getUsersByRoleAndStatus(businessId: String, role: String, status: String): List<UserEntity>
+
     @Query("SELECT * FROM users WHERE business_id = :businessId ORDER BY created_at ASC")
     fun observeUsersByBusiness(businessId: String): Flow<List<UserEntity>>
 
     @Query("SELECT COUNT(*) FROM users WHERE business_id = :businessId AND role = :role")
     suspend fun countUsersByRole(businessId: String, role: String): Int
+
+    @Query("SELECT COUNT(*) FROM users WHERE business_id = :businessId AND role = :role AND status = :status")
+    suspend fun countUsersByRoleAndStatus(businessId: String, role: String, status: String): Int
 
     @Query("SELECT COUNT(*) FROM users")
     suspend fun countAll(): Int
@@ -51,7 +57,7 @@ interface UserDao {
         val primaryBusiness = getPrimaryBusinessForOwnerSetup()
             ?: return CreateInitialOwnerDaoOutcome.PrimaryBusinessNotFound
 
-        if (countUsersByRole(primaryBusiness.id, UserRole.OWNER.name) > 0) {
+        if (countUsersByRoleAndStatus(primaryBusiness.id, UserRole.OWNER.name, UserStatus.ACTIVE.name) > 0) {
             return CreateInitialOwnerDaoOutcome.OwnerAlreadyExists
         }
 

@@ -385,12 +385,18 @@ class UserRepositoryAndPinSecurityTest {
                     )
                 ) as BusinessResult.Success).data
 
+                val testFastHasher = PinHasher.createForTesting(
+                    defaultIterations = 10_000,
+                    minAllowedIterations = 10_000
+                )
                 val userRepoA = UserRepositoryImpl(
                     userDao = sharedDb.userDao(),
+                    pinHasher = testFastHasher,
                     ioDispatcher = Dispatchers.IO
                 )
                 val userRepoB = UserRepositoryImpl(
                     userDao = sharedDb.userDao(),
+                    pinHasher = testFastHasher,
                     ioDispatcher = Dispatchers.IO
                 )
 
@@ -411,7 +417,7 @@ class UserRepositoryAndPinSecurityTest {
 
                 assertEquals(1, created.size)
                 assertEquals(1, alreadyExists.size)
-                assertEquals(1, sharedDb.userDao().countUsersByRole(business.id, UserRole.OWNER.name))
+                assertEquals(1, sharedDb.userDao().countUsersByRoleAndStatus(business.id, UserRole.OWNER.name, UserStatus.ACTIVE.name))
             } finally {
                 sharedDb.close()
                 tempDbFile.delete()
@@ -532,19 +538,28 @@ class UserRepositoryAndPinSecurityTest {
     }
 
     @Test
-    fun `C11_unrecognized hash format, unsupported version, or weak iterations fail safely`() = runBlocking {
+    fun `C11_unrecognized hash format, unsupported version, corrupt salt, wrong key size, and out-of-bounds iterations fail safely`() = runBlocking {
         val business = seedPrimaryBusiness()
-        val validSalt = pinHasher.hashPin("123456").pinSalt
-        val malformedHashes = listOf(
-            "123456",
-            "sha256\$v1\$120000\$abcdef",
-            "pbkdf2-sha256\$v2\$120000\$abcdef",
-            "pbkdf2-sha256\$v1\$1\$abcdef",           // below minimum iterations
-            "pbkdf2-sha256\$v1\$notanumber\$abcdef",
-            "pbkdf2-sha256\$v1\$120000\$!!!notbase64!!!"
+        val validHashed = pinHasher.hashPin("123456")
+        val shortDerivedBase64 = java.util.Base64.getUrlEncoder().withoutPadding().encodeToString(ByteArray(16) { 7 })
+        val shortSaltBase64 = java.util.Base64.getUrlEncoder().withoutPadding().encodeToString(ByteArray(8) { 3 })
+
+        val invalidEntries = listOf(
+            "123456" to validHashed.pinSalt,
+            "sha256\$v1\$600000\$${validHashed.pinHash.substringAfterLast('$')}" to validHashed.pinSalt,
+            "pbkdf2-sha256\$v2\$600000\$${validHashed.pinHash.substringAfterLast('$')}" to validHashed.pinSalt,
+            "pbkdf2-sha256\$v1\$0\$${validHashed.pinHash.substringAfterLast('$')}" to validHashed.pinSalt,
+            "pbkdf2-sha256\$v1\$-100\$${validHashed.pinHash.substringAfterLast('$')}" to validHashed.pinSalt,
+            "pbkdf2-sha256\$v1\$${PinHasher.MAX_ALLOWED_ITERATIONS + 1}\$${validHashed.pinHash.substringAfterLast('$')}" to validHashed.pinSalt,
+            "pbkdf2-sha256\$v1\$notanumber\$abcdef" to validHashed.pinSalt,
+            "pbkdf2-sha256\$v1\$600000\$!!!notbase64!!!" to validHashed.pinSalt,
+            "pbkdf2-sha256\$v1\$600000\$$shortDerivedBase64" to validHashed.pinSalt,
+            validHashed.pinHash to "!!!invalid-salt!!!",
+            validHashed.pinHash to shortSaltBase64,
+            validHashed.pinHash to ""
         )
 
-        malformedHashes.forEachIndexed { idx, badHash ->
+        invalidEntries.forEachIndexed { idx, (badHash, badSalt) ->
             val userId = UUID.randomUUID().toString()
             userDao.insert(
                 UserEntity(
@@ -553,7 +568,7 @@ class UserRepositoryAndPinSecurityTest {
                     displayName = "Malformed $idx",
                     phone = null,
                     pinHash = badHash,
-                    pinSalt = validSalt,
+                    pinSalt = badSalt,
                     role = UserRole.EMPLOYEE.name,
                     status = UserStatus.ACTIVE.name,
                     createdAt = 1_735_689_600_000L + idx,
@@ -562,8 +577,39 @@ class UserRepositoryAndPinSecurityTest {
             )
 
             val result = userRepository.verifyUserPin(userId, "123456")
-            assertEquals(PinVerificationResult.UnrecognizedHashFormat, result)
+            assertEquals("Expected UnrecognizedHashFormat for entry $idx", PinVerificationResult.UnrecognizedHashFormat, result)
         }
+    }
+
+    @Test
+    fun `C11b_legacy hash below production minimum iterations requires reauthentication upgrade without mutating account`() = runBlocking {
+        val business = seedPrimaryBusiness()
+        val legacyHasher = PinHasher.createForTesting(
+            defaultIterations = 120_000,
+            minAllowedIterations = 120_000
+        )
+        val legacyHashed = legacyHasher.hashPin("123456")
+        val legacyUserId = UUID.randomUUID().toString()
+        val legacyEntity = UserEntity(
+            id = legacyUserId,
+            businessId = business.id,
+            displayName = "Owner Legacy Hash",
+            phone = "081234567890",
+            pinHash = legacyHashed.pinHash,
+            pinSalt = legacyHashed.pinSalt,
+            role = UserRole.OWNER.name,
+            status = UserStatus.ACTIVE.name,
+            createdAt = 1_735_689_600_000L,
+            lastLoginAt = null
+        )
+        userDao.insert(legacyEntity)
+
+        val result = userRepository.verifyUserPin(legacyUserId, "123456")
+        assertEquals(PinVerificationResult.ReauthenticationUpgradeRequired, result)
+
+        // Account and stored hash/salt must remain untouched
+        val reloaded = userDao.getUserById(legacyUserId)
+        assertEquals(legacyEntity, reloaded)
     }
 
     @Test
@@ -590,9 +636,118 @@ class UserRepositoryAndPinSecurityTest {
     }
 
     @Test
-    fun `application AppContainer exposes userRepository`() {
+    fun `C13_production PinHasher enforces strong defaults and exposes no public weak-parameter override`() {
+        assertTrue(PinHasher.DEFAULT_ITERATIONS >= 600_000)
+        assertTrue(PinHasher.MIN_ALLOWED_ITERATIONS >= 600_000)
+        assertEquals(PinHasher.DEFAULT_ITERATIONS, PinHasher.MIN_ALLOWED_ITERATIONS)
+
+        val publicConstructors = PinHasher::class.java.constructors.filter { !it.isSynthetic }
+        assertTrue(publicConstructors.isNotEmpty())
+        assertTrue(
+            publicConstructors.none { ctor ->
+                ctor.parameterTypes.any { it == Int::class.javaPrimitiveType || it == Int::class.java }
+            }
+        )
+
         val app = context as ZamiraWashApplication
+        val prodHashed = app.appContainer.pinHasher.hashPin("135790")
+        assertTrue(prodHashed.pinHash.startsWith("pbkdf2-sha256\$v1\$600000\$"))
         assertNotNull(app.appContainer.userRepository)
-        assertNotNull(app.appContainer.pinHasher)
+    }
+
+    @Test
+    fun `B_activeOwnerInvariant allows creating active owner when only inactive owner exists and preserves both across reopen`() = runBlocking {
+        val tempDbFile = File(context.cacheDir, "test_inactive_owner_${UUID.randomUUID()}.db")
+        val dbWalFile = File("${tempDbFile.absolutePath}-wal")
+        val dbShmFile = File("${tempDbFile.absolutePath}-shm")
+
+        val dbFirst = Room.databaseBuilder(
+            context,
+            AppDatabase::class.java,
+            tempDbFile.absolutePath
+        ).addMigrations(AppDatabase.MIGRATION_1_2).build()
+
+        try {
+            val fastHasher = PinHasher.createForTesting(defaultIterations = 10_000, minAllowedIterations = 10_000)
+            val bizRepo = BusinessRepositoryImpl(businessDao = dbFirst.businessDao(), ioDispatcher = Dispatchers.IO)
+            val business = (bizRepo.createPrimaryBusiness(
+                CreateBusinessInput(
+                    businessName = "Zamira Wash",
+                    ownerName = "Pemilik Baru",
+                    ownerPhone = "081200009999"
+                )
+            ) as BusinessResult.Success).data
+
+            val hashedInactive = fastHasher.hashPin("111111")
+            val inactiveOwner = UserEntity(
+                id = UUID.randomUUID().toString(),
+                businessId = business.id,
+                displayName = "Pemilik Lama Nonaktif",
+                phone = "081100001111",
+                pinHash = hashedInactive.pinHash,
+                pinSalt = hashedInactive.pinSalt,
+                role = UserRole.OWNER.name,
+                status = UserStatus.INACTIVE.name,
+                createdAt = 1_735_689_500_000L,
+                lastLoginAt = null
+            )
+            dbFirst.userDao().insert(inactiveOwner)
+
+            val repoA = UserRepositoryImpl(userDao = dbFirst.userDao(), pinHasher = fastHasher, ioDispatcher = Dispatchers.IO)
+            val repoB = UserRepositoryImpl(userDao = dbFirst.userDao(), pinHasher = fastHasher, ioDispatcher = Dispatchers.IO)
+
+            val gate = CompletableDeferred<Unit>()
+            val callA = async(Dispatchers.IO) {
+                gate.await()
+                repoA.createInitialOwner("222222")
+            }
+            val callB = async(Dispatchers.IO) {
+                gate.await()
+                repoB.createInitialOwner("333333")
+            }
+            gate.complete(Unit)
+
+            val results = awaitAll(callA, callB)
+            val createdList = results.filterIsInstance<UserResult.Success<com.nizamkhadijah.laundrymanagement.domain.model.User>>()
+            val alreadyExistsList = results.filter { it === UserResult.OwnerAlreadyExists }
+
+            assertEquals(1, createdList.size)
+            assertEquals(1, alreadyExistsList.size)
+            val newActiveOwner = createdList.single().data
+            assertEquals(UserRole.OWNER, newActiveOwner.role)
+            assertEquals(UserStatus.ACTIVE, newActiveOwner.status)
+
+            // Subsequent attempt while ACTIVE owner exists is rejected without changing existing ACTIVE owner
+            val thirdAttempt = repoA.createInitialOwner("444444")
+            assertEquals(UserResult.OwnerAlreadyExists, thirdAttempt)
+
+            dbFirst.close()
+
+            // Reopen database and verify both INACTIVE historical owner and new ACTIVE owner remain intact
+            val dbReopened = Room.databaseBuilder(
+                context,
+                AppDatabase::class.java,
+                tempDbFile.absolutePath
+            ).addMigrations(AppDatabase.MIGRATION_1_2).build()
+
+            try {
+                val repoReopened = UserRepositoryImpl(
+                    userDao = dbReopened.userDao(),
+                    pinHasher = fastHasher,
+                    ioDispatcher = Dispatchers.IO
+                )
+                assertEquals(2, dbReopened.userDao().countAll())
+                assertEquals(1, dbReopened.userDao().countUsersByRoleAndStatus(business.id, UserRole.OWNER.name, UserStatus.ACTIVE.name))
+                assertEquals(1, dbReopened.userDao().countUsersByRoleAndStatus(business.id, UserRole.OWNER.name, UserStatus.INACTIVE.name))
+                assertEquals(inactiveOwner, dbReopened.userDao().getUserById(inactiveOwner.id))
+                assertEquals(newActiveOwner, (repoReopened.getPrimaryBusinessOwner() as UserResult.Success).data)
+            } finally {
+                dbReopened.close()
+            }
+        } finally {
+            tempDbFile.delete()
+            dbWalFile.delete()
+            dbShmFile.delete()
+        }
     }
 }

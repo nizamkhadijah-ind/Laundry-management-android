@@ -49,6 +49,7 @@ sealed interface PinVerificationResult {
     data object InvalidCredentials : PinVerificationResult
     data object UserNotFound : PinVerificationResult
     data object UserInactive : PinVerificationResult
+    data object ReauthenticationUpgradeRequired : PinVerificationResult
     data object UnrecognizedHashFormat : PinVerificationResult
     data class DatabaseError(val message: String, val cause: Throwable? = null) : PinVerificationResult
 }

@@ -14,15 +14,33 @@ data class HashedPin(
 sealed interface PinHashVerificationOutcome {
     data object Match : PinHashVerificationOutcome
     data object Mismatch : PinHashVerificationOutcome
+    data object ReauthenticationUpgradeRequired : PinHashVerificationOutcome
     data object UnrecognizedFormat : PinHashVerificationOutcome
 }
 
-class PinHasher(
-    private val secureRandom: SecureRandom = SecureRandom(),
-    private val defaultIterations: Int = DEFAULT_ITERATIONS
+class PinHasher private constructor(
+    private val secureRandom: SecureRandom,
+    private val defaultIterations: Int,
+    private val minAllowedIterations: Int,
+    private val maxAllowedIterations: Int
 ) {
+    constructor() : this(SecureRandom())
+
+    constructor(secureRandom: SecureRandom) : this(
+        secureRandom = secureRandom,
+        defaultIterations = DEFAULT_ITERATIONS,
+        minAllowedIterations = MIN_ALLOWED_ITERATIONS,
+        maxAllowedIterations = MAX_ALLOWED_ITERATIONS
+    )
+
     init {
-        require(defaultIterations in MIN_ALLOWED_ITERATIONS..MAX_ALLOWED_ITERATIONS) {
+        require(minAllowedIterations >= 1) {
+            "Batas minimum iterasi KDF harus bernilai positif"
+        }
+        require(maxAllowedIterations >= minAllowedIterations) {
+            "Batas maksimum iterasi KDF tidak valid"
+        }
+        require(defaultIterations in minAllowedIterations..maxAllowedIterations) {
             "Jumlah iterasi KDF berada di luar batas aman"
         }
     }
@@ -77,11 +95,22 @@ class PinHasher(
             return PinHashVerificationOutcome.Mismatch
         }
 
-        val parsedHash = parseStoredHash(storedPinHash)
-            ?: return PinHashVerificationOutcome.UnrecognizedFormat
+        val parsedHash = when (val parseResult = parseStoredHash(storedPinHash)) {
+            is HashParseResult.Valid -> parseResult.parsed
+            HashParseResult.BelowPolicyMinimum -> {
+                val saltBytes = decodeSalt(storedPinSalt)
+                    ?: return PinHashVerificationOutcome.UnrecognizedFormat
+                saltBytes.fill(0)
+                return PinHashVerificationOutcome.ReauthenticationUpgradeRequired
+            }
+            HashParseResult.Invalid -> return PinHashVerificationOutcome.UnrecognizedFormat
+        }
 
         val saltBytes = decodeSalt(storedPinSalt)
-            ?: return PinHashVerificationOutcome.UnrecognizedFormat
+        if (saltBytes == null) {
+            parsedHash.expectedDerivedBytes.fill(0)
+            return PinHashVerificationOutcome.UnrecognizedFormat
+        }
 
         val pinChars = pin.toCharArray()
         var candidateDerived: ByteArray? = null
@@ -107,10 +136,10 @@ class PinHasher(
         }
     }
 
-    private fun parseStoredHash(storedPinHash: String): ParsedPinHash? {
+    private fun parseStoredHash(storedPinHash: String): HashParseResult {
         val parts = storedPinHash.split(DELIMITER)
         if (parts.size != EXPECTED_HASH_PARTS) {
-            return null
+            return HashParseResult.Invalid
         }
 
         val algorithm = parts[0]
@@ -119,33 +148,46 @@ class PinHasher(
         val encodedDerived = parts[3]
 
         if (algorithm != ALGORITHM_ID || version != FORMAT_VERSION) {
-            return null
+            return HashParseResult.Invalid
         }
 
-        val iterations = iterationsRaw.toIntOrNull() ?: return null
-        if (iterations !in MIN_ALLOWED_ITERATIONS..MAX_ALLOWED_ITERATIONS) {
-            return null
+        val iterations = iterationsRaw.toIntOrNull() ?: return HashParseResult.Invalid
+        if (iterations <= 0 || iterations > maxAllowedIterations) {
+            return HashParseResult.Invalid
         }
 
         if (encodedDerived.isEmpty()) {
-            return null
+            return HashParseResult.Invalid
         }
 
         val expectedBytes = try {
             decoder.decode(encodedDerived)
         } catch (_: IllegalArgumentException) {
-            return null
+            return HashParseResult.Invalid
         }
 
         if (expectedBytes.size != KEY_LENGTH_BYTES) {
             expectedBytes.fill(0)
-            return null
+            return HashParseResult.Invalid
         }
 
-        return ParsedPinHash(
-            iterations = iterations,
-            expectedDerivedBytes = expectedBytes
+        if (iterations < minAllowedIterations) {
+            expectedBytes.fill(0)
+            return HashParseResult.BelowPolicyMinimum
+        }
+
+        return HashParseResult.Valid(
+            ParsedPinHash(
+                iterations = iterations,
+                expectedDerivedBytes = expectedBytes
+            )
         )
+    }
+
+    private sealed interface HashParseResult {
+        data class Valid(val parsed: ParsedPinHash) : HashParseResult
+        data object BelowPolicyMinimum : HashParseResult
+        data object Invalid : HashParseResult
     }
 
     private fun decodeSalt(storedPinSalt: String): ByteArray? {
@@ -194,11 +236,12 @@ class PinHasher(
         const val KEY_LENGTH_BYTES = KEY_LENGTH_BITS / 8
 
         /**
-         * 120,000 PBKDF2-HMAC-SHA256 iterations provides strong local KDF resistance
-         * while keeping verification responsive (~150-300 ms) on 4 GB RAM Android devices.
+         * 600,000 PBKDF2-HMAC-SHA256 iterations aligns with OWASP PBKDF2 guidance and measured
+         * ~143-149 ms average hash/verify latency on the development JVM host; physical target
+         * Android device benchmarking remains required before final release lock.
          */
-        const val DEFAULT_ITERATIONS = 120_000
-        const val MIN_ALLOWED_ITERATIONS = 10_000
+        const val DEFAULT_ITERATIONS = 600_000
+        const val MIN_ALLOWED_ITERATIONS = 600_000
         const val MAX_ALLOWED_ITERATIONS = 2_000_000
 
         private const val DELIMITER = "$"
@@ -206,5 +249,19 @@ class PinHasher(
 
         private val encoder: Base64.Encoder = Base64.getUrlEncoder().withoutPadding()
         private val decoder: Base64.Decoder = Base64.getUrlDecoder()
+
+        internal fun createForTesting(
+            secureRandom: SecureRandom = SecureRandom(),
+            defaultIterations: Int = DEFAULT_ITERATIONS,
+            minAllowedIterations: Int = MIN_ALLOWED_ITERATIONS,
+            maxAllowedIterations: Int = MAX_ALLOWED_ITERATIONS
+        ): PinHasher {
+            return PinHasher(
+                secureRandom = secureRandom,
+                defaultIterations = defaultIterations,
+                minAllowedIterations = minAllowedIterations,
+                maxAllowedIterations = maxAllowedIterations
+            )
+        }
     }
 }
