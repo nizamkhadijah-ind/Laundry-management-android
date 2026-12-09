@@ -39,4 +39,4 @@ Tanggal efektif beberapa revisi inventory (171/172; 139/140 local), konflik DDL/
 
 Format entri: YYYY-MM-DD | DOC/DEC ID | perubahan | alasan | dampak | migration | commit | status verifikasi.
 
-| 10 Des 2026 | DEC-OPEN-13–15 disahkan mengikuti rekomendasi teknis: settings→G; approval queue dan announcement cache/outbox→H; supplier_payments→D; inventory_batch_allocations→F; Domain E=25 LOCAL+2 SERVER dan H=8 LOCAL+30 SERVER; server acknowledgement memakai `announcement_acknowledgements` | Ownership baseline disepakati; ERD/Data Dictionary masih perlu relokasi definisi dan ID; tidak ada DDL/migration dibuat |
+| 10 Des 2026 | DEC-OPEN-13–15 disahkan mengikuti rekomendasi teknis: settings→G; approval queue dan announcement cache/outbox→H; supplier_payments→D; inventory_batch_allocations→F; Domain E=26 LOCAL+2 SERVER dan H=8 LOCAL+30 SERVER; server acknowledgement memakai `announcement_acknowledgements` | Ownership baseline disepakati; ERD/Data Dictionary masih perlu relokasi definisi dan ID; tidak ada DDL/migration dibuat |
