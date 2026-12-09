@@ -16,7 +16,7 @@ P1 blocker: menghambat milestone aktif/berisiko data atau security. P2 high: tut
 | R-DB-05 | owner_name/phone berpotensi terduplikasi pada business dan user | P2 | Tetapkan source of truth |
 | R-DB-06 | Timestamp ISO TEXT vs INTEGER epoch ms | P1 | Pertahankan Room Long/INTEGER sampai keputusan/migration |
 | R-DB-07 | Composite tenant FK/index belum tervalidasi semua tabel | P1 | Audit relasi tenant |
-| R-DB-08 | Migration destruktif berisiko hilangkan data | P1 | Migration eksplisit, backup/preflight, upgrade test |\n| R-DB-09 | Definisi lama masih menggandakan pengaturan A/G dan menempatkan dua tabel mitra pada H; DD H masih 6 LOCAL+32 SERVER, belum sesuai keputusan 8+30 | P1 | Relokasi A8–A10→G1–G3 setelah diff kolom; H34/H38→E27/E28; tambahkan H7/H8; sinkronkan ERD sebelum schema freeze |
+| R-DB-08 | Migration destruktif berisiko hilangkan data | P1 | Migration eksplisit, backup/preflight, upgrade test |\n| R-DB-09 | Definisi lama masih menggandakan pengaturan A/G dan menempatkan dua tabel mitra pada H; DD H masih 6 LOCAL+32 SERVER, belum sesuai keputusan 8+30 | P1 | Relokasi A8–A10→G1–G3 setelah diff kolom; H34/H38→E27/E28; tambahkan H-L07/H-L08; sinkronkan ERD sebelum schema freeze |
 
 ## Produk dan transaksi
 | ID | Risiko/isu | Prioritas | Tindakan |
