@@ -9,7 +9,7 @@
 
 Hitungan harus membedakan nama tabel dari identitas fisik. Gabungan nama tanpa kualifikasi database menghasilkan **172 nama berbeda**. Setelah memakai kunci `(database, table_name)`, gabungan ERD dan Data Dictionary menghasilkan **173 identitas fisik sementara: 141 LOCAL + 32 SERVER**. Perbedaan satu identitas berasal dari `partner_program_rules` yang memang memiliki satu tabel cache lokal (E12) dan satu tabel sumber resmi server (H34).
 
-Namun, **172 belum merupakan inventaris kanonis yang konsisten**. ERD dan Data Dictionary memuat daftar yang berbeda. Masing-masing mempunyai nama yang tidak terdapat pada dokumen lainnya, dan terdapat beberapa perbedaan pemilik domain. Karena itu, angka 173 identitas fisik/172 nama dapat dipertahankan sebagai hasil rekonsiliasi gabungan sementara, tetapi belum boleh diberi status final atau digunakan untuk membuat DDL/migration.
+Namun, **173 identitas fisik belum merupakan inventaris kanonis yang konsisten**. ERD dan Data Dictionary memuat daftar yang berbeda. Masing-masing mempunyai nama yang tidak terdapat pada dokumen lainnya, dan terdapat beberapa perbedaan pemilik domain. Karena itu, angka 173 identitas fisik/172 nama dapat dipertahankan sebagai hasil rekonsiliasi gabungan sementara, tetapi belum boleh diberi status final atau digunakan untuk membuat DDL/migration.
 
 Angka 171 pada `DATABASE_INVENTORY.md` adalah snapshot historis yang sudah ditandai digantikan. Data Dictionary memiliki 169 nama berbeda dan 170 identitas database-qualified setelah `partner_program_rules` lokal dan server dihitung terpisah. Ketiga angka tersebut mengukur himpunan/snapshot yang berbeda; bukan bukti bahwa satu angka pasti benar dan yang lain salah.
 
