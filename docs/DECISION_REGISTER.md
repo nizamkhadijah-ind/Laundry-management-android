@@ -64,7 +64,7 @@ APPROVED-USER = persetujuan eksplisit pengguna; APPROVED-BASELINE = termuat seba
 | DEC-056 | Snapshot untuk master yang dapat berubah | APPROVED-BASELINE |
 | DEC-057 | Migration eksplisit non-destruktif | APPROVED-BASELINE |
 | DEC-058 | PostgreSQL pusat masih kandidat | OPEN |
-| DEC-059 | Inventaris tabel A–H belum kanonis: ERD rinci 165 identitas fisik (134 LOCAL +31 SERVER), Data Dictionary 170 identitas fisik/169 nama, union sementara 173 identitas fisik (141 LOCAL +32 SERVER) dan 172 nama berbeda | OPEN |
+| DEC-059 | Inventaris tabel A–H belum kanonis: union kerja 173 identitas fisik (141 LOCAL +32 SERVER) dan 172 nama berbeda; ownership diputuskan tetapi ERD/DD dan detail schema belum diselaraskan | OPEN |
 
 ## Security dan program mitra
 | ID | Keputusan | Status |
@@ -102,8 +102,18 @@ APPROVED-USER = persetujuan eksplisit pengguna; APPROVED-BASELINE = termuat seba
 | DEC-OPEN-10 | Biaya penyimpanan barang terbengkalai | OPEN |
 | DEC-OPEN-11 | Default partial handover | OPEN |
 | DEC-OPEN-12 | Nama final tabel alokasi deposit/customer credit | OPEN |
-| DEC-OPEN-13 | Pemilik kanonis `business_settings`, `business_setting_versions`, `document_number_sequences`: Domain A atau G; satu definisi fisik per tabel | OPEN |
-| DEC-OPEN-14 | Pemilik `central_approval_request_queue` (E atau H) dan koreksi daftar `supplier_payments` (D/F) versus `inventory_batch_allocations` (F) | OPEN |
-| DEC-OPEN-15 | Baseline Domain H: 8 LOCAL +30 SERVER blueprint atau 6 LOCAL +32 SERVER Data Dictionary; termasuk nama acknowledgement server dan penempatan cache | OPEN |
+| DEC-OPEN-13 | Tiga tabel pengaturan ditetapkan Domain G (LOCAL), satu tabel fisik per nama | APPROVED-USER — 2026-12-10 |
+| DEC-OPEN-14 | `central_approval_request_queue`→H LOCAL; `supplier_payments` hanya D LOCAL; `inventory_batch_allocations`→F LOCAL | APPROVED-USER — 2026-12-10 |
+| DEC-OPEN-15 | H=8 LOCAL+30 SERVER; cache/queue pengumuman→H; `partner_program_rules` cache+source dan `central_partner_rewards` server→E; server acknowledgement=`announcement_acknowledgements` | APPROVED-USER — 2026-12-10 |
 
 Keputusan baru wajib memiliki ID, tanggal, sumber percakapan/commit, opsi, alasan, dampak dokumen/schema/kode. Keputusan yang diganti tidak dihapus; tandai SUPERSEDED.
+
+## Keputusan ownership database — 2026-12-10
+
+Pengguna menginstruksikan agar rekonsiliasi dilanjutkan mengikuti rekomendasi teknis. Instruksi ini menjadi persetujuan atas tiga keputusan berikut:
+
+- **DEC-OPEN-13 (disahkan):** Domain G menjadi pemilik tunggal `business_settings`, `business_setting_versions`, dan `document_number_sequences` di LOCAL. Definisi A8–A10 adalah duplikasi historis; bandingkan kolomnya lalu pensiunkan sebagai definisi kanonis.
+- **DEC-OPEN-14 (disahkan):** `central_approval_request_queue` dimiliki H LOCAL; `supplier_payments` hanya D LOCAL; `inventory_batch_allocations` dimiliki F LOCAL.
+- **DEC-OPEN-15 (disahkan):** H memakai 8 LOCAL+30 SERVER. Cache pengumuman dan antrean acknowledgement berada di H LOCAL. E memuat `partner_program_rules` LOCAL cache, `partner_program_rules` SERVER authoritative, dan `central_partner_rewards` SERVER; total E=25 LOCAL+2 SERVER. Nama server acknowledgement kanonis `announcement_acknowledgements`.
+
+Keputusan menetapkan domain owner/lokasi database, bukan mengesahkan definisi fisik. ID lama H34/H38 perlu direlokasi menjadi E26/E27; H7/H8 perlu dipulihkan. Total global sementara tetap 173 identitas fisik (141 LOCAL+32 SERVER), 172 nama berbeda. Tidak ada FK lintas database.
