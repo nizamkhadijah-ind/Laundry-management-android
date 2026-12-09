@@ -111,3 +111,10 @@ Transkrip `Rancang Aplikasi Laundry (7)` tanggal 7 Desember 2026 telah diperiksa
 Koreksi sinkronisasi telah diterapkan pada `PRODUCT_SPECIFICATION.md`, `MVP_SCOPE_AND_ACCEPTANCE.md`, `FUNCTIONAL_SPECIFICATION_A-H.md`, `BUSINESS_RULES.md`, `DATA_DICTIONARY_FINAL.md`, `DATABASE_ERD.md`, `DATABASE_PHYSICAL_SPECIFICATION.md`, dan `IMPLEMENTATION_ROADMAP.md`. Tabel D5, D6, D13–D19, dan D21 sekarang diklasifikasikan MVP Inti; D20 pembayaran pemasok tetap MVP Lanjutan karena mengikuti inventory/purchasing.
 
 Verifikasi teknis belum lulus. Gap yang tersisa: grouping satu proses pembayaran campuran, payer terstruktur, transfer saldo titipan/customer credit antar pelanggan, sumber ledger untuk koreksi akun, dan nama kolom yang hilang pada D21 `account_transfers`. Risk Register memuat R-FIN-01/02/03/05. Tidak ada tabel baru yang ditambahkan atau dihapus. Tidak ada build/test/workflow yang dijalankan.
+
+
+## Pembaruan 2026-12-10 — acceptance dan physical schema Domain D
+
+Matriks pengujian diperluas dengan skenario M5 untuk pembayaran multi-metode/lintas pelanggan, payer pihak ketiga, kelebihan pembayaran, deposit/saldo titipan, piutang, refund, multi-akun, transfer, dan koreksi. Aturan piutang 7/14/30 hari, limit per pelanggan, reminder, dan write-off juga diperinci di Product Specification, MVP Scope, Functional Specification, dan Business Rules.
+
+Audit Data Dictionary Domain D menemukan gap fisik yang harus ditutup sebelum DDL: grouping payment campuran, payer customer reference, transfer saldo titipan/customer credit, account adjustment source, credit limit per customer, serta tiga nama kolom yang hilang pada `account_transfers`. D5/D6/D13–D19 dan D21 ditandai MVP Inti; D20 supplier payments tetap MVP Lanjutan mengikuti inventory/purchasing. Tidak ada tabel baru ditambahkan.
