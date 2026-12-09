@@ -19,9 +19,9 @@ Namun, tidak ditemukan satu paket DDL Domain B yang lengkap dan dapat dijalankan
 | No. | Tabel | Klasifikasi historis |
 |---:|---|---|
 | 1 | `customers` | MVP Inti |
-| 2 | `customer_notes` | MVP Lanjutan |
-| 3 | `customer_preferences` | MVP Lanjutan |
-| 4 | `customer_follow_ups` | MVP Lanjutan |
+| 2 | `customer_notes` | MVP Inti |
+| 3 | `customer_preferences` | MVP Inti |
+| 4 | `customer_follow_ups` | MVP Inti |
 | 5 | `customer_consents` | MVP Inti |
 | 6 | `service_categories` | MVP Inti |
 | 7 | `services` | MVP Inti |
@@ -34,7 +34,7 @@ Namun, tidak ditemukan satu paket DDL Domain B yang lengkap dan dapat dijalankan
 | 14 | `order_work_groups` | MVP Lanjutan |
 | 15 | `order_work_group_items` | MVP Lanjutan |
 
-Klasifikasi di atas adalah label dari rancangan historis, bukan keputusan bahwa semua tabel harus dibuat dalam milestone aplikasi yang sedang berjalan. Implementasi tetap mengikuti kebutuhan milestone dan skema Room aktif.
+Koreksi keputusan produk: `customer_notes`, `customer_preferences`, dan `customer_follow_ups` merupakan CRM sederhana yang telah disetujui masuk MVP Inti. Label historis MVP Lanjutan pada tiga tabel tersebut digantikan oleh keputusan CRM sederhana. `customer_consents` dan `order_work_groups`/`order_work_group_items` tidak otomatis ikut berubah klasifikasinya. Implementasi tetap bertahap dan hanya membangun UI/operasi yang diperlukan pada milestone terkait.
 
 ## 3. Bukti DDL yang benar-benar ditemukan
 
