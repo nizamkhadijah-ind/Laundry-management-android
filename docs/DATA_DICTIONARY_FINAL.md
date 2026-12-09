@@ -1,6 +1,6 @@
 ### Tahap 8 — Kamus Data Final
 
-> **Catatan ownership 2026-12-10:** G memiliki tiga tabel pengaturan; H memiliki 8 tabel LOCAL+30 SERVER termasuk approval queue, announcement cache, acknowledgement queue; E memiliki 26 LOCAL+2 SERVER termasuk `partner_program_rules` LOCAL cache/SERVER authoritative dan `central_partner_rewards` SERVER; D memiliki `supplier_payments`; F memiliki `inventory_batch_allocations`. A8–A10 adalah duplikasi historis G1–G3. **Isi rinci/ID masih snapshot lama dan harus direlokasi serta diverifikasi; jangan gunakan sebagai DDL final.**
+> **Catatan ownership 2026-12-10:** G memiliki tiga tabel pengaturan; H memiliki 8 tabel LOCAL+30 SERVER termasuk approval queue, announcement cache, acknowledgement queue; E memiliki 26 LOCAL+2 SERVER termasuk `partner_program_rules` LOCAL cache/SERVER authoritative dan `central_partner_rewards` SERVER; D memiliki `supplier_payments`; F memiliki `inventory_batch_allocations`. A8–A10 adalah duplikasi historis G1–G3; E27/E28 adalah tabel server Domain E; H-L07/H-L08 adalah tabel lokal Domain H. **Isi rinci/ID masih snapshot lama dan harus direlokasi serta diverifikasi; jangan gunakan sebagai DDL final.**
 
 ### Kelompok A: Identitas Usaha, Pengguna, dan Hak Akses
 
@@ -244,7 +244,9 @@ Contoh langkah:
 
 Pengguna boleh menyimpan progres dan melanjutkan nanti. Pengaturan opsional boleh dilewati.
 
-### A8. `business_settings`
+### A8. Legacy reference — `business_settings` (no separate physical table)
+
+**Status:** definisi duplikat historis. Tabel fisik dimiliki Domain G dan memakai G1 sebagai definisi utama. Perbedaan field A8/G1 masih harus direkonsiliasi; A8 tidak boleh dibuat sebagai tabel kedua.
 
 MVP Inti
 
@@ -282,7 +284,9 @@ Contoh pengaturan:
 
 Jangan menaruh seluruh konfigurasi bisnis sebagai satu JSON besar. Pengaturan yang membutuhkan relasi, histori, atau validasi khusus tetap menggunakan tabel domain masing-masing.
 
-### A9. `business_setting_versions`
+### A9. Legacy reference — `business_setting_versions` (no separate physical table)
+
+**Status:** definisi duplikat historis. Tabel fisik dimiliki Domain G dan memakai G2 sebagai definisi utama. Perbedaan field A9/G2 masih harus direkonsiliasi; A9 tidak boleh dibuat sebagai tabel kedua.
 
 MVP Inti
 
@@ -310,7 +314,9 @@ Constraint:
 
 * Transaksi menyimpan referensi versi yang digunakan jika pengaturan tersebut memengaruhi perhitungan.
 
-### A10. `document_number_sequences`
+### A10. Legacy reference — `document_number_sequences` (no separate physical table)
+
+**Status:** definisi duplikat historis. Tabel fisik dimiliki Domain G dan memakai G3 sebagai definisi utama. Perbedaan field A10/G3 masih harus direkonsiliasi; A10 tidak boleh dibuat sebagai tabel kedua.
 
 MVP Inti
 
@@ -2599,7 +2605,7 @@ confirmed_sent_at INTEGER Nullable
 created_by_user_id TEXT Nullable
 Membuka WhatsApp tidak berarti pesan sudah dikirim. Pengiriman dikonfirmasi secara manual oleh petugas.
 8.27. Catatan konsolidasi jumlah tabel
-Ada satu ketidaksesuaian yang harus saya tandai secara terbuka: inventaris Kelompok E sebelumnya tercatat 25 tabel, sedangkan daftar rincian yang berhasil ditelusuri dari desain konseptual menghasilkan 26 nama tabel di atas.
+Rekonsiliasi Domain E: terdapat 26 tabel LOCAL (E1–E26) dan 2 tabel SERVER (E27–E28). Dua tabel server tersebut merupakan kebijakan mitra dan katalog hadiah pusat.
 
 29. Temuan audit Kelompok E
 Ada tujuh kontrol penting:
@@ -2614,6 +2620,48 @@ Offline dan idempotensi: setiap permintaan penukaran, pemberian poin, dan pemaka
 Kelompok E
 Daftar rinci sudah disusun. Selisih satu tabel terhadap inventaris induk sebelumnya wajib direkonsiliasi sebelum ERD fisik dibekukan.
 Berikutnya: Kelompok F 
+
+### E27. `partner_program_rules` — SERVER authoritative
+
+**MVP Inti untuk program mitra**
+
+Sumber resmi kebijakan kredit, poin, pertukaran, dan reward mitra yang dikelola pusat. E12 LOCAL tetap menjadi cache versi aturan untuk penggunaan offline; kedua tabel berada di database berbeda dan tidak mempunyai FK lintas database.
+
+| Kolom | Tipe | Ketentuan |
+|---|---|---|
+| id | TEXT | PK, UUID |
+| rule_code | TEXT | Wajib |
+| version_number | INTEGER | Wajib |
+| rule_snapshot | TEXT | JSON |
+| effective_from | INTEGER | Wajib |
+| effective_until | INTEGER | Nullable |
+| status | TEXT | DRAFT, ACTIVE, INACTIVE |
+| created_by_admin_id | TEXT | FK ke central_admin_users |
+| created_at | INTEGER | Wajib |
+
+Aturan: satu versi kebijakan tidak boleh ditimpa; kebijakan baru berlaku sesuai tanggal efektif dan tidak mengubah histori kredit/poin yang sudah terbentuk.
+
+### E28. `central_partner_rewards` — SERVER authoritative
+
+**MVP Inti untuk program mitra**
+
+Katalog hadiah resmi yang dikelola pusat. `partner_rewards` pada LOCAL adalah cache; snapshot hadiah, biaya, dan ketentuan wajib disimpan pada transaksi penukaran.
+
+| Kolom | Tipe | Ketentuan |
+|---|---|---|
+| id | TEXT | PK, UUID |
+| reward_code | TEXT | Wajib, unik |
+| reward_name | TEXT | Wajib |
+| description | TEXT | Nullable |
+| reward_type | TEXT | PRODUCT, VOUCHER, OTHER |
+| point_cost | INTEGER | Nullable |
+| credit_cost | INTEGER | Nullable |
+| reward_snapshot | TEXT | JSON |
+| status | TEXT | ACTIVE, INACTIVE |
+| effective_from | INTEGER | Wajib |
+| effective_until | INTEGER | Nullable |
+| created_at | INTEGER | Wajib |
+| updated_at | INTEGER | Wajib |
 
 ### Tahap 8 — Kamus Data Final
 
@@ -3989,6 +4037,45 @@ Menyimpan konflik sinkronisasi yang memerlukan penyelesaian.
 
 Tidak boleh menggunakan strategi last-write-wins untuk transaksi keuangan, kredit, poin, dan data historis penting.
 
+### H-L07. `central_announcement_cache`
+
+**Database:** LOCAL — MVP Lanjutan.
+
+Menyimpan salinan pengumuman resmi dari server agar dapat dibaca ketika perangkat offline. Cache bukan sumber kebenaran untuk mengubah isi atau status pengumuman pusat.
+
+| Kolom | Tipe | Ketentuan |
+|---|---|---|
+| id | TEXT | PK, UUID |
+| business_id | TEXT | Wajib |
+| announcement_id | TEXT | ID sumber server |
+| announcement_version | INTEGER | Wajib |
+| announcement_type | TEXT | Wajib |
+| announcement_title | TEXT | Wajib |
+| announcement_body | TEXT | Wajib |
+| is_mandatory | INTEGER | 0 atau 1 |
+| published_at | INTEGER | Nullable |
+| expires_at | INTEGER | Nullable |
+| cached_at | INTEGER | Wajib |
+
+### H-L08. `announcement_acknowledgement_queue`
+
+**Database:** LOCAL — MVP Lanjutan.
+
+Antrean konfirmasi pembacaan yang belum berhasil dikirim ke server. Pengiriman harus idempoten dan tidak boleh dianggap sebagai bukti acknowledgement resmi sebelum server mengonfirmasi.
+
+| Kolom | Tipe | Ketentuan |
+|---|---|---|
+| id | TEXT | PK, UUID |
+| business_id | TEXT | Wajib |
+| announcement_id | TEXT | ID sumber server |
+| announcement_version | INTEGER | Wajib |
+| local_user_id | TEXT | Nullable; UUID pengguna lokal |
+| acknowledged_at | INTEGER | Wajib |
+| submission_status | TEXT | PENDING, SUBMITTED, CONFIRMED, FAILED |
+| operation_id | TEXT | Wajib; unik untuk retry idempoten |
+
+### H2. Database server pusat
+
 ### H2. Database server pusat
 
 Bagian ini adalah rancangan tabel server. Tabel-tabel berikut tidak menjadi tabel Room di Android.
@@ -4424,27 +4511,8 @@ received_at INTEGER Wajib
 processed_at INTEGER Nullable
 UNIQUE: (central_business_id, operation_id).
 Server harus mengembalikan hasil operasi sebelumnya jika menerima operasi identik yang dikirim ulang.
-H2.9 Kebijakan program mitra parfum
-H34. partner_program_rules
-Kebijakan kredit dan poin mitra yang ditetapkan pusat.
-Kolom Tipe Ketentuan
-
-id TEXT PK
-rule_code TEXT Wajib
-version_number INTEGER Wajib
-rule_snapshot TEXT JSON
-effective_from INTEGER Wajib
-effective_until INTEGER Nullable
-status TEXT DRAFT, ACTIVE, INACTIVE
-created_by_admin_id TEXT FK
-created_at INTEGER Wajib
-Aturan:
-Satu versi kebijakan tidak boleh ditimpa.
-Kebijakan baru tidak boleh mengubah histori kredit dan poin lama.
-Perubahan harus memiliki tanggal efektif.
-Aplikasi menggunakan salinan kebijakan yang sudah diverifikasi server.
-H2.10 Pengumuman pusat
-H35. central_announcements
+H2.9 Pengumuman pusat
+H34. central_announcements
 Kolom Tipe Ketentuan
 
 content TEXT Wajib
@@ -4455,7 +4523,7 @@ published_at INTEGER Nullable
 expires_at INTEGER Nullable
 created_by_admin_id TEXT FK
 created_at INTEGER Wajib
-H36. announcement_targets
+H35. announcement_targets
 Menentukan penerima pengumuman.
 Kolom Tipe Ketentuan
 id TEXT PK
@@ -4471,7 +4539,7 @@ announcement_id TEXT FK
 target_type TEXT ALL, PACKAGE, BUSINESS, PARTNER
 target_reference_id TEXT Nullable
 created_at INTEGER Wajib
-H37. announcement_acknowledgements
+H36. announcement_acknowledgements
 Bukti bahwa pengumuman wajib telah dibaca atau diakui.
 Kolom Tipe Ketentuan
 id TEXT PK
@@ -4483,27 +4551,6 @@ announcement_version INTEGER Wajib
 Pengumuman wajib tidak boleh menghalangi akses backup dan ekspor data.
 
 Pengumuman wajib tidak boleh menghalangi akses backup dan ekspor data.
-H2.11 Katalog hadiah mitra pusat
-H38. central_partner_rewards
-Katalog hadiah resmi yang dikelola pusat.
-Kolom Tipe Ketentuan
-id TEXT PK
-reward_code TEXT Unik
-reward_name TEXT Wajib
-description TEXT Nullable
-reward_type TEXT PRODUCT, VOUCHER, OTHER
-point_cost INTEGER Nullable
-credit_cost INTEGER Nullable
-reward_snapshot TEXT JSON
-status TEXT ACTIVE, INACTIVE
-effective_from INTEGER Wajib
-effective_until INTEGER Nullable
-created_at INTEGER Wajib
-updated_at INTEGER Wajib
-
-created_at INTEGER Wajib
-updated_at INTEGER Wajib
-partner_rewards di database lokal berfungsi sebagai cache katalog pusat. Saat penukaran dibuat, detail hadiah, biaya, dan ketentuannya harus disimpan sebagai snapshot agar perubahan katalog tidak mengubah transaksi yang telah terjadi.
 8.36. Peta hubungan lokal dan server
 Alur yang harus dijaga:
 
@@ -4548,9 +4595,11 @@ Konflik tidak boleh diselesaikan dengan menimpa histori. Keuangan, kredit, dan p
 Kebijakan harus berversi. Perubahan aturan berlaku ke depan sesuai tanggal efektif, bukan mengubah transaksi masa lalu.
 8.39. Hasil Kelompok H
 Database lokal
-6 tabel
+8 tabel
 Database server
-32 tabel
+30 tabel
+
+Domain E mempunyai 26 tabel LOCAL dan 2 tabel SERVER (E27–E28).
 
 Sekarang kita memiliki rancangan kamus data untuk delapan kelompok domain. Sebelum membekukan ERD, ada satu pekerjaan yang wajib dilakukan: rekonsiliasi seluruh tabel dan audit konsistensi antar-kelompok.
 Saya tidak akan langsung menyatakan angka 172 sudah final hanya berdasarkan penjumlahan daftar sebelumnya. Kita perlu memastikan tidak ada tabel ganda, tabel yang terlewat, relasi yang belum memiliki induk, dan klasifikasi MVP yang salah.
