@@ -1,10 +1,10 @@
 -- HISTORICAL ARCHIVE — DO NOT APPLY DIRECTLY
 -- Source: ChatGPT export, conversation "Rancang Aplikasi Laundry (32)"
--- Date: 2026-12-08
--- Status in source conversation: DRAFT — NOT FROZEN
--- Preserved as discussed; intentionally not normalized or reconciled here.
--- Known issues: timestamps are TEXT here (conflicts with INTEGER/Long Room standard);
--- business owner identity and device/session semantics remain open.
+-- Section: 20.11.9.26.29 — Paket DDL M1
+-- Status in source: DRAFT — NOT FROZEN
+-- Preserved from the assistant's SQL candidate block.
+-- The source itself describes ISO-8601 timestamps, not Unix milliseconds.
+-- This is historical evidence, not the current Room schema.
 
 PRAGMA foreign_keys = ON;
 
@@ -19,7 +19,7 @@ CREATE TABLE businesses (
     business_type TEXT NOT NULL DEFAULT 'LAUNDRY',
     timezone TEXT NOT NULL DEFAULT 'Asia/Jakarta',
     currency_code TEXT NOT NULL DEFAULT 'IDR',
-    status TEXT NOT NULL DEFAULT 'ACTIVE'
+    status TEXT NOT NULL
         CHECK (status IN ('ACTIVE', 'SUSPENDED', 'ARCHIVED')),
     created_at TEXT NOT NULL,
     updated_at TEXT NOT NULL
