@@ -1592,6 +1592,7 @@ erDiagram
     NOTIFICATIONS ||--o{ NOTIFICATION_DELIVERY_LOGS : percobaan_kirim
     CUSTOMERS o|--o{ COMMUNICATION_LOGS : pelanggan_opsional
     MESSAGE_TEMPLATES o|--o{ COMMUNICATION_LOGS : template_opsional
+    PROMOTION_COMMUNICATIONS o|--o{ COMMUNICATION_LOGS : log_promosi_opsional
 ```
 
 Aturan penting:
