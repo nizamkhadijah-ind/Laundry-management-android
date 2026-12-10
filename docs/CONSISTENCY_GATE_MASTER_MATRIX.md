@@ -562,3 +562,14 @@ Rujukan DOC-023 `M1_02_TECH_VERIFY_STAGE5.md`. Tahap 5 COMPLETE sebagai audit/sp
 ### Addendum Tahap 3 — status keputusan bisnis
 
 DEC-OPEN-01 dan DEC-OPEN-11 berstatus RESOLVED melalui DEC-092 dan DEC-093. Penutupan ini menghilangkan blocker keputusan bisnis M4, tetapi tidak mengubah status implementasi, schema freeze, atau acceptance. M4 tetap NOT READY sampai source, unit/integration tests, dan uji perangkat yang relevan tersedia serta lulus.
+
+
+## 23. Tahap 4 — finalisasi spesifikasi fisik database per domain (10 Desember 2026)
+
+**Status pekerjaan: IN PROGRESS / PARTIAL.** DOC-026 `STAGE4_PHYSICAL_DATABASE_FINALIZATION.md` memulai finalisasi spesifikasi fisik pada dependency Domain A untuk slice M1-02. Tahap ini membedakan definisi spesifikasi dari TECH-VERIFY dan implementasi.
+
+- Koreksi baseline Domain A: 8 tabel LOCAL aktif (A1–A7 dan A11); A8–A10 adalah legacy pointer G1–G3. Audit historis DDL 7 tabel hanya meliputi A1–A7.
+- Dependency M1-02 dikunci pada `businesses`, `users`, `registered_devices`, `user_sessions`, `business_security_settings`, dan `audit_logs`. `user_permissions` tetap M1-03; `onboarding_progress` tetap M1-06.
+- Kontrak fisik A6 `audit_logs`, CHECK/trigger users, FK tenant, index query-backed, atomic audit, serta urutan pemulihan schema v5 dan migration v5→v6 dirinci sebagai persyaratan/kandidat teknis.
+- Domain B–H belum difinalisasi satu per satu. Status identitas PASS tidak diubah menjadi schema PASS. Global schema freeze tetap NOT PASSED / BLOCKED.
+- Tidak ada DDL, Room Entity/DAO, schema server, migration, source aplikasi, build, atau test yang dibuat/dijalankan.
