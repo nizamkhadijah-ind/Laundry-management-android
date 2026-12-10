@@ -515,3 +515,16 @@ Temuan utama:
 Dependency map awal: `businesses`, `users`, `user_sessions`, `registered_devices`; `user_permissions` tetap M1-03; `audit_logs` adalah dependency terbuka. Tidak ada DDL, Entity, DAO, migration, atau source aplikasi yang diubah dalam Tahap 2–3.
 
 **Putusan:** tidak ada tabel yang dinyatakan TECH-VERIFIED; tidak ada otorisasi implementasi M1-02 atau global schema freeze. Tahap 4 harus menutup temuan bisnis/urutan dependency; Tahap 5 harus menyelesaikan kontrak fisik dan bukti teknis.
+
+
+## 25. Tahap 4 — penutupan keputusan M1-02 (10 Desember 2026)
+
+**Status Tahap 4: COMPLETE — keputusan bisnis dan dependency sequencing disetujui pengguna; rujukan DOC-022 dan DEC-091.**
+
+- Edit pegawai hanya `display_name` dan `phone`; field identitas, tenant, role, PIN/security, status, dan timestamp terlindungi.
+- Reset PIN OWNER: PIN sementara acak kriptografis, simpan hash+salt saja, set forced PIN change, tampilkan sekali, dan cabut sesi aktif pegawai dalam transaksi yang sama.
+- `user_sessions` dan `registered_devices` adalah dependency teknis minimum M1-02; UI login umum tetap M1-04. `audit_logs` menjadi dependency minimum untuk create/edit/deactivate/reset PIN; keseluruhan sistem audit M1-05 tidak dipindahkan.
+- Database wajib enforce enum `role` (OWNER/EMPLOYEE), `status` (ACTIVE/INACTIVE), dan boolean `must_change_pin` (0/1). Metode Room/SQLite, migration, dan negative tests belum TECH-VERIFIED.
+- Schema export Room v5 masih OPEN untuk rekonsiliasi artifact CI dan snapshot yang dilacak Git.
+
+**Putusan:** keputusan Tahap 4 tertutup. M1-02 tetap **NOT PASS / BLOCKED** sampai Tahap 5 memverifikasi kontrak fisik, transaksi, constraint, migration/schema export, dan bukti test. Global schema freeze tetap NOT PASSED; tidak ada source/DDL/migration yang diubah.
