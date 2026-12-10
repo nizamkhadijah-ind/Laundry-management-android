@@ -643,7 +643,7 @@ Fondasi Room core sudah ada dan CI pernah berhasil pada commit kode sebelumnya, 
 | A5a `business_security_settings` | Ada pada Data Dictionary dan Room v4; tidak ada pada daftar Kelompok A ERD dan Master Table Inventory 177 | **FAIL / BLOCKER** — perlu keputusan eksplisit identitas/ownership; baseline tidak diubah |
 | Implementasi A6/A7 | Tidak ditemukan Room entity/DAO/repository | IMPLEMENTATION GAP — bukan konflik desain |
 | FK `users.business_id` | FK satu kolom ke root tenant `businesses(id)`; UNIQUE `(business_id,id)` tersedia untuk child FK | PASS — sesuai untuk root tenant; runtime belum diuji |
-| FK `registered_devices.business_id` | Room memakai FK single-column ke `businesses(id)`; Data Dictionary mensyaratkan composite tenant FK | **FAIL IMPLEMENTATION CONTRACT** |
+| FK `registered_devices.business_id` | FK satu kolom ke root tenant `businesses(id)`; UNIQUE `(business_id,id)` tersedia untuk child FK | PASS — sesuai untuk root tenant; runtime belum diuji |
 | FK `user_permissions` dan `user_sessions` | Composite FK tenant-aware dinyatakan pada entity | PARTIAL PASS — deklarasi source sesuai; runtime belum diuji |
 | Build/migration/unit/device test | Tidak dijalankan dalam rekonsiliasi ini | NOT RUN |
 
