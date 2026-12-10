@@ -246,7 +246,7 @@ Pengguna boleh menyimpan progres dan melanjutkan nanti. Pengaturan opsional bole
 
 ### A8. Legacy reference — `business_settings` (no separate physical table)
 
-**Status:** definisi duplikat historis. Tabel fisik dimiliki Domain G dan memakai G1 sebagai definisi utama. Perbedaan field A8/G1 masih harus direkonsiliasi; A8 tidak boleh dibuat sebagai tabel kedua.
+**Status:** arsip definisi lama, bukan spesifikasi fisik aktif. Gunakan hanya G1 di Domain G; kolom A8 tidak boleh dipakai untuk membuat tabel atau migration.
 
 MVP Inti
 
@@ -286,7 +286,7 @@ Jangan menaruh seluruh konfigurasi bisnis sebagai satu JSON besar. Pengaturan ya
 
 ### A9. Legacy reference — `business_setting_versions` (no separate physical table)
 
-**Status:** definisi duplikat historis. Tabel fisik dimiliki Domain G dan memakai G2 sebagai definisi utama. Perbedaan field A9/G2 masih harus direkonsiliasi; A9 tidak boleh dibuat sebagai tabel kedua.
+**Status:** arsip definisi lama, bukan spesifikasi fisik aktif. Gunakan hanya G2 di Domain G; kolom A9 tidak boleh dipakai untuk membuat tabel atau migration.
 
 MVP Inti
 
@@ -316,7 +316,7 @@ Constraint:
 
 ### A10. Legacy reference — `document_number_sequences` (no separate physical table)
 
-**Status:** definisi duplikat historis. Tabel fisik dimiliki Domain G dan memakai G3 sebagai definisi utama. Perbedaan field A10/G3 masih harus direkonsiliasi; A10 tidak boleh dibuat sebagai tabel kedua.
+**Status:** arsip definisi lama, bukan spesifikasi fisik aktif. Gunakan hanya G3 di Domain G; kolom A10 tidak boleh dipakai untuk membuat tabel atau migration.
 
 MVP Inti
 
