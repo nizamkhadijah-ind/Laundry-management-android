@@ -377,3 +377,18 @@ BEGIN
    (SELECT CASE WHEN unit_code_snapshot='KG' THEN COALESCE(actual_weight_grams,0) ELSE quantity END FROM order_items WHERE business_id=NEW.business_id AND id=NEW.order_item_id)
  THEN RAISE(ABORT,'storage quantity exceeds remaining item quantity') END;
 END;
+
+CREATE TRIGGER trg_c12_handover_quantity_limit_update BEFORE UPDATE OF quantity_handed_over,order_item_id,handover_id ON order_handover_items
+WHEN (SELECT handover_status FROM order_handovers WHERE business_id=NEW.business_id AND id=NEW.handover_id)='COMPLETED'
+BEGIN
+ SELECT CASE WHEN COALESCE((SELECT SUM(hi.quantity_handed_over) FROM order_handover_items hi JOIN order_handovers h ON h.business_id=hi.business_id AND h.id=hi.handover_id WHERE hi.business_id=NEW.business_id AND hi.order_item_id=NEW.order_item_id AND h.handover_status='COMPLETED' AND hi.id<>OLD.id),0)+NEW.quantity_handed_over >
+   (SELECT CASE WHEN unit_code_snapshot='KG' THEN COALESCE(actual_weight_grams,0) ELSE quantity END FROM order_items WHERE business_id=NEW.business_id AND id=NEW.order_item_id)
+ THEN RAISE(ABORT,'handover exceeds ordered item quantity') END;
+END;
+CREATE TRIGGER trg_c10_storage_quantity_limit_update BEFORE UPDATE OF quantity,order_item_id,removed_at ON order_item_storage
+WHEN NEW.removed_at IS NULL
+BEGIN
+ SELECT CASE WHEN COALESCE((SELECT SUM(quantity) FROM order_item_storage WHERE business_id=NEW.business_id AND order_item_id=NEW.order_item_id AND removed_at IS NULL AND id<>OLD.id),0)+NEW.quantity >
+   (SELECT CASE WHEN unit_code_snapshot='KG' THEN COALESCE(actual_weight_grams,0) ELSE quantity END FROM order_items WHERE business_id=NEW.business_id AND id=NEW.order_item_id)
+ THEN RAISE(ABORT,'storage quantity exceeds remaining item quantity') END;
+END;
