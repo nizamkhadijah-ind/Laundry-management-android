@@ -217,3 +217,20 @@ Status seluruh keputusan: **APPROVED-USER (delegated technical recommendation)**
 | DEC-104 | Semua FK tenant-aware; RESTRICT untuk histori/transaksi; arsip/nonaktif untuk master; FK SQLite wajib aktif setiap koneksi. | APPROVED-USER — delegated |
 | DEC-105 | Index awal untuk pencarian pelanggan, daftar/pelanggan order, dan FK nyata; prefix search MVP; tanpa FTS5 spekulatif. | APPROVED-USER — delegated |
 | DEC-106 | Revision append-only dan atomik dengan perubahan order; pembayaran/ledger tidak ditimpa; pembatalan/refund melalui transaksi koreksi domain terkait. | APPROVED-USER — delegated |
+
+
+## DEC-107–115 — Finalisasi teknis fisik Domain A–H (11 Desember 2026)
+
+Status: **APPROVED-USER (delegated technical recommendation)** untuk keputusan yang merupakan penyelesaian constraint/kontrak teknis; keputusan ini tidak mengubah scope bisnis dan tidak membuktikan implementasi.
+
+| ID | Keputusan | Status |
+|---|---|---|
+| DEC-107 | Domain C: candidate key C3 UNIQUE(business_id,order_id,order_item_id,id), C7 UNIQUE(business_id,order_id,order_item_id,id), C11 UNIQUE(business_id,order_id,id). C15 wajib tepat satu sumber pemicu (incident atau quality_check) dengan composite FK yang membuktikan business/order/item yang sama. C4 event menunjuk C3 snapshot; C12 menunjuk C11 handover dalam order yang sama. | APPROVED-USER — delegated technical |
+| DEC-108 | Domain D: source mapping D16/D19 ditetapkan per transaction_type; TOP_UP memakai source_payment_id IN, PAYMENT memakai source_order_id OUT, REVERSAL memakai reference_transaction_id dan arah kebalikan, ADJUSTMENT tanpa source FK dengan reason+owner approval. D17/D19A transfer selesai membuat tepat dua ledger entry OUT/IN identik. | APPROVED-USER — delegated technical |
+| DEC-109 | Domain E: reward redemption hanya mendebit poin saat FULFILLED, bukan APPROVED; debit dan lot allocation atomik. Pending/rejected/cancelled sebelum fulfillment tidak debit; pembatalan setelah debit wajib reversal. Earning hanya setelah full handover. | APPROVED-USER — delegated technical |
+| DEC-110 | Domain F: F3 movement ledger memiliki per-item monotonic movement_sequence; F13 menyimpan snapshot_movement_sequence sebagai cutoff stok opname. Sampai DEC-OPEN-04/05 ditutup, tidak ada costing method FIFO/weighted-average dan tidak ada unit conversion implisit; hanya base unit yang boleh digunakan. | APPROVED-USER — delegated technical |
+| DEC-111 | Domain G: G3 sequence monotonic; nomor committed tidak pernah dipakai ulang, gap diperbolehkan, alokasi nomor dan dokumen satu transaksi, dan nomor tidak ditampilkan sebelum commit. G6 melarang document_type OTHER sampai sumber FK/whitelist eksplisit tersedia. | APPROVED-USER — delegated technical |
+| DEC-112 | Domain G: G14 storage_path adalah relative path app-private. File import disalin dan checksum diverifikasi sebelum metadata aktif; SAF URI hanya sumber import, bukan jaminan file permanen. Kegagalan copy/checksum membatalkan metadata; orphan dibersihkan melalui reconciliation. | APPROVED-USER — delegated technical |
+| DEC-113 | Domain H LOCAL: H-L04 outbox+payload_hash idempotent; H-L05 cursor maju atomik setelah page commit; H-L06 konflik immutable dan bukan LWW; H-L07 cache announcement versioned+signed; H-L08 ACK unik per announcement/version/user dan ACK resmi hanya setelah server confirm. | APPROVED-USER — delegated technical |
+| DEC-114 | Domain H SERVER: H34 announcement wajib version/hash/signature/key metadata dan immutable version; H35 target menggunakan typed FK bukan polymorphic reference; H36 menggunakan partial unique untuk ACK user-specific dan business-level. Engine, RLS/service authorization, API, auth, key lifecycle tetap menunggu DEC-058/OPEN-06/07. | APPROVED-USER — delegated technical, server DDL deferred |
+| DEC-115 | Global schema freeze hanya boleh diberikan setelah TECH-VERIFY pada slice implementasi: DDL/Room schema, migration, FK/UNIQUE/CHECK/index, tenant-negative, atomicity/idempotency/concurrency, append-only/snapshot, CI, dan uji perangkat. APK build success tidak memenuhi gate database. | APPROVED-USER — delegated technical |
