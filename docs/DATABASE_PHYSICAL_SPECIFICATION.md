@@ -285,3 +285,5 @@ DOC-035 `CROSS_DOMAIN_PHYSICAL_SPEC_A-H_AUDIT.md` menjadi cross-domain audit ruj
 DOC-036 `TECHNICAL_FINALIZATION_DECISIONS_A-H.md` adalah addendum keputusan teknis terbaru. DEC-107–115 menutup candidate key C3/C7/C11 dan source C15; source mapping D16/D19; redemption lifecycle E; movement sequence/stocktake watermark F; G3 numbering/G6 source whitelist/G14 app-private storage; H LOCAL sync contracts dan kebutuhan field H34–H36.
 
 Status: **SPECIFICATION-RESOLVED WITH EXPLICIT DEFERRED BOUNDARIES.** A–H telah ditutup pada tingkat keputusan yang dapat ditetapkan tanpa mengarang keputusan produk/infrastruktur. DEC-OPEN-04/05 (inventory costing/conversion), DEC-OPEN-08/09 (backup encryption/key recovery/retention), DEC-058/OPEN-06/07 (backend/API/auth) tetap terbuka. TECH-VERIFY per slice belum lulus; tidak ada global schema freeze.
+
+Catatan H SERVER: H34/H35/H36 requirements telah diperinci pada DOC-036, tetapi H22 invoice item snapshot/quantity/tax/discount masih OPEN. Seluruh server DDL tetap deferred sampai backend/API/auth dipilih dan field-level residual ditutup.
