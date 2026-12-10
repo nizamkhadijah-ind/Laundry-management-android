@@ -36,14 +36,15 @@ class AppDatabaseMigrationTest {
             ?: error("File skema Room versi $version tidak ditemukan di ${candidates.map { it.path }}")
     }
 
-    private fun createVersion1DatabaseFromSchemaFile(
+    private fun createVersionDatabaseFromSchemaFile(
         context: Context,
+        version: Int,
         dbName: String,
-        seedV1Data: (SupportSQLiteDatabase) -> Unit
+        seedData: (SupportSQLiteDatabase) -> Unit
     ) {
-        val schemaJson = JSONObject(resolveSchemaFile(1).readText())
+        val schemaJson = JSONObject(resolveSchemaFile(version).readText())
         val databaseNode = schemaJson.getJSONObject("database")
-        assertEquals(1, databaseNode.getInt("version"))
+        assertEquals(version, databaseNode.getInt("version"))
 
         val entities = databaseNode.getJSONArray("entities")
         val setupQueries = databaseNode.getJSONArray("setupQueries")
@@ -51,7 +52,7 @@ class AppDatabaseMigrationTest {
         val helper = FrameworkSQLiteOpenHelperFactory().create(
             SupportSQLiteOpenHelper.Configuration.builder(context)
                 .name(dbName)
-                .callback(object : SupportSQLiteOpenHelper.Callback(1) {
+                .callback(object : SupportSQLiteOpenHelper.Callback(version) {
                     override fun onCreate(db: SupportSQLiteDatabase) {
                         for (i in 0 until entities.length()) {
                             val entityObj = entities.getJSONObject(i)
@@ -59,6 +60,15 @@ class AppDatabaseMigrationTest {
                             val createSql = entityObj.getString("createSql")
                                 .replace("\${TABLE_NAME}", tableName)
                             db.execSQL(createSql)
+                            val indices = entityObj.optJSONArray("indices")
+                            if (indices != null) {
+                                for (j in 0 until indices.length()) {
+                                    val indexSql = indices.getJSONObject(j)
+                                        .getString("createSql")
+                                        .replace("\${TABLE_NAME}", tableName)
+                                    db.execSQL(indexSql)
+                                }
+                            }
                         }
                         for (i in 0 until setupQueries.length()) {
                             db.execSQL(setupQueries.getString(i))
@@ -71,20 +81,20 @@ class AppDatabaseMigrationTest {
         )
 
         helper.writableDatabase.use { db ->
-            assertEquals(1, db.version)
-            seedV1Data(db)
+            assertEquals(version, db.version)
+            seedData(db)
         }
         helper.close()
     }
 
     @Test
-    fun `D_migrate1To2 preserves businesses data, leaves users empty, enforces FK and index, and validates v2 schema`() = runBlocking {
+    fun `D_migrate1To2To3 preserves businesses data, leaves users and permissions empty, enforces FK and index, and validates v3 schema`() = runBlocking {
         val context = ApplicationProvider.getApplicationContext<Context>()
-        val dbName = "migration_1_to_2_${UUID.randomUUID()}.db"
+        val dbName = "migration_1_to_3_${UUID.randomUUID()}.db"
         val businessId = UUID.randomUUID().toString()
 
         try {
-            createVersion1DatabaseFromSchemaFile(context, dbName) { db ->
+            createVersionDatabaseFromSchemaFile(context, 1, dbName) { db ->
                 db.execSQL(
                     """
                     INSERT INTO businesses (
@@ -100,17 +110,16 @@ class AppDatabaseMigrationTest {
                 )
             }
 
-            // Reopen v1 database with Room v2 + explicit MIGRATION_1_2 (Room validates v2 schema automatically)
+            // Reopen v1 database with Room v3 + explicit MIGRATION_1_2 & MIGRATION_2_3 (Room validates v3 schema automatically)
             val upgradedDb = Room.databaseBuilder(
                 context,
                 AppDatabase::class.java,
                 dbName
             )
-                .addMigrations(AppDatabase.MIGRATION_1_2)
+                .addMigrations(AppDatabase.MIGRATION_1_2, AppDatabase.MIGRATION_2_3)
                 .build()
 
             try {
-                // 4. Old businesses data remains completely intact
                 val persistedBusiness = upgradedDb.businessDao().getPrimaryBusiness()!!
                 assertEquals(businessId, persistedBusiness.id)
                 assertEquals("Zamira Wash Lama", persistedBusiness.businessName)
@@ -123,26 +132,38 @@ class AppDatabaseMigrationTest {
                 assertEquals(1735689600000L, persistedBusiness.createdAt)
                 assertEquals(1735689605000L, persistedBusiness.updatedAt)
 
-                // 5. users table exists and is empty after migration
                 assertEquals(0, upgradedDb.userDao().countAll())
+                assertEquals(0, upgradedDb.userPermissionDao().countAll())
 
-                // 6. Unique index (business_id, id) is present and active
                 val sqliteDb = upgradedDb.openHelper.writableDatabase
-                assertEquals(2, sqliteDb.version)
+                assertEquals(3, sqliteDb.version)
 
-                var hasUniqueCompositeIndex = false
+                var hasUniqueUsersIndex = false
                 sqliteDb.query("PRAGMA index_list('users')").use { cursor ->
                     val nameCol = cursor.getColumnIndexOrThrow("name")
                     val uniqueCol = cursor.getColumnIndexOrThrow("unique")
                     while (cursor.moveToNext()) {
                         if (cursor.getString(nameCol) == "index_users_business_id_id" && cursor.getInt(uniqueCol) == 1) {
-                            hasUniqueCompositeIndex = true
+                            hasUniqueUsersIndex = true
                         }
                     }
                 }
-                assertTrue(hasUniqueCompositeIndex)
+                assertTrue(hasUniqueUsersIndex)
 
-                // 6b. Foreign key rejects non-existent business_id on migrated database
+                var hasUniquePermissionsIndex = false
+                sqliteDb.query("PRAGMA index_list('user_permissions')").use { cursor ->
+                    val nameCol = cursor.getColumnIndexOrThrow("name")
+                    val uniqueCol = cursor.getColumnIndexOrThrow("unique")
+                    while (cursor.moveToNext()) {
+                        if (cursor.getString(nameCol) == "index_user_permissions_business_id_user_id_permission_code" &&
+                            cursor.getInt(uniqueCol) == 1
+                        ) {
+                            hasUniquePermissionsIndex = true
+                        }
+                    }
+                }
+                assertTrue(hasUniquePermissionsIndex)
+
                 val hashed = PinHasher().hashPin("123456")
                 var fkRejected = false
                 try {
@@ -165,7 +186,6 @@ class AppDatabaseMigrationTest {
                 }
                 assertTrue(fkRejected)
 
-                // 6c. Insert valid owner linked to migrated business succeeds and ON DELETE RESTRICT protects business
                 val ownerId = UUID.randomUUID().toString()
                 upgradedDb.userDao().insert(
                     UserEntity(
@@ -202,13 +222,175 @@ class AppDatabaseMigrationTest {
     }
 
     @Test
+    fun `M1_03_migrate2To3 preserves businesses and users data, creates user_permissions with composite FK and unique index`() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val dbName = "migration_2_to_3_${UUID.randomUUID()}.db"
+        val businessId = UUID.randomUUID().toString()
+        val ownerId = UUID.randomUUID().toString()
+        val employeeId = UUID.randomUUID().toString()
+        val hashedOwner = PinHasher().hashPin("135790")
+        val hashedEmployee = PinHasher().hashPin("246810")
+
+        try {
+            createVersionDatabaseFromSchemaFile(context, 2, dbName) { db ->
+                db.execSQL(
+                    """
+                    INSERT INTO businesses (
+                        id, central_business_id, business_name, owner_name, owner_phone,
+                        business_address, business_status, registration_status, identity_verified_at,
+                        business_timezone, created_at, updated_at
+                    ) VALUES (
+                        '$businessId', NULL, 'Zamira Wash V2', 'Nizam', '08123456789',
+                        'Jl. Melati No. 5', 'ACTIVE', 'LOCAL_ONLY', NULL,
+                        'Asia/Jakarta', 1735689600000, 1735689605000
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    """
+                    INSERT INTO users (
+                        id, business_id, display_name, phone, pin_hash, pin_salt,
+                        role, status, created_at, last_login_at
+                    ) VALUES (
+                        '$ownerId', '$businessId', 'Nizam', '08123456789',
+                        '${hashedOwner.pinHash}', '${hashedOwner.pinSalt}',
+                        'OWNER', 'ACTIVE', 1735689610000, NULL
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    """
+                    INSERT INTO users (
+                        id, business_id, display_name, phone, pin_hash, pin_salt,
+                        role, status, created_at, last_login_at
+                    ) VALUES (
+                        '$employeeId', '$businessId', 'Kasir Siti', '08129876543',
+                        '${hashedEmployee.pinHash}', '${hashedEmployee.pinSalt}',
+                        'EMPLOYEE', 'ACTIVE', 1735689615000, NULL
+                    )
+                    """.trimIndent()
+                )
+            }
+
+            val upgradedDb = Room.databaseBuilder(
+                context,
+                AppDatabase::class.java,
+                dbName
+            )
+                .addMigrations(AppDatabase.MIGRATION_2_3)
+                .build()
+
+            try {
+                val sqliteDb = upgradedDb.openHelper.writableDatabase
+                assertEquals(3, sqliteDb.version)
+
+                // Old businesses and users data remain intact
+                val persistedBusiness = upgradedDb.businessDao().getPrimaryBusiness()!!
+                assertEquals(businessId, persistedBusiness.id)
+                assertEquals("Zamira Wash V2", persistedBusiness.businessName)
+
+                val persistedOwner = upgradedDb.userDao().getUserById(ownerId)!!
+                assertEquals(businessId, persistedOwner.businessId)
+                assertEquals("Nizam", persistedOwner.displayName)
+                assertEquals(UserRole.OWNER.name, persistedOwner.role)
+
+                val persistedEmployee = upgradedDb.userDao().getUserById(employeeId)!!
+                assertEquals(businessId, persistedEmployee.businessId)
+                assertEquals("Kasir Siti", persistedEmployee.displayName)
+                assertEquals(UserRole.EMPLOYEE.name, persistedEmployee.role)
+
+                assertEquals(2, upgradedDb.userDao().countAll())
+                assertEquals(0, upgradedDb.userPermissionDao().countAll())
+
+                // Verify user_permissions indices exist
+                val foundIndices = mutableSetOf<String>()
+                sqliteDb.query("PRAGMA index_list('user_permissions')").use { cursor ->
+                    val nameCol = cursor.getColumnIndexOrThrow("name")
+                    while (cursor.moveToNext()) {
+                        foundIndices.add(cursor.getString(nameCol))
+                    }
+                }
+                assertTrue(foundIndices.contains("index_user_permissions_business_id_user_id_permission_code"))
+                assertTrue(foundIndices.contains("index_user_permissions_business_id_permission_code"))
+                assertTrue(foundIndices.contains("index_user_permissions_user_id"))
+
+                // Valid permission insert succeeds on migrated DB
+                val saved = upgradedDb.userPermissionDao().upsertPermissionAtomically(
+                    id = UUID.randomUUID().toString(),
+                    businessId = businessId,
+                    userId = employeeId,
+                    permissionCode = "ORDER_CREATE",
+                    isAllowed = 1,
+                    nowUtcMillis = 1735689620000L
+                )
+                assertEquals(1, saved.isAllowed)
+                assertEquals(1, upgradedDb.userPermissionDao().countAll())
+
+                // Unique constraint prevents duplicate (business_id, user_id, permission_code) on migrated DB
+                var duplicateRejected = false
+                try {
+                    sqliteDb.execSQL(
+                        """
+                        INSERT INTO user_permissions (id, business_id, user_id, permission_code, is_allowed, created_at, updated_at)
+                        VALUES (?, ?, ?, ?, ?, ?, ?)
+                        """.trimIndent(),
+                        arrayOf(
+                            UUID.randomUUID().toString(),
+                            businessId,
+                            employeeId,
+                            "ORDER_CREATE",
+                            0,
+                            1735689625000L,
+                            1735689625000L
+                        )
+                    )
+                } catch (_: SQLiteConstraintException) {
+                    duplicateRejected = true
+                }
+                assertTrue(duplicateRejected)
+
+                // Composite FK rejects invalid (business_id, user_id) pairing on migrated DB
+                var fkRejected = false
+                try {
+                    sqliteDb.execSQL(
+                        """
+                        INSERT INTO user_permissions (id, business_id, user_id, permission_code, is_allowed, created_at, updated_at)
+                        VALUES (?, ?, ?, ?, ?, ?, ?)
+                        """.trimIndent(),
+                        arrayOf(
+                            UUID.randomUUID().toString(),
+                            UUID.randomUUID().toString(),
+                            employeeId,
+                            "ORDER_EDIT",
+                            1,
+                            1735689630000L,
+                            1735689630000L
+                        )
+                    )
+                } catch (_: SQLiteConstraintException) {
+                    fkRejected = true
+                }
+                assertTrue(fkRejected)
+                assertEquals(1, upgradedDb.userPermissionDao().countAll())
+            } finally {
+                upgradedDb.close()
+            }
+        } finally {
+            val dbFile = context.getDatabasePath(dbName)
+            dbFile.delete()
+            File("${dbFile.absolutePath}-wal").delete()
+            File("${dbFile.absolutePath}-shm").delete()
+        }
+    }
+
+    @Test
     fun `D_opening v1 database without migration fails instead of destructively wiping data`() = runBlocking {
         val context = ApplicationProvider.getApplicationContext<Context>()
-        val dbName = "no_destructive_migration_${UUID.randomUUID()}.db"
+        val dbName = "no_destructive_migration_v1_${UUID.randomUUID()}.db"
         val businessId = UUID.randomUUID().toString()
 
         try {
-            createVersion1DatabaseFromSchemaFile(context, dbName) { db ->
+            createVersionDatabaseFromSchemaFile(context, 1, dbName) { db ->
                 db.execSQL(
                     """
                     INSERT INTO businesses (
@@ -224,7 +406,6 @@ class AppDatabaseMigrationTest {
                 )
             }
 
-            // Opening without MIGRATION_1_2 must fail rather than wipe v1 data
             val dbWithoutMigration = Room.databaseBuilder(
                 context,
                 AppDatabase::class.java,
@@ -241,19 +422,96 @@ class AppDatabaseMigrationTest {
             }
             assertTrue(migrationErrorThrown)
 
-            // Reopening WITH MIGRATION_1_2 afterward proves v1 data was NEVER wiped
             val recoveredDb = Room.databaseBuilder(
                 context,
                 AppDatabase::class.java,
                 dbName
             )
-                .addMigrations(AppDatabase.MIGRATION_1_2)
+                .addMigrations(AppDatabase.MIGRATION_1_2, AppDatabase.MIGRATION_2_3)
                 .build()
 
             try {
                 val business = recoveredDb.businessDao().getPrimaryBusiness()!!
                 assertEquals(businessId, business.id)
                 assertEquals("Zamira Wash Penting", business.businessName)
+            } finally {
+                recoveredDb.close()
+            }
+        } finally {
+            val dbFile = context.getDatabasePath(dbName)
+            dbFile.delete()
+            File("${dbFile.absolutePath}-wal").delete()
+            File("${dbFile.absolutePath}-shm").delete()
+        }
+    }
+
+    @Test
+    fun `M1_03_opening v2 database without MIGRATION_2_3 fails instead of destructively wiping data`() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val dbName = "no_destructive_migration_v2_${UUID.randomUUID()}.db"
+        val businessId = UUID.randomUUID().toString()
+        val ownerId = UUID.randomUUID().toString()
+        val hashed = PinHasher().hashPin("654321")
+
+        try {
+            createVersionDatabaseFromSchemaFile(context, 2, dbName) { db ->
+                db.execSQL(
+                    """
+                    INSERT INTO businesses (
+                        id, central_business_id, business_name, owner_name, owner_phone,
+                        business_address, business_status, registration_status, identity_verified_at,
+                        business_timezone, created_at, updated_at
+                    ) VALUES (
+                        '$businessId', NULL, 'Zamira Wash V2 Aman', 'Nizam', NULL,
+                        NULL, 'ACTIVE', 'LOCAL_ONLY', NULL,
+                        'Asia/Jakarta', 1735689600000, 1735689600000
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    """
+                    INSERT INTO users (
+                        id, business_id, display_name, phone, pin_hash, pin_salt,
+                        role, status, created_at, last_login_at
+                    ) VALUES (
+                        '$ownerId', '$businessId', 'Nizam', NULL,
+                        '${hashed.pinHash}', '${hashed.pinSalt}',
+                        'OWNER', 'ACTIVE', 1735689600000, NULL
+                    )
+                    """.trimIndent()
+                )
+            }
+
+            val dbWithoutMigration = Room.databaseBuilder(
+                context,
+                AppDatabase::class.java,
+                dbName
+            ).build()
+
+            var migrationErrorThrown = false
+            try {
+                dbWithoutMigration.userDao().getUserById(ownerId)
+            } catch (_: IllegalStateException) {
+                migrationErrorThrown = true
+            } finally {
+                dbWithoutMigration.close()
+            }
+            assertTrue(migrationErrorThrown)
+
+            val recoveredDb = Room.databaseBuilder(
+                context,
+                AppDatabase::class.java,
+                dbName
+            )
+                .addMigrations(AppDatabase.MIGRATION_2_3)
+                .build()
+
+            try {
+                val business = recoveredDb.businessDao().getPrimaryBusiness()!!
+                assertEquals(businessId, business.id)
+                assertEquals("Zamira Wash V2 Aman", business.businessName)
+                val owner = recoveredDb.userDao().getUserById(ownerId)!!
+                assertEquals(ownerId, owner.id)
             } finally {
                 recoveredDb.close()
             }

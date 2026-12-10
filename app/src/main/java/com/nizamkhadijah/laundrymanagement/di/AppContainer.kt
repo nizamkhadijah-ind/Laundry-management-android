@@ -6,6 +6,8 @@ import com.nizamkhadijah.laundrymanagement.data.repository.BusinessRepository
 import com.nizamkhadijah.laundrymanagement.data.repository.BusinessRepositoryImpl
 import com.nizamkhadijah.laundrymanagement.data.repository.OnboardingRepository
 import com.nizamkhadijah.laundrymanagement.data.repository.OnboardingRepositoryImpl
+import com.nizamkhadijah.laundrymanagement.data.repository.UserPermissionRepository
+import com.nizamkhadijah.laundrymanagement.data.repository.UserPermissionRepositoryImpl
 import com.nizamkhadijah.laundrymanagement.data.repository.UserRepository
 import com.nizamkhadijah.laundrymanagement.data.repository.UserRepositoryImpl
 import com.nizamkhadijah.laundrymanagement.domain.security.PinHasher
@@ -31,6 +33,10 @@ class AppContainer(context: Context) {
             userDao = database.userDao(),
             pinHasher = pinHasher
         )
+    }
+
+    val userPermissionRepository: UserPermissionRepository by lazy {
+        UserPermissionRepositoryImpl(database = database)
     }
 
     val onboardingRepository: OnboardingRepository by lazy {
