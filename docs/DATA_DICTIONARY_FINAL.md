@@ -2535,7 +2535,7 @@ Menyimpan salinan aturan program pusat yang berlaku pada mitra.
 | Kolom           | Tipe    | Ketentuan                       |
 | --------------- | ------- | ------------------------------- |
 | id              | TEXT    | PK                              |
-| business_id     | TEXT    | Wajib                           |
+| business_id     | TEXT    | Wajib, FK ke businesses         |
 | central_rule_id | TEXT    | ID aturan pusat                 |
 | rule_version    | INTEGER | Wajib                           |
 | rule_type       | TEXT    | CREDIT, POINT, EXCHANGE, REWARD |
@@ -2716,7 +2716,7 @@ Kolom Tipe Ketentuan
 Cache katalog reward yang sumber kebenarannya berada di server.
 Kolom Tipe Ketentuan
 id TEXT PK lokal
-business_id TEXT Wajib
+business_id TEXT Wajib, FK ke businesses
 central_reward_id TEXT ID reward pusat
 reward_version INTEGER Wajib
 reward_name TEXT Wajib
@@ -5015,12 +5015,15 @@ Pemetaan berikut melengkapi CG-05-04. Target FK dan kardinalitas dibaca bersama 
 | D22 owner_funding_transactions | owner_user_id, requested_by_user_id, approved_by_user_id, financial_account_id | users, financial_accounts | Owner, pemohon, akun wajib; approver opsional. |
 | D22 owner_funding_transactions | source posting | D7 financial_transactions | Satu owner funding transaction menghasilkan 0..1 financial transaction. |
 | D17 customer_deposit_transfers | source_deposit_id, destination_deposit_id | D15 customer_deposits | Transfer menunjuk satu deposit asal dan satu deposit tujuan. |
-| D17 customer_deposit_transfers | deposit_transfer_id pada ledger | D16 customer_deposit_transactions | created_by_user_id nullable | users | Aktor pencatat opsional. |
+| D17 customer_deposit_transfers | deposit_transfer_id pada ledger | D16 customer_deposit_transactions | Transfer COMPLETED menghasilkan tepat dua mutasi OUT/IN. |
+| D16 customer_deposit_transactions | created_by_user_id nullable | users | Aktor pencatat opsional. |
 | D16 customer_deposit_transactions | Transfer COMPLETED menghasilkan tepat dua mutasi OUT/IN. |
 | D19A customer_credit_transfers | source_credit_id, destination_credit_id | D18 customer_credits | Transfer menunjuk satu kredit asal dan satu kredit tujuan yang berbeda. |
 | D19A customer_credit_transfers | credit_transfer_id pada ledger | D19 customer_credit_transactions | Transfer COMPLETED menghasilkan tepat dua mutasi OUT/IN. |
 | E4 membership_tier_history | membership_id, previous_tier_id nullable, new_tier_id | customer_memberships, membership_tiers | Membership dan tier baru wajib; tier sebelumnya opsional. |
 | E17 partner_point_transactions | partner_profile_id, point_lot_id nullable, source_order_id nullable, reference_transaction_id nullable | perfume_partner_profiles, partner_point_lots, orders, self-reference | Profil wajib; lot/order/reversal reference opsional sesuai jenis mutasi. |
+| E12 partner_program_rules LOCAL cache | business_id | businesses | Cache aturan lokal milik satu business; central_rule_id adalah ID pusat eksternal, bukan FK lintas database. |
+| E20 partner_rewards LOCAL cache | business_id | businesses | Cache reward lokal milik satu business; central_reward_id adalah ID pusat eksternal, bukan FK lintas database. |
 | E18 partner_credit_exchange_requests | partner_profile_id | perfume_partner_profiles | Setiap permintaan menunjuk satu profil mitra. |
 | E19 partner_credit_exchange_allocations | exchange_request_id, credit_lot_id | partner_credit_exchange_requests, partner_credit_lots | Setiap alokasi menunjuk satu permintaan dan satu lot. |
 | E21 partner_reward_redemptions | partner_profile_id, reward_id | perfume_partner_profiles, partner_rewards LOCAL cache | Setiap penukaran menunjuk satu profil dan satu reward cache. |
