@@ -5179,3 +5179,6 @@ Seluruh constraint di atas adalah kontrak desain; TECH-VERIFY tetap membutuhkan 
 ### Domain G — document number and receipt source (DEC-111)
 - G3 allocation is monotonic per business/document_type/period_key. Number allocation and source document insert are one transaction; committed numbers are never reused. Gaps are allowed. Do not expose a number before commit.
 - G6 supports only ORDER_RECEIPT with order_id as its sole source and PAYMENT_RECEIPT with payment_id as its sole source. document_type OTHER is prohibited until an explicit source FK and whitelist are added.
+
+### Domain D — customer balance ledger vs cash ledger
+D16/D19 tidak membuat D7/D8. TOP_UP hanya mereferensikan D3 payment yang sudah diposting; PAYMENT mengurangi saldo deposit/credit untuk order; D17/D19A hanya memindahkan saldo antar akun pelanggan. D16 REFUND mengembalikan nilai ke saldo deposit (IN), bukan refund kas. Refund kas nyata tetap melalui D12 dan posting finansialnya. Reversal/adjustment saldo pelanggan tidak otomatis membuat cash posting kedua.
