@@ -507,29 +507,32 @@ Serah terima parsial harus mencatat kuantitas yang diserahkan dan tidak boleh me
 
 ### 2.4. Kelompok D — Keuangan laundry
 
+> **Koreksi klasifikasi 2026-12-10:** tabel keuangan pelanggan dan akun D1–D19 serta `account_transfers` D21 termasuk MVP Inti sesuai keputusan eksplisit keuangan DEC-068–DEC-071. `supplier_payments` D20 tetap MVP Lanjutan karena mengikuti modul pembelian/pemasok. Tahap implementasi keuangan tetap bertahap M5-A sampai M5-D.
+
+
 | No. | Nama tabel                    | Fungsi                                 | Klasifikasi  |
 | --- | ----------------------------- | -------------------------------------- | ------------ |
 | 41  | financial_accounts            | Rekening dan sumber kas                | MVP Inti     |
 | 42  | payment_methods               | Metode pembayaran                      | MVP Inti     |
 | 43  | payments                      | Penerimaan pembayaran pelanggan        | MVP Inti     |
-| 44  | payment_order_allocations     | Alokasi pembayaran ke order            | MVP Lanjutan |
-| 45  | payment_deposit_allocations   | Alokasi pembayaran ke deposit          | MVP Lanjutan |
-| 46  | payment_credit_allocations    | Alokasi pembayaran ke kredit pelanggan | MVP Lanjutan |
+| 44  | payment_order_allocations     | Alokasi pembayaran ke order            | MVP Inti     |
+| 45  | payment_deposit_allocations   | Alokasi pembayaran ke deposit          | MVP Inti     |
+| 46  | payment_credit_allocations    | Alokasi pembayaran ke kredit pelanggan | MVP Inti     |
 | 47  | financial_transactions        | Header peristiwa keuangan              | MVP Inti     |
 | 48  | account_transactions          | Posting ke rekening                    | MVP Inti     |
 | 49  | expense_categories            | Kategori pengeluaran                   | MVP Inti     |
 | 50  | expenses                      | Pencatatan pengeluaran                 | MVP Inti     |
-| 51  | expense_payment_allocations   | Pembayaran pengeluaran                 | MVP Lanjutan |
-| 52  | refunds                       | Pengembalian uang                      | MVP Lanjutan |
-| 53  | receivables                   | Piutang pelanggan                      | MVP Lanjutan |
-| 54  | receivable_write_offs         | Penghapusan piutang                    | MVP Lanjutan |
-| 55  | customer_deposits             | Saldo deposit pelanggan                | MVP Lanjutan |
-| 56  | customer_deposit_transactions | Ledger deposit                         | MVP Lanjutan |
-| 57  | customer_deposit_transfers    | Pemindahan deposit                     | MVP Lanjutan |
-| 58  | customer_credits              | Kredit saldo pelanggan                 | MVP Lanjutan |
-| 59  | customer_credit_transactions  | Ledger kredit pelanggan                | MVP Lanjutan |
+| 51  | expense_payment_allocations   | Pembayaran pengeluaran                 | MVP Inti     |
+| 52  | refunds                       | Pengembalian uang                      | MVP Inti     |
+| 53  | receivables                   | Piutang pelanggan                      | MVP Inti     |
+| 54  | receivable_write_offs         | Penghapusan piutang                    | MVP Inti     |
+| 55  | customer_deposits             | Saldo deposit pelanggan                | MVP Inti     |
+| 56  | customer_deposit_transactions | Ledger deposit                         | MVP Inti     |
+| 57  | customer_deposit_transfers    | Pemindahan deposit                     | MVP Inti     |
+| 58  | customer_credits              | Kredit saldo pelanggan                 | MVP Inti     |
+| 59  | customer_credit_transactions  | Ledger kredit pelanggan                | MVP Inti     |
 | 60  | supplier_payments             | Pembayaran kepada pemasok              | MVP Lanjutan |
-| 61  | account_transfers             | Transfer antar rekening                | MVP Lanjutan |
+| 61  | account_transfers             | Transfer antar rekening                | MVP Inti     |
 
 Catatan: pembayaran dasar untuk satu order tetap MVP Inti. Tabel alokasi kompleks, deposit, kredit, dan pembayaran pemasok masuk tahap lanjutan.
 
