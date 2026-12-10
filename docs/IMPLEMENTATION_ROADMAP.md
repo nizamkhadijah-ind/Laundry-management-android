@@ -253,16 +253,54 @@ Tidak termasuk target awal:
 
 Fitur tahap lanjutan hanya dimulai setelah kebutuhan, aturan ekonomi, kontrak data/API, dan dependensinya siap.
 
+## Audit dependensi implementasi — Langkah 5 (10 Desember 2026)
+
+Peta berikut mengatur urutan dependency yang sudah dinyatakan pada ERD/Data Dictionary dan milestone. Ini bukan persetujuan untuk membangun semua tabel sekaligus.
+
+| Urutan | Slice | Prasyarat dependency yang harus tersedia lebih dahulu |
+|---|---|---|
+| M0 → M1 | Fondasi Android ke database lokal | Gradle/app shell, DI, Room, navigasi, state/error, dan CI dasar. |
+| M1-01 | `businesses` | Root tenant lokal; tidak bergantung pada tabel bisnis lain. |
+| M1-02 | `users` | M1-01 / `businesses`. |
+| M1-03 | `user_permissions` | M1-01 dan M1-02; permission terikat pada user dan business yang sama. |
+| M1-04 | `registered_devices`, `user_sessions`, A11 `business_security_settings` | Device dan security settings memerlukan business; session memerlukan user dan registered device. |
+| M1-05 | `audit_logs` | Business context dan actor user sesuai nullable/approval contract; belum menjadi implementasi saat audit. |
+| M1-06 | `onboarding_progress` | Business/onboarding context sesuai definisi final; belum menjadi implementasi saat audit. |
+| M1-07 | `business_settings`, `business_setting_versions` | Business; versi perubahan dapat merujuk actor user bila tersedia. |
+| M1-08 | `document_number_sequences` | Business; wajib siap sebelum nomor order/dokumen yang mengandalkannya diterbitkan. |
+| M2 | Customer/CRM dan katalog | M1 business/user/permission; `customers` sebelum notes/preferences/consents/follow-ups; `service_categories` sebelum `services`; `services` sebelum `service_variants`. |
+| M3 | Orders dan order items | M2 customer dan service/catalog; M1 document-number sequence; `orders` sebelum `order_items`. |
+| M4 | Produksi, QC, incident, storage, handover | M3 orders/order_items; `production_workflows` sebelum `production_stages`; stage master dan order item sebelum snapshot; snapshot sebelum stage events. QC/rework dan handover harus mengikuti order/item yang sama. |
+| M5-A | Pembayaran dasar dan nota | M3 order/customer; settlement/payment/payment method/account contract; receipt template/version sebelum receipt document. |
+| M5-B | Pembayaran lintas order/customer | M5-A settlement/payment base dan M3 order/customer; seluruh alokasi satu proses harus atomik dan idempotent. |
+| M5-C | Piutang, deposit, saldo titipan, refund/transfer | M3 customer/order dan fondasi M5 payment; ledger, transfer header, pasangan OUT/IN, approval, dan reversal harus satu slice transaksi yang dapat diuji. |
+| M5-D | Akun, expense, transfer, cash count/adjustment | Financial accounts dan payment/expense source contract; posting dan adjustment harus atomik, append-only, serta idempotent. |
+| M6 | Backup/restore lokal | Schema lokal yang sudah diterapkan, metadata/lampiran, manifest/checksum, SAF/storage, staging restore. Sync server bukan prasyarat M6 lokal. |
+| H / Sync lanjutan | Backend dan sinkronisasi | DEC-058/OPEN-06/OPEN-07 serta keputusan auth, deployment, API, conflict policy, dan threat model; tidak memblokir M0–M6 lokal yang offline-first. |
+
+### Keputusan terbuka yang membatasi slice tertentu
+
+- DEC-OPEN-01 (default workflow produksi) dan DEC-OPEN-11 (default partial handover) harus ditutup sebelum acceptance M4 dibekukan.
+- DEC-OPEN-04 (FIFO vs weighted average) dan DEC-OPEN-05 (konversi satuan) membatasi valuation/purchasing inventory Domain F; tidak menjadi blocker M1–M5 lokal.
+- DEC-OPEN-08 (enkripsi DB lokal/backup) dan DEC-OPEN-09 (retensi/penghapusan) harus diselesaikan sesuai kebutuhan sebelum backup aman dan rilis luas.
+- DEC-058, DEC-OPEN-06, dan DEC-OPEN-07 hanya memblokir desain server/H/sync; bukan alasan menunda slice lokal yang tidak memerlukan server.
+
+### Temuan scope dan bukti
+
+- Source `main` sudah memuat `EmployeeManagementScreen` dan `ForcePinChangeScreen` dari commit `4af66c4`, sedangkan M1-02 masih mengecualikan UI login/manajemen staf. Roadmap tidak mengubah scope ini secara sepihak; butuh klarifikasi keputusan dan acceptance sebelum M1 dinyatakan lulus.
+- Status test readiness per milestone mengikuti `TEST_STRATEGY_ACCEPTANCE_MATRIX.md` bagian Audit Langkah 5. Test ID yang belum memiliki test source tetap merupakan rencana, bukan bukti.
+- Urutan di atas tidak mengubah ownership 178 identitas fisik, klasifikasi MVP, atau keputusan bisnis yang sudah disahkan.
+
 ## Status milestone
 
 | Milestone | Status |
 |---|---|
-| M0 | Belum dimulai |
-| M1 | Belum dimulai |
-| M2 | Belum dimulai |
-| M3 | Belum dimulai |
-| M4 | Belum dimulai |
-| M5 | Belum dimulai |
-| M6 | Belum dimulai |
+| M0 | PARTIALLY IMPLEMENTED — fondasi source tersedia; CI terakhir mendahului perubahan kode terbaru dan bukti uji fisik belum tercatat pada repository. |
+| M1 | PARTIALLY IMPLEMENTED — enam entity Room, migration sampai v5, dan test source tersedia; schema export v5 belum tersimpan, CI pasca-commit v5 belum ada, A6/A7 belum diimplementasikan, serta scope UI pegawai perlu diklarifikasi. |
+| M2 | NOT IMPLEMENTED — belum ada slice entity/DAO/schema/test operasional B pada source tree yang diaudit. |
+| M3 | NOT IMPLEMENTED — belum ada slice entity/DAO/schema/test operasional B untuk orders/order_items. |
+| M4 | NOT IMPLEMENTED — belum ada slice entity/DAO/schema/test operasional C. |
+| M5 | NOT IMPLEMENTED — Domain D belum memiliki entity/DAO/schema/test operasional. |
+| M6 | NOT IMPLEMENTED — belum ada implementasi dan test backup/restore lokal pada source tree yang diaudit. |
 
 Status hanya boleh diperbarui berdasarkan commit, hasil CI, dan bukti uji perangkat yang benar-benar tersedia.
