@@ -540,6 +540,7 @@ Serah terima parsial harus mencatat kuantitas yang diserahkan dan tidak boleh me
 | 64 | account_transfers | Transfer antar rekening                | MVP Inti     |
 | 65 | owner_funding_transactions | Transaksi modal, prive, dan pinjaman pemilik | MVP Inti |
 | 65 | owner_funding_transactions | Transaksi modal, prive, dan pinjaman pemilik | MVP Inti |
+| 65 | owner_funding_transactions | Transaksi modal, prive, dan pinjaman pemilik | MVP Inti |
 
 Catatan: settlement, komponen pembayaran, alokasi pembayaran, deposit, kredit, transfer saldo pelanggan, dan koreksi rekening termasuk rancangan MVP Inti sesuai keputusan Domain D. `supplier_payments` tetap MVP Lanjutan. Implementasi bertahap pada M5-A sampai M5-D.
 
@@ -1867,7 +1868,7 @@ Jangan membuat dua penerimaan atau dua pengeluaran independen untuk satu transfe
 - `customer_deposit_transfers` 1:N `customer_deposit_transactions` secara konseptual dengan tepat dua baris ledger per transfer COMPLETED: OUT dan IN. Keduanya memakai `deposit_transfer_id` yang sama, nominal identik, dan dibuat atomik bersama header.
 - `customer_credit_transfers` 1:N `customer_credit_transactions` secara konseptual dengan tepat dua baris ledger per transfer COMPLETED: OUT dan IN. Keduanya memakai `credit_transfer_id` yang sama, nominal identik, dan dibuat atomik bersama header.
 - `account_adjustments` 1:0..1 `financial_transactions` melalui `account_adjustment_id`; transaksi keuangan tersebut menghasilkan satu posting `account_transactions` pada rekening yang dikoreksi. Adjustment memerlukan alasan dan persetujuan pemilik sebelum posting.
-- `financial_transactions` wajib memiliki tepat satu dari tujuh FK sumber: `payment_id`, `expense_payment_allocation_id`, `refund_id`, `supplier_payment_id`, `account_transfer_id`, atau `account_adjustment_id`. CHECK dan unique partial index wajib menegakkan aturan tersebut.
+- `financial_transactions` wajib memiliki tepat satu dari tujuh FK sumber: `payment_id`, `expense_payment_allocation_id`, `refund_id`, `supplier_payment_id`, `account_transfer_id`, atau `account_adjustment_id`, `owner_funding_transaction_id`. CHECK dan unique partial index wajib menegakkan aturan tersebut.
 - Seluruh relasi di atas wajib tenant-aware dengan composite FK. Settlement selesai, transfer, adjustment, alokasi, dan posting terkait harus atomik serta idempotent; koreksi histori menggunakan reversal, bukan edit/hapus ledger.
 
 ### 6.5. Kredit dan poin
@@ -2092,7 +2093,7 @@ Constraint tabel penghubung
 
 Aturan ditetapkan
 
-> **Snapshot historis — bukan baseline aktif:** perhitungan 171 tabel (140 LOCAL+31 SERVER), first-pass 173 identitas (141 LOCAL+32 SERVER), dan baseline 172 identitas fisik (140 LOCAL+32 SERVER; 171 nama berbeda) telah digantikan oleh baseline aktif 176 identitas fisik (144 LOCAL+32 SERVER; 175 nama berbeda) setelah tiga entitas Domain D disetujui pada 2026-12-10. `app_update_records` tetap dikeluarkan sebagai kandidat yang belum disetujui. Pertahankan paragraf berikut sebagai histori proses, jangan gunakan angka lama untuk implementasi.
+> **Snapshot historis — bukan baseline aktif:** perhitungan 171 tabel (140 LOCAL+31 SERVER), first-pass 173 identitas (141 LOCAL+32 SERVER), dan baseline 172 identitas fisik (140 LOCAL+32 SERVER; 171 nama berbeda) telah digantikan oleh baseline aktif 176 identitas fisik (144 LOCAL+32 SERVER; 175 nama berbeda) setelah empat entitas Domain D disetujui pada 2026-12-10. `app_update_records` tetap dikeluarkan sebagai kandidat yang belum disetujui. Pertahankan paragraf berikut sebagai histori proses, jangan gunakan angka lama untuk implementasi.
 
 ### Tahap berikutnya — Bagian 7: Finalisasi Constraint, Indeks, dan Aturan Penghapusan
 
@@ -2444,7 +2445,7 @@ Identitas pusat, lisensi, program, dan sinkronisasi
 
 ### 175 identitas fisik
 
-Total rancangan setelah penambahan tiga entitas Domain D yang disetujui (143 LOCAL + 32 SERVER; 174 nama berbeda).
+Total rancangan setelah penambahan empat entitas Domain D yang disetujui (144 LOCAL + 32 SERVER; 175 nama berbeda).
 
 Rincian inventaris lokal:
 
