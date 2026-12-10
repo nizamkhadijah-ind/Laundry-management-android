@@ -559,3 +559,19 @@ Target pemeriksaan: branch `main`, HEAD `6d25de9792482b24c09cccee51771a6903f5ab9
 
 ### 2Z.2 Penelusuran fragmen SQL historis
 Tiga berkas arsip fragmen SQL (76 blok historis) telah diperiksa untuk menghindari kesimpulan keliru bahwa D/H sama sekali tidak pernah memiliki SQL. D memiliki dua CREATE TABLE lengkap serta potongan CHECK lima-source lama dan index alokasi pembayaran; H memiliki satu partial unique index untuk binding perangkat aktif. Fragmen tersebut tidak membentuk schema lengkap, beberapa CHECK finansial saling berbeda/lebih lama, dan seluruhnya tidak membuktikan implementasi Room/PostgreSQL pada branch `main`. Kontrak final tujuh-source Domain D tetap menjadi acuan; fragmen lama tidak boleh dieksekusi atau dirangkai menjadi migration. Lihat Constraint Audit bagian 10.8.
+
+ 
+### 2Z.3 Audit implementasi aktual Domain A, B, C, E, F, dan G
+
+Target: branch `main`, HEAD `1abf3e0777e851f8804f8f5a7773a1a41e84d818` sebelum commit dokumentasi audit ini. Domain D dan H tidak termasuk cakupan bagian ini.
+
+- Room v4 mendaftarkan enam entity: lima dapat dipetakan ke Domain A (`businesses`, `users`, `user_permissions`, `registered_devices`, `user_sessions`), satu entity `business_security_settings` tidak tercatat dalam Master Table Inventory.
+- Domain A memiliki 7 identitas LOCAL; 5 terpetakan ke Room, sedangkan `audit_logs` dan `onboarding_progress` belum ditemukan sebagai entity/DAO/repository.
+- Domain B 0/15, C 0/15, E 0/28 (26 LOCAL + 2 SERVER), F 0/23, dan G 0/25 terimplementasi sebagai tabel/entity pada source tree yang diaudit.
+- E SERVER tidak memiliki backend/schema authoritative di repository. Tidak ada schema/migration server E yang dapat diuji.
+- Layar Customers dan Orders masih empty state; Finance tetap placeholder. Ini konsisten dengan belum adanya persistensi Domain B/C/D, bukan bukti fitur transaksi sudah tersedia.
+- Test source yang ada hanya mencakup area core A/security dan UI terkait; tidak ditemukan suite schema/migration/persistensi B/C/E/F/G. Tidak ada build/test/migration/device test yang dijalankan selama audit.
+- Putusan: A **PARTIALLY IMPLEMENTED**; B/C/E/F/G **NOT IMPLEMENTED IN AUDITED MAIN**. Technical verification B/C/E/F/G belum applicable sebelum implementasi; A memerlukan audit constraint/migration untuk lima entity yang sudah ada dan penyelesaian dua tabel yang belum ada.
+- Baseline inventaris 177 tidak diubah. Temuan `business_security_settings` tetap isu rekonsiliasi terpisah.
+
+Rincian bukti dan matriks domain tercatat pada `DATABASE_CONSTRAINT_AUDIT_A-H.md` bagian 11.
