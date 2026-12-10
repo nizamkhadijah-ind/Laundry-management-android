@@ -7,7 +7,7 @@
 - **Status Langkah 1:** COMPLETE — matriks induk dibuat dan disimpan.
 - **Status Langkah 2:** COMPLETE — rekonsiliasi identitas Domain A selesai; A11 disahkan melalui DEC-085.
 - **Status Langkah 3:** COMPLETE — audit silang seluruh 178 identitas Domain A–H PASS tanpa pengecualian identitas aktif.
-- **Status Langkah 4:** IN PROGRESS — CG-05-01, CG-05-02, dan CG-05-03 RESOLVED; CG-05-04 masih OPEN/FAIL. CG-05 tetap FAIL pada temuan aktif; pemeriksaan menyeluruh masih berjalan.
+- **Status Langkah 4:** IN PROGRESS — CG-05-01 sampai CG-05-04 RESOLVED pada level spesifikasi dokumentasi. Pemeriksaan menyeluruh relasi, kardinalitas, nullability, dan FK pada cakupan Langkah 4 tetap berjalan; status ini belum menyatakan Langkah 4 PASS.
 - **Status consistency gate keseluruhan:** **IN PROGRESS** — audit identitas lintas Domain A–H lulus; tahapan consistency gate berikutnya tetap berjalan sesuai enam langkah.
 - **Larangan:** pembuatan/perubahan DDL, Entity, DAO, schema server, dan migration tidak diizinkan berdasarkan dokumen ini saja.
 
@@ -82,7 +82,7 @@ Status awal semua pasangan adalah NOT AUDITED kecuali jika ada bukti audit spesi
 | CG-02 | Decision Register ↔ Master Table Inventory | Ownership, identitas, LOCAL/SERVER, alias, kandidat | PASS — seluruh Domain A–H | DEC-085 menetapkan A11; keputusan ownership DEC-075 dan DEC-OPEN-14/15 cocok dengan seluruh 178 identitas. Kandidat `app_update_records` dikecualikan. |
 | CG-03 | Master Table Inventory ↔ ERD Induk | Setiap identitas, domain, database, relasi dan dependency | PASS — seluruh identitas | Seluruh 178 identitas aktual di inventory ditemukan di ERD; tidak ada identitas inventory yang hilang. Audit relasi/dependency tetap pada CG-05/CG-06. |
 | CG-04 | Inventory ↔ Data Dictionary | Nama tabel, jumlah, domain, LOCAL/SERVER, status | PASS — seluruh identitas | Seluruh 178 identitas aktual di inventory ditemukan di Data Dictionary; tidak ada identitas inventory yang hilang. A6/A7 adalah gap implementasi, bukan konflik identitas. Detail fisik tetap di luar audit identitas. |
-| CG-05 | ERD ↔ Data Dictionary | Semua relasi, kardinalitas, kolom FK dan nullable | FAIL — temuan aktif CG-05-03/04; audit cakupan berlanjut | CG-05-01 (tasks) RESOLVED melalui DEC-086; CG-05-02 (snapshot tahap dan event) RESOLVED melalui DEC-087. Temuan aktif: sejumlah tabel anak menyimpan order_id dan order_item_id tanpa kontrak yang menjamin keduanya menunjuk order yang sama; 24 identitas aktif belum memiliki relasi ERD eksplisit. Rujuk Hasil Langkah 4. |
+| CG-05 | ERD ↔ Data Dictionary | Semua relasi, kardinalitas, kolom FK dan nullable | SUBCHECKS CG-05-01–04 RESOLVED; audit Langkah 4 tetap berjalan | CG-05-01 (tasks) DEC-086; CG-05-02 (snapshot tahap/event) DEC-087; CG-05-03 (order/item pair) DEC-088; CG-05-04 (cakupan 24 identitas dan relasi promosi/komunikasi) DEC-089. Penutupan subcheck tidak otomatis meluluskan seluruh Langkah 4. |
 | CG-06 | Data Dictionary ↔ Physical Specification | Tipe, nullability, default, PK/FK, UNIQUE/CHECK/index, referential action | NOT AUDITED | Physical Specification menyatakan sejumlah detail teknis masih memerlukan verifikasi. |
 | CG-07 | Decision Register ↔ Business Rules | Keputusan yang disetujui vs aturan operasional | NOT AUDITED | R-FIN-07 konseptual selesai; bukti teknis masih terbuka. |
 | CG-08 | Business Rules ↔ Data Dictionary/ERD | Invarian bisnis direpresentasikan oleh struktur dan relasi | NOT AUDITED | Harus mencakup transaksi lintas tabel dan histori. |
@@ -252,29 +252,30 @@ Keputusan DEC-086 menyelaraskan ERD Bagian 5.3/6.3 dan Data Dictionary C5: task_
 
 **Verifikasi silang:** Data Dictionary B11/C3/C4/C7/C10/C12/C13/C15, ERD 5.3, dan DEC-088 telah diselaraskan. CG-05-03 ditutup pada level spesifikasi dokumentasi; ini bukan bukti DDL/runtime telah diuji.
 
-### CG-05-04 — Cakupan relasi ERD tidak lengkap terhadap identitas aktif (PARTIAL — OPEN)
+### CG-05-04 — Cakupan relasi ERD tidak lengkap terhadap identitas aktif (RESOLVED)
 
 **Pekerjaan dokumentasi yang telah dilakukan:**
 - Seluruh 24 identitas yang sebelumnya hanya muncul pada daftar inventaris ERD kini dipetakan ke relasi domain pada Bagian 5.1–5.8: G2 `business_setting_versions`; C9 `storage_locations` dan C10 `order_item_storage`; D2 `payment_methods`, D5 `payment_deposit_allocations`, D6 `payment_credit_allocations`, D9 `expense_categories`; E4 `membership_tier_history`, E5 `customer_loyalty_programs`, E23 `promotions`, E24 `promotion_audiences`, E25 `customer_segments`, E26 `promotion_communications`; F6 `suppliers`, F21 `asset_maintenance_schedules`; G10 `notifications`, G11 `notification_delivery_logs`, G12 `message_templates`, G13 `communication_logs`, G20 `attachment_revisions`; H15 `package_addons`, H28 `central_admin_users`, H29 `central_admin_sessions`, H30 `central_admin_audit_logs`.
 - ERD Bagian 5.1–5.8 ditambah edge relasi untuk seluruh kelompok tersebut. Data Dictionary mendapat suplemen target FK dan kardinalitas untuk menghubungkan relasi yang sebelumnya hanya bertuliskan FK generik.
 - Relasi `notification_delivery_logs` → `notifications`, `order_item_storage` → `storage_locations`, `suppliers` → `inventory_purchases`, `asset_maintenance_schedules` → `business_assets/asset_maintenance_records`, serta relasi finance, loyalty, promotion, attachment, message template, admin, dan add-on telah dipetakan.
 
-**Sisa blocker yang memerlukan persetujuan pengguna:**
-- E26 `promotion_communications.communication_log_id` dan G13 `communication_logs.promotion_communication_id` saling menjadi FK nullable. Definisi saat ini tidak menetapkan FK mana yang kanonis atau kardinalitas relasinya.
-- Rekomendasi: pertahankan G13 `promotion_communication_id` sebagai FK kanonis (E26 1:N G13), hapus E26 `communication_log_id`, dan jangan membuat dua arah FK.
-- Tidak ada kolom yang dihapus atau constraint baru yang diberlakukan pada tahap ini; rekomendasi belum diterapkan.
+**Keputusan dan resolusi:**
+- Persetujuan pengguna dicatat sebagai DEC-089 (APPROVED-USER).
+- G13 `communication_logs.promotion_communication_id` dipertahankan sebagai satu-satunya FK nullable menuju E26 `promotion_communications`; E26 `communication_log_id` dihapus dari definisi Data Dictionary.
+- Kardinalitas ditetapkan: E26 1:N G13; setiap G13 dapat tidak memiliki komunikasi promosi atau menunjuk tepat satu E26.
+- ERD memuat edge `PROMOTION_COMMUNICATIONS o|--o{ COMMUNICATION_LOGS`; Data Dictionary E26/G13 dan suplemen kardinalitas telah diselaraskan.
 
-**Kesimpulan sementara:** gap cakupan entitas 24/24 telah ditangani dalam peta relasi dan suplemen Data Dictionary, tetapi CG-05-04 belum dapat RESOLVED karena arah FK promosi ↔ communication log masih memerlukan keputusan pengguna. Temuan ini tidak mengubah ownership, jumlah 178 identitas, atau scope implementasi.
+**Kesimpulan:** seluruh 24 identitas yang menjadi cakupan temuan telah memiliki relasi eksplisit, dan konflik FK dua arah telah diselesaikan. CG-05-04 RESOLVED pada level spesifikasi dokumentasi; bukan bukti DDL/runtime telah diuji. Ownership dan jumlah 178 identitas tidak berubah.
 
 ### Batas audit dan status
 
 - CG-05-01: RESOLVED.
 - CG-05-02: RESOLVED melalui DEC-087.
 - CG-05-03: RESOLVED melalui DEC-088.
-- CG-05-04: PARTIAL — OPEN; cakupan 24/24 dipetakan, satu relasi promosi/komunikasi menunggu persetujuan.
-- Relasi, cardinality, nullability, dan FK untuk identitas yang belum dicocokkan tetap UNVERIFIED.
+- CG-05-04: RESOLVED melalui DEC-089; cakupan 24/24 dipetakan dan relasi promosi/komunikasi ditetapkan satu arah.
 - Hasil parsing diagram hanya alat bantu cakupan; bukan bukti validitas FK fisik atau DDL.
-- Tidak ada perubahan DDL, Entity, DAO, schema server, migration, atau kode. Audit ini hanya mencatat gap dokumentasi dan relasi yang perlu direkonsiliasi.
+- CG-05-04 dinyatakan RESOLVED hanya untuk cakupan 24 identitas dan konflik relasi E26/G13; pemeriksaan relasi lainnya tetap mengikuti cakupan Langkah 4.
+- Tidak ada perubahan DDL, Entity, DAO, schema server, migration, atau kode. Perubahan ini hanya menyelaraskan spesifikasi dokumentasi.
 
 
 ## 2026-12-10 — Penyelesaian CG-05-03: integritas pasangan order dan item
