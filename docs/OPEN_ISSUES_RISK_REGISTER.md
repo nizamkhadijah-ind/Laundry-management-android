@@ -116,3 +116,14 @@ Sebelum M2/M3: R-DB-01/02/06/07/08, R-PROD-01/03/04, R-SEC-02. Sebelum M4/M5: R-
 | R-M1-02-05 | Audit event akun tidak tersedia jika dependency `audit_logs` ditunda | P1 | Masukkan kontrak audit minimum ke slice M1-02; audit wajib atomik dengan mutasi. Seluruh platform audit tetap M1-05. |
 
 Status di atas adalah daftar pekerjaan teknis Tahap 5, bukan klaim implementasi atau test lulus.
+
+
+## M1-02 — gap setelah TECH-VERIFY Tahap 5 (DOC-023)
+
+| ID | Gap | Prioritas | Exit evidence |
+|---|---|---|---|
+| R-M1-02-06 | `audit_logs` belum Room Entity/DAO; mutasi akun tidak tercatat atomik | P1 | Entity/DAO, append-only enforcement, audit transaction tests, secret-redaction tests |
+| R-M1-02-07 | `users.role/status/must_change_pin` belum DB-enforced | P1 | Trigger/constraint terpasang fresh+upgrade dan negative tests lulus |
+| R-M1-02-08 | Edit employee dan OWNER PIN reset belum tersedia | P1 | Repository/use case/UI + authorization/tenant/transaction tests |
+| R-M1-02-09 | Schema export v5 ada di artifact CI, belum tracked pada Git | P2 | `5.json` diverifikasi dan commit ke `app/schemas` |
+| R-M1-02-10 | Existing triggers (primary device/active session) belum dibuktikan pada seluruh jalur fresh/upgrade | P2 | Trigger tests fresh DB dan upgrade DB lulus |
