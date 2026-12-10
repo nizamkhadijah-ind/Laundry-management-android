@@ -352,3 +352,6 @@ Run push `48569488772` pada commit `56eacca6fa8c45e3cf2439e49f4b2bc38f12fd13` se
 
 
 | 10 Des 2026 | DOC-029–034 dibuat untuk spesifikasi fisik kandidat Domain C–H; DOC-035 mengaudit dependency lintas-domain A–H. Domain D count dikoreksi 24→26; Domain H boundary 8 LOCAL+30 SERVER ditegaskan; konflik klasifikasi F dan open decisions dicatat. | Tidak ada DDL, Room/server migration, source code, build, atau test dibuat/dijalankan | DOMAIN_C_PHYSICAL_DATABASE_SPECIFICATION; DOMAIN_D_PHYSICAL_DATABASE_SPECIFICATION; DOMAIN_E_PHYSICAL_DATABASE_SPECIFICATION; DOMAIN_F_PHYSICAL_DATABASE_SPECIFICATION; DOMAIN_G_PHYSICAL_DATABASE_SPECIFICATION; DOMAIN_H_PHYSICAL_DATABASE_SPECIFICATION; CROSS_DOMAIN_PHYSICAL_SPEC_A-H_AUDIT; DATA_DICTIONARY_FINAL | SPECIFICATION A–H COMPLETE FOR REVIEW; TECH-VERIFY OPEN |
+
+
+| 10 Des 2026 | Audit kedua DOC-030/DOC-032 menambahkan kontrol gabungan D4+D5+D6, cardinality D7/D8, provenance D23→D8A, snapshot cutoff F12/F13, dan unique movement+batch F17. | Tidak ada DDL/migration/code dibuat; CI PR otomatis berjalan terpisah dan bukan bukti TECH-VERIFY domain | DOMAIN_D_PHYSICAL_DATABASE_SPECIFICATION; DOMAIN_F_PHYSICAL_DATABASE_SPECIFICATION; CROSS_DOMAIN_PHYSICAL_SPEC_A-H_AUDIT | OPEN / TECH-VERIFY OPEN |
