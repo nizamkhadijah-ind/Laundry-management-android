@@ -125,3 +125,10 @@ Keputusan menetapkan domain owner/lokasi database, bukan mengesahkan definisi fi
 | ID | Keputusan | Status |
 |---|---|---|
 | DEC-075 | Untuk satu tabel fisik per nama di Domain G, gunakan definisi G1–G3: G1 `value_type=STRING/NUMBER/BOOLEAN/JSON`; G2 `setting_value_snapshot`, `changed_by_user_id`, `change_reason`; G3 `next_number`, `padding_length`, `reset_policy` dan document_type ORDER/RECEIPT/PAYMENT/EXPENSE/OTHER. A8–A10 menjadi legacy alias, bukan tabel fisik. | APPROVED-USER — 2026-12-10, pengguna mendelegasikan pilihan teknis sesuai rekomendasi |
+
+
+## Konfigurasi aplikasi — 2026-12-10
+
+| ID | Keputusan | Status | Sumber |
+|---|---|---|---|
+| DEC-076 | Application ID saat ini pada konfigurasi Android diterima pengguna sebagai nilai yang benar; perubahan dari nilai sebelumnya telah disetujui dan tidak boleh dianggap sebagai konflik baseline. Nilai repository saat pencatatan: com.sumberbarokah.zamira. | APPROVED-USER | Konfirmasi pengguna, 10 Des 2026; app/build.gradle.kts |
