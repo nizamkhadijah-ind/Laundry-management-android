@@ -16,7 +16,8 @@ P1 blocker: menghambat milestone aktif/berisiko data atau security. P2 high: tut
 | R-DB-05 | owner_name/phone berpotensi terduplikasi pada business dan user | P2 | Tetapkan source of truth |
 | R-DB-06 | Timestamp ISO TEXT vs INTEGER epoch ms | P1 | Pertahankan Room Long/INTEGER sampai keputusan/migration |
 | R-DB-07 | Composite tenant FK/index belum tervalidasi semua tabel | P1 | Audit relasi tenant |
-| R-DB-08 | Migration destruktif berisiko hilangkan data | P1 | Migration eksplisit, backup/preflight, upgrade test |\n| R-DB-09 | Definisi A8–A10 masih berbeda field dari G1–G3; kolom H-L07/H-L08 belum didukung sumber rinci | P1 | Telusuri sumber untuk memilih field final G1–G3; rancang kolom H-L07/H-L08 hanya setelah kebutuhan ditetapkan; `app_update_records` tetap deferred |
+| R-DB-08 | Migration destruktif berisiko hilangkan data | P1 | Migration eksplisit, backup/preflight, upgrade test |
+| R-DB-09 | Definisi A8–A10 masih berbeda field dari G1–G3; kolom H-L07/H-L08 belum didukung sumber rinci | P1 | Telusuri sumber untuk memilih field final G1–G3; rancang kolom H-L07/H-L08 hanya setelah kebutuhan ditetapkan; `app_update_records` tetap deferred |
 
 ## Produk dan transaksi
 | ID | Risiko/isu | Prioritas | Tindakan |
