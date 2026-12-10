@@ -53,9 +53,9 @@ Status di bawah merupakan **status awal registrasi**, bukan hasil audit konsiste
 | DOC-UI | `UI_UX_SPECIFICATION.md` | Alur UI/UX yang memakai data | REGISTERED — perlu cross-check terhadap fungsi dan status data. |
 | DOC-ARCH | `SYSTEM_ARCHITECTURE.md` | Batas komponen dan arsitektur | REGISTERED — perlu cross-check LOCAL/SERVER, offline-first dan security. |
 | DOC-DEC | `DECISION_REGISTER.md` | Sumber keputusan | CANONICAL — status setiap keputusan harus dihormati; keputusan OPEN/DEFERRED bukan keputusan final. |
-| DOC-INV | `MASTER_TABLE_INVENTORY.md` | Identitas dan ownership tabel | CANONICAL — baseline tercatat 177 identitas (145 LOCAL + 32 SERVER), 176 nama; kandidat `app_update_records` dikecualikan. |
+| DOC-INV | `MASTER_TABLE_INVENTORY.md` | Identitas dan ownership tabel | CANONICAL — baseline tercatat 178 identitas (146 LOCAL + 32 SERVER), 177 nama; kandidat `app_update_records` dikecualikan. |
 | DOC-ERD | `ERD_INDUK_FINAL.md` | Relasi dan struktur konseptual | CANONICAL — perlu audit silang seluruh identitas, relasi dan kardinalitas. |
-| DOC-DD | `DATA_DICTIONARY_FINAL.md` | Definisi tabel dan kolom | CANONICAL — memuat A5a `business_security_settings`, A6 `audit_logs`, A7 `onboarding_progress`; statusnya harus direkonsiliasi dengan inventory. |
+| DOC-DD | `DATA_DICTIONARY_FINAL.md` | Definisi tabel dan kolom | CANONICAL — memuat A11 `business_security_settings`, A6 `audit_logs`, A7 `onboarding_progress`; identitas A11 disahkan DEC-085. |
 | DOC-PHYS | `DATABASE_PHYSICAL_SPECIFICATION.md` | Kontrak fisik dan aturan constraint | CANONICAL — beberapa aturan masih membutuhkan bukti/definisi teknis final sebelum implementasi. |
 | DOC-BR | `BUSINESS_RULES.md` | Invarian dan alur bisnis | REGISTERED — perlu pemetaan aturan ke constraint/transaksi/test. |
 | DOC-API | `API_SYNC_CONTRACT.md` | Batas API dan sinkronisasi | REGISTERED — keputusan backend/API tertentu masih OPEN/DEFERRED; jangan menganggap final. |
@@ -77,9 +77,9 @@ Status awal semua pasangan adalah NOT AUDITED kecuali jika ada bukti audit spesi
 | ID | Pemeriksaan silang | Hal yang wajib dibandingkan | Status awal | Bukti/temuan awal |
 |---|---|---|---|---|
 | CG-01 | Decision Register ↔ Project Baseline | Keputusan approved/open/deferred, ruang lingkup, baseline | NOT AUDITED | Baseline memuat ringkasan keputusan; perlu validasi seluruh perubahan terbaru. |
-| CG-02 | Decision Register ↔ Master Table Inventory | Ownership, identitas, LOCAL/SERVER, alias, kandidat | NOT AUDITED | Baseline inventaris terbaru 177; G owns G1–G3; A8–A10 legacy alias. |
-| CG-03 | Master Table Inventory ↔ ERD Induk | Setiap identitas, domain, database, relasi dan dependency | NOT AUDITED | Inventory mencatat 177; ERD memiliki riwayat bagian/angka lebih lama yang harus dibaca sesuai snapshot terbaru. |
-| CG-04 | Inventory ↔ Data Dictionary | Nama tabel, jumlah, domain, LOCAL/SERVER, status | FAIL / BLOCKED | A5a `business_security_settings` tercantum di Dictionary dan Room v4 tetapi tidak ada pada daftar Kelompok A ERD maupun inventory; A6/A7 adalah gap implementasi, bukan konflik identitas. R-DB-13 blocker; baseline 177 tidak diubah. |
+| CG-02 | Decision Register ↔ Master Table Inventory | Ownership, identitas, LOCAL/SERVER, alias, kandidat | PASS — identity/ownership | DEC-085 menetapkan A11 `business_security_settings`; baseline 178. G owns G1–G3; A8–A10 tetap legacy alias. |
+| CG-03 | Master Table Inventory ↔ ERD Induk | Setiap identitas, domain, database, relasi dan dependency | PASS — identity list | A11 `business_security_settings` tercantum pada kedua dokumen; baseline 178. Relasi/dependency teknis tetap masuk CG-05/CG-06. |
+| CG-04 | Inventory ↔ Data Dictionary | Nama tabel, jumlah, domain, LOCAL/SERVER, status | PASS — identity list | A11 `business_security_settings` tercantum pada Dictionary dan inventory; baseline 178 (146 LOCAL + 32 SERVER; 177 nama). A6/A7 tetap gap implementasi, bukan konflik identitas. Detail fisik belum TECH-VERIFIED. |
 | CG-05 | ERD ↔ Data Dictionary | Semua relasi, kardinalitas, kolom FK dan nullable | NOT AUDITED | Perlu audit per tabel, bukan sampling. |
 | CG-06 | Data Dictionary ↔ Physical Specification | Tipe, nullability, default, PK/FK, UNIQUE/CHECK/index, referential action | NOT AUDITED | Physical Specification menyatakan sejumlah detail teknis masih memerlukan verifikasi. |
 | CG-07 | Decision Register ↔ Business Rules | Keputusan yang disetujui vs aturan operasional | NOT AUDITED | R-FIN-07 konseptual selesai; bukti teknis masih terbuka. |
@@ -98,9 +98,9 @@ Status awal semua pasangan adalah NOT AUDITED kecuali jika ada bukti audit spesi
 
 | ID | Isu | Status pada saat matriks dibuat | Pengaruh pada gate |
 |---|---|---|---|
-| CG-K01 | `business_security_settings` ada sebagai Data Dictionary A5a dan Room v4, tetapi tidak tercatat pada daftar Kelompok A ERD maupun Master Table Inventory. | OPEN — perlu keputusan eksplisit tentang identitas/ownership; jangan otomatis mengubah baseline 177. | BLOCKER untuk konsistensi Domain A; R-DB-13. |
+| CG-K01 | `business_security_settings` ada pada Room v4 dan Data Dictionary; identitasnya sebelumnya belum tercatat pada ERD/inventory. | RESOLVED — DEC-085 menetapkan A11 / Domain A / LOCAL / MVP Inti; baseline 178. | Bukan blocker identitas; detail fisik tetap diverifikasi pada gate teknis. |
 | CG-K02 | `audit_logs` dan `onboarding_progress` tercatat sebagai tabel Domain A tetapi belum ditemukan sebagai Room entity/DAO/repository. | IMPLEMENTATION GAP — bukan konflik identitas dokumen. | Jangan menghapus identitas desain; implementasi dan migrasi belum tersedia. |
-| CG-K03 | Room v4 memiliki enam entity; lima terpetakan ke lima identitas inventory A dan satu adalah A5a `business_security_settings` yang belum direkonsiliasi. | IMPLEMENTATION GAP / IDENTITY CONFLICT. | Tidak membuktikan keseluruhan kontrak Domain A lulus. |
+| CG-K03 | Room v4 memiliki enam entity; enam terpetakan ke identitas inventory A setelah DEC-085 mengesahkan A11. | IMPLEMENTATION GAP — A6/A7 belum ada di Room. | Tidak membuktikan keseluruhan kontrak Domain A lulus. |
 | CG-K04 | Domain B, C, D, E, F, G belum memiliki implementasi entity/database sesuai hasil audit 10 Desember 2026; Domain H lokal/server juga belum diimplementasikan. | NOT IMPLEMENTED IN AUDITED MAIN sesuai cakupan audit sebelumnya. | Gate spesifikasi dapat diaudit; gate implementasi belum dapat dinyatakan lulus. |
 | CG-K05 | Domain D R-FIN-07 selesai secara konseptual, belum DDL/constraint/test teknis. | SPECIFICATION-RESOLVED / TECHNICAL VERIFICATION PENDING IMPLEMENTATION. | Semua keputusan R-FIN-07 wajib masuk checklist fisik dan test sebelum DDL. |
 | CG-K06 | Backend pusat, pilihan PostgreSQL pusat, auth/API/deployment, enkripsi DB lokal, dan backup/retensi memiliki keputusan OPEN/DEFERRED. | OPEN/DEFERRED sesuai register saat audit readiness. | Memblokir bagian server/security yang bergantung padanya; tidak otomatis memblokir seluruh slice lokal. |
