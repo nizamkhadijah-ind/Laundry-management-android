@@ -676,6 +676,11 @@ Koreksi final: `inventory_purchase_payments` wajib masuk daftar karena sebelumny
 | H-L07 | central_announcement_cache | Cache pengumuman pusat | MVP Lanjutan |
 | H-L08 | announcement_acknowledgement_queue | Antrean acknowledgement offline | MVP Lanjutan |
 
+**Detail yang berhasil dipulihkan dari arsip spesifikasi H:**
+- H-L07 `central_announcement_cache`: cache offline memuat identitas/versi pengumuman, snapshot isi, kategori, mandatory, masa berlaku, snapshot target, dan signature. Unique key konseptual `(announcement_id, announcement_version)`. Server tetap authoritative.
+- H-L08 `announcement_acknowledgement_queue`: antrean ACK baca pengumuman wajib memuat identitas/versi pengumuman, user, idempotency key, serta waktu baca/kirim/konfirmasi. Unique key konseptual `(announcement_id, announcement_version, user_id)`. ACK baru dianggap resmi setelah server mengonfirmasi.
+- Nama/tipe kolom fisik, PK, lifecycle retry, relasi identitas user/device, expiry/withdrawal, dan retensi belum didefinisikan. Kedua tabel tetap PARTIAL; tidak boleh dibuat DDL berdasarkan tebakan.
+
 **Kandidat yang belum disahkan:** `app_update_records` muncul pada salah satu daftar ERD yang dibuat assistant, tetapi tidak ditemukan sebagai keputusan eksplisit pengguna atau definisi Data Dictionary. Karena belum ada kebutuhan bisnis yang terverifikasi, tabel ini tidak dihitung dan tidak masuk baseline fisik.
 
 ### 2.9. Ringkasan inventaris database lokal
