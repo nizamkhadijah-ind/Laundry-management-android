@@ -171,4 +171,4 @@ Perbaikan dokumentasi untuk menutup temuan audit tetap diperbolehkan dan harus d
 - Tidak ada build, migration, unit test, integration test, atau device test dalam langkah ini.
 - Tidak ada DDL, Entity, DAO, atau migration yang dibuat/diubah.
 
-Lihat `DATABASE_CONSTRAINT_AUDIT_A-H.md` Bagian 12, `DATABASE_PHYSICAL_SPECIFICATION.md` Bagian 13, `VERIFICATION_MATRIX_AND_PLAN.md` Bagian 2Z.5, serta R-DB-13/R-DB-15.
+Lihat `DATABASE_CONSTRAINT_AUDIT_A-H.md` Bagian 12, `DATABASE_PHYSICAL_SPECIFICATION.md` Bagian 13, `VERIFICATION_MATRIX_AND_PLAN.md` Bagian 2Z.5, serta R-DB-13.
