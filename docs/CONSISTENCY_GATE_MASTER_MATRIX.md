@@ -311,7 +311,7 @@ Keputusan DEC-086 menyelaraskan ERD Bagian 5.3/6.3 dan Data Dictionary C5: task_
 
 ## 13. Hasil Langkah 5 — Audit Dependensi dan Kesiapan Pengujian (10 Desember 2026)
 
-**Status Langkah 5: IN PROGRESS / NOT PASS.** Audit dependency dan readiness telah dijalankan serta didokumentasikan, tetapi kesiapan belum memenuhi syarat PASS.
+**Status pekerjaan audit Langkah 5: COMPLETE. Hasil readiness: NOT PASS / NOT READY FOR BROAD IMPLEMENTATION.** Dependency map dan test-readiness evidence telah diperiksa serta didokumentasikan. Audit selesai sebagai pekerjaan pemeriksaan; status NOT PASS tetap melekat pada kesiapan implementasi/pengujian, bukan berarti pemeriksaan masih belum dikerjakan.
 
 ### 13.1 Dependency audit
 
@@ -342,9 +342,9 @@ Keputusan DEC-086 menyelaraskan ERD Bagian 5.3/6.3 dan Data Dictionary C5: task_
 
 ### 13.4 Putusan
 
-- **Dependency map:** PARTIAL — urutan utama telah dicatat; beberapa keputusan domain tetap membatasi milestone spesifik.
+- **Dependency map:** COMPLETE pada tingkat sequencing dan classification; urutan domain/milestone telah dicatat. DEC-OPEN-01/11 membatasi acceptance M4; DEC-OPEN-04/05 membatasi keputusan inventory; DEC-OPEN-08/09 membatasi backup/retensi dan release luas. H/server/sync tetap DEFERRED dan bukan prasyarat MVP lokal.
 - **Test readiness:** NOT READY FOR BROAD IMPLEMENTATION.
-- **Langkah 5:** IN PROGRESS / NOT PASS. Konflik scope M1-02 telah ditutup melalui DEC-090; blocker readiness yang tersisa (schema export v5, CI terbaru, instrumentation/uji fisik, dan test operasional B–H) tetap harus diselesaikan/dibuktikan.
-- **Consistency gate keseluruhan:** tetap IN PROGRESS. Langkah 4 tetap COMPLETE. Tidak ada DDL, Entity, DAO, schema server, migration, atau kode aplikasi yang dibuat/diubah dalam Langkah 5.
+- **Langkah 5:** pekerjaan audit COMPLETE; hasil readiness NOT PASS. Konflik scope M1-02 telah ditutup melalui DEC-090. Blocker readiness yang masih memerlukan bukti adalah schema export v5, CI pada kode terbaru, instrumentation/uji fisik, serta test operasional B–H. Keberadaan test source/TC ID bukan bukti test dijalankan.
+- **Consistency gate keseluruhan:** tetap IN PROGRESS. Langkah 4 tetap COMPLETE; Langkah 6 belum dijalankan. Tidak ada DDL, Entity, DAO, schema server, migration, atau kode aplikasi yang dibuat/diubah dalam Langkah 5.
 
 Bukti detail: `VERIFICATION_MATRIX_AND_PLAN.md` Bagian 2Z.6, `TEST_STRATEGY_ACCEPTANCE_MATRIX.md`, dan `IMPLEMENTATION_ROADMAP.md`.
