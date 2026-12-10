@@ -88,7 +88,7 @@ Kolom: id, business_id, purchase_id, supplier_payment_id, allocated_amount, crea
 Kolom: id, business_id, stocktake_number, status, started_at, completed_at?, created_by_user_id, approved_by_user_id?, notes?, created_at. UNIQUE business/id and business/stocktake_number. FK A2 actors. CHECK status DRAFT/COUNTING/REVIEW/COMPLETED/CANCELLED; completed_at required for COMPLETED. Stocktake has stable cutoff/snapshot reference; cannot overwrite movement history.
 
 ### F13 stocktake_items
-Kolom: id, business_id, stocktake_id, inventory_item_id, system_quantity_snapshot, physical_quantity?, difference_quantity?, counted_by_user_id?, counted_at?, notes?. UNIQUE business/id and UNIQUE(business_id,stocktake_id,inventory_item_id). FK F12/F2/A2 tenant-aware. CHECK snapshot>=0; physical>=0 when set; difference=physical-snapshot. Final delta must account for movements posted after snapshot cutoff before adjustment. Count values are immutable after stocktake finalization; correction via new stocktake/adjustment.
+Kolom: id, business_id, stocktake_id, inventory_item_id, system_quantity_snapshot, physical_quantity?, difference_quantity?, counted_by_user_id?, counted_at?, notes?. UNIQUE business/id and UNIQUE(business_id,stocktake_id,inventory_item_id). FK F12/F2/A2 tenant-aware. CHECK snapshot>=0; physical>=0 when set; difference=physical-snapshot. Current DD does not expose an explicit snapshot_at or movement watermark on F12/F13; add a stable snapshot cutoff field or define equivalent immutable sequence watermark before DDL. Final delta must account for movements posted after that cutoff before adjustment. Count values are immutable after stocktake finalization; correction via new stocktake/adjustment.
 
 ### F14 inventory_adjustments
 Kolom: id, business_id, adjustment_number, adjustment_type, reason, status, created_by_user_id, approved_by_user_id?, created_at, approved_at?. UNIQUE business/id and business/adjustment_number. FK A2 actors. CHECK type CORRECTION/DAMAGE/LOSS/FOUND/OTHER; status DRAFT/APPROVED/REJECTED. Approval required before F15/F3 movement posts. Approved adjustment immutable; correction via new adjustment.
@@ -100,7 +100,7 @@ Kolom: id, business_id, adjustment_id, inventory_item_id, quantity_difference, u
 Kolom: id, business_id, inventory_item_id, batch_number, manufactured_at?, received_at, expiry_date?, initial_quantity, unit_cost_snapshot?, status, created_at. UNIQUE business/id and UNIQUE(business_id,inventory_item_id,batch_number). FK F2 tenant-aware. CHECK initial_quantity>0; status ACTIVE/EXPIRED/DEPLETED/BLOCKED; expiry>received when both known. Batch remaining derived from F17 allocations/movements, not manually edited.
 
 ### F17 inventory_batch_allocations
-Kolom: id, business_id, inventory_movement_id, stock_batch_id, allocated_quantity, created_at. UNIQUE business/id. FK F3/F16 tenant-aware. CHECK allocated_quantity>0. Aggregate allocation for a movement equals absolute movement quantity when batch tracking is enabled; cannot exceed remaining batch stock. FEFO ordering, no expired/blocked batch, atomic decrement. This table is owned by F (DEC-OPEN-14).
+Kolom: id, business_id, inventory_movement_id, stock_batch_id, allocated_quantity, created_at. UNIQUE business/id. FK F3/F16 tenant-aware. UNIQUE(business_id,inventory_movement_id,stock_batch_id) to prevent duplicate movement/batch rows. CHECK allocated_quantity>0. Aggregate allocation for a movement equals absolute movement quantity when batch tracking is enabled; cannot exceed remaining batch stock. FEFO ordering, no expired/blocked batch, atomic decrement. This table is owned by F (DEC-OPEN-14).
 
 ### F18 asset_categories
 Kolom: id, business_id, category_code, category_name, description?, status, created_at. UNIQUE business/id and business/category_code. CHECK status ACTIVE/INACTIVE.
@@ -142,7 +142,7 @@ F1 category_code; F2 item_code/category/status; F3 item/time and four source par
 | F-COST-03 | DEC-OPEN-04 FIFO vs weighted average remains OPEN; do not freeze valuation algorithm | OPEN |
 | F-MOVE-04 | F3 exact-one-of-four source and unique posting needs executable constraints/tests | TECH-VERIFY OPEN |
 | F-RECEIPT-05 | Partial receipts, rejected quantity, and over-delivery approval need aggregate atomic tests | REQUIREMENT |
-| F-STOCKTAKE-06 | Snapshot plus movements-after-cutoff reconciliation needs deterministic transaction design | REQUIREMENT |
+| F-STOCKTAKE-06 | F12/F13 do not currently define an explicit snapshot timestamp or movement sequence watermark; add a deterministic cutoff before DDL | OPEN — schema gap |
 | F-BATCH-07 | FEFO allocations must sum to movement and prevent expired/blocked/negative stock | REQUIREMENT |
 | F-FINANCE-08 | D20 supplier payment/F11 allocations and F23/D10 expense linkage must not double-post | CROSS-DOMAIN REQUIREMENT |
 | F-ASSET-09 | USAGE_BASED maintenance schedule lacks meter/counter data definition | OPEN — defer usage-based mode |
