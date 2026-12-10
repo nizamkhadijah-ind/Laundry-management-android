@@ -64,7 +64,7 @@ APPROVED-USER = persetujuan eksplisit pengguna; APPROVED-BASELINE = termuat seba
 | DEC-056 | Snapshot untuk master yang dapat berubah | APPROVED-BASELINE |
 | DEC-057 | Migration eksplisit non-destruktif | APPROVED-BASELINE |
 | DEC-058 | PostgreSQL pusat masih kandidat | OPEN |
-| DEC-059 | Inventaris tabel A–H belum kanonis: union kerja 173 identitas fisik (141 LOCAL +32 SERVER) dan 172 nama berbeda; ownership diputuskan tetapi ERD/DD dan detail schema belum diselaraskan | OPEN |
+| DEC-059 | Baseline ERD/DD 172 identitas fisik (140 LOCAL+32 SERVER), 171 nama berbeda; `app_update_records` dikeluarkan sebagai kandidat belum disahkan; field/relasi masih OPEN | OPEN |
 
 ## Security dan program mitra
 | ID | Keputusan | Status |
@@ -116,4 +116,4 @@ Pengguna menginstruksikan agar rekonsiliasi dilanjutkan mengikuti rekomendasi te
 - **DEC-OPEN-14 (disahkan):** `central_approval_request_queue` dimiliki H LOCAL; `supplier_payments` hanya D LOCAL; `inventory_batch_allocations` dimiliki F LOCAL.
 - **DEC-OPEN-15 (disahkan):** H memakai 8 LOCAL+30 SERVER. Cache pengumuman dan antrean acknowledgement berada di H LOCAL. E memuat `partner_program_rules` LOCAL cache, `partner_program_rules` SERVER authoritative, dan `central_partner_rewards` SERVER; total E=26 LOCAL+2 SERVER. Nama server acknowledgement kanonis `announcement_acknowledgements`.
 
-Keputusan menetapkan domain owner/lokasi database, bukan mengesahkan definisi fisik. ID lama H34/H38 perlu direlokasi menjadi E27/E28; H-L07/H-L08 perlu dipulihkan. Total global sementara tetap 173 identitas fisik (141 LOCAL+32 SERVER), 172 nama berbeda. Tidak ada FK lintas database.
+Keputusan menetapkan domain owner/lokasi database, bukan mengesahkan definisi fisik. ID lama H34/H38 perlu direlokasi menjadi E27/E28; H-L07/H-L08 perlu dipulihkan. Total baseline 172 identitas fisik (140 LOCAL+32 SERVER), 171 nama berbeda. `app_update_records` tidak dihitung karena belum disetujui sebagai tabel fisik. Tidak ada FK lintas database.
