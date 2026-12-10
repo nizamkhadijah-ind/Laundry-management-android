@@ -538,6 +538,7 @@ Serah terima parsial harus mencatat kuantitas yang diserahkan dan tidak boleh me
 | 62 | customer_credit_transfers | Transfer kredit antar pelanggan | MVP Inti |
 | 63 | supplier_payments | Pembayaran kepada pemasok              | MVP Lanjutan |
 | 64 | account_transfers | Transfer antar rekening                | MVP Inti     |
+| 65 | owner_funding_transactions | Transaksi modal, prive, dan pinjaman pemilik | MVP Inti |
 
 Catatan: settlement, komponen pembayaran, alokasi pembayaran, deposit, kredit, transfer saldo pelanggan, dan koreksi rekening termasuk rancangan MVP Inti sesuai keputusan Domain D. `supplier_payments` tetap MVP Lanjutan. Implementasi bertahap pada M5-A sampai M5-D.
 
@@ -2679,3 +2680,7 @@ A: identitas/pengguna/akses; E: loyalitas dan program mitra termasuk aturan cach
 
 ## R-FIN-07 — keputusan konseptual final (10 Desember 2026)
 Kas kecil menggunakan akun PETTY_CASH; top-up melalui transfer internal; pengeluaran melalui expenses/expense_payment_allocations; cash count adalah snapshot dan selisih yang disetujui owner memakai account_adjustments. Kontribusi modal, return modal, prive, pinjaman pemilik, dan pembayaran kembali memakai D22 owner_funding_transactions serta FK sumber ketujuh financial_transactions. Klasifikasi ekuitas/kewajiban dipisahkan dari pendapatan/biaya. Status spesifikasi selesai; DDL, constraints, atomicity/idempotency, reversal, dan pengujian teknis tetap terbuka.
+
+
+### D22 — owner_funding_transactions
+`businesses` 1:N D22; `users` 1:N melalui owner/requester/approver; `financial_accounts` 1:N; D22 1:0..1 `financial_transactions` melalui `owner_funding_transaction_id`; satu posting `account_transactions` saat POSTED. Lima tipe event: kontribusi modal, pengembalian modal, prive, pinjaman pemilik diterima, dan pembayaran kembali pinjaman. Kas kecil memakai akun PETTY_CASH, top-up melalui account_transfers, expense memakai expenses/expense_payment_allocations, cash count snapshot, selisih memakai account_adjustments.
