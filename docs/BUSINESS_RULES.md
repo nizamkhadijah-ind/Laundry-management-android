@@ -100,6 +100,16 @@
 11. Koreksi dilakukan dengan reversal/adjustment yang memiliki referensi ke transaksi asal, alasan, aktor, waktu, dan audit. Tidak boleh mengedit posting lama.
 12. Semua posting, alokasi, transfer, dan perubahan status yang saling bergantung harus atomik dan idempotent.
 
+13. Kas kecil direpresentasikan sebagai akun kas tersendiri; pengisian ulang dari kas utama/rekening adalah transfer internal, bukan pendapatan.
+14. Pengeluaran kas kecil tetap menggunakan pencatatan pengeluaran yang sama; jangan membuat ledger pengeluaran kedua khusus kas kecil.
+15. Saldo kas kecil berasal dari ledger. Pemeriksaan fisik mencatat saldo terhitung, saldo fisik, selisih, alasan, aktor, waktu, dan bukti bila ada.
+16. Selisih kas kecil tidak boleh mengedit saldo atau posting lama; koreksi harus menjadi transaksi adjustment/reversal yang dapat ditelusuri.
+17. Setoran modal pemilik dan tambahan modal menambah ekuitas, bukan pendapatan usaha.
+18. Penarikan pribadi (prive) dan pengembalian modal mengurangi ekuitas; keduanya bukan biaya operasional.
+19. Pinjaman pemilik kepada usaha menambah kewajiban usaha, bukan modal atau pendapatan. Pembayaran kembali pinjaman mengurangi kewajiban, bukan biaya operasional.
+20. Setoran modal, prive, pengembalian modal, pinjaman pemilik, dan pembayaran kembali pinjaman harus memiliki akun sumber/tujuan, nominal, tanggal, aktor, alasan/keterangan, referensi bukti, dan jejak audit.
+21. Seluruh kejadian pemilik/kas kecil yang memengaruhi uang harus diposting atomik ke ledger akun. Kegagalan salah satu bagian harus membatalkan seluruh rangkaian; saldo tidak boleh diedit langsung.
+
 
 ## 9. Kredit mitra parfum
 
