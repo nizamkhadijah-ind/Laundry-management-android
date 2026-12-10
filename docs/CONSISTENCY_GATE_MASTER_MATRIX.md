@@ -410,3 +410,19 @@ Putusan ini bukan kegagalan seluruh dokumen. Audit dokumentasi konseptual telah 
 
 Sebelum DDL/migration per slice: (a) keputusan terkait tidak OPEN; (b) DD/ERD/Physical Spec/Business Rules konsisten pada tabel dan kolom yang disentuh; (c) PK/FK tenant-aware, UNIQUE/CHECK/index/delete action ditetapkan; (d) transaksi, idempotency, reversal dan audit ditentukan; (e) test case expected result tersedia; (f) migration/schema test lulus; (g) APK dan acceptance perangkat dicatat. Backend/H/sync mengikuti gate terpisah setelah keputusan backend disahkan.
 
+
+
+## 18. Rekonsiliasi dokumentasi Tahap 1 — 10 Desember 2026
+
+**Status: COMPLETE — enam temuan inkonsistensi lintas dokumen telah ditangani pada tingkat dokumentasi.** Pekerjaan ini tidak mengubah keputusan produk yang telah disetujui dan tidak menyatakan DDL, implementasi, atau acceptance milestone lulus.
+
+| Temuan audit | Rekonsiliasi | Status |
+|---|---|---|
+| Functional Specification menyebut konflik relasi B masih terbuka, padahal CG-05/Langkah 4 telah PASS pada tingkat spesifikasi. | DOC-004 diperbarui: relasi/cakupan tersebut resolved pada tingkat spesifikasi; TECH-VERIFY fisik tetap OPEN sesuai CG-06–CG-09. | RESOLVED — dokumentasi |
+| System Architecture menyebut enam sumber `financial_transactions`, sedangkan DEC-081/084 menetapkan tujuh. | DOC-006 diperbarui dengan tujuh FK sumber eksplisit, termasuk `owner_funding_transaction_id` dari D22. | RESOLVED — dokumentasi |
+| README menyebut Master Table Inventory belum final. | README diperbarui menjadi sumber kanonis identitas/ownership dengan baseline 178 identitas fisik (146 LOCAL + 32 SERVER), 177 nama berbeda; status verifikasi fisik dijelaskan terpisah. | RESOLVED — dokumentasi |
+| Test Strategy masih mencatat run pasca-merge dalam status IN PROGRESS. | Snapshot diperbarui berdasarkan run push `48559088303` pada HEAD `3a38b0a28259faa99c400d377b4981a1b4eeda4c`, yang terverifikasi `completed / success`. | RESOLVED — bukti CI diperbarui |
+| Roadmap M0 menyebut Light/Dark/System, sementara UI/UX menyatakan baseline tema terang. | Roadmap M0 kini memakai tema terang; Dark/System memerlukan keputusan eksplisit sebelum menjadi acceptance requirement. | RESOLVED — dokumentasi |
+| DEC-090 mengecualikan login umum dari M1-02 tanpa titik spesifikasi berikutnya yang jelas. | Roadmap menandai M1-04 sebagai tahap yang wajib menetapkan alur login umum/pergantian pengguna sebelum implementasi sesi; tidak mengubah scope M1-02. | RESOLVED — penempatan spesifikasi; detail desain masih harus dibuat sebelum M1-04 |
+
+**Batas tahap:** hanya rekonsiliasi dokumentasi dan pembaruan bukti CI. Tidak ada perubahan source aplikasi, DDL, Room Entity/DAO, schema server, migration, atau keputusan bisnis baru. Consistency Gate keseluruhan tetap NOT PASSED / BLOCKED untuk global schema freeze sampai temuan teknis dan keputusan terbuka yang tercantum pada Bagian 14 diselesaikan.

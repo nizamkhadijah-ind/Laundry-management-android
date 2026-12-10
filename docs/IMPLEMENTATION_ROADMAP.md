@@ -22,7 +22,7 @@ Laporan AI Studio bukan bukti tunggal. Verifikasi dilakukan dari kode, hasil CI,
 Ruang lingkup:
 - Konfigurasi Android Gradle project dan application ID yang disepakati saat pembuatan proyek.
 - Kotlin, Jetpack Compose, Material 3.
-- Tema Light/Dark/System.
+- Tema terang (baseline UI/UX saat ini). Dark/System tidak menjadi kriteria M0 sampai ada keputusan produk eksplisit.
 - Navigasi dasar dan struktur package awal.
 - Penanganan state loading, empty, dan error sederhana.
 - Konfigurasi GitHub Actions untuk build debug.
@@ -61,7 +61,7 @@ Uji fisik:
 | M1-01 | `businesses` | Fondasi Room, identitas usaha lokal, repository, validasi satu usaha utama, transaksi update atomik, dan migration awal. |
 | M1-02 | `users` | Akun OWNER/EMPLOYEE, relasi tenant ke `businesses`, pembuatan akun OWNER melalui repository, validasi enam digit PIN, KDF dengan salt acak per pengguna, verifikasi PIN, UI pengelolaan pegawai dasar, dan alur forced PIN change. UI login umum tetap di luar cakupan M1-02. |
 | M1-03 | `user_permissions` | Izin individual, default-deny untuk tindakan yang dilindungi, unique per business/user/permission, dan pemeriksaan izin di domain/repository. |
-| M1-04 | `registered_devices`, `user_sessions` | Identitas instalasi perangkat lokal, satu perangkat utama pada MVP, sesi multi-pengguna, lock/resume, auto-lock, dan pergantian pengguna. |
+| M1-04 | `registered_devices`, `user_sessions` | Identitas instalasi perangkat lokal, satu perangkat utama pada MVP, sesi multi-pengguna, lock/resume, auto-lock, dan pergantian pengguna. Sebelum implementasi, spesifikasi harus menetapkan alur masuk/login umum dan pergantian pengguna yang menggunakan sesi; UI login umum tidak termasuk M1-02 dan tidak boleh diasumsikan sudah dirancang hanya dari keputusan DEC-090. |
 | M1-05 | `audit_logs` | Audit append-only untuk tindakan penting; actor, approver, alasan, dan correlation ditelusuri sesuai keputusan autentikasi/approval. Rahasia autentikasi tidak boleh masuk log. |
 | M1-06 | `onboarding_progress` | Progres pengaturan awal yang dapat dilanjutkan dan disimpan lokal. |
 | M1-07 | `business_settings`, `business_setting_versions` | Pengaturan terstruktur per key dan versi historis immutable; perubahan konfigurasi tidak menimpa histori. |
