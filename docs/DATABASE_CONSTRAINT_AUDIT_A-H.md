@@ -389,3 +389,5 @@ DOC-036 `TECHNICAL_FINALIZATION_DECISIONS_A-H.md` adalah otoritas addendum terba
 Audit ini tetap membedakan SOURCE-RECOVERED, SPECIFICATION-RESOLVED, dan TECH-VERIFIED. Keputusan desain yang telah ditutup tidak membuktikan bahwa constraint telah dibuat di SQLite/Room/PostgreSQL. DDL, migration, schema export, tenant-negative, concurrency, atomicity, idempotency, ledger reconstruction, dan uji perangkat tetap wajib sebelum TECH-VERIFY PASS.
 
 DEC-OPEN-04/05, DEC-OPEN-08/09, DEC-058/OPEN-06/07 tetap OPEN/DEFERRED pada ruang lingkup masing-masing; tidak boleh dipaksa menjadi keputusan schema.
+
+Residual H22: invoice item snapshot nama/jenis paket atau add-on, quantity, tax/discount basis, dan rekonsiliasi line_total belum ditetapkan. H22 tetap OPEN; jangan menurunkan DDL server dari field asumsi.
