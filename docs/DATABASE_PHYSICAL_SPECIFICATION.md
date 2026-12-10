@@ -211,3 +211,14 @@ Keputusan DEC-083/084 telah menutup pemetaan konseptual, bukan verifikasi teknis
 
 ### Batas verifikasi R-FIN-07
 Belum ada DDL final, Room Entity/migration, atau bukti uji. TECH-VERIFY wajib membuktikan composite FK dan unique parent keys, tujuh-source exclusivity serta unique source posting, validasi arah IN/OUT per tipe, approval, larangan saldo negatif dan batas repayment/capital return, cash count snapshot/variance, satu adjustment maksimum per count, atomic posting, retry/idempotency, reversal, audit, serta rekonstruksi saldo dari ledger. Jangan menandai TECH-VERIFIED sebelum bukti schema dan pengujian tersedia.
+
+
+## 13. Consistency gate Domain A — hasil rekonsiliasi 2026-12-10
+
+Status Domain A belum lulus consistency gate. Terdapat gap identitas `business_security_settings` (A5a): definisinya ada pada Data Dictionary dan implementasi Room v4, tetapi tidak tercantum pada daftar Kelompok A di ERD Induk Final maupun Master Table Inventory baseline 177. Jangan membuat DDL baru, menghapus tabel, atau mengubah baseline sebelum identitas/ownership diselesaikan melalui keputusan eksplisit.
+
+Audit source Room juga menemukan dua ketidaksesuaian terhadap kontrak tenant-aware pada Data Dictionary: `users.business_id` dan `registered_devices.business_id` memakai FK tunggal ke `businesses(id)`, sedangkan kamus data mensyaratkan composite FK tenant-aware. `user_permissions` dan kedua relasi `user_sessions` sudah memakai composite FK ke parent yang sesuai. Temuan ini adalah gap implementasi aktual, bukan alasan mengubah kontrak konseptual. Koreksi harus disertai parent unique key yang sesuai, migration non-destruktif, dan pengujian lintas-tenant.
+
+`audit_logs` dan `onboarding_progress` tetap terdaftar sebagai desain Domain A tetapi belum memiliki Room entity/DAO/repository pada source tree yang diaudit. Hal tersebut merupakan gap implementasi, bukan konflik identitas dokumen.
+
+Tidak ada DDL, Entity, DAO, atau migration yang dibuat/diubah dalam rekonsiliasi ini.
