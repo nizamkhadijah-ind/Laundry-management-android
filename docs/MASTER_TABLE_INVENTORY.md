@@ -1,5 +1,7 @@
 # Master Table Inventory — Zamira Wash
 
+**Baseline aktif: 172 identitas fisik (140 LOCAL+32 SERVER), 171 nama berbeda.** Satu kandidat `app_update_records` dicatat terpisah dan tidak dihitung karena belum ada sumber persetujuan pengguna atau definisi DD.
+
 **Status: OPEN — master kerja berdasarkan identitas fisik database, belum inventaris final yang disetujui.**  
 **Kunci identitas:** `(database, table_name)`, bukan nama tabel saja. Nama yang sama pada database lokal dan server dapat mewakili dua tabel fisik berbeda jika fungsi dan database-nya berbeda.
 
@@ -16,18 +18,19 @@
 
 | Ukuran | Hasil |
 |---|---:|
-| Identitas fisik pada ERD rinci setelah rekonsiliasi daftar | 173 (141 LOCAL +32 SERVER) |
+| Identitas fisik pada ERD rinci setelah rekonsiliasi daftar | 172 (140 LOCAL +32 SERVER) |
 | Identitas fisik Data Dictionary setelah duplikasi A8–A10 digabung | 172 (140 LOCAL +32 SERVER) |
-| ID tabel/legacy unik pada Data Dictionary | 175 |
+| ID tabel/legacy unik pada Data Dictionary | 175 (termasuk A8–A10 legacy) |
 | Identitas fisik yang ada pada kedua dokumen | 172 |
-| Hanya ada pada ERD (database-qualified) | 1 (`app_update_records`) |
+| Hanya ada pada ERD (database-qualified) | 0 |
 | Hanya ada pada Data Dictionary (database-qualified) | 0 |
-| **Union identitas fisik sementara** | **173 (141 LOCAL + 32 SERVER)** |
-| Nama tabel berbeda tanpa membedakan database | 172 |
+| **Baseline identitas fisik yang didukung kedua dokumen** | **172 (140 LOCAL +32 SERVER)** |
+| Nama tabel berbeda tanpa membedakan database | 171 |
+| Kandidat belum disahkan (tidak dihitung) | 1 (`app_update_records`) |
 
-**Koreksi hitungan:** 172 adalah jumlah nama tabel berbeda; 173 adalah identitas fisik database-qualified karena `partner_program_rules` mempunyai cache LOCAL E12 dan authoritative SERVER E27. Setelah daftar ERD dan Data Dictionary diselaraskan, satu-satunya identitas yang masih belum memiliki definisi DD adalah `app_update_records`.
+**Koreksi hitungan:** `partner_program_rules` memiliki dua identitas fisik karena cache E12 berada di LOCAL dan sumber E27 berada di SERVER. Setelah menggabungkan A8–A10 sebagai legacy alias, ERD dan Data Dictionary sama-sama memuat 172 identitas fisik. `app_update_records` dikeluarkan karena hanya muncul pada rancangan assistant dan belum mendapat persetujuan pengguna.
 
-## 3. Master inventory — 173 identitas fisik
+## 3. Master inventory — 172 identitas fisik +1 kandidat
 
 **Ownership disahkan 2026-12-10:** tiga tabel pengaturan→G; approval queue, announcement cache dan acknowledgement queue→H LOCAL; `supplier_payments`→D; `inventory_batch_allocations`→F; `partner_program_rules` (cache LOCAL dan sumber SERVER) serta `central_partner_rewards` SERVER→E. Baseline H=8 LOCAL+30 SERVER; E=26 LOCAL+2 SERVER. Total global tetap 141 LOCAL+32 SERVER. Definisi/ID ERD dan Data Dictionary masih perlu direlokasi dan diverifikasi.
 
@@ -171,9 +174,9 @@
 | 136 | `sync_conflicts` | H | LOCAL | Ya | H6 | Ada entri; kelengkapan belum diverifikasi | Belum diaudit | Domain H; pesan spesifik belum ditautkan | Belum diverifikasi | OPEN — belum ada pada ERD rinci |
 | 137 | `sync_cursors` | H | LOCAL | Ya | H5 | Ada entri; kelengkapan belum diverifikasi | Belum diaudit | Domain H; pesan spesifik belum ditautkan | Belum diverifikasi | OPEN — belum ada pada ERD rinci |
 | 138 | `sync_operations` | H | LOCAL | Ya | H4 | Ada entri; kelengkapan belum diverifikasi | Belum diaudit | Domain H; pesan spesifik belum ditautkan | Belum diverifikasi | OPEN — belum ada pada ERD rinci |
-| 139 | `announcement_acknowledgement_queue` | H | LOCAL | Ya | H-L08 | Definisi ditambahkan; perlu audit detail | Outbox acknowledgement; idempotency perlu audit | Blueprint Domain H 8 LOCAL | APPROVED-USER | OPEN — audit detail dan constraints |
-| 140 | `app_update_records` | — | LOCAL | Ya | — | Tidak ada entri DD | Belum diaudit | Belum dipetakan; pesan spesifik belum ditautkan | Belum diverifikasi | OPEN — belum ada pada Data Dictionary |
-| 141 | `central_announcement_cache` | H | LOCAL | Ya | H-L07 | Definisi ditambahkan; perlu audit detail | Cache lokal; bukan sumber resmi | Blueprint Domain H 8 LOCAL | APPROVED-USER | OPEN — audit detail dan constraints |
+| 139 | `announcement_acknowledgement_queue` | H | LOCAL | Ya | H-L08 | Fungsi ada; field belum terverifikasi | Outbox acknowledgement; idempotency perlu audit | Rancang Aplikasi Laundry (17), assistant blueprint | APPROVED-USER untuk owner; schema OPEN | OPEN — definisi kolom dan constraints |
+| 140 | `app_update_records` | — | — | Tidak — kandidat | — | Tidak ada definisi DD | Tidak ada relasi yang disahkan | Rancang Aplikasi Laundry (11), assistant output saja | NOT APPROVED | DEFERRED — tidak dihitung dalam 172 identitas fisik |
+| 141 | `central_announcement_cache` | H | LOCAL | Ya | H-L07 | Fungsi ada; field belum terverifikasi | Cache lokal; bukan sumber resmi | Rancang Aplikasi Laundry (17), assistant blueprint | APPROVED-USER untuk owner; schema OPEN | OPEN — definisi kolom dan constraints |
 | 142 | `announcement_acknowledgements` | H | SERVER | Ya | H36 | Ada entri; kelengkapan belum diverifikasi | Belum diaudit | Domain H; pesan spesifik belum ditautkan | Belum diverifikasi | OPEN — audit detail |
 | 143 | `announcement_targets` | H | SERVER | Ya | H35 | Ada entri; kelengkapan belum diverifikasi | Belum diaudit | Domain H; pesan spesifik belum ditautkan | Belum diverifikasi | OPEN — audit detail |
 | 144 | `business_addon_subscriptions` | H | SERVER | Ya | H16 | Ada entri; kelengkapan belum diverifikasi | Belum diaudit | Domain H; pesan spesifik belum ditautkan | Belum diverifikasi | OPEN — audit detail |
@@ -263,14 +266,14 @@ Status `APPROVED-USER` hanya untuk keputusan yang benar-benar disetujui pengguna
 1. Audit perbedaan kolom A8–A10 versus G1–G3 dan putuskan definisi fisik final setelah sumber ditelusuri.
 2. Audit E12 cache LOCAL versus E27 authoritative SERVER; pastikan sinkronisasi tidak membuat FK lintas database.
 3. Audit H-L07/H-L08, terutama idempotency acknowledgement, retensi cache, dan status konfirmasi server.
-4. Verifikasi apakah `app_update_records` benar-benar disetujui sebagai tabel fisik; lengkapi DD jika ya, atau keluarkan dari ERD jika tidak.
+4. Pertahankan `app_update_records` di luar baseline sampai ada kebutuhan dan persetujuan eksplisit.
 5. Audit seluruh PK/FK/composite FK/UNIQUE/CHECK/default/nullability/index/delete policy dan relasi lintas domain.
 6. Sinkronkan ringkasan, README, status, Decision Register, dan Change Log.
 7. Bekukan spesifikasi sebelum membuat DDL/migration.
 
 ## 7. Batas dan catatan
 - Sumber transkrip spesifik per tabel belum ditautkan sampai tingkat pesan; kolom sumber masih menunjukkan arsip domain.
-- Definisi kolom dan relasi belum diaudit penuh untuk 173 identitas fisik.
+- Definisi kolom dan relasi belum diaudit penuh untuk 172 identitas fisik.
 - Keputusan ownership tidak menambah atau menghapus identitas fisik; perpindahan pemilik domain sudah dicatat dan daftar ERD/DD mulai diselaraskan.
 - Tidak ada DDL, migration, build, test, atau workflow yang dijalankan.
 
@@ -282,8 +285,8 @@ Status `APPROVED-USER` hanya untuk keputusan yang benar-benar disetujui pengguna
 | `central_approval_request_queue` | H | LOCAL | Bukan tabel Domain E. |
 | `supplier_payments` | D | LOCAL | `inventory_purchase_payments` tetap penghubung pembayaran ke pembelian. |
 | `inventory_batch_allocations` | F | LOCAL | Tambahkan ke ERD rinci. |
-| Cache pengumuman dan acknowledgement queue | H | LOCAL | Definisi H-L07/H-L08 sudah dipulihkan; audit kolom dan idempotency masih terbuka. |
-| `partner_program_rules` LOCAL+SERVER dan `central_partner_rewards` SERVER | E | LOCAL/SERVER | E terdiri dari 26 LOCAL+2 SERVER; relokasi ID H34/H38 menjadi E27/E28. |
+| Cache pengumuman dan acknowledgement queue | H | LOCAL | Nama/fungsi dipulihkan; definisi kolom H-L07/H-L08 belum terverifikasi dan bukan DDL. |
+| `partner_program_rules` LOCAL+SERVER dan `central_partner_rewards` SERVER | E | LOCAL/SERVER | E terdiri dari 26 LOCAL+2 SERVER; ID server E27/E28. |
 | Domain H | H | 8 LOCAL+30 SERVER | Server acknowledgement memakai `announcement_acknowledgements`. |
 
 Ownership telah disahkan; kolom, PK/FK, index, constraint, dan relasi belum otomatis VERIFIED. Jangan membuat DDL/migration dari keputusan ownership saja.
