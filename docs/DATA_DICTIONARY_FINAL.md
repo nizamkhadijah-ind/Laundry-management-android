@@ -3882,7 +3882,7 @@ Tidak semua tabel ini harus dibuat pada rilis pertama. Tabel yang diperlukan unt
 
 ### H1. `business_registration_requests`
 
-MVP Inti
+MVP Lanjutan
 
 Antrean permintaan registrasi usaha ketika perangkat offline.
 
@@ -3915,7 +3915,7 @@ Aturan:
 
 ### H2. `license_cache`
 
-MVP Inti
+MVP Lanjutan
 
 Menyimpan salinan hak lisensi yang telah diverifikasi server.
 
@@ -3948,7 +3948,7 @@ Aturan:
 
 ### H3. `central_approval_request_queue`
 
-MVP Inti
+MVP Lanjutan
 
 Antrean permintaan persetujuan yang membutuhkan otorisasi pusat.
 
@@ -3981,7 +3981,7 @@ Aturan:
 
 ### H4. `sync_operations`
 
-MVP Inti
+MVP Lanjutan
 
 Antrean operasi lokal yang harus dikirim ke server.
 
@@ -4014,7 +4014,7 @@ Aturan:
 
 ### H5. `sync_cursors`
 
-MVP Inti
+MVP Lanjutan
 
 Menyimpan posisi sinkronisasi terakhir.
 
@@ -4033,7 +4033,7 @@ Cursor harus diperbarui hanya setelah data yang terkait berhasil diproses.
 
 ### H6. `sync_conflicts`
 
-MVP Inti
+MVP Lanjutan
 
 Menyimpan konflik sinkronisasi yang memerlukan penyelesaian.
 
@@ -4057,6 +4057,8 @@ Tidak boleh menggunakan strategi last-write-wins untuk transaksi keuangan, kredi
 
 ### H-L07. `central_announcement_cache`
 
+MVP Lanjutan
+
 **Database:** LOCAL — Domain H.
 
 **Status:** OPEN — sumber transkrip mengonfirmasi nama dan fungsi cache pengumuman untuk akses offline, tetapi tidak memberikan daftar kolom lengkap. Bagian ini bukan definisi DDL.
@@ -4074,6 +4076,8 @@ Hal yang masih harus ditetapkan:
 - Batas retensi serta perilaku ketika pengumuman ditarik dari server.
 
 ### H-L08. `announcement_acknowledgement_queue`
+
+MVP Lanjutan
 
 **Database:** LOCAL — Domain H.
 
@@ -4099,7 +4103,7 @@ Bagian ini adalah rancangan tabel server. Tabel-tabel berikut tidak menjadi tabe
 
 ### H7. `central_businesses`
 
-MVP Inti
+MVP Lanjutan
 
 Identitas usaha resmi di server.
 
@@ -4118,7 +4122,7 @@ Identitas usaha resmi di server.
 
 ### H8. `business_registrations`
 
-MVP Inti
+MVP Lanjutan
 
 Riwayat proses registrasi.
 
@@ -4137,7 +4141,7 @@ Riwayat proses registrasi.
 
 ### H9. `business_registration_services`
 
-MVP Inti
+MVP Lanjutan
 
 Jenis layanan laundry yang didaftarkan.
 
@@ -4355,6 +4359,7 @@ issued_at INTEGER Wajib
 due_at INTEGER Nullable
 created_at INTEGER Wajib
 H22. subscription_invoice_items
+MVP Lanjutan
 Kolom Tipe Ketentuan
 id TEXT PK
 invoice_id TEXT FK
@@ -4372,6 +4377,7 @@ payment_status TEXT PENDING, CONFIRMED, FAILED, REFUNDED
 unit_price INTEGER Rupiah
 line_total INTEGER Rupiah
 H23. subscription_payments
+MVP Lanjutan
 Kolom Tipe Ketentuan
 id TEXT PK
 invoice_id TEXT FK
@@ -4384,6 +4390,7 @@ paid_at INTEGER Nullable
 created_at INTEGER Wajib
 H2.5 Lisensi dan perangkat
 H24. business_licenses
+MVP Lanjutan
 Lisensi utama usaha.
 Kolom Tipe Ketentuan
 
@@ -4397,6 +4404,7 @@ expires_at INTEGER Nullable
 license_version INTEGER Wajib
 created_at INTEGER Wajib
 H25. central_devices
+MVP Lanjutan
 Perangkat yang terdaftar pada layanan pusat.
 Kolom Tipe Ketentuan
 id TEXT PK
@@ -4417,6 +4425,7 @@ first_registered_at INTEGER Wajib
 last_seen_at INTEGER Nullable
 Identitas perangkat menggunakan ID aplikasi, bukan IMEI atau identitas hardware sensitif.
 H26. device_license_bindings
+MVP Lanjutan
 Hubungan lisensi dengan perangkat.
 Kolom Tipe Ketentuan
 id TEXT PK
@@ -4432,6 +4441,7 @@ binding_status TEXT ACTIVE, REVOKED
 bound_at INTEGER Wajib
 revoked_at INTEGER Nullable
 H27. license_claims
+MVP Lanjutan
 Riwayat klaim atau aktivasi lisensi.
 Kolom Tipe Ketentuan
 id TEXT PK
@@ -4445,6 +4455,7 @@ resolved_at INTEGER Nullable
 resolved_at INTEGER Nullable
 H2.6 Administrasi pusat
 H28. central_admin_users
+MVP Lanjutan
 Akun administrator pusat.
 Kolom Tipe Ketentuan
 id TEXT PK
@@ -4458,6 +4469,7 @@ created_at INTEGER Wajib
 last_login_at INTEGER Nullable
 Struktur disiapkan agar dapat berkembang, meskipun pada tahap awal hanya ada satu Super Admin.
 H29. central_admin_sessions
+MVP Lanjutan
 
 admin_user_id TEXT FK
 session_token_hash TEXT Wajib
@@ -4467,6 +4479,7 @@ expires_at INTEGER Wajib
 revoked_at INTEGER Nullable
 Token sesi tidak disimpan dalam bentuk teks biasa.
 H30. central_admin_audit_logs
+MVP Lanjutan
 Kolom Tipe Ketentuan
 id TEXT PK
 admin_user_id TEXT Nullable, FK
@@ -4483,6 +4496,7 @@ created_at INTEGER Wajib
 Log administratif bersifat append-only.
 H2.7 Persetujuan pusat
 H31. central_approval_requests
+MVP Lanjutan
 Permintaan persetujuan yang diterima server.
 Kolom Tipe Ketentuan
 id TEXT PK
@@ -4496,6 +4510,7 @@ request_status TEXT PENDING, APPROVED, REJECTED
 submitted_at INTEGER Wajib
 created_at INTEGER Wajib
 H32. central_approval_decisions
+MVP Lanjutan
 
 H32. central_approval_decisions
 Keputusan resmi pusat.
@@ -4511,6 +4526,7 @@ decided_at INTEGER Wajib
 Keputusan harus ditandatangani server dan dapat diverifikasi aplikasi.
 H2.8 Sinkronisasi pusat
 H33. sync_events
+MVP Lanjutan
 Catatan operasi yang diterima dan diproses server.
 Kolom Tipe Ketentuan
 
@@ -4528,6 +4544,7 @@ UNIQUE: (central_business_id, operation_id).
 Server harus mengembalikan hasil operasi sebelumnya jika menerima operasi identik yang dikirim ulang.
 H2.9 Pengumuman pusat
 H34. central_announcements
+MVP Lanjutan
 Kolom Tipe Ketentuan
 
 content TEXT Wajib
@@ -4539,6 +4556,7 @@ expires_at INTEGER Nullable
 created_by_admin_id TEXT FK
 created_at INTEGER Wajib
 H35. announcement_targets
+MVP Lanjutan
 Menentukan penerima pengumuman.
 Kolom Tipe Ketentuan
 id TEXT PK
@@ -4555,6 +4573,7 @@ target_type TEXT ALL, PACKAGE, BUSINESS, PARTNER
 target_reference_id TEXT Nullable
 created_at INTEGER Wajib
 H36. announcement_acknowledgements
+MVP Lanjutan
 Bukti bahwa pengumuman wajib telah dibaca atau diakui.
 Kolom Tipe Ketentuan
 id TEXT PK
