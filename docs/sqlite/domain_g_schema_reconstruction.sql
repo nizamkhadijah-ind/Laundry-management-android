@@ -160,7 +160,7 @@ CREATE TABLE `reminder_instances` (
   UNIQUE (`business_id`, `id`)
   ,CHECK (status IN ('PENDING','SHOWN','DISMISSED','COMPLETED','CANCELLED'))
   ,CHECK (repeat_number>=0)
-  ,CHECK ((target_type='ORDER' AND target_order_id IS NOT NULL AND target_payment_id IS NULL AND target_entity_type IS NULL AND target_entity_id IS NULL) OR (target_type='PAYMENT' AND target_payment_id IS NOT NULL AND target_order_id IS NULL AND target_entity_type IS NULL AND target_entity_id IS NULL) OR (target_type IN ('PICKUP','DELIVERY','OTHER') AND target_order_id IS NULL AND target_payment_id IS NULL AND ((target_entity_type IS NULL AND target_entity_id IS NULL) OR (target_entity_type IS NOT NULL AND target_entity_id IS NOT NULL))))
+  ,CHECK ((target_entity_type IS NULL AND target_entity_id IS NULL) OR (target_entity_type IS NOT NULL AND target_entity_id IS NOT NULL)))
   ,FOREIGN KEY (business_id,reminder_rule_id) REFERENCES reminder_rules (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
   ,FOREIGN KEY (business_id,target_order_id) REFERENCES orders (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
   ,FOREIGN KEY (business_id,target_payment_id) REFERENCES payments (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
@@ -517,4 +517,35 @@ WHEN NEW.status='COMPLETED' AND NEW.backup_scope='FULL'
 BEGIN
  SELECT CASE WHEN EXISTS (SELECT 1 FROM attachments WHERE business_id=NEW.business_id AND status='MISSING')
  THEN RAISE(ABORT,'FULL backup cannot complete while an attachment is MISSING') END;
+END;
+
+CREATE TRIGGER trg_g8_target_shape_insert BEFORE INSERT ON reminder_instances
+BEGIN
+ SELECT CASE WHEN
+   ((SELECT target_type FROM reminder_rules WHERE business_id=NEW.business_id AND id=NEW.reminder_rule_id)='ORDER'
+      AND NOT (NEW.target_order_id IS NOT NULL AND NEW.target_payment_id IS NULL AND NEW.target_entity_type IS NULL AND NEW.target_entity_id IS NULL))
+   OR ((SELECT target_type FROM reminder_rules WHERE business_id=NEW.business_id AND id=NEW.reminder_rule_id)='PAYMENT'
+      AND NOT (NEW.target_payment_id IS NOT NULL AND NEW.target_order_id IS NULL AND NEW.target_entity_type IS NULL AND NEW.target_entity_id IS NULL))
+   OR ((SELECT target_type FROM reminder_rules WHERE business_id=NEW.business_id AND id=NEW.reminder_rule_id) IN ('PICKUP','DELIVERY','OTHER')
+      AND NOT (NEW.target_order_id IS NULL AND NEW.target_payment_id IS NULL))
+ THEN RAISE(ABORT,'reminder instance target does not match reminder rule target_type') END;
+END;
+CREATE TRIGGER trg_g8_target_shape_update BEFORE UPDATE OF reminder_rule_id,target_order_id,target_payment_id,target_entity_type,target_entity_id ON reminder_instances
+BEGIN
+ SELECT CASE WHEN
+   ((SELECT target_type FROM reminder_rules WHERE business_id=NEW.business_id AND id=NEW.reminder_rule_id)='ORDER'
+      AND NOT (NEW.target_order_id IS NOT NULL AND NEW.target_payment_id IS NULL AND NEW.target_entity_type IS NULL AND NEW.target_entity_id IS NULL))
+   OR ((SELECT target_type FROM reminder_rules WHERE business_id=NEW.business_id AND id=NEW.reminder_rule_id)='PAYMENT'
+      AND NOT (NEW.target_payment_id IS NOT NULL AND NEW.target_order_id IS NULL AND NEW.target_entity_type IS NULL AND NEW.target_entity_id IS NULL))
+   OR ((SELECT target_type FROM reminder_rules WHERE business_id=NEW.business_id AND id=NEW.reminder_rule_id) IN ('PICKUP','DELIVERY','OTHER')
+      AND NOT (NEW.target_order_id IS NULL AND NEW.target_payment_id IS NULL))
+ THEN RAISE(ABORT,'reminder instance target does not match reminder rule target_type') END;
+END;
+CREATE TRIGGER trg_g13_promotional_consent_before_send BEFORE UPDATE OF status ON communication_logs
+WHEN NEW.status='CONFIRMED_SENT' AND NEW.message_category='PROMOTIONAL'
+BEGIN
+ SELECT CASE WHEN NEW.customer_id IS NULL OR COALESCE((SELECT consent_status FROM customer_consents
+   WHERE business_id=NEW.business_id AND customer_id=NEW.customer_id AND consent_type='MARKETING'
+   ORDER BY created_at DESC,id DESC LIMIT 1),'REVOKED')<>'GRANTED'
+ THEN RAISE(ABORT,'promotional send requires current MARKETING consent') END;
 END;
