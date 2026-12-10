@@ -64,7 +64,7 @@ APPROVED-USER = persetujuan eksplisit pengguna; APPROVED-BASELINE = termuat seba
 | DEC-056 | Snapshot untuk master yang dapat berubah | APPROVED-BASELINE |
 | DEC-057 | Migration eksplisit non-destruktif | APPROVED-BASELINE |
 | DEC-058 | PostgreSQL pusat masih kandidat | OPEN |
-| DEC-059 | Baseline inventaris database: 177 identitas fisik (145 LOCAL+32 SERVER), 176 nama berbeda; `app_update_records` tetap kandidat dan tidak dihitung. Identitas, ownership, serta klasifikasi telah direkonsiliasi; definisi kolom, tipe, nullability, PK/FK, composite FK, UNIQUE/CHECK, index, referential action, dan migration tetap memerlukan verifikasi teknis per domain. | APPROVED-BASELINE |
+| DEC-059 | Baseline inventaris database aktif: 178 identitas fisik (146 LOCAL+32 SERVER), 177 nama berbeda; `app_update_records` tetap kandidat dan tidak dihitung. Identitas, ownership, serta klasifikasi telah direkonsiliasi; definisi kolom, tipe, nullability, PK/FK, composite FK, UNIQUE/CHECK, index, referential action, dan migration tetap memerlukan verifikasi teknis per domain. | APPROVED-BASELINE — baseline diperbarui melalui DEC-085 |
 
 ## Security dan program mitra
 | ID | Keputusan | Status |
