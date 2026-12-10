@@ -428,8 +428,9 @@ Klasifikasi:
 | 5   | registered_devices        | Identitas perangkat aplikasi | MVP Inti    |
 | 6   | audit_logs                | Histori aktivitas penting    | MVP Inti    |
 | 7   | onboarding_progress       | Progres konfigurasi awal     | MVP Inti    |
+| 8   | business_security_settings | Kebijakan auto-lock per usaha | MVP Inti    |
 
-> **Catatan consistency gate 2026-12-10:** Data Dictionary Final memiliki definisi A5a `business_security_settings` dan Room v4 mendaftarkan tabel tersebut, tetapi tabel ini tidak termasuk daftar identitas Kelompok A pada ERD maupun baseline inventaris 177. Jangan membuat inferensi bahwa A5a adalah tabel resmi kedelapan atau mengubah baseline tanpa keputusan eksplisit. Status identitas/ownership A5a: OPEN; gate Domain A terblokir sampai diputuskan.
+> **Catatan DEC-085 (2026-12-10):** `business_security_settings` disahkan sebagai identitas fisik A11 Domain A / LOCAL / MVP Inti. ID A11 dipilih karena A8–A10 tetap legacy pointer untuk G1–G3. Tabel telah ada pada Room v4; keputusan ini merekonsiliasi identitas dan tidak mengesahkan ulang detail schema fisik.
 
 Keputusan final:
 
