@@ -285,3 +285,8 @@ Format entri: YYYY-MM-DD | DOC/DEC ID | perubahan | alasan | dampak | migration 
 - Roadmap dibersihkan dari blok gerbang spesifikasi fisik yang terduplikasi; referensi aktif pada README, Roadmap, Security, Change Log, dan Consistency Gate diselaraskan.
 - Run push terbaru setelah merge PR #6 adalah 48569488772 pada commit 56eacca6fa8c45e3cf2439e49f4b2bc38f12fd13; status saat audit `in_progress`, sehingga tidak dinyatakan lulus.
 - Dokumentasi saja; tidak ada source aplikasi, DDL, Entity/DAO, server schema, migration, atau keputusan produk baru.
+
+
+### Addendum Tahap 6 — hasil akhir CI setelah merge PR #6
+
+Run push `48569488772` pada commit `56eacca6fa8c45e3cf2439e49f4b2bc38f12fd13` selesai dengan `completed / success`. Status `in_progress` pada catatan audit awal diperbarui; hasil CI ini tidak menyatakan uji perangkat fisik atau release acceptance lulus.
