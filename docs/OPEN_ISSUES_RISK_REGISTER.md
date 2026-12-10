@@ -32,7 +32,7 @@ P1 blocker: menghambat milestone aktif/berisiko data atau security. P2 high: tut
 | ID | Risiko/isu | Prioritas | Tindakan |
 |---|---|---|---|
 | R-PROD-01 | Acceptance per fitur belum lengkap | P1 | Tutup sebelum fitur terkait |
-| R-PROD-02 | Default workflow produksi belum dipilih | P2 | Putuskan sebelum M4 |
+| R-PROD-02 | Default workflow produksi belum dipilih | CLOSED | Ditutup melalui DEC-092: preset Medium, toggle tahap oleh Owner, tanpa editor bebas MVP; verifikasi implementasi tetap pada acceptance M4 |
 | R-PROD-03 | Perubahan order/harga/diskon merusak histori | P1 | Revision append-only + reason + snapshot |
 | R-PROD-04 | Retry/double tap menggandakan order/kredit | P1 | Idempotency + unique constraint |
 | R-PROD-05 | Handover melebihi kuantitas | P1 | Atomic allocation + validation |
@@ -127,3 +127,13 @@ Status di atas adalah daftar pekerjaan teknis Tahap 5, bukan klaim implementasi 
 | R-M1-02-08 | Edit employee dan OWNER PIN reset belum tersedia | P1 | Repository/use case/UI + authorization/tenant/transaction tests |
 | R-M1-02-09 | Schema export v5 ada di artifact CI, belum tracked pada Git | P2 | `5.json` diverifikasi dan commit ke `app/schemas` |
 | R-M1-02-10 | Existing triggers (primary device/active session) belum dibuktikan pada seluruh jalur fresh/upgrade | P2 | Trigger tests fresh DB dan upgrade DB lulus |
+
+
+### Penutupan keputusan bisnis MVP — Tahap 3
+
+| ID | Isu | Status keputusan | Tindak lanjut |
+|---|---|---|---|
+| DEC-OPEN-01 / R-PROD-02 | Default preset workflow produksi | CLOSED — DEC-092 | Implementasi preset Medium dan snapshot workflow diverifikasi pada M4. |
+| DEC-OPEN-11 | Default partial handover | CLOSED — DEC-093 | Default OFF; Owner dapat mengaktifkan. Uji otorisasi, alokasi kuantitas, idempotency, dan status pada M4. |
+
+Penutupan keputusan bisnis tidak menutup risiko implementasi: validasi kuantitas, concurrency, idempotency, authorization, dan histori tetap wajib diuji.

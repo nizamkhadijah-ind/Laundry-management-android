@@ -103,7 +103,7 @@ APPROVED-USER = persetujuan eksplisit pengguna; APPROVED-BASELINE = termuat seba
 Catatan DEC-059/DEC-085: baseline aktif 178 identitas fisik (146 LOCAL + 32 SERVER), 177 nama berbeda, setelah lima entitas tambahan Domain D disetujui (D3A, D8A, D19A, D22, dan D23). Riwayat konflik 171/172 tetap tersedia pada [Audit Konflik Inventaris 171/172](arsip-chat-lama/AUDIT_KONFLIK_INVENTARIS_171_172.md), tetapi angka historis tidak boleh dipakai sebagai baseline aktif. Ownership DEC-OPEN-13–15 sudah disahkan. Keputusan konseptual Domain D DEC-079–084 sudah ditetapkan; verifikasi teknis kolom, relasi, constraints, DDL, migration, dan perilaku transaksi tetap terbuka.
 | ID | Topik | Status |
 |---|---|---|
-| DEC-OPEN-01 | Default preset workflow produksi | OPEN |
+| DEC-OPEN-01 | Default preset workflow produksi | RESOLVED — DEC-092 APPROVED-USER, 2026-12-10 |
 | DEC-OPEN-02 | Paket, harga langganan, fitur dan batas | OPEN |
 | DEC-OPEN-03 | Rasio pembelian parfum/kredit/poin dan batas ekonomi | OPEN |
 | DEC-OPEN-04 | FIFO vs weighted average | OPEN |
@@ -113,7 +113,7 @@ Catatan DEC-059/DEC-085: baseline aktif 178 identitas fisik (146 LOCAL + 32 SERV
 | DEC-OPEN-08 | Enkripsi DB lokal dan backup | OPEN |
 | DEC-OPEN-09 | Retensi/penghapusan data | OPEN |
 | DEC-OPEN-10 | Biaya penyimpanan barang terbengkalai | OPEN |
-| DEC-OPEN-11 | Default partial handover | OPEN |
+| DEC-OPEN-11 | Default partial handover | RESOLVED — DEC-093 APPROVED-USER, 2026-12-10 |
 | DEC-OPEN-12 | Pemisahan tabel alokasi pembayaran order, deposit, dan customer credit | RESOLVED — gunakan `payment_order_allocations`, `payment_deposit_allocations`, dan `payment_credit_allocations` secara terpisah; tidak memakai tabel generik polimorfik. Verifikasi constraint/DDL tetap OPEN. |
 | DEC-OPEN-13 | Tiga tabel pengaturan ditetapkan Domain G (LOCAL), satu tabel fisik per nama | APPROVED-USER — 2026-12-10 |
 | DEC-OPEN-14 | `central_approval_request_queue`→H LOCAL; `supplier_payments` hanya D LOCAL; `inventory_batch_allocations`→F LOCAL | APPROVED-USER — 2026-12-10 |
@@ -178,3 +178,15 @@ Keputusan menetapkan domain owner/lokasi database, bukan mengesahkan definisi fi
 | ID | Keputusan | Status | Sumber |
 |---|---|---|---|
 | DEC-091 | (1) OWNER hanya dapat mengedit `display_name` dan `phone` pegawai; field tenant/ID/role/PIN/status/timestamp tidak dapat diubah melalui edit. (2) Reset PIN OWNER menghasilkan PIN sementara acak kriptografis; database hanya menyimpan hash+salt; `must_change_pin=1`; PIN ditampilkan sekali kepada OWNER; sesi aktif pegawai dicabut atomik bersama reset. (3) `user_sessions` dan `registered_devices` adalah dependency teknis minimum M1-02, tetapi UI login umum tetap M1-04. (4) `audit_logs` menjadi dependency minimum M1-02 untuk event create/edit/deactivate/reset PIN; pencatatan wajib atomik dengan mutasi dan tidak boleh memuat PIN/hash/salt/token; seluruh sistem audit M1-05 tidak dipindahkan. (5) Database wajib membatasi `users.role` ke OWNER/EMPLOYEE, `users.status` ke ACTIVE/INACTIVE, dan `users.must_change_pin` ke 0/1; mekanisme Room/SQLite/migration dipilih setelah TECH-VERIFY. (6) Schema export Room v5 harus direkonsiliasi terhadap artifact CI dan snapshot Git; tidak boleh membuat snapshot asumsi atau mengubah versi/migration tanpa bukti. | APPROVED-USER — disetujui pengguna, 10 Desember 2026; rincian batas dan tindak lanjut DOC-022 | Persetujuan pengguna atas rekomendasi Tahap 4 setelah audit DOC-021 |
+
+## DEC-092 — Default workflow produksi MVP
+
+| ID | Keputusan | Status | Sumber |
+|---|---|---|---|
+| DEC-092 | Preset default produksi adalah **Medium** dengan urutan awal Diterima → Penyortiran → Pencucian → Pengeringan → Finishing → QC → Siap diambil → Diserahkan. Owner dapat mengaktifkan/menonaktifkan tahap yang tersedia sesuai kebutuhan usaha. MVP tidak menyediakan editor bebas untuk membuat/mengurutkan workflow dari nol. Order yang sudah dibuat tetap memakai snapshot workflow/stage yang berlaku saat order dibuat; perubahan preset hanya memengaruhi order baru. | APPROVED-USER — 2026-12-10 | Persetujuan eksplisit pengguna atas rekomendasi Tahap 3 |
+
+## DEC-093 — Default partial handover MVP
+
+| ID | Keputusan | Status | Sumber |
+|---|---|---|---|
+| DEC-093 | Partial handover **nonaktif secara default**. Owner dapat mengaktifkannya melalui pengaturan usaha. Jika nonaktif, penyerahan hanya dapat diselesaikan ketika seluruh item/kuantitas order siap diserahkan sesuai aturan. Jika aktif, penyerahan sebagian diperbolehkan dengan alokasi item/kuantitas yang eksplisit; jumlah kumulatif yang diserahkan tidak boleh melebihi jumlah order dan status order/penyerahan harus tetap konsisten. | APPROVED-USER — 2026-12-10 | Persetujuan eksplisit pengguna atas rekomendasi Tahap 3 |

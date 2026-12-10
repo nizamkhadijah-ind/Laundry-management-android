@@ -317,7 +317,7 @@ Keputusan DEC-086 menyelaraskan ERD Bagian 5.3/6.3 dan Data Dictionary C5: task_
 
 - Urutan M0 → M1 → M2 → M3 → M4 → M5 → M6 dipetakan pada Roadmap. Ketergantungan penting: root `businesses` sebelum `users`; `users` sebelum permissions/session; customer dan service/catalog sebelum orders/order_items; orders/order_items sebelum produksi/QC/handover dan finance; payment base sebelum sub-slice keuangan lanjutan; local DB + attachment sebelum backup/restore.
 - Server/H/sync bukan dependency global untuk MVP lokal offline-first. DEC-058/OPEN-06/OPEN-07 hanya memblokir backend dan sync.
-- DEC-OPEN-01/11 membatasi acceptance M4; DEC-OPEN-04/05 membatasi inventory costing/unit; DEC-OPEN-08/09 membatasi keamanan backup/retensi dan release luas.
+- DEC-OPEN-01/11 telah ditutup melalui DEC-092/093; M4 tetap memerlukan implementasi dan acceptance test. DEC-OPEN-04/05 membatasi inventory costing/unit; DEC-OPEN-08/09 membatasi keamanan backup/retensi dan release luas.
 
 ### 13.2 Bukti test dan CI terkini
 
@@ -392,7 +392,7 @@ Putusan ini bukan kegagalan seluruh dokumen. Audit dokumentasi konseptual telah 
 ### 14.3 Isu yang menghalangi PASS keseluruhan
 
 1. **Schema/constraint freeze belum layak.** Spesifikasi fisik 178 identitas belum TECH-VERIFIED per tabel; PK/FK, tenant composite FK, UNIQUE/CHECK, index, referential action, atomicity, idempotency dan migration perlu dibuktikan saat tiap slice dibangun.
-2. **Keputusan OPEN yang mengikat slice belum ditutup:** DEC-OPEN-01/11 untuk acceptance M4; DEC-OPEN-04/05 untuk inventory Domain F; DEC-OPEN-08/09 untuk backup, enkripsi dan retensi; DEC-058/OPEN-06/07 untuk backend/H/sync.
+2. **Keputusan OPEN yang mengikat slice belum ditutup:** DEC-OPEN-04/05 untuk inventory Domain F; DEC-OPEN-08/09 untuk backup, enkripsi dan retensi; DEC-058/OPEN-06/07 untuk backend/H/sync. DEC-OPEN-01/11 telah ditutup melalui DEC-092/093; implementasi M4 tetap harus diuji.
 3. **Security/recovery belum final:** enkripsi DB/backup, key recovery, parameter PIN lockout/KDF, dan retensi belum cukup untuk release backup/recovery aman.
 4. **Bukti acceptance perangkat belum ada:** M0/M1 belum memiliki checklist/log uji Android fisik terverifikasi di repository.
 5. **Domain B–H belum diimplementasikan/tested menyeluruh.** Test operasional dibuat per slice; jangan membuat test dummy sebelum domain tersedia.
@@ -557,3 +557,8 @@ Rujukan DOC-023 `M1_02_TECH_VERIFY_STAGE5.md`. Tahap 5 COMPLETE sebagai audit/sp
 - Tidak ada keputusan produk baru, DDL, Entity/DAO, schema server, migration, atau source aplikasi yang dibuat/diubah.
 - Global schema freeze tetap NOT PASSED / BLOCKED. CG-10 tidak memblokir MVP lokal yang tidak memerlukan server.
 
+
+
+### Addendum Tahap 3 — status keputusan bisnis
+
+DEC-OPEN-01 dan DEC-OPEN-11 berstatus RESOLVED melalui DEC-092 dan DEC-093. Penutupan ini menghilangkan blocker keputusan bisnis M4, tetapi tidak mengubah status implementasi, schema freeze, atau acceptance. M4 tetap NOT READY sampai source, unit/integration tests, dan uji perangkat yang relevan tersedia serta lulus.
