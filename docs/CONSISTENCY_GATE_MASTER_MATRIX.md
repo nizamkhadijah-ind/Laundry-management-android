@@ -592,3 +592,21 @@ Dokumen spesifikasi fisik kandidat A–H tersedia untuk review (DOC-027 sampai D
 - Candidate keys C3/C7/C11 dan source-combination D16/D19 belum disahkan sebagai keputusan pengguna.
 
 **Gate status: NOT PASSED / BLOCKED untuk global schema freeze.** Tidak ada domain yang dinyatakan TECH-VERIFIED. DDL, Room schema, server migration, executable constraint tests, migration tests dan Android physical tests belum dilakukan sebagai bagian DOC-029–035.
+
+## Pembaruan finalisasi teknis A–H — DOC-036 (11 Desember 2026)
+
+DOC-036 dan DEC-107–115 menutup keputusan fisik yang dapat ditetapkan sekarang. Status pasangan consistency gate setelah finalisasi desain:
+
+| Gate | Status desain | Bukti implementasi |
+|---|---|---|
+| Candidate keys C3/C7/C11 dan source C15 | RESOLVED | TECH-VERIFY OPEN |
+| Source mapping D16/D19 dan transfer pair | RESOLVED | TECH-VERIFY OPEN |
+| Redemption lifecycle E | RESOLVED | TECH-VERIFY OPEN |
+| F3 movement sequence/F13 stocktake watermark | RESOLVED | TECH-VERIFY OPEN |
+| G3 numbering/G6 source whitelist/G14 storage semantics | RESOLVED | TECH-VERIFY OPEN |
+| H-L01–H-L08 local sync contract | RESOLVED | TECH-VERIFY OPEN |
+| H34/H35/H36 server contract | REQUIREMENTS RESOLVED | DDL BLOCKED BY backend/API/auth |
+| Backup encryption/key recovery/retention | OPEN | BLOCKED BY DEC-OPEN-08/09 |
+| Inventory costing/unit conversion | OPEN/DEFERRED | BLOCKED BY DEC-OPEN-04/05 |
+
+**Putusan:** DOC-036 menutup technical decision gate pada tingkat spesifikasi, bukan keseluruhan consistency gate. CG-06/08/09/11/12 tetap memerlukan crosswalk tabel, executable schema, migration, test, dan bukti perangkat. CG-10 server tetap deferred dan tidak memblokir MVP lokal offline-first. Global schema freeze: **BLOCKED**.
