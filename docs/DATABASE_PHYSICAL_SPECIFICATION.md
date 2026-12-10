@@ -227,3 +227,8 @@ Tidak ada DDL, Entity, DAO, atau migration yang dibuat/diubah dalam rekonsiliasi
 ## 14. Audit fisik per domain — rujukan Tahap 5
 
 DOC-014 `DATABASE_PHYSICAL_AUDIT_STAGE5.md` menjadi catatan audit status per domain dan urutan TECH-VERIFY per slice. Dokumen ini tidak menggantikan kontrak fisik kanonis pada file ini atau definisi atribut pada Data Dictionary. Status identity PASS tidak sama dengan DDL/TECH-VERIFIED. Seluruh kolom, PK/FK, composite FK, UNIQUE/CHECK, index, referential action, migration, dan runtime constraint harus dibuktikan untuk tabel yang termasuk slice aktif. Tidak ada otorisasi global DDL/schema freeze dari audit Tahap 5.
+
+
+## 15. TECH-VERIFY M1-02 — hasil source/schema crosswalk (DOC-023)
+
+DOC-023 `M1_02_TECH_VERIFY_STAGE5.md` menjadi crosswalk teknis terperinci untuk slice M1-02. Ringkasan: `users` memiliki FK root tenant dan UNIQUE `(business_id,id)`; `user_sessions` memiliki composite FK ke user dan registered device; `registered_devices` memiliki unique key tenant dan index instalasi/primary; `audit_logs` telah didefinisikan di Data Dictionary A6 tetapi belum menjadi Room Entity/DAO. DB belum enforce enum `users.role`, `users.status`, dan boolean `users.must_change_pin`. Rekomendasi trigger dicatat sebagai kandidat, belum diuji/diimplementasikan. Schema export Room v5 ditemukan pada CI artifact `16418826737` (run `48573552508`) namun file `5.json` belum tracked di repository. Jangan membuat migration atau menyatakan TECH-VERIFIED sebelum test fresh/upgrade, negative constraints, audit atomicity, dan schema snapshot lulus.

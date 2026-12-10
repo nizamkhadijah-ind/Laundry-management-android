@@ -127,3 +127,24 @@ Sisa bukti readiness adalah uji perangkat fisik M0/M1, instrumentation/connected
 ### Addendum CI terbaru — 10 Desember 2026
 
 Run push `48569488772` pada merge commit PR #6 `56eacca6fa8c45e3cf2439e49f4b2bc38f12fd13` telah selesai dengan status `completed / success`. Ini adalah bukti CI untuk commit tersebut; bukan bukti uji perangkat fisik M0/M1 atau acceptance operasional B–H.
+
+
+### Addendum acceptance M1-02 — keputusan Tahap 4 (DEC-091)
+
+Tambahkan skenario berikut ke eksekusi acceptance M1-02:
+
+| ID | Skenario | Expected result |
+|---|---|---|
+| TC-M1-EMP-009 | OWNER mengedit nama tampilan/telepon pegawai | Hanya `display_name` dan `phone` berubah; field ID, business_id, role, PIN/hash/salt, status, dan timestamp tidak dapat dimutasi melalui fitur ini. |
+| TC-M1-EMP-010 | OWNER reset PIN pegawai aktif | PIN sementara acak; hanya hash+salt tersimpan; forced PIN change aktif; PIN hanya tampil sekali; tidak ada secret pada log/audit. |
+| TC-M1-EMP-011 | Pegawai memiliki sesi aktif saat OWNER reset PIN | Seluruh sesi aktif pegawai dicabut atomik bersama update PIN; sesi lama tidak dapat melanjutkan akses terlindungi. |
+| TC-M1-EMP-012 | Audit log gagal saat create/edit/deactivate/reset PIN | Seluruh mutasi akun terkait rollback; tidak ada perubahan akun tanpa audit event yang diwajibkan. |
+| TC-M1-EMP-013 | Database menerima role/status/flag di luar enum/boolean | Insert/update ditolak oleh constraint database, termasuk jalur yang tidak melewati repository. |
+| TC-M1-EMP-014 | Pegawai mencoba edit/reset atau akses fungsi OWNER | Ditolak di use case/repository meskipun UI dipanggil langsung. |
+
+TC di atas adalah acceptance yang harus dibuat/dijalankan pada milestone implementasi, bukan bukti bahwa test source atau test run sudah ada/lulus. Schema export v5 dan migration test harus direkonsiliasi pada Tahap 5.
+
+
+### Addendum DB-M102 — test teknis wajib Tahap 5 (DOC-023)
+
+Tambahkan/selaraskan test DB-M102-01 s.d. DB-M102-13 pada DOC-023: invalid role/status/must_change_pin ditolak DB; composite FK session menolak business mismatch untuk user/device; deactivation/reset atomik dengan session revocation dan audit; audit failure rollback; audit event tidak mengandung PIN/hash/salt/token; update/delete audit ditolak; fresh DB dan upgrade v4→v5 memastikan trigger terpasang dan data terjaga; Room schema export cocok dengan Entity/migration dan disimpan di Git. Ini acceptance yang harus dijalankan, bukan klaim test telah lulus.

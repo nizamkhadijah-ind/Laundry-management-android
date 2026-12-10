@@ -75,6 +75,10 @@ Uji fisik:
 - Cakupan ini tidak mencakup UI login umum, permission granular baru di luar M1-03, manajemen multi-perangkat, atau autentikasi server.
 - Detail acceptance dan keputusan persetujuan tercatat pada DEC-090 serta Test Strategy Acceptance Matrix.
 
+### Catatan audit slice M1-02 — DOC-020/DOC-021
+
+M1-02 telah dipilih sebagai slice audit aktif pada Tahap 2. Audit source Tahap 3 menemukan bahwa mutasi pegawai saat ini bergantung pada `user_sessions` dan `registered_devices`, yang pada urutan tabel roadmap berada di M1-04. Urutan ini harus diselaraskan pada Tahap 4 sebelum slice dinyatakan siap. Audit juga menemukan gap source untuk edit data pegawai dan reset PIN oleh OWNER, serta schema export Room v5 yang belum terlacak pada tree `main`. Rincian dan status blocker ada pada DOC-021. Catatan ini tidak mengubah scope DEC-090, tidak memindahkan seluruh M1-04 ke M1-02, dan tidak mengizinkan implementasi sebelum TECH-VERIFY Tahap 5.
+
 ### Aturan implementasi M1
 
 - Semua tabel Domain A diklasifikasikan sebagai MVP Inti pada ERD Induk, tetapi dibuat berurutan sesuai dependensi dan kapasitas pengujian.
@@ -327,3 +331,13 @@ Gunakan [Non-Functional Requirements](./NON_FUNCTIONAL_REQUIREMENTS.md) (DOC-016
 ## Gerbang spesifikasi fisik database per slice
 
 Gunakan [DOC-018 Audit Spesifikasi Fisik Database per Domain](./DATABASE_PHYSICAL_AUDIT_STAGE5.md) bersama Master Table Inventory, ERD, Data Dictionary, Physical Specification, Business Rules, Decision Register, dan Test Strategy. Identity PASS tidak berarti DDL/constraint/migration TECH-VERIFIED. Implementasi hanya boleh mengambil tabel yang dibutuhkan sub-milestone aktif setelah seluruh exit criteria DOC-018 terpenuhi. Domain H tetap ditahan sampai kontrak API/sync dan keputusan backend terkait cukup final; global DDL/schema freeze tidak diotorisasi.Gunakan [DOC-018 Audit Spesifikasi Fisik Database per Domain](./DATABASE_PHYSICAL_AUDIT_STAGE5.md) bersama Master Table Inventory, ERD, Data Dictionary, Physical Specification, Business Rules, Decision Register, dan Test Strategy. Identity PASS tidak berarti DDL/constraint/migration TECH-VERIFIED. Implementasi hanya boleh mengambil tabel yang dibutuhkan sub-milestone aktif setelah seluruh exit criteria DOC-018 terpenuhi. Domain H tetap ditahan sampai kontrak API/sync dan keputusan backend terkait cukup final; global DDL/schema freeze tidak diotorisasi.
+
+
+### Addendum urutan dependency M1-02 — hasil Tahap 4 (DOC-022 / DEC-091)
+
+M1-02 memerlukan fondasi teknis minimum `user_sessions` dan `registered_devices` untuk validasi tindakan OWNER serta pencabutan sesi pegawai. `audit_logs` juga menjadi dependency minimum M1-02 untuk mencatat secara atomik pembuatan, edit nama/telepon, penonaktifan, dan reset PIN pegawai. Penetapan dependency ini **tidak** memindahkan UI login umum dari M1-04 atau seluruh sistem audit dari M1-05 ke M1-02. Detail fisik dan migration seluruh tabel tetap menunggu TECH-VERIFY Tahap 5. Lihat DOC-022 dan DEC-091.
+
+
+### Addendum TECH-VERIFY M1-02 — Tahap 5 (DOC-023)
+
+Audit source menemukan fondasi Room v5 untuk users/devices/sessions, tetapi `audit_logs` belum menjadi Entity/DAO; edit pegawai dan reset PIN OWNER belum tersedia; DB belum enforce role/status/must_change_pin. Deactivation sudah mengakhiri sesi dalam transaksi, tetapi belum mencatat audit. Schema export v5 tersedia dalam CI artifact, namun snapshot belum tracked di Git. M1-02 tetap BLOCKED sampai temuan tersebut diimplementasikan dan test lulus. UI login umum tetap M1-04. Lihat DOC-023.

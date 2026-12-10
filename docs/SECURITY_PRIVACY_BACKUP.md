@@ -96,3 +96,13 @@ Bagian ini memperjelas cara memverifikasi prinsip yang sudah ada. Bagian ini **t
 
 **Gerbang:** area yang masih memiliki keputusan OPEN tidak boleh dinyatakan production-ready. DOC-016 menjadi daftar requirement lintas milestone; acceptance test rinci diturunkan saat slice terkait dikerjakan.
 
+
+
+## Addendum keamanan akun M1-02 — DEC-091 (10 Desember 2026)
+
+- Reset PIN oleh OWNER harus menghasilkan PIN sementara menggunakan random kriptografis; simpan hash+salt saja. PIN plaintext hanya boleh berada pada reveal state singkat untuk satu kali penyerahan, lalu dibersihkan ketika layar ditutup, navigasi berubah, atau sesi berakhir.
+- Jangan menulis PIN sementara, PIN lama/baru, hash, salt, token, atau secret ke audit log, analytics, crash report, maupun log debug.
+- Reset PIN mengaktifkan forced PIN change dan mencabut sesi aktif pegawai dalam transaksi atomik. Jika salah satu bagian gagal, seluruh operasi rollback.
+- Audit event wajib untuk create/edit/deactivate/reset PIN, dengan actor, tenant, target, action, timestamp, result, dan metadata aman. Audit record ditulis atomik bersama mutasi; kegagalan audit menyebabkan rollback.
+- Parameter KDF, panjang/karakter PIN, lockout/rate limit, owner recovery, enkripsi DB/backup, dan retensi tetap mengikuti DEC/issue yang OPEN; DEC-091 tidak menetapkan nilai numerik baru.
+- Detail implementasi, schema, indeks, dan migration menunggu TECH-VERIFY Tahap 5.

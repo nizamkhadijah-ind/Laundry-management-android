@@ -290,3 +290,30 @@ Format entri: YYYY-MM-DD | DOC/DEC ID | perubahan | alasan | dampak | migration 
 ### Addendum Tahap 6 — hasil akhir CI setelah merge PR #6
 
 Run push `48569488772` pada commit `56eacca6fa8c45e3cf2439e49f4b2bc38f12fd13` selesai dengan `completed / success`. Status `in_progress` pada catatan audit awal diperbarui; hasil CI ini tidak menyatakan uji perangkat fisik atau release acceptance lulus.
+
+
+## 10 Desember 2026 — Tahap 2–3 persiapan implementasi M1-02
+
+- DOC-020 menetapkan M1-02 sebagai slice audit aktif berdasarkan DEC-090 dan Roadmap; tidak membuat keputusan produk baru.
+- DOC-021 mengaudit source Room/repository/UI/test dan dependency aktual: businesses, users, user_sessions, registered_devices; user_permissions tetap M1-03 dan audit_logs dicatat sebagai dependency terbuka.
+- Temuan: edit data pegawai dan reset PIN oleh OWNER belum ditemukan pada source; implementasi M1-02 bergantung pada sesi/perangkat yang roadmap tempatkan di M1-04; Room schema export v5 tidak ditemukan pada tree main; CHECK SQL untuk role/status/must_change_pin belum terlihat; kebutuhan audit log akun perlu diputuskan.
+- Tidak ada perubahan kode aplikasi, DDL, Entity, DAO, migration, atau keputusan produk. Tahap 3 selesai sebagai audit awal, bukan TECH-VERIFIED atau izin implementasi.
+
+
+## 10 Desember 2026 — Tahap 4: penutupan keputusan M1-02
+
+- Ditambahkan DOC-022 `docs/M1_02_DECISION_CLOSURE_STAGE4.md` berdasarkan persetujuan pengguna atas seluruh rekomendasi Tahap 4; dicatat pada DEC-091.
+- Edit pegawai dibatasi pada `display_name` dan `phone`. Reset PIN oleh OWNER menggunakan PIN sementara acak kriptografis, hanya hash+salt disimpan, forced PIN change wajib, reveal satu kali, dan sesi aktif pegawai dicabut secara atomik.
+- `user_sessions`/`registered_devices` ditetapkan sebagai dependency teknis minimum M1-02; UI login umum tetap M1-04. `audit_logs` menjadi dependency minimum untuk empat event akun, tanpa memindahkan seluruh sistem audit M1-05.
+- Database wajib menolak role/status/boolean yang tidak valid; metode Room/SQLite dan migration tetap menunggu TECH-VERIFY. Schema export v5 masih harus direkonsiliasi dengan artifact CI dan snapshot repository.
+- Tidak ada source aplikasi, Entity, DAO, DDL, migration, schema Room, atau workflow CI yang diubah. Tahap 4 COMPLETE; readiness M1-02 tetap BLOCKED sampai Tahap 5.
+
+
+## 10 Desember 2026 — Tahap 5: TECH-VERIFY M1-02
+
+- Ditambahkan DOC-023 `docs/M1_02_TECH_VERIFY_STAGE5.md` sebagai hasil audit teknis slice M1-02.
+- Dikonfirmasi Room v5 memiliki businesses, users, user_permissions, registered_devices, user_sessions, business_security_settings; users/device/session memiliki relasi tenant dan session memakai composite FK.
+- Dikonfirmasi schema export CI run `48573552508` artifact `16418826737` berisi `5.json`; snapshot v5 masih belum dilacak di `app/schemas` pada repository.
+- Ditemukan `audit_logs` sudah didefinisikan di Data Dictionary A6 tetapi belum menjadi Room Entity/DAO; edit pegawai dan reset PIN OWNER juga belum ditemukan. Deactivation sudah menutup sesi target dalam transaksi, tetapi belum menulis audit event.
+- Constraint role/status/must_change_pin belum ditegakkan di DB. Rekomendasi strategi trigger dan matriks test dicatat, belum diimplementasikan/dijalankan.
+- Tahap 5 COMPLETE sebagai deliverable audit/specification; M1-02 tetap NOT PASS/BLOCKED. Tidak ada source, Entity, DAO, DDL, migration, schema version, atau workflow CI yang diubah.

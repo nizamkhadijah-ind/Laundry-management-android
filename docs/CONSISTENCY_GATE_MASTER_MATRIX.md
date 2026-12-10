@@ -497,3 +497,47 @@ Sebelum DDL/migration per slice: (a) keputusan terkait tidak OPEN; (b) DD/ERD/Ph
 
 
 **Addendum status CI:** run push `48569488772` pada commit merge PR #6 `56eacca6fa8c45e3cf2439e49f4b2bc38f12fd13` telah selesai `completed / success`. Snapshot `in_progress` di atas adalah status saat audit awal, bukan status final. Kelulusan CI tidak mengubah putusan global schema freeze atau acceptance perangkat.
+
+
+## 24. Tahap 2–3 — pemilihan dan audit slice M1-02 (10 Desember 2026)
+
+**Status Tahap 2:** COMPLETE — M1-02 dipilih sebagai slice audit aktif berdasarkan DEC-090 dan Roadmap. Tidak ada keputusan produk baru. Rujukan: DOC-020 `M1_02_SLICE_SELECTION_STAGE2.md`.
+
+**Status Tahap 3:** COMPLETE sebagai audit awal source dan dependency map; **M1-02 readiness NOT PASS / BLOCKED** untuk Tahap 4–5. Rujukan: DOC-021 `M1_02_DATABASE_DEPENDENCY_AUDIT_STAGE3.md`.
+
+Temuan utama:
+1. Source `main` sudah memiliki UserEntity/DAO/repository, layar daftar/buat/nonaktifkan pegawai, forced PIN change, migration Room 4→5, dan test terkait. Ini bukan bukti semua acceptance terpenuhi.
+2. Edit data pegawai dan reset PIN oleh OWNER tercantum pada scope/acceptance, tetapi belum ditemukan pada interface repository, ViewModel, atau layar yang diperiksa.
+3. Mutasi M1-02 memakai `user_sessions` dan `registered_devices`; Roadmap menempatkan keduanya pada M1-04. Dependency sequencing harus diselaraskan tanpa memasukkan UI login umum ke M1-02.
+4. Room version 5 dan migration 4→5 ada di source, tetapi schema snapshot v5 tidak ditemukan pada tree `main` yang diaudit (hanya schema 1–4). Catatan CI terdahulu menyebut artifact export v5; artifact dan snapshot repository perlu direkonsiliasi.
+5. CHECK SQL untuk enum role/status dan flag must_change_pin belum ditemukan pada deklarasi Entity/migration. Audit log akun juga belum memiliki implementasi Room dan perlu keputusan urutan terhadap M1-05.
+
+Dependency map awal: `businesses`, `users`, `user_sessions`, `registered_devices`; `user_permissions` tetap M1-03; `audit_logs` adalah dependency terbuka. Tidak ada DDL, Entity, DAO, migration, atau source aplikasi yang diubah dalam Tahap 2–3.
+
+**Putusan:** tidak ada tabel yang dinyatakan TECH-VERIFIED; tidak ada otorisasi implementasi M1-02 atau global schema freeze. Tahap 4 harus menutup temuan bisnis/urutan dependency; Tahap 5 harus menyelesaikan kontrak fisik dan bukti teknis.
+
+
+## 25. Tahap 4 — penutupan keputusan M1-02 (10 Desember 2026)
+
+**Status Tahap 4: COMPLETE — keputusan bisnis dan dependency sequencing disetujui pengguna; rujukan DOC-022 dan DEC-091.**
+
+- Edit pegawai hanya `display_name` dan `phone`; field identitas, tenant, role, PIN/security, status, dan timestamp terlindungi.
+- Reset PIN OWNER: PIN sementara acak kriptografis, simpan hash+salt saja, set forced PIN change, tampilkan sekali, dan cabut sesi aktif pegawai dalam transaksi yang sama.
+- `user_sessions` dan `registered_devices` adalah dependency teknis minimum M1-02; UI login umum tetap M1-04. `audit_logs` menjadi dependency minimum untuk create/edit/deactivate/reset PIN; keseluruhan sistem audit M1-05 tidak dipindahkan.
+- Database wajib enforce enum `role` (OWNER/EMPLOYEE), `status` (ACTIVE/INACTIVE), dan boolean `must_change_pin` (0/1). Metode Room/SQLite, migration, dan negative tests belum TECH-VERIFIED.
+- Schema export Room v5 masih OPEN untuk rekonsiliasi artifact CI dan snapshot yang dilacak Git.
+
+**Putusan:** keputusan Tahap 4 tertutup. M1-02 tetap **NOT PASS / BLOCKED** sampai Tahap 5 memverifikasi kontrak fisik, transaksi, constraint, migration/schema export, dan bukti test. Global schema freeze tetap NOT PASSED; tidak ada source/DDL/migration yang diubah.
+
+
+## 26. Tahap 5 — TECH-VERIFY M1-02 (10 Desember 2026)
+
+Rujukan DOC-023 `M1_02_TECH_VERIFY_STAGE5.md`. Tahap 5 COMPLETE sebagai audit/specification; bukan PASS implementasi.
+
+- Room v5 mengandung `businesses`, `users`, `user_permissions`, `registered_devices`, `user_sessions`, `business_security_settings`. Composite FK tenant-aware pada `user_sessions` diverifikasi dari Entity.
+- Schema export CI run `48573552508` (commit `a353a10...`) artifact `16418826737` berisi `5.json`; file belum dilacak permanen pada `app/schemas`.
+- `audit_logs` ada pada Data Dictionary A6, tetapi belum ada Room Entity/DAO. `users.role`, `users.status`, `users.must_change_pin` belum memiliki DB enforcement.
+- Create employee/deactivate sudah ada; deactivate + session end berjalan dalam transaksi tetapi tanpa audit. Edit pegawai dan owner reset PIN belum ditemukan.
+- Test source migration v4→v5/default flag ada; audit tidak menjalankan Gradle tests atau APK/device tests. Latest PR workflow ketika audit ditulis masih berjalan.
+
+**Slice M1-02: NOT PASS / BLOCKED** sampai audit_logs, edit/reset, DB constraints, schema snapshot tracked, dan test bukti selesai. Global schema freeze tetap NOT PASSED.
