@@ -5185,3 +5185,8 @@ D16/D19 tidak membuat D7/D8. TOP_UP hanya mereferensikan D3 payment yang sudah d
 
 ### Domain D — transaction_type TRANSFER pada D16/D19 (DEC-108)
 - Tambahkan TRANSFER pada enum D16 dan D19. D16 TRANSFER mewajibkan deposit_transfer_id; D19 TRANSFER mewajibkan credit_transfer_id. Setiap transfer header COMPLETED memiliki tepat dua baris TRANSFER: satu OUT dari sumber dan satu IN ke tujuan, amount identik, satu transaksi atomik. Source payment/order/reversal NULL. Transfer tidak membuat D7/D8.
+
+### Domain D — D5/D6 allocation to D16/D19 ledger
+- D5 payment_deposit_allocations ↔ D16 TOP_UP wajib 1:1 dengan business_id, source_payment_id, deposit_id, dan amount sama; partial UNIQUE (business_id,source_payment_id,deposit_id) pada D16 TOP_UP.
+- D6 payment_credit_allocations ↔ D19 TOP_UP wajib 1:1 dengan business_id, source_payment_id, credit_id, dan amount sama; partial UNIQUE (business_id,source_payment_id,credit_id) pada D19 TOP_UP.
+- Konfirmasi payment/settlement, allocation D5/D6, dan ledger top-up D16/D19 satu transaksi atomik; tidak ada D7/D8 kedua.
