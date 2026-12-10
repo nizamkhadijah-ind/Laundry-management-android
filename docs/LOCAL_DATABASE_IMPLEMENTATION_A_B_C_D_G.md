@@ -166,3 +166,6 @@ Smoke test mencakup last active owner, sesi aktif per device, audit append-only,
 Fresh install; upgrade fixture dari versi sebelumnya; foreign_keys aktif; foreign_key_check kosong; Room schema validation; tenant-negative tests; negative tests CHECK/UNIQUE; concurrency/retry tests G3/B10/D3-D8/D16-D19/D17/D19A/D21/B14-B15; crash/rollback test transaksi multi-tabel; backup/restore dengan file hilang/rusak; uji perangkat Android fisik untuk restart paksa, offline, storage penuh, dan upgrade database berisi data.
 
 **Status akhir:** target fisik A/B/C/D/G ditetapkan dan lulus validasi struktur SQLite awal. Implementasi Room dan migration BELUM DILAKUKAN. Global schema freeze tetap menunggu dependensi lintas-domain dan TECH-VERIFY Android.
+
+## Catatan artefak yang dibackup
+PR ini membackup kontrak schema, kamus data, ERD, urutan migration, test matrix, dan laporan hasil validasi. Source SQL DDL lengkap yang dipakai untuk menghitung 86 tabel/141 index/181 trigger belum disimpan sebagai file .sql terpisah di repository. Karena itu hasil validasi bersifat bukti sesi kerja, belum reproducible dari checkout repository. Sebelum menyatakan paket DDL siap implementasi, source SQL harus dibentuk sebagai artefak versioned dan menjalani ulang seluruh validasi dari file repository. Tidak ada klaim bahwa Room migration sudah dibuat.
