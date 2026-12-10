@@ -29,6 +29,7 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -834,7 +835,7 @@ class UserPermissionRepositoryTest {
         assertTrue(grantGateEntered.await(3, TimeUnit.SECONDS))
 
         // Queued mutation initiated under ownerA1 BEFORE session changes
-        val queuedUnderOldSession = async(Dispatchers.IO) {
+        val queuedUnderOldSession = async(Dispatchers.IO, start = CoroutineStart.UNDISPATCHED) {
             grantGatedRepo.setPermission(
                 businessId = businessA.id,
                 targetUserId = employeeA.id,
@@ -842,8 +843,6 @@ class UserPermissionRepositoryTest {
                 isAllowed = true
             )
         }
-        // Yield briefly so queuedUnderOldSession acquires its lease before session switch
-        Thread.sleep(50)
 
         sessionStore.markAuthenticated(businessId = businessB.id, ownerId = ownerB.id)
         allowGrantFinish.countDown()
