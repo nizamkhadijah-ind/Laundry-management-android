@@ -102,8 +102,24 @@ Blocker: kehilangan/korupsi data, tenant leak, duplicate ledger, bypass security
 - TC-SYNC-001 tetap dipertahankan untuk milestone H/sync mendatang; dikeluarkan dari acceptance M6 lokal agar tidak menjadikan sync sebagai dependensi tersembunyi.
 - Setiap test implementasi harus menyimpan commit, expected/actual, hasil, log/artifact, dan status. Uji perangkat wajib dicatat terpisah dari CI.
 
-### Temuan scope yang perlu keputusan
+### Acceptance khusus M1-02 — pengelolaan pegawai dan forced PIN change (DEC-090)
 
-Commit `4af66c4` menambahkan `EmployeeManagementScreen` dan `ForcePinChangeScreen`, sedangkan Roadmap M1-02 secara eksplisit menyebut UI login dan manajemen staf belum termasuk. Decision Register belum memuat keputusan eksplisit yang menyelaraskan perubahan scope ini, dan belum ada acceptance ID khusus untuk alur tersebut. Jangan menganggap perubahan kode otomatis mengubah scope yang disetujui; klarifikasi produk diperlukan sebelum M1 dinyatakan lulus.
+| ID | Skenario | Expected result |
+|---|---|---|
+| TC-M1-EMP-001 | OWNER membuat akun EMPLOYEE dengan data valid | Akun terikat pada `business_id` aktif, tersimpan satu kali, dan tidak dapat masuk ke tenant lain. |
+| TC-M1-EMP-002 | OWNER mengubah data pegawai yang diizinkan | Perubahan tersimpan; field identitas/keamanan yang tidak boleh diubah melalui form tetap terlindungi. |
+| TC-M1-EMP-003 | OWNER menonaktifkan akun pegawai | Akun tidak dapat memulai sesi baru; histori dan relasi bisnis tidak dihapus. |
+| TC-M1-EMP-004 | OWNER mengatur ulang PIN pegawai | PIN baru diproses menggunakan mekanisme KDF/salt yang berlaku; PIN teks biasa tidak disimpan atau dicatat. |
+| TC-M1-EMP-005 | Akun dengan flag forced PIN change mencoba melanjutkan | Aplikasi mewajibkan perubahan PIN sebelum akses ke alur terlindungi; tidak ada bypass melalui navigasi/back/restart. |
+| TC-M1-EMP-006 | Perubahan PIN valid/tidak valid dan aplikasi ditutup di tengah alur | PIN baru hanya berlaku setelah operasi berhasil secara atomik; kegagalan tidak meninggalkan status setengah berubah atau membuka akses. |
+| TC-M1-EMP-007 | Pengguna EMPLOYEE mencoba membuka fungsi pengelolaan pegawai | Akses ditolak pada lapisan use case/repository, bukan hanya dengan menyembunyikan UI. |
+| TC-M1-EMP-008 | Aplikasi offline/restart setelah akun dibuat atau dinonaktifkan | Operasi lokal tetap konsisten; status akun bertahan setelah restart tanpa memerlukan server. |
+
+**Batas acceptance:** akun pegawai opsional; UI login umum tidak termasuk M1-02; permission granular tetap mengikuti M1-03. TC di atas adalah kriteria yang harus diwujudkan/dieksekusi, bukan bukti bahwa implementasi atau pengujian telah lulus.
+
+### Status temuan scope
+
+Konflik scope telah ditutup melalui DEC-090 (APPROVED-USER, 10 Des 2026). Roadmap M1-02 memasukkan UI pengelolaan pegawai dasar dan forced PIN change; UI login umum tetap di luar cakupan. Kode yang tersedia tetap memerlukan CI dan pengujian aktual sebelum M1 dinyatakan lulus.
+
 
 **Putusan:** kesiapan pengujian keseluruhan PARTIAL / NOT READY untuk implementasi luas. Fondasi M0/M1 memiliki test source, tetapi belum ada bukti CI untuk kode terbaru, schema export v5 belum tersimpan, uji fisik belum tercatat, dan M2–M6 belum memiliki implementasi/test operasional.
