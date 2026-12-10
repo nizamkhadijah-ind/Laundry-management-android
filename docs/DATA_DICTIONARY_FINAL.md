@@ -4820,7 +4820,7 @@ Database server
 Domain E mempunyai 26 tabel LOCAL dan 2 tabel SERVER (E27–E28).
 
 Sekarang kita memiliki rancangan kamus data untuk delapan kelompok domain. Sebelum membekukan ERD, ada satu pekerjaan yang wajib dilakukan: rekonsiliasi seluruh tabel dan audit konsistensi antar-kelompok.
-Baseline inventaris yang telah direkonsiliasi pada 2026-12-10 adalah 175 identitas fisik (143 LOCAL + 32 SERVER; 174 nama berbeda). `app_update_records` tetap kandidat dan tidak dihitung. Pemeriksaan constraint fisik per tabel tetap menjadi pekerjaan terpisah.
+Baseline inventaris yang telah direkonsiliasi pada 2026-12-10 adalah 176 identitas fisik (144 LOCAL + 32 SERVER; 175 nama berbeda). `app_update_records` tetap kandidat dan tidak dihitung. Pemeriksaan constraint fisik per tabel tetap menjadi pekerjaan terpisah.
 Tahap berikutnya:
 Rekonsiliasi seluruh tabel lokal dan server.
 Periksa ulang FK, UNIQUE, indeks, dan aturan penghapusan.
