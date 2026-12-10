@@ -171,3 +171,10 @@ Keputusan menetapkan domain owner/lokasi database, bukan mengesahkan definisi fi
 | ID | Keputusan | Status | Sumber |
 |---|---|---|---|
 | DEC-090 | M1-02 mencakup akun OWNER/EMPLOYEE, UI pengelolaan pegawai dasar, dan alur forced PIN change. Akun pegawai bersifat opsional dan tidak wajib dibuat saat onboarding usaha. Forced PIN change wajib menjadi gerbang sebelum akun yang ditandai harus mengganti PIN dapat mengakses alur aplikasi yang dilindungi. UI login umum tidak otomatis termasuk M1-02; permission granular tetap berada pada M1-03; autentikasi server dan multi-perangkat tetap di luar cakupan lokal M1. | APPROVED-USER — 10 Desember 2026 | Persetujuan pengguna atas rekomendasi penyelarasan scope; temuan audit Langkah 5 / R-ROADMAP-01 |
+
+
+## DEC-091 — Penutupan temuan dan dependency M1-02 (Tahap 4)
+
+| ID | Keputusan | Status | Sumber |
+|---|---|---|---|
+| DEC-091 | (1) OWNER hanya dapat mengedit `display_name` dan `phone` pegawai; field tenant/ID/role/PIN/status/timestamp tidak dapat diubah melalui edit. (2) Reset PIN OWNER menghasilkan PIN sementara acak kriptografis; database hanya menyimpan hash+salt; `must_change_pin=1`; PIN ditampilkan sekali kepada OWNER; sesi aktif pegawai dicabut atomik bersama reset. (3) `user_sessions` dan `registered_devices` adalah dependency teknis minimum M1-02, tetapi UI login umum tetap M1-04. (4) `audit_logs` menjadi dependency minimum M1-02 untuk event create/edit/deactivate/reset PIN; pencatatan wajib atomik dengan mutasi dan tidak boleh memuat PIN/hash/salt/token; seluruh sistem audit M1-05 tidak dipindahkan. (5) Database wajib membatasi `users.role` ke OWNER/EMPLOYEE, `users.status` ke ACTIVE/INACTIVE, dan `users.must_change_pin` ke 0/1; mekanisme Room/SQLite/migration dipilih setelah TECH-VERIFY. (6) Schema export Room v5 harus direkonsiliasi terhadap artifact CI dan snapshot Git; tidak boleh membuat snapshot asumsi atau mengubah versi/migration tanpa bukti. | APPROVED-USER — disetujui pengguna, 10 Desember 2026; rincian batas dan tindak lanjut DOC-022 | Persetujuan pengguna atas rekomendasi Tahap 4 setelah audit DOC-021 |
