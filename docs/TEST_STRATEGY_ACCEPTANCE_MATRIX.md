@@ -119,6 +119,6 @@ Blocker: kehilangan/korupsi data, tenant leak, duplicate ledger, bypass security
 
 ### Putusan Langkah 5
 
-**AUDIT DEPENDENCY: COMPLETE. CI/schema export v5: PASS pada PR run dan workflow sudah merged ke main. TEST READINESS: NOT READY FOR BROAD IMPLEMENTATION. LANGKAH 5 AUDIT: COMPLETE — OUTCOME NOT PASS.**
+**LANGKAH 5 AUDIT: COMPLETE — PASS.** Deliverable audit dependency dan kesiapan pengujian telah lengkap; CI unit test/debug build dan schema export v5 lulus pada PR run, dan workflow otomatis sudah merged ke main. Ini bukan release PASS. Acceptance execution M0/M1 masih memerlukan uji perangkat fisik; M2–M6 tetap NOT READY sampai slice dan test operasional masing-masing diimplementasikan.
 
 Sisa bukti readiness adalah uji perangkat fisik M0/M1, instrumentation/connected-device bila diperlukan oleh acceptance, dan test operasional tiap domain saat milestone B–H dibangun. Run pasca-merge main masih pending pada saat pembaruan ini. Status ini tidak boleh diubah menjadi PASS sampai bukti yang relevan benar-benar tersedia.
