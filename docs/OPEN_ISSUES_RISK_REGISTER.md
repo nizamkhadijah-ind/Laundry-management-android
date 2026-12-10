@@ -36,7 +36,7 @@ P1 blocker: menghambat milestone aktif/berisiko data atau security. P2 high: tut
 | R-FIN-01 | Pembayaran lintas pesanan/pelanggan belum memiliki kontrak batch settlement dan identitas payer terstruktur | P1 | Verifikasi payment grouping, payer/customer reference, dan composite tenant FK sebelum DDL |
 | R-FIN-02 | Transfer saldo titipan/customer credit antar pelanggan belum memiliki ledger/table yang jelas | P1 | Rancang debit-kredit atomik untuk deposit dan saldo titipan secara terpisah |
 | R-FIN-03 | Koreksi saldo akun belum memiliki sumber transaksi/entitas adjustment yang eksplisit | P1 | Rancang adjustment append-only dengan alasan, aktor, referensi, dan posting seimbang |
-| R-FIN-05 | Definisi kolom `account_transfers` kehilangan nama beberapa kolom | P1 | Telusuri transkrip sumber sebelum melengkapi nama kolom; jangan menebak |
+| R-FIN-05 | Definisi kolom `account_transfers` kehilangan nama beberapa kolom | CLOSED — 10 Des 2026 | Spesifikasi 13 kolom telah dipulihkan dari transkrip Rancang Aplikasi Laundry (29) dan diselaraskan di Data Dictionary, ERD, serta Master Table Inventory. DDL, composite FK, CHECK/UNIQUE, index, atomicity, dan idempotency tetap diaudit sebagai gap teknis Domain D; penutupan isu ini hanya untuk pemulihan definisi kolom. |
 | R-FIN-06 | Credit limit per customer disetujui tetapi belum memiliki field/tabel di Data Dictionary | P1 | Tentukan lokasi schema limit dan representasi tanpa batas sebelum DDL |
 | R-FIN-04 | Klasifikasi tabel D5, D6, D13–D19 sebagai MVP Inti | CLOSED | Sudah diselaraskan pada Data Dictionary; tetap periksa konsistensi bila domain D direvisi |
 
