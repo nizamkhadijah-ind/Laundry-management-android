@@ -676,10 +676,11 @@ Koreksi final: `inventory_purchase_payments` wajib masuk daftar karena sebelumny
 | H-L07 | central_announcement_cache | Cache pengumuman pusat | MVP Lanjutan |
 | H-L08 | announcement_acknowledgement_queue | Antrean acknowledgement offline | MVP Lanjutan |
 
-**Detail yang berhasil dipulihkan dari arsip spesifikasi H:**
-- H-L07 `central_announcement_cache`: cache offline memuat identitas/versi pengumuman, snapshot isi, kategori, mandatory, masa berlaku, snapshot target, dan signature. Unique key konseptual `(announcement_id, announcement_version)`. Server tetap authoritative.
-- H-L08 `announcement_acknowledgement_queue`: antrean ACK baca pengumuman wajib memuat identitas/versi pengumuman, user, idempotency key, serta waktu baca/kirim/konfirmasi. Unique key konseptual `(announcement_id, announcement_version, user_id)`. ACK baru dianggap resmi setelah server mengonfirmasi.
-- Nama/tipe kolom fisik, PK, lifecycle retry, relasi identitas user/device, expiry/withdrawal, dan retensi belum didefinisikan. Kedua tabel tetap PARTIAL; tidak boleh dibuat DDL berdasarkan tebakan.
+**Definisi rancangan H-L07/H-L08 yang disetujui — 2026-12-10:**
+- H-L07 `central_announcement_cache`: PK `id` UUIDv4; kolom rancangan `announcement_id`, `announcement_version`, `content_snapshot_json`, `category`, `is_mandatory`, `valid_from`, `expires_at`, `target_snapshot_json`, `content_signature`, `server_updated_at`, `cached_at`, `withdrawn_at`. UNIQUE `(announcement_id, announcement_version)`. Cache bersifat read-only; server authoritative. Withdrawal memakai soft marker; snapshot yang masih dirujuk ACK/audit tidak boleh dihapus.
+- H-L08 `announcement_acknowledgement_queue`: PK `id` UUIDv4; kolom rancangan `announcement_id`, `announcement_version`, `user_id`, `idempotency_key`, `sync_operation_id`, `read_at`, `sent_at`, `acknowledged_at`, `ack_status`, `created_at`. UNIQUE `(announcement_id, announcement_version, user_id)` dan UNIQUE `(idempotency_key)`. ACK resmi hanya setelah konfirmasi server.
+- Retry/backoff/error lifecycle dikelola H-L04 `sync_operations`; tidak membuat retry engine kedua. `user_id` lokal dipetakan ke identitas pusat oleh lapisan sinkronisasi terautentikasi; tidak ada FK lintas database.
+- Definisi di atas menyelesaikan rancangan konseptual dan nama kolom, tetapi tipe fisik final, indeks, signature verification, API, DDL, dan uji retensi masih harus diverifikasi. Jangan membuat migration sebelum gerbang schema freeze.
 
 **Kandidat yang belum disahkan:** `app_update_records` muncul pada salah satu daftar ERD yang dibuat assistant, tetapi tidak ditemukan sebagai keputusan eksplisit pengguna atau definisi Data Dictionary. Karena belum ada kebutuhan bisnis yang terverifikasi, tabel ini tidak dihitung dan tidak masuk baseline fisik.
 
