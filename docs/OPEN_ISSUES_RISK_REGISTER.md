@@ -79,3 +79,9 @@ P1 blocker: menghambat milestone aktif/berisiko data atau security. P2 high: tut
 
 ## Urutan penutupan
 Sebelum M2/M3: R-DB-01/02/06/07/08, R-PROD-01/03/04, R-SEC-02. Sebelum M4/M5: R-PROD-02/05/06/07/08/09/10. Sebelum M6: R-SEC-03/04/05/06. Sebelum sync: seluruh R-SYNC. Sebelum inventory: R-INV. Owner/target date diisi saat isu masuk milestone; jangan mengarang penanggung jawab.
+
+
+## Konfigurasi proyek
+| ID | Risiko/isu | Prioritas | Tindakan |
+|---|---|---|---|
+| R-APP-01 | `applicationId` pada `app/build.gradle.kts` adalah `com.sumberbarokah.zamira`, berbeda dari instruksi eksplisit pengguna pada `Rancang Aplikasi Laundry (33)` yaitu `id.nizam.laundrymanagement` | P1 | Telusuri apakah ada keputusan pengganti yang lebih baru; bila tidak ada, selaraskan konfigurasi Android dan audit dampak instalasi/update sebelum rilis. Jangan menganggap `namespace` sebagai pengganti `applicationId`. |
