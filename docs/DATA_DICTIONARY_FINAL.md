@@ -5191,3 +5191,21 @@ D16/D19 tidak membuat D7/D8. TOP_UP hanya mereferensikan D3 payment yang sudah d
 - D6 payment_credit_allocations menunjuk D19 TOP_UP melalui credit_transaction_id; business_id/payment_id/source_payment_id dan allocated_amount/amount harus cocok. UNIQUE(business_id,credit_transaction_id) mencegah ledger top-up dialokasikan dua kali.
 - D16 TOP_UP partial UNIQUE (business_id,source_payment_id,deposit_id); D19 TOP_UP partial UNIQUE (business_id,source_payment_id,credit_id), agar satu payment dapat dibagi ke beberapa akun tetapi tidak menggandakan top-up pada akun yang sama.
 - Konfirmasi payment/settlement, allocation D5/D6, dan ledger top-up D16/D19 satu transaksi atomik; tidak ada D7/D8 kedua.
+
+## Addendum implementasi SQLite lokal A/B/C/D/G — DOC-037 (11 Desember 2026)
+
+- Room target versioning: v5→v6 Domain A, v6→v7 B, v7→v8 C, v8→v9 D, v9→v10 G. Schema export 5.json belum ada; wajib dipulihkan dari source/build Room otoritatif sebelum migration.
+- A7: status SKIPPED diputuskan memiliki completed_at sebagai waktu skip; NOT_STARTED/IN_PROGRESS tidak boleh memiliki completed_at.
+- B1 normalized_name: Unicode NFKC + trim + collapse whitespace + locale-independent lowercase/case-fold; tanda baca dan diakritik dipertahankan. normalized_phone: digit Unicode→ASCII, hapus separator, pertahankan satu + di awal; jangan infer kode negara.
+- B10 idempotency key sama + payload_hash sama berarti dedupe; key sama + hash berbeda berarti conflict.
+- B8 service_variants memperoleh candidate key UNIQUE(business_id,service_id,id) untuk composite FK order_items.
+- D21 account_transfers memperoleh idempotency_key NOT NULL + UNIQUE(business_id,idempotency_key).
+- D22 owner_funding_transactions: CAPITAL_RETURN dibatasi kontribusi modal bersih per owner/business; OWNER_LOAN_REPAYMENT dibatasi pinjaman bersih per owner/business. Perhitungan memakai transaksi POSTED dan dilakukan atomik.
+- D5.payment_deposit_allocations.deposit_transaction_id dan D6.payment_credit_allocations.credit_transaction_id harus UNIQUE per tenant dan FK DEFERRABLE INITIALLY DEFERRED ke D16/D19 agar pasangan allocation+TOP_UP satu transaksi.
+- D20 supplier_payments ditunda sampai F6 suppliers tersedia. D7 supplier_payment_id dicadangkan, tetapi posting SUPPLIER_PAYMENT ditolak sampai FK D20 ditambahkan melalui migration rebuild.
+- G22 backup_files memperoleh attachment_id nullable dengan composite FK ke G14 attachments. Baris file_category ATTACHMENT wajib menunjuk attachment_id; kategori lain wajib NULL. Ini membuat kelengkapan backup FULL dapat diverifikasi.
+- G13 promotion_communication_id tetap NULL sampai E26 tersedia; tidak boleh menyimpan ID tanpa FK.
+- G18/G19 ditunda sampai parent F19/F22 tersedia.
+- G3 sequence: increment dan insert source document satu transaksi; implementasi tidak boleh bergantung pada SQLite RETURNING sebelum versi SQLite minimum perangkat dibuktikan.
+
+Status: keputusan teknis lokal di atas APPROVED-USER (delegated technical recommendation). DDL/Room migration masih harus dibuktikan lewat TECH-VERIFY.
