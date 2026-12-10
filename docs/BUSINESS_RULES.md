@@ -88,7 +88,7 @@
 ## 8. Ledger keuangan dan akun
 
 1. Financial transaction mencatat kejadian finansial; account transaction mencatat posting aktual pada akun kas/bank/e-wallet.
-2. Setiap `financial_transactions` harus memiliki tepat satu sumber yang sah dari tujuh FK: `payment_id`, `expense_payment_allocation_id`, `refund_id`, `supplier_payment_id`, `account_transfer_id`, atau `account_adjustment_id`; CHECK dan unique partial index harus menegakkan eksklusivitas serta mencegah posting ganda.
+2. Setiap `financial_transactions` harus memiliki tepat satu sumber yang sah dari tujuh FK: `payment_id`, `expense_payment_allocation_id`, `refund_id`, `supplier_payment_id`, `account_transfer_id`, `account_adjustment_id`, atau `owner_funding_transaction_id`; CHECK dan unique partial index harus menegakkan eksklusivitas serta mencegah posting ganda.
 3. Satu kejadian uang tidak boleh menghasilkan posting akun ganda.
 4. Account transfer menghasilkan pasangan posting OUT dan IN yang seimbang dalam satu transaksi atomik.
 5. Expense dan expense payment adalah entitas berbeda; biaya pengeluaran tidak otomatis berarti uang sudah dibayar.
@@ -100,7 +100,7 @@
 11. Koreksi dilakukan dengan reversal/adjustment yang memiliki referensi ke transaksi asal, alasan, aktor, waktu, dan audit. Koreksi saldo rekening menggunakan `account_adjustments` sebagai sumber transaksi eksplisit dengan pemohon, alasan, dan persetujuan owner sebelum POSTED; adjustment yang disetujui menghasilkan satu `financial_transactions` melalui `account_adjustment_id` dan satu posting rekening. Tidak boleh mengedit posting lama.
 12. Semua posting, alokasi, transfer, dan perubahan status yang saling bergantung harus atomik dan idempotent.
 
-13. Kas kecil direpresentasikan sebagai akun kas tersendiri; pengisian ulang dari kas utama/rekening adalah transfer internal, bukan pendapatan.
+13. Kas kecil direpresentasikan sebagai `financial_accounts` dengan `account_type=PETTY_CASH`; pengisian ulang dari kas utama/rekening adalah transfer internal melalui `account_transfers`, bukan pendapatan.
 14. Pengeluaran kas kecil tetap menggunakan pencatatan pengeluaran yang sama; jangan membuat ledger pengeluaran kedua khusus kas kecil.
 15. Saldo kas kecil berasal dari ledger. Pemeriksaan fisik mencatat saldo terhitung, saldo fisik, selisih, alasan, aktor, waktu, dan bukti bila ada.
 16. Selisih kas kecil tidak boleh mengedit saldo atau posting lama; koreksi harus menjadi transaksi adjustment/reversal yang dapat ditelusuri.
