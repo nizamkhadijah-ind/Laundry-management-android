@@ -83,3 +83,8 @@ Tahap 6 **COMPLETE sebagai audit akhir dan koreksi dokumentasi**. Dokumentasi pr
 Namun, dokumentasi keseluruhan **belum lengkap untuk seluruh pembangunan dan rilis aplikasi**. Sebagian spesifikasi bersifat baseline/konseptual dan beberapa keputusan tetap OPEN/DEFERRED. Global schema freeze tetap **NOT PASSED / BLOCKED**. Implementasi lokal hanya boleh maju pada slice yang kontrak, keputusan, constraints, dan test-nya sudah cukup lengkap; Domain H tetap mengikuti gate backend/sync terpisah.
 
 **Batas perubahan:** dokumentasi saja. Tidak ada source aplikasi, DDL, Room Entity/DAO, server schema, migration, atau keputusan produk baru yang dibuat.
+
+
+## Addendum status CI setelah audit awal
+
+Pemeriksaan ulang workflow push run `48569488772` pada commit `56eacca6fa8c45e3cf2439e49f4b2bc38f12fd13` menunjukkan status akhir `completed / success`. Catatan `in_progress` pada Bagian 4 adalah status yang benar pada waktu audit pertama; status final kini SUCCESS. Ini membuktikan workflow yang berjalan pada merge PR #6 lulus, bukan uji perangkat fisik atau release acceptance.
