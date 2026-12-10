@@ -86,6 +86,8 @@ APPROVED-USER = persetujuan eksplisit pengguna; APPROVED-BASELINE = termuat seba
 | DEC-069 | Kelebihan pembayaran dapat dikembalikan atau disimpan sebagai saldo titipan; deposit sukarela dan saldo titipan berbeda, tidak kedaluwarsa otomatis, dapat dipakai untuk pesanan berikutnya; transfer antar pelanggan memerlukan persetujuan owner dan proses atomik. | APPROVED-USER | Rancang Aplikasi Laundry (7), 7 Des 2026 |
 | DEC-070 | Pengelolaan piutang masuk MVP: pembayaran sebagian/lunas, batas kredit per pelanggan, jatuh tempo, pengingat, write-off oleh owner dengan alasan, dan pencatatan pembayaran kembali. | APPROVED-USER | Rancang Aplikasi Laundry (7), 7 Des 2026 |
 | DEC-071 | Manajemen beberapa akun kas/rekening, metode pembayaran, pengeluaran, transfer antar-akun, setoran/penarikan, refund, dan koreksi keuangan dengan alasan serta audit masuk MVP. | APPROVED-USER | Rancang Aplikasi Laundry (7), 7 Des 2026 |
+| DEC-077 | Kas kecil masuk MVP: memiliki saldo dan riwayat sendiri; dana ditambahkan dari kas utama/rekening; setiap pengeluaran dicatat; saldo dihitung dari ledger; pemeriksaan fisik dan selisih wajib disertai alasan serta audit; pengisian ulang adalah transfer internal. | APPROVED-USER | Rancang Aplikasi Laundry (7), 7 Des 2026 |
+| DEC-078 | Transaksi modal/pemilik masuk MVP: setoran modal awal/tambahan, penarikan pribadi (prive), pengembalian modal, pinjaman pemilik kepada usaha, dan pembayaran kembali pinjaman. Modal bukan pendapatan, prive bukan biaya operasional, pinjaman adalah kewajiban, dan pembayaran kembali mengurangi kewajiban; semua dicatat dengan bukti dan audit. | APPROVED-USER | Rancang Aplikasi Laundry (7), 7 Des 2026 |
 
 ## Open/deferred decisions
 
