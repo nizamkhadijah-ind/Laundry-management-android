@@ -87,12 +87,22 @@ Struktur aktual harus mengikuti repository saat implementasi dimulai. Contoh ini
 ## 4. Database dan pemisahan sumber kebenaran
 
 ### Database lokal Android
-Menyimpan data operasional yang diperlukan agar usaha tetap berjalan offline. Inventaris kerja lokal berjumlah 140 identitas tabel fisik lintas Domain A–H; tidak semuanya masuk MVP.
+Menyimpan data operasional yang diperlukan agar usaha tetap berjalan offline. Inventaris kerja lokal berjumlah 143 identitas tabel fisik lintas Domain A–H; tidak semuanya masuk MVP.
 
 ### Database server pusat
 Menyimpan data yang membutuhkan otoritas pusat, termasuk registrasi pusat, paket/langganan, lisensi, keputusan persetujuan, sinkronisasi, pengumuman, dan aturan program mitra. Inventaris kerja server berjumlah 32 identitas tabel fisik.
 
-Baseline inventaris adalah 172 identitas fisik (140 LOCAL + 32 SERVER) dan 171 nama tabel berbeda. Perbedaan jumlah nama dan identitas berasal dari tabel dengan fungsi berbeda pada database lokal dan server, termasuk cache LOCAL dan sumber authoritative SERVER untuk `partner_program_rules`. Tidak boleh membuat foreign key lintas database. Hubungan lokal-server memakai ID stabil dan kontrak API/sinkronisasi.
+Baseline inventaris aktif per 2026-12-10 adalah 175 identitas fisik (143 LOCAL + 32 SERVER) dan 174 nama tabel berbeda. Domain A=7, B=15, C=15, D=24, E=26 LOCAL+2 SERVER, F=23, G=25, dan H=8 LOCAL+30 SERVER. Perbedaan jumlah nama dan identitas berasal dari tabel dengan fungsi berbeda pada database lokal dan server, termasuk pasangan cache LOCAL dan sumber authoritative SERVER untuk `partner_program_rules` serta `partner_rewards`. Tidak boleh membuat foreign key lintas database. Hubungan lokal-server memakai ID stabil dan kontrak API/sinkronisasi.
+
+### Keputusan arsitektur Domain D — keuangan
+
+- Satu settlement direpresentasikan oleh header `payment_settlements`; satu settlement dapat mengelompokkan beberapa komponen metode pembayaran, pesanan, dan pelanggan.
+- `payments` hanya mencatat uang yang benar-benar diterima. Setiap komponen penerimaan adalah catatan tersendiri dan wajib terhubung ke settlement; penggunaan deposit/saldo kredit yang sudah ada bukan penerimaan kas baru.
+- Alokasi dipisah menjadi `payment_order_allocations`, `payment_deposit_allocations`, dan `payment_credit_allocations`; jangan menggantinya dengan tabel alokasi polimorfik.
+- Identitas payer dibedakan dari pelanggan pemilik tagihan. Transfer deposit dan saldo kredit memakai header transfer dan pasangan ledger OUT/IN yang diposting atomik; koreksi saldo menggunakan adjustment/reversal, bukan edit saldo.
+- `account_adjustments` menjadi sumber untuk penyesuaian akun; `financial_transactions` memiliki enam sumber eksklusif yang telah ditetapkan pada DEC-081. Batas kredit pelanggan menggunakan Rupiah integer: 0 berarti fasilitas kredit tidak diberikan, nilai positif adalah batas, dan NULL berarti tanpa batas.
+- Keputusan di atas adalah specification-resolved, bukan bukti DDL/constraint telah diuji. Composite FK, validasi ownership, batas alokasi, approval, atomicity, idempotency, dan migration masih harus diverifikasi.
+- R-FIN-07 tetap OPEN untuk pemetaan rinci ledger kas kecil dan transaksi modal/pemilik. Jangan menetapkan tabel sumber, FK, atau pola posting tambahan sebelum rekonsiliasi dokumen dan keputusan eksplisit.
 
 ### Sumber kebenaran
 - Data operasional harian: database lokal selama mode offline.
@@ -174,7 +184,7 @@ Tidak ada milestone yang dinyatakan lulus hanya berdasarkan laporan AI. Gunakan 
    - M5-C: piutang, deposit, saldo titipan, dan refund.
    - M5-D: akun keuangan, pengeluaran, transfer, setoran/penarikan, dan koreksi.
 
-   Seluruh cakupan M5-A sampai M5-D tetap bagian MVP. M5-B/C/D hanya boleh dimulai setelah gap desain fisik Domain D dan definisi terkait pada Data Dictionary, ERD, serta Physical Specification konsisten; pembagian sub-milestone bukan pengurangan scope produk.
+   Seluruh cakupan M5-A sampai M5-D tetap bagian MVP. M5-B/C/D hanya boleh dimulai setelah gap desain fisik Domain D dan definisi terkait pada Data Dictionary, ERD, serta Physical Specification konsisten; pembagian sub-milestone bukan pengurangan scope produk. DEC-079–DEC-082 telah menyelesaikan keputusan spesifikasi settlement, transfer deposit/kredit, account adjustment, dan credit limit, tetapi belum TECH-VERIFIED. R-FIN-07 (pemetaan ledger kas kecil dan modal/pemilik) masih OPEN.
 7. M6 — backup, pengingat, dan laporan dasar.
 
 Server pusat, langganan, lisensi, sinkronisasi multi-perangkat, dan program mitra dibangun pada milestone terpisah setelah kontrak lokal dan kebutuhan bisnisnya siap.
