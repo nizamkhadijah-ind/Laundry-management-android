@@ -5182,3 +5182,6 @@ Seluruh constraint di atas adalah kontrak desain; TECH-VERIFY tetap membutuhkan 
 
 ### Domain D — customer balance ledger vs cash ledger
 D16/D19 tidak membuat D7/D8. TOP_UP hanya mereferensikan D3 payment yang sudah diposting; PAYMENT mengurangi saldo deposit/credit untuk order; D17/D19A hanya memindahkan saldo antar akun pelanggan. D16 REFUND mengembalikan nilai ke saldo deposit (IN), bukan refund kas. Refund kas nyata tetap melalui D12 dan posting finansialnya. Reversal/adjustment saldo pelanggan tidak otomatis membuat cash posting kedua.
+
+### Domain D — transaction_type TRANSFER pada D16/D19 (DEC-108)
+- Tambahkan TRANSFER pada enum D16 dan D19. D16 TRANSFER mewajibkan deposit_transfer_id; D19 TRANSFER mewajibkan credit_transfer_id. Setiap transfer header COMPLETED memiliki tepat dua baris TRANSFER: satu OUT dari sumber dan satu IN ke tujuan, amount identik, satu transaksi atomik. Source payment/order/reversal NULL. Transfer tidak membuat D7/D8.
