@@ -208,7 +208,7 @@ Status seluruh keputusan: **APPROVED-USER (delegated technical recommendation)**
 | ID | Keputusan ringkas | Status |
 |---|---|---|
 | DEC-097 | Normalisasi pelanggan: NFKC, trim/whitespace collapse, locale-independent lowercase/case-fold; tanda baca/diakritik dipertahankan. Phone: digit Unicode→ASCII, hapus pemisah, pertahankan +; tidak menebak kode negara. Simpan atomik dengan source field. | APPROVED-USER — delegated |
-| DEC-098 | B10 lifecycle RECEIVED/IN_PROGRESS/READY_FOR_HANDOVER/HANDED_OVER/CANCELLED; payment status terpisah dan derived. Unit MVP KG/PCS/PAIR/ITEM; KG gram, unit lain hitungan; service_id wajib, variant_id nullable. | APPROVED-USER — delegated |
+| DEC-098 | B10 lifecycle RECEIVED/IN_PROGRESS/READY_FOR_HANDOVER/PARTIALLY_HANDED_OVER/HANDED_OVER/CANCELLED; partial status hanya jika DEC-093 aktif; payment status terpisah dan derived. Unit MVP KG/PCS/PAIR/ITEM; KG gram, unit lain hitungan; service_id wajib, variant_id nullable. | APPROVED-USER — delegated |
 | DEC-099 | Formula B8/B9 memakai integer/basis points; basis fee SERVICE_ITEM dan ORDER ditetapkan; fee tidak compounding; rounding half-up per baris. Persentase non-negatif tanpa cap global 100%. | APPROVED-USER — delegated |
 | DEC-100 | B12 menyimpan fee template reference nullable dan snapshot kode/nama/jenis/nilai/basis; order_item nullable dengan composite FK; PRICE_CORRECTION memakai ADD/DEDUCT eksplisit. | APPROVED-USER — delegated |
 | DEC-101 | B10 wajib payload_hash SHA-256 canonical payload; key sama+hash sama dedupe, key sama+hash berbeda conflict. Create order/header/item/nomor G3 atomik; minimal satu item. | APPROVED-USER — delegated |
