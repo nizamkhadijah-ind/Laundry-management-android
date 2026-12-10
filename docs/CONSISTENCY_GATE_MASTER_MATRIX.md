@@ -7,7 +7,7 @@
 - **Status Langkah 1:** COMPLETE — matriks induk dibuat dan disimpan.
 - **Status Langkah 2:** COMPLETE — rekonsiliasi identitas Domain A selesai; A11 disahkan melalui DEC-085.
 - **Status Langkah 3:** COMPLETE — audit silang seluruh 178 identitas Domain A–H PASS tanpa pengecualian identitas aktif.
-- **Status Langkah 4:** IN PROGRESS — CG-05-01 sampai CG-05-04 RESOLVED pada level spesifikasi dokumentasi. Pemeriksaan menyeluruh relasi, kardinalitas, nullability, dan FK pada cakupan Langkah 4 tetap berjalan; status ini belum menyatakan Langkah 4 PASS.
+- **Status Langkah 4:** COMPLETE — CG-05 PASS pada tingkat spesifikasi dokumentasi; seluruh 178 identitas fisik telah dicocokkan dengan ERD dan relasi/FK yang dinyatakan telah dipetakan ke Data Dictionary. Status ini bukan TECH-VERIFIED/DDL/runtime.
 - **Status consistency gate keseluruhan:** **IN PROGRESS** — audit identitas lintas Domain A–H lulus; tahapan consistency gate berikutnya tetap berjalan sesuai enam langkah.
 - **Larangan:** pembuatan/perubahan DDL, Entity, DAO, schema server, dan migration tidak diizinkan berdasarkan dokumen ini saja.
 
@@ -82,7 +82,7 @@ Status awal semua pasangan adalah NOT AUDITED kecuali jika ada bukti audit spesi
 | CG-02 | Decision Register ↔ Master Table Inventory | Ownership, identitas, LOCAL/SERVER, alias, kandidat | PASS — seluruh Domain A–H | DEC-085 menetapkan A11; keputusan ownership DEC-075 dan DEC-OPEN-14/15 cocok dengan seluruh 178 identitas. Kandidat `app_update_records` dikecualikan. |
 | CG-03 | Master Table Inventory ↔ ERD Induk | Setiap identitas, domain, database, relasi dan dependency | PASS — seluruh identitas | Seluruh 178 identitas aktual di inventory ditemukan di ERD; tidak ada identitas inventory yang hilang. Audit relasi/dependency tetap pada CG-05/CG-06. |
 | CG-04 | Inventory ↔ Data Dictionary | Nama tabel, jumlah, domain, LOCAL/SERVER, status | PASS — seluruh identitas | Seluruh 178 identitas aktual di inventory ditemukan di Data Dictionary; tidak ada identitas inventory yang hilang. A6/A7 adalah gap implementasi, bukan konflik identitas. Detail fisik tetap di luar audit identitas. |
-| CG-05 | ERD ↔ Data Dictionary | Semua relasi, kardinalitas, kolom FK dan nullable | SUBCHECKS CG-05-01–04 RESOLVED; audit Langkah 4 tetap berjalan | CG-05-01 (tasks) DEC-086; CG-05-02 (snapshot tahap/event) DEC-087; CG-05-03 (order/item pair) DEC-088; CG-05-04 (cakupan 24 identitas dan relasi promosi/komunikasi) DEC-089. Penutupan subcheck tidak otomatis meluluskan seluruh Langkah 4. |
+| CG-05 | ERD ↔ Data Dictionary | Semua relasi, kardinalitas, kolom FK dan nullable | PASS — audit spesifikasi relasi A–H selesai | CG-05-01–04 RESOLVED melalui DEC-086–089; CG-05-05 full coverage FK/kardinalitas RESOLVED. ERD memuat 178/178 identitas fisik (0 missing, 0 extra), diagram LOCAL/SERVER terpisah, dan Data Dictionary memiliki crosswalk target FK/nullability/kardinalitas. Kardinalitas sumber posting D7 0..1 per sumber; referensi lintas database/polimorfik ditandai non-FK. Bukan TECH-VERIFIED. |
 | CG-06 | Data Dictionary ↔ Physical Specification | Tipe, nullability, default, PK/FK, UNIQUE/CHECK/index, referential action | NOT AUDITED | Physical Specification menyatakan sejumlah detail teknis masih memerlukan verifikasi. |
 | CG-07 | Decision Register ↔ Business Rules | Keputusan yang disetujui vs aturan operasional | NOT AUDITED | R-FIN-07 konseptual selesai; bukti teknis masih terbuka. |
 | CG-08 | Business Rules ↔ Data Dictionary/ERD | Invarian bisnis direpresentasikan oleh struktur dan relasi | NOT AUDITED | Harus mencakup transaksi lintas tabel dan histori. |
@@ -223,7 +223,7 @@ Audit dilakukan dengan membandingkan setiap baris identitas pada Master Table In
 
 ## 12. Hasil Langkah 4 — Audit Relasi, Kardinalitas, dan FK ERD ↔ Data Dictionary (2026-12-10)
 
-**Status Langkah 4: IN PROGRESS. CG-05: FAIL pada temuan aktif yang tersisa.** CG-05-01, CG-05-02, dan CG-05-03 telah ditutup; CG-05-04 masih PARTIAL/OPEN karena satu keputusan relasi belum disetujui. Audit belum menyatakan seluruh relasi 178 identitas selesai diverifikasi.
+**Status Langkah 4: COMPLETE — CG-05 PASS pada tingkat spesifikasi dokumentasi.** Audit menyelaraskan relasi, target FK, kardinalitas, dan nullability ERD ↔ Data Dictionary lintas Domain A–H. Pemeriksaan cakupan menemukan 178 identitas fisik di ERD sesuai Master Table Inventory, tanpa identitas hilang atau tambahan. Diagram relasi lokal/server dipisah; ID eksternal lintas database dan metadata polimorfik dinyatakan non-FK. Ini bukan bukti DDL, Room schema, PostgreSQL schema, migration, atau runtime telah TECH-VERIFIED.
 
 ### CG-05-01 — Relasi target tasks (RESOLVED)
 
@@ -267,15 +267,28 @@ Keputusan DEC-086 menyelaraskan ERD Bagian 5.3/6.3 dan Data Dictionary C5: task_
 
 **Kesimpulan:** seluruh 24 identitas yang menjadi cakupan temuan telah memiliki relasi eksplisit, dan konflik FK dua arah telah diselesaikan. CG-05-04 RESOLVED pada level spesifikasi dokumentasi; bukan bukti DDL/runtime telah diuji. Ownership dan jumlah 178 identitas tidak berubah.
 
+
+
+### CG-05-05 — Cakupan menyeluruh relasi dan FK lintas Domain A–H (RESOLVED)
+
+**Temuan awal:** setelah CG-05-01 sampai CG-05-04 ditutup, pemeriksaan lanjutan masih menemukan relasi FK yang belum ditampilkan atau targetnya belum eksplisit pada Data Dictionary, terutama settlement/payment, refund/receivable, deposit/credit transfer, loyalty/partner ledger, inventory source allocation, attachment, backup/restore, tenant-local sync/licensing, dan relasi server subscription/license/announcement.
+
+**Tindakan rekonsiliasi:**
+- ERD 5.8 ditambah diagram relasi pelengkap yang dipisahkan antara LOCAL dan SERVER. Identitas fisik bernama partner_program_rules pada LOCAL dan SERVER diberi alias diagram berbeda agar tidak menimbulkan FK lintas database.
+- Data Dictionary mendapat suplemen target FK, kardinalitas, nullability, FK berperan ganda, dan daftar ID eksternal/non-FK.
+- Relasi sumber D7 financial_transactions dibatasi 0..1 posting untuk masing-masing dari tujuh jenis sumber.
+- Relasi G23 restore_jobs.backup_job_id dikoreksi menjadi BACKUP_JOBS → RESTORE_JOBS; relasi F23 expense_id opsional ditampilkan ke EXPENSES.
+- H2–H6 tenant-local licensing/sync diberi relasi businesses; seluruh 178 identitas fisik dipetakan pada ERD.
+
+**Verifikasi:** 178 identitas inventory dibandingkan dengan entitas ERD: 178 cocok, 0 missing, 0 extra. Empat belas blok Mermaid diperiksa; tidak ada blok yang mencampur tipe diagram. Crosswalk Data Dictionary dan edge ERD untuk relasi pelengkap diperiksa ulang dari GitHub. CG-05-05 RESOLVED pada tingkat spesifikasi dokumentasi.
+
 ### Batas audit dan status
 
-- CG-05-01: RESOLVED.
-- CG-05-02: RESOLVED melalui DEC-087.
-- CG-05-03: RESOLVED melalui DEC-088.
-- CG-05-04: RESOLVED melalui DEC-089; cakupan 24/24 dipetakan dan relasi promosi/komunikasi ditetapkan satu arah.
-- Hasil parsing diagram hanya alat bantu cakupan; bukan bukti validitas FK fisik atau DDL.
-- CG-05-04 dinyatakan RESOLVED hanya untuk cakupan 24 identitas dan konflik relasi E26/G13; pemeriksaan relasi lainnya tetap mengikuti cakupan Langkah 4.
-- Tidak ada perubahan DDL, Entity, DAO, schema server, migration, atau kode. Perubahan ini hanya menyelaraskan spesifikasi dokumentasi.
+- CG-05-01 sampai CG-05-04: RESOLVED melalui DEC-086–089.
+- CG-05-05: RESOLVED — cakupan 178/178 identitas, relasi, target FK, kardinalitas, dan nullability telah direkonsiliasi pada dokumen.
+- Hasil parsing diagram adalah pemeriksaan cakupan; bukan bukti validitas FK fisik atau DDL.
+- Langkah 4 COMPLETE dan CG-05 PASS pada tingkat spesifikasi dokumentasi; belum TECH-VERIFIED.
+- Tidak ada perubahan DDL, Entity, DAO, schema server, migration, atau kode.
 
 
 ## 2026-12-10 — Penyelesaian CG-05-03: integritas pasangan order dan item
