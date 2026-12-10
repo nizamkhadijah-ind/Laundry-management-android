@@ -297,4 +297,4 @@ Domain B baru dapat diberi TECH-VERIFY PASS setelah:
 - Work-group allocation concurrency/over-allocation diuji bila B14–B15 diimplementasikan.
 - Fresh install, upgrade migration, schema export, unit/integration tests, serta uji fisik Android lulus.
 
-**Putusan:** Tiga keputusan pengguna DEC-094–096 telah disetujui. Dokumen ini mengonsolidasikan kontrak fisik kandidat dan menandai gap yang belum diputuskan. Domain B berstatus SPECIFICATION-RESOLVED FOR REVIEW / NOT TECH-VERIFIED; tidak ada DDL, migration, source code, build, atau test yang dibuat/dijalankan.
+**Putusan:** DEC-094–106 telah dicatat sebagai keputusan yang disetujui pengguna atau rekomendasi teknis yang didelegasikan. Spesifikasi Domain B berstatus SPECIFICATION-RESOLVED FOR REVIEW. Residual OPEN items pada Bagian 9 adalah pekerjaan verifikasi lintas-domain/implementasi, bukan alasan untuk menunda spesifikasi. Status implementasi tetap NOT TECH-VERIFIED; tidak ada DDL, migration, source code, build, atau test yang dibuat/dijalankan.
