@@ -151,7 +151,7 @@ CHECK SQL saja tidak cukup untuk aturan lintas baris atau agregat. Aturan terseb
 
 ## 10. Hal yang belum final — jangan dijadikan asumsi
 
-- Seluruh kolom, tipe, nullable, default, PK/FK, unique/index, CHECK, dan ON DELETE untuk seluruh 175 identitas fisik pada Master Table Inventory (143 LOCAL+32 SERVER; 174 nama berbeda).
+- Seluruh kolom, tipe, nullable, default, PK/FK, unique/index, CHECK, dan ON DELETE untuk seluruh 176 identitas fisik pada Master Table Inventory (144 LOCAL+32 SERVER; 175 nama berbeda).
 - DDL final lokal dan server.
 - Verifikasi teknis settlement: composite FK tenant-aware, UNIQUE/CHECK, index, aturan penyelesaian multi-order/multi-customer, dan atomicity/idempotency.
 - Verifikasi teknis transfer deposit/kredit: tepat dua baris ledger OUT/IN berpasangan, nominal identik, larangan saldo negatif, persetujuan, composite FK, atomicity, dan idempotency.
@@ -164,7 +164,7 @@ CHECK SQL saja tidak cukup untuk aturan lintas baris atau agregat. Aturan terseb
 - Tabel/aturan konversi unit.
 - Relasi maintenance cost ke expense.
 - Retensi data dan parameter backup encryption/KDF.
-- Klasifikasi MVP per tabel di luar Domain D masih harus dijaga konsisten dengan Master Table Inventory dan keputusan scope; baseline inventaris saat ini 78 MVP Inti dan 97 MVP Lanjutan.
+- Klasifikasi MVP per tabel di luar Domain D masih harus dijaga konsisten dengan Master Table Inventory dan keputusan scope; baseline inventaris saat ini 79 MVP Inti dan 97 MVP Lanjutan.
 
 ## 11. Checklist sebelum tabel boleh diimplementasikan
 
