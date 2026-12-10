@@ -1039,6 +1039,8 @@ Menyimpan daftar tahapan dalam suatu workflow.
 
 Constraint:
 
+* UNIQUE `(business_id, id)` sebagai candidate key untuk composite FK tenant-aware.
+
 * UNIQUE `(business_id, workflow_id, stage_code)`.
 
 * UNIQUE `(business_id, workflow_id, sequence_number)`.
@@ -1074,7 +1076,8 @@ Menyimpan snapshot tahapan produksi untuk setiap rincian layanan dalam pesanan.
 | business_id          | TEXT    | Wajib                                    |
 | order_id             | TEXT    | FK ke orders                             |
 | order_item_id        | TEXT    | FK ke order_items                        |
-| workflow_id          | TEXT    | Referensi workflow asal                  |
+| production_stage_id  | TEXT    | FK ke master production_stages            |
+| workflow_id          | TEXT    | FK ke production_workflows                |
 | workflow_version     | INTEGER | Wajib                                    |
 | stage_code_snapshot  | TEXT    | Wajib                                    |
 | stage_name_snapshot  | TEXT    | Wajib                                    |
@@ -1087,11 +1090,19 @@ Menyimpan snapshot tahapan produksi untuk setiap rincian layanan dalam pesanan.
 
 Constraint:
 
-* UNIQUE `(business_id, id)`.
+* UNIQUE `(business_id, id)` sebagai candidate key bagi relasi dari `production_stage_events` dan tabel lain.
 
 * UNIQUE `(business_id, order_item_id, sequence_number)`.
 
-* Composite FK ke order dan order item.
+* Composite FK `(business_id, order_id)` → `orders(business_id, id)`.
+
+* Composite FK `(business_id, order_item_id)` → `order_items(business_id, id)`; pengikatan bahwa item tersebut milik order yang sama dibahas terpisah pada CG-05-03.
+
+* Composite FK `(business_id, production_stage_id)` → `production_stages(business_id, id)`.
+
+* Composite FK `(business_id, workflow_id)` → `production_workflows(business_id, id)`.
+
+* Referensi ke master tahap hanya untuk identitas/asal; nama, kode, urutan, dan aturan tahap yang berlaku pada pesanan tetap disimpan sebagai snapshot.
 
 * Status `COMPLETED` membutuhkan waktu penyelesaian.
 
@@ -1107,17 +1118,29 @@ Menyimpan histori setiap perubahan tahapan produksi.
 
 | Kolom                | Tipe    | Ketentuan                             |
 | -------------------- | ------- | ------------------------------------- |
-| id                   | TEXT    | PK                                    |
-| business_id          | TEXT    | Wajib                                 |
-| order_id             | TEXT    | FK                                    |
-| order_item_id        | TEXT    | FK                                    |
-| production_stage_id  | TEXT    | FK                                    |
-| event_type           | TEXT    | STARTED, COMPLETED, SKIPPED, REOPENED |
+| id                              | TEXT    | PK                                    |
+| business_id                     | TEXT    | Wajib                                 |
+| order_id                         | TEXT    | FK ke orders                          |
+| order_item_id                    | TEXT    | FK ke order_items                     |
+| order_item_production_stage_id   | TEXT    | FK ke snapshot C3                     |
+| event_type                       | TEXT    | STARTED, COMPLETED, SKIPPED, REOPENED |
 | previous_status      | TEXT    | Nullable                              |
 | new_status           | TEXT    | Wajib                                 |
 | performed_by_user_id | TEXT    | Nullable                              |
 | notes                | TEXT    | Nullable                              |
 | created_at           | INTEGER | Wajib                                 |
+
+Constraint dan aturan relasi:
+
+* UNIQUE `(business_id, id)`.
+
+* Composite FK `(business_id, order_item_production_stage_id)` → `order_item_production_stages(business_id, id)`.
+
+* FK event ke snapshot tahap menggunakan `order_item_production_stage_id`; event tidak menyimpan FK langsung ke master `production_stages`. Identitas master tahap ditelusuri melalui snapshot C3.
+
+* `order_id` dan `order_item_id` tetap dicatat untuk kebutuhan penelusuran; jaminan bahwa keduanya menunjuk order/item yang sama merupakan temuan terpisah CG-05-03 dan belum dinyatakan selesai di sini.
+
+* Referensi snapshot dan histori tidak boleh dihapus melalui cascade; gunakan kebijakan RESTRICT.
 
 Aturan:
 
