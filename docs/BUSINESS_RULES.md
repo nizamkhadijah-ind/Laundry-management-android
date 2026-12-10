@@ -244,3 +244,15 @@ Perubahan pada aturan terbuka memerlukan keputusan eksplisit; jangan mengisi nil
 
 ### Sumber finansial dan larangan double posting
 R-FIN-07 menambahkan `owner_funding_transaction_id` sebagai FK sumber ketujuh pada `financial_transactions`. Tepat satu dari tujuh source FK boleh terisi; setiap source hanya boleh menghasilkan satu financial transaction sah. D23 cash count tidak menjadi source FK kedelapan. Seluruh posting, approval, perubahan status, dan ledger yang saling terkait wajib atomik/idempotent.
+
+
+## Produksi dan penyerahan — keputusan MVP (DEC-092/DEC-093)
+
+1. Preset workflow produksi default adalah **Medium**: Diterima → Penyortiran → Pencucian → Pengeringan → Finishing → QC → Siap diambil → Diserahkan.
+2. Owner dapat mengaktifkan/menonaktifkan tahap yang disediakan. Editor workflow bebas (membuat tahap arbitrer atau menyusun ulang workflow dari nol) bukan bagian MVP.
+3. Workflow dan daftar tahap yang berlaku disalin sebagai snapshot ke order/item saat order dibuat. Perubahan konfigurasi tidak mengubah workflow historis order yang sudah ada.
+4. Partial handover nonaktif secara default dan hanya dapat diaktifkan Owner pada pengaturan usaha.
+5. Jika partial handover nonaktif, order tidak boleh diserahkan sebagian. Jika aktif, setiap penyerahan harus mencatat item dan kuantitas secara eksplisit; kuantitas kumulatif tidak boleh melampaui kuantitas order. Penyerahan berulang harus idempotent dan status order dihitung konsisten dari total kuantitas yang telah diserahkan.
+6. Pengaturan workflow dan partial handover berlaku untuk order baru/aksi berikutnya; perubahan pengaturan tidak boleh menulis ulang snapshot atau histori order lama.
+
+Sumber keputusan: DEC-092 dan DEC-093, persetujuan pengguna 10 Desember 2026.
