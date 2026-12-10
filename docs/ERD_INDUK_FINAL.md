@@ -533,7 +533,7 @@ Serah terima parsial harus mencatat kuantitas yang diserahkan dan tidak boleh me
 | 59 | customer_deposit_transfers | Pemindahan deposit                     | MVP Inti     |
 | 60 | customer_credits | Kredit saldo pelanggan                 | MVP Inti     |
 | 61 | customer_credit_transactions | Ledger kredit pelanggan                | MVP Inti     |
-| 63 | customer_credit_transfers | Transfer kredit antar pelanggan | MVP Inti |
+| 62 | customer_credit_transfers | Transfer kredit antar pelanggan | MVP Inti |
 | 63 | supplier_payments | Pembayaran kepada pemasok              | MVP Lanjutan |
 | 64 | account_transfers | Transfer antar rekening                | MVP Inti     |
 
@@ -2436,7 +2436,7 @@ Rincian inventaris lokal:
 
 | Domain                         | Jumlah |
 | ------------------------------ | ------ |
-| A. Identitas dan akses         | 10     |
+| A. Identitas dan akses         | 7      |
 | B. Pelanggan, layanan, pesanan | 15     |
 | C. Produksi dan penyerahan     | 15     |
 | D. Keuangan                    | 24     |
