@@ -345,3 +345,5 @@ Run push `48569488772` pada commit `56eacca6fa8c45e3cf2439e49f4b2bc38f12fd13` se
 - Audit source aktual mengoreksi status implementasi: Entity/DAO tersedia untuk A1–A5 dan A11; A6/A7 belum ada. Room source v5, tetapi schema JSON v5 belum tracked.
 - Trigger existing: satu perangkat utama aktif per business, satu sesi ACTIVE per perangkat, dan validasi timeout A11. Trigger untuk role/status/must_change_pin belum ada walau diwajibkan DEC-091.
 - Status definisi Domain A SPECIFICATION-RESOLVED; implementasi tetap PARTIAL/NOT TECH-VERIFIED. Tidak ada kode, DDL, migration, build, atau test yang diubah/dijalankan.
+
+| 10 Des 2026 | DEC-094–096 disetujui untuk Domain B: normalized customer fields dipersist, variant_code unik per service/tenant, dan service additional fee memisahkan amount Rupiah dari percentage_basis_points. DOC-028 dibuat sebagai spesifikasi fisik kandidat B1–B15; open items dan TECH-VERIFY gap tetap dicatat. | Tidak ada DDL, migration, source code, build, atau test yang dibuat/dijalankan | DECISION_REGISTER; DATA_DICTIONARY_FINAL; DOMAIN_B_PHYSICAL_DATABASE_SPECIFICATION | SPECIFICATION PARTIAL |
