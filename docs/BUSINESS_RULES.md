@@ -223,9 +223,24 @@
 Perubahan pada aturan terbuka memerlukan keputusan eksplisit; jangan mengisi nilai default berdasarkan asumsi developer.
 
 
-## R-FIN-07 — keputusan konseptual final (10 Desember 2026)
-Kas kecil menggunakan akun PETTY_CASH; top-up melalui transfer internal; pengeluaran melalui expenses/expense_payment_allocations; cash count adalah snapshot dan selisih yang disetujui owner memakai account_adjustments. Kontribusi modal, return modal, prive, pinjaman pemilik, dan pembayaran kembali memakai D22 owner_funding_transactions serta FK sumber ketujuh financial_transactions. Klasifikasi ekuitas/kewajiban dipisahkan dari pendapatan/biaya. Status spesifikasi selesai; DDL, constraints, atomicity/idempotency, reversal, dan pengujian teknis tetap terbuka.
+## R-FIN-07 — kas kecil dan transaksi pemilik (DEC-083/084)
 
+### Kas kecil
+1. Kas kecil adalah akun `financial_accounts` bertipe `PETTY_CASH`, bukan ledger terpisah.
+2. Pengisian ulang dari kas utama/rekening adalah `account_transfers` internal, bukan pendapatan.
+3. Pengeluaran dicatat melalui `expenses` dan `expense_payment_allocations` yang sama dengan pengeluaran lain; tidak membuat ledger kas kecil kedua.
+4. Setiap pemeriksaan fisik disimpan di D23 `cash_counts`, termasuk saat tidak ada selisih. Saldo ledger dan hasil fisik disimpan sebagai snapshot konsisten; variance dihitung sistem.
+5. Variance nol tidak membuat posting. Variance nonnol wajib alasan dan persetujuan owner; surplus menghasilkan adjustment IN, shortage menghasilkan adjustment OUT. Satu adjustment tertaut dibuat atomik. Penolakan tidak mengubah saldo.
+6. Cash count bukan sumber `financial_transactions`; sumber posting adalah `account_adjustments`. Histori count/adjustment POSTED tidak diedit/dihapus; koreksi melalui count baru dan reversal.
 
-### Pemeriksaan fisik kas kecil — D23 `cash_counts`
-Setiap pemeriksaan kas kecil wajib disimpan, termasuk ketika tidak ada selisih. `ledger_balance_snapshot` mengambil saldo ledger saat pemeriksaan dimulai; `physical_amount` adalah hasil hitung; `variance_amount` dihitung sistem sebagai physical_amount dikurangi ledger_balance_snapshot. Selisih nol tidak menghasilkan transaksi uang. Selisih nonnol wajib alasan dan persetujuan owner; setelah disetujui, satu `account_adjustments` dibuat atomik dan direferensikan oleh `cash_counts.account_adjustment_id`. Selisih positif menjadi adjustment IN, negatif menjadi OUT sebesar nilai absolut. Penolakan tidak mengubah saldo. Cash count dan adjustment yang sudah diposting tidak boleh diedit/dihapus; koreksi memakai count baru dan reversal. Cash count bukan sumber `financial_transactions` tersendiri.
+### Transaksi modal dan pemilik
+1. D22 `owner_funding_transactions` mencatat lima tipe: `CAPITAL_CONTRIBUTION`, `CAPITAL_RETURN`, `OWNER_DRAWING`, `OWNER_LOAN_RECEIVED`, dan `OWNER_LOAN_REPAYMENT`.
+2. Arah kas: kontribusi modal dan pinjaman diterima = IN; pengembalian modal, prive, dan repayment = OUT.
+3. Kontribusi/tambahan modal menambah ekuitas, bukan pendapatan. Pengembalian modal dan prive mengurangi ekuitas, bukan biaya operasional.
+4. Pinjaman pemilik yang diterima menambah kewajiban, bukan modal/pendapatan. Pembayaran kembali mengurangi kewajiban, bukan biaya.
+5. Owner approval wajib sebelum POSTED. Hanya POSTED menghasilkan tepat satu `financial_transactions` melalui `owner_funding_transaction_id` dan satu `account_transactions` dalam transaksi atomik/idempotent.
+6. Outflow tidak boleh membuat saldo akun negatif. Repayment tidak boleh melebihi saldo pinjaman pemilik yang masih terutang; capital return tidak boleh melebihi kontribusi modal bersih yang tersedia.
+7. Semua tipe wajib memiliki nominal positif, tanggal, akun, owner, aktor, keterangan/alasan, bukti bila ada, idempotency key, dan audit. Histori POSTED append-only; koreksi melalui reversal tertaut.
+
+### Sumber finansial dan larangan double posting
+R-FIN-07 menambahkan `owner_funding_transaction_id` sebagai FK sumber ketujuh pada `financial_transactions`. Tepat satu dari tujuh source FK boleh terisi; setiap source hanya boleh menghasilkan satu financial transaction sah. D23 cash count tidak menjadi source FK kedelapan. Seluruh posting, approval, perubahan status, dan ledger yang saling terkait wajib atomik/idempotent.
