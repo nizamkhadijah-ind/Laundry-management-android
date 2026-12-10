@@ -529,7 +529,7 @@ Bagian ini menggantikan status lama yang bertentangan pada snapshot 2T dan subba
 
 ### 2Y.3 Status dokumen dan tindakan
 
-- Rekonsiliasi R-FIN-07 terbaru: Decision Register `da95e43ca51739097400a7eb9b533fd0b5b4f953`; ERD `44a6a4b000a6a84022f0f7f0bbff1c77add1335f`; Data Dictionary `af1933338ced04984210bfd6f780b5c24c856689`; Physical Specification `127486a63cef7bb53d93067f9e5aebbb7589c737`; Business Rules `d575cc1f1376f1b42d0f3a0a6c276207cbce01e1`; Constraint Audit `cff84fd17ea6a579ea34f2824dc34b034362cb3a`; Risk Register `d6aa9694d5a82ea41b7615ff7460c0f7bdfe5085`; Master Table Inventory `1f71ee530920767332625c49c17847f6212248db`; Verification Matrix `be843b1187e3429a2108e74752cc1e21ee6704fc`. Semuanya dokumen spesifikasi/audit, bukan bukti DDL runtime.
+- Rekonsiliasi R-FIN-07 terbaru: Decision Register `da95e43`; ERD `1ca8ce2`; Data Dictionary `1246cfa`; Physical Specification `127486a`; Business Rules `d575cc1`; Constraint Audit `cff84fd`; Risk Register `d6aa969`; Master Table Inventory `8240518`; Project Baseline `e28c6a9`; System Architecture `bd0c795`; Verification Matrix `d5eadb7`. Semuanya dokumen spesifikasi/audit, bukan bukti DDL runtime.
 - DOC-005, DOC-006, dan Master Table Inventory tetap PARTIALLY VERIFIED; tidak ada domain database A–H yang lulus TECH-VERIFIED menyeluruh. Tidak ada dokumen induk yang FINAL.
 - Prioritas berikutnya: (1) TECH-VERIFY D22/D23 dan seluruh Domain D menggunakan DDL/Room schema nyata; (2) lanjutkan Domain B dan provenance sumber per tabel. Tidak membuat tabel/kolom/DDL/migration baru tanpa keputusan dan gate yang sesuai.
 - Audit ini hanya memperbarui status dokumentasi. Tidak menjalankan build, workflow, unit test, migration, atau uji perangkat; tidak ada klaim PASS implementasi.
