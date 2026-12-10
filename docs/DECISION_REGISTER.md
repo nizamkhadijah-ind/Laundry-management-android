@@ -234,3 +234,17 @@ Status: **APPROVED-USER (delegated technical recommendation)** untuk keputusan y
 | DEC-113 | Domain H LOCAL: H-L04 outbox+payload_hash idempotent; H-L05 cursor maju atomik setelah page commit; H-L06 konflik immutable dan bukan LWW; H-L07 cache announcement versioned+signed; H-L08 ACK unik per announcement/version/user dan ACK resmi hanya setelah server confirm. | APPROVED-USER — delegated technical |
 | DEC-114 | Domain H SERVER: H34 announcement wajib version/hash/signature/key metadata dan immutable version; H35 target menggunakan typed FK bukan polymorphic reference; H36 menggunakan partial unique untuk ACK user-specific dan business-level. H22 invoice item snapshot/quantity/tax/discount fields masih OPEN. Engine, RLS/service authorization, API, auth, key lifecycle tetap menunggu DEC-058/OPEN-06/07; server DDL deferred. | APPROVED-USER — delegated technical, server DDL deferred |
 | DEC-115 | Global schema freeze hanya boleh diberikan setelah TECH-VERIFY pada slice implementasi: DDL/Room schema, migration, FK/UNIQUE/CHECK/index, tenant-negative, atomicity/idempotency/concurrency, append-only/snapshot, CI, dan uji perangkat. APK build success tidak memenuhi gate database. | APPROVED-USER — delegated technical |
+
+## DEC-116–122 — Implementasi database lokal A/B/C/D/G (11 Desember 2026)
+
+Status: **APPROVED-USER — delegated technical recommendation**. Keputusan ini menetapkan bentuk schema/migration lokal, bukan menyatakan implementasi Room telah lulus.
+
+| ID | Keputusan | Status |
+|---|---|---|
+| DEC-116 | Room schema target dinaikkan bertahap v5→v6 A, v6→v7 B, v7→v8 C, v8→v9 D, v9→v10 G. A1–A5/A11 direbuild aman pada v5→v6; A6/A7 dibuat baru. Schema export 5.json wajib dipulihkan dari source/build otoritatif sebelum migration. | APPROVED-USER — delegated |
+| DEC-117 | D20 menunggu F6; G18 menunggu F19; G19 menunggu F22; G13 promotion_communication_id tetap NULL sampai E26. D7 supplier_payment_id reserved dan source posting diblokir sampai D20/F6 tersedia. Tidak boleh membuat placeholder parent. | APPROVED-USER — delegated |
+| DEC-118 | D21 account_transfers wajib memiliki idempotency_key NOT NULL + UNIQUE(business_id,idempotency_key) agar retry tidak membuat dua transfer. | APPROVED-USER — delegated |
+| DEC-119 | G22 backup_files ditambah attachment_id nullable + composite FK ke G14. Baris ATTACHMENT wajib mengisi attachment_id; kategori lain NULL. Backup FULL wajib mencakup semua attachment ACTIVE dan gagal bila ada attachment MISSING. | APPROVED-USER — delegated |
+| DEC-120 | D22 owner funding membatasi CAPITAL_RETURN terhadap net CAPITAL_CONTRIBUTION dan OWNER_LOAN_REPAYMENT terhadap net OWNER_LOAN_RECEIVED per owner/business. Hanya transaksi POSTED yang dihitung; posting dan validasi satu transaksi atomik. | APPROVED-USER — delegated |
+| DEC-121 | A7 SKIPPED wajib completed_at sebagai waktu skip; NOT_STARTED/IN_PROGRESS tidak boleh memiliki completed_at. | APPROVED-USER — delegated |
+| DEC-122 | G3 sequence tidak bergantung pada SQLite RETURNING sebelum minimum SQLite Android dibuktikan. Gunakan write-locked transaction, increment next_number, baca nomor yang dialokasikan, dan insert dokumen dalam transaksi yang sama. | APPROVED-USER — delegated |
