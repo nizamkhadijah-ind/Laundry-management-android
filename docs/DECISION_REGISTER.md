@@ -199,3 +199,21 @@ Keputusan menetapkan domain owner/lokasi database, bukan mengesahkan definisi fi
 | DEC-094 | B1 customers menyimpan `normalized_name` dan `normalized_phone` sebagai kolom persist. Nilai wajib dipelihara secara konsisten setiap name/phone berubah; algoritma normalisasi rinci harus ditetapkan sebelum implementasi. Kolom normalisasi bukan unique key dan tidak mengizinkan auto-merge. | APPROVED-USER | Persetujuan eksplisit pengguna, 10 Des 2026 |
 | DEC-095 | B8 service_variants menerapkan UNIQUE `(business_id, service_id, variant_code)`; variant_code unik per layanan dalam satu usaha. | APPROVED-USER | Persetujuan eksplisit pengguna, 10 Des 2026 |
 | DEC-096 | B9 service_additional_fees memisahkan `amount` (INTEGER Rupiah untuk FIXED/PER_UNIT) dan `percentage_basis_points` (INTEGER basis points untuk PERCENTAGE); constraint wajib memastikan pasangan kolom sesuai calculation_type. Basis kalkulasi, rounding, dan batas persentase tetap perlu dirinci. | APPROVED-USER | Persetujuan eksplisit pengguna, 10 Des 2026 |
+
+
+## DEC-097–106 — Penyelesaian audit teknis Domain B (10 Desember 2026)
+
+Status seluruh keputusan: **APPROVED-USER (delegated technical recommendation)** — pengguna meminta audit diselesaikan mengikuti rekomendasi teknis. Keputusan mengikat spesifikasi, tetapi tidak membuktikan implementasi.
+
+| ID | Keputusan ringkas | Status |
+|---|---|---|
+| DEC-097 | Normalisasi pelanggan: NFKC, trim/whitespace collapse, locale-independent lowercase/case-fold; tanda baca/diakritik dipertahankan. Phone: digit Unicode→ASCII, hapus pemisah, pertahankan +; tidak menebak kode negara. Simpan atomik dengan source field. | APPROVED-USER — delegated |
+| DEC-098 | B10 lifecycle RECEIVED/IN_PROGRESS/READY_FOR_HANDOVER/HANDED_OVER/CANCELLED; payment status terpisah dan derived. Unit MVP KG/PCS/PAIR/ITEM; KG gram, unit lain hitungan; service_id wajib, variant_id nullable. | APPROVED-USER — delegated |
+| DEC-099 | Formula B8/B9 memakai integer/basis points; basis fee SERVICE_ITEM dan ORDER ditetapkan; fee tidak compounding; rounding half-up per baris. Persentase non-negatif tanpa cap global 100%. | APPROVED-USER — delegated |
+| DEC-100 | B12 menyimpan fee template reference nullable dan snapshot kode/nama/jenis/nilai/basis; order_item nullable dengan composite FK; PRICE_CORRECTION memakai ADD/DEDUCT eksplisit. | APPROVED-USER — delegated |
+| DEC-101 | B10 wajib payload_hash SHA-256 canonical payload; key sama+hash sama dedupe, key sama+hash berbeda conflict. Create order/header/item/nomor G3 atomik; minimal satu item. | APPROVED-USER — delegated |
+| DEC-102 | Follow-up PENDING→COMPLETED/CANCELLED; completed/cancel timestamps konsisten; consent append-only, current state berdasarkan (created_at,id), marketing consent terpisah. | APPROVED-USER — delegated |
+| DEC-103 | B15 membawa order_id dan allocation_unit_code_snapshot; composite FK mengikat work group dan order item ke order yang sama; alokasi KG memakai actual_weight_grams; alokasi kumulatif atomik. | APPROVED-USER — delegated |
+| DEC-104 | Semua FK tenant-aware; RESTRICT untuk histori/transaksi; arsip/nonaktif untuk master; FK SQLite wajib aktif setiap koneksi. | APPROVED-USER — delegated |
+| DEC-105 | Index awal untuk pencarian pelanggan, daftar/pelanggan order, dan FK nyata; prefix search MVP; tanpa FTS5 spekulatif. | APPROVED-USER — delegated |
+| DEC-106 | Revision append-only dan atomik dengan perubahan order; pembayaran/ledger tidak ditimpa; pembatalan/refund melalui transaksi koreksi domain terkait. | APPROVED-USER — delegated |
