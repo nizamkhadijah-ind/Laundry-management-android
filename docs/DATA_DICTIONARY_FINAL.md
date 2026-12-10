@@ -4039,40 +4039,39 @@ Tidak boleh menggunakan strategi last-write-wins untuk transaksi keuangan, kredi
 
 ### H-L07. `central_announcement_cache`
 
-**Database:** LOCAL — MVP Lanjutan.
+**Database:** LOCAL — Domain H.
 
-Menyimpan salinan pengumuman resmi dari server agar dapat dibaca ketika perangkat offline. Cache bukan sumber kebenaran untuk mengubah isi atau status pengumuman pusat.
+**Status:** OPEN — sumber transkrip mengonfirmasi nama dan fungsi cache pengumuman untuk akses offline, tetapi tidak memberikan daftar kolom lengkap. Bagian ini bukan definisi DDL.
 
-| Kolom | Tipe | Ketentuan |
-|---|---|---|
-| id | TEXT | PK, UUID |
-| business_id | TEXT | Wajib |
-| announcement_id | TEXT | ID sumber server |
-| announcement_version | INTEGER | Wajib |
-| announcement_type | TEXT | Wajib |
-| announcement_title | TEXT | Wajib |
-| announcement_body | TEXT | Wajib |
-| is_mandatory | INTEGER | 0 atau 1 |
-| published_at | INTEGER | Nullable |
-| expires_at | INTEGER | Nullable |
-| cached_at | INTEGER | Wajib |
+Fungsi:
+- Menyimpan salinan pengumuman server agar dapat dibaca saat perangkat offline.
+- Tidak menjadi sumber kebenaran untuk mengubah isi/status pengumuman.
+- Harus dapat diperbarui berdasarkan versi atau identitas sumber server.
+
+Hal yang masih harus ditetapkan:
+- Primary key dan unique key cache.
+- Kolom identitas pengumuman/server dan versi konten.
+- Payload snapshot yang disimpan.
+- Waktu cache, expiry, dan kebijakan penghapusan.
+- Batas retensi serta perilaku ketika pengumuman ditarik dari server.
 
 ### H-L08. `announcement_acknowledgement_queue`
 
-**Database:** LOCAL — MVP Lanjutan.
+**Database:** LOCAL — Domain H.
 
-Antrean konfirmasi pembacaan yang belum berhasil dikirim ke server. Pengiriman harus idempoten dan tidak boleh dianggap sebagai bukti acknowledgement resmi sebelum server mengonfirmasi.
+**Status:** OPEN — sumber transkrip mengonfirmasi antrean acknowledgement offline, tetapi tidak memberikan daftar kolom lengkap. Bagian ini bukan definisi DDL.
 
-| Kolom | Tipe | Ketentuan |
-|---|---|---|
-| id | TEXT | PK, UUID |
-| business_id | TEXT | Wajib |
-| announcement_id | TEXT | ID sumber server |
-| announcement_version | INTEGER | Wajib |
-| local_user_id | TEXT | Nullable; UUID pengguna lokal |
-| acknowledged_at | INTEGER | Wajib |
-| submission_status | TEXT | PENDING, SUBMITTED, CONFIRMED, FAILED |
-| operation_id | TEXT | Wajib; unik untuk retry idempoten |
+Fungsi:
+- Menyimpan pengakuan/pembacaan pengumuman yang belum terkonfirmasi server.
+- Mengirim ulang operasi dengan aman saat koneksi tersedia.
+- Tidak menganggap acknowledgement resmi sebelum server mengonfirmasi.
+
+Hal yang masih harus ditetapkan:
+- Identitas operasi/idempotency key.
+- Referensi pengumuman dan versinya.
+- Identitas pengguna lokal yang mengakui.
+- Timestamp acknowledgement dan status sinkronisasi.
+- Aturan retry, duplicate handling, dan penghapusan setelah konfirmasi.
 
 ### H2. Database server pusat
 
