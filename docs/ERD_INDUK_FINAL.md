@@ -1,4 +1,4 @@
-> **Koreksi ownership dan daftar tabel per 2026-12-10:** tiga tabel pengaturan berada di G; delapan tabel integrasi LOCAL berada di H; `supplier_payments` hanya D; `inventory_batch_allocations` F; `partner_program_rules` LOCAL cache+SERVER authoritative dan `central_partner_rewards` SERVER berada di E. Baseline: E=26 LOCAL+2 SERVER; H=8 LOCAL+30 SERVER; total 172 identitas fisik (140 LOCAL+32 SERVER), 171 nama berbeda. `app_update_records` belum disetujui sebagai tabel fisik dan dikeluarkan dari total. **Daftar relasi, kolom, PK/FK, index, dan constraints tetap belum TECH-VERIFIED.**
+> **Koreksi ownership dan daftar tabel per 2026-12-10:** tiga tabel pengaturan berada di G; delapan tabel integrasi LOCAL berada di H; `supplier_payments` hanya D; `inventory_batch_allocations` F; `partner_program_rules` LOCAL cache+SERVER authoritative dan `central_partner_rewards` SERVER berada di E. Baseline: E=26 LOCAL+2 SERVER; H=8 LOCAL+30 SERVER; total 175 identitas fisik (143 LOCAL+32 SERVER), 174 nama berbeda. `app_update_records` belum disetujui sebagai tabel fisik dan dikeluarkan dari total. **Daftar relasi, kolom, PK/FK, index, dan constraints tetap belum TECH-VERIFIED.**
 
 ### Tahap 7 — Penyusunan ERD Induk Final
 
@@ -507,34 +507,37 @@ Serah terima parsial harus mencatat kuantitas yang diserahkan dan tidak boleh me
 
 ### 2.4. Kelompok D — Keuangan laundry
 
-> **Koreksi klasifikasi 2026-12-10:** tabel keuangan pelanggan dan akun D1–D19 serta `account_transfers` D21 termasuk MVP Inti sesuai keputusan eksplisit keuangan DEC-068–DEC-071. `supplier_payments` D20 tetap MVP Lanjutan karena mengikuti modul pembelian/pemasok. Tahap implementasi keuangan tetap bertahap M5-A sampai M5-D.
+> **Koreksi klasifikasi 2026-12-10:** seluruh tabel keuangan pelanggan D1–D19, tambahan `payment_settlements`, `customer_credit_transfers`, `account_adjustments`, serta `account_transfers` D21 termasuk MVP Inti sesuai keputusan eksplisit keuangan DEC-068–DEC-071. `supplier_payments` D20 tetap MVP Lanjutan karena mengikuti modul pembelian/pemasok. Tahap implementasi keuangan tetap bertahap M5-A sampai M5-D.
 
 
 | No. | Nama tabel                    | Fungsi                                 | Klasifikasi  |
 | --- | ----------------------------- | -------------------------------------- | ------------ |
 | 41  | financial_accounts            | Rekening dan sumber kas                | MVP Inti     |
 | 42  | payment_methods               | Metode pembayaran                      | MVP Inti     |
-| 43  | payments                      | Penerimaan pembayaran pelanggan        | MVP Inti     |
-| 44  | payment_order_allocations     | Alokasi pembayaran ke order            | MVP Inti     |
-| 45  | payment_deposit_allocations   | Alokasi pembayaran ke deposit          | MVP Inti     |
-| 46  | payment_credit_allocations    | Alokasi pembayaran ke kredit pelanggan | MVP Inti     |
-| 47  | financial_transactions        | Header peristiwa keuangan              | MVP Inti     |
-| 48  | account_transactions          | Posting ke rekening                    | MVP Inti     |
-| 49  | expense_categories            | Kategori pengeluaran                   | MVP Inti     |
-| 50  | expenses                      | Pencatatan pengeluaran                 | MVP Inti     |
-| 51  | expense_payment_allocations   | Pembayaran pengeluaran                 | MVP Inti     |
-| 52  | refunds                       | Pengembalian uang                      | MVP Inti     |
-| 53  | receivables                   | Piutang pelanggan                      | MVP Inti     |
-| 54  | receivable_write_offs         | Penghapusan piutang                    | MVP Inti     |
-| 55  | customer_deposits             | Saldo deposit pelanggan                | MVP Inti     |
-| 56  | customer_deposit_transactions | Ledger deposit                         | MVP Inti     |
-| 57  | customer_deposit_transfers    | Pemindahan deposit                     | MVP Inti     |
-| 58  | customer_credits              | Kredit saldo pelanggan                 | MVP Inti     |
-| 59  | customer_credit_transactions  | Ledger kredit pelanggan                | MVP Inti     |
-| 60  | supplier_payments             | Pembayaran kepada pemasok              | MVP Lanjutan |
-| 61  | account_transfers             | Transfer antar rekening                | MVP Inti     |
+| 43  | payment_settlements           | Header proses penyelesaian pembayaran  | MVP Inti     |
+| 44  | payments                      | Komponen penerimaan uang                | MVP Inti     |
+| 45 | payment_order_allocations | Alokasi pembayaran ke order            | MVP Inti     |
+| 46 | payment_deposit_allocations | Alokasi pembayaran ke deposit          | MVP Inti     |
+| 47 | payment_credit_allocations | Alokasi pembayaran ke kredit pelanggan | MVP Inti     |
+| 48 | financial_transactions | Header peristiwa keuangan              | MVP Inti     |
+| 49 | account_transactions | Posting ke rekening                    | MVP Inti     |
+| 50 | account_adjustments | Sumber koreksi saldo rekening | MVP Inti |
+| 51 | expense_categories | Kategori pengeluaran                   | MVP Inti     |
+| 52 | expenses | Pencatatan pengeluaran                 | MVP Inti     |
+| 53 | expense_payment_allocations | Pembayaran pengeluaran                 | MVP Inti     |
+| 54 | refunds | Pengembalian uang                      | MVP Inti     |
+| 55 | receivables | Piutang pelanggan                      | MVP Inti     |
+| 56 | receivable_write_offs | Penghapusan piutang                    | MVP Inti     |
+| 57 | customer_deposits | Saldo deposit pelanggan                | MVP Inti     |
+| 58 | customer_deposit_transactions | Ledger deposit                         | MVP Inti     |
+| 59 | customer_deposit_transfers | Pemindahan deposit                     | MVP Inti     |
+| 60 | customer_credits | Kredit saldo pelanggan                 | MVP Inti     |
+| 61 | customer_credit_transactions | Ledger kredit pelanggan                | MVP Inti     |
+| 63 | customer_credit_transfers | Transfer kredit antar pelanggan | MVP Inti |
+| 63 | supplier_payments | Pembayaran kepada pemasok              | MVP Lanjutan |
+| 64 | account_transfers | Transfer antar rekening                | MVP Inti     |
 
-Catatan: pembayaran dasar untuk satu order tetap MVP Inti. Tabel alokasi kompleks, deposit, kredit, dan pembayaran pemasok masuk tahap lanjutan.
+Catatan: settlement, komponen pembayaran, alokasi pembayaran, deposit, kredit, transfer saldo pelanggan, dan koreksi rekening termasuk rancangan MVP Inti sesuai keputusan Domain D. `supplier_payments` tetap MVP Lanjutan. Implementasi bertahap pada M5-A sampai M5-D.
 
 `financial_transactions` dan `account_transactions` tetap menjadi dua lapisan berbeda: peristiwa transaksi dan posting ke rekening.
 
@@ -557,32 +560,32 @@ Catatan: pembayaran dasar untuk satu order tetap MVP Inti. Tabel alokasi komplek
 
 | No. | Nama tabel                            | Fungsi                      | Klasifikasi                            |
 | --- | ------------------------------------- | --------------------------- | -------------------------------------- |
-| 62  | membership_programs                   | Program keanggotaan laundry | MVP Lanjutan                           |
-| 63  | membership_tiers                      | Level keanggotaan           | MVP Lanjutan                           |
-| 64  | customer_memberships                  | Keanggotaan pelanggan       | MVP Lanjutan                           |
-| 65  | membership_tier_history               | Histori perubahan level     | MVP Lanjutan                           |
-| 66  | customer_loyalty_programs             | Program poin pelanggan      | MVP Lanjutan                           |
-| 67  | customer_point_lots                   | Lot poin pelanggan          | MVP Lanjutan                           |
-| 68  | customer_point_transactions           | Ledger poin pelanggan       | MVP Lanjutan                           |
-| 69  | customer_rewards                      | Katalog hadiah pelanggan    | MVP Lanjutan                           |
-| 70  | customer_reward_redemptions           | Penukaran hadiah pelanggan  | MVP Lanjutan                           |
-| 71  | customer_point_redemption_allocations | Alokasi lot poin pelanggan  | MVP Lanjutan                           |
-| 72  | perfume_partner_profiles              | Profil mitra parfum lokal   | MVP Lanjutan |
-| 73  | partner_credit_lots                   | Lot kredit transaksi mitra  | MVP Lanjutan |
-| 74  | partner_credit_transactions           | Ledger kredit mitra         | MVP Lanjutan |
-| 75  | partner_credit_usage_allocations      | Alokasi kredit ke pesanan   | MVP Lanjutan |
-| 76  | partner_point_lots                    | Lot poin mitra              | MVP Lanjutan |
-| 77  | partner_point_transactions            | Ledger poin mitra           | MVP Lanjutan |
-| 78  | partner_credit_exchange_requests      | Permintaan penukaran kredit | MVP Lanjutan                           |
-| 79  | partner_credit_exchange_allocations   | Alokasi kredit penukaran    | MVP Lanjutan                           |
-| 80  | partner_rewards                       | Hadiah mitra                | MVP Lanjutan                           |
-| 81  | partner_reward_redemptions            | Penukaran hadiah mitra      | MVP Lanjutan                           |
-| 82  | partner_point_redemption_allocations  | Alokasi lot poin mitra      | MVP Lanjutan                           |
-| 83  | partner_program_rules                 | Cache aturan program mitra  | MVP Lanjutan |
-| 84  | promotions                            | Program promosi laundry     | MVP Lanjutan                           |
-| 85  | promotion_audiences                   | Sasaran promosi             | MVP Lanjutan                           |
-| 86  | customer_segments                     | Segmentasi pelanggan        | MVP Lanjutan                           |
-| 87  | promotion_communications              | Riwayat komunikasi kampanye | MVP Lanjutan                           |
+| 65 | membership_programs | Program keanggotaan laundry | MVP Lanjutan                           |
+| 66 | membership_tiers | Level keanggotaan           | MVP Lanjutan                           |
+| 67 | customer_memberships | Keanggotaan pelanggan       | MVP Lanjutan                           |
+| 68 | membership_tier_history | Histori perubahan level     | MVP Lanjutan                           |
+| 69 | customer_loyalty_programs | Program poin pelanggan      | MVP Lanjutan                           |
+| 70 | customer_point_lots | Lot poin pelanggan          | MVP Lanjutan                           |
+| 71 | customer_point_transactions | Ledger poin pelanggan       | MVP Lanjutan                           |
+| 72 | customer_rewards | Katalog hadiah pelanggan    | MVP Lanjutan                           |
+| 73 | customer_reward_redemptions | Penukaran hadiah pelanggan  | MVP Lanjutan                           |
+| 74 | customer_point_redemption_allocations | Alokasi lot poin pelanggan  | MVP Lanjutan                           |
+| 75 | perfume_partner_profiles | Profil mitra parfum lokal   | MVP Lanjutan |
+| 76 | partner_credit_lots | Lot kredit transaksi mitra  | MVP Lanjutan |
+| 77 | partner_credit_transactions | Ledger kredit mitra         | MVP Lanjutan |
+| 78 | partner_credit_usage_allocations | Alokasi kredit ke pesanan   | MVP Lanjutan |
+| 79 | partner_point_lots | Lot poin mitra              | MVP Lanjutan |
+| 80 | partner_point_transactions | Ledger poin mitra           | MVP Lanjutan |
+| 81 | partner_credit_exchange_requests | Permintaan penukaran kredit | MVP Lanjutan                           |
+| 82 | partner_credit_exchange_allocations | Alokasi kredit penukaran    | MVP Lanjutan                           |
+| 83 | partner_rewards | Hadiah mitra                | MVP Lanjutan                           |
+| 84 | partner_reward_redemptions | Penukaran hadiah mitra      | MVP Lanjutan                           |
+| 85 | partner_point_redemption_allocations | Alokasi lot poin mitra      | MVP Lanjutan                           |
+| 86 | partner_program_rules | Cache aturan program mitra  | MVP Lanjutan |
+| 87 | promotions | Program promosi laundry     | MVP Lanjutan                           |
+| 88 | promotion_audiences | Sasaran promosi             | MVP Lanjutan                           |
+| 89 | customer_segments | Segmentasi pelanggan        | MVP Lanjutan                           |
+| 90 | promotion_communications | Riwayat komunikasi kampanye | MVP Lanjutan                           |
 
 Pemisahan penting:
 
@@ -603,29 +606,29 @@ Pemisahan penting:
 
 | No. | Nama tabel                       | Fungsi                              | Klasifikasi               |
 | --- | -------------------------------- | ----------------------------------- | ------------------------- |
-| 88  | inventory_categories             | Kategori persediaan                 | MVP Lanjutan |
-| 89  | inventory_items                  | Master barang                       | MVP Lanjutan |
-| 90  | inventory_movements              | Ledger stok                         | MVP Lanjutan |
-| 91  | suppliers                        | Master pemasok                      | MVP Lanjutan              |
-| 92  | inventory_purchases              | Pembelian barang                    | MVP Lanjutan              |
-| 93  | inventory_purchase_items         | Detail pembelian                    | MVP Lanjutan              |
-| 94  | inventory_purchase_receipts      | Penerimaan barang                   | MVP Lanjutan              |
-| 95  | inventory_purchase_receipt_items | Detail penerimaan                   | MVP Lanjutan              |
-| 96  | inventory_purchase_payments      | Penghubung pembelian dan pembayaran | MVP Lanjutan              |
-| 97  | inventory_batch_allocations      | Alokasi stok dari batch             | MVP Lanjutan              |
-| 98  | inventory_usages                 | Header pemakaian barang             | MVP Lanjutan |
-| 99  | inventory_usage_items            | Detail pemakaian barang             | MVP Lanjutan |
-| 100 | stocktakes                       | Proses stock opname                 | MVP Lanjutan              |
-| 101 | stocktake_items                  | Detail penghitungan fisik           | MVP Lanjutan              |
-| 102 | inventory_adjustments            | Header penyesuaian stok             | MVP Lanjutan              |
-| 103 | inventory_adjustment_items       | Detail penyesuaian stok             | MVP Lanjutan              |
-| 104 | inventory_stock_batches          | Batch dan kedaluwarsa               | MVP Lanjutan sebelum FEFO |
-| 105 | asset_categories                 | Kategori aset                       | MVP Lanjutan              |
-| 106 | business_assets                  | Master aset usaha                   | MVP Lanjutan              |
-| 107 | asset_incidents                  | Insiden aset                        | MVP Lanjutan              |
-| 108 | asset_maintenance_schedules      | Jadwal perawatan                    | MVP Lanjutan              |
-| 109 | asset_maintenance_records        | Histori perawatan                   | MVP Lanjutan              |
-| 110 | asset_maintenance_costs          | Biaya perawatan                     | MVP Lanjutan              |
+| 91 | inventory_categories | Kategori persediaan                 | MVP Lanjutan |
+| 92 | inventory_items | Master barang                       | MVP Lanjutan |
+| 93 | inventory_movements | Ledger stok                         | MVP Lanjutan |
+| 94 | suppliers | Master pemasok                      | MVP Lanjutan              |
+| 95 | inventory_purchases | Pembelian barang                    | MVP Lanjutan              |
+| 96 | inventory_purchase_items | Detail pembelian                    | MVP Lanjutan              |
+| 97 | inventory_purchase_receipts | Penerimaan barang                   | MVP Lanjutan              |
+| 98 | inventory_purchase_receipt_items | Detail penerimaan                   | MVP Lanjutan              |
+| 99 | inventory_purchase_payments | Penghubung pembelian dan pembayaran | MVP Lanjutan              |
+| 100 | inventory_batch_allocations | Alokasi stok dari batch             | MVP Lanjutan              |
+| 101 | inventory_usages | Header pemakaian barang             | MVP Lanjutan |
+| 102 | inventory_usage_items | Detail pemakaian barang             | MVP Lanjutan |
+| 103 | stocktakes | Proses stock opname                 | MVP Lanjutan              |
+| 104 | stocktake_items | Detail penghitungan fisik           | MVP Lanjutan              |
+| 105 | inventory_adjustments | Header penyesuaian stok             | MVP Lanjutan              |
+| 106 | inventory_adjustment_items | Detail penyesuaian stok             | MVP Lanjutan              |
+| 107 | inventory_stock_batches | Batch dan kedaluwarsa               | MVP Lanjutan sebelum FEFO |
+| 108 | asset_categories | Kategori aset                       | MVP Lanjutan              |
+| 109 | business_assets | Master aset usaha                   | MVP Lanjutan              |
+| 110 | asset_incidents | Insiden aset                        | MVP Lanjutan              |
+| 111 | asset_maintenance_schedules | Jadwal perawatan                    | MVP Lanjutan              |
+| 112 | asset_maintenance_records | Histori perawatan                   | MVP Lanjutan              |
+| 113 | asset_maintenance_costs | Biaya perawatan                     | MVP Lanjutan              |
 
 Koreksi final: `inventory_purchase_payments` wajib masuk daftar karena sebelumnya sudah ditetapkan sebagai penghubung antara pembelian dan pembayaran pemasok. Jangan membuat pembayaran pemasok seolah-olah bagian dari penerimaan barang.
 
@@ -633,31 +636,31 @@ Koreksi final: `inventory_purchase_payments` wajib masuk daftar karena sebelumny
 
 | No. | Nama tabel                         | Fungsi                         | Klasifikasi  |
 | --- | ---------------------------------- | ------------------------------ | ------------ |
-| 111 | receipt_templates                  | Template nota                  | MVP Inti     |
-| 112 | receipt_template_versions          | Versi template nota            | MVP Inti     |
-| 113 | receipt_documents                  | Snapshot nota transaksi        | MVP Inti     |
-| 114 | reminder_rules                     | Aturan pengingat               | MVP Inti     |
-| 115 | reminder_instances                 | Kejadian pengingat             | MVP Inti     |
-| 116 | reminder_delivery_attempts         | Percobaan pengiriman pengingat | MVP Inti     |
-| 117 | notifications                      | Notifikasi aplikasi            | MVP Inti     |
-| 118 | notification_delivery_logs         | Histori penyampaian notifikasi | MVP Inti     |
-| 119 | message_templates                  | Template pesan                 | MVP Inti     |
-| 120 | communication_logs                 | Histori komunikasi             | MVP Inti     |
-| 121 | attachments                        | Metadata file                  | MVP Inti     |
-| 122 | order_attachments                  | Lampiran order                 | MVP Inti     |
-| 123 | incident_attachments               | Lampiran insiden               | MVP Inti     |
-| 124 | payment_attachments                | Bukti pembayaran               | MVP Inti     |
-| 125 | asset_attachments                  | Lampiran aset                  | MVP Lanjutan |
-| 126 | maintenance_attachments            | Lampiran perawatan             | MVP Lanjutan |
-| 127 | attachment_revisions               | Histori revisi lampiran        | MVP Inti     |
-| 128 | backup_jobs                        | Proses backup                  | MVP Inti     |
-| 129 | backup_files                       | Daftar file backup             | MVP Inti     |
-| 130 | restore_jobs                       | Proses pemulihan               | MVP Inti     |
-| 131 | export_jobs                        | Proses ekspor data             | MVP Inti     |
-| 132 | data_export_files                  | File hasil ekspor              | MVP Inti     |
-| 133 | business_settings                  | Pengaturan usaha               | MVP Inti     |
-| 134 | business_setting_versions          | Histori versi pengaturan       | MVP Inti     |
-| 135 | document_number_sequences          | Pembentuk nomor dokumen        | MVP Inti     |
+| 114 | receipt_templates | Template nota                  | MVP Inti     |
+| 115 | receipt_template_versions | Versi template nota            | MVP Inti     |
+| 116 | receipt_documents | Snapshot nota transaksi        | MVP Inti     |
+| 117 | reminder_rules | Aturan pengingat               | MVP Inti     |
+| 118 | reminder_instances | Kejadian pengingat             | MVP Inti     |
+| 119 | reminder_delivery_attempts | Percobaan pengiriman pengingat | MVP Inti     |
+| 120 | notifications | Notifikasi aplikasi            | MVP Inti     |
+| 121 | notification_delivery_logs | Histori penyampaian notifikasi | MVP Inti     |
+| 122 | message_templates | Template pesan                 | MVP Inti     |
+| 123 | communication_logs | Histori komunikasi             | MVP Inti     |
+| 124 | attachments | Metadata file                  | MVP Inti     |
+| 125 | order_attachments | Lampiran order                 | MVP Inti     |
+| 126 | incident_attachments | Lampiran insiden               | MVP Inti     |
+| 127 | payment_attachments | Bukti pembayaran               | MVP Inti     |
+| 128 | asset_attachments | Lampiran aset                  | MVP Lanjutan |
+| 129 | maintenance_attachments | Lampiran perawatan             | MVP Lanjutan |
+| 130 | attachment_revisions | Histori revisi lampiran        | MVP Inti     |
+| 131 | backup_jobs | Proses backup                  | MVP Inti     |
+| 132 | backup_files | Daftar file backup             | MVP Inti     |
+| 133 | restore_jobs | Proses pemulihan               | MVP Inti     |
+| 134 | export_jobs | Proses ekspor data             | MVP Inti     |
+| 135 | data_export_files | File hasil ekspor              | MVP Inti     |
+| 136 | business_settings | Pengaturan usaha               | MVP Inti     |
+| 137 | business_setting_versions | Histori versi pengaturan       | MVP Inti     |
+| 138 | document_number_sequences | Pembentuk nomor dokumen        | MVP Inti     |
 
 
 ### 2.8. Kelompok H — Integrasi lokal Android
@@ -686,7 +689,7 @@ Koreksi final: `inventory_purchase_payments` wajib masuk daftar karena sebelumny
 
 ### 2.9. Ringkasan inventaris database lokal
 
-### 140 tabel
+### 143 tabel
 
 Jumlah inventaris database lokal yang telah didukung daftar ERD dan Data Dictionary setelah mengecualikan kandidat `app_update_records` yang belum mempunyai sumber persetujuan pengguna. Baris H-L01 sampai H-L08 adalah tabel lokal; tabel server tidak dihitung di subtotal ini.
 
@@ -695,12 +698,12 @@ Jumlah inventaris database lokal yang telah didukung daftar ERD dan Data Diction
 | A — Identitas dan akses | 7 |
 | B — Pelanggan dan pesanan | 15 |
 | C — Produksi dan serah terima | 15 |
-| D — Keuangan | 21 |
+| D — Keuangan | 24 |
 | E — Loyalitas dan mitra | 26 |
 | F — Persediaan dan aset | 23 |
 | G — Pengaturan dan dokumen | 25 |
 | H — Integrasi lokal | 8 |
-| **Total LOCAL** | **140** |
+| **Total LOCAL** | **143** |
 
 Catatan audit: jumlah di atas adalah inventaris tabel rancangan, bukan jumlah tabel yang harus langsung dibuat dalam Room. Ada tabel yang hanya diperlukan ketika fitur lanjutan diaktifkan.
 
@@ -1162,9 +1165,9 @@ Rinciannya setelah menghapus duplikasi `supplier_payments` dan memasukkan tabel 
 
 | Database      | Jumlah final inventaris |
 | ------------- | ----------------------- |
-| Android lokal | 140                     |
+| Android lokal | 143                     |
 | Server pusat  | 32                      |
-| Total         | 172                     |
+| Total         | 175                     |
 
 Koreksi pengelompokan:
 
@@ -1802,7 +1805,10 @@ Ini salah satu bagian yang paling berisiko jika relasinya keliru.
 ```mermaid
 
 flowchart TD
-    P["payments"] --> A["payment_order_allocations"]
+    S["payment_settlements"] --> P["payments"]
+    S --> D16["customer_deposit_transactions"]
+    S --> D19["customer_credit_transactions"]
+    P --> A["payment_order_allocations"]
     P --> FT["financial_transactions"]
     FT --> AT["account_transactions"]
     FA["financial_accounts"] --> AT
@@ -1810,12 +1816,17 @@ flowchart TD
     E["expense_payment_allocations"] --> FT
     SP["supplier_payments"] --> FT
     TR["account_transfers"] --> FT
+    AA["account_adjustments"] --> FT
+    DT["customer_deposit_transfers"] --> D16
+    CT["customer_credit_transfers"] --> D19
 ```
 
 ### Relasi dan constraint
 
 | Hubungan                         | Aturan                          |
 | -------------------------------- | ------------------------------- |
+| Settlement → Komponen payments  | 1:N; komponen mencatat penerimaan per metode |
+| Settlement → Mutasi deposit/kredit | 1:N; penggunaan saldo tanpa penerimaan kas baru |
 | Pembayaran → Alokasi pesanan     | 1:N                             |
 | Pembayaran → Posting keuangan    | Maksimal satu event penerimaan  |
 | Event keuangan → Posting akun    | 1:N                             |
@@ -1825,7 +1836,7 @@ flowchart TD
 
 ### Aturan khusus `financial_transactions`
 
-Satu baris transaksi keuangan harus mempunyai tepat satu sumber:
+Satu baris transaksi keuangan harus mempunyai tepat satu dari enam sumber:
 
 * `payment_id`;
 
@@ -1835,7 +1846,9 @@ Satu baris transaksi keuangan harus mempunyai tepat satu sumber:
 
 * `supplier_payment_id`;
 
-* `account_transfer_id`.
+* `account_transfer_id`;
+
+* `account_adjustment_id`.
 
 Gunakan CHECK constraint untuk memastikan hanya satu sumber yang terisi, ditambah unique partial index untuk mencegah sumber yang sama diposting dua kali.
 
@@ -2399,11 +2412,11 @@ Saya akan membedakan dua hal:
 
 * ERD Implementasi MVP: bagian dari ERD Induk yang benar-benar dibuat pada tahap awal.
 
-Dengan begitu, kita tidak perlu membangun 172 tabel sekaligus.
+Dengan begitu, kita tidak perlu membangun 175 tabel sekaligus.
 
 ### 8.1. Inventaris tabel terkonsolidasi
 
-### 140
+### 143
 
 Database Android
 
@@ -2415,9 +2428,9 @@ Database server
 
 Identitas pusat, lisensi, program, dan sinkronisasi
 
-### 172 tabel
+### 175 identitas fisik
 
-Total rancangan setelah koreksi dan penambahan katalog hadiah mitra di server.
+Total rancangan setelah penambahan tiga entitas Domain D yang disetujui (143 LOCAL + 32 SERVER; 174 nama berbeda).
 
 Rincian inventaris lokal:
 
@@ -2426,12 +2439,12 @@ Rincian inventaris lokal:
 | A. Identitas dan akses         | 10     |
 | B. Pelanggan, layanan, pesanan | 15     |
 | C. Produksi dan penyerahan     | 15     |
-| D. Keuangan                    | 21     |
-| E. Loyalitas dan mitra         | 25     |
+| D. Keuangan                    | 24     |
+| E. Loyalitas dan mitra         | 26     |
 | F. Persediaan dan aset         | 23     |
 | G. Pengaturan, dokumen, backup | 25     |
-| H. Integrasi lokal             | 6      |
-| Total lokal                    | 140    |
+| H. Integrasi lokal             | 8      |
+| Total lokal                    | 143    |
 
 Rincian server:
 
