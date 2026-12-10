@@ -719,7 +719,8 @@ Menyimpan biaya tambahan seperti layanan khusus atau biaya penanganan.
 | name                | TEXT    | Wajib                       |
 | applicability_scope | TEXT    | SERVICE_ITEM, ORDER         |
 | calculation_type    | TEXT    | FIXED, PER_UNIT, PERCENTAGE |
-| amount              | INTEGER | Wajib untuk FIXED/PER_UNIT; NULL untuk PERCENTAGE (DEC-096) |\n| percentage_basis_points | INTEGER | Wajib untuk PERCENTAGE; NULL untuk FIXED/PER_UNIT (DEC-096) |
+| amount              | INTEGER | Wajib untuk FIXED/PER_UNIT; NULL untuk PERCENTAGE (DEC-096) |
+| percentage_basis_points | INTEGER | Wajib untuk PERCENTAGE; NULL untuk FIXED/PER_UNIT (DEC-096) |
 | is_optional         | INTEGER | 0 atau 1                    |
 | application_mode    | TEXT    | MANUAL, AUTOMATIC           |
 | description         | TEXT    | Nullable                    |
