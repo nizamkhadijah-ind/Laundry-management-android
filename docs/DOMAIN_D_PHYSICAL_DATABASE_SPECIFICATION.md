@@ -77,7 +77,7 @@ Kolom sesuai DD: id, business_id, payment_number, idempotency_key, settlement_id
 Kolom: id, business_id, payment_id, order_id, allocated_amount, created_at. UNIQUE business/id; FK tenant-aware ke D3 dan B10. CHECK allocated_amount>0. Total alokasi aktif tidak melebihi net payment dan outstanding order; surplus harus dialihkan secara eksplisit melalui D5/D6. Tidak membuat D7/D8.
 
 ### D5 payment_deposit_allocations
-Kolom: id, business_id, payment_id, deposit_transaction_id, allocated_amount, created_at. FK tenant-aware ke D3 dan D16; UNIQUE business/id; CHECK amount>0. Target D16 harus transaksi TOP_UP yang sah. Total alokasi tidak melebihi net payment.
+Kolom: id, business_id, payment_id, deposit_transaction_id, allocated_amount, created_at. FK tenant-aware ke D3 dan D16; UNIQUE business/id; CHECK amount>0. Target D16 harus transaksi TOP_UP yang sah. Total gabungan D4+D5+D6 untuk payment yang sama tidak melebihi net_received_amount; validasi lintas tabel atomik.
 
 ### D6 payment_credit_allocations
 Kolom: id, business_id, payment_id, credit_transaction_id, allocated_amount, created_at. FK tenant-aware ke D3 dan D19; UNIQUE business/id; CHECK amount>0. Target D19 harus TOP_UP yang sah. Deposit dan credit tidak digabung.
