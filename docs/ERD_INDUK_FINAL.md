@@ -537,7 +537,9 @@ Serah terima parsial harus mencatat kuantitas yang diserahkan dan tidak boleh me
 | 61 | customer_credit_transactions | Ledger kredit pelanggan                | MVP Inti     |
 | 62 | customer_credit_transfers | Transfer kredit antar pelanggan | MVP Inti |
 | 63 | supplier_payments | Pembayaran kepada pemasok              | MVP Lanjutan |
-| 64 | account_transfers | Transfer antar rekening                | MVP Inti     |\n| D22 | owner_funding_transactions | Transaksi modal, prive, dan pinjaman pemilik | MVP Inti |\n| D23 | cash_counts | Snapshot pemeriksaan fisik kas kecil | MVP Inti |
+| 64 | account_transfers | Transfer antar rekening                | MVP Inti     |
+| D22 | owner_funding_transactions | Transaksi modal, prive, dan pinjaman pemilik | MVP Inti |
+| D23 | cash_counts | Snapshot pemeriksaan fisik kas kecil | MVP Inti |
 
 
 
@@ -1854,7 +1856,8 @@ Satu baris transaksi keuangan harus mempunyai tepat satu dari enam sumber:
 
 * `account_transfer_id`;
 
-* `account_adjustment_id`.\n* `owner_funding_transaction_id`.
+* `account_adjustment_id`.
+* `owner_funding_transaction_id`.
 
 Gunakan CHECK constraint untuk memastikan hanya satu sumber yang terisi, ditambah unique partial index untuk mencegah sumber yang sama diposting dua kali.
 
@@ -1868,7 +1871,8 @@ Jangan membuat dua penerimaan atau dua pengeluaran independen untuk satu transfe
 - `payment_settlements` 1:N `customer_deposit_transactions` dan 1:N `customer_credit_transactions` melalui `settlement_id` nullable. Mutasi ini mencatat penggunaan saldo yang telah ada; bukan penerimaan uang baru dan tidak membuat `financial_transactions`.
 - `customer_deposit_transfers` 1:N `customer_deposit_transactions` secara konseptual dengan tepat dua baris ledger per transfer COMPLETED: OUT dan IN. Keduanya memakai `deposit_transfer_id` yang sama, nominal identik, dan dibuat atomik bersama header.
 - `customer_credit_transfers` 1:N `customer_credit_transactions` secara konseptual dengan tepat dua baris ledger per transfer COMPLETED: OUT dan IN. Keduanya memakai `credit_transfer_id` yang sama, nominal identik, dan dibuat atomik bersama header.
-- `account_adjustments` 1:0..1 `financial_transactions` melalui `account_adjustment_id`; transaksi keuangan tersebut menghasilkan satu posting `account_transactions` pada rekening yang dikoreksi. Adjustment memerlukan alasan dan persetujuan pemilik sebelum posting.\n- `owner_funding_transactions` 1:0..1 `financial_transactions` melalui `owner_funding_transaction_id`; setiap transaksi POSTED menghasilkan satu posting `account_transactions` pada akun usaha.
+- `account_adjustments` 1:0..1 `financial_transactions` melalui `account_adjustment_id`; transaksi keuangan tersebut menghasilkan satu posting `account_transactions` pada rekening yang dikoreksi. Adjustment memerlukan alasan dan persetujuan pemilik sebelum posting.
+- `owner_funding_transactions` 1:0..1 `financial_transactions` melalui `owner_funding_transaction_id`; setiap transaksi POSTED menghasilkan satu posting `account_transactions` pada akun usaha.
 - `financial_transactions` wajib memiliki tepat satu dari tujuh FK sumber: `payment_id`, `expense_payment_allocation_id`, `refund_id`, `supplier_payment_id`, `account_transfer_id`, `account_adjustment_id`, atau `owner_funding_transaction_id`. CHECK dan unique partial index wajib menegakkan aturan tersebut.
 - Seluruh relasi di atas wajib tenant-aware dengan composite FK. Settlement selesai, transfer, adjustment, alokasi, dan posting terkait harus atomik serta idempotent; koreksi histori menggunakan reversal, bukan edit/hapus ledger.
 
