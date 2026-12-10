@@ -143,3 +143,10 @@ Keputusan menetapkan domain owner/lokasi database, bukan mengesahkan definisi fi
 | ID | Keputusan | Status | Sumber |
 |---|---|---|---|
 | DEC-076 | Application ID saat ini pada konfigurasi Android diterima pengguna sebagai nilai yang benar; perubahan dari nilai sebelumnya telah disetujui dan tidak boleh dianggap sebagai konflik baseline. Nilai repository saat pencatatan: com.sumberbarokah.zamira. | APPROVED-USER | Konfirmasi pengguna, 10 Des 2026; app/build.gradle.kts |
+
+
+## DEC-086 — Relasi target tugas operasional
+
+| ID | Keputusan | Status | Sumber |
+|---|---|---|---|
+| DEC-086 | Tabel `tasks` tidak menggunakan referensi polimorfik `target_type` + `target_id`. Gunakan `task_scope` (GENERAL, ORDER, ORDER_ITEM, PRODUCTION_STAGE, INCIDENT) dan FK nullable eksplisit `order_id`, `order_item_id`, `order_item_production_stage_id`, atau `incident_id`. CHECK memastikan tepat satu target sesuai scope; GENERAL tidak memiliki target. Semua target memakai composite FK tenant-aware `(business_id, target_id)`. Target PRODUCTION_STAGE menunjuk snapshot `order_item_production_stages`, sedangkan target INCIDENT dapat ditelusuri ke order/item melalui `incidents`. `task_type` tetap kategori pekerjaan dan berbeda dari `task_scope`. | APPROVED-BASELINE — keputusan teknis untuk menutup CG-05-01, 10 Des 2026 | Rekonsiliasi ERD Bagian 6.3 ↔ Data Dictionary C5; persetujuan pengguna untuk menyelesaikan CG-05-01 |
