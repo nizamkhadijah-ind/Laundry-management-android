@@ -93,7 +93,7 @@ Status awal semua pasangan adalah NOT AUDITED kecuali jika ada bukti audit spesi
 | CG-12 | Test Strategy ↔ Business Rules/Physical Specification | Setiap invarian/constraint memiliki test case dan expected result | PARTIAL — traceability awal ada; test source operasional hanya core A/security | 16 file / 148 unit test source terkonsentrasi di A/security/app shell; B–H belum memiliki test operasional. TC-SYNC-001 dipisahkan dari M6 ke sync/H mendatang. Lihat Verification Matrix 2Z.6. |
 | CG-13 | Verification Matrix ↔ seluruh dokumen kanonis | Status bukti tidak bertentangan dan memiliki referensi | NOT AUDITED | Matrix telah merekam audit Domain A–H dan readiness; status gate keseluruhan belum lulus. |
 | CG-14 | Risk Register ↔ Decision Register/Verification Matrix | Semua OPEN, BLOCKED, risiko P1/P2 konsisten | NOT AUDITED | R-DB-12, R-DB-13, R-DB-14 tercatat; perlu verifikasi status aktual dan keterlacakan. |
-| CG-15 | Implementation Roadmap ↔ dependency ERD/MVP | Urutan slice implementasi dan prasyarat | PARTIAL — dependency MVP dipetakan; scope/status aktual masih memiliki blocker | Dependency M0–M6/H dipetakan; M0/M1 partial, M2–M6 not implemented. Scope employee management/forced PIN UI belum selaras dengan M1-02. Lihat Roadmap dan Verification Matrix 2Z.6. |
+| CG-15 | Implementation Roadmap ↔ dependency ERD/MVP | Urutan slice implementasi dan prasyarat | PARTIAL — dependency MVP dipetakan; status implementasi/test masih memiliki blocker | Dependency M0–M6/H dipetakan; M0/M1 partial, M2–M6 not implemented. Scope employee management/forced PIN UI telah diselaraskan melalui DEC-090; readiness teknis tetap mengikuti Bagian 13 dan Verification Matrix 2Z.6. |
 | CG-16 | Change Log ↔ seluruh hasil perubahan | Commit, file, alasan, dampak, migration, status | NOT AUDITED | Riwayat commit perlu diperiksa saat setiap temuan ditutup. |
 | CG-17 | Dokumen supporting/legacy ↔ dokumen kanonis | Penanda superseded, rujukan dan larangan otoritas paralel | NOT AUDITED | `DATABASE_ERD.md` dan `DATABASE_INVENTORY.md` historis; status `DATA_DICTIONARY_GROUP_A.md` perlu ditegaskan. |
 
@@ -337,14 +337,14 @@ Keputusan DEC-086 menyelaraskan ERD Bagian 5.3/6.3 dan Data Dictionary C5: task_
 2. CI belum dijalankan pada code commit 4af66c4 atau HEAD audit; run sukses 5084adcf tidak boleh dipakai sebagai bukti kode v5.
 3. Tidak ada instrumentation test atau bukti uji perangkat pada snapshot audit.
 4. Test ID B–H masih berupa traceability plan, bukan test source.
-5. `EmployeeManagementScreen` dan `ForcePinChangeScreen` sudah ada di source, sedangkan Roadmap M1-02 mengecualikan UI login/manajemen staf; Decision Register belum mencatat persetujuan scope tersebut.
+5. Temuan scope `EmployeeManagementScreen` dan `ForcePinChangeScreen` ditutup melalui persetujuan pengguna DEC-090; Roadmap, acceptance, dan Decision Register diselaraskan. UI login umum tetap di luar cakupan M1-02.
 6. TC-SYNC-001 sebelumnya diletakkan pada M6 walaupun sync/H deferred; Test Strategy telah mengoreksi pemisahan ini.
 
 ### 13.4 Putusan
 
 - **Dependency map:** PARTIAL — urutan utama telah dicatat; beberapa keputusan domain tetap membatasi milestone spesifik.
 - **Test readiness:** NOT READY FOR BROAD IMPLEMENTATION.
-- **Langkah 5:** IN PROGRESS / NOT PASS sampai blocker kesiapan pengujian dan scope yang dicatat diselesaikan serta dibuktikan.
+- **Langkah 5:** IN PROGRESS / NOT PASS. Konflik scope M1-02 telah ditutup melalui DEC-090; blocker readiness yang tersisa (schema export v5, CI terbaru, instrumentation/uji fisik, dan test operasional B–H) tetap harus diselesaikan/dibuktikan.
 - **Consistency gate keseluruhan:** tetap IN PROGRESS. Langkah 4 tetap COMPLETE. Tidak ada DDL, Entity, DAO, schema server, migration, atau kode aplikasi yang dibuat/diubah dalam Langkah 5.
 
 Bukti detail: `VERIFICATION_MATRIX_AND_PLAN.md` Bagian 2Z.6, `TEST_STRATEGY_ACCEPTANCE_MATRIX.md`, dan `IMPLEMENTATION_ROADMAP.md`.
