@@ -669,7 +669,7 @@ Peta dependency M0→M1→M2→M3→M4→M5→M6 tetap berlaku: businesses→use
 | Debug build | `:app:assembleDebug` pada run yang sama — SUCCESS; APK artifact tersedia | PASS pada tree PR |
 | Room schema | AppDatabase v5; CI memverifikasi tepat satu export dengan `database.version=5` dan mengunggah artifact | PASS pada tree PR |
 | Workflow | PR #1 digabung ke main pada `f5fd69c52138cf5fe1b6ee33b350111a75f69757`; push/PR otomatis dan workflow_dispatch aktif | COMPLETE |
-| Main post-merge CI | Run `48555619744` untuk merge commit `f5fd69c52138cf5fe1b6ee33b350111a75f69757` | IN PROGRESS saat snapshot |
+| Main post-merge CI | Run `48556257411` untuk HEAD dokumentasi `d310d4a766039414ac37b8b0c1c118ef455e35e0` | IN PROGRESS saat snapshot |
 | Instrumentation/device | `app/src/androidTest` tidak ditemukan; bukti checklist/log perangkat belum ada | NOT VERIFIED |
 | Test operasional B–H | Belum ada test source operasional B–H pada source tree | NOT READY; dibuat bersama implementasi milestone |
 
