@@ -227,7 +227,7 @@ Pengguna meminta audit diselesaikan dan mengizinkan keputusan teknis mengikuti r
 - Satu domain function memelihara source dan normalized fields secara atomik. Migration/backfill menggunakan fungsi yang sama.
 
 ### DEC-098 — Enum, unit, dan semantik kuantitas
-- B10 order_status: RECEIVED, IN_PROGRESS, READY_FOR_HANDOVER, HANDED_OVER, CANCELLED. Detail tahap produksi tetap Domain C.
+- B10 order_status: RECEIVED, IN_PROGRESS, READY_FOR_HANDOVER, PARTIALLY_HANDED_OVER, HANDED_OVER, CANCELLED. Detail tahap produksi tetap Domain C.
 - payment_status: UNPAID, PARTIAL, PAID; dihitung dari kewajiban dan alokasi pembayaran sah, bukan diedit bebas.
 - unit_code MVP tertutup: KG, PCS, PAIR, ITEM.
 - KG disimpan dalam gram; actual_weight_grams dan billable_weight_grams tetap terpisah. PCS/PAIR/ITEM adalah hitungan unit; berat nullable kecuali pengukuran fisik diperlukan.
