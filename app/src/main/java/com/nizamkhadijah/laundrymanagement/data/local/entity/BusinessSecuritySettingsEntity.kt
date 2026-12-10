@@ -21,9 +21,9 @@ data class BusinessSecuritySettingsEntity(
     @PrimaryKey
     @ColumnInfo(name = "business_id")
     val businessId: String,
-    @ColumnInfo(name = "idle_timeout", defaultValue = "FIVE_MINUTES")
+    @ColumnInfo(name = "idle_timeout", defaultValue = "'FIVE_MINUTES'")
     val idleTimeout: String = AutoLockDurationOption.FIVE_MINUTES.name,
-    @ColumnInfo(name = "background_timeout", defaultValue = "FIVE_MINUTES")
+    @ColumnInfo(name = "background_timeout", defaultValue = "'FIVE_MINUTES'")
     val backgroundTimeout: String = AutoLockDurationOption.FIVE_MINUTES.name,
     @ColumnInfo(name = "updated_at")
     val updatedAt: Long

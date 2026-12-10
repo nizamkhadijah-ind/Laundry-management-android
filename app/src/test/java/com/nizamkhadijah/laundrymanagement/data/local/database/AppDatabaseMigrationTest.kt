@@ -7,7 +7,10 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 import androidx.sqlite.db.SupportSQLiteOpenHelper
 import androidx.sqlite.db.framework.FrameworkSQLiteOpenHelperFactory
 import androidx.test.core.app.ApplicationProvider
+import com.nizamkhadijah.laundrymanagement.data.local.entity.BusinessEntity
 import com.nizamkhadijah.laundrymanagement.data.local.entity.UserEntity
+import com.nizamkhadijah.laundrymanagement.domain.model.BusinessStatus
+import com.nizamkhadijah.laundrymanagement.domain.model.RegistrationStatus
 import com.nizamkhadijah.laundrymanagement.domain.model.UserRole
 import com.nizamkhadijah.laundrymanagement.domain.model.UserStatus
 import com.nizamkhadijah.laundrymanagement.domain.security.PinHasher
@@ -789,6 +792,33 @@ class AppDatabaseMigrationTest {
                     invalidDurationRejected = true
                 }
                 assertTrue(invalidDurationRejected)
+
+                // Verify SQLite PRAGMA column defaults and omitted-column INSERT on migrated DB
+                assertSecuritySettingsColumnDefaults(sqliteDb)
+                val secondBusinessId = UUID.randomUUID().toString()
+                upgradedDb.businessDao().insert(
+                    BusinessEntity(
+                        id = secondBusinessId,
+                        centralBusinessId = null,
+                        businessName = "Usaha Baru Pasca Migrasi",
+                        ownerName = "Nizam",
+                        ownerPhone = null,
+                        businessAddress = null,
+                        businessStatus = BusinessStatus.ACTIVE.name,
+                        registrationStatus = RegistrationStatus.LOCAL_ONLY.name,
+                        identityVerifiedAt = null,
+                        businessTimezone = "Asia/Jakarta",
+                        createdAt = 1735689650000L,
+                        updatedAt = 1735689650000L
+                    )
+                )
+                sqliteDb.execSQL(
+                    "INSERT INTO business_security_settings (business_id, updated_at) VALUES (?, ?)",
+                    arrayOf(secondBusinessId, 1735689650000L)
+                )
+                val insertedBySqlDefault = upgradedDb.businessSecuritySettingsDao().getByBusinessId(secondBusinessId)!!
+                assertEquals("FIVE_MINUTES", insertedBySqlDefault.idleTimeout)
+                assertEquals("FIVE_MINUTES", insertedBySqlDefault.backgroundTimeout)
             } finally {
                 upgradedDb.close()
             }
@@ -876,5 +906,73 @@ class AppDatabaseMigrationTest {
             File("${dbFile.absolutePath}-wal").delete()
             File("${dbFile.absolutePath}-shm").delete()
         }
+    }
+
+    @Test
+    fun `M1_04_fresh v4 database applies SQL default FIVE_MINUTES for idle_timeout and background_timeout`() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val dbName = "fresh_v4_defaults_${UUID.randomUUID()}.db"
+        val businessId = UUID.randomUUID().toString()
+
+        try {
+            val freshDb = Room.databaseBuilder(
+                context,
+                AppDatabase::class.java,
+                dbName
+            ).build()
+
+            try {
+                val sqliteDb = freshDb.openHelper.writableDatabase
+                assertEquals(4, sqliteDb.version)
+                assertSecuritySettingsColumnDefaults(sqliteDb)
+
+                freshDb.businessDao().insert(
+                    BusinessEntity(
+                        id = businessId,
+                        centralBusinessId = null,
+                        businessName = "Zamira Wash Baru",
+                        ownerName = "Nizam",
+                        ownerPhone = null,
+                        businessAddress = null,
+                        businessStatus = BusinessStatus.ACTIVE.name,
+                        registrationStatus = RegistrationStatus.LOCAL_ONLY.name,
+                        identityVerifiedAt = null,
+                        businessTimezone = "Asia/Jakarta",
+                        createdAt = 1735689700000L,
+                        updatedAt = 1735689700000L
+                    )
+                )
+
+                // Insert omitting idle_timeout & background_timeout so SQLite DEFAULT 'FIVE_MINUTES' is exercised directly
+                sqliteDb.execSQL(
+                    "INSERT INTO business_security_settings (business_id, updated_at) VALUES (?, ?)",
+                    arrayOf(businessId, 1735689700000L)
+                )
+
+                val persisted = freshDb.businessSecuritySettingsDao().getByBusinessId(businessId)!!
+                assertEquals("FIVE_MINUTES", persisted.idleTimeout)
+                assertEquals("FIVE_MINUTES", persisted.backgroundTimeout)
+            } finally {
+                freshDb.close()
+            }
+        } finally {
+            val dbFile = context.getDatabasePath(dbName)
+            dbFile.delete()
+            File("${dbFile.absolutePath}-wal").delete()
+            File("${dbFile.absolutePath}-shm").delete()
+        }
+    }
+
+    private fun assertSecuritySettingsColumnDefaults(db: SupportSQLiteDatabase) {
+        val defaultsByColumn = mutableMapOf<String, String?>()
+        db.query("PRAGMA table_info('business_security_settings')").use { cursor ->
+            val nameCol = cursor.getColumnIndexOrThrow("name")
+            val dfltCol = cursor.getColumnIndexOrThrow("dflt_value")
+            while (cursor.moveToNext()) {
+                defaultsByColumn[cursor.getString(nameCol)] = cursor.getString(dfltCol)
+            }
+        }
+        assertEquals("'FIVE_MINUTES'", defaultsByColumn["idle_timeout"])
+        assertEquals("'FIVE_MINUTES'", defaultsByColumn["background_timeout"])
     }
 }
