@@ -426,3 +426,16 @@ Sebelum DDL/migration per slice: (a) keputusan terkait tidak OPEN; (b) DD/ERD/Ph
 | DEC-090 mengecualikan login umum dari M1-02 tanpa titik spesifikasi berikutnya yang jelas. | Roadmap menandai M1-04 sebagai tahap yang wajib menetapkan alur login umum/pergantian pengguna sebelum implementasi sesi; tidak mengubah scope M1-02. | RESOLVED — penempatan spesifikasi; detail desain masih harus dibuat sebelum M1-04 |
 
 **Batas tahap:** hanya rekonsiliasi dokumentasi dan pembaruan bukti CI. Tidak ada perubahan source aplikasi, DDL, Room Entity/DAO, schema server, migration, atau keputusan bisnis baru. Consistency Gate keseluruhan tetap NOT PASSED / BLOCKED untuk global schema freeze sampai temuan teknis dan keputusan terbuka yang tercantum pada Bagian 14 diselesaikan.
+
+
+## 19. Tahap 2 — perincian spesifikasi fungsional A–H (10 Desember 2026)
+
+**Status pekerjaan: COMPLETE untuk deliverable perincian DOC-004; bukan PASS untuk keseluruhan consistency gate.**
+
+- DOC-004 kini menjelaskan kontrak umum lintas domain dan alur A–H, termasuk prasyarat, alur utama, validasi/penolakan, kegagalan/pemulihan, idempotency, offline, histori, serta batas akses.
+- Business Rules dan Decision Register tetap menjadi rujukan invarian serta status keputusan. Semua DEC-OPEN yang memengaruhi perilaku tetap OPEN/DEFERRED; tidak diubah menjadi asumsi implementasi.
+- Area yang masih memerlukan keputusan sebelum implementasi terkait: C (preset dan partial handover), E/G/H (paket, entitlement, rasio kredit/poin), F (valuasi dan konversi unit), A/G/H (enkripsi/retensi), serta H (backend/API/conflict policy).
+- Perincian ini tidak menetapkan screen inventory/wireflow, tipe/kolom/constraint fisik, DDL, migration, maupun acceptance test yang telah dieksekusi.
+- Tidak ada keputusan produk baru, perubahan baseline 178 identitas, DDL, Room Entity/DAO, schema server, migration, atau source aplikasi.
+
+**Putusan:** Tahap 2 selesai pada tingkat spesifikasi fungsional yang diturunkan dari aturan/keputusan yang tersedia. Dokumen belum dinyatakan lengkap untuk seluruh pembangunan aplikasi: Tahap 3 UI/UX, NFR/security, verifikasi fisik database per slice, dan penutupan keputusan OPEN tetap diperlukan. Consistency Gate keseluruhan tetap NOT PASSED / BLOCKED untuk global schema freeze sesuai §14.
