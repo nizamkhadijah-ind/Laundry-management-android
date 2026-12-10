@@ -18,6 +18,12 @@ CREATE TABLE `financial_accounts` (
   `created_at` INTEGER NOT NULL,
   `updated_at` INTEGER NOT NULL,
   UNIQUE (`business_id`, `id`)
+  ,UNIQUE (business_id,account_code)
+  ,CHECK (account_type IN ('CASH','BANK','EWALLET','PETTY_CASH','OTHER'))
+  ,CHECK (opening_balance>=0)
+  ,CHECK (is_default IN (0,1))
+  ,CHECK (status IN ('ACTIVE','INACTIVE'))
+  ,FOREIGN KEY (business_id) REFERENCES businesses (id) ON DELETE RESTRICT ON UPDATE NO ACTION
 );
 
 -- D2: payment_methods
@@ -33,6 +39,12 @@ CREATE TABLE `payment_methods` (
   `created_at` INTEGER NOT NULL,
   `updated_at` INTEGER NOT NULL,
   UNIQUE (`business_id`, `id`)
+  ,UNIQUE (business_id,method_code)
+  ,CHECK (method_type IN ('CASH','TRANSFER','QRIS','EWALLET','CARD','OTHER'))
+  ,CHECK (requires_manual_confirmation IN (0,1))
+  ,CHECK (status IN ('ACTIVE','INACTIVE'))
+  ,FOREIGN KEY (business_id) REFERENCES businesses (id) ON DELETE RESTRICT ON UPDATE NO ACTION
+  ,FOREIGN KEY (business_id,default_account_id) REFERENCES financial_accounts (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
 );
 
 -- D3A: payment_settlements
@@ -48,6 +60,13 @@ CREATE TABLE `payment_settlements` (
   `notes` TEXT,
   `created_at` INTEGER NOT NULL,
   UNIQUE (`business_id`, `id`)
+  ,UNIQUE (business_id,settlement_number)
+  ,UNIQUE (business_id,idempotency_key)
+  ,CHECK (settlement_status IN ('OPEN','COMPLETED','CANCELLED'))
+  ,CHECK ((settlement_status='COMPLETED' AND completed_by_user_id IS NOT NULL AND completed_at IS NOT NULL) OR settlement_status<>'COMPLETED')
+  ,FOREIGN KEY (business_id) REFERENCES businesses (id) ON DELETE RESTRICT ON UPDATE NO ACTION
+  ,FOREIGN KEY (business_id,created_by_user_id) REFERENCES users (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
+  ,FOREIGN KEY (business_id,completed_by_user_id) REFERENCES users (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
 );
 
 -- D3: payments
@@ -73,6 +92,18 @@ CREATE TABLE `payments` (
   `received_at` INTEGER NOT NULL,
   `notes` TEXT,
   UNIQUE (`business_id`, `id`)
+  ,UNIQUE (business_id,payment_number)
+  ,UNIQUE (business_id,idempotency_key)
+  ,CHECK (payer_type IN ('CUSTOMER','THIRD_PARTY','OTHER'))
+  ,CHECK (payment_status IN ('PENDING','CONFIRMED','REJECTED','REVERSED'))
+  ,CHECK (received_amount>0 AND change_amount>=0 AND change_amount<=received_amount AND net_received_amount=received_amount-change_amount AND net_received_amount>0)
+  ,CHECK ((payment_status IN ('CONFIRMED','REVERSED') AND confirmed_at IS NOT NULL AND confirmed_by_user_id IS NOT NULL) OR payment_status IN ('PENDING','REJECTED'))
+  ,FOREIGN KEY (business_id,settlement_id) REFERENCES payment_settlements (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
+  ,FOREIGN KEY (business_id,payer_customer_id) REFERENCES customers (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
+  ,FOREIGN KEY (business_id,payment_method_id) REFERENCES payment_methods (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
+  ,FOREIGN KEY (business_id,financial_account_id) REFERENCES financial_accounts (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
+  ,FOREIGN KEY (business_id,confirmed_by_user_id) REFERENCES users (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
+  ,FOREIGN KEY (business_id,received_by_user_id) REFERENCES users (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
 );
 
 -- D4: payment_order_allocations
@@ -84,6 +115,9 @@ CREATE TABLE `payment_order_allocations` (
   `allocated_amount` INTEGER NOT NULL,
   `created_at` INTEGER NOT NULL,
   UNIQUE (`business_id`, `id`)
+  ,CHECK (allocated_amount>0)
+  ,FOREIGN KEY (business_id,payment_id) REFERENCES payments (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
+  ,FOREIGN KEY (business_id,order_id) REFERENCES orders (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
 );
 
 -- D5: payment_deposit_allocations
@@ -95,6 +129,9 @@ CREATE TABLE `payment_deposit_allocations` (
   `allocated_amount` INTEGER NOT NULL,
   `created_at` INTEGER NOT NULL,
   UNIQUE (`business_id`, `id`)
+  ,CHECK (allocated_amount>0)
+  ,FOREIGN KEY (business_id,payment_id) REFERENCES payments (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
+  ,FOREIGN KEY (business_id,deposit_transaction_id) REFERENCES customer_deposit_transactions (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
 );
 
 -- D6: payment_credit_allocations
@@ -106,6 +143,9 @@ CREATE TABLE `payment_credit_allocations` (
   `allocated_amount` INTEGER NOT NULL,
   `created_at` INTEGER NOT NULL,
   UNIQUE (`business_id`, `id`)
+  ,CHECK (allocated_amount>0)
+  ,FOREIGN KEY (business_id,payment_id) REFERENCES payments (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
+  ,FOREIGN KEY (business_id,credit_transaction_id) REFERENCES customer_credit_transactions (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
 );
 
 -- D7: financial_transactions
@@ -126,6 +166,17 @@ CREATE TABLE `financial_transactions` (
   `idempotency_key` TEXT NOT NULL,
   `created_at` INTEGER NOT NULL,
   UNIQUE (`business_id`, `id`)
+  ,CHECK (amount>0)
+  ,CHECK (direction IN ('IN','OUT','TRANSFER'))
+  ,CHECK (status IN ('POSTED','REVERSED'))
+  ,CHECK ((payment_id IS NOT NULL)+(expense_payment_allocation_id IS NOT NULL)+(refund_id IS NOT NULL)+(supplier_payment_id IS NOT NULL)+(account_transfer_id IS NOT NULL)+(account_adjustment_id IS NOT NULL)+(owner_funding_transaction_id IS NOT NULL)=1)
+  ,CHECK (supplier_payment_id IS NULL)
+  ,FOREIGN KEY (business_id,payment_id) REFERENCES payments (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
+  ,FOREIGN KEY (business_id,expense_payment_allocation_id) REFERENCES expense_payment_allocations (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
+  ,FOREIGN KEY (business_id,refund_id) REFERENCES refunds (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
+  ,FOREIGN KEY (business_id,account_transfer_id) REFERENCES account_transfers (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
+  ,FOREIGN KEY (business_id,account_adjustment_id) REFERENCES account_adjustments (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
+  ,FOREIGN KEY (business_id,owner_funding_transaction_id) REFERENCES owner_funding_transactions (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
 );
 
 -- D8: account_transactions
@@ -139,6 +190,11 @@ CREATE TABLE `account_transactions` (
   `balance_after` INTEGER,
   `created_at` INTEGER NOT NULL,
   UNIQUE (`business_id`, `id`)
+  ,UNIQUE (business_id,financial_transaction_id,financial_account_id)
+  ,CHECK (direction IN ('IN','OUT'))
+  ,CHECK (amount>0)
+  ,FOREIGN KEY (business_id,financial_transaction_id) REFERENCES financial_transactions (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
+  ,FOREIGN KEY (business_id,financial_account_id) REFERENCES financial_accounts (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
 );
 
 -- D8A: account_adjustments
@@ -158,6 +214,15 @@ CREATE TABLE `account_adjustments` (
   `approved_at` INTEGER,
   `created_at` INTEGER NOT NULL,
   UNIQUE (`business_id`, `id`)
+  ,UNIQUE (business_id,adjustment_number)
+  ,CHECK (direction IN ('IN','OUT'))
+  ,CHECK (adjustment_category IN ('OPENING_BALANCE','CASH_VARIANCE','DATA_CORRECTION','OTHER'))
+  ,CHECK (amount>0)
+  ,CHECK (adjustment_status IN ('PENDING','APPROVED','POSTED','REJECTED'))
+  ,CHECK ((adjustment_status='POSTED' AND approved_by_user_id IS NOT NULL AND approved_at IS NOT NULL) OR adjustment_status<>'POSTED')
+  ,FOREIGN KEY (business_id,financial_account_id) REFERENCES financial_accounts (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
+  ,FOREIGN KEY (business_id,requested_by_user_id) REFERENCES users (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
+  ,FOREIGN KEY (business_id,approved_by_user_id) REFERENCES users (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
 );
 
 -- D9: expense_categories
@@ -170,6 +235,9 @@ CREATE TABLE `expense_categories` (
   `status` TEXT NOT NULL,
   `created_at` INTEGER NOT NULL,
   UNIQUE (`business_id`, `id`)
+  ,UNIQUE (business_id,category_code)
+  ,CHECK (status IN ('ACTIVE','INACTIVE'))
+  ,FOREIGN KEY (business_id) REFERENCES businesses (id) ON DELETE RESTRICT ON UPDATE NO ACTION
 );
 
 -- D10: expenses
@@ -187,6 +255,11 @@ CREATE TABLE `expenses` (
   `created_at` INTEGER NOT NULL,
   `updated_at` INTEGER NOT NULL,
   UNIQUE (`business_id`, `id`)
+  ,UNIQUE (business_id,expense_number)
+  ,CHECK (total_amount>0)
+  ,CHECK (payment_status IN ('UNPAID','PARTIAL','PAID'))
+  ,FOREIGN KEY (business_id,category_id) REFERENCES expense_categories (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
+  ,FOREIGN KEY (business_id,created_by_user_id) REFERENCES users (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
 );
 
 -- D11: expense_payment_allocations
@@ -202,6 +275,12 @@ CREATE TABLE `expense_payment_allocations` (
   `paid_at` INTEGER NOT NULL,
   `payment_status` TEXT NOT NULL,
   UNIQUE (`business_id`, `id`)
+  ,CHECK (paid_amount>0)
+  ,CHECK (payment_status IN ('PENDING','CONFIRMED','REVERSED'))
+  ,FOREIGN KEY (business_id,expense_id) REFERENCES expenses (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
+  ,FOREIGN KEY (business_id,financial_account_id) REFERENCES financial_accounts (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
+  ,FOREIGN KEY (business_id,payment_method_id) REFERENCES payment_methods (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
+  ,FOREIGN KEY (business_id,paid_by_user_id) REFERENCES users (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
 );
 
 -- D12: refunds
@@ -221,6 +300,16 @@ CREATE TABLE `refunds` (
   `paid_at` INTEGER,
   `created_at` INTEGER NOT NULL,
   UNIQUE (`business_id`, `id`)
+  ,UNIQUE (business_id,refund_number)
+  ,CHECK (refund_amount>0)
+  ,CHECK (refund_status IN ('REQUESTED','APPROVED','PAID','REJECTED'))
+  ,CHECK ((refund_status='PAID' AND paid_at IS NOT NULL) OR refund_status<>'PAID')
+  ,FOREIGN KEY (business_id,payment_id) REFERENCES payments (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
+  ,FOREIGN KEY (business_id,order_id) REFERENCES orders (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
+  ,FOREIGN KEY (business_id,refund_method_id) REFERENCES payment_methods (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
+  ,FOREIGN KEY (business_id,refund_account_id) REFERENCES financial_accounts (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
+  ,FOREIGN KEY (business_id,requested_by_user_id) REFERENCES users (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
+  ,FOREIGN KEY (business_id,approved_by_user_id) REFERENCES users (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
 );
 
 -- D13: receivables
@@ -237,6 +326,11 @@ CREATE TABLE `receivables` (
   `created_at` INTEGER NOT NULL,
   `updated_at` INTEGER NOT NULL,
   UNIQUE (`business_id`, `id`)
+  ,UNIQUE (business_id,receivable_number)
+  ,CHECK (original_amount>0 AND outstanding_amount>=0 AND outstanding_amount<=original_amount)
+  ,CHECK (status IN ('OPEN','PARTIAL','SETTLED','WRITTEN_OFF'))
+  ,FOREIGN KEY (business_id,customer_id) REFERENCES customers (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
+  ,FOREIGN KEY (business_id,order_id) REFERENCES orders (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
 );
 
 -- D14: receivable_write_offs
@@ -249,6 +343,10 @@ CREATE TABLE `receivable_write_offs` (
   `approved_by_user_id` TEXT NOT NULL,
   `created_at` INTEGER NOT NULL,
   UNIQUE (`business_id`, `id`)
+  ,CHECK (amount>0)
+  ,CHECK (length(trim(reason))>0)
+  ,FOREIGN KEY (business_id,receivable_id) REFERENCES receivables (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
+  ,FOREIGN KEY (business_id,approved_by_user_id) REFERENCES users (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
 );
 
 -- D15: customer_deposits
@@ -261,6 +359,9 @@ CREATE TABLE `customer_deposits` (
   `created_at` INTEGER NOT NULL,
   `updated_at` INTEGER NOT NULL,
   UNIQUE (`business_id`, `id`)
+  ,UNIQUE (business_id,deposit_number)
+  ,CHECK (status IN ('ACTIVE','CLOSED'))
+  ,FOREIGN KEY (business_id,customer_id) REFERENCES customers (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
 );
 
 -- D16: customer_deposit_transactions
@@ -280,6 +381,17 @@ CREATE TABLE `customer_deposit_transactions` (
   `created_by_user_id` TEXT,
   `created_at` INTEGER NOT NULL,
   UNIQUE (`business_id`, `id`)
+  ,CHECK (amount>0)
+  ,CHECK (transaction_type IN ('TOP_UP','PAYMENT','REFUND','REVERSAL','ADJUSTMENT'))
+  ,CHECK (direction IN ('IN','OUT'))
+  ,CHECK ((transaction_type='TOP_UP' AND direction='IN' AND source_payment_id IS NOT NULL AND source_order_id IS NULL AND reference_transaction_id IS NULL AND deposit_transfer_id IS NULL) OR (transaction_type='PAYMENT' AND direction='OUT' AND source_order_id IS NOT NULL AND reference_transaction_id IS NULL AND deposit_transfer_id IS NULL) OR (transaction_type='REFUND' AND direction='IN' AND source_order_id IS NOT NULL AND reference_transaction_id IS NULL AND deposit_transfer_id IS NULL) OR (transaction_type='REVERSAL' AND reference_transaction_id IS NOT NULL AND deposit_transfer_id IS NULL) OR (transaction_type='ADJUSTMENT' AND reason IS NOT NULL AND deposit_transfer_id IS NULL) OR (deposit_transfer_id IS NOT NULL AND transaction_type IN ('ADJUSTMENT','REVERSAL')))
+  ,FOREIGN KEY (business_id,deposit_id) REFERENCES customer_deposits (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
+  ,FOREIGN KEY (business_id,source_payment_id) REFERENCES payments (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
+  ,FOREIGN KEY (business_id,source_order_id) REFERENCES orders (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
+  ,FOREIGN KEY (business_id,reference_transaction_id) REFERENCES customer_deposit_transactions (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
+  ,FOREIGN KEY (business_id,settlement_id) REFERENCES payment_settlements (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
+  ,FOREIGN KEY (business_id,deposit_transfer_id) REFERENCES customer_deposit_transfers (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
+  ,FOREIGN KEY (business_id,created_by_user_id) REFERENCES users (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
 );
 
 -- D17: customer_deposit_transfers
@@ -295,6 +407,13 @@ CREATE TABLE `customer_deposit_transfers` (
   `approved_by_user_id` TEXT NOT NULL,
   `created_at` INTEGER NOT NULL,
   UNIQUE (`business_id`, `id`)
+  ,UNIQUE (business_id,idempotency_key)
+  ,CHECK (source_deposit_id<>destination_deposit_id)
+  ,CHECK (amount>0)
+  ,CHECK (transfer_status IN ('PENDING','COMPLETED','CANCELLED'))
+  ,FOREIGN KEY (business_id,source_deposit_id) REFERENCES customer_deposits (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
+  ,FOREIGN KEY (business_id,destination_deposit_id) REFERENCES customer_deposits (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
+  ,FOREIGN KEY (business_id,approved_by_user_id) REFERENCES users (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
 );
 
 -- D18: customer_credits
@@ -307,6 +426,9 @@ CREATE TABLE `customer_credits` (
   `created_at` INTEGER NOT NULL,
   `updated_at` INTEGER NOT NULL,
   UNIQUE (`business_id`, `id`)
+  ,UNIQUE (business_id,credit_number)
+  ,CHECK (status IN ('ACTIVE','CLOSED'))
+  ,FOREIGN KEY (business_id,customer_id) REFERENCES customers (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
 );
 
 -- D19A: customer_credit_transfers
@@ -325,6 +447,15 @@ CREATE TABLE `customer_credit_transfers` (
   `idempotency_key` TEXT NOT NULL,
   `created_at` INTEGER NOT NULL,
   UNIQUE (`business_id`, `id`)
+  ,UNIQUE (business_id,transfer_number)
+  ,UNIQUE (business_id,idempotency_key)
+  ,CHECK (source_credit_id<>destination_credit_id)
+  ,CHECK (amount>0)
+  ,CHECK (transfer_status IN ('PENDING','COMPLETED','CANCELLED'))
+  ,FOREIGN KEY (business_id,source_credit_id) REFERENCES customer_credits (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
+  ,FOREIGN KEY (business_id,destination_credit_id) REFERENCES customer_credits (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
+  ,FOREIGN KEY (business_id,requested_by_user_id) REFERENCES users (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
+  ,FOREIGN KEY (business_id,approved_by_user_id) REFERENCES users (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
 );
 
 -- D22: owner_funding_transactions
@@ -346,6 +477,16 @@ CREATE TABLE `owner_funding_transactions` (
   `idempotency_key` TEXT NOT NULL,
   `created_at` INTEGER NOT NULL,
   UNIQUE (`business_id`, `id`)
+  ,UNIQUE (business_id,transaction_number)
+  ,UNIQUE (business_id,idempotency_key)
+  ,CHECK (owner_transaction_type IN ('CAPITAL_CONTRIBUTION','CAPITAL_RETURN','OWNER_DRAWING','OWNER_LOAN_RECEIVED','OWNER_LOAN_REPAYMENT'))
+  ,CHECK (amount>0)
+  ,CHECK (transaction_status IN ('PENDING','APPROVED','POSTED','REJECTED','REVERSED'))
+  ,CHECK ((transaction_status='POSTED' AND approved_by_user_id IS NOT NULL AND approved_at IS NOT NULL) OR transaction_status<>'POSTED')
+  ,FOREIGN KEY (business_id,owner_user_id) REFERENCES users (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
+  ,FOREIGN KEY (business_id,financial_account_id) REFERENCES financial_accounts (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
+  ,FOREIGN KEY (business_id,requested_by_user_id) REFERENCES users (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
+  ,FOREIGN KEY (business_id,approved_by_user_id) REFERENCES users (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
 );
 
 -- D23: cash_counts
@@ -367,6 +508,14 @@ CREATE TABLE `cash_counts` (
   `account_adjustment_id` TEXT,
   `created_at` INTEGER NOT NULL,
   UNIQUE (`business_id`, `id`)
+  ,UNIQUE (business_id,cash_count_number)
+  ,CHECK (ledger_balance_snapshot>=0 AND physical_amount>=0)
+  ,CHECK (variance_amount=physical_amount-ledger_balance_snapshot)
+  ,CHECK (count_status IN ('RECORDED','PENDING_APPROVAL','ADJUSTED','REJECTED'))
+  ,FOREIGN KEY (business_id,financial_account_id) REFERENCES financial_accounts (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
+  ,FOREIGN KEY (business_id,counted_by_user_id) REFERENCES users (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
+  ,FOREIGN KEY (business_id,approved_by_user_id) REFERENCES users (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
+  ,FOREIGN KEY (business_id,account_adjustment_id) REFERENCES account_adjustments (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
 );
 
 -- D19: customer_credit_transactions (field contract from DOMAIN_D spec)
@@ -386,6 +535,18 @@ CREATE TABLE `customer_credit_transactions` (
   `created_by_user_id` TEXT,
   `created_at` INTEGER NOT NULL,
   UNIQUE (`business_id`,`id`)
+  ,CHECK (amount>0)
+  ,CHECK (transaction_type IN ('TOP_UP','PAYMENT','REVERSAL','ADJUSTMENT'))
+  ,CHECK (direction IN ('IN','OUT'))
+  ,CHECK ((transaction_type='TOP_UP' AND direction='IN' AND source_payment_id IS NOT NULL AND source_order_id IS NULL AND reference_transaction_id IS NULL AND credit_transfer_id IS NULL) OR (transaction_type='PAYMENT' AND direction='OUT' AND source_order_id IS NOT NULL AND reference_transaction_id IS NULL AND credit_transfer_id IS NULL) OR (transaction_type='REVERSAL' AND reference_transaction_id IS NOT NULL AND credit_transfer_id IS NULL) OR (transaction_type='ADJUSTMENT' AND reason IS NOT NULL AND credit_transfer_id IS NULL) OR (credit_transfer_id IS NOT NULL AND transaction_type IN ('ADJUSTMENT','REVERSAL')))
+  ,FOREIGN KEY (business_id,credit_id) REFERENCES customer_credits (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
+  ,FOREIGN KEY (business_id,source_payment_id) REFERENCES payments (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
+  ,FOREIGN KEY (business_id,source_order_id) REFERENCES orders (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
+  ,FOREIGN KEY (business_id,reference_transaction_id) REFERENCES customer_credit_transactions (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
+  ,FOREIGN KEY (business_id,settlement_id) REFERENCES payment_settlements (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
+  ,FOREIGN KEY (business_id,credit_transfer_id) REFERENCES customer_credit_transfers (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
+  ,FOREIGN KEY (business_id,created_by_user_id) REFERENCES users (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
+  ,FOREIGN KEY (business_id) REFERENCES businesses (id) ON DELETE RESTRICT ON UPDATE NO ACTION
 );
 
 -- D21: account_transfers (DEC-118 idempotency key included)
@@ -408,4 +569,31 @@ CREATE TABLE `account_transfers` (
   UNIQUE (`business_id`,`id`),
   UNIQUE (`business_id`,`transfer_number`),
   UNIQUE (`business_id`,`idempotency_key`)
+  ,UNIQUE (business_id,transfer_number)
+  ,UNIQUE (business_id,idempotency_key)
+  ,CHECK (from_account_id<>to_account_id)
+  ,CHECK (transfer_amount>0 AND transfer_fee>=0)
+  ,CHECK (transfer_status IN ('PENDING','COMPLETED','CANCELLED'))
+  ,FOREIGN KEY (business_id,from_account_id) REFERENCES financial_accounts (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
+  ,FOREIGN KEY (business_id,to_account_id) REFERENCES financial_accounts (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
+  ,FOREIGN KEY (business_id,transferred_by) REFERENCES users (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
 );
+
+-- Indexes and DB-enforced invariants derived from the domain contracts.
+CREATE UNIQUE INDEX ux_financial_accounts_default_active ON financial_accounts(business_id) WHERE is_default=1 AND status='ACTIVE';
+CREATE UNIQUE INDEX ux_financial_transactions_payment ON financial_transactions(business_id,payment_id) WHERE payment_id IS NOT NULL;
+CREATE UNIQUE INDEX ux_financial_transactions_expense_allocation ON financial_transactions(business_id,expense_payment_allocation_id) WHERE expense_payment_allocation_id IS NOT NULL;
+CREATE UNIQUE INDEX ux_financial_transactions_refund ON financial_transactions(business_id,refund_id) WHERE refund_id IS NOT NULL;
+CREATE UNIQUE INDEX ux_financial_transactions_transfer ON financial_transactions(business_id,account_transfer_id) WHERE account_transfer_id IS NOT NULL;
+CREATE UNIQUE INDEX ux_financial_transactions_adjustment ON financial_transactions(business_id,account_adjustment_id) WHERE account_adjustment_id IS NOT NULL;
+CREATE UNIQUE INDEX ux_financial_transactions_owner_funding ON financial_transactions(business_id,owner_funding_transaction_id) WHERE owner_funding_transaction_id IS NOT NULL;
+CREATE INDEX ix_account_transactions_account_time ON account_transactions(business_id,financial_account_id,created_at);
+CREATE INDEX ix_payment_allocations_payment ON payment_order_allocations(business_id,payment_id);
+CREATE INDEX ix_deposit_ledger_time ON customer_deposit_transactions(business_id,deposit_id,created_at);
+CREATE INDEX ix_credit_ledger_time ON customer_credit_transactions(business_id,credit_id,created_at);
+CREATE TRIGGER trg_deposit_ledger_no_update BEFORE UPDATE ON customer_deposit_transactions BEGIN SELECT RAISE(ABORT,'customer_deposit_transactions is append-only'); END;
+CREATE TRIGGER trg_deposit_ledger_no_delete BEFORE DELETE ON customer_deposit_transactions BEGIN SELECT RAISE(ABORT,'customer_deposit_transactions is append-only'); END;
+CREATE TRIGGER trg_credit_ledger_no_update BEFORE UPDATE ON customer_credit_transactions BEGIN SELECT RAISE(ABORT,'customer_credit_transactions is append-only'); END;
+CREATE TRIGGER trg_credit_ledger_no_delete BEFORE DELETE ON customer_credit_transactions BEGIN SELECT RAISE(ABORT,'customer_credit_transactions is append-only'); END;
+CREATE TRIGGER trg_account_transactions_no_update BEFORE UPDATE ON account_transactions BEGIN SELECT RAISE(ABORT,'account_transactions is append-only'); END;
+CREATE TRIGGER trg_account_transactions_no_delete BEFORE DELETE ON account_transactions BEGIN SELECT RAISE(ABORT,'account_transactions is append-only'); END;
