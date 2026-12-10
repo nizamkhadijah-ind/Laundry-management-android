@@ -16,6 +16,12 @@ CREATE TABLE `production_workflows` (
   `created_at` INTEGER NOT NULL,
   `updated_at` INTEGER NOT NULL,
   UNIQUE (`business_id`, `id`)
+  ,UNIQUE (business_id,id)
+  ,CHECK (workflow_type IN ('SIMPLE','MEDIUM','DETAILED','CUSTOM'))
+  ,CHECK (is_default IN (0,1))
+  ,CHECK (status IN ('ACTIVE','INACTIVE'))
+  ,CHECK (version_number>0)
+  ,FOREIGN KEY (business_id) REFERENCES businesses (id) ON DELETE RESTRICT ON UPDATE NO ACTION
 );
 
 -- C2: production_stages
@@ -30,6 +36,15 @@ CREATE TABLE `production_stages` (
   `is_active` INTEGER NOT NULL,
   `created_at` INTEGER NOT NULL,
   UNIQUE (`business_id`, `id`)
+  ,UNIQUE (business_id,workflow_id,id)
+  ,UNIQUE (business_id,workflow_id,stage_code)
+  ,UNIQUE (business_id,workflow_id,sequence_number)
+  ,UNIQUE (business_id,workflow_id,id)
+  ,CHECK (sequence_number>0)
+  ,CHECK (is_required IN (0,1))
+  ,CHECK (is_active IN (0,1))
+  ,CHECK (length(trim(stage_code))>0 AND length(trim(stage_name))>0)
+  ,FOREIGN KEY (business_id,workflow_id) REFERENCES production_workflows (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
 );
 
 -- C3: order_item_production_stages
@@ -50,6 +65,15 @@ CREATE TABLE `order_item_production_stages` (
   `completed_at` INTEGER,
   `updated_at` INTEGER NOT NULL,
   UNIQUE (`business_id`, `id`)
+  ,UNIQUE (business_id,order_id,order_item_id,id)
+  ,UNIQUE (business_id,order_item_id,sequence_number)
+  ,UNIQUE (business_id,order_id,order_item_id,id)
+  ,CHECK (status IN ('PENDING','IN_PROGRESS','COMPLETED','SKIPPED'))
+  ,CHECK (is_required_snapshot IN (0,1))
+  ,CHECK (sequence_number>0 AND workflow_version>0)
+  ,CHECK ((status='PENDING' AND started_at IS NULL AND completed_at IS NULL) OR (status='IN_PROGRESS' AND started_at IS NOT NULL AND completed_at IS NULL) OR (status='COMPLETED' AND completed_at IS NOT NULL) OR status='SKIPPED')
+  ,FOREIGN KEY (business_id,order_id,order_item_id) REFERENCES order_items (business_id,order_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
+  ,FOREIGN KEY (business_id,workflow_id,production_stage_id) REFERENCES production_stages (business_id,workflow_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
 );
 
 -- C4: production_stage_events
@@ -66,6 +90,10 @@ CREATE TABLE `production_stage_events` (
   `notes` TEXT,
   `created_at` INTEGER NOT NULL,
   UNIQUE (`business_id`, `id`)
+  ,CHECK (event_type IN ('STARTED','COMPLETED','SKIPPED','REOPENED'))
+  ,CHECK (new_status IN ('PENDING','IN_PROGRESS','COMPLETED','SKIPPED'))
+  ,FOREIGN KEY (business_id,order_id,order_item_id,order_item_production_stage_id) REFERENCES order_item_production_stages (business_id,order_id,order_item_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
+  ,FOREIGN KEY (business_id,performed_by_user_id) REFERENCES users (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
 );
 
 -- C5: tasks
@@ -89,6 +117,17 @@ CREATE TABLE `tasks` (
   `created_at` INTEGER NOT NULL,
   `updated_at` INTEGER NOT NULL,
   UNIQUE (`business_id`, `id`)
+  ,CHECK (task_type IN ('PRODUCTION','QC','HANDOVER','FOLLOW_UP','OTHER'))
+  ,CHECK (task_scope IN ('GENERAL','ORDER','ORDER_ITEM','PRODUCTION_STAGE','INCIDENT'))
+  ,CHECK (priority IN ('LOW','NORMAL','HIGH','URGENT'))
+  ,CHECK (status IN ('PENDING','IN_PROGRESS','COMPLETED','CANCELLED'))
+  ,CHECK ((task_scope='GENERAL' AND order_id IS NULL AND order_item_id IS NULL AND order_item_production_stage_id IS NULL AND incident_id IS NULL) OR (task_scope='ORDER' AND order_id IS NOT NULL AND order_item_id IS NULL AND order_item_production_stage_id IS NULL AND incident_id IS NULL) OR (task_scope='ORDER_ITEM' AND order_id IS NOT NULL AND order_item_id IS NOT NULL AND order_item_production_stage_id IS NULL AND incident_id IS NULL) OR (task_scope='PRODUCTION_STAGE' AND order_id IS NOT NULL AND order_item_id IS NULL AND order_item_production_stage_id IS NOT NULL AND incident_id IS NULL) OR (task_scope='INCIDENT' AND order_id IS NOT NULL AND order_item_id IS NULL AND order_item_production_stage_id IS NULL AND incident_id IS NOT NULL))
+  ,CHECK ((status='COMPLETED' AND completed_at IS NOT NULL) OR (status<>'COMPLETED'))
+  ,FOREIGN KEY (business_id,order_id) REFERENCES orders (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
+  ,FOREIGN KEY (business_id,order_id,order_item_id) REFERENCES order_items (business_id,order_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
+  ,FOREIGN KEY (business_id,order_item_production_stage_id) REFERENCES order_item_production_stages (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
+  ,FOREIGN KEY (business_id,order_id,incident_id) REFERENCES incidents (business_id,order_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
+  ,FOREIGN KEY (business_id,created_by_user_id) REFERENCES users (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
 );
 
 -- C6: task_assignees
@@ -102,6 +141,12 @@ CREATE TABLE `task_assignees` (
   `unassigned_at` INTEGER,
   `status` TEXT NOT NULL,
   UNIQUE (`business_id`, `id`)
+  ,UNIQUE (business_id,id)
+  ,CHECK (status IN ('ACTIVE','COMPLETED','REMOVED'))
+  ,CHECK (unassigned_at IS NULL OR unassigned_at>=assigned_at)
+  ,FOREIGN KEY (business_id,task_id) REFERENCES tasks (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
+  ,FOREIGN KEY (business_id,user_id) REFERENCES users (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
+  ,FOREIGN KEY (business_id,assigned_by_user_id) REFERENCES users (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
 );
 
 -- C7: quality_checks
@@ -117,6 +162,13 @@ CREATE TABLE `quality_checks` (
   `notes` TEXT,
   `created_at` INTEGER NOT NULL,
   UNIQUE (`business_id`, `id`)
+  ,UNIQUE (business_id,order_id,order_item_id,id)
+  ,UNIQUE (business_id,order_item_id,attempt_number)
+  ,UNIQUE (business_id,order_id,order_item_id,id)
+  ,CHECK (attempt_number>0)
+  ,CHECK (check_status IN ('PASS','FAIL'))
+  ,FOREIGN KEY (business_id,order_id,order_item_id) REFERENCES order_items (business_id,order_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
+  ,FOREIGN KEY (business_id,checked_by_user_id) REFERENCES users (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
 );
 
 -- C8: quality_check_findings
@@ -134,6 +186,12 @@ CREATE TABLE `quality_check_findings` (
   `resolved_at` INTEGER,
   `created_at` INTEGER NOT NULL,
   UNIQUE (`business_id`, `id`)
+  ,CHECK (finding_type IN ('STAIN','DAMAGE','COLOR','ODOR','OTHER'))
+  ,CHECK (severity IN ('LOW','MEDIUM','HIGH'))
+  ,CHECK (resolution_status IN ('OPEN','RESOLVED','ACCEPTED'))
+  ,CHECK ((resolution_status IN ('RESOLVED','ACCEPTED') AND resolved_at IS NOT NULL AND resolved_by_user_id IS NOT NULL) OR resolution_status='OPEN')
+  ,FOREIGN KEY (business_id,quality_check_id) REFERENCES quality_checks (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
+  ,FOREIGN KEY (business_id,resolved_by_user_id) REFERENCES users (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
 );
 
 -- C9: storage_locations
@@ -147,6 +205,9 @@ CREATE TABLE `storage_locations` (
   `created_at` INTEGER NOT NULL,
   `updated_at` INTEGER NOT NULL,
   UNIQUE (`business_id`, `id`)
+  ,CHECK (status IN ('ACTIVE','INACTIVE'))
+  ,CHECK (length(trim(location_code))>0 AND length(trim(location_name))>0)
+  ,FOREIGN KEY (business_id) REFERENCES businesses (id) ON DELETE RESTRICT ON UPDATE NO ACTION
 );
 
 -- C10: order_item_storage
@@ -163,6 +224,12 @@ CREATE TABLE `order_item_storage` (
   `removed_by_user_id` TEXT,
   `notes` TEXT,
   UNIQUE (`business_id`, `id`)
+  ,CHECK (quantity>0)
+  ,CHECK (removed_at IS NULL OR removed_at>=stored_at)
+  ,FOREIGN KEY (business_id,order_id,order_item_id) REFERENCES order_items (business_id,order_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
+  ,FOREIGN KEY (business_id,storage_location_id) REFERENCES storage_locations (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
+  ,FOREIGN KEY (business_id,stored_by_user_id) REFERENCES users (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
+  ,FOREIGN KEY (business_id,removed_by_user_id) REFERENCES users (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
 );
 
 -- C11: order_handovers
@@ -181,6 +248,14 @@ CREATE TABLE `order_handovers` (
   `notes` TEXT,
   `created_at` INTEGER NOT NULL,
   UNIQUE (`business_id`, `id`)
+  ,UNIQUE (business_id,order_id,id)
+  ,UNIQUE (business_id,order_id,handover_number)
+  ,UNIQUE (business_id,order_id,id)
+  ,CHECK (handover_status IN ('COMPLETED','CANCELLED'))
+  ,CHECK (payment_override_used IN (0,1))
+  ,CHECK ((payment_override_used=1 AND length(trim(coalesce(override_reason,'')))>0) OR payment_override_used=0)
+  ,FOREIGN KEY (business_id,order_id) REFERENCES orders (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
+  ,FOREIGN KEY (business_id,handed_over_by_user_id) REFERENCES users (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
 );
 
 -- C12: order_handover_items
@@ -194,6 +269,9 @@ CREATE TABLE `order_handover_items` (
   `notes` TEXT,
   `created_at` INTEGER NOT NULL,
   UNIQUE (`business_id`, `id`)
+  ,CHECK (quantity_handed_over>0)
+  ,FOREIGN KEY (business_id,order_id,handover_id) REFERENCES order_handovers (business_id,order_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
+  ,FOREIGN KEY (business_id,order_id,order_item_id) REFERENCES order_items (business_id,order_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
 );
 
 -- C13: incidents
@@ -215,6 +293,18 @@ CREATE TABLE `incidents` (
   `created_at` INTEGER NOT NULL,
   `updated_at` INTEGER NOT NULL,
   UNIQUE (`business_id`, `id`)
+  ,UNIQUE (business_id,order_id,id)
+  ,UNIQUE (business_id,incident_number)
+  ,UNIQUE (business_id,order_id,id)
+  ,CHECK (incident_type IN ('DAMAGE','LOST','STAIN','COLOR_BLEED','MISMATCH','OTHER'))
+  ,CHECK (severity IN ('LOW','MEDIUM','HIGH'))
+  ,CHECK (status IN ('OPEN','INVESTIGATING','RESOLVED','CLOSED'))
+  ,CHECK ((status IN ('RESOLVED','CLOSED') AND resolved_at IS NOT NULL) OR status IN ('OPEN','INVESTIGATING'))
+  ,FOREIGN KEY (business_id,order_id) REFERENCES orders (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
+  ,FOREIGN KEY (business_id,order_id,order_item_id) REFERENCES order_items (business_id,order_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
+  ,FOREIGN KEY (business_id,reported_by_user_id) REFERENCES users (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
+  ,FOREIGN KEY (business_id,assigned_to_user_id) REFERENCES users (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
+  ,FOREIGN KEY (business_id,resolved_by_user_id) REFERENCES users (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
 );
 
 -- C14: incident_events
@@ -230,6 +320,9 @@ CREATE TABLE `incident_events` (
   `performed_by_user_id` TEXT,
   `created_at` INTEGER NOT NULL,
   UNIQUE (`business_id`, `id`)
+  ,CHECK (event_type IN ('REPORTED','ASSIGNED','INVESTIGATED','DECISION','RESOLVED','CLOSED','REOPENED'))
+  ,FOREIGN KEY (business_id,incident_id) REFERENCES incidents (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
+  ,FOREIGN KEY (business_id,performed_by_user_id) REFERENCES users (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
 );
 
 -- C15: rework_jobs
@@ -247,4 +340,26 @@ CREATE TABLE `rework_jobs` (
   `created_by_user_id` TEXT NOT NULL,
   `completed_at` INTEGER,
   UNIQUE (`business_id`, `id`)
+  ,CHECK (rework_type IN ('REWASH','REPROCESS','REPAIR','OTHER'))
+  ,CHECK (status IN ('PENDING','IN_PROGRESS','COMPLETED','CANCELLED'))
+  ,CHECK ((incident_id IS NOT NULL AND source_quality_check_id IS NULL) OR (incident_id IS NULL AND source_quality_check_id IS NOT NULL))
+  ,CHECK ((status='COMPLETED' AND completed_at IS NOT NULL) OR status<>'COMPLETED')
+  ,FOREIGN KEY (business_id,order_id,order_item_id) REFERENCES order_items (business_id,order_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
+  ,FOREIGN KEY (business_id,order_id,incident_id) REFERENCES incidents (business_id,order_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
+  ,FOREIGN KEY (business_id,order_id,order_item_id,source_quality_check_id) REFERENCES quality_checks (business_id,order_id,order_item_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
+  ,FOREIGN KEY (business_id,assigned_to_user_id) REFERENCES users (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
+  ,FOREIGN KEY (business_id,created_by_user_id) REFERENCES users (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
 );
+
+-- Indexes and DB-enforced invariants derived from the domain contracts.
+CREATE UNIQUE INDEX ux_workflow_default_active ON production_workflows(business_id) WHERE is_default=1 AND status='ACTIVE';
+CREATE UNIQUE INDEX ux_task_assignee_active ON task_assignees(business_id,task_id,user_id) WHERE status='ACTIVE';
+CREATE INDEX ix_tasks_status_due ON tasks(business_id,status,due_at);
+CREATE INDEX ix_tasks_scope_status ON tasks(business_id,task_scope,status);
+CREATE INDEX ix_quality_checks_item_time ON quality_checks(business_id,order_item_id,checked_at);
+CREATE INDEX ix_quality_findings_qc ON quality_check_findings(business_id,quality_check_id);
+CREATE INDEX ix_incidents_order_status ON incidents(business_id,order_id,status);
+CREATE TRIGGER trg_production_stage_events_no_update BEFORE UPDATE ON production_stage_events BEGIN SELECT RAISE(ABORT,'production_stage_events is append-only'); END;
+CREATE TRIGGER trg_production_stage_events_no_delete BEFORE DELETE ON production_stage_events BEGIN SELECT RAISE(ABORT,'production_stage_events is append-only'); END;
+CREATE TRIGGER trg_incident_events_no_update BEFORE UPDATE ON incident_events BEGIN SELECT RAISE(ABORT,'incident_events is append-only'); END;
+CREATE TRIGGER trg_incident_events_no_delete BEFORE DELETE ON incident_events BEGIN SELECT RAISE(ABORT,'incident_events is append-only'); END;
