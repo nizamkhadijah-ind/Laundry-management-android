@@ -64,7 +64,7 @@ APPROVED-USER = persetujuan eksplisit pengguna; APPROVED-BASELINE = termuat seba
 | DEC-056 | Snapshot untuk master yang dapat berubah | APPROVED-BASELINE |
 | DEC-057 | Migration eksplisit non-destruktif | APPROVED-BASELINE |
 | DEC-058 | PostgreSQL pusat masih kandidat | OPEN |
-| DEC-059 | Baseline ERD/DD 172 identitas fisik (140 LOCAL+32 SERVER), 171 nama berbeda; `app_update_records` dikeluarkan sebagai kandidat belum disahkan; field/relasi masih OPEN | OPEN |
+| DEC-059 | Baseline inventaris database: 175 identitas fisik (143 LOCAL+32 SERVER), 174 nama berbeda; `app_update_records` tetap kandidat dan tidak dihitung. Identitas, ownership, serta klasifikasi telah direkonsiliasi; definisi kolom, tipe, nullability, PK/FK, composite FK, UNIQUE/CHECK, index, referential action, dan migration tetap memerlukan verifikasi teknis per domain. | APPROVED-BASELINE |
 
 ## Security dan program mitra
 | ID | Keputusan | Status |
@@ -88,10 +88,14 @@ APPROVED-USER = persetujuan eksplisit pengguna; APPROVED-BASELINE = termuat seba
 | DEC-071 | Manajemen beberapa akun kas/rekening, metode pembayaran, pengeluaran, transfer antar-akun, setoran/penarikan, refund, dan koreksi keuangan dengan alasan serta audit masuk MVP. | APPROVED-USER | Rancang Aplikasi Laundry (7), 7 Des 2026 |
 | DEC-077 | Kas kecil masuk MVP: memiliki saldo dan riwayat sendiri; dana ditambahkan dari kas utama/rekening; setiap pengeluaran dicatat; saldo dihitung dari ledger; pemeriksaan fisik dan selisih wajib disertai alasan serta audit; pengisian ulang adalah transfer internal. | APPROVED-USER | Rancang Aplikasi Laundry (7), 7 Des 2026 |
 | DEC-078 | Transaksi modal/pemilik masuk MVP: setoran modal awal/tambahan, penarikan pribadi (prive), pengembalian modal, pinjaman pemilik kepada usaha, dan pembayaran kembali pinjaman. Modal bukan pendapatan, prive bukan biaya operasional, pinjaman adalah kewajiban, dan pembayaran kembali mengurangi kewajiban; semua dicatat dengan bukti dan audit. | APPROVED-USER | Rancang Aplikasi Laundry (7), 7 Des 2026 |
+| DEC-079 | Struktur settlement: `payment_settlements` menjadi header satu proses; `payments` adalah komponen penerimaan uang nyata dan wajib memiliki `settlement_id`. Payer terdaftar direferensikan opsional melalui `payer_customer_id`, sementara `payer_name`/`payer_type` dipertahankan sebagai snapshot. Pemilik order/debitur tetap dibedakan dari payer. Alokasi pembayaran order, deposit, dan kredit tetap memakai tabel terpisah D4–D6; satu settlement dapat mengelompokkan beberapa metode, order, dan pihak pelanggan sesuai validasi serta approval cross-customer. | APPROVED-USER | Keputusan desain Domain D, 10 Des 2026; ERD/DD/Business Rules |
+| DEC-080 | Transfer deposit dan customer credit menggunakan header transfer masing-masing; pasangan ledger OUT/IN ditautkan melalui `deposit_transfer_id` dan `credit_transfer_id`. Transfer harus satu usaha, disetujui sesuai kewenangan, atomik/idempotent, tidak membuat saldo negatif, dan koreksi dilakukan dengan reversal, bukan menghapus histori. | APPROVED-USER | Keputusan desain Domain D, 10 Des 2026; ERD/DD/Business Rules |
+| DEC-081 | Koreksi saldo rekening menggunakan sumber eksplisit `account_adjustments` dengan alasan, pemohon, persetujuan owner sebelum POSTED, dan audit. Satu adjustment POSTED menghasilkan tepat satu `financial_transactions` melalui `account_adjustment_id` serta satu posting rekening terkait. `financial_transactions` wajib memiliki tepat satu dari enam sumber: payment, expense payment allocation, refund, supplier payment, account transfer, atau account adjustment. | APPROVED-USER | Keputusan desain Domain D, 10 Des 2026; ERD/DD/Physical Specification/Business Rules |
+| DEC-082 | `customers.credit_limit_amount` menggunakan INTEGER Rupiah: `0` = tanpa fasilitas kredit, nilai positif = batas kredit, `NULL` = tanpa batas; default `0`. Perubahan limit wajib diaudit dengan nilai sebelum/sesudah, aktor, waktu, dan alasan. Pelampauan ditolak secara default; pengecualian memerlukan persetujuan owner yang tercatat dan validasi atomik. | APPROVED-USER | Keputusan desain Domain D, 10 Des 2026; ERD/DD/Physical Specification/Business Rules |
 
 ## Open/deferred decisions
 
-Catatan DEC-059: baseline 172 identitas fisik telah ditetapkan setelah rekonsiliasi daftar; lihat [Audit Konflik Inventaris 171/172](arsip-chat-lama/AUDIT_KONFLIK_INVENTARIS_171_172.md). Ownership DEC-OPEN-13–15 sudah disahkan. Sisa verifikasi berfokus pada kolom, relasi, constraints, dan item yang belum disetujui.
+Catatan DEC-059: baseline aktif 175 identitas fisik (143 LOCAL + 32 SERVER), 174 nama berbeda, setelah tiga entitas Domain D disetujui. Riwayat konflik 171/172 tetap tersedia pada [Audit Konflik Inventaris 171/172](arsip-chat-lama/AUDIT_KONFLIK_INVENTARIS_171_172.md), tetapi angka historis tidak boleh dipakai sebagai baseline aktif. Ownership DEC-OPEN-13–15 sudah disahkan. Keputusan konseptual Domain D DEC-079–082 sudah ditetapkan; verifikasi teknis kolom, relasi, constraints, DDL, migration, dan perilaku transaksi tetap terbuka.
 | ID | Topik | Status |
 |---|---|---|
 | DEC-OPEN-01 | Default preset workflow produksi | OPEN |
@@ -105,7 +109,7 @@ Catatan DEC-059: baseline 172 identitas fisik telah ditetapkan setelah rekonsili
 | DEC-OPEN-09 | Retensi/penghapusan data | OPEN |
 | DEC-OPEN-10 | Biaya penyimpanan barang terbengkalai | OPEN |
 | DEC-OPEN-11 | Default partial handover | OPEN |
-| DEC-OPEN-12 | Nama final tabel alokasi deposit/customer credit | OPEN |
+| DEC-OPEN-12 | Pemisahan tabel alokasi pembayaran order, deposit, dan customer credit | RESOLVED — gunakan `payment_order_allocations`, `payment_deposit_allocations`, dan `payment_credit_allocations` secara terpisah; tidak memakai tabel generik polimorfik. Verifikasi constraint/DDL tetap OPEN. |
 | DEC-OPEN-13 | Tiga tabel pengaturan ditetapkan Domain G (LOCAL), satu tabel fisik per nama | APPROVED-USER — 2026-12-10 |
 | DEC-OPEN-14 | `central_approval_request_queue`→H LOCAL; `supplier_payments` hanya D LOCAL; `inventory_batch_allocations`→F LOCAL | APPROVED-USER — 2026-12-10 |
 | DEC-OPEN-15 | H=8 LOCAL+30 SERVER; cache/queue pengumuman→H; `partner_program_rules` cache+source dan `central_partner_rewards` server→E; server acknowledgement=`announcement_acknowledgements` | APPROVED-USER — 2026-12-10 |
@@ -120,7 +124,7 @@ Pengguna menginstruksikan agar rekonsiliasi dilanjutkan mengikuti rekomendasi te
 - **DEC-OPEN-14 (disahkan):** `central_approval_request_queue` dimiliki H LOCAL; `supplier_payments` hanya D LOCAL; `inventory_batch_allocations` dimiliki F LOCAL.
 - **DEC-OPEN-15 (disahkan):** H memakai 8 LOCAL+30 SERVER. Cache pengumuman dan antrean acknowledgement berada di H LOCAL. E memuat `partner_program_rules` LOCAL cache, `partner_program_rules` SERVER authoritative, dan `central_partner_rewards` SERVER; total E=26 LOCAL+2 SERVER. Nama server acknowledgement kanonis `announcement_acknowledgements`.
 
-Keputusan menetapkan domain owner/lokasi database, bukan mengesahkan definisi fisik. ID lama H34/H38 perlu direlokasi menjadi E27/E28; H-L07/H-L08 perlu dipulihkan. Total baseline 172 identitas fisik (140 LOCAL+32 SERVER), 171 nama berbeda. `app_update_records` tidak dihitung karena belum disetujui sebagai tabel fisik. Tidak ada FK lintas database.
+Keputusan menetapkan domain owner/lokasi database, bukan mengesahkan definisi fisik. ID lama H34/H38 perlu direlokasi menjadi E27/E28; H-L07/H-L08 perlu dipulihkan. Total baseline aktif 175 identitas fisik (143 LOCAL+32 SERVER), 174 nama berbeda. Domain D berjumlah 24 LOCAL (23 MVP Inti + 1 MVP Lanjutan). `app_update_records` tidak dihitung karena belum disetujui sebagai tabel fisik. Tidak ada FK lintas database.
 
 ## DEC-075 — Field kanonis tabel pengaturan Domain G
 
