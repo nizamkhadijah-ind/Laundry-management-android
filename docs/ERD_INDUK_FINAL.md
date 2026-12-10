@@ -1415,11 +1415,13 @@ erDiagram
     ORDER_ITEMS ||--o{ ORDER_ITEM_PRODUCTION_STAGES : memiliki
     PRODUCTION_STAGES ||--o{ ORDER_ITEM_PRODUCTION_STAGES : menjadi
     ORDER_ITEM_PRODUCTION_STAGES ||--o{ PRODUCTION_STAGE_EVENTS : mencatat
+    ORDER_ITEMS ||--o{ PRODUCTION_STAGE_EVENTS : item_scope
     ORDERS o|--o{ TASKS : target_order_opsional
     ORDER_ITEMS o|--o{ TASKS : target_order_item_opsional
     ORDER_ITEM_PRODUCTION_STAGES o|--o{ TASKS : target_stage_opsional
     INCIDENTS o|--o{ TASKS : target_incident_opsional
     TASKS ||--o{ TASK_ASSIGNEES : ditugaskan
+    USERS ||--o{ TASK_ASSIGNEES : assignee_user
     ORDER_ITEMS ||--o{ QUALITY_CHECKS : diperiksa
     QUALITY_CHECKS ||--o{ QUALITY_CHECK_FINDINGS : menghasilkan
     ORDERS ||--o{ ORDER_HANDOVERS : diserahkan
@@ -1428,8 +1430,10 @@ erDiagram
     ORDER_ITEMS ||--o{ ORDER_ITEM_STORAGE : disimpan
     STORAGE_LOCATIONS ||--o{ ORDER_ITEM_STORAGE : lokasi_simpan
     ORDERS ||--o{ INCIDENTS : mengalami
+    ORDER_ITEMS o|--o{ INCIDENTS : item_target_opsional
     INCIDENTS ||--o{ INCIDENT_EVENTS : memiliki
     INCIDENTS ||--o{ REWORK_JOBS : menyebabkan
+    QUALITY_CHECKS o|--o{ REWORK_JOBS : sumber_qc_opsional
     ORDER_ITEMS ||--o{ REWORK_JOBS : dikerjakan_ulang
 ```
 
@@ -1511,6 +1515,7 @@ erDiagram
     CUSTOMER_POINT_LOTS ||--o{ CUSTOMER_POINT_TRANSACTIONS : dicatat
     CUSTOMER_REWARDS ||--o{ CUSTOMER_REWARD_REDEMPTIONS : ditukar
     CUSTOMER_REWARD_REDEMPTIONS ||--o{ CUSTOMER_POINT_REDEMPTION_ALLOCATIONS : menggunakan
+    CUSTOMER_POINT_LOTS ||--o{ CUSTOMER_POINT_REDEMPTION_ALLOCATIONS : lot_poin
     PERFUME_PARTNER_PROFILES ||--o{ PARTNER_CREDIT_LOTS : menerima
     PARTNER_CREDIT_LOTS ||--o{ PARTNER_CREDIT_TRANSACTIONS : dicatat
     PARTNER_CREDIT_LOTS ||--o{ PARTNER_CREDIT_USAGE_ALLOCATIONS : digunakan
@@ -1546,13 +1551,16 @@ erDiagram
     USERS ||--o{ INVENTORY_MOVEMENTS : created_by
     INVENTORY_ITEMS ||--o{ INVENTORY_STOCK_BATCHES : memiliki
     INVENTORY_PURCHASES ||--o{ INVENTORY_PURCHASE_ITEMS : berisi
+    INVENTORY_ITEMS ||--o{ INVENTORY_PURCHASE_ITEMS : item_dibeli
     INVENTORY_PURCHASES ||--o{ INVENTORY_PURCHASE_RECEIPTS : menerima
     INVENTORY_PURCHASE_RECEIPTS ||--|{ INVENTORY_PURCHASE_RECEIPT_ITEMS : berisi
     INVENTORY_ITEMS ||--o{ INVENTORY_PURCHASE_RECEIPT_ITEMS : diterima
     INVENTORY_USAGES ||--|{ INVENTORY_USAGE_ITEMS : berisi
     INVENTORY_ITEMS ||--o{ INVENTORY_USAGE_ITEMS : digunakan
     STOCKTAKES ||--|{ STOCKTAKE_ITEMS : menghitung
+    INVENTORY_ITEMS ||--o{ STOCKTAKE_ITEMS : item_dihitung
     INVENTORY_ADJUSTMENTS ||--|{ INVENTORY_ADJUSTMENT_ITEMS : menyesuaikan
+    INVENTORY_ITEMS ||--o{ INVENTORY_ADJUSTMENT_ITEMS : item_disetel
     ASSET_CATEGORIES ||--o{ BUSINESS_ASSETS : mengelompokkan
     BUSINESS_ASSETS ||--o{ ASSET_INCIDENTS : mengalami
     BUSINESS_ASSETS ||--o{ ASSET_MAINTENANCE_SCHEDULES : dijadwalkan
@@ -1584,6 +1592,7 @@ erDiagram
     RECEIPT_TEMPLATES ||--o{ RECEIPT_TEMPLATE_VERSIONS : memiliki
     RECEIPT_TEMPLATE_VERSIONS ||--o{ RECEIPT_DOCUMENTS : digunakan
     ORDERS ||--o{ RECEIPT_DOCUMENTS : menghasilkan
+    USERS o|--o{ RECEIPT_DOCUMENTS : pembuat_opsional
     ATTACHMENTS ||--o{ ORDER_ATTACHMENTS : ditautkan
     ORDERS ||--o{ ORDER_ATTACHMENTS : memiliki
     ATTACHMENTS ||--o{ INCIDENT_ATTACHMENTS : ditautkan
