@@ -822,6 +822,10 @@ Menyimpan setiap layanan yang dipesan.
 | line_total               | INTEGER | Rupiah    |
 | created_at               | INTEGER | Wajib     |
 
+Constraint:
+
+* UNIQUE `(business_id, id)` untuk mendukung composite FK tenant-aware dari tabel anak, termasuk `tasks`.
+
 ### Arti kolom berat
 
 * `actual_weight_grams`: berat aktual yang ditimbang.
@@ -1389,6 +1393,7 @@ Menyimpan laporan kejadian atau masalah yang berkaitan dengan pesanan.
 
 Constraint:
 
+* UNIQUE `(business_id, id)` untuk mendukung composite FK tenant-aware dari tabel anak, termasuk `tasks`.
 * UNIQUE `(business_id, incident_number)`.
 
 * Satu insiden dapat terkait seluruh pesanan atau satu rincian layanan.
