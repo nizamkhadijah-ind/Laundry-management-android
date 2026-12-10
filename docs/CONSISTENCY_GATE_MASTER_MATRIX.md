@@ -578,3 +578,17 @@ DEC-OPEN-01 dan DEC-OPEN-11 berstatus RESOLVED melalui DEC-092 dan DEC-093. Penu
 ### Addendum — Domain A physical specification (DOC-027)
 
 Domain A (8 LOCAL) kini memiliki spesifikasi fisik terperinci melalui DOC-027. Status definisi kolom/constraint naik menjadi SPECIFICATION-RESOLVED untuk review, tetapi implementasi/runtime tetap PARTIAL/OPEN. Gap utama: A6/A7 belum memiliki Room Entity/DAO, validasi DB users role/status/must_change_pin belum tersedia, dan schema Room v5 belum tracked. Jangan mengubah status schema freeze atau menyatakan Domain A TECH-VERIFIED.
+
+
+## 25. Finalisasi spesifikasi fisik A–H — DOC-027–035 (10 Desember 2026)
+
+Dokumen spesifikasi fisik kandidat A–H tersedia untuk review (DOC-027 sampai DOC-034), dan cross-domain audit DOC-035 telah dibuat. Status ini tidak mengubah PASS identitas/ownership menjadi PASS schema.
+
+- Domain C–H masing-masing memiliki kontrak kandidat PK/FK, UNIQUE/CHECK, index, referential actions, transaksi dan acceptance.
+- Domain D count dikoreksi menjadi 26 identitas LOCAL; Domain H boundary menjadi 8 LOCAL + 30 SERVER.
+- Domain F klasifikasi MVP Lanjutan diselaraskan dengan Master Inventory; DEC-OPEN-04/05 tetap terbuka.
+- H server engine/API/auth/signature tetap deferred/open; H34/H35/H36 perlu keputusan fisik.
+- DEC-OPEN-08/09 backup encryption/key recovery/retention tetap open.
+- Candidate keys C3/C7/C11 dan source-combination D16/D19 belum disahkan sebagai keputusan pengguna.
+
+**Gate status: NOT PASSED / BLOCKED untuk global schema freeze.** Tidak ada domain yang dinyatakan TECH-VERIFIED. DDL, Room schema, server migration, executable constraint tests, migration tests dan Android physical tests belum dilakukan sebagai bagian DOC-029–035.
