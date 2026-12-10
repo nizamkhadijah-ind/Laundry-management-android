@@ -104,3 +104,12 @@
 6. Global schema freeze hanya setelah seluruh domain memiliki bukti teknis, bukan sekadar specification-resolved.
 
 **Putusan:** audit lintas-domain A–H menemukan tidak ada alasan untuk menggabungkan database lokal dan server atau mengubah ownership yang telah disahkan. Beberapa detail FK/transaction dan open decisions masih harus ditutup sebelum DDL final. Tidak ada DDL, migration, code, build, atau tests yang dibuat/dijalankan.
+
+
+### Addendum 10 Desember 2026 — tambahan gap teknis
+
+- **X-15 (D allocation):** batas alokasi payment harus dihitung gabungan D4 + D5 + D6 terhadap D3.net_received_amount, bukan tiga batas terpisah. Pemeriksaan lintas tabel harus atomik.
+- **X-16 (D posting cardinality):** unique source D7 dan unique D8 per account mencegah duplikasi, tetapi belum membuktikan setiap source yang POSTED mempunyai tepat satu posting (atau tepat dua untuk D21). Wajib integration test/trigger invariant.
+- **X-17 (D23/D8A):** D23→D8A linkage ada, tetapi D8A CASH_VARIANCE harus terbukti berasal dari satu cash_count nonzero yang approved; relasi balik/trigger perlu dipastikan.
+- **X-18 (F stocktake):** F12/F13 belum memiliki snapshot_at atau movement sequence watermark yang eksplisit. Tanpa cutoff stabil, delta selama stocktake berlangsung berpotensi salah.
+- **X-19 (F batch allocation):** F17 perlu UNIQUE(business_id,inventory_movement_id,stock_batch_id) untuk mencegah pasangan movement/batch ganda.
