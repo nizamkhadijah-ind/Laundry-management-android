@@ -41,6 +41,6 @@ Format entri: YYYY-MM-DD | DOC/DEC ID | perubahan | alasan | dampak | migration 
 
 | 10 Des 2026 | DEC-OPEN-13–15 disahkan mengikuti rekomendasi teknis: settings→G; approval queue dan announcement cache/outbox→H; supplier_payments→D; inventory_batch_allocations→F; Domain E=26 LOCAL+2 SERVER dan H=8 LOCAL+30 SERVER; server acknowledgement memakai `announcement_acknowledgements` | Ownership baseline disepakati; ERD/Data Dictionary masih perlu relokasi definisi dan ID; tidak ada DDL/migration dibuat |
 
-| 10 Des 2026 | Rekonsiliasi first pass ERD/Data Dictionary: Domain E 26 LOCAL+2 SERVER (E27/E28); Domain H 8 LOCAL+30 SERVER (H-L07/H-L08); A8–A10 ditandai legacy; F memuat inventory_batch_allocations; G memuat tiga tabel pengaturan | Daftar/ownership diselaraskan; variasi field A8–A10/G1–G3 dan definisi app_update_records masih OPEN; tidak ada DDL/migration dibuat |
+| 10 Des 2026 | Rekonsiliasi first pass ERD/Data Dictionary: Domain E 26 LOCAL+2 SERVER (E27/E28); Domain H 8 LOCAL+30 SERVER (H-L07/H-L08); A8–A10 ditandai legacy; F memuat inventory_batch_allocations; G memuat tiga tabel pengaturan | Daftar/ownership diselaraskan; variasi field A8–A10/G1–G3 masih OPEN; app_update_records dikeluarkan sebagai kandidat; tidak ada DDL/migration dibuat |
 
 | 10 Des 2026 | Baseline daftar ERD/DD dikoreksi menjadi 172 identitas fisik (140 LOCAL+32 SERVER; 171 nama berbeda); `app_update_records` dikeluarkan sebagai kandidat belum disahkan; kolom H-L07/H-L08 ditandai belum terverifikasi karena sumber hanya memastikan nama/fungsi | Tidak ada DDL/migration dibuat |
