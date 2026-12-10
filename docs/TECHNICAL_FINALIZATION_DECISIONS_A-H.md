@@ -241,3 +241,10 @@ Kedua ledger harus memiliki transaction_type TRANSFER karena D17/D19A menghasilk
 - D16: tambah TRANSFER. Baris TRANSFER wajib memiliki deposit_transfer_id, amount sama dengan header D17, satu OUT pada source_deposit_id dan satu IN pada destination_deposit_id. source_payment_id, source_order_id, reference_transaction_id NULL.
 - D19: tambah TRANSFER. Baris TRANSFER wajib memiliki credit_transfer_id, amount sama dengan header D19A, satu OUT pada source_credit_id dan satu IN pada destination_credit_id. source_payment_id, source_order_id, reference_transaction_id NULL.
 - D17/D19A header dan tepat dua ledger entry TRANSFER wajib commit atomik; status header COMPLETED hanya bila pasangan lengkap dan konsisten. Transfer bukan D7/D8 cash posting.
+
+### Koreksi integrasi D5/D6 dengan ledger deposit/kredit — DEC-108
+
+- Setiap D5 payment_deposit_allocations wajib menghasilkan tepat satu D16 TOP_UP dengan business_id, source_payment_id, deposit_id, dan amount yang sama.
+- Setiap D6 payment_credit_allocations wajib menghasilkan tepat satu D19 TOP_UP dengan business_id, source_payment_id, credit_id, dan amount yang sama.
+- Terapkan partial UNIQUE (business_id,source_payment_id,deposit_id) pada D16 baris TOP_UP dan partial UNIQUE (business_id,source_payment_id,credit_id) pada D19 baris TOP_UP. Ini mencegah retry menggandakan top-up ke akun yang sama, tetapi tetap mengizinkan satu payment dibagi ke beberapa akun.
+- Konfirmasi D3, D5/D6 allocation, D16/D19 TOP_UP, dan settlement harus atomik. Gagal pada salah satu langkah me-rollback seluruh proses. D5/D6 dan D16/D19 tidak menghasilkan D7/D8 tambahan.
