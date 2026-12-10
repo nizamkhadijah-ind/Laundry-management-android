@@ -1128,29 +1128,46 @@ Aturan:
 
 MVP Inti
 
-Menyimpan tugas operasional yang perlu dikerjakan karyawan.
+Menyimpan tugas operasional yang perlu dikerjakan karyawan. Setiap tugas mempunyai paling banyak satu target yang dinyatakan secara eksplisit melalui foreign key. Tugas umum usaha tidak wajib terkait pesanan.
 
-| Kolom              | Tipe    | Ketentuan                                     |
-| ------------------ | ------- | --------------------------------------------- |
-| id                 | TEXT    | PK                                            |
-| business_id        | TEXT    | Wajib                                         |
-| task_code          | TEXT    | Wajib                                         |
-| title              | TEXT    | Wajib                                         |
-| description        | TEXT    | Nullable                                      |
-| task_type          | TEXT    | PRODUCTION, QC, HANDOVER, FOLLOW_UP, OTHER    |
-| target_type        | TEXT    | ORDER, ORDER_ITEM, PRODUCTION_STAGE, INCIDENT |
-| target_id          | TEXT    | Wajib                                         |
-| priority           | TEXT    | LOW, NORMAL, HIGH, URGENT                     |
-| status             | TEXT    | PENDING, IN_PROGRESS, COMPLETED, CANCELLED    |
-| due_at             | INTEGER | Nullable                                      |
-| created_by_user_id | TEXT    | Nullable                                      |
-| completed_at       | INTEGER | Nullable                                      |
-| created_at         | INTEGER | Wajib                                         |
-| updated_at         | INTEGER | Wajib                                         |
+| Kolom                           | Tipe    | Ketentuan                                                       |
+| ------------------------------- | ------- | ---------------------------------------------------------------- |
+| id                              | TEXT    | PK                                                               |
+| business_id                     | TEXT    | Wajib                                                            |
+| task_code                       | TEXT    | Wajib                                                            |
+| title                           | TEXT    | Wajib                                                            |
+| description                     | TEXT    | Nullable                                                         |
+| task_type                       | TEXT    | PRODUCTION, QC, HANDOVER, FOLLOW_UP, OTHER                       |
+| task_scope                      | TEXT    | GENERAL, ORDER, ORDER_ITEM, PRODUCTION_STAGE, INCIDENT           |
+| order_id                        | TEXT    | Nullable; FK eksplisit ke orders                                 |
+| order_item_id                   | TEXT    | Nullable; FK eksplisit ke order_items                            |
+| order_item_production_stage_id  | TEXT    | Nullable; FK eksplisit ke order_item_production_stages           |
+| incident_id                     | TEXT    | Nullable; FK eksplisit ke incidents                               |
+| priority                        | TEXT    | LOW, NORMAL, HIGH, URGENT                                        |
+| status                          | TEXT    | PENDING, IN_PROGRESS, COMPLETED, CANCELLED                       |
+| due_at                          | INTEGER | Nullable                                                         |
+| created_by_user_id              | TEXT    | Nullable                                                         |
+| completed_at                    | INTEGER | Nullable                                                         |
+| created_at                      | INTEGER | Wajib                                                            |
+| updated_at                      | INTEGER | Wajib                                                            |
 
-Catatan relasi penting: `target_type` dan `target_id` merupakan referensi operasional fleksibel, bukan foreign key database. Integritas target harus divalidasi oleh domain service.
+Constraint dan aturan relasi:
 
-Jangan memakai pola polimorfik ini untuk relasi keuangan, ledger, atau data yang membutuhkan integritas FK mutlak.
+* UNIQUE `(business_id, id)` untuk mendukung composite FK dari tabel anak.
+* Composite FK `(business_id, order_id)` → `orders(business_id, id)`.
+* Composite FK `(business_id, order_item_id)` → `order_items(business_id, id)`.
+* Composite FK `(business_id, order_item_production_stage_id)` → `order_item_production_stages(business_id, id)`.
+* Composite FK `(business_id, incident_id)` → `incidents(business_id, id)`.
+* CHECK target wajib mengikuti `task_scope` secara eksklusif:
+  * `GENERAL`: seluruh kolom target NULL.
+  * `ORDER`: hanya `order_id` terisi.
+  * `ORDER_ITEM`: hanya `order_item_id` terisi.
+  * `PRODUCTION_STAGE`: hanya `order_item_production_stage_id` terisi.
+  * `INCIDENT`: hanya `incident_id` terisi.
+* Target tahap produksi adalah baris snapshot `order_item_production_stages`, bukan preset `production_stages`. Dari snapshot tersebut, pesanan dan rincian layanan dapat ditelusuri melalui relasi yang sudah dimiliki snapshot.
+* Target insiden dapat ditelusuri ke pesanan dan, bila ada, rincian layanan melalui tabel `incidents`.
+* Domain service tetap memvalidasi otorisasi dan aturan bisnis; validasi service tidak menggantikan FK dan CHECK database.
+* Penghapusan target mengikuti kebijakan referential action yang ditetapkan pada Physical Specification; jangan menghapus histori task secara cascading.
 
 ### C6. `task_assignees`
 
