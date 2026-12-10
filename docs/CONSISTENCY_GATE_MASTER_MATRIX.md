@@ -84,17 +84,17 @@ Status awal semua pasangan adalah NOT AUDITED kecuali jika ada bukti audit spesi
 | CG-03 | Master Table Inventory ↔ ERD Induk | Setiap identitas, domain, database, relasi dan dependency | PASS — seluruh identitas | Seluruh 178 identitas aktual di inventory ditemukan di ERD; tidak ada identitas inventory yang hilang. Audit relasi/dependency tetap pada CG-05/CG-06. |
 | CG-04 | Inventory ↔ Data Dictionary | Nama tabel, jumlah, domain, LOCAL/SERVER, status | PASS — seluruh identitas | Seluruh 178 identitas aktual di inventory ditemukan di Data Dictionary; tidak ada identitas inventory yang hilang. A6/A7 adalah gap implementasi, bukan konflik identitas. Detail fisik tetap di luar audit identitas. |
 | CG-05 | ERD ↔ Data Dictionary | Semua relasi, kardinalitas, kolom FK dan nullable | PASS — audit spesifikasi relasi A–H selesai | CG-05-01–04 RESOLVED melalui DEC-086–089; CG-05-05 full coverage FK/kardinalitas RESOLVED. ERD memuat 178/178 identitas fisik (0 missing, 0 extra), diagram LOCAL/SERVER terpisah, dan Data Dictionary memiliki crosswalk target FK/nullability/kardinalitas. Kardinalitas sumber posting D7 0..1 per sumber; referensi lintas database/polimorfik ditandai non-FK. Bukan TECH-VERIFIED. |
-| CG-06 | Data Dictionary ↔ Physical Specification | Tipe, nullability, default, PK/FK, UNIQUE/CHECK/index, referential action | NOT AUDITED | Physical Specification menyatakan sejumlah detail teknis masih memerlukan verifikasi. |
-| CG-07 | Decision Register ↔ Business Rules | Keputusan yang disetujui vs aturan operasional | NOT AUDITED | R-FIN-07 konseptual selesai; bukti teknis masih terbuka. |
-| CG-08 | Business Rules ↔ Data Dictionary/ERD | Invarian bisnis direpresentasikan oleh struktur dan relasi | NOT AUDITED | Harus mencakup transaksi lintas tabel dan histori. |
-| CG-09 | Physical Specification ↔ Constraint Audit | Constraint wajib vs temuan/gap audit per domain | NOT AUDITED | D/H dan domain lain telah diaudit terhadap implementasi; hasil implementasi tidak sama dengan kelengkapan spesifikasi. |
-| CG-10 | API Sync Contract ↔ Architecture ↔ Inventory | Otoritas data, batas LOCAL/SERVER, outbox/inbox, sync | BLOCKED BY OPEN DECISIONS | Backend pusat, auth, endpoint/payload dan beberapa aspek sync masih OPEN/DEFERRED. |
-| CG-11 | Security ↔ Architecture ↔ Physical Specification | Tenant isolation, otorisasi, audit, enkripsi, backup/restore | NOT AUDITED | Enkripsi DB lokal dan kebijakan backup/retensi belum final. |
-| CG-12 | Test Strategy ↔ Business Rules/Physical Specification | Setiap invarian/constraint memiliki test case dan expected result | PARTIAL — traceability awal ada; test source operasional hanya core A/security | 16 file / 148 unit test source terkonsentrasi di A/security/app shell; B–H belum memiliki test operasional. TC-SYNC-001 dipisahkan dari M6 ke sync/H mendatang. Lihat Verification Matrix 2Z.6. |
-| CG-13 | Verification Matrix ↔ seluruh dokumen kanonis | Status bukti tidak bertentangan dan memiliki referensi | NOT AUDITED | Matrix telah merekam audit Domain A–H dan readiness; status gate keseluruhan belum lulus. |
-| CG-14 | Risk Register ↔ Decision Register/Verification Matrix | Semua OPEN, BLOCKED, risiko P1/P2 konsisten | NOT AUDITED | R-DB-12, R-DB-13, R-DB-14 tercatat; perlu verifikasi status aktual dan keterlacakan. |
-| CG-15 | Implementation Roadmap ↔ dependency ERD/MVP | Urutan slice implementasi dan prasyarat | PARTIAL — dependency MVP dipetakan; status implementasi/test masih memiliki blocker | Dependency M0–M6/H dipetakan; M0/M1 partial, M2–M6 not implemented. Scope employee management/forced PIN UI telah diselaraskan melalui DEC-090; readiness teknis tetap mengikuti Bagian 13 dan Verification Matrix 2Z.6. |
-| CG-16 | Change Log ↔ seluruh hasil perubahan | Commit, file, alasan, dampak, migration, status | NOT AUDITED | Riwayat commit perlu diperiksa saat setiap temuan ditutup. |
+| CG-06 | Data Dictionary ↔ Physical Specification | Tipe, nullability, default, PK/FK, UNIQUE/CHECK/index, referential action | PARTIAL / OPEN | Standar global konsisten; detail fisik seluruh 178 identitas belum crosswalk lengkap/TECH-VERIFIED. Lihat DOC-024 §CG-06. |
+| CG-07 | Decision Register ↔ Business Rules | Keputusan yang disetujui vs aturan operasional | PARTIAL | Keputusan utama termasuk DEC-068–084 dan DEC-090/091 tercermin; crosswalk DEC→rule→test belum lengkap. Lihat DOC-024 §CG-07. |
+| CG-08 | Business Rules ↔ Data Dictionary/ERD | Invarian bisnis direpresentasikan oleh struktur dan relasi | PARTIAL / OPEN | Invarian utama terpetakan konseptual; constraint/transaksi untuk aturan agregat dan atomicity belum lengkap per tabel. Lihat DOC-024 §CG-08. |
+| CG-09 | Physical Specification ↔ Constraint Audit | Constraint wajib vs temuan/gap audit per domain | PARTIAL / OPEN | Constraint baseline dan audit temuan selaras; implementasi DB dan runtime belum terbukti menyeluruh. Lihat DOC-024 §CG-09. |
+| CG-10 | API Sync Contract ↔ Architecture ↔ Inventory | Otoritas data, batas LOCAL/SERVER, outbox/inbox, sync | BLOCKED — AUDIT COMPLETE | Batas LOCAL/SERVER, source of truth, ID stabil, offline-first, idempotency dan ownership E/H konsisten. Backend/auth/API/payload/conflict policy tetap deferred; blocker backend/sync saja, bukan MVP lokal. Lihat DOC-024 §CG-10. |
+| CG-11 | Security ↔ Architecture ↔ Physical Specification | Tenant isolation, otorisasi, audit, enkripsi, backup/restore | PARTIAL / OPEN | Tenant/auth/audit/backup principles konsisten; wording Keystore dikoreksi; enkripsi, KDF, key recovery dan retensi belum final. Lihat DOC-024 §CG-11. |
+| CG-12 | Test Strategy ↔ Business Rules/Physical Specification | Setiap invarian/constraint memiliki test case dan expected result | PARTIAL | Test IDs tersedia; source/CI terkonsentrasi pada A/security/app shell; test operasional B–H dan bukti uji fisik M0/M1 belum tersedia. DOC-023 menambah DB-M102-01..13. Lihat DOC-024 §CG-12. |
+| CG-13 | Verification Matrix ↔ seluruh dokumen kanonis | Status bukti tidak bertentangan dan memiliki referensi | PARTIAL | Perlu sinkronisasi rincian DOC-020–023 dan audit CG-06–17; status evidence tetap memisahkan spesifikasi, source, CI, device dan release. Lihat DOC-024 §CG-13. |
+| CG-14 | Risk Register ↔ Decision Register/Verification Matrix | Semua OPEN, BLOCKED, risiko P1/P2 konsisten | PARTIAL | R-M1-02-01..10 ditambahkan pada DOC-023; penutupan risiko wajib menunjuk exit evidence. R-DB-14 adalah gap implementasi. Lihat DOC-024 §CG-14. |
+| CG-15 | Implementation Roadmap ↔ dependency ERD/MVP | Urutan slice implementasi dan prasyarat | PARTIAL — klarifikasi ditambahkan | M1-02 memakai dependency session/device minimum; M1-04 tetap memiliki lifecycle/login penuh. Roadmap diklarifikasi agar tidak terjadi implementasi ganda. Lihat DOC-024 §CG-15. |
+| CG-16 | Change Log ↔ seluruh hasil perubahan | Commit, file, alasan, dampak, migration, status | PARTIAL — diperbarui | Entri PR #8 dan audit CG-06–17 ditambahkan pada branch audit; commit PR final dicatat setelah merge. Lihat DOC-024 §CG-16. |
 | CG-17 | Dokumen supporting/legacy ↔ dokumen kanonis | Penanda superseded, rujukan dan larangan otoritas paralel | NOT AUDITED | `DATABASE_ERD.md` dan `DATABASE_INVENTORY.md` historis; status `DATA_DICTIONARY_GROUP_A.md` perlu ditegaskan. |
 
 ## 5. Register isu yang sudah diketahui dan tidak boleh hilang dari audit
@@ -541,3 +541,19 @@ Rujukan DOC-023 `M1_02_TECH_VERIFY_STAGE5.md`. Tahap 5 COMPLETE sebagai audit/sp
 - Test source migration v4→v5/default flag ada; audit tidak menjalankan Gradle tests atau APK/device tests. Latest PR workflow ketika audit ditulis masih berjalan.
 
 **Slice M1-02: NOT PASS / BLOCKED** sampai audit_logs, edit/reset, DB constraints, schema snapshot tracked, dan test bukti selesai. Global schema freeze tetap NOT PASSED.
+
+
+## 27. Langkah 7 — Audit Konsistensi CG-06 sampai CG-17 (10 Desember 2026)
+
+**Status audit: COMPLETE — seluruh 12 pasangan CG-06–CG-17 telah diperiksa, termasuk CG-10.** Hasil rinci: DOC-024, CONSISTENCY_AUDIT_CG06_CG17.md.
+
+- CG-06 PARTIAL/OPEN; CG-07 PARTIAL; CG-08 PARTIAL/OPEN; CG-09 PARTIAL/OPEN.
+- CG-10 BLOCKED — AUDIT COMPLETE: batas LOCAL/SERVER, source of truth, ownership E/H, offline-first dan idempotency konsisten pada tingkat arsitektur. Backend, autentikasi pusat, endpoint/payload, conflict policy dan deployment tetap deferred.
+- CG-11 PARTIAL/OPEN; CG-12 PARTIAL; CG-13 PARTIAL; CG-14 PARTIAL; CG-15 PARTIAL; CG-16 PARTIAL; CG-17 PARTIAL.
+- Wording Android Keystore pada System Architecture dikoreksi agar tidak menyatakan keputusan/lifecycle yang belum disahkan.
+- DATA_DICTIONARY_GROUP_A ditegaskan sebagai snapshot pendukung non-kanonis, bukan mirror yang dijamin identik dengan Data Dictionary Final.
+- Roadmap diperjelas tentang dependency session/device M1-02 versus kepemilikan lifecycle/login penuh M1-04.
+- Change Log diperbarui untuk merge PR #8 dan audit ini.
+- Tidak ada keputusan produk baru, DDL, Entity/DAO, schema server, migration, atau source aplikasi yang dibuat/diubah.
+- Global schema freeze tetap NOT PASSED / BLOCKED. CG-10 tidak memblokir MVP lokal yang tidak memerlukan server.
+
