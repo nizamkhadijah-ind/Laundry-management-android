@@ -539,6 +539,7 @@ Serah terima parsial harus mencatat kuantitas yang diserahkan dan tidak boleh me
 | 63 | supplier_payments | Pembayaran kepada pemasok              | MVP Lanjutan |
 | 64 | account_transfers | Transfer antar rekening                | MVP Inti     |
 | 65 | owner_funding_transactions | Transaksi modal, prive, dan pinjaman pemilik | MVP Inti |
+| 65 | owner_funding_transactions | Transaksi modal, prive, dan pinjaman pemilik | MVP Inti |
 
 Catatan: settlement, komponen pembayaran, alokasi pembayaran, deposit, kredit, transfer saldo pelanggan, dan koreksi rekening termasuk rancangan MVP Inti sesuai keputusan Domain D. `supplier_payments` tetap MVP Lanjutan. Implementasi bertahap pada M5-A sampai M5-D.
 
