@@ -200,3 +200,9 @@ Domain C–H kini memiliki dokumen spesifikasi fisik kandidat:
 - DOC-035 cross-domain A–H audit memetakan transaksi B/C/D/E, D/F double-posting, E/H source of truth, dan G/H restore/sync.
 
 **Putusan tahap:** spesifikasi fisik A–H COMPLETE FOR REVIEW, bukan TECH-VERIFIED. Tidak ada DDL, Room Entity/DAO, schema server, migration, source aplikasi, build, atau test yang dibuat/dijalankan. Global schema freeze tetap BLOCKED sampai rekomendasi dan keputusan OPEN ditutup serta executable schema/test tersedia.
+
+## 14. Pembaruan finalisasi teknis A–H — DOC-036 (11 Desember 2026)
+
+Status lama COMPLETE FOR REVIEW pada Bagian 13 kini diperjelas oleh DOC-036 `TECHNICAL_FINALIZATION_DECISIONS_A-H.md`. Keputusan fisik yang dapat ditetapkan telah ditutup melalui DEC-107–115: C composite keys/source C15, D deposit/credit source mapping, E redemption lifecycle, F movement sequence/stocktake cutoff, G sequence/document whitelist/attachment semantics, dan H local sync/server field requirements.
+
+**Tahap dokumentasi keputusan teknis: COMPLETE WITH DEFERRED BOUNDARIES.** Ini bukan DDL, migration, Room/server schema implementation, TECH-VERIFY PASS, atau global schema freeze. DEC-OPEN-04/05/08/09 dan DEC-058/OPEN-06/07 tetap terbuka sesuai batasnya.
