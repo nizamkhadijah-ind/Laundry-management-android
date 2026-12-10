@@ -207,3 +207,13 @@ Format entri: YYYY-MM-DD | DOC/DEC ID | perubahan | alasan | dampak | migration 
 - **Dampak:** risiko histori tahap terlepas dari snapshot yang benar, referensi silang order-item dalam tenant yang sama, dan relasi tabel tidak dapat diaudit secara eksplisit.
 - **Perubahan:** hanya CONSISTENCY_GATE_MASTER_MATRIX.md dan CHANGE_LOG.md. ERD/Data Dictionary tidak diubah karena resolusi desain memerlukan rekonsiliasi, bukan asumsi sepihak. Tidak ada DDL, Entity, DAO, schema server, migration, atau kode yang dibuat/diubah.
 - **Verifikasi:** kedua dokumen audit di-fetch ulang setelah update dan kontennya diverifikasi.
+
+## 2026-12-10 — Penyelesaian CG-05-02: relasi snapshot tahap produksi dan event
+
+- Persetujuan pengguna dicatat sebagai DEC-087.
+- Dokumen diselaraskan: DATA_DICTIONARY_FINAL.md (C2–C4), ERD_INDUK_FINAL.md (Bagian 5.3), DECISION_REGISTER.md, dan CONSISTENCY_GATE_MASTER_MATRIX.md.
+- C3 order_item_production_stages menyimpan FK tenant-aware production_stage_id ke master C2 serta data snapshot historis. C4 production_stage_events menyimpan FK tenant-aware order_item_production_stage_id ke snapshot C3; event tidak memiliki FK langsung ke master. Satu snapshot dapat memiliki nol atau banyak event; setiap event wajib menunjuk satu snapshot.
+- Hasil: CG-05-02 RESOLVED. CG-05-03 dan CG-05-04 tetap OPEN/FAIL; CG-05 dan Langkah 4 belum lulus.
+- order_id dan order_item_id pada C4 dipertahankan; konsistensi pasangannya tetap dalam CG-05-03. Tidak ada perubahan inventory, DDL, Entity, DAO, schema server, migration, atau kode. Tidak ada build/test dijalankan.
+- Commit: Data Dictionary 38c8e0440a724692fec4873b5deaf7185a5c9b40; ERD 6d98bf8d4c5a1a4900ddfc11a1b0c64346fd210c; Decision Register 5098b52dd8baa2acf8d865ef6041be71a86ee863; Master Gate 2698687dde2f01ca5626f3f14423f26218c43456.
+- Keempat dokumen perubahan di-fetch ulang dan diverifikasi setelah commit.
