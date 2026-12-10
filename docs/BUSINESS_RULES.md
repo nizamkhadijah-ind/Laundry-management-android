@@ -68,27 +68,27 @@
 
 1. Metode pembayaran dapat ditambah/dinonaktifkan oleh pemilik; metode bawaan dapat mencakup tunai, transfer, QRIS, e-wallet, kartu debit/kredit, dan metode lain. Integrasi API otomatis bukan syarat MVP.
 2. Metode pembayaran, rekening penerima, payment record, financial transaction, dan account posting adalah konsep terpisah.
-3. Satu proses pembayaran dapat menggunakan satu atau beberapa metode melalui transaksi pembayaran terpisah yang terhubung ke satu proses settlement.
+3. Satu proses pembayaran menggunakan satu `payment_settlements` sebagai header dan satu atau beberapa komponen `payments` yang masing-masing mewakili uang yang benar-benar diterima. Setiap `payments.settlement_id` wajib terisi; pembayaran campuran dibuat sebagai beberapa komponen dengan metode masing-masing. Satu settlement dapat mencakup beberapa order dan beberapa pelanggan sebagai pihak berbeda sesuai aturan alokasi serta persetujuan cross-customer.
 4. Pembayaran dapat berupa DP, parsial, pelunasan, pembayaran sekaligus, pembayaran piutang, dan alokasi ke satu atau banyak pesanan.
 5. Satu proses pembayaran dapat dialokasikan ke pesanan milik satu atau banyak pelanggan. Pembayar dapat berbeda dari pemilik tagihan; payer dan debtor/customer wajib dapat dibedakan.
 6. Konfirmasi pembayaran non-tunai memerlukan verifikasi. Transfer/QRIS yang belum diverifikasi bukan penerimaan final.
 7. Tunai mencatat uang diterima dan kembalian. Non-tunai tidak memiliki kembalian.
-8. `payments` mencatat uang yang benar-benar diterima, bukan wadah umum untuk penggunaan deposit/saldo titipan/kredit.
-9. Deposit sukarela dan saldo titipan dari kelebihan pembayaran adalah dua kewajiban/saldo tersimpan yang berbeda; keduanya memiliki ledger terpisah dan tidak kedaluwarsa otomatis.
+8. `payments` mencatat uang yang benar-benar diterima, bukan wadah umum untuk penggunaan deposit/saldo titipan/kredit. `payer_customer_id` boleh NULL; identitas pembayar tetap dibedakan dari pemilik tagihan melalui payer snapshot dan relasi customer bila tersedia.
+9. Deposit sukarela dan saldo titipan dari kelebihan pembayaran adalah dua kewajiban/saldo tersimpan yang berbeda; keduanya memiliki ledger terpisah dan tidak kedaluwarsa otomatis. Penggunaan saldo deposit/kredit yang sudah ada dapat dikelompokkan pada settlement melalui `settlement_id` nullable pada ledger terkait; penggunaan saldo bukan penerimaan kas baru dan tidak membuat `payments` atau `financial_transactions` baru.
 10. Kelebihan pembayaran tidak boleh diam-diam menjadi pendapatan; pemilik dapat mengembalikan atau menyimpannya sebagai saldo titipan. Pilihan dan transaksi harus tercatat.
 11. Deposit dan saldo titipan dapat digunakan untuk membayar satu atau beberapa pesanan; pemakaian bukan penerimaan kas baru.
 12. Refund penuh/sebagian tidak boleh melebihi uang yang benar-benar diterima. Metode refund boleh berbeda dari metode penerimaan; keduanya harus dicatat.
 13. Pengembalian uang tunai adalah cash outflow; konversi ke deposit/saldo titipan adalah perubahan liabilitas, bukan cash refund.
-14. Transfer deposit maupun saldo titipan antar pelanggan memerlukan persetujuan owner, identitas asal/penerima, alasan, serta debit/kredit atomik. Saldo sengketa/blokir tidak dapat dipindahkan.
+14. Transfer deposit maupun saldo kredit antar pelanggan memerlukan persetujuan owner, identitas asal/penerima, alasan, serta debit/kredit atomik. `customer_deposit_transfers` menjadi header transfer deposit dan `customer_deposit_transactions.deposit_transfer_id` menghubungkan tepat dua mutasi ledger OUT/IN bernominal identik. `customer_credit_transfers` dan `customer_credit_transactions.credit_transfer_id` menerapkan pola yang sama untuk kredit; transfer kredit wajib disetujui owner sebelum COMPLETED. Header dan kedua mutasi harus dibuat dalam satu transaksi atomik, retry tidak boleh menggandakan mutasi, saldo asal tidak boleh negatif, dan histori dikoreksi melalui reversal. Saldo sengketa/blokir tidak dapat dipindahkan.
 15. Pembayaran pihak ketiga tidak memindahkan kewajiban dari pelanggan pemilik tagihan; identitas pembayar dan pemilik tagihan tetap terpisah.
-16. Piutang dapat dibayar sebagian/lunas dan memiliki limit per pelanggan. Limit dapat tanpa batas; sistem memberi peringatan saat mendekati batas, dan transaksi yang melewati batas memerlukan persetujuan owner. Perubahan limit dicatat dalam audit.
+16. Piutang dapat dibayar sebagian/lunas dan memiliki batas kredit per pelanggan melalui `customers.credit_limit_amount` (INTEGER rupiah): `0` berarti pelanggan tidak memiliki fasilitas kredit, nilai positif adalah batas maksimum, dan `NULL` berarti tanpa batas. Default `0`; jangan menafsirkan nol sebagai tanpa batas. Sistem memberi peringatan saat mendekati batas. Pelampauan ditolak secara default; pengecualian hanya melalui persetujuan owner yang tercatat dan divalidasi atomik. Perubahan limit wajib mencatat nilai sebelum/sesudah, aktor, waktu, dan alasan pada `audit_logs`.
 17. Jatuh tempo dapat ditentukan per pesanan dengan pilihan cepat 7, 14, 30 hari atau tanggal khusus. Piutang terlambat ditandai otomatis; pengingat dapat dikonfigurasi dan berhenti saat lunas. Perubahan jatuh tempo memerlukan alasan dan audit.
 18. Write-off piutang hanya disetujui owner, wajib alasan, dicatat sebagai kerugian bukan pembayaran, dan tidak menghapus histori. Pembayaran setelah write-off dicatat sebagai penerimaan baru yang tertaut ke piutang lama.
 
 ## 8. Ledger keuangan dan akun
 
 1. Financial transaction mencatat kejadian finansial; account transaction mencatat posting aktual pada akun kas/bank/e-wallet.
-2. Setiap sumber financial transaction harus tepat satu jenis sumber yang sah (whitelist); tidak boleh referensi polimorfik tanpa validasi.
+2. Setiap `financial_transactions` harus memiliki tepat satu sumber yang sah dari enam FK: `payment_id`, `expense_payment_allocation_id`, `refund_id`, `supplier_payment_id`, `account_transfer_id`, atau `account_adjustment_id`; CHECK dan unique partial index harus menegakkan eksklusivitas serta mencegah posting ganda.
 3. Satu kejadian uang tidak boleh menghasilkan posting akun ganda.
 4. Account transfer menghasilkan pasangan posting OUT dan IN yang seimbang dalam satu transaksi atomik.
 5. Expense dan expense payment adalah entitas berbeda; biaya pengeluaran tidak otomatis berarti uang sudah dibayar.
@@ -97,7 +97,7 @@
 8. Tidak boleh ada dua account movement untuk satu supplier payment.
 9. Pemilik dapat mengelola beberapa akun kas/bank/e-wallet dan akun penerimaan lain, mencatat saldo awal, dan menonaktifkan akun yang tidak digunakan. Akun yang sudah memiliki transaksi dinonaktifkan, bukan dihapus.
 10. Saldo akun/deposit/saldo titipan/piutang merupakan proyeksi ledger. Dilarang edit saldo langsung.
-11. Koreksi dilakukan dengan reversal/adjustment yang memiliki referensi ke transaksi asal, alasan, aktor, waktu, dan audit. Tidak boleh mengedit posting lama.
+11. Koreksi dilakukan dengan reversal/adjustment yang memiliki referensi ke transaksi asal, alasan, aktor, waktu, dan audit. Koreksi saldo rekening menggunakan `account_adjustments` sebagai sumber transaksi eksplisit dengan pemohon, alasan, dan persetujuan owner sebelum POSTED; adjustment yang disetujui menghasilkan satu `financial_transactions` melalui `account_adjustment_id` dan satu posting rekening. Tidak boleh mengedit posting lama.
 12. Semua posting, alokasi, transfer, dan perubahan status yang saling bergantung harus atomik dan idempotent.
 
 13. Kas kecil direpresentasikan sebagai akun kas tersendiri; pengisian ulang dari kas utama/rekening adalah transfer internal, bukan pendapatan.
@@ -214,8 +214,7 @@
 - Default production preset dan seluruh transisi workflow.
 - FIFO versus weighted average inventory valuation.
 - Konversi satuan dan apakah memerlukan tabel khusus.
-- Detail settlement lintas order/customer.
-- Struktur final payment/deposit/customer credit allocation.
+- Detail implementasi dan constraint settlement lintas order/customer serta alokasi pembayaran/deposit/kredit tetap memerlukan verifikasi teknis terhadap ERD dan Data Dictionary; keputusan konseptual header `payment_settlements`, komponen `payments`, dan tabel alokasi terpisah sudah ditetapkan.
 - Aturan retensi data.
 - Pilihan enkripsi Room/SQLite dan parameter KDF setelah uji perangkat.
 - Klasifikasi MVP final per tabel terutama Domain E/F/H.
