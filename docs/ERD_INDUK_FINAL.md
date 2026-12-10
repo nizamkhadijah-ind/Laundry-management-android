@@ -1371,7 +1371,9 @@ Catatan: `USER_PERMISSIONS` merupakan izin tambahan per pengguna. Peran OWNER da
 ```mermaid
 
 erDiagram
+    BUSINESSES ||--o{ CUSTOMERS : memiliki
     CUSTOMERS ||--o{ ORDERS : membuat
+    USERS ||--o{ ORDERS : created_by
     SERVICE_CATEGORIES ||--o{ SERVICES : mengelompokkan
     SERVICES ||--o{ SERVICE_VARIANTS : memiliki
     SERVICES ||--o{ SERVICE_ADDITIONAL_FEES : memiliki
@@ -1555,6 +1557,7 @@ erDiagram
     BUSINESS_ASSETS ||--o{ ASSET_MAINTENANCE_SCHEDULES : dijadwalkan
     ASSET_MAINTENANCE_SCHEDULES o|--o{ ASSET_MAINTENANCE_RECORDS : jadwal_opsional
     BUSINESS_ASSETS ||--o{ ASSET_MAINTENANCE_RECORDS : dirawat
+    ASSET_INCIDENTS o|--o{ ASSET_MAINTENANCE_RECORDS : incident_optional
     SUPPLIERS ||--o{ INVENTORY_PURCHASES : memasok
     ASSET_MAINTENANCE_RECORDS ||--o{ ASSET_MAINTENANCE_COSTS : menimbulkan
 ```
@@ -1667,6 +1670,7 @@ erDiagram
     SUPPLIERS ||--o{ SUPPLIER_PAYMENTS : supplier_bill
     FINANCIAL_ACCOUNTS ||--o{ SUPPLIER_PAYMENTS : paid_from_account
     PAYMENT_METHODS ||--o{ SUPPLIER_PAYMENTS : paid_by_method
+    BUSINESSES ||--o{ ACCOUNT_TRANSFERS : transfer_tenant
     FINANCIAL_ACCOUNTS ||--o{ ACCOUNT_TRANSFERS : from_account
     FINANCIAL_ACCOUNTS ||--o{ ACCOUNT_TRANSFERS : to_account
     USERS ||--o{ ACCOUNT_TRANSFERS : transferred_by
@@ -1688,6 +1692,7 @@ erDiagram
     USERS ||--o{ CUSTOMER_CREDIT_TRANSFERS : requested_by
     USERS o|--o{ CUSTOMER_CREDIT_TRANSFERS : approved_by
     BUSINESSES ||--o{ BUSINESS_REGISTRATION_REQUESTS : local_registration_requests
+    USERS ||--o{ CENTRAL_APPROVAL_REQUEST_QUEUE : requested_by
     USERS ||--o{ ANNOUNCEMENT_ACKNOWLEDGEMENT_QUEUE : ack_user
     BUSINESS_REGISTRATIONS ||--o{ BUSINESS_REGISTRATION_SERVICES : registered_services
     SYNC_OPERATIONS ||--o{ SYNC_CONFLICTS : conflict_records
