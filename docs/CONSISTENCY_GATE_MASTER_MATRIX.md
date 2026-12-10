@@ -7,7 +7,7 @@
 - **Status Langkah 1:** COMPLETE — matriks induk dibuat dan disimpan.
 - **Status Langkah 2:** COMPLETE — rekonsiliasi identitas Domain A selesai; A11 disahkan melalui DEC-085.
 - **Status Langkah 3:** COMPLETE — audit silang seluruh 178 identitas Domain A–H PASS tanpa pengecualian identitas aktif.
-- **Status Langkah 4:** IN PROGRESS — konflik desain CG-05-01 pada relasi `tasks` telah direkonsiliasi dan diverifikasi pada ERD, Data Dictionary, serta DEC-086. Audit menyeluruh seluruh relasi/kardinalitas/FK untuk CG-05 masih harus dituntaskan sebelum langkah 4 dinyatakan lulus.
+- **Status Langkah 4:** IN PROGRESS — CG-05-01 RESOLVED, tetapi audit menemukan gap relasi baru CG-05-02 s.d. CG-05-04. CG-05 berstatus FAIL pada temuan aktif; pemeriksaan menyeluruh masih berjalan.
 - **Status consistency gate keseluruhan:** **IN PROGRESS** — audit identitas lintas Domain A–H lulus; tahapan consistency gate berikutnya tetap berjalan sesuai enam langkah.
 - **Larangan:** pembuatan/perubahan DDL, Entity, DAO, schema server, dan migration tidak diizinkan berdasarkan dokumen ini saja.
 
@@ -82,7 +82,7 @@ Status awal semua pasangan adalah NOT AUDITED kecuali jika ada bukti audit spesi
 | CG-02 | Decision Register ↔ Master Table Inventory | Ownership, identitas, LOCAL/SERVER, alias, kandidat | PASS — seluruh Domain A–H | DEC-085 menetapkan A11; keputusan ownership DEC-075 dan DEC-OPEN-14/15 cocok dengan seluruh 178 identitas. Kandidat `app_update_records` dikecualikan. |
 | CG-03 | Master Table Inventory ↔ ERD Induk | Setiap identitas, domain, database, relasi dan dependency | PASS — seluruh identitas | Seluruh 178 identitas aktual di inventory ditemukan di ERD; tidak ada identitas inventory yang hilang. Audit relasi/dependency tetap pada CG-05/CG-06. |
 | CG-04 | Inventory ↔ Data Dictionary | Nama tabel, jumlah, domain, LOCAL/SERVER, status | PASS — seluruh identitas | Seluruh 178 identitas aktual di inventory ditemukan di Data Dictionary; tidak ada identitas inventory yang hilang. A6/A7 adalah gap implementasi, bukan konflik identitas. Detail fisik tetap di luar audit identitas. |
-| CG-05 | ERD ↔ Data Dictionary | Semua relasi, kardinalitas, kolom FK dan nullable | IN PROGRESS — CG-05-01 RESOLVED; audit penuh tersisa | Konflik target `tasks` direkonsiliasi melalui DEC-086: scope eksplisit, FK target nullable terpisah, composite FK tenant-aware, dan CHECK eksklusivitas. ERD Bagian 5.3/6.3 dan Data Dictionary C5/C6 diselaraskan. Audit seluruh 178 identitas untuk relasi/FK/kardinalitas belum dinyatakan selesai. |
+| CG-05 | ERD ↔ Data Dictionary | Semua relasi, kardinalitas, kolom FK dan nullable | FAIL — temuan aktif CG-05-02/03/04; audit cakupan berlanjut | CG-05-01 (tasks) RESOLVED melalui DEC-086. Temuan aktif: C4 event tidak menyatakan FK eksplisit ke snapshot tahap sebagaimana ERD; sejumlah tabel anak menyimpan order_id dan order_item_id tanpa kontrak yang menjamin keduanya menunjuk order yang sama; 24 identitas aktif hanya muncul pada daftar inventaris ERD tanpa relasi terdefinisi. Rujuk Hasil Langkah 4. |
 | CG-06 | Data Dictionary ↔ Physical Specification | Tipe, nullability, default, PK/FK, UNIQUE/CHECK/index, referential action | NOT AUDITED | Physical Specification menyatakan sejumlah detail teknis masih memerlukan verifikasi. |
 | CG-07 | Decision Register ↔ Business Rules | Keputusan yang disetujui vs aturan operasional | NOT AUDITED | R-FIN-07 konseptual selesai; bukti teknis masih terbuka. |
 | CG-08 | Business Rules ↔ Data Dictionary/ERD | Invarian bisnis direpresentasikan oleh struktur dan relasi | NOT AUDITED | Harus mencakup transaksi lintas tabel dan histori. |
@@ -223,34 +223,48 @@ Audit dilakukan dengan membandingkan setiap baris identitas pada Master Table In
 
 ## 12. Hasil Langkah 4 — Audit Relasi, Kardinalitas, dan FK ERD ↔ Data Dictionary (2026-12-10)
 
-**Status Langkah 4: IN PROGRESS.** Temuan CG-05-01 telah diselesaikan; CG-05 belum PASS karena pencocokan menyeluruh seluruh relasi, kardinalitas, nullability, dan FK dalam cakupan belum selesai.
+**Status Langkah 4: IN PROGRESS. CG-05: FAIL pada temuan aktif yang sudah teridentifikasi.** CG-05-01 telah ditutup; temuan CG-05-02, CG-05-03, dan CG-05-04 belum diselesaikan. Audit belum menyatakan seluruh relasi 178 identitas selesai diverifikasi.
 
-### Temuan CG-05-01 — Relasi target `tasks` (RESOLVED)
+### CG-05-01 — Relasi target tasks (RESOLVED)
 
-**Status temuan: RESOLVED — 10 Desember 2026, berdasarkan DEC-086.**
+Keputusan DEC-086 menyelaraskan ERD Bagian 5.3/6.3 dan Data Dictionary C5: task_scope dengan target FK eksplisit order_id, order_item_id, order_item_production_stage_id, atau incident_id; GENERAL tanpa target; composite FK tenant-aware dan CHECK eksklusivitas. Candidate key UNIQUE (business_id, id) tersedia pada tabel target orders, order_items, order_item_production_stages, dan incidents. Catatan polimorfik lama pada Data Dictionary telah dihapus.
 
-| Sumber | Kontrak setelah rekonsiliasi |
-|---|---|
-| ERD Induk Final, Bagian 5.3 dan 6.3 | Empat jenis target relasional eksplisit (order, order item, snapshot tahap produksi, incident), ditambah tugas umum tanpa target. |
-| Data Dictionary Final, C5 | `task_scope`, empat kolom target FK nullable, composite FK tenant-aware, dan CHECK eksklusivitas. Tidak lagi memakai `target_type` + `target_id`. |
-| Decision Register | DEC-086 mencatat keputusan dan alasan desain. |
+### CG-05-02 — Relasi histori tahap produksi tidak eksplisit (OPEN / FAIL)
 
-**Kontrak final:**
+**Bukti:**
+- ERD Induk Final Bagian 5.3 menggambarkan ORDER_ITEM_PRODUCTION_STAGES ||--o{ PRODUCTION_STAGE_EVENTS: setiap event histori berasal dari snapshot tahap produksi milik item pesanan.
+- Data Dictionary C4 production_stage_events mencantumkan order_id, order_item_id, dan production_stage_id; tidak mencantumkan order_item_production_stage_id dan tidak menyatakan secara eksplisit target FK dari production_stage_id.
+- Data Dictionary C3 menyimpan snapshot tahap melalui order_item_production_stages.
 
-- `GENERAL`: semua kolom target NULL.
-- `ORDER`: hanya `order_id` terisi.
-- `ORDER_ITEM`: hanya `order_item_id` terisi.
-- `PRODUCTION_STAGE`: hanya `order_item_production_stage_id` terisi; target adalah snapshot tahap per order item.
-- `INCIDENT`: hanya `incident_id` terisi.
-- Seluruh FK target memakai pasangan `(business_id, target_id)`; CHECK mencegah scope/target mismatch.
-- `task_type` tetap kategori pekerjaan, bukan penentu relasi.
+**Masalah:** relasi event ke snapshot yang digambarkan ERD tidak dapat dipastikan dari kontrak kolom C4. Bila production_stage_id menunjuk master production_stages, event dapat kehilangan ikatan langsung ke snapshot tahap yang benar-benar dipakai order. Bila yang dimaksud adalah snapshot, nama kolom dan target FK di Data Dictionary belum menyatakannya.
 
-**Dampak:** keberadaan target dan kesesuaian tenant kini menjadi tanggung jawab FK database; scope-target mismatch dicegah oleh CHECK. Domain service tetap menangani otorisasi dan aturan bisnis, bukan menjadi satu-satunya penjaga integritas referensial.
+**Dampak:** histori dapat berpotensi terhubung ke master tahap yang salah/berubah, atau tidak dapat dibuktikan berasal dari snapshot tahap per order item. Belum ada keputusan perubahan skema yang dibuat.
 
-**Bukti perubahan:** ERD Induk Final Bagian 5.3/6.3; Data Dictionary Final C5; DEC-086; Change Log 2026-12-10. Seluruh file di-fetch ulang setelah commit dan kontennya diverifikasi.
+### CG-05-03 — Konsistensi pasangan order dan order item belum dijamin (OPEN / FAIL)
 
-### Batas audit CG-05 / Langkah 4
+**Bukti:**
+- Data Dictionary C3 order_item_production_stages, C4 production_stage_events, C7 quality_checks, C10 order_item_storage, C12 order_handover_items, C13 incidents, dan C15 rework_jobs memuat order_id serta order_item_id.
+- Pada tabel-tabel tersebut, Data Dictionary tidak secara konsisten mendefinisikan composite FK yang menjamin bahwa order_item_id benar-benar milik order_id yang sama. Sebagian hanya menyebut FK generik atau FK terpisah; C3 menyebut “Composite FK ke order dan order item” tanpa merinci pasangan kolom yang mengikat keduanya.
+- ERD menggambarkan relasi order dan item melalui jalur relasional, tetapi kontrak child-table yang memuat kedua ID belum menetapkan aturan kesesuaian pasangan secara eksplisit.
 
-Penutupan CG-05-01 tidak otomatis meluluskan CG-05 atau Langkah 4. Audit sebelumnya belum menyatakan seluruh 178 identitas telah lolos pencocokan setiap relasi, kardinalitas, nullable, dan FK. Relasi yang belum diperiksa tetap UNVERIFIED dan harus dituntaskan dalam langkah 4 sebelum status PASS.
+**Masalah:** dua FK terpisah yang masing-masing valid dalam business_id yang sama tidak otomatis menjamin bahwa order item berasal dari order yang disimpan pada baris child tersebut.
 
-Tidak ada DDL, Entity, DAO, schema server, migration, atau kode yang dibuat/diubah. Perubahan hanya pada kontrak dokumentasi dan pencatatan keputusan.
+**Dampak:** database dapat menerima kombinasi order A dengan item dari order B pada usaha yang sama jika implementasi hanya menerapkan FK terpisah. Perlu diputuskan pola final: composite FK yang mengikat pasangan order/item dengan candidate key yang sesuai, atau menghilangkan kolom order_id redundan dan menurunkannya dari order_item jika aturan domain mengizinkan. Belum ada keputusan desain yang dipilih sepihak.
+
+### CG-05-04 — Cakupan relasi ERD tidak lengkap terhadap identitas aktif (OPEN / FAIL)
+
+**Hasil pemeriksaan:**
+- ERD mempunyai 11 blok Mermaid dengan 96 relasi unik yang terbaca dari deklarasi relasi.
+- Sebanyak **24 identitas aktif** hanya muncul satu kali di ERD, yaitu pada daftar inventaris tabel, tanpa definisi relasi ERD lain yang dapat ditemukan.
+- Contoh yang Data Dictionary-nya mendefinisikan FK tetapi relasinya tidak ditemukan pada ERD: order_item_storage (order/order_item/storage_location), payment_deposit_allocations (payment/deposit transaction), payment_credit_allocations (payment/credit transaction), notifications/notification_delivery_logs, dan communication_logs.
+- Identitas lain dalam kelompok 24: business_setting_versions, storage_locations, expense_categories, payment_methods, customer_loyalty_programs, customer_segments, membership_tier_history, promotion_audiences, promotion_communications, promotions, asset_maintenance_schedules, suppliers, attachment_revisions, message_templates, central_admin_audit_logs, central_admin_sessions, central_admin_users, dan package_addons.
+
+**Dampak:** pencocokan relasi dan kardinalitas belum dapat dinyatakan lengkap. Ini bukan klaim bahwa seluruh 24 identitas tidak memiliki relasi; temuan menyatakan relasinya belum dinyatakan pada ERD yang diaudit.
+
+### Batas audit dan status
+
+- CG-05-01: RESOLVED.
+- CG-05-02/03/04: OPEN / FAIL.
+- Relasi, cardinality, nullability, dan FK untuk identitas yang belum dicocokkan tetap UNVERIFIED.
+- Hasil parsing diagram hanya alat bantu cakupan; bukan bukti validitas FK fisik atau DDL.
+- Tidak ada perubahan DDL, Entity, DAO, schema server, migration, atau kode. Audit ini hanya mencatat gap dokumentasi dan relasi yang perlu direkonsiliasi.
