@@ -47,7 +47,7 @@ def assert_parent_candidate_keys(db):
             if pk_cols:
                 unique_keys.append(pk_cols)
             for idx in db.execute(f'PRAGMA index_list("{parent}")'):
-                if idx[2]:
+                if idx[2] and not idx[4]:
                     unique_keys.append(tuple(x[2] for x in sorted(db.execute(f'PRAGMA index_info("{idx[1]}")'), key=lambda x: x[0])))
             if parent_cols not in unique_keys:
                 raise SystemExit(f"FAIL FK parent key: {child} -> {parent}{parent_cols} is not PK/UNIQUE; candidates={unique_keys}")
