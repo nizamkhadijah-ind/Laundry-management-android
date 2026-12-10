@@ -13,6 +13,11 @@ CREATE TABLE `business_settings` (
   `updated_by_user_id` TEXT,
   `updated_at` INTEGER NOT NULL,
   UNIQUE (`business_id`, `id`)
+  ,UNIQUE (business_id,setting_key)
+  ,CHECK (length(trim(setting_key))>0)
+  ,CHECK (value_type IN ('STRING','NUMBER','BOOLEAN','JSON'))
+  ,FOREIGN KEY (business_id) REFERENCES businesses (id) ON DELETE RESTRICT ON UPDATE NO ACTION
+  ,FOREIGN KEY (business_id,updated_by_user_id) REFERENCES users (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
 );
 
 -- G2: business_setting_versions
@@ -28,6 +33,11 @@ CREATE TABLE `business_setting_versions` (
   `change_reason` TEXT,
   `created_at` INTEGER NOT NULL,
   UNIQUE (`business_id`, `id`)
+  ,UNIQUE (business_id,setting_key,version_number)
+  ,CHECK (version_number>0)
+  ,CHECK (effective_until IS NULL OR effective_until>effective_from)
+  ,FOREIGN KEY (business_id) REFERENCES businesses (id) ON DELETE RESTRICT ON UPDATE NO ACTION
+  ,FOREIGN KEY (business_id,changed_by_user_id) REFERENCES users (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
 );
 
 -- G3: document_number_sequences
@@ -42,6 +52,11 @@ CREATE TABLE `document_number_sequences` (
   `reset_policy` TEXT NOT NULL,
   `updated_at` INTEGER NOT NULL,
   UNIQUE (`business_id`, `id`)
+  ,UNIQUE (business_id,document_type,period_key)
+  ,CHECK (document_type IN ('ORDER','RECEIPT','PAYMENT','EXPENSE','OTHER'))
+  ,CHECK (next_number>0 AND padding_length>=0)
+  ,CHECK (reset_policy IN ('NEVER','YEARLY','MONTHLY'))
+  ,FOREIGN KEY (business_id) REFERENCES businesses (id) ON DELETE RESTRICT ON UPDATE NO ACTION
 );
 
 -- G4: receipt_templates
@@ -55,6 +70,10 @@ CREATE TABLE `receipt_templates` (
   `created_at` INTEGER NOT NULL,
   `updated_at` INTEGER NOT NULL,
   UNIQUE (`business_id`, `id`)
+  ,CHECK (document_type IN ('ORDER_RECEIPT','PAYMENT_RECEIPT','OTHER'))
+  ,CHECK (is_default IN (0,1))
+  ,CHECK (status IN ('ACTIVE','INACTIVE'))
+  ,FOREIGN KEY (business_id) REFERENCES businesses (id) ON DELETE RESTRICT ON UPDATE NO ACTION
 );
 
 -- G5: receipt_template_versions
@@ -69,6 +88,12 @@ CREATE TABLE `receipt_template_versions` (
   `created_by_user_id` TEXT,
   `created_at` INTEGER NOT NULL,
   UNIQUE (`business_id`, `id`)
+  ,UNIQUE (business_id,template_id,version_number)
+  ,CHECK (version_number>0)
+  ,CHECK (effective_until IS NULL OR effective_until>effective_from)
+  ,CHECK (json_valid(template_config))
+  ,FOREIGN KEY (business_id,template_id) REFERENCES receipt_templates (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
+  ,FOREIGN KEY (business_id,created_by_user_id) REFERENCES users (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
 );
 
 -- G6: receipt_documents
@@ -85,6 +110,15 @@ CREATE TABLE `receipt_documents` (
   `issued_at` INTEGER NOT NULL,
   `created_by_user_id` TEXT,
   UNIQUE (`business_id`, `id`)
+  ,UNIQUE (business_id,document_number)
+  ,CHECK (document_type IN ('ORDER_RECEIPT','PAYMENT_RECEIPT'))
+  ,CHECK ((document_type='ORDER_RECEIPT' AND order_id IS NOT NULL AND payment_id IS NULL) OR (document_type='PAYMENT_RECEIPT' AND payment_id IS NOT NULL AND order_id IS NULL))
+  ,CHECK (json_valid(document_snapshot))
+  ,FOREIGN KEY (business_id,template_version_id) REFERENCES receipt_template_versions (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
+  ,FOREIGN KEY (business_id,order_id) REFERENCES orders (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
+  ,FOREIGN KEY (business_id,payment_id) REFERENCES payments (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
+  ,FOREIGN KEY (business_id,file_attachment_id) REFERENCES attachments (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
+  ,FOREIGN KEY (business_id,created_by_user_id) REFERENCES users (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
 );
 
 -- G7: reminder_rules
@@ -102,6 +136,14 @@ CREATE TABLE `reminder_rules` (
   `created_at` INTEGER NOT NULL,
   `updated_at` INTEGER NOT NULL,
   UNIQUE (`business_id`, `id`)
+  ,UNIQUE (business_id,rule_code)
+  ,CHECK (target_type IN ('ORDER','PAYMENT','PICKUP','DELIVERY','OTHER'))
+  ,CHECK (trigger_type IN ('BEFORE_DUE','AFTER_DUE','STATUS_BASED','SCHEDULED'))
+  ,CHECK (delay_minutes>=0)
+  ,CHECK (repeat_interval_minutes IS NULL OR repeat_interval_minutes>0)
+  ,CHECK (maximum_repeats IS NULL OR maximum_repeats>0)
+  ,CHECK (is_enabled IN (0,1))
+  ,FOREIGN KEY (business_id) REFERENCES businesses (id) ON DELETE RESTRICT ON UPDATE NO ACTION
 );
 
 -- G8: reminder_instances
@@ -118,6 +160,12 @@ CREATE TABLE `reminder_instances` (
   `repeat_number` INTEGER NOT NULL,
   `created_at` INTEGER NOT NULL,
   UNIQUE (`business_id`, `id`)
+  ,CHECK (status IN ('PENDING','SHOWN','DISMISSED','COMPLETED','CANCELLED'))
+  ,CHECK (repeat_number>=0)
+  ,CHECK ((target_order_id IS NOT NULL)+(target_payment_id IS NOT NULL)+(target_entity_id IS NOT NULL)<=1)
+  ,FOREIGN KEY (business_id,reminder_rule_id) REFERENCES reminder_rules (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
+  ,FOREIGN KEY (business_id,target_order_id) REFERENCES orders (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
+  ,FOREIGN KEY (business_id,target_payment_id) REFERENCES payments (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
 );
 
 -- G9: reminder_delivery_attempts
@@ -131,6 +179,9 @@ CREATE TABLE `reminder_delivery_attempts` (
   `error_code` TEXT,
   `error_message` TEXT,
   UNIQUE (`business_id`, `id`)
+  ,CHECK (delivery_channel IN ('IN_APP','WHATSAPP_INTENT','OTHER'))
+  ,CHECK (attempt_status IN ('SUCCESS','FAILED','OPENED','UNKNOWN'))
+  ,FOREIGN KEY (business_id,reminder_instance_id) REFERENCES reminder_instances (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
 );
 
 -- G10: notifications
@@ -148,6 +199,12 @@ CREATE TABLE `notifications` (
   `created_at` INTEGER NOT NULL,
   `read_at` INTEGER,
   UNIQUE (`business_id`, `id`)
+  ,CHECK (notification_type IN ('ORDER','PAYMENT','REMINDER','SYSTEM','OTHER'))
+  ,CHECK (priority IN ('LOW','NORMAL','HIGH','CRITICAL'))
+  ,CHECK (is_read IN (0,1))
+  ,CHECK ((is_read=1 AND read_at IS NOT NULL) OR is_read=0)
+  ,FOREIGN KEY (business_id) REFERENCES businesses (id) ON DELETE RESTRICT ON UPDATE NO ACTION
+  ,FOREIGN KEY (business_id,user_id) REFERENCES users (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
 );
 
 -- G11: notification_delivery_logs
@@ -161,6 +218,10 @@ CREATE TABLE `notification_delivery_logs` (
   `delivered_at` INTEGER,
   `error_code` TEXT,
   UNIQUE (`business_id`, `id`)
+  ,CHECK (channel IN ('IN_APP','ANDROID_LOCAL','OTHER'))
+  ,CHECK (delivery_status IN ('PENDING','DELIVERED','FAILED','UNKNOWN'))
+  ,CHECK ((delivery_status='DELIVERED' AND delivered_at IS NOT NULL) OR delivery_status<>'DELIVERED')
+  ,FOREIGN KEY (business_id,notification_id) REFERENCES notifications (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
 );
 
 -- G12: message_templates
@@ -175,6 +236,10 @@ CREATE TABLE `message_templates` (
   `created_at` INTEGER NOT NULL,
   `updated_at` INTEGER NOT NULL,
   UNIQUE (`business_id`, `id`)
+  ,UNIQUE (business_id,template_code)
+  ,CHECK (message_category IN ('OPERATIONAL','PROMOTIONAL'))
+  ,CHECK (status IN ('ACTIVE','INACTIVE'))
+  ,FOREIGN KEY (business_id) REFERENCES businesses (id) ON DELETE RESTRICT ON UPDATE NO ACTION
 );
 
 -- G13: communication_logs
@@ -193,6 +258,15 @@ CREATE TABLE `communication_logs` (
   `opened_at` INTEGER,
   `confirmed_sent_at` INTEGER,
   UNIQUE (`business_id`, `id`)
+  ,CHECK (channel IN ('WHATSAPP','SMS','OTHER'))
+  ,CHECK (message_category IN ('OPERATIONAL','PROMOTIONAL'))
+  ,CHECK (status IN ('PREPARED','OPENED','CONFIRMED_SENT','CANCELLED'))
+  ,CHECK ((status='OPENED' AND opened_at IS NOT NULL) OR status<>'OPENED')
+  ,CHECK ((status='CONFIRMED_SENT' AND confirmed_sent_at IS NOT NULL) OR status<>'CONFIRMED_SENT')
+  ,CHECK (json_valid(message_snapshot))
+  ,FOREIGN KEY (business_id,customer_id) REFERENCES customers (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
+  ,FOREIGN KEY (business_id,message_template_id) REFERENCES message_templates (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
+  ,FOREIGN KEY (business_id,prepared_by_user_id) REFERENCES users (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
 );
 
 -- G14: attachments
@@ -209,6 +283,13 @@ CREATE TABLE `attachments` (
   `created_by_user_id` TEXT,
   `created_at` INTEGER NOT NULL,
   UNIQUE (`business_id`, `id`)
+  ,CHECK (file_size_bytes>=0)
+  ,CHECK (length(checksum_sha256)=64)
+  ,CHECK (attachment_type IN ('PHOTO','PAYMENT_PROOF','DOCUMENT','OTHER'))
+  ,CHECK (status IN ('ACTIVE','MISSING','DELETED'))
+  ,CHECK (storage_path NOT LIKE 'content://%' AND storage_path NOT LIKE '/%')
+  ,FOREIGN KEY (business_id) REFERENCES businesses (id) ON DELETE RESTRICT ON UPDATE NO ACTION
+  ,FOREIGN KEY (business_id,created_by_user_id) REFERENCES users (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
 );
 
 -- G15: order_attachments
@@ -220,6 +301,9 @@ CREATE TABLE `order_attachments` (
   `attachment_purpose` TEXT NOT NULL,
   `created_at` INTEGER NOT NULL,
   UNIQUE (`business_id`, `id`)
+  ,CHECK (attachment_purpose IN ('CONDITION','OTHER'))
+  ,FOREIGN KEY (business_id,order_id) REFERENCES orders (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
+  ,FOREIGN KEY (business_id,attachment_id) REFERENCES attachments (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
 );
 
 -- G16: incident_attachments
@@ -230,6 +314,8 @@ CREATE TABLE `incident_attachments` (
   `attachment_id` TEXT NOT NULL,
   `created_at` INTEGER NOT NULL,
   UNIQUE (`business_id`, `id`)
+  ,FOREIGN KEY (business_id,incident_id) REFERENCES incidents (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
+  ,FOREIGN KEY (business_id,attachment_id) REFERENCES attachments (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
 );
 
 -- G17: payment_attachments
@@ -241,6 +327,9 @@ CREATE TABLE `payment_attachments` (
   `attachment_purpose` TEXT NOT NULL,
   `created_at` INTEGER NOT NULL,
   UNIQUE (`business_id`, `id`)
+  ,CHECK (attachment_purpose IN ('PROOF','OTHER'))
+  ,FOREIGN KEY (business_id,payment_id) REFERENCES payments (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
+  ,FOREIGN KEY (business_id,attachment_id) REFERENCES attachments (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
 );
 
 -- G20: attachment_revisions
@@ -255,6 +344,10 @@ CREATE TABLE `attachment_revisions` (
   `changed_by_user_id` TEXT NOT NULL,
   `created_at` INTEGER NOT NULL,
   UNIQUE (`business_id`, `id`)
+  ,CHECK (revision_action IN ('REPLACE','DELETE','RESTORE'))
+  ,CHECK (length(trim(reason))>0)
+  ,FOREIGN KEY (business_id,attachment_id) REFERENCES attachments (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
+  ,FOREIGN KEY (business_id,changed_by_user_id) REFERENCES users (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
 );
 
 -- G21: backup_jobs
@@ -272,6 +365,13 @@ CREATE TABLE `backup_jobs` (
   `created_by_user_id` TEXT,
   `created_at` INTEGER NOT NULL,
   UNIQUE (`business_id`, `id`)
+  ,CHECK (backup_type IN ('MANUAL','AUTOMATIC'))
+  ,CHECK (backup_scope IN ('FULL','SELECTIVE'))
+  ,CHECK (status IN ('QUEUED','RUNNING','COMPLETED','FAILED'))
+  ,CHECK (total_size_bytes IS NULL OR total_size_bytes>=0)
+  ,CHECK ((status='COMPLETED' AND completed_at IS NOT NULL AND manifest_checksum IS NOT NULL) OR status<>'COMPLETED')
+  ,FOREIGN KEY (business_id) REFERENCES businesses (id) ON DELETE RESTRICT ON UPDATE NO ACTION
+  ,FOREIGN KEY (business_id,created_by_user_id) REFERENCES users (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
 );
 
 -- G22: backup_files (DEC-119 attachment mapping included)
@@ -287,6 +387,14 @@ CREATE TABLE `backup_files` (
   `encryption_version` TEXT NOT NULL,
   `created_at` INTEGER NOT NULL,
   UNIQUE (`business_id`,`id`)
+  ,UNIQUE (business_id,backup_job_id,file_category,attachment_id)
+  ,CHECK (file_category IN ('DATABASE','ATTACHMENT','MANIFEST','SYNC_QUEUE'))
+  ,CHECK (file_size_bytes>=0)
+  ,CHECK (length(checksum_sha256)=64)
+  ,CHECK (encryption_version>0)
+  ,CHECK ((file_category='ATTACHMENT' AND attachment_id IS NOT NULL) OR (file_category<>'ATTACHMENT' AND attachment_id IS NULL))
+  ,FOREIGN KEY (business_id,backup_job_id) REFERENCES backup_jobs (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
+  ,FOREIGN KEY (business_id,attachment_id) REFERENCES attachments (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
 );
 
 -- G23: restore_jobs
@@ -302,6 +410,11 @@ CREATE TABLE `restore_jobs` (
   `initiated_by_user_id` TEXT NOT NULL,
   `created_at` INTEGER NOT NULL,
   UNIQUE (`business_id`,`id`)
+  ,CHECK (status IN ('PREFLIGHT','VALIDATED','CONFIRMED','RUNNING','COMPLETED','FAILED','ROLLED_BACK'))
+  ,CHECK ((status IN ('RUNNING','COMPLETED') AND started_at IS NOT NULL) OR status NOT IN ('RUNNING','COMPLETED'))
+  ,CHECK ((status='COMPLETED' AND completed_at IS NOT NULL) OR status<>'COMPLETED')
+  ,FOREIGN KEY (business_id,backup_job_id) REFERENCES backup_jobs (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
+  ,FOREIGN KEY (business_id,initiated_by_user_id) REFERENCES users (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
 );
 
 -- G24: export_jobs
@@ -317,6 +430,11 @@ CREATE TABLE `export_jobs` (
   `completed_at` INTEGER,
   `created_at` INTEGER NOT NULL,
   UNIQUE (`business_id`,`id`)
+  ,CHECK (export_type IN ('CUSTOMERS','ORDERS','PAYMENTS','INVENTORY','REPORT','FULL_DATA'))
+  ,CHECK (file_format IN ('CSV','XLSX','PDF'))
+  ,CHECK (status IN ('QUEUED','RUNNING','COMPLETED','FAILED'))
+  ,FOREIGN KEY (business_id) REFERENCES businesses (id) ON DELETE RESTRICT ON UPDATE NO ACTION
+  ,FOREIGN KEY (business_id,requested_by_user_id) REFERENCES users (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
 );
 
 -- G25: data_export_files
@@ -332,4 +450,25 @@ CREATE TABLE `data_export_files` (
   `expires_at` INTEGER,
   UNIQUE (`business_id`,`id`),
   CHECK (`expires_at` IS NULL OR `expires_at` > `created_at`)
+  ,CHECK (file_size_bytes>=0)
+  ,CHECK (length(checksum_sha256)=64)
+  ,CHECK (expires_at IS NULL OR expires_at>created_at)
+  ,FOREIGN KEY (business_id,export_job_id) REFERENCES export_jobs (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
 );
+
+-- Indexes and DB-enforced invariants derived from the domain contracts.
+CREATE UNIQUE INDEX ux_receipt_template_default_active ON receipt_templates(business_id,document_type) WHERE is_default=1 AND status='ACTIVE';
+CREATE INDEX ix_reminder_instances_due ON reminder_instances(business_id,status,scheduled_at);
+CREATE INDEX ix_notifications_user_read_time ON notifications(business_id,user_id,is_read,created_at);
+CREATE INDEX ix_communication_customer_time ON communication_logs(business_id,customer_id,prepared_at);
+CREATE INDEX ix_attachments_checksum_status ON attachments(business_id,checksum_sha256,status);
+CREATE INDEX ix_backup_jobs_status_time ON backup_jobs(business_id,status,created_at);
+CREATE INDEX ix_backup_files_job_category ON backup_files(business_id,backup_job_id,file_category);
+CREATE INDEX ix_export_jobs_status_time ON export_jobs(business_id,status,created_at);
+CREATE TRIGGER trg_setting_versions_no_update BEFORE UPDATE ON business_setting_versions BEGIN SELECT RAISE(ABORT,'business_setting_versions is append-only'); END;
+CREATE TRIGGER trg_setting_versions_no_delete BEFORE DELETE ON business_setting_versions BEGIN SELECT RAISE(ABORT,'business_setting_versions is append-only'); END;
+CREATE TRIGGER trg_receipt_documents_no_update BEFORE UPDATE ON receipt_documents BEGIN SELECT RAISE(ABORT,'receipt_documents is immutable'); END;
+CREATE TRIGGER trg_receipt_documents_no_delete BEFORE DELETE ON receipt_documents BEGIN SELECT RAISE(ABORT,'receipt_documents is immutable'); END;
+CREATE TRIGGER trg_communication_logs_snapshot_immutable BEFORE UPDATE OF message_snapshot ON communication_logs BEGIN SELECT RAISE(ABORT,'communication snapshot is immutable'); END;
+CREATE TRIGGER trg_attachment_revisions_no_update BEFORE UPDATE ON attachment_revisions BEGIN SELECT RAISE(ABORT,'attachment_revisions is append-only'); END;
+CREATE TRIGGER trg_attachment_revisions_no_delete BEFORE DELETE ON attachment_revisions BEGIN SELECT RAISE(ABORT,'attachment_revisions is append-only'); END;
