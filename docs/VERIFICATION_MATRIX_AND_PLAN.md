@@ -631,3 +631,20 @@ Fondasi Room core sudah ada dan CI pernah berhasil pada commit kode sebelumnya, 
 - Tidak ada DDL, entity, migration, atau perubahan kode yang dibuat dalam pemeriksaan readiness ini.
 - Tidak ada build/test baru yang dijalankan. Workflow sukses yang disebut di atas adalah run historis pada commit kode sebelumnya.
 - Keputusan backend PostgreSQL, enkripsi DB lokal, dan retensi tetap mengikuti status OPEN/DEFERRED di Decision Register; audit ini tidak mengubah keputusan tersebut.
+
+ 
+## 2Z.5 Rekonsiliasi consistency gate Domain A — 2026-12-10
+
+**Cakupan:** pembandingan Master Table Inventory, ERD Induk Final, Data Dictionary Final, Physical Specification, Risk Register, serta source Room dan schema export pada branch `main`.
+
+| Pemeriksaan | Bukti | Putusan |
+|---|---|---|
+| Identitas A1–A7 pada inventory/ERD/DD | Tujuh identitas desain Domain A konsisten; A6 `audit_logs` dan A7 `onboarding_progress` ada pada seluruh dokumen desain | PASS — hanya untuk identitas desain A1–A7 |
+| A5a `business_security_settings` | Ada pada Data Dictionary dan Room v4; tidak ada pada daftar Kelompok A ERD dan Master Table Inventory 177 | **FAIL / BLOCKER** — perlu keputusan eksplisit identitas/ownership; baseline tidak diubah |
+| Implementasi A6/A7 | Tidak ditemukan Room entity/DAO/repository | IMPLEMENTATION GAP — bukan konflik desain |
+| FK `users.business_id` | Room memakai FK single-column ke `businesses(id)`; Data Dictionary mensyaratkan composite tenant FK | **FAIL IMPLEMENTATION CONTRACT** |
+| FK `registered_devices.business_id` | Room memakai FK single-column ke `businesses(id)`; Data Dictionary mensyaratkan composite tenant FK | **FAIL IMPLEMENTATION CONTRACT** |
+| FK `user_permissions` dan `user_sessions` | Composite FK tenant-aware dinyatakan pada entity | PARTIAL PASS — deklarasi source sesuai; runtime belum diuji |
+| Build/migration/unit/device test | Tidak dijalankan dalam rekonsiliasi ini | NOT RUN |
+
+**Putusan Langkah 2:** rekonsiliasi dan pencatatan gap Domain A selesai, tetapi Domain A belum lulus consistency gate. R-DB-13 dan R-DB-15 menjadi blocker aktif. Baseline tetap 177 (145 LOCAL+32 SERVER); tidak ada DDL, Entity, DAO, schema, atau migration yang dibuat/diubah.
