@@ -124,9 +124,9 @@ CREATE TABLE `tasks` (
   ,CHECK ((task_scope='GENERAL' AND order_id IS NULL AND order_item_id IS NULL AND order_item_production_stage_id IS NULL AND incident_id IS NULL) OR (task_scope='ORDER' AND order_id IS NOT NULL AND order_item_id IS NULL AND order_item_production_stage_id IS NULL AND incident_id IS NULL) OR (task_scope='ORDER_ITEM' AND order_id IS NOT NULL AND order_item_id IS NOT NULL AND order_item_production_stage_id IS NULL AND incident_id IS NULL) OR (task_scope='PRODUCTION_STAGE' AND order_id IS NOT NULL AND order_item_id IS NULL AND order_item_production_stage_id IS NOT NULL AND incident_id IS NULL) OR (task_scope='INCIDENT' AND order_id IS NOT NULL AND order_item_id IS NULL AND order_item_production_stage_id IS NULL AND incident_id IS NOT NULL))
   ,CHECK ((status='COMPLETED' AND completed_at IS NOT NULL) OR (status<>'COMPLETED'))
   ,FOREIGN KEY (business_id,order_id) REFERENCES orders (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
-  ,FOREIGN KEY (business_id,order_id,order_item_id) REFERENCES order_items (business_id,order_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
+  ,FOREIGN KEY (business_id,order_item_id) REFERENCES order_items (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
   ,FOREIGN KEY (business_id,order_item_production_stage_id) REFERENCES order_item_production_stages (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
-  ,FOREIGN KEY (business_id,order_id,incident_id) REFERENCES incidents (business_id,order_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
+  ,FOREIGN KEY (business_id,incident_id) REFERENCES incidents (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
   ,FOREIGN KEY (business_id,created_by_user_id) REFERENCES users (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
 );
 
@@ -363,3 +363,17 @@ CREATE TRIGGER trg_production_stage_events_no_update BEFORE UPDATE ON production
 CREATE TRIGGER trg_production_stage_events_no_delete BEFORE DELETE ON production_stage_events BEGIN SELECT RAISE(ABORT,'production_stage_events is append-only'); END;
 CREATE TRIGGER trg_incident_events_no_update BEFORE UPDATE ON incident_events BEGIN SELECT RAISE(ABORT,'incident_events is append-only'); END;
 CREATE TRIGGER trg_incident_events_no_delete BEFORE DELETE ON incident_events BEGIN SELECT RAISE(ABORT,'incident_events is append-only'); END;
+
+CREATE TRIGGER trg_c12_handover_quantity_limit BEFORE INSERT ON order_handover_items
+WHEN (SELECT handover_status FROM order_handovers WHERE business_id=NEW.business_id AND id=NEW.handover_id)='COMPLETED'
+BEGIN
+ SELECT CASE WHEN COALESCE((SELECT SUM(hi.quantity_handed_over) FROM order_handover_items hi JOIN order_handovers h ON h.business_id=hi.business_id AND h.id=hi.handover_id WHERE hi.business_id=NEW.business_id AND hi.order_item_id=NEW.order_item_id AND h.handover_status='COMPLETED'),0)+NEW.quantity_handed_over >
+   (SELECT CASE WHEN unit_code_snapshot='KG' THEN COALESCE(actual_weight_grams,0) ELSE quantity END FROM order_items WHERE business_id=NEW.business_id AND id=NEW.order_item_id)
+ THEN RAISE(ABORT,'handover exceeds ordered item quantity') END;
+END;
+CREATE TRIGGER trg_c10_storage_quantity_limit BEFORE INSERT ON order_item_storage
+BEGIN
+ SELECT CASE WHEN NEW.removed_at IS NULL AND COALESCE((SELECT SUM(quantity) FROM order_item_storage WHERE business_id=NEW.business_id AND order_item_id=NEW.order_item_id AND removed_at IS NULL),0)+NEW.quantity >
+   (SELECT CASE WHEN unit_code_snapshot='KG' THEN COALESCE(actual_weight_grams,0) ELSE quantity END FROM order_items WHERE business_id=NEW.business_id AND id=NEW.order_item_id)
+ THEN RAISE(ABORT,'storage quantity exceeds remaining item quantity') END;
+END;
