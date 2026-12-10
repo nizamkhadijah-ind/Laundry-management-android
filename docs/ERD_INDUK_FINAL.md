@@ -1617,7 +1617,9 @@ erDiagram
     CENTRAL_ADMIN_USERS o|--o{ SUBSCRIPTION_HISTORY : mengubah_opsional
     PACKAGE_ADDONS ||--o{ BUSINESS_ADDON_SUBSCRIPTIONS : dilanggan
     CENTRAL_BUSINESSES ||--o{ BUSINESS_ADDON_SUBSCRIPTIONS : memiliki_langganan
+```
 
+```mermaid
 flowchart TB
     subgraph ANDROID["Database Lokal Android"]
         B["businesses"]
