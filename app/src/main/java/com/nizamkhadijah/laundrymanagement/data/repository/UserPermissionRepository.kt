@@ -22,7 +22,6 @@ interface UserPermissionRepository {
     ): PermissionCheckResult
 
     suspend fun setPermission(
-        actorUserId: String,
         businessId: String,
         targetUserId: String,
         permissionCode: PermissionCode,
@@ -30,7 +29,6 @@ interface UserPermissionRepository {
     ): PermissionMutationResult
 
     suspend fun setPermission(
-        actorUserId: String,
         businessId: String,
         targetUserId: String,
         rawPermissionCode: String,
@@ -38,14 +36,12 @@ interface UserPermissionRepository {
     ): PermissionMutationResult
 
     suspend fun revokePermission(
-        actorUserId: String,
         businessId: String,
         targetUserId: String,
         permissionCode: PermissionCode
     ): PermissionMutationResult
 
     suspend fun revokePermission(
-        actorUserId: String,
         businessId: String,
         targetUserId: String,
         rawPermissionCode: String

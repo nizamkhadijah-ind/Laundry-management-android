@@ -11,6 +11,8 @@ import com.nizamkhadijah.laundrymanagement.domain.model.PermissionMutationResult
 import com.nizamkhadijah.laundrymanagement.domain.model.UserPermission
 import com.nizamkhadijah.laundrymanagement.domain.model.UserRole
 import com.nizamkhadijah.laundrymanagement.domain.model.UserStatus
+import com.nizamkhadijah.laundrymanagement.domain.security.AuthenticatedOwnerSession
+import com.nizamkhadijah.laundrymanagement.domain.security.ProcessAuthSessionStore
 import java.util.UUID
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
@@ -25,6 +27,7 @@ import kotlinx.coroutines.withContext
 
 class UserPermissionRepositoryImpl(
     private val database: AppDatabase,
+    private val sessionStore: ProcessAuthSessionStore,
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
     private val utcTimeProvider: () -> Long = { System.currentTimeMillis() },
     private val uuidGenerator: () -> String = { UUID.randomUUID().toString() }
@@ -135,14 +138,12 @@ class UserPermissionRepositoryImpl(
     }
 
     override suspend fun setPermission(
-        actorUserId: String,
         businessId: String,
         targetUserId: String,
         permissionCode: PermissionCode,
         isAllowed: Boolean
     ): PermissionMutationResult {
         return setPermission(
-            actorUserId = actorUserId,
             businessId = businessId,
             targetUserId = targetUserId,
             rawPermissionCode = permissionCode.name,
@@ -151,7 +152,6 @@ class UserPermissionRepositoryImpl(
     }
 
     override suspend fun setPermission(
-        actorUserId: String,
         businessId: String,
         targetUserId: String,
         rawPermissionCode: String,
@@ -160,28 +160,39 @@ class UserPermissionRepositoryImpl(
         val validPermission = PermissionCode.fromCodeOrNull(rawPermissionCode)
             ?: return PermissionMutationResult.UnknownPermissionCode
 
-        val trimmedActorId = actorUserId.trim()
         val trimmedBusinessId = businessId.trim()
         val trimmedTargetId = targetUserId.trim()
-        if (trimmedActorId.isEmpty() || trimmedBusinessId.isEmpty() || trimmedTargetId.isEmpty()) {
+        if (trimmedBusinessId.isEmpty() || trimmedTargetId.isEmpty()) {
             return PermissionMutationResult.InvalidInput
         }
 
         return writeMutex.withLock {
             withContext(ioDispatcher) {
+                val session = sessionStore.getAuthenticatedSession()
+                    ?: return@withContext PermissionMutationResult.UnauthenticatedSession
+
+                val sessionValidationError = validateSessionShape(session)
+                if (sessionValidationError != null) {
+                    return@withContext sessionValidationError
+                }
+
                 try {
                     database.withTransaction {
-                        validateActorAndTarget(
-                            actorUserId = trimmedActorId,
-                            businessId = trimmedBusinessId,
+                        validateAuthorizedSessionAndTarget(
+                            session = session,
+                            requestedBusinessId = trimmedBusinessId,
                             targetUserId = trimmedTargetId
                         )?.let { rejection ->
                             return@withTransaction rejection
                         }
 
+                        if (!sessionStore.isAuthenticatedFor(session.businessId, session.ownerId)) {
+                            return@withTransaction PermissionMutationResult.UnauthenticatedSession
+                        }
+
                         val savedEntity = userPermissionDao.upsertPermissionAtomically(
                             id = uuidGenerator(),
-                            businessId = trimmedBusinessId,
+                            businessId = session.businessId.trim(),
                             userId = trimmedTargetId,
                             permissionCode = validPermission.name,
                             isAllowed = if (isAllowed) 1 else 0,
@@ -202,13 +213,11 @@ class UserPermissionRepositoryImpl(
     }
 
     override suspend fun revokePermission(
-        actorUserId: String,
         businessId: String,
         targetUserId: String,
         permissionCode: PermissionCode
     ): PermissionMutationResult {
         return revokePermission(
-            actorUserId = actorUserId,
             businessId = businessId,
             targetUserId = targetUserId,
             rawPermissionCode = permissionCode.name
@@ -216,7 +225,6 @@ class UserPermissionRepositoryImpl(
     }
 
     override suspend fun revokePermission(
-        actorUserId: String,
         businessId: String,
         targetUserId: String,
         rawPermissionCode: String
@@ -224,34 +232,46 @@ class UserPermissionRepositoryImpl(
         val validPermission = PermissionCode.fromCodeOrNull(rawPermissionCode)
             ?: return PermissionMutationResult.UnknownPermissionCode
 
-        val trimmedActorId = actorUserId.trim()
         val trimmedBusinessId = businessId.trim()
         val trimmedTargetId = targetUserId.trim()
-        if (trimmedActorId.isEmpty() || trimmedBusinessId.isEmpty() || trimmedTargetId.isEmpty()) {
+        if (trimmedBusinessId.isEmpty() || trimmedTargetId.isEmpty()) {
             return PermissionMutationResult.InvalidInput
         }
 
         return writeMutex.withLock {
             withContext(ioDispatcher) {
+                val session = sessionStore.getAuthenticatedSession()
+                    ?: return@withContext PermissionMutationResult.UnauthenticatedSession
+
+                val sessionValidationError = validateSessionShape(session)
+                if (sessionValidationError != null) {
+                    return@withContext sessionValidationError
+                }
+
                 try {
                     database.withTransaction {
-                        validateActorAndTarget(
-                            actorUserId = trimmedActorId,
-                            businessId = trimmedBusinessId,
+                        validateAuthorizedSessionAndTarget(
+                            session = session,
+                            requestedBusinessId = trimmedBusinessId,
                             targetUserId = trimmedTargetId
                         )?.let { rejection ->
                             return@withTransaction rejection
                         }
 
+                        if (!sessionStore.isAuthenticatedFor(session.businessId, session.ownerId)) {
+                            return@withTransaction PermissionMutationResult.UnauthenticatedSession
+                        }
+
+                        val sessionBusinessId = session.businessId.trim()
                         val existing = userPermissionDao.getPermission(
-                            businessId = trimmedBusinessId,
+                            businessId = sessionBusinessId,
                             userId = trimmedTargetId,
                             permissionCode = validPermission.name
                         ) ?: return@withTransaction PermissionMutationResult.Revoked(null)
 
                         val updatedEntity = userPermissionDao.upsertPermissionAtomically(
                             id = existing.id,
-                            businessId = trimmedBusinessId,
+                            businessId = sessionBusinessId,
                             userId = trimmedTargetId,
                             permissionCode = validPermission.name,
                             isAllowed = 0,
@@ -327,23 +347,37 @@ class UserPermissionRepositoryImpl(
             .flowOn(ioDispatcher)
     }
 
-    private suspend fun validateActorAndTarget(
-        actorUserId: String,
-        businessId: String,
+    private fun validateSessionShape(
+        session: AuthenticatedOwnerSession
+    ): PermissionMutationResult? {
+        val sessionBusinessId = session.businessId.trim()
+        val sessionOwnerId = session.ownerId.trim()
+        if (sessionBusinessId.isEmpty() || sessionOwnerId.isEmpty()) {
+            return PermissionMutationResult.InvalidSession
+        }
+        return null
+    }
+
+    private suspend fun validateAuthorizedSessionAndTarget(
+        session: AuthenticatedOwnerSession,
+        requestedBusinessId: String,
         targetUserId: String
     ): PermissionMutationResult? {
-        val business = userPermissionDao.getBusinessById(businessId)
-            ?: return PermissionMutationResult.TenantMismatch
+        val sessionBusinessId = session.businessId.trim()
+        val sessionActorId = session.ownerId.trim()
 
-        val actor = userDao.getUserById(actorUserId)
+        val sessionBusiness = userPermissionDao.getBusinessById(sessionBusinessId)
+            ?: return PermissionMutationResult.InvalidSession
+
+        val actor = userDao.getUserById(sessionActorId)
             ?: return PermissionMutationResult.ActorNotFound
 
-        if (actor.businessId != business.id) {
-            return PermissionMutationResult.TenantMismatch
+        if (actor.businessId != sessionBusiness.id) {
+            return PermissionMutationResult.InvalidSession
         }
 
-        if (actorUserId == targetUserId) {
-            return PermissionMutationResult.SelfGrantForbidden
+        if (sessionBusiness.id != requestedBusinessId) {
+            return PermissionMutationResult.TenantMismatch
         }
 
         val actorRole = runCatching { UserRole.fromStorage(actor.role) }.getOrNull()
@@ -352,10 +386,14 @@ class UserPermissionRepositoryImpl(
             return PermissionMutationResult.ActorNotActiveOwner
         }
 
+        if (actor.id == targetUserId) {
+            return PermissionMutationResult.SelfGrantForbidden
+        }
+
         val target = userDao.getUserById(targetUserId)
             ?: return PermissionMutationResult.TargetUserNotFound
 
-        if (target.businessId != business.id) {
+        if (target.businessId != sessionBusiness.id) {
             return PermissionMutationResult.TenantMismatch
         }
 

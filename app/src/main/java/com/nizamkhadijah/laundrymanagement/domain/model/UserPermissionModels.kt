@@ -70,6 +70,8 @@ sealed interface PermissionMutationResult {
     data class Revoked(val permission: UserPermission?) : PermissionMutationResult
     data object UnknownPermissionCode : PermissionMutationResult
     data object InvalidInput : PermissionMutationResult
+    data object UnauthenticatedSession : PermissionMutationResult
+    data object InvalidSession : PermissionMutationResult
     data object ActorNotFound : PermissionMutationResult
     data object ActorNotActiveOwner : PermissionMutationResult
     data object SelfGrantForbidden : PermissionMutationResult

@@ -36,7 +36,10 @@ class AppContainer(context: Context) {
     }
 
     val userPermissionRepository: UserPermissionRepository by lazy {
-        UserPermissionRepositoryImpl(database = database)
+        UserPermissionRepositoryImpl(
+            database = database,
+            sessionStore = processAuthSessionStore
+        )
     }
 
     val onboardingRepository: OnboardingRepository by lazy {

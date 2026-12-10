@@ -11,6 +11,7 @@ import com.nizamkhadijah.laundrymanagement.data.local.database.AppDatabase
 import com.nizamkhadijah.laundrymanagement.data.local.entity.BusinessEntity
 import com.nizamkhadijah.laundrymanagement.data.local.entity.UserEntity
 import com.nizamkhadijah.laundrymanagement.data.local.entity.UserPermissionEntity
+import com.nizamkhadijah.laundrymanagement.di.AppContainer
 import com.nizamkhadijah.laundrymanagement.domain.model.BusinessStatus
 import com.nizamkhadijah.laundrymanagement.domain.model.PermissionCheckResult
 import com.nizamkhadijah.laundrymanagement.domain.model.PermissionCode
@@ -21,7 +22,10 @@ import com.nizamkhadijah.laundrymanagement.domain.model.RegistrationStatus
 import com.nizamkhadijah.laundrymanagement.domain.model.UserRole
 import com.nizamkhadijah.laundrymanagement.domain.model.UserStatus
 import com.nizamkhadijah.laundrymanagement.domain.security.PinHasher
+import com.nizamkhadijah.laundrymanagement.domain.security.ProcessAuthSessionStore
 import java.util.UUID
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -32,7 +36,6 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -50,6 +53,7 @@ class UserPermissionRepositoryTest {
     private lateinit var businessDao: BusinessDao
     private lateinit var userDao: UserDao
     private lateinit var userPermissionDao: UserPermissionDao
+    private lateinit var sessionStore: ProcessAuthSessionStore
     private lateinit var repository: UserPermissionRepositoryImpl
     private lateinit var pinHasher: PinHasher
     private lateinit var clockMillis: AtomicLong
@@ -65,10 +69,12 @@ class UserPermissionRepositoryTest {
         businessDao = database.businessDao()
         userDao = database.userDao()
         userPermissionDao = database.userPermissionDao()
+        sessionStore = ProcessAuthSessionStore()
         pinHasher = PinHasher.createForTesting(defaultIterations = 10_000, minAllowedIterations = 10_000)
         clockMillis = AtomicLong(1_735_689_600_000L)
         repository = UserPermissionRepositoryImpl(
             database = database,
+            sessionStore = sessionStore,
             ioDispatcher = Dispatchers.IO,
             utcTimeProvider = { clockMillis.get() }
         )
@@ -123,6 +129,10 @@ class UserPermissionRepositoryTest {
         )
         userDao.insert(entity)
         return entity
+    }
+
+    private fun authenticateOwner(business: BusinessEntity, owner: UserEntity) {
+        sessionStore.markAuthenticated(businessId = business.id, ownerId = owner.id)
     }
 
     // =========================================================================
@@ -243,9 +253,9 @@ class UserPermissionRepositoryTest {
         val business = insertBusiness()
         val owner = insertUser(business.id, UserRole.OWNER)
         val employee = insertUser(business.id, UserRole.EMPLOYEE)
+        authenticateOwner(business, owner)
 
         val grantResult = repository.setPermission(
-            actorUserId = owner.id,
             businessId = business.id,
             targetUserId = employee.id,
             permissionCode = PermissionCode.CUSTOMER_VIEW,
@@ -258,19 +268,17 @@ class UserPermissionRepositoryTest {
             arrayOf(UserStatus.INACTIVE.name, employee.id)
         )
 
-        // Permission row still exists in SQLite
         val rawRecord = userPermissionDao.getPermission(business.id, employee.id, PermissionCode.CUSTOMER_VIEW.name)
         assertNotNull(rawRecord)
         assertEquals(1, rawRecord?.isAllowed)
 
-        // Yet access check denies inactive user!
         val check = repository.checkPermission(business.id, employee.id, PermissionCode.CUSTOMER_VIEW)
         assertFalse(check.isAllowed)
         assertEquals(PermissionCheckResult.Denied(PermissionDenyReason.USER_INACTIVE), check)
     }
 
     // =========================================================================
-    // B. Permission Logic, Policies, and Security Invariants
+    // B. Permission Logic & Session-Derived Authorization Hardening
     // =========================================================================
 
     @Test
@@ -278,7 +286,6 @@ class UserPermissionRepositoryTest {
         val business = insertBusiness()
         val owner = insertUser(business.id, UserRole.OWNER)
 
-        // Zero rows in user_permissions
         assertEquals(0, userPermissionDao.countAll())
         PermissionCode.entries.forEach { code ->
             val result = repository.checkPermission(business.id, owner.id, code)
@@ -286,7 +293,6 @@ class UserPermissionRepositoryTest {
             assertEquals(PermissionCheckResult.Allowed(code, UserRole.OWNER), result)
         }
 
-        // Even if a rogue is_allowed = 0 row exists in SQLite for OWNER, OWNER cannot be locked out
         userPermissionDao.insert(
             UserPermissionEntity(
                 id = UUID.randomUUID().toString(),
@@ -319,15 +325,13 @@ class UserPermissionRepositoryTest {
         val business = insertBusiness()
         val owner = insertUser(business.id, UserRole.OWNER)
         val employee = insertUser(business.id, UserRole.EMPLOYEE)
+        authenticateOwner(business, owner)
 
-        // Missing record -> default-deny
         val missing = repository.checkPermission(business.id, employee.id, PermissionCode.ORDER_CREATE)
         assertFalse(missing.isAllowed)
         assertEquals(PermissionCheckResult.Denied(PermissionDenyReason.PERMISSION_NOT_GRANTED), missing)
 
-        // Grant is_allowed = 1 -> allowed
         val granted = repository.setPermission(
-            actorUserId = owner.id,
             businessId = business.id,
             targetUserId = employee.id,
             permissionCode = PermissionCode.ORDER_CREATE,
@@ -339,10 +343,8 @@ class UserPermissionRepositoryTest {
             repository.checkPermission(business.id, employee.id, PermissionCode.ORDER_CREATE)
         )
 
-        // Explicit is_allowed = 0 -> denied
         clockMillis.addAndGet(5_000L)
         val deniedUpdate = repository.setPermission(
-            actorUserId = owner.id,
             businessId = business.id,
             targetUserId = employee.id,
             permissionCode = PermissionCode.ORDER_CREATE,
@@ -362,11 +364,9 @@ class UserPermissionRepositoryTest {
         val businessB = insertBusiness(name = "Usaha B")
         val ownerA = insertUser(businessA.id, UserRole.OWNER)
         val employeeA = insertUser(businessA.id, UserRole.EMPLOYEE)
-        val ownerB = insertUser(businessB.id, UserRole.OWNER)
+        authenticateOwner(businessA, ownerA)
 
-        // Employee A has ORDER_CREATE in Business A
         val granted = repository.setPermission(
-            actorUserId = ownerA.id,
             businessId = businessA.id,
             targetUserId = employeeA.id,
             permissionCode = PermissionCode.ORDER_CREATE,
@@ -374,29 +374,9 @@ class UserPermissionRepositoryTest {
         )
         assertTrue(granted is PermissionMutationResult.Updated)
 
-        // Checking Employee A against Business B must be denied (BUSINESS_MISMATCH)
         val crossCheck = repository.checkPermission(businessB.id, employeeA.id, PermissionCode.ORDER_CREATE)
         assertFalse(crossCheck.isAllowed)
         assertEquals(PermissionCheckResult.Denied(PermissionDenyReason.BUSINESS_MISMATCH), crossCheck)
-
-        // Owner B cannot mutate Employee A in Business A or B
-        val crossMutateFromB = repository.setPermission(
-            actorUserId = ownerB.id,
-            businessId = businessA.id,
-            targetUserId = employeeA.id,
-            permissionCode = PermissionCode.ORDER_CANCEL,
-            isAllowed = true
-        )
-        assertEquals(PermissionMutationResult.TenantMismatch, crossMutateFromB)
-
-        val crossMutateTargetB = repository.setPermission(
-            actorUserId = ownerB.id,
-            businessId = businessB.id,
-            targetUserId = employeeA.id,
-            permissionCode = PermissionCode.ORDER_CANCEL,
-            isAllowed = true
-        )
-        assertEquals(PermissionMutationResult.TenantMismatch, crossMutateTargetB)
     }
 
     @Test
@@ -426,6 +406,7 @@ class UserPermissionRepositoryTest {
         val business = insertBusiness()
         val owner = insertUser(business.id, UserRole.OWNER)
         val employee = insertUser(business.id, UserRole.EMPLOYEE)
+        authenticateOwner(business, owner)
 
         listOf("", "   ", "SUPER_ADMIN", "CREDIT_BALANCE_EDIT", "order_create").forEach { invalidCode ->
             val ownerCheck = repository.checkPermission(business.id, owner.id, invalidCode)
@@ -437,7 +418,6 @@ class UserPermissionRepositoryTest {
             assertEquals(PermissionCheckResult.Denied(PermissionDenyReason.UNKNOWN_PERMISSION_CODE), employeeCheck)
 
             val mutateResult = repository.setPermission(
-                actorUserId = owner.id,
                 businessId = business.id,
                 targetUserId = employee.id,
                 rawPermissionCode = invalidCode,
@@ -448,76 +428,327 @@ class UserPermissionRepositoryTest {
         assertEquals(0, userPermissionDao.countAll())
     }
 
+    // =========================================================================
+    // C. Session-Based Authorization Matrix (12 Hardening Scenarios)
+    // =========================================================================
+
     @Test
-    fun `P9_P10_P11_only active OWNER can mutate permissions, self-grant and employee escalation are forbidden, OWNER target forbidden`() = runBlocking {
+    fun `S1_active OWNER with matching active session can grant and revoke employee permission`() = runBlocking {
         val business = insertBusiness()
-        val activeOwner = insertUser(business.id, UserRole.OWNER, status = UserStatus.ACTIVE)
-        val inactiveOwner = insertUser(business.id, UserRole.OWNER, status = UserStatus.INACTIVE)
+        val owner = insertUser(business.id, UserRole.OWNER)
+        val employee = insertUser(business.id, UserRole.EMPLOYEE)
+        authenticateOwner(business, owner)
+
+        val grantResult = repository.setPermission(
+            businessId = business.id,
+            targetUserId = employee.id,
+            permissionCode = PermissionCode.ORDER_EDIT,
+            isAllowed = true
+        )
+        assertTrue(grantResult is PermissionMutationResult.Updated)
+        assertTrue(repository.checkPermission(business.id, employee.id, PermissionCode.ORDER_EDIT).isAllowed)
+
+        val revokeResult = repository.revokePermission(
+            businessId = business.id,
+            targetUserId = employee.id,
+            permissionCode = PermissionCode.ORDER_EDIT
+        )
+        assertTrue(revokeResult is PermissionMutationResult.Revoked)
+        assertFalse(repository.checkPermission(business.id, employee.id, PermissionCode.ORDER_EDIT).isAllowed)
+    }
+
+    @Test
+    fun `S2_EMPLOYEE with active session is rejected from granting or revoking permissions`() = runBlocking {
+        val business = insertBusiness()
+        insertUser(business.id, UserRole.OWNER) // real active OWNER exists in DB
         val employee1 = insertUser(business.id, UserRole.EMPLOYEE, displayName = "Staf 1")
         val employee2 = insertUser(business.id, UserRole.EMPLOYEE, displayName = "Staf 2")
-        val inactiveEmployee = insertUser(business.id, UserRole.EMPLOYEE, status = UserStatus.INACTIVE)
 
-        // Employee cannot grant permission to self
-        val empSelfGrant = repository.setPermission(
-            actorUserId = employee1.id,
-            businessId = business.id,
-            targetUserId = employee1.id,
-            permissionCode = PermissionCode.ORDER_CANCEL,
-            isAllowed = true
-        )
-        assertEquals(PermissionMutationResult.SelfGrantForbidden, empSelfGrant)
+        // Even if session store somehow holds an EMPLOYEE id, repository checks DB role and rejects
+        sessionStore.markAuthenticated(businessId = business.id, ownerId = employee1.id)
 
-        // Owner cannot target self
-        val ownerSelfGrant = repository.setPermission(
-            actorUserId = activeOwner.id,
-            businessId = business.id,
-            targetUserId = activeOwner.id,
-            permissionCode = PermissionCode.ORDER_CANCEL,
-            isAllowed = true
-        )
-        assertEquals(PermissionMutationResult.SelfGrantForbidden, ownerSelfGrant)
-
-        // Employee cannot grant/modify another employee
-        val empToOtherEmp = repository.setPermission(
-            actorUserId = employee1.id,
+        val grantResult = repository.setPermission(
             businessId = business.id,
             targetUserId = employee2.id,
             permissionCode = PermissionCode.ORDER_CREATE,
             isAllowed = true
         )
-        assertEquals(PermissionMutationResult.ActorNotActiveOwner, empToOtherEmp)
+        assertEquals(PermissionMutationResult.ActorNotActiveOwner, grantResult)
 
-        // Inactive owner cannot modify employee permissions
-        val inactiveOwnerMutate = repository.setPermission(
-            actorUserId = inactiveOwner.id,
+        val revokeResult = repository.revokePermission(
             businessId = business.id,
-            targetUserId = employee1.id,
+            targetUserId = employee2.id,
+            permissionCode = PermissionCode.ORDER_CREATE
+        )
+        assertEquals(PermissionMutationResult.ActorNotActiveOwner, revokeResult)
+        assertEquals(0, userPermissionDao.countAll())
+    }
+
+    @Test
+    fun `S3_empty session is rejected for grant and revoke even when active OWNER exists in DB`() = runBlocking {
+        val business = insertBusiness()
+        insertUser(business.id, UserRole.OWNER)
+        val employee = insertUser(business.id, UserRole.EMPLOYEE)
+        sessionStore.clear()
+
+        val grantResult = repository.setPermission(
+            businessId = business.id,
+            targetUserId = employee.id,
             permissionCode = PermissionCode.ORDER_CREATE,
             isAllowed = true
         )
-        assertEquals(PermissionMutationResult.ActorNotActiveOwner, inactiveOwnerMutate)
+        assertEquals(PermissionMutationResult.UnauthenticatedSession, grantResult)
 
-        // Active owner cannot downgrade/alter another OWNER via user_permissions
-        val targetOwnerMutate = repository.setPermission(
-            actorUserId = activeOwner.id,
+        val revokeResult = repository.revokePermission(
             businessId = business.id,
-            targetUserId = inactiveOwner.id,
-            permissionCode = PermissionCode.ORDER_CREATE,
-            isAllowed = false
+            targetUserId = employee.id,
+            permissionCode = PermissionCode.ORDER_CREATE
         )
-        assertEquals(PermissionMutationResult.TargetNotEmployee, targetOwnerMutate)
+        assertEquals(PermissionMutationResult.UnauthenticatedSession, revokeResult)
+        assertEquals(0, userPermissionDao.countAll())
+    }
 
-        // Active owner cannot assign permissions to inactive employee
-        val targetInactiveEmp = repository.setPermission(
-            actorUserId = activeOwner.id,
-            businessId = business.id,
-            targetUserId = inactiveEmployee.id,
-            permissionCode = PermissionCode.ORDER_CREATE,
-            isAllowed = true
+    @Test
+    fun `S4_invalid session shapes and unknown actors are rejected`() = runBlocking {
+        val businessA = insertBusiness(name = "Usaha A")
+        val businessB = insertBusiness(name = "Usaha B")
+        val ownerB = insertUser(businessB.id, UserRole.OWNER)
+        val employeeA = insertUser(businessA.id, UserRole.EMPLOYEE)
+
+        // Blank session fields
+        sessionStore.markAuthenticated(businessId = "", ownerId = "")
+        assertEquals(
+            PermissionMutationResult.InvalidSession,
+            repository.setPermission(businessA.id, employeeA.id, PermissionCode.ORDER_CREATE, true)
         )
-        assertEquals(PermissionMutationResult.TargetUserInactive, targetInactiveEmp)
+
+        // Non-existent businessId in session
+        sessionStore.markAuthenticated(businessId = UUID.randomUUID().toString(), ownerId = ownerB.id)
+        assertEquals(
+            PermissionMutationResult.InvalidSession,
+            repository.setPermission(businessA.id, employeeA.id, PermissionCode.ORDER_CREATE, true)
+        )
+
+        // Session claims businessA, but userId in session actually belongs to businessB
+        sessionStore.markAuthenticated(businessId = businessA.id, ownerId = ownerB.id)
+        assertEquals(
+            PermissionMutationResult.InvalidSession,
+            repository.setPermission(businessA.id, employeeA.id, PermissionCode.ORDER_CREATE, true)
+        )
+
+        // Non-existent userId in session
+        sessionStore.markAuthenticated(businessId = businessA.id, ownerId = UUID.randomUUID().toString())
+        assertEquals(
+            PermissionMutationResult.ActorNotFound,
+            repository.setPermission(businessA.id, employeeA.id, PermissionCode.ORDER_CREATE, true)
+        )
 
         assertEquals(0, userPermissionDao.countAll())
+    }
+
+    @Test
+    fun `S5_session belonging to another business is rejected`() = runBlocking {
+        val businessA = insertBusiness(name = "Usaha A")
+        val businessB = insertBusiness(name = "Usaha B")
+        insertUser(businessA.id, UserRole.OWNER)
+        val employeeA = insertUser(businessA.id, UserRole.EMPLOYEE)
+        val ownerB = insertUser(businessB.id, UserRole.OWNER)
+
+        // Active OWNER B logged into Business B tries to mutate Business A employee
+        authenticateOwner(businessB, ownerB)
+
+        val result = repository.setPermission(
+            businessId = businessA.id,
+            targetUserId = employeeA.id,
+            permissionCode = PermissionCode.ORDER_CANCEL,
+            isAllowed = true
+        )
+        assertEquals(PermissionMutationResult.TenantMismatch, result)
+        assertEquals(0, userPermissionDao.countAll())
+    }
+
+    @Test
+    fun `S6_caller cannot impersonate OWNER when session is missing or holds EMPLOYEE identity`() = runBlocking {
+        val business = insertBusiness()
+        val realOwner = insertUser(business.id, UserRole.OWNER)
+        val employee = insertUser(business.id, UserRole.EMPLOYEE)
+
+        // Caller cannot pass actorUserId via API anymore; even passing realOwner.id as target while
+        // unauthenticated or logged in as employee fails cleanly without mutating DB.
+        sessionStore.clear()
+        assertEquals(
+            PermissionMutationResult.UnauthenticatedSession,
+            repository.setPermission(business.id, realOwner.id, PermissionCode.SETTINGS_MANAGE, true)
+        )
+
+        sessionStore.markAuthenticated(businessId = business.id, ownerId = employee.id)
+        assertEquals(
+            PermissionMutationResult.ActorNotActiveOwner,
+            repository.setPermission(business.id, realOwner.id, PermissionCode.SETTINGS_MANAGE, true)
+        )
+        assertEquals(
+            PermissionMutationResult.ActorNotActiveOwner,
+            repository.setPermission(business.id, employee.id, PermissionCode.SETTINGS_MANAGE, true)
+        )
+        assertEquals(0, userPermissionDao.countAll())
+    }
+
+    @Test
+    fun `S7_OWNER who became INACTIVE in database is rejected even with existing in-memory session`() = runBlocking {
+        val business = insertBusiness()
+        val owner = insertUser(business.id, UserRole.OWNER, status = UserStatus.ACTIVE)
+        val employee = insertUser(business.id, UserRole.EMPLOYEE)
+        authenticateOwner(business, owner)
+
+        // Deactivate OWNER in DB after login
+        database.openHelper.writableDatabase.execSQL(
+            "UPDATE users SET status = ? WHERE id = ?",
+            arrayOf(UserStatus.INACTIVE.name, owner.id)
+        )
+
+        val grantResult = repository.setPermission(
+            businessId = business.id,
+            targetUserId = employee.id,
+            permissionCode = PermissionCode.ORDER_CREATE,
+            isAllowed = true
+        )
+        assertEquals(PermissionMutationResult.ActorNotActiveOwner, grantResult)
+        assertEquals(0, userPermissionDao.countAll())
+    }
+
+    @Test
+    fun `S8_S9_S10_target validation rejects non-EMPLOYEE, cross-business target, inactive target, and OWNER self-mutation`() = runBlocking {
+        val businessA = insertBusiness(name = "Usaha A")
+        val businessB = insertBusiness(name = "Usaha B")
+        val activeOwnerA = insertUser(businessA.id, UserRole.OWNER, status = UserStatus.ACTIVE)
+        val otherOwnerA = insertUser(businessA.id, UserRole.OWNER, status = UserStatus.ACTIVE)
+        val inactiveEmployeeA = insertUser(businessA.id, UserRole.EMPLOYEE, status = UserStatus.INACTIVE)
+        val employeeB = insertUser(businessB.id, UserRole.EMPLOYEE, status = UserStatus.ACTIVE)
+        authenticateOwner(businessA, activeOwnerA)
+
+        // S10: OWNER tries to change own permission
+        val selfResult = repository.setPermission(
+            businessId = businessA.id,
+            targetUserId = activeOwnerA.id,
+            permissionCode = PermissionCode.ORDER_CANCEL,
+            isAllowed = false
+        )
+        assertEquals(PermissionMutationResult.SelfGrantForbidden, selfResult)
+
+        // S8a: Target is another OWNER (not EMPLOYEE)
+        val targetOwnerResult = repository.setPermission(
+            businessId = businessA.id,
+            targetUserId = otherOwnerA.id,
+            permissionCode = PermissionCode.ORDER_CANCEL,
+            isAllowed = false
+        )
+        assertEquals(PermissionMutationResult.TargetNotEmployee, targetOwnerResult)
+
+        // S8b: Target is INACTIVE EMPLOYEE
+        val targetInactiveResult = repository.setPermission(
+            businessId = businessA.id,
+            targetUserId = inactiveEmployeeA.id,
+            permissionCode = PermissionCode.ORDER_CREATE,
+            isAllowed = true
+        )
+        assertEquals(PermissionMutationResult.TargetUserInactive, targetInactiveResult)
+
+        // S8c: Target does not exist
+        val targetMissingResult = repository.setPermission(
+            businessId = businessA.id,
+            targetUserId = UUID.randomUUID().toString(),
+            permissionCode = PermissionCode.ORDER_CREATE,
+            isAllowed = true
+        )
+        assertEquals(PermissionMutationResult.TargetUserNotFound, targetMissingResult)
+
+        // S9: Target belongs to businessB
+        val crossTargetResult = repository.setPermission(
+            businessId = businessA.id,
+            targetUserId = employeeB.id,
+            permissionCode = PermissionCode.ORDER_CREATE,
+            isAllowed = true
+        )
+        assertEquals(PermissionMutationResult.TenantMismatch, crossTargetResult)
+
+        assertEquals(0, userPermissionDao.countAll())
+    }
+
+    @Test
+    fun `S11_database error during validation or check fails closed and never grants permission`() = runBlocking {
+        val business = insertBusiness()
+        val owner = insertUser(business.id, UserRole.OWNER)
+        val employee = insertUser(business.id, UserRole.EMPLOYEE)
+        authenticateOwner(business, owner)
+
+        database.close()
+
+        val ownerCheck = repository.checkPermission(business.id, owner.id, PermissionCode.ORDER_CREATE)
+        assertTrue(ownerCheck is PermissionCheckResult.DatabaseError)
+        assertFalse(ownerCheck.isAllowed)
+
+        val employeeCheck = repository.checkPermission(business.id, employee.id, PermissionCode.ORDER_CREATE)
+        assertTrue(employeeCheck is PermissionCheckResult.DatabaseError)
+        assertFalse(employeeCheck.isAllowed)
+
+        val mutateError = repository.setPermission(
+            businessId = business.id,
+            targetUserId = employee.id,
+            permissionCode = PermissionCode.ORDER_CREATE,
+            isAllowed = true
+        )
+        assertTrue(mutateError is PermissionMutationResult.DatabaseError)
+
+        val listError = repository.getPermissionsForUser(business.id, employee.id)
+        assertTrue(listError is PermissionListResult.DatabaseError)
+    }
+
+    @Test
+    fun `S12_session ending or changing mid-flight before operation commits prevents granting permission`() = runBlocking {
+        val business = insertBusiness()
+        val owner = insertUser(business.id, UserRole.OWNER)
+        val employee = insertUser(business.id, UserRole.EMPLOYEE)
+        authenticateOwner(business, owner)
+
+        val gateEntered = CountDownLatch(1)
+        val allowWriteFinish = CountDownLatch(1)
+        val gatedRepository = UserPermissionRepositoryImpl(
+            database = database,
+            sessionStore = sessionStore,
+            ioDispatcher = Dispatchers.IO,
+            utcTimeProvider = {
+                gateEntered.countDown()
+                allowWriteFinish.await(3, TimeUnit.SECONDS)
+                clockMillis.get()
+            }
+        )
+
+        // First call enters transaction and holds writeMutex inside utcTimeProvider
+        val firstJob = async(Dispatchers.IO) {
+            gatedRepository.setPermission(
+                businessId = business.id,
+                targetUserId = employee.id,
+                permissionCode = PermissionCode.ORDER_CREATE,
+                isAllowed = true
+            )
+        }
+        assertTrue(gateEntered.await(3, TimeUnit.SECONDS))
+
+        // Session ends BEFORE queued second call can acquire lock and execute
+        sessionStore.clear()
+        val secondJob = async(Dispatchers.IO) {
+            gatedRepository.setPermission(
+                businessId = business.id,
+                targetUserId = employee.id,
+                permissionCode = PermissionCode.ORDER_CANCEL,
+                isAllowed = true
+            )
+        }
+
+        allowWriteFinish.countDown()
+        assertTrue(firstJob.await() is PermissionMutationResult.Updated)
+        assertEquals(PermissionMutationResult.UnauthenticatedSession, secondJob.await())
+        assertFalse(repository.checkPermission(business.id, employee.id, PermissionCode.ORDER_CANCEL).isAllowed)
     }
 
     @Test
@@ -525,12 +756,12 @@ class UserPermissionRepositoryTest {
         val business = insertBusiness()
         val owner = insertUser(business.id, UserRole.OWNER)
         val employee = insertUser(business.id, UserRole.EMPLOYEE)
+        authenticateOwner(business, owner)
 
         val results = (1..8).map { index ->
             async(Dispatchers.IO) {
                 clockMillis.set(1_735_689_600_000L + index * 1_000L)
                 repository.setPermission(
-                    actorUserId = owner.id,
                     businessId = business.id,
                     targetUserId = employee.id,
                     permissionCode = PermissionCode.PAYMENT_RECEIVE,
@@ -555,10 +786,9 @@ class UserPermissionRepositoryTest {
         val business = insertBusiness()
         val owner = insertUser(business.id, UserRole.OWNER)
         val employee = insertUser(business.id, UserRole.EMPLOYEE)
+        authenticateOwner(business, owner)
 
-        // Revoking absent row keeps default-deny and inserts nothing
         val absentRevoke = repository.revokePermission(
-            actorUserId = owner.id,
             businessId = business.id,
             targetUserId = employee.id,
             permissionCode = PermissionCode.INVENTORY_ADJUST
@@ -567,9 +797,7 @@ class UserPermissionRepositoryTest {
         assertEquals(0, userPermissionDao.countAll())
         assertFalse(repository.checkPermission(business.id, employee.id, PermissionCode.INVENTORY_ADJUST).isAllowed)
 
-        // Grant then revoke updates is_allowed = 0 and updated_at while preserving id & created_at & user account
         val granted = repository.setPermission(
-            actorUserId = owner.id,
             businessId = business.id,
             targetUserId = employee.id,
             permissionCode = PermissionCode.INVENTORY_ADJUST,
@@ -578,7 +806,6 @@ class UserPermissionRepositoryTest {
 
         clockMillis.addAndGet(10_000L)
         val revoked = repository.revokePermission(
-            actorUserId = owner.id,
             businessId = business.id,
             targetUserId = employee.id,
             permissionCode = PermissionCode.INVENTORY_ADJUST
@@ -597,52 +824,22 @@ class UserPermissionRepositoryTest {
     }
 
     @Test
-    fun `P13_database errors fail closed and never grant permission`() = runBlocking {
-        val business = insertBusiness()
-        val owner = insertUser(business.id, UserRole.OWNER)
-        val employee = insertUser(business.id, UserRole.EMPLOYEE)
-
-        database.close()
-
-        val ownerCheck = repository.checkPermission(business.id, owner.id, PermissionCode.ORDER_CREATE)
-        assertTrue(ownerCheck is PermissionCheckResult.DatabaseError)
-        assertFalse(ownerCheck.isAllowed)
-
-        val employeeCheck = repository.checkPermission(business.id, employee.id, PermissionCode.ORDER_CREATE)
-        assertTrue(employeeCheck is PermissionCheckResult.DatabaseError)
-        assertFalse(employeeCheck.isAllowed)
-
-        val mutateError = repository.setPermission(
-            actorUserId = owner.id,
-            businessId = business.id,
-            targetUserId = employee.id,
-            permissionCode = PermissionCode.ORDER_CREATE,
-            isAllowed = true
-        )
-        assertTrue(mutateError is PermissionMutationResult.DatabaseError)
-
-        val listError = repository.getPermissionsForUser(business.id, employee.id)
-        assertTrue(listError is PermissionListResult.DatabaseError)
-    }
-
-    @Test
     fun `P14_observePermissionsForUser isolates data per businessId and userId and emits updates`() = runBlocking {
         val business = insertBusiness()
         val owner = insertUser(business.id, UserRole.OWNER)
         val employee1 = insertUser(business.id, UserRole.EMPLOYEE, displayName = "Staf 1")
         val employee2 = insertUser(business.id, UserRole.EMPLOYEE, displayName = "Staf 2")
+        authenticateOwner(business, owner)
 
         assertTrue(repository.observePermissionsForUser(business.id, employee1.id).first().isEmpty())
 
         repository.setPermission(
-            actorUserId = owner.id,
             businessId = business.id,
             targetUserId = employee1.id,
             permissionCode = PermissionCode.PAYMENT_REFUND_REQUEST,
             isAllowed = true
         )
         repository.setPermission(
-            actorUserId = owner.id,
             businessId = business.id,
             targetUserId = employee2.id,
             permissionCode = PermissionCode.REPORT_VIEW,
@@ -658,13 +855,102 @@ class UserPermissionRepositoryTest {
         assertEquals(1, emp2List.size)
         assertEquals(PermissionCode.REPORT_VIEW, emp2List.single().permissionCode)
 
-        // Blank businessId or userId returns empty flow safely
         assertTrue(repository.observePermissionsForUser("", employee1.id).first().isEmpty())
         assertTrue(repository.observePermissionsForUser(business.id, "  ").first().isEmpty())
 
-        // Verify no raw PIN or secret leaks in logs
         val logs = ShadowLog.getLogs().joinToString("\n") { "${it.tag}:${it.msg}" }
         assertFalse(logs.contains("123456"))
         assertFalse(logs.contains("pinHash"))
+    }
+
+    @Test
+    fun `DI_AppContainer shares ProcessAuthSessionStore between auth flow and UserPermissionRepository`() = runBlocking {
+        val container = AppContainer(context)
+        try {
+            val business = insertBusinessInto(container.database)
+            val owner = insertUserInto(container.database, business.id, UserRole.OWNER)
+            val employee = insertUserInto(container.database, business.id, UserRole.EMPLOYEE)
+
+            // Unauthenticated container rejects permission mutation
+            assertEquals(
+                PermissionMutationResult.UnauthenticatedSession,
+                container.userPermissionRepository.setPermission(
+                    businessId = business.id,
+                    targetUserId = employee.id,
+                    permissionCode = PermissionCode.ORDER_CREATE,
+                    isAllowed = true
+                )
+            )
+
+            // Authenticating via container.processAuthSessionStore authorizes container.userPermissionRepository
+            container.processAuthSessionStore.markAuthenticated(businessId = business.id, ownerId = owner.id)
+            assertTrue(
+                container.userPermissionRepository.setPermission(
+                    businessId = business.id,
+                    targetUserId = employee.id,
+                    permissionCode = PermissionCode.ORDER_CREATE,
+                    isAllowed = true
+                ) is PermissionMutationResult.Updated
+            )
+
+            // Clearing container.processAuthSessionStore revokes mutation authority immediately
+            container.processAuthSessionStore.clear()
+            assertEquals(
+                PermissionMutationResult.UnauthenticatedSession,
+                container.userPermissionRepository.revokePermission(
+                    businessId = business.id,
+                    targetUserId = employee.id,
+                    permissionCode = PermissionCode.ORDER_CREATE
+                )
+            )
+        } finally {
+            container.processAuthSessionStore.clear()
+            val sqlite = container.database.openHelper.writableDatabase
+            sqlite.execSQL("DELETE FROM user_permissions")
+            sqlite.execSQL("DELETE FROM users")
+            sqlite.execSQL("DELETE FROM businesses")
+        }
+    }
+
+    private suspend fun insertBusinessInto(targetDb: AppDatabase): BusinessEntity {
+        val now = clockMillis.get()
+        val entity = BusinessEntity(
+            id = UUID.randomUUID().toString(),
+            centralBusinessId = null,
+            businessName = "Zamira DI Test",
+            ownerName = "Nizam",
+            ownerPhone = "08123456789",
+            businessAddress = null,
+            businessStatus = BusinessStatus.ACTIVE.name,
+            registrationStatus = RegistrationStatus.LOCAL_ONLY.name,
+            identityVerifiedAt = null,
+            businessTimezone = "Asia/Jakarta",
+            createdAt = now,
+            updatedAt = now
+        )
+        targetDb.businessDao().insert(entity)
+        return entity
+    }
+
+    private suspend fun insertUserInto(
+        targetDb: AppDatabase,
+        businessId: String,
+        role: UserRole
+    ): UserEntity {
+        val hashed = pinHasher.hashPin("123456")
+        val entity = UserEntity(
+            id = UUID.randomUUID().toString(),
+            businessId = businessId,
+            displayName = "${role.name} DI",
+            phone = null,
+            pinHash = hashed.pinHash,
+            pinSalt = hashed.pinSalt,
+            role = role.name,
+            status = UserStatus.ACTIVE.name,
+            createdAt = clockMillis.get(),
+            lastLoginAt = null
+        )
+        targetDb.userDao().insert(entity)
+        return entity
     }
 }
