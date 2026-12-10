@@ -60,3 +60,5 @@ Kotlin, Jetpack Compose, Material 3, Room/SQLite, MVVM. Backend pusat adalah kom
 Jangan menghapus atau mengubah perilaku historis tanpa migration dan aturan kompatibilitas yang jelas. Perubahan keputusan produk/arsitektur harus dicatat di Decision Register dan Change Log. Build/test/CI hanya dinyatakan lulus jika bukti aktual tersedia.
 
 - [Screen Inventory & Wireflow](docs/SCREEN_INVENTORY_AND_WIREFLOW.md) — inventaris layar SCR-001 dst., wireflow WF-01 dst., state layar, responsif, dan kriteria UI/UX.
+- [Non-Functional Requirements](docs/NON_FUNCTIONAL_REQUIREMENTS.md) — persyaratan kualitas lintas milestone dan status baseline/TBD.
+
