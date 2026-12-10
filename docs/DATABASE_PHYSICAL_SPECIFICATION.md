@@ -1,6 +1,6 @@
 # Physical Database Specification — Laundry Management Android
 
-**Status:** standar fisik global dan keputusan implementasi konseptual untuk baseline 175 identitas fisik (143 LOCAL+32 SERVER; 174 nama berbeda) pada Master Table Inventory. Spesifikasi per kolom, PK/FK, index, CHECK, referential action, dan migration belum seluruhnya TECH-VERIFIED; `app_update_records` tetap kandidat terpisah dan tidak dihitung.  
+**Status:** standar fisik global dan keputusan implementasi konseptual untuk baseline 176 identitas fisik (144 LOCAL+32 SERVER; 175 nama berbeda) pada Master Table Inventory. Spesifikasi per kolom, PK/FK, index, CHECK, referential action, dan migration belum seluruhnya TECH-VERIFIED; `app_update_records` tetap kandidat terpisah dan tidak dihitung.  
 **Authority:** dibaca bersama `MASTER_TABLE_INVENTORY.md`, `ERD_INDUK_FINAL.md`, `DATA_DICTIONARY_FINAL.md`, dan `BUSINESS_RULES.md`. Jika ada konflik, keputusan pengguna terbaru dan Decision Register menjadi dasar rekonsiliasi. Dokumen ini tidak mengarang definisi kolom yang belum memiliki sumber keputusan.
 
 ## 1. Database boundary
@@ -48,7 +48,7 @@ Konversi nilai input desimal ke unit integer harus memiliki presisi dan aturan p
 - Koreksi dilakukan melalui reversal/adjustment yang menunjuk sumber transaksi.
 - Perubahan yang saling bergantung dilakukan dalam satu DB transaction.
 - Operasi yang dapat diulang harus memiliki idempotency key/operation ID.
-- Untuk `financial_transactions`, jangan memakai satu FK polimorfik bebas. Gunakan enam FK sumber nullable yang eksplisit (`payment_id`, `expense_payment_allocation_id`, `refund_id`, `supplier_payment_id`, `account_transfer_id`, `account_adjustment_id`) dengan constraint tepat satu sumber terisi dan setiap sumber hanya boleh menghasilkan satu transaksi keuangan sah.
+- Untuk `financial_transactions`, jangan memakai satu FK polimorfik bebas. Gunakan tujuh FK sumber nullable yang eksplisit (`payment_id`, `expense_payment_allocation_id`, `refund_id`, `supplier_payment_id`, `account_transfer_id`, `account_adjustment_id`) dengan constraint tepat satu sumber terisi dan setiap sumber hanya boleh menghasilkan satu transaksi keuangan sah.
 - Satu kejadian uang tidak boleh menghasilkan dua account postings.
 
 ## 5. Snapshot dan histori
@@ -86,7 +86,7 @@ Spesifikasi tabel harus menetapkan:
 - unique constraints untuk nomor/operation/source keys;
 - aturan validitas waktu (expiry setelah issue, end >= start);
 - batas alokasi tidak melebihi sumber melalui transaksi/locking atau mekanisme konsistensi yang setara;
-- aturan tepat satu sumber valid untuk `financial_transactions`: tepat satu dari enam FK sumber yang disetujui terisi, dengan unique source posting;
+- aturan tepat satu sumber valid untuk `financial_transactions`: tepat satu dari tujuh FK sumber yang disetujui terisi, dengan unique source posting;
 - aturan minimal satu pemicu rework (incident atau QC);
 - aturan total handover kumulatif tidak melebihi quantity order;
 - aturan total refund tidak melebihi actual received amount.
@@ -102,7 +102,7 @@ CHECK SQL saja tidak cukup untuk aturan lintas baris atau agregat. Aturan terseb
 - `payment_order_allocations`, `payment_deposit_allocations`, dan `payment_credit_allocations` tetap tiga tabel alokasi terpisah. Jangan menggantinya dengan tabel alokasi generik tanpa keputusan pengguna.
 - D16 `customer_deposit_transactions` dan D19 `customer_credit_transactions` dapat mengisi `settlement_id` nullable untuk mencatat pemakaian saldo yang sudah ada. Pemakaian deposit/kredit bukan penerimaan uang baru dan tidak membuat `financial_transactions` baru.
 - Penyelesaian settlement, alokasi pembayaran, pemakaian saldo, dan perubahan status kewajiban yang saling bergantung harus atomik/idempotent. Settlement COMPLETED tidak boleh diedit/dihapus; koreksi melalui reversal tertaut.
-- `financial_transactions` adalah header kejadian finansial dengan tepat satu sumber dari enam FK: `payment_id`, `expense_payment_allocation_id`, `refund_id`, `supplier_payment_id`, `account_transfer_id`, atau `account_adjustment_id`. Setiap sumber maksimal menghasilkan satu posting yang sah.
+- `financial_transactions` adalah header kejadian finansial dengan tepat satu sumber dari tujuh FK: `payment_id`, `expense_payment_allocation_id`, `refund_id`, `supplier_payment_id`, `account_transfer_id`, atau `account_adjustment_id`. Setiap sumber maksimal menghasilkan satu posting yang sah.
 - `account_adjustments` memiliki alur `PENDING → APPROVED → POSTED` atau `REJECTED`; `approved_by_user_id` dan `approved_at` wajib tersedia sebelum POSTED. Hanya adjustment APPROVED yang boleh membuat satu `financial_transactions` melalui `account_adjustment_id` dan satu `account_transactions` pada rekening terkait. Pembuatan adjustment, perubahan status, dan posting harus atomik/idempotent; adjustment POSTED tidak diedit atau dihapus.
 - `account_transactions` adalah ledger posting rekening. Saldo merupakan proyeksi, bukan nilai yang diedit langsung.
 - `account_adjustments` adalah sumber eksplisit untuk koreksi rekening; wajib memiliki alasan, pemohon, persetujuan pemilik sebelum POSTED, dan jejak audit. Satu adjustment POSTED menghasilkan satu `financial_transactions` melalui `account_adjustment_id` dan posting rekening terkait. Bukan pengganti transaksi penerimaan/pengeluaran normal.
@@ -159,7 +159,7 @@ CHECK SQL saja tidak cukup untuk aturan lintas baris atau agregat. Aturan terseb
 - Verifikasi teknis `customers.credit_limit_amount`: default 0, nilai positif sebagai limit, NULL tanpa batas, audit perubahan, dan pengecualian over-limit hanya dengan approval pemilik yang tercatat.
 - Verifikasi teknis D21 `account_transfers`: composite FK, UNIQUE/CHECK, index, atomicity, idempotency, dan migration. Definisi konseptual 13 kolom telah direkonsiliasi; DDL/runtime belum lulus.
 - Verifikasi teknis tiga tabel alokasi pembayaran (`payment_order_allocations`, `payment_deposit_allocations`, `payment_credit_allocations`): FK tenant-aware, batas alokasi terhadap sumber, unique/index, dan atomic posting.
-- Audit pola referensi sumber pada tabel selain `financial_transactions`; enam FK sumber `financial_transactions` sudah ditetapkan secara eksplisit, tetapi desain tabel lain tidak boleh diasumsikan sama.
+- Audit pola referensi sumber pada tabel selain `financial_transactions`; tujuh FK sumber `financial_transactions` sudah ditetapkan secara eksplisit, tetapi desain tabel lain tidak boleh diasumsikan sama.
 - FIFO vs weighted average.
 - Tabel/aturan konversi unit.
 - Relasi maintenance cost ke expense.
@@ -187,7 +187,11 @@ Dokumen ini merupakan standar kerja fisik, bukan DDL siap migrasi. DDL harus dib
 - G: `business_settings`, `business_setting_versions`, `document_number_sequences`.
 - H LOCAL: `central_approval_request_queue`, `central_announcement_cache`, `announcement_acknowledgement_queue`; H=8 LOCAL+30 SERVER.
 - E SERVER: `partner_program_rules` authoritative dan `central_partner_rewards`; E LOCAL juga memiliki cache `partner_program_rules`.
-- D LOCAL: 24 tabel termasuk `payment_settlements` (D3A), `account_adjustments` (D8A), dan `customer_credit_transfers` (D19A); `supplier_payments` tetap MVP Lanjutan. F LOCAL: `inventory_batch_allocations`.
+- D LOCAL: 25 tabel termasuk `payment_settlements` (D3A), `account_adjustments` (D8A), dan `customer_credit_transfers` (D19A); `supplier_payments` tetap MVP Lanjutan. F LOCAL: `inventory_batch_allocations`.
 - Server acknowledgement: `announcement_acknowledgements`.
 
-Ini menetapkan ownership dan baseline inventaris, bukan kelengkapan schema. Total aktif 175 identitas fisik (143 LOCAL+32 SERVER), 174 nama berbeda; Domain D=24 LOCAL (23 MVP Inti + 1 MVP Lanjutan). Kolom, PK/FK, unique/check, index, tenant constraints, atomicity/idempotency, dan migration tetap perlu diuji.
+Ini menetapkan ownership dan baseline inventaris, bukan kelengkapan schema. Total aktif 176 identitas fisik (144 LOCAL+32 SERVER), 175 nama berbeda; Domain D=25 LOCAL (24 MVP Inti + 1 MVP Lanjutan). Kolom, PK/FK, unique/check, index, tenant constraints, atomicity/idempotency, dan migration tetap perlu diuji.
+
+
+## R-FIN-07 — keputusan konseptual final (10 Desember 2026)
+Kas kecil menggunakan akun PETTY_CASH; top-up melalui transfer internal; pengeluaran melalui expenses/expense_payment_allocations; cash count adalah snapshot dan selisih yang disetujui owner memakai account_adjustments. Kontribusi modal, return modal, prive, pinjaman pemilik, dan pembayaran kembali memakai D22 owner_funding_transactions serta FK sumber ketujuh financial_transactions. Klasifikasi ekuitas/kewajiban dipisahkan dari pendapatan/biaya. Status spesifikasi selesai; DDL, constraints, atomicity/idempotency, reversal, dan pengujian teknis tetap terbuka.
