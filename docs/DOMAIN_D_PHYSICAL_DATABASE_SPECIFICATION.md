@@ -215,3 +215,6 @@ Uji fresh SQLite/Room seluruh 26 tabel, FK tenant-negative, CHECK/UNIQUE, one-so
 DOC-036 `docs/TECHNICAL_FINALIZATION_DECISIONS_A-H.md` dan DEC-107–115 pada Decision Register adalah keputusan teknis terbaru dan mengesampingkan status residual yang lebih lama pada dokumen ini bila berbeda.
 
 **Status:** Source mapping D16/D19 dan transfer pair cardinality disahkan melalui DEC-108; ledger/posting/reversal TECH-VERIFY OPEN. Spesifikasi keputusan tidak sama dengan DDL/migration/runtime TECH-VERIFY. Tidak ada implementasi atau pengujian yang diklaim dari addendum dokumentasi ini.
+
+### Addendum enum ledger transfer — DEC-108
+D16 dan D19 memiliki transaction_type TRANSFER. D16 TRANSFER mewajibkan deposit_transfer_id; D19 TRANSFER mewajibkan credit_transfer_id. D17/D19A COMPLETED harus membuat tepat dua entry TRANSFER dengan amount sama: OUT pada akun sumber dan IN pada akun tujuan. Header dan kedua entry atomik; transfer saldo pelanggan tidak membuat D7/D8. Reversal penuh dibatasi satu per transaksi asal dengan partial UNIQUE reference_transaction_id.
