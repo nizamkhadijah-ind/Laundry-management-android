@@ -8,6 +8,7 @@
 - **Status Langkah 2:** COMPLETE — rekonsiliasi identitas Domain A selesai; A11 disahkan melalui DEC-085.
 - **Status Langkah 3:** COMPLETE — audit silang seluruh 178 identitas Domain A–H PASS tanpa pengecualian identitas aktif.
 - **Status Langkah 4:** COMPLETE — CG-05 PASS pada tingkat spesifikasi dokumentasi; seluruh 178 identitas fisik telah dicocokkan dengan ERD dan relasi/FK yang dinyatakan telah dipetakan ke Data Dictionary. Status ini bukan TECH-VERIFIED/DDL/runtime.
+- **Status Langkah 5:** IN PROGRESS — audit dependency dan kesiapan pengujian telah dilakukan; hasil PARTIAL / NOT READY untuk implementasi luas. Blocker tercatat pada Bagian 13 dan Verification Matrix Bagian 2Z.6.
 - **Status consistency gate keseluruhan:** **IN PROGRESS** — audit identitas lintas Domain A–H lulus; tahapan consistency gate berikutnya tetap berjalan sesuai enam langkah.
 - **Larangan:** pembuatan/perubahan DDL, Entity, DAO, schema server, dan migration tidak diizinkan berdasarkan dokumen ini saja.
 
@@ -89,10 +90,10 @@ Status awal semua pasangan adalah NOT AUDITED kecuali jika ada bukti audit spesi
 | CG-09 | Physical Specification ↔ Constraint Audit | Constraint wajib vs temuan/gap audit per domain | NOT AUDITED | D/H dan domain lain telah diaudit terhadap implementasi; hasil implementasi tidak sama dengan kelengkapan spesifikasi. |
 | CG-10 | API Sync Contract ↔ Architecture ↔ Inventory | Otoritas data, batas LOCAL/SERVER, outbox/inbox, sync | BLOCKED BY OPEN DECISIONS | Backend pusat, auth, endpoint/payload dan beberapa aspek sync masih OPEN/DEFERRED. |
 | CG-11 | Security ↔ Architecture ↔ Physical Specification | Tenant isolation, otorisasi, audit, enkripsi, backup/restore | NOT AUDITED | Enkripsi DB lokal dan kebijakan backup/retensi belum final. |
-| CG-12 | Test Strategy ↔ Business Rules/Physical Specification | Setiap invarian/constraint memiliki test case dan expected result | NOT AUDITED | Test harness saat ini terutama mencakup entitas core A/security; belum mencakup domain database lainnya. |
+| CG-12 | Test Strategy ↔ Business Rules/Physical Specification | Setiap invarian/constraint memiliki test case dan expected result | PARTIAL — traceability awal ada; test source operasional hanya core A/security | 16 file / 148 unit test source terkonsentrasi di A/security/app shell; B–H belum memiliki test operasional. TC-SYNC-001 dipisahkan dari M6 ke sync/H mendatang. Lihat Verification Matrix 2Z.6. |
 | CG-13 | Verification Matrix ↔ seluruh dokumen kanonis | Status bukti tidak bertentangan dan memiliki referensi | NOT AUDITED | Matrix telah merekam audit Domain A–H dan readiness; status gate keseluruhan belum lulus. |
 | CG-14 | Risk Register ↔ Decision Register/Verification Matrix | Semua OPEN, BLOCKED, risiko P1/P2 konsisten | NOT AUDITED | R-DB-12, R-DB-13, R-DB-14 tercatat; perlu verifikasi status aktual dan keterlacakan. |
-| CG-15 | Implementation Roadmap ↔ dependency ERD/MVP | Urutan slice implementasi dan prasyarat | NOT AUDITED | Readiness audit menyarankan Domain A direkonsiliasi sebelum slice Domain B. |
+| CG-15 | Implementation Roadmap ↔ dependency ERD/MVP | Urutan slice implementasi dan prasyarat | PARTIAL — dependency MVP dipetakan; scope/status aktual masih memiliki blocker | Dependency M0–M6/H dipetakan; M0/M1 partial, M2–M6 not implemented. Scope employee management/forced PIN UI belum selaras dengan M1-02. Lihat Roadmap dan Verification Matrix 2Z.6. |
 | CG-16 | Change Log ↔ seluruh hasil perubahan | Commit, file, alasan, dampak, migration, status | NOT AUDITED | Riwayat commit perlu diperiksa saat setiap temuan ditutup. |
 | CG-17 | Dokumen supporting/legacy ↔ dokumen kanonis | Penanda superseded, rujukan dan larangan otoritas paralel | NOT AUDITED | `DATABASE_ERD.md` dan `DATABASE_INVENTORY.md` historis; status `DATA_DICTIONARY_GROUP_A.md` perlu ditegaskan. |
 
@@ -306,3 +307,44 @@ Keputusan DEC-086 menyelaraskan ERD Bagian 5.3/6.3 dan Data Dictionary C5: task_
 - Data Dictionary mendapat suplemen target FK dan kardinalitas untuk relasi yang sebelumnya ditulis generik atau belum ditampilkan pada ERD.
 - Ditemukan konflik dua arah nullable antara E26 `promotion_communications.communication_log_id` dan G13 `communication_logs.promotion_communication_id`. Rekomendasi kanonis adalah mempertahankan G13 FK ke E26 dan menghapus E26 FK balik; menunggu persetujuan pengguna.
 - CG-05-04 tetap PARTIAL/OPEN; CG-05 dan Langkah 4 tetap IN PROGRESS. Tidak ada DDL, Entity, DAO, migration, atau kode diubah.
+
+
+## 13. Hasil Langkah 5 — Audit Dependensi dan Kesiapan Pengujian (10 Desember 2026)
+
+**Status Langkah 5: IN PROGRESS / NOT PASS.** Audit dependency dan readiness telah dijalankan serta didokumentasikan, tetapi kesiapan belum memenuhi syarat PASS.
+
+### 13.1 Dependency audit
+
+- Urutan M0 → M1 → M2 → M3 → M4 → M5 → M6 dipetakan pada Roadmap. Ketergantungan penting dicatat: root `businesses` sebelum `users`; `users` sebelum permissions/session; customer dan service/catalog sebelum orders/order_items; orders/order_items sebelum produksi/QC/handover dan finance; payment base sebelum sub-slice keuangan lanjutan; local DB + attachment sebelum backup/restore.
+- Server/H/sync bukan dependency global untuk MVP lokal offline-first. DEC-058/OPEN-06/OPEN-07 hanya memblokir backend dan sync.
+- DEC-OPEN-01/11 membatasi acceptance M4; DEC-OPEN-04/05 membatasi inventory costing/unit; DEC-OPEN-08/09 membatasi keamanan backup/retensi dan release luas.
+
+### 13.2 Test readiness audit
+
+| Pemeriksaan | Bukti | Status |
+|---|---|---|
+| Unit test source | 16 file / 148 deklarasi `@Test`, fokus A/security/app shell | PARTIAL |
+| Room schema | AppDatabase version 5, schema export repository hanya 1–4 | FAIL / GAP |
+| Migration test | 9 skenario source termasuk 4→5 dan fresh v5 | SOURCE AVAILABLE; CI terbaru belum membuktikan |
+| CI terbaru | Run 48506083820 SUCCESS pada commit 5084adcf; code commit 4af66c4 sesudahnya mengubah schema v5 dan UI/test | STALE — latest code NOT RUN |
+| Workflow trigger | `workflow_dispatch` saja; unit test + assembleDebug | LIMITED |
+| Instrumentation/device | Tidak ada `app/src/androidTest`; bukti uji fisik tidak ditemukan | NOT VERIFIED |
+| Test B–H | Belum ada test source operasional B–H | NOT READY |
+
+### 13.3 Temuan terbuka
+
+1. Schema export v5 belum disimpan di repository.
+2. CI belum dijalankan pada code commit 4af66c4 atau HEAD audit; run sukses 5084adcf tidak boleh dipakai sebagai bukti kode v5.
+3. Tidak ada instrumentation test atau bukti uji perangkat pada snapshot audit.
+4. Test ID B–H masih berupa traceability plan, bukan test source.
+5. `EmployeeManagementScreen` dan `ForcePinChangeScreen` sudah ada di source, sedangkan Roadmap M1-02 mengecualikan UI login/manajemen staf; Decision Register belum mencatat persetujuan scope tersebut.
+6. TC-SYNC-001 sebelumnya diletakkan pada M6 walaupun sync/H deferred; Test Strategy telah mengoreksi pemisahan ini.
+
+### 13.4 Putusan
+
+- **Dependency map:** PARTIAL — urutan utama telah dicatat; beberapa keputusan domain tetap membatasi milestone spesifik.
+- **Test readiness:** NOT READY FOR BROAD IMPLEMENTATION.
+- **Langkah 5:** IN PROGRESS / NOT PASS sampai blocker kesiapan pengujian dan scope yang dicatat diselesaikan serta dibuktikan.
+- **Consistency gate keseluruhan:** tetap IN PROGRESS. Langkah 4 tetap COMPLETE. Tidak ada DDL, Entity, DAO, schema server, migration, atau kode aplikasi yang dibuat/diubah dalam Langkah 5.
+
+Bukti detail: `VERIFICATION_MATRIX_AND_PLAN.md` Bagian 2Z.6, `TEST_STRATEGY_ACCEPTANCE_MATRIX.md`, dan `IMPLEMENTATION_ROADMAP.md`.
