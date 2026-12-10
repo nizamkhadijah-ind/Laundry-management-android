@@ -186,3 +186,17 @@ DOC-028 `DOMAIN_B_PHYSICAL_DATABASE_SPECIFICATION.md` merinci kontrak fisik kand
 ## 12. Penutupan audit spesifikasi Domain B
 
 Pada 10 Desember 2026, pengguna mendelegasikan penyelesaian keputusan teknis yang belum terselesaikan agar mengikuti rekomendasi arsitektur. DEC-097–106 ditambahkan; DOC-028, Data Dictionary, ERD, Decision Register, dan Change Log diperbarui. Domain B berstatus SPECIFICATION-RESOLVED FOR REVIEW. Ini bukan DDL final, bukan migration, bukan implementasi Room, dan bukan TECH-VERIFY PASS. Seluruh cross-domain dependency (terutama C/D/G), test, schema export, serta migration masih harus diverifikasi sebelum kode.
+
+
+## 13. Finalisasi spesifikasi fisik Domain C–H — DOC-029–035 (10 Desember 2026)
+
+Domain C–H kini memiliki dokumen spesifikasi fisik kandidat:
+- DOC-029 Domain C — 15 tabel LOCAL.
+- DOC-030 Domain D — 26 tabel LOCAL; koreksi stale count 24 pada Data Dictionary.
+- DOC-031 Domain E — 26 LOCAL + 2 SERVER; cache/authority dipisahkan.
+- DOC-032 Domain F — 23 LOCAL; seluruhnya MVP Lanjutan menurut Master Table Inventory; DEC-OPEN-04/05 tetap OPEN.
+- DOC-033 Domain G — 25 LOCAL; G1–G3 canonical; backup/restore/SAF and retention gaps tetap OPEN.
+- DOC-034 Domain H — 8 LOCAL + 30 SERVER; server DDL belum dapat dibekukan sebelum engine/API/auth/signature dipilih.
+- DOC-035 cross-domain A–H audit memetakan transaksi B/C/D/E, D/F double-posting, E/H source of truth, dan G/H restore/sync.
+
+**Putusan tahap:** spesifikasi fisik A–H COMPLETE FOR REVIEW, bukan TECH-VERIFIED. Tidak ada DDL, Room Entity/DAO, schema server, migration, source aplikasi, build, atau test yang dibuat/dijalankan. Global schema freeze tetap BLOCKED sampai rekomendasi dan keputusan OPEN ditutup serta executable schema/test tersedia.
