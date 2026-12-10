@@ -187,3 +187,12 @@ Format entri: YYYY-MM-DD | DOC/DEC ID | perubahan | alasan | dampak | migration 
 - **Perubahan:** hanya pencatatan status dan bukti pada master gate. ERD, Data Dictionary, kode, DDL, Entity, DAO, schema server, dan migration tidak diubah.
 - **Commit master gate:** `f3eac56dfd8e929a3e742bf5c694d37125e13d4e`.
 - **Verifikasi:** file master gate dan Change Log di-fetch ulang setelah update.
+
+
+## 2026-12-10 — Penyelesaian CG-05-01: relasi target `tasks`
+
+- **Keputusan:** DEC-086 menetapkan `task_scope` dan target eksplisit melalui FK nullable terpisah untuk order, order item, snapshot tahap produksi, dan incident; GENERAL tidak memiliki target. Composite FK memakai `business_id`; CHECK memastikan hanya target sesuai scope yang terisi.
+- **Dokumen diselaraskan:** `ERD_INDUK_FINAL.md` Bagian 5.3/6.3, `DATA_DICTIONARY_FINAL.md` C5, `DECISION_REGISTER.md`, dan `CONSISTENCY_GATE_MASTER_MATRIX.md`.
+- **Hasil:** CG-05-01 RESOLVED. Kontrak tidak lagi memakai `target_type` + `target_id` non-FK.
+- **Batas:** CG-05 dan Langkah 4 tetap IN PROGRESS sampai audit menyeluruh seluruh relasi/kardinalitas/FK dalam cakupannya selesai. Tidak ada DDL, Entity, DAO, schema server, migration, atau kode yang dibuat/diubah.
+- **Verifikasi:** seluruh dokumen yang diperbarui di-fetch ulang dari GitHub dan konten diverifikasi.
