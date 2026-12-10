@@ -1983,9 +1983,9 @@ Mencatat mutasi deposit pelanggan.
 | transaction_type         | TEXT    | TOP_UP, PAYMENT, REFUND, REVERSAL, ADJUSTMENT |
 | direction                | TEXT    | IN, OUT                                       |
 | amount                   | INTEGER | Rupiah                                        |
-| source_payment_id        | TEXT    | Nullable                                      |
-| source_order_id          | TEXT    | Nullable                                      |
-| reference_transaction_id | TEXT    | Nullable                                      |
+| source_payment_id        | TEXT    | Nullable, FK ke payments                    |
+| source_order_id          | TEXT    | Nullable, FK ke orders                       |
+| reference_transaction_id | TEXT    | Nullable, FK self-reference ke customer_deposit_transactions |
 | settlement_id             | TEXT    | Nullable, FK ke payment_settlements          |
 | deposit_transfer_id       | TEXT    | Nullable, FK ke customer_deposit_transfers   |
 | reason                   | TEXT    | Nullable                                      |
@@ -2012,7 +2012,7 @@ Mencatat pemindahan deposit antar pelanggan.
 | Kolom                  | Tipe    | Ketentuan |
 | ---------------------- | ------- | --------- |
 | id                     | TEXT    | PK        |
-| business_id            | TEXT    | Wajib     |
+| business_id            | TEXT    | Wajib, FK ke businesses |
 | source_deposit_id      | TEXT    | FK        |
 | destination_deposit_id | TEXT    | FK        |
 | amount                 | INTEGER | Rupiah    |
@@ -2421,8 +2421,8 @@ Ledger seluruh mutasi poin pelanggan.
 | transaction_type         | TEXT    | EARN, REDEEM, EXPIRE, REVERSAL, ADJUSTMENT |
 | direction                | TEXT    | IN, OUT                                    |
 | points                   | INTEGER | Wajib                                      |
-| source_order_id          | TEXT    | Nullable                                   |
-| reference_transaction_id | TEXT    | Nullable                                   |
+| source_order_id          | TEXT    | Nullable, FK ke orders                      |
+| reference_transaction_id | TEXT    | Nullable, FK self-reference ke customer_point_transactions |
 | reason                   | TEXT    | Nullable                                   |
 | created_at               | INTEGER | Wajib                                      |
 
@@ -2466,8 +2466,8 @@ Mencatat permintaan dan pelaksanaan penukaran reward.
 | reward_name_snapshot     | TEXT    | Wajib                                             |
 | points_required_snapshot | INTEGER | Wajib                                             |
 | status                   | TEXT    | PENDING, APPROVED, REJECTED, FULFILLED, CANCELLED |
-| requested_by_user_id     | TEXT    | Nullable                                          |
-| approved_by_user_id      | TEXT    | Nullable                                          |
+| requested_by_user_id     | TEXT    | Nullable, FK ke users                            |
+| approved_by_user_id      | TEXT    | Nullable, FK ke users                            |
 | requested_at             | INTEGER | Wajib                                             |
 | fulfilled_at             | INTEGER | Nullable                                          |
 
@@ -2981,7 +2981,7 @@ Ledger seluruh pergerakan stok.
 | source_stocktake_item_id        | TEXT    | Nullable, FK        |
 | source_adjustment_item_id       | TEXT    | Nullable, FK        |
 | unit_cost_snapshot              | INTEGER | Nullable, rupiah    |
-| created_by_user_id              | TEXT    | Wajib               |
+| created_by_user_id              | TEXT    | Wajib, FK ke users     |
 | created_at                      | INTEGER | Wajib               |
 
 Constraint kritis:
@@ -3010,7 +3010,7 @@ Header pencatatan pemakaian barang.
 | maintenance_record_id | TEXT    | Nullable, FK                         |
 | usage_date            | INTEGER | Wajib                                |
 | notes                 | TEXT    | Nullable                             |
-| created_by_user_id    | TEXT    | Wajib                                |
+| created_by_user_id    | TEXT    | Wajib, FK ke users                   |
 | created_at            | INTEGER | Wajib                                |
 
 Aturan:
@@ -3632,7 +3632,7 @@ Menyimpan snapshot dokumen yang sudah diterbitkan.
 | document_snapshot   | TEXT    | Wajib                                 |
 | file_attachment_id  | TEXT    | Nullable, FK                          |
 | issued_at           | INTEGER | Wajib                                 |
-| created_by_user_id  | TEXT    | Nullable                              |
+| created_by_user_id  | TEXT    | Nullable, FK ke users                 |
 
 Aturan:
 
@@ -5060,5 +5060,25 @@ Pemetaan berikut melengkapi CG-05-04. Target FK dan kardinalitas dibaca bersama 
 | H34 central_announcements SERVER | created_by_admin_id | central_admin_users | Setiap pengumuman dibuat satu admin. |
 | H35 announcement_targets SERVER | announcement_id | central_announcements | Setiap target milik satu pengumuman; target_reference_id bukan FK. |
 | H36 announcement_acknowledgements SERVER | announcement_id, central_business_id | central_announcements, central_businesses | Setiap ACK menunjuk satu pengumuman dan satu business. |
+
+
+| D12 refunds | payment_id, order_id nullable, refund_method_id, refund_account_id | payments, orders, payment_methods, financial_accounts | Payment asal dan metode/akun refund wajib; order opsional. |
+| D13 receivables | customer_id, order_id nullable | customers, orders | Setiap receivable milik satu customer; dapat terkait 0..1 order. |
+| D15 customer_deposits | customer_id | customers | Setiap akun deposit milik satu customer. |
+| D16 customer_deposit_transactions | deposit_id, source_payment_id nullable, source_order_id nullable, reference_transaction_id nullable, settlement_id nullable, deposit_transfer_id nullable | customer_deposits, payments, orders, self-reference, payment_settlements, customer_deposit_transfers | Deposit wajib; sumber dan referensi mutasi opsional sesuai transaction_type. |
+| D18 customer_credits | customer_id | customers | Setiap akun kredit milik satu customer. |
+| D19 customer_credit_transactions | credit_id, source_payment_id nullable, source_order_id nullable, reference_transaction_id nullable, settlement_id nullable, credit_transfer_id nullable, created_by_user_id nullable | customer_credits, payments, orders, self-reference, payment_settlements, customer_credit_transfers, users | Kredit wajib; sumber/referensi dan aktor opsional sesuai transaction_type. |
+| E3 customer_memberships | customer_id, program_id, current_tier_id nullable | customers, membership_programs, membership_tiers | Customer/program wajib; current tier opsional. |
+| E6 customer_point_lots | customer_id, program_id | customers, customer_loyalty_programs | Setiap lot menunjuk satu customer dan satu program loyalitas. |
+| E7 customer_point_transactions | customer_id, point_lot_id nullable, source_order_id nullable, reference_transaction_id nullable | customers, customer_point_lots, orders, self-reference | Customer wajib; lot/order/reversal reference opsional sesuai jenis mutasi. |
+| E9 customer_reward_redemptions | customer_id, reward_id, requested_by_user_id nullable, approved_by_user_id nullable | customers, customer_rewards, users | Customer/reward wajib; requester/approver opsional. |
+| E11 perfume_partner_profiles | business_id | businesses | Setiap profil mitra terhubung ke satu usaha lokal. |
+| E14 partner_credit_transactions | partner_profile_id, credit_lot_id nullable, source_order_id nullable, reference_transaction_id nullable | perfume_partner_profiles, partner_credit_lots, orders, self-reference | Profil wajib; lot/order/reversal reference opsional. central_approval_id adalah ID pusat eksternal, bukan FK lokal. |
+| E15 partner_credit_usage_allocations | credit_transaction_id, credit_lot_id, order_id | partner_credit_transactions, partner_credit_lots, orders | Setiap alokasi menunjuk satu mutasi kredit, satu lot, dan satu order. |
+| E16 partner_point_lots | partner_profile_id | perfume_partner_profiles | Setiap lot poin milik satu profil mitra. |
+| F3 inventory_movements | inventory_item_id, source_purchase_receipt_item_id nullable, source_inventory_usage_item_id nullable, source_stocktake_item_id nullable, source_adjustment_item_id nullable, created_by_user_id | inventory_items, inventory_purchase_receipt_items, inventory_usage_items, stocktake_items, inventory_adjustment_items, users | Item dan pembuat wajib; empat sumber opsional secara kolom, dengan aturan tepat satu sumber terisi. |
+| F4 inventory_usages | order_id nullable, maintenance_record_id nullable, created_by_user_id | orders, asset_maintenance_records, users | Order/perawatan opsional; pembuat wajib. |
+| G6 receipt_documents | template_version_id, order_id nullable, payment_id nullable, file_attachment_id nullable | receipt_template_versions, orders, payments, attachments | Template wajib; order/payment/file opsional sesuai document_type dan aturan tepat satu sumber transaksi. |
+| G8 reminder_instances | reminder_rule_id, target_order_id nullable, target_payment_id nullable | reminder_rules, orders, payments | Rule wajib; target order/payment opsional dan mengikuti target_type. |
 
 Referensi eksternal non-FK: E12 central_rule_id, E20 central_reward_id, E17 central_approval_id, E18 product_reference_id, H-L07/H-L08 announcement_id, H31 target_entity_id, dan H35 target_reference_id menunjuk identitas/payload pusat atau target heterogen. Tidak dibuat FK lintas database atau FK polimorfik palsu. Audit tipe, composite FK tenant-aware, UNIQUE/CHECK, index, dan referential action tetap terpisah.
