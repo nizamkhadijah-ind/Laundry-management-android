@@ -290,3 +290,11 @@ Format entri: YYYY-MM-DD | DOC/DEC ID | perubahan | alasan | dampak | migration 
 ### Addendum Tahap 6 — hasil akhir CI setelah merge PR #6
 
 Run push `48569488772` pada commit `56eacca6fa8c45e3cf2439e49f4b2bc38f12fd13` selesai dengan `completed / success`. Status `in_progress` pada catatan audit awal diperbarui; hasil CI ini tidak menyatakan uji perangkat fisik atau release acceptance lulus.
+
+
+## 10 Desember 2026 — Tahap 2–3 persiapan implementasi M1-02
+
+- DOC-020 menetapkan M1-02 sebagai slice audit aktif berdasarkan DEC-090 dan Roadmap; tidak membuat keputusan produk baru.
+- DOC-021 mengaudit source Room/repository/UI/test dan dependency aktual: businesses, users, user_sessions, registered_devices; user_permissions tetap M1-03 dan audit_logs dicatat sebagai dependency terbuka.
+- Temuan: edit data pegawai dan reset PIN oleh OWNER belum ditemukan pada source; implementasi M1-02 bergantung pada sesi/perangkat yang roadmap tempatkan di M1-04; Room schema export v5 tidak ditemukan pada tree main; CHECK SQL untuk role/status/must_change_pin belum terlihat; kebutuhan audit log akun perlu diputuskan.
+- Tidak ada perubahan kode aplikasi, DDL, Entity, DAO, migration, atau keputusan produk. Tahap 3 selesai sebagai audit awal, bukan TECH-VERIFIED atau izin implementasi.
