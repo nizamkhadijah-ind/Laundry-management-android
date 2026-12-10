@@ -559,3 +559,14 @@ Spesifikasi fisik kandidat per domain telah disusun untuk review:
 | A–H | DOC-035 CROSS_DOMAIN_PHYSICAL_SPEC_A-H_AUDIT.md | CROSS-DOMAIN REVIEW-RESOLVED WITH OPEN ITEMS | Remaining decision and TECH-VERIFY items below |
 
 **Batas status:** identitas/ownership PASS pada Consistency Gate tidak berarti definisi fisik, DDL, migration, atau runtime PASS. Tidak ada domain A–H yang dinyatakan TECH-VERIFIED menyeluruh. Tidak ada DDL/Room/server migration/build/test dibuat atau dijalankan melalui finalisasi dokumen ini. Global schema freeze tetap BLOCKED.
+
+
+### Addendum audit fisik D/F — 10 Desember 2026
+
+DOC-030 dan DOC-032 diperketat setelah pemeriksaan kedua:
+- Alokasi payment D4+D5+D6 harus diuji sebagai satu total gabungan terhadap D3.net_received_amount; tidak cukup memeriksa tiap tabel sendiri-sendiri.
+- D7/D8 source uniqueness belum membuktikan cardinality posting yang wajib; tepat satu posting untuk sumber normal dan tepat dua untuk transfer D21 harus diuji.
+- D23 CASH_VARIANCE harus mempunyai provenance yang dapat dibuktikan ke cash count nonzero yang disetujui.
+- F12/F13 memerlukan snapshot cutoff/watermark yang stabil; DD saat ini belum menampilkan field tersebut.
+- F17 perlu unique key movement + batch untuk menghindari alokasi ganda.
+Status seluruh item tetap OPEN/TECH-VERIFY OPEN sampai schema dan tests tersedia.
