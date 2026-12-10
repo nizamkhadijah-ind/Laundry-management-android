@@ -122,3 +122,8 @@ Blocker: kehilangan/korupsi data, tenant leak, duplicate ledger, bypass security
 **LANGKAH 5 AUDIT: COMPLETE — PASS.** Deliverable audit dependency dan kesiapan pengujian telah lengkap; CI unit test/debug build dan schema export v5 lulus pada PR run, dan workflow otomatis sudah merged ke main. Ini bukan release PASS. Acceptance execution M0/M1 masih memerlukan uji perangkat fisik; M2–M6 tetap NOT READY sampai slice dan test operasional masing-masing diimplementasikan.
 
 Sisa bukti readiness adalah uji perangkat fisik M0/M1, instrumentation/connected-device bila diperlukan oleh acceptance, dan test operasional tiap domain saat milestone B–H dibangun. Pada snapshot historis ini, run pasca-merge main masih berjalan. Status terkini dicatat terpisah pada Tahap 6 dan tidak mengubah hasil run historis yang telah selesai. Status acceptance milestone tetap terpisah: M0/M1 menunggu uji fisik; B–H menunggu implementasi dan test per domain. Hal ini tidak membatalkan PASS untuk deliverable audit Langkah 5.
+
+
+### Addendum CI terbaru — 10 Desember 2026
+
+Run push `48569488772` pada merge commit PR #6 `56eacca6fa8c45e3cf2439e49f4b2bc38f12fd13` telah selesai dengan status `completed / success`. Ini adalah bukti CI untuk commit tersebut; bukan bukti uji perangkat fisik M0/M1 atau acceptance operasional B–H.
