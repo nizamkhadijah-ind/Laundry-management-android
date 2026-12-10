@@ -1954,34 +1954,35 @@ Menyimpan akun kredit pelanggan yang berasal dari kelebihan pembayaran atau meka
 
 Kredit pelanggan berbeda dari deposit. Jangan menyatukan kedua saldo tersebut.
 
-### D19. `customer_credit_transactions`
+### ### D19. customer_credit_transactions
 
 MVP Inti
+
 Mencatat mutasi kredit pelanggan.
 
-| Kolom                    | Tipe    | Ketentuan                             |
-| ------------------------ | ------- | ------------------------------------- |
-| id                       | TEXT    | PK                                    |
-| business_id              | TEXT    | Wajib                                 |
-| credit_id        
+| Kolom | Tipe | Ketentuan |
+|---|---|---|
+| id | TEXT | PK, UUIDv4 |
+| business_id | TEXT | Wajib |
+| credit_id | TEXT | FK ke customer_credits |
+| transaction_type | TEXT | TOP_UP, PAYMENT, REVERSAL, ADJUSTMENT |
+| direction | TEXT | IN, OUT |
+| amount | INTEGER | Rupiah, harus > 0 |
+| source_payment_id | TEXT | Nullable, FK ke payments |
+| source_order_id | TEXT | Nullable, FK ke orders |
+| reference_transaction_id | TEXT | Nullable, FK ke customer_credit_transactions |
+| settlement_id | TEXT | Nullable, FK ke payment_settlements |
+| credit_transfer_id | TEXT | Nullable, FK ke customer_credit_transfers |
+| reason | TEXT | Nullable |
+| created_by_user_id | TEXT | Nullable, FK ke users |
+| created_at | INTEGER | Wajib |
 
-D19. customer_credit_transactions
-Mencatat mutasi kredit pelanggan.
-Kolom Tipe Ketentuan
-id TEXT PK
-business_id TEXT Wajib
-credit_id TEXT FK
-transaction_type TEXT TOP_UP, PAYMENT, REVERSAL, ADJUSTMENT
-direction TEXT IN, OUT
-amount INTEGER Rupiah
-source_payment_id TEXT Nullable
-source_order_id TEXT Nullable
-reference_transaction_id TEXT Nullable
-reason TEXT Nullable
-created_at INTEGER Wajib
+Aturan:
 
-
-Semua mutasi harus mempunyai sumber yang dapat ditelusuri. Saldo negatif dilarang kecuali ada kebijakan khusus yang disetujui dan dirancang terpisah.
+* Semua mutasi harus mempunyai sumber yang dapat ditelusuri; saldo negatif dilarang.
+* Mutasi penggunaan kredit untuk settlement ditautkan ke settlement_id; mutasi transfer ditautkan ke credit_transfer_id.
+* Transfer menghasilkan pasangan OUT/IN dengan nominal identik. Kedua baris harus berada pada usaha yang sama dan dibuat atomik bersama header transfer.
+* Reversal harus merujuk transaksi asal; mutasi historis tidak boleh diubah atau dihapus.
 
 ### D19A. `customer_credit_transfers`
 
