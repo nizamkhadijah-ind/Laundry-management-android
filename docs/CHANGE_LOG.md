@@ -253,17 +253,17 @@ Format entri: YYYY-MM-DD | DOC/DEC ID | perubahan | alasan | dampak | migration 
 
 ## 2026-12-10 — Tahap 3: inventaris layar dan wireflow
 
-- Menambahkan `docs/SCREEN_INVENTORY_AND_WIREFLOW.md` (DOC-012): inventaris layar M0–M6 dan lanjutan, navigasi, wireflow utama, state, perilaku form/daftar, responsif HP/tablet, aksesibilitas/privasi, dan kriteria penerimaan UI/UX.
-- Memperbarui DOC-011, README, dan Roadmap agar DOC-012 menjadi acuan turunan UI/UX.
+- Menambahkan `docs/SCREEN_INVENTORY_AND_WIREFLOW.md` (DOC-017): inventaris layar M0–M6 dan lanjutan, navigasi, wireflow utama, state, perilaku form/daftar, responsif HP/tablet, aksesibilitas/privasi, dan kriteria penerimaan UI/UX.
+- Memperbarui DOC-011, README, dan Roadmap agar DOC-017 menjadi acuan turunan UI/UX.
 - General login/session M1-04, permission granular, workflow/partial handover, paket, inventory valuation, keamanan, dan backend tetap dibatasi keputusan OPEN/DEFERRED; tidak diasumsikan selesai.
 - Dokumen ini adalah baseline struktur/navigasi, bukan desain visual hi-fi dan bukan bukti implementasi layar.
 - Tidak ada keputusan produk baru, perubahan inventaris 178 identitas, DDL, Room Entity/DAO, migration, atau source aplikasi.
 
 ## 10 Desember 2026 — Tahap 4 NFR, keamanan, privasi, dan backup
 
-- Ditambahkan DOC-013 `docs/NON_FUNCTIONAL_REQUIREMENTS.md` sebagai baseline NFR lintas milestone: performa/sumber daya, reliabilitas/integritas, keamanan, privasi, backup/restore, kompatibilitas, usability, observability, dan maintainability.
+- Ditambahkan DOC-016 `docs/NON_FUNCTIONAL_REQUIREMENTS.md` sebagai baseline NFR lintas milestone: performa/sumber daya, reliabilitas/integritas, keamanan, privasi, backup/restore, kompatibilitas, usability, observability, dan maintainability.
 - DOC-010 `docs/SECURITY_PRIVACY_BACKUP.md` diperluas dengan kontrol implementasi, tenant/authorization, audit/log, storage/key, backup/restore, retensi, dan matriks verifikasi minimum.
-- Roadmap ditautkan ke DOC-013 agar requirement kualitas diterapkan per slice aktif.
+- Roadmap ditautkan ke DOC-016 agar requirement kualitas diterapkan per slice aktif.
 - Status KDF/lockout, owner recovery, enkripsi database/backup, key recovery, retensi, target performa numerik, Android/printer compatibility tetap TBD/OPEN; tidak ada keputusan baru yang disahkan.
 - Dokumentasi saja: tidak ada source aplikasi, DDL, Room Entity/DAO, schema, migration, atau workflow CI yang diubah.
 
@@ -271,7 +271,7 @@ Format entri: YYYY-MM-DD | DOC/DEC ID | perubahan | alasan | dampak | migration 
 
 ## 10 Desember 2026 — Tahap 5: audit spesifikasi fisik database per domain
 
-- Ditambahkan DOC-014 `docs/DATABASE_PHYSICAL_AUDIT_STAGE5.md` yang merangkum status identitas, definisi kolom, relasi/constraint, DDL/migration untuk Domain A–H berdasarkan bukti audit dokumentasi yang tersedia.
+- Ditambahkan DOC-018 `docs/DATABASE_PHYSICAL_AUDIT_STAGE5.md` yang merangkum status identitas, definisi kolom, relasi/constraint, DDL/migration untuk Domain A–H berdasarkan bukti audit dokumentasi yang tersedia.
 - Menegaskan perbedaan identity PASS, specification PARTIAL, dan DDL/TECH-VERIFY OPEN; tidak ada klaim bahwa 178 tabel telah TECH-VERIFIED.
 - Menetapkan urutan TECH-VERIFY per slice dan exit criteria sebelum implementasi fisik.
 - Keputusan OPEN/DEFERRED tetap terbuka; Domain H, valuasi persediaan, dan keputusan keamanan tidak diasumsikan selesai.
