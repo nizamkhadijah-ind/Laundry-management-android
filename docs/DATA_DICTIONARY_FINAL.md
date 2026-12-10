@@ -64,7 +64,7 @@ Constraint:
 
 * UNIQUE `(business_id, id)`.
 
-* Composite FK ke `businesses`.
+* FK `business_id` → `businesses(id)`; `businesses` adalah root tenant dengan PK tunggal `id`. `UNIQUE (business_id, id)` menjadi parent key untuk composite FK dari tabel anak seperti `user_permissions` dan `user_sessions`.
 
 * Setiap usaha harus mempunyai minimal satu pemilik aktif.
 
