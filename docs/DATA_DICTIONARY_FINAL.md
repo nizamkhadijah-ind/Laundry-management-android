@@ -4999,7 +4999,7 @@ Pemetaan berikut melengkapi CG-05-04. Target FK dan kardinalitas dibaca bersama 
 | D3A payment_settlements | created_by_user_id, completed_by_user_id | users | Pembuat wajib; penyelesai opsional. |
 | D3 payments | settlement_id | payment_settlements | Setiap payment wajib pada satu settlement; settlement 0..N payments. |
 | D8A account_adjustments | financial_account_id, requested_by_user_id, approved_by_user_id | financial_accounts, users | Akun dan pemohon wajib; approver opsional sebelum POSTED. |
-| D8A account_adjustments | source posting | D7 financial_transactions | Satu adjustment menghasilkan 0..1 financial transaction. |
+| D7 financial_transactions | account_adjustment_id nullable | D8A account_adjustments | Setiap financial transaction yang bersumber dari adjustment menunjuk satu adjustment; satu adjustment menghasilkan 0..1 financial transaction. |
 | D23 cash_counts | financial_account_id, counted_by_user_id, approved_by_user_id | financial_accounts, users | Akun dan penghitung wajib; approver opsional. |
 | D23 cash_counts | account_adjustment_id nullable UNIQUE | D8A account_adjustments | Count menghasilkan 0..1 adjustment; adjustment maksimal ditautkan ke satu count. |
 
@@ -5013,13 +5013,13 @@ Pemetaan berikut melengkapi CG-05-04. Target FK dan kardinalitas dibaca bersama 
 | D21 account_transfers | from_account_id, to_account_id, transferred_by | financial_accounts (dua peran), users | Setiap transfer menunjuk satu akun asal, satu akun tujuan yang berbeda, dan satu pelaksana; satu financial transaction sumber 0..1 per transfer selesai. |
 | D7 financial_transactions | payment_id, expense_payment_allocation_id, refund_id, supplier_payment_id, account_transfer_id, account_adjustment_id, owner_funding_transaction_id | payments, expense_payment_allocations, refunds, supplier_payments, account_transfers, account_adjustments, owner_funding_transactions | Tepat satu dari tujuh FK sumber wajib terisi. Setiap sumber menghasilkan maksimal satu financial transaction; setiap baris D7 menunjuk tepat satu sumber. |
 | D22 owner_funding_transactions | owner_user_id, requested_by_user_id, approved_by_user_id, financial_account_id | users, financial_accounts | Owner, pemohon, akun wajib; approver opsional. |
-| D22 owner_funding_transactions | source posting | D7 financial_transactions | Satu owner funding transaction menghasilkan 0..1 financial transaction. |
+| D7 financial_transactions | owner_funding_transaction_id nullable | D22 owner_funding_transactions | Setiap financial transaction yang bersumber dari owner funding menunjuk satu transaksi funding; satu owner funding menghasilkan 0..1 financial transaction. |
 | D17 customer_deposit_transfers | source_deposit_id, destination_deposit_id | D15 customer_deposits | Transfer menunjuk satu deposit asal dan satu deposit tujuan. |
-| D17 customer_deposit_transfers | deposit_transfer_id pada ledger | D16 customer_deposit_transactions | Transfer COMPLETED menghasilkan tepat dua mutasi OUT/IN. |
+| D16 customer_deposit_transactions | deposit_transfer_id nullable | D17 customer_deposit_transfers | Setiap mutasi transfer menunjuk satu header transfer; transfer COMPLETED menghasilkan tepat dua mutasi OUT/IN dengan nominal identik. |
 | D16 customer_deposit_transactions | created_by_user_id nullable | users | Aktor pencatat opsional. |
-| D16 customer_deposit_transactions | Transfer COMPLETED menghasilkan tepat dua mutasi OUT/IN. |
+
 | D19A customer_credit_transfers | source_credit_id, destination_credit_id | D18 customer_credits | Transfer menunjuk satu kredit asal dan satu kredit tujuan yang berbeda. |
-| D19A customer_credit_transfers | credit_transfer_id pada ledger | D19 customer_credit_transactions | Transfer COMPLETED menghasilkan tepat dua mutasi OUT/IN. |
+| D19 customer_credit_transactions | credit_transfer_id nullable | D19A customer_credit_transfers | Setiap mutasi transfer menunjuk satu header transfer; transfer COMPLETED menghasilkan tepat dua mutasi OUT/IN dengan nominal identik. |
 | E4 membership_tier_history | membership_id, previous_tier_id nullable, new_tier_id | customer_memberships, membership_tiers | Membership dan tier baru wajib; tier sebelumnya opsional. |
 | E17 partner_point_transactions | partner_profile_id, point_lot_id nullable, source_order_id nullable, reference_transaction_id nullable | perfume_partner_profiles, partner_point_lots, orders, self-reference | Profil wajib; lot/order/reversal reference opsional sesuai jenis mutasi. |
 | E12 partner_program_rules LOCAL cache | business_id | businesses | Cache aturan lokal milik satu business; central_rule_id adalah ID pusat eksternal, bukan FK lintas database. |
@@ -5035,14 +5035,14 @@ Pemetaan berikut melengkapi CG-05-04. Target FK dan kardinalitas dibaca bersama 
 | F17 inventory_batch_allocations | inventory_movement_id, stock_batch_id | inventory_movements, inventory_stock_batches | Setiap alokasi menunjuk satu mutasi dan satu batch. |
 | F20 asset_incidents | asset_id, reported_by_user_id | business_assets, users | Insiden menunjuk satu aset dan satu pelapor. |
 | F22 asset_maintenance_records | asset_id, schedule_id nullable, incident_id nullable, created_by_user_id | business_assets, asset_maintenance_schedules, asset_incidents, users | Aset/pembuat wajib; jadwal/insiden opsional. |
-| F23 asset_maintenance_costs | maintenance_record_id, expense_id nullable | asset_maintenance_records, expenses | Catatan perawatan wajib; expense opsional. |
+| F23 asset_maintenance_costs | maintenance_record_id, expense_id nullable | asset_maintenance_records, expenses | Catatan perawatan wajib; setiap cost dapat tanpa expense atau menunjuk satu expense. Satu expense dapat direferensikan 0..N cost rows karena tidak ada UNIQUE pada expense_id. |
 | G1 business_settings | business_id, updated_by_user_id nullable | businesses, users | Business wajib; updater opsional. |
 | G2 business_setting_versions | business_id, changed_by_user_id nullable | businesses, users | Business wajib; aktor perubahan opsional. |
 | G17 payment_attachments | payment_id, attachment_id | payments, attachments | Setiap relasi lampiran menunjuk satu payment dan satu attachment. |
 | G18 asset_attachments | asset_id, attachment_id | business_assets, attachments | Setiap relasi lampiran menunjuk satu aset dan satu attachment. |
 | G19 maintenance_attachments | maintenance_record_id, attachment_id | asset_maintenance_records, attachments | Setiap relasi lampiran menunjuk satu catatan perawatan dan satu attachment. |
 | G22 backup_files | backup_job_id | backup_jobs | Setiap file backup milik satu job. |
-| G23 restore_jobs | backup_job_id nullable | backup_jobs | Restore dapat merujuk 0..1 job backup. |
+| G23 restore_jobs | backup_job_id nullable | G21 backup_jobs | Setiap restore dapat merujuk 0..1 job backup; satu job backup dapat digunakan oleh 0..N restore jobs. |
 | G25 data_export_files | export_job_id | export_jobs | Setiap file ekspor milik satu job. |
 | H1 business_registration_requests LOCAL | business_id | businesses | Setiap permintaan registrasi lokal milik satu business. |
 | H2 license_cache LOCAL | business_id | businesses | Cache lisensi lokal wajib milik satu business; central_license_id adalah ID lisensi server eksternal, bukan FK lintas database. |
@@ -5096,5 +5096,18 @@ Pemetaan berikut melengkapi CG-05-04. Target FK dan kardinalitas dibaca bersama 
 | F4 inventory_usages | order_id nullable, maintenance_record_id nullable, created_by_user_id | orders, asset_maintenance_records, users | Order/perawatan opsional; pembuat wajib. |
 | G6 receipt_documents | template_version_id, order_id nullable, payment_id nullable, file_attachment_id nullable | receipt_template_versions, orders, payments, attachments | Template wajib; order/payment/file opsional sesuai document_type dan aturan tepat satu sumber transaksi. |
 | G8 reminder_instances | reminder_rule_id, target_order_id nullable, target_payment_id nullable | reminder_rules, orders, payments | Rule wajib; target order/payment opsional dan mengikuti target_type. |
+
+| C4 production_stage_events | order_item_id (bagian composite FK bersama order_id) | B11 order_items | Setiap event menunjuk satu item; satu item dapat memiliki banyak event. Pasangan order/item dijamin oleh DEC-088. |
+| C6 task_assignees | user_id | A2 users | Setiap assignment wajib menunjuk satu user; satu user dapat memiliki banyak assignment. |
+| C13 incidents | order_item_id nullable (bagian composite FK bersama order_id) | B11 order_items | Insiden dapat berlaku pada seluruh order atau menunjuk satu item; jika item terisi, pasangan order/item wajib cocok. |
+| C15 rework_jobs | source_quality_check_id nullable | C7 quality_checks | Rework dapat tidak memiliki sumber QC atau menunjuk satu pemeriksaan QC; satu QC dapat menjadi sumber banyak rework jobs. |
+| D17 customer_deposit_transfers | approved_by_user_id | A2 users | Setiap transfer wajib menunjuk satu user approver. |
+| D19A customer_credit_transfers | requested_by_user_id, approved_by_user_id nullable | A2 users | Pemohon wajib; approver opsional saat PENDING dan wajib sebelum COMPLETED. |
+| E10 customer_point_redemption_allocations | point_lot_id | E6 customer_point_lots | Setiap alokasi menggunakan satu lot poin pelanggan; satu lot dapat dipakai pada banyak alokasi. |
+| E22 partner_point_redemption_allocations | point_lot_id | E16 partner_point_lots | Setiap alokasi menggunakan satu lot poin mitra; satu lot dapat dipakai pada banyak alokasi. |
+| F8 inventory_purchase_items | inventory_item_id | F2 inventory_items | Setiap baris pembelian menunjuk satu item inventaris; satu item dapat muncul pada banyak baris pembelian. |
+| F13 stocktake_items | inventory_item_id | F2 inventory_items | Setiap baris stocktake menunjuk satu item inventaris; satu item dapat muncul pada banyak stocktake. |
+| F15 inventory_adjustment_items | inventory_item_id | F2 inventory_items | Setiap baris penyesuaian menunjuk satu item inventaris; satu item dapat muncul pada banyak penyesuaian. |
+| G6 receipt_documents | created_by_user_id nullable | A2 users | Dokumen dapat tidak memiliki user pembuat atau menunjuk satu user; satu user dapat membuat banyak dokumen. |
 
 Referensi eksternal non-FK: E12 central_rule_id, E20 central_reward_id, E17 central_approval_id, E18 product_reference_id, H-L07/H-L08 announcement_id, H31 target_entity_id, dan H35 target_reference_id menunjuk identitas/payload pusat atau target heterogen. Tidak dibuat FK lintas database atau FK polimorfik palsu. Audit tipe, composite FK tenant-aware, UNIQUE/CHECK, index, dan referential action tetap terpisah.
