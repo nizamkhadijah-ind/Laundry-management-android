@@ -221,3 +221,5 @@ D16 dan D19 memiliki transaction_type TRANSFER. D16 TRANSFER mewajibkan deposit_
 
 ### Addendum D5/D6 dan customer balance ledger — DEC-108
 D5 payment_deposit_allocations wajib berpasangan satu-ke-satu dengan D16 TOP_UP; D6 payment_credit_allocations wajib berpasangan satu-ke-satu dengan D19 TOP_UP. Nilai amount, payment, deposit/credit, tenant harus sama. Partial UNIQUE source-payment+deposit/credit mencegah duplicate retry per akun. Payment/settlement, D5/D6, dan D16/D19 top-up satu transaksi atomik; tidak ada D7/D8 kedua.
+
+Kunci alokasi: D5 UNIQUE(business_id,deposit_transaction_id) dan D6 UNIQUE(business_id,credit_transaction_id). D5.payment_id harus sama dengan D16.source_payment_id dan allocated_amount sama dengan D16.amount; D6.payment_id harus sama dengan D19.source_payment_id dan allocated_amount sama dengan D19.amount. D16/D19 TOP_UP dapat dibagi ke akun berbeda dari payment yang sama, tetapi tidak boleh diulang pada akun yang sama.
