@@ -231,7 +231,7 @@
 | Nama tabel berbeda | 176 |
 | MVP Inti menurut DOC-003 dan keputusan pengguna | 80 |
 | MVP Lanjutan | 97 |
-| PK tercatat pada DD/transkrip | 173 |
+| PK tercatat pada DD/transkrip | 175 |
 | PK belum ditetapkan | 2 |
 | Kandidat di luar baseline | 1 |
 
