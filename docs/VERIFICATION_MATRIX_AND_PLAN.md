@@ -1,8 +1,8 @@
 # Verification Matrix & Plan — Zamira Wash
 
-Tanggal: 2026-12-10  
+Audit terakhir: 2026-12-10  
 Branch acuan: `main`  
-Status: **IN PROGRESS — source verification dan cross-check awal telah dilakukan pada 2026-12-10; belum ada dokumen induk yang lulus seluruh gerbang VERIFIED/FINAL.**
+Status: **IN PROGRESS — hasil audit sumber, konsistensi dokumen, arsip DDL, dan inventaris telah direkonsiliasi; dokumen masih memiliki gap dan belum ada dokumen induk yang lulus seluruh gerbang VERIFIED/FINAL.**
 
 ## 1. Tujuan dan batas
 
@@ -30,10 +30,10 @@ Verifikasi dibedakan menjadi:
 | P1 | DOC-007 | `SYSTEM_ARCHITECTURE.md` | Offline-first, boundary lokal/server, layer, tenant, keamanan, storage, performa perangkat | Boundary offline-first dan tanggung jawab layer konsisten secara konseptual; angka inventaris lokal masih 139, sedangkan baseline aktif 140; enkripsi DB dan backend tetap OPEN | PARTIALLY VERIFIED |
 | P1 | DOC-010 | `SECURITY_PRIVACY_BACKUP.md` | PIN/KDF, lockout, session, permission enforcement, PII, retention, backup encryption/recovery | Parameter KDF/backoff/lock/recovery, retensi, format dan enkripsi backup belum final | OPEN |
 | P1 | DOC-011 | `UI_UX_SPECIFICATION.md` | Navigasi, tema, state layar, validasi, responsive, alur per milestone | Detail wireflow/permission per layar belum lengkap; ada catatan konflik Dark/System dengan baseline tema terang | OPEN |
-| P1 | DOC-012 | `TEST_STRATEGY_ACCEPTANCE_MATRIX.md` | Traceability requirement→test, skenario negatif, release gate, bukti aktual | Matriks awal tersedia; test case rinci dan bukti eksekusi harus dibuat per milestone; jangan menyatakan PASS dari dokumen saja | OPEN |
-| P1 | DOC-015 | `OPEN_ISSUES_RISK_REGISTER.md` | Issue masih relevan, prioritas, mitigasi, dependency, status | Risiko database/keuangan utama cocok dengan gap yang ditemukan; perlu menambahkan konflik applicationId dan memeriksa status/mitigasi seluruh risiko | PARTIALLY VERIFIED |
+| P1 | DOC-012 | `TEST_STRATEGY_ACCEPTANCE_MATRIX.md` | Traceability requirement→test, skenario negatif, release gate, bukti aktual | Strategi/lapisan test dan release gate tersedia sebagai baseline; test case rinci, hasil CI, evidence perangkat, dan PASS/FAIL per milestone belum tersedia | BASELINE — eksekusi belum lengkap |
+| P1 | DOC-015 | `OPEN_ISSUES_RISK_REGISTER.md` | Issue masih relevan, prioritas, mitigasi, dependency, status | Risiko database/keuangan utama telah direkonsiliasi; konflik applicationId sudah ditutup melalui DEC-076; owner, target date, status aktual, mitigasi, dan bukti penutupan seluruh risiko belum lengkap | PARTIALLY VERIFIED |
 | P1 | DOC-014 | `CHANGE_LOG.md` | Riwayat revisi, tanggal efektif, perubahan keputusan, commit dan sumber | Beberapa commit dan keputusan 10 Des telah cocok dengan riwayat; tanggal/status seluruh perubahan dan tautan bukti belum diaudit lengkap | PARTIALLY VERIFIED |
-| P2 | DOC-008 | `API_SYNC_CONTRACT.md` | Semantik idempotency, error, auth, versioning, tenant, endpoint/payload | Arsitektur kontrak dasar tersedia; endpoint/payload belum dibekukan dan sinkronisasi penuh bukan dependensi MVP lokal pertama | OPEN — verifikasi baseline saja; detail ditunda |
+| P2 | DOC-008 | `API_SYNC_CONTRACT.md` | Semantik idempotency, error, auth, versioning, tenant, endpoint/payload | Kontrak konseptual mencakup idempotency, retry, conflict, tenant, dan cursor; endpoint/payload/auth/error schema/rate limit/versioning rinci sengaja ditunda karena bukan dependensi MVP lokal pertama | BASELINE — kontrak implementasi DEFERRED |
 | P2 | — | `README.md`, `docs/arsip-chat-lama/README.md`, status dokumen | Indeks, tautan, klaim status, versi sumber, batas arsip | Harus mencerminkan status verifikasi, bukan hanya status file tersimpan | OPEN |
 | P2 | — | Arsip Domain A–H, peta transkrip, 3 file fragmen SQL, audit pemulihan | Kecocokan dengan 36 percakapan; provenance; pengulangan; batas SQL historis | Arsip C–H adalah rekonstruksi, bukan verbatim; 76 fragmen SQL bukan migration lengkap | OPEN — validasi sumber/arsip |
 
@@ -408,3 +408,57 @@ Penelusuran ekspor percakapan lama dan repository menemukan audit DDL yang sebel
 - Domain C–H: spesifikasi/constraint historis ditemukan, tetapi tidak ditemukan bukti pengujian DDL lengkap/runtime yang cukup untuk menyebutnya TECH-VERIFIED.
 
 **Status:** historical blueprint audit recovered; Domain A partial SQLite syntax PASS; Domain B blueprint reviewed; C–H source/conceptual review. Seluruh DDL final, Room/PostgreSQL validation, migration dan integration tests tetap OPEN.
+
+
+## 2T. Audit konsolidasi dan koreksi status — 2026-12-10
+
+Bagian ini adalah **snapshot status terbaru dan otoritatif** setelah membandingkan Verification Matrix pada `main`, dokumen induk, Decision Register, Master Table Inventory, register constraint, arsip percakapan lama, dan bukti repository. Bagian historis 2B–2S dipertahankan sebagai jejak audit; jika ada pernyataan yang bertentangan dengan bagian 2T, gunakan koreksi 2T.
+
+### 2T.1 Koreksi atas temuan lama yang sudah diselesaikan
+
+1. **Application ID bukan blocker.** `app/build.gradle.kts` pada `main` menetapkan `applicationId = "com.sumberbarokah.zamira"` dan namespace `com.nizamkhadijah.laundrymanagement`. DEC-076 mencatat pengguna menerima application ID tersebut. Konflik yang dicatat pada bagian 2C ditutup; jangan dibuka kembali tanpa keputusan/bukti baru.
+2. **H-L07 dan H-L08 bukan lagi kekurangan spesifikasi konseptual.** Rancangan PK UUIDv4, kolom, unique key, snapshot/soft withdrawal H-L07, idempotency/ACK H-L08, dan delegasi retry ke H-L04 telah disetujui dan diselaraskan di ERD, Data Dictionary, Inventory, serta register constraint. Statusnya SPECIFICATION-RESOLVED, bukan TECH-VERIFIED. Pernyataan lama pada 2B, 2D, 2E, 2M, dan 2P yang menyebut kolom/PK/unique H-L07/H-L08 belum ditetapkan adalah snapshot historis dan telah superseded.
+3. **D21 `account_transfers` telah direkonsiliasi pada tingkat sumber dan spesifikasi konseptual.** Definisi 13 kolom dari transkrip Rancang Aplikasi Laundry (29), nama `from_account_id`/`to_account_id`, pasangan posting OUT/IN, fee terpisah, atomicity, reversal, dan idempotency sudah dicatat di DD/ERD/Inventory. DDL, composite FK, UNIQUE/CHECK, index, dan uji atomik tetap OPEN. Pernyataan lama yang menyebut nama/kolom D21 masih belum dipulihkan tidak lagi berlaku.
+4. **Audit blueprint DDL historis memang pernah dilakukan.** Domain A: kandidat Chat 32 lolos uji sintaks SQLite in-memory untuk 7 tabel/6 index dan FK check kosong pada database kosong; batas uji tetap berlaku. Domain B: empat CREATE TABLE telah direview, tetapi bukan paket lengkap dan tidak terbukti dijalankan utuh. Domain C–H memiliki source/conceptual review, bukan bukti DDL runtime menyeluruh. Rincian dan batas bukti ada pada bagian 2S dan `DATABASE_CONSTRAINT_AUDIT_A-H.md`.
+5. **Ownership, klasifikasi, dan inventaris global telah direkonsiliasi.** Baseline aktif adalah 172 identitas fisik: 140 LOCAL + 32 SERVER, 171 nama berbeda; 75 MVP Inti + 97 MVP Lanjutan. `app_update_records` tetap kandidat yang tidak disahkan dan tidak dihitung. Seluruh 172 DD ID unik dan label tahap produk telah dicocokkan dengan inventaris; ini bukan bukti semua relasi/constraint fisik lulus.
+
+### 2T.2 Temuan yang masih benar dan perlu ditindaklanjuti
+
+1. **Project Baseline masih usang.** `PROJECT_BASELINE.md` masih menyebut 171 identitas (139 LOCAL + 32 SERVER), Domain E 25 LOCAL + 2 SERVER, dan masih menempatkan alokasi lintas order/customer serta sebagian deposit/customer credit pada tahap lanjutan. Ini bertentangan dengan baseline aktif 172 (140+32), Domain E 26+2, dan keputusan keuangan MVP DEC-068–071. DOC-001 dinyatakan lengkap sebagai spesifikasi produk, tetapi pasangan dokumen Product Specification + Project Baseline belum CROSS-VERIFIED.
+2. **System Architecture masih memuat angka lama.** `SYSTEM_ARCHITECTURE.md` masih menyebut 139 tabel lokal. Angka inventaris perlu diselaraskan menjadi 140 LOCAL + 32 SERVER. Backend, hosting, autentikasi pusat, database pusat final, dan pilihan enkripsi database lokal tetap OPEN/DEFERRED sesuai Decision Register.
+3. **Database belum TECH-VERIFIED.** Rekonsiliasi nama, ID, domain, database, klasifikasi produk, dan source of truth tidak menutup audit kolom/tipe/nullability/default, PK/FK/composite FK, UNIQUE/CHECK, index, ON DELETE/UPDATE, tenant isolation, transaksi atomik, DDL Room/SQLite/PostgreSQL, dan migration. Tidak ada DDL/migration final yang disahkan oleh audit ini.
+4. **Domain D masih memiliki gap desain fisik finansial.** Settlement multi-metode, identitas payer terstruktur, alokasi pembayaran/deposit/kredit lintas order/customer, credit limit, serta sumber transaksi koreksi ledger harus diselesaikan sebelum DDL Domain D dibekukan. D21 sendiri sudah specification-resolved.
+5. **Domain B belum memiliki paket DDL lengkap.** B-01 sampai B-14 dari audit historis tetap harus ditutup melalui rekonsiliasi sumber dan spesifikasi; empat CREATE TABLE historis tidak boleh dianggap sebagai schema Domain B lengkap.
+6. **Provenance per tabel belum final.** Inventory menunjuk percakapan/domain sumber, tetapi belum seluruh baris memiliki rujukan langsung ke pesan pengguna yang menjadi otoritas keputusan.
+7. **Security, UI/UX, acceptance, dan Change Log belum selesai.** Security perlu parameter KDF/backoff/lock/session, enkripsi DB/backup, recovery, retensi, threat controls. UI/UX perlu inventaris layar/wireflow/state/permission/acceptance visual. Test Strategy sudah lengkap sebagai strategi, tetapi test case dan hasil eksekusi belum tersedia. Change Log masih perlu rekonsiliasi tanggal, dampak, commit, sumber, dan status.
+8. **Bukti implementasi/CI tidak boleh diasumsikan.** Audit dokumen ini tidak menjalankan workflow, build, unit test, instrumentation test, atau uji perangkat fisik. Tidak ada klaim PASS implementasi baru yang dibuat.
+
+### 2T.3 Klasifikasi kelengkapan dokumen saat ini
+
+Definisi kelengkapan tetap terpisah dari status verifikasi. DOC-008 dan DOC-012 dihitung lengkap hanya untuk peran baseline/strategi; kontrak implementasi API dan hasil eksekusi test memang ditunda atau belum tersedia.
+
+| Kelompok | Dokumen | Jumlah |
+|---|---|---:|
+| Lengkap untuk perannya | DOC-001 Product Specification; DOC-008 API & Sync Contract (baseline konseptual); DOC-009 Business Rules; DOC-012 Test Strategy (strategi/governance); DOC-013 Decision Register; DOC-015 Open Issues & Risk Register (register awal) | 6 |
+| Belum lengkap | DOC-002 Roadmap; DOC-003 MVP Scope & Acceptance; DOC-004 Functional Specification A–H; DOC-005 ERD/Database ERD/Physical Specification; DOC-006 Data Dictionary; Master Table Inventory; DOC-007 System Architecture; DOC-010 Security/Privacy/Backup; DOC-011 UI/UX; DOC-014 Change Log | 10 |
+| **Total artefak utama yang dinilai** | **15 DOC bernomor + Master Table Inventory** | **16** |
+
+DOC-015 lengkap hanya sebagai register awal; pengelolaan eksekusi risiko belum lengkap. DOC-008 tidak memerlukan endpoint/payload final sebelum milestone sinkronisasi. DOC-012 tidak dinyatakan lulus eksekusi hanya karena strategi test tersedia.
+
+### 2T.4 Status verifikasi dan gerbang pembangunan
+
+- **STORED:** dokumen dan arsip utama yang dirujuk pada audit ini tersedia di GitHub `main`; keberadaan file tidak sama dengan kelengkapan.
+- **SOURCE/CROSS-VERIFIED parsial:** inventaris identitas/ownership/klasifikasi A–H, keputusan keuangan DEC-068–071, ownership DEC-OPEN-13–15, G1–G3 DEC-075, applicationId DEC-076, D21, dan rancangan H-L07/H-L08 telah direkonsiliasi pada cakupan yang dijelaskan.
+- **TECH-VERIFIED:** belum ada domain database A–H yang lulus menyeluruh. Domain A hanya memiliki bukti syntax test untuk kandidat historis; tidak setara dengan schema Room/migration/data-integrity test.
+- **FINAL:** belum ada dokumen induk yang dinyatakan FINAL setelah seluruh gerbang yang relevan.
+- **Pembangunan bertahap:** implementasi milestone boleh dimulai hanya jika dokumen dan skema untuk milestone tersebut telah melewati gate lokalnya. Tidak perlu menunggu semua 172 tabel, tetapi jangan membangun fitur di atas definisi fisik yang masih OPEN.
+
+### 2T.5 Urutan tindakan yang diperbarui
+
+1. Perbarui `PROJECT_BASELINE.md` dan `SYSTEM_ARCHITECTURE.md` agar tidak lagi bertentangan dengan inventaris 172/140+32 dan keputusan keuangan MVP; sinkronkan Product Specification, Roadmap, Decision Register, dan Change Log bila dampaknya relevan.
+2. Tutup gap desain fisik Domain D dan keputusan B-01–B-14 sebelum membekukan DDL domain terkait.
+3. Lanjutkan audit constraint per tabel A–H dengan bukti DDL/schema aktual; jangan mengulang audit inventaris yang sudah lulus.
+4. Lengkapi provenance sumber per tabel, lalu audit DOC-003/004/007/010/011/014 berdasarkan kebutuhan MVP dan dependency.
+5. Turunkan test case yang dapat dijalankan dan simpan bukti build/CI/perangkat hanya setelah benar-benar dieksekusi.
+
+**Batas perubahan:** pembaruan ini hanya memperbaiki status audit dan rencana. Tidak mengubah keputusan produk, ownership, applicationId, schema, DDL, migration, atau kode aplikasi.
