@@ -4863,3 +4863,29 @@ Kas kecil menggunakan akun PETTY_CASH; top-up melalui transfer internal; pengelu
 | created_at | INTEGER | Wajib |
 
 D22 menjadi sumber transaksi eksplisit untuk kontribusi modal, pengembalian modal, prive, pinjaman pemilik yang diterima, dan pembayaran kembali pinjaman. Hanya POSTED menghasilkan satu `financial_transactions` melalui `owner_funding_transaction_id` dan satu posting `account_transactions`. Approval owner, bukti, audit, atomicity/idempotency, larangan saldo negatif, dan reversal wajib. Kontribusi/return/prive memengaruhi ekuitas; pinjaman diterima/pembayaran kembali memengaruhi kewajiban. Bukan pendapatan atau biaya.
+
+
+### D23. `cash_counts` — MVP Inti
+
+Mencatat setiap pemeriksaan fisik kas kecil, termasuk pemeriksaan tanpa selisih. Ini adalah snapshot kontrol, bukan sumber transaksi uang.
+
+| Kolom | Tipe | Ketentuan |
+|---|---|---|
+| id | TEXT | PK UUIDv4 |
+| business_id | TEXT | Wajib, tenant pemilik |
+| cash_count_number | TEXT | Wajib, unik per usaha |
+| financial_account_id | TEXT | Wajib, FK financial_accounts; account_type harus PETTY_CASH |
+| ledger_balance_snapshot | INTEGER | Rupiah; saldo ledger saat pemeriksaan dimulai |
+| physical_amount | INTEGER | Rupiah; hasil hitung fisik, >= 0 |
+| variance_amount | INTEGER | Rupiah; physical_amount - ledger_balance_snapshot |
+| counted_by_user_id | TEXT | Wajib, FK users |
+| counted_at | INTEGER | Wajib |
+| reason | TEXT | Wajib jika variance_amount != 0 |
+| evidence_reference | TEXT | Nullable |
+| count_status | TEXT | RECORDED, PENDING_APPROVAL, ADJUSTED, REJECTED |
+| approved_by_user_id | TEXT | Nullable, FK users |
+| approved_at | INTEGER | Nullable |
+| account_adjustment_id | TEXT | Nullable, FK account_adjustments; unik, maksimal satu adjustment per count |
+| created_at | INTEGER | Wajib |
+
+Aturan: setiap cash count menyimpan snapshot ledger dan hasil fisik dalam satu transaksi database. variance_amount harus dihitung sistem, bukan dipercaya dari input. Jika nol, status RECORDED dan tidak membuat posting. Jika tidak nol, wajib alasan dan approval owner; setelah disetujui, satu account_adjustment dibuat atomik dan direferensikan oleh account_adjustment_id. Nilai positif menghasilkan adjustment IN, nilai negatif OUT dengan abs(variance_amount). Penolakan menyimpan hasil hitung tanpa mengubah saldo. Cash count yang sudah direkam tidak diubah/dihapus; koreksi menggunakan cash count baru dan reversal adjustment jika sudah diposting.
