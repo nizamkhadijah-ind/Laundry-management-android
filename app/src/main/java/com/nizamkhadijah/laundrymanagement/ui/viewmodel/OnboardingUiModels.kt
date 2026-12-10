@@ -189,6 +189,67 @@ class SetupFormState(
     }
 }
 
+enum class ForcePinChangeErrorType {
+    INVALID_PIN_FORMAT,
+    CONFIRM_PIN_MISMATCH,
+    SAME_AS_TEMPORARY_PIN,
+    UNAUTHENTICATED_OR_INVALID_SESSION,
+    USER_INACTIVE,
+    DATABASE_ERROR
+}
+
+class ForcePinChangeFormState(
+    val newPin: String = "",
+    val confirmPin: String = "",
+    val isSubmitting: Boolean = false,
+    val errorType: ForcePinChangeErrorType? = null,
+    val errorMessageOverride: String? = null
+) {
+    fun copy(
+        newPin: String = this.newPin,
+        confirmPin: String = this.confirmPin,
+        isSubmitting: Boolean = this.isSubmitting,
+        errorType: ForcePinChangeErrorType? = this.errorType,
+        errorMessageOverride: String? = this.errorMessageOverride
+    ): ForcePinChangeFormState {
+        return ForcePinChangeFormState(
+            newPin = newPin,
+            confirmPin = confirmPin,
+            isSubmitting = isSubmitting,
+            errorType = errorType,
+            errorMessageOverride = errorMessageOverride
+        )
+    }
+
+    override fun equals(other: Any?): Boolean {
+        if (this === other) return true
+        if (other !is ForcePinChangeFormState) return false
+        return newPin == other.newPin &&
+            confirmPin == other.confirmPin &&
+            isSubmitting == other.isSubmitting &&
+            errorType == other.errorType &&
+            errorMessageOverride == other.errorMessageOverride
+    }
+
+    override fun hashCode(): Int {
+        var result = newPin.hashCode()
+        result = 31 * result + confirmPin.hashCode()
+        result = 31 * result + isSubmitting.hashCode()
+        result = 31 * result + (errorType?.hashCode() ?: 0)
+        result = 31 * result + (errorMessageOverride?.hashCode() ?: 0)
+        return result
+    }
+
+    override fun toString(): String {
+        return "ForcePinChangeFormState(" +
+            "newPin='***', " +
+            "confirmPin='***', " +
+            "isSubmitting=$isSubmitting, " +
+            "errorType=$errorType" +
+            ")"
+    }
+}
+
 sealed interface StartupUiState {
     data object Loading : StartupUiState
     data class NeedsFullSetup(val form: SetupFormState = SetupFormState()) : StartupUiState
@@ -203,6 +264,14 @@ sealed interface StartupUiState {
         val availableUsers: List<User> = listOf(owner),
         val lockMode: PinLockMode = PinLockMode.COLD_START,
         val lockedSessionId: String? = null
+    ) : StartupUiState
+    data class MustChangePin(
+        val business: Business,
+        val user: User,
+        val currentSession: UserSession? = null,
+        val currentDevice: RegisteredDevice? = null,
+        val autoLockSettings: AutoLockSettings = AutoLockSettings(),
+        val form: ForcePinChangeFormState = ForcePinChangeFormState()
     ) : StartupUiState
     data class Ready(
         val business: Business,

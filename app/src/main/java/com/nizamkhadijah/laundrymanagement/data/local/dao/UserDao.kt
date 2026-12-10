@@ -41,6 +41,12 @@ interface UserDao {
     @Query("SELECT * FROM users WHERE business_id = :businessId ORDER BY created_at ASC")
     fun observeUsersByBusiness(businessId: String): Flow<List<UserEntity>>
 
+    @Query("SELECT * FROM users WHERE business_id = :businessId AND role = 'EMPLOYEE' ORDER BY created_at DESC, display_name ASC")
+    suspend fun getEmployeesByBusiness(businessId: String): List<UserEntity>
+
+    @Query("SELECT * FROM users WHERE business_id = :businessId AND role = 'EMPLOYEE' ORDER BY created_at DESC, display_name ASC")
+    fun observeEmployeesByBusiness(businessId: String): Flow<List<UserEntity>>
+
     @Query("SELECT COUNT(*) FROM users WHERE business_id = :businessId AND role = :role")
     suspend fun countUsersByRole(businessId: String, role: String): Int
 
@@ -53,8 +59,45 @@ interface UserDao {
     @Insert(onConflict = OnConflictStrategy.ABORT)
     suspend fun insert(user: UserEntity)
 
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    fun insertSync(user: UserEntity)
+
     @Query("UPDATE users SET last_login_at = :lastLoginAt WHERE id = :userId AND business_id = :businessId")
     fun updateLastLoginAtSync(userId: String, businessId: String, lastLoginAt: Long): Int
+
+    @Query(
+        """
+        UPDATE users
+        SET pin_hash = :pinHash,
+            pin_salt = :pinSalt,
+            must_change_pin = 0
+        WHERE id = :userId
+          AND business_id = :businessId
+          AND status = 'ACTIVE'
+          AND must_change_pin = 1
+        """
+    )
+    fun updatePinAndClearMustChangeSync(
+        userId: String,
+        businessId: String,
+        pinHash: String,
+        pinSalt: String
+    ): Int
+
+    @Query(
+        """
+        UPDATE users
+        SET status = :status
+        WHERE id = :userId
+          AND business_id = :businessId
+          AND role = 'EMPLOYEE'
+        """
+    )
+    fun updateEmployeeStatusSync(
+        userId: String,
+        businessId: String,
+        status: String
+    ): Int
 
     @Transaction
     suspend fun createInitialOwnerIfAbsent(
@@ -80,7 +123,8 @@ interface UserDao {
             role = UserRole.OWNER.name,
             status = UserStatus.ACTIVE.name,
             createdAt = createdAtUtcMillis,
-            lastLoginAt = null
+            lastLoginAt = null,
+            mustChangePin = 0
         )
         insert(ownerEntity)
         return CreateInitialOwnerDaoOutcome.Created(ownerEntity)

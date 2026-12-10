@@ -41,5 +41,7 @@ data class UserEntity(
     @ColumnInfo(name = "created_at")
     val createdAt: Long,
     @ColumnInfo(name = "last_login_at")
-    val lastLoginAt: Long? = null
+    val lastLoginAt: Long? = null,
+    @ColumnInfo(name = "must_change_pin", defaultValue = "0")
+    val mustChangePin: Int = 0
 )

@@ -44,6 +44,7 @@ import com.nizamkhadijah.laundrymanagement.ui.components.StatusTone
 
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.outlined.Logout
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.PhonelinkLock
@@ -61,6 +62,7 @@ import com.nizamkhadijah.laundrymanagement.domain.model.RegisteredDevice
 import com.nizamkhadijah.laundrymanagement.domain.model.User
 import com.nizamkhadijah.laundrymanagement.domain.model.UserRole
 import com.nizamkhadijah.laundrymanagement.domain.model.UserSession
+import com.nizamkhadijah.laundrymanagement.domain.model.UserStatus
 import com.nizamkhadijah.laundrymanagement.ui.theme.LaundryTheme
 
 @Composable
@@ -75,8 +77,11 @@ fun MoreScreen(
     onLogout: () -> Unit = {},
     onSelectIdleAutoLock: (AutoLockDurationOption) -> Unit = {},
     onSelectBackgroundAutoLock: (AutoLockDurationOption) -> Unit = {},
+    onOpenEmployeeManagement: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
+    val isActiveOwner = activeUser?.role == UserRole.OWNER && activeUser.status == UserStatus.ACTIVE
+
     BoxWithConstraints(
         modifier = modifier.fillMaxSize(),
         contentAlignment = Alignment.TopCenter
@@ -135,6 +140,11 @@ fun MoreScreen(
                             modifier = Modifier.weight(1f),
                             verticalArrangement = Arrangement.spacedBy(20.dp)
                         ) {
+                            if (isActiveOwner) {
+                                OwnerEmployeeManagementGroup(
+                                    onOpenEmployeeManagement = onOpenEmployeeManagement
+                                )
+                            }
                             AutoLockPolicyGroup(
                                 activeUser = activeUser,
                                 autoLockSettings = autoLockSettings,
@@ -157,6 +167,14 @@ fun MoreScreen(
                         onSwitchUser = onSwitchUser,
                         onLogout = onLogout
                     )
+                }
+
+                if (isActiveOwner) {
+                    item(key = "owner_employee_management_group") {
+                        OwnerEmployeeManagementGroup(
+                            onOpenEmployeeManagement = onOpenEmployeeManagement
+                        )
+                    }
                 }
 
                 item(key = "autolock_policy_group") {
@@ -527,15 +545,84 @@ private fun OperationsModuleGroup() {
 }
 
 @Composable
+private fun OwnerEmployeeManagementGroup(
+    onOpenEmployeeManagement: () -> Unit
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        SectionHeader(
+            title = stringResource(R.string.more_group_team),
+            trailingLabel = stringResource(R.string.more_autolock_owner_only_badge)
+        )
+        Card(
+            onClick = onOpenEmployeeManagement,
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 64.dp)
+                .minimumInteractiveComponentSize()
+                .testTag("more_manage_employees_button"),
+            shape = MaterialTheme.shapes.medium,
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f))
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Surface(
+                    shape = MaterialTheme.shapes.small,
+                    color = MaterialTheme.colorScheme.primaryContainer,
+                    modifier = Modifier.size(40.dp)
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = Icons.Outlined.Badge,
+                            contentDescription = stringResource(R.string.more_manage_employees_title),
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                }
+
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
+                    Text(
+                        text = stringResource(R.string.more_manage_employees_title),
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Text(
+                        text = stringResource(R.string.more_manage_employees_desc),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+
+                StatusIndicator(
+                    label = stringResource(R.string.more_manage_employees_badge),
+                    tone = StatusTone.INFO
+                )
+
+                Icon(
+                    imageVector = Icons.AutoMirrored.Outlined.KeyboardArrowRight,
+                    contentDescription = stringResource(R.string.more_manage_employees_title),
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(20.dp)
+                )
+            }
+        }
+    }
+}
+
+@Composable
 private fun TeamPartnerModuleGroup() {
     ModuleGroupCard(
-        groupTitle = stringResource(R.string.more_group_team),
+        groupTitle = stringResource(R.string.more_item_partner),
         items = listOf(
-            ModuleRowSpec(
-                icon = Icons.Outlined.Badge,
-                title = stringResource(R.string.more_item_staff),
-                description = stringResource(R.string.more_item_staff_desc)
-            ),
             ModuleRowSpec(
                 icon = Icons.Outlined.VerifiedUser,
                 title = stringResource(R.string.more_item_partner),

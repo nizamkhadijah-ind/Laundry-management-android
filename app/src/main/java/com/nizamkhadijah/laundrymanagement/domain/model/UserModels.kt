@@ -32,8 +32,64 @@ data class User(
     val role: UserRole,
     val status: UserStatus,
     val createdAt: Long,
-    val lastLoginAt: Long?
+    val lastLoginAt: Long?,
+    val mustChangePin: Boolean = false
 )
+
+enum class EmployeeFormField {
+    DISPLAY_NAME,
+    PHONE
+}
+
+data class CreatedEmployeeOutcome(
+    val user: User,
+    val temporaryPin: String
+) {
+    override fun toString(): String {
+        return "CreatedEmployeeOutcome(user=$user, temporaryPin='***')"
+    }
+}
+
+sealed interface EmployeeCreationResult {
+    data class Created(val outcome: CreatedEmployeeOutcome) : EmployeeCreationResult
+    data class ValidationError(val field: EmployeeFormField, val message: String) : EmployeeCreationResult
+    data object UnauthenticatedSession : EmployeeCreationResult
+    data object InvalidSession : EmployeeCreationResult
+    data object ActorNotActiveOwner : EmployeeCreationResult
+    data class DatabaseError(val message: String, val cause: Throwable? = null) : EmployeeCreationResult
+}
+
+sealed interface EmployeeStatusUpdateResult {
+    data class Updated(val user: User) : EmployeeStatusUpdateResult
+    data object UnauthenticatedSession : EmployeeStatusUpdateResult
+    data object InvalidSession : EmployeeStatusUpdateResult
+    data object ActorNotActiveOwner : EmployeeStatusUpdateResult
+    data object TargetUserNotFound : EmployeeStatusUpdateResult
+    data object TargetNotEmployee : EmployeeStatusUpdateResult
+    data object TenantMismatch : EmployeeStatusUpdateResult
+    data class DatabaseError(val message: String, val cause: Throwable? = null) : EmployeeStatusUpdateResult
+}
+
+sealed interface EmployeeListResult {
+    data class Success(val employees: List<User>) : EmployeeListResult
+    data object UnauthenticatedSession : EmployeeListResult
+    data object InvalidSession : EmployeeListResult
+    data object ActorNotActiveOwner : EmployeeListResult
+    data class DatabaseError(val message: String, val cause: Throwable? = null) : EmployeeListResult
+}
+
+sealed interface FirstLoginPinChangeResult {
+    data class Success(val user: User) : FirstLoginPinChangeResult
+    data object InvalidPinFormat : FirstLoginPinChangeResult
+    data object ConfirmPinMismatch : FirstLoginPinChangeResult
+    data object SameAsTemporaryPin : FirstLoginPinChangeResult
+    data object MustChangePinNotRequired : FirstLoginPinChangeResult
+    data object UnauthenticatedSession : FirstLoginPinChangeResult
+    data object InvalidSession : FirstLoginPinChangeResult
+    data object UserNotFound : FirstLoginPinChangeResult
+    data object UserInactive : FirstLoginPinChangeResult
+    data class DatabaseError(val message: String, val cause: Throwable? = null) : FirstLoginPinChangeResult
+}
 
 sealed interface UserResult<out T> {
     data class Success<T>(val data: T) : UserResult<T>

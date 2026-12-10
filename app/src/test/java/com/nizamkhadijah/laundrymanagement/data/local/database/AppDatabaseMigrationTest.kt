@@ -113,13 +113,18 @@ class AppDatabaseMigrationTest {
                 )
             }
 
-            // Reopen v1 database with Room v4 + explicit MIGRATION_1_2, MIGRATION_2_3 & MIGRATION_3_4 (Room validates v4 schema automatically)
+            // Reopen v1 database with Room v5 + explicit MIGRATION_1_2..MIGRATION_4_5 (Room validates v5 schema automatically)
             val upgradedDb = Room.databaseBuilder(
                 context,
                 AppDatabase::class.java,
                 dbName
             )
-                .addMigrations(AppDatabase.MIGRATION_1_2, AppDatabase.MIGRATION_2_3, AppDatabase.MIGRATION_3_4)
+                .addMigrations(
+                    AppDatabase.MIGRATION_1_2,
+                    AppDatabase.MIGRATION_2_3,
+                    AppDatabase.MIGRATION_3_4,
+                    AppDatabase.MIGRATION_4_5
+                )
                 .build()
 
             try {
@@ -139,7 +144,7 @@ class AppDatabaseMigrationTest {
                 assertEquals(0, upgradedDb.userPermissionDao().countAll())
 
                 val sqliteDb = upgradedDb.openHelper.writableDatabase
-                assertEquals(4, sqliteDb.version)
+                assertEquals(5, sqliteDb.version)
 
                 var hasUniqueUsersIndex = false
                 sqliteDb.query("PRAGMA index_list('users')").use { cursor ->
@@ -280,12 +285,12 @@ class AppDatabaseMigrationTest {
                 AppDatabase::class.java,
                 dbName
             )
-                .addMigrations(AppDatabase.MIGRATION_2_3, AppDatabase.MIGRATION_3_4)
+                .addMigrations(AppDatabase.MIGRATION_2_3, AppDatabase.MIGRATION_3_4, AppDatabase.MIGRATION_4_5)
                 .build()
 
             try {
                 val sqliteDb = upgradedDb.openHelper.writableDatabase
-                assertEquals(4, sqliteDb.version)
+                assertEquals(5, sqliteDb.version)
 
                 // Old businesses and users data remain intact
                 val persistedBusiness = upgradedDb.businessDao().getPrimaryBusiness()!!
@@ -430,7 +435,12 @@ class AppDatabaseMigrationTest {
                 AppDatabase::class.java,
                 dbName
             )
-                .addMigrations(AppDatabase.MIGRATION_1_2, AppDatabase.MIGRATION_2_3, AppDatabase.MIGRATION_3_4)
+                .addMigrations(
+                    AppDatabase.MIGRATION_1_2,
+                    AppDatabase.MIGRATION_2_3,
+                    AppDatabase.MIGRATION_3_4,
+                    AppDatabase.MIGRATION_4_5
+                )
                 .build()
 
             try {
@@ -506,7 +516,7 @@ class AppDatabaseMigrationTest {
                 AppDatabase::class.java,
                 dbName
             )
-                .addMigrations(AppDatabase.MIGRATION_2_3, AppDatabase.MIGRATION_3_4)
+                .addMigrations(AppDatabase.MIGRATION_2_3, AppDatabase.MIGRATION_3_4, AppDatabase.MIGRATION_4_5)
                 .build()
 
             try {
@@ -592,12 +602,12 @@ class AppDatabaseMigrationTest {
                 AppDatabase::class.java,
                 dbName
             )
-                .addMigrations(AppDatabase.MIGRATION_3_4)
+                .addMigrations(AppDatabase.MIGRATION_3_4, AppDatabase.MIGRATION_4_5)
                 .build()
 
             try {
                 val sqliteDb = upgradedDb.openHelper.writableDatabase
-                assertEquals(4, sqliteDb.version)
+                assertEquals(5, sqliteDb.version)
 
                 // Existing v3 tables remain intact
                 val business = upgradedDb.businessDao().getPrimaryBusiness()!!
@@ -888,7 +898,7 @@ class AppDatabaseMigrationTest {
                 AppDatabase::class.java,
                 dbName
             )
-                .addMigrations(AppDatabase.MIGRATION_3_4)
+                .addMigrations(AppDatabase.MIGRATION_3_4, AppDatabase.MIGRATION_4_5)
                 .build()
 
             try {
@@ -923,7 +933,7 @@ class AppDatabaseMigrationTest {
 
             try {
                 val sqliteDb = freshDb.openHelper.writableDatabase
-                assertEquals(4, sqliteDb.version)
+                assertEquals(5, sqliteDb.version)
                 assertSecuritySettingsColumnDefaults(sqliteDb)
 
                 freshDb.businessDao().insert(
@@ -974,5 +984,223 @@ class AppDatabaseMigrationTest {
         }
         assertEquals("'FIVE_MINUTES'", defaultsByColumn["idle_timeout"])
         assertEquals("'FIVE_MINUTES'", defaultsByColumn["background_timeout"])
+    }
+
+    @Test
+    fun `M1_05_migrate4To5 preserves users and user_sessions, defaults must_change_pin to 0, and fails without migration`() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val dbName = "migration_4_to_5_${UUID.randomUUID()}.db"
+        val businessId = UUID.randomUUID().toString()
+        val ownerId = UUID.randomUUID().toString()
+        val legacyEmployeeId = UUID.randomUUID().toString()
+        val deviceId = UUID.randomUUID().toString()
+        val sessionId = UUID.randomUUID().toString()
+        val hashedOwner = PinHasher().hashPin("123456")
+        val hashedLegacyEmployee = PinHasher().hashPin("654321")
+
+        try {
+            createVersionDatabaseFromSchemaFile(context, 4, dbName) { db ->
+                db.execSQL(
+                    """
+                    INSERT INTO businesses (
+                        id, central_business_id, business_name, owner_name, owner_phone,
+                        business_address, business_status, registration_status, identity_verified_at,
+                        business_timezone, created_at, updated_at
+                    ) VALUES (
+                        '$businessId', NULL, 'Zamira Wash V4', 'Nizam', '08123456789',
+                        'Jl. Flamboyan No. 4', 'ACTIVE', 'LOCAL_ONLY', NULL,
+                        'Asia/Jakarta', 1735689600000, 1735689605000
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    """
+                    INSERT INTO users (
+                        id, business_id, display_name, phone, pin_hash, pin_salt,
+                        role, status, created_at, last_login_at
+                    ) VALUES (
+                        '$ownerId', '$businessId', 'Nizam Owner', '08123456789',
+                        '${hashedOwner.pinHash}', '${hashedOwner.pinSalt}',
+                        'OWNER', 'ACTIVE', 1735689610000, NULL
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    """
+                    INSERT INTO users (
+                        id, business_id, display_name, phone, pin_hash, pin_salt,
+                        role, status, created_at, last_login_at
+                    ) VALUES (
+                        '$legacyEmployeeId', '$businessId', 'Kasir Lama', NULL,
+                        '${hashedLegacyEmployee.pinHash}', '${hashedLegacyEmployee.pinSalt}',
+                        'EMPLOYEE', 'ACTIVE', 1735689612000, NULL
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    """
+                    INSERT INTO registered_devices (
+                        id, business_id, device_name, device_type, app_installation_id,
+                        central_device_id, is_primary, status, registered_at, last_seen_at
+                    ) VALUES (
+                        '$deviceId', '$businessId', 'Pixel V4', 'PHONE', '${UUID.randomUUID()}',
+                        NULL, 1, 'ACTIVE', 1735689613000, 1735689613000
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    """
+                    INSERT INTO user_sessions (
+                        id, business_id, user_id, device_id, started_at, last_activity_at, locked_at, ended_at, status
+                    ) VALUES (
+                        '$sessionId', '$businessId', '$ownerId', '$deviceId', 1735689614000, 1735689614000, NULL, NULL, 'LOCKED'
+                    )
+                    """.trimIndent()
+                )
+            }
+
+            // Opening v4 without MIGRATION_4_5 must fail instead of wiping data
+            val dbWithoutMigration = Room.databaseBuilder(
+                context,
+                AppDatabase::class.java,
+                dbName
+            ).build()
+            var migrationErrorThrown = false
+            try {
+                dbWithoutMigration.userDao().getUserById(ownerId)
+            } catch (_: IllegalStateException) {
+                migrationErrorThrown = true
+            } finally {
+                dbWithoutMigration.close()
+            }
+            assertTrue(migrationErrorThrown)
+
+            // Reopen with MIGRATION_4_5
+            val upgradedDb = Room.databaseBuilder(
+                context,
+                AppDatabase::class.java,
+                dbName
+            )
+                .addMigrations(AppDatabase.MIGRATION_4_5)
+                .build()
+
+            try {
+                val sqliteDb = upgradedDb.openHelper.writableDatabase
+                assertEquals(5, sqliteDb.version)
+                assertUsersMustChangePinDefault(sqliteDb)
+
+                val migratedOwner = upgradedDb.userDao().getUserById(ownerId)!!
+                assertEquals(0, migratedOwner.mustChangePin)
+                assertEquals("Nizam Owner", migratedOwner.displayName)
+
+                val migratedLegacyEmp = upgradedDb.userDao().getUserById(legacyEmployeeId)!!
+                assertEquals(0, migratedLegacyEmp.mustChangePin)
+                assertEquals("Kasir Lama", migratedLegacyEmp.displayName)
+
+                val preservedSession = upgradedDb.userSessionDao().getSessionById(sessionId)!!
+                assertEquals(ownerId, preservedSession.userId)
+                assertEquals("LOCKED", preservedSession.status)
+
+                // Newly registered employee with must_change_pin = 1 persists cleanly
+                val newEmpHash = PinHasher().hashPin("482910")
+                val newEmpId = UUID.randomUUID().toString()
+                upgradedDb.userDao().insert(
+                    UserEntity(
+                        id = newEmpId,
+                        businessId = businessId,
+                        displayName = "Kasir Baru",
+                        phone = "08123450000",
+                        pinHash = newEmpHash.pinHash,
+                        pinSalt = newEmpHash.pinSalt,
+                        role = UserRole.EMPLOYEE.name,
+                        status = UserStatus.ACTIVE.name,
+                        mustChangePin = 1,
+                        createdAt = 1735689620000L,
+                        lastLoginAt = null
+                    )
+                )
+                assertEquals(1, upgradedDb.userDao().getUserById(newEmpId)!!.mustChangePin)
+            } finally {
+                upgradedDb.close()
+            }
+        } finally {
+            val dbFile = context.getDatabasePath(dbName)
+            dbFile.delete()
+            File("${dbFile.absolutePath}-wal").delete()
+            File("${dbFile.absolutePath}-shm").delete()
+        }
+    }
+
+    @Test
+    fun `fresh v5 database applies SQL default 0 for users must_change_pin`() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val dbName = "fresh_v5_must_change_pin_${UUID.randomUUID()}.db"
+        val businessId = UUID.randomUUID().toString()
+        val ownerId = UUID.randomUUID().toString()
+        val hashed = PinHasher().hashPin("123456")
+
+        try {
+            val freshDb = Room.databaseBuilder(
+                context,
+                AppDatabase::class.java,
+                dbName
+            ).build()
+
+            try {
+                val sqliteDb = freshDb.openHelper.writableDatabase
+                assertEquals(5, sqliteDb.version)
+                assertUsersMustChangePinDefault(sqliteDb)
+
+                freshDb.businessDao().insert(
+                    BusinessEntity(
+                        id = businessId,
+                        centralBusinessId = null,
+                        businessName = "Zamira Wash V5",
+                        ownerName = "Nizam",
+                        ownerPhone = null,
+                        businessAddress = null,
+                        businessStatus = BusinessStatus.ACTIVE.name,
+                        registrationStatus = RegistrationStatus.LOCAL_ONLY.name,
+                        identityVerifiedAt = null,
+                        businessTimezone = "Asia/Jakarta",
+                        createdAt = 1735689700000L,
+                        updatedAt = 1735689700000L
+                    )
+                )
+
+                // Insert omitting must_change_pin to verify SQLite DEFAULT 0 directly
+                sqliteDb.execSQL(
+                    """
+                    INSERT INTO users (
+                        id, business_id, display_name, phone, pin_hash, pin_salt,
+                        role, status, created_at, last_login_at
+                    ) VALUES (?, ?, ?, NULL, ?, ?, 'OWNER', 'ACTIVE', 1735689700000, NULL)
+                    """.trimIndent(),
+                    arrayOf(ownerId, businessId, "Nizam", hashed.pinHash, hashed.pinSalt)
+                )
+
+                val persisted = freshDb.userDao().getUserById(ownerId)!!
+                assertEquals(0, persisted.mustChangePin)
+            } finally {
+                freshDb.close()
+            }
+        } finally {
+            val dbFile = context.getDatabasePath(dbName)
+            dbFile.delete()
+            File("${dbFile.absolutePath}-wal").delete()
+            File("${dbFile.absolutePath}-shm").delete()
+        }
+    }
+
+    private fun assertUsersMustChangePinDefault(db: SupportSQLiteDatabase) {
+        val defaultsByColumn = mutableMapOf<String, String?>()
+        db.query("PRAGMA table_info('users')").use { cursor ->
+            val nameCol = cursor.getColumnIndexOrThrow("name")
+            val dfltCol = cursor.getColumnIndexOrThrow("dflt_value")
+            while (cursor.moveToNext()) {
+                defaultsByColumn[cursor.getString(nameCol)] = cursor.getString(dfltCol)
+            }
+        }
+        assertEquals("0", defaultsByColumn["must_change_pin"])
     }
 }

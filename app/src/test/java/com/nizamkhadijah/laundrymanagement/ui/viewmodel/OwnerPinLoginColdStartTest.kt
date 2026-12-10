@@ -34,6 +34,7 @@ import com.nizamkhadijah.laundrymanagement.domain.security.PinHasher
 import com.nizamkhadijah.laundrymanagement.domain.security.ProcessAuthSessionStore
 import com.nizamkhadijah.laundrymanagement.ui.navigation.LaundryAppShell
 import com.nizamkhadijah.laundrymanagement.ui.navigation.MainDestination
+import com.nizamkhadijah.laundrymanagement.ui.screens.ForcePinChangeScreen
 import com.nizamkhadijah.laundrymanagement.ui.screens.PinLoginScreen
 import com.nizamkhadijah.laundrymanagement.ui.screens.SetupScreen
 import com.nizamkhadijah.laundrymanagement.ui.screens.StartupErrorScreen
@@ -504,6 +505,15 @@ class OwnerPinLoginColdStartTest {
                         onBackspace = viewModel::onLoginPinBackspace,
                         onClear = viewModel::onLoginPinClear,
                         onConfirm = viewModel::submitPinLogin
+                    )
+                    is StartupUiState.MustChangePin -> ForcePinChangeScreen(
+                        business = s.business,
+                        user = s.user,
+                        formState = s.form,
+                        onNewPinChange = viewModel::onForceNewPinChanged,
+                        onConfirmPinChange = viewModel::onForceConfirmPinChanged,
+                        onSubmit = viewModel::submitForcePinChange,
+                        onLogout = viewModel::logoutFromForcePinChange
                     )
                     is StartupUiState.Ready -> LaundryAppShell(
                         selectedDestination = MainDestination.BERANDA,

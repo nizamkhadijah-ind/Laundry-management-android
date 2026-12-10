@@ -62,7 +62,9 @@ class AppContainer(context: Context) {
     val userRepository: UserRepository by lazy {
         UserRepositoryImpl(
             userDao = database.userDao(),
-            pinHasher = pinHasher
+            pinHasher = pinHasher,
+            database = database,
+            sessionStore = processAuthSessionStore
         )
     }
 

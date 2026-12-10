@@ -8,7 +8,9 @@ import androidx.lifecycle.viewModelScope
 import com.nizamkhadijah.laundrymanagement.data.repository.DeviceRepository
 import com.nizamkhadijah.laundrymanagement.data.repository.OnboardingRepository
 import com.nizamkhadijah.laundrymanagement.data.repository.SecuritySettingsRepository
+import com.nizamkhadijah.laundrymanagement.data.repository.UserRepository
 import com.nizamkhadijah.laundrymanagement.data.repository.UserSessionRepository
+import com.nizamkhadijah.laundrymanagement.domain.model.FirstLoginPinChangeResult
 import com.nizamkhadijah.laundrymanagement.domain.model.AutoLockDurationOption
 import com.nizamkhadijah.laundrymanagement.domain.model.AutoLockSettings
 import com.nizamkhadijah.laundrymanagement.domain.model.AutoLockSettingsResult
@@ -51,7 +53,8 @@ class OnboardingViewModel(
     private val idleTimerScheduler: IdleTimerScheduler? = null,
     private val deviceNameProvider: () -> String = { defaultDeviceDisplayName() },
     private val deviceTypeProvider: () -> DeviceType = { DeviceType.PHONE },
-    private val activityThrottleClockMillis: () -> Long = { SystemClock.elapsedRealtime() }
+    private val activityThrottleClockMillis: () -> Long = { SystemClock.elapsedRealtime() },
+    private val userRepository: UserRepository? = null
 ) : ViewModel() {
 
     private val _startupState = MutableStateFlow<StartupUiState>(StartupUiState.Loading)
@@ -67,6 +70,9 @@ class OnboardingViewModel(
 
     @Volatile
     private var sessionActionInFlight: Boolean = false
+
+    @Volatile
+    private var forcePinSubmittingInFlight: Boolean = false
 
     @Volatile
     private var lastDbActivityTouchMillis: Long = 0L
@@ -802,6 +808,254 @@ class OnboardingViewModel(
         }
     }
 
+    fun onForceNewPinChanged(rawPin: String) {
+        _startupState.update { state ->
+            if (state !is StartupUiState.MustChangePin || state.form.isSubmitting) {
+                state
+            } else {
+                state.copy(
+                    form = state.form.copy(
+                        newPin = rawPin.take(PinHasher.PIN_LENGTH),
+                        errorType = null,
+                        errorMessageOverride = null
+                    )
+                )
+            }
+        }
+    }
+
+    fun onForceConfirmPinChanged(rawConfirmPin: String) {
+        _startupState.update { state ->
+            if (state !is StartupUiState.MustChangePin || state.form.isSubmitting) {
+                state
+            } else {
+                state.copy(
+                    form = state.form.copy(
+                        confirmPin = rawConfirmPin.take(PinHasher.PIN_LENGTH),
+                        errorType = null,
+                        errorMessageOverride = null
+                    )
+                )
+            }
+        }
+    }
+
+    fun submitForcePinChange() {
+        val currentState = _startupState.value as? StartupUiState.MustChangePin ?: return
+        val currentForm = currentState.form
+        if (forcePinSubmittingInFlight || currentForm.isSubmitting) return
+
+        if (!SetupFormValidator.isValidSixDigitAsciiPin(currentForm.newPin)) {
+            updateForcePinForm {
+                it.copy(
+                    errorType = ForcePinChangeErrorType.INVALID_PIN_FORMAT,
+                    errorMessageOverride = null
+                )
+            }
+            return
+        }
+        if (currentForm.newPin != currentForm.confirmPin) {
+            updateForcePinForm {
+                it.copy(
+                    errorType = ForcePinChangeErrorType.CONFIRM_PIN_MISMATCH,
+                    errorMessageOverride = null
+                )
+            }
+            return
+        }
+
+        val repo = userRepository
+        if (repo == null) {
+            updateForcePinForm {
+                it.copy(
+                    errorType = ForcePinChangeErrorType.DATABASE_ERROR,
+                    errorMessageOverride = "Layanan pengguna lokal tidak tersedia."
+                )
+            }
+            return
+        }
+
+        forcePinSubmittingInFlight = true
+        updateForcePinForm {
+            it.copy(
+                isSubmitting = true,
+                errorType = null,
+                errorMessageOverride = null
+            )
+        }
+
+        viewModelScope.launch {
+            try {
+                when (
+                    val result = repo.changeTemporaryPinOnFirstLogin(
+                        newPin = currentForm.newPin,
+                        confirmPin = currentForm.confirmPin
+                    )
+                ) {
+                    is FirstLoginPinChangeResult.Success -> {
+                        if (result.user.mustChangePin) {
+                            updateForcePinForm {
+                                it.copy(
+                                    isSubmitting = false,
+                                    errorType = ForcePinChangeErrorType.DATABASE_ERROR,
+                                    errorMessageOverride = null
+                                )
+                            }
+                        } else {
+                            enterReadyState(
+                                business = currentState.business,
+                                user = result.user,
+                                session = currentState.currentSession,
+                                device = currentState.currentDevice,
+                                settings = currentState.autoLockSettings
+                            )
+                        }
+                    }
+                    FirstLoginPinChangeResult.InvalidPinFormat -> {
+                        updateForcePinForm {
+                            it.copy(
+                                isSubmitting = false,
+                                errorType = ForcePinChangeErrorType.INVALID_PIN_FORMAT,
+                                errorMessageOverride = null
+                            )
+                        }
+                    }
+                    FirstLoginPinChangeResult.ConfirmPinMismatch -> {
+                        updateForcePinForm {
+                            it.copy(
+                                isSubmitting = false,
+                                errorType = ForcePinChangeErrorType.CONFIRM_PIN_MISMATCH,
+                                errorMessageOverride = null
+                            )
+                        }
+                    }
+                    FirstLoginPinChangeResult.SameAsTemporaryPin -> {
+                        updateForcePinForm {
+                            it.copy(
+                                isSubmitting = false,
+                                errorType = ForcePinChangeErrorType.SAME_AS_TEMPORARY_PIN,
+                                errorMessageOverride = null
+                            )
+                        }
+                    }
+                    FirstLoginPinChangeResult.MustChangePinNotRequired -> {
+                        val refreshedUser = (repo.getUserById(currentState.user.id) as? com.nizamkhadijah.laundrymanagement.domain.model.UserResult.Success)?.data
+                        if (refreshedUser != null && !refreshedUser.mustChangePin) {
+                            enterReadyState(
+                                business = currentState.business,
+                                user = refreshedUser,
+                                session = currentState.currentSession,
+                                device = currentState.currentDevice,
+                                settings = currentState.autoLockSettings
+                            )
+                        } else {
+                            updateForcePinForm {
+                                it.copy(
+                                    isSubmitting = false,
+                                    errorType = ForcePinChangeErrorType.DATABASE_ERROR,
+                                    errorMessageOverride = null
+                                )
+                            }
+                        }
+                    }
+                    FirstLoginPinChangeResult.UnauthenticatedSession,
+                    FirstLoginPinChangeResult.InvalidSession -> {
+                        sessionStore.clear()
+                        refreshStartupStatus()
+                    }
+                    FirstLoginPinChangeResult.UserInactive -> {
+                        sessionStore.clear()
+                        refreshStartupStatus()
+                    }
+                    FirstLoginPinChangeResult.UserNotFound -> {
+                        sessionStore.clear()
+                        refreshStartupStatus()
+                    }
+                    is FirstLoginPinChangeResult.DatabaseError -> {
+                        updateForcePinForm {
+                            it.copy(
+                                isSubmitting = false,
+                                errorType = ForcePinChangeErrorType.DATABASE_ERROR,
+                                errorMessageOverride = result.message
+                            )
+                        }
+                    }
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                updateForcePinForm {
+                    it.copy(
+                        isSubmitting = false,
+                        errorType = ForcePinChangeErrorType.DATABASE_ERROR,
+                        errorMessageOverride = e.message
+                    )
+                }
+            } finally {
+                forcePinSubmittingInFlight = false
+            }
+        }
+    }
+
+    fun logoutFromForcePinChange() {
+        val currentState = _startupState.value as? StartupUiState.MustChangePin ?: return
+        if (sessionActionInFlight || currentState.form.isSubmitting) return
+        sessionActionInFlight = true
+        idleTimerScheduler?.cancel()
+        appLockCoordinator?.onSessionCleared()
+        sessionStore.clear()
+
+        viewModelScope.launch {
+            sessionTransitionMutex.withLock {
+                try {
+                    val sessRepo = userSessionRepository
+                    val targetSession = currentState.currentSession
+                    if (sessRepo != null && targetSession != null) {
+                        try {
+                            sessRepo.logoutSession(targetSession.id, currentState.business.id)
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (_: Exception) {
+                            // Fail-closed: memory session already cleared; reload startup login state
+                        }
+                    }
+                    val activeUsers = if (sessRepo != null) {
+                        try {
+                            sessRepo.getActiveUsersForBusiness(currentState.business.id)
+                                .takeIf { it.isNotEmpty() }
+                                ?: listOf(currentState.user)
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (_: Exception) {
+                            listOf(currentState.user)
+                        }
+                    } else {
+                        listOf(currentState.user)
+                    }
+                    _startupState.value = StartupUiState.NeedsPinLogin(
+                        business = currentState.business,
+                        owner = activeUsers.firstOrNull { it.id == currentState.user.id } ?: activeUsers.first(),
+                        availableUsers = activeUsers,
+                        lockMode = PinLockMode.LOGGED_OUT,
+                        lockedSessionId = null
+                    )
+                } finally {
+                    sessionActionInFlight = false
+                }
+            }
+        }
+    }
+
+    private fun updateForcePinForm(transform: (ForcePinChangeFormState) -> ForcePinChangeFormState) {
+        _startupState.update { state ->
+            if (state is StartupUiState.MustChangePin) {
+                state.copy(form = transform(state.form))
+            } else {
+                state
+            }
+        }
+    }
+
     private fun enterReadyState(
         business: Business,
         user: User,
@@ -809,6 +1063,18 @@ class OnboardingViewModel(
         device: RegisteredDevice?,
         settings: AutoLockSettings
     ) {
+        if (user.mustChangePin) {
+            idleTimerScheduler?.cancel()
+            appLockCoordinator?.onSessionCleared()
+            _startupState.value = StartupUiState.MustChangePin(
+                business = business,
+                user = user,
+                currentSession = session,
+                currentDevice = device,
+                autoLockSettings = settings
+            )
+            return
+        }
         appLockCoordinator?.updateSettings(settings)
         appLockCoordinator?.onSessionActivated()
         _startupState.value = StartupUiState.Ready(
@@ -945,7 +1211,8 @@ class OnboardingViewModel(
         private val securitySettingsRepositoryProvider: () -> SecuritySettingsRepository? = { null },
         private val appLockCoordinatorProvider: () -> AppLockCoordinator? = { null },
         private val idleTimerSchedulerProvider: () -> IdleTimerScheduler? = { null },
-        private val deviceTypeProvider: () -> DeviceType = { DeviceType.PHONE }
+        private val deviceTypeProvider: () -> DeviceType = { DeviceType.PHONE },
+        private val userRepositoryProvider: () -> UserRepository? = { null }
     ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T {
@@ -958,7 +1225,8 @@ class OnboardingViewModel(
                     securitySettingsRepository = securitySettingsRepositoryProvider(),
                     appLockCoordinator = appLockCoordinatorProvider(),
                     idleTimerScheduler = idleTimerSchedulerProvider(),
-                    deviceTypeProvider = deviceTypeProvider
+                    deviceTypeProvider = deviceTypeProvider,
+                    userRepository = userRepositoryProvider()
                 ) as T
             }
             throw IllegalArgumentException("Unknown ViewModel class: ${modelClass.name}")

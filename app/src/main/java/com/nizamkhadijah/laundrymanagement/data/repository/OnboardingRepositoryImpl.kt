@@ -377,7 +377,8 @@ class OnboardingRepositoryImpl internal constructor(
             role = UserRole.fromStorage(role),
             status = UserStatus.fromStorage(status),
             createdAt = createdAt,
-            lastLoginAt = lastLoginAt
+            lastLoginAt = lastLoginAt,
+            mustChangePin = mustChangePin == 1
         )
     }
 }

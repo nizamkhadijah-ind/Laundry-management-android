@@ -59,6 +59,7 @@ import com.nizamkhadijah.laundrymanagement.R
 import com.nizamkhadijah.laundrymanagement.ui.components.AppTopBar
 import com.nizamkhadijah.laundrymanagement.ui.components.OfflineIndicator
 import com.nizamkhadijah.laundrymanagement.ui.screens.CustomersScreen
+import com.nizamkhadijah.laundrymanagement.ui.screens.EmployeeManagementScreen
 import com.nizamkhadijah.laundrymanagement.ui.screens.FinanceScreen
 import com.nizamkhadijah.laundrymanagement.ui.screens.HomeScreen
 import com.nizamkhadijah.laundrymanagement.ui.screens.MoreScreen
@@ -69,8 +70,11 @@ import com.nizamkhadijah.laundrymanagement.domain.model.AutoLockDurationOption
 import com.nizamkhadijah.laundrymanagement.domain.model.AutoLockSettings
 import com.nizamkhadijah.laundrymanagement.domain.model.RegisteredDevice
 import com.nizamkhadijah.laundrymanagement.domain.model.User
+import com.nizamkhadijah.laundrymanagement.domain.model.UserRole
 import com.nizamkhadijah.laundrymanagement.domain.model.UserSession
+import com.nizamkhadijah.laundrymanagement.domain.model.UserStatus
 import com.nizamkhadijah.laundrymanagement.ui.theme.LaundryTheme
+import com.nizamkhadijah.laundrymanagement.ui.viewmodel.EmployeeManagementUiState
 import com.nizamkhadijah.laundrymanagement.ui.viewmodel.HomeUiState
 import com.nizamkhadijah.laundrymanagement.ui.viewmodel.OrderFilter
 
@@ -115,15 +119,31 @@ fun LaundryAppShell(
     onSwitchUser: () -> Unit = {},
     onLogout: () -> Unit = {},
     onSelectIdleAutoLock: (AutoLockDurationOption) -> Unit = {},
-    onSelectBackgroundAutoLock: (AutoLockDurationOption) -> Unit = {}
+    onSelectBackgroundAutoLock: (AutoLockDurationOption) -> Unit = {},
+    employeeManagementUiState: EmployeeManagementUiState = EmployeeManagementUiState(),
+    onOpenEmployeeManagement: () -> Unit = {},
+    onCloseEmployeeManagement: () -> Unit = {},
+    onEmployeeNameChange: (String) -> Unit = {},
+    onEmployeePhoneChange: (String) -> Unit = {},
+    onCreateEmployee: () -> Unit = {},
+    onDismissTemporaryPin: () -> Unit = {},
+    onToggleEmployeeStatus: (User) -> Unit = {}
 ) {
-    BackHandler(enabled = selectedDestination != MainDestination.BERANDA) {
+    val isEmployeeManagementVisible = selectedDestination == MainDestination.LAINNYA &&
+        employeeManagementUiState.isOpen &&
+        activeUser?.role == UserRole.OWNER &&
+        activeUser.status == UserStatus.ACTIVE
+
+    BackHandler(enabled = selectedDestination != MainDestination.BERANDA && !isEmployeeManagementVisible) {
         onUserInteraction()
         onSelectDestination(MainDestination.BERANDA)
     }
 
     val handleSelectDestination: (MainDestination) -> Unit = { dest ->
         onUserInteraction()
+        if (dest != MainDestination.LAINNYA && employeeManagementUiState.isOpen) {
+            onCloseEmployeeManagement()
+        }
         onSelectDestination(dest)
     }
     val handleSelectOrderFilter: (OrderFilter) -> Unit = { filter ->
@@ -137,6 +157,34 @@ fun LaundryAppShell(
     val handleCustomerSearchChange: (String) -> Unit = { query ->
         onUserInteraction()
         onCustomerSearchQueryChange(query)
+    }
+    val handleOpenEmployeeManagement: () -> Unit = {
+        onUserInteraction()
+        onOpenEmployeeManagement()
+    }
+    val handleCloseEmployeeManagement: () -> Unit = {
+        onUserInteraction()
+        onCloseEmployeeManagement()
+    }
+    val handleEmployeeNameChange: (String) -> Unit = { value ->
+        onUserInteraction()
+        onEmployeeNameChange(value)
+    }
+    val handleEmployeePhoneChange: (String) -> Unit = { value ->
+        onUserInteraction()
+        onEmployeePhoneChange(value)
+    }
+    val handleCreateEmployee: () -> Unit = {
+        onUserInteraction()
+        onCreateEmployee()
+    }
+    val handleDismissTemporaryPin: () -> Unit = {
+        onUserInteraction()
+        onDismissTemporaryPin()
+    }
+    val handleToggleEmployeeStatus: (User) -> Unit = { user ->
+        onUserInteraction()
+        onToggleEmployeeStatus(user)
     }
 
     val showStandardTopBar = selectedDestination != MainDestination.BERANDA
@@ -202,6 +250,14 @@ fun LaundryAppShell(
                         onLogout = onLogout,
                         onSelectIdleAutoLock = onSelectIdleAutoLock,
                         onSelectBackgroundAutoLock = onSelectBackgroundAutoLock,
+                        employeeManagementUiState = employeeManagementUiState,
+                        onOpenEmployeeManagement = handleOpenEmployeeManagement,
+                        onCloseEmployeeManagement = handleCloseEmployeeManagement,
+                        onEmployeeNameChange = handleEmployeeNameChange,
+                        onEmployeePhoneChange = handleEmployeePhoneChange,
+                        onCreateEmployee = handleCreateEmployee,
+                        onDismissTemporaryPin = handleDismissTemporaryPin,
+                        onToggleEmployeeStatus = handleToggleEmployeeStatus,
                         modifier = Modifier
                             .fillMaxSize()
                             .padding(innerPadding)
@@ -253,6 +309,14 @@ fun LaundryAppShell(
                             onLogout = onLogout,
                             onSelectIdleAutoLock = onSelectIdleAutoLock,
                             onSelectBackgroundAutoLock = onSelectBackgroundAutoLock,
+                            employeeManagementUiState = employeeManagementUiState,
+                            onOpenEmployeeManagement = handleOpenEmployeeManagement,
+                            onCloseEmployeeManagement = handleCloseEmployeeManagement,
+                            onEmployeeNameChange = handleEmployeeNameChange,
+                            onEmployeePhoneChange = handleEmployeePhoneChange,
+                            onCreateEmployee = handleCreateEmployee,
+                            onDismissTemporaryPin = handleDismissTemporaryPin,
+                            onToggleEmployeeStatus = handleToggleEmployeeStatus,
                             modifier = Modifier
                                 .fillMaxSize()
                                 .padding(innerPadding)
@@ -305,6 +369,14 @@ fun LaundryAppShell(
                             onLogout = onLogout,
                             onSelectIdleAutoLock = onSelectIdleAutoLock,
                             onSelectBackgroundAutoLock = onSelectBackgroundAutoLock,
+                            employeeManagementUiState = employeeManagementUiState,
+                            onOpenEmployeeManagement = handleOpenEmployeeManagement,
+                            onCloseEmployeeManagement = handleCloseEmployeeManagement,
+                            onEmployeeNameChange = handleEmployeeNameChange,
+                            onEmployeePhoneChange = handleEmployeePhoneChange,
+                            onCreateEmployee = handleCreateEmployee,
+                            onDismissTemporaryPin = handleDismissTemporaryPin,
+                            onToggleEmployeeStatus = handleToggleEmployeeStatus,
                             modifier = Modifier
                                 .fillMaxSize()
                                 .padding(innerPadding)
@@ -571,6 +643,14 @@ private fun DestinationContentHost(
     onLogout: () -> Unit,
     onSelectIdleAutoLock: (AutoLockDurationOption) -> Unit,
     onSelectBackgroundAutoLock: (AutoLockDurationOption) -> Unit,
+    employeeManagementUiState: EmployeeManagementUiState,
+    onOpenEmployeeManagement: () -> Unit,
+    onCloseEmployeeManagement: () -> Unit,
+    onEmployeeNameChange: (String) -> Unit,
+    onEmployeePhoneChange: (String) -> Unit,
+    onCreateEmployee: () -> Unit,
+    onDismissTemporaryPin: () -> Unit,
+    onToggleEmployeeStatus: (User) -> Unit,
     modifier: Modifier = Modifier
 ) {
     AnimatedContent(
@@ -596,18 +676,37 @@ private fun DestinationContentHost(
                 onSearchQueryChange = onCustomerSearchQueryChange
             )
             MainDestination.KEUANGAN -> FinanceScreen()
-            MainDestination.LAINNYA -> MoreScreen(
-                activeUser = activeUser,
-                registeredDevice = registeredDevice,
-                activeSession = activeSession,
-                autoLockSettings = autoLockSettings,
-                settingsFeedbackMessage = settingsFeedbackMessage,
-                onLockSession = onLockSession,
-                onSwitchUser = onSwitchUser,
-                onLogout = onLogout,
-                onSelectIdleAutoLock = onSelectIdleAutoLock,
-                onSelectBackgroundAutoLock = onSelectBackgroundAutoLock
-            )
+            MainDestination.LAINNYA -> {
+                if (employeeManagementUiState.isOpen &&
+                    activeUser?.role == UserRole.OWNER &&
+                    activeUser.status == UserStatus.ACTIVE
+                ) {
+                    EmployeeManagementScreen(
+                        activeUser = activeUser,
+                        uiState = employeeManagementUiState,
+                        onDisplayNameChange = onEmployeeNameChange,
+                        onPhoneChange = onEmployeePhoneChange,
+                        onCreateEmployee = onCreateEmployee,
+                        onDismissTemporaryPin = onDismissTemporaryPin,
+                        onToggleEmployeeStatus = onToggleEmployeeStatus,
+                        onClose = onCloseEmployeeManagement
+                    )
+                } else {
+                    MoreScreen(
+                        activeUser = activeUser,
+                        registeredDevice = registeredDevice,
+                        activeSession = activeSession,
+                        autoLockSettings = autoLockSettings,
+                        settingsFeedbackMessage = settingsFeedbackMessage,
+                        onLockSession = onLockSession,
+                        onSwitchUser = onSwitchUser,
+                        onLogout = onLogout,
+                        onSelectIdleAutoLock = onSelectIdleAutoLock,
+                        onSelectBackgroundAutoLock = onSelectBackgroundAutoLock,
+                        onOpenEmployeeManagement = onOpenEmployeeManagement
+                    )
+                }
+            }
         }
     }
 }

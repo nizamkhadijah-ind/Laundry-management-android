@@ -187,4 +187,20 @@ interface UserSessionDao {
         businessId: String,
         lastActivityAt: Long
     ): Int
+
+    @Query(
+        """
+        UPDATE user_sessions
+        SET status = 'ENDED',
+            ended_at = :endedAt
+        WHERE business_id = :businessId
+          AND user_id = :userId
+          AND status IN ('ACTIVE', 'LOCKED')
+        """
+    )
+    fun endAllSessionsForUserSync(
+        businessId: String,
+        userId: String,
+        endedAt: Long
+    ): Int
 }

@@ -8,18 +8,21 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.nizamkhadijah.laundrymanagement.domain.model.DeviceType
 import com.nizamkhadijah.laundrymanagement.domain.security.MainLooperIdleTimerScheduler
 import com.nizamkhadijah.laundrymanagement.ui.navigation.LaundryAppShell
 import com.nizamkhadijah.laundrymanagement.ui.navigation.MainDestination
+import com.nizamkhadijah.laundrymanagement.ui.screens.ForcePinChangeScreen
 import com.nizamkhadijah.laundrymanagement.ui.screens.PinLoginScreen
 import com.nizamkhadijah.laundrymanagement.ui.screens.SetupScreen
 import com.nizamkhadijah.laundrymanagement.ui.screens.StartupErrorScreen
 import com.nizamkhadijah.laundrymanagement.ui.screens.StartupLoadingScreen
 import com.nizamkhadijah.laundrymanagement.ui.theme.LaundryManagementTheme
 import com.nizamkhadijah.laundrymanagement.ui.viewmodel.AppShellViewModel
+import com.nizamkhadijah.laundrymanagement.ui.viewmodel.EmployeeManagementViewModel
 import com.nizamkhadijah.laundrymanagement.ui.viewmodel.HomeViewModel
 import com.nizamkhadijah.laundrymanagement.ui.viewmodel.OnboardingViewModel
 import com.nizamkhadijah.laundrymanagement.ui.viewmodel.StartupUiState
@@ -34,6 +37,7 @@ class MainActivity : ComponentActivity() {
             deviceRepositoryProvider = { container.deviceRepository },
             userSessionRepositoryProvider = { container.userSessionRepository },
             securitySettingsRepositoryProvider = { container.securitySettingsRepository },
+            userRepositoryProvider = { container.userRepository },
             appLockCoordinatorProvider = { container.appLockCoordinator },
             idleTimerSchedulerProvider = { MainLooperIdleTimerScheduler() },
             deviceTypeProvider = {
@@ -44,6 +48,10 @@ class MainActivity : ComponentActivity() {
                 }
             }
         )
+    }
+    private val employeeManagementViewModel: EmployeeManagementViewModel by viewModels {
+        val container = (application as ZamiraWashApplication).appContainer
+        EmployeeManagementViewModel.Factory { container.userRepository }
     }
     private val appShellViewModel: AppShellViewModel by viewModels()
     private val homeViewModel: HomeViewModel by viewModels()
@@ -57,15 +65,24 @@ class MainActivity : ComponentActivity() {
 
         setContent {
             val startupState by onboardingViewModel.startupState.collectAsStateWithLifecycle()
+            val employeeManagementState by employeeManagementViewModel.uiState.collectAsStateWithLifecycle()
             val selectedDestination by appShellViewModel.selectedDestination.collectAsStateWithLifecycle()
             val homeUiState by homeViewModel.uiState.collectAsStateWithLifecycle()
             val selectedOrderFilter by appShellViewModel.selectedOrderFilter.collectAsStateWithLifecycle()
             val customerSearchQuery by appShellViewModel.customerSearchQuery.collectAsStateWithLifecycle()
 
+            val activeSessionUserKey = (startupState as? StartupUiState.Ready)?.let {
+                "${it.activeUser.id}:${it.activeUser.role}:${it.currentSession?.id}"
+            }
+            LaunchedEffect(activeSessionUserKey) {
+                employeeManagementViewModel.resetForSessionChange()
+            }
+
             val isHeroHeaderActive = when (startupState) {
                 is StartupUiState.NeedsFullSetup,
                 is StartupUiState.NeedsOwnerSetup,
-                is StartupUiState.NeedsPinLogin -> true
+                is StartupUiState.NeedsPinLogin,
+                is StartupUiState.MustChangePin -> true
                 is StartupUiState.Ready -> selectedDestination == MainDestination.BERANDA
                 StartupUiState.Loading,
                 is StartupUiState.Error -> false
@@ -135,6 +152,17 @@ class MainActivity : ComponentActivity() {
                             onSelectUser = onboardingViewModel::selectPinLoginUser
                         )
                     }
+                    is StartupUiState.MustChangePin -> {
+                        ForcePinChangeScreen(
+                            business = currentStartup.business,
+                            user = currentStartup.user,
+                            formState = currentStartup.form,
+                            onNewPinChange = onboardingViewModel::onForceNewPinChanged,
+                            onConfirmPinChange = onboardingViewModel::onForceConfirmPinChanged,
+                            onSubmit = onboardingViewModel::submitForcePinChange,
+                            onLogout = onboardingViewModel::logoutFromForcePinChange
+                        )
+                    }
                     is StartupUiState.Ready -> {
                         LaundryAppShell(
                             selectedDestination = selectedDestination,
@@ -157,7 +185,17 @@ class MainActivity : ComponentActivity() {
                             onSwitchUser = onboardingViewModel::initiateSwitchUser,
                             onLogout = onboardingViewModel::logoutCurrentSession,
                             onSelectIdleAutoLock = onboardingViewModel::updateIdleAutoLockOption,
-                            onSelectBackgroundAutoLock = onboardingViewModel::updateBackgroundAutoLockOption
+                            onSelectBackgroundAutoLock = onboardingViewModel::updateBackgroundAutoLockOption,
+                            employeeManagementUiState = employeeManagementState,
+                            onOpenEmployeeManagement = {
+                                employeeManagementViewModel.openManagement(currentStartup.activeUser)
+                            },
+                            onCloseEmployeeManagement = employeeManagementViewModel::closeManagement,
+                            onEmployeeNameChange = employeeManagementViewModel::onDisplayNameChanged,
+                            onEmployeePhoneChange = employeeManagementViewModel::onPhoneChanged,
+                            onCreateEmployee = employeeManagementViewModel::createEmployee,
+                            onDismissTemporaryPin = employeeManagementViewModel::dismissTemporaryPin,
+                            onToggleEmployeeStatus = employeeManagementViewModel::toggleEmployeeStatus
                         )
                     }
                 }

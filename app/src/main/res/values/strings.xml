@@ -252,4 +252,59 @@
     <string name="more_autolock_owner_only_badge">Khusus OWNER</string>
     <string name="more_autolock_owner_only_notice">Hanya akun OWNER aktif yang dapat mengubah durasi auto-lock.</string>
     <string name="more_autolock_cold_start_note">PIN tetap wajib dimasukkan saat aplikasi dibuka ulang dari awal.</string>
+
+    <!-- Kelola Karyawan & Wajib Ganti PIN Login Pertama -->
+    <string name="more_manage_employees_title">Kelola Karyawan</string>
+    <string name="more_manage_employees_desc">Daftarkan akun karyawan, buat PIN sementara 6 digit, dan atur status aktif.</string>
+    <string name="more_manage_employees_badge">Aktif</string>
+
+    <string name="employee_mgmt_title">Kelola Karyawan</string>
+    <string name="employee_mgmt_subtitle">Tambah akun karyawan baru dan kelola akses tim outlet Anda.</string>
+    <string name="employee_mgmt_back_cd">Kembali ke menu Lainnya</string>
+    <string name="employee_mgmt_form_title">Tambah Karyawan Baru</string>
+    <string name="employee_mgmt_form_desc">Aplikasi akan membuat PIN sementara 6 digit secara acak dan aman. Karyawan wajib menggantinya saat login pertama.</string>
+    <string name="employee_mgmt_name_label">Nama Karyawan *</string>
+    <string name="employee_mgmt_name_placeholder">Contoh: Kasir Sari</string>
+    <string name="employee_mgmt_phone_label">Nomor Telepon (Opsional)</string>
+    <string name="employee_mgmt_phone_placeholder">Contoh: 081234567890</string>
+    <string name="employee_mgmt_create_button">Buat Akun &amp; PIN Sementara</string>
+    <string name="employee_mgmt_creating_button">Mendaftarkan…</string>
+    <string name="employee_mgmt_error_name_required">Nama karyawan wajib diisi.</string>
+
+    <string name="employee_temp_pin_title">Akun Karyawan Berhasil Dibuat</string>
+    <string name="employee_temp_pin_subtitle">Serahkan PIN sementara ini kepada %1$s. PIN hanya ditampilkan satu kali di layar ini.</string>
+    <string name="employee_temp_pin_label">PIN Sementara (1x Tampil)</string>
+    <string name="employee_temp_pin_warning">Demi keamanan, PIN tidak disimpan dalam teks biasa dan tidak akan ditampilkan lagi setelah ditutup.</string>
+    <string name="employee_temp_pin_dismiss">Saya Sudah Mencatat PIN</string>
+
+    <string name="employee_list_title">Daftar Karyawan</string>
+    <string name="employee_list_count_badge">%1$d akun</string>
+    <string name="employee_list_empty_title">Belum Ada Karyawan Terdaftar</string>
+    <string name="employee_list_empty_desc">Tambahkan karyawan menggunakan formulir di atas untuk membuat akun dan PIN sementara.</string>
+    <string name="employee_status_active">Aktif</string>
+    <string name="employee_status_inactive">Nonaktif</string>
+    <string name="employee_must_change_pin_badge">Wajib Ganti PIN</string>
+    <string name="employee_action_deactivate">Nonaktifkan</string>
+    <string name="employee_action_activate">Aktifkan</string>
+    <string name="employee_owner_only_blocked">Hanya akun OWNER aktif yang diizinkan mengelola karyawan.</string>
+
+    <string name="force_pin_badge">Wajib Ganti PIN</string>
+    <string name="force_pin_title">Buat PIN Pribadi Anda</string>
+    <string name="force_pin_subtitle">Akun %1$s masih menggunakan PIN sementara. Ganti PIN 6 digit sekarang sebelum masuk ke %2$s.</string>
+    <string name="force_pin_card_title">Penggantian PIN Login Pertama</string>
+    <string name="force_pin_card_desc">Masukkan PIN baru 6 digit angka yang berbeda dari PIN sementara Anda.</string>
+    <string name="force_pin_new_label">PIN Baru (6 Digit) *</string>
+    <string name="force_pin_new_placeholder">Masukkan 6 digit PIN baru</string>
+    <string name="force_pin_confirm_label">Konfirmasi PIN Baru *</string>
+    <string name="force_pin_confirm_placeholder">Ulangi 6 digit PIN baru</string>
+    <string name="force_pin_submit_button">Simpan PIN Baru &amp; Lanjutkan</string>
+    <string name="force_pin_submitting_button">Menyimpan PIN Baru…</string>
+    <string name="force_pin_logout_button">Keluar &amp; Ganti Akun</string>
+
+    <string name="force_pin_error_invalid_format">PIN baru harus terdiri dari tepat 6 digit angka (0–9).</string>
+    <string name="force_pin_error_mismatch">Konfirmasi PIN baru tidak cocok.</string>
+    <string name="force_pin_error_same_as_temp">PIN baru tidak boleh sama dengan PIN sementara.</string>
+    <string name="force_pin_error_session">Sesi login tidak valid. Silakan masuk ulang dengan PIN.</string>
+    <string name="force_pin_error_inactive">Akun Anda sedang dinonaktifkan oleh pemilik usaha.</string>
+    <string name="force_pin_error_database">Gagal menyimpan PIN baru ke database lokal. Silakan coba lagi.</string>
 </resources>

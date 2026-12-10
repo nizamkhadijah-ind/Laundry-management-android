@@ -33,6 +33,7 @@ import com.nizamkhadijah.laundrymanagement.domain.model.UserStatus
 import com.nizamkhadijah.laundrymanagement.domain.security.PinHasher
 import com.nizamkhadijah.laundrymanagement.ui.navigation.LaundryAppShell
 import com.nizamkhadijah.laundrymanagement.ui.navigation.MainDestination
+import com.nizamkhadijah.laundrymanagement.ui.screens.ForcePinChangeScreen
 import com.nizamkhadijah.laundrymanagement.ui.screens.PinLoginScreen
 import com.nizamkhadijah.laundrymanagement.ui.screens.SetupScreen
 import com.nizamkhadijah.laundrymanagement.ui.screens.StartupErrorScreen
@@ -378,6 +379,15 @@ class OnboardingViewModelAndStartupUiTest {
                         onBackspace = {},
                         onClear = {},
                         onConfirm = {}
+                    )
+                    is StartupUiState.MustChangePin -> ForcePinChangeScreen(
+                        business = state.business,
+                        user = state.user,
+                        formState = state.form,
+                        onNewPinChange = {},
+                        onConfirmPinChange = {},
+                        onSubmit = {},
+                        onLogout = {}
                     )
                     is StartupUiState.Ready -> LaundryAppShell(
                         selectedDestination = MainDestination.BERANDA,

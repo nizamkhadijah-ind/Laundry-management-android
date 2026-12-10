@@ -3,6 +3,7 @@ package com.nizamkhadijah.laundrymanagement.domain.security
 import java.security.MessageDigest
 import java.security.SecureRandom
 import java.util.Base64
+import java.util.Locale
 import javax.crypto.SecretKeyFactory
 import javax.crypto.spec.PBEKeySpec
 
@@ -47,6 +48,11 @@ class PinHasher private constructor(
 
     fun isValidPinFormat(pin: String): Boolean {
         return pin.length == PIN_LENGTH && pin.all { it in '0'..'9' }
+    }
+
+    fun generateTemporarySixDigitPin(): String {
+        val code = secureRandom.nextInt(1_000_000)
+        return String.format(Locale.US, "%06d", code)
     }
 
     fun hashPin(pin: String): HashedPin {

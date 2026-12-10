@@ -57,8 +57,9 @@ Akun pemilik dan karyawan
 | pin_salt      | TEXT    | Wajib                |
 | role          | TEXT    | OWNER atau EMPLOYEE  |
 | status        | TEXT    | ACTIVE atau INACTIVE |
-| created_at    | INTEGER | Wajib                |
-| last_login_at | INTEGER | Nullable             |
+| created_at      | INTEGER | Wajib                |
+| last_login_at   | INTEGER | Nullable             |
+| must_change_pin | INTEGER | Wajib, default 0     |
 
 Constraint:
 
