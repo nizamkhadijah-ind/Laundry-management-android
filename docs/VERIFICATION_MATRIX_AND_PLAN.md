@@ -21,7 +21,7 @@ Verifikasi dibedakan menjadi:
 | P0 | DOC-013 | `DECISION_REGISTER.md` | Status APPROVED-USER vs baseline; tautan pesan sumber; keputusan OPEN/DEFERRED; nomor dan tanggal keputusan | DEC-068–071 dan DEC-OPEN-13–15 cocok dengan persetujuan eksplisit yang ditelusuri; keputusan berstatus APPROVED-BASELINE lain belum seluruhnya ditautkan ke pesan pengguna | PARTIALLY VERIFIED |
 | P0 | DOC-005 | `ERD_INDUK_FINAL.md`, `DATABASE_ERD.md`, `DATABASE_PHYSICAL_SPECIFICATION.md` | Inventaris nama unik; lokasi LOCAL/SERVER; pemilik domain; relasi; cardinality; composite FK; delete/update; index; constraint; migration boundary | Baseline jumlah/ownership 172 (140 LOCAL+32 SERVER) dan keputusan relokasi telah dicocokkan; relasi, cardinality, PK/FK, index, constraints, dan migration boundary belum TECH-VERIFIED | PARTIALLY VERIFIED |
 | P0 | DOC-006 | `DATA_DICTIONARY_FINAL.md`, `DATA_DICTIONARY_GROUP_A.md` | Satu definisi kanonis per tabel; ID/domain; kolom; tipe; nullability/default; PK/FK; unique/check/index; relasi | Ownership dan keputusan G1–G3/legacy A8–A10 telah dicocokkan; H-L07/H-L08 belum memiliki kolom; keseluruhan tipe, nullability/default, PK/FK, unique/check/index dan relasi belum TECH-VERIFIED | PARTIALLY VERIFIED |
-| P0 | — | `MASTER_TABLE_INVENTORY.md` | 172 confirmed physical identities +1 unapproved candidate; source per table; domain owner; database location; approval status; ERD/DD sync | Total dan ownership utama sudah direkonsiliasi pada level dokumen; provenance per tabel dan sinkronisasi definisi fisik/relasi belum selesai | PARTIALLY VERIFIED |
+| P0 | — | `MASTER_TABLE_INVENTORY.md` | 172 identitas fisik +1 kandidat; tahap produk; source of truth; PK; fase implementasi/migrasi; sumber; owner; database; approval; sinkronisasi ERD/DD | Metadata inventaris diperkaya pada commit `3eae984b5c5064fbc41e054cd847334e94f50af8` dan koreksi ID H34/H35 pada `bec3ce1f8e965c1e2b79c8e082fa8b312a7843b0`; 172 identitas cocok, tetapi sumber pesan per tabel, H-L07/H-L08, D21, dan audit relasi/constraint masih OPEN | PARTIALLY VERIFIED |
 | P0 | DOC-009 | `BUSINESS_RULES.md` | Aturan transaksi/ledger, order, payment, handover, reward, stock, tenant, offline; keputusan terbuka | Aturan keuangan utama cocok dengan keputusan eksplisit 7 Des; detail settlement dan beberapa struktur ledger masih belum memiliki desain fisik; aturan domain lain belum seluruhnya ditelusuri ke sumber | PARTIALLY VERIFIED |
 | P0 | DOC-004 | `FUNCTIONAL_SPECIFICATION_A-H.md` | Alur per domain; aktor/permission; validasi; state; error/offline; sinkronisasi aturan dengan business rules dan schema | Cakupan pembayaran dan CRM sudah diperiksa terhadap keputusan eksplisit; alur/permission/state/error per domain dan keterkaitan schema belum seluruhnya diaudit | PARTIALLY VERIFIED |
 | P0 | DOC-003 | `MVP_SCOPE_AND_ACCEPTANCE.md` | Batas MVP vs lanjutan; acceptance per fitur; dependency; bukti penerimaan | Batas MVP keuangan/CRM telah dicocokkan pada level keputusan; acceptance rinci, dependency, dan test case negatif belum lengkap | PARTIALLY VERIFIED |
@@ -139,7 +139,7 @@ Status PARTIALLY VERIFIED berarti bagian yang disebutkan telah diperiksa terhada
 | DOC-004 Functional Specification A–H | BELUM LENGKAP | PARTIAL | Cakupan domain ada, tetapi alur, aktor/permission, validasi, state/error/offline, serta sinkronisasi schema belum lengkap untuk seluruh domain; Domain B perlu rekonsiliasi. |
 | DOC-005 ERD Induk / Database ERD / Physical Specification | BELUM LENGKAP | PARTIAL | Dokumen ERD sendiri menyatakan daftar tabel bernomor belum diperbarui; relasi/kolom/PK/FK/index/constraints belum TECH-VERIFIED. |
 | DOC-006 Data Dictionary | BELUM LENGKAP | PARTIAL | Inventaris nama dan ownership direkonsiliasi, tetapi detail fisik 172 identitas belum lengkap; H-L07/H-L08 belum memiliki definisi kolom. |
-| Master Table Inventory | BELUM LENGKAP | PARTIAL | Ada 172 identitas dan ownership, tetapi sumber per tabel, definisi kolom/relasi, dan validasi silang final belum lengkap. |
+| Master Table Inventory | BELUM LENGKAP | PARTIAL | Metadata dasar 172 identitas kini mencakup tahap produk, source of truth, PK, fase implementasi/migrasi. Provenance pesan per tabel, definisi H-L07/H-L08, rekonsiliasi field D21, dan audit kolom/relasi/constraint masih belum lengkap. |
 | DOC-007 System Architecture | BELUM LENGKAP | PARTIAL | Prinsip/layer dan batas lokal-server sudah ditulis; keputusan backend, hosting, auth pusat, enkripsi DB, deployment, dan strategi sinkronisasi final masih terbuka. |
 | DOC-008 API & Sync Contract | LENGKAP sebagai baseline konseptual; kontrak implementasi BELUM LENGKAP dan memang DEFERRED | BASELINE | Semantik idempotency, retry, conflict, tenant dan cursor telah dicatat. Endpoint, payload, auth, error schema, rate limit, versioning rinci belum dibekukan karena sync bukan dependensi MVP lokal pertama. |
 | DOC-009 Business Rules | LENGKAP untuk aturan bisnis tingkat produk yang telah disepakati | PARTIAL | Aturan utama order, pelanggan, pembayaran, saldo, piutang, refund dan operasional sudah dicatat. Detail settlement/ledger, FIFO, konversi satuan, preset, dan ekonomi mitra masih OPEN atau butuh spesifikasi teknis. |
@@ -149,6 +149,21 @@ Status PARTIALLY VERIFIED berarti bagian yang disebutkan telah diperiksa terhada
 | DOC-013 Decision Register | LENGKAP sebagai register keputusan | PARTIAL | Struktur status dan daftar keputusan/OPEN/DEFERRED tersedia. Sebagian APPROVED-BASELINE masih perlu sumber pesan pengguna; perubahan applicationId sudah dicatat sebagai DEC-076 berdasarkan konfirmasi pengguna. |
 | DOC-014 Change Log | BELUM LENGKAP | OPEN | Riwayat masih INITIAL/RECOVERED, format entri belum konsisten, beberapa perubahan belum punya commit, sumber, dampak, dan status verifikasi. |
 | DOC-015 Open Issues & Risk Register | LENGKAP sebagai register awal risiko; belum lengkap untuk pengelolaan eksekusi | PARTIAL | Risiko utama terdaftar, tetapi owner, target date, status aktual, dan bukti penutupan belum diisi untuk semua item. |
+
+### 2E. Pembaruan Master Table Inventory — 2026-12-10
+
+Master Table Inventory diperbarui dan diverifikasi ulang pada `main`:
+- 172 identitas fisik: 140 LOCAL dan 32 SERVER; 171 nama berbeda; `app_update_records` tetap kandidat di luar baseline.
+- Metadata tahap produk, source of truth, PK yang tercatat, fase implementasi, fase migrasi, sumber dokumen, status persetujuan, status verifikasi, dan catatan kini tersedia pada seluruh baris.
+- Klasifikasi kerja mengikuti DOC-003 dan keputusan pengguna: 75 identitas MVP Inti dan 97 MVP Lanjutan. Ini klasifikasi cakupan produk, bukan instruksi membuat semua tabel sekaligus.
+- 170 identitas memiliki PK yang tercatat di Data Dictionary/transkrip; H-L07 dan H-L08 belum memiliki definisi PK/kolom.
+- Ditemukan dan dikoreksi salah referensi DD ID: `central_announcements` adalah H34, sedangkan `announcement_targets` adalah H35.
+- `account_transfers` memiliki perbedaan penamaan/kelengkapan field antara transkrip dan Data Dictionary; tetap PARTIAL.
+- Sumber transkrip per baris masih berupa rujukan domain/percakapan, belum ditautkan sampai node pesan pengguna. Karena itu dokumen tetap PARTIAL dan belum FINAL.
+
+Commit:
+- Metadata inventory: `3eae984b5c5064fbc41e054cd847334e94f50af8`
+- Koreksi ID dan fase M1 G1–G3: `bec3ce1f8e965c1e2b79c8e082fa8b312a7843b0`
 
 ### Dokumen historis / bukan dokumen aktif
 - DATABASE_INVENTORY.md adalah inventaris historis yang sudah digantikan; tidak dihitung sebagai dokumen aktif yang harus dilengkapi.
