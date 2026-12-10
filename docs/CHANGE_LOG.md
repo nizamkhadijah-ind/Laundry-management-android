@@ -337,3 +337,11 @@ Run push `48569488772` pada commit `56eacca6fa8c45e3cf2439e49f4b2bc38f12fd13` se
 - Koreksi audit: Domain A berisi 8 tabel fisik aktif (A1–A7 + A11); A8–A10 adalah legacy pointer G1–G3. Uji DDL historis 7 tabel tidak mencakup A11.
 - Status H-L07/H-L08 ditegaskan specification-resolved, tetapi DDL/index/runtime masih terbuka.
 - Tidak ada perubahan DDL, Entity/DAO, migration, schema version, source aplikasi, build, atau test. Tahap 4 masih PARTIAL; Domain B–H perlu finalisasi per domain dan global schema freeze tetap BLOCKED.
+
+
+## 10 Desember 2026 — Lanjutan Tahap 4: spesifikasi fisik Domain A
+
+- DOC-027 menuntaskan kontrak spesifikasi fisik Domain A A1–A7 dan A11 pada tingkat dokumentasi review.
+- Audit source aktual mengoreksi status implementasi: Entity/DAO tersedia untuk A1–A5 dan A11; A6/A7 belum ada. Room source v5, tetapi schema JSON v5 belum tracked.
+- Trigger existing: satu perangkat utama aktif per business, satu sesi ACTIVE per perangkat, dan validasi timeout A11. Trigger untuk role/status/must_change_pin belum ada walau diwajibkan DEC-091.
+- Status definisi Domain A SPECIFICATION-RESOLVED; implementasi tetap PARTIAL/NOT TECH-VERIFIED. Tidak ada kode, DDL, migration, build, atau test yang diubah/dijalankan.
