@@ -312,3 +312,8 @@ Peta berikut mengatur urutan dependency yang sudah dinyatakan pada ERD/Data Dict
 | M6 | NOT IMPLEMENTED — belum ada implementasi dan test backup/restore lokal pada source tree yang diaudit. |
 
 Status hanya boleh diperbarui berdasarkan commit, hasil CI, dan bukti uji perangkat yang benar-benar tersedia.
+
+
+### Acuan UI/UX dan inventaris layar
+
+Sebelum implementasi UI pada setiap milestone, gunakan `docs/UI_UX_SPECIFICATION.md` bersama `docs/SCREEN_INVENTORY_AND_WIREFLOW.md`. DOC-012 menetapkan inventaris dan wireflow target, bukan perintah membuat semua layar sekaligus. Desain rinci hanya diselesaikan untuk layar milestone aktif setelah keputusan/permission yang relevan tersedia.
