@@ -338,3 +338,36 @@ Angka di atas menghitung identitas tabel inventaris, bukan jumlah fitur atau kel
 - Domain B, C, E, F, dan G belum memiliki artefak fisik yang dapat diverifikasi pada `main`; technical verification untuk domain tersebut **belum applicable sebelum implementasi tersedia**.
 - Domain A tidak boleh dinyatakan selesai: dua tabel belum ada dan entity tambahan `business_security_settings` belum direkonsiliasi terhadap inventory.
 - Baseline 177 (145 LOCAL + 32 SERVER) dipertahankan. Tidak ada tabel yang ditambahkan/dihapus dari inventory dalam audit ini.
+
+ 
+## 12. Rekonsiliasi consistency gate Domain A — 2026-12-10
+
+### 12.1 Konflik identitas A5a
+
+- `DATA_DICTIONARY_FINAL.md` memiliki definisi A5a `business_security_settings`.
+- `AppDatabase.kt` Room v4 mendaftarkan `BusinessSecuritySettingsEntity`; schema export v4 juga memuat tabel tersebut.
+- `ERD_INDUK_FINAL.md` bagian 2.1 Kelompok A hanya mencantumkan tujuh identitas A1–A7 dan tidak mencantumkan A5a.
+- `MASTER_TABLE_INVENTORY.md` baseline tetap 177 (145 LOCAL+32 SERVER) dan tidak memiliki baris `business_security_settings`.
+- Tidak ditemukan keputusan register yang secara eksplisit mengesahkan penambahan identitas fisik A5a ke baseline.
+
+**Putusan:** konflik dokumen/identitas masih OPEN dan merupakan blocker consistency gate Domain A. Tidak mengubah baseline 177; tidak menghapus atau membuat ulang tabel implementasi; perlu keputusan eksplisit mengenai status identitas dan ownership A5a.
+
+### 12.2 Audit tenant-aware FK pada lima entity Domain A yang terpetakan
+
+| Entity/tabel | FK aktual pada source | Kontrak Data Dictionary | Hasil |
+|---|---|---|---|
+| `businesses` | Tidak memiliki FK tenant parent | Root tenant | Tidak ada FK tenant yang diperiksa pada tabel root |
+| `users` | `business_id` → `businesses(id)` (single-column); tersedia UNIQUE `(business_id,id)` | Composite FK tenant-aware ke businesses | **GAP** — FK aktual tidak membuktikan pasangan tenant yang sama |
+| `user_permissions` | `(business_id,user_id)` → `users(business_id,id)` | Composite FK yang sama | Sesuai pada deklarasi entity |
+| `registered_devices` | `business_id` → `businesses(id)` (single-column); tersedia UNIQUE `(business_id,id)` | Composite FK tenant-aware ke businesses | **GAP** — FK aktual tidak membuktikan pasangan tenant yang sama |
+| `user_sessions` | `(business_id,user_id)` → `users(business_id,id)` dan `(business_id,device_id)` → `registered_devices(business_id,id)` | Relasi tenant-aware ke user dan device | Sesuai pada deklarasi entity |
+
+Catatan: `businesses.id` adalah PK tunggal. `users` dan `registered_devices` masing-masing memiliki unique index `(business_id,id)`, tetapi deklarasi FK aktual tetap hanya memakai `business_id` → `businesses.id`; unique index anak tidak mengubah FK tersebut menjadi composite FK. Perbaikan harus menjaga kompatibilitas SQLite/Room, menyediakan unique parent key yang tepat bila dibutuhkan, migration non-destruktif, dan tes lintas-tenant yang membuktikan penolakan relasi silang.
+
+### 12.3 Implementasi A6/A7
+
+`audit_logs` dan `onboarding_progress` tetap tercatat sebagai identitas desain Domain A pada ERD, Inventory, dan Data Dictionary, tetapi tidak ditemukan sebagai Room entity/DAO/repository dalam source tree yang diperiksa. Ini adalah gap implementasi, bukan konflik identitas desain.
+
+### 12.4 Batas verifikasi
+
+Audit ini adalah inspeksi source dan dokumen. Tidak menjalankan build, unit test, schema migration, SQL integrity test, atau uji perangkat. Status teknis Domain A tetap **PARTIALLY IMPLEMENTED / NOT TECH-VERIFIED**. Tidak ada DDL, Entity, DAO, atau migration yang dibuat/diubah.
