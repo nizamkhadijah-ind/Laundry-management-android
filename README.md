@@ -68,3 +68,4 @@ Jangan menghapus atau mengubah perilaku historis tanpa migration dan aturan komp
 - [Audit Akhir Dokumentasi — Tahap 6 (DOC-019)](docs/FINAL_DOCUMENTATION_AUDIT_STAGE6.md) — hasil audit akhir, registry ID kanonis, dan gap yang masih terbuka.
 - [Penetapan Slice M1-02 — Tahap 2 (DOC-020)](docs/M1_02_SLICE_SELECTION_STAGE2.md) — target slice dan batas scope yang diturunkan dari DEC-090.
 - [Audit Dependensi Database M1-02 — Tahap 3 (DOC-021)](docs/M1_02_DATABASE_DEPENDENCY_AUDIT_STAGE3.md) — peta tabel/source, migration, temuan, dan blocker sebelum TECH-VERIFY.
+- [Penutupan Keputusan M1-02 — Tahap 4 (DOC-022)](docs/M1_02_DECISION_CLOSURE_STAGE4.md) — keputusan edit pegawai, reset PIN, dependency sesi/perangkat, audit event, constraint, dan tindak lanjut TECH-VERIFY.
