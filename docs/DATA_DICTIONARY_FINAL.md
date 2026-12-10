@@ -5009,7 +5009,8 @@ Pemetaan berikut melengkapi CG-05-04. Target FK dan kardinalitas dibaca bersama 
 | D22 owner_funding_transactions | owner_user_id, requested_by_user_id, approved_by_user_id, financial_account_id | users, financial_accounts | Owner, pemohon, akun wajib; approver opsional. |
 | D22 owner_funding_transactions | source posting | D7 financial_transactions | Satu owner funding transaction menghasilkan 0..1 financial transaction. |
 | D17 customer_deposit_transfers | source_deposit_id, destination_deposit_id | D15 customer_deposits | Transfer menunjuk satu deposit asal dan satu deposit tujuan. |
-| D17 customer_deposit_transfers | deposit_transfer_id pada ledger | D16 customer_deposit_transactions | Transfer COMPLETED menghasilkan tepat dua mutasi OUT/IN. |
+| D17 customer_deposit_transfers | deposit_transfer_id pada ledger | D16 customer_deposit_transactions | created_by_user_id nullable | users | Aktor pencatat opsional. |
+| D16 customer_deposit_transactions | Transfer COMPLETED menghasilkan tepat dua mutasi OUT/IN. |
 | D19A customer_credit_transfers | source_credit_id, destination_credit_id | D18 customer_credits | Transfer menunjuk satu kredit asal dan satu kredit tujuan yang berbeda. |
 | D19A customer_credit_transfers | credit_transfer_id pada ledger | D19 customer_credit_transactions | Transfer COMPLETED menghasilkan tepat dua mutasi OUT/IN. |
 | E4 membership_tier_history | membership_id, previous_tier_id nullable, new_tier_id | customer_memberships, membership_tiers | Membership dan tier baru wajib; tier sebelumnya opsional. |
