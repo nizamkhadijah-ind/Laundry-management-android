@@ -644,7 +644,7 @@ Fondasi Room core sudah ada dan CI pernah berhasil pada commit kode sebelumnya, 
 | Implementasi A6/A7 | Tidak ditemukan Room entity/DAO/repository | IMPLEMENTATION GAP — bukan konflik desain |
 | FK `users.business_id` | FK satu kolom ke root tenant `businesses(id)`; UNIQUE `(business_id,id)` tersedia untuk child FK | PASS — sesuai untuk root tenant; runtime belum diuji |
 | FK `registered_devices.business_id` | FK satu kolom ke root tenant `businesses(id)`; UNIQUE `(business_id,id)` tersedia untuk child FK | PASS — sesuai untuk root tenant; runtime belum diuji |
-| FK `user_permissions` dan `user_sessions` | Composite FK tenant-aware dinyatakan pada entity | PARTIAL PASS — deklarasi source sesuai; runtime belum diuji |
+| FK `user_permissions` dan `user_sessions` | Composite FK tenant-aware dinyatakan pada entity | PASS pada deklarasi source; runtime belum diuji |
 | Build/migration/unit/device test | Tidak dijalankan dalam rekonsiliasi ini | NOT RUN |
 
 **Putusan Langkah 2:** rekonsiliasi dan pencatatan gap Domain A selesai, tetapi Domain A belum lulus consistency gate. R-DB-13 dan R-DB-15 menjadi blocker aktif. Baseline tetap 177 (145 LOCAL+32 SERVER); tidak ada DDL, Entity, DAO, schema, atau migration yang dibuat/diubah.
