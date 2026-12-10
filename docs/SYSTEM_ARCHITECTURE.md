@@ -1,7 +1,7 @@
 # Arsitektur Sistem — Laundry Management Android
 
 **Status:** rancangan arsitektur sasaran hasil konsolidasi pembahasan.  
-**Implementasi:** belum ada kode aplikasi dalam repository saat dokumen ini dibuat.  
+**Status implementasi:** parsial; onboarding/setup usaha dan owner telah tercatat pada repository. Ini bukan pernyataan bahwa seluruh M0 atau milestone berikutnya telah lulus. Status aktual tetap harus diperiksa dari kode, commit, workflow, dan bukti pengujian.  
 **Prinsip:** MVP offline-first, satu perangkat utama per usaha, modular tetapi tidak over-engineered.
 
 ## 1. Gambaran arsitektur
@@ -87,12 +87,12 @@ Struktur aktual harus mengikuti repository saat implementasi dimulai. Contoh ini
 ## 4. Database dan pemisahan sumber kebenaran
 
 ### Database lokal Android
-Menyimpan data operasional yang diperlukan agar usaha tetap berjalan offline. Inventaris tabel kerja lokal berjumlah 139 tabel lintas Domain A–H; tidak semuanya masuk MVP.
+Menyimpan data operasional yang diperlukan agar usaha tetap berjalan offline. Inventaris kerja lokal berjumlah 140 identitas tabel fisik lintas Domain A–H; tidak semuanya masuk MVP.
 
 ### Database server pusat
-Menyimpan data yang membutuhkan otoritas pusat, termasuk registrasi pusat, paket/langganan, lisensi, keputusan persetujuan, sinkronisasi, pengumuman, dan aturan program mitra. Inventaris kerja server berjumlah 32 tabel.
+Menyimpan data yang membutuhkan otoritas pusat, termasuk registrasi pusat, paket/langganan, lisensi, keputusan persetujuan, sinkronisasi, pengumuman, dan aturan program mitra. Inventaris kerja server berjumlah 32 identitas tabel fisik.
 
-Tidak boleh membuat foreign key lintas database. Hubungan lokal-server memakai ID stabil dan kontrak API/sinkronisasi.
+Baseline inventaris adalah 172 identitas fisik (140 LOCAL + 32 SERVER) dan 171 nama tabel berbeda. Perbedaan jumlah nama dan identitas berasal dari tabel dengan fungsi berbeda pada database lokal dan server, termasuk cache LOCAL dan sumber authoritative SERVER untuk `partner_program_rules`. Tidak boleh membuat foreign key lintas database. Hubungan lokal-server memakai ID stabil dan kontrak API/sinkronisasi.
 
 ### Sumber kebenaran
 - Data operasional harian: database lokal selama mode offline.
@@ -168,7 +168,13 @@ Tidak ada milestone yang dinyatakan lulus hanya berdasarkan laporan AI. Gunakan 
 3. M2 — pelanggan, CRM dasar, dan katalog layanan.
 4. M3 — pesanan dan aturan transaksi.
 5. M4 — produksi, QC, insiden, dan serah terima.
-6. M5 — pembayaran dasar dan nota.
+6. M5 — keuangan MVP dan nota, dibagi bertahap:
+   - M5-A: pembayaran dasar dan nota.
+   - M5-B: pembayaran lintas pesanan/pelanggan dan payer pihak ketiga.
+   - M5-C: piutang, deposit, saldo titipan, dan refund.
+   - M5-D: akun keuangan, pengeluaran, transfer, setoran/penarikan, dan koreksi.
+
+   Seluruh cakupan M5-A sampai M5-D tetap bagian MVP. M5-B/C/D hanya boleh dimulai setelah gap desain fisik Domain D dan definisi terkait pada Data Dictionary, ERD, serta Physical Specification konsisten; pembagian sub-milestone bukan pengurangan scope produk.
 7. M6 — backup, pengingat, dan laporan dasar.
 
 Server pusat, langganan, lisensi, sinkronisasi multi-perangkat, dan program mitra dibangun pada milestone terpisah setelah kontrak lokal dan kebutuhan bisnisnya siap.
