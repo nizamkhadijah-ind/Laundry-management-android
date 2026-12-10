@@ -5175,3 +5175,7 @@ Seluruh constraint di atas adalah kontrak desain; TECH-VERIFY tetap membutuhkan 
 - D16/D19 REVERSAL adalah reversal penuh pada MVP: amount sama dengan transaksi asal, direction kebalikan, dan deposit_id/credit_id serta business_id sama.
 - Partial UNIQUE (business_id,reference_transaction_id) untuk baris REVERSAL mencegah transaksi asal direversal lebih dari sekali.
 - Reversal hanya untuk transaksi asal yang belum direversal. Partial/multiple reversal memerlukan tabel alokasi/model baru dan keputusan eksplisit.
+
+### Domain G — document number and receipt source (DEC-111)
+- G3 allocation is monotonic per business/document_type/period_key. Number allocation and source document insert are one transaction; committed numbers are never reused. Gaps are allowed. Do not expose a number before commit.
+- G6 supports only ORDER_RECEIPT with order_id as its sole source and PAYMENT_RECEIPT with payment_id as its sole source. document_type OTHER is prohibited until an explicit source FK and whitelist are added.
