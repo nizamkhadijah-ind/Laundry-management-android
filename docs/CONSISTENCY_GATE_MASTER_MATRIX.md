@@ -8,7 +8,7 @@
 - **Status Langkah 2:** COMPLETE — rekonsiliasi identitas Domain A selesai; A11 disahkan melalui DEC-085.
 - **Status Langkah 3:** COMPLETE — audit silang seluruh 178 identitas Domain A–H PASS tanpa pengecualian identitas aktif.
 - **Status Langkah 4:** COMPLETE — CG-05 PASS pada tingkat spesifikasi dokumentasi; seluruh 178 identitas fisik telah dicocokkan dengan ERD dan relasi/FK yang dinyatakan telah dipetakan ke Data Dictionary. Status ini bukan TECH-VERIFIED/DDL/runtime.
-- **Status Langkah 5:** AUDIT COMPLETE — dependency map dan kesiapan pengujian telah diperiksa serta didokumentasikan. **Hasil readiness: NOT PASS / NOT READY untuk implementasi luas** karena bukti schema export v5, CI kode terbaru, instrumentation/uji fisik, dan test operasional B–H belum tersedia. Langkah 6 belum dijalankan.
+- **Status Langkah 5:** AUDIT COMPLETE — dependency map dan kesiapan pengujian telah diperiksa. Gap CI dan ekspor Room schema v5 ditutup melalui PR #1 yang merged ke main; unit test, debug build, dan validasi schema v5 lulus pada PR run. **Hasil readiness keseluruhan tetap NOT PASS / NOT READY untuk implementasi luas** karena uji fisik/instrumentation M0/M1 belum terbukti dan test operasional B–H belum tersedia. Run otomatis pasca-merge main masih pending pada saat pembaruan. Langkah 6 belum dijalankan.
 - **Status consistency gate keseluruhan:** **IN PROGRESS** — audit identitas lintas Domain A–H lulus; tahapan consistency gate berikutnya tetap berjalan sesuai enam langkah.
 - **Larangan:** pembuatan/perubahan DDL, Entity, DAO, schema server, dan migration tidak diizinkan berdasarkan dokumen ini saja.
 
@@ -309,42 +309,44 @@ Keputusan DEC-086 menyelaraskan ERD Bagian 5.3/6.3 dan Data Dictionary C5: task_
 - CG-05-04 tetap PARTIAL/OPEN; CG-05 dan Langkah 4 tetap IN PROGRESS. Tidak ada DDL, Entity, DAO, migration, atau kode diubah.
 
 
-## 13. Hasil Langkah 5 — Audit Dependensi dan Kesiapan Pengujian (10 Desember 2026)
+## 13. Hasil Langkah 5 — Audit Dependensi dan Kesiapan Pengujian (pembaruan 10 Desember 2026)
 
-**Status pekerjaan audit Langkah 5: COMPLETE. Hasil readiness: NOT PASS / NOT READY FOR BROAD IMPLEMENTATION.** Dependency map dan test-readiness evidence telah diperiksa serta didokumentasikan. Audit selesai sebagai pekerjaan pemeriksaan; status NOT PASS tetap melekat pada kesiapan implementasi/pengujian, bukan berarti pemeriksaan masih belum dikerjakan.
+**Status pekerjaan audit Langkah 5: COMPLETE. Hasil readiness keseluruhan: NOT PASS / NOT READY FOR BROAD IMPLEMENTATION.** Gap CI dan ekspor Room schema v5 telah ditutup dengan perubahan workflow yang sudah digabung ke `main`. Uji perangkat fisik/instrumentation dan test operasional B–H tetap belum tersedia; hal tersebut tidak boleh disamarkan sebagai PASS.
 
 ### 13.1 Dependency audit
 
-- Urutan M0 → M1 → M2 → M3 → M4 → M5 → M6 dipetakan pada Roadmap. Ketergantungan penting dicatat: root `businesses` sebelum `users`; `users` sebelum permissions/session; customer dan service/catalog sebelum orders/order_items; orders/order_items sebelum produksi/QC/handover dan finance; payment base sebelum sub-slice keuangan lanjutan; local DB + attachment sebelum backup/restore.
+- Urutan M0 → M1 → M2 → M3 → M4 → M5 → M6 dipetakan pada Roadmap. Ketergantungan penting: root `businesses` sebelum `users`; `users` sebelum permissions/session; customer dan service/catalog sebelum orders/order_items; orders/order_items sebelum produksi/QC/handover dan finance; payment base sebelum sub-slice keuangan lanjutan; local DB + attachment sebelum backup/restore.
 - Server/H/sync bukan dependency global untuk MVP lokal offline-first. DEC-058/OPEN-06/OPEN-07 hanya memblokir backend dan sync.
 - DEC-OPEN-01/11 membatasi acceptance M4; DEC-OPEN-04/05 membatasi inventory costing/unit; DEC-OPEN-08/09 membatasi keamanan backup/retensi dan release luas.
 
-### 13.2 Test readiness audit
+### 13.2 Bukti test dan CI terkini
 
 | Pemeriksaan | Bukti | Status |
 |---|---|---|
-| Unit test source | 16 file / 148 deklarasi `@Test`, fokus A/security/app shell | PARTIAL |
-| Room schema | AppDatabase version 5, schema export repository hanya 1–4 | FAIL / GAP |
-| Migration test | 9 skenario source termasuk 4→5 dan fresh v5 | SOURCE AVAILABLE; CI terbaru belum membuktikan |
-| CI terbaru | Run 48506083820 SUCCESS pada commit 5084adcf; code commit 4af66c4 sesudahnya mengubah schema v5 dan UI/test | STALE — latest code NOT RUN |
-| Workflow trigger | `workflow_dispatch` saja; unit test + assembleDebug | LIMITED |
-| Instrumentation/device | Tidak ada `app/src/androidTest`; bukti uji fisik tidak ditemukan | NOT VERIFIED |
-| Test B–H | Belum ada test source operasional B–H | NOT READY |
+| Unit test source | 16 file / 148 deklarasi `@Test`, fokus A/security/app shell | SOURCE AVAILABLE; bukan bukti cakupan semua domain |
+| Unit test execution | PR #1 run `48553670659`, commit `aac17304c737da49c5c19b3e668be31521489df3`; langkah `:app:testDebugUnitTest` SUCCESS | PASS pada tree PR tersebut |
+| Debug build | Run yang sama, `:app:assembleDebug` SUCCESS dan APK artifact terunggah | PASS pada tree PR tersebut |
+| Room schema v5 | Langkah validasi menemukan tepat satu export dengan `database.version=5`; schema artifact terunggah | PASS pada tree PR tersebut |
+| Workflow automation | Workflow sudah masuk `main` melalui merge commit `f5fd69c52138cf5fe1b6ee33b350111a75f69757`; trigger push main, fix/**, feature/**, pull_request ke main, dan workflow_dispatch | COMPLETE |
+| CI pasca-merge main | Run `48555619744` pada merge commit `f5fd69c52138cf5fe1b6ee33b350111a75f69757` terpicu otomatis | PENDING saat pembaruan ini; jangan klaim PASS sebelum run selesai |
+| Instrumentation/device | Tidak ada `app/src/androidTest` dan belum ada checklist/log uji perangkat fisik yang terlampir | NOT VERIFIED |
+| Test operasional B–H | Belum ada test source operasional B–H pada source tree yang diaudit | NOT READY; dibuat mengikuti implementasi milestone, bukan dipaksakan sebelum domain dibangun |
 
 ### 13.3 Temuan terbuka
 
-1. Schema export v5 belum disimpan di repository.
-2. CI belum dijalankan pada code commit 4af66c4 atau HEAD audit; run sukses 5084adcf tidak boleh dipakai sebagai bukti kode v5.
-3. Tidak ada instrumentation test atau bukti uji perangkat pada snapshot audit.
-4. Test ID B–H masih berupa traceability plan, bukan test source.
-5. Temuan scope `EmployeeManagementScreen` dan `ForcePinChangeScreen` ditutup melalui persetujuan pengguna DEC-090; Roadmap, acceptance, dan Decision Register diselaraskan. UI login umum tetap di luar cakupan M1-02.
-6. TC-SYNC-001 sebelumnya diletakkan pada M6 walaupun sync/H deferred; Test Strategy telah mengoreksi pemisahan ini.
+1. Uji perangkat Android fisik untuk M0/M1 belum memiliki bukti checklist/log terverifikasi.
+2. Belum ada instrumentation/connected-device suite.
+3. Test operasional B–H belum tersedia; requirement/TC ID tetap acceptance plan sampai implementasi tiap milestone tersedia.
+4. M2–M6 tetap NOT READY karena dependency slice dan implementasi domainnya belum tersedia; ini bukan alasan membuat test palsu atau mengklaim domain tersebut gagal.
+5. Scope M1-02 telah disahkan melalui DEC-090; UI pengelolaan pegawai dasar dan forced PIN change termasuk M1-02, sedangkan UI login umum di luar cakupan.
+6. TC-SYNC-001 tetap untuk milestone H/sync dan bukan acceptance M6 local backup.
 
 ### 13.4 Putusan
 
-- **Dependency map:** COMPLETE pada tingkat sequencing dan classification; urutan domain/milestone telah dicatat. DEC-OPEN-01/11 membatasi acceptance M4; DEC-OPEN-04/05 membatasi keputusan inventory; DEC-OPEN-08/09 membatasi backup/retensi dan release luas. H/server/sync tetap DEFERRED dan bukan prasyarat MVP lokal.
-- **Test readiness:** NOT READY FOR BROAD IMPLEMENTATION.
-- **Langkah 5:** pekerjaan audit COMPLETE; hasil readiness NOT PASS. Konflik scope M1-02 telah ditutup melalui DEC-090. Blocker readiness yang masih memerlukan bukti adalah schema export v5, CI pada kode terbaru, instrumentation/uji fisik, serta test operasional B–H. Keberadaan test source/TC ID bukan bukti test dijalankan.
-- **Consistency gate keseluruhan:** tetap IN PROGRESS. Langkah 4 tetap COMPLETE; Langkah 6 belum dijalankan. Tidak ada DDL, Entity, DAO, schema server, migration, atau kode aplikasi yang dibuat/diubah dalam Langkah 5.
+- **Dependency map:** COMPLETE pada tingkat sequencing dan classification; keputusan yang masih OPEN/DEFERRED telah dipetakan ke milestone pemiliknya.
+- **CI dan schema export v5:** gap audit ditutup melalui PR #1 yang telah merged. PR run membuktikan unit test, debug build, dan validasi export v5 lulus pada tree PR. Run otomatis pasca-merge pada `main` masih pending saat pencatatan ini.
+- **Test readiness:** NOT READY FOR BROAD IMPLEMENTATION. M0/M1 masih memerlukan bukti uji perangkat fisik; M2–M6 belum test-ready karena implementasi/test operasional domain belum tersedia.
+- **Langkah 5:** pekerjaan audit COMPLETE; hasil readiness NOT PASS. Ini bukan penghambat untuk memulai slice berikutnya yang dependency dan spesifikasi fisiknya sudah diverifikasi, tetapi tidak membenarkan implementasi luas atau status release PASS.
+- **Consistency gate keseluruhan:** tetap IN PROGRESS. Langkah 4 COMPLETE; Langkah 6 belum dijalankan. Tidak ada DDL, Entity, DAO, schema server, migration, atau kode aplikasi yang diubah dalam pekerjaan audit ini; perubahan kode hanya workflow CI.
 
-Bukti detail: `VERIFICATION_MATRIX_AND_PLAN.md` Bagian 2Z.6, `TEST_STRATEGY_ACCEPTANCE_MATRIX.md`, dan `IMPLEMENTATION_ROADMAP.md`.
+Bukti: PR https://github.com/nizamkhadijah-ind/Laundry-management-android/pull/1, run https://github.com/nizamkhadijah-ind/Laundry-management-android/actions/runs/48553670659, dan run pasca-merge https://github.com/nizamkhadijah-ind/Laundry-management-android/actions/runs/48555619744.
