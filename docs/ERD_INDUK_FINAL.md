@@ -1642,6 +1642,11 @@ erDiagram
     ATTACHMENTS ||--o{ MAINTENANCE_ATTACHMENTS : maintenance_file
     ATTACHMENTS ||--o{ PAYMENT_ATTACHMENTS : payment_file
     BUSINESSES ||--o{ ACCOUNT_TRANSFERS : transfer_tenant
+    BUSINESSES ||--o{ LICENSE_CACHE : verified_license_cache
+    BUSINESSES ||--o{ CENTRAL_APPROVAL_REQUEST_QUEUE : approval_outbox
+    BUSINESSES ||--o{ SYNC_OPERATIONS : local_operations
+    BUSINESSES ||--o{ SYNC_CURSORS : sync_positions
+    BUSINESSES ||--o{ SYNC_CONFLICTS : sync_conflicts
     BUSINESSES ||--o{ BUSINESS_REGISTRATION_REQUESTS : local_registration_requests
     BUSINESSES ||--o{ DOCUMENT_NUMBER_SEQUENCES : sequence_nomor
     BUSINESSES ||--o{ LOCAL_PARTNER_PROGRAM_RULES : local_rule_cache
