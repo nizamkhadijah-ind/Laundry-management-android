@@ -309,3 +309,23 @@ Hasil:
 **Bukti backup:**
 - Data Dictionary G22–G24: `3a0aff3f65b185e60fa053ad15150a777e93e5c0`
 - Inventory Domain G: `f303b7b819ea70f1f1172ced76c7d42acfc8ae77`
+
+## 2M. Audit Master Table Inventory — Domain H
+
+**Tanggal:** 2026-12-10  
+**Cakupan:** 38 identitas fisik Domain H (8 LOCAL + 30 SERVER).
+
+Hasil:
+- 38/38 identitas cocok antara inventaris, ERD, dan Data Dictionary: 8 tabel lokal H-L01–H-L08 dan 30 tabel server H7–H36 (H1–H6 merupakan ID DD lokal untuk H-L01–H-L06).
+- Semua Domain H diklasifikasikan MVP Lanjutan sesuai DOC-003; label MVP Inti lama pada H1–H9 diselaraskan di ERD/DD.
+- SERVER authoritative untuk registrasi, langganan, lisensi, approval, sync events, dan pengumuman. LOCAL hanya antrean/outbox/cache/cursor/conflict; tidak ada FK lintas DB.
+- H34 `central_announcements`, H35 `announcement_targets`, H36 `announcement_acknowledgements` dipertahankan. Jangan mengubah H36 menjadi `central_announcement_acknowledgements` tanpa keputusan baru.
+- H-L07/H-L08 hanya memiliki nama dan fungsi; kolom/PK/unique/retry/retensi masih OPEN.
+- API/sync contract, endpoint/payload/auth/versioning, DDL/index/constraint lokal/server belum TECH-VERIFIED.
+
+**Status:** identitas, ownership, database boundary, SoT, dan klasifikasi lulus cross-check; definisi H-L07/H-L08 dan implementasi sinkronisasi tetap OPEN.
+
+**Bukti backup:**
+- ERD Domain H: `5e39445bf0457acdd6fb6952c10e605ff76ce3cf`
+- Data Dictionary Domain H: `b983bc89e0cd0fc250e8d4589efffe24f0b1e91f`
+- Inventory Domain H: `b924957e82352a810010c0748d58981cc043fdfe`
