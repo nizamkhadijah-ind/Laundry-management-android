@@ -258,3 +258,12 @@ Format entri: YYYY-MM-DD | DOC/DEC ID | perubahan | alasan | dampak | migration 
 - General login/session M1-04, permission granular, workflow/partial handover, paket, inventory valuation, keamanan, dan backend tetap dibatasi keputusan OPEN/DEFERRED; tidak diasumsikan selesai.
 - Dokumen ini adalah baseline struktur/navigasi, bukan desain visual hi-fi dan bukan bukti implementasi layar.
 - Tidak ada keputusan produk baru, perubahan inventaris 178 identitas, DDL, Room Entity/DAO, migration, atau source aplikasi.
+
+## 10 Desember 2026 — Tahap 4 NFR, keamanan, privasi, dan backup
+
+- Ditambahkan DOC-013 `docs/NON_FUNCTIONAL_REQUIREMENTS.md` sebagai baseline NFR lintas milestone: performa/sumber daya, reliabilitas/integritas, keamanan, privasi, backup/restore, kompatibilitas, usability, observability, dan maintainability.
+- DOC-010 `docs/SECURITY_PRIVACY_BACKUP.md` diperluas dengan kontrol implementasi, tenant/authorization, audit/log, storage/key, backup/restore, retensi, dan matriks verifikasi minimum.
+- Roadmap ditautkan ke DOC-013 agar requirement kualitas diterapkan per slice aktif.
+- Status KDF/lockout, owner recovery, enkripsi database/backup, key recovery, retensi, target performa numerik, Android/printer compatibility tetap TBD/OPEN; tidak ada keputusan baru yang disahkan.
+- Dokumentasi saja: tidak ada source aplikasi, DDL, Room Entity/DAO, schema, migration, atau workflow CI yang diubah.
+
