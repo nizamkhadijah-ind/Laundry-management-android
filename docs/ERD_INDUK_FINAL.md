@@ -1435,6 +1435,7 @@ Aturan relasi:
 * Relasi ERD `ORDER_ITEM_PRODUCTION_STAGES ||--o{ PRODUCTION_STAGE_EVENTS` berarti satu snapshot tahap dapat memiliki nol atau banyak event, dan setiap event berasal dari satu snapshot tahap.
 * Referensi master hanya menjaga identitas asal; perubahan master tidak mengubah snapshot pesanan yang sudah dibuat.
 * Workflow dan tahap produksi disalin sebagai snapshot untuk pesanan baru.
+* Pada setiap tabel anak yang menyimpan `order_id` dan `order_item_id`, composite FK tenant-aware `(business_id, order_id, order_item_id)` harus menunjuk `order_items(business_id, order_id, id)`. Candidate key tiga kolom tersedia pada `order_items`; aturan ini mencegah item dari pesanan lain dipasangkan meskipun masih dalam tenant yang sama. Pada `incidents`, `order_item_id` boleh NULL untuk insiden tingkat pesanan; jika terisi, pasangan wajib cocok.
 
 * Riwayat tahap tidak boleh ditimpa ketika status berubah.
 
