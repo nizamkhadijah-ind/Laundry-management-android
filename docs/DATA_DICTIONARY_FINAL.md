@@ -4096,19 +4096,22 @@ MVP Lanjutan
 
 **Database:** LOCAL — Domain H.
 
-**Status:** OPEN — sumber transkrip mengonfirmasi nama dan fungsi cache pengumuman untuk akses offline, tetapi tidak memberikan daftar kolom lengkap. Bagian ini bukan definisi DDL.
+**Status:** PARTIAL — sumber historis menetapkan fungsi dan elemen data konseptual, tetapi belum menetapkan nama/tipe seluruh kolom, primary key, dan kebijakan retensi.
 
-Fungsi:
-- Menyimpan salinan pengumuman server agar dapat dibaca saat perangkat offline.
-- Tidak menjadi sumber kebenaran untuk mengubah isi/status pengumuman.
-- Harus dapat diperbarui berdasarkan versi atau identitas sumber server.
+Fungsi dan elemen data yang sudah didukung sumber:
+- Cache lokal untuk membaca pengumuman pusat ketika perangkat offline.
+- Identitas pengumuman server dan versi konten.
+- Snapshot isi/konten, kategori, penanda mandatory, masa berlaku, snapshot target, dan signature.
+- Cache hanya salinan baca; server tetap authoritative dan cache tidak boleh mengubah isi/status pengumuman pusat.
 
-Hal yang masih harus ditetapkan:
-- Primary key dan unique key cache.
-- Kolom identitas pengumuman/server dan versi konten.
-- Payload snapshot yang disimpan.
-- Waktu cache, expiry, dan kebijakan penghapusan.
-- Batas retensi serta perilaku ketika pengumuman ditarik dari server.
+Constraint yang sudah didukung sumber:
+- UNIQUE (`announcement_id`, `announcement_version`).
+
+Hal yang masih OPEN:
+- Nama dan tipe kolom fisik, termasuk bentuk penyimpanan content/target snapshot dan signature.
+- Primary key.
+- Waktu cache/expiry dan batas retensi.
+- Kebijakan saat pengumuman ditarik atau versi lama diganti, termasuk apakah snapshot lama dihapus atau dipertahankan untuk audit.
 
 ### H-L08. `announcement_acknowledgement_queue`
 
@@ -4116,19 +4119,25 @@ MVP Lanjutan
 
 **Database:** LOCAL — Domain H.
 
-**Status:** OPEN — sumber transkrip mengonfirmasi antrean acknowledgement offline, tetapi tidak memberikan daftar kolom lengkap. Bagian ini bukan definisi DDL.
+**Status:** PARTIAL — sumber historis menetapkan fungsi, elemen data konseptual, dan unique key, tetapi belum menetapkan nama/tipe seluruh kolom, primary key, atau lifecycle retry secara lengkap.
 
-Fungsi:
-- Menyimpan pengakuan/pembacaan pengumuman yang belum terkonfirmasi server.
-- Mengirim ulang operasi dengan aman saat koneksi tersedia.
-- Tidak menganggap acknowledgement resmi sebelum server mengonfirmasi.
+Fungsi dan elemen data yang sudah didukung sumber:
+- Antrean acknowledgement baca pengumuman wajib yang dibuat ketika offline.
+- Referensi pengumuman dan versi yang diakui.
+- Identitas pengguna yang membaca.
+- Idempotency key untuk mencegah acknowledgement ganda.
+- Waktu baca, waktu pengiriman, dan waktu konfirmasi server.
+- ACK belum dianggap resmi sebelum server mengonfirmasi; ACK versi lama tidak menggantikan ACK versi baru.
 
-Hal yang masih harus ditetapkan:
-- Identitas operasi/idempotency key.
-- Referensi pengumuman dan versinya.
-- Identitas pengguna lokal yang mengakui.
-- Timestamp acknowledgement dan status sinkronisasi.
-- Aturan retry, duplicate handling, dan penghapusan setelah konfirmasi.
+Constraint yang sudah didukung sumber:
+- UNIQUE (`announcement_id`, `announcement_version`, `user_id`).
+
+Hal yang masih OPEN:
+- Nama/tipe kolom fisik dan primary key.
+- Relasi user lokal ke identitas user/device server.
+- Status antrean, retry count/backoff, penanganan error, dan idempotency lintas retry.
+- Kebijakan retensi/penghapusan setelah ACK server diterima.
+
 
 ### H2. Database server pusat
 
