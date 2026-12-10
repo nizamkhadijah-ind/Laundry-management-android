@@ -2939,3 +2939,16 @@ Kas kecil menggunakan akun PETTY_CASH; top-up melalui transfer internal; pengelu
 
 ### D23 — cash_counts
 D23 menyimpan setiap pemeriksaan fisik akun PETTY_CASH, termasuk hitung tanpa selisih. `financial_accounts` 1:N `cash_counts`; `users` 1:N sebagai counted_by/approved_by; `cash_counts` 1:0..1 `account_adjustments`. Selisih dihitung sistem dari physical_amount dikurangi ledger_balance_snapshot; hanya selisih yang disetujui owner menghasilkan `account_adjustments` berkategori `CASH_VARIANCE`. Cash count bukan sumber `financial_transactions` langsung.
+
+
+## Addendum audit fisik Domain B — DOC-028 / DEC-094–106 (10 Desember 2026)
+
+Spesifikasi fisik kandidat Domain B dirinci pada docs/DOMAIN_B_PHYSICAL_DATABASE_SPECIFICATION.md. Interpretasi relasi konseptual yang mengikat:
+- orders wajib memiliki minimal satu order_items; header dan detail disimpan atomik. Idempotency memakai (business_id,idempotency_key) serta payload_hash untuk membedakan retry identik dan payload konflik.
+- order_adjustments dapat berada pada tingkat item atau order. Jika terkait B9, referensi template disimpan nullable dan formula/basis fee disnapshot; FK item mengikat (business_id,order_id,order_item_id).
+- order_revisions adalah histori append-only; revisi tidak mengubah atau menghapus pembayaran/ledger domain lain.
+- order_work_group_items wajib membawa order_id agar composite FK membuktikan work group dan order item berada pada order yang sama. B15 adalah MVP Lanjutan.
+- Semua FK operasional bertenant menyertakan business_id; jangan memakai FK tunggal yang membuka cross-business reference.
+- Status lifecycle B10 bersifat tingkat tinggi; tahap produksi rinci dan snapshot workflow tetap Domain C.
+
+Status: spesifikasi konseptual dan relasi kandidat telah diselaraskan untuk review. DDL, migration, dan TECH-VERIFY tetap belum dilakukan.
