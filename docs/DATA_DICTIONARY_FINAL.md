@@ -1688,7 +1688,7 @@ Menghubungkan pembayaran dengan transaksi deposit pelanggan.
 | Kolom                  | Tipe    | Ketentuan |
 | ---------------------- | ------- | --------- |
 | id                     | TEXT    | PK        |
-| business_id            | TEXT    | Wajib     |
+| business_id            | TEXT    | Wajib, FK ke businesses |
 | payment_id             | TEXT    | FK        |
 | deposit_transaction_id | TEXT    | FK        |
 | allocated_amount       | INTEGER | Rupiah    |
@@ -2019,7 +2019,7 @@ Mencatat pemindahan deposit antar pelanggan.
 | reason                 | TEXT    | Wajib     |
 | transfer_status        | TEXT    | PENDING, COMPLETED, CANCELLED |
 | idempotency_key        | TEXT    | Wajib, unik per usaha |
-| approved_by_user_id    | TEXT    | Wajib     |
+| approved_by_user_id    | TEXT    | Wajib, FK ke users |
 | created_at             | INTEGER | Wajib     |
 
 Transfer harus atomik: debit dari deposit asal dan kredit ke deposit tujuan. Jika salah satu gagal, seluruh transfer dibatalkan. Kedua baris ledger D16 wajib mengisi `deposit_transfer_id` yang sama dan membentuk pasangan OUT/IN dengan jumlah identik. Header D17 dan kedua mutasi ledger dibuat dalam satu transaksi database.
@@ -2113,10 +2113,10 @@ Mencatat pembayaran kepada pemasok.
 |---|---|---|
 | id | TEXT | PK |
 | business_id | TEXT | Wajib |
-| supplier_id | TEXT | FK |
+| supplier_id | TEXT | FK ke suppliers |
 | payment_number | TEXT | Wajib |
-| financial_account_id | TEXT | FK |
-| payment_method_id | TEXT | FK |
+| financial_account_id | TEXT | FK ke financial_accounts |
+| payment_method_id | TEXT | FK ke payment_methods |
 | amount | INTEGER | Rupiah |
 | payment_status | TEXT | PENDING, CONFIRMED, REVERSED |
 | reference_number | TEXT | Nullable |
@@ -2669,8 +2669,8 @@ point_lot_id TEXT Nullable, FK
 transaction_type TEXT EARN, REDEEM, EXPIRE, REVERSAL, ADJUSTMENT
 direction TEXT IN, OUT
 points INTEGER Wajib
-source_order_id TEXT Nullable
-reference_transaction_id TEXT Nullable
+source_order_id TEXT Nullable, FK ke orders
+reference_transaction_id TEXT Nullable, FK self-reference ke partner_point_transactions
 central_approval_id TEXT Nullable
 created_at INTEGER 
 
@@ -3483,7 +3483,7 @@ Menyimpan konfigurasi usaha yang digunakan aplikasi.
 | Kolom              | Tipe    | Ketentuan                     |
 | ------------------ | ------- | ----------------------------- |
 | id                 | TEXT    | PK, UUID                      |
-| business_id        | TEXT    | Wajib                         |
+| business_id        | TEXT    | Wajib, FK ke businesses      |
 | setting_key        | TEXT    | Wajib, unik per usaha         |
 | setting_value      | TEXT    | JSON atau nilai sederhana     |
 | value_type         | TEXT    | STRING, NUMBER, BOOLEAN, JSON |
@@ -3542,7 +3542,7 @@ Mengatur nomor otomatis dokumen usaha.
 | Kolom          | Tipe    | Ketentuan                               |
 | -------------- | ------- | --------------------------------------- |
 | id             | TEXT    | PK                                      |
-| business_id    | TEXT    | Wajib                                   |
+| business_id    | TEXT    | Wajib, FK ke businesses                |
 | document_type  | TEXT    | ORDER, RECEIPT, PAYMENT, EXPENSE, OTHER |
 | period_key     | TEXT    | Wajib, default ''                       |
 | prefix         | TEXT    | Nullable                                |
@@ -5002,6 +5002,10 @@ Pemetaan berikut melengkapi CG-05-04. Target FK dan kardinalitas dibaca bersama 
 | D8A account_adjustments | source posting | D7 financial_transactions | Satu adjustment menghasilkan 0..1 financial transaction. |
 | D23 cash_counts | financial_account_id, counted_by_user_id, approved_by_user_id | financial_accounts, users | Akun dan penghitung wajib; approver opsional. |
 | D23 cash_counts | account_adjustment_id nullable UNIQUE | D8A account_adjustments | Count menghasilkan 0..1 adjustment; adjustment maksimal ditautkan ke satu count. |
+
+| D20 supplier_payments | supplier_id, financial_account_id, payment_method_id, paid_by_user_id | suppliers, financial_accounts, payment_methods, users | Setiap pembayaran pemasok wajib menunjuk satu pemasok, satu akun, satu metode pembayaran, dan satu pelaksana. |
+| D21 account_transfers | from_account_id, to_account_id, transferred_by | financial_accounts (dua peran), users | Setiap transfer menunjuk satu akun asal, satu akun tujuan yang berbeda, dan satu pelaksana; satu financial transaction sumber 0..1 per transfer selesai. |
+| D7 financial_transactions | payment_id, expense_payment_allocation_id, refund_id, supplier_payment_id, account_transfer_id, account_adjustment_id, owner_funding_transaction_id | payments, expense_payment_allocations, refunds, supplier_payments, account_transfers, account_adjustments, owner_funding_transactions | Tepat satu dari tujuh FK sumber wajib terisi. Setiap sumber menghasilkan maksimal satu financial transaction; setiap baris D7 menunjuk tepat satu sumber. |
 | D22 owner_funding_transactions | owner_user_id, requested_by_user_id, approved_by_user_id, financial_account_id | users, financial_accounts | Owner, pemohon, akun wajib; approver opsional. |
 | D22 owner_funding_transactions | source posting | D7 financial_transactions | Satu owner funding transaction menghasilkan 0..1 financial transaction. |
 | D17 customer_deposit_transfers | source_deposit_id, destination_deposit_id | D15 customer_deposits | Transfer menunjuk satu deposit asal dan satu deposit tujuan. |
