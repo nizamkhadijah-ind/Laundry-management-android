@@ -131,7 +131,7 @@ CREATE TABLE `payment_deposit_allocations` (
   UNIQUE (`business_id`, `id`)
   ,CHECK (allocated_amount>0)
   ,FOREIGN KEY (business_id,payment_id) REFERENCES payments (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
-  ,FOREIGN KEY (business_id,deposit_transaction_id) REFERENCES customer_deposit_transactions (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
+  ,FOREIGN KEY (business_id,deposit_transaction_id) REFERENCES customer_deposit_transactions (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION DEFERRABLE INITIALLY DEFERRED
 );
 
 -- D6: payment_credit_allocations
@@ -145,7 +145,7 @@ CREATE TABLE `payment_credit_allocations` (
   UNIQUE (`business_id`, `id`)
   ,CHECK (allocated_amount>0)
   ,FOREIGN KEY (business_id,payment_id) REFERENCES payments (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
-  ,FOREIGN KEY (business_id,credit_transaction_id) REFERENCES customer_credit_transactions (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
+  ,FOREIGN KEY (business_id,credit_transaction_id) REFERENCES customer_credit_transactions (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION DEFERRABLE INITIALLY DEFERRED
 );
 
 -- D7: financial_transactions
@@ -597,3 +597,53 @@ CREATE TRIGGER trg_credit_ledger_no_update BEFORE UPDATE ON customer_credit_tran
 CREATE TRIGGER trg_credit_ledger_no_delete BEFORE DELETE ON customer_credit_transactions BEGIN SELECT RAISE(ABORT,'customer_credit_transactions is append-only'); END;
 CREATE TRIGGER trg_account_transactions_no_update BEFORE UPDATE ON account_transactions BEGIN SELECT RAISE(ABORT,'account_transactions is append-only'); END;
 CREATE TRIGGER trg_account_transactions_no_delete BEFORE DELETE ON account_transactions BEGIN SELECT RAISE(ABORT,'account_transactions is append-only'); END;
+
+CREATE UNIQUE INDEX ux_cash_counts_adjustment ON cash_counts(business_id,account_adjustment_id) WHERE account_adjustment_id IS NOT NULL;
+CREATE TRIGGER trg_d7_source_type BEFORE INSERT ON financial_transactions
+BEGIN
+ SELECT CASE WHEN (NEW.payment_id IS NOT NULL AND NEW.transaction_type<>'PAYMENT')
+   OR (NEW.expense_payment_allocation_id IS NOT NULL AND NEW.transaction_type<>'EXPENSE')
+   OR (NEW.refund_id IS NOT NULL AND NEW.transaction_type<>'REFUND')
+   OR (NEW.account_transfer_id IS NOT NULL AND NEW.transaction_type<>'ACCOUNT_TRANSFER')
+   OR (NEW.account_adjustment_id IS NOT NULL AND NEW.transaction_type<>'ACCOUNT_ADJUSTMENT')
+   OR (NEW.owner_funding_transaction_id IS NOT NULL AND NEW.transaction_type<>'OWNER_FUNDING')
+ THEN RAISE(ABORT,'financial transaction type does not match source') END;
+END;
+CREATE TRIGGER trg_d16_nonnegative_balance BEFORE INSERT ON customer_deposit_transactions
+BEGIN
+ SELECT CASE WHEN NEW.direction='OUT' AND COALESCE((SELECT SUM(CASE direction WHEN 'IN' THEN amount ELSE -amount END) FROM customer_deposit_transactions WHERE business_id=NEW.business_id AND deposit_id=NEW.deposit_id),0)<NEW.amount
+ THEN RAISE(ABORT,'customer deposit balance cannot be negative') END;
+END;
+CREATE TRIGGER trg_d19_nonnegative_balance BEFORE INSERT ON customer_credit_transactions
+BEGIN
+ SELECT CASE WHEN NEW.direction='OUT' AND COALESCE((SELECT SUM(CASE direction WHEN 'IN' THEN amount ELSE -amount END) FROM customer_credit_transactions WHERE business_id=NEW.business_id AND credit_id=NEW.credit_id),0)<NEW.amount
+ THEN RAISE(ABORT,'customer credit balance cannot be negative') END;
+END;
+CREATE TRIGGER trg_d17_completed_pair BEFORE UPDATE OF transfer_status ON customer_deposit_transfers
+WHEN NEW.transfer_status='COMPLETED'
+BEGIN
+ SELECT CASE WHEN (SELECT COUNT(*) FROM customer_deposit_transactions WHERE business_id=NEW.business_id AND deposit_transfer_id=NEW.id)<>2
+   OR (SELECT COUNT(*) FROM customer_deposit_transactions WHERE business_id=NEW.business_id AND deposit_transfer_id=NEW.id AND direction='OUT' AND deposit_id=NEW.source_deposit_id AND amount=NEW.amount)<>1
+   OR (SELECT COUNT(*) FROM customer_deposit_transactions WHERE business_id=NEW.business_id AND deposit_transfer_id=NEW.id AND direction='IN' AND deposit_id=NEW.destination_deposit_id AND amount=NEW.amount)<>1
+ THEN RAISE(ABORT,'completed deposit transfer requires matching OUT/IN pair') END;
+END;
+CREATE TRIGGER trg_d19a_completed_pair BEFORE UPDATE OF transfer_status ON customer_credit_transfers
+WHEN NEW.transfer_status='COMPLETED'
+BEGIN
+ SELECT CASE WHEN (SELECT COUNT(*) FROM customer_credit_transactions WHERE business_id=NEW.business_id AND credit_transfer_id=NEW.id)<>2
+   OR (SELECT COUNT(*) FROM customer_credit_transactions WHERE business_id=NEW.business_id AND credit_transfer_id=NEW.id AND direction='OUT' AND credit_id=NEW.source_credit_id AND amount=NEW.amount)<>1
+   OR (SELECT COUNT(*) FROM customer_credit_transactions WHERE business_id=NEW.business_id AND credit_transfer_id=NEW.id AND direction='IN' AND credit_id=NEW.destination_credit_id AND amount=NEW.amount)<>1
+ THEN RAISE(ABORT,'completed credit transfer requires matching OUT/IN pair') END;
+END;
+CREATE TRIGGER trg_d21_completed_pair BEFORE UPDATE OF transfer_status ON account_transfers
+WHEN NEW.transfer_status='COMPLETED'
+BEGIN
+ SELECT CASE WHEN (SELECT COUNT(*) FROM financial_transactions WHERE business_id=NEW.business_id AND account_transfer_id=NEW.id AND transaction_type='ACCOUNT_TRANSFER')<>1
+   OR (SELECT COUNT(*) FROM account_transactions at JOIN financial_transactions ft ON ft.business_id=at.business_id AND ft.id=at.financial_transaction_id WHERE ft.business_id=NEW.business_id AND ft.account_transfer_id=NEW.id AND ((at.direction='OUT' AND at.financial_account_id=NEW.from_account_id) OR (at.direction='IN' AND at.financial_account_id=NEW.to_account_id)) AND at.amount=NEW.transfer_amount)<>2
+ THEN RAISE(ABORT,'completed account transfer requires one D7 and matching two D8 postings') END;
+END;
+CREATE TRIGGER trg_d23_petty_cash_only BEFORE INSERT ON cash_counts
+BEGIN
+ SELECT CASE WHEN (SELECT account_type FROM financial_accounts WHERE business_id=NEW.business_id AND id=NEW.financial_account_id)<>'PETTY_CASH'
+ THEN RAISE(ABORT,'cash count only supports PETTY_CASH account') END;
+END;
