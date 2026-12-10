@@ -67,6 +67,14 @@ Uji fisik:
 | M1-07 | `business_settings`, `business_setting_versions` | Pengaturan terstruktur per key dan versi historis immutable; perubahan konfigurasi tidak menimpa histori. |
 | M1-08 | `document_number_sequences` | Alokasi nomor dokumen yang atomik, unik per usaha/jenis/periode, dan tidak menggunakan ulang nomor yang sudah diterbitkan. |
 
+### Klarifikasi dependency M1-02 terhadap M1-04
+
+DOC-023 / DEC-091 menetapkan bahwa M1-02 memakai user_sessions dan registered_devices sebagai dependency teknis minimum untuk validasi session lease, pencabutan sesi saat reset/nonaktif, dan audit actor/device. Penempatan tabel pada M1-04 tetap menunjukkan kepemilikan implementasi penuh lifecycle perangkat, login umum, lock/resume, dan pergantian pengguna. Karena itu:
+- M1-02 boleh menggunakan fondasi session/device minimum yang telah tersedia dan hanya menambah kebutuhan yang disetujui DEC-091.
+- Jika fondasi minimum belum tersedia pada baseline implementasi, dependency tersebut harus diselesaikan sebagai prerequisite terkontrol sebelum M1-02, bukan membuat implementasi sesi kedua.
+- UI login umum, manajemen multi-device, dan lifecycle penuh tetap M1-04.
+- Pemakaian dependency pada M1-02 tidak berarti M1-04 telah selesai atau seluruh tabelnya lulus TECH-VERIFY.
+
 ### Batas cakupan M1-02 — akun pegawai
 
 - Pemilik dapat mengelola akun pegawai dasar: membuat akun, mengubah data yang diizinkan, mengaktifkan/menonaktifkan akun, dan mengatur ulang PIN sesuai kontrak keamanan yang berlaku.
