@@ -512,8 +512,8 @@ Bagian ini menggantikan status lama yang bertentangan pada snapshot 2T dan subba
 
 ### 2Y.1 Baseline dan ownership
 
-- Baseline aktif: **177 identitas fisik = 145 LOCAL + 32 SERVER; 176 nama berbeda**. `app_update_records` tetap kandidat dan tidak dihitung.
-- Domain A–H: A7, B15, C15, D26, E26, F23, G25, H8 LOCAL; Domain D memuat D22 `owner_funding_transactions` dan D23 `cash_counts` selain D3A/D8A/D19A.
+- Baseline aktif: **178 identitas fisik = 146 LOCAL + 32 SERVER; 177 nama berbeda**. `app_update_records` tetap kandidat dan tidak dihitung.
+- Domain A–H: A8, B15, C15, D26, E26, F23, G25, H8 LOCAL; Domain D memuat D22 `owner_funding_transactions` dan D23 `cash_counts` selain D3A/D8A/D19A.
 - Ownership G1–G3 dan legacy pointer A8–A10 tetap satu identitas fisik per tabel. Domain E/H ownership dan cache/server-authoritative boundary tetap mengikuti ERD Induk dan Master Table Inventory.
 
 ### 2Y.2 Domain D — keputusan spesifikasi yang sudah ditutup
@@ -552,7 +552,7 @@ Target pemeriksaan: branch `main`, HEAD `6d25de9792482b24c09cccee51771a6903f5ab9
 - Domain D: 0/26 entity Room, tanpa migration/test D. Arsip DDL historis hanya memiliki dua statement lengkap (`financial_accounts`, `payments`), dan keduanya belum sesuai penuh dengan keputusan final: belum ada `PETTY_CASH`, settlement wajib, payer snapshot final, serta dua source FK terbaru untuk adjustment dan owner funding.
 - Domain H: 0/8 entity lokal, tidak ada server schema/migration/backend pada repository. Blueprint PostgreSQL historis hanya memiliki lima CREATE TABLE dari 30 tabel server; delapan tabel lokal juga tidak mempunyai DDL Room.
 - Test source yang ada menguji migrasi core Room v1–v4, bukan Domain D/H. Tidak ada hasil eksekusi build/test yang diklaim dalam audit ini.
-- Temuan samping: `business_security_settings` hadir dalam Room v4 tetapi tidak tercantum di Master Table Inventory; perlu rekonsiliasi terpisah dan tidak mengubah baseline 177 secara otomatis.
+- Temuan `business_security_settings` telah direkonsiliasi melalui DEC-085 sebagai A11 Domain A / LOCAL / MVP Inti; baseline aktif menjadi 178. Detail schema fisik tetap belum TECH-VERIFIED.
 
 **Perubahan status:** D dan H tidak lagi sekadar `TECHNICAL VERIFICATION BLOCKED` karena menunggu artefak uji; pada HEAD yang diaudit, implementasi fisiknya memang belum ada. Status diperjelas menjadi **NOT IMPLEMENTED IN AUDITED MAIN / TECHNICAL VERIFICATION NOT APPLICABLE YET**. Tahap berikutnya adalah menyiapkan implementasi berdasarkan kontrak final dan baru kemudian menguji schema/migration. Rincian bukti ada pada `DATABASE_CONSTRAINT_AUDIT_A-H.md` bagian 10.4–10.7.
 
@@ -566,13 +566,13 @@ Tiga berkas arsip fragmen SQL (76 blok historis) telah diperiksa untuk menghinda
 Target: branch `main`, HEAD `1abf3e0777e851f8804f8f5a7773a1a41e84d818` sebelum commit dokumentasi audit ini. Domain D dan H tidak termasuk cakupan bagian ini.
 
 - Room v4 mendaftarkan enam entity: lima dapat dipetakan ke Domain A (`businesses`, `users`, `user_permissions`, `registered_devices`, `user_sessions`), satu entity `business_security_settings` tidak tercatat dalam Master Table Inventory.
-- Domain A memiliki 7 identitas LOCAL; 5 terpetakan ke Room, sedangkan `audit_logs` dan `onboarding_progress` belum ditemukan sebagai entity/DAO/repository.
+- Domain A memiliki 8 identitas LOCAL; 6 terpetakan ke Room, sedangkan `audit_logs` dan `onboarding_progress` belum ditemukan sebagai entity/DAO/repository.
 - Domain B 0/15, C 0/15, E 0/28 (26 LOCAL + 2 SERVER), F 0/23, dan G 0/25 terimplementasi sebagai tabel/entity pada source tree yang diaudit.
 - E SERVER tidak memiliki backend/schema authoritative di repository. Tidak ada schema/migration server E yang dapat diuji.
 - Layar Customers dan Orders masih empty state; Finance tetap placeholder. Ini konsisten dengan belum adanya persistensi Domain B/C/D, bukan bukti fitur transaksi sudah tersedia.
 - Test source yang ada hanya mencakup area core A/security dan UI terkait; tidak ditemukan suite schema/migration/persistensi B/C/E/F/G. Tidak ada build/test/migration/device test yang dijalankan selama audit.
 - Putusan: A **PARTIALLY IMPLEMENTED**; B/C/E/F/G **NOT IMPLEMENTED IN AUDITED MAIN**. Technical verification B/C/E/F/G belum applicable sebelum implementasi; A memerlukan audit constraint/migration untuk lima entity yang sudah ada dan penyelesaian dua tabel yang belum ada.
-- Baseline inventaris 177 tidak diubah. Temuan `business_security_settings` tetap isu rekonsiliasi terpisah.
+- DEC-085 menutup isu identitas `business_security_settings`; baseline inventaris berubah menjadi 178 (146 LOCAL + 32 SERVER; 177 nama berbeda).
 
 Rincian bukti dan matriks domain tercatat pada `DATABASE_CONSTRAINT_AUDIT_A-H.md` bagian 11.
 
@@ -586,9 +586,9 @@ Rincian bukti dan matriks domain tercatat pada `DATABASE_CONSTRAINT_AUDIT_A-H.md
 | Area kesiapan | Hasil | Bukti / gap |
 |---|---|---|
 | Konvensi fisik global | **READY WITH LIMITS** | UUID TEXT, uang INTEGER Rupiah, berat INTEGER gram, UTC Unix milliseconds, Room/SQLite lokal, pemisahan LOCAL/SERVER, dan larangan FK lintas database sudah ditetapkan. |
-| Inventaris dan ownership | **READY AS CATALOG ONLY** | 177 identitas fisik (145 LOCAL+32 SERVER) dan ownership sudah direkonsiliasi. Inventaris sendiri menegaskan definisi fisik belum seluruhnya TECH-VERIFIED; bukan sumber DDL siap eksekusi. |
+| Inventaris dan ownership | **READY AS CATALOG ONLY** | 178 identitas fisik (146 LOCAL+32 SERVER) dan ownership sudah direkonsiliasi. Inventaris sendiri menegaskan definisi fisik belum seluruhnya TECH-VERIFIED; bukan sumber DDL siap eksekusi. |
 | Kontrak kolom dan constraint seluruh domain | **NOT READY** | Data Dictionary/ERD masih menyatakan PK/FK, nullability, index, CHECK, referential action, dan migration belum TECH-VERIFIED. Beberapa aturan lintas baris/agregat memerlukan transaksi/locking, bukan CHECK sederhana. |
-| Implementasi lokal yang sudah ada | **PARTIAL** | Room v4 berisi enam entity: lima terpetakan ke A (businesses, users, user_permissions, registered_devices, user_sessions), satu `business_security_settings` belum ada di inventory. A `audit_logs` dan `onboarding_progress` belum ada. |
+| Implementasi lokal yang sudah ada | **PARTIAL** | Room v4 berisi enam entity: seluruhnya terpetakan ke Domain A setelah DEC-085 mengesahkan A11 `business_security_settings`. A `audit_logs` dan `onboarding_progress` belum ada. |
 | Domain B/C/E/F/G lokal | **NOT READY / NOT IMPLEMENTED** | Tidak ada entity/DAO/repository/schema migration untuk B 15, C 15, E 26 LOCAL, F 23, G 25 pada source tree yang diaudit. |
 | Domain D | **NOT READY / NOT IMPLEMENTED** | 0/26 entity Room; keputusan konseptual DEC-079–084 sudah ada, tetapi kontrak fisik/DDL/migration dan test belum tersedia. |
 | Domain H/server | **NOT READY / PLATFORM DECISION DEFERRED** | 0/8 H LOCAL dan tidak ada 30 tabel server, backend atau server migration. PostgreSQL masih kandidat; framework, hosting, auth dan deployment belum diputuskan. H bukan prasyarat untuk database lokal MVP pertama. |
