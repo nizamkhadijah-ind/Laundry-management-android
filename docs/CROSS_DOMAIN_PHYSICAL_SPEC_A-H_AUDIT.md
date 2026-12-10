@@ -140,3 +140,12 @@ DOC-036 `TECHNICAL_FINALIZATION_DECISIONS_A-H.md` dan DEC-107–115 pada Decisio
 **Putusan:** cross-domain design decision closure selesai untuk kontrak yang dapat diputuskan sekarang. Ini bukan DDL/runtime verification. Global schema freeze tetap BLOCKED sampai implementasi dan TECH-VERIFY per slice memiliki bukti.
 
 Catatan residual H SERVER: DOC-036 menutup kebutuhan H34/H35/H36, tetapi H22 invoice item snapshot/quantity/tax/discount masih OPEN. Karena DEC-058/OPEN-06/07 juga deferred, H7–H36 belum siap menjadi DDL server final.
+
+## Addendum implementasi lokal A/B/C/D/G — DOC-037
+
+- D20 supplier_payments tidak dapat dibuat tanpa parent F6 suppliers; D7 supplier source branch tetap disabled sampai FK ditambahkan.
+- G18/G19 memerlukan F19/F22.
+- G13 promotion_communication_id tetap NULL sampai E26.
+- Tidak ada placeholder parent dan tidak ada FK lokal ke tabel SERVER.
+- D21 idempotency_key dan G22 attachment_id adalah tambahan fisik untuk membuktikan idempotency transfer dan kelengkapan backup FULL.
+- Room migration target v5–v10 tetap memerlukan schema export v5 yang otoritatif.
