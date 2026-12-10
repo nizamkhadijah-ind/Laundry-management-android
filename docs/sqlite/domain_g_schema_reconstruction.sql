@@ -472,3 +472,31 @@ CREATE TRIGGER trg_receipt_documents_no_delete BEFORE DELETE ON receipt_document
 CREATE TRIGGER trg_communication_logs_snapshot_immutable BEFORE UPDATE OF message_snapshot ON communication_logs BEGIN SELECT RAISE(ABORT,'communication snapshot is immutable'); END;
 CREATE TRIGGER trg_attachment_revisions_no_update BEFORE UPDATE ON attachment_revisions BEGIN SELECT RAISE(ABORT,'attachment_revisions is append-only'); END;
 CREATE TRIGGER trg_attachment_revisions_no_delete BEFORE DELETE ON attachment_revisions BEGIN SELECT RAISE(ABORT,'attachment_revisions is append-only'); END;
+
+CREATE UNIQUE INDEX ux_g15_order_attachment ON order_attachments(business_id,order_id,attachment_id);
+CREATE UNIQUE INDEX ux_g16_incident_attachment ON incident_attachments(business_id,incident_id,attachment_id);
+CREATE UNIQUE INDEX ux_g17_payment_attachment ON payment_attachments(business_id,payment_id,attachment_id);
+CREATE UNIQUE INDEX ux_g22_non_attachment_category ON backup_files(business_id,backup_job_id,file_category) WHERE attachment_id IS NULL;
+CREATE TRIGGER trg_g21_full_backup_completeness BEFORE UPDATE OF status ON backup_jobs
+WHEN NEW.status='COMPLETED' AND NEW.backup_scope='FULL'
+BEGIN
+ SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM backup_files WHERE business_id=NEW.business_id AND backup_job_id=NEW.id AND file_category='DATABASE')
+   OR NOT EXISTS (SELECT 1 FROM backup_files WHERE business_id=NEW.business_id AND backup_job_id=NEW.id AND file_category='MANIFEST')
+   OR EXISTS (SELECT 1 FROM attachments a WHERE a.business_id=NEW.business_id AND a.status='ACTIVE'
+     AND NOT EXISTS (SELECT 1 FROM backup_files bf WHERE bf.business_id=a.business_id AND bf.backup_job_id=NEW.id AND bf.file_category='ATTACHMENT' AND bf.attachment_id=a.id))
+ THEN RAISE(ABORT,'FULL backup missing database, manifest, or ACTIVE attachment') END;
+END;
+CREATE TRIGGER trg_g24_export_file_required BEFORE UPDATE OF status ON export_jobs
+WHEN NEW.status='COMPLETED'
+BEGIN
+ SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM data_export_files WHERE business_id=NEW.business_id AND export_job_id=NEW.id)
+ THEN RAISE(ABORT,'completed export requires output file') END;
+END;
+CREATE TRIGGER trg_g23_restore_state BEFORE UPDATE OF status ON restore_jobs
+WHEN NOT (
+ (OLD.status='PREFLIGHT' AND NEW.status IN ('VALIDATED','FAILED')) OR
+ (OLD.status='VALIDATED' AND NEW.status IN ('CONFIRMED','FAILED')) OR
+ (OLD.status='CONFIRMED' AND NEW.status IN ('RUNNING','FAILED')) OR
+ (OLD.status='RUNNING' AND NEW.status IN ('COMPLETED','FAILED','ROLLED_BACK'))
+)
+BEGIN SELECT RAISE(ABORT,'invalid restore state transition'); END;
