@@ -236,3 +236,25 @@ Tepat satu dari tujuh FK berikut wajib terisi pada setiap financial_transactions
 
 ### 9.4 Batas audit
 R-FIN-07 berstatus SPECIFICATION-RESOLVED / TECHNICAL VERIFICATION OPEN. Ini bukan TECH-VERIFIED. Audit ini menyelaraskan keputusan dan persyaratan teknis; tidak menyatakan DDL, Room migration, build, atau pengujian telah dijalankan.
+
+
+## 10. Hasil pemeriksaan kesiapan teknis Domain D dan H — 10 Desember 2026
+
+### 10.1 Bukti artefak yang tersedia
+- Domain D: arsip `domain-d-keuangan-ddl-dan-spesifikasi.md` adalah rekonstruksi spesifikasi fisik/naratif, bukan paket CREATE TABLE atau migration lengkap. Spesifikasi D22/D23 dan DEC-079–084 tersedia pada dokumen aktif, tetapi bukan implementasi.
+- Domain H: arsip `domain-h-server-pusat-ddl-dan-spesifikasi.md` adalah rekonstruksi spesifikasi; tidak memuat 38 definisi CREATE TABLE lengkap. README arsip secara eksplisit menyatakan dokumen C–H bukan file DDL lengkap.
+- README repository menyatakan DDL historis A/B masih bahan pemulihan dan seluruh tabel lokal harus direkonsiliasi dengan Room aktual. DDL final belum boleh diasumsikan dari ERD/Data Dictionary.
+- Pencarian kode repository untuk signature tabel/Room yang menjadi target D dan H tidak menghasilkan artefak skema yang dapat diaudit. Karena itu tidak ada dasar untuk mengklaim schema aktual, migration, atau runtime telah diperiksa.
+
+### 10.2 Putusan audit teknis
+| Domain | Pemeriksaan yang dapat diselesaikan | Putusan |
+|---|---|---|
+| D (26 LOCAL) | Persyaratan desain, ownership, dan daftar constraint dapat diturunkan dari DEC-079–084, ERD, Data Dictionary, Physical Specification, serta arsip Domain D. | **BLOCKED — NO EXECUTABLE SCHEMA EVIDENCE**. Tidak dapat menguji PK/FK, composite FK, CHECK/UNIQUE, index, delete/update, posting atomik, idempotency, concurrency, atau migration tanpa DDL/Room schema aktual. |
+| H (8 LOCAL + 30 SERVER) | Boundary LOCAL/SERVER, ownership, unique-key minimum, outbox, dedupe, cursor, approval, lisensi, dan acceptance criteria dapat diturunkan dari spesifikasi H. | **BLOCKED — NO EXECUTABLE SCHEMA EVIDENCE**. Tidak dapat menguji Room/SQLite lokal, PostgreSQL/server DDL, RLS/tenant authorization, FK, unique/index, transaksi sync, signature, maupun migration tanpa schema aktual dan test harness. |
+
+### 10.3 Artefak wajib sebelum audit dilanjutkan
+- Domain D: Room Entity/DAO/Database + seluruh migration yang berlaku untuk tabel D; schema JSON hasil export Room; DDL final jika ada komponen server; test database/integration untuk ledger, tujuh source FK, D22/D23, atomicity, idempotency, rollback, dan concurrency.
+- Domain H: Room Entity/DAO/Database + migration untuk H-L01–H-L08; migration/schema PostgreSQL untuk H-S01–H-S30; definisi index/constraint/RLS atau mekanisme tenant authorization; integration tests untuk registration, licensing, approval, outbox, dedupe, cursor, conflict, dan announcement ACK.
+- Setiap artefak harus diambil dari branch/commit implementasi yang dinyatakan sebagai target audit. Jangan membuat DDL baru untuk mengisi kekosongan bukti dan jangan menaikkan status hanya berdasarkan dokumen desain.
+
+**Status akhir Domain D dan H: SPECIFICATION-RESOLVED/BASELINE-RECOVERED; TECHNICAL VERIFICATION BLOCKED menunggu schema dan migration aktual. Tidak ada SQL, migration, kode, build, atau test yang dibuat/dijalankan dalam pemeriksaan ini.**
