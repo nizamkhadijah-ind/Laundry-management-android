@@ -674,6 +674,10 @@ Menyimpan variasi layanan seperti Reguler, Express, dan Same Day.
 | created_at                      | INTEGER | Wajib                         |
 | updated_at                      | INTEGER | Wajib                         |
 
+Constraint:
+
+* UNIQUE `(business_id, service_id, variant_code)` — DEC-095.
+
 Validasi:
 
 * `FIXED_PRICE` wajib mempunyai `fixed_price` dan tidak memakai `adjustment_type`.
