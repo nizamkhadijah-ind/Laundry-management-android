@@ -87,7 +87,9 @@ APPROVED-USER = persetujuan eksplisit pengguna; APPROVED-BASELINE = termuat seba
 | DEC-070 | Pengelolaan piutang masuk MVP: pembayaran sebagian/lunas, batas kredit per pelanggan, jatuh tempo, pengingat, write-off oleh owner dengan alasan, dan pencatatan pembayaran kembali. | APPROVED-USER | Rancang Aplikasi Laundry (7), 7 Des 2026 |
 | DEC-071 | Manajemen beberapa akun kas/rekening, metode pembayaran, pengeluaran, transfer antar-akun, setoran/penarikan, refund, dan koreksi keuangan dengan alasan serta audit masuk MVP. | APPROVED-USER | Rancang Aplikasi Laundry (7), 7 Des 2026 |
 
-## Open/deferred decisions\n\nCatatan DEC-059: lihat [Audit Konflik Inventaris 171/172](arsip-chat-lama/AUDIT_KONFLIK_INVENTARIS_171_172.md). Jangan menetapkan ulang jumlah atau memindahkan tabel sampai rekonsiliasi kanonis selesai.
+## Open/deferred decisions
+
+Catatan DEC-059: baseline 172 identitas fisik telah ditetapkan setelah rekonsiliasi daftar; lihat [Audit Konflik Inventaris 171/172](arsip-chat-lama/AUDIT_KONFLIK_INVENTARIS_171_172.md). Ownership DEC-OPEN-13–15 sudah disahkan. Sisa verifikasi berfokus pada kolom, relasi, constraints, dan item yang belum disetujui.
 | ID | Topik | Status |
 |---|---|---|
 | DEC-OPEN-01 | Default preset workflow produksi | OPEN |
