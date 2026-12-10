@@ -147,7 +147,9 @@ WhatsApp:
 - Pemindahan deposit maupun saldo titipan antar pelanggan memerlukan persetujuan pemilik, alasan, identitas asal/penerima, serta debit-kredit atomik.
 - Pengelolaan piutang: daftar per pelanggan/pesanan, pembayaran sebagian/lunas, batas kredit per pelanggan (termasuk tanpa batas), peringatan mendekati batas dan approval owner saat terlampaui, jatuh tempo 7/14/30 hari atau tanggal khusus, penanda keterlambatan, pengingat yang berhenti saat lunas, write-off owner dengan alasan, dan pencatatan penerimaan kembali setelah write-off.
 - Pengelolaan beberapa akun kas, rekening bank, e-wallet, dan akun penerimaan lain; saldo awal, riwayat mutasi, serta status aktif/nonaktif.
+- Kas kecil masuk MVP sebagai akun kas tersendiri: dana awal/pengisian ulang dari kas utama atau rekening, pencatatan setiap pengeluaran, saldo dari ledger, pemeriksaan fisik, dan selisih yang wajib memiliki alasan serta audit. Pengisian ulang adalah transfer internal, bukan pendapatan.
 - Pengeluaran operasional, pembayaran pengeluaran, transfer antar-akun, setoran tunai ke bank, penarikan tunai dari bank, refund, dan koreksi transaksi/saldo dengan alasan serta audit.
+- Transaksi modal/pemilik masuk MVP: setoran modal awal/tambahan, penarikan pribadi (prive), pengembalian modal, pinjaman pemilik kepada usaha, dan pembayaran kembali pinjaman. Modal bukan pendapatan, prive bukan biaya operasional, pinjaman merupakan kewajiban usaha, dan pembayaran kembali mengurangi kewajiban; semuanya memiliki bukti dan audit.
 - Semua transaksi/alokasi/posting yang saling bergantung harus atomik, idempotent, dan dapat direkonstruksi dari ledger.
 
 **Batas integrasi:** konfirmasi transfer/QRIS/non-tunai dapat dilakukan manual pada MVP. Integrasi otomatis dengan bank/QRIS/e-wallet memerlukan API/kerja sama penyedia dan dibahas terpisah. Tunai mencatat uang diterima dan kembalian; non-tunai tidak memiliki kembalian.
