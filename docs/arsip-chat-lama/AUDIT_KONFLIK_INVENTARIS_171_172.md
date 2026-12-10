@@ -237,3 +237,11 @@ Status konflik ownership kini **RESOLVED AT DOMAIN-OWNERSHIP LEVEL** berdasarkan
 Komposisi disepakati: E=26 LOCAL+2 SERVER; H=8 LOCAL+30 SERVER; total global sementara tetap 141 LOCAL+32 SERVER=173 identitas fisik dan 172 nama berbeda.
 
 **Batas:** relokasi ID/definisi kolom (E27/E28, H-L07/H-L08, A8–A10) dan sinkronisasi daftar rinci ERD/DD masih OPEN. Jangan menurunkan DDL sebelum technical verification selesai.
+
+## 12. Koreksi baseline setelah rekonsiliasi first pass — 2026-12-10
+
+Bagian historis di atas mempertahankan hitungan lama 173 identitas/172 nama untuk menjelaskan proses audit. Baseline aktif setelah daftar ERD dan Data Dictionary diselaraskan adalah **172 identitas fisik (140 LOCAL+32 SERVER), 171 nama berbeda**. Tiga definisi A8–A10 dihitung sebagai legacy alias, bukan tabel fisik tambahan.
+
+`app_update_records` muncul dalam output assistant pada Rancang Aplikasi Laundry (11), tetapi tidak ditemukan persetujuan eksplisit pengguna atau definisi Data Dictionary. Tabel ini dikeluarkan dari ERD aktif dan tidak dihitung sampai ada kebutuhan serta persetujuan.
+
+Domain E=26 LOCAL+2 SERVER; Domain H=8 LOCAL+30 SERVER. H-L07/H-L08 telah dicatat sebagai nama/fungsi, tetapi kolomnya belum dapat diverifikasi dari transkrip dan tidak boleh dianggap sebagai DDL.
