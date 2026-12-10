@@ -151,7 +151,7 @@ CHECK SQL saja tidak cukup untuk aturan lintas baris atau agregat. Aturan terseb
 
 ## 10. Hal yang belum final — jangan dijadikan asumsi
 
-- Seluruh kolom, tipe, nullable, default, PK/FK, unique/index, CHECK, dan ON DELETE untuk seluruh 176 identitas fisik pada Master Table Inventory (144 LOCAL+32 SERVER; 175 nama berbeda).
+- Seluruh kolom, tipe, nullable, default, PK/FK, unique/index, CHECK, dan ON DELETE untuk seluruh 177 identitas fisik pada Master Table Inventory (145 LOCAL+32 SERVER; 176 nama berbeda).
 - DDL final lokal dan server.
 - Verifikasi teknis settlement: composite FK tenant-aware, UNIQUE/CHECK, index, aturan penyelesaian multi-order/multi-customer, dan atomicity/idempotency.
 - Verifikasi teknis transfer deposit/kredit: tepat dua baris ledger OUT/IN berpasangan, nominal identik, larangan saldo negatif, persetujuan, composite FK, atomicity, dan idempotency.
@@ -190,7 +190,7 @@ Dokumen ini merupakan standar kerja fisik, bukan DDL siap migrasi. DDL harus dib
 - D LOCAL: 26 tabel termasuk `payment_settlements` (D3A), `account_adjustments` (D8A), dan `customer_credit_transfers` (D19A); `supplier_payments` tetap MVP Lanjutan. F LOCAL: `inventory_batch_allocations`.
 - Server acknowledgement: `announcement_acknowledgements`.
 
-Ini menetapkan ownership dan baseline inventaris, bukan kelengkapan schema. Total aktif 176 identitas fisik (144 LOCAL+32 SERVER), 175 nama berbeda; Domain D=26 LOCAL (25 MVP Inti + 1 MVP Lanjutan). Kolom, PK/FK, unique/check, index, tenant constraints, atomicity/idempotency, dan migration tetap perlu diuji.
+Ini menetapkan ownership dan baseline inventaris, bukan kelengkapan schema. Total aktif 177 identitas fisik (145 LOCAL+32 SERVER), 176 nama berbeda; Domain D=26 LOCAL (25 MVP Inti + 1 MVP Lanjutan). Kolom, PK/FK, unique/check, index, tenant constraints, atomicity/idempotency, dan migration tetap perlu diuji.
 
 
 ## R-FIN-07 — keputusan konseptual final (10 Desember 2026)
