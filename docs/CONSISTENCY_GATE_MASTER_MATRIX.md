@@ -232,7 +232,7 @@ Keputusan DEC-086 menyelaraskan ERD Bagian 5.3/6.3 dan Data Dictionary C5: task_
 ### CG-05-02 — Relasi snapshot tahap produksi dan histori event (RESOLVED)
 
 **Keputusan:** DEC-087 disetujui pengguna. Model kanonis membedakan identitas master tahap, snapshot tahap per item pesanan, dan event histori:
-- C2 `production_stages` menyediakan candidate key `UNIQUE (business_id, id)`.
+- C2 `production_stages` menyediakan candidate key `UNIQUE (business_id, id)` dan `UNIQUE (business_id, workflow_id, id)`; FK komposit C3 memastikan tahap berasal dari workflow yang sama.
 - C3 `order_item_production_stages` memiliki `production_stage_id` sebagai composite FK tenant-aware ke master `production_stages`, serta mempertahankan kode/nama/urutan/aturan sebagai snapshot. C3 juga menyediakan `UNIQUE (business_id, id)`.
 - C4 `production_stage_events` memiliki `order_item_production_stage_id` sebagai composite FK tenant-aware ke C3. Event tidak memiliki FK langsung ke master `production_stages`; master ditelusuri melalui snapshot.
 - Kardinalitas ERD 5.3 tetap: satu snapshot tahap dapat memiliki nol atau banyak event; setiap event wajib menunjuk satu snapshot.
