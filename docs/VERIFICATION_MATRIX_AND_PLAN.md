@@ -41,7 +41,7 @@ Verifikasi dibedakan menjadi:
 
 Transkrip mentah `Rancang Aplikasi Laundry (7)` tanggal 7 Desember 2026 telah diperiksa pada rangkaian pesan pembayaran. Pengguna secara eksplisit menyetujui metode pembayaran yang dapat dikonfigurasi, pembayaran gabungan/metode campuran, pembayaran lintas pesanan dan lintas pelanggan, payer pihak ketiga, deposit, saldo titipan, piutang, refund, pengeluaran, transfer akun, setoran/penarikan, serta koreksi beralasan dan audit. Keputusan dicatat sebagai DEC-068–DEC-071.
 
-Dokumen Product Specification, MVP Scope, Functional Specification, dan Business Rules telah diselaraskan pada tingkat ruang lingkup. Data Dictionary dan dokumen database telah memasukkan keputusan Domain D terbaru. Baseline inventory aktif 175 identitas fisik (143 LOCAL+32 SERVER; 174 nama berbeda); `app_update_records` tetap kandidat di luar baseline. **Ini belum berarti skema fisiknya lulus:** detail composite FK, CHECK/UNIQUE/index, isolasi tenant, posting atomik, dan migration masih harus diverifikasi. R-FIN-01/02/03/06 telah specification-resolved; R-FIN-07 specification-resolved melalui DEC-083/084; verifikasi teknis D22/D23 dan tujuh-source posting tetap OPEN.
+Dokumen Product Specification, MVP Scope, Functional Specification, dan Business Rules telah diselaraskan pada tingkat ruang lingkup. Data Dictionary dan dokumen database telah memasukkan keputusan Domain D terbaru. Baseline inventory aktif 175 identitas fisik (143 LOCAL+32 SERVER; 174 nama berbeda); `app_update_records` tetap kandidat di luar baseline. **Ini belum berarti skema fisiknya lulus:** detail composite FK, CHECK/UNIQUE/index, isolasi tenant, posting atomik, dan migration masih harus diverifikasi. R-FIN-01/02/03/06/07 telah specification-resolved melalui keputusan masing-masing; verifikasi teknis D22/D23 dan tujuh-source posting tetap OPEN.
 
 ## 3. Urutan kerja verifikasi
 
@@ -137,9 +137,9 @@ Status PARTIALLY VERIFIED berarti bagian yang disebutkan telah diperiksa terhada
 | DOC-002 Implementation Roadmap | BELUM LENGKAP | PARTIAL | Perlu disinkronkan dengan status repository aktual, dependency, acceptance gate, dan bukti milestone. |
 | DOC-003 MVP Scope & Acceptance | BELUM LENGKAP | PARTIAL | Batas scope sudah ada, tetapi acceptance per fitur, test case rinci, dependency, dan kriteria lulus belum lengkap. |
 | DOC-004 Functional Specification A–H | BELUM LENGKAP | PARTIAL | Cakupan domain ada, tetapi alur, aktor/permission, validasi, state/error/offline, serta sinkronisasi schema belum lengkap untuk seluruh domain; Domain B perlu rekonsiliasi. |
-| DOC-005 ERD Induk / Database ERD / Physical Specification | BELUM LENGKAP | PARTIAL | Baseline 175 identitas telah diselaraskan; relasi/kolom/PK/FK/index/constraints dan migration belum TECH-VERIFIED. |
+| DOC-005 ERD Induk / Database ERD / Physical Specification | BELUM LENGKAP | PARTIAL | Baseline 177 identitas telah diselaraskan; relasi/kolom/PK/FK/index/constraints dan migration belum TECH-VERIFIED. |
 | DOC-006 Data Dictionary | BELUM LENGKAP | PARTIAL | Baseline/ownership dan keputusan Domain D telah diselaraskan; definisi fisik lengkap, composite FK, CHECK/UNIQUE/index, dan validasi runtime untuk 175 identitas belum TECH-VERIFIED. H-L07/H-L08 sudah SPECIFICATION-RESOLVED. |
-| Master Table Inventory | BELUM LENGKAP | PARTIAL | Baseline 175 identitas/143 LOCAL+32 SERVER telah diselaraskan; provenance pesan pengguna per baris dan audit teknis kolom/relasi/constraint masih belum lengkap. H-L07/H-L08 dan D21 specification-resolved, belum TECH-VERIFIED. |
+| Master Table Inventory | BELUM LENGKAP | PARTIAL | Baseline 177 identitas/145 LOCAL+32 SERVER telah diselaraskan; provenance pesan pengguna per baris dan audit teknis kolom/relasi/constraint masih belum lengkap. H-L07/H-L08, D21, D22, dan D23 specification-resolved, belum TECH-VERIFIED. |
 | DOC-007 System Architecture | BELUM LENGKAP | PARTIAL | Prinsip/layer dan batas lokal-server sudah ditulis; keputusan backend, hosting, auth pusat, enkripsi DB, deployment, dan strategi sinkronisasi final masih terbuka. |
 | DOC-008 API & Sync Contract | LENGKAP sebagai baseline konseptual; kontrak implementasi BELUM LENGKAP dan memang DEFERRED | BASELINE | Semantik idempotency, retry, conflict, tenant dan cursor telah dicatat. Endpoint, payload, auth, error schema, rate limit, versioning rinci belum dibekukan karena sync bukan dependensi MVP lokal pertama. |
 | DOC-009 Business Rules | LENGKAP untuk aturan bisnis tingkat produk yang telah disepakati | PARTIAL | Aturan utama order, pelanggan, pembayaran, saldo, piutang, refund dan operasional sudah dicatat. Detail settlement/ledger, FIFO, konversi satuan, preset, dan ekonomi mitra masih OPEN atau butuh spesifikasi teknis. |
@@ -155,8 +155,8 @@ Status PARTIALLY VERIFIED berarti bagian yang disebutkan telah diperiksa terhada
 Master Table Inventory diperbarui dan diverifikasi ulang pada `main`:
 - 172 identitas fisik: 140 LOCAL dan 32 SERVER; 171 nama berbeda; `app_update_records` tetap kandidat di luar baseline.
 - Metadata tahap produk, source of truth, PK yang tercatat, fase implementasi, fase migrasi, sumber dokumen, status persetujuan, status verifikasi, dan catatan kini tersedia pada seluruh baris.
-- Klasifikasi kerja mengikuti DOC-003 dan keputusan pengguna: 75 identitas MVP Inti dan 97 MVP Lanjutan. Ini klasifikasi cakupan produk, bukan instruksi membuat semua tabel sekaligus.
-- Baseline terbaru 175 identitas fisik (143 LOCAL+32 SERVER; 174 nama berbeda); PK rancangan/tercatat bukan bukti PK sudah ditegakkan oleh DDL. H-L07/H-L08 tetap belum TECH-VERIFIED.
+- Klasifikasi kerja mengikuti DOC-003 dan keputusan pengguna: 80 identitas MVP Inti dan 97 MVP Lanjutan. Ini klasifikasi cakupan produk, bukan instruksi membuat semua tabel sekaligus.
+- Baseline terbaru 177 identitas fisik (145 LOCAL+32 SERVER; 176 nama berbeda); PK rancangan/tercatat bukan bukti PK sudah ditegakkan oleh DDL. H-L07/H-L08 tetap belum TECH-VERIFIED.
 - Ditemukan dan dikoreksi salah referensi DD ID: `central_announcements` adalah H34, sedangkan `announcement_targets` adalah H35.
 - `account_transfers` memiliki perbedaan penamaan/kelengkapan field antara transkrip dan Data Dictionary; tetap PARTIAL.
 - Sumber transkrip per baris masih berupa rujukan domain/percakapan, belum ditautkan sampai node pesan pengguna. Karena itu dokumen tetap PARTIAL dan belum FINAL.
@@ -445,11 +445,11 @@ Penelusuran ekspor percakapan lama dan repository menemukan audit DDL yang sebel
 **Sumber yang diperiksa:** transkrip ekspor `Rancang Aplikasi Laundry (7)` dan `(29)`, DEC-068–078, Product Specification, Business Rules, Data Dictionary Domain D, ERD D21, Risk Register, dan `DATABASE_CONSTRAINT_AUDIT_A-H.md`.
 
 - DEC-068–071 menegaskan pembayaran multi-metode, pembayaran bertahap/lintas order/lintas pelanggan/pihak ketiga, piutang, deposit dan saldo titipan terpisah, refund, multi-akun, pengeluaran, transfer, setoran/penarikan, serta koreksi sebagai MVP.
-- Persetujuan eksplisit yang ditemukan pada transkrip juga mencakup kas kecil dan transaksi pemilik: setoran/tambahan modal, prive, pengembalian modal, pinjaman pemilik, dan pembayaran kembali. Keduanya dicatat sebagai DEC-077/078 dan diselaraskan ke Product Specification/Business Rules.
+- Persetujuan eksplisit yang ditemukan pada transkrip juga mencakup kas kecil dan transaksi pemilik: setoran/tambahan modal, prive, pengembalian modal, pinjaman pemilik, dan pembayaran kembali. Keduanya dicatat sebagai DEC-077/078; pemetaan final disahkan melalui DEC-083/084 dan diselaraskan ke ERD/Data Dictionary/Physical Specification/Business Rules.
 - R-FIN-05 ditutup untuk pemulihan definisi 13 kolom D21 dari transkrip (29). Data Dictionary dan ERD kini menggunakan FK eksplisit `account_transfer_id` sesuai whitelist sumber D7; tidak memakai `source_type/source_id` polimorfik.
-- R-FIN-01/02/03/06/07 berstatus SPECIFICATION-RESOLVED / TECHNICAL VERIFICATION OPEN; R-FIN-07 tidak lagi menjadi gap keputusan konseptual. Gap yang tersisa adalah bukti DDL/constraint/runtime.
-- `financial_accounts` sudah memiliki `account_type=CASH`; kas kecil berpotensi menggunakan akun kas tersendiri tanpa tabel baru. Namun, penghitungan fisik dan selisihnya tetap memerlukan sumber adjustment yang sah.
-- Tidak ada tabel/kolom/DDL/migration baru yang disahkan. DDL Domain D tidak boleh dibekukan sebelum pilihan desain dan constraint tersebut disetujui serta diuji.
+- R-FIN-01/02/03/06/07 berstatus SPECIFICATION-RESOLVED / TECHNICAL VERIFICATION OPEN; R-FIN-07 bukan lagi gap keputusan konseptual. Gap tersisa adalah bukti DDL/constraint/runtime.
+- `financial_accounts` menggunakan `account_type=PETTY_CASH`; pemeriksaan fisik disimpan di D23 `cash_counts`, dan selisih nonnol yang disetujui owner memakai `account_adjustments`. D22 `owner_funding_transactions` menjadi sumber transaksi modal/pemilik.
+- D22/D23 dan FK sumber ketujuh sudah disahkan pada tingkat spesifikasi. DDL Domain D belum boleh dibekukan sebelum constraint dan perilaku teknis diuji.
 
 **Status:** cakupan bisnis telah dipulihkan; definisi fisik Domain D belum selesai. Ini bukan izin menambah tabel secara otomatis dan bukan bukti TECH-VERIFIED.
 ## 2T. Audit konsolidasi dan koreksi status — 2026-12-10
@@ -521,6 +521,8 @@ Bagian ini menggantikan status lama yang bertentangan pada snapshot 2T dan subba
 - **DEC-079 — settlement:** `payment_settlements` mengelompokkan satu proses; `payments.settlement_id` wajib; `payer_customer_id` nullable dan snapshot payer dipertahankan. Settlement dapat melibatkan beberapa order/customer, dengan validasi dan approval lintas customer.
 - **DEC-080 — transfer deposit/kredit:** `customer_deposit_transfers` dan `customer_credit_transfers` adalah header terpisah; ledger D16/D19 wajib membentuk pasangan OUT/IN identik secara atomik, tidak boleh membuat saldo negatif, dan koreksi menggunakan reversal.
 - **DEC-081 — account adjustment:** `account_adjustments` adalah sumber eksplisit; `financial_transactions` mempunyai tepat satu dari tujuh FK sumber: `payment_id`, `expense_payment_allocation_id`, `refund_id`, `supplier_payment_id`, `account_transfer_id`, `account_adjustment_id`, atau `owner_funding_transaction_id`.
+- **DEC-083 — petty cash:** akun `PETTY_CASH`; top-up melalui transfer; expense memakai jalur standar; setiap pemeriksaan dicatat di D23 `cash_counts`; variance nonnol yang disetujui owner diposting melalui `account_adjustments`. D23 bukan source FK finansial.
+- **DEC-084 — owner funding:** lima tipe D22 `owner_funding_transactions`; hanya POSTED membuat satu `financial_transactions` melalui FK ketujuh `owner_funding_transaction_id` dan satu `account_transactions`; ekuitas/kewajiban bukan pendapatan/biaya.
 - **DEC-082 — credit limit:** `customers.credit_limit_amount` INTEGER Rupiah; 0 berarti tanpa fasilitas, nilai positif adalah batas, NULL berarti tanpa batas; perubahan diaudit dan pengecualian over-limit memerlukan persetujuan pemilik.
 - R-FIN-01, R-FIN-02, R-FIN-03, R-FIN-06, dan R-FIN-07 berstatus **SPECIFICATION-RESOLVED / TECHNICAL VERIFICATION OPEN**, bukan gap keputusan desain. R-FIN-05 hanya ditutup pada pemulihan spesifikasi field D21, bukan DDL.
 - Belum ada klaim TECH-VERIFIED: composite FK tenant-aware, CHECK/partial UNIQUE, index, posting atomik, concurrency/idempotency, reversal, dan migration masih perlu bukti implementasi serta pengujian.
