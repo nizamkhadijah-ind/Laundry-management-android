@@ -186,7 +186,7 @@ WhatsApp:
 
 ## 15. Persediaan, pembelian, pemasok, dan aset
 
-Inventaris ada dalam rancangan 171 tabel, tetapi implementasi lengkap bukan bagian awal MVP.
+Baseline database proyek terdiri dari 172 identitas fisik (140 LOCAL + 32 SERVER) dengan 171 nama tabel berbeda. Modul persediaan dan aset tetap dibangun bertahap sesuai Roadmap; inventaris global ini tidak berarti seluruh tabel atau seluruh fitur persediaan harus diimplementasikan pada tahap awal MVP.
 - Inventory movement adalah sumber kebenaran stok.
 - Purchase order/dokumen pembelian tidak menambah stok; penerimaan barang yang valid menambah stok.
 - Penerimaan parsial didukung.
