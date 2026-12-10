@@ -650,14 +650,17 @@ Koreksi final: `inventory_purchase_payments` wajib masuk daftar karena sebelumny
 
 ### 2.8. Kelompok H — Integrasi lokal Android
 
+> **Koreksi klasifikasi 2026-12-10:** seluruh tabel integrasi lokal H-L01–H-L08 adalah MVP Lanjutan. Outbox, cache lisensi, approval queue, cursor, conflict, dan announcement cache/queue disiapkan untuk integrasi pusat yang tidak dipaksakan ke MVP lokal awal.
+
+
 | No. | Nama tabel | Fungsi | Klasifikasi |
 |---:|---|---|---|
-| H-L01 | business_registration_requests | Antrean registrasi usaha offline | MVP Inti |
-| H-L02 | license_cache | Cache lisensi tervalidasi server | MVP Inti |
-| H-L03 | central_approval_request_queue | Antrean permintaan persetujuan pusat | MVP Inti untuk program mitra |
-| H-L04 | sync_operations | Transactional outbox operasi lokal | MVP Inti |
-| H-L05 | sync_cursors | Posisi sinkronisasi | MVP Inti |
-| H-L06 | sync_conflicts | Catatan konflik sinkronisasi | MVP Inti |
+| H-L01 | business_registration_requests | Antrean registrasi usaha offline | MVP Lanjutan |
+| H-L02 | license_cache | Cache lisensi tervalidasi server | MVP Lanjutan |
+| H-L03 | central_approval_request_queue | Antrean permintaan persetujuan pusat | MVP Lanjutan |
+| H-L04 | sync_operations | Transactional outbox operasi lokal | MVP Lanjutan |
+| H-L05 | sync_cursors | Posisi sinkronisasi | MVP Lanjutan |
+| H-L06 | sync_conflicts | Catatan konflik sinkronisasi | MVP Lanjutan |
 | H-L07 | central_announcement_cache | Cache pengumuman pusat | MVP Lanjutan |
 | H-L08 | announcement_acknowledgement_queue | Antrean acknowledgement offline | MVP Lanjutan |
 
@@ -720,6 +723,9 @@ Sekarang kita inventarisasi database server. Berbeda dengan database Android, se
 Aturan utama: server tidak mengambil alih seluruh transaksi operasional laundry. Data pelanggan, pesanan, produksi, dan pembayaran laundry tetap berada di database lokal.
 
 ### 3.1. Kelompok H1 — Identitas dan registrasi pusat
+
+**Tahap produk:** seluruh 30 tabel SERVER Domain H merupakan MVP Lanjutan; admin pusat, paket/langganan, lisensi, approval, sinkronisasi pusat, dan pengumuman tidak menjadi dependensi MVP lokal awal.
+
 
 | No. | Nama tabel                     | Fungsi                          |
 | --- | ------------------------------ | ------------------------------- |
