@@ -1,6 +1,6 @@
 # Rekonstruksi DDL SQLite — Domain A/B/C/D/G
 
-**Status: RECONSTRUCTED CONSTRAINT BASELINE — DESKTOP VALIDATION PENDING.**  
+**Status: RECONSTRUCTED CONSTRAINT BASELINE — AUTOMATED DESKTOP VALIDATION IN PROGRESS.**  
 Sumber: Data Dictionary, spesifikasi fisik domain, ERD, dan DEC-116–122/DOC-037.
 
 ## Cakupan
@@ -11,7 +11,7 @@ Sumber: Data Dictionary, spesifikasi fisik domain, ERD, dan DEC-116–122/DOC-03
 - G: 23 tabel (G18/G19 ditunda)
 - Total: 86 tabel.
 
-Lima file SQL sekarang memuat relasi FK tenant-aware, candidate keys untuk composite FK, CHECK enum/flag/nullable-shape, unique/partial indexes, dan trigger append-only untuk histori yang ditetapkan.
+Lima file SQL sekarang memuat relasi FK tenant-aware, candidate keys untuk composite FK, CHECK enum/flag/nullable-shape, unique/partial indexes, dan trigger untuk histori append-only serta beberapa invariant lintas-row yang dapat ditegakkan SQLite.
 
 ## Batas yang tetap berlaku
 Ini rekonstruksi baru, bukan salinan identik DDL sementara yang hilang dan bukan Room schema. D20 supplier_payments tidak dibuat karena F6 belum tersedia; kolom supplier_payment_id pada D7 dipertahankan reserved tetapi ditolak untuk MVP. G18/G19 dan FK G13→E26 tetap ditunda. Aggregate rules lintas-row (saldo ledger, over-allocation, over-refund, owner funding cap, transfer pair cardinality, backup FULL completeness), proses file atomik, dan transaksi/locking tetap memerlukan repository transaction + behavioral/integration tests; CHECK/FK saja tidak dapat menjamin semuanya.
