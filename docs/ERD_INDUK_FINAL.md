@@ -1655,7 +1655,7 @@ erDiagram
     BUSINESSES ||--o{ PERFUME_PARTNER_PROFILES : partner_profile
     BUSINESSES ||--o| BUSINESS_SECURITY_SETTINGS : pengaturan_keamanan_opsional
     BUSINESS_ASSETS ||--o{ ASSET_ATTACHMENTS : asset_files
-    CASH_COUNTS o|--o| ACCOUNT_ADJUSTMENTS : creates_optional_adjustment
+    ACCOUNT_ADJUSTMENTS o|--o| CASH_COUNTS : linked_count_optional_unique
     CUSTOMERS o|--o{ PAYMENTS : payer_customer_optional
     CUSTOMERS ||--o{ CUSTOMER_CREDITS : credit_accounts
     CUSTOMERS ||--o{ CUSTOMER_DEPOSITS : deposit_accounts
