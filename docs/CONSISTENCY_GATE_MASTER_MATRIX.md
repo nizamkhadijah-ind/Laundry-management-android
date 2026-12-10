@@ -349,4 +349,4 @@ Keputusan DEC-086 menyelaraskan ERD Bagian 5.3/6.3 dan Data Dictionary C5: task_
 - **Langkah 5: COMPLETE — PASS.** Deliverable audit telah lengkap: dependency sequencing, test governance, bukti CI/schema, serta batas dan blocker per milestone terdokumentasi. Tidak ada klaim bahwa uji fisik M0/M1 atau acceptance domain B–H sudah lulus.
 - **Consistency gate keseluruhan:** tetap IN PROGRESS. Langkah 4 COMPLETE; Langkah 6 belum dijalankan. Tidak ada DDL, Entity, DAO, schema server, migration, atau kode aplikasi yang diubah dalam pekerjaan audit ini; perubahan kode hanya workflow CI.
 
-Bukti: PR https://github.com/nizamkhadijah-ind/Laundry-management-android/pull/1, run https://github.com/nizamkhadijah-ind/Laundry-management-android/actions/runs/48553670659, dan run pasca-merge https://github.com/nizamkhadijah-ind/Laundry-management-android/actions/runs/48555619744.
+Bukti: PR https://github.com/nizamkhadijah-ind/Laundry-management-android/pull/1, run https://github.com/nizamkhadijah-ind/Laundry-management-android/actions/runs/48553670659, dan run terbaru https://github.com/nizamkhadijah-ind/Laundry-management-android/actions/runs/48556257411.
