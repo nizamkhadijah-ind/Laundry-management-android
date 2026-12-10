@@ -357,7 +357,7 @@ Angka di atas menghitung identitas tabel inventaris, bukan jumlah fitur atau kel
 | Entity/tabel | FK aktual pada source | Kontrak Data Dictionary | Hasil |
 |---|---|---|---|
 | `businesses` | Tidak memiliki FK tenant parent | Root tenant | Tidak ada FK tenant yang diperiksa pada tabel root |
-| `users` | `business_id` → `businesses(id)` (single-column); tersedia UNIQUE `(business_id,id)` | Composite FK tenant-aware ke businesses | **GAP** — FK aktual tidak membuktikan pasangan tenant yang sama |
+| `users` | `business_id` → `businesses(id)` (single-column); tersedia UNIQUE `(business_id,id)` | FK ke root tenant `businesses(id)` dan UNIQUE `(business_id,id)` sebagai parent key untuk child | Sesuai untuk relasi ke root tenant; bukan composite child-to-child FK |
 | `user_permissions` | `(business_id,user_id)` → `users(business_id,id)` | Composite FK yang sama | Sesuai pada deklarasi entity |
 | `registered_devices` | `business_id` → `businesses(id)` (single-column); tersedia UNIQUE `(business_id,id)` | Composite FK tenant-aware ke businesses | **GAP** — FK aktual tidak membuktikan pasangan tenant yang sama |
 | `user_sessions` | `(business_id,user_id)` → `users(business_id,id)` dan `(business_id,device_id)` → `registered_devices(business_id,id)` | Relasi tenant-aware ke user dan device | Sesuai pada deklarasi entity |
