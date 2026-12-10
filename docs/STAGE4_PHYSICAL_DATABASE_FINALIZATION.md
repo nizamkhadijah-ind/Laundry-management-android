@@ -154,7 +154,7 @@ Kegagalan insert audit harus me-rollback mutasi akun. Jangan pernah mencatat PIN
 | Domain | Baseline fisik | Status spesifikasi saat ini | Blocker/ketergantungan utama |
 |---|---:|---|---|
 | A | 8 LOCAL | PARTIAL; dependency M1-02 dirinci pada DOC-026 | Audit log, CHECK/trigger, schema snapshot, migration, test |
-| B | 15 LOCAL | PARTIAL — DOC-028 dibuat; DEC-094–096 disetujui | Normalisasi fields, relasi/constraint/index lain, formula biaya, order lifecycle, DDL/migration dan TECH-VERIFY masih OPEN |
+| B | 15 LOCAL | SPECIFICATION-RESOLVED FOR REVIEW — DOC-028; DEC-094–106 | DDL/migration, cross-domain verification, DAO indexes, schema export dan TECH-VERIFY masih OPEN |
 | C | 15 LOCAL | PARTIAL | Snapshot workflow, QC/rework, handover agregat dan atomicity |
 | D | 26 LOCAL | PARTIAL | Posting ledger, tujuh source FK, alokasi, reversal/idempotency |
 | E | 26 LOCAL + 2 SERVER | PARTIAL | Cache vs authority, ledger/grant, local/server DDL; tanpa FK lintas DB |
@@ -181,3 +181,8 @@ Putusan Domain A: spesifikasi fisik telah dirinci untuk review; implementasi tet
 ## 11. Finalisasi spesifikasi kandidat Domain B — DOC-028
 
 DOC-028 `DOMAIN_B_PHYSICAL_DATABASE_SPECIFICATION.md` merinci kontrak fisik kandidat B1–B15 dan mencatat DEC-094–096 yang disetujui pengguna. Data Dictionary diselaraskan untuk kolom normalisasi pelanggan, unique key varian per layanan, dan pemisahan nominal/persentase biaya tambahan. Algoritma normalisasi, formula fee, relasi B15, beberapa status/enum dan lifecycle order tetap OPEN. Domain B tetap PARTIAL / NOT TECH-VERIFIED; tidak ada DDL, migration, source code, build, atau test yang dibuat/dijalankan.
+
+
+## 12. Penutupan audit spesifikasi Domain B
+
+Pada 10 Desember 2026, pengguna mendelegasikan penyelesaian keputusan teknis yang belum terselesaikan agar mengikuti rekomendasi arsitektur. DEC-097–106 ditambahkan; DOC-028, Data Dictionary, ERD, Decision Register, dan Change Log diperbarui. Domain B berstatus SPECIFICATION-RESOLVED FOR REVIEW. Ini bukan DDL final, bukan migration, bukan implementasi Room, dan bukan TECH-VERIFY PASS. Seluruh cross-domain dependency (terutama C/D/G), test, schema export, serta migration masih harus diverifikasi sebelum kode.
