@@ -70,14 +70,14 @@ Blocker: kehilangan/korupsi data, tenant leak, duplicate ledger, bypass security
 
 ## Audit dependensi dan kesiapan pengujian — Langkah 5 (pembaruan 10 Desember 2026)
 
-**Snapshot terbaru:** branch `main`, merge commit `f5fd69c52138cf5fe1b6ee33b350111a75f69757`. Pembaruan ini menggantikan klaim snapshot lama pada bagian ini; histori audit sebelumnya tetap dapat ditelusuri melalui commit Git.
+**Snapshot terbaru:** branch `main`, HEAD `3a38b0a28259faa99c400d377b4981a1b4eeda4c` (10 Desember 2026). Workflow push run `48559088303` pada commit tersebut berstatus `completed / success`. Snapshot ini menggantikan status run pasca-merge yang sebelumnya masih tercatat `IN PROGRESS`; histori audit sebelumnya tetap dapat ditelusuri melalui commit Git.
 
 ### Bukti test yang benar-benar tersedia
 
 - Terdapat 16 file test unit dengan 148 deklarasi `@Test` pada `app/src/test`. Cakupan aktual terkonsentrasi pada fondasi Domain A/security, migrasi Room, serta app shell/navigation/theme.
 - `AppDatabase.kt` mendeklarasikan Room schema version 5 dan migration 4→5; test source memuat sembilan skenario migrasi termasuk 4→5 dan fresh v5.
 - PR #1 (`aac17304c737da49c5c19b3e668be31521489df3`) menjalankan `:app:testDebugUnitTest` dan `:app:assembleDebug` dengan hasil SUCCESS. Langkah validasi schema juga SUCCESS: tepat satu file Room export memiliki `database.version=5`. APK debug dan Room schema export diunggah sebagai artifact.
-- Workflow otomatis telah digabung ke `main` pada merge commit `f5fd69c52138cf5fe1b6ee33b350111a75f69757`; trigger mencakup push ke main/fix/**/feature/**, pull request ke main, dan workflow_dispatch. Run pasca-merge `48555619744` sudah terpicu tetapi masih IN PROGRESS pada saat dokumen ini diperbarui.
+- Workflow otomatis telah digabung ke `main` pada merge commit `f5fd69c52138cf5fe1b6ee33b350111a75f69757`; trigger mencakup push ke main/fix/**/feature/**, pull request ke main, dan workflow_dispatch. Run push terbaru yang diverifikasi untuk HEAD `3a38b0a28259faa99c400d377b4981a1b4eeda4c` adalah `48559088303` dengan kesimpulan `SUCCESS`.
 - Tidak ditemukan direktori `app/src/androidTest`; tidak ada bukti instrumentation/connected-device test atau checklist/log uji perangkat fisik yang dapat dinyatakan PASS.
 - Test operasional B–H belum tersedia pada source tree. TC domain B–H adalah traceability/acceptance plan, bukan bukti implementasi maupun hasil pengujian.
 
