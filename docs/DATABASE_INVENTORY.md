@@ -1,4 +1,4 @@
-> **STATUS: DOKUMEN HISTORIS / SUDAH DIGANTIKAN.** Gunakan [ERD Induk Final](./ERD_INDUK_FINAL.md) untuk inventaris konseptual terbaru (140 tabel lokal + 32 tabel server = 172). Daftar 171 tabel di bawah ini adalah snapshot lama; jangan gunakan untuk menentukan cakupan implementasi atau membuat tabel baru.
+> **STATUS: DOKUMEN HISTORIS / SUDAH DIGANTIKAN.** Gunakan [Master Table Inventory](./MASTER_TABLE_INVENTORY.md) sebagai otoritas identitas, ownership, klasifikasi LOCAL/SERVER dan baseline terkini: 178 identitas fisik (146 LOCAL + 32 SERVER; 177 nama berbeda). ERD konseptual terkini ada pada [ERD Induk Final](./ERD_INDUK_FINAL.md). Daftar 171 tabel pada file ini adalah snapshot historis lama; jangan gunakan untuk menentukan cakupan implementasi atau membuat tabel baru.
 
 # Inventaris Database A–H
 
