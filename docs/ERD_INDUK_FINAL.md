@@ -2694,4 +2694,4 @@ Kas kecil menggunakan akun PETTY_CASH; top-up melalui transfer internal; pengelu
 
 
 ### D23 — cash_counts
-D23 menyimpan setiap pemeriksaan fisik akun PETTY_CASH, termasuk hitung tanpa selisih. `financial_accounts` 1:N `cash_counts`; `users` 1:N sebagai counted_by/approved_by; `cash_counts` 1:0..1 `account_adjustments`. Selisih dihitung sistem dari physical_amount dikurangi ledger_balance_snapshot; hanya selisih yang disetujui owner menghasilkan adjustment. Cash count bukan sumber `financial_transactions` langsung.
+D23 menyimpan setiap pemeriksaan fisik akun PETTY_CASH, termasuk hitung tanpa selisih. `financial_accounts` 1:N `cash_counts`; `users` 1:N sebagai counted_by/approved_by; `cash_counts` 1:0..1 `account_adjustments`. Selisih dihitung sistem dari physical_amount dikurangi ledger_balance_snapshot; hanya selisih yang disetujui owner menghasilkan `account_adjustments` berkategori `CASH_VARIANCE`. Cash count bukan sumber `financial_transactions` langsung.
