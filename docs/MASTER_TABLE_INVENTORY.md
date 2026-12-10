@@ -400,7 +400,7 @@ Tidak ada tabel baru atau migration yang dibuat.
 | Fase implementasi | Tabel keuangan pelanggan/akun dipetakan bertahap M5-A sampai M5-D; `supplier_payments` mengikuti pembelian/pemasok dan belum dijadwalkan | PASS — pemetaan roadmap |
 | Pemisahan entitas pembayaran | `payment_order_allocations`, `payment_deposit_allocations`, dan `payment_credit_allocations` tetap tiga tabel berbeda | PASS |
 | Ownership pembayaran pemasok | `supplier_payments` hanya Domain D; `inventory_purchase_payments` tetap tabel alokasi pembelian di Domain F | PASS |
-| Definisi field | Definisi D1–D21 serta D3A, D8A, dan D19A tersedia di DD; kecocokan semua definisi terhadap DDL final belum diuji | PARTIAL |
+| Definisi field | Definisi D1–D23 serta D3A, D8A, dan D19A tersedia di DD; kecocokan semua definisi terhadap DDL final belum diuji | PARTIAL |
 | Relasi/ledger/settlement | Settlement multi-metode, payer terstruktur, alokasi terpisah, transfer deposit/kredit berpasangan, koreksi rekening, dan credit limit telah direkonsiliasi secara konseptual; DDL, composite FK, constraint, index, atomicity, dan idempotency belum diuji | PARTIAL |
 | DDL/index/constraint | Belum ada bukti paket DDL seluruh 24 tabel dijalankan dan diuji pada SQLite/Room | OPEN |
 
@@ -516,4 +516,4 @@ Tidak ada tabel baru atau migration yang dibuat.
 
 
 ### Rekonsiliasi R-FIN-07 — 10 Desember 2026
-D22 `owner_funding_transactions` ditambahkan sebagai identitas Domain D LOCAL dan MVP Inti. Kas kecil tidak menambah tabel: akun bertipe PETTY_CASH; top-up melalui transfer internal; pengeluaran melalui expense payment; cash count disimpan pada D23 `cash_counts`; selisih melalui account adjustment. Baseline target 177 identitas fisik (145 LOCAL+32 SERVER; 176 nama berbeda), Domain D=26 LOCAL, 80 MVP Inti+97 MVP Lanjutan. Verifikasi teknis tetap terbuka.
+D22 `owner_funding_transactions` dan D23 `cash_counts` ditambahkan sebagai identitas Domain D LOCAL dan MVP Inti. Kas kecil tidak menambah tabel: akun bertipe PETTY_CASH; top-up melalui transfer internal; pengeluaran melalui expense payment; cash count disimpan pada D23 `cash_counts`; selisih melalui account adjustment. Baseline target 177 identitas fisik (145 LOCAL+32 SERVER; 176 nama berbeda), Domain D=26 LOCAL, 80 MVP Inti+97 MVP Lanjutan. Verifikasi teknis tetap terbuka.
