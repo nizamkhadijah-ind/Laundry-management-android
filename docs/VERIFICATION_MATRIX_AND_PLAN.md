@@ -210,3 +210,23 @@ Hasil:
 **Bukti backup:**
 - ERD CRM classification: `ec3c8cc601245b601d4e73be6448da44a156786c`
 - Inventory Domain B: `1b25e54946fe3fbf223f8d9098408fba79ca83ae`
+
+## 2H. Audit Master Table Inventory — Domain C
+
+**Tanggal:** 2026-12-10  
+**Cakupan:** 15 tabel Domain C / LOCAL.
+
+Hasil:
+- 15/15 nama dan ID C1–C15 cocok antara inventaris, ERD, dan Data Dictionary.
+- Klasifikasi akhir 13 MVP Inti dan 2 MVP Lanjutan; fase M4/M4-Lanjutan mengikuti Roadmap.
+- `rework_jobs` diselaraskan menjadi MVP Inti pada ERD dan Data Dictionary karena DOC-003 M4 mencakup rework akibat QC/insiden.
+- `storage_locations` dan `order_item_storage` tetap MVP Lanjutan karena lokasi penyimpanan opsional.
+- Aturan workflow snapshot, QC/rework, handover atomik, insiden tanpa refund otomatis, dan poin setelah full handover dipertahankan dari audit konseptual lama.
+- Field/relasi/index tersedia pada dokumen/arsip, tetapi DDL lengkap dan validasi fisik SQLite belum terbukti.
+
+**Status:** identitas dan klasifikasi lulus cross-check; detail fisik tetap PARTIALLY VERIFIED.
+
+**Bukti backup:**
+- ERD Domain C: `1f4b8ed99099ecb26a1f4f526ed5e6119618a011`
+- Data Dictionary C15: `93fc90605a3748350a0ead281c31c354026ee67f`
+- Inventory Domain C: `3ab75e04cb7d47bb0fbc38c74922661138885213`
