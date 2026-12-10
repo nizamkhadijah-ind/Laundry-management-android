@@ -35,7 +35,7 @@
 | Nama tabel berbeda tanpa membedakan database | 174 |
 | Kandidat belum disahkan (tidak dihitung) | 1 (`app_update_records`) |
 
-**Koreksi hitungan:** `partner_program_rules` memiliki dua identitas fisik karena cache E12 berada di LOCAL dan sumber E27 berada di SERVER. Setelah menggabungkan A8–A10 sebagai legacy alias serta menambahkan tiga identitas Domain D yang disetujui pada 2026-12-10, ERD dan Data Dictionary sama-sama memuat 176 identitas fisik (144 LOCAL + 32 SERVER) dan 175 nama berbeda. `app_update_records` tetap kandidat terpisah dan tidak dihitung.
+**Koreksi hitungan:** `partner_program_rules` memiliki dua identitas fisik karena cache E12 berada di LOCAL dan sumber E27 berada di SERVER. Setelah menggabungkan A8–A10 sebagai legacy alias serta menambahkan empat identitas Domain D yang disetujui pada 2026-12-10, ERD dan Data Dictionary sama-sama memuat 176 identitas fisik (144 LOCAL + 32 SERVER) dan 175 nama berbeda. `app_update_records` tetap kandidat terpisah dan tidak dihitung.
 
 ## 3. Master inventory — 176 identitas fisik +1 kandidat
 
