@@ -10,6 +10,7 @@ Standar yang berlaku: UUID v4 sebagai ID, timestamp UTC Unix milliseconds, uang 
 
 ### A1. `businesses`
 
+MVP Inti
 Identitas utama usaha
 
 Menyimpan identitas usaha yang menggunakan aplikasi.
@@ -43,6 +44,7 @@ Catatan arsitektur: `businesses` adalah identitas operasional lokal. Identitas p
 
 ### A2. `users`
 
+MVP Inti
 Akun pemilik dan karyawan
 
 | Kolom         | Tipe    | Ketentuan            |
@@ -74,6 +76,7 @@ Keamanan PIN: gunakan KDF yang sesuai untuk autentikasi lokal, dengan salt acak 
 
 ### A3. `user_permissions`
 
+MVP Inti
 Pengaturan izin individual
 
 | Kolom           | Tipe    | Ketentuan   |
@@ -175,6 +178,7 @@ Jangan menggunakan IMEI atau identitas perangkat sensitif sebagai kunci utama. `
 
 ### A6. `audit_logs`
 
+MVP Inti
 Histori tindakan penting
 
 | Kolom          | Tipe    | Ketentuan           |
@@ -528,6 +532,7 @@ Pengingat tindak lanjut harus dapat dinonaktifkan atau diselesaikan. Tidak boleh
 
 ### B5. `customer_consents`
 
+MVP Lanjutan
 Riwayat persetujuan
 
 Mencatat persetujuan pelanggan secara terpisah untuk keanggotaan dan pemasaran.
@@ -2465,6 +2470,7 @@ created_at INTEGER
 
 Poin mitra tidak dapat dikonversi menjadi kredit transaksi. Ini mencegah siklus reward tanpa batas.
 E18. partner_credit_exchange_requests
+MVP Lanjutan
 Mencatat permintaan penukaran kredit transaksi menjadi parfum atau produk yang memenuhi program.
 
 Kolom Tipe Ketentuan
@@ -2482,6 +2488,7 @@ approved_at INTEGER Nullable
 fulfilled_at INTEGER Nullable
 Permintaan harus menyimpan snapshot produk, jumlah, kredit yang diperlukan, dan syarat penukaran.
 E19. partner_credit_exchange_allocations
+MVP Lanjutan
 Menghubungkan permintaan penukaran dengan lot kredit yang digunakan.
 
 Permintaan harus menyimpan snapshot produk, jumlah, kredit yang diperlukan, dan syarat penukaran.
@@ -2496,6 +2503,7 @@ credits_used INTEGER Wajib
 created_at INTEGER Wajib
 Penggunaan kredit dilakukan setelah persetujuan sesuai kebijakan pusat. Penolakan tidak boleh memotong saldo kredit.
 E20. partner_rewards
+MVP Lanjutan
 Cache katalog reward yang sumber kebenarannya berada di server.
 Kolom Tipe Ketentuan
 
@@ -2516,6 +2524,7 @@ synced_at INTEGER Nullable
 Katalog lokal tidak boleh menjadi sumber kebenaran untuk perubahan harga, syarat, atau ketersediaan reward pusat.
 E21. partner_reward_redemptions
 
+MVP Lanjutan
 Mencatat penukaran poin mitra menjadi reward.
 Kolom Tipe Ketentuan
 
@@ -2536,6 +2545,7 @@ approved_at INTEGER Nullable
 fulfilled_at INTEGER Nullable
 Katalog boleh berubah, tetapi histori penukaran harus tetap mempertahankan persyaratan ketika permintaan dibuat.
 E22. partner_point_redemption_allocations
+MVP Lanjutan
 Menghubungkan penukaran reward dengan lot poin mitra.
 
 Katalog boleh berubah, tetapi histori penukaran harus tetap mempertahankan persyaratan ketika permintaan dibuat.
@@ -2551,6 +2561,7 @@ created_at INTEGER Wajib
 Alokasi mengikuti FEFO dan tidak boleh memakai poin milik mitra lain.
 E4. Promosi dan segmentasi pelanggan
 E23. promotions
+MVP Lanjutan
 Menyimpan program promosi usaha laundry.
 
 Menyimpan program promosi usaha laundry.
@@ -2568,6 +2579,7 @@ created_at INTEGER Wajib
 updated_at INTEGER Wajib
 Snapshot promosi yang digunakan transaksi harus disimpan pada transaksi terkait, bukan hanya mengandalkan konfigurasi promosi saat ini.
 E24. promotion_audiences
+MVP Lanjutan
 Menentukan target pelanggan promosi.
 
 E24. promotion_audiences
@@ -2583,6 +2595,7 @@ created_at INTEGER Wajib
 
 Validasi harus memastikan bentuk target konsisten. Misalnya, target SELECTED_CUSTOMERS harus mempunyai customer_id.
 E25. customer_segments
+MVP Lanjutan
 Menyimpan definisi segmentasi pelanggan.
 Kolom Tipe Ketentuan
 id TEXT PK
@@ -2603,6 +2616,7 @@ Pelanggan anggota.
 Kriteria segmentasi dapat berubah, tetapi perubahan tidak boleh mengubah histori promosi yang telah dikirim.
 
 E26. promotion_communications
+MVP Lanjutan
 Mencatat pelaksanaan komunikasi promosi.
 Kolom Tipe Ketentuan
 id TEXT PK
@@ -3790,6 +3804,7 @@ completed_at INTEGER Nullable
 created_at INTEGER Wajib
 G25. data_export_files
 
+MVP Inti
 Kolom Tipe Ketentuan
 id TEXT PK
 business_id TEXT Wajib
