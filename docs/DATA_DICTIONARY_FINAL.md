@@ -1039,7 +1039,9 @@ Menyimpan daftar tahapan dalam suatu workflow.
 
 Constraint:
 
-* UNIQUE `(business_id, id)` sebagai candidate key untuk composite FK tenant-aware.
+* UNIQUE `(business_id, id)` sebagai candidate key untuk relasi tenant-aware.
+
+* UNIQUE `(business_id, workflow_id, id)` sebagai candidate key untuk FK komposit yang memastikan tahap berasal dari workflow yang sama.
 
 * UNIQUE `(business_id, workflow_id, stage_code)`.
 
@@ -1077,7 +1079,7 @@ Menyimpan snapshot tahapan produksi untuk setiap rincian layanan dalam pesanan.
 | order_id             | TEXT    | FK ke orders                             |
 | order_item_id        | TEXT    | FK ke order_items                        |
 | production_stage_id  | TEXT    | FK ke master production_stages            |
-| workflow_id          | TEXT    | FK ke production_workflows                |
+| workflow_id          | TEXT    | Bagian FK komposit ke master production_stages |
 | workflow_version     | INTEGER | Wajib                                    |
 | stage_code_snapshot  | TEXT    | Wajib                                    |
 | stage_name_snapshot  | TEXT    | Wajib                                    |
@@ -1098,9 +1100,7 @@ Constraint:
 
 * Composite FK `(business_id, order_item_id)` → `order_items(business_id, id)`; pengikatan bahwa item tersebut milik order yang sama dibahas terpisah pada CG-05-03.
 
-* Composite FK `(business_id, production_stage_id)` → `production_stages(business_id, id)`.
-
-* Composite FK `(business_id, workflow_id)` → `production_workflows(business_id, id)`.
+* Composite FK `(business_id, workflow_id, production_stage_id)` → `production_stages(business_id, workflow_id, id)`; constraint ini memastikan tahap snapshot berasal dari workflow yang sama. Workflow induk divalidasi melalui FK pada C2 `production_stages`.
 
 * Referensi ke master tahap hanya untuk identitas/asal; nama, kode, urutan, dan aturan tahap yang berlaku pada pesanan tetap disimpan sebagai snapshot.
 
