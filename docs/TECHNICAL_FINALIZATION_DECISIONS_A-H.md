@@ -214,3 +214,12 @@ Satu domain hanya PASS bila semua yang relevan dibuktikan:
 | H | LOCAL RESOLVED; SERVER engine-independent | Backend/API/auth/signature/deployment deferred; server DDL blocked |
 
 **Kesimpulan:** spesifikasi fisik A–H telah ditutup pada tingkat keputusan teknis yang dapat dibuat tanpa menebak kebijakan produk/infrastruktur. Ini bukan global schema freeze dan bukan TECH-VERIFY PASS. Implementasi executable tetap harus dilakukan per milestone, dimulai dari A lalu B/C/D dan bagian G yang menjadi dependency.
+
+### Koreksi presisi DEC-108 — reversal ledger deposit/kredit
+
+Untuk D16 dan D19, reversal MVP adalah reversal penuh (partial reversal tidak didukung pada tahap ini):
+- UNIQUE partial pada (business_id,reference_transaction_id) untuk transaksi REVERSAL, sehingga satu transaksi asal tidak dapat dibalik dua kali.
+- Nilai amount reversal harus sama dengan amount transaksi asal; direction harus kebalikan; deposit_id/credit_id dan business_id harus sama.
+- Transaksi asal harus belum memiliki reversal. Kedua transaksi tetap append-only.
+- Jika kebutuhan bisnis kelak memerlukan reversal parsial/berulang, itu memerlukan model reversal allocation terpisah dan keputusan baru; jangan melonggarkan unique constraint diam-diam.
+
