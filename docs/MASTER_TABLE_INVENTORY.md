@@ -212,45 +212,38 @@
 
 ## 4. Selisih dan konflik yang wajib ditutup
 
-### 4.1 Database-qualified identities hanya pada Data Dictionary
-- `partner_program_rules` — LOCAL; ID E12.
-- `inventory_batch_allocations` — LOCAL; ID F17.
-- `business_registration_requests` — LOCAL; ID H1.
-- `license_cache` — LOCAL; ID H2.
-- `sync_operations` — LOCAL; ID H4.
-- `sync_cursors` — LOCAL; ID H5.
-- `sync_conflicts` — LOCAL; ID H6.
-- `central_partner_rewards` — SERVER; ID H38.
+### 4.1 Status kecocokan ERD dan Data Dictionary
 
-### 4.2 Database-qualified identities hanya pada ERD
-- `central_announcement_cache` — LOCAL; belum memiliki entri DD.
-- `announcement_acknowledgement_queue` — LOCAL; belum memiliki entri DD.
-- `app_update_records` — LOCAL; belum memiliki entri DD.
+Setelah rekonsiliasi daftar, seluruh 172 identitas fisik pada ERD aktif memiliki pasangan definisi atau placeholder teridentifikasi pada Data Dictionary. Jumlah ini menghitung pasangan `database + table_name`, bukan sekadar nama.
 
-### 4.3 Konflik pemilik dalam database yang sama
-- `business_settings`: A8/G1, satu database LOCAL; tetapkan satu domain owner dan satu definisi.
-- `business_setting_versions`: A9/G2, satu database LOCAL; tetapkan satu domain owner dan satu definisi.
-- `document_number_sequences`: A10/G3, satu database LOCAL; tetapkan satu domain owner dan satu definisi.
-- `central_approval_request_queue`: ERD Domain E vs DD H3, sama-sama LOCAL; tentukan satu pemilik.
-- `supplier_payments`: ERD mencantumkan di D dan F, DD D20; hapus duplikasi dari daftar domain setelah sumber dikonfirmasi.
+### 4.2 Kandidat yang tidak dihitung
 
-### 4.4 Nama sama pada dua database — bukan duplikasi fisik
-- `partner_program_rules` LOCAL (E12): cache/salinan aturan pusat untuk penggunaan offline.
-- `partner_program_rules` SERVER (H34): sumber resmi kebijakan program mitra.
-- Keduanya adalah dua identitas fisik berbeda karena database dan fungsi berbeda. ERD rinci sudah memuat versi server, tetapi belum memuat cache lokal E12. Pertahankan dua baris dalam master sampai nama atau pemetaan cache disetujui.
+- `app_update_records` muncul pada output assistant di Rancang Aplikasi Laundry (11), tetapi tidak ditemukan persetujuan eksplisit pengguna atau definisi DD. Dikeluarkan dari ERD aktif dan tidak dihitung sebagai tabel fisik.
+- Kandidat dapat diajukan kembali hanya jika kebutuhan bisnis dan pemilik datanya jelas.
 
-### 4.5 Konflik Domain H
-- Blueprint Domain H menyebut server `central_announcement_acknowledgements`; Data Dictionary memakai `announcement_acknowledgements`. Ini kandidat rename, belum dipastikan sebagai entitas yang sama.
-- Data Dictionary H34 `partner_program_rules` dan H38 `central_partner_rewards` adalah dua server tables yang tidak ada dalam daftar server blueprint H8+30.
-- Blueprint assistant pada percakapan 27/28 menyebut 8 LOCAL +30 SERVER.
-- Data Dictionary saat ini H1–H6 LOCAL + H7–H38 SERVER (6 LOCAL +32 SERVER).
-- Pesan blueprint tersebut adalah pesan assistant, bukan persetujuan eksplisit pengguna. Tetap OPEN sampai pemilik menyetujui pemetaan lokal/server dan owner domain.
-- `central_announcement_cache` dan `announcement_acknowledgement_queue` muncul di ERD lokal Domain G serta blueprint H; harus diberi satu owner dan dihitung sekali per database.
-- `app_update_records` ada di ERD G tetapi belum ada definisi DD.
+### 4.3 Ownership yang sudah disahkan
 
-### 4.6 Kandidat yang hanya muncul pada arsip Domain H
-- `central_announcement_acknowledgements` SERVER — muncul pada arsip blueprint Domain H, tetapi tidak ada pada ERD/DD aktif; Data Dictionary memakai `announcement_acknowledgements`. Kandidat ini tidak dihitung dalam union 173 sampai diputuskan apakah hanya rename atau tabel berbeda.
- 
+- Tiga tabel pengaturan A8–A10 dimiliki G melalui G1–G3; A8–A10 hanya legacy alias.
+- `central_approval_request_queue` dimiliki H LOCAL.
+- `supplier_payments` hanya dimiliki D LOCAL.
+- `inventory_batch_allocations` dimiliki F LOCAL.
+- `central_announcement_cache` dan `announcement_acknowledgement_queue` dimiliki H LOCAL.
+- `partner_program_rules` LOCAL cache dan SERVER authoritative serta `central_partner_rewards` SERVER dimiliki E.
+
+### 4.4 Nama sama pada dua database — dua identitas fisik
+
+- `partner_program_rules` LOCAL (E12): cache aturan pusat untuk penggunaan offline.
+- `partner_program_rules` SERVER (E27): sumber resmi kebijakan program mitra.
+- Keduanya tetap dihitung sebagai dua identitas fisik berbeda. Tidak ada FK lintas database.
+
+### 4.5 Baseline Domain E dan H
+
+- Domain E: 26 LOCAL (E1–E26) +2 SERVER (E27–E28).
+- Domain H: 8 LOCAL (H1–H6 dan H-L07/H-L08) +30 SERVER (H7–H36).
+- Server acknowledgement menggunakan `announcement_acknowledgements` (H36).
+- `central_announcement_acknowledgements` tidak dihitung sebagai tabel terpisah; tidak ada bukti struktur berbeda.
+- Kolom H-L07/H-L08 belum terverifikasi dari transkrip. Nama/fungsi saja yang dapat dipastikan; jangan membuat DDL berdasarkan asumsi.
+
 ## 5. Kriteria penyelesaian setiap baris
 Baris baru boleh menjadi VERIFIED setelah:
 1. Nama dan domain pemilik cocok dengan sumber pembahasan yang relevan.
