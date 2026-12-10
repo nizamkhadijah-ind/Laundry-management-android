@@ -336,3 +336,8 @@ Gunakan [DOC-018 Audit Spesifikasi Fisik Database per Domain](./DATABASE_PHYSICA
 ### Addendum urutan dependency M1-02 — hasil Tahap 4 (DOC-022 / DEC-091)
 
 M1-02 memerlukan fondasi teknis minimum `user_sessions` dan `registered_devices` untuk validasi tindakan OWNER serta pencabutan sesi pegawai. `audit_logs` juga menjadi dependency minimum M1-02 untuk mencatat secara atomik pembuatan, edit nama/telepon, penonaktifan, dan reset PIN pegawai. Penetapan dependency ini **tidak** memindahkan UI login umum dari M1-04 atau seluruh sistem audit dari M1-05 ke M1-02. Detail fisik dan migration seluruh tabel tetap menunggu TECH-VERIFY Tahap 5. Lihat DOC-022 dan DEC-091.
+
+
+### Addendum TECH-VERIFY M1-02 — Tahap 5 (DOC-023)
+
+Audit source menemukan fondasi Room v5 untuk users/devices/sessions, tetapi `audit_logs` belum menjadi Entity/DAO; edit pegawai dan reset PIN OWNER belum tersedia; DB belum enforce role/status/must_change_pin. Deactivation sudah mengakhiri sesi dalam transaksi, tetapi belum mencatat audit. Schema export v5 tersedia dalam CI artifact, namun snapshot belum tracked di Git. M1-02 tetap BLOCKED sampai temuan tersebut diimplementasikan dan test lulus. UI login umum tetap M1-04. Lihat DOC-023.
