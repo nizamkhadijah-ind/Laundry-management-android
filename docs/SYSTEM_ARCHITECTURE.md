@@ -184,7 +184,7 @@ Tidak ada milestone yang dinyatakan lulus hanya berdasarkan laporan AI. Gunakan 
    - M5-C: piutang, deposit, saldo titipan, dan refund.
    - M5-D: akun keuangan, pengeluaran, transfer, setoran/penarikan, dan koreksi.
 
-   Seluruh cakupan M5-A sampai M5-D tetap bagian MVP. M5-B/C/D hanya boleh dimulai setelah gap desain fisik Domain D dan definisi terkait pada Data Dictionary, ERD, serta Physical Specification konsisten; pembagian sub-milestone bukan pengurangan scope produk. DEC-079–DEC-082 telah menyelesaikan keputusan spesifikasi settlement, transfer deposit/kredit, account adjustment, dan credit limit, tetapi belum TECH-VERIFIED. R-FIN-07 telah SPECIFICATION-RESOLVED; verifikasi teknisnya tetap OPEN.
+   Seluruh cakupan M5-A sampai M5-D tetap bagian MVP. M5-B/C/D hanya boleh dimulai setelah definisi Domain D pada Data Dictionary, ERD, dan Physical Specification konsisten serta gate teknis untuk tabel yang akan dibangun lulus; pembagian sub-milestone bukan pengurangan scope produk. DEC-079–DEC-082 telah menyelesaikan keputusan spesifikasi settlement, transfer deposit/kredit, account adjustment, dan credit limit, tetapi belum TECH-VERIFIED. R-FIN-07 telah SPECIFICATION-RESOLVED; verifikasi teknisnya tetap OPEN.
 7. M6 — backup, pengingat, dan laporan dasar.
 
 Server pusat, langganan, lisensi, sinkronisasi multi-perangkat, dan program mitra dibangun pada milestone terpisah setelah kontrak lokal dan kebutuhan bisnisnya siap.
