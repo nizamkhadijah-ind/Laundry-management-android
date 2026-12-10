@@ -287,3 +287,12 @@ DOC-036 `TECHNICAL_FINALIZATION_DECISIONS_A-H.md` adalah addendum keputusan tekn
 Status: **SPECIFICATION-RESOLVED WITH EXPLICIT DEFERRED BOUNDARIES.** A–H telah ditutup pada tingkat keputusan yang dapat ditetapkan tanpa mengarang keputusan produk/infrastruktur. DEC-OPEN-04/05 (inventory costing/conversion), DEC-OPEN-08/09 (backup encryption/key recovery/retention), DEC-058/OPEN-06/07 (backend/API/auth) tetap terbuka. TECH-VERIFY per slice belum lulus; tidak ada global schema freeze.
 
 Catatan H SERVER: H34/H35/H36 requirements telah diperinci pada DOC-036, tetapi H22 invoice item snapshot/quantity/tax/discount masih OPEN. Seluruh server DDL tetap deferred sampai backend/API/auth dipilih dan field-level residual ditutup.
+
+## 19. Implementasi database lokal A/B/C/D/G — DOC-037–040
+
+- DOC-037 LOCAL_DATABASE_IMPLEMENTATION_A_B_C_D_G.md: target 86 tabel lokal, constraint, transaksi, dan dependency boundaries.
+- DOC-038 LOCAL_DATABASE_MIGRATION_PLAN_V5_V10.md: urutan migration Room v5→v10 dan prasyarat schema export v5.
+- DOC-039 LOCAL_DATABASE_CONSTRAINT_TEST_MATRIX_A_B_C_D_G.md: positive/negative, tenant, ledger, concurrency, dan device test matrix.
+- DOC-040 SQLITE_SCHEMA_VALIDATION_REPORT_A_B_C_D_G.md: validasi SQLite desktop awal (86 tables, 141 indexes, 181 triggers, FK check 0).
+
+Status: **STRUCTURAL VALIDATION PASS, ROOM/ANDROID TECH-VERIFY OPEN.** D20, G18/G19, dan G13→E26 deferred karena parent belum tersedia. Migration Room belum dibuat; tidak ada global schema freeze.
