@@ -379,4 +379,4 @@ Setelah audit Domain A–H, 15 label tahap produk yang sebelumnya tidak tercantu
 
 **Status:** SPECIFICATION-RESOLVED; TECHNICAL VERIFICATION masih PARTIAL. Tipe fisik final, indeks, signature verification, mapping identitas pusat, API, DDL, migration, dan uji retensi belum dilaksanakan. Tidak ada tabel baru atau DDL/migration dibuat.
 
-**Bukti backup:** Data Dictionary `e2d1ce4e1cf0df22c0d59bf81447a7c56713fd70`; Master Table Inventory `85f0e9f0db90b852a11d3220724ec18b26889763`; ERD `8cb8bcd158e38b4d569b22972ee227383f7682e8`.
+**Bukti backup:** Data Dictionary `6f87be6f4f1c37694316813cd99edbf0a9a0e644`; Master Table Inventory `85f0e9f0db90b852a11d3220724ec18b26889763`; ERD `8cb8bcd158e38b4d569b22972ee227383f7682e8`.
