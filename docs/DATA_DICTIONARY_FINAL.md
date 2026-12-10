@@ -1386,7 +1386,7 @@ Keputusan yang berdampak keuangan harus diteruskan ke modul keuangan melalui tra
 
 ### C15. `rework_jobs`
 
-MVP Lanjutan
+MVP Inti
 
 Mencatat pekerjaan ulang akibat kegagalan QC atau insiden.
 
