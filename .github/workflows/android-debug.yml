@@ -1,11 +1,27 @@
 name: Android Debug APK
 
 on:
+  push:
+    branches:
+      - main
+      - "fix/**"
+      - "feature/**"
+  pull_request:
+    branches:
+      - main
   workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-debug-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   build-debug:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
 
     steps:
       - name: Checkout repository
@@ -24,14 +40,46 @@ jobs:
         run: chmod +x ./gradlew
 
       - name: Run unit tests
-        run: ./gradlew :app:testDebugUnitTest
+        run: ./gradlew --no-daemon :app:testDebugUnitTest
 
-      - name: Build Debug APK
-        run: ./gradlew :app:assembleDebug
+      - name: Build Debug APK and export Room schemas
+        run: ./gradlew --no-daemon :app:assembleDebug
 
-      - name: Upload Debug APK artifact
+      - name: Verify Room schema version 5 export
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+
+          schema_dir = Path("app/schemas")
+          matches = []
+          for path in schema_dir.rglob("*.json") if schema_dir.exists() else []:
+              try:
+                  data = json.loads(path.read_text(encoding="utf-8"))
+              except (OSError, json.JSONDecodeError):
+                  continue
+              if data.get("database", {}).get("version") == 5:
+                  matches.append(path)
+
+          if len(matches) != 1:
+              raise SystemExit(
+                  f"Expected exactly one exported Room schema version 5; found {len(matches)}: "
+                  + ", ".join(str(path) for path in matches)
+              )
+          print(f"Room schema v5 export verified: {matches[0]}")
+          PY
+
+      - name: Upload Debug APK
         uses: actions/upload-artifact@v4
         with:
           name: laundry-management-debug-apk
           path: app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+
+      - name: Upload Room schema exports
+        uses: actions/upload-artifact@v4
+        with:
+          name: laundry-management-room-schemas
+          path: app/schemas/**/*.json
           if-no-files-found: error
