@@ -7,7 +7,7 @@
 - **Status Langkah 1:** COMPLETE — matriks induk dibuat dan disimpan.
 - **Status Langkah 2:** COMPLETE — rekonsiliasi identitas Domain A selesai; A11 disahkan melalui DEC-085.
 - **Status Langkah 3:** COMPLETE — audit silang seluruh 178 identitas Domain A–H PASS tanpa pengecualian identitas aktif.
-- **Status Langkah 4:** IN PROGRESS — CG-05-01 dan CG-05-02 RESOLVED; CG-05-03 dan CG-05-04 masih OPEN/FAIL. CG-05 tetap FAIL pada temuan aktif; pemeriksaan menyeluruh masih berjalan.
+- **Status Langkah 4:** IN PROGRESS — CG-05-01, CG-05-02, dan CG-05-03 RESOLVED; CG-05-04 masih OPEN/FAIL. CG-05 tetap FAIL pada temuan aktif; pemeriksaan menyeluruh masih berjalan.
 - **Status consistency gate keseluruhan:** **IN PROGRESS** — audit identitas lintas Domain A–H lulus; tahapan consistency gate berikutnya tetap berjalan sesuai enam langkah.
 - **Larangan:** pembuatan/perubahan DDL, Entity, DAO, schema server, dan migration tidak diizinkan berdasarkan dokumen ini saja.
 
@@ -223,7 +223,7 @@ Audit dilakukan dengan membandingkan setiap baris identitas pada Master Table In
 
 ## 12. Hasil Langkah 4 — Audit Relasi, Kardinalitas, dan FK ERD ↔ Data Dictionary (2026-12-10)
 
-**Status Langkah 4: IN PROGRESS. CG-05: FAIL pada temuan aktif yang tersisa.** CG-05-01 dan CG-05-02 telah ditutup; CG-05-03 dan CG-05-04 masih OPEN/FAIL. Audit belum menyatakan seluruh relasi 178 identitas selesai diverifikasi.
+**Status Langkah 4: IN PROGRESS. CG-05: FAIL pada temuan aktif yang tersisa.** CG-05-01, CG-05-02, dan CG-05-03 telah ditutup; CG-05-04 masih OPEN/FAIL. Audit belum menyatakan seluruh relasi 178 identitas selesai diverifikasi.
 
 ### CG-05-01 — Relasi target tasks (RESOLVED)
 
@@ -240,16 +240,17 @@ Keputusan DEC-086 menyelaraskan ERD Bagian 5.3/6.3 dan Data Dictionary C5: task_
 
 **Verifikasi silang:** relasi Mermaid ERD 5.3, kolom dan candidate key C2–C4 Data Dictionary, serta keputusan DEC-087 sudah diselaraskan. Temuan khusus CG-05-02 ditutup; penutupan ini tidak menyatakan C3/C4 lulus pemeriksaan pasangan order/item pada CG-05-03.
 
-### CG-05-03 — Konsistensi pasangan order dan order item belum dijamin (OPEN / FAIL)
+### CG-05-03 — Konsistensi pasangan order dan order item (RESOLVED)
 
-**Bukti:**
-- Data Dictionary C3 order_item_production_stages, C4 production_stage_events, C7 quality_checks, C10 order_item_storage, C12 order_handover_items, C13 incidents, dan C15 rework_jobs memuat order_id serta order_item_id.
-- Pada tabel-tabel tersebut, Data Dictionary tidak secara konsisten mendefinisikan composite FK yang menjamin bahwa order_item_id benar-benar milik order_id yang sama. Sebagian hanya menyebut FK generik atau FK terpisah; C3 menyebut “Composite FK ke order dan order item” tanpa merinci pasangan kolom yang mengikat keduanya.
-- ERD menggambarkan relasi order dan item melalui jalur relasional, tetapi kontrak child-table yang memuat kedua ID belum menetapkan aturan kesesuaian pasangan secara eksplisit.
+**Keputusan:** DEC-088 disetujui pengguna. Data Dictionary B11 menambahkan candidate key `UNIQUE (business_id, order_id, id)`. Tujuh tabel anak C3, C4, C7, C10, C12, C13, dan C15 memakai composite FK `(business_id, order_id, order_item_id)` → `order_items(business_id, order_id, id)`.
 
-**Masalah:** dua FK terpisah yang masing-masing valid dalam business_id yang sama tidak otomatis menjamin bahwa order item berasal dari order yang disimpan pada baris child tersebut.
+**Aturan penting:**
+- `order_id` dan `order_item_id` dipertahankan pada seluruh tujuh tabel untuk kebutuhan query dan penelusuran.
+- Composite FK adalah constraint yang menjamin pasangan order/item; FK terpisah atau validasi aplikasi saja tidak cukup.
+- C13 `incidents.order_item_id` tetap nullable. Jika terisi, composite FK wajib memastikan item milik order yang sama. Jika NULL, insiden berlaku pada seluruh order.
+- Candidate key parent dan composite FK bersifat tenant-aware melalui `business_id`.
 
-**Dampak:** database dapat menerima kombinasi order A dengan item dari order B pada usaha yang sama jika implementasi hanya menerapkan FK terpisah. Perlu diputuskan pola final: composite FK yang mengikat pasangan order/item dengan candidate key yang sesuai, atau menghilangkan kolom order_id redundan dan menurunkannya dari order_item jika aturan domain mengizinkan. Belum ada keputusan desain yang dipilih sepihak.
+**Verifikasi silang:** Data Dictionary B11/C3/C4/C7/C10/C12/C13/C15, ERD 5.3, dan DEC-088 telah diselaraskan. CG-05-03 ditutup pada level spesifikasi dokumentasi; ini bukan bukti DDL/runtime telah diuji.
 
 ### CG-05-04 — Cakupan relasi ERD tidak lengkap terhadap identitas aktif (OPEN / FAIL)
 
@@ -265,7 +266,17 @@ Keputusan DEC-086 menyelaraskan ERD Bagian 5.3/6.3 dan Data Dictionary C5: task_
 
 - CG-05-01: RESOLVED.
 - CG-05-02: RESOLVED melalui DEC-087.
-- CG-05-03/04: OPEN / FAIL.
+- CG-05-03: RESOLVED melalui DEC-088.
+- CG-05-04: OPEN / FAIL.
 - Relasi, cardinality, nullability, dan FK untuk identitas yang belum dicocokkan tetap UNVERIFIED.
 - Hasil parsing diagram hanya alat bantu cakupan; bukan bukti validitas FK fisik atau DDL.
 - Tidak ada perubahan DDL, Entity, DAO, schema server, migration, atau kode. Audit ini hanya mencatat gap dokumentasi dan relasi yang perlu direkonsiliasi.
+
+
+## 2026-12-10 — Penyelesaian CG-05-03: integritas pasangan order dan item
+
+- Persetujuan pengguna dicatat sebagai DEC-088 (APPROVED-USER).
+- Data Dictionary B11 menambahkan candidate key `UNIQUE (business_id, order_id, id)`; C3/C4/C7/C10/C12/C13/C15 menggunakan composite FK `(business_id, order_id, order_item_id)` → `order_items(business_id, order_id, id)`. Kedua kolom dipertahankan.
+- C13 `order_item_id` tetap nullable untuk insiden tingkat seluruh order; jika non-NULL, pasangan order/item harus cocok.
+- ERD 5.3 menegaskan aturan pasangan dan tenant scope.
+- Hasil: CG-05-03 RESOLVED. CG-05-04 tetap OPEN/FAIL; CG-05 dan Langkah 4 tetap IN PROGRESS. Tidak ada DDL, Entity, DAO, schema server, migration, atau kode yang dibuat/diubah; tidak ada build/test dijalankan.
