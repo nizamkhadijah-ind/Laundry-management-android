@@ -1,6 +1,6 @@
 # Master Table Inventory — Zamira Wash
 
-**Baseline aktif: 175 identitas fisik (143 LOCAL+32 SERVER), 174 nama berbeda.** Satu kandidat `app_update_records` dicatat terpisah dan tidak dihitung karena belum ada sumber persetujuan pengguna atau definisi DD.
+**Baseline aktif: 176 identitas fisik (144 LOCAL+32 SERVER), 175 nama berbeda.** Satu kandidat `app_update_records` dicatat terpisah dan tidak dihitung karena belum ada sumber persetujuan pengguna atau definisi DD.
 
 **Kunci identitas:** `(database, table_name)`, bukan nama tabel saja. Nama yang sama pada database lokal dan server dapat mewakili dua tabel fisik berbeda jika fungsi dan database-nya berbeda.
 
@@ -25,21 +25,21 @@
 
 | Ukuran | Hasil |
 |---|---:|
-| Identitas fisik pada ERD rinci setelah rekonsiliasi daftar dan keputusan Domain D | 175 (143 LOCAL +32 SERVER) |
-| Identitas fisik Data Dictionary setelah duplikasi A8–A10 digabung dan tambahan Domain D | 175 (143 LOCAL +32 SERVER) |
+| Identitas fisik pada ERD rinci setelah rekonsiliasi daftar dan keputusan Domain D | 176 (144 LOCAL +32 SERVER) |
+| Identitas fisik Data Dictionary setelah duplikasi A8–A10 digabung dan tambahan Domain D | 176 (144 LOCAL +32 SERVER) |
 | ID tabel/legacy unik pada Data Dictionary | 175 (termasuk A8–A10 legacy) |
 | Identitas fisik yang ada pada kedua dokumen | 175 |
 | Hanya ada pada ERD (database-qualified) | 0 |
 | Hanya ada pada Data Dictionary (database-qualified) | 0 |
-| **Baseline identitas fisik yang didukung kedua dokumen** | **175 (143 LOCAL +32 SERVER)** |
+| **Baseline identitas fisik yang didukung kedua dokumen** | **176 (144 LOCAL +32 SERVER)** |
 | Nama tabel berbeda tanpa membedakan database | 174 |
 | Kandidat belum disahkan (tidak dihitung) | 1 (`app_update_records`) |
 
-**Koreksi hitungan:** `partner_program_rules` memiliki dua identitas fisik karena cache E12 berada di LOCAL dan sumber E27 berada di SERVER. Setelah menggabungkan A8–A10 sebagai legacy alias serta menambahkan tiga identitas Domain D yang disetujui pada 2026-12-10, ERD dan Data Dictionary sama-sama memuat 175 identitas fisik (143 LOCAL + 32 SERVER) dan 174 nama berbeda. `app_update_records` tetap kandidat terpisah dan tidak dihitung.
+**Koreksi hitungan:** `partner_program_rules` memiliki dua identitas fisik karena cache E12 berada di LOCAL dan sumber E27 berada di SERVER. Setelah menggabungkan A8–A10 sebagai legacy alias serta menambahkan tiga identitas Domain D yang disetujui pada 2026-12-10, ERD dan Data Dictionary sama-sama memuat 176 identitas fisik (144 LOCAL + 32 SERVER) dan 175 nama berbeda. `app_update_records` tetap kandidat terpisah dan tidak dihitung.
 
-## 3. Master inventory — 175 identitas fisik +1 kandidat
+## 3. Master inventory — 176 identitas fisik +1 kandidat
 
-**Ownership disahkan 2026-12-10:** tiga tabel pengaturan→G; approval queue, announcement cache dan acknowledgement queue→H LOCAL; `supplier_payments`→D; `inventory_batch_allocations`→F; `partner_program_rules` (cache LOCAL dan sumber SERVER) serta `central_partner_rewards` SERVER→E. Baseline H=8 LOCAL+30 SERVER; E=26 LOCAL+2 SERVER. Domain D=24 LOCAL. Total baseline 143 LOCAL+32 SERVER. Ownership/ID ERD dan Data Dictionary sudah diselaraskan; audit field/relasi masih terbuka.
+**Ownership disahkan 2026-12-10:** tiga tabel pengaturan→G; approval queue, announcement cache dan acknowledgement queue→H LOCAL; `supplier_payments`→D; `inventory_batch_allocations`→F; `partner_program_rules` (cache LOCAL dan sumber SERVER) serta `central_partner_rewards` SERVER→E. Baseline H=8 LOCAL+30 SERVER; E=26 LOCAL+2 SERVER. Domain D=25 LOCAL. Total baseline 144 LOCAL+32 SERVER. Ownership/ID ERD dan Data Dictionary sudah diselaraskan; audit field/relasi masih terbuka.
 
 | No. | Nama tabel | Domain pemilik | Database | ERD rinci | Data Dictionary ID | Tahap produk | Source of truth | Primary key | Fase implementasi | Fase migrasi | Definisi kolom | Relasi/constraint | Sumber transkrip/dokumen | Persetujuan pengguna | Status verifikasi | Catatan |
 | --- |--- |--- |--- |--- |--- |--- |--- |--- |--- |--- |--- |--- |--- |--- |--- |--- |
@@ -85,6 +85,7 @@
 | 40 | `tasks` | C | LOCAL | Ya | C5 | MVP Inti | LOCAL authoritative untuk data operasional usaha | id TEXT PK UUIDv4 (DD/transkrip; constraint belum diverifikasi) | M4 | Room migration mengikuti fase implementasi; nomor schema belum ditetapkan | Definisi field tersedia di DD; kelengkapan dan kecocokan ke DDL belum diverifikasi. | Relasi/aturan konseptual tersedia di arsip C; FK/constraint/index belum diuji pada DDL. | Rancang Aplikasi Laundry (19)–(20) + arsip spesifikasi Domain C + ERD/DD C; sumber pembahasan, bukan bukti persetujuan per tabel | Belum diverifikasi | PARTIAL — identitas, owner, DB, DD ID, klasifikasi, dan fase cocok; DDL/integritas fisik belum diuji. |  |
 | 41 | `account_adjustments` | D | LOCAL | Ya | D8A | MVP Inti | LOCAL authoritative untuk data operasional usaha | id TEXT PK UUIDv4 (DD; constraint belum diverifikasi) | M5-D | Room migration mengikuti fase implementasi; nomor schema belum ditetapkan | Definisi kolom tersedia di Data Dictionary Final; belum diuji terhadap DDL final. | Satu adjustment 1:0..1 financial_transactions melalui account_adjustment_id; posting menghasilkan account_transactions. Persetujuan pemilik wajib sebelum POSTED; perubahan dan posting harus atomik/idempotent. | Rancang Aplikasi Laundry (29)–(31) + keputusan Domain D 2026-12-10 + ERD/DD D; sumber pembahasan dan keputusan, bukan bukti uji DDL | APPROVED-USER — keputusan penambahan tabel 2026-12-10 | PARTIAL — identitas, ownership, database, DD ID, dan aturan konseptual tercatat; DDL, FK, index, constraint, atomicity, dan idempotency belum diuji. | Sumber koreksi saldo eksplisit; bukan pengganti transaksi normal. Financial transaction wajib memenuhi tepat satu dari enam source FK. |
 | 42 | `account_transactions` | D | LOCAL | Ya | D8 | MVP Inti | LOCAL authoritative untuk data operasional usaha | id TEXT PK UUIDv4 (DD/transkrip; constraint belum diverifikasi) | M5-D | Room migration mengikuti fase implementasi; nomor schema belum ditetapkan |Definisi kolom tersedia di DD; kecocokan terhadap DDL final belum diuji. | Aturan ledger/alokasi dan relasi konseptual tercatat; settlement/constraint/index fisik belum diuji. | Rancang Aplikasi Laundry (9)–(14), (29)–(31) + arsip audit keuangan + ERD/DD D; sumber pembahasan, bukan bukti persetujuan per tabel | Belum diverifikasi | PARTIAL — identitas, owner, DB, DD ID, klasifikasi dan fase cocok; detail fisik/DDL keuangan belum lengkap. | MVP Inti mengikuti cakupan keuangan yang disetujui; implementasi bertahap M5. |
+| 177 | `owner_funding_transactions` | D | LOCAL | Ya | D22 | MVP Inti | LOCAL authoritative untuk data operasional usaha | id TEXT PK UUIDv4 | M5-D | Room migration belum ditetapkan | Definisi konseptual disahkan DEC-084; DDL belum dibuat. | businesses 1:N; users 1:N owner/requester/approver; financial_accounts 1:N; 1:0..1 financial_transactions melalui owner_funding_transaction_id; satu account_transactions saat POSTED. | R-FIN-07 / pembahasan modal pemilik dan kas kecil, 10 Des 2026 | APPROVED-USER / SPECIFICATION-RESOLVED | PARTIAL — definisi konseptual selesai; FK, CHECK/UNIQUE, approval, atomic posting/idempotency, reversal belum diuji. | Lima event modal/prive/pinjaman; bukan pendapatan atau biaya operasional. |
 | 43 | `account_transfers` | D | LOCAL | Ya | D21 | MVP Inti | LOCAL authoritative untuk data operasional usaha | id TEXT PK UUIDv4 (ditetapkan dalam spesifikasi D-21 transkrip 29) | M5-D | Room migration mengikuti fase implementasi; nomor schema belum ditetapkan | Definisi 13 kolom lengkap direkonsiliasi dengan spesifikasi rinci Rancang Aplikasi Laundry (29); nama kolom sumber/tujuan, nominal, biaya, status, referensi, alasan, pelaksana, dan timestamp sudah eksplisit. | businesses 1:N; financial_accounts 1:N melalui from_account_id dan to_account_id; users 1:N melalui transferred_by; account_transfers 1:1 sumber financial_transactions ACCOUNT_TRANSFER; financial_transactions 1:N account_transactions dengan tepat dua posting OUT/IN saat COMPLETED. | Rancang Aplikasi Laundry (9)–(14), (29)–(31) + arsip audit keuangan + ERD/DD D; sumber pembahasan, bukan bukti persetujuan per tabel | Terverifikasi terhadap transkrip rinci (29), ERD, dan Data Dictionary yang diperbarui; DDL/index/FK fisik belum diuji. | PARTIAL — definisi konseptual dan nama kolom direkonsiliasi; constraint/atomic posting/idempotency belum diuji pada SQLite/Room. | Nama kolom final mengikuti spesifikasi rinci (29): from_account_id/to_account_id, transfer_amount/transfer_fee, transfer_status, transfer_reference, transfer_reason, transferred_by. Versi lama source_account_id/destination_account_id tidak dipakai. |
 | 44 | `customer_credit_transactions` | D | LOCAL | Ya | D19 | MVP Inti | LOCAL authoritative untuk data operasional usaha | id TEXT PK UUIDv4 (DD/transkrip; constraint belum diverifikasi) | M5-C | Room migration mengikuti fase implementasi; nomor schema belum ditetapkan |Definisi kolom tersedia di DD; kecocokan terhadap DDL final belum diuji. | `settlement_id` nullable untuk pemakaian saldo; `credit_transfer_id` menautkan pasangan OUT/IN transfer. Ledger dan posting atomik belum diuji. | Rancang Aplikasi Laundry (9)–(14), (29)–(31) + arsip audit keuangan + ERD/DD D; sumber pembahasan, bukan bukti persetujuan per tabel | Belum diverifikasi | PARTIAL — identitas, owner, DB, DD ID, klasifikasi dan fase cocok; detail fisik/DDL keuangan belum lengkap. | MVP Inti mengikuti cakupan keuangan yang disetujui; implementasi bertahap M5. |
 | 45 | `customer_credit_transfers` | D | LOCAL | Ya | D19A | MVP Inti | LOCAL authoritative untuk data operasional usaha | id TEXT PK UUIDv4 (DD; constraint belum diverifikasi) | M5-C | Room migration mengikuti fase implementasi; nomor schema belum ditetapkan | Definisi kolom tersedia di Data Dictionary Final; belum diuji terhadap DDL final. | Header transfer menghubungkan tepat dua baris D19 OUT/IN melalui credit_transfer_id; nominal identik, usaha sama, atomik, dan saldo asal tidak negatif. | Rancang Aplikasi Laundry (29)–(31) + keputusan Domain D 2026-12-10 + ERD/DD D; sumber pembahasan dan keputusan, bukan bukti uji DDL | APPROVED-USER — keputusan penambahan tabel 2026-12-10 | PARTIAL — identitas, ownership, database, DD ID, dan aturan konseptual tercatat; DDL, FK, index, constraint, atomicity, dan idempotency belum diuji. | Transfer kredit antar pelanggan; memerlukan persetujuan pemilik sebelum COMPLETED. Histori tidak dihapus; koreksi memakai reversal. |
@@ -224,10 +225,10 @@
 
 | Ukuran | Hasil |
 |---|---:|
-| Identitas fisik | 175 |
+| Identitas fisik | 176 |
 | LOCAL / SERVER | 143 / 32 |
 | Nama tabel berbeda | 174 |
-| MVP Inti menurut DOC-003 dan keputusan pengguna | 78 |
+| MVP Inti menurut DOC-003 dan keputusan pengguna | 79 |
 | MVP Lanjutan | 97 |
 | PK tercatat pada DD/transkrip | 173 |
 | PK belum ditetapkan | 2 |
@@ -388,13 +389,13 @@ Tidak ada tabel baru atau migration yang dibuat.
 
 ## 12. Hasil audit Domain D — 2026-12-10
 
-**Cakupan audit:** 24 identitas fisik Domain D / LOCAL (21 tabel baseline + 3 tabel yang disetujui pada 2026-12-10). Inventaris dibandingkan dengan ERD Induk Final, Data Dictionary Final, keputusan DEC-068–DEC-071, Roadmap, dan arsip spesifikasi keuangan Domain D.
+**Cakupan audit:** 24 identitas fisik Domain D / LOCAL (24 tabel baseline + D22 yang disetujui pada 2026-12-10). Inventaris dibandingkan dengan ERD Induk Final, Data Dictionary Final, keputusan DEC-068–DEC-071, Roadmap, dan arsip spesifikasi keuangan Domain D.
 
 | Pemeriksaan | Hasil | Status |
 |---|---|---|
 | Identitas tabel | 24/24 nama cocok antara inventaris, ERD, dan Data Dictionary; D3A, D8A, dan D19A tercatat sebagai identitas tambahan | PASS — identitas dokumen |
-| Ownership/database | Seluruh 24 tabel dimiliki Domain D dan berada di LOCAL | PASS |
-| Klasifikasi produk | 23 MVP Inti dan 1 MVP Lanjutan; tiga tabel baru MVP Inti, `supplier_payments` tetap MVP Lanjutan | PASS |
+| Ownership/database | Seluruh 25 tabel dimiliki Domain D dan berada di LOCAL | PASS |
+| Klasifikasi produk | 24 MVP Inti dan 1 MVP Lanjutan; tiga tabel baru MVP Inti, `supplier_payments` tetap MVP Lanjutan | PASS |
 | Fase implementasi | Tabel keuangan pelanggan/akun dipetakan bertahap M5-A sampai M5-D; `supplier_payments` mengikuti pembelian/pemasok dan belum dijadwalkan | PASS — pemetaan roadmap |
 | Pemisahan entitas pembayaran | `payment_order_allocations`, `payment_deposit_allocations`, dan `payment_credit_allocations` tetap tiga tabel berbeda | PASS |
 | Ownership pembayaran pemasok | `supplier_payments` hanya Domain D; `inventory_purchase_payments` tetap tabel alokasi pembelian di Domain F | PASS |
@@ -402,7 +403,7 @@ Tidak ada tabel baru atau migration yang dibuat.
 | Relasi/ledger/settlement | Settlement multi-metode, payer terstruktur, alokasi terpisah, transfer deposit/kredit berpasangan, koreksi rekening, dan credit limit telah direkonsiliasi secara konseptual; DDL, composite FK, constraint, index, atomicity, dan idempotency belum diuji | PARTIAL |
 | DDL/index/constraint | Belum ada bukti paket DDL seluruh 24 tabel dijalankan dan diuji pada SQLite/Room | OPEN |
 
-**Koreksi klasifikasi:** D1–D19, D21, D3A, D8A, dan D19A adalah MVP Inti; D20 `supplier_payments` tetap MVP Lanjutan karena terkait modul pembelian/pemasok. Total Domain D: 23 MVP Inti + 1 MVP Lanjutan.
+**Koreksi klasifikasi:** D1–D19, D21–D22, D3A, D8A, dan D19A adalah MVP Inti; D20 `supplier_payments` tetap MVP Lanjutan karena terkait modul pembelian/pemasok. Total Domain D: 24 MVP Inti + 1 MVP Lanjutan.
 
 **Temuan D21:** nama field final telah direkonsiliasi dengan spesifikasi rinci transkrip (29) dan ERD/Data Dictionary: `from_account_id`, `to_account_id`, `transfer_amount`, `transfer_fee`, `transfer_status`, `transfer_reference`, `transfer_reason`, dan `transferred_by`. Status teknis tetap PARTIAL karena DDL, constraint, atomic posting, dan idempotency belum diuji.
 
@@ -511,3 +512,7 @@ Tidak ada tabel baru atau migration yang dibuat.
 **Koreksi klasifikasi:** seluruh 8 tabel LOCAL dan 30 tabel SERVER Domain H adalah MVP Lanjutan. Domain H mendukung integrasi pusat, lisensi, admin, approval, sinkronisasi, dan pengumuman; tidak menjadi dependensi MVP lokal awal.
 
 Tidak ada tabel baru atau migration yang dibuat.
+
+
+### Rekonsiliasi R-FIN-07 — 10 Desember 2026
+D22 `owner_funding_transactions` ditambahkan sebagai identitas Domain D LOCAL dan MVP Inti. Kas kecil tidak menambah tabel: akun bertipe PETTY_CASH; top-up melalui transfer internal; pengeluaran melalui expense payment; cash count snapshot; selisih melalui account adjustment. Baseline target 176 identitas fisik (144 LOCAL+32 SERVER; 175 nama berbeda), Domain D=25 LOCAL, 79 MVP Inti+97 MVP Lanjutan. Verifikasi teknis tetap terbuka.
