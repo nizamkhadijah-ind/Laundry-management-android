@@ -451,9 +451,9 @@ Menyimpan profil pelanggan milik satu usaha laundry.
 | business_id      | TEXT    | FK ke businesses      |
 | customer_number  | TEXT    | Wajib, unik per usaha |
 | name             | TEXT    | Wajib                 |
-| normalized_name  | TEXT    | Untuk pencarian       |
+| normalized_name  | TEXT    | Wajib dipersist; hasil normalisasi name, dipelihara saat name berubah (DEC-094) |
 | phone            | TEXT    | Nullable              |
-| normalized_phone | TEXT    | Nullable              |
+| normalized_phone | TEXT    | Nullable; hasil normalisasi phone, dipelihara saat phone berubah (DEC-094) |
 | address          | TEXT    | Nullable              |
 | notes            | TEXT    | Nullable              |
 | status           | TEXT    | ACTIVE, ARCHIVED      |
@@ -468,6 +468,7 @@ Constraint:
 * UNIQUE `(business_id, customer_number)`.
 
 * Nama dan nomor telepon tidak boleh menjadi UNIQUE.
+* DEC-094: normalized_name dan normalized_phone adalah kolom persist, bukan hasil hitung saat query; konsistensi dijaga pada setiap mutasi name/phone. Algoritma normalisasi rinci masih OPEN.
 
 * Nomor telepon boleh kosong.
 
@@ -714,7 +715,7 @@ Menyimpan biaya tambahan seperti layanan khusus atau biaya penanganan.
 | name                | TEXT    | Wajib                       |
 | applicability_scope | TEXT    | SERVICE_ITEM, ORDER         |
 | calculation_type    | TEXT    | FIXED, PER_UNIT, PERCENTAGE |
-| amount              | INTEGER | Wajib                       |
+| amount              | INTEGER | Wajib untuk FIXED/PER_UNIT; NULL untuk PERCENTAGE (DEC-096) |\n| percentage_basis_points | INTEGER | Wajib untuk PERCENTAGE; NULL untuk FIXED/PER_UNIT (DEC-096) |
 | is_optional         | INTEGER | 0 atau 1                    |
 | application_mode    | TEXT    | MANUAL, AUTOMATIC           |
 | description         | TEXT    | Nullable                    |
