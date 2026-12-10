@@ -160,7 +160,7 @@ CREATE TABLE `reminder_instances` (
   UNIQUE (`business_id`, `id`)
   ,CHECK (status IN ('PENDING','SHOWN','DISMISSED','COMPLETED','CANCELLED'))
   ,CHECK (repeat_number>=0)
-  ,CHECK ((target_entity_type IS NULL AND target_entity_id IS NULL) OR (target_entity_type IS NOT NULL AND target_entity_id IS NOT NULL)))
+  ,CHECK ((target_entity_type IS NULL AND target_entity_id IS NULL) OR (target_entity_type IS NOT NULL AND target_entity_id IS NOT NULL))
   ,FOREIGN KEY (business_id,reminder_rule_id) REFERENCES reminder_rules (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
   ,FOREIGN KEY (business_id,target_order_id) REFERENCES orders (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
   ,FOREIGN KEY (business_id,target_payment_id) REFERENCES payments (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
