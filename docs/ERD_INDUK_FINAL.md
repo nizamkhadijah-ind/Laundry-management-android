@@ -1470,6 +1470,7 @@ erDiagram
     PAYMENTS o|--o| FINANCIAL_TRANSACTIONS : source_payment_optional_unique
     FINANCIAL_TRANSACTIONS ||--o{ ACCOUNT_TRANSACTIONS : diposting
     EXPENSES ||--o{ EXPENSE_PAYMENT_ALLOCATIONS : dibayar
+    FINANCIAL_ACCOUNTS ||--o{ EXPENSE_PAYMENT_ALLOCATIONS : paid_from_account
     EXPENSE_PAYMENT_ALLOCATIONS o|--o| FINANCIAL_TRANSACTIONS : source_expense_allocation_optional_unique
     REFUNDS o|--o| FINANCIAL_TRANSACTIONS : source_refund_optional_unique
     CUSTOMER_DEPOSITS ||--o{ CUSTOMER_DEPOSIT_TRANSACTIONS : memiliki
@@ -1637,6 +1638,9 @@ erDiagram
     USERS ||--o{ PAYMENT_SETTLEMENTS : created_by
     USERS o|--o{ PAYMENT_SETTLEMENTS : completed_by
     PAYMENT_SETTLEMENTS ||--o{ PAYMENTS : komponen_settlement
+    PAYMENT_METHODS ||--o{ PAYMENTS : payment_method
+    FINANCIAL_ACCOUNTS ||--o{ PAYMENTS : receiving_account
+    CUSTOMERS o|--o{ PAYMENTS : payer_customer_optional
     FINANCIAL_ACCOUNTS ||--o{ ACCOUNT_ADJUSTMENTS : akun_adjustment
     USERS ||--o{ ACCOUNT_ADJUSTMENTS : requested_by
     USERS o|--o{ ACCOUNT_ADJUSTMENTS : approved_by
