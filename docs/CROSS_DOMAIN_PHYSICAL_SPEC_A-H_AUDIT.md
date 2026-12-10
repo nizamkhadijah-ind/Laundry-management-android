@@ -113,3 +113,28 @@
 - **X-17 (D23/D8A):** D23→D8A linkage ada, tetapi D8A CASH_VARIANCE harus terbukti berasal dari satu cash_count nonzero yang approved; relasi balik/trigger perlu dipastikan.
 - **X-18 (F stocktake):** F12/F13 belum memiliki snapshot_at atau movement sequence watermark yang eksplisit. Tanpa cutoff stabil, delta selama stocktake berlangsung berpotensi salah.
 - **X-19 (F batch allocation):** F17 perlu UNIQUE(business_id,inventory_movement_id,stock_batch_id) untuk mencegah pasangan movement/batch ganda.
+
+## 5. Hasil finalisasi keputusan teknis — DOC-036 (11 Desember 2026)
+
+DOC-036 `TECHNICAL_FINALIZATION_DECISIONS_A-H.md` dan DEC-107–115 pada Decision Register menutup rekomendasi teknis yang sebelumnya belum disahkan:
+- C: candidate keys komposit C3/C7/C11 dan source exclusivity C15.
+- D: source mapping D16/D19 dan pasangan transfer OUT/IN.
+- E: redemption debit hanya saat FULFILLED; earning hanya setelah full handover.
+- F: movement sequence per item dan snapshot watermark F13; costing/conversion tetap deferred.
+- G: sequence no-reuse untuk dokumen committed, whitelist source G6, app-private file storage G14.
+- H: kontrak LOCAL outbox/cursor/conflict/announcement ACK; kebutuhan H34/H35/H36 ditetapkan engine-independent.
+
+### Status residual setelah keputusan
+
+| Area | Status |
+|---|---|
+| C-FK-01/02/03/04 | RESOLVED BY DEC-107; TECH-VERIFY OPEN |
+| D-SOURCE-01 | RESOLVED BY DEC-108; posting/reversal tests OPEN |
+| E-REDEMPTION-01 | RESOLVED BY DEC-109; poin rate/formula remains OPEN |
+| F-STOCKTAKE-06 | RESOLVED BY DEC-110; costing/unit conversion OPEN |
+| G-SEQ-01 / G-DOC-02 / G-FILE-04 | RESOLVED BY DEC-111/112 |
+| H34/H35/H36 schema gaps | REQUIREMENTS RESOLVED BY DEC-114; server DDL blocked by backend/API/auth choice |
+| Backup/retention | DEC-OPEN-08/09 remain OPEN |
+| Server architecture | DEC-058/OPEN-06/07 remain DEFERRED |
+
+**Putusan:** cross-domain design decision closure selesai untuk kontrak yang dapat diputuskan sekarang. Ini bukan DDL/runtime verification. Global schema freeze tetap BLOCKED sampai implementasi dan TECH-VERIFY per slice memiliki bukti.
