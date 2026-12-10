@@ -652,65 +652,40 @@ Fondasi Room core sudah ada dan CI pernah berhasil pada commit kode sebelumnya, 
 **Putusan Langkah 2 setelah DEC-085:** konflik identitas Domain A telah ditutup; A11 tercantum konsisten pada ERD, Data Dictionary, dan Inventory. Domain A identity consistency gate **PASS**. Ini bukan kelulusan teknis schema: enam entity masih memerlukan audit fisik/runtime, A6/A7 belum diimplementasikan, dan tidak ada build/test/migration/device test baru yang dijalankan. Baseline aktif 178 (146 LOCAL+32 SERVER). Tidak ada DDL, Entity, DAO, schema, atau migration yang dibuat/diubah.
 
 
-## 2Z.6 Audit dependensi dan kesiapan pengujian — Langkah 5 (2026-12-10)
+## 2Z.6 Audit dependensi dan kesiapan pengujian — Langkah 5 (pembaruan 2026-12-10)
 
-**Target audit:** branch `main`, HEAD saat pemeriksaan `7d6ad78099bbe25f37d585b0619bd8d184c50c92`. Hasil ini memperbarui snapshot readiness lama pada Bagian 2Z.4; temuan lama tetap menjadi histori, sedangkan status terkini mengikuti Bagian 2Z.6.
+**Snapshot terbaru:** branch `main`, merge commit `f5fd69c52138cf5fe1b6ee33b350111a75f69757`. Pembaruan ini menggantikan snapshot readiness sebelumnya pada Bagian 2Z.6.
 
 ### A. Peta dependency MVP
 
-| Slice | Prasyarat utama | Ketergantungan berikutnya |
-|---|---|---|
-| M0 | Android Gradle/app shell, DI, Room, navigasi, state/error, CI | Root tenant M1-01 |
-| M1-01 businesses | Root tenant lokal | Users dan seluruh data tenant |
-| M1-02 users | businesses | Permission, session, audit actor |
-| M1-03 user_permissions | businesses + users | Enforcement permission di use case/repository |
-| M1-04 devices/sessions/security settings | businesses; sessions memerlukan users + registered_devices | Session/auth gate untuk tindakan sensitif |
-| M1-05 audit_logs | business context + actor contract | Audit transaksi dan approval berikutnya |
-| M1-06 onboarding_progress | business/onboarding context | Resume setup |
-| M1-07 settings/version history | businesses; actor user bila ada | Snapshot konfigurasi |
-| M1-08 document_number_sequences | businesses | Nomor order/dokumen M3/M5 |
-| M2 customer/CRM | M1 tenant/user/permission; customer sebelum CRM child; service_categories → services → variants | Orders dan order_items M3 |
-| M3 orders | M2 customer/catalog + M1 document sequence; orders → order_items | Production M4 dan finance M5 |
-| M4 production/QC/handover | M3 orders/order_items; workflow → stages → item-stage snapshot → events | Full handover dan syarat pemberian poin |
-| M5-A payment/receipt | M3 order/customer + settlement/payment/method/account contract + receipt template/version | M5-B/C/D |
-| M5-B cross-order payment | M5-A + M3 order/customer | Multi-order/customer allocation |
-| M5-C receivable/deposit/credit/refund | M3 + payment base M5-A; transfer header + paired ledger + approval | Saldo dan kewajiban pelanggan |
-| M5-D accounts/expenses/adjustment | Financial accounts + payment/expense source contract | Rekonstruksi saldo dan audit keuangan |
-| M6 local backup/restore | Local Room DB + attachment metadata/files + manifest/checksum + SAF/staging | Recovery lokal; tidak memerlukan server sync |
-| H/server/sync | Backend, auth, deployment, API, conflict policy, threat model final | Sync dan multi-device; deferred |
+Peta dependency M0→M1→M2→M3→M4→M5→M6 tetap berlaku: businesses→users→permissions/session; customer + service/catalog→orders/order_items; orders/order_items→production/QC/handover dan finance; payment base→sub-slice finance; local DB + attachment→backup/restore. Server/H/sync tetap DEFERRED dan bukan dependency global MVP lokal. Keputusan OPEN/DEFERRED ditempatkan pada milestone pemiliknya.
 
 ### B. Bukti implementasi dan pengujian terkini
 
-| Area | Bukti aktual pada HEAD | Status |
+| Area | Bukti aktual | Status |
 |---|---|---|
-| Unit test source | 16 file, 148 deklarasi `@Test`; fokus pada business/user/PIN/permission/device/session/onboarding/migration dan app shell | SOURCE AVAILABLE — bukan hasil eksekusi terbaru |
-| Room schema | `AppDatabase.kt` version 5, migration 1→2→3→4→5 | SOURCE AVAILABLE |
-| Schema export | Hanya schema v1–v4 tersimpan; schema v5 tidak ditemukan pada tree | GAP — wajib ekspor dan commit schema v5 |
-| Migration tests | 9 skenario di `AppDatabaseMigrationTest.kt`, termasuk 4→5 dan fresh v5 | SOURCE AVAILABLE — perlu run pada commit terkini |
-| Instrumentation/device test | `app/src/androidTest` tidak ditemukan | GAP — belum ada suite instrumented/connected |
-| CI workflow | `workflow_dispatch` saja; menjalankan `:app:testDebugUnitTest` dan `:app:assembleDebug` | LIMITED — tidak ada trigger otomatis push/PR, lint, atau connected test |
-| CI terbaru yang ditemukan | Run `48506083820` SUCCESS pada commit `5084adcf4e377a56b02f2c60fc44af610117f2e5` | HISTORICAL SUCCESS — bukan HEAD kode terkini |
-| Perubahan kode setelah CI | Commit `4af66c4d6702810d33427d9227027cb27357ccbf` pada 10 Des 2026 10:31 UTC mengubah schema ke v5, employee management, forced PIN change, dan test terkait | NOT RUN IN CI pada saat audit |
-| Test operasional B–H | Tidak ada entity/DAO/schema operasional B–H pada source tree yang diaudit; TC domain tersebut masih ID rencana | NOT READY |
-| Uji perangkat fisik | Tidak ada bukti checklist/log perangkat yang terlampir pada snapshot repository | NOT VERIFIED |
+| Unit test source | 16 file, 148 deklarasi `@Test`, dominan Domain A/security/app shell | SOURCE AVAILABLE |
+| Unit test execution | PR #1 run `48553670659`, commit `aac17304c737da49c5c19b3e668be31521489df3` — SUCCESS | PASS pada tree PR |
+| Debug build | `:app:assembleDebug` pada run yang sama — SUCCESS; APK artifact tersedia | PASS pada tree PR |
+| Room schema | AppDatabase v5; CI memverifikasi tepat satu export dengan `database.version=5` dan mengunggah artifact | PASS pada tree PR |
+| Workflow | PR #1 digabung ke main pada `f5fd69c52138cf5fe1b6ee33b350111a75f69757`; push/PR otomatis dan workflow_dispatch aktif | COMPLETE |
+| Main post-merge CI | Run `48555619744` untuk merge commit `f5fd69c52138cf5fe1b6ee33b350111a75f69757` | IN PROGRESS saat snapshot |
+| Instrumentation/device | `app/src/androidTest` tidak ditemukan; bukti checklist/log perangkat belum ada | NOT VERIFIED |
+| Test operasional B–H | Belum ada test source operasional B–H pada source tree | NOT READY; dibuat bersama implementasi milestone |
 
 ### C. Temuan konsistensi scope dan keputusan terbuka
 
-1. Temuan scope `EmployeeManagementScreen` dan `ForcePinChangeScreen` telah diselesaikan melalui DEC-090 (APPROVED-USER, 10 Des 2026): UI pengelolaan pegawai dasar dan forced PIN change masuk M1-02; UI login umum tetap di luar cakupan. Roadmap dan acceptance telah diselaraskan. Ini menutup konflik scope, bukan membuktikan implementasi lulus.
-2. DEC-OPEN-01 dan DEC-OPEN-11 membatasi finalisasi acceptance M4 (default workflow dan default partial handover).
-3. DEC-OPEN-04 dan DEC-OPEN-05 membatasi valuation/purchasing Domain F (metode costing dan konversi unit).
-4. DEC-OPEN-08 dan DEC-OPEN-09 perlu ditutup sesuai kebutuhan sebelum backup terenkripsi, retensi, dan rilis luas dinyatakan aman.
-5. DEC-058 serta DEC-OPEN-06/07 hanya memblokir desain backend/H/sync; bukan blocker global bagi operasi lokal offline-first.
-6. TC-SYNC-001 pada Test Strategy dipindahkan secara ruang lingkup ke milestone sync/H mendatang, bukan acceptance M6 backup lokal.
+1. Scope pengelolaan pegawai dasar dan forced PIN change pada M1-02 disahkan melalui DEC-090; UI login umum tetap di luar cakupan M1-02.
+2. DEC-OPEN-01/11 membatasi acceptance M4 (default workflow dan default partial handover).
+3. DEC-OPEN-04/05 membatasi valuation/purchasing Domain F (metode costing dan konversi unit).
+4. DEC-OPEN-08/09 perlu ditutup sesuai kebutuhan sebelum backup terenkripsi, retensi, dan rilis luas dinyatakan aman.
+5. Backend/H/sync tetap deferred; bukan blocker untuk MVP lokal offline-first.
+6. TC-SYNC-001 tetap pada milestone H/sync, bukan acceptance M6 local backup.
 
 ### D. Putusan Langkah 5
 
-**AUDIT DEPENDENCY: COMPLETE (sequencing mapped; unresolved decisions explicitly classified as milestone blockers/deferred). TEST READINESS: NOT READY FOR BROAD IMPLEMENTATION. LANGKAH 5 AUDIT: COMPLETE — OUTCOME NOT PASS.**
-
-Alasan utama: dependency urutan MVP telah dipetakan, tetapi kesiapan implementasi dan pengujian belum terpenuhi. Schema export v5 belum ada; tidak ada CI setelah perubahan kode v5; workflow hanya manual; tidak ada instrumentation/device evidence; dan test operasional B–H belum tersedia. Konflik scope M1-02 telah ditutup melalui DEC-090 dan bukan lagi blocker.
+**AUDIT DEPENDENCY: COMPLETE. CI/schema export v5: PASS pada PR run dan workflow merged ke main. TEST READINESS: NOT READY FOR BROAD IMPLEMENTATION. LANGKAH 5 AUDIT: COMPLETE — OUTCOME NOT PASS.** Sisa readiness adalah bukti uji fisik M0/M1 dan test operasional tiap domain saat milestone B–H dibangun. Run pasca-merge main masih IN PROGRESS pada saat snapshot. Status ini bukan kelulusan release atau consistency gate keseluruhan.
 
 ### E. Batas pekerjaan
 
-- Tidak ada DDL, Entity, DAO, server schema, migration, atau kode aplikasi yang dibuat/diubah dalam audit ini.
-- Tidak ada build/test baru yang dijalankan. Run `48506083820` hanya dicatat sebagai hasil historis pada commit lama.
-- Langkah 4 tetap COMPLETE. Pekerjaan audit Langkah 5 dinyatakan COMPLETE karena dependency map, readiness evidence, blocker, dan batas milestone telah diidentifikasi serta dicatat. Hasil kesiapan tetap NOT PASS: M1 belum memiliki bukti CI terkini/schema export v5/uji fisik; M2–M6 belum test-ready. Ini bukan kelulusan readiness dan bukan kelulusan consistency gate keseluruhan, yang tetap IN PROGRESS. Keputusan scope M1-02 telah diformalkan sebagai DEC-090. Langkah 6 belum dijalankan.
+Tidak ada DDL, Entity, DAO, schema server, migration, atau source aplikasi yang diubah dalam penutupan gap Langkah 5. Perubahan kode hanya workflow CI. Langkah 4 tetap COMPLETE; Langkah 6 belum dijalankan; consistency gate keseluruhan tetap IN PROGRESS.
