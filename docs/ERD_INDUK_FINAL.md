@@ -1809,6 +1809,8 @@ erDiagram
     }
 ```
 
+**Alias identitas fisik:** LOCAL_PARTNER_PROGRAM_RULES adalah E12 partner_program_rules pada database LOCAL; SERVER_PARTNER_PROGRAM_RULES adalah E27 partner_program_rules pada database SERVER. Keduanya dua identitas fisik berbeda dan tidak memiliki FK lintas database.
+
 **Batas database:** E27 `partner_program_rules` dan H28+ adalah relasi server; E12 LOCAL `partner_program_rules`, E20 LOCAL `partner_rewards`, H-L07 announcement cache, dan H-L08 acknowledgement queue tidak boleh memiliki FK lintas database ke katalog/announcement server. ID pusat pada cache tetap referensi eksternal yang divalidasi melalui sync/API.
 
 **Kardinalitas posting keuangan:** setiap baris D7 `financial_transactions` harus memiliki tepat satu dari tujuh FK sumber. Setiap sumber hanya boleh menghasilkan 0..1 posting, bukan 1:N. Relasi sumber pada ERD menggunakan kardinalitas 0..1 pada sisi posting dan harus dijaga oleh UNIQUE source key/constraint pada audit fisik.
