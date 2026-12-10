@@ -4142,7 +4142,7 @@ Menyimpan salinan hak lisensi yang telah diverifikasi server.
 | Kolom                         | Tipe    | Ketentuan                           |
 | ----------------------------- | ------- | ----------------------------------- |
 | id                            | TEXT    | PK                                  |
-| business_id                   | TEXT    | Wajib                               |
+| business_id                   | TEXT    | Wajib, FK ke businesses             |
 | central_license_id            | TEXT    | Wajib                               |
 | license_status                | TEXT    | ACTIVE, EXPIRED, SUSPENDED, REVOKED |
 | package_code                  | TEXT    | Nullable                            |
@@ -4175,7 +4175,7 @@ Antrean permintaan persetujuan yang membutuhkan otorisasi pusat.
 | Kolom                   | Tipe    | Ketentuan                                     |
 | ----------------------- | ------- | --------------------------------------------- |
 | id                      | TEXT    | PK                                            |
-| business_id             | TEXT    | Wajib                                         |
+| business_id             | TEXT    | Wajib, FK ke businesses                          |
 | request_idempotency_key | TEXT    | Wajib, unik                                   |
 | request_type            | TEXT    | CREDIT_RESTORE, CREDIT_ADJUSTMENT, OTHER      |
 | target_entity_id        | TEXT    | Wajib                                         |
@@ -4208,7 +4208,7 @@ Antrean operasi lokal yang harus dikirim ke server.
 | Kolom            | Tipe    | Ketentuan                                     |
 | ---------------- | ------- | --------------------------------------------- |
 | id               | TEXT    | PK                                            |
-| business_id      | TEXT    | Wajib                                         |
+| business_id      | TEXT    | Wajib, FK ke businesses                          |
 | operation_type   | TEXT    | Wajib                                         |
 | entity_type      | TEXT    | Wajib                                         |
 | entity_id        | TEXT    | Wajib                                         |
@@ -4241,7 +4241,7 @@ Menyimpan posisi sinkronisasi terakhir.
 | Kolom                   | Tipe    | Ketentuan |
 | ----------------------- | ------- | --------- |
 | id                      | TEXT    | PK        |
-| business_id             | TEXT    | Wajib     |
+| business_id             | TEXT    | Wajib, FK ke businesses |
 | sync_stream             | TEXT    | Wajib     |
 | last_server_cursor      | TEXT    | Nullable  |
 | last_successful_sync_at | INTEGER | Nullable  |
@@ -4260,7 +4260,7 @@ Menyimpan konflik sinkronisasi yang memerlukan penyelesaian.
 | Kolom              | Tipe    | Ketentuan                                |
 | ------------------ | ------- | ---------------------------------------- |
 | id                 | TEXT    | PK                                       |
-| business_id        | TEXT    | Wajib                                    |
+| business_id        | TEXT    | Wajib, FK ke businesses             |
 | operation_id       | TEXT    | FK ke sync_operations                    |
 | entity_type        | TEXT    | Wajib                                    |
 | entity_id          | TEXT    | Wajib                                    |
@@ -5045,6 +5045,11 @@ Pemetaan berikut melengkapi CG-05-04. Target FK dan kardinalitas dibaca bersama 
 | G23 restore_jobs | backup_job_id nullable | backup_jobs | Restore dapat merujuk 0..1 job backup. |
 | G25 data_export_files | export_job_id | export_jobs | Setiap file ekspor milik satu job. |
 | H1 business_registration_requests LOCAL | business_id | businesses | Setiap permintaan registrasi lokal milik satu business. |
+| H2 license_cache LOCAL | business_id | businesses | Cache lisensi lokal wajib milik satu business; central_license_id adalah ID lisensi server eksternal, bukan FK lintas database. |
+| H3 central_approval_request_queue LOCAL | business_id, requested_by_user_id | businesses, users | Setiap permintaan lokal milik satu business dan dibuat satu user. target_entity_id tetap metadata target, bukan FK polimorfik. |
+| H4 sync_operations LOCAL | business_id | businesses | Setiap operasi sinkronisasi lokal milik satu business; entity_type/entity_id adalah metadata operasi, bukan FK polimorfik. |
+| H5 sync_cursors LOCAL | business_id | businesses | Setiap cursor milik satu business; UNIQUE (business_id, sync_stream). |
+| H6 sync_conflicts LOCAL | business_id, operation_id | businesses, sync_operations | Setiap konflik milik satu business dan menunjuk satu operasi sinkronisasi. |
 | H6 sync_conflicts LOCAL | operation_id | sync_operations | Setiap konflik menunjuk satu operasi sinkronisasi. |
 | H-L08 announcement_acknowledgement_queue LOCAL | sync_operation_id nullable, user_id | sync_operations, users LOCAL | Operasi sinkronisasi opsional; user lokal wajib. announcement_id tetap ID eksternal server. |
 | H8 business_registrations SERVER | central_business_id, reviewed_by_admin_id nullable | central_businesses, central_admin_users | Business pusat wajib; reviewer opsional. |
