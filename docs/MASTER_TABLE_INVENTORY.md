@@ -1,6 +1,6 @@
 # Master Table Inventory — Zamira Wash
 
-**Baseline aktif: 177 identitas fisik (145 LOCAL+32 SERVER), 176 nama berbeda.** Satu kandidat `app_update_records` dicatat terpisah dan tidak dihitung karena belum ada sumber persetujuan pengguna atau definisi DD.
+**Baseline aktif: 178 identitas fisik (146 LOCAL+32 SERVER), 177 nama berbeda.** Satu kandidat `app_update_records` dicatat terpisah dan tidak dihitung karena belum ada sumber persetujuan pengguna atau definisi DD.
 
 **Kunci identitas:** `(database, table_name)`, bukan nama tabel saja. Nama yang sama pada database lokal dan server dapat mewakili dua tabel fisik berbeda jika fungsi dan database-nya berbeda.
 
@@ -25,21 +25,21 @@
 
 | Ukuran | Hasil |
 |---|---:|
-| Identitas fisik pada ERD rinci setelah rekonsiliasi daftar dan keputusan Domain D | 177 (145 LOCAL +32 SERVER) |
-| Identitas fisik Data Dictionary setelah duplikasi A8–A10 digabung dan tambahan Domain D | 177 (145 LOCAL +32 SERVER) |
+| Identitas fisik pada ERD rinci setelah rekonsiliasi daftar dan keputusan Domain D serta A11 | 178 (146 LOCAL +32 SERVER) |
+| Identitas fisik Data Dictionary setelah duplikasi A8–A10 digabung dan tambahan Domain D serta A11 | 178 (146 LOCAL +32 SERVER) |
 | ID tabel/legacy unik pada Data Dictionary | 177 (termasuk A8–A10 legacy) |
-| Identitas fisik yang ada pada kedua dokumen | 177 |
+| Identitas fisik yang ada pada kedua dokumen | 178 |
 | Hanya ada pada ERD (database-qualified) | 0 |
 | Hanya ada pada Data Dictionary (database-qualified) | 0 |
-| **Baseline identitas fisik yang didukung kedua dokumen** | **177 (145 LOCAL +32 SERVER)** |
-| Nama tabel berbeda tanpa membedakan database | 176 |
+| **Baseline identitas fisik yang didukung kedua dokumen** | **178 (146 LOCAL +32 SERVER)** |
+| Nama tabel berbeda tanpa membedakan database | 177 |
 | Kandidat belum disahkan (tidak dihitung) | 1 (`app_update_records`) |
 
-**Koreksi hitungan:** `partner_program_rules` memiliki dua identitas fisik karena cache E12 berada di LOCAL dan sumber E27 berada di SERVER. Setelah menggabungkan A8–A10 sebagai legacy alias serta menambahkan lima identitas Domain D yang disetujui pada 2026-12-10, ERD dan Data Dictionary sama-sama memuat 177 identitas fisik (145 LOCAL + 32 SERVER) dan 176 nama berbeda. `app_update_records` tetap kandidat terpisah dan tidak dihitung.
+**Koreksi hitungan:** `partner_program_rules` memiliki dua identitas fisik karena cache E12 berada di LOCAL dan sumber E27 berada di SERVER. Setelah menggabungkan A8–A10 sebagai legacy alias, menambahkan lima identitas Domain D, dan mengesahkan A11 `business_security_settings`, ERD dan Data Dictionary sama-sama memuat 178 identitas fisik (146 LOCAL + 32 SERVER) dan 177 nama berbeda. `app_update_records` tetap kandidat terpisah dan tidak dihitung.
 
-## 3. Master inventory — 177 identitas fisik +1 kandidat
+## 3. Master inventory — 178 identitas fisik +1 kandidat
 
-**Ownership disahkan 2026-12-10:** tiga tabel pengaturan→G; approval queue, announcement cache dan acknowledgement queue→H LOCAL; `supplier_payments`→D; `inventory_batch_allocations`→F; `partner_program_rules` (cache LOCAL dan sumber SERVER) serta `central_partner_rewards` SERVER→E. Baseline H=8 LOCAL+30 SERVER; E=26 LOCAL+2 SERVER. Domain D=26 LOCAL. Total baseline 145 LOCAL+32 SERVER. Ownership/ID ERD dan Data Dictionary sudah diselaraskan; audit field/relasi masih terbuka.
+**Ownership disahkan 2026-12-10:** tiga tabel pengaturan→G; approval queue, announcement cache dan acknowledgement queue→H LOCAL; `supplier_payments`→D; `inventory_batch_allocations`→F; `partner_program_rules` (cache LOCAL dan sumber SERVER) serta `central_partner_rewards` SERVER→E. Baseline H=8 LOCAL+30 SERVER; E=26 LOCAL+2 SERVER. Domain A=8 LOCAL; Domain D=26 LOCAL. Total baseline 146 LOCAL+32 SERVER. Ownership/ID ERD dan Data Dictionary sudah diselaraskan; audit field/relasi masih terbuka.
 
 | No. | Nama tabel | Domain pemilik | Database | ERD rinci | Data Dictionary ID | Tahap produk | Source of truth | Primary key | Fase implementasi | Fase migrasi | Definisi kolom | Relasi/constraint | Sumber transkrip/dokumen | Persetujuan pengguna | Status verifikasi | Catatan |
 | --- |--- |--- |--- |--- |--- |--- |--- |--- |--- |--- |--- |--- |--- |--- |--- |--- |
@@ -222,16 +222,18 @@
 | 175 | `sync_events` | H | SERVER | Ya | H33 | MVP Lanjutan | SERVER authoritative | id TEXT PK UUIDv4 (DD/transkrip; constraint belum diverifikasi) | Integrasi pusat; setelah MVP lokal awal, milestone belum ditetapkan | Migrasi server belum dijadwalkan; versi/DDL belum dibekukan | Definisi tersedia di DD; kelengkapan/validasi DDL belum dilakukan. | Database boundary dan SoT lokal/server terdokumentasi; API, FK lokal, retry/idempotency, index, dan constraint belum diuji. | Rancang Aplikasi Laundry (17)–(18) + arsip/ERD/DD H; sumber pembahasan, bukan bukti persetujuan per tabel | Belum diverifikasi | PARTIAL — identitas, owner, DB, DD ID, SoT dan klasifikasi cocok; integrasi/DDL fisik belum diuji. | MVP Lanjutan sesuai DOC-003; integrasi pusat/admin/sync tidak dipaksakan ke MVP lokal awal. |
 | 176 | `trial_policies` | H | SERVER | Ya | H19 | MVP Lanjutan | SERVER authoritative | id TEXT PK UUIDv4 (DD/transkrip; constraint belum diverifikasi) | Integrasi pusat; setelah MVP lokal awal, milestone belum ditetapkan | Migrasi server belum dijadwalkan; versi/DDL belum dibekukan | Definisi tersedia di DD; kelengkapan/validasi DDL belum dilakukan. | Database boundary dan SoT lokal/server terdokumentasi; API, FK lokal, retry/idempotency, index, dan constraint belum diuji. | Rancang Aplikasi Laundry (17)–(18) + arsip/ERD/DD H; sumber pembahasan, bukan bukti persetujuan per tabel | Belum diverifikasi | PARTIAL — identitas, owner, DB, DD ID, SoT dan klasifikasi cocok; integrasi/DDL fisik belum diuji. | MVP Lanjutan sesuai DOC-003; integrasi pusat/admin/sync tidak dipaksakan ke MVP lokal awal. |
 
+| 178 | `business_security_settings` | A | LOCAL | Ya | A11 | MVP Inti | LOCAL authoritative untuk kebijakan keamanan usaha | business_id TEXT PK/FK → businesses(id) | Sudah ada pada Room v4; fase roadmap spesifik belum ditetapkan | Sudah ada pada Room v4; tidak ada migration baru dalam keputusan ini | Definisi A11 pada Data Dictionary Final; empat kolom tercatat (`business_id`, `idle_timeout`, `background_timeout`, `updated_at`). | PK sekaligus FK ke businesses; ON DELETE RESTRICT; nilai timeout dibatasi enum yang tercantum pada DD; validasi DDL/runtime belum dijalankan. | Room v4 (`BusinessSecuritySettingsEntity`, DAO, repository) dan Data Dictionary Final A11; persetujuan identitas DEC-085 | APPROVED-USER | PARTIAL — identitas, owner, DB, DD ID, tahap produk, dan keberadaan Room cocok; detail fisik belum TECH-VERIFIED. | ID A11 dipilih untuk menghindari benturan A8–A10 legacy Domain G. |
+
 ## Ringkasan metadata inventaris — 2026-12-10
 
 | Ukuran | Hasil |
 |---|---:|
-| Identitas fisik | 177 |
-| LOCAL / SERVER | 145 / 32 |
-| Nama tabel berbeda | 176 |
-| MVP Inti menurut DOC-003 dan keputusan pengguna | 80 |
+| Identitas fisik | 178 |
+| LOCAL / SERVER | 146 / 32 |
+| Nama tabel berbeda | 177 |
+| MVP Inti menurut DOC-003 dan keputusan pengguna | 81 |
 | MVP Lanjutan | 97 |
-| PK tercatat pada DD/transkrip | 175 |
+| PK tercatat pada DD/transkrip | 176 |
 | PK belum ditetapkan | 2 |
 | Kandidat di luar baseline | 1 |
 
@@ -241,7 +243,7 @@ Klasifikasi ini adalah cakupan produk, bukan urutan pembuatan seluruh tabel. Nom
 
 ### 4.1 Status kecocokan ERD dan Data Dictionary
 
-Setelah rekonsiliasi daftar dan penambahan D22 dan D23 Domain D, seluruh 177 identitas fisik pada ERD aktif memiliki pasangan definisi atau placeholder teridentifikasi pada Data Dictionary. Jumlah ini menghitung pasangan `database + table_name`, bukan sekadar nama.
+Setelah rekonsiliasi daftar, penambahan D22/D23 Domain D, dan pengesahan A11 Domain A, seluruh 178 identitas fisik pada ERD aktif memiliki pasangan definisi atau placeholder teridentifikasi pada Data Dictionary. Jumlah ini menghitung pasangan `database + table_name`, bukan sekadar nama.
 
 ### 4.2 Kandidat yang tidak dihitung
 
