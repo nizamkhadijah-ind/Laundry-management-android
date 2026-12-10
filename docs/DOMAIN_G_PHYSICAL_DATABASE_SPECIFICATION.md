@@ -170,3 +170,12 @@ Acceptance: settings/version atomicity, sequence concurrency/no duplicate/reuse,
 DOC-036 `docs/TECHNICAL_FINALIZATION_DECISIONS_A-H.md` dan DEC-107–115 pada Decision Register adalah keputusan teknis terbaru dan mengesampingkan status residual yang lebih lama pada dokumen ini bila berbeda.
 
 **Status:** Sequence, document source whitelist, dan app-private attachment semantics disahkan; backup encryption/key recovery/retention tetap OPEN; TECH-VERIFY OPEN. Spesifikasi keputusan tidak sama dengan DDL/migration/runtime TECH-VERIFY. Tidak ada implementasi atau pengujian yang diklaim dari addendum dokumentasi ini.
+
+## Addendum implementasi SQLite — DOC-037
+
+- G22 backup_files ditambah attachment_id nullable + composite FK ke G14 attachments. ATTACHMENT wajib memiliki attachment_id; kategori lain wajib NULL.
+- Backup FULL wajib mencakup database, manifest, dan semua attachment ACTIVE; status MISSING menggagalkan backup FULL.
+- G14 storage_path relative path app-private. SAF URI tidak disimpan sebagai path permanen.
+- G13 promotion_communication_id tetap NULL sampai E26 tersedia; G18/G19 ditunda sampai F19/F22.
+- G6 hanya ORDER_RECEIPT dan PAYMENT_RECEIPT pada MVP; OTHER belum boleh dipakai sebelum source FK/whitelist eksplisit tersedia.
+- G3 sequence monotonik; alokasi nomor dan insert dokumen satu transaksi; jangan mengandalkan SQLite RETURNING tanpa bukti versi minimum perangkat.
