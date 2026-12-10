@@ -129,7 +129,7 @@ Pengguna menginstruksikan agar rekonsiliasi dilanjutkan mengikuti rekomendasi te
 - **DEC-OPEN-14 (disahkan):** `central_approval_request_queue` dimiliki H LOCAL; `supplier_payments` hanya D LOCAL; `inventory_batch_allocations` dimiliki F LOCAL.
 - **DEC-OPEN-15 (disahkan):** H memakai 8 LOCAL+30 SERVER. Cache pengumuman dan antrean acknowledgement berada di H LOCAL. E memuat `partner_program_rules` LOCAL cache, `partner_program_rules` SERVER authoritative, dan `central_partner_rewards` SERVER; total E=26 LOCAL+2 SERVER. Nama server acknowledgement kanonis `announcement_acknowledgements`.
 
-Keputusan menetapkan domain owner/lokasi database, bukan mengesahkan definisi fisik. ID lama H34/H38 perlu direlokasi menjadi E27/E28; H-L07/H-L08 perlu dipulihkan. Total baseline aktif 177 identitas fisik (145 LOCAL+32 SERVER), 176 nama berbeda. Domain D berjumlah 26 LOCAL (25 MVP Inti + 1 MVP Lanjutan). `app_update_records` tidak dihitung karena belum disetujui sebagai tabel fisik. Tidak ada FK lintas database.
+Keputusan menetapkan domain owner/lokasi database, bukan mengesahkan definisi fisik. ID lama H34/H38 perlu direlokasi menjadi E27/E28; H-L07/H-L08 perlu dipulihkan. **Snapshot historis saat keputusan ini dicatat:** 177 identitas fisik (145 LOCAL+32 SERVER), 176 nama berbeda. Baseline aktif diperbarui melalui DEC-085 menjadi 178 identitas (146 LOCAL+32 SERVER), 177 nama berbeda. Domain D berjumlah 26 LOCAL (25 MVP Inti + 1 MVP Lanjutan). `app_update_records` tidak dihitung karena belum disetujui sebagai tabel fisik. Tidak ada FK lintas database.
 
 ## DEC-075 — Field kanonis tabel pengaturan Domain G
 
