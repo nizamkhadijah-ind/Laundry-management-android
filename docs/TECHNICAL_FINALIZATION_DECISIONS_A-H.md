@@ -223,3 +223,11 @@ Untuk D16 dan D19, reversal MVP adalah reversal penuh (partial reversal tidak di
 - Transaksi asal harus belum memiliki reversal. Kedua transaksi tetap append-only.
 - Jika kebutuhan bisnis kelak memerlukan reversal parsial/berulang, itu memerlukan model reversal allocation terpisah dan keputusan baru; jangan melonggarkan unique constraint diam-diam.
 
+### Koreksi batas posting D16/D19 — tidak membuat cash posting kedua
+
+D16/D19 adalah ledger saldo pelanggan, bukan ledger kas:
+- D16/D19 TOP_UP hanya mereferensikan D3 payment yang sudah dikonfirmasi dan diposting; D16/D19 tidak membuat D7 atau D8 tambahan.
+- D16/D19 PAYMENT hanya mengurangi saldo deposit/credit untuk kewajiban order; tidak membuat penerimaan kas baru.
+- D17/D19A transfer hanya memindahkan saldo liability antar akun pelanggan; tidak membuat D7/D8.
+- D16 REFUND adalah pengembalian nilai ke saldo deposit (IN), bukan pembayaran kas keluar. Refund kas nyata tetap melalui D12 refund dan satu posting D7/D8.
+- Reversal/adjustment saldo pelanggan tidak boleh otomatis membuat cash posting. Jika ada perpindahan uang nyata, harus melalui source finansial D3/D12/D8A yang sesuai.
