@@ -441,12 +441,15 @@ Keputusan final:
 
 ### 2.2. Kelompok B — Pelanggan, layanan, dan pesanan
 
+> **Koreksi klasifikasi 2026-12-10:** `customer_notes`, `customer_preferences`, dan `customer_follow_ups` adalah CRM sederhana yang telah disetujui sebagai MVP Inti. Klasifikasi ini mengikuti keputusan pengguna dan Data Dictionary Final; label MVP Lanjutan pada versi ERD sebelumnya sudah tidak berlaku.
+
+
 | No. | Nama tabel              | Fungsi                                | Klasifikasi  |
 | --- | ----------------------- | ------------------------------------- | ------------ |
 | 11  | customers               | Data pelanggan laundry                | MVP Inti     |
-| 12  | customer_notes          | Catatan hubungan pelanggan            | MVP Lanjutan |
-| 13  | customer_preferences    | Preferensi pelanggan                  | MVP Lanjutan |
-| 14  | customer_follow_ups     | Tindak lanjut pelanggan               | MVP Lanjutan |
+| 12  | customer_notes          | Catatan hubungan pelanggan            | MVP Inti     |
+| 13  | customer_preferences    | Preferensi pelanggan                  | MVP Inti     |
+| 14  | customer_follow_ups     | Tindak lanjut pelanggan               | MVP Inti     |
 | 15  | customer_consents       | Persetujuan keanggotaan dan pemasaran | MVP Lanjutan |
 | 16  | service_categories      | Kategori layanan                      | MVP Inti     |
 | 17  | services                | Master layanan                        | MVP Inti     |
