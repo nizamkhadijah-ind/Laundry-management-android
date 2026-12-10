@@ -647,4 +647,4 @@ Fondasi Room core sudah ada dan CI pernah berhasil pada commit kode sebelumnya, 
 | FK `user_permissions` dan `user_sessions` | Composite FK tenant-aware dinyatakan pada entity | PASS pada deklarasi source; runtime belum diuji |
 | Build/migration/unit/device test | Tidak dijalankan dalam rekonsiliasi ini | NOT RUN |
 
-**Putusan Langkah 2:** rekonsiliasi dan pencatatan gap Domain A selesai, tetapi Domain A belum lulus consistency gate. R-DB-13 dan R-DB-15 menjadi blocker aktif. Baseline tetap 177 (145 LOCAL+32 SERVER); tidak ada DDL, Entity, DAO, schema, atau migration yang dibuat/diubah.
+**Putusan Langkah 2:** rekonsiliasi dan pencatatan gap Domain A selesai, tetapi Domain A belum lulus consistency gate. R-DB-13 menjadi blocker aktif. Audit source tidak menemukan gap deklarasi tenant FK pada lima entity yang diperiksa. Baseline tetap 177 (145 LOCAL+32 SERVER); tidak ada DDL, Entity, DAO, schema, atau migration yang dibuat/diubah.
