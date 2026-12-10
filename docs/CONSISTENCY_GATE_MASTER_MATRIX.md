@@ -606,6 +606,7 @@ DOC-036 dan DEC-107–115 menutup keputusan fisik yang dapat ditetapkan sekarang
 | G3 numbering/G6 source whitelist/G14 storage semantics | RESOLVED | TECH-VERIFY OPEN |
 | H-L01–H-L08 local sync contract | RESOLVED | TECH-VERIFY OPEN |
 | H34/H35/H36 server contract | REQUIREMENTS RESOLVED | DDL BLOCKED BY backend/API/auth |
+| H22 invoice item snapshot/tax/discount fields | OPEN | Server DDL BLOCKED |
 | Backup encryption/key recovery/retention | OPEN | BLOCKED BY DEC-OPEN-08/09 |
 | Inventory costing/unit conversion | OPEN/DEFERRED | BLOCKED BY DEC-OPEN-04/05 |
 
