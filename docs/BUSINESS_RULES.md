@@ -230,7 +230,7 @@ Perubahan pada aturan terbuka memerlukan keputusan eksplisit; jangan mengisi nil
 2. Pengisian ulang dari kas utama/rekening adalah `account_transfers` internal, bukan pendapatan.
 3. Pengeluaran dicatat melalui `expenses` dan `expense_payment_allocations` yang sama dengan pengeluaran lain; tidak membuat ledger kas kecil kedua.
 4. Setiap pemeriksaan fisik disimpan di D23 `cash_counts`, termasuk saat tidak ada selisih. Saldo ledger dan hasil fisik disimpan sebagai snapshot konsisten; variance dihitung sistem.
-5. Variance nol tidak membuat posting. Variance nonnol wajib alasan dan persetujuan owner; surplus menghasilkan adjustment IN, shortage menghasilkan adjustment OUT. Satu adjustment tertaut dibuat atomik. Penolakan tidak mengubah saldo.
+5. Variance nol tidak membuat posting. Variance nonnol wajib alasan dan persetujuan owner; surplus menghasilkan adjustment IN, shortage menghasilkan adjustment OUT. Adjustment wajib berkategori `CASH_VARIANCE` pada `adjustment_category`. Satu adjustment tertaut dibuat atomik. Penolakan tidak mengubah saldo.
 6. Cash count bukan sumber `financial_transactions`; sumber posting adalah `account_adjustments`. Histori count/adjustment POSTED tidak diedit/dihapus; koreksi melalui count baru dan reversal.
 
 ### Transaksi modal dan pemilik
