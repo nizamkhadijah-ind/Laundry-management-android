@@ -410,6 +410,16 @@ Penelusuran ekspor percakapan lama dan repository menemukan audit DDL yang sebel
 **Status:** historical blueprint audit recovered; Domain A partial SQLite syntax PASS; Domain B blueprint reviewed; C–H source/conceptual review. Seluruh DDL final, Room/PostgreSQL validation, migration dan integration tests tetap OPEN.
 
 
+## 2U. Rekonsiliasi Project Baseline — 2026-12-10
+
+**Bukti perubahan:** `PROJECT_BASELINE.md` commit `db711adfeff918582b2ec79bbc8f8d11c4cf664f`; Change Log mencatat pembaruan pada 10 Desember 2026.
+
+- Project Baseline kini memakai 172 identitas fisik (140 LOCAL + 32 SERVER), 171 nama berbeda, Domain E 26 LOCAL + 2 SERVER, dan klasifikasi 75 MVP Inti + 97 MVP Lanjutan.
+- Cakupan keuangan DEC-068–071 dinyatakan sebagai MVP komprehensif yang implementasinya dibagi M5-A sampai M5-D; sub-milestone tidak mengurangi scope produk.
+- Application ID `com.sumberbarokah.zamira` dan namespace `com.nizamkhadijah.laundrymanagement` dicatat sesuai DEC-076.
+- Status implementasi baseline diperjelas sebagai parsial; bukan bukti seluruh M0 atau milestone lain lulus.
+
+**Hasil:** inventaris, keputusan keuangan MVP, dan identitas aplikasi pada Project Baseline lulus rekonsiliasi untuk bagian yang diperiksa. DOC-001 tetap PARTIAL secara keseluruhan.
 ## 2V. Koreksi referensi inventaris Product Specification — 2026-12-10
 
 **Bukti perubahan:** `PRODUCT_SPECIFICATION.md` commit `b30e946f3d73c70d7ff2c969bfd310f537bbee7a`; `PROJECT_BASELINE.md` commit `db711adfeff918582b2ec79bbc8f8d11c4cf664f`; `MASTER_TABLE_INVENTORY.md` baseline aktif 172 identitas.
@@ -481,18 +491,17 @@ DOC-015 lengkap hanya sebagai register awal; pengelolaan eksekusi risiko belum l
 ### 2T.4 Status verifikasi dan gerbang pembangunan
 
 - **STORED:** dokumen dan arsip utama yang dirujuk pada audit ini tersedia di GitHub `main`; keberadaan file tidak sama dengan kelengkapan.
-- **SOURCE/CROSS-VERIFIED parsial:** inventaris identitas/ownership/klasifikasi A–H, keputusan keuangan DEC-068–071, ownership DEC-OPEN-13–15, G1–G3 DEC-075, applicationId DEC-076, D21, dan rancangan H-L07/H-L08 telah direkonsiliasi pada cakupan yang dijelaskan.
+- **SOURCE/CROSS-VERIFIED parsial:** inventaris identitas/ownership/klasifikasi A–H, keputusan keuangan DEC-068–071 dan DEC-077/078, ownership DEC-OPEN-13–15, G1–G3 DEC-075, applicationId DEC-076, D21, dan rancangan H-L07/H-L08 telah direkonsiliasi pada cakupan yang dijelaskan.
 - **TECH-VERIFIED:** belum ada domain database A–H yang lulus menyeluruh. Domain A hanya memiliki bukti syntax test untuk kandidat historis; tidak setara dengan schema Room/migration/data-integrity test.
 - **FINAL:** belum ada dokumen induk yang dinyatakan FINAL setelah seluruh gerbang yang relevan.
 - **Pembangunan bertahap:** implementasi milestone boleh dimulai hanya jika dokumen dan skema untuk milestone tersebut telah melewati gate lokalnya. Tidak perlu menunggu semua 172 tabel, tetapi jangan membangun fitur di atas definisi fisik yang masih OPEN.
 
 ### 2T.5 Urutan tindakan yang diperbarui
 
-1. Tutup gap desain fisik Domain D sebelum membekukan DDL Domain D, dengan menelusuri settlement multi-metode, payer/debtor, alokasi pembayaran/deposit/saldo titipan/kredit lintas order/customer, credit limit, dan koreksi ledger ke keputusan serta sumber transkrip.
+1. Tutup gap desain fisik Domain D sebelum membekukan DDL: settlement grouping, payer/debtor, alokasi lintas order/customer, transfer saldo titipan/customer credit, credit limit, account adjustment/cash variance, dan ledger kas kecil/transaksi pemilik.
 2. Rekonsiliasi keputusan dan spesifikasi B-01–B-14 sebelum membekukan DDL Domain B; empat CREATE TABLE historis bukan schema lengkap.
 3. Lanjutkan audit constraint per tabel A–H dengan bukti DDL/schema aktual; jangan mengulang audit inventaris yang sudah lulus.
-4. Lanjutkan audit constraint per tabel A–H dengan bukti DDL/schema aktual; jangan mengulang audit inventaris yang sudah lulus.
-5. Lengkapi provenance sumber per tabel, lalu audit DOC-003/004/007/010/011/014 berdasarkan kebutuhan MVP dan dependency.
-6. Turunkan test case yang dapat dijalankan dan simpan bukti build/CI/perangkat hanya setelah benar-benar dieksekusi.
+4. Lengkapi provenance sumber per tabel, lalu audit DOC-003/004/007/010/011/014 berdasarkan kebutuhan MVP dan dependency.
+5. Turunkan test case yang dapat dijalankan dan simpan bukti build/CI/perangkat hanya setelah benar-benar dieksekusi.
 
 **Batas perubahan:** pembaruan ini hanya memperbaiki status audit dan rencana. Tidak mengubah keputusan produk, ownership, applicationId, schema, DDL, migration, atau kode aplikasi.
