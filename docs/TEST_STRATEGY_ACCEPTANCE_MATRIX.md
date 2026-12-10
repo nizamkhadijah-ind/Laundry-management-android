@@ -45,7 +45,7 @@ Membuktikan requirement, business rules, integritas data, security dan UX pada A
 | Refund penuh/sebagian tidak melebihi payment net yang refundable | D | TC-FIN-010 |
 | Receipt snapshot immutable | G | TC-RCP-001 |
 | Restore gagal tidak merusak DB aktif | Security/backup | TC-BKP-001 |
-| Sync retry tidak menggandakan | H | TC-SYNC-001 |
+| Sync retry tidak menggandakan (milestone sync/H mendatang; bukan M6 lokal) | H / Sync lanjutan | TC-SYNC-001 |
 
 ID di atas adalah penanda traceability awal, bukan klaim test telah dibuat atau dijalankan.
 
@@ -59,10 +59,51 @@ Input kosong/format salah/negatif/batas; save failure; force close saat operasi;
 **M3:** multi-item calculation, idempotency, revision/cancel history, offline/restart.
 **M4:** state transition, QC/rework, partial/full handover cap, point timing.
 **M5:** all configurable methods; mixed-method settlement grouping; partial/full; cross-order/cross-customer and third-party payer; receivable limit/due date/write-off; deposit/saldo titipan and transfers; refunds; multiple cash/bank/e-wallet accounts; expenses; inter-account transfers/deposit/withdrawal; audited adjustment; receipt snapshot, PDF/WhatsApp/printer.
-**M6:** DB+attachment backup, manifest/checksum, valid/invalid restore, no duplicate sync.
+**M6:** backup lokal DB+attachment, manifest/checksum, valid/invalid restore, staging restore, dan bukti bahwa restore gagal tidak merusak DB aktif. Sinkronisasi/anti-duplicate sync bukan acceptance M6; TC-SYNC-001 dipindahkan ke milestone sync/H setelah keputusan backend, auth, API, dan platform final.
 
 ## Pelaporan
 Catat commit SHA, APK version, device/Android, langkah, expected/actual, PASS/FAIL/BLOCKED/NOT RUN, logs/artifacts, severity. Jangan menyebut PASS hanya karena test source ada; jangan klaim CI lulus tanpa workflow run aktual; uji fisik tidak digantikan unit test.
 
 ## Severity
 Blocker: kehilangan/korupsi data, tenant leak, duplicate ledger, bypass security. Critical: alur utama atau kalkulasi finansial salah. Major: fungsi penting gagal. Minor: gangguan UI dengan workaround. Trivial: kosmetik. Blocker/critical terbuka menghentikan release.
+
+
+## Audit dependensi dan kesiapan pengujian — Langkah 5 (10 Desember 2026)
+
+**Snapshot repository:** branch `main`, HEAD `7d6ad78099bbe25f37d585b0619bd8d184c50c92`. Bagian ini membedakan test source, hasil CI aktual, dan uji perangkat; ketiganya tidak saling menggantikan.
+
+### Bukti test yang benar-benar tersedia
+
+- Terdapat 16 file test unit dengan 148 deklarasi `@Test` pada `app/src/test`. Cakupan aktual terkonsentrasi pada fondasi Domain A/security (business, user/PIN, permission, device, session, onboarding), migrasi Room, serta app shell/navigation/theme.
+- Tidak ditemukan direktori `app/src/androidTest`; tidak ada bukti instrumentation/connected-device test pada repository yang diaudit.
+- `AppDatabase.kt` saat ini mendeklarasikan Room schema version 5 dan migration 4→5. Test source memuat sembilan skenario migrasi, termasuk 4→5 dan fresh v5. Namun schema export yang tersimpan hanya `1.json`–`4.json`; `5.json` belum tersedia pada HEAD audit.
+- Workflow terakhir yang berhasil adalah run `48506083820`, commit kode `5084adcf4e377a56b02f2c60fc44af610117f2e5`. Setelah run tersebut, commit `4af66c4d6702810d33427d9227027cb27357ccbf` (10 Des 2026 10:31 UTC) mengubah AppDatabase ke v5 dan menambah alur employee management/forced PIN change beserta test. Tidak ditemukan workflow run setelah commit kode tersebut. Karena itu, hasil sukses run lama tidak membuktikan kode v5 lulus.
+- Workflow `.github/workflows/android-debug.yml` hanya dipicu `workflow_dispatch`; langkahnya menjalankan `:app:testDebugUnitTest` dan `:app:assembleDebug`. Tidak ada lint, instrumentation test, atau otomatisasi push/pull_request pada workflow saat ini.
+- Tidak ada bukti uji fisik Android yang tercatat pada artefak repository untuk snapshot audit ini. Statusnya NOT VERIFIED, bukan PASS atau FAIL.
+
+### Kesiapan per milestone
+
+| Milestone | Dependency readiness | Test readiness | Putusan |
+|---|---|---|---|
+| M0 | Fondasi Gradle/app shell/Room tersedia | CI pernah lulus pada commit lama; tidak membuktikan HEAD terbaru; uji fisik belum tercatat | PARTIAL |
+| M1 | Root business, users, permissions, devices/sessions, security settings telah memiliki implementasi sebagian | 148 test source terkonsentrasi di area ini; schema export v5 hilang; CI setelah perubahan v5 belum ada; A6/A7 belum diimplementasikan | PARTIAL / NOT PASS |
+| M2 | Memerlukan M1 dan urutan customer/CRM serta service category→service→variant | TC B/CRM masih traceability awal; belum ada entity/DAO/schema/test operasional B pada source tree | NOT READY |
+| M3 | Memerlukan customer + service/catalog, M1 document-number sequence, lalu orders→order_items | TC order masih rencana; belum ada implementasi B atau test operasional | NOT READY |
+| M4 | Memerlukan orders/order_items; workflow→stages→item-stage snapshot→events; QC/rework dan handover mengikuti item/order | TC produksi/QC/handover masih rencana; default workflow dan default partial handover masih OPEN | NOT READY |
+| M5-A | Memerlukan order/customer dari M3, kontrak settlement/payment, metode pembayaran, dan receipt snapshot/template | TC-FIN/RCP masih rencana; Domain D belum diimplementasikan | NOT READY |
+| M5-B/C/D | M5-A dan M3 menjadi prasyarat; sub-slice memerlukan kontrak alokasi, ledger, transfer, refund, akun, expense, adjustment | TC-FIN-003–010 belum menjadi test source; Domain D 0/26 pada audit implementasi | NOT READY |
+| M6 | Memerlukan database lokal dan penyimpanan lampiran; keputusan enkripsi/retensi perlu ditutup sebelum release aman | TC-BKP-001 baru traceability; belum ada test backup/restore pada source tree | NOT READY |
+| H / Sync lanjutan | Memerlukan keputusan backend, auth, deployment, API, dan conflict policy | TC-SYNC-001 belum executable dan bukan prasyarat M6 lokal | DEFERRED |
+
+### Aturan pemakaian test ID
+
+- TC-* pada matriks adalah ID keterlacakan requirement, bukan bukti test source tersedia atau sudah dieksekusi.
+- M2–M6 tidak boleh disebut test-ready hanya karena ID TC telah dicantumkan.
+- TC-SYNC-001 tetap dipertahankan untuk milestone H/sync mendatang; dikeluarkan dari acceptance M6 lokal agar tidak menjadikan sync sebagai dependensi tersembunyi.
+- Setiap test implementasi harus menyimpan commit, expected/actual, hasil, log/artifact, dan status. Uji perangkat wajib dicatat terpisah dari CI.
+
+### Temuan scope yang perlu keputusan
+
+Commit `4af66c4` menambahkan `EmployeeManagementScreen` dan `ForcePinChangeScreen`, sedangkan Roadmap M1-02 secara eksplisit menyebut UI login dan manajemen staf belum termasuk. Decision Register belum memuat keputusan eksplisit yang menyelaraskan perubahan scope ini, dan belum ada acceptance ID khusus untuk alur tersebut. Jangan menganggap perubahan kode otomatis mengubah scope yang disetujui; klarifikasi produk diperlukan sebelum M1 dinyatakan lulus.
+
+**Putusan:** kesiapan pengujian keseluruhan PARTIAL / NOT READY untuk implementasi luas. Fondasi M0/M1 memiliki test source, tetapi belum ada bukti CI untuk kode terbaru, schema export v5 belum tersimpan, uji fisik belum tercatat, dan M2–M6 belum memiliki implementasi/test operasional.
