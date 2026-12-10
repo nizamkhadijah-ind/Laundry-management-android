@@ -1574,7 +1574,7 @@ Menyimpan metode pembayaran yang dapat digunakan usaha.
 | method_name                  | TEXT    | Wajib                                      |
 | method_type                  | TEXT    | CASH, TRANSFER, QRIS, EWALLET, CARD, OTHER |
 | requires_manual_confirmation | INTEGER | 0 atau 1                                   |
-| default_account_id           | TEXT    | Nullable, FK                               |
+| default_account_id           | TEXT    | Nullable, FK ke financial_accounts         |
 | status                       | TEXT    | ACTIVE, INACTIVE                           |
 | created_at                   | INTEGER | Wajib                                      |
 | updated_at                   | INTEGER | Wajib                                      |
@@ -1624,8 +1624,8 @@ Mencatat penerimaan pembayaran pelanggan.
 | idempotency_key      | TEXT    | Wajib                                  |
 | settlement_id        | TEXT    | Wajib, FK ke payment_settlements        |
 | payer_customer_id     | TEXT    | Nullable, FK ke customers              |
-| payment_method_id    | TEXT    | FK                                     |
-| financial_account_id | TEXT    | FK                                     |
+| payment_method_id    | TEXT    | FK ke payment_methods                  |
+| financial_account_id | TEXT    | FK ke financial_accounts               |
 | payer_name           | TEXT    | Nullable                               |
 | payer_type           | TEXT    | CUSTOMER, THIRD_PARTY, OTHER           |
 | received_amount      | INTEGER | Rupiah                                 |
@@ -1868,7 +1868,7 @@ Mencatat pembayaran atas pengeluaran.
 | id                   | TEXT    | PK                           |
 | business_id          | TEXT    | Wajib                        |
 | expense_id           | TEXT    | FK                           |
-| financial_account_id | TEXT    | FK                           |
+| financial_account_id | TEXT    | FK ke financial_accounts        |
 | payment_method_id    | TEXT    | FK                           |
 | paid_amount          | INTEGER | Rupiah                       |
 | payment_reference    | TEXT    | Nullable                     |
@@ -5069,6 +5069,7 @@ Pemetaan berikut melengkapi CG-05-04. Target FK dan kardinalitas dibaca bersama 
 | H36 announcement_acknowledgements SERVER | announcement_id, central_business_id | central_announcements, central_businesses | Setiap ACK menunjuk satu pengumuman dan satu business. |
 
 
+| D3 payments / D11 expense_payment_allocations | payment_method_id, financial_account_id; D2 default_account_id | payment_methods, financial_accounts | Setiap payment dan alokasi expense menunjuk metode dan akun; default account pada metode pembayaran opsional. |
 | D12 refunds | payment_id, order_id nullable, refund_method_id, refund_account_id | payments, orders, payment_methods, financial_accounts | Payment asal dan metode/akun refund wajib; order opsional. |
 | D13 receivables | customer_id, order_id nullable | customers, orders | Setiap receivable milik satu customer; dapat terkait 0..1 order. |
 | D15 customer_deposits | customer_id | customers | Setiap akun deposit milik satu customer. |
