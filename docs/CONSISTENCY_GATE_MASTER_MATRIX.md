@@ -589,7 +589,7 @@ Dokumen spesifikasi fisik kandidat A–H tersedia untuk review (DOC-027 sampai D
 - Domain F klasifikasi MVP Lanjutan diselaraskan dengan Master Inventory; DEC-OPEN-04/05 tetap terbuka.
 - H server engine/API/auth/signature tetap deferred/open; H34/H35/H36 perlu keputusan fisik.
 - DEC-OPEN-08/09 backup encryption/key recovery/retention tetap open.
-- Candidate keys C3/C7/C11 dan source-combination D16/D19 belum disahkan sebagai keputusan pengguna.
+- Candidate keys C3/C7/C11 dan source-combination D16/D19 telah disahkan pada DEC-107/108; bukti Room/runtime tetap OPEN.
 
 **Gate status: NOT PASSED / BLOCKED untuk global schema freeze.** Tidak ada domain yang dinyatakan TECH-VERIFIED. DDL, Room schema, server migration, executable constraint tests, migration tests dan Android physical tests belum dilakukan sebagai bagian DOC-029–035.
 
