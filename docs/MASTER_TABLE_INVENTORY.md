@@ -201,7 +201,7 @@
 | 163 | `package_addons` | H | SERVER | Ya | H15 | Ada entri; kelengkapan belum diverifikasi | Belum diaudit | Domain H; pesan spesifik belum ditautkan | Belum diverifikasi | OPEN — audit detail |
 | 164 | `package_feature_assignments` | H | SERVER | Ya | H12 | Ada entri; kelengkapan belum diverifikasi | Belum diaudit | Domain H; pesan spesifik belum ditautkan | Belum diverifikasi | OPEN — audit detail |
 | 165 | `package_features` | H | SERVER | Ya | H11 | Ada entri; kelengkapan belum diverifikasi | Belum diaudit | Domain H; pesan spesifik belum ditautkan | Belum diverifikasi | OPEN — audit detail |
-| 166 | `partner_program_rules` | E | SERVER | Ya (E) | E27 (ID lama H34 direlokasi) | Definisi dipindahkan ke E27; audit field/constraint | Authoritative rules; cache E12 lokal | Domain E, 26 LOCAL+2 SERVER | APPROVED-USER | OPEN — relokasi definisi/ERD E |
+| 166 | `partner_program_rules` | E | SERVER | Ya (E) | E27 (ID lama H34 direlokasi) | Definisi dipindahkan ke E27; audit field/constraint | Authoritative rules; cache E12 lokal | Domain E, 26 LOCAL+2 SERVER | APPROVED-USER | OPEN — audit detail dan constraints |
 | 167 | `subscription_history` | H | SERVER | Ya | H14 | Ada entri; kelengkapan belum diverifikasi | Belum diaudit | Domain H; pesan spesifik belum ditautkan | Belum diverifikasi | OPEN — audit detail |
 | 168 | `subscription_invoice_items` | H | SERVER | Ya | H22 | Ada entri; kelengkapan belum diverifikasi | Belum diaudit | Domain H; pesan spesifik belum ditautkan | Belum diverifikasi | OPEN — audit detail |
 | 169 | `subscription_invoices` | H | SERVER | Ya | H21 | Ada entri; kelengkapan belum diverifikasi | Belum diaudit | Domain H; pesan spesifik belum ditautkan | Belum diverifikasi | OPEN — audit detail |
@@ -277,7 +277,7 @@ Status `APPROVED-USER` hanya untuk keputusan yang benar-benar disetujui pengguna
 | Tiga tabel pengaturan | G | LOCAL | Satu tabel per nama; A8–A10 duplikasi historis dari G1–G3, perlu diff lalu pensiunkan. |
 | `central_approval_request_queue` | H | LOCAL | Bukan tabel Domain E. |
 | `supplier_payments` | D | LOCAL | `inventory_purchase_payments` tetap penghubung pembayaran ke pembelian. |
-| `inventory_batch_allocations` | F | LOCAL | Tambahkan ke ERD rinci. |
+| `inventory_batch_allocations` | F | LOCAL | Sudah tercantum di ERD F; audit kolom/relasi masih terbuka. |
 | Cache pengumuman dan acknowledgement queue | H | LOCAL | Nama/fungsi dipulihkan; definisi kolom H-L07/H-L08 belum terverifikasi dan bukan DDL. |
 | `partner_program_rules` LOCAL+SERVER dan `central_partner_rewards` SERVER | E | LOCAL/SERVER | E terdiri dari 26 LOCAL+2 SERVER; ID server E27/E28. |
 | Domain H | H | 8 LOCAL+30 SERVER | Server acknowledgement memakai `announcement_acknowledgements`. |
