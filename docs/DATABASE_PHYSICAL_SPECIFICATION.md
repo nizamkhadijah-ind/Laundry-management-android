@@ -48,7 +48,7 @@ Konversi nilai input desimal ke unit integer harus memiliki presisi dan aturan p
 - Koreksi dilakukan melalui reversal/adjustment yang menunjuk sumber transaksi.
 - Perubahan yang saling bergantung dilakukan dalam satu DB transaction.
 - Operasi yang dapat diulang harus memiliki idempotency key/operation ID.
-- Untuk `financial_transactions`, jangan memakai satu FK polimorfik bebas. Gunakan tujuh FK sumber nullable yang eksplisit (`payment_id`, `expense_payment_allocation_id`, `refund_id`, `supplier_payment_id`, `account_transfer_id`, `account_adjustment_id`) dengan constraint tepat satu sumber terisi dan setiap sumber hanya boleh menghasilkan satu transaksi keuangan sah.
+- Untuk `financial_transactions`, jangan memakai satu FK polimorfik bebas. Gunakan tujuh FK sumber nullable yang eksplisit (`payment_id`, `expense_payment_allocation_id`, `refund_id`, `supplier_payment_id`, `account_transfer_id`, `account_adjustment_id`, `owner_funding_transaction_id`) dengan constraint tepat satu sumber terisi dan setiap sumber hanya boleh menghasilkan satu transaksi keuangan sah.
 - Satu kejadian uang tidak boleh menghasilkan dua account postings.
 
 ## 5. Snapshot dan histori
@@ -102,7 +102,7 @@ CHECK SQL saja tidak cukup untuk aturan lintas baris atau agregat. Aturan terseb
 - `payment_order_allocations`, `payment_deposit_allocations`, dan `payment_credit_allocations` tetap tiga tabel alokasi terpisah. Jangan menggantinya dengan tabel alokasi generik tanpa keputusan pengguna.
 - D16 `customer_deposit_transactions` dan D19 `customer_credit_transactions` dapat mengisi `settlement_id` nullable untuk mencatat pemakaian saldo yang sudah ada. Pemakaian deposit/kredit bukan penerimaan uang baru dan tidak membuat `financial_transactions` baru.
 - Penyelesaian settlement, alokasi pembayaran, pemakaian saldo, dan perubahan status kewajiban yang saling bergantung harus atomik/idempotent. Settlement COMPLETED tidak boleh diedit/dihapus; koreksi melalui reversal tertaut.
-- `financial_transactions` adalah header kejadian finansial dengan tepat satu sumber dari tujuh FK: `payment_id`, `expense_payment_allocation_id`, `refund_id`, `supplier_payment_id`, `account_transfer_id`, atau `account_adjustment_id`. Setiap sumber maksimal menghasilkan satu posting yang sah.
+- `financial_transactions` adalah header kejadian finansial dengan tepat satu sumber dari tujuh FK: `payment_id`, `expense_payment_allocation_id`, `refund_id`, `supplier_payment_id`, `account_transfer_id`, `account_adjustment_id`, atau `owner_funding_transaction_id`. Setiap sumber maksimal menghasilkan satu posting yang sah.
 - `account_adjustments` memiliki alur `PENDING → APPROVED → POSTED` atau `REJECTED`; `approved_by_user_id` dan `approved_at` wajib tersedia sebelum POSTED. Hanya adjustment APPROVED yang boleh membuat satu `financial_transactions` melalui `account_adjustment_id` dan satu `account_transactions` pada rekening terkait. Pembuatan adjustment, perubahan status, dan posting harus atomik/idempotent; adjustment POSTED tidak diedit atau dihapus.
 - `account_transactions` adalah ledger posting rekening. Saldo merupakan proyeksi, bukan nilai yang diedit langsung.
 - `account_adjustments` adalah sumber eksplisit untuk koreksi rekening; wajib memiliki alasan, pemohon, persetujuan pemilik sebelum POSTED, dan jejak audit. Satu adjustment POSTED menghasilkan satu `financial_transactions` melalui `account_adjustment_id` dan posting rekening terkait. Bukan pengganti transaksi penerimaan/pengeluaran normal.
@@ -195,3 +195,7 @@ Ini menetapkan ownership dan baseline inventaris, bukan kelengkapan schema. Tota
 
 ## R-FIN-07 — keputusan konseptual final (10 Desember 2026)
 Kas kecil menggunakan akun PETTY_CASH; top-up melalui transfer internal; pengeluaran melalui expenses/expense_payment_allocations; cash count adalah snapshot dan selisih yang disetujui owner memakai account_adjustments. Kontribusi modal, return modal, prive, pinjaman pemilik, dan pembayaran kembali memakai D22 owner_funding_transactions serta FK sumber ketujuh financial_transactions. Klasifikasi ekuitas/kewajiban dipisahkan dari pendapatan/biaya. Status spesifikasi selesai; DDL, constraints, atomicity/idempotency, reversal, dan pengujian teknis tetap terbuka.
+
+
+### D22 / R-FIN-07 — persyaratan fisik
+Tambahkan `owner_funding_transaction_id` sebagai FK nullable ketujuh pada `financial_transactions`. CHECK wajib memastikan tepat satu dari tujuh FK sumber terisi; UNIQUE pada setiap FK sumber mencegah posting ganda. D22 wajib memiliki composite FK tenant-aware ke business/user/account, UNIQUE (business_id, transaction_number), UNIQUE (business_id, idempotency_key), CHECK amount>0, validasi enum tipe/status, approval owner sebelum POSTED, dan atomic posting D22 + financial_transactions + account_transactions. Kas kecil memakai akun PETTY_CASH; top-up transfer; expense payment; cash count snapshot; selisih melalui account_adjustments.
