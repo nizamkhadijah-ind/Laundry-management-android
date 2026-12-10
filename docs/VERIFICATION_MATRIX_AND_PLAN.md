@@ -694,3 +694,8 @@ Tidak ada DDL, Entity, DAO, schema server, migration, atau source aplikasi yang 
 ## Status CI terkini setelah merge PR dokumentasi Tahap 1–5 — 10 Desember 2026
 
 Commit merge PR #6 ke `main`: `56eacca6fa8c45e3cf2439e49f4b2bc38f12fd13`. Workflow push run `48569488772` terverifikasi berstatus `in_progress` saat audit Tahap 6. Belum ada kesimpulan `success` atau `failure` pada saat pencatatan. Run historis `48559088303` pada commit `3a38b0a28259faa99c400d377b4981a1b4eeda4c` tetap `completed / success`; hasil historis tersebut tidak boleh disamakan dengan run terbaru.
+
+
+### Addendum hasil akhir CI run pasca-merge PR #6 — 10 Desember 2026
+
+Run push `48569488772` pada commit `56eacca6fa8c45e3cf2439e49f4b2bc38f12fd13` kini berstatus `completed / success` (pemeriksaan ulang setelah snapshot awal `in_progress`). Ini hanya memperbarui status CI pada commit tersebut; bukti uji fisik dan acceptance milestone tetap terpisah.
