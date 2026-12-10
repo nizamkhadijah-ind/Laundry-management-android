@@ -1,6 +1,6 @@
 ### Tahap 8 — Kamus Data Final
 
-> **Status ownership dan daftar tabel per 2026-12-10:** G memiliki tiga tabel pengaturan; H memiliki 8 LOCAL+30 SERVER; E memiliki 26 LOCAL+2 SERVER; D memiliki `supplier_payments`; F memiliki `inventory_batch_allocations`. E27/E28 dan H-L07/H-L08 telah ditambahkan; A8–A10 dipertahankan hanya sebagai referensi legacy untuk audit variasi kolom terhadap G1–G3. Definisi, tipe, nullability, PK/FK, index, dan constraints masih belum TECH-VERIFIED.
+> **Status ownership dan daftar tabel per 2026-12-10:** baseline 172 identitas fisik (140 LOCAL+32 SERVER; 171 nama berbeda). G memiliki tiga tabel pengaturan; H memiliki 8 LOCAL+30 SERVER; E memiliki 26 LOCAL+2 SERVER; D memiliki `supplier_payments`; F memiliki `inventory_batch_allocations`. E27/E28 telah dipindahkan ke E; H-L07/H-L08 hanya mencatat nama dan fungsi karena sumber tidak memberikan daftar kolom. A8–A10 adalah referensi legacy untuk audit variasi field terhadap G1–G3. Definisi, tipe, nullability, PK/FK, index, dan constraints belum TECH-VERIFIED.
 
 ### Kelompok A: Identitas Usaha, Pengguna, dan Hak Akses
 
@@ -392,6 +392,18 @@ Berikutnya: Kelompok B — Pelanggan, Layanan, Tarif, Pesanan, dan Revisi.
 Kelompok ini sangat penting karena menjadi pusat transaksi aplikasi. Kita akan memastikan perhitungan harga, berat aktual, berat tagihan, diskon, biaya tambahan, dan revisi pesanan tidak menimbulkan ketidaksesuaian antara nota, pembayaran, dan laporan.
 
 ### Tahap 8 — Kamus Data Final
+
+### Audit perbedaan definisi legacy A8–A10 versus G1–G3
+
+Ownership fisik ketiga tabel sudah diputuskan berada di G. Definisi A8–A10 di bawah hanya dipertahankan untuk menelusuri perbedaan historis; jangan membuat tabel A kedua.
+
+| Tabel | Perbedaan yang ditemukan | Status field |
+|---|---|---|
+| `business_settings` | A8 memakai `value_type: STRING, INTEGER, BOOLEAN, JSON`; G1 memakai `STRING, NUMBER, BOOLEAN, JSON`. | OPEN — tetapkan apakah angka desimal memang diperlukan; `setting_value` tetap TEXT. |
+| `business_setting_versions` | A9 memakai `setting_value` dan `created_by_user_id`; G2 memakai `setting_value_snapshot`, `changed_by_user_id`, serta `change_reason`. | OPEN — putuskan nama snapshot, aktor perubahan, dan kebutuhan alasan perubahan berdasarkan aturan versi. |
+| `document_number_sequences` | A10 memakai `last_number` dan `number_width`; G3 memakai `next_number`, `padding_length`, `reset_policy`, serta menambahkan tipe PAYMENT/EXPENSE. | OPEN — perbedaan semantik counter harus diputuskan untuk mencegah off-by-one dan nomor terbit ganda. |
+
+G1–G3 adalah pemilik/domain kanonis, tetapi pilihan kolom final belum disahkan. Jangan menghapus definisi legacy sebelum perbedaan tersebut ditelusuri ke sumber dan diselesaikan.
 
 ### Kelompok B: Pelanggan, Layanan, Tarif, Pesanan, dan Revisi
 
