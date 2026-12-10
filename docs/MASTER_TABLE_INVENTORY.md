@@ -521,3 +521,22 @@ Tidak ada tabel baru atau migration yang dibuat.
 
 ### Rekonsiliasi R-FIN-07 — 10 Desember 2026
 D22 `owner_funding_transactions` dan D23 `cash_counts` ditambahkan sebagai identitas Domain D LOCAL dan MVP Inti. Kas kecil tidak menambah tabel: akun bertipe PETTY_CASH; top-up melalui transfer internal; pengeluaran melalui expense payment; cash count disimpan pada D23 `cash_counts`; selisih melalui account adjustment. Baseline target 177 identitas fisik (145 LOCAL+32 SERVER; 176 nama berbeda), Domain D=26 LOCAL, 80 MVP Inti+97 MVP Lanjutan. Verifikasi teknis tetap terbuka.
+
+
+## 17. Audit silang seluruh identitas — Consistency Gate Langkah 3 (2026-12-10)
+
+**Hasil: PASS — seluruh identitas aktif Domain A–H cocok antara Master Table Inventory, ERD Induk Final, dan Data Dictionary Final.**
+
+Audit menggunakan kunci `(database, table_name)` dan memeriksa semua baris inventaris, bukan sampling.
+
+- 178 identitas fisik aktif: 146 LOCAL + 32 SERVER.
+- 177 nama tabel berbeda.
+- Satu nama dengan dua identitas database yang sah: `partner_program_rules` (LOCAL cache; SERVER authoritative).
+- 178/178 identitas aktif ditemukan di ERD.
+- 178/178 identitas aktif ditemukan di Data Dictionary.
+- Tidak ada identitas aktif yang kehilangan domain atau database final.
+- `app_update_records` adalah satu kandidat deferred, dikecualikan dari hitungan.
+- A8–A10 tetap legacy pointer, bukan identitas tambahan; A11 `business_security_settings` tercatat sebagai identitas Domain A.
+- Rekonsiliasi per domain: A 8 LOCAL; B 15 LOCAL; C 15 LOCAL; D 26 LOCAL; E 26 LOCAL + 2 SERVER; F 23 LOCAL; G 25 LOCAL; H 8 LOCAL + 30 SERVER.
+
+**Batas audit:** PASS ini hanya untuk identitas, ownership, dan klasifikasi database. Definisi kolom, relasi, PK/FK, tenant constraints, UNIQUE/CHECK, index, referential action, DDL, migration, dan implementasi tidak dinyatakan lulus oleh pemeriksaan ini.
