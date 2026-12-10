@@ -98,3 +98,17 @@ Consistency Gate keseluruhan tetap **NOT PASSED / BLOCKED** untuk global schema 
 ## 14. Finalisasi spesifikasi fisik Domain A — DOC-027
 
 DOC-027 merinci kontrak fisik semua 8 tabel Domain A. Source audit menemukan Entity/DAO untuk A1–A5 dan A11; A6/A7 belum diimplementasikan. Room source version 5, tetapi schema JSON v5 belum tracked. Trigger existing membatasi primary active device, active session per device, dan pilihan timeout A11; trigger users role/status/must_change_pin yang diwajibkan DEC-091 belum ditemukan. Status spesifikasi Domain A SPECIFICATION-RESOLVED untuk review; implementasi PARTIAL / NOT TECH-VERIFIED. Tidak ada build/test dijalankan pada audit dokumentasi ini.
+
+
+## 15. Pembaruan audit fisik Domain A–H — DOC-027–035 (10 Desember 2026)
+
+DOC-029 sampai DOC-034 menambahkan kontrak fisik kandidat Domain C–H; DOC-035 mengaudit dependency lintas-domain. Putusan per domain:
+- C: 15 LOCAL; snapshot workflow, tasks, QC, handover, incident, rework, append-only events. Candidate keys C3/C7/C11 dan relasi sumber rework perlu disahkan sebelum DDL.
+- D: 26 LOCAL (25 MVP Inti + D20 MVP Lanjutan). D7 seven-source invariant, D16/D19 source combination, reversal dan atomic posting masih memerlukan keputusan/test.
+- E: 26 LOCAL + 2 SERVER; E12/E20 local cache, E27/E28 authoritative server. Ledger poin/kredit dipisah; full handover dan FEFO wajib.
+- F: 23 LOCAL; klasifikasi semua MVP Lanjutan sesuai Master Inventory. DEC-OPEN-04 FIFO vs weighted average dan DEC-OPEN-05 unit conversion tetap OPEN.
+- G: 25 LOCAL; G1–G3 owner canonical. DEC-OPEN-08 encryption/key recovery dan DEC-OPEN-09 retention tetap OPEN; SAF path, sequence gap, G6 OTHER source perlu ditutup.
+- H: 8 LOCAL + 30 SERVER. No cross-database FK; server engine/API/auth/signature deferred; H34/H35/H36 masih memiliki schema gaps.
+- Cross-domain: B/C/D/E order/payment/handover/loyalty boundaries, D/F no-double-post, E/H cache-authority, G/H restore/outbox/cursor telah dipetakan pada DOC-035.
+
+**Status:** spesifikasi fisik A–H tersedia untuk review; TECH-VERIFY tetap OPEN/BLOCKED karena tidak ada executable DDL, Room schema, server migration, migration tests, constraint-negative tests, atau runtime evidence yang dijalankan pada pekerjaan dokumentasi ini. Global schema freeze tetap NOT PASSED.
