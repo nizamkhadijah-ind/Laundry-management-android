@@ -1465,11 +1465,11 @@ erDiagram
     FINANCIAL_ACCOUNTS o|--o{ PAYMENT_METHODS : akun_default_opsional
     PAYMENT_METHODS ||--o{ EXPENSE_PAYMENT_ALLOCATIONS : metode_pembayaran
     EXPENSE_CATEGORIES ||--o{ EXPENSES : mengategorikan
-    PAYMENTS ||--o{ FINANCIAL_TRANSACTIONS : menghasilkan
+    PAYMENTS o|--o| FINANCIAL_TRANSACTIONS : source_payment_optional_unique
     FINANCIAL_TRANSACTIONS ||--o{ ACCOUNT_TRANSACTIONS : diposting
     EXPENSES ||--o{ EXPENSE_PAYMENT_ALLOCATIONS : dibayar
-    EXPENSE_PAYMENT_ALLOCATIONS ||--o{ FINANCIAL_TRANSACTIONS : menghasilkan
-    REFUNDS ||--o{ FINANCIAL_TRANSACTIONS : menghasilkan
+    EXPENSE_PAYMENT_ALLOCATIONS o|--o| FINANCIAL_TRANSACTIONS : source_expense_allocation_optional_unique
+    REFUNDS o|--o| FINANCIAL_TRANSACTIONS : source_refund_optional_unique
     CUSTOMER_DEPOSITS ||--o{ CUSTOMER_DEPOSIT_TRANSACTIONS : memiliki
     CUSTOMER_CREDITS ||--o{ CUSTOMER_CREDIT_TRANSACTIONS : memiliki
     RECEIVABLES ||--o{ RECEIVABLE_WRITE_OFFS : dikoreksi
@@ -1619,6 +1619,114 @@ erDiagram
     PACKAGE_ADDONS ||--o{ BUSINESS_ADDON_SUBSCRIPTIONS : dilanggan
     CENTRAL_BUSINESSES ||--o{ BUSINESS_ADDON_SUBSCRIPTIONS : memiliki_langganan
 ```
+
+
+
+#### Relasi FK tambahan hasil audit Langkah 4
+
+Relasi berikut melengkapi diagram domain 5.1–5.8. Diagram dipisah menurut konteks agar tidak mencampur database lokal dan server.
+
+```mermaid
+erDiagram
+    BUSINESSES ||--o| BUSINESS_SECURITY_SETTINGS : pengaturan_keamanan_opsional
+    BUSINESSES ||--o{ DOCUMENT_NUMBER_SEQUENCES : sequence_nomor
+    USERS ||--o{ PAYMENT_SETTLEMENTS : created_by
+    USERS o|--o{ PAYMENT_SETTLEMENTS : completed_by
+    PAYMENT_SETTLEMENTS ||--o{ PAYMENTS : komponen_settlement
+    FINANCIAL_ACCOUNTS ||--o{ ACCOUNT_ADJUSTMENTS : akun_adjustment
+    USERS ||--o{ ACCOUNT_ADJUSTMENTS : requested_by
+    USERS o|--o{ ACCOUNT_ADJUSTMENTS : approved_by
+    ACCOUNT_ADJUSTMENTS o|--o| FINANCIAL_TRANSACTIONS : source_adjustment_optional_unique
+    FINANCIAL_ACCOUNTS ||--o{ CASH_COUNTS : cash_count
+    USERS ||--o{ CASH_COUNTS : counted_by
+    USERS o|--o{ CASH_COUNTS : approved_by
+    CASH_COUNTS o|--o| ACCOUNT_ADJUSTMENTS : creates_optional_adjustment
+    FINANCIAL_ACCOUNTS ||--o{ OWNER_FUNDING_TRANSACTIONS : funding_account
+    USERS ||--o{ OWNER_FUNDING_TRANSACTIONS : owner
+    USERS ||--o{ OWNER_FUNDING_TRANSACTIONS : requested_by
+    USERS o|--o{ OWNER_FUNDING_TRANSACTIONS : approved_by
+    OWNER_FUNDING_TRANSACTIONS o|--o| FINANCIAL_TRANSACTIONS : source_owner_funding_optional_unique
+    CUSTOMER_DEPOSITS ||--o{ CUSTOMER_DEPOSIT_TRANSFERS : source_deposit
+    CUSTOMER_DEPOSITS ||--o{ CUSTOMER_DEPOSIT_TRANSFERS : destination_deposit
+    CUSTOMER_DEPOSIT_TRANSFERS ||--|{ CUSTOMER_DEPOSIT_TRANSACTIONS : transfer_ledger_pair
+    CUSTOMER_CREDITS ||--o{ CUSTOMER_CREDIT_TRANSFERS : source_credit
+    CUSTOMER_CREDITS ||--o{ CUSTOMER_CREDIT_TRANSFERS : destination_credit
+    CUSTOMER_CREDIT_TRANSFERS ||--|{ CUSTOMER_CREDIT_TRANSACTIONS : transfer_ledger_pair
+    PERFUME_PARTNER_PROFILES ||--o{ PARTNER_CREDIT_EXCHANGE_REQUESTS : requests
+    PARTNER_CREDIT_EXCHANGE_REQUESTS ||--o{ PARTNER_CREDIT_EXCHANGE_ALLOCATIONS : allocations
+    PARTNER_CREDIT_LOTS ||--o{ PARTNER_CREDIT_EXCHANGE_ALLOCATIONS : lot_usage
+    PARTNER_REWARDS ||--o{ PARTNER_REWARD_REDEMPTIONS : reward_cache
+    PERFUME_PARTNER_PROFILES ||--o{ PARTNER_REWARD_REDEMPTIONS : requests
+    PARTNER_REWARD_REDEMPTIONS ||--o{ PARTNER_POINT_REDEMPTION_ALLOCATIONS : allocations
+    PARTNER_POINT_LOTS ||--o{ PARTNER_POINT_REDEMPTION_ALLOCATIONS : lot_usage
+    INVENTORY_PURCHASES ||--o{ INVENTORY_PURCHASE_PAYMENTS : payment_allocations
+    SUPPLIER_PAYMENTS ||--o{ INVENTORY_PURCHASE_PAYMENTS : allocated_payment
+    INVENTORY_MOVEMENTS ||--o{ INVENTORY_BATCH_ALLOCATIONS : batch_usage
+    INVENTORY_STOCK_BATCHES ||--o{ INVENTORY_BATCH_ALLOCATIONS : allocated_batch
+    PAYMENTS ||--o{ PAYMENT_ATTACHMENTS : proof_files
+    ATTACHMENTS ||--o{ PAYMENT_ATTACHMENTS : payment_file
+    BUSINESS_ASSETS ||--o{ ASSET_ATTACHMENTS : asset_files
+    ATTACHMENTS ||--o{ ASSET_ATTACHMENTS : asset_file
+    ASSET_MAINTENANCE_RECORDS ||--o{ MAINTENANCE_ATTACHMENTS : maintenance_files
+    ATTACHMENTS ||--o{ MAINTENANCE_ATTACHMENTS : maintenance_file
+    USERS ||--o{ ASSET_INCIDENTS : reported_by
+    USERS ||--o{ ASSET_MAINTENANCE_RECORDS : created_by
+    USERS o|--o{ BUSINESS_SETTINGS : updated_by
+    USERS o|--o{ BUSINESS_SETTING_VERSIONS : changed_by
+    USERS o|--o{ PROMOTION_COMMUNICATIONS : created_by
+    USERS ||--o{ SUPPLIER_PAYMENTS : paid_by
+    USERS ||--o{ CUSTOMER_DEPOSIT_TRANSFERS : approved_by
+    USERS ||--o{ CUSTOMER_CREDIT_TRANSFERS : requested_by
+    USERS o|--o{ CUSTOMER_CREDIT_TRANSFERS : approved_by
+    BUSINESS_REGISTRATIONS ||--o{ BUSINESS_REGISTRATION_SERVICES : registered_services
+    SYNC_OPERATIONS ||--o{ SYNC_CONFLICTS : conflict_records
+    SYNC_OPERATIONS o|--o{ ANNOUNCEMENT_ACKNOWLEDGEMENT_QUEUE : ack_sync_operation
+```
+
+```mermaid
+erDiagram
+    CENTRAL_BUSINESSES ||--o{ BUSINESS_REGISTRATIONS : registrations
+    CENTRAL_BUSINESSES ||--o{ BUSINESS_SUBSCRIPTIONS : subscriptions
+    SUBSCRIPTION_PACKAGES ||--o{ BUSINESS_SUBSCRIPTIONS : selected_package
+    SUBSCRIPTION_PACKAGES ||--o{ PACKAGE_FEATURE_ASSIGNMENTS : feature_assignments
+    PACKAGE_FEATURES ||--o{ PACKAGE_FEATURE_ASSIGNMENTS : assigned_feature
+    BUSINESS_SUBSCRIPTIONS ||--o{ SUBSCRIPTION_HISTORY : history
+    SUBSCRIPTION_PACKAGES o|--o{ SUBSCRIPTION_HISTORY : previous_or_new_package
+    CENTRAL_BUSINESSES ||--o{ BUSINESS_ADDON_SUBSCRIPTIONS : addon_subscriptions
+    PACKAGE_ADDONS ||--o{ BUSINESS_ADDON_SUBSCRIPTIONS : selected_addon
+    CENTRAL_BUSINESSES ||--o{ BUSINESS_FEATURE_ENTITLEMENTS : entitlements
+    PACKAGE_FEATURES ||--o{ BUSINESS_FEATURE_ENTITLEMENTS : entitlement_feature
+    BUSINESS_SUBSCRIPTIONS o|--o{ BUSINESS_FEATURE_ENTITLEMENTS : source_subscription
+    BUSINESS_ADDON_SUBSCRIPTIONS o|--o{ BUSINESS_FEATURE_ENTITLEMENTS : source_addon
+    BUSINESS_TRIALS o|--o{ BUSINESS_FEATURE_ENTITLEMENTS : source_trial
+    MANUAL_FEATURE_GRANTS o|--o{ BUSINESS_FEATURE_ENTITLEMENTS : source_manual_grant
+    CENTRAL_BUSINESSES ||--o{ MANUAL_FEATURE_GRANTS : manual_grants
+    PACKAGE_FEATURES ||--o{ MANUAL_FEATURE_GRANTS : granted_feature
+    CENTRAL_ADMIN_USERS ||--o{ MANUAL_FEATURE_GRANTS : granted_by
+    CENTRAL_BUSINESSES ||--o{ BUSINESS_TRIALS : trials
+    TRIAL_POLICIES ||--o{ BUSINESS_TRIALS : trial_policy
+    CENTRAL_BUSINESSES ||--o{ SUBSCRIPTION_INVOICES : invoices
+    SUBSCRIPTION_INVOICES ||--o{ SUBSCRIPTION_INVOICE_ITEMS : invoice_items
+    SUBSCRIPTION_INVOICES ||--o{ SUBSCRIPTION_PAYMENTS : invoice_payments
+    CENTRAL_BUSINESSES ||--o{ BUSINESS_LICENSES : licenses
+    BUSINESS_LICENSES ||--o{ DEVICE_LICENSE_BINDINGS : device_bindings
+    CENTRAL_DEVICES ||--o{ DEVICE_LICENSE_BINDINGS : bound_device
+    BUSINESS_LICENSES ||--o{ LICENSE_CLAIMS : claims
+    CENTRAL_DEVICES ||--o{ LICENSE_CLAIMS : claimed_device
+    CENTRAL_BUSINESSES ||--o{ CENTRAL_APPROVAL_REQUESTS : approval_requests
+    CENTRAL_APPROVAL_REQUESTS ||--o{ CENTRAL_APPROVAL_DECISIONS : decisions
+    CENTRAL_ADMIN_USERS ||--o{ CENTRAL_APPROVAL_DECISIONS : decided_by
+    CENTRAL_BUSINESSES ||--o{ SYNC_EVENTS : sync_events
+    CENTRAL_ADMIN_USERS ||--o{ CENTRAL_ANNOUNCEMENTS : created_by
+    CENTRAL_ANNOUNCEMENTS ||--o{ ANNOUNCEMENT_TARGETS : targets
+    CENTRAL_ANNOUNCEMENTS ||--o{ ANNOUNCEMENT_ACKNOWLEDGEMENTS : acknowledgements
+    CENTRAL_BUSINESSES ||--o{ ANNOUNCEMENT_ACKNOWLEDGEMENTS : acknowledged_by_business
+    CENTRAL_ADMIN_USERS ||--o{ PARTNER_PROGRAM_RULES : rule_author
+```
+
+**Batas database:** E27 `partner_program_rules` dan H28+ adalah relasi server; E12 LOCAL `partner_program_rules`, E20 LOCAL `partner_rewards`, H-L07 announcement cache, dan H-L08 acknowledgement queue tidak boleh memiliki FK lintas database ke katalog/announcement server. ID pusat pada cache tetap referensi eksternal yang divalidasi melalui sync/API.
+
+**Kardinalitas posting keuangan:** setiap baris D7 `financial_transactions` harus memiliki tepat satu dari tujuh FK sumber. Setiap sumber hanya boleh menghasilkan 0..1 posting, bukan 1:N. Relasi sumber pada ERD menggunakan kardinalitas 0..1 pada sisi posting dan harus dijaga oleh UNIQUE source key/constraint pada audit fisik.
 
 ```mermaid
 flowchart TB
