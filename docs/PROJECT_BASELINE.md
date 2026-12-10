@@ -119,7 +119,8 @@ Lisensi aplikasi, kredit transaksi, dan poin loyalitas adalah tiga hak/saldo yan
 - Posting dan alokasi yang saling bergantung harus atomik dan idempotent.
 - Kegagalan salah satu bagian transaksi atomik harus membatalkan seluruh rangkaian.
 - Semua refund, koreksi, transfer saldo, dan write-off mencatat alasan, aktor, waktu, dan referensi transaksi asal.
-- Detail settlement, identitas payer, alokasi lintas order/customer, dan koreksi ledger masih memerlukan penyelesaian desain fisik serta verifikasi DDL/constraint. Hal tersebut adalah gap teknis, bukan alasan memindahkan cakupan fitur dari MVP.
+- Struktur settlement, payer, alokasi pembayaran/deposit/kredit, account adjustment, dan batas kredit pelanggan telah diputuskan pada tingkat spesifikasi melalui DEC-079–DEC-082. Verifikasi composite FK, ownership, batas alokasi, approval, atomicity, idempotency, DDL/constraint, dan migration tetap terbuka.
+- R-FIN-07 tetap OPEN: pemetaan ledger rinci untuk kas kecil serta setoran modal, prive, pengembalian modal, pinjaman pemilik, dan pembayaran kembali pinjaman harus direkonsiliasi lintas dokumen sebelum menetapkan sumber transaksi/FK atau DDL. Kebutuhan bisnisnya tetap tercakup dalam MVP.
 
 ## 6. Pelanggan, loyalitas, dan promosi
 
@@ -177,17 +178,17 @@ Baseline aktif mengikuti `MASTER_TABLE_INVENTORY.md`, ERD, Data Dictionary, dan 
 | A — Identitas | 7 | 0 | 7 |
 | B — Pelanggan, layanan, pesanan | 15 | 0 | 15 |
 | C — Produksi dan serah terima | 15 | 0 | 15 |
-| D — Keuangan | 21 | 0 | 21 |
+| D — Keuangan | 24 | 0 | 24 |
 | E — Loyalitas dan program mitra | 26 | 2 | 28 |
 | F — Persediaan dan aset | 23 | 0 | 23 |
 | G — Pengaturan, dokumen, backup | 25 | 0 | 25 |
 | H — Registrasi, lisensi, sinkronisasi | 8 | 30 | 38 |
-| **Total** | **140** | **32** | **172** |
+| **Total** | **143** | **32** | **175** |
 
 Rincian baseline:
-- 172 identitas fisik: 140 LOCAL + 32 SERVER.
-- 171 nama tabel berbeda; perbedaan satu identitas berasal dari tabel yang memiliki identitas LOCAL cache dan SERVER authoritative.
-- Klasifikasi produk: 75 MVP Inti + 97 MVP Lanjutan.
+- 175 identitas fisik: 143 LOCAL + 32 SERVER.
+- 174 nama tabel berbeda; satu nama tabel memiliki identitas fisik LOCAL cache dan SERVER authoritative.
+- Klasifikasi produk: 78 MVP Inti + 97 MVP Lanjutan.
 - `app_update_records` adalah kandidat yang belum disetujui dan tidak termasuk baseline.
 - `partner_program_rules` memiliki cache LOCAL dan sumber authoritative SERVER; `partner_rewards` juga memiliki cache LOCAL dan sumber authoritative SERVER sesuai inventaris.
 - Tidak ada foreign key lintas database LOCAL–SERVER.
@@ -209,7 +210,7 @@ Urutan milestone kerja:
   - M5-D: akun keuangan, pengeluaran, transfer, setoran/penarikan, dan koreksi.
 - M6 — Backup, pengingat, dan laporan dasar.
 
-Cakupan M5 yang komprehensif tetap MVP. M5-B/C/D hanya boleh dimulai setelah gap schema Domain D ditutup dan definisi yang relevan pada Data Dictionary, ERD, serta Physical Specification konsisten.
+Cakupan M5 yang komprehensif tetap MVP. M5-B/C/D hanya boleh dimulai setelah gap schema Domain D ditutup dan definisi yang relevan pada Data Dictionary, ERD, serta Physical Specification konsisten. Keputusan settlement DEC-079, transfer deposit/kredit DEC-080, account adjustment DEC-081, dan credit limit DEC-082 sudah specification-resolved; status tersebut tidak sama dengan TECH-VERIFIED.
 
 Setiap milestone harus memiliki kriteria penerimaan, pengujian otomatis yang relevan, dan pengujian pada perangkat fisik sebelum berlanjut. Status milestone hanya boleh dinyatakan lulus berdasarkan bukti aktual.
 
@@ -223,11 +224,12 @@ Hal berikut belum boleh dianggap final:
 - Framework, hosting, autentikasi, dan deployment backend.
 - Kebijakan retensi data.
 - Metode valuasi persediaan.
-- Detail settlement fisik untuk pembayaran campuran; struktur payer terstruktur; alokasi pembayaran/deposit/kredit; batas kredit pelanggan; dan sumber transaksi koreksi ledger.
+- R-FIN-07: pemetaan sumber dan posting ledger untuk kas kecil serta transaksi kas/modal/pemilik (setoran modal, prive, pengembalian modal, pinjaman, dan pembayaran kembali pinjaman).
+- Verifikasi teknis Domain D: composite FK/ownership, batas alokasi, approval, atomicity, idempotency, CHECK/UNIQUE atau mekanisme setara, DDL, dan migration.
 - Definisi fisik, relasi, PK/FK termasuk composite FK tenant, UNIQUE/CHECK, index, referential action, atomicity, DDL SQLite/Room/PostgreSQL, dan migration untuk domain yang belum TECH-VERIFIED.
 - Keputusan operasional tertentu seperti preset produksi dan aturan ekonomi program mitra tetap harus diselesaikan sebelum fitur terkait dibangun.
 
-Klasifikasi 75 MVP Inti dan 97 MVP Lanjutan telah direkonsiliasi pada inventaris; klasifikasi tersebut bukan pekerjaan terbuka. Verifikasi fisik skema dan implementasi tetap pekerjaan terpisah.
+Klasifikasi 78 MVP Inti dan 97 MVP Lanjutan telah direkonsiliasi pada inventaris; klasifikasi tersebut bukan pekerjaan terbuka. Verifikasi fisik skema dan implementasi tetap pekerjaan terpisah.
 
 ## 13. Aturan perubahan dokumen
 
