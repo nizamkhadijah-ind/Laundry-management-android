@@ -316,19 +316,19 @@ Status hanya boleh diperbarui berdasarkan commit, hasil CI, dan bukti uji perang
 
 ### Acuan UI/UX dan inventaris layar
 
-Sebelum implementasi UI pada setiap milestone, gunakan `docs/UI_UX_SPECIFICATION.md` bersama `docs/SCREEN_INVENTORY_AND_WIREFLOW.md`. DOC-012 menetapkan inventaris dan wireflow target, bukan perintah membuat semua layar sekaligus. Desain rinci hanya diselesaikan untuk layar milestone aktif setelah keputusan/permission yang relevan tersedia.
+Sebelum implementasi UI pada setiap milestone, gunakan `docs/UI_UX_SPECIFICATION.md` bersama `docs/SCREEN_INVENTORY_AND_WIREFLOW.md`. DOC-017 menetapkan inventaris dan wireflow target, bukan perintah membuat semua layar sekaligus. Desain rinci hanya diselesaikan untuk layar milestone aktif setelah keputusan/permission yang relevan tersedia.
 
 ## Acuan lintas milestone — NFR dan keamanan
 
-Gunakan [Non-Functional Requirements](./NON_FUNCTIONAL_REQUIREMENTS.md) (DOC-013) bersama [Security, Privacy & Backup](./SECURITY_PRIVACY_BACKUP.md) sebelum merancang acceptance atau implementasi slice. DOC-013 membedakan baseline yang sudah disepakati dari kontrol usulan dan keputusan TBD. Angka performa, parameter keamanan, retensi, enkripsi, dan kompatibilitas yang belum disetujui tidak boleh dijadikan asumsi kode. Setiap slice hanya mengambil requirement yang relevan dengan milestone aktif.
+Gunakan [Non-Functional Requirements](./NON_FUNCTIONAL_REQUIREMENTS.md) (DOC-016) bersama [Security, Privacy & Backup](./SECURITY_PRIVACY_BACKUP.md) sebelum merancang acceptance atau implementasi slice. DOC-013 membedakan baseline yang sudah disepakati dari kontrol usulan dan keputusan TBD. Angka performa, parameter keamanan, retensi, enkripsi, dan kompatibilitas yang belum disetujui tidak boleh dijadikan asumsi kode. Setiap slice hanya mengambil requirement yang relevan dengan milestone aktif.
 
 
 
 ## Gerbang spesifikasi fisik database per slice
 
-Gunakan [DOC-014 Audit Spesifikasi Fisik Database per Domain](./DATABASE_PHYSICAL_AUDIT_STAGE5.md) bersama Master Table Inventory, ERD, Data Dictionary, Physical Specification, Business Rules, Decision Register, dan Test Strategy. Identity PASS tidak berarti DDL/constraint/migration TECH-VERIFIED. Implementasi hanya boleh mengambil tabel yang dibutuhkan sub-milestone aktif setelah seluruh exit criteria DOC-014 terpenuhi. Domain H tetap ditahan sampai kontrak API/sync dan keputusan backend terkait cukup final; global DDL/schema freeze tidak diotorisasi.
+Gunakan [DOC-018 Audit Spesifikasi Fisik Database per Domain](./DATABASE_PHYSICAL_AUDIT_STAGE5.md) bersama Master Table Inventory, ERD, Data Dictionary, Physical Specification, Business Rules, Decision Register, dan Test Strategy. Identity PASS tidak berarti DDL/constraint/migration TECH-VERIFIED. Implementasi hanya boleh mengambil tabel yang dibutuhkan sub-milestone aktif setelah seluruh exit criteria DOC-018 terpenuhi. Domain H tetap ditahan sampai kontrak API/sync dan keputusan backend terkait cukup final; global DDL/schema freeze tidak diotorisasi.
 
 
 ## Gerbang spesifikasi fisik database per slice
 
-Gunakan [DOC-014 Audit Spesifikasi Fisik Database per Domain](./DATABASE_PHYSICAL_AUDIT_STAGE5.md) bersama Master Table Inventory, ERD, Data Dictionary, Physical Specification, Business Rules, Decision Register, dan Test Strategy. Identity PASS tidak berarti DDL/constraint/migration TECH-VERIFIED. Implementasi hanya boleh mengambil tabel yang dibutuhkan sub-milestone aktif setelah seluruh exit criteria DOC-014 terpenuhi. Domain H tetap ditahan sampai kontrak API/sync dan keputusan backend terkait cukup final; global DDL/schema freeze tidak diotorisasi.
+Gunakan [DOC-018 Audit Spesifikasi Fisik Database per Domain](./DATABASE_PHYSICAL_AUDIT_STAGE5.md) bersama Master Table Inventory, ERD, Data Dictionary, Physical Specification, Business Rules, Decision Register, dan Test Strategy. Identity PASS tidak berarti DDL/constraint/migration TECH-VERIFIED. Implementasi hanya boleh mengambil tabel yang dibutuhkan sub-milestone aktif setelah seluruh exit criteria DOC-018 terpenuhi. Domain H tetap ditahan sampai kontrak API/sync dan keputusan backend terkait cukup final; global DDL/schema freeze tidak diotorisasi.
