@@ -30,7 +30,7 @@ Catat tanggal, dokumen/Decision ID, perubahan, alasan, dampak database/kode/migr
 
 | 10 Des 2026 | DEC-085 — `business_security_settings` disahkan sebagai A11 Domain A / LOCAL / MVP Inti. A8–A10 tetap legacy pointer Domain G. ERD, Data Dictionary Final/Group A, Master Table Inventory, Project Baseline, Decision Register, Risk Register, Verification Matrix, dan Consistency Gate diselaraskan; baseline menjadi 178 identitas fisik (146 LOCAL+32 SERVER; 177 nama berbeda). | Rekonsiliasi identitas/ownership saja; implementasi Room v4 dipertahankan; tidak membuat tabel, DDL, atau migration baru. Detail fisik belum TECH-VERIFIED. | Commit dokumentasi DEC-085 | PASS — identity reconciliation; technical verification remains open |
 
-## Implementasi yang tercatat
+| 10 Des 2026 | Langkah 5 — audit dependency dan kesiapan pengujian: peta dependency M0–M6/H dicatat; test readiness dinilai PARTIAL/NOT READY; baseline aktif 178 identitas diselaraskan pada dokumen arsitektur/produk/fisik/register; temuan schema Room v5 belum diekspor, CI pascaperubahan kode belum ada, belum ada androidTest, dan konflik scope UI pegawai M1 dicatat. | Roadmap, Test Strategy, Verification Matrix 2Z.6, Consistency Gate Matrix Bagian 13, Risk Register R-TEST-01/02 dan R-ROADMAP-01; referensi CI run 48506083820 pada commit 5084adcf dan code commit 4af66c4 setelahnya. | Dokumentasi saja; tidak ada DDL, Entity, DAO, migration, atau kode aplikasi diubah. | Langkah 5 IN PROGRESS / NOT PASS; gate keseluruhan tetap IN PROGRESS |\n\n## Implementasi yang tercatat
 - Android Kotlin, Jetpack Compose, Material 3, Room.
 - Onboarding/setup usaha dan owner sudah diimplementasikan.
 - Commit implementasi onboarding yang tercatat pada baseline konteks: 83f2a77bf8a0608941ac4af74bdc23d6040a0469.
