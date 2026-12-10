@@ -1499,7 +1499,7 @@ Contoh metode: tunai, transfer bank, QRIS, dompet digital, kartu debit/kredit, d
 
 Metode pembayaran berbeda dari rekening penerima. Satu metode dapat diarahkan ke rekening usaha yang sesuai.
 
-### D3. `payment_settlements`
+### D3A. `payment_settlements`
 
 MVP Inti
 
@@ -1538,7 +1538,7 @@ Mencatat penerimaan pembayaran pelanggan.
 | business_id          | TEXT    | Wajib                                  |
 | payment_number       | TEXT    | Wajib, unik per usaha                  |
 | idempotency_key      | TEXT    | Wajib                                  |
-| settlement_id        | TEXT    | FK ke payment_settlements              |
+| settlement_id        | TEXT    | Wajib, FK ke payment_settlements        |
 | payer_customer_id     | TEXT    | Nullable, FK ke customers              |
 | payment_method_id    | TEXT    | FK                                     |
 | financial_account_id | TEXT    | FK                                     |
@@ -1930,6 +1930,8 @@ Mencatat pemindahan deposit antar pelanggan.
 | destination_deposit_id | TEXT    | FK        |
 | amount                 | INTEGER | Rupiah    |
 | reason                 | TEXT    | Wajib     |
+| transfer_status        | TEXT    | PENDING, COMPLETED, CANCELLED |
+| idempotency_key        | TEXT    | Wajib, unik per usaha |
 | approved_by_user_id    | TEXT    | Wajib     |
 | created_at             | INTEGER | Wajib     |
 
