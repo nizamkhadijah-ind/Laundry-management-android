@@ -143,3 +143,8 @@ Tambahkan skenario berikut ke eksekusi acceptance M1-02:
 | TC-M1-EMP-014 | Pegawai mencoba edit/reset atau akses fungsi OWNER | Ditolak di use case/repository meskipun UI dipanggil langsung. |
 
 TC di atas adalah acceptance yang harus dibuat/dijalankan pada milestone implementasi, bukan bukti bahwa test source atau test run sudah ada/lulus. Schema export v5 dan migration test harus direkonsiliasi pada Tahap 5.
+
+
+### Addendum DB-M102 — test teknis wajib Tahap 5 (DOC-023)
+
+Tambahkan/selaraskan test DB-M102-01 s.d. DB-M102-13 pada DOC-023: invalid role/status/must_change_pin ditolak DB; composite FK session menolak business mismatch untuk user/device; deactivation/reset atomik dengan session revocation dan audit; audit failure rollback; audit event tidak mengandung PIN/hash/salt/token; update/delete audit ditolak; fresh DB dan upgrade v4→v5 memastikan trigger terpasang dan data terjaga; Room schema export cocok dengan Entity/migration dan disimpan di Git. Ini acceptance yang harus dijalankan, bukan klaim test telah lulus.
