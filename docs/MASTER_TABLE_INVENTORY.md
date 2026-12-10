@@ -570,3 +570,22 @@ DOC-030 dan DOC-032 diperketat setelah pemeriksaan kedua:
 - F12/F13 memerlukan snapshot cutoff/watermark yang stabil; DD saat ini belum menampilkan field tersebut.
 - F17 perlu unique key movement + batch untuk menghindari alokasi ganda.
 Status seluruh item tetap OPEN/TECH-VERIFY OPEN sampai schema dan tests tersedia.
+
+## Addendum implementasi database lokal A/B/C/D/G — DOC-037–040 (11 Desember 2026)
+
+Target implementasi lokal mencakup 86 tabel: A=8, B=15, C=15, D=25 (D20 deferred), G=23 (G18/G19 deferred). Target Room v10 melalui migration bertahap v5→v6 A→v7 B→v8 C→v9 D→v10 G.
+
+| Domain | Status implementasi dokumen | Blocker |
+|---|---|---|
+| A | Target DDL/constraint ditetapkan; struktur SQLite awal tervalidasi | Schema export 5.json, rebuild migration, Room Entity/DAO/test |
+| B | Target DDL/constraint ditetapkan; struktur SQLite awal tervalidasi | Room Entity/DAO, migration, normalizer dan idempotency tests |
+| C | Target DDL/constraint ditetapkan; struktur SQLite awal tervalidasi | Room Entity/DAO, aggregate/concurrency tests |
+| D | Target DDL/constraint ditetapkan; struktur SQLite awal tervalidasi | Room migration, ledger/atomicity/concurrency tests; D20 menunggu F6 |
+| G | Target DDL/constraint ditetapkan; struktur SQLite awal tervalidasi | Room migration, backup/restore/device tests; G18/G19 menunggu F |
+
+Validasi lokal SQLite 3.46.1: 86 tabel, 141 index, 181 trigger, foreign_key_check kosong, behavioral smoke test terpilih PASS. Ini bukan TECH-VERIFY Room/Android PASS. Migration code, Room Entity/DAO, schema export v6–v10, build, dan device tests belum dilakukan.
+
+DOC-037: LOCAL_DATABASE_IMPLEMENTATION_A_B_C_D_G.md  
+DOC-038: LOCAL_DATABASE_MIGRATION_PLAN_V5_V10.md  
+DOC-039: LOCAL_DATABASE_CONSTRAINT_TEST_MATRIX_A_B_C_D_G.md  
+DOC-040: SQLITE_SCHEMA_VALIDATION_REPORT_A_B_C_D_G.md
