@@ -696,7 +696,7 @@ Fondasi Room core sudah ada dan CI pernah berhasil pada commit kode sebelumnya, 
 
 ### C. Temuan konsistensi scope dan keputusan terbuka
 
-1. Roadmap M1-02 mengecualikan UI login dan manajemen staf, tetapi commit `4af66c4` menambah `EmployeeManagementScreen` dan `ForcePinChangeScreen`. Decision Register belum memuat keputusan eksplisit untuk menyelaraskan scope UI tersebut. Acceptance ID khusus juga belum dicantumkan. Ini memerlukan klarifikasi pengguna; kode yang sudah ada bukan persetujuan scope.
+1. Temuan scope `EmployeeManagementScreen` dan `ForcePinChangeScreen` telah diselesaikan melalui DEC-090 (APPROVED-USER, 10 Des 2026): UI pengelolaan pegawai dasar dan forced PIN change masuk M1-02; UI login umum tetap di luar cakupan. Roadmap dan acceptance telah diselaraskan. Ini menutup konflik scope, bukan membuktikan implementasi lulus.
 2. DEC-OPEN-01 dan DEC-OPEN-11 membatasi finalisasi acceptance M4 (default workflow dan default partial handover).
 3. DEC-OPEN-04 dan DEC-OPEN-05 membatasi valuation/purchasing Domain F (metode costing dan konversi unit).
 4. DEC-OPEN-08 dan DEC-OPEN-09 perlu ditutup sesuai kebutuhan sebelum backup terenkripsi, retensi, dan rilis luas dinyatakan aman.
@@ -707,10 +707,10 @@ Fondasi Room core sudah ada dan CI pernah berhasil pada commit kode sebelumnya, 
 
 **AUDIT DEPENDENCY: PARTIAL. TEST READINESS: NOT READY FOR BROAD IMPLEMENTATION. LANGKAH 5: IN PROGRESS / NOT PASS.**
 
-Alasan utama: dependency urutan MVP telah dipetakan, tetapi kesiapan implementasi dan pengujian belum terpenuhi. Schema export v5 belum ada; tidak ada CI setelah perubahan kode v5; workflow hanya manual; tidak ada instrumentation/device evidence; test operasional B–H belum tersedia; dan scope employee management/forced PIN UI belum selaras dengan keputusan/roadmap.
+Alasan utama: dependency urutan MVP telah dipetakan, tetapi kesiapan implementasi dan pengujian belum terpenuhi. Schema export v5 belum ada; tidak ada CI setelah perubahan kode v5; workflow hanya manual; tidak ada instrumentation/device evidence; dan test operasional B–H belum tersedia. Konflik scope M1-02 telah ditutup melalui DEC-090 dan bukan lagi blocker.
 
 ### E. Batas pekerjaan
 
 - Tidak ada DDL, Entity, DAO, server schema, migration, atau kode aplikasi yang dibuat/diubah dalam audit ini.
 - Tidak ada build/test baru yang dijalankan. Run `48506083820` hanya dicatat sebagai hasil historis pada commit lama.
-- Langkah 4 tetap COMPLETE; Langkah 5 belum PASS; consistency gate keseluruhan tetap IN PROGRESS. Langkah berikutnya dalam urutan enam tahap tidak dijalankan dalam catatan ini.
+- Langkah 4 tetap COMPLETE; Langkah 5 belum PASS; consistency gate keseluruhan tetap IN PROGRESS. Keputusan scope M1-02 telah diformalkan sebagai DEC-090. Langkah berikutnya dalam urutan enam tahap tidak dijalankan dalam catatan ini.
