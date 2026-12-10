@@ -164,7 +164,7 @@ WhatsApp:
 - Penyesuaian akun memakai `account_adjustments`; `financial_transactions` harus memiliki tepat satu sumber dari enam FK yang ditetapkan DEC-081: `payment_id`, `expense_payment_allocation_id`, `refund_id`, `supplier_payment_id`, `account_transfer_id`, atau `account_adjustment_id`.
 - `customers.credit_limit_amount` menggunakan integer Rupiah: 0 = fasilitas kredit tidak diberikan, nilai positif = batas kredit, NULL = tanpa batas. Perubahan batas harus diaudit; pengecualian/kelebihan batas memerlukan approval owner sesuai kebijakan.
 - Keputusan ini specification-resolved (DEC-079–DEC-082), tetapi belum berarti TECH-VERIFIED. Composite FK, ownership, batas alokasi, approval, atomicity, idempotency, constraint, DDL, dan migration tetap harus diuji.
-- R-FIN-07 masih OPEN: kebutuhan kas kecil dan transaksi modal/pemilik tetap bagian cakupan produk, tetapi pemetaan sumber, akun, serta posting ledger rinci belum diputuskan lintas dokumen. Jangan mengarang FK atau pola posting sebelum keputusan dan rekonsiliasi dokumen selesai.
+- R-FIN-07 SPECIFICATION-RESOLVED melalui DEC-083/084: kas kecil memakai akun PETTY_CASH, transfer top-up, expense payment, cash count snapshot dan adjustment selisih; transaksi pemilik memakai D22 dan FK sumber ketujuh. Verifikasi teknis tetap OPEN.
 
 ## 12. Membership dan loyalitas pelanggan
 
@@ -198,7 +198,7 @@ WhatsApp:
 
 ## 15. Persediaan, pembelian, pemasok, dan aset
 
-Baseline database proyek terdiri dari 176 identitas fisik (144 LOCAL + 32 SERVER) dengan 174 nama tabel berbeda; Domain D berjumlah 24 identitas LOCAL. Modul persediaan dan aset tetap dibangun bertahap sesuai Roadmap; inventaris global ini tidak berarti seluruh tabel atau seluruh fitur persediaan harus diimplementasikan pada tahap awal MVP. Modul persediaan dan aset tetap dibangun bertahap sesuai Roadmap; inventaris global ini tidak berarti seluruh tabel atau seluruh fitur persediaan harus diimplementasikan pada tahap awal MVP.
+Baseline database proyek terdiri dari 176 identitas fisik (144 LOCAL + 32 SERVER) dengan 175 nama tabel berbeda; Domain D berjumlah 25 identitas LOCAL. Modul persediaan dan aset tetap dibangun bertahap sesuai Roadmap; inventaris global ini tidak berarti seluruh tabel atau seluruh fitur persediaan harus diimplementasikan pada tahap awal MVP. Modul persediaan dan aset tetap dibangun bertahap sesuai Roadmap; inventaris global ini tidak berarti seluruh tabel atau seluruh fitur persediaan harus diimplementasikan pada tahap awal MVP.
 - Inventory movement adalah sumber kebenaran stok.
 - Purchase order/dokumen pembelian tidak menambah stok; penerimaan barang yang valid menambah stok.
 - Penerimaan parsial didukung.
