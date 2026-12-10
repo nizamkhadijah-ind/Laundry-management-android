@@ -300,7 +300,7 @@ Peta berikut mengatur urutan dependency yang sudah dinyatakan pada ERD/Data Dict
 
 ### Keputusan terbuka yang membatasi slice tertentu
 
-- DEC-OPEN-01 (default workflow produksi) dan DEC-OPEN-11 (default partial handover) harus ditutup sebelum acceptance M4 dibekukan.
+- DEC-OPEN-01 dan DEC-OPEN-11 telah ditutup melalui DEC-092/DEC-093. M4 memakai preset Medium; tahap dapat diaktifkan/nonaktifkan oleh Owner, tanpa editor workflow bebas pada MVP. Partial handover nonaktif secara default dan dapat diaktifkan Owner. Snapshot workflow order lama wajib dipertahankan.
 - DEC-OPEN-04 (FIFO vs weighted average) dan DEC-OPEN-05 (konversi satuan) membatasi valuation/purchasing inventory Domain F; tidak menjadi blocker M1–M5 lokal.
 - DEC-OPEN-08 (enkripsi DB lokal/backup) dan DEC-OPEN-09 (retensi/penghapusan) harus diselesaikan sesuai kebutuhan sebelum backup aman dan rilis luas.
 - DEC-058, DEC-OPEN-06, dan DEC-OPEN-07 hanya memblokir desain server/H/sync; bukan alasan menunda slice lokal yang tidak memerlukan server.
@@ -349,3 +349,8 @@ M1-02 memerlukan fondasi teknis minimum `user_sessions` dan `registered_devices`
 ### Addendum TECH-VERIFY M1-02 — Tahap 5 (DOC-023)
 
 Audit source menemukan fondasi Room v5 untuk users/devices/sessions, tetapi `audit_logs` belum menjadi Entity/DAO; edit pegawai dan reset PIN OWNER belum tersedia; DB belum enforce role/status/must_change_pin. Deactivation sudah mengakhiri sesi dalam transaksi, tetapi belum mencatat audit. Schema export v5 tersedia dalam CI artifact, namun snapshot belum tracked di Git. M1-02 tetap BLOCKED sampai temuan tersebut diimplementasikan dan test lulus. UI login umum tetap M1-04. Lihat DOC-023.
+
+
+### Addendum Tahap 3 — penutupan keputusan bisnis MVP (DOC-025)
+
+DEC-092 menetapkan preset Medium sebagai default produksi, tahap yang tersedia dapat diaktifkan/nonaktifkan Owner, dan editor workflow bebas ditunda. DEC-093 menetapkan partial handover nonaktif secara default dan dapat diaktifkan Owner. Snapshot workflow order lama tidak berubah saat konfigurasi diperbarui. Kedua keputusan tidak mengubah schema/DDL atau source aplikasi; implementasi dan acceptance M4 tetap harus dibuktikan pada milestone terkait.
