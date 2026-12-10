@@ -120,7 +120,7 @@ Lisensi aplikasi, kredit transaksi, dan poin loyalitas adalah tiga hak/saldo yan
 - Kegagalan salah satu bagian transaksi atomik harus membatalkan seluruh rangkaian.
 - Semua refund, koreksi, transfer saldo, dan write-off mencatat alasan, aktor, waktu, dan referensi transaksi asal.
 - Struktur settlement, payer, alokasi pembayaran/deposit/kredit, account adjustment, dan batas kredit pelanggan telah diputuskan pada tingkat spesifikasi melalui DEC-079–DEC-082. Verifikasi composite FK, ownership, batas alokasi, approval, atomicity, idempotency, DDL/constraint, dan migration tetap terbuka.
-- R-FIN-07 SPECIFICATION-RESOLVED melalui DEC-083/084: kas kecil memakai akun PETTY_CASH; top-up melalui transfer; pengeluaran melalui expense payment; setiap pemeriksaan disimpan di D23 cash_counts; selisih melalui account adjustment. Transaksi pemilik memakai D22 dan FK sumber ketujuh. Verifikasi teknis/DDL tetap OPEN.
+- R-FIN-07 SPECIFICATION-RESOLVED melalui DEC-083/084: kas kecil memakai akun PETTY_CASH; top-up melalui transfer; pengeluaran melalui expense payment; setiap pemeriksaan disimpan di D23 cash_counts; variance nonnol yang disetujui owner memakai account_adjustments berkategori CASH_VARIANCE. Transaksi pemilik memakai D22 dan FK sumber ketujuh. Verifikasi teknis/DDL tetap OPEN.
 
 ## 6. Pelanggan, loyalitas, dan promosi
 
