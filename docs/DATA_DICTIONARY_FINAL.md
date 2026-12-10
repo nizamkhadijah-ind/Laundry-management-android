@@ -1966,7 +1966,7 @@ Mencatat perpindahan uang antar akun usaha. Transfer adalah perpindahan internal
 - `businesses` 1:N `account_transfers`.
 - `financial_accounts` 1:N `account_transfers` melalui dua FK berbeda: `from_account_id` dan `to_account_id`.
 - `users` 1:N `account_transfers` melalui `transferred_by`.
-- Transfer berstatus COMPLETED menjadi satu-satunya sumber `financial_transactions` dengan `source_type = ACCOUNT_TRANSFER`; `source_id` menunjuk `account_transfers.id`.
+- Transfer berstatus COMPLETED menjadi sumber satu `financial_transactions` dengan `transaction_type = ACCOUNT_TRANSFER` dan `account_transfer_id` yang mereferensikan `account_transfers.id`; gunakan FK eksplisit ini, bukan pasangan polimorfik `source_type`/`source_id`.
 - Satu transfer selesai menghasilkan tepat dua posting `account_transactions`: OUT pada akun asal dan IN pada akun tujuan, dengan nominal transfer identik.
 - `transfer_fee` bukan bagian dari nominal yang diterima akun tujuan. Biaya tersebut dicatat sebagai pengeluaran terpisah dan tidak boleh digabung ke dua posting transfer.
 
