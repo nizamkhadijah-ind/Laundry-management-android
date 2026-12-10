@@ -258,3 +258,9 @@ Index: PK `business_id` cukup.
 ## 7. Putusan Domain A
 
 **Spesifikasi fisik Domain A: SPECIFICATION-RESOLVED untuk review. Implementasi: PARTIAL / NOT TECH-VERIFIED.** Gap implementasi utama adalah A6/A7 belum ada di Room, constraint users belum ditegakkan, constraint enum/boolean sebagian belum ditegakkan, dan schema snapshot v5 belum tracked. Domain A tidak dapat diberi status PASS sampai seluruh acceptance di atas dibuktikan.
+
+## Addendum finalisasi teknis — DOC-036 (11 Desember 2026)
+
+DOC-036 `docs/TECHNICAL_FINALIZATION_DECISIONS_A-H.md` dan DEC-107–115 pada Decision Register adalah keputusan teknis terbaru dan mengesampingkan status residual yang lebih lama pada dokumen ini bila berbeda.
+
+**Status:** Kontrak fisik RESOLVED; A6/A7 dan beberapa constraint masih implementation gap / TECH-VERIFY OPEN. Spesifikasi keputusan tidak sama dengan DDL/migration/runtime TECH-VERIFY. Tidak ada implementasi atau pengujian yang diklaim dari addendum dokumentasi ini.
