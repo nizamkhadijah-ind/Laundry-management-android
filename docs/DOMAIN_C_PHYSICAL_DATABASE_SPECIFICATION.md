@@ -237,3 +237,12 @@ Semua index di atas adalah kandidat spesifikasi. Finalisasi terhadap query DAO d
 DOC-036 `docs/TECHNICAL_FINALIZATION_DECISIONS_A-H.md` dan DEC-107–115 pada Decision Register adalah keputusan teknis terbaru dan mengesampingkan status residual yang lebih lama pada dokumen ini bila berbeda.
 
 **Status:** Candidate keys C3/C7/C11 dan source exclusivity C15 disahkan melalui DEC-107; C9/C10 tetap MVP Lanjutan; TECH-VERIFY OPEN. Spesifikasi keputusan tidak sama dengan DDL/migration/runtime TECH-VERIFY. Tidak ada implementasi atau pengujian yang diklaim dari addendum dokumentasi ini.
+
+## Addendum implementasi SQLite — DOC-037
+
+- C3/C7 candidate key: UNIQUE(business_id,order_id,order_item_id,id); C11 candidate key: UNIQUE(business_id,order_id,id).
+- C15/rework wajib tepat satu sumber: incident atau quality_check. Incident boleh order-level atau harus order_item sama; QC harus order/item sama.
+- C12 kuantitas handover kumulatif dibandingkan dengan actual_weight_grams untuk KG dan quantity untuk unit lain.
+- Handover saat order belum PAID hanya boleh dengan payment_override_used=1, reason tidak kosong, dan pelaksana OWNER aktif.
+- C12 hanya menerima item dari handover header COMPLETED.
+- Aggregate handover/storage checks harus dijalankan dalam transaksi write-locked.
