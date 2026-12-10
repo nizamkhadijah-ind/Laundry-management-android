@@ -1,6 +1,6 @@
 # Physical Database Specification — Laundry Management Android
 
-**Status:** standar fisik global dan keputusan implementasi konseptual untuk baseline 176 identitas fisik (144 LOCAL+32 SERVER; 175 nama berbeda) pada Master Table Inventory. Spesifikasi per kolom, PK/FK, index, CHECK, referential action, dan migration belum seluruhnya TECH-VERIFIED; `app_update_records` tetap kandidat terpisah dan tidak dihitung.  
+**Status:** standar fisik global dan keputusan implementasi konseptual untuk baseline 177 identitas fisik (145 LOCAL+32 SERVER; 176 nama berbeda) pada Master Table Inventory. Spesifikasi per kolom, PK/FK, index, CHECK, referential action, dan migration belum seluruhnya TECH-VERIFIED; `app_update_records` tetap kandidat terpisah dan tidak dihitung.  
 **Authority:** dibaca bersama `MASTER_TABLE_INVENTORY.md`, `ERD_INDUK_FINAL.md`, `DATA_DICTIONARY_FINAL.md`, dan `BUSINESS_RULES.md`. Jika ada konflik, keputusan pengguna terbaru dan Decision Register menjadi dasar rekonsiliasi. Dokumen ini tidak mengarang definisi kolom yang belum memiliki sumber keputusan.
 
 ## 1. Database boundary
@@ -164,7 +164,7 @@ CHECK SQL saja tidak cukup untuk aturan lintas baris atau agregat. Aturan terseb
 - Tabel/aturan konversi unit.
 - Relasi maintenance cost ke expense.
 - Retensi data dan parameter backup encryption/KDF.
-- Klasifikasi MVP per tabel di luar Domain D masih harus dijaga konsisten dengan Master Table Inventory dan keputusan scope; baseline inventaris saat ini 79 MVP Inti dan 97 MVP Lanjutan.
+- Klasifikasi MVP per tabel di luar Domain D masih harus dijaga konsisten dengan Master Table Inventory dan keputusan scope; baseline inventaris saat ini 80 MVP Inti dan 97 MVP Lanjutan.
 
 ## 11. Checklist sebelum tabel boleh diimplementasikan
 
@@ -187,10 +187,10 @@ Dokumen ini merupakan standar kerja fisik, bukan DDL siap migrasi. DDL harus dib
 - G: `business_settings`, `business_setting_versions`, `document_number_sequences`.
 - H LOCAL: `central_approval_request_queue`, `central_announcement_cache`, `announcement_acknowledgement_queue`; H=8 LOCAL+30 SERVER.
 - E SERVER: `partner_program_rules` authoritative dan `central_partner_rewards`; E LOCAL juga memiliki cache `partner_program_rules`.
-- D LOCAL: 25 tabel termasuk `payment_settlements` (D3A), `account_adjustments` (D8A), dan `customer_credit_transfers` (D19A); `supplier_payments` tetap MVP Lanjutan. F LOCAL: `inventory_batch_allocations`.
+- D LOCAL: 26 tabel termasuk `payment_settlements` (D3A), `account_adjustments` (D8A), dan `customer_credit_transfers` (D19A); `supplier_payments` tetap MVP Lanjutan. F LOCAL: `inventory_batch_allocations`.
 - Server acknowledgement: `announcement_acknowledgements`.
 
-Ini menetapkan ownership dan baseline inventaris, bukan kelengkapan schema. Total aktif 176 identitas fisik (144 LOCAL+32 SERVER), 175 nama berbeda; Domain D=25 LOCAL (24 MVP Inti + 1 MVP Lanjutan). Kolom, PK/FK, unique/check, index, tenant constraints, atomicity/idempotency, dan migration tetap perlu diuji.
+Ini menetapkan ownership dan baseline inventaris, bukan kelengkapan schema. Total aktif 176 identitas fisik (144 LOCAL+32 SERVER), 175 nama berbeda; Domain D=26 LOCAL (25 MVP Inti + 1 MVP Lanjutan). Kolom, PK/FK, unique/check, index, tenant constraints, atomicity/idempotency, dan migration tetap perlu diuji.
 
 
 ## R-FIN-07 — keputusan konseptual final (10 Desember 2026)
@@ -198,4 +198,8 @@ Kas kecil menggunakan akun PETTY_CASH; top-up melalui transfer internal; pengelu
 
 
 ### D22 / R-FIN-07 — persyaratan fisik
-Tambahkan `owner_funding_transaction_id` sebagai FK nullable ketujuh pada `financial_transactions`. CHECK wajib memastikan tepat satu dari tujuh FK sumber terisi; UNIQUE pada setiap FK sumber mencegah posting ganda. D22 wajib memiliki composite FK tenant-aware ke business/user/account, UNIQUE (business_id, transaction_number), UNIQUE (business_id, idempotency_key), CHECK amount>0, validasi enum tipe/status, approval owner sebelum POSTED, dan atomic posting D22 + financial_transactions + account_transactions. Kas kecil memakai akun PETTY_CASH; top-up transfer; expense payment; cash count snapshot; selisih melalui account_adjustments.
+Tambahkan `owner_funding_transaction_id` sebagai FK nullable ketujuh pada `financial_transactions`. CHECK wajib memastikan tepat satu dari tujuh FK sumber terisi; UNIQUE pada setiap FK sumber mencegah posting ganda. D22 wajib memiliki composite FK tenant-aware ke business/user/account, UNIQUE (business_id, transaction_number), UNIQUE (business_id, idempotency_key), CHECK amount>0, validasi enum tipe/status, approval owner sebelum POSTED, dan atomic posting D22 + financial_transactions + account_transactions. Kas kecil memakai akun PETTY_CASH; top-up transfer; expense payment; D23 `cash_counts` menyimpan snapshot hitung fisik; selisih melalui account_adjustments.
+
+
+### D23 / cash_counts — persyaratan fisik
+Simpan setiap pemeriksaan fisik kas kecil, termasuk tanpa selisih. `variance_amount = physical_amount - ledger_balance_snapshot` dihitung sistem. Variance nol tidak membuat posting. Variance bukan nol wajib alasan dan approval owner; satu adjustment IN/OUT dibuat atomik dan direferensikan oleh `account_adjustment_id`. Wajib composite FK tenant-aware, UNIQUE (business_id,cash_count_number), UNIQUE(account_adjustment_id) nullable, CHECK physical_amount>=0 dan variance sesuai hitungan, status transition terkontrol, append-only, serta idempotency. Cash count bukan sumber `financial_transactions` langsung.
