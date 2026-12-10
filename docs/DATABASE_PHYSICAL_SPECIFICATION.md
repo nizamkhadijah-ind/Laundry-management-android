@@ -232,3 +232,10 @@ DOC-014 `DATABASE_PHYSICAL_AUDIT_STAGE5.md` menjadi catatan audit status per dom
 ## 15. TECH-VERIFY M1-02 — hasil source/schema crosswalk (DOC-023)
 
 DOC-023 `M1_02_TECH_VERIFY_STAGE5.md` menjadi crosswalk teknis terperinci untuk slice M1-02. Ringkasan: `users` memiliki FK root tenant dan UNIQUE `(business_id,id)`; `user_sessions` memiliki composite FK ke user dan registered device; `registered_devices` memiliki unique key tenant dan index instalasi/primary; `audit_logs` telah didefinisikan di Data Dictionary A6 tetapi belum menjadi Room Entity/DAO. DB belum enforce enum `users.role`, `users.status`, dan boolean `users.must_change_pin`. Rekomendasi trigger dicatat sebagai kandidat, belum diuji/diimplementasikan. Schema export Room v5 ditemukan pada CI artifact `16418826737` (run `48573552508`) namun file `5.json` belum tracked di repository. Jangan membuat migration atau menyatakan TECH-VERIFIED sebelum test fresh/upgrade, negative constraints, audit atomicity, dan schema snapshot lulus.
+
+
+## 16. Finalisasi spesifikasi fisik Domain A untuk slice M1-02 — DOC-026
+
+DOC-026 `STAGE4_PHYSICAL_DATABASE_FINALIZATION.md` menetapkan crosswalk spesifikasi fisik untuk dependency M1-02: `businesses`, `users`, `registered_devices`, `user_sessions`, `business_security_settings`, dan `audit_logs`. `user_permissions` tetap M1-03; `onboarding_progress` mengikuti M1-06. A8–A10 bukan tabel A. Persyaratan per tabel, constraint, index, referential action, atomicity, dan test wajib dirujuk pada DOC-026.
+
+Status: spesifikasi kandidat M1-02 telah dirinci pada tingkat dokumentasi, tetapi TECH-VERIFY tetap BLOCKED sampai audit_logs, constraint users, edit/reset PIN, schema snapshot v5, migration, dan seluruh negative/migration tests dibuktikan. Tidak ada DDL, Entity, DAO, migration, atau schema version yang diubah pada Tahap 4 ini.
