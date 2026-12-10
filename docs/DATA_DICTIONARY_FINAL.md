@@ -5139,3 +5139,34 @@ Pemetaan berikut melengkapi CG-05-04. Target FK dan kardinalitas dibaca bersama 
 | G6 receipt_documents | created_by_user_id nullable | A2 users | Dokumen dapat tidak memiliki user pembuat atau menunjuk satu user; satu user dapat membuat banyak dokumen. |
 
 Referensi eksternal non-FK: E12 central_rule_id, E20 central_reward_id, E17 central_approval_id, E18 product_reference_id, H-L07/H-L08 announcement_id, H31 target_entity_id, dan H35 target_reference_id menunjuk identitas/payload pusat atau target heterogen. Tidak dibuat FK lintas database atau FK polimorfik palsu. Audit tipe, composite FK tenant-aware, UNIQUE/CHECK, index, dan referential action tetap terpisah.
+
+## Addendum atribut fisik dan constraint — DOC-036 (11 Desember 2026)
+
+Addendum ini menjadi pelengkap Data Dictionary dan mengesampingkan definisi lama yang bertentangan. Nama tabel/ownership tidak berubah.
+
+### Domain C — candidate key dan source constraint
+- C3: tambahkan candidate key UNIQUE(business_id,order_id,order_item_id,id).
+- C7: tambahkan candidate key UNIQUE(business_id,order_id,order_item_id,id).
+- C11: tambahkan candidate key UNIQUE(business_id,order_id,id).
+- C15: tepat satu dari incident_id atau source_quality_check_id wajib terisi; kedua composite FK wajib mengikat business/order/item yang sama. Tidak boleh dua sumber atau tanpa sumber.
+
+### Domain D — source mapping
+- D16 TOP_UP: source_payment_id wajib, direction IN; PAYMENT: source_order_id wajib, direction OUT; REFUND: source_order_id wajib, direction IN; REVERSAL: reference_transaction_id wajib dan direction kebalikan asal; ADJUSTMENT: seluruh source FK NULL dan reason wajib.
+- D19 TOP_UP: source_payment_id wajib, direction IN; PAYMENT: source_order_id wajib, direction OUT; REVERSAL: reference_transaction_id wajib dan direction kebalikan asal; ADJUSTMENT: seluruh source FK NULL dan reason wajib.
+- D17/D19A COMPLETED masing-masing membuat tepat dua ledger rows OUT/IN dengan nominal sama dan FK transfer header yang sama. Transfer header + dua ledger rows satu transaksi.
+
+### Domain F — cutoff stocktake
+- F3: tambahkan movement_sequence INTEGER NOT NULL, monoton per (business_id,inventory_item_id), UNIQUE(business_id,inventory_item_id,movement_sequence).
+- F13: tambahkan snapshot_movement_sequence INTEGER NOT NULL sebagai watermark per item yang termasuk dalam system_quantity_snapshot. Reconciliation wajib memperhitungkan movement setelah watermark.
+- DEC-OPEN-04/05 tetap berlaku: belum ada metode valuasi atau unit conversion implisit.
+
+### Domain H — announcement contract
+- H-L07 central_announcement_cache: tambahkan content_hash, signing_key_id, signature_algorithm, dan content_signature; announcement_id+announcement_version tetap unique. Snapshot content/target immutable per version.
+- H34 central_announcements: tambahkan announcement_version, content_format_version, content_hash, signing_key_id, signature_algorithm, content_signature, server_updated_at, withdrawn_at. Setiap perubahan konten membuat version baru.
+- H35 announcement_targets: ganti target_reference_id polimorfik dengan nullable package_id, central_business_id, partner_id. CHECK target_type ALL/PACKAGE/BUSINESS/PARTNER harus memastikan tepat satu target FK sesuai tipe; ALL tidak memiliki target.
+- H36 announcement_acknowledgements: partial unique untuk (announcement_id,announcement_version,central_business_id,user_reference_id) saat user_reference_id NOT NULL dan unique business-level (announcement_id,announcement_version,central_business_id) saat user_reference_id IS NULL.
+
+### Domain G — storage semantics
+- G14 storage_path adalah relative path di app-private storage; SAF URI bukan lokasi permanen file lampiran. Import harus copy+checksum sebelum metadata ACTIVE.
+
+Seluruh constraint di atas adalah kontrak desain; TECH-VERIFY tetap membutuhkan DDL/schema aktual dan tes negatif/konkurensi.
