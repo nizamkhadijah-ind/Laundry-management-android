@@ -1,4 +1,4 @@
-> **Koreksi ownership dan daftar tabel per 2026-12-10:** tiga tabel pengaturan berada di G; delapan tabel integrasi LOCAL berada di H; `supplier_payments` hanya D; `inventory_batch_allocations` F; `partner_program_rules` LOCAL cache+SERVER authoritative dan `central_partner_rewards` SERVER berada di E. Baseline: E=26 LOCAL+2 SERVER; H=8 LOCAL+30 SERVER; total 175 identitas fisik (143 LOCAL+32 SERVER), 174 nama berbeda. `app_update_records` belum disetujui sebagai tabel fisik dan dikeluarkan dari total. **Daftar relasi, kolom, PK/FK, index, dan constraints tetap belum TECH-VERIFIED.**
+> **Koreksi ownership dan daftar tabel per 2026-12-10:** tiga tabel pengaturan berada di G; delapan tabel integrasi LOCAL berada di H; `supplier_payments` hanya D; `inventory_batch_allocations` F; `partner_program_rules` LOCAL cache+SERVER authoritative dan `central_partner_rewards` SERVER berada di E. Baseline: E=26 LOCAL+2 SERVER; H=8 LOCAL+30 SERVER; total 176 identitas fisik (144 LOCAL+32 SERVER), 175 nama berbeda. `app_update_records` belum disetujui sebagai tabel fisik dan dikeluarkan dari total. **Daftar relasi, kolom, PK/FK, index, dan constraints tetap belum TECH-VERIFIED.**
 
 ### Tahap 7 — Penyusunan ERD Induk Final
 
@@ -1865,7 +1865,7 @@ Jangan membuat dua penerimaan atau dua pengeluaran independen untuk satu transfe
 - `customer_deposit_transfers` 1:N `customer_deposit_transactions` secara konseptual dengan tepat dua baris ledger per transfer COMPLETED: OUT dan IN. Keduanya memakai `deposit_transfer_id` yang sama, nominal identik, dan dibuat atomik bersama header.
 - `customer_credit_transfers` 1:N `customer_credit_transactions` secara konseptual dengan tepat dua baris ledger per transfer COMPLETED: OUT dan IN. Keduanya memakai `credit_transfer_id` yang sama, nominal identik, dan dibuat atomik bersama header.
 - `account_adjustments` 1:0..1 `financial_transactions` melalui `account_adjustment_id`; transaksi keuangan tersebut menghasilkan satu posting `account_transactions` pada rekening yang dikoreksi. Adjustment memerlukan alasan dan persetujuan pemilik sebelum posting.
-- `financial_transactions` wajib memiliki tepat satu dari enam FK sumber: `payment_id`, `expense_payment_allocation_id`, `refund_id`, `supplier_payment_id`, `account_transfer_id`, atau `account_adjustment_id`. CHECK dan unique partial index wajib menegakkan aturan tersebut.
+- `financial_transactions` wajib memiliki tepat satu dari tujuh FK sumber: `payment_id`, `expense_payment_allocation_id`, `refund_id`, `supplier_payment_id`, `account_transfer_id`, atau `account_adjustment_id`. CHECK dan unique partial index wajib menegakkan aturan tersebut.
 - Seluruh relasi di atas wajib tenant-aware dengan composite FK. Settlement selesai, transfer, adjustment, alokasi, dan posting terkait harus atomik serta idempotent; koreksi histori menggunakan reversal, bukan edit/hapus ledger.
 
 ### 6.5. Kredit dan poin
@@ -2090,7 +2090,7 @@ Constraint tabel penghubung
 
 Aturan ditetapkan
 
-> **Snapshot historis — bukan baseline aktif:** perhitungan 171 tabel (140 LOCAL+31 SERVER), first-pass 173 identitas (141 LOCAL+32 SERVER), dan baseline 172 identitas fisik (140 LOCAL+32 SERVER; 171 nama berbeda) telah digantikan oleh baseline aktif 175 identitas fisik (143 LOCAL+32 SERVER; 174 nama berbeda) setelah tiga entitas Domain D disetujui pada 2026-12-10. `app_update_records` tetap dikeluarkan sebagai kandidat yang belum disetujui. Pertahankan paragraf berikut sebagai histori proses, jangan gunakan angka lama untuk implementasi.
+> **Snapshot historis — bukan baseline aktif:** perhitungan 171 tabel (140 LOCAL+31 SERVER), first-pass 173 identitas (141 LOCAL+32 SERVER), dan baseline 172 identitas fisik (140 LOCAL+32 SERVER; 171 nama berbeda) telah digantikan oleh baseline aktif 176 identitas fisik (144 LOCAL+32 SERVER; 175 nama berbeda) setelah tiga entitas Domain D disetujui pada 2026-12-10. `app_update_records` tetap dikeluarkan sebagai kandidat yang belum disetujui. Pertahankan paragraf berikut sebagai histori proses, jangan gunakan angka lama untuk implementasi.
 
 ### Tahap berikutnya — Bagian 7: Finalisasi Constraint, Indeks, dan Aturan Penghapusan
 
@@ -2675,3 +2675,7 @@ Setelah Kamus Data selesai, barulah kita menghasilkan paket dokumentasi resmi un
 A: identitas/pengguna/akses; E: loyalitas dan program mitra termasuk aturan cache+server dan katalog hadiah pusat; D: pembayaran pemasok; F: alokasi batch; G: tiga tabel pengaturan, dokumen, backup, ekspor; H: delapan tabel LOCAL termasuk approval queue, announcement cache, acknowledgement queue, serta 30 tabel SERVER. Nama server acknowledgement adalah `announcement_acknowledgements`.
 
 **Daftar tabel bernomor pada bagian lama belum diperbarui.** Relokasi bagian/ID dan penghitungan ulang subtotal harus dilakukan sebelum dokumen ini menjadi ERD kanonis.
+
+
+## R-FIN-07 — keputusan konseptual final (10 Desember 2026)
+Kas kecil menggunakan akun PETTY_CASH; top-up melalui transfer internal; pengeluaran melalui expenses/expense_payment_allocations; cash count adalah snapshot dan selisih yang disetujui owner memakai account_adjustments. Kontribusi modal, return modal, prive, pinjaman pemilik, dan pembayaran kembali memakai D22 owner_funding_transactions serta FK sumber ketujuh financial_transactions. Klasifikasi ekuitas/kewajiban dipisahkan dari pendapatan/biaya. Status spesifikasi selesai; DDL, constraints, atomicity/idempotency, reversal, dan pengujian teknis tetap terbuka.
