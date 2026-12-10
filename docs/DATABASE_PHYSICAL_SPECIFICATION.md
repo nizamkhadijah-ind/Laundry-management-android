@@ -279,3 +279,9 @@ Domain H memiliki 8 LOCAL + 30 SERVER. DOC-034 `DOMAIN_H_PHYSICAL_DATABASE_SPECI
 DOC-035 `CROSS_DOMAIN_PHYSICAL_SPEC_A-H_AUDIT.md` menjadi cross-domain audit rujukan untuk B/C/D/E order-payment-handover-loyalty, D/F double-posting, E/H authority-cache, dan G/H restore/outbox/cursor. Rekomendasi yang belum disahkan tetap ditandai OPEN.
 
 **Status global:** spesifikasi fisik A–H COMPLETE FOR REVIEW, bukan TECH-VERIFIED. Tidak ada global schema freeze. DDL/Room/server migration dan executable tests harus dikerjakan setelah seluruh keputusan yang mempengaruhi schema ditutup.
+
+## 18. Finalisasi teknis keputusan A–H — DOC-036
+
+DOC-036 `TECHNICAL_FINALIZATION_DECISIONS_A-H.md` adalah addendum keputusan teknis terbaru. DEC-107–115 menutup candidate key C3/C7/C11 dan source C15; source mapping D16/D19; redemption lifecycle E; movement sequence/stocktake watermark F; G3 numbering/G6 source whitelist/G14 app-private storage; H LOCAL sync contracts dan kebutuhan field H34–H36.
+
+Status: **SPECIFICATION-RESOLVED WITH EXPLICIT DEFERRED BOUNDARIES.** A–H telah ditutup pada tingkat keputusan yang dapat ditetapkan tanpa mengarang keputusan produk/infrastruktur. DEC-OPEN-04/05 (inventory costing/conversion), DEC-OPEN-08/09 (backup encryption/key recovery/retention), DEC-058/OPEN-06/07 (backend/API/auth) tetap terbuka. TECH-VERIFY per slice belum lulus; tidak ada global schema freeze.
