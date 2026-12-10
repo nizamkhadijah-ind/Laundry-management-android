@@ -1,0 +1,24 @@
+name: Reconstructed SQLite schema validation
+
+on:
+  push:
+    branches:
+      - docs/reconstruct-sql-ddl-a-b-c-d-g
+    paths:
+      - "docs/sqlite/**"
+
+permissions:
+  contents: read
+
+jobs:
+  sqlite-ddl-validation:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Run SQLite schema and constraint validator
+        run: python3 docs/sqlite/validate_reconstructed_schema.py
