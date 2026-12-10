@@ -49,3 +49,6 @@ Format entri: YYYY-MM-DD | DOC/DEC ID | perubahan | alasan | dampak | migration 
 
 
 | 10 Des 2026 | Verifikasi dokumen putaran pertama: status 12 kelompok dokumen ditandai PARTIALLY VERIFIED; enam kelompok tetap OPEN; konflik applicationId dicatat sebagai R-APP-01; baseline lama 171/139 lokal dan gap schema tetap dibuka | `VERIFICATION_MATRIX_AND_PLAN.md`; `OPEN_ISSUES_RISK_REGISTER.md`; commit verifikasi matrix `b3f20af7d92855d62be8b8e6ecf3db58431e65f4` |
+
+
+| 10 Des 2026 | Koreksi verifikasi applicationId: pengguna mengonfirmasi perubahan nilai applicationId sudah sesuai; R-APP-01 ditutup dan keputusan terkini dicatat sebagai DEC-076. Klasifikasi kelengkapan dokumen dipisahkan dari status verifikasi. | `DECISION_REGISTER.md`; `OPEN_ISSUES_RISK_REGISTER.md`; `VERIFICATION_MATRIX_AND_PLAN.md` |
