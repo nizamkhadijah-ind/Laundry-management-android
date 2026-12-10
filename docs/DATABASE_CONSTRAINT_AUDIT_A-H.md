@@ -230,7 +230,7 @@ Tepat satu dari tujuh FK berikut wajib terisi pada setiap financial_transactions
 - DDL/Room Entity dan migration untuk D22/D23 serta tujuh source FK belum dibuat atau diuji.
 - Composite FK tenant-aware, parent unique keys, FK/index, CHECK/UNIQUE, nullability/default, dan ON DELETE/UPDATE untuk seluruh relasi belum TECH-VERIFIED.
 - D22: enum/status, amount>0, approval owner sebelum POSTED, arah IN/OUT, larangan saldo negatif, batas repayment terhadap pinjaman outstanding, batas capital return terhadap modal bersih, audit, reversal, atomic posting/idempotency.
-- D23: snapshot ledger konsisten, variance dihitung sistem, zero variance tanpa posting, satu adjustment maksimum untuk variance nonzero yang disetujui, rejection tanpa posting, append-only, audit, idempotency.
+- D23: snapshot ledger konsisten, variance dihitung sistem, zero variance tanpa posting, satu adjustment maksimum untuk variance nonzero yang disetujui, `adjustment_category=CASH_VARIANCE`, rejection tanpa posting, append-only, audit, idempotency.
 - Semua sumber finansial: tepat satu FK terisi, unique source posting, tepat satu account posting untuk event yang memengaruhi satu akun; transfer tetap dua posting OUT/IN dari satu sumber transfer.
 - Bukti pengujian positif/negatif, retry/concurrency, rollback parsial, rekonstruksi saldo ledger, dan migration belum tersedia.
 
