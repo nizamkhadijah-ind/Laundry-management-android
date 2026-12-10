@@ -62,3 +62,5 @@ Jangan menghapus atau mengubah perilaku historis tanpa migration dan aturan komp
 - [Screen Inventory & Wireflow](docs/SCREEN_INVENTORY_AND_WIREFLOW.md) — inventaris layar SCR-001 dst., wireflow WF-01 dst., state layar, responsif, dan kriteria UI/UX.
 - [Non-Functional Requirements](docs/NON_FUNCTIONAL_REQUIREMENTS.md) — persyaratan kualitas lintas milestone dan status baseline/TBD.
 
+
+- [Audit Spesifikasi Fisik Database per Domain — Tahap 5](docs/DATABASE_PHYSICAL_AUDIT_STAGE5.md) — status per domain, gap fisik, urutan TECH-VERIFY, dan exit criteria per slice.
