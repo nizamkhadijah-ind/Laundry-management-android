@@ -154,3 +154,9 @@ F1 category_code; F2 item_code/category/status; F3 item/time and four source par
 Uji tenant-negative FK, exact-one-source F3, unique source movement, stock nonnegative, receipt partial/reject/over-delivery, unit snapshots, usage rollback, stocktake cutoff/reconciliation, adjustment approval, batch FEFO, expired/blocked rejection, asset maintenance, duplicate supplier payment posting, D10/F23 no-double-expense, migration preservation, schema export, and physical device performance. Tidak ada TECH-VERIFIED sebelum executable schema dan test evidence tersedia.
 
 **Putusan:** kontrak fisik kandidat Domain F tersedia untuk review. DEC-OPEN-04/05 tetap terbuka; tidak ada DDL, Room, migration, build, atau test yang dibuat/dijalankan.
+
+## Addendum finalisasi teknis — DOC-036 (11 Desember 2026)
+
+DOC-036 `docs/TECHNICAL_FINALIZATION_DECISIONS_A-H.md` dan DEC-107–115 pada Decision Register adalah keputusan teknis terbaru dan mengesampingkan status residual yang lebih lama pada dokumen ini bila berbeda.
+
+**Status:** Movement sequence dan stocktake watermark ditetapkan; costing/unit conversion tetap OPEN dan seluruh F MVP Lanjutan; TECH-VERIFY OPEN. Spesifikasi keputusan tidak sama dengan DDL/migration/runtime TECH-VERIFY. Tidak ada implementasi atau pengujian yang diklaim dari addendum dokumentasi ini.
