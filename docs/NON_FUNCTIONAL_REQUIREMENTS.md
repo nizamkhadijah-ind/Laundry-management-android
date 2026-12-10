@@ -1,10 +1,10 @@
-# DOC-013 — Non-Functional Requirements
+# DOC-016 — Non-Functional Requirements
 
 **Status:** Baseline persyaratan lintas milestone. Persyaratan yang berasal dari keputusan/proyek ditandai **BASELINE**; target yang belum disetujui ditandai **TBD / NEEDS DECISION**. Dokumen ini tidak menetapkan angka performa, kebijakan keamanan, atau kompatibilitas baru sebagai keputusan produk.
 
 ## 1. Tujuan dan aturan pembacaan
 
-DOC-013 mendefinisikan kualitas minimum sistem yang harus diperhatikan saat merancang, mengimplementasikan, dan menguji setiap slice. Requirement berlaku hanya pada milestone yang relevan; keberadaan requirement bukan izin membangun fitur di luar milestone aktif.
+DOC-016 mendefinisikan kualitas minimum sistem yang harus diperhatikan saat merancang, mengimplementasikan, dan menguji setiap slice. Requirement berlaku hanya pada milestone yang relevan; keberadaan requirement bukan izin membangun fitur di luar milestone aktif.
 
 Status:
 - **BASELINE** — prinsip atau batas yang sudah tercatat dalam arsitektur, roadmap, atau keputusan.
@@ -77,7 +77,7 @@ Status:
 | ID | Persyaratan | Status / verifikasi |
 |---|---|---|
 | NFR-COMP-01 | Aplikasi ditujukan untuk Android; versi minimum/target SDK dan matriks vendor/perangkat harus mengikuti konfigurasi proyek yang disahkan. | TBD untuk matriks final; jangan menebak |
-| NFR-COMP-02 | UI harus dapat digunakan pada HP dan tablet sesuai inventaris layar; ukuran layar tidak boleh memotong aksi utama atau menutup input oleh keyboard/insets. | BASELINE DOC-012 |
+| NFR-COMP-02 | UI harus dapat digunakan pada HP dan tablet sesuai inventaris layar; ukuran layar tidak boleh memotong aksi utama atau menutup input oleh keyboard/insets. | BASELINE DOC-017 |
 | NFR-COMP-03 | Pemilihan dan penyimpanan file eksternal memakai Storage Access Framework dan menangani URI permission yang hilang/kedaluwarsa. | BASELINE arsitektur |
 | NFR-COMP-04 | Fitur cetak nota harus mendeteksi/menangani printer Bluetooth yang kompatibel; daftar model/protokol yang dijamin belum ditetapkan. | BASELINE produk; matriks printer TBD |
 | NFR-COMP-05 | WhatsApp adalah alur berbagi manual; membuka aplikasi/intent tidak boleh dilaporkan sebagai pesan terkirim. | BASELINE |
@@ -87,7 +87,7 @@ Status:
 
 | ID | Persyaratan | Status / verifikasi |
 |---|---|---|
-| NFR-UX-01 | Setiap layar relevan menyediakan state loading, content, empty, validation error, operation error, offline, pending, permission denied, conflict, success, dan unsaved changes sesuai konteks. | BASELINE DOC-012 |
+| NFR-UX-01 | Setiap layar relevan menyediakan state loading, content, empty, validation error, operation error, offline, pending, permission denied, conflict, success, dan unsaved changes sesuai konteks. | BASELINE DOC-017 |
 | NFR-UX-02 | Pesan error menjelaskan masalah dan langkah aman berikutnya; jangan menampilkan stack trace atau detail rahasia kepada pengguna. | BASELINE engineering |
 | NFR-UX-03 | Aksi destruktif/finansial penting meminta konfirmasi dan menampilkan ringkasan dampak sebelum commit bila sesuai aturan domain. | BASELINE prinsip UI/keamanan |
 | NFR-UX-04 | Form mendukung keyboard yang tepat, validasi dekat field, pencegahan double-submit, dan pemulihan input yang aman bila operasi gagal. | PROPOSED ENGINEERING CONTROL |
@@ -100,7 +100,7 @@ Status:
 |---|---|---|
 | NFR-MAINT-01 | Ikuti arsitektur satu application module awal; pemecahan Gradle module hanya jika ada kebutuhan terukur. | BASELINE |
 | NFR-MAINT-02 | UI tidak mengakses DAO langsung; aturan bisnis tidak diletakkan hanya di UI. | BASELINE |
-| NFR-MAINT-03 | Test harus mencakup unit, DAO/Room, integration, UI, security, recovery, dan uji perangkat sesuai risiko slice. | BASELINE DOC-012 |
+| NFR-MAINT-03 | Test harus mencakup unit, DAO/Room, integration, UI, security, recovery, dan uji perangkat sesuai risiko slice. | BASELINE DOC-017 |
 | NFR-MAINT-04 | Perubahan skema harus disertai migration/schema test dan pembaruan artefak schema. | BASELINE |
 | NFR-MAINT-05 | CI/build/test hanya dinyatakan lulus berdasarkan run aktual yang dapat ditelusuri. | BASELINE governance |
 | NFR-MAINT-06 | Secret/signing key tidak boleh masuk repository; konfigurasi sensitif memakai mekanisme secret yang sesuai. | BASELINE |
@@ -115,4 +115,4 @@ Status:
 
 ## 11. Batas dokumen
 
-DOC-013 adalah baseline kualitas lintas milestone, bukan bukti implementasi atau hasil uji. Nilai TBD tidak boleh diterjemahkan menjadi konstanta/kebijakan kode tanpa keputusan. Kriteria numerik performa, kompatibilitas Android/printer, RPO/RTO, retensi, dan parameter keamanan akan ditetapkan saat ada data benchmark, threat model, serta persetujuan yang diperlukan.
+DOC-016 adalah baseline kualitas lintas milestone, bukan bukti implementasi atau hasil uji. Nilai TBD tidak boleh diterjemahkan menjadi konstanta/kebijakan kode tanpa keputusan. Kriteria numerik performa, kompatibilitas Android/printer, RPO/RTO, retensi, dan parameter keamanan akan ditetapkan saat ada data benchmark, threat model, serta persetujuan yang diperlukan.

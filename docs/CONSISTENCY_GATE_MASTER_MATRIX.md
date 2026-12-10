@@ -445,10 +445,10 @@ Sebelum DDL/migration per slice: (a) keputusan terkait tidak OPEN; (b) DD/ERD/Ph
 
 **Status deliverable: COMPLETE pada tingkat inventaris layar, navigasi, wireflow, dan kontrak state UI.**
 
-- DOC-012 ditambahkan dengan inventaris layar SCR-001–SCR-050 untuk M0–M6 dan SCR-101–SCR-113 untuk fitur lanjutan; cakupan tiap layar ditandai agar tidak dianggap seluruhnya bagian MVP aktif.
+- DOC-017 ditambahkan dengan inventaris layar SCR-001–SCR-050 untuk M0–M6 dan SCR-101–SCR-113 untuk fitur lanjutan; cakupan tiap layar ditandai agar tidak dianggap seluruhnya bagian MVP aktif.
 - Wireflow WF-01–WF-08 mencakup setup, pegawai/forced PIN, pelanggan/katalog, order, produksi/handover, pembayaran/nota, keuangan lanjutan, serta backup/restore/laporan.
 - State loading/content/empty/validation error/operation error/offline/pending/permission/conflict/success/unsaved changes, perilaku form/list, HP/tablet, aksesibilitas dan privasi dirinci.
-- DOC-011, README, dan Roadmap ditautkan ke DOC-012.
+- DOC-011, README, dan Roadmap ditautkan ke DOC-017.
 - Keputusan OPEN/DEFERRED tetap terbuka. Inventaris target bukan otorisasi membuat semua layar, bukan desain hi-fi, dan bukan bukti implementasi atau uji perangkat.
 - Tidak ada keputusan produk baru, perubahan baseline 178 identitas, DDL, Room Entity/DAO, migration, atau source aplikasi.
 
@@ -456,13 +456,13 @@ Sebelum DDL/migration per slice: (a) keputusan terkait tidak OPEN; (b) DD/ERD/Ph
 
 ## 21. Tahap 4 — NFR, keamanan, privasi, dan backup (10 Desember 2026)
 
-**Status deliverable dokumentasi: COMPLETE.** DOC-013 dibuat dan DOC-010 diperluas; ini bukan persetujuan atas keputusan keamanan yang masih OPEN dan bukan bukti implementasi/acceptance.
+**Status deliverable dokumentasi: COMPLETE.** DOC-016 dibuat dan DOC-010 diperluas; ini bukan persetujuan atas keputusan keamanan yang masih OPEN dan bukan bukti implementasi/acceptance.
 
-- DOC-013 memetakan requirement kualitas lintas milestone dengan label BASELINE, PROPOSED ENGINEERING CONTROL, TBD/NEEDS DECISION, dan NOT APPLICABLE YET.
+- DOC-016 memetakan requirement kualitas lintas milestone dengan label BASELINE, PROPOSED ENGINEERING CONTROL, TBD/NEEDS DECISION, dan NOT APPLICABLE YET.
 - DOC-010 memperjelas kontrol PIN/sesi, tenant isolation, otorisasi, audit/log, penyimpanan/kunci, backup/restore, privasi/retensi, serta uji positif/negatif.
 - Keputusan OPEN/DEFERRED tidak ditutup: parameter KDF/PIN lockout/recovery owner, enkripsi DB/backup, key recovery, retensi/penghapusan, target performa numerik, versi Android dan matriks printer tetap memerlukan keputusan/bukti.
 - NFR performa tidak menetapkan angka rekaan; batas perangkat 4 GB RAM dipakai sebagai konteks arsitektur, sedangkan benchmark dan target numerik harus disepakati berdasarkan pengukuran.
-- DOC-013 ditautkan dari README dan Roadmap; Change Log diperbarui.
+- DOC-016 ditautkan dari README dan Roadmap; Change Log diperbarui.
 - Tidak ada perubahan source aplikasi, DDL, Room Entity/DAO, schema server, migration, atau workflow CI.
 
 **Putusan:** Tahap 4 selesai pada tingkat spesifikasi NFR/security. CG-11 tetap PARTIAL/OPEN sampai keputusan dan verifikasi teknis keamanan ditutup. CG-12 tetap PARTIAL sampai acceptance test dan bukti perangkat dijalankan. Consistency Gate keseluruhan tetap NOT PASSED / BLOCKED untuk global schema freeze sesuai §14.
@@ -471,7 +471,7 @@ Sebelum DDL/migration per slice: (a) keputusan terkait tidak OPEN; (b) DD/ERD/Ph
 
 ## 22. Tahap 5 — audit spesifikasi fisik database per domain (10 Desember 2026)
 
-**Status deliverable dokumentasi: COMPLETE. Status TECH-VERIFY: tidak ada domain yang dinyatakan selesai secara menyeluruh.** DOC-014 `DATABASE_PHYSICAL_AUDIT_STAGE5.md` merangkum bukti audit Domain A–H dan membedakan identity PASS dari specification PARTIAL serta DDL/migration OPEN.
+**Status deliverable dokumentasi: COMPLETE. Status TECH-VERIFY: tidak ada domain yang dinyatakan selesai secara menyeluruh.** DOC-018 `DATABASE_PHYSICAL_AUDIT_STAGE5.md` merangkum bukti audit Domain A–H dan membedakan identity PASS dari specification PARTIAL serta DDL/migration OPEN.
 
 - Baseline identitas tetap 178 (146 LOCAL + 32 SERVER), 177 nama berbeda; `app_update_records` tetap kandidat di luar baseline.
 - A–G: identitas/ownership cocok pada audit dokumentasi; definisi fisik dan/atau constraint/DDL/migration masih PARTIAL/OPEN. Domain H: identitas/boundary cocok, sedangkan H-L07/H-L08 dan kontrak API/sync tetap OPEN.
@@ -479,4 +479,21 @@ Sebelum DDL/migration per slice: (a) keputusan terkait tidak OPEN; (b) DD/ERD/Ph
 - Composite FK tenant-aware, unique parent key, UNIQUE/CHECK, index, referential action, atomicity, idempotency, reversal, audit, migration, dan negative tests harus dibuktikan per slice.
 - Tidak ada DDL, Room Entity/DAO, server schema, migration, source aplikasi, atau workflow CI yang diubah.
 
-**Putusan:** Tahap 5 selesai pada tingkat audit dokumentasi dan urutan TECH-VERIFY. Global schema freeze tetap **NOT PASSED / BLOCKED**. DOC-014 tidak mengotorisasi implementasi database global atau penutupan keputusan OPEN/DEFERRED.
+**Putusan:** Tahap 5 selesai pada tingkat audit dokumentasi dan urutan TECH-VERIFY. Global schema freeze tetap **NOT PASSED / BLOCKED**. DOC-018 tidak mengotorisasi implementasi database global atau penutupan keputusan OPEN/DEFERRED.
+
+
+## 23. Tahap 6 — audit akhir kelengkapan dan konsistensi dokumentasi (10 Desember 2026)
+
+**Status deliverable Tahap 6: COMPLETE untuk audit akhir dan koreksi dokumentasi. Status kelengkapan proyek: BASELINE TERSTRUKTUR, BELUM LENGKAP UNTUK SELURUH IMPLEMENTASI.** Hasil rinci tercatat pada DOC-019 `FINAL_DOCUMENTATION_AUDIT_STAGE6.md`.
+
+- Collision ID diselesaikan: Decision Register DOC-013; Test Strategy DOC-012; Change Log DOC-014; Risk Register DOC-015; Screen Inventory DOC-017; NFR DOC-016; Physical DB Audit Tahap 5 DOC-018; audit akhir ini DOC-019. DOC-010 dan DOC-011 tetap.
+- Satu duplikasi blok gerbang spesifikasi fisik database di Roadmap dihapus; hanya satu blok aktif yang dipertahankan.
+- README, Roadmap, Security, Change Log, dan Consistency Gate diperbarui agar rujukan aktif menggunakan ID kanonis.
+- Run historis 48559088303 pada commit 3a38b0a28259faa99c400d377b4981a1b4eeda4c tetap SUCCESS. Run terbaru setelah merge PR #6: 48569488772 pada commit 56eacca6fa8c45e3cf2439e49f4b2bc38f12fd13, status `in_progress` saat diperiksa; belum ada klaim PASS.
+- Keputusan OPEN/DEFERRED, bukti uji perangkat, TECH-VERIFY per slice, dan gate backend/H tetap belum selesai.
+- Tidak ada source aplikasi, DDL, Entity/DAO, server schema, migration, atau keputusan produk baru.
+
+**Putusan:** Tahap 6 COMPLETE sebagai audit dokumentasi. Consistency Gate keseluruhan tetap **NOT PASSED / BLOCKED** untuk global schema freeze dan implementasi lintas domain. Kelengkapan dokumen tidak sama dengan implementasi, test, atau release approval.
+
+
+**Addendum status CI:** run push `48569488772` pada commit merge PR #6 `56eacca6fa8c45e3cf2439e49f4b2bc38f12fd13` telah selesai `completed / success`. Snapshot `in_progress` di atas adalah status saat audit awal, bukan status final. Kelulusan CI tidak mengubah putusan global schema freeze atau acceptance perangkat.
