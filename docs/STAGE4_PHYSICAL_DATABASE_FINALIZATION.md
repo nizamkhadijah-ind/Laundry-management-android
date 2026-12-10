@@ -206,3 +206,13 @@ Domain C–H kini memiliki dokumen spesifikasi fisik kandidat:
 Status lama COMPLETE FOR REVIEW pada Bagian 13 kini diperjelas oleh DOC-036 `TECHNICAL_FINALIZATION_DECISIONS_A-H.md`. Keputusan fisik yang dapat ditetapkan telah ditutup melalui DEC-107–115: C composite keys/source C15, D deposit/credit source mapping, E redemption lifecycle, F movement sequence/stocktake cutoff, G sequence/document whitelist/attachment semantics, dan H local sync/server field requirements.
 
 **Tahap dokumentasi keputusan teknis: COMPLETE WITH DEFERRED BOUNDARIES.** Ini bukan DDL, migration, Room/server schema implementation, TECH-VERIFY PASS, atau global schema freeze. DEC-OPEN-04/05/08/09 dan DEC-058/OPEN-06/07 tetap terbuka sesuai batasnya.
+
+## 15. Implementasi database lokal A/B/C/D/G — DOC-037–040 (11 Desember 2026)
+
+Target fisik lokal A/B/C/D/G disusun untuk 86 tabel dan Room v10. Rangkaian migration ditetapkan v5→v6 A, v6→v7 B, v7→v8 C, v8→v9 D, v9→v10 G. D20 menunggu F6; G18/G19 menunggu F19/F22; G13 promotion FK menunggu E26.
+
+Validasi SQLite desktop 3.46.1 menunjukkan 86 tabel, 141 index, 181 trigger, foreign_key_check kosong, dan behavioral smoke test terpilih PASS. Laporan ini hanya structural/selected behavior validation. Room Entity/DAO, migration code, schema export v5–v10, CI database tests, dan uji Android fisik belum dilakukan.
+
+Schema export Room 5.json tidak ditemukan. Ini blocker langsung untuk menulis migration aman dari v5. Dilarang mengarang schema v5 atau memakai destructive migration.
+
+Dokumen: DOC-037 implementasi lokal; DOC-038 migration plan; DOC-039 constraint test matrix; DOC-040 validation report. Status: STRUCTURAL VALIDATION PASS / ROOM TECH-VERIFY OPEN / GLOBAL SCHEMA FREEZE BLOCKED.
