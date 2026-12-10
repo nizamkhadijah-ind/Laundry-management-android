@@ -264,3 +264,13 @@ Index: PK `business_id` cukup.
 DOC-036 `docs/TECHNICAL_FINALIZATION_DECISIONS_A-H.md` dan DEC-107–115 pada Decision Register adalah keputusan teknis terbaru dan mengesampingkan status residual yang lebih lama pada dokumen ini bila berbeda.
 
 **Status:** Kontrak fisik RESOLVED; A6/A7 dan beberapa constraint masih implementation gap / TECH-VERIFY OPEN. Spesifikasi keputusan tidak sama dengan DDL/migration/runtime TECH-VERIFY. Tidak ada implementasi atau pengujian yang diklaim dari addendum dokumentasi ini.
+
+## Addendum implementasi SQLite — DOC-037
+
+- Target migration Domain A adalah Room v6.
+- A1–A5 dan A11 direbuild dari schema v5 untuk menambahkan constraint tanpa kehilangan data; A6 audit_logs dan A7 onboarding_progress dibuat baru.
+- Schema export 5.json tidak ditemukan dan wajib dipulihkan sebelum Migration v5→v6 ditulis.
+- A7 SKIPPED wajib memiliki completed_at sebagai timestamp skip. NOT_STARTED/IN_PROGRESS harus NULL.
+- Audit actor USER harus user ACTIVE di business yang sama; SYSTEM/ADMIN tidak menggunakan FK user lokal.
+- Audit log append-only. Create/update/deactivate/reset PIN employee dan audit terkait harus satu transaksi.
+- Migration/Room Entity belum diimplementasikan dan belum TECH-VERIFIED.
