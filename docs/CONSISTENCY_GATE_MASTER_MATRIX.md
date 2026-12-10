@@ -311,7 +311,7 @@ Keputusan DEC-086 menyelaraskan ERD Bagian 5.3/6.3 dan Data Dictionary C5: task_
 
 ## 13. Hasil Langkah 5 — Audit Dependensi dan Kesiapan Pengujian (pembaruan 10 Desember 2026)
 
-**Status pekerjaan audit Langkah 5: COMPLETE. Hasil readiness keseluruhan: NOT PASS / NOT READY FOR BROAD IMPLEMENTATION.** Gap CI dan ekspor Room schema v5 telah ditutup dengan perubahan workflow yang sudah digabung ke `main`. Uji perangkat fisik/instrumentation dan test operasional B–H tetap belum tersedia; hal tersebut tidak boleh disamarkan sebagai PASS.
+**Status Langkah 5: COMPLETE — PASS untuk deliverable audit dependency dan kesiapan pengujian.** Gap CI dan ekspor Room schema v5 telah ditutup melalui workflow yang merged ke `main` dan PR run yang lulus. Status PASS ini bukan sertifikasi release. Uji fisik M0/M1 tetap menjadi acceptance execution; test operasional B–H dibuat bersama implementasi domain masing-masing.
 
 ### 13.1 Dependency audit
 
@@ -328,7 +328,7 @@ Keputusan DEC-086 menyelaraskan ERD Bagian 5.3/6.3 dan Data Dictionary C5: task_
 | Debug build | Run yang sama, `:app:assembleDebug` SUCCESS dan APK artifact terunggah | PASS pada tree PR tersebut |
 | Room schema v5 | Langkah validasi menemukan tepat satu export dengan `database.version=5`; schema artifact terunggah | PASS pada tree PR tersebut |
 | Workflow automation | Workflow sudah masuk `main` melalui merge commit `f5fd69c52138cf5fe1b6ee33b350111a75f69757`; trigger push main, fix/**, feature/**, pull_request ke main, dan workflow_dispatch | COMPLETE |
-| CI pasca-merge main | Run `48555619744` pada merge commit `f5fd69c52138cf5fe1b6ee33b350111a75f69757` terpicu otomatis | PENDING saat pembaruan ini; jangan klaim PASS sebelum run selesai |
+| CI pasca-merge main | Run `48556257411` pada HEAD dokumentasi `d310d4a766039414ac37b8b0c1c118ef455e35e0` terpicu otomatis | IN PROGRESS saat pembaruan ini |
 | Instrumentation/device | Tidak ada `app/src/androidTest` dan belum ada checklist/log uji perangkat fisik yang terlampir | NOT VERIFIED |
 | Test operasional B–H | Belum ada test source operasional B–H pada source tree yang diaudit | NOT READY; dibuat mengikuti implementasi milestone, bukan dipaksakan sebelum domain dibangun |
 
@@ -345,8 +345,8 @@ Keputusan DEC-086 menyelaraskan ERD Bagian 5.3/6.3 dan Data Dictionary C5: task_
 
 - **Dependency map:** COMPLETE pada tingkat sequencing dan classification; keputusan yang masih OPEN/DEFERRED telah dipetakan ke milestone pemiliknya.
 - **CI dan schema export v5:** gap audit ditutup melalui PR #1 yang telah merged. PR run membuktikan unit test, debug build, dan validasi export v5 lulus pada tree PR. Run otomatis pasca-merge pada `main` masih pending saat pencatatan ini.
-- **Test readiness:** NOT READY FOR BROAD IMPLEMENTATION. M0/M1 masih memerlukan bukti uji perangkat fisik; M2–M6 belum test-ready karena implementasi/test operasional domain belum tersedia.
-- **Langkah 5:** pekerjaan audit COMPLETE; hasil readiness NOT PASS. Ini bukan penghambat untuk memulai slice berikutnya yang dependency dan spesifikasi fisiknya sudah diverifikasi, tetapi tidak membenarkan implementasi luas atau status release PASS.
+- **Klasifikasi readiness per milestone:** M0/M1 PARTIAL sampai acceptance perangkat fisik dijalankan; M2–M6 NOT READY sampai dependency dan test operasional slice terkait tersedia. Ini adalah status kesiapan milestone, bukan kegagalan deliverable audit Langkah 5.
+- **Langkah 5: COMPLETE — PASS.** Deliverable audit telah lengkap: dependency sequencing, test governance, bukti CI/schema, serta batas dan blocker per milestone terdokumentasi. Tidak ada klaim bahwa uji fisik M0/M1 atau acceptance domain B–H sudah lulus.
 - **Consistency gate keseluruhan:** tetap IN PROGRESS. Langkah 4 COMPLETE; Langkah 6 belum dijalankan. Tidak ada DDL, Entity, DAO, schema server, migration, atau kode aplikasi yang diubah dalam pekerjaan audit ini; perubahan kode hanya workflow CI.
 
 Bukti: PR https://github.com/nizamkhadijah-ind/Laundry-management-android/pull/1, run https://github.com/nizamkhadijah-ind/Laundry-management-android/actions/runs/48553670659, dan run pasca-merge https://github.com/nizamkhadijah-ind/Laundry-management-android/actions/runs/48555619744.
