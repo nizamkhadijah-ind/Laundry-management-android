@@ -148,7 +148,7 @@ CHECK SQL saja tidak cukup untuk aturan lintas baris atau agregat. Aturan terseb
 - Identitas payer terstruktur dan alokasi lintas order/customer tenant-aware.
 - Transfer saldo titipan/customer credit antar pelanggan.
 - Entitas/sumber ledger untuk koreksi akun.
-- Nama kolom lengkap account_transfers.
+- Verifikasi teknis D21 `account_transfers`: composite FK, UNIQUE/CHECK, index, atomicity, idempotency, dan migration. Definisi konseptual 13 kolom telah direkonsiliasi; DDL/runtime belum lulus.
 - Nama dan bentuk final alokasi deposit/customer credit.
 - Desain referensi sumber polimorfik yang final.
 - FIFO vs weighted average.
