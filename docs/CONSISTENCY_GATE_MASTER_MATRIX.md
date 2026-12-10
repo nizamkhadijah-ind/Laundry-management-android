@@ -497,3 +497,21 @@ Sebelum DDL/migration per slice: (a) keputusan terkait tidak OPEN; (b) DD/ERD/Ph
 
 
 **Addendum status CI:** run push `48569488772` pada commit merge PR #6 `56eacca6fa8c45e3cf2439e49f4b2bc38f12fd13` telah selesai `completed / success`. Snapshot `in_progress` di atas adalah status saat audit awal, bukan status final. Kelulusan CI tidak mengubah putusan global schema freeze atau acceptance perangkat.
+
+
+## 24. Tahap 2–3 — pemilihan dan audit slice M1-02 (10 Desember 2026)
+
+**Status Tahap 2:** COMPLETE — M1-02 dipilih sebagai slice audit aktif berdasarkan DEC-090 dan Roadmap. Tidak ada keputusan produk baru. Rujukan: DOC-020 `M1_02_SLICE_SELECTION_STAGE2.md`.
+
+**Status Tahap 3:** COMPLETE sebagai audit awal source dan dependency map; **M1-02 readiness NOT PASS / BLOCKED** untuk Tahap 4–5. Rujukan: DOC-021 `M1_02_DATABASE_DEPENDENCY_AUDIT_STAGE3.md`.
+
+Temuan utama:
+1. Source `main` sudah memiliki UserEntity/DAO/repository, layar daftar/buat/nonaktifkan pegawai, forced PIN change, migration Room 4→5, dan test terkait. Ini bukan bukti semua acceptance terpenuhi.
+2. Edit data pegawai dan reset PIN oleh OWNER tercantum pada scope/acceptance, tetapi belum ditemukan pada interface repository, ViewModel, atau layar yang diperiksa.
+3. Mutasi M1-02 memakai `user_sessions` dan `registered_devices`; Roadmap menempatkan keduanya pada M1-04. Dependency sequencing harus diselaraskan tanpa memasukkan UI login umum ke M1-02.
+4. Room version 5 dan migration 4→5 ada di source, tetapi schema snapshot v5 tidak ditemukan pada tree `main` yang diaudit (hanya schema 1–4). Catatan CI terdahulu menyebut artifact export v5; artifact dan snapshot repository perlu direkonsiliasi.
+5. CHECK SQL untuk enum role/status dan flag must_change_pin belum ditemukan pada deklarasi Entity/migration. Audit log akun juga belum memiliki implementasi Room dan perlu keputusan urutan terhadap M1-05.
+
+Dependency map awal: `businesses`, `users`, `user_sessions`, `registered_devices`; `user_permissions` tetap M1-03; `audit_logs` adalah dependency terbuka. Tidak ada DDL, Entity, DAO, migration, atau source aplikasi yang diubah dalam Tahap 2–3.
+
+**Putusan:** tidak ada tabel yang dinyatakan TECH-VERIFIED; tidak ada otorisasi implementasi M1-02 atau global schema freeze. Tahap 4 harus menutup temuan bisnis/urutan dependency; Tahap 5 harus menyelesaikan kontrak fisik dan bukti teknis.
