@@ -197,3 +197,13 @@ Format entri: YYYY-MM-DD | DOC/DEC ID | perubahan | alasan | dampak | migration 
 - **Batas:** CG-05 dan Langkah 4 tetap IN PROGRESS sampai audit menyeluruh seluruh relasi/kardinalitas/FK dalam cakupannya selesai. Tidak ada DDL, Entity, DAO, schema server, migration, atau kode yang dibuat/diubah.
 - **Verifikasi:** seluruh dokumen yang diperbarui di-fetch ulang dari GitHub dan konten diverifikasi.
 - **Koreksi kelengkapan FK target:** Data Dictionary B11 `order_items` dan C13 `incidents` mensyaratkan UNIQUE `(business_id, id)` sebagai candidate key bagi composite FK dari `tasks`. Key yang sama telah tersedia pada `orders` dan `order_item_production_stages`.
+
+
+## 2026-12-10 — Audit lanjutan Consistency Gate Langkah 4
+
+- **Cakupan:** ERD Induk Final Bagian 5–6, Data Dictionary Final Domain C dan D serta relasi lintas domain, Master Table Inventory 178 identitas aktif.
+- **Hasil:** CG-05-01 tetap RESOLVED. Ditemukan CG-05-02 (relasi production_stage_events ke snapshot tahap tidak eksplisit pada C4), CG-05-03 (konsistensi pasangan order_id dan order_item_id belum dijamin secara eksplisit pada C3/C4/C7/C10/C12/C13/C15), dan CG-05-04 (24 identitas aktif hanya tercantum dalam daftar inventaris ERD tanpa relasi ERD yang terdefinisi).
+- **Status:** CG-05 FAIL pada temuan aktif; Langkah 4 tetap IN PROGRESS karena pencocokan seluruh relasi, kardinalitas, nullability, dan FK belum selesai.
+- **Dampak:** risiko histori tahap terlepas dari snapshot yang benar, referensi silang order-item dalam tenant yang sama, dan relasi tabel tidak dapat diaudit secara eksplisit.
+- **Perubahan:** hanya CONSISTENCY_GATE_MASTER_MATRIX.md dan CHANGE_LOG.md. ERD/Data Dictionary tidak diubah karena resolusi desain memerlukan rekonsiliasi, bukan asumsi sepihak. Tidak ada DDL, Entity, DAO, schema server, migration, atau kode yang dibuat/diubah.
+- **Verifikasi:** kedua dokumen audit di-fetch ulang setelah update dan kontennya diverifikasi.
