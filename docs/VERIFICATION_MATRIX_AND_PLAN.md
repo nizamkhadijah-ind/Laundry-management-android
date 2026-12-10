@@ -689,3 +689,8 @@ Peta dependency M0→M1→M2→M3→M4→M5→M6 tetap berlaku: businesses→use
 ### E. Batas pekerjaan
 
 Tidak ada DDL, Entity, DAO, schema server, migration, atau source aplikasi yang diubah dalam penutupan gap Langkah 5. Perubahan kode hanya workflow CI. Langkah 4 tetap COMPLETE; Langkah 6 COMPLETE; consistency gate keseluruhan NOT PASSED / BLOCKED untuk schema freeze lintas domain.
+
+
+## Status CI terkini setelah merge PR dokumentasi Tahap 1–5 — 10 Desember 2026
+
+Commit merge PR #6 ke `main`: `56eacca6fa8c45e3cf2439e49f4b2bc38f12fd13`. Workflow push run `48569488772` terverifikasi berstatus `in_progress` saat audit Tahap 6. Belum ada kesimpulan `success` atau `failure` pada saat pencatatan. Run historis `48559088303` pada commit `3a38b0a28259faa99c400d377b4981a1b4eeda4c` tetap `completed / success`; hasil historis tersebut tidak boleh disamakan dengan run terbaru.
