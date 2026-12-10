@@ -154,3 +154,16 @@ CREATE INDEX ix_audit_logs_entity_time ON audit_logs(business_id,entity_type,ent
 CREATE INDEX ix_audit_logs_actor_time ON audit_logs(business_id,actor_user_id,created_at);
 CREATE TRIGGER trg_audit_logs_no_update BEFORE UPDATE ON audit_logs BEGIN SELECT RAISE(ABORT,'audit_logs is append-only'); END;
 CREATE TRIGGER trg_audit_logs_no_delete BEFORE DELETE ON audit_logs BEGIN SELECT RAISE(ABORT,'audit_logs is append-only'); END;
+
+CREATE TRIGGER trg_users_preserve_active_owner BEFORE UPDATE OF role,status ON users
+WHEN OLD.role='OWNER' AND OLD.status='ACTIVE' AND (NEW.role<>'OWNER' OR NEW.status<>'ACTIVE')
+BEGIN
+ SELECT CASE WHEN (SELECT COUNT(*) FROM users WHERE business_id=OLD.business_id AND role='OWNER' AND status='ACTIVE' AND id<>OLD.id)=0
+ THEN RAISE(ABORT,'business must retain at least one ACTIVE OWNER') END;
+END;
+CREATE TRIGGER trg_users_preserve_active_owner_delete BEFORE DELETE ON users
+WHEN OLD.role='OWNER' AND OLD.status='ACTIVE'
+BEGIN
+ SELECT CASE WHEN (SELECT COUNT(*) FROM users WHERE business_id=OLD.business_id AND role='OWNER' AND status='ACTIVE' AND id<>OLD.id)=0
+ THEN RAISE(ABORT,'business must retain at least one ACTIVE OWNER') END;
+END;
