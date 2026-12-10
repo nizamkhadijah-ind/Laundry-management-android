@@ -84,4 +84,4 @@ Sebelum M2/M3: R-DB-01/02/06/07/08, R-PROD-01/03/04, R-SEC-02. Sebelum M4/M5: R-
 ## Konfigurasi proyek
 | ID | Risiko/isu | Prioritas | Tindakan |
 |---|---|---|---|
-| R-APP-01 | `applicationId` pada `app/build.gradle.kts` adalah `com.sumberbarokah.zamira`, berbeda dari instruksi eksplisit pengguna pada `Rancang Aplikasi Laundry (33)` yaitu `id.nizam.laundrymanagement` | P1 | Telusuri apakah ada keputusan pengganti yang lebih baru; bila tidak ada, selaraskan konfigurasi Android dan audit dampak instalasi/update sebelum rilis. Jangan menganggap `namespace` sebagai pengganti `applicationId`. |
+| R-APP-01 | Perubahan applicationId yang sebelumnya ditandai konflik | CLOSED — pengguna mengonfirmasi nilai applicationId saat ini sudah sesuai; nilai repository dicatat di DEC-076. | Tidak ada tindakan terbuka kecuali pengguna memberi keputusan baru. |
