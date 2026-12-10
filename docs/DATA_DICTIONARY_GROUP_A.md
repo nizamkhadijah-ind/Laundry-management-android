@@ -1,4 +1,4 @@
-> **Status verifikasi 2026-12-10:** dokumen ini adalah mirror Domain A, bukan sumber kebenaran terpisah. A1–A7 tetap tabel fisik Domain A. A8–A10 hanya referensi legacy untuk tiga tabel yang sekarang dimiliki Domain G; jangan membuat tabel A duplikat. Definisi G1–G3 pada `DATA_DICTIONARY_FINAL.md` menjadi acuan pemilik tabel, tetapi perbedaan kolom A/G masih perlu direkonsiliasi.
+> **Status verifikasi 2026-12-10:** dokumen ini adalah mirror Domain A, bukan sumber kebenaran terpisah. A1–A7 tetap tabel fisik Domain A. A8–A10 hanya referensi legacy untuk tiga tabel yang sekarang dimiliki Domain G; jangan membuat tabel A duplikat. Definisi G1–G3 pada `DATA_DICTIONARY_FINAL.md` menjadi acuan pemilik dan field kanonis. A8–A10 dipertahankan hanya sebagai catatan historis, bukan tabel A terpisah.
 
 # Tahap 8 — Kamus Data Final
 
