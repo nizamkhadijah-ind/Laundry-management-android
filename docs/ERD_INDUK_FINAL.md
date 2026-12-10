@@ -538,6 +538,18 @@ Catatan: pembayaran dasar untuk satu order tetap MVP Inti. Tabel alokasi komplek
 
 `financial_transactions` dan `account_transactions` tetap menjadi dua lapisan berbeda: peristiwa transaksi dan posting ke rekening.
 
+**Relasi fisik konseptual D21 `account_transfers` (direkonsiliasi dari spesifikasi rinci transkrip Rancang Aplikasi Laundry (29)):**
+- `businesses` 1:N `account_transfers` melalui `business_id`.
+- `financial_accounts` 1:N `account_transfers` melalui dua relasi terpisah: `from_account_id` (asal) dan `to_account_id` (tujuan).
+- `users` 1:N `account_transfers` melalui `transferred_by`.
+- Transfer COMPLETED menjadi sumber `financial_transactions` dengan `source_type = ACCOUNT_TRANSFER` dan `source_id = account_transfers.id`.
+- Satu transfer COMPLETED menghasilkan tepat dua `account_transactions`: OUT dari akun asal dan IN ke akun tujuan, nominal transfer sama. `transfer_fee` dicatat sebagai pengeluaran terpisah.
+- UNIQUE `(business_id, transfer_number)`; CHECK akun asal berbeda dari tujuan, `transfer_amount > 0`, dan `transfer_fee >= 0`. Validasi tenant menggunakan composite FK.
+- Posting transfer harus atomik dan idempotent. Transfer PENDING/CANCELLED tidak menghasilkan posting; transfer COMPLETED dikoreksi melalui reversal, bukan penghapusan atau perubahan status langsung.
+
+**Nomenklatur final D21:** `from_account_id`, `to_account_id`, `transfer_amount`, `transfer_fee`, `transfer_status`, `transfer_reference`, `transfer_reason`, `transferred_by`. Nomenklatur lama `source_account_id`/`destination_account_id` pada Data Dictionary parsial digantikan berdasarkan spesifikasi rinci yang lebih lengkap.
+
+
 ### 2.5. Kelompok E — Keanggotaan, poin, dan program mitra parfum
 
 > **Koreksi klasifikasi 2026-12-10:** seluruh Domain E (membership/loyalty pelanggan, program mitra parfum, reward, dan promosi) berada pada MVP Lanjutan sesuai DOC-003. Tabel kredit/poin mitra tetap fondasi wajib ketika program mitra diaktifkan, tetapi tidak dipaksakan ke MVP lokal awal.
