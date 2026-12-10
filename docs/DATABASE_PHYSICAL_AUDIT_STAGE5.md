@@ -27,14 +27,14 @@ Audit menggunakan Master Table Inventory, ERD Induk Final, Data Dictionary Final
 
 | Domain | Identitas/ownership | Definisi kolom | Relasi & constraint | DDL/migration | Catatan utama |
 |---|---|---|---|---|---|
-| A — Identitas & akses (11 LOCAL) | PASS pada rekonsiliasi identitas | PARTIAL | PARTIAL | OPEN | A1–A7 cocok pada audit historis 7/7; A11 ditambahkan setelahnya. Source Room yang pernah diperiksa mencakup lima entity; A6/A7 belum memiliki Entity/DAO/repository. A11 belum termasuk audit fisik historis. |
+| A — Identitas & akses (8 LOCAL) | PASS pada rekonsiliasi identitas | PARTIAL | PARTIAL | OPEN | Identitas fisik aktif adalah A1–A7 dan A11 (8 tabel); A8–A10 adalah legacy pointer ke G1–G3, bukan tabel A. Audit historis 7/7 hanya mencakup A1–A7; A11 sudah ada pada Room v4 tetapi detail constraint/runtime belum TECH-VERIFIED. A6/A7 belum memiliki Entity/DAO/repository pada source yang diaudit. |
 | B — CRM, katalog, order (15 LOCAL) | PASS | PARTIAL | PARTIAL | OPEN | Definisi DD tersedia; konflik historis field harus diselesaikan terhadap sumber kanonis. Arsip hanya memuat empat blok CREATE TABLE parsial, bukan DDL lengkap 15 tabel. |
 | C — Produksi, QC, handover (15 LOCAL) | PASS | PARTIAL | PARTIAL | OPEN | Relasi lintas B/C/D/E dan aturan snapshot, rework, handover, poin perlu dibuktikan melalui FK/constraint/transaksi. Index konseptual belum dibuktikan sebagai index fisik. |
 | D — Keuangan (26 LOCAL) | PASS | PARTIAL | PARTIAL | OPEN | Settlement, tiga jenis alokasi, tujuh source FK financial_transactions, transfer ledger, approval, dan R-FIN-07 telah direkonsiliasi konseptual. Atomic posting, idempotency, reversal, constraint, dan rekonstruksi saldo belum TECH-VERIFIED. |
 | E — Membership/loyalty/mitra (28: 26 LOCAL + 2 SERVER) | PASS | PARTIAL | PARTIAL | OPEN | Source of truth cache vs server sudah dipisahkan; tidak ada FK lintas DB. DDL lokal/server, aturan grant, ledger, dan sync belum diuji. |
 | F — Persediaan/aset (23 LOCAL) | PASS | PARTIAL | PARTIAL | OPEN | Inventory movement sebagai ledger, accepted receipt, batch allocation, stocktake, dan batas Domain D/F telah dijelaskan; valuasi FIFO vs weighted average masih OPEN. |
 | G — Pengaturan/dokumen/backup (25 LOCAL) | PASS | PARTIAL | PARTIAL | OPEN | Snapshot nota dan backup/restore sudah dijelaskan; uji pemulihan aktual belum ada. FK, unique/index, referential action dan DDL belum lengkap. |
-| H — Integrasi pusat (38: 8 LOCAL + 30 SERVER) | PASS pada identitas/boundary | PARTIAL/OPEN | OPEN | OPEN | H-L07/H-L08 belum memiliki definisi kolom/PK/unique final. API, auth, payload, ACK, retry, conflict policy, dan PostgreSQL masih deferred/open. |
+| H — Integrasi pusat (38: 8 LOCAL + 30 SERVER) | PASS pada identitas/boundary | PARTIAL/OPEN | OPEN | OPEN | H-L07/H-L08 sudah specification-resolved pada tingkat definisi kolom/PK/unique key; DDL/index/retensi/signature verification dan runtime tetap OPEN. API, auth, payload, ACK, retry, conflict policy, dan PostgreSQL masih deferred/open. |
 
 **Makna PASS:** hanya berlaku untuk identitas, ownership, atau boundary yang disebutkan. Tidak boleh diperluas menjadi PASS untuk seluruh schema domain.
 
@@ -69,7 +69,7 @@ Urutan berikut adalah rekomendasi engineering, bukan keputusan bisnis baru:
 
 - PostgreSQL server masih kandidat (DEC-058 OPEN).
 - H endpoint/payload/auth/versioning/ACK/retry/conflict policy belum dibekukan.
-- H-L07/H-L08 tetap OPEN; jangan menebak kolom atau key.
+- H-L07/H-L08 telah specification-resolved; jangan menganggap DDL/index/runtime-nya sudah TECH-VERIFIED.
 - FIFO vs weighted average dan aturan konversi unit masih OPEN.
 - Parameter keamanan, enkripsi, key recovery, dan retensi mengikuti DEC-OPEN terkait.
 - Composite FK, CHECK/UNIQUE/index, referential actions, serta migration masih membutuhkan verifikasi per tabel.
