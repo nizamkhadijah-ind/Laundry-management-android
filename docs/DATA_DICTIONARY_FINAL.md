@@ -554,6 +554,7 @@ Menyimpan tindak lanjut hubungan pelanggan.
 | status           | TEXT    | PENDING, COMPLETED, CANCELLED      |
 | assigned_user_id | TEXT    | Nullable                           |
 | completed_at     | INTEGER | Nullable                           |
+| cancelled_at     | INTEGER | Nullable; DEC-102                  |
 | created_at       | INTEGER | Wajib                              |
 
 Pengingat tindak lanjut harus dapat dinonaktifkan atau diselesaikan. Tidak boleh terus menghasilkan notifikasi setelah status selesai. DEC-102: PENDING → COMPLETED/CANCELLED; completed_at hanya terisi pada COMPLETED; cancelled_at dicatat untuk CANCELLED; due_at NULL berarti tidak dijadwalkan.
@@ -943,7 +944,7 @@ Mendukung pembagian pekerjaan satu pesanan menjadi beberapa kelompok kerja.
 | created_at  | INTEGER | Wajib                          |
 | updated_at  | INTEGER | Wajib                          |
 
-Satu pesanan dapat memiliki beberapa kelompok kerja, tetapi tidak menciptakan pesanan baru.
+Satu pesanan dapat memiliki beberapa kelompok kerja, tetapi tidak menciptakan pesanan baru. Constraint: UNIQUE `(business_id,order_id,id)` untuk composite FK B15.
 
 ### B15. `order_work_group_items`
 
