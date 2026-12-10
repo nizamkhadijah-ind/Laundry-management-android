@@ -1615,7 +1615,7 @@ Constraint:
 
 * Alokasi tidak membuat posting kas baru.
 
-**Gap schema:** cross-customer allocation dimungkinkan secara konseptual melalui beberapa `order_id`, tetapi aturan tenant-aware composite FK dan pengelompokan satu proses settlement belum ditetapkan secara fisik.
+**Status spesifikasi:** pengelompokan satu proses telah ditetapkan melalui `payment_settlements`; satu settlement dapat mengelompokkan beberapa order/customer dan payer dapat berbeda dari pemilik order. Yang masih terbuka adalah verifikasi fisik tenant-aware composite FK, validasi kepemilikan customer/order, batas alokasi, approval cross-customer, serta atomicity/idempotency.
 
 ### D5. `payment_deposit_allocations`
 
@@ -1659,7 +1659,7 @@ Menjadi header setiap kejadian keuangan yang benar-benar menghasilkan pergerakan
 | ----------------------------- | ------- | ------------------------------------------------------------ |
 | id                            | TEXT    | PK                                                           |
 | business_id                   | TEXT    | Wajib                                                        |
-| transaction_type              | TEXT    | PAYMENT, EXPENSE, REFUND, SUPPLIER_PAYMENT, ACCOUNT_TRANSFER |
+| transaction_type              | TEXT    | PAYMENT, EXPENSE, REFUND, SUPPLIER_PAYMENT, ACCOUNT_TRANSFER, ACCOUNT_ADJUSTMENT |
 | payment_id                    | TEXT    | Nullable, FK                                                 |
 | expense_payment_allocation_id | TEXT    | Nullable, FK                                                 |
 | refund_id                     | TEXT    | Nullable, FK                                                 |
@@ -1674,7 +1674,7 @@ Menjadi header setiap kejadian keuangan yang benar-benar menghasilkan pergerakan
 
 Constraint kritis:
 
-Tepat satu dari enam kolom sumber harus terisi:
+Tepat satu dari enam kolom sumber harus terisi. Constraint ini wajib ditegakkan di database (CHECK/partial UNIQUE index atau mekanisme setara yang didukung engine), bukan hanya validasi UI:
 
 * `payment_id`
 
@@ -2117,11 +2117,11 @@ Transfer rekening bukan pendapatan atau biaya. Hanya memindahkan uang antarpos k
 Saldo merupakan hasil ledger. Kolom saldo cache boleh dipakai untuk mempercepat tampilan, tetapi harus bisa dibangun ulang.
 Alokasi lintas pelanggan dan lintas pesanan perlu memvalidasi kepemilikan pelanggan, sumber pembayaran, dan batas alokasi secara atomik.
 Koreksi teknis penting
-Ada satu kekurangan yang harus diselesaikan dalam rancangan ini: financial_transactions harus memiliki constraint bahwa tepat satu sumber transaksi terisi, dan sumber tersebut harus unik. Ini perlu diwujudkan melalui CHECK constraint dan unique partial index di database, bukan hanya validasi UI.
+Aturan tepat satu sumber `financial_transactions` telah ditetapkan secara konseptual: satu dan hanya satu dari enam FK sumber harus terisi, dan setiap sumber hanya boleh menghasilkan satu posting sah. Implementasi CHECK dan unique partial index (atau mekanisme setara per database) serta pengujian negatif/konkurensi masih OPEN.
 Selain itu, rancangan payment_order_allocations dan tabel alokasi deposit/kredit harus memastikan bahwa seluruh alokasi berasal dari transaksi dan usaha yang sama. Composite foreign key wajib diterapkan.
 
 Kelompok D
-Spesifikasi konseptual kolom dan aturan utama sudah diperinci. Keputusan 2026-12-10 menambahkan `payment_settlements`, `customer_credit_transfers`, dan `account_adjustments`; definisi ini belum menjadi SQL final dan masih memerlukan audit konsistensi silang. Belum menjadi SQL final. Validasi ledger, posting, dan alokasi lintas tabel masih harus diperiksa pada audit silang akhir.
+Spesifikasi konseptual Domain D telah diperbarui mengikuti keputusan 2026-12-10. Struktur `payment_settlements`, `customer_credit_transfers`, dan `account_adjustments`, enam FK sumber `financial_transactions`, serta `customers.credit_limit_amount` telah ditetapkan dan harus dipertahankan. Ini belum merupakan SQL final atau bukti constraint runtime. Verifikasi composite FK tenant-aware, CHECK/UNIQUE/index, alokasi lintas tabel, approval, atomic posting, idempotency, dan migration masih OPEN. Kas kecil serta transaksi pemilik (setoran/tambahan modal, prive, pengembalian modal, pinjaman, dan pembayaran kembali) telah disetujui sebagai MVP (DEC-077/078), tetapi pemetaan rinci ke entitas dan ledger belum diselesaikan; jangan menambahkan tabel atau sumber FK secara spekulatif sebelum rekonsiliasi lintas dokumen dan keputusan eksplisit.
 Berikutnya: Kelompok E —
 
 Tidak otomatis. Jumlah tabel database tidak berbanding lurus dengan ukuran file APK. Aplikasi dengan 172 tabel belum tentu lebih besar daripada aplikasi dengan 50 tabel.
@@ -4818,7 +4818,7 @@ Database server
 Domain E mempunyai 26 tabel LOCAL dan 2 tabel SERVER (E27–E28).
 
 Sekarang kita memiliki rancangan kamus data untuk delapan kelompok domain. Sebelum membekukan ERD, ada satu pekerjaan yang wajib dilakukan: rekonsiliasi seluruh tabel dan audit konsistensi antar-kelompok.
-Saya tidak akan langsung menyatakan angka 172 sudah final hanya berdasarkan penjumlahan daftar sebelumnya. Kita perlu memastikan tidak ada tabel ganda, tabel yang terlewat, relasi yang belum memiliki induk, dan klasifikasi MVP yang salah.
+Baseline inventaris yang telah direkonsiliasi pada 2026-12-10 adalah 175 identitas fisik (143 LOCAL + 32 SERVER; 174 nama berbeda). `app_update_records` tetap kandidat dan tidak dihitung. Pemeriksaan constraint fisik per tabel tetap menjadi pekerjaan terpisah.
 Tahap berikutnya:
 Rekonsiliasi seluruh tabel lokal dan server.
 Periksa ulang FK, UNIQUE, indeks, dan aturan penghapusan.
