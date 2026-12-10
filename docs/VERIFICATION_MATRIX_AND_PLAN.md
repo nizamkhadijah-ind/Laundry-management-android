@@ -249,3 +249,23 @@ Hasil:
 **Bukti backup:**
 - ERD Domain D: `b93e2761c17161363ad98d7177a92093560d94a3`
 - Inventory Domain D: `878401962672d5e62f003d60e34656b208f32de3`
+
+## 2J. Audit Master Table Inventory — Domain E
+
+**Tanggal:** 2026-12-10  
+**Cakupan:** 28 identitas fisik Domain E (26 LOCAL + 2 SERVER).
+
+Hasil:
+- 28/28 identitas dan ID E1–E28 cocok dengan Data Dictionary; 26 tabel LOCAL cocok dengan ERD kelompok E dan dua tabel SERVER cocok dengan E-S01/E-S02.
+- 27 nama berbeda karena `partner_program_rules` ada sebagai cache LOCAL E12 dan authoritative SERVER E27.
+- `partner_rewards` LOCAL E20 adalah cache; `central_partner_rewards` SERVER E28 authoritative.
+- Semua Domain E diklasifikasikan MVP Lanjutan sesuai DOC-003. Label lama conditional MVP Inti untuk program mitra pada ERD/DD telah diselaraskan.
+- Grant/aturan/persetujuan pusat tetap divalidasi SERVER; ledger operasional lokal bukan otoritas kebijakan pusat; tidak ada FK lintas database.
+- Field, relasi, index, constraints, dan DDL lokal/server belum TECH-VERIFIED.
+
+**Status:** identitas, ownership, database boundary, SoT, dan klasifikasi lulus cross-check; detail fisik tetap PARTIALLY VERIFIED.
+
+**Bukti backup:**
+- ERD Domain E: `0cef9ce8ee4db16959efcebe086602ec194e3370`
+- Data Dictionary Domain E: `6fef560272266e57f9f21b22b8ed34a62051af47`
+- Inventory Domain E: `267e3c1d3938274505c9d3f57e808b2c53ce592c`
