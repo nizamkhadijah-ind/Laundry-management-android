@@ -103,3 +103,16 @@ Sebelum M2/M3: R-DB-01/02/06/07/08, R-PROD-01/03/04, R-SEC-02. Sebelum M4/M5: R-
 | R-DB-14 | Domain B, C, E, F, dan G belum memiliki implementasi tabel/entity pada branch main; Domain A memiliki enam entity yang terpetakan dari delapan identitas inventaris; `audit_logs` dan `onboarding_progress` belum diimplementasikan. | P1 | Pertahankan status NOT IMPLEMENTED/PARTIALLY IMPLEMENTED. Implementasi bertahap mengikuti kontrak final; audit constraint/migration setelah entity tersedia. Konflik identitas A5a telah ditutup melalui DEC-085; detail teknis A11 tetap mengikuti R-DB-03. |
 
 | R-DB-15 | (Dibatalkan pada rekonsiliasi 2026-12-10) FK satu kolom `users.business_id` dan `registered_devices.business_id` ke root tenant `businesses(id)` sebelumnya keliru ditandai sebagai gap composite FK | CLOSED — false positive | `businesses` adalah root tenant dengan PK `id`; FK satu kolom mengikat tenant dengan benar. Relasi antarentitas anak tetap memakai composite FK. Tidak ada perubahan kode/migration diperlukan untuk temuan ini. |
+
+
+## M1-02 — status setelah keputusan Tahap 4 (DOC-022 / DEC-091)
+
+| ID | Risiko/isu | Prioritas | Tindakan |
+|---|---|---|---|
+| R-M1-02-01 | Reset PIN atau perubahan akun tidak atomik dengan pencabutan sesi dan audit event | P1 | TECH-VERIFY transaksi lintas `users`, `user_sessions`, dan `audit_logs`; wajib rollback bila salah satu langkah gagal. |
+| R-M1-02-02 | PIN sementara bocor melalui UI/log/crash/analytics | P1 | Implementasikan reveal satu kali, clear state, redaction, dan negative tests; tidak boleh ada plaintext/secret pada log. |
+| R-M1-02-03 | CHECK role/status/boolean tidak kompatibel dengan Room/migration | P1 | Uji strategi constraint terhadap schema Room aktual, table rebuild/migration, dan jalankan negative tests sebelum implementasi. |
+| R-M1-02-04 | Snapshot Room schema v5 tidak tersedia pada tree repository | P2 | Ambil artifact CI yang tepat atau generate ulang dari source, bandingkan, lalu commit snapshot yang terverifikasi. |
+| R-M1-02-05 | Audit event akun tidak tersedia jika dependency `audit_logs` ditunda | P1 | Masukkan kontrak audit minimum ke slice M1-02; audit wajib atomik dengan mutasi. Seluruh platform audit tetap M1-05. |
+
+Status di atas adalah daftar pekerjaan teknis Tahap 5, bukan klaim implementasi atau test lulus.
