@@ -3730,6 +3730,7 @@ Backup harus mencakup database, file lampiran, manifest, dan antrean operasi yan
 
 
 G22. backup_files
+MVP Inti
 Daftar file dalam satu paket backup.
 Kolom Tipe Ketentuan
 
@@ -3747,6 +3748,7 @@ encryption_version TEXT Wajib
 created_at INTEGER Wajib
 Manifest harus memuat daftar file, checksum, versi format backup, identitas usaha, dan informasi kompatibilitas.
 G23. restore_jobs
+MVP Inti
 Mencatat pemulihan backup.
 Kolom Tipe Ketentuan
 id TEXT PK
@@ -3773,6 +3775,7 @@ Penggantian database aktif secara aman.
 
 G7. Ekspor data
 G24. export_jobs
+MVP Inti
 Mencatat permintaan ekspor.
 Tipe Ketentuan
 TEXT PK
