@@ -33,7 +33,7 @@ Setiap tabel harus diperiksa terhadap:
 | A | 7 LOCAL | Selain rekonsiliasi inventaris, kandidat DDL Chat 32 pernah diuji sintaks pada SQLite in-memory: 7 tabel dan 6 index terbentuk; foreign_key_check kosong pada DB kosong. | PARTIAL — sintaks kandidat PASS; belum membuktikan data tenant negatif, SQLite Android minimum, Room schema validation, migration v2, atau DDL final |
 | B | 15 LOCAL | Identitas/ID cocok 15/15; klasifikasi CRM dikoreksi. Varian field historis dan empat CREATE TABLE parsial telah dicatat. | OPEN — composite FK, UNIQUE/CHECK, index, delete/update, DDL SQLite belum diuji |
 | C | 15 LOCAL | Identitas/ID cocok 15/15; aturan snapshot workflow, QC/rework, handover atomik, incident, dan poin dicatat. | OPEN — field/relasi/index/constraint dan DDL SQLite belum dibuktikan |
-| D | 21 LOCAL | Identitas/ID cocok 21/21; alokasi bertipe dipisah; D21 13 kolom direkonsiliasi dari transkrip rinci; R-FIN-05 ditutup; sumber D21 diselaraskan ke FK eksplisit `account_transfer_id`. | OPEN/PARTIAL — settlement grouping, payer FK, transfer customer credit, account adjustment, credit limit, owner funding ledger, composite FK, UNIQUE/CHECK, index, atomicity belum TECH-VERIFIED |
+| D | 24 LOCAL | Identitas/ownership cocok 24/24; alokasi pembayaran bertipe dipisah; D21 13 kolom direkonsiliasi; keputusan settlement, transfer deposit/kredit, `account_adjustments`, enam FK sumber `financial_transactions`, dan semantik `customers.credit_limit_amount` telah disahkan. | OPEN/PARTIAL — spesifikasi konseptual telah diselaraskan; constraint fisik, composite FK, UNIQUE/CHECK, index, atomic posting, idempotency, dan migration belum TECH-VERIFIED. Pemetaan ledger kas kecil/transaksi pemilik masih perlu rekonsiliasi rinci. |
 | E | 28 fisik (26 LOCAL + 2 SERVER) | Ownership, cache vs server-authoritative, dan database boundary cocok. | OPEN — field/relasi/index/constraint DDL lokal dan server belum TECH-VERIFIED |
 | F | 23 LOCAL | Ownership D/F, inventory purchase allocation, stock ledger, receipt, stocktake dan anti-double-posting dicatat. | OPEN — field/relasi/index/constraint dan DDL belum TECH-VERIFIED |
 | G | 25 LOCAL | Ownership G1–G3, snapshot nota, file metadata, backup manifest dan restore preflight dicatat. | OPEN — FK/index/constraint/migration serta uji backup-restore belum TECH-VERIFIED |
@@ -189,7 +189,7 @@ Percakapan 31–32 memuat penetapan/penelaahan standar:
 - Alokasi, saldo, refund, transfer, handover, dan stok lintas baris memerlukan transaksi atomik/mekanisme konsistensi; CHECK satu baris tidak cukup.
 - SQLite dan PostgreSQL memerlukan DDL terpisah.
 
-Standar ini adalah hasil audit/review desain. Itu tidak berarti seluruh 172 tabel sudah mempunyai constraint final satu per satu atau seluruh aturan sudah lulus pengujian.
+Standar ini adalah hasil audit/review desain. Itu tidak berarti seluruh 175 identitas fisik (143 LOCAL+32 SERVER; 174 nama berbeda) sudah mempunyai constraint final satu per satu atau seluruh aturan sudah lulus pengujian.
 
 ### 8.4 Status koreksi per domain
 
@@ -198,7 +198,7 @@ Standar ini adalah hasil audit/review desain. Itu tidak berarti seluruh 172 tabe
 | A | Kandidat 7-table DDL; syntax test SQLite in-memory tercatat PASS; rekonsiliasi terhadap Room v2 juga dilakukan | PARTIAL — kandidat lolos syntax test, bukan final/Room verified |
 | B | Empat CREATE TABLE + review tenant/constraint dan 14 keputusan terbuka | PARTIAL — blueprint reviewed, belum test script lengkap |
 | C | Spesifikasi fisik dan relasi historis; belum ditemukan bukti paket CREATE TABLE lengkap atau test runtime | SOURCE/CONCEPTUAL REVIEW |
-| D | Spesifikasi keuangan dan constraint ledger; konflik settlement/alokasi dan D21 pernah terbuka, D21 kemudian direkonsiliasi | SOURCE/CONCEPTUAL REVIEW; DDL/atomicity test OPEN |
+| D | Spesifikasi keuangan dan constraint ledger; D21 direkonsiliasi; keputusan desain settlement, transfer deposit/kredit, adjustment, sumber posting, dan credit limit telah disahkan pada DEC-079–082 | SPECIFICATION-RESOLVED untuk keputusan tersebut; constraint DDL, atomicity/idempotency, dan migration tetap OPEN |
 | E | Spesifikasi membership/loyalty dan unique/idempotency/index rules | SOURCE/CONCEPTUAL REVIEW; DDL/server test OPEN |
 | F | Spesifikasi inventory ledger, receipt, batch dan constraint source | SOURCE/CONCEPTUAL REVIEW; DDL/test OPEN |
 | G | Spesifikasi snapshot, sequence, attachment dan backup integrity | SOURCE/CONCEPTUAL REVIEW; DDL/restore test OPEN |
@@ -220,18 +220,31 @@ Jangan menyebut audit Domain C–H sebagai pengujian fisik runtime tanpa bukti e
 - Transkrip Rancang Aplikasi Laundry (7) juga menyetujui kas kecil dan transaksi pemilik: setoran modal, tambahan modal, prive, pengembalian modal, pinjaman pemilik, dan pembayaran kembali pinjaman. Keputusan ini kini dicatat sebagai DEC-077/078.
 - Kas kecil dapat direpresentasikan sebagai akun kas tersendiri secara konseptual; belum diputuskan apakah perlu field khusus atau tabel baru. Jangan membuat ledger kas kecil kedua.
 - D20 `supplier_payments` tetap MVP Lanjutan sesuai batas purchasing; keputusan utang pemasok tidak masuk MVP tidak boleh dibaca sebagai larangan mencatat pengeluaran tunai pembelian.
+- DEC-079–082 telah menetapkan desain konseptual settlement/payer, transfer deposit dan customer credit, `account_adjustments` beserta enam sumber eksklusif `financial_transactions`, serta semantik `customers.credit_limit_amount`. Status ini specification-resolved, bukan TECH-VERIFIED.
 
 ### 9.2 Koreksi spesifikasi D21
 - R-FIN-05 CLOSED untuk definisi kolom: 13 kolom D21 telah dipulihkan dari transkrip Rancang Aplikasi Laundry (29).
 - `financial_transactions` memiliki FK eksplisit `account_transfer_id`; D21 harus menggunakan `transaction_type = ACCOUNT_TRANSFER` dan FK tersebut, bukan `source_type/source_id` polimorfik. Data Dictionary dan ERD telah diselaraskan.
 - Penutupan R-FIN-05 tidak menutup uji DDL, composite FK, CHECK/UNIQUE, index, atomic posting, atau idempotency.
 
-### 9.3 Gap fisik yang masih terbuka sebelum DDL Domain D
-- **R-FIN-01:** kelompok/header settlement untuk mengikat beberapa payment method dalam satu proses; payer harus dapat merujuk customer terdaftar secara opsional dan tetap menyimpan snapshot identitas; tenant-aware FK untuk alokasi lintas pelanggan.
-- **R-FIN-02:** transfer saldo titipan/customer credit antar pelanggan; harus memiliki pasangan debit/kredit, approval owner, reason, idempotency, dan relasi ke ledger kredit tanpa mencampur deposit.
-- **R-FIN-03:** sumber event adjustment/reversal untuk koreksi akun dan selisih kas fisik; tidak boleh mengedit posting lama.
-- **R-FIN-06:** lokasi field credit limit per customer dan representasi unlimited/no-credit belum ditetapkan.
-- **R-FIN-07:** sumber ledger untuk kas kecil dan transaksi pemilik belum ditetapkan. Setoran modal/prive/pengembalian modal harus berbeda dari pendapatan/biaya; pinjaman pemilik dan repayment harus membentuk kewajiban yang dapat ditelusuri.
-- D7 whitelist sumber `financial_transactions` saat ini hanya mencakup payment, expense payment, refund, supplier payment, dan account transfer. Perlu diputuskan bagaimana event adjustment dan owner funding diposting tanpa memakai relasi polimorfik.
+### 9.3 Status desain dan gap verifikasi Domain D
 
-**Batas audit:** tidak ada tabel baru, kolom, DDL, migration, atau keputusan teknis fisik yang disahkan pada pembaruan ini. Rekomendasi struktur harus menunggu persetujuan pengguna dan pemeriksaan dampak ke inventory 172 identitas.
+**Sudah specification-resolved (DEC-079–082):**
+- Settlement: `payment_settlements` sebagai header; `payments.settlement_id` wajib; `payer_customer_id` nullable dengan snapshot payer tetap dipertahankan; alokasi order/deposit/credit menggunakan tiga tabel terpisah.
+- Transfer deposit dan customer credit: header transfer masing-masing dan pasangan ledger OUT/IN yang ditautkan; atomicity, approval sesuai jenis transfer, saldo non-negatif, idempotency, dan reversal telah ditetapkan sebagai aturan.
+- Koreksi rekening: `account_adjustments` sebagai sumber eksplisit; `financial_transactions` memiliki tepat satu dari enam FK sumber yang disetujui, termasuk `account_adjustment_id`.
+- Credit limit: `customers.credit_limit_amount` INTEGER Rupiah; 0 tanpa fasilitas, positif sebagai limit, NULL tanpa batas; default 0 dan perubahan diaudit.
+
+**Masih OPEN untuk TECH-VERIFICATION:**
+- Composite FK tenant-aware, pasangan kolom parent UNIQUE, FK/index, UNIQUE/CHECK, nullability/default, dan ON DELETE/UPDATE untuk semua tabel terkait.
+- Settlement multi-komponen: konfirmasi per komponen, completion gate, alokasi lintas order/pelanggan, approval cross-customer, atomicity, dan idempotency.
+- Transfer deposit/kredit: tepat dua mutasi ledger OUT/IN, nominal sama, same-business, customer berbeda, saldo asal tidak negatif, approval, atomicity, idempotency, dan reversal.
+- `account_adjustments`: approval sebelum POSTED, tepat satu financial transaction dan satu posting rekening, audit, atomicity, idempotency, reversal.
+- Credit limit: enforcement saat penggunaan kredit, audit perubahan, dan pengecualian over-limit melalui approval owner serta validasi atomik.
+- D21 `account_transfers`: spesifikasi 13 kolom telah direkonsiliasi; DDL, composite FK, CHECK/UNIQUE, index, atomic posting, dan idempotency belum lulus.
+- Tiga tabel alokasi pembayaran: batas alokasi terhadap sumber dan atomic posting belum dibuktikan.
+- **R-FIN-07:** kas kecil dan transaksi pemilik (modal, prive, pengembalian modal, pinjaman, repayment) telah disetujui sebagai MVP (DEC-077/078), tetapi pemetaan rinci ke source entity/ledger, jenis posting, approval, audit, dan reversal harus direkonsiliasi pada Data Dictionary/ERD/Business Rules sebelum DDL.
+
+Whitelist enam sumber `financial_transactions` yang telah disahkan adalah `payment_id`, `expense_payment_allocation_id`, `refund_id`, `supplier_payment_id`, `account_transfer_id`, dan `account_adjustment_id`. Jangan menambahkan sumber owner funding atau sumber lain ke whitelist tanpa keputusan eksplisit dan pembaruan Decision Register serta seluruh dokumen terkait.
+
+**Batas audit:** pembaruan ini menyelaraskan status keputusan dan gap verifikasi; tidak membuat tabel/kolom/DDL/migration baru dan tidak menyatakan constraint TECH-VERIFIED.
