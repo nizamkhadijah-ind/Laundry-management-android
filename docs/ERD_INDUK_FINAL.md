@@ -2966,3 +2966,11 @@ Status: spesifikasi konseptual dan relasi kandidat telah diselaraskan untuk revi
 - Tidak ada relasi FK antara LOCAL dan SERVER. Stable ID dan API/signed payload adalah boundary integrasi.
 
 Addendum ini menjelaskan constraint fisik; tidak mengubah kardinalitas konseptual selain yang secara eksplisit ditetapkan pada DEC-107–114.
+
+## Addendum implementasi lokal A/B/C/D/G — DOC-037
+
+- D21 account_transfers memiliki idempotency_key untuk mencegah duplicate transfer.
+- D5/D6 mengikat D3 payment ke D16/D19 TOP_UP melalui deferred FK dan UNIQUE ledger reference.
+- G22 backup_files mengikat file_category ATTACHMENT ke G14 attachments melalui attachment_id; ini bukan FK lintas-domain/server.
+- D20→F6, G18→F19, G19→F22, dan G13→E26 tetap deferred; tidak ada placeholder parent atau FK lokal ke server.
+- Candidate keys C3/C7/C11 dan source XOR C15 tetap mengikuti DEC-107.
