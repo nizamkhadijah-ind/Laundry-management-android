@@ -231,3 +231,6 @@ D16/D19 adalah ledger saldo pelanggan, bukan ledger kas:
 - D17/D19A transfer hanya memindahkan saldo liability antar akun pelanggan; tidak membuat D7/D8.
 - D16 REFUND adalah pengembalian nilai ke saldo deposit (IN), bukan pembayaran kas keluar. Refund kas nyata tetap melalui D12 refund dan satu posting D7/D8.
 - Reversal/adjustment saldo pelanggan tidak boleh otomatis membuat cash posting. Jika ada perpindahan uang nyata, harus melalui source finansial D3/D12/D8A yang sesuai.
+
+### Batas residual tambahan Domain H SERVER
+H22 subscription_invoice_items masih memiliki gap field-level: snapshot nama/jenis paket/add-on, quantity, tax/discount basis, dan rekonsiliasi line_total belum ditetapkan lengkap pada Data Dictionary. Ini tetap OPEN bersama pemilihan engine/API/auth; jangan membuat DDL H22 dengan field asumsi. Keputusan DOC-036 untuk H34–H36 menutup bentuk persyaratan announcement/target/ACK saja, bukan seluruh schema H7–H36.
