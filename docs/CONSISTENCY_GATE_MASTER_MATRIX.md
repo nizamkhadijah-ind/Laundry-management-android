@@ -573,3 +573,8 @@ DEC-OPEN-01 dan DEC-OPEN-11 berstatus RESOLVED melalui DEC-092 dan DEC-093. Penu
 - Kontrak fisik A6 `audit_logs`, CHECK/trigger users, FK tenant, index query-backed, atomic audit, serta urutan pemulihan schema v5 dan migration v5→v6 dirinci sebagai persyaratan/kandidat teknis.
 - Domain B–H belum difinalisasi satu per satu. Status identitas PASS tidak diubah menjadi schema PASS. Global schema freeze tetap NOT PASSED / BLOCKED.
 - Tidak ada DDL, Room Entity/DAO, schema server, migration, source aplikasi, build, atau test yang dibuat/dijalankan.
+
+
+### Addendum — Domain A physical specification (DOC-027)
+
+Domain A (8 LOCAL) kini memiliki spesifikasi fisik terperinci melalui DOC-027. Status definisi kolom/constraint naik menjadi SPECIFICATION-RESOLVED untuk review, tetapi implementasi/runtime tetap PARTIAL/OPEN. Gap utama: A6/A7 belum memiliki Room Entity/DAO, validasi DB users role/status/must_change_pin belum tersedia, dan schema Room v5 belum tracked. Jangan mengubah status schema freeze atau menyatakan Domain A TECH-VERIFIED.
