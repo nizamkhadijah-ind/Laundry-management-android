@@ -4,8 +4,6 @@ on:
   push:
     branches:
       - docs/reconstruct-sql-ddl-a-b-c-d-g
-    paths:
-      - "docs/sqlite/**"
 
 permissions:
   contents: read
