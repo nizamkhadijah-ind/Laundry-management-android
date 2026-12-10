@@ -154,7 +154,7 @@ Kegagalan insert audit harus me-rollback mutasi akun. Jangan pernah mencatat PIN
 | Domain | Baseline fisik | Status spesifikasi saat ini | Blocker/ketergantungan utama |
 |---|---:|---|---|
 | A | 8 LOCAL | PARTIAL; dependency M1-02 dirinci pada DOC-026 | Audit log, CHECK/trigger, schema snapshot, migration, test |
-| B | 15 LOCAL | PARTIAL | Konflik field historis, FK/constraint/index, DDL per tabel |
+| B | 15 LOCAL | PARTIAL — DOC-028 dibuat; DEC-094–096 disetujui | Normalisasi fields, relasi/constraint/index lain, formula biaya, order lifecycle, DDL/migration dan TECH-VERIFY masih OPEN |
 | C | 15 LOCAL | PARTIAL | Snapshot workflow, QC/rework, handover agregat dan atomicity |
 | D | 26 LOCAL | PARTIAL | Posting ledger, tujuh source FK, alokasi, reversal/idempotency |
 | E | 26 LOCAL + 2 SERVER | PARTIAL | Cache vs authority, ledger/grant, local/server DDL; tanpa FK lintas DB |
@@ -176,3 +176,8 @@ DOC-027 `DOMAIN_A_PHYSICAL_DATABASE_SPECIFICATION.md` merinci kontrak fisik semu
 Audit source Room pada branch `main` menemukan enam Entity/DAO yang sudah ada (A1–A5 dan A11). A6 `audit_logs` dan A7 `onboarding_progress` belum tersedia sebagai Entity/DAO. Source Room version 5; repository hanya melacak schema JSON v4. Trigger yang ada belum menegakkan `users.role`, `users.status`, atau `users.must_change_pin` sebagaimana DEC-091. Trigger perangkat/sesi/A11 memang sudah dipasang melalui callback fresh create/onOpen dan migration 3→4.
 
 Putusan Domain A: spesifikasi fisik telah dirinci untuk review; implementasi tetap PARTIAL / NOT TECH-VERIFIED. Domain A belum PASS dan belum boleh dianggap siap implementasi tanpa pemulihan schema v5, pemenuhan constraint DEC-091, implementasi A6/A7 sesuai milestone, serta test fresh/upgrade/negative/concurrency. Tidak ada source, DDL, Entity/DAO, migration, build, atau test yang diubah/dijalankan dalam kelanjutan dokumentasi ini.
+
+
+## 11. Finalisasi spesifikasi kandidat Domain B — DOC-028
+
+DOC-028 `DOMAIN_B_PHYSICAL_DATABASE_SPECIFICATION.md` merinci kontrak fisik kandidat B1–B15 dan mencatat DEC-094–096 yang disetujui pengguna. Data Dictionary diselaraskan untuk kolom normalisasi pelanggan, unique key varian per layanan, dan pemisahan nominal/persentase biaya tambahan. Algoritma normalisasi, formula fee, relasi B15, beberapa status/enum dan lifecycle order tetap OPEN. Domain B tetap PARTIAL / NOT TECH-VERIFIED; tidak ada DDL, migration, source code, build, atau test yang dibuat/dijalankan.
