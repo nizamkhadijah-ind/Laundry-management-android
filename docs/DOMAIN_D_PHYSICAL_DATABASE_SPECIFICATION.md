@@ -223,3 +223,13 @@ D16 dan D19 memiliki transaction_type TRANSFER. D16 TRANSFER mewajibkan deposit_
 D5 payment_deposit_allocations wajib berpasangan satu-ke-satu dengan D16 TOP_UP; D6 payment_credit_allocations wajib berpasangan satu-ke-satu dengan D19 TOP_UP. Nilai amount, payment, deposit/credit, tenant harus sama. Partial UNIQUE source-payment+deposit/credit mencegah duplicate retry per akun. Payment/settlement, D5/D6, dan D16/D19 top-up satu transaksi atomik; tidak ada D7/D8 kedua.
 
 Kunci alokasi: D5 UNIQUE(business_id,deposit_transaction_id) dan D6 UNIQUE(business_id,credit_transaction_id). D5.payment_id harus sama dengan D16.source_payment_id dan allocated_amount sama dengan D16.amount; D6.payment_id harus sama dengan D19.source_payment_id dan allocated_amount sama dengan D19.amount. D16/D19 TOP_UP dapat dibagi ke akun berbeda dari payment yang sama, tetapi tidak boleh diulang pada akun yang sama.
+
+## Addendum implementasi SQLite — DOC-037
+
+- D21 account_transfers ditambah idempotency_key NOT NULL dan UNIQUE(business_id,idempotency_key).
+- D22 membatasi CAPITAL_RETURN terhadap net CAPITAL_CONTRIBUTION dan OWNER_LOAN_REPAYMENT terhadap net OWNER_LOAN_RECEIVED per owner/business; hanya transaksi POSTED dihitung.
+- D5/D6 ke D16/D19 memakai deferred composite FK dan wajib dipasangkan dalam satu transaksi.
+- D16/D19 tidak menghasilkan D7/D8 tambahan. D16/D19 TOP_UP hanya mereferensikan D3 yang telah diposting.
+- D20 supplier_payments ditunda sampai F6 suppliers tersedia. D7 supplier_payment_id reserved dan dinonaktifkan sampai FK parent tersedia.
+- D7 tepat satu source FK; D8 transfer tepat dua posting OUT/IN; D17/D19A customer transfer tepat dua ledger row OUT/IN.
+- D23 cash count hanya PETTY_CASH; variance nonzero harus reason + approval OWNER dan diposting melalui D8A + D7/D8.
