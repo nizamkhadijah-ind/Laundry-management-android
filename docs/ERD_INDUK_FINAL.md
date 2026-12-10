@@ -1540,6 +1540,7 @@ Relasi antara pesanan dan ledger poin harus menggunakan referensi pesanan yang u
 erDiagram
     INVENTORY_CATEGORIES ||--o{ INVENTORY_ITEMS : mengelompokkan
     INVENTORY_ITEMS ||--o{ INVENTORY_MOVEMENTS : bergerak
+    USERS ||--o{ INVENTORY_MOVEMENTS : created_by
     INVENTORY_ITEMS ||--o{ INVENTORY_STOCK_BATCHES : memiliki
     INVENTORY_PURCHASES ||--o{ INVENTORY_PURCHASE_ITEMS : berisi
     INVENTORY_PURCHASES ||--o{ INVENTORY_PURCHASE_RECEIPTS : menerima
@@ -1725,6 +1726,7 @@ erDiagram
     INVENTORY_ADJUSTMENT_ITEMS o|--o{ INVENTORY_MOVEMENTS : source_adjustment_item_optional
     ORDERS o|--o{ INVENTORY_USAGES : order_usage_optional
     ASSET_MAINTENANCE_RECORDS o|--o{ INVENTORY_USAGES : maintenance_usage_optional
+    USERS ||--o{ INVENTORY_USAGES : created_by
     PAYMENTS o|--o{ RECEIPT_DOCUMENTS : payment_receipt_optional
     ATTACHMENTS o|--o{ RECEIPT_DOCUMENTS : receipt_file_optional
     ORDERS o|--o{ REMINDER_INSTANCES : order_reminders_optional
@@ -1745,6 +1747,7 @@ erDiagram
     PAYMENTS o|--o{ CUSTOMER_DEPOSIT_TRANSACTIONS : source_payment_optional
     ORDERS o|--o{ CUSTOMER_DEPOSIT_TRANSACTIONS : source_order_optional
     CUSTOMER_DEPOSIT_TRANSACTIONS o|--o{ CUSTOMER_DEPOSIT_TRANSACTIONS : reversal_source_optional
+    USERS o|--o{ CUSTOMER_DEPOSIT_TRANSACTIONS : created_by_optional
     PAYMENT_SETTLEMENTS o|--o{ CUSTOMER_DEPOSIT_TRANSACTIONS : settlement_use
     CUSTOMERS ||--o{ CUSTOMER_CREDITS : credit_accounts
     PAYMENTS o|--o{ CUSTOMER_CREDIT_TRANSACTIONS : source_payment_optional
@@ -1764,6 +1767,7 @@ erDiagram
     PERFUME_PARTNER_PROFILES ||--o{ PARTNER_CREDIT_TRANSACTIONS : credit_ledger
     ORDERS o|--o{ PARTNER_CREDIT_TRANSACTIONS : source_order_optional
     PARTNER_CREDIT_TRANSACTIONS o|--o{ PARTNER_CREDIT_TRANSACTIONS : reversal_source_optional
+    ORDERS o|--o{ PARTNER_CREDIT_TRANSACTIONS : source_order_optional
     PARTNER_CREDIT_TRANSACTIONS ||--o{ PARTNER_CREDIT_USAGE_ALLOCATIONS : allocated_credit
     ORDERS ||--o{ PARTNER_CREDIT_USAGE_ALLOCATIONS : order_usage
     PERFUME_PARTNER_PROFILES ||--o{ PARTNER_POINT_TRANSACTIONS : point_ledger
