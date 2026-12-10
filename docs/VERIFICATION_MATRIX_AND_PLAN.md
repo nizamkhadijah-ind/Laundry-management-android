@@ -575,3 +575,59 @@ Target: branch `main`, HEAD `1abf3e0777e851f8804f8f5a7773a1a41e84d818` sebelum c
 - Baseline inventaris 177 tidak diubah. Temuan `business_security_settings` tetap isu rekonsiliasi terpisah.
 
 Rincian bukti dan matriks domain tercatat pada `DATABASE_CONSTRAINT_AUDIT_A-H.md` bagian 11.
+
+
+### 2Z.4 Pemeriksaan kesiapan implementasi database — 2026-12-10
+
+**Target pemeriksaan:** branch `main`, HEAD `5a32dd452648ecd1f9d5b74fb0215c13624fa950`. Pemeriksaan ini menilai apakah kontrak, keputusan, dependency, schema/migration, test harness, dan infrastruktur sudah cukup untuk memulai implementasi database secara terkendali. Ini bukan implementasi atau eksekusi test baru.
+
+#### A. Hasil readiness gate
+
+| Area kesiapan | Hasil | Bukti / gap |
+|---|---|---|
+| Konvensi fisik global | **READY WITH LIMITS** | UUID TEXT, uang INTEGER Rupiah, berat INTEGER gram, UTC Unix milliseconds, Room/SQLite lokal, pemisahan LOCAL/SERVER, dan larangan FK lintas database sudah ditetapkan. |
+| Inventaris dan ownership | **READY AS CATALOG ONLY** | 177 identitas fisik (145 LOCAL+32 SERVER) dan ownership sudah direkonsiliasi. Inventaris sendiri menegaskan definisi fisik belum seluruhnya TECH-VERIFIED; bukan sumber DDL siap eksekusi. |
+| Kontrak kolom dan constraint seluruh domain | **NOT READY** | Data Dictionary/ERD masih menyatakan PK/FK, nullability, index, CHECK, referential action, dan migration belum TECH-VERIFIED. Beberapa aturan lintas baris/agregat memerlukan transaksi/locking, bukan CHECK sederhana. |
+| Implementasi lokal yang sudah ada | **PARTIAL** | Room v4 berisi enam entity: lima terpetakan ke A (businesses, users, user_permissions, registered_devices, user_sessions), satu `business_security_settings` belum ada di inventory. A `audit_logs` dan `onboarding_progress` belum ada. |
+| Domain B/C/E/F/G lokal | **NOT READY / NOT IMPLEMENTED** | Tidak ada entity/DAO/repository/schema migration untuk B 15, C 15, E 26 LOCAL, F 23, G 25 pada source tree yang diaudit. |
+| Domain D | **NOT READY / NOT IMPLEMENTED** | 0/26 entity Room; keputusan konseptual DEC-079–084 sudah ada, tetapi kontrak fisik/DDL/migration dan test belum tersedia. |
+| Domain H/server | **NOT READY / PLATFORM DECISION DEFERRED** | 0/8 H LOCAL dan tidak ada 30 tabel server, backend atau server migration. PostgreSQL masih kandidat; framework, hosting, auth dan deployment belum diputuskan. H bukan prasyarat untuk database lokal MVP pertama. |
+| Migration dan schema export | **PARTIAL** | Room schema v1–v4 tersedia untuk enam entity core. Belum ada migration untuk domain operasional lain. Migration wajib eksplisit/non-destruktif, tetapi jalur upgrade domain baru belum dibuat. |
+| Test harness | **PARTIAL** | Workflow Android menjalankan `:app:testDebugUnitTest`; Room testing/Robolectric dependencies tersedia. Test source saat ini mencakup core A/security, belum ada suite schema/DAO/migration untuk B–G atau D. |
+| CI evidence | **LIMITED POSITIVE** | Workflow terakhir yang ditemukan sukses pada commit kode `5084adcf4e377a56b02f2c60fc44af610117f2e5` (run 48506083820), bukan pada HEAD dokumentasi audit `5a32dd...`. Ini bukan bukti bahwa domain baru sudah teruji. |
+| Keamanan database/backup | **NOT READY FOR RELEASE** | Tenant isolation merupakan baseline, tetapi SQLCipher/enkripsi DB lokal, enkripsi backup, retensi, dan recovery belum final. Sebelum implementasi fitur sensitif, tentukan kebutuhan sesuai milestone; sebelum rilis, tutup seluruh kontrol terkait. |
+| Keputusan yang menghalangi database lokal MVP | **NO GLOBAL BLOCKER FROM SERVER CHOICE** | PostgreSQL/server API boleh tetap deferred untuk MVP lokal. Namun jangan membuat schema H/server atau sync sebelum pilihan platform dan kontrak API dibekukan. |
+
+#### B. Putusan keseluruhan
+
+**DATABASE IMPLEMENTATION READINESS: NOT READY FOR BROAD IMPLEMENTATION.**
+
+Fondasi Room core sudah ada dan CI pernah berhasil pada commit kode sebelumnya, tetapi database operasional belum siap dibangun massal berdasarkan dokumen saat ini. Baseline 177 adalah katalog identitas, bukan 177 spesifikasi fisik yang telah dibekukan. Status tidak boleh dinaikkan hanya karena ERD/Data Dictionary memuat nama dan deskripsi tabel.
+
+**Cakupan yang boleh diteruskan:** implementasi bertahap pada database LOCAL MVP, satu dependency slice pada satu waktu, setelah kontrak fisik slice tersebut diverifikasi. Jangan menunggu backend/server untuk memulai fitur lokal yang tidak bergantung pada server.
+
+#### C. Gerbang wajib sebelum setiap slice database
+
+1. Daftar tabel slice dan dependency-nya eksplisit; tidak menarik semua tabel satu domain sekaligus.
+2. Setiap tabel mempunyai field, tipe, nullability, default, PK, FK, UNIQUE, CHECK, index, dan referential action yang dibutuhkan. Relasi tenant memakai composite FK atau mekanisme setara yang telah diuji.
+3. Aturan lintas baris/agregat memiliki strategi transaksi atomik, locking/unique key, dan idempotency; jangan mengandalkan validasi UI.
+4. Entity/DAO/repository dan migration ditambahkan bersama; migration dari setiap schema version yang didukung harus non-destruktif.
+5. Schema export terbaru diperiksa terhadap hasil migration dan kontrak; test DAO, constraint, transaction, rollback, duplicate/retry, dan migration ditulis.
+6. CI dijalankan pada commit perubahan dan hasilnya diperiksa. Setelah itu uji perangkat fisik sesuai acceptance; jangan menyamakan CI dengan uji perangkat.
+7. Diff, commit, schema export, hasil test, dan defect dicatat sebelum slice berikutnya dimulai.
+
+#### D. Urutan kesiapan yang disarankan
+
+1. **Tutup rekonsiliasi Domain A**: putuskan identitas/ownership `business_security_settings`; tetapkan nasib A `audit_logs` dan `onboarding_progress`; audit lima entity existing terhadap Data Dictionary, terutama composite tenant FK, uniqueness, trigger, dan migration v1–v4.
+2. **Bekukan kontrak fisik slice Domain B minimum** yang diperlukan untuk pelanggan/CRM dan pesanan, termasuk dependency serta constraint; jangan membangun seluruh 15 tabel B sekaligus.
+3. **Bekukan slice Domain C yang dibutuhkan alur order** setelah B siap; pastikan service/category dan dependency produksi yang relevan ditutup sebelum migration.
+4. **Domain D** mengikuti urutan dependency setelah model order/pelanggan tersedia; DEC-079–084 harus diterjemahkan menjadi constraint dan test, bukan hanya kolom.
+5. **Domain E/F/G** dijadwalkan per kebutuhan MVP dan dependency. G perlu diuji atomic sequence; F perlu keputusan costing/unit sebelum valuation/purchasing. E server menunggu platform pusat.
+6. **Domain H/server dan sync** tetap deferred sampai keputusan backend, auth, deployment, API dan threat model dibuat.
+
+#### E. Temuan yang sengaja tidak diubah
+
+- Baseline inventaris tetap 177 (145 LOCAL+32 SERVER); `business_security_settings` tidak otomatis dihitung sebagai tabel ke-178.
+- Tidak ada DDL, entity, migration, atau perubahan kode yang dibuat dalam pemeriksaan readiness ini.
+- Tidak ada build/test baru yang dijalankan. Workflow sukses yang disebut di atas adalah run historis pada commit kode sebelumnya.
+- Keputusan backend PostgreSQL, enkripsi DB lokal, dan retensi tetap mengikuti status OPEN/DEFERRED di Decision Register; audit ini tidak mengubah keputusan tersebut.
