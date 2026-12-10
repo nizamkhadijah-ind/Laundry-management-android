@@ -647,3 +647,74 @@ BEGIN
  SELECT CASE WHEN (SELECT account_type FROM financial_accounts WHERE business_id=NEW.business_id AND id=NEW.financial_account_id)<>'PETTY_CASH'
  THEN RAISE(ABORT,'cash count only supports PETTY_CASH account') END;
 END;
+
+CREATE TRIGGER trg_d4_allocation_limit BEFORE INSERT ON payment_order_allocations
+BEGIN
+ SELECT CASE WHEN COALESCE((SELECT SUM(allocated_amount) FROM payment_order_allocations WHERE business_id=NEW.business_id AND payment_id=NEW.payment_id),0)
+   +COALESCE((SELECT SUM(allocated_amount) FROM payment_deposit_allocations WHERE business_id=NEW.business_id AND payment_id=NEW.payment_id),0)
+   +COALESCE((SELECT SUM(allocated_amount) FROM payment_credit_allocations WHERE business_id=NEW.business_id AND payment_id=NEW.payment_id),0)
+   +NEW.allocated_amount > (SELECT net_received_amount FROM payments WHERE business_id=NEW.business_id AND id=NEW.payment_id)
+ THEN RAISE(ABORT,'payment allocations exceed net received amount') END;
+END;
+CREATE TRIGGER trg_d5_allocation_limit BEFORE INSERT ON payment_deposit_allocations
+BEGIN
+ SELECT CASE WHEN COALESCE((SELECT SUM(allocated_amount) FROM payment_order_allocations WHERE business_id=NEW.business_id AND payment_id=NEW.payment_id),0)
+   +COALESCE((SELECT SUM(allocated_amount) FROM payment_deposit_allocations WHERE business_id=NEW.business_id AND payment_id=NEW.payment_id),0)
+   +COALESCE((SELECT SUM(allocated_amount) FROM payment_credit_allocations WHERE business_id=NEW.business_id AND payment_id=NEW.payment_id),0)
+   +NEW.allocated_amount > (SELECT net_received_amount FROM payments WHERE business_id=NEW.business_id AND id=NEW.payment_id)
+ THEN RAISE(ABORT,'payment allocations exceed net received amount') END;
+ SELECT CASE WHEN (SELECT transaction_type FROM customer_deposit_transactions WHERE business_id=NEW.business_id AND id=NEW.deposit_transaction_id)<>'TOP_UP'
+   OR NEW.allocated_amount>(SELECT amount FROM customer_deposit_transactions WHERE business_id=NEW.business_id AND id=NEW.deposit_transaction_id)
+ THEN RAISE(ABORT,'deposit allocation must target sufficient TOP_UP transaction') END;
+END;
+CREATE TRIGGER trg_d6_allocation_limit BEFORE INSERT ON payment_credit_allocations
+BEGIN
+ SELECT CASE WHEN COALESCE((SELECT SUM(allocated_amount) FROM payment_order_allocations WHERE business_id=NEW.business_id AND payment_id=NEW.payment_id),0)
+   +COALESCE((SELECT SUM(allocated_amount) FROM payment_deposit_allocations WHERE business_id=NEW.business_id AND payment_id=NEW.payment_id),0)
+   +COALESCE((SELECT SUM(allocated_amount) FROM payment_credit_allocations WHERE business_id=NEW.business_id AND payment_id=NEW.payment_id),0)
+   +NEW.allocated_amount > (SELECT net_received_amount FROM payments WHERE business_id=NEW.business_id AND id=NEW.payment_id)
+ THEN RAISE(ABORT,'payment allocations exceed net received amount') END;
+ SELECT CASE WHEN (SELECT transaction_type FROM customer_credit_transactions WHERE business_id=NEW.business_id AND id=NEW.credit_transaction_id)<>'TOP_UP'
+   OR NEW.allocated_amount>(SELECT amount FROM customer_credit_transactions WHERE business_id=NEW.business_id AND id=NEW.credit_transaction_id)
+ THEN RAISE(ABORT,'credit allocation must target sufficient TOP_UP transaction') END;
+END;
+CREATE TRIGGER trg_d12_refund_limit BEFORE INSERT ON refunds
+WHEN NEW.refund_status='PAID'
+BEGIN
+ SELECT CASE WHEN COALESCE((SELECT SUM(refund_amount) FROM refunds WHERE business_id=NEW.business_id AND payment_id=NEW.payment_id AND refund_status='PAID'),0)+NEW.refund_amount >
+   (SELECT net_received_amount FROM payments WHERE business_id=NEW.business_id AND id=NEW.payment_id)
+ THEN RAISE(ABORT,'paid refunds exceed net payment received') END;
+END;
+CREATE TRIGGER trg_d12_refund_limit_update BEFORE UPDATE OF refund_status,refund_amount ON refunds
+WHEN NEW.refund_status='PAID'
+BEGIN
+ SELECT CASE WHEN COALESCE((SELECT SUM(refund_amount) FROM refunds WHERE business_id=NEW.business_id AND payment_id=NEW.payment_id AND refund_status='PAID' AND id<>NEW.id),0)+NEW.refund_amount >
+   (SELECT net_received_amount FROM payments WHERE business_id=NEW.business_id AND id=NEW.payment_id)
+ THEN RAISE(ABORT,'paid refunds exceed net payment received') END;
+END;
+CREATE TRIGGER trg_d22_owner_funding_caps BEFORE INSERT ON owner_funding_transactions
+WHEN NEW.transaction_status='POSTED'
+BEGIN
+ SELECT CASE WHEN NEW.owner_transaction_type='CAPITAL_RETURN' AND NEW.amount >
+   COALESCE((SELECT SUM(amount) FROM owner_funding_transactions WHERE business_id=NEW.business_id AND owner_user_id=NEW.owner_user_id AND owner_transaction_type='CAPITAL_CONTRIBUTION' AND transaction_status='POSTED'),0)
+   -COALESCE((SELECT SUM(amount) FROM owner_funding_transactions WHERE business_id=NEW.business_id AND owner_user_id=NEW.owner_user_id AND owner_transaction_type='CAPITAL_RETURN' AND transaction_status='POSTED'),0)
+ THEN RAISE(ABORT,'capital return exceeds net contribution') END;
+ SELECT CASE WHEN NEW.owner_transaction_type='OWNER_LOAN_REPAYMENT' AND NEW.amount >
+   COALESCE((SELECT SUM(amount) FROM owner_funding_transactions WHERE business_id=NEW.business_id AND owner_user_id=NEW.owner_user_id AND owner_transaction_type='OWNER_LOAN_RECEIVED' AND transaction_status='POSTED'),0)
+   -COALESCE((SELECT SUM(amount) FROM owner_funding_transactions WHERE business_id=NEW.business_id AND owner_user_id=NEW.owner_user_id AND owner_transaction_type='OWNER_LOAN_REPAYMENT' AND transaction_status='POSTED'),0)
+ THEN RAISE(ABORT,'owner loan repayment exceeds outstanding loan') END;
+END;
+CREATE TRIGGER trg_d23_petty_cash_only_update BEFORE UPDATE OF financial_account_id ON cash_counts
+BEGIN
+ SELECT CASE WHEN (SELECT account_type FROM financial_accounts WHERE business_id=NEW.business_id AND id=NEW.financial_account_id)<>'PETTY_CASH'
+ THEN RAISE(ABORT,'cash count only supports PETTY_CASH account') END;
+END;
+CREATE TRIGGER trg_d17_completed_pair_insert BEFORE INSERT ON customer_deposit_transfers
+WHEN NEW.transfer_status='COMPLETED'
+BEGIN SELECT RAISE(ABORT,'create paired deposit ledger rows before completing transfer'); END;
+CREATE TRIGGER trg_d19a_completed_pair_insert BEFORE INSERT ON customer_credit_transfers
+WHEN NEW.transfer_status='COMPLETED'
+BEGIN SELECT RAISE(ABORT,'create paired credit ledger rows before completing transfer'); END;
+CREATE TRIGGER trg_d21_completed_pair_insert BEFORE INSERT ON account_transfers
+WHEN NEW.transfer_status='COMPLETED'
+BEGIN SELECT RAISE(ABORT,'create D7 and D8 postings before completing account transfer'); END;
