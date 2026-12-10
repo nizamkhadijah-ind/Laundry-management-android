@@ -468,7 +468,7 @@ Constraint:
 * UNIQUE `(business_id, customer_number)`.
 
 * Nama dan nomor telepon tidak boleh menjadi UNIQUE.
-* DEC-094: normalized_name dan normalized_phone adalah kolom persist, bukan hasil hitung saat query; konsistensi dijaga pada setiap mutasi name/phone. Algoritma normalisasi rinci masih OPEN.
+* DEC-094/097: normalized_name memakai Unicode NFKC, trim, whitespace collapse, lowercase/case-fold locale-independent; tanda baca/diakritik dipertahankan. normalized_phone mengubah digit Unicode ke ASCII dan membuang pemisah, mempertahankan + di awal; tidak menebak kode negara. Simpan atomik bersama source field.
 
 * Nomor telepon boleh kosong.
 
@@ -556,7 +556,7 @@ Menyimpan tindak lanjut hubungan pelanggan.
 | completed_at     | INTEGER | Nullable                           |
 | created_at       | INTEGER | Wajib                              |
 
-Pengingat tindak lanjut harus dapat dinonaktifkan atau diselesaikan. Tidak boleh terus menghasilkan notifikasi setelah status selesai.
+Pengingat tindak lanjut harus dapat dinonaktifkan atau diselesaikan. Tidak boleh terus menghasilkan notifikasi setelah status selesai. DEC-102: PENDING → COMPLETED/CANCELLED; completed_at hanya terisi pada COMPLETED; cancelled_at dicatat untuk CANCELLED; due_at NULL berarti tidak dijadwalkan.
 
 ### B5. `customer_consents`
 
@@ -579,7 +579,7 @@ Mencatat persetujuan pelanggan secara terpisah untuk keanggotaan dan pemasaran.
 
 Penting: tabel ini merupakan histori append-only. Jangan memakai UNIQUE `(business_id, customer_id, consent_type)` karena pelanggan dapat memberikan persetujuan, mencabutnya, lalu memberikan persetujuan kembali.
 
-Status persetujuan terkini ditentukan dari peristiwa terakhir yang sah.
+Status persetujuan terkini ditentukan dari peristiwa terakhir yang sah menurut `(created_at,id)`; MARKETING consent eksplisit dan terpisah dari MEMBERSHIP (DEC-102).
 
 ### B6. `service_categories`
 
@@ -684,7 +684,7 @@ Validasi:
 
 * `PRICE_ADJUSTMENT` wajib mempunyai `adjustment_type` dan `adjustment_value`.
 
-* Persentase menggunakan basis point.
+* Persentase menggunakan basis points; adjustment_value adalah Rupiah untuk FIXED_AMOUNT dan basis points untuk PERCENTAGE (DEC-098/099).
 
 * `minimum_weight_grams` dan `minimum_fee` tidak boleh negatif.
 
@@ -735,8 +735,10 @@ Aturan:
 * `MANUAL` memerlukan tindakan pengguna.
 
 * `AUTOMATIC` hanya boleh diterapkan jika syaratnya jelas dan dapat diuji.
-
-* Jangan membangun rule engine bebas pada MVP.
+* FIXED memakai amount sekali per scope; PER_UNIT memakai amount dikali kuantitas unit dasar; PERCENTAGE memakai percentage_basis_points dikali basis eligible / 10000.
+* Basis SERVICE_ITEM: line subtotal setelah varian, sebelum order-level adjustment. Basis ORDER: subtotal semua line setelah item discount, sebelum order-level discount/fee. Fee tidak menghitung fee lain (DEC-099).
+* Pembulatan standard half-up per baris; integer arithmetic 64-bit. Tidak ada cap global 10000 bps; nilai non-negatif.
+* Fee yang syaratnya tidak deterministik harus MANUAL; tidak ada rule engine bebas pada MVP.
 
 ### B10. `orders`
 
@@ -751,6 +753,7 @@ Tabel utama pesanan laundry.
 | customer_id             | TEXT    | FK                    |
 | order_number            | TEXT    | Wajib, unik per usaha |
 | idempotency_key         | TEXT    | Wajib                 |
+| payload_hash            | TEXT    | Wajib, SHA-256 canonical payload (DEC-101) |
 | order_status            | TEXT    | Status operasional    |
 | payment_status          | TEXT    | UNPAID, PARTIAL, PAID |
 | subtotal                | INTEGER | Rupiah                |
@@ -772,8 +775,11 @@ Constraint:
 * UNIQUE `(business_id, order_number)`.
 
 * UNIQUE `(business_id, idempotency_key)`.
-
+* payload_hash sama untuk retry identik; key sama dengan hash berbeda menjadi konflik (DEC-101).
 * Composite FK ke pelanggan dan pengguna.
+* order_status: RECEIVED, IN_PROGRESS, READY_FOR_HANDOVER, HANDED_OVER, CANCELLED. Tahap detail ada di Domain C (DEC-098).
+* Nomor order dialokasikan atomik melalui G3 dan tidak pernah digunakan ulang.
+* Header dan minimal satu item dibuat dalam satu transaksi; rollback jika item gagal.
 
 ### Catatan penting tentang status
 
@@ -833,6 +839,7 @@ Constraint:
 
 * UNIQUE `(business_id, id)` untuk relasi tenant-aware yang hanya memerlukan identitas item.
 * UNIQUE `(business_id, order_id, id)` sebagai candidate key bagi composite FK yang membuktikan bahwa `order_item_id` memang milik `order_id` pada baris anak.
+* service_id wajib dan RESTRICT; variant_id nullable dan tenant-aware. Snapshot mempertahankan harga, layanan, varian, dan formula saat transaksi.
 
 ### Arti kolom berat
 
@@ -864,8 +871,15 @@ Mencatat diskon, biaya tambahan, dan koreksi harga.
 | order_item_id       | TEXT    | Nullable                                   |
 | adjustment_type     | TEXT    | DISCOUNT, ADDITIONAL_FEE, PRICE_CORRECTION |
 | calculation_type    | TEXT    | FIXED, PERCENTAGE                          |
-| calculation_value   | INTEGER | Wajib                                      |
+| calculation_value   | INTEGER | Wajib; Rupiah untuk FIXED, basis points untuk PERCENTAGE |
 | calculated_amount   | INTEGER | Rupiah                                     |
+| adjustment_direction | TEXT    | ADD, DEDUCT; wajib untuk PRICE_CORRECTION  |
+| service_additional_fee_id | TEXT | Nullable FK ke B9, RESTRICT               |
+| fee_code_snapshot    | TEXT    | Nullable snapshot                          |
+| fee_name_snapshot    | TEXT    | Nullable snapshot                          |
+| calculation_type_snapshot | TEXT | Nullable snapshot                       |
+| calculation_value_snapshot | INTEGER | Nullable snapshot                      |
+| calculation_base_amount_snapshot | INTEGER | Nullable snapshot                  |
 | reason              | TEXT    | Nullable                                   |
 | approved_by_user_id | TEXT    | Nullable                                   |
 | created_by_user_id  | TEXT    | Wajib                                      |
@@ -879,6 +893,8 @@ Aturan:
 
 * Koreksi harga tidak menghapus nilai sebelumnya.
 
+* DISCOUNT selalu DEDUCT; ADDITIONAL_FEE selalu ADD; PRICE_CORRECTION wajib menyatakan ADD/DEDUCT. Nilai input non-negatif; calculated_amount adalah hasil final setelah rounding.
+* Jika fee berasal dari B9, simpan referensi template dan snapshot; perubahan template tidak mengubah histori (DEC-100).
 * Persetujuan pemilik wajib sesuai batas kewenangan.
 
 ### B13. `order_revisions`
@@ -939,9 +955,11 @@ Mengalokasikan bagian rincian pesanan ke kelompok kerja.
 | ------------------ | ------- | --------- |
 | id                 | TEXT    | PK        |
 | business_id        | TEXT    | Wajib     |
+| order_id           | TEXT    | FK tenant/order ke B14 dan B11 (DEC-103) |
 | work_group_id      | TEXT    | FK        |
 | order_item_id      | TEXT    | FK        |
-| allocated_quantity | INTEGER | Wajib     |
+| allocated_quantity | INTEGER | Wajib; gram untuk KG, hitungan unit untuk PCS/PAIR/ITEM |
+| allocation_unit_code_snapshot | TEXT | Wajib; KG/PCS/PAIR/ITEM |
 | created_at         | INTEGER | Wajib     |
 
 Constraint:
@@ -950,7 +968,10 @@ Constraint:
 
 * Alokasi tidak boleh melebihi kuantitas pesanan.
 
-* Pemeriksaan harus dilakukan atomik jika terdapat beberapa kelompok kerja.
+* UNIQUE `(business_id,order_id,id)` pada B14; B15 memakai composite FK `(business_id,order_id,work_group_id)` dan `(business_id,order_id,order_item_id)`.
+* UNIQUE `(business_id,work_group_id,order_item_id)`; satu item satu kali per group.
+* Untuk KG, alokasi berdasarkan actual_weight_grams dan hanya setelah berat aktual tersedia; jangan memakai billable_weight_grams untuk alokasi fisik.
+* Pemeriksaan kumulatif lintas group wajib atomik dan tidak boleh melebihi kuantitas operasional item.
 
 ### 8.16. Peta relasi Kelompok B
 
