@@ -33,3 +33,8 @@ HP: form satu kolom dan aksi mudah dijangkau. Tablet: list-detail/rail jika berg
 
 ## Uji UX wajib
 HP/tablet; portrait/landscape; font scale; keyboard form panjang; offline/network lambat; DB error; double tap; back navigation; force close/reopen; permission denied; empty dan dataset besar.
+
+
+## Inventaris layar dan wireflow
+
+Inventaris layar per ID, cakupan M0–M6/lanjutan, wireflow WF-01–WF-08, state komponen, perilaku HP/tablet, dan kriteria penerimaan UI/UX dirinci pada [Screen Inventory & Wireflow](./SCREEN_INVENTORY_AND_WIREFLOW.md). DOC-011 tetap menjadi prinsip UI/UX ringkas; DOC-012 menjadi acuan inventaris/navigasi layar. Keduanya bukan desain visual hi-fi dan tidak mengesahkan fitur di luar milestone aktif.
