@@ -27,7 +27,7 @@ Audit menggunakan Master Table Inventory, ERD Induk Final, Data Dictionary Final
 
 | Domain | Identitas/ownership | Definisi kolom | Relasi & constraint | DDL/migration | Catatan utama |
 |---|---|---|---|---|---|
-| A — Identitas & akses (8 LOCAL) | PASS pada rekonsiliasi identitas | PARTIAL | PARTIAL | OPEN | Identitas fisik aktif adalah A1–A7 dan A11 (8 tabel); A8–A10 adalah legacy pointer ke G1–G3, bukan tabel A. Audit historis 7/7 hanya mencakup A1–A7; A11 sudah ada pada Room v4 tetapi detail constraint/runtime belum TECH-VERIFIED. A6/A7 belum memiliki Entity/DAO/repository pada source yang diaudit. |
+| A — Identitas & akses (8 LOCAL) | PASS pada rekonsiliasi identitas | SPECIFICATION-RESOLVED (DOC-027) | PARTIAL — source belum memenuhi seluruh constraint desain | OPEN | A1–A7 + A11; A6/A7 belum memiliki Room Entity/DAO; `users.role/status/must_change_pin` belum ditegakkan DB; Room v5 source tetapi schema 5.json belum tracked; fresh/upgrade/negative/concurrency TECH-VERIFY belum lengkap. |
 | B — CRM, katalog, order (15 LOCAL) | PASS | PARTIAL | PARTIAL | OPEN | Definisi DD tersedia; konflik historis field harus diselesaikan terhadap sumber kanonis. Arsip hanya memuat empat blok CREATE TABLE parsial, bukan DDL lengkap 15 tabel. |
 | C — Produksi, QC, handover (15 LOCAL) | PASS | PARTIAL | PARTIAL | OPEN | Relasi lintas B/C/D/E dan aturan snapshot, rework, handover, poin perlu dibuktikan melalui FK/constraint/transaksi. Index konseptual belum dibuktikan sebagai index fisik. |
 | D — Keuangan (26 LOCAL) | PASS | PARTIAL | PARTIAL | OPEN | Settlement, tiga jenis alokasi, tujuh source FK financial_transactions, transfer ledger, approval, dan R-FIN-07 telah direkonsiliasi konseptual. Atomic posting, idempotency, reversal, constraint, dan rekonstruksi saldo belum TECH-VERIFIED. |
@@ -93,3 +93,8 @@ Jika satu item belum ada, status slice tetap BLOCKED/PARTIAL dan implementasi ti
 Tahap 5 selesai sebagai **audit dokumentasi fisik per domain dan penetapan urutan verifikasi**. Tidak ada domain yang dinyatakan TECH-VERIFIED secara menyeluruh. Domain A adalah kandidat slice pertama karena menjadi fondasi M1, tetapi kelulusan harus dinilai per sub-milestone dan per tabel, bukan otomatis seluruh Domain A.
 
 Consistency Gate keseluruhan tetap **NOT PASSED / BLOCKED** untuk global schema freeze. Langkah berikutnya adalah audit final dokumentasi dan penetapan daftar keputusan/bukti yang masih menghalangi tiap slice; bukan pembuatan DDL global.
+
+
+## 14. Finalisasi spesifikasi fisik Domain A — DOC-027
+
+DOC-027 merinci kontrak fisik semua 8 tabel Domain A. Source audit menemukan Entity/DAO untuk A1–A5 dan A11; A6/A7 belum diimplementasikan. Room source version 5, tetapi schema JSON v5 belum tracked. Trigger existing membatasi primary active device, active session per device, dan pilihan timeout A11; trigger users role/status/must_change_pin yang diwajibkan DEC-091 belum ditemukan. Status spesifikasi Domain A SPECIFICATION-RESOLVED untuk review; implementasi PARTIAL / NOT TECH-VERIFIED. Tidak ada build/test dijalankan pada audit dokumentasi ini.
