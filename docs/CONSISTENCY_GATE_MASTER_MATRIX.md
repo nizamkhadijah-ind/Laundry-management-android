@@ -439,3 +439,17 @@ Sebelum DDL/migration per slice: (a) keputusan terkait tidak OPEN; (b) DD/ERD/Ph
 - Tidak ada keputusan produk baru, perubahan baseline 178 identitas, DDL, Room Entity/DAO, schema server, migration, atau source aplikasi.
 
 **Putusan:** Tahap 2 selesai pada tingkat spesifikasi fungsional yang diturunkan dari aturan/keputusan yang tersedia. Dokumen belum dinyatakan lengkap untuk seluruh pembangunan aplikasi: Tahap 3 UI/UX, NFR/security, verifikasi fisik database per slice, dan penutupan keputusan OPEN tetap diperlukan. Consistency Gate keseluruhan tetap NOT PASSED / BLOCKED untuk global schema freeze sesuai §14.
+
+
+## 20. Tahap 3 — UI/UX dan Screen Inventory & Wireflow (10 Desember 2026)
+
+**Status deliverable: COMPLETE pada tingkat inventaris layar, navigasi, wireflow, dan kontrak state UI.**
+
+- DOC-012 ditambahkan dengan inventaris layar SCR-001–SCR-050 untuk M0–M6 dan SCR-101–SCR-113 untuk fitur lanjutan; cakupan tiap layar ditandai agar tidak dianggap seluruhnya bagian MVP aktif.
+- Wireflow WF-01–WF-08 mencakup setup, pegawai/forced PIN, pelanggan/katalog, order, produksi/handover, pembayaran/nota, keuangan lanjutan, serta backup/restore/laporan.
+- State loading/content/empty/validation error/operation error/offline/pending/permission/conflict/success/unsaved changes, perilaku form/list, HP/tablet, aksesibilitas dan privasi dirinci.
+- DOC-011, README, dan Roadmap ditautkan ke DOC-012.
+- Keputusan OPEN/DEFERRED tetap terbuka. Inventaris target bukan otorisasi membuat semua layar, bukan desain hi-fi, dan bukan bukti implementasi atau uji perangkat.
+- Tidak ada keputusan produk baru, perubahan baseline 178 identitas, DDL, Room Entity/DAO, migration, atau source aplikasi.
+
+**Putusan:** Tahap 3 selesai pada tingkat struktur/navigasi/wireflow. Desain visual rinci dan acceptance layar tetap diturunkan per milestone aktif. Consistency Gate global tetap NOT PASSED / BLOCKED untuk global schema freeze sesuai §14.

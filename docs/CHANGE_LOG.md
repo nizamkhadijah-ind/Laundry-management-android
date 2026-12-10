@@ -249,3 +249,12 @@ Format entri: YYYY-MM-DD | DOC/DEC ID | perubahan | alasan | dampak | migration 
 - Keputusan OPEN/DEFERRED tetap ditandai dan dipetakan ke domain pemilik; tidak ada nilai/default atau endpoint yang diasumsikan.
 - Penegasan batas: DOC-004 bukan spesifikasi UI, bukan kontrak fisik database, dan bukan bukti implementasi/acceptance.
 - Tidak ada keputusan produk baru, perubahan baseline 178 identitas, DDL, Room Entity/DAO, migration, atau source aplikasi.
+
+
+## 2026-12-10 — Tahap 3: inventaris layar dan wireflow
+
+- Menambahkan `docs/SCREEN_INVENTORY_AND_WIREFLOW.md` (DOC-012): inventaris layar M0–M6 dan lanjutan, navigasi, wireflow utama, state, perilaku form/daftar, responsif HP/tablet, aksesibilitas/privasi, dan kriteria penerimaan UI/UX.
+- Memperbarui DOC-011, README, dan Roadmap agar DOC-012 menjadi acuan turunan UI/UX.
+- General login/session M1-04, permission granular, workflow/partial handover, paket, inventory valuation, keamanan, dan backend tetap dibatasi keputusan OPEN/DEFERRED; tidak diasumsikan selesai.
+- Dokumen ini adalah baseline struktur/navigasi, bukan desain visual hi-fi dan bukan bukti implementasi layar.
+- Tidak ada keputusan produk baru, perubahan inventaris 178 identitas, DDL, Room Entity/DAO, migration, atau source aplikasi.
