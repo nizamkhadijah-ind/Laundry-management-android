@@ -1,6 +1,6 @@
 # Physical Database Specification — Laundry Management Android
 
-**Status:** standar fisik global dan keputusan implementasi konseptual untuk baseline 177 identitas fisik (145 LOCAL+32 SERVER; 176 nama berbeda) pada Master Table Inventory. Spesifikasi per kolom, PK/FK, index, CHECK, referential action, dan migration belum seluruhnya TECH-VERIFIED; `app_update_records` tetap kandidat terpisah dan tidak dihitung.  
+**Status:** standar fisik global dan keputusan implementasi konseptual untuk baseline 178 identitas fisik (146 LOCAL+32 SERVER; 177 nama berbeda) pada Master Table Inventory. Spesifikasi per kolom, PK/FK, index, CHECK, referential action, dan migration belum seluruhnya TECH-VERIFIED; `app_update_records` tetap kandidat terpisah dan tidak dihitung.  
 **Authority:** dibaca bersama `MASTER_TABLE_INVENTORY.md`, `ERD_INDUK_FINAL.md`, `DATA_DICTIONARY_FINAL.md`, dan `BUSINESS_RULES.md`. Jika ada konflik, keputusan pengguna terbaru dan Decision Register menjadi dasar rekonsiliasi. Dokumen ini tidak mengarang definisi kolom yang belum memiliki sumber keputusan.
 
 ## 1. Database boundary
@@ -151,7 +151,7 @@ CHECK SQL saja tidak cukup untuk aturan lintas baris atau agregat. Aturan terseb
 
 ## 10. Hal yang belum final — jangan dijadikan asumsi
 
-- Seluruh kolom, tipe, nullable, default, PK/FK, unique/index, CHECK, dan ON DELETE untuk seluruh 177 identitas fisik pada Master Table Inventory (145 LOCAL+32 SERVER; 176 nama berbeda).
+- Seluruh kolom, tipe, nullable, default, PK/FK, unique/index, CHECK, dan ON DELETE untuk seluruh 178 identitas fisik pada Master Table Inventory (146 LOCAL+32 SERVER; 177 nama berbeda).
 - DDL final lokal dan server.
 - Verifikasi teknis settlement: composite FK tenant-aware, UNIQUE/CHECK, index, aturan penyelesaian multi-order/multi-customer, dan atomicity/idempotency.
 - Verifikasi teknis transfer deposit/kredit: tepat dua baris ledger OUT/IN berpasangan, nominal identik, larangan saldo negatif, persetujuan, composite FK, atomicity, dan idempotency.
@@ -190,7 +190,7 @@ Dokumen ini merupakan standar kerja fisik, bukan DDL siap migrasi. DDL harus dib
 - D LOCAL: 26 tabel termasuk `payment_settlements` (D3A), `account_adjustments` (D8A), dan `customer_credit_transfers` (D19A); `supplier_payments` tetap MVP Lanjutan. F LOCAL: `inventory_batch_allocations`.
 - Server acknowledgement: `announcement_acknowledgements`.
 
-Ini menetapkan ownership dan baseline inventaris, bukan kelengkapan schema. Total aktif 177 identitas fisik (145 LOCAL+32 SERVER), 176 nama berbeda; Domain D=26 LOCAL (25 MVP Inti + 1 MVP Lanjutan). Kolom, PK/FK, unique/check, index, tenant constraints, atomicity/idempotency, dan migration tetap perlu diuji.
+Ini menetapkan ownership dan baseline inventaris, bukan kelengkapan schema. Total aktif 178 identitas fisik (146 LOCAL+32 SERVER), 177 nama berbeda; Domain D=26 LOCAL (25 MVP Inti + 1 MVP Lanjutan). Kolom, PK/FK, unique/check, index, tenant constraints, atomicity/idempotency, dan migration tetap perlu diuji.
 
 
 ## R-FIN-07 — keputusan konseptual final (10 Desember 2026)
@@ -215,7 +215,7 @@ Belum ada DDL final, Room Entity/migration, atau bukti uji. TECH-VERIFY wajib me
 
 ## 13. Consistency gate Domain A — hasil rekonsiliasi 2026-12-10
 
-Status Domain A belum lulus consistency gate. Terdapat gap identitas `business_security_settings` (A5a): definisinya ada pada Data Dictionary dan implementasi Room v4, tetapi tidak tercantum pada daftar Kelompok A di ERD Induk Final maupun Master Table Inventory baseline 177. Jangan membuat DDL baru, menghapus tabel, atau mengubah baseline sebelum identitas/ownership diselesaikan melalui keputusan eksplisit.
+**Catatan historis — superseded oleh DEC-085 dan hasil Langkah 2/4:** konflik identitas `business_security_settings` (A5a) telah diselesaikan dengan penetapan A11 Domain A/LOCAL. Baseline aktif saat ini 178 identitas fisik (146 LOCAL+32 SERVER; 177 nama berbeda). Status ini hanya menutup identitas/ownership; detail fisik dan runtime tetap memerlukan verifikasi teknis.
 
 Audit source Room mengonfirmasi `users.business_id` dan `registered_devices.business_id` memakai FK satu kolom ke root tenant `businesses(id)`. Ini tepat karena `businesses.id` adalah PK root tenant; kedua tabel juga menyediakan UNIQUE `(business_id,id)` sebagai parent key bagi relasi anak. `user_permissions` dan kedua relasi `user_sessions` memakai composite FK untuk menjaga tenant yang sama pada relasi antartabel anak. Tidak ditemukan gap deklarasi tenant FK pada lima entity yang diperiksa. Runtime tetap belum diuji.
 
