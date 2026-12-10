@@ -1,10 +1,12 @@
 # Baseline Proyek — Laundry Management Android
 
-**Status dokumen:** baseline awal hasil konsolidasi pembahasan.  
-**Status implementasi:** belum dimulai.  
-**Repository:** `nizamkhadijah-ind/Laundry-management-android`.
+**Status dokumen:** baseline proyek direkonsiliasi dengan Product Specification, Master Table Inventory, Decision Register, Roadmap, dan Verification Matrix pada 2026-12-10.  
+**Status implementasi:** parsial; implementasi onboarding/setup usaha dan owner telah tercatat. Status ini bukan pernyataan bahwa seluruh M0 atau milestone berikutnya telah lulus verifikasi.  
+**Repository:** `nizamkhadijah-ind/Laundry-management-android`.  
+**Application ID:** `com.sumberbarokah.zamira` — disetujui melalui DEC-076.  
+**Android namespace:** `com.nizamkhadijah.laundrymanagement`.
 
-> Dokumen ini merekam keputusan yang telah disepakati. Ini bukan DDL final, bukan bukti implementasi, dan bukan persetujuan untuk membangun seluruh roadmap sekaligus. Detail yang belum diputuskan ditandai sebagai terbuka.
+> Dokumen ini merekam baseline produk dan keputusan yang telah disepakati. Ini bukan DDL final, bukan bukti seluruh fitur telah diimplementasikan, dan bukan persetujuan untuk membangun seluruh roadmap sekaligus. Status rancangan, status verifikasi teknis, dan status implementasi harus dibedakan.
 
 ## 1. Tujuan produk
 
@@ -14,7 +16,7 @@ Aplikasi ditujukan untuk:
 1. Laundry umum yang berlangganan perangkat lunak.
 2. Laundry mitra program pembelian parfum/chemical yang memperoleh hak penggunaan dan manfaat program berdasarkan ketentuan terpisah.
 
-Model untuk usaha selain laundry merupakan kemungkinan ekspansi jangka panjang, bukan ruang lingkup implementasi sekarang.
+Model untuk usaha selain laundry, termasuk kemungkinan aplikasi kafe/restoran, merupakan visi ekspansi jangka panjang dan bukan ruang lingkup implementasi sekarang.
 
 ## 2. Prinsip pengembangan
 
@@ -25,6 +27,8 @@ Model untuk usaha selain laundry merupakan kemungkinan ekspansi jangka panjang, 
 - Jangan menyatakan build atau test lulus tanpa hasil aktual.
 - Pertahankan data historis dan hindari migration destruktif.
 - Hindari over-engineering, terutama untuk target perangkat Android dengan RAM 4 GB.
+- Cakupan produk MVP Inti/Lanjutan tidak otomatis menentukan urutan implementasi. Urutan teknis mengikuti Roadmap dan dependency.
+- Spesifikasi yang telah disetujui tidak boleh diubah hanya karena implementasi dibagi ke sub-milestone.
 
 ## 3. Model bisnis
 
@@ -39,7 +43,7 @@ Model untuk usaha selain laundry merupakan kemungkinan ekspansi jangka panjang, 
 - Kredit transaksi diberikan berdasarkan volume pembelian sesuai aturan program.
 - Satu pesanan baru yang berhasil disimpan mengonsumsi satu kredit.
 - Kredit dan poin merupakan saldo/ledger yang berbeda.
-- Kredit per lot memiliki masa berlaku 12 bulan sejak pemberian lot.
+- Kredit per lot memiliki masa berlaku 12 bulan sejak pemberian lot; konsumsi mengikuti FEFO.
 - Ketika kredit habis, pembuatan pesanan baru dikunci; fitur lain dan akses data tetap tersedia sesuai masa tenggang dan kebijakan program.
 - Pengembalian kredit memerlukan alasan dan persetujuan pusat; saldo tidak boleh diedit langsung.
 - Poin mitra diberikan satu kali setelah seluruh pesanan diserahkan kepada pelanggan, bukan saat pesanan dibuat atau dibayar.
@@ -54,34 +58,68 @@ Lisensi aplikasi, kredit transaksi, dan poin loyalitas adalah tiga hak/saldo yan
 - Nomor member otomatis sebagai identitas internal MVP; QR/member digital berada di roadmap.
 - Nama dan nomor telepon bukan kunci unik pelanggan.
 - Nomor telepon opsional; pesanan tanpa nomor telepon tetap diperbolehkan.
-- CRM sederhana mencakup preferensi, catatan penanganan, dan tindak lanjut; terintegrasi dengan profil pelanggan, bukan membuat profil duplikat.
+- CRM sederhana MVP mencakup preferensi, catatan hubungan/penanganan khusus, dan tindak lanjut.
+- CRM terintegrasi dengan profil pelanggan, bukan membuat profil duplikat.
+- Preferensi pelanggan tidak diterapkan otomatis ke pesanan tanpa konfirmasi staf.
+- Penggabungan pelanggan duplikat hanya setelah konfirmasi pemilik; histori dan seluruh relasi harus dipertahankan.
 
 ### 4.2 Layanan dan pesanan
 - Layanan awal: kiloan dan satuan.
 - Satu pesanan dapat memiliki beberapa baris layanan.
-- Berat aktual mendukung desimal dan tidak dibulatkan otomatis.
+- Berat aktual mendukung desimal dan tidak dibulatkan otomatis; berat tagihan mengikuti aturan yang dikonfigurasi.
 - Harga katalog dapat disesuaikan oleh pengguna berwenang dengan alasan dan jejak audit.
 - Harga, layanan, dan aturan yang digunakan pada transaksi harus disimpan sebagai snapshot agar perubahan katalog tidak mengubah histori.
 - Koreksi pesanan setelah disimpan harus menyimpan alasan dan histori perubahan.
 - Nomor pesanan yang terlihat manusia terpisah dari UUID internal, unik, tidak digunakan ulang, dan aman untuk operasi offline.
+- Penyimpanan pesanan dan konsumsi kredit mitra harus idempotent; retry/double tap tidak boleh membuat pesanan atau konsumsi kredit ganda.
 
-### 4.3 Produksi dan serah terima
+### 4.3 Produksi, QC, dan serah terima
 - Alur produksi menggunakan preset bertahap; preset default belum dikunci.
 - Perubahan alur berlaku untuk pesanan baru; pesanan lama mempertahankan snapshot alurnya.
 - Perubahan tahap, aktor, waktu, QC, dan pengerjaan ulang harus dapat ditelusuri.
 - Pengambilan sebagian dapat diaktifkan melalui kebijakan usaha.
-- Poin loyalitas hanya diberikan setelah seluruh pesanan diserahkan.
+- Pesanan belum dianggap selesai sampai seluruh barang diserahkan.
+- Poin loyalitas pelanggan/mitra hanya diberikan satu kali setelah seluruh pesanan diserahkan.
 - Insiden tidak otomatis mengubah pesanan atau transaksi keuangan; keputusan kompensasi/refund dilakukan terpisah dan tercatat.
 
 ## 5. Pembayaran dan keuangan
 
-- Metode pembayaran dapat dikonfigurasi: tunai, transfer, QRIS, e-wallet, kartu, dan metode manual lain.
-- MVP inti mendukung pembayaran/DP/ pelunasan, beberapa pembayaran dan beberapa metode untuk satu pesanan, histori pembayaran, serta konfirmasi manual.
-- Pembayaran aktual harus dibedakan dari penggunaan deposit atau kredit pelanggan.
-- Uang yang diterima, alokasi pembayaran, piutang, deposit, kredit pelanggan, refund, pengeluaran, dan transfer akun harus dapat ditelusuri secara terpisah.
-- Penggunaan deposit/kredit untuk melunasi tagihan tidak boleh dicatat sebagai penerimaan kas/bank baru.
-- Pengembalian dana menggunakan transaksi refund/reversal, bukan menghapus transaksi lama.
-- Alokasi lintas banyak pesanan/pelanggan, deposit, kredit pelanggan, dan rekonsiliasi lanjutan berada pada tahap lanjutan; desainnya harus konsisten dengan ledger sebelum dibuat.
+**Seluruh cakupan keuangan operasional berikut telah disetujui sebagai MVP.** Implementasi dilakukan bertahap melalui M5-A sampai M5-D; pembagian sub-milestone tidak mengubah statusnya menjadi fitur pasca-MVP.
+
+### 5.1 Metode, transaksi, dan penerimaan
+- Pemilik dapat membuat dan mengelola metode pembayaran sendiri. Metode bawaan dapat mencakup tunai, transfer bank, QRIS, e-wallet, kartu debit/kredit, dan metode manual lain.
+- Integrasi API otomatis dengan bank/QRIS/e-wallet bukan syarat MVP; konfirmasi manual didukung.
+- Metode pembayaran, akun penerimaan/sumber dana, transaksi pembayaran, dan alokasi pembayaran adalah entitas berbeda.
+- Pembayaran DP, sebagian, pelunasan, sekaligus, satu metode, maupun gabungan beberapa metode.
+- Satu proses pembayaran dapat dialokasikan ke beberapa pesanan dan beberapa pelanggan.
+- Pembayar (payer) dapat berbeda dari pelanggan pemilik tagihan; keduanya harus tercatat terpisah.
+- Pembayaran piutang, kelebihan pembayaran, refund penuh/sebagian, dan pengembalian deposit.
+- Tunai mencatat uang diterima dan kembalian; non-tunai hanya diposting setelah verifikasi.
+
+### 5.2 Deposit, saldo titipan, dan piutang
+- Deposit sukarela dan saldo titipan dari kelebihan pembayaran dikelola sebagai dua jenis saldo terpisah.
+- Keduanya dapat dipakai untuk satu atau beberapa pesanan dan tidak kedaluwarsa otomatis.
+- Penggunaan deposit/saldo titipan untuk melunasi tagihan bukan penerimaan kas/bank baru.
+- Pemindahan deposit maupun saldo titipan antar pelanggan memerlukan persetujuan pemilik, alasan, identitas asal/penerima, serta debit-kredit atomik.
+- Pengelolaan piutang meliputi daftar per pelanggan/pesanan, pembayaran sebagian/lunas, batas kredit per pelanggan (termasuk tanpa batas), peringatan mendekati batas, dan persetujuan owner saat batas terlampaui.
+- Jatuh tempo mendukung 7/14/30 hari atau tanggal khusus; status keterlambatan dan pengingat berhenti saat lunas.
+- Write-off piutang memerlukan persetujuan owner dan alasan. Penerimaan kembali setelah write-off harus dicatat sebagai transaksi yang dapat ditelusuri.
+
+### 5.3 Akun, pengeluaran, transfer, dan koreksi
+- Pengelolaan beberapa akun kas, rekening bank, e-wallet, dan akun penerimaan lain; termasuk saldo awal, riwayat mutasi, serta status aktif/nonaktif.
+- Pengeluaran operasional dan pembayaran pengeluaran.
+- Transfer antar-akun, setoran tunai ke bank, dan penarikan tunai dari bank.
+- Refund dan koreksi transaksi/saldo dengan alasan serta audit.
+- Koreksi menggunakan adjustment/reversal yang dapat ditelusuri; saldo tidak boleh diedit langsung.
+
+### 5.4 Invarian keuangan
+- Pembayaran aktual, piutang, deposit, saldo titipan, refund, kredit transaksi mitra, dan poin loyalitas tidak boleh dicampur.
+- Alokasi pembayaran tidak boleh melebihi dana bersih yang diterima atau kewajiban terkait.
+- Transfer internal harus menghasilkan posting yang seimbang.
+- Posting dan alokasi yang saling bergantung harus atomik dan idempotent.
+- Kegagalan salah satu bagian transaksi atomik harus membatalkan seluruh rangkaian.
+- Semua refund, koreksi, transfer saldo, dan write-off mencatat alasan, aktor, waktu, dan referensi transaksi asal.
+- Detail settlement, identitas payer, alokasi lintas order/customer, dan koreksi ledger masih memerlukan penyelesaian desain fisik serta verifikasi DDL/constraint. Hal tersebut adalah gap teknis, bukan alasan memindahkan cakupan fitur dari MVP.
 
 ## 6. Pelanggan, loyalitas, dan promosi
 
@@ -91,13 +129,15 @@ Lisensi aplikasi, kredit transaksi, dan poin loyalitas adalah tiga hak/saldo yan
 - Penukaran hadiah, masa berlaku lot poin, persetujuan, dan pembalikan poin harus tercatat.
 - Promosi dan komunikasi WhatsApp pada MVP menggunakan pesan yang disiapkan aplikasi; staf meninjau dan mengirim secara manual.
 - Status membuka WhatsApp tidak boleh dianggap sebagai bukti pesan terkirim.
+- CRM sederhana tetap berada dalam modul pelanggan dan tidak menduplikasi profil, riwayat pesanan, loyalitas, keluhan, promosi, segmentasi, atau analitik.
 
 ## 7. Pengaturan, dokumen, dan lampiran
 
 - Navigasi utama: Beranda, Pesanan, Pelanggan, Keuangan, dan Lainnya.
 - Tampilan responsif untuk HP dan tablet.
 - Nota mendukung tampilan digital, berbagi WhatsApp, simpan/cetak PDF, serta printer Bluetooth yang kompatibel.
-- Template nota memiliki versi; dokumen transaksi lama mempertahankan snapshot.
+- Pemilik dapat mengonfigurasi identitas usaha, logo, susunan informasi, catatan/keterangan, dan elemen nota yang ditampilkan.
+- Template nota memiliki versi; transaksi lama mempertahankan snapshot template yang digunakan.
 - Foto kondisi barang, insiden, dan bukti pembayaran bersifat opsional sesuai kebutuhan.
 - File disimpan di luar database; database menyimpan metadata dan relasi.
 - Backup mencakup database, metadata, lampiran, manifest, dan pemeriksaan integritas.
@@ -116,20 +156,21 @@ Lisensi aplikasi, kredit transaksi, dan poin loyalitas adalah tiga hak/saldo yan
 
 ## 9. Arsitektur teknis sasaran
 
-Sasaran Android:
-- Kotlin
-- Jetpack Compose dan Material 3
-- Room/SQLite
-- MVVM dan StateFlow
-- WorkManager untuk pekerjaan latar yang dapat diulang
-- Android Keystore untuk perlindungan material kunci
-- Storage Access Framework untuk pemilihan lokasi file/backup
+### Android
+- Kotlin.
+- Jetpack Compose dan Material 3.
+- Room/SQLite.
+- MVVM dan StateFlow.
+- WorkManager untuk pekerjaan latar yang dapat diulang.
+- Android Keystore untuk perlindungan material kunci.
+- Storage Access Framework untuk pemilihan lokasi file/backup.
 
-Backend pusat direncanakan sebagai modular monolith dengan PostgreSQL dan API HTTPS. Framework, hosting, autentikasi pusat, serta detail kontrak API belum diputuskan.
+### Backend pusat
+Backend pusat direncanakan sebagai modular monolith dengan PostgreSQL dan API HTTPS. Framework, hosting, autentikasi pusat, deployment, dan detail kontrak API belum diputuskan. Rencana tersebut bukan bukti bahwa backend sudah tersedia atau telah diverifikasi.
 
 ## 10. Inventaris database kerja
 
-Inventaris konseptual yang direkonsiliasi dalam pembahasan:
+Baseline aktif mengikuti `MASTER_TABLE_INVENTORY.md`, ERD, Data Dictionary, dan Decision Register:
 
 | Domain | Local | Server | Total |
 |---|---:|---:|---:|
@@ -137,31 +178,44 @@ Inventaris konseptual yang direkonsiliasi dalam pembahasan:
 | B — Pelanggan, layanan, pesanan | 15 | 0 | 15 |
 | C — Produksi dan serah terima | 15 | 0 | 15 |
 | D — Keuangan | 21 | 0 | 21 |
-| E — Loyalitas dan program mitra | 25 | 2 | 27 |
+| E — Loyalitas dan program mitra | 26 | 2 | 28 |
 | F — Persediaan dan aset | 23 | 0 | 23 |
 | G — Pengaturan, dokumen, backup | 25 | 0 | 25 |
 | H — Registrasi, lisensi, sinkronisasi | 8 | 30 | 38 |
-| **Total** | **139** | **32** | **171** |
+| **Total** | **140** | **32** | **172** |
 
-Inventaris ini adalah daftar kerja yang harus ditelusuri ke spesifikasi tabel dan DDL. Jumlah tersebut tidak berarti semua tabel masuk MVP inti.
+Rincian baseline:
+- 172 identitas fisik: 140 LOCAL + 32 SERVER.
+- 171 nama tabel berbeda; perbedaan satu identitas berasal dari tabel yang memiliki identitas LOCAL cache dan SERVER authoritative.
+- Klasifikasi produk: 75 MVP Inti + 97 MVP Lanjutan.
+- `app_update_records` adalah kandidat yang belum disetujui dan tidak termasuk baseline.
+- `partner_program_rules` memiliki cache LOCAL dan sumber authoritative SERVER; `partner_rewards` juga memiliki cache LOCAL dan sumber authoritative SERVER sesuai inventaris.
+- Tidak ada foreign key lintas database LOCAL–SERVER.
+- Jumlah/ownership/klasifikasi inventaris telah direkonsiliasi, tetapi hal tersebut bukan bukti bahwa seluruh kolom, relasi, constraint, index, DDL, atau migration telah lulus verifikasi teknis.
+- Inventaris adalah daftar kerja dan bukan instruksi membuat seluruh tabel sekaligus.
 
 ## 11. Tahapan implementasi
 
-Urutan milestone kerja yang disepakati:
-
+Urutan milestone kerja:
 - M0 — Fondasi proyek Android.
 - M1 — Database lokal dan identitas usaha/pengguna.
 - M2 — Pelanggan, CRM dasar, dan katalog layanan.
 - M3 — Pesanan dan aturan transaksi.
 - M4 — Produksi, QC, insiden, dan serah terima.
-- M5 — Pembayaran dasar dan nota.
+- M5 — Keuangan MVP dan nota, dibagi menjadi:
+  - M5-A: pembayaran dasar dan nota.
+  - M5-B: pembayaran lintas pesanan/pelanggan dan payer pihak ketiga.
+  - M5-C: piutang, deposit, saldo titipan, dan refund.
+  - M5-D: akun keuangan, pengeluaran, transfer, setoran/penarikan, dan koreksi.
 - M6 — Backup, pengingat, dan laporan dasar.
 
-Setiap milestone harus memiliki kriteria penerimaan, pengujian otomatis yang relevan, dan pengujian pada perangkat fisik sebelum berlanjut.
+Cakupan M5 yang komprehensif tetap MVP. M5-B/C/D hanya boleh dimulai setelah gap schema Domain D ditutup dan definisi yang relevan pada Data Dictionary, ERD, serta Physical Specification konsisten.
 
-## 12. Keputusan yang masih terbuka
+Setiap milestone harus memiliki kriteria penerimaan, pengujian otomatis yang relevan, dan pengujian pada perangkat fisik sebelum berlanjut. Status milestone hanya boleh dinyatakan lulus berdasarkan bukti aktual.
 
-Jangan menganggap hal berikut sudah final:
+## 12. Keputusan dan pekerjaan yang masih terbuka
+
+Hal berikut belum boleh dianggap final:
 - Nama, harga, dan isi paket langganan.
 - Tarif kredit transaksi, konversi poin, batas reward, dan unit economics program parfum.
 - Preset produksi default.
@@ -169,8 +223,11 @@ Jangan menganggap hal berikut sudah final:
 - Framework, hosting, autentikasi, dan deployment backend.
 - Kebijakan retensi data.
 - Metode valuasi persediaan.
-- Detail final settlement untuk pembayaran campuran dan penggunaan deposit/kredit.
-- Klasifikasi final MVP Inti/MVP Lanjutan/Roadmap untuk seluruh 171 tabel.
+- Detail settlement fisik untuk pembayaran campuran; struktur payer terstruktur; alokasi pembayaran/deposit/kredit; batas kredit pelanggan; dan sumber transaksi koreksi ledger.
+- Definisi fisik, relasi, PK/FK termasuk composite FK tenant, UNIQUE/CHECK, index, referential action, atomicity, DDL SQLite/Room/PostgreSQL, dan migration untuk domain yang belum TECH-VERIFIED.
+- Keputusan operasional tertentu seperti preset produksi dan aturan ekonomi program mitra tetap harus diselesaikan sebelum fitur terkait dibangun.
+
+Klasifikasi 75 MVP Inti dan 97 MVP Lanjutan telah direkonsiliasi pada inventaris; klasifikasi tersebut bukan pekerjaan terbuka. Verifikasi fisik skema dan implementasi tetap pekerjaan terpisah.
 
 ## 13. Aturan perubahan dokumen
 
@@ -179,3 +236,4 @@ Jangan menganggap hal berikut sudah final:
 - Jangan mengubah histori transaksi melalui perubahan master data.
 - Jangan menambah tabel hanya untuk menutup celah desain sebelum memeriksa apakah tabel yang ada dapat menanganinya.
 - Dokumen ini diperbarui seiring keputusan dan implementasi aktual; status rancangan harus dibedakan dari status kode yang sudah berjalan.
+- Jika ada perbedaan angka inventaris, gunakan baseline terbaru yang telah direkonsiliasi pada Master Table Inventory dan Verification Matrix, bukan angka historis dari revisi dokumen lama.
