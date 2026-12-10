@@ -2098,7 +2098,7 @@ Constraint tabel penghubung
 
 Aturan ditetapkan
 
-> **Snapshot historis — bukan baseline aktif:** perhitungan 171 tabel (140 LOCAL+31 SERVER), first-pass 173 identitas (141 LOCAL+32 SERVER), dan baseline 172 identitas fisik (140 LOCAL+32 SERVER; 171 nama berbeda) telah digantikan oleh baseline aktif 176 identitas fisik (144 LOCAL+32 SERVER; 175 nama berbeda) setelah empat entitas Domain D disetujui pada 2026-12-10. `app_update_records` tetap dikeluarkan sebagai kandidat yang belum disetujui. Pertahankan paragraf berikut sebagai histori proses, jangan gunakan angka lama untuk implementasi.
+> **Snapshot historis — bukan baseline aktif:** perhitungan 171 tabel (140 LOCAL+31 SERVER), first-pass 173 identitas (141 LOCAL+32 SERVER), dan baseline 172 identitas fisik (140 LOCAL+32 SERVER; 171 nama berbeda) telah digantikan oleh baseline aktif 177 identitas fisik (145 LOCAL+32 SERVER; 176 nama berbeda) setelah lima entitas Domain D disetujui pada 2026-12-10. `app_update_records` tetap dikeluarkan sebagai kandidat yang belum disetujui. Pertahankan paragraf berikut sebagai histori proses, jangan gunakan angka lama untuk implementasi.
 
 ### Tahap berikutnya — Bagian 7: Finalisasi Constraint, Indeks, dan Aturan Penghapusan
 
@@ -2450,7 +2450,7 @@ Identitas pusat, lisensi, program, dan sinkronisasi
 
 ### 175 identitas fisik
 
-Total rancangan setelah penambahan empat entitas Domain D yang disetujui (144 LOCAL + 32 SERVER; 175 nama berbeda).
+Total rancangan setelah penambahan lima entitas Domain D yang disetujui (145 LOCAL + 32 SERVER; 176 nama berbeda).
 
 Rincian inventaris lokal:
 
