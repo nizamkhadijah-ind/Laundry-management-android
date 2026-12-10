@@ -196,3 +196,9 @@ Finalisasi index berdasarkan DAO/query dan EXPLAIN QUERY PLAN.
 Acceptance: tenant-negative FK tests; duplicate earn/use/grant rejection; FEFO lot depletion; nonnegative remaining balances; no cross-program/partner/customer allocation; pending/rejected no debit; cancellation reversal; consent enforcement; versioned snapshot immutability; offline queue/retry idempotency; server authorization and signature tests; local/server no-cross-FK; fresh/migration/schema validation. No TECH-VERIFIED until executable schema and tests exist.
 
 **Putusan:** ownership dan local/server boundary Domain E konsisten. Spesifikasi fisik kandidat tersedia untuk review; tidak ada DDL, Room, server migration, build, atau test yang dibuat/dijalankan.
+
+## Addendum finalisasi teknis — DOC-036 (11 Desember 2026)
+
+DOC-036 `docs/TECHNICAL_FINALIZATION_DECISIONS_A-H.md` dan DEC-107–115 pada Decision Register adalah keputusan teknis terbaru dan mengesampingkan status residual yang lebih lama pada dokumen ini bila berbeda.
+
+**Status:** Redemption debit point ditetapkan hanya pada FULFILLED; earning setelah full handover; formula poin dan server DDL tetap deferred; TECH-VERIFY OPEN. Spesifikasi keputusan tidak sama dengan DDL/migration/runtime TECH-VERIFY. Tidak ada implementasi atau pengujian yang diklaim dari addendum dokumentasi ini.
