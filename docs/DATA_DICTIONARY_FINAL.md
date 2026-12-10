@@ -1469,9 +1469,9 @@ QC berulang: pemeriksaan gagal tidak boleh menimpa hasil pemeriksaan sebelumnya.
 Penyerahan sebagian: akumulasi barang yang diserahkan harus selalu berada dalam batas kuantitas pesanan.
 Poin loyalitas: poin baru diperoleh setelah penyerahan seluruh pesanan, satu kali saja.
 Insiden dan keuangan: keputusan kompensasi atau refund harus melalui modul keuangan, bukan sekadar mengubah status insiden.
-Satu hal yang perlu diperhatikan pada desain ini
+Kontrak relasi tugas setelah rekonsiliasi CG-05-01
 
-tasks.target_type dan tasks.target_id sengaja dibuat fleksibel. Konsekuensinya, integritas relasinya tidak dapat dijamin oleh foreign key biasa. Implementasi wajib memvalidasi bahwa target benar-benar ada dan berasal dari usaha yang sama. Untuk MVP, ini dapat diterima karena tabel tugas hanya mendukung penugasan operasional.
+Tabel tasks menggunakan task_scope dan empat kolom target FK eksplisit sebagaimana didefinisikan pada C5. Setiap target memakai composite FK tenant-aware dan CHECK memastikan hanya target yang sesuai scope yang terisi. Tugas GENERAL tidak memiliki target. Validasi domain service tetap diperlukan untuk otorisasi dan aturan operasional, tetapi tidak menggantikan integritas FK database.
 
 Kelompok C
 Kamus data konseptual sudah diperinci. Constraint lintas tabel dan kesesuaian dengan tabel attachment, pembayaran, serta loyalty tetap masuk audit silang akhir.
