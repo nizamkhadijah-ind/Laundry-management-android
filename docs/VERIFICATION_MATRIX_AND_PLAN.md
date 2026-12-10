@@ -395,3 +395,16 @@ Dokumen kanonis baru: `docs/DATABASE_CONSTRAINT_AUDIT_A-H.md`.
 **Status:** BASELINE RECOVERED — NOT TECHNICALLY VERIFIED. Audit teknis berikutnya harus membuktikan setiap constraint terhadap DDL/schema Room/server dan test integritas aktual.
 
 **Bukti backup:** commit dokumen `a174b27f6d5ab34fc8fb89684a13b8e81b3097e4`; file dapat dibaca di GitHub pada `docs/DATABASE_CONSTRAINT_AUDIT_A-H.md`.
+
+
+## 2S. Pemulihan hasil audit blueprint DDL historis — 2026-12-10
+
+Penelusuran ekspor percakapan lama dan repository menemukan audit DDL yang sebelumnya belum ditautkan ke register kanonis.
+
+- Domain A: kandidat DDL Chat 32 (7 tabel, 6 index) pernah dieksekusi pada SQLite in-memory; syntax PASS dan foreign_key_check kosong pada database kosong. Ini bukan Room schema/migration/tenant runtime verification.
+- Domain B: empat CREATE TABLE historis (`customers`, `services`, `orders`, `order_items`) telah direview untuk relasi/constraint; bukan skrip lengkap dan belum terbukti dieksekusi sebagai satu paket. B-01–B-14 tetap terbuka.
+- Percakapan 31–32 menetapkan/review standar CHECK, UNIQUE, composite FK tenant, index, atomicity, serta perbedaan DDL SQLite/PostgreSQL.
+- Artefak sumber sudah berada di `docs/arsip-chat-lama/`, termasuk 76 fragmen SQL/constraint dan kandidat A/B; dipertahankan sebagai arsip historis, bukan migration.
+- Domain C–H: spesifikasi/constraint historis ditemukan, tetapi tidak ditemukan bukti pengujian DDL lengkap/runtime yang cukup untuk menyebutnya TECH-VERIFIED.
+
+**Status:** historical blueprint audit recovered; Domain A partial SQLite syntax PASS; Domain B blueprint reviewed; C–H source/conceptual review. Seluruh DDL final, Room/PostgreSQL validation, migration dan integration tests tetap OPEN.
