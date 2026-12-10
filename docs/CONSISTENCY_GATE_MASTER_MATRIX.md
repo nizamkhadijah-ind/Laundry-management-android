@@ -5,8 +5,8 @@
 - **Tanggal pencatatan:** 2026-12-10
 - **Tujuan:** register tunggal untuk mengendalikan pemeriksaan konsistensi seluruh dokumen sebelum DDL, Room Entity/DAO, schema server, atau migration dibuat.
 - **Status Langkah 1:** COMPLETE — matriks induk dibuat dan disimpan.
-- **Status Langkah 2:** COMPLETE — rekonsiliasi Domain A dilakukan; temuan dan blocker dicatat pada dokumen kanonis.
-- **Status consistency gate keseluruhan:** **NOT PASSED / NOT YET AUDITED**.
+- **Status Langkah 2:** COMPLETE — rekonsiliasi identitas Domain A selesai; A11 disahkan melalui DEC-085.
+- **Status consistency gate keseluruhan:** **IN PROGRESS** — audit identitas lintas Domain A–H lulus; tahapan consistency gate berikutnya tetap berjalan sesuai enam langkah.
 - **Larangan:** pembuatan/perubahan DDL, Entity, DAO, schema server, dan migration tidak diizinkan berdasarkan dokumen ini saja.
 
 ## 1. Aturan penggunaan matriks
@@ -77,9 +77,9 @@ Status awal semua pasangan adalah NOT AUDITED kecuali jika ada bukti audit spesi
 | ID | Pemeriksaan silang | Hal yang wajib dibandingkan | Status awal | Bukti/temuan awal |
 |---|---|---|---|---|
 | CG-01 | Decision Register ↔ Project Baseline | Keputusan approved/open/deferred, ruang lingkup, baseline | NOT AUDITED | Baseline memuat ringkasan keputusan; perlu validasi seluruh perubahan terbaru. |
-| CG-02 | Decision Register ↔ Master Table Inventory | Ownership, identitas, LOCAL/SERVER, alias, kandidat | PASS — identity/ownership | DEC-085 menetapkan A11 `business_security_settings`; baseline 178. G owns G1–G3; A8–A10 tetap legacy alias. |
-| CG-03 | Master Table Inventory ↔ ERD Induk | Setiap identitas, domain, database, relasi dan dependency | PASS — identity list | A11 `business_security_settings` tercantum pada kedua dokumen; baseline 178. Relasi/dependency teknis tetap masuk CG-05/CG-06. |
-| CG-04 | Inventory ↔ Data Dictionary | Nama tabel, jumlah, domain, LOCAL/SERVER, status | PASS — identity list | A11 `business_security_settings` tercantum pada Dictionary dan inventory; baseline 178 (146 LOCAL + 32 SERVER; 177 nama). A6/A7 tetap gap implementasi, bukan konflik identitas. Detail fisik belum TECH-VERIFIED. |
+| CG-02 | Decision Register ↔ Master Table Inventory | Ownership, identitas, LOCAL/SERVER, alias, kandidat | PASS — seluruh Domain A–H | DEC-085 menetapkan A11; keputusan ownership DEC-075 dan DEC-OPEN-14/15 cocok dengan seluruh 178 identitas. Kandidat `app_update_records` dikecualikan. |
+| CG-03 | Master Table Inventory ↔ ERD Induk | Setiap identitas, domain, database, relasi dan dependency | PASS — seluruh identitas | Seluruh 178 identitas aktual di inventory ditemukan di ERD; tidak ada identitas inventory yang hilang. Audit relasi/dependency tetap pada CG-05/CG-06. |
+| CG-04 | Inventory ↔ Data Dictionary | Nama tabel, jumlah, domain, LOCAL/SERVER, status | PASS — seluruh identitas | Seluruh 178 identitas aktual di inventory ditemukan di Data Dictionary; tidak ada identitas inventory yang hilang. A6/A7 adalah gap implementasi, bukan konflik identitas. Detail fisik tetap di luar audit identitas. |
 | CG-05 | ERD ↔ Data Dictionary | Semua relasi, kardinalitas, kolom FK dan nullable | NOT AUDITED | Perlu audit per tabel, bukan sampling. |
 | CG-06 | Data Dictionary ↔ Physical Specification | Tipe, nullability, default, PK/FK, UNIQUE/CHECK/index, referential action | NOT AUDITED | Physical Specification menyatakan sejumlah detail teknis masih memerlukan verifikasi. |
 | CG-07 | Decision Register ↔ Business Rules | Keputusan yang disetujui vs aturan operasional | NOT AUDITED | R-FIN-07 konseptual selesai; bukti teknis masih terbuka. |
@@ -172,3 +172,48 @@ Perbaikan dokumentasi untuk menutup temuan audit tetap diperbolehkan dan harus d
 - Tidak ada DDL, Entity, DAO, atau migration yang dibuat/diubah.
 
 Lihat `DATABASE_CONSTRAINT_AUDIT_A-H.md` Bagian 12–13, `VERIFICATION_MATRIX_AND_PLAN.md` Bagian 2Z.5, DEC-085, serta R-DB-03 untuk pekerjaan verifikasi teknis yang masih terbuka.
+
+
+## 11. Hasil Langkah 3 — Audit Silang Seluruh Identitas (2026-12-10)
+
+**Status pekerjaan: COMPLETE — PASS untuk identitas seluruh Domain A–H, tanpa pengecualian identitas aktif.**
+
+Audit dilakukan dengan membandingkan setiap baris identitas pada Master Table Inventory terhadap ERD Induk Final dan Data Dictionary Final, memakai pasangan identitas `(database, table_name)`. Audit tidak menggunakan nama tabel saja.
+
+| Pemeriksaan | Hasil |
+|---|---:|
+| Baris inventaris termasuk kandidat | 179 |
+| Identitas fisik aktif | **178** |
+| LOCAL | **146** |
+| SERVER | **32** |
+| Nama tabel berbeda | **177** |
+| Nama yang muncul di dua database | 1 — `partner_program_rules` (LOCAL cache dan SERVER authoritative) |
+| Identitas aktif inventory yang tidak ditemukan di ERD | **0** |
+| Identitas aktif inventory yang tidak ditemukan di Data Dictionary | **0** |
+| Identitas tanpa domain/database final | **0** |
+| Kandidat dikecualikan dari baseline | 1 — `app_update_records` |
+
+### Rekonsiliasi per domain
+
+| Domain | LOCAL | SERVER | Total identitas |
+|---|---:|---:|---:|
+| A | 8 | 0 | 8 |
+| B | 15 | 0 | 15 |
+| C | 15 | 0 | 15 |
+| D | 26 | 0 | 26 |
+| E | 26 | 2 | 28 |
+| F | 23 | 0 | 23 |
+| G | 25 | 0 | 25 |
+| H | 8 | 30 | 38 |
+| **Total** | **146** | **32** | **178** |
+
+### Hasil temuan identitas
+
+1. Seluruh 178 identitas aktif tercatat pada ketiga dokumen: Master Table Inventory, ERD Induk Final, dan Data Dictionary Final.
+2. `partner_program_rules` sengaja memiliki dua identitas fisik: LOCAL untuk cache dan SERVER sebagai sumber authoritative. Ini bukan duplikasi yang harus dihapus.
+3. A8–A10 hanya legacy pointer ke G1–G3; tidak dihitung sebagai identitas fisik tambahan.
+4. `app_update_records` tetap kandidat deferred dan tidak masuk baseline.
+5. Seluruh keputusan ownership yang telah disahkan—A11/DEC-085, G1–G3/DEC-075, dan keputusan relokasi ownership Domain E/F/D/H—konsisten dengan identitas dan database pada inventory.
+6. Audit ini menguji keberadaan dan klasifikasi identitas, bukan kesamaan definisi kolom, relasi, PK/FK, constraint, index, DDL, migration, atau implementasi.
+
+**Kesimpulan:** audit silang identitas Domain A–H **PASS tanpa pengecualian identitas aktif**. Status ini tidak otomatis meluluskan pemeriksaan relasi/atribut/constraint pada langkah consistency gate berikutnya.
