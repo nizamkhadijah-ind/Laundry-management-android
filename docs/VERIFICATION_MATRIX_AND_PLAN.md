@@ -289,3 +289,23 @@ Hasil:
 - ERD Domain F: `e94559a7477110026c99d668dc5abe3d0b6c8d12`
 - Data Dictionary Domain F: `28ae10a2407e468e4427d90b366f172e14c4449e`
 - Inventory Domain F: `9f168738bc520b26854fb76e897e591db10d2fff`
+
+## 2L. Audit Master Table Inventory — Domain G
+
+**Tanggal:** 2026-12-10  
+**Cakupan:** 25 tabel Domain G / LOCAL.
+
+Hasil:
+- 25/25 nama dan ID G1–G25 cocok antara inventaris, ERD, dan Data Dictionary.
+- Klasifikasi 23 MVP Inti/2 MVP Lanjutan cocok; G18 `asset_attachments` dan G19 `maintenance_attachments` tetap lanjutan.
+- G1/G2 berada pada M1-07; G3 M1-08; nota G4–G6 M5-A; pengingat/notifikasi G7–G13 dan backup/restore/export G21–G25 M6; lampiran mengikuti milestone modul pemilik.
+- A8–A10 adalah legacy pointer; G1–G3 adalah definisi kanonis. Tidak ada tabel duplikat.
+- Label MVP Inti G22–G24 ditambahkan di Data Dictionary agar selaras dengan DOC-003, ERD, dan inventaris.
+- Snapshot nota historis, pemisahan file dari metadata, backup manifest, dan preflight restore tetap menjadi aturan; belum ada bukti uji backup/restore aktual.
+- DDL, FK, index, constraint dan migration belum TECH-VERIFIED.
+
+**Status:** identitas/ownership/klasifikasi/fase lulus cross-check; detail fisik dan uji backup/restore tetap PARTIALLY VERIFIED.
+
+**Bukti backup:**
+- Data Dictionary G22–G24: `3a0aff3f65b185e60fa053ad15150a777e93e5c0`
+- Inventory Domain G: `f303b7b819ea70f1f1172ced76c7d42acfc8ae77`
