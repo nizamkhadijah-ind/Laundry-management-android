@@ -1,4 +1,4 @@
-> **Status verifikasi 2026-12-10:** dokumen ini adalah mirror Domain A, bukan sumber kebenaran terpisah. A1–A7 dan A11 adalah tabel fisik Domain A. A8–A10 hanya referensi legacy untuk tiga tabel yang sekarang dimiliki Domain G; jangan membuat tabel A duplikat. Definisi G1–G3 pada `DATA_DICTIONARY_FINAL.md` menjadi acuan pemilik dan field kanonis. A8–A10 dipertahankan hanya sebagai catatan historis, bukan tabel A terpisah. A11 `business_security_settings` adalah tabel fisik Domain A yang disahkan melalui DEC-085.
+> **Status verifikasi 2026-12-10:** dokumen ini adalah snapshot pendukung non-kanonis Domain A dan dapat tertinggal dari DATA_DICTIONARY_FINAL.md. Dokumen ini bukan mirror yang dijamin identik dan tidak boleh menjadi sumber implementasi atau otoritas field. Gunakan DATA_DICTIONARY_FINAL.md sebagai satu-satunya acuan kolom, tipe, nullability, default, dan ketentuan aktif. A1–A7 dan A11 adalah identitas fisik Domain A; A8–A10 hanya pointer legacy ke G1–G3 dan bukan tabel A terpisah. A11 business_security_settings disahkan melalui DEC-085. Jika ada perbedaan, Data Dictionary Final dan Decision Register terbaru yang berlaku.
 
 # Tahap 8 — Kamus Data Final
 
