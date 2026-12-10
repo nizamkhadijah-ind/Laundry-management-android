@@ -129,7 +129,7 @@ Sinkronisasi multi-perangkat bukan bagian dari MVP operasional awal.
 - Otorisasi diperiksa pada lapisan bisnis/repository, bukan hanya pada UI.
 - Password/PIN tidak boleh disimpan dalam bentuk mentah.
 - Token dan rahasia tidak boleh ditulis ke log.
-- Android Keystore digunakan untuk melindungi material kunci.
+- Android Keystore dapat digunakan untuk melindungi material kunci setelah key lifecycle, threat model, kompatibilitas backup/restore, dan recovery disetujui; saat ini masih kandidat, bukan keputusan implementasi final.
 - Database lokal terenkripsi merupakan kebutuhan desain, tetapi pilihan SQLCipher atau alternatifnya belum diputuskan; lakukan uji kompatibilitas dan performa pada perangkat sasaran sebelum memilih.
 - Backup terenkripsi dengan AES-GCM direncanakan.
 - Password pemulihan backup tidak disimpan dalam bentuk plaintext; KDF dan parameternya perlu ditetapkan dan diuji pada perangkat 4 GB.
