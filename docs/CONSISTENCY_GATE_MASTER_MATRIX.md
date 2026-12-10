@@ -5,6 +5,7 @@
 - **Tanggal pencatatan:** 2026-12-10
 - **Tujuan:** register tunggal untuk mengendalikan pemeriksaan konsistensi seluruh dokumen sebelum DDL, Room Entity/DAO, schema server, atau migration dibuat.
 - **Status Langkah 1:** COMPLETE — matriks induk dibuat dan disimpan.
+- **Status Langkah 2:** COMPLETE — rekonsiliasi Domain A dilakukan; temuan dan blocker dicatat pada dokumen kanonis.
 - **Status consistency gate keseluruhan:** **NOT PASSED / NOT YET AUDITED**.
 - **Larangan:** pembuatan/perubahan DDL, Entity, DAO, schema server, dan migration tidak diizinkan berdasarkan dokumen ini saja.
 
@@ -78,7 +79,7 @@ Status awal semua pasangan adalah NOT AUDITED kecuali jika ada bukti audit spesi
 | CG-01 | Decision Register ↔ Project Baseline | Keputusan approved/open/deferred, ruang lingkup, baseline | NOT AUDITED | Baseline memuat ringkasan keputusan; perlu validasi seluruh perubahan terbaru. |
 | CG-02 | Decision Register ↔ Master Table Inventory | Ownership, identitas, LOCAL/SERVER, alias, kandidat | NOT AUDITED | Baseline inventaris terbaru 177; G owns G1–G3; A8–A10 legacy alias. |
 | CG-03 | Master Table Inventory ↔ ERD Induk | Setiap identitas, domain, database, relasi dan dependency | NOT AUDITED | Inventory mencatat 177; ERD memiliki riwayat bagian/angka lebih lama yang harus dibaca sesuai snapshot terbaru. |
-| CG-04 | Inventory ↔ Data Dictionary | Nama tabel, jumlah, domain, LOCAL/SERVER, status | BLOCKED BY KNOWN GAP | A5a `business_security_settings` tercantum di Dictionary dan Room tetapi belum tercatat sebagai identitas inventory; A6/A7 tercatat di inventory/dictionary namun belum ada di Room. |
+| CG-04 | Inventory ↔ Data Dictionary | Nama tabel, jumlah, domain, LOCAL/SERVER, status | FAIL / BLOCKED | A5a `business_security_settings` tercantum di Dictionary dan Room v4 tetapi tidak ada pada daftar Kelompok A ERD maupun inventory; A6/A7 adalah gap implementasi, bukan konflik identitas. R-DB-13 blocker; baseline 177 tidak diubah. |
 | CG-05 | ERD ↔ Data Dictionary | Semua relasi, kardinalitas, kolom FK dan nullable | NOT AUDITED | Perlu audit per tabel, bukan sampling. |
 | CG-06 | Data Dictionary ↔ Physical Specification | Tipe, nullability, default, PK/FK, UNIQUE/CHECK/index, referential action | NOT AUDITED | Physical Specification menyatakan sejumlah detail teknis masih memerlukan verifikasi. |
 | CG-07 | Decision Register ↔ Business Rules | Keputusan yang disetujui vs aturan operasional | NOT AUDITED | R-FIN-07 konseptual selesai; bukti teknis masih terbuka. |
@@ -97,9 +98,9 @@ Status awal semua pasangan adalah NOT AUDITED kecuali jika ada bukti audit spesi
 
 | ID | Isu | Status pada saat matriks dibuat | Pengaruh pada gate |
 |---|---|---|---|
-| CG-K01 | `business_security_settings` ada sebagai Room entity, tetapi tidak tercatat sebagai identitas pada Master Table Inventory. | OPEN — perlu rekonsiliasi ownership/identity; jangan otomatis mengubah baseline 177. | BLOCKER untuk konsistensi Domain A. |
-| CG-K02 | `audit_logs` dan `onboarding_progress` tercatat sebagai tabel Domain A tetapi belum ditemukan sebagai Room entity. | GAP IMPLEMENTASI — bukan otomatis konflik spesifikasi. | Harus jelas dibedakan antara desain dan implementasi. |
-| CG-K03 | Room v4 memiliki enam entity; lima terpetakan ke Domain A dan satu adalah `business_security_settings`. | IMPLEMENTATION GAP / INVENTORY GAP. | Tidak membuktikan keseluruhan kontrak Domain A lulus. |
+| CG-K01 | `business_security_settings` ada sebagai Data Dictionary A5a dan Room v4, tetapi tidak tercatat pada daftar Kelompok A ERD maupun Master Table Inventory. | OPEN — perlu keputusan eksplisit tentang identitas/ownership; jangan otomatis mengubah baseline 177. | BLOCKER untuk konsistensi Domain A; R-DB-13. |
+| CG-K02 | `audit_logs` dan `onboarding_progress` tercatat sebagai tabel Domain A tetapi belum ditemukan sebagai Room entity/DAO/repository. | IMPLEMENTATION GAP — bukan konflik identitas dokumen. | Jangan menghapus identitas desain; implementasi dan migrasi belum tersedia. |
+| CG-K03 | Room v4 memiliki enam entity; lima terpetakan ke lima identitas inventory A dan satu adalah A5a `business_security_settings` yang belum direkonsiliasi. | IMPLEMENTATION GAP / IDENTITY CONFLICT. | Tidak membuktikan keseluruhan kontrak Domain A lulus. |
 | CG-K04 | Domain B, C, D, E, F, G belum memiliki implementasi entity/database sesuai hasil audit 10 Desember 2026; Domain H lokal/server juga belum diimplementasikan. | NOT IMPLEMENTED IN AUDITED MAIN sesuai cakupan audit sebelumnya. | Gate spesifikasi dapat diaudit; gate implementasi belum dapat dinyatakan lulus. |
 | CG-K05 | Domain D R-FIN-07 selesai secara konseptual, belum DDL/constraint/test teknis. | SPECIFICATION-RESOLVED / TECHNICAL VERIFICATION PENDING IMPLEMENTATION. | Semua keputusan R-FIN-07 wajib masuk checklist fisik dan test sebelum DDL. |
 | CG-K06 | Backend pusat, pilihan PostgreSQL pusat, auth/API/deployment, enkripsi DB lokal, dan backup/retensi memiliki keputusan OPEN/DEFERRED. | OPEN/DEFERRED sesuai register saat audit readiness. | Memblokir bagian server/security yang bergantung padanya; tidak otomatis memblokir seluruh slice lokal. |
@@ -157,3 +158,17 @@ Perbaikan dokumentasi untuk menutup temuan audit tetap diperbolehkan dan harus d
 - Kandidat `app_update_records`: tidak dihitung.
 - Status implementasi database menurut audit sebelumnya: Room v4 enam entity; lima terpetakan ke Domain A; satu entity tambahan belum tercatat di inventory. Domain database lain belum diimplementasikan pada cakupan audit yang dilaporkan.
 - Tidak ada build, test, migration, atau device test dijalankan sebagai bagian dari pembuatan matriks ini.
+
+ 
+## 8. Hasil Langkah 2 — Rekonsiliasi Domain A (2026-12-10)
+
+**Status pekerjaan:** COMPLETE sebagai proses rekonsiliasi dan pencatatan; **Domain A consistency gate: NOT PASSED**.
+
+- A1–A7 tetap tujuh identitas desain pada ERD/Inventory/Data Dictionary; A6/A7 belum diimplementasikan pada Room.
+- A5a `business_security_settings` ada pada Data Dictionary dan Room v4 tetapi tidak ada pada ERD Kelompok A atau Master Table Inventory. R-DB-13 P1 menjadi blocker; baseline 177 dipertahankan sampai keputusan eksplisit.
+- `users` dan `registered_devices` pada Room memakai FK tunggal `business_id` → `businesses(id)`, tidak memenuhi composite tenant-aware FK pada Data Dictionary. Dicatat sebagai R-DB-15 P1.
+- `user_permissions` dan `user_sessions` mendeklarasikan composite FK sesuai tenant scope; runtime belum diuji.
+- Tidak ada build, migration, unit test, integration test, atau device test dalam langkah ini.
+- Tidak ada DDL, Entity, DAO, atau migration yang dibuat/diubah.
+
+Lihat `DATABASE_CONSTRAINT_AUDIT_A-H.md` Bagian 12, `DATABASE_PHYSICAL_SPECIFICATION.md` Bagian 13, `VERIFICATION_MATRIX_AND_PLAN.md` Bagian 2Z.5, serta R-DB-13/R-DB-15.
