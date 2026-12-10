@@ -321,3 +321,11 @@ Run push `48569488772` pada commit `56eacca6fa8c45e3cf2439e49f4b2bc38f12fd13` se
 
 | 10 Des 2026 | PR #8 digabung ke main melalui squash merge SHA 62975424b8644c759f1d9385c7cc1fd01c1aa30b; DOC-020–DOC-023 mencatat pemilihan slice M1-02, dependency audit, DEC-091 dan TECH-VERIFY. | Perubahan dokumentasi dan keputusan; tidak menyatakan M1-02 implementation pass. |
 | 10 Des 2026 | Audit penuh CG-06–CG-17 diselesaikan, termasuk CG-10. DOC-024 ditambahkan; Consistency Gate Matrix diperbarui; Architecture mengoreksi status Android Keystore; Group A ditegaskan sebagai snapshot non-kanonis; Roadmap memperjelas dependency session/device M1-02 vs M1-04; banner Database Inventory diarahkan ke Master Table Inventory baseline 178. | Dokumentasi saja; tidak ada DDL, Entity/DAO, schema server, migration, source aplikasi atau keputusan produk baru. Status CG-06–CG-17 tetap PARTIAL/OPEN/BLOCKED sesuai bukti; global schema freeze tetap NOT PASSED. Commit PR final dicatat setelah merge. |
+
+
+## 10 Desember 2026 — Tahap 3: penutupan keputusan bisnis yang menghalangi MVP
+
+- Pengguna menyetujui preset workflow Medium sebagai default; Owner dapat mengaktifkan/menonaktifkan tahap yang disediakan; editor workflow bebas tidak masuk MVP (DEC-092).
+- Pengguna menyetujui partial handover nonaktif secara default; Owner dapat mengaktifkannya (DEC-093). Batas kuantitas, idempotency, authorization, dan histori tetap menjadi kewajiban implementasi/test.
+- Decision Register, Business Rules, Roadmap, Test Strategy, Risk Register, dan Consistency Gate Master Matrix diselaraskan. DOC-025 ditambahkan sebagai catatan keputusan dan dampak acceptance.
+- Dokumentasi/keputusan saja. Tidak ada perubahan source aplikasi, DDL, Room Entity/DAO, schema server, migration, build, atau test. M4 belum dinyatakan lulus; hanya blocker keputusan bisnis DEC-OPEN-01/11 yang ditutup.
