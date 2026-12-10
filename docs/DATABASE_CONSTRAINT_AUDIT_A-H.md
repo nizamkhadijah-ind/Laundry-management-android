@@ -213,38 +213,26 @@ Jangan menyebut audit Domain C–H sebagai pengujian fisik runtime tanpa bukti e
 3. Selesaikan B-01–B-14 dari audit Domain B sebelum membuat DDL MVP Domain B.
 4. Untuk C–H, ekstrak aturan/fragmen historis ke matriks per tabel dan tandai yang benar-benar memiliki bukti SQL.
 5. Pengujian teknis lanjutan harus dijalankan terhadap DDL final dan versi SQLite/PostgreSQL target, dengan data positif/negatif, FK tenant, idempotency, atomicity, dan migration.
-## 9. Pembaruan audit Domain D — 2026-12-10
+## 9. Pembaruan audit Domain D — 10 Desember 2026
 
-### 9.1 Cakupan yang telah disahkan dan harus dipertahankan
-- DEC-068–071 menetapkan pembayaran multi-metode, bertahap, satu/banyak pesanan, satu/banyak pelanggan, payer pihak ketiga, piutang/credit limit, deposit dan saldo titipan terpisah, refund, beberapa akun, pengeluaran, transfer, setoran/penarikan, serta koreksi sebagai cakupan MVP.
-- Transkrip Rancang Aplikasi Laundry (7) juga menyetujui kas kecil dan transaksi pemilik: setoran modal, tambahan modal, prive, pengembalian modal, pinjaman pemilik, dan pembayaran kembali pinjaman. Keputusan ini kini dicatat sebagai DEC-077/078.
-- Kas kecil dapat direpresentasikan sebagai akun kas tersendiri secara konseptual; belum diputuskan apakah perlu field khusus atau tabel baru. Jangan membuat ledger kas kecil kedua.
-- D20 `supplier_payments` tetap MVP Lanjutan sesuai batas purchasing; keputusan utang pemasok tidak masuk MVP tidak boleh dibaca sebagai larangan mencatat pengeluaran tunai pembelian.
-- DEC-079–082 telah menetapkan desain konseptual settlement/payer, transfer deposit dan customer credit, `account_adjustments` beserta enam sumber eksklusif `financial_transactions`, serta semantik `customers.credit_limit_amount`. Status ini specification-resolved, bukan TECH-VERIFIED.
+### 9.1 Keputusan yang telah disahkan
+- DEC-068–071: pembayaran multi-metode/bertahap, payer, deposit/kredit/piutang, refund, beberapa akun, pengeluaran, transfer, dan koreksi.
+- DEC-077/078: kas kecil dan lima kejadian modal/pemilik termasuk MVP.
+- DEC-079–082: settlement/payer, transfer deposit/kredit, account adjustment, credit limit.
+- DEC-083: kas kecil menggunakan akun PETTY_CASH; top-up melalui account_transfers; pengeluaran melalui expenses/expense_payment_allocations; pemeriksaan fisik disimpan pada D23 cash_counts; selisih yang disetujui owner memakai account_adjustments.
+- DEC-084: lima tipe transaksi pemilik menggunakan D22 owner_funding_transactions; hanya POSTED menghasilkan financial_transactions melalui FK ketujuh owner_funding_transaction_id dan satu account_transactions. Ekuitas/kewajiban dipisahkan dari pendapatan/biaya.
+- D20 supplier_payments tetap MVP Lanjutan; inventory_purchase_payments tetap milik Domain F.
 
-### 9.2 Koreksi spesifikasi D21
-- R-FIN-05 CLOSED untuk definisi kolom: 13 kolom D21 telah dipulihkan dari transkrip Rancang Aplikasi Laundry (29).
-- `financial_transactions` memiliki FK eksplisit `account_transfer_id`; D21 harus menggunakan `transaction_type = ACCOUNT_TRANSFER` dan FK tersebut, bukan `source_type/source_id` polimorfik. Data Dictionary dan ERD telah diselaraskan.
-- Penutupan R-FIN-05 tidak menutup uji DDL, composite FK, CHECK/UNIQUE, index, atomic posting, atau idempotency.
+### 9.2 Sumber financial_transactions — whitelist final
+Tepat satu dari tujuh FK berikut wajib terisi pada setiap financial_transactions: payment_id, expense_payment_allocation_id, refund_id, supplier_payment_id, account_transfer_id, account_adjustment_id, atau owner_funding_transaction_id. Setiap FK sumber harus memiliki unique source posting. D23 cash_counts bukan sumber finansial dan tidak menambah FK kedelapan. Pernyataan whitelist enam sumber pada audit historis sebelum DEC-084 telah disupersede.
 
-### 9.3 Status desain dan gap verifikasi Domain D
+### 9.3 Gap teknis yang masih OPEN
+- DDL/Room Entity dan migration untuk D22/D23 serta tujuh source FK belum dibuat atau diuji.
+- Composite FK tenant-aware, parent unique keys, FK/index, CHECK/UNIQUE, nullability/default, dan ON DELETE/UPDATE untuk seluruh relasi belum TECH-VERIFIED.
+- D22: enum/status, amount>0, approval owner sebelum POSTED, arah IN/OUT, larangan saldo negatif, batas repayment terhadap pinjaman outstanding, batas capital return terhadap modal bersih, audit, reversal, atomic posting/idempotency.
+- D23: snapshot ledger konsisten, variance dihitung sistem, zero variance tanpa posting, satu adjustment maksimum untuk variance nonzero yang disetujui, rejection tanpa posting, append-only, audit, idempotency.
+- Semua sumber finansial: tepat satu FK terisi, unique source posting, tepat satu account posting untuk event yang memengaruhi satu akun; transfer tetap dua posting OUT/IN dari satu sumber transfer.
+- Bukti pengujian positif/negatif, retry/concurrency, rollback parsial, rekonstruksi saldo ledger, dan migration belum tersedia.
 
-**Sudah specification-resolved (DEC-079–082):**
-- Settlement: `payment_settlements` sebagai header; `payments.settlement_id` wajib; `payer_customer_id` nullable dengan snapshot payer tetap dipertahankan; alokasi order/deposit/credit menggunakan tiga tabel terpisah.
-- Transfer deposit dan customer credit: header transfer masing-masing dan pasangan ledger OUT/IN yang ditautkan; atomicity, approval sesuai jenis transfer, saldo non-negatif, idempotency, dan reversal telah ditetapkan sebagai aturan.
-- Koreksi rekening: `account_adjustments` sebagai sumber eksplisit; `financial_transactions` memiliki tepat satu dari enam FK sumber yang disetujui, termasuk `account_adjustment_id`.
-- Credit limit: `customers.credit_limit_amount` INTEGER Rupiah; 0 tanpa fasilitas, positif sebagai limit, NULL tanpa batas; default 0 dan perubahan diaudit.
-
-**Masih OPEN untuk TECH-VERIFICATION:**
-- Composite FK tenant-aware, pasangan kolom parent UNIQUE, FK/index, UNIQUE/CHECK, nullability/default, dan ON DELETE/UPDATE untuk semua tabel terkait.
-- Settlement multi-komponen: konfirmasi per komponen, completion gate, alokasi lintas order/pelanggan, approval cross-customer, atomicity, dan idempotency.
-- Transfer deposit/kredit: tepat dua mutasi ledger OUT/IN, nominal sama, same-business, customer berbeda, saldo asal tidak negatif, approval, atomicity, idempotency, dan reversal.
-- `account_adjustments`: approval sebelum POSTED, tepat satu financial transaction dan satu posting rekening, audit, atomicity, idempotency, reversal.
-- Credit limit: enforcement saat penggunaan kredit, audit perubahan, dan pengecualian over-limit melalui approval owner serta validasi atomik.
-- D21 `account_transfers`: spesifikasi 13 kolom telah direkonsiliasi; DDL, composite FK, CHECK/UNIQUE, index, atomic posting, dan idempotency belum lulus.
-- Tiga tabel alokasi pembayaran: batas alokasi terhadap sumber dan atomic posting belum dibuktikan.
-- **R-FIN-07:** kas kecil dan transaksi pemilik (modal, prive, pengembalian modal, pinjaman, repayment) telah disetujui sebagai MVP (DEC-077/078), tetapi pemetaan rinci ke source entity/ledger, jenis posting, approval, audit, dan reversal harus direkonsiliasi pada Data Dictionary/ERD/Business Rules sebelum DDL.
-
-Whitelist enam sumber `financial_transactions` yang telah disahkan adalah `payment_id`, `expense_payment_allocation_id`, `refund_id`, `supplier_payment_id`, `account_transfer_id`, dan `account_adjustment_id`. Jangan menambahkan sumber owner funding atau sumber lain ke whitelist tanpa keputusan eksplisit dan pembaruan Decision Register serta seluruh dokumen terkait.
-
-**Batas audit:** pembaruan ini menyelaraskan status keputusan dan gap verifikasi; tidak membuat tabel/kolom/DDL/migration baru dan tidak menyatakan constraint TECH-VERIFIED.
+### 9.4 Batas audit
+R-FIN-07 berstatus SPECIFICATION-RESOLVED / TECHNICAL VERIFICATION OPEN. Ini bukan TECH-VERIFIED. Audit ini menyelaraskan keputusan dan persyaratan teknis; tidak menyatakan DDL, Room migration, build, atau pengujian telah dijalankan.
