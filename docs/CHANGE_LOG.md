@@ -141,3 +141,5 @@ Format entri: YYYY-MM-DD | DOC/DEC ID | perubahan | alasan | dampak | migration 
 | 2026-12-10 | `CHANGE_LOG.md` | Riwayat ini ditambah snapshot rekonsiliasi terkini dan penanda bahwa angka lama adalah histori yang telah disupersede. | Dokumentasi saja. | Entri ini; diverifikasi ulang setelah commit. |
 
 
+
+| 2026-12-10 | Pemeriksaan kesiapan verifikasi teknis Domain D dan H | Arsip Domain D/H ditelusuri terhadap kebutuhan audit. Keduanya merupakan rekonstruksi spesifikasi, bukan paket DDL lengkap; bukti schema Room/SQLite, migration, dan schema PostgreSQL/server yang dapat diuji belum tersedia pada target pemeriksaan. | Tidak ada perubahan keputusan, schema, DDL, migration, atau kode. Domain D dan H dicatat TECHNICAL VERIFICATION BLOCKED sampai artefak implementasi aktual tersedia. | Constraint Audit bagian 10; Verification Matrix bagian 2Z. Commit audit 6abcdcc21e077b812cb6f9f832a3be0758f95141; commit matrix 7c69e540722de4105472c9816c3a8532e840be7c. |
