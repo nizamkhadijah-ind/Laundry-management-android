@@ -122,4 +122,4 @@ Blocker: kehilangan/korupsi data, tenant leak, duplicate ledger, bypass security
 Konflik scope telah ditutup melalui DEC-090 (APPROVED-USER, 10 Des 2026). Roadmap M1-02 memasukkan UI pengelolaan pegawai dasar dan forced PIN change; UI login umum tetap di luar cakupan. Kode yang tersedia tetap memerlukan CI dan pengujian aktual sebelum M1 dinyatakan lulus.
 
 
-**Putusan:** kesiapan pengujian keseluruhan PARTIAL / NOT READY untuk implementasi luas. Fondasi M0/M1 memiliki test source, tetapi belum ada bukti CI untuk kode terbaru, schema export v5 belum tersimpan, uji fisik belum tercatat, dan M2–M6 belum memiliki implementasi/test operasional.
+**Putusan Langkah 5:** audit dependency dan test-readiness COMPLETE sebagai pekerjaan pemeriksaan; hasil readiness tetap NOT PASS / NOT READY untuk implementasi luas. Fondasi M0/M1 memiliki test source, tetapi belum ada bukti CI untuk kode terbaru, schema export v5 belum tersimpan, uji fisik belum tercatat, dan M2–M6 belum memiliki implementasi/test operasional. Status test source tidak boleh diperlakukan sebagai test execution.
