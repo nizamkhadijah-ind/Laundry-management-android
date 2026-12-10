@@ -542,7 +542,7 @@ Catatan: pembayaran dasar untuk satu order tetap MVP Inti. Tabel alokasi komplek
 - `businesses` 1:N `account_transfers` melalui `business_id`.
 - `financial_accounts` 1:N `account_transfers` melalui dua relasi terpisah: `from_account_id` (asal) dan `to_account_id` (tujuan).
 - `users` 1:N `account_transfers` melalui `transferred_by`.
-- Transfer COMPLETED menjadi sumber `financial_transactions` dengan `source_type = ACCOUNT_TRANSFER` dan `source_id = account_transfers.id`.
+- Transfer COMPLETED menjadi sumber satu `financial_transactions` dengan `transaction_type = ACCOUNT_TRANSFER` dan `account_transfer_id` sebagai FK eksplisit ke `account_transfers.id`; jangan gunakan pasangan polimorfik `source_type`/`source_id`.
 - Satu transfer COMPLETED menghasilkan tepat dua `account_transactions`: OUT dari akun asal dan IN ke akun tujuan, nominal transfer sama. `transfer_fee` dicatat sebagai pengeluaran terpisah.
 - UNIQUE `(business_id, transfer_number)`; CHECK akun asal berbeda dari tujuan, `transfer_amount > 0`, dan `transfer_fee >= 0`. Validasi tenant menggunakan composite FK.
 - Posting transfer harus atomik dan idempotent. Transfer PENDING/CANCELLED tidak menghasilkan posting; transfer COMPLETED dikoreksi melalui reversal, bukan penghapusan atau perubahan status langsung.
