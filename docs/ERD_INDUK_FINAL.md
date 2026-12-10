@@ -509,7 +509,7 @@ Serah terima parsial harus mencatat kuantitas yang diserahkan dan tidak boleh me
 
 ### 2.4. Kelompok D — Keuangan laundry
 
-> **Koreksi klasifikasi 2026-12-10:** seluruh tabel keuangan D1–D23 termasuk `payment_settlements`, `customer_credit_transfers`, `account_adjustments`, `account_transfers`, `owner_funding_transactions`, dan `cash_counts` termasuk MVP Inti sesuai keputusan eksplisit keuangan DEC-068–DEC-071. `supplier_payments` D20 tetap MVP Lanjutan karena mengikuti modul pembelian/pemasok. Tahap implementasi keuangan tetap bertahap M5-A sampai M5-D.
+> **Koreksi klasifikasi 2026-12-10:** seluruh tabel keuangan D1–D23 termasuk `payment_settlements`, `customer_credit_transfers`, `account_adjustments`, `account_transfers`, `owner_funding_transactions`, dan `cash_counts` termasuk MVP Inti sesuai keputusan eksplisit keuangan DEC-068–DEC-084. `supplier_payments` D20 tetap MVP Lanjutan karena mengikuti modul pembelian/pemasok. Tahap implementasi keuangan tetap bertahap M5-A sampai M5-D.
 
 
 | No. | Nama tabel                    | Fungsi                                 | Klasifikasi  |
@@ -2690,7 +2690,7 @@ Kas kecil menggunakan akun PETTY_CASH; top-up melalui transfer internal; pengelu
 
 
 ### D22 — owner_funding_transactions
-`businesses` 1:N D22; `users` 1:N melalui owner/requester/approver; `financial_accounts` 1:N; D22 1:0..1 `financial_transactions` melalui `owner_funding_transaction_id`; satu posting `account_transactions` saat POSTED. Lima tipe event: kontribusi modal, pengembalian modal, prive, pinjaman pemilik diterima, dan pembayaran kembali pinjaman. Kas kecil memakai akun PETTY_CASH, top-up melalui account_transfers, expense memakai expenses/expense_payment_allocations, cash count snapshot, selisih memakai account_adjustments.
+`businesses` 1:N D22; `users` 1:N melalui owner/requester/approver; `financial_accounts` 1:N; D22 1:0..1 `financial_transactions` melalui `owner_funding_transaction_id` dengan `transaction_type=OWNER_FUNDING`; arah posting akun ditentukan subtype: CAPITAL_CONTRIBUTION/OWNER_LOAN_RECEIVED IN, CAPITAL_RETURN/OWNER_DRAWING/OWNER_LOAN_REPAYMENT OUT. Satu posting `account_transactions` saat POSTED. Lima tipe event: kontribusi modal, pengembalian modal, prive, pinjaman pemilik diterima, dan pembayaran kembali pinjaman. Kas kecil memakai akun PETTY_CASH, top-up melalui account_transfers, expense memakai expenses/expense_payment_allocations, cash count snapshot, selisih memakai account_adjustments.
 
 
 ### D23 — cash_counts
