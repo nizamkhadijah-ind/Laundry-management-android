@@ -43,13 +43,13 @@ Repository berisi implementasi Android awal (termasuk fondasi onboarding/setup) 
 - [Decision Register](docs/DECISION_REGISTER.md)
 - [Change Log](docs/CHANGE_LOG.md)
 - [Open Issues & Risk Register](docs/OPEN_ISSUES_RISK_REGISTER.md)
-- [Master Table Inventory](docs/MASTER_TABLE_INVENTORY.md) — daftar kerja rekonsiliasi, belum final.
+- [Master Table Inventory](docs/MASTER_TABLE_INVENTORY.md) — sumber kanonis identitas/ownership; baseline aktif 178 identitas fisik (146 LOCAL + 32 SERVER), 177 nama berbeda. Verifikasi DDL dan detail fisik tetap terpisah.
 - [Verification Matrix & Plan](docs/VERIFICATION_MATRIX_AND_PLAN.md) — urutan dan kriteria verifikasi dokumen.
 - [Indeks pemulihan dokumen dari transkrip](docs/arsip-chat-lama/README.md)
 
 ## Status database
 
-ERD, inventory, Data Dictionary, dan DDL adalah artefak berbeda. DDL historis Domain A/B masih merupakan bahan pemulihan, bukan migration final. Seluruh tabel lokal harus direkonsiliasi dengan Room aktual; desain server harus tetap terpisah. Migration hanya dibuat setelah kolom, relasi, constraints, indexes, source of truth, dan aturan bisnis tervalidasi.
+ERD, inventory, Data Dictionary, dan DDL adalah artefak berbeda. DDL historis Domain A/B masih merupakan bahan pemulihan, bukan migration final. Baseline identitas tabel telah direkonsiliasi pada tingkat spesifikasi: 178 identitas fisik (146 LOCAL + 32 SERVER), 177 nama berbeda. Ini tidak berarti seluruh tabel telah diimplementasikan atau DDL/constraint/migration telah TECH-VERIFIED. Seluruh tabel lokal tetap harus diverifikasi terhadap Room aktual; desain server harus tetap terpisah. Migration hanya dibuat setelah kontrak fisik slice terkait, relasi, constraints, indexes, source of truth, dan aturan bisnis tervalidasi.
 
 ## Teknologi
 
