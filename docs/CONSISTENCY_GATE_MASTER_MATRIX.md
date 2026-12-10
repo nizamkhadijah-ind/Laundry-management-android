@@ -453,3 +453,17 @@ Sebelum DDL/migration per slice: (a) keputusan terkait tidak OPEN; (b) DD/ERD/Ph
 - Tidak ada keputusan produk baru, perubahan baseline 178 identitas, DDL, Room Entity/DAO, migration, atau source aplikasi.
 
 **Putusan:** Tahap 3 selesai pada tingkat struktur/navigasi/wireflow. Desain visual rinci dan acceptance layar tetap diturunkan per milestone aktif. Consistency Gate global tetap NOT PASSED / BLOCKED untuk global schema freeze sesuai §14.
+
+## 21. Tahap 4 — NFR, keamanan, privasi, dan backup (10 Desember 2026)
+
+**Status deliverable dokumentasi: COMPLETE.** DOC-013 dibuat dan DOC-010 diperluas; ini bukan persetujuan atas keputusan keamanan yang masih OPEN dan bukan bukti implementasi/acceptance.
+
+- DOC-013 memetakan requirement kualitas lintas milestone dengan label BASELINE, PROPOSED ENGINEERING CONTROL, TBD/NEEDS DECISION, dan NOT APPLICABLE YET.
+- DOC-010 memperjelas kontrol PIN/sesi, tenant isolation, otorisasi, audit/log, penyimpanan/kunci, backup/restore, privasi/retensi, serta uji positif/negatif.
+- Keputusan OPEN/DEFERRED tidak ditutup: parameter KDF/PIN lockout/recovery owner, enkripsi DB/backup, key recovery, retensi/penghapusan, target performa numerik, versi Android dan matriks printer tetap memerlukan keputusan/bukti.
+- NFR performa tidak menetapkan angka rekaan; batas perangkat 4 GB RAM dipakai sebagai konteks arsitektur, sedangkan benchmark dan target numerik harus disepakati berdasarkan pengukuran.
+- DOC-013 ditautkan dari README dan Roadmap; Change Log diperbarui.
+- Tidak ada perubahan source aplikasi, DDL, Room Entity/DAO, schema server, migration, atau workflow CI.
+
+**Putusan:** Tahap 4 selesai pada tingkat spesifikasi NFR/security. CG-11 tetap PARTIAL/OPEN sampai keputusan dan verifikasi teknis keamanan ditutup. CG-12 tetap PARTIAL sampai acceptance test dan bukti perangkat dijalankan. Consistency Gate keseluruhan tetap NOT PASSED / BLOCKED untuk global schema freeze sesuai §14.
+
