@@ -46,3 +46,6 @@ Format entri: YYYY-MM-DD | DOC/DEC ID | perubahan | alasan | dampak | migration 
 | 10 Des 2026 | Baseline daftar ERD/DD dikoreksi menjadi 172 identitas fisik (140 LOCAL+32 SERVER; 171 nama berbeda); `app_update_records` dikeluarkan sebagai kandidat belum disahkan; kolom H-L07/H-L08 ditandai belum terverifikasi karena sumber hanya memastikan nama/fungsi | Tidak ada DDL/migration dibuat |
 
 | 10 Des 2026 | DEC-075 menetapkan field kanonis pengaturan G: G1 NUMBER, G2 snapshot+actor+reason, G3 next_number+padding_length+reset_policy; A8–A10 menjadi legacy alias | Field dipilih mengikuti delegasi rekomendasi pengguna; constraint dan atomicity masih perlu audit |
+
+
+| 10 Des 2026 | Verifikasi dokumen putaran pertama: status 12 kelompok dokumen ditandai PARTIALLY VERIFIED; enam kelompok tetap OPEN; konflik applicationId dicatat sebagai R-APP-01; baseline lama 171/139 lokal dan gap schema tetap dibuka | `VERIFICATION_MATRIX_AND_PLAN.md`; `OPEN_ISSUES_RISK_REGISTER.md`; commit verifikasi matrix `b3f20af7d92855d62be8b8e6ecf3db58431e65f4` |
