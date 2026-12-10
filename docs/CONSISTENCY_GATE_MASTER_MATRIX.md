@@ -361,7 +361,7 @@ Putusan ini bukan kegagalan seluruh dokumen. Audit dokumentasi konseptual telah 
 ### 14.1 Snapshot final yang diverifikasi
 
 - Repository: `nizamkhadijah-ind/Laundry-management-android`, branch `main`.
-- HEAD yang diperiksa: `1a11edd431ae10396f6b906468f9fe864e1753d0`.
+- HEAD awal final review: `1a11edd431ae10396f6b906468f9fe864e1753d0`. Pembaruan status Langkah 6/Change Log setelah review tercatat pada commit lanjutan di branch `main`.
 - CI pada HEAD tersebut: [run 48556510123](https://github.com/nizamkhadijah-ind/Laundry-management-android/actions/runs/48556510123) — **SUCCESS**.
 - PR #1 workflow automation merged; PR run [48553670659](https://github.com/nizamkhadijah-ind/Laundry-management-android/actions/runs/48553670659) juga SUCCESS untuk unit test, debug build, dan schema export v5.
 - Baseline identitas aktif: **178 identitas fisik = 146 LOCAL + 32 SERVER; 177 nama berbeda**. `app_update_records` tetap kandidat di luar baseline.
@@ -384,9 +384,9 @@ Putusan ini bukan kegagalan seluruh dokumen. Audit dokumentasi konseptual telah 
 | CG-11 | Security ↔ Architecture ↔ Physical Specification | PARTIAL / OPEN | Tenant/authorization konsisten; enkripsi DB, parameter KDF/lockout, backup encryption, key recovery dan retensi belum final. |
 | CG-12 | Test Strategy ↔ Business Rules/Physical Specification | PARTIAL | Traceability tersedia; CI unit/build/schema lulus pada HEAD. Test fisik M0/M1 dan test operasional B–H belum terbukti. |
 | CG-13 | Verification Matrix ↔ seluruh dokumen kanonis | PASS WITH EXCEPTIONS | Status spesifikasi, implementasi, readiness dan technical verification dipisahkan; pembaruan Langkah 6 menjadi status final terkini. |
-| CG-14 | Risk Register ↔ Decision Register/Verification Matrix | PARTIAL | Risiko terbuka tercatat; R-TEST-01 harus ditutup berdasarkan CI terbaru dan R-TEST-02 dipisahkan antara schema export selesai dan device/domain tests tertunda. |
+| CG-14 | Risk Register ↔ Decision Register/Verification Matrix | PASS WITH OPEN RISKS | R-TEST-01 ditutup berdasarkan CI SUCCESS; R-TEST-02 tetap PARTIAL untuk device/domain tests. Keputusan OPEN dan risiko teknis lainnya tetap tercatat, bukan disembunyikan.
 | CG-15 | Roadmap ↔ dependency ERD/MVP | PASS WITH SCOPE NOTE | Urutan dependency dan DEC-090 konsisten; status M0/M1 harus mencerminkan CI terbaru dan bukti device yang belum ada. |
-| CG-16 | Change Log ↔ seluruh hasil perubahan | PARTIAL | Riwayat utama tercatat; final gate ini harus ditambahkan ke Change Log. |
+| CG-16 | Change Log ↔ seluruh hasil perubahan | PASS WITH SCOPE NOTE | Perubahan Langkah 6 dan bukti CI dicatat pada Change Log; setiap perubahan berikutnya tetap wajib menambah jejak commit dan dampak.
 | CG-17 | Supporting/legacy ↔ dokumen kanonis | PASS | DATABASE_ERD/INVENTORY berlabel historis; DATA_DICTIONARY_GROUP_A adalah mirror dan A8–A10 legacy pointer. |
 
 ### 14.3 Isu yang menghalangi PASS keseluruhan
@@ -401,7 +401,7 @@ Putusan ini bukan kegagalan seluruh dokumen. Audit dokumentasi konseptual telah 
 
 - **Langkah 6: COMPLETE** — final consistency review, klasifikasi 17 pasangan, pencatatan blocker dan putusan gate selesai.
 - **Consistency gate dokumentasi identitas/relasi: PASS** pada CG-02–CG-05 yang telah diselesaikan; keputusan/relasi approved tidak dibuka ulang tanpa bukti konflik baru.
-- **Consistency gate keseluruhan: NOT PASSED / BLOCKED** karena CG-06–CG-12 dan sebagian CG-14/16 belum memenuhi kriteria PASS penuh. CG-10 adalah deferred scope backend, bukan blocker semua pekerjaan lokal.
+- **Consistency gate keseluruhan: NOT PASSED / BLOCKED** karena CG-06–CG-12 belum memenuhi kriteria PASS penuh. CG-14 dan CG-16 kini terdokumentasi; risiko OPEN tidak disamakan dengan konflik dokumentasi. CG-10 adalah deferred scope backend, bukan blocker semua pekerjaan lokal.
 - **Schema freeze / DDL / migration lintas domain: NOT AUTHORIZED** oleh hasil final ini. Perbaikan dokumen dan implementasi slice lokal yang kontraknya cukup boleh dilanjutkan bertahap, dengan TECH-VERIFY sebelum migration.
 - **MVP lokal tidak otomatis diblokir seluruhnya:** hanya slice yang dependency, keputusan dan kontrak fisiknya cukup yang dapat diproses; jangan mengimplementasikan keputusan OPEN sebagai asumsi.
 - **Tidak ada keputusan produk baru** yang dibuat oleh audit ini. Tidak ada DDL, Entity, DAO, schema server, migration, atau source aplikasi yang diubah.
