@@ -565,7 +565,7 @@ Tiga berkas arsip fragmen SQL (76 blok historis) telah diperiksa untuk menghinda
 
 Target: branch `main`, HEAD `1abf3e0777e851f8804f8f5a7773a1a41e84d818` sebelum commit dokumentasi audit ini. Domain D dan H tidak termasuk cakupan bagian ini.
 
-- Room v4 mendaftarkan enam entity: lima dapat dipetakan ke Domain A (`businesses`, `users`, `user_permissions`, `registered_devices`, `user_sessions`), satu entity `business_security_settings` tidak tercatat dalam Master Table Inventory.
+- **Temuan historis pada HEAD yang diaudit:** Room v4 mendaftarkan enam entity; lima telah terpetakan saat itu ke Domain A dan `business_security_settings` belum tercatat dalam Master Table Inventory. **Temuan ini telah diselesaikan secara dokumenter oleh DEC-085:** entity keenam kini terdaftar sebagai A11.
 - Domain A memiliki 8 identitas LOCAL; 6 terpetakan ke Room, sedangkan `audit_logs` dan `onboarding_progress` belum ditemukan sebagai entity/DAO/repository.
 - Domain B 0/15, C 0/15, E 0/28 (26 LOCAL + 2 SERVER), F 0/23, dan G 0/25 terimplementasi sebagai tabel/entity pada source tree yang diaudit.
 - E SERVER tidak memiliki backend/schema authoritative di repository. Tidak ada schema/migration server E yang dapat diuji.
@@ -602,7 +602,9 @@ Rincian bukti dan matriks domain tercatat pada `DATABASE_CONSTRAINT_AUDIT_A-H.md
 
 **DATABASE IMPLEMENTATION READINESS: NOT READY FOR BROAD IMPLEMENTATION.**
 
-Fondasi Room core sudah ada dan CI pernah berhasil pada commit kode sebelumnya, tetapi database operasional belum siap dibangun massal berdasarkan dokumen saat ini. Baseline 177 adalah katalog identitas, bukan 177 spesifikasi fisik yang telah dibekukan. Status tidak boleh dinaikkan hanya karena ERD/Data Dictionary memuat nama dan deskripsi tabel.
+Catatan baseline terkini: DEC-085 menambah A11 dan mengubah inventaris menjadi 178 identitas (146 LOCAL + 32 SERVER). Putusan kesiapan teknis di bawah tetap berlaku; penambahan identitas tidak mengubah status TECH-VERIFIED.
+
+Fondasi Room core sudah ada dan CI pernah berhasil pada commit kode sebelumnya, tetapi database operasional belum siap dibangun massal berdasarkan dokumen saat ini. Baseline 178 adalah katalog identitas, bukan 178 spesifikasi fisik yang telah dibekukan. Status tidak boleh dinaikkan hanya karena ERD/Data Dictionary memuat nama dan deskripsi tabel.
 
 **Cakupan yang boleh diteruskan:** implementasi bertahap pada database LOCAL MVP, satu dependency slice pada satu waktu, setelah kontrak fisik slice tersebut diverifikasi. Jangan menunggu backend/server untuk memulai fitur lokal yang tidak bergantung pada server.
 
