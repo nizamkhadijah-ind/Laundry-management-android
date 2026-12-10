@@ -209,7 +209,7 @@ Histori tindakan penting
 | -------------- | ------- | ------------------- |
 | id             | TEXT    | PK, UUID            |
 | business_id    | TEXT    | Wajib               |
-| actor_user_id  | TEXT    | Nullable            |
+| actor_user_id  | TEXT    | Nullable, FK ke users jika actor_type=USER; SYSTEM/ADMIN tanpa FK lokal |
 | actor_type     | TEXT    | USER, SYSTEM, ADMIN |
 | action         | TEXT    | Wajib               |
 | entity_type    | TEXT    | Wajib               |
@@ -755,7 +755,7 @@ Tabel utama pesanan laundry.
 | actual_completed_at     | INTEGER | Nullable              |
 | handed_over_at          | INTEGER | Nullable              |
 | notes                   | TEXT    | Nullable              |
-| created_by_user_id      | TEXT    | FK                    |
+| created_by_user_id      | TEXT    | FK ke users            |
 | created_at              | INTEGER | Wajib                 |
 | updated_at              | INTEGER | Wajib                 |
 
@@ -5003,6 +5003,12 @@ Pemetaan berikut melengkapi CG-05-04. Target FK dan kardinalitas dibaca bersama 
 | D23 cash_counts | financial_account_id, counted_by_user_id, approved_by_user_id | financial_accounts, users | Akun dan penghitung wajib; approver opsional. |
 | D23 cash_counts | account_adjustment_id nullable UNIQUE | D8A account_adjustments | Count menghasilkan 0..1 adjustment; adjustment maksimal ditautkan ke satu count. |
 
+
+| A6 audit_logs | actor_user_id nullable saat actor_type=USER | users | Aktor USER boleh menunjuk 0..1 user; actor_type SYSTEM/ADMIN tidak memakai FK lokal. |
+| B1 customers | business_id | businesses | Setiap customer wajib milik satu business; satu business memiliki banyak customer. |
+| B10 orders | created_by_user_id | users | Setiap order menunjuk satu pembuat; satu user dapat membuat banyak order. |
+| D21 account_transfers | business_id | businesses | Setiap transfer wajib berada pada satu business lokal. |
+| H3 central_approval_request_queue LOCAL | requested_by_user_id | users | Setiap permintaan lokal wajib menunjuk satu user pemohon. |
 | D20 supplier_payments | supplier_id, financial_account_id, payment_method_id, paid_by_user_id | suppliers, financial_accounts, payment_methods, users | Setiap pembayaran pemasok wajib menunjuk satu pemasok, satu akun, satu metode pembayaran, dan satu pelaksana. |
 | D21 account_transfers | from_account_id, to_account_id, transferred_by | financial_accounts (dua peran), users | Setiap transfer menunjuk satu akun asal, satu akun tujuan yang berbeda, dan satu pelaksana; satu financial transaction sumber 0..1 per transfer selesai. |
 | D7 financial_transactions | payment_id, expense_payment_allocation_id, refund_id, supplier_payment_id, account_transfer_id, account_adjustment_id, owner_funding_transaction_id | payments, expense_payment_allocations, refunds, supplier_payments, account_transfers, account_adjustments, owner_funding_transactions | Tepat satu dari tujuh FK sumber wajib terisi. Setiap sumber menghasilkan maksimal satu financial transaction; setiap baris D7 menunjuk tepat satu sumber. |
