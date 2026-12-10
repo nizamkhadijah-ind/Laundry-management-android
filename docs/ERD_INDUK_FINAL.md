@@ -1804,7 +1804,7 @@ Tabel `tasks` menggunakan target eksplisit, bukan pasangan kolom polimorfik.
 * `task_scope=PRODUCTION_STAGE`: target melalui FK `order_item_production_stage_id`, yaitu snapshot tahap produksi milik satu rincian layanan. Relasi snapshot menyediakan jejak ke order dan order item.
 * `task_scope=INCIDENT`: target melalui FK `incident_id`; tabel insiden menyediakan jejak ke order dan order item bila relevan.
 
-Pada setiap task, tepat satu target terisi sesuai `task_scope`; task umum tidak memiliki target. Setiap FK target memakai pasangan `(business_id, kolom_FK_target_yang_terisi)` sesuai tabel referensinya. CHECK constraint menolak kombinasi scope dan kolom target yang tidak sesuai.
+Pada setiap task, tepat satu target terisi sesuai `task_scope`; task umum tidak memiliki target. Setiap FK target memakai pasangan `(business_id, kolom_FK_target_yang_terisi)` sesuai tabel referensinya. Tabel target menyediakan candidate key UNIQUE `(business_id, id)`; Data Dictionary menambahkan key ini pada `order_items` dan `incidents` yang sebelumnya belum mencantumkannya. CHECK constraint menolak kombinasi scope dan kolom target yang tidak sesuai.
 
 `task_type` tetap menyatakan kategori pekerjaan (PRODUCTION, QC, HANDOVER, FOLLOW_UP, OTHER), sedangkan `task_scope` menyatakan objek yang menjadi target. Keduanya tidak boleh dicampur.
 
