@@ -218,3 +218,6 @@ DOC-036 `docs/TECHNICAL_FINALIZATION_DECISIONS_A-H.md` dan DEC-107–115 pada De
 
 ### Addendum enum ledger transfer — DEC-108
 D16 dan D19 memiliki transaction_type TRANSFER. D16 TRANSFER mewajibkan deposit_transfer_id; D19 TRANSFER mewajibkan credit_transfer_id. D17/D19A COMPLETED harus membuat tepat dua entry TRANSFER dengan amount sama: OUT pada akun sumber dan IN pada akun tujuan. Header dan kedua entry atomik; transfer saldo pelanggan tidak membuat D7/D8. Reversal penuh dibatasi satu per transaksi asal dengan partial UNIQUE reference_transaction_id.
+
+### Addendum D5/D6 dan customer balance ledger — DEC-108
+D5 payment_deposit_allocations wajib berpasangan satu-ke-satu dengan D16 TOP_UP; D6 payment_credit_allocations wajib berpasangan satu-ke-satu dengan D19 TOP_UP. Nilai amount, payment, deposit/credit, tenant harus sama. Partial UNIQUE source-payment+deposit/credit mencegah duplicate retry per akun. Payment/settlement, D5/D6, dan D16/D19 top-up satu transaksi atomik; tidak ada D7/D8 kedua.
