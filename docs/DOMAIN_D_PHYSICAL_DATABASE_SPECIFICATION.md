@@ -1,0 +1,235 @@
+# DOC-030 — Spesifikasi Fisik Database Domain D
+
+**Tanggal:** 10 Desember 2026  
+**Status:** SPECIFICATION-RESOLVED FOR REVIEW berdasarkan DEC-068–084; TECH-VERIFY OPEN.  
+**Cakupan:** 26 identitas fisik LOCAL (D1–D23 ditambah D3A, D8A, D19A). Bukan DDL final, migration, atau bukti runtime.
+
+## 1. Prinsip yang mengikat
+
+- Uang INTEGER Rupiah; tidak memakai FLOAT/REAL (DEC-053).
+- Ledger adalah source of truth; saldo cache harus dapat direkonstruksi (DEC-055).
+- Penerimaan pembayaran, alokasi, deposit, customer credit, piutang, refund, pengeluaran, transfer rekening, koreksi akun, dan transaksi pemilik adalah kejadian berbeda.
+- Satu kejadian uang tidak boleh membuat posting kas ganda. Alokasi bukan cash posting.
+- Mutasi keuangan wajib tenant-scoped, atomik, idempotent, dapat diaudit; koreksi melalui reversal, bukan delete.
+- D4/D5/D6 adalah tiga tabel alokasi berbeda (DEC-OPEN-12).
+- D20 supplier_payments hanya Domain D; F11 inventory_purchase_payments tetap Domain F (DEC-OPEN-14).
+- D7 financial_transactions memiliki tepat satu dari tujuh FK sumber final (DEC-081/084). D23 cash_counts bukan sumber transaksi finansial.
+- PETTY_CASH adalah account_type valid; cash count tidak membuat posting langsung (DEC-083).
+- D22 owner funding membedakan ekuitas dan kewajiban, bukan pendapatan/biaya (DEC-084).
+
+## 2. Inventaris dan klasifikasi
+
+| ID | Tabel | DB | Klasifikasi |
+|---|---|---|---|
+| D1 | financial_accounts | LOCAL | MVP Inti |
+| D2 | payment_methods | LOCAL | MVP Inti |
+| D3A | payment_settlements | LOCAL | MVP Inti |
+| D3 | payments | LOCAL | MVP Inti |
+| D4 | payment_order_allocations | LOCAL | MVP Inti |
+| D5 | payment_deposit_allocations | LOCAL | MVP Inti |
+| D6 | payment_credit_allocations | LOCAL | MVP Inti |
+| D7 | financial_transactions | LOCAL | MVP Inti |
+| D8 | account_transactions | LOCAL | MVP Inti |
+| D8A | account_adjustments | LOCAL | MVP Inti |
+| D9 | expense_categories | LOCAL | MVP Inti |
+| D10 | expenses | LOCAL | MVP Inti |
+| D11 | expense_payment_allocations | LOCAL | MVP Inti |
+| D12 | refunds | LOCAL | MVP Inti |
+| D13 | receivables | LOCAL | MVP Inti |
+| D14 | receivable_write_offs | LOCAL | MVP Inti |
+| D15 | customer_deposits | LOCAL | MVP Inti |
+| D16 | customer_deposit_transactions | LOCAL | MVP Inti |
+| D17 | customer_deposit_transfers | LOCAL | MVP Inti |
+| D18 | customer_credits | LOCAL | MVP Inti |
+| D19 | customer_credit_transactions | LOCAL | MVP Inti |
+| D19A | customer_credit_transfers | LOCAL | MVP Inti |
+| D20 | supplier_payments | LOCAL | MVP Lanjutan |
+| D21 | account_transfers | LOCAL | MVP Inti |
+| D22 | owner_funding_transactions | LOCAL | MVP Inti |
+| D23 | cash_counts | LOCAL | MVP Inti |
+
+**Koreksi:** pembuka Data Dictionary menyebut 24 tabel, sedangkan inventory aktif dan daftar ID menunjukkan 26 identitas fisik (25 MVP Inti + D20 MVP Lanjutan). Angka 24 adalah stale count dan harus diperbaiki.
+
+## 3. Konvensi fisik umum
+
+- Semua tabel memiliki PK id TEXT UUID dan business_id TEXT NOT NULL; candidate key minimum UNIQUE(business_id,id).
+- Semua FK lintas tabel tenant-aware memakai business_id. FK transaksi/histori ON DELETE RESTRICT; master dinonaktifkan, bukan dihapus.
+- CHECK untuk enum, flag 0/1, nominal positif, fee nonnegatif, serta kombinasi nullable yang sah.
+- Batas agregat (over-allocation, over-refund, saldo negatif, transfer berpasangan) harus divalidasi atomik; CHECK satu baris tidak cukup.
+- Actor references tenant-aware ke A2 users; akun pegawai dinonaktifkan, bukan dihapus.
+- G3 document_number_sequences pemilik alokasi nomor dokumen; nomor unik dan tidak digunakan ulang.
+
+## 4. Kontrak fisik per tabel
+
+### D1 financial_accounts
+Kolom: id, business_id, account_code, account_name, account_type, provider_name?, account_number_masked?, opening_balance, is_default, status, created_at, updated_at. PK id; UNIQUE(business_id,id), UNIQUE(business_id,account_code). CHECK account_type CASH/BANK/EWALLET/PETTY_CASH/OTHER; opening_balance>=0; is_default 0/1; status ACTIVE/INACTIVE. Partial UNIQUE(business_id) untuk satu default ACTIVE. Saldo berjalan dari opening balance dan D8 ledger; akun yang direferensikan tidak dihapus.
+
+### D2 payment_methods
+Kolom: id, business_id, method_code, method_name, method_type, requires_manual_confirmation, default_account_id?, status, created_at, updated_at. UNIQUE(business_id,id), UNIQUE(business_id,method_code). FK nullable (business_id,default_account_id)→D1. CHECK method_type CASH/TRANSFER/QRIS/EWALLET/CARD/OTHER; requires_manual_confirmation 0/1; status ACTIVE/INACTIVE. Metode berbeda dari rekening.
+
+### D3A payment_settlements
+Kolom: id, business_id, settlement_number, idempotency_key, settlement_status, created_by_user_id, completed_by_user_id?, completed_at?, notes?, created_at. UNIQUE business/id, business/settlement_number, business/idempotency_key. Actor FK ke A2. CHECK status OPEN/COMPLETED/CANCELLED; COMPLETED mewajibkan completed_by dan completed_at. Settlement selesai immutable; komponen dan alokasi harus konsisten sebelum complete.
+
+### D3 payments
+Kolom sesuai DD: id, business_id, payment_number, idempotency_key, settlement_id, payer_customer_id?, payment_method_id, financial_account_id, payer_name?, payer_type, received_amount, change_amount, net_received_amount, payment_status, reference_number?, confirmed_by_user_id?, confirmed_at?, received_by_user_id, received_at, notes?. UNIQUE business/id, business/payment_number, business/idempotency_key. FK tenant-aware ke D3A, B1 customer nullable, D2, D1, A2 receiver/confirming actor. CHECK payer_type CUSTOMER/THIRD_PARTY/OTHER; status PENDING/CONFIRMED/REJECTED/REVERSED; received_amount>0; 0<=change_amount<=received_amount; net_received_amount=received_amount-change_amount>0. Non-cash tidak boleh memiliki change. PENDING/REJECTED tidak posting; CONFIRMED tepat satu D7 PAYMENT dan satu D8 IN. Payer dapat berbeda dari pemilik order; cross-customer allocation perlu approval.
+
+### D4 payment_order_allocations
+Kolom: id, business_id, payment_id, order_id, allocated_amount, created_at. UNIQUE business/id; FK tenant-aware ke D3 dan B10. CHECK allocated_amount>0. Total alokasi aktif tidak melebihi net payment dan outstanding order; surplus harus dialihkan secara eksplisit melalui D5/D6. Tidak membuat D7/D8.
+
+### D5 payment_deposit_allocations
+Kolom: id, business_id, payment_id, deposit_transaction_id, allocated_amount, created_at. FK tenant-aware ke D3 dan D16; UNIQUE business/id; CHECK amount>0. Target D16 harus transaksi TOP_UP yang sah. Total gabungan D4+D5+D6 untuk payment yang sama tidak melebihi net_received_amount; validasi lintas tabel atomik.
+
+### D6 payment_credit_allocations
+Kolom: id, business_id, payment_id, credit_transaction_id, allocated_amount, created_at. FK tenant-aware ke D3 dan D19; UNIQUE business/id; CHECK amount>0. Target D19 harus TOP_UP yang sah. Deposit dan credit tidak digabung.
+
+### D7 financial_transactions
+Kolom: id, business_id, transaction_type, payment_id?, expense_payment_allocation_id?, refund_id?, supplier_payment_id?, account_transfer_id?, account_adjustment_id?, owner_funding_transaction_id?, amount, direction, status, idempotency_key, created_at. UNIQUE business/id dan business/idempotency_key; setiap source FK memiliki partial UNIQUE saat NOT NULL. CHECK tepat satu dari tujuh source FK terisi. CHECK amount>0; direction IN/OUT/TRANSFER; status POSTED/REVERSED. transaction_type wajib cocok dengan source: PAYMENT, EXPENSE, REFUND, SUPPLIER_PAYMENT, ACCOUNT_TRANSFER, ACCOUNT_ADJUSTMENT, OWNER_FUNDING. FK masing-masing tenant-aware. Jangan membuat D7 untuk alokasi D4–D6.
+
+### D8 account_transactions
+Kolom: id, business_id, financial_transaction_id, financial_account_id, direction, amount, balance_after?, created_at. UNIQUE business/id dan UNIQUE(business_id,financial_transaction_id,financial_account_id). FK tenant-aware ke D7 dan D1. CHECK direction IN/OUT; amount>0. balance_after hanya cache. Transfer D21 memiliki tepat dua posting OUT/IN; posting lain umumnya satu rekening.
+
+### D8A account_adjustments
+Kolom: id, business_id, adjustment_number, financial_account_id, direction, adjustment_category, amount, reason, evidence_reference?, adjustment_status, requested_by_user_id, approved_by_user_id?, approved_at?, created_at. UNIQUE business/id dan business/adjustment_number. FK account/actors tenant-aware. CHECK direction IN/OUT; category OPENING_BALANCE/CASH_VARIANCE/DATA_CORRECTION/OTHER; amount>0; status PENDING/APPROVED/POSTED/REJECTED. POSTED memerlukan approval owner dan tepat satu D7 ACCOUNT_ADJUSTMENT + satu D8 posting. POSTED immutable.
+
+### D9 expense_categories
+Kolom: id, business_id, category_code, category_name, description?, status, created_at. UNIQUE business/id dan business/category_code. CHECK status ACTIVE/INACTIVE. RESTRICT dari D10; kategori lama dinonaktifkan.
+
+### D10 expenses
+Kolom: id, business_id, expense_number, category_id, description, total_amount, expense_date, due_date?, payment_status, created_by_user_id, created_at, updated_at. UNIQUE business/id dan business/expense_number. FK D9/A2 tenant-aware. CHECK total_amount>0; status UNPAID/PARTIAL/PAID. payment_status derived dari D11 confirmed allocations. Expense belum dibayar tidak mengurangi saldo.
+
+### D11 expense_payment_allocations
+Kolom: id, business_id, expense_id, financial_account_id, payment_method_id, paid_amount, payment_reference?, paid_by_user_id, paid_at, payment_status. UNIQUE business/id; FK D10/D1/D2/A2 tenant-aware. CHECK paid_amount>0; status PENDING/CONFIRMED/REVERSED. CONFIRMED tepat satu D7 EXPENSE dan satu D8 OUT. Total confirmed tidak melebihi kewajiban.
+
+### D12 refunds
+Kolom: id, business_id, refund_number, payment_id, order_id?, refund_amount, refund_method_id, refund_account_id, reason, refund_status, requested_by_user_id, approved_by_user_id?, paid_at?, created_at. UNIQUE business/id dan business/refund_number. FK D3, B10 nullable, D2, D1, A2 tenant-aware. CHECK refund_amount>0; status REQUESTED/APPROVED/PAID/REJECTED. Hanya PAID membuat D7 REFUND dan D8 OUT. Total refund paid tidak melebihi penerimaan yang masih refundable; validasi atomik. Payment asal tidak dihapus.
+
+### D13 receivables
+Kolom: id, business_id, customer_id, order_id?, receivable_number, original_amount, outstanding_amount, due_date?, status, created_at, updated_at. UNIQUE business/id dan business/receivable_number. FK B1 dan B10 nullable tenant-aware. CHECK original_amount>0; outstanding 0..original; status OPEN/PARTIAL/SETTLED/WRITTEN_OFF. outstanding/status adalah cache ledger-derived. DEC-082 menempatkan credit_limit_amount di B1: 0=tanpa fasilitas, >0=limit, NULL=unlimited, default 0; perubahan wajib audit dan limit dilindungi approval atomik.
+
+### D14 receivable_write_offs
+Kolom: id, business_id, receivable_id, amount, reason, approved_by_user_id, created_at. UNIQUE business/id; FK D13/A2 tenant-aware. CHECK amount>0; total write-off tidak melebihi outstanding; approval owner wajib. Write-off bukan pembayaran.
+
+### D15 customer_deposits
+Kolom: id, business_id, customer_id, deposit_number, status, created_at, updated_at. UNIQUE business/id dan business/deposit_number. FK B1 tenant-aware; status ACTIVE/CLOSED. Saldo hanya dari D16 ledger.
+
+### D16 customer_deposit_transactions
+Kolom: id, business_id, deposit_id, transaction_type, direction, amount, source_payment_id?, source_order_id?, reference_transaction_id?, settlement_id?, deposit_transfer_id?, reason?, created_by_user_id?, created_at. UNIQUE business/id; FK D15, D3, B10, self-reference D16, D3A, D17, A2 tenant-aware. CHECK amount>0; type TOP_UP/PAYMENT/REFUND/REVERSAL/ADJUSTMENT; direction IN/OUT. Kombinasi source wajib cocok dengan type; transfer menggunakan D17 dan pasangan OUT/IN; reversal harus menunjuk transaksi asal. Source-combination CHECK perlu ditutup sebelum DDL. Append-only, saldo tidak negatif.
+
+### D17 customer_deposit_transfers
+Kolom: id, business_id, source_deposit_id, destination_deposit_id, amount, reason, transfer_status, idempotency_key, approved_by_user_id, created_at. UNIQUE business/id dan business/idempotency_key. FK D15/D15/A2 tenant-aware. CHECK source!=destination; amount>0; status PENDING/COMPLETED/CANCELLED. COMPLETED menghasilkan tepat dua D16 OUT/IN identik dengan deposit_transfer_id sama; approval owner dan atomicity wajib.
+
+### D18 customer_credits
+Kolom: id, business_id, customer_id, credit_number, status, created_at, updated_at. UNIQUE business/id dan business/credit_number. FK B1 tenant-aware; status ACTIVE/CLOSED. Saldo dari D19; tidak digabung dengan deposit.
+
+### D19 customer_credit_transactions
+Kolom: id, business_id, credit_id, transaction_type, direction, amount, source_payment_id?, source_order_id?, reference_transaction_id?, settlement_id?, credit_transfer_id?, reason?, created_by_user_id?, created_at. UNIQUE business/id; FK D18, D3, B10, self-reference D19, D3A, D19A, A2 tenant-aware. CHECK amount>0; type TOP_UP/PAYMENT/REVERSAL/ADJUSTMENT; direction IN/OUT. Kombinasi source harus sah; transfer pasangan D19A; reversal menunjuk transaksi asal; source-combination CHECK perlu ditutup sebelum DDL. Append-only; saldo nonnegative.
+
+### D19A customer_credit_transfers
+Kolom: id, business_id, transfer_number, source_credit_id, destination_credit_id, amount, reason, transfer_status, requested_by_user_id, approved_by_user_id?, completed_at?, idempotency_key, created_at. UNIQUE business/id, business/transfer_number, business/idempotency_key. FK D18 source/destination dan A2 actors. CHECK source!=destination; amount>0; status PENDING/COMPLETED/CANCELLED; COMPLETED wajib approver/completed_at. Tepat dua D19 OUT/IN dengan nominal identik, atomik.
+
+### D20 supplier_payments (MVP Lanjutan)
+Kolom: id, business_id, supplier_id, payment_number, financial_account_id, payment_method_id, amount, payment_status, reference_number?, paid_by_user_id, paid_at, created_at. UNIQUE business/id dan business/payment_number. FK supplier F6, D1, D2, A2 tenant-aware. CHECK amount>0; status PENDING/CONFIRMED/REVERSED. CONFIRMED membuat satu D7 SUPPLIER_PAYMENT dan satu D8 OUT. F11 tetap milik F.
+
+### D21 account_transfers
+Kolom: id, business_id, transfer_number, from_account_id, to_account_id, transfer_amount, transfer_fee, transfer_status, transfer_reference?, transfer_reason?, transferred_by, completed_at?, created_at. UNIQUE business/id dan business/transfer_number. FK dua akun D1 dan actor A2 tenant-aware. CHECK from!=to; transfer_amount>0; transfer_fee>=0; status PENDING/COMPLETED/CANCELLED. COMPLETED membuat satu D7 ACCOUNT_TRANSFER dan dua D8 OUT/IN; fee dicatat sebagai expense terpisah. Atomic/idempotent; transfer selesai immutable.
+
+### D22 owner_funding_transactions
+Kolom: id, business_id, transaction_number, owner_user_id, financial_account_id, owner_transaction_type, amount, transaction_date, description, evidence_reference?, transaction_status, requested_by_user_id, approved_by_user_id?, approved_at?, idempotency_key, created_at. UNIQUE business/id, business/transaction_number, business/idempotency_key. FK A2/D1 actors tenant-aware. CHECK type CAPITAL_CONTRIBUTION/CAPITAL_RETURN/OWNER_DRAWING/OWNER_LOAN_RECEIVED/OWNER_LOAN_REPAYMENT; amount>0; status PENDING/APPROVED/POSTED/REJECTED/REVERSED. POSTED menghasilkan satu D7 OWNER_FUNDING dan satu D8; IN untuk contribution/loan received, OUT untuk capital return/drawing/repayment. Approval owner, audit, reversal, atomicity. Repayment <= outstanding loan; capital return <= net contribution. Bukan pendapatan/biaya.
+
+### D23 cash_counts
+Kolom: id, business_id, cash_count_number, financial_account_id, ledger_balance_snapshot, physical_amount, variance_amount, counted_by_user_id, counted_at, reason?, evidence_reference?, count_status, approved_by_user_id?, approved_at?, account_adjustment_id?, created_at. UNIQUE business/id, business/count_number, dan partial UNIQUE business/account_adjustment_id saat non-NULL. FK D1/A2/D8A tenant-aware. D1 account_type harus PETTY_CASH. CHECK physical_amount>=0; variance=physical-ledger; status RECORDED/PENDING_APPROVAL/ADJUSTED/REJECTED. Zero variance=RECORDED tanpa posting. Nonzero wajib reason/approval dan membuat satu D8A CASH_VARIANCE: IN surplus, OUT shortage sebesar ABS(variance). Rejected tidak mengubah ledger. Cash count bukan D7 source; snapshot/count/adjustment harus konsisten atomik.
+
+## 5. Whitelist posting
+
+| Source D7 | transaction_type | Posting D8 |
+|---|---|---|
+| D3 payment_id | PAYMENT | satu IN |
+| D11 expense_payment_allocation_id | EXPENSE | satu OUT |
+| D12 refund_id | REFUND | satu OUT |
+| D20 supplier_payment_id | SUPPLIER_PAYMENT | satu OUT |
+| D21 account_transfer_id | ACCOUNT_TRANSFER | dua: OUT asal + IN tujuan |
+| D8A account_adjustment_id | ACCOUNT_ADJUSTMENT | satu IN/OUT |
+| D22 owner_funding_transaction_id | OWNER_FUNDING | satu IN/OUT |
+
+Tepat satu source FK D7 harus terisi dan source id unik. D8 unique (business_id,financial_transaction_id,financial_account_id). D21 tepat dua akun berbeda; source lain satu posting akun kecuali keputusan eksplisit kelak menyatakan sebaliknya.
+
+## 6. Transaksi atomik minimum
+
+- Confirm payment: D3 status, D7, D8, D4/D5/D6 allocations, settlement dan kewajiban konsisten.
+- Confirm expense: D11 status + D7 + D8 + D10 derived payment_status.
+- Pay refund: D12 PAID + D7 + D8 + batas kumulatif refund.
+- Deposit/credit transfer: D17/D19A + dua ledger entries D16/D19.
+- Account transfer: D21 COMPLETED + satu D7 + dua D8.
+- Adjustment: D8A approval/POSTED + D7 + D8.
+- Owner funding: D22 approval/POSTED + D7 + D8.
+- Cash count: D23 snapshot/variance + approval + D8A/D7/D8 jika variance disetujui.
+- Reversal menambah catatan pembalik; tidak menghapus sumber.
+
+## 7. Relasi lintas-domain
+
+- B10/B11: D4 dan D13 mengikat order; B10 payment_status derived dari alokasi pembayaran sah.
+- B1: credit_limit_amount di customers sesuai DEC-082; perubahan limit diaudit.
+- C13/C14: incident dapat memicu refund; C tidak menulis ledger D.
+- E: loyalty/partner credit memiliki ledger sendiri; jangan campur dengan D15/D18.
+- F: D20 supplier_payments adalah uang keluar; F11 inventory_purchase_payments tetap alokasi pembelian. Pastikan tidak double-post.
+- G3: nomor settlement/payment/refund/expense/transfer/adjustment/funding dialokasikan atomik dan tidak reuse.
+- H: owner approval lokal tidak bergantung pada central approval yang belum ditetapkan.
+
+## 8. Indeks kandidat
+
+- D1 account_code + partial unique default active; D2 method_code.
+- D3A settlement_number/idempotency; D3 payment_number/idempotency dan settlement/status.
+- D4–D6 payment_id dan target FK.
+- D7 idempotency + tujuh partial unique source FK + created_at.
+- D8 account/transaction/time; D8A adjustment_number/account/status.
+- D9 category_code; D10 expense_number/status/date; D11 expense/status/date.
+- D12 refund_number/payment/status; D13 receivable_number/customer/status/due_date; D14 receivable_id.
+- D15/D18 customer/status; D16/D19 account ledger/time dan source FK.
+- D17/D19A idempotency/transfer_number/source/destination.
+- D20 payment_number/supplier/date; D21 transfer_number/from/to/status; D22 transaction_number/idempotency/owner/date; D23 count_number/account/time/adjustment.
+- Finalisasi setelah DAO/query dan EXPLAIN QUERY PLAN; hindari index yang duplikat dengan UNIQUE.
+
+## 9. Open items sebelum DDL
+
+| ID | Temuan | Status |
+|---|---|---|
+| D-COUNT-01 | DD menyebut 24 tabel, inventory menunjukkan 26 | DOCUMENT CORRECTION REQUIRED |
+| D-SOURCE-01 | Source combination D16/D19 belum lengkap untuk seluruh transaction_type | OPEN |
+| D-ALLOC-01 | Ownership customer/order dan cross-customer allocation approval perlu aturan atomik | OPEN |
+| D-POST-01 | D7 one-of-seven, source/type match, unique posting dan D8 count perlu executable tests | TECH-VERIFY OPEN |
+| D-REV-01 | Reversal D7/D8 serta D16/D19 perlu referensi konsisten dan idempotent | OPEN |
+| D-REFUND-01 | Refund kumulatif <= refundable net received | REQUIREMENT |
+| D-TRANSFER-01 | D17/D19A/D21 pasangan posting tepat dua dan atomic | REQUIREMENT |
+| D-CASH-01 | D23 zero/surplus/shortage/rejection + D8A CASH_VARIANCE | REQUIREMENT |
+| D-LOAN-01 | Outstanding loan/net capital harus dapat direkonstruksi; tidak bergantung cache | REQUIREMENT |
+| D-F-01 | D20 vs F11 purchase payment linkage tidak boleh double-post | CROSS-DOMAIN REVIEW |
+
+## 10. Acceptance TECH-VERIFY
+
+Uji fresh SQLite/Room seluruh 26 tabel, FK tenant-negative, CHECK/UNIQUE, one-source-only, source/type match, idempotency, over-allocation, over-refund, over-writeoff, negative balance, duplicate transfer, approval, rollback, concurrency, ledger reconstruction, D22 capital/loan, D23 zero/surplus/shortage/rejection, migration preservation, schema export, dan physical Android flows. Tidak ada status TECH-VERIFIED sebelum bukti tersebut tersedia.
+
+**Putusan:** kontrak fisik kandidat Domain D tersedia untuk review; belum TECH-VERIFIED. Tidak ada DDL, migration, Room source, build, atau test yang dibuat/dijalankan.
+
+## Addendum finalisasi teknis — DOC-036 (11 Desember 2026)
+
+DOC-036 `docs/TECHNICAL_FINALIZATION_DECISIONS_A-H.md` dan DEC-107–115 pada Decision Register adalah keputusan teknis terbaru dan mengesampingkan status residual yang lebih lama pada dokumen ini bila berbeda.
+
+**Status:** Source mapping D16/D19 dan transfer pair cardinality disahkan melalui DEC-108; ledger/posting/reversal TECH-VERIFY OPEN. Spesifikasi keputusan tidak sama dengan DDL/migration/runtime TECH-VERIFY. Tidak ada implementasi atau pengujian yang diklaim dari addendum dokumentasi ini.
+
+### Addendum enum ledger transfer — DEC-108
+D16 dan D19 memiliki transaction_type TRANSFER. D16 TRANSFER mewajibkan deposit_transfer_id; D19 TRANSFER mewajibkan credit_transfer_id. D17/D19A COMPLETED harus membuat tepat dua entry TRANSFER dengan amount sama: OUT pada akun sumber dan IN pada akun tujuan. Header dan kedua entry atomik; transfer saldo pelanggan tidak membuat D7/D8. Reversal penuh dibatasi satu per transaksi asal dengan partial UNIQUE reference_transaction_id.
+
+### Addendum D5/D6 dan customer balance ledger — DEC-108
+D5 payment_deposit_allocations wajib berpasangan satu-ke-satu dengan D16 TOP_UP; D6 payment_credit_allocations wajib berpasangan satu-ke-satu dengan D19 TOP_UP. Nilai amount, payment, deposit/credit, tenant harus sama. Partial UNIQUE source-payment+deposit/credit mencegah duplicate retry per akun. Payment/settlement, D5/D6, dan D16/D19 top-up satu transaksi atomik; tidak ada D7/D8 kedua.
+
+Kunci alokasi: D5 UNIQUE(business_id,deposit_transaction_id) dan D6 UNIQUE(business_id,credit_transaction_id). D5.payment_id harus sama dengan D16.source_payment_id dan allocated_amount sama dengan D16.amount; D6.payment_id harus sama dengan D19.source_payment_id dan allocated_amount sama dengan D19.amount. D16/D19 TOP_UP dapat dibagi ke akun berbeda dari payment yang sama, tetapi tidak boleh diulang pada akun yang sama.
+
+## Addendum implementasi SQLite — DOC-037
+
+- D21 account_transfers ditambah idempotency_key NOT NULL dan UNIQUE(business_id,idempotency_key).
+- D22 membatasi CAPITAL_RETURN terhadap net CAPITAL_CONTRIBUTION dan OWNER_LOAN_REPAYMENT terhadap net OWNER_LOAN_RECEIVED per owner/business; hanya transaksi POSTED dihitung.
+- D5/D6 ke D16/D19 memakai deferred composite FK dan wajib dipasangkan dalam satu transaksi.
+- D16/D19 tidak menghasilkan D7/D8 tambahan. D16/D19 TOP_UP hanya mereferensikan D3 yang telah diposting.
+- D20 supplier_payments ditunda sampai F6 suppliers tersedia. D7 supplier_payment_id reserved dan dinonaktifkan sampai FK parent tersedia.
+- D7 tepat satu source FK; D8 transfer tepat dua posting OUT/IN; D17/D19A customer transfer tepat dua ledger row OUT/IN.
+- D23 cash count hanya PETTY_CASH; variance nonzero harus reason + approval OWNER dan diposting melalui D8A + D7/D8.

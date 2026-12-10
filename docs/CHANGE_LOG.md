@@ -329,3 +329,38 @@ Run push `48569488772` pada commit `56eacca6fa8c45e3cf2439e49f4b2bc38f12fd13` se
 - Pengguna menyetujui partial handover nonaktif secara default; Owner dapat mengaktifkannya (DEC-093). Batas kuantitas, idempotency, authorization, dan histori tetap menjadi kewajiban implementasi/test.
 - Decision Register, Business Rules, Roadmap, Test Strategy, Risk Register, dan Consistency Gate Master Matrix diselaraskan. DOC-025 ditambahkan sebagai catatan keputusan dan dampak acceptance.
 - Dokumentasi/keputusan saja. Tidak ada perubahan source aplikasi, DDL, Room Entity/DAO, schema server, migration, build, atau test. M4 belum dinyatakan lulus; hanya blocker keputusan bisnis DEC-OPEN-01/11 yang ditutup.
+
+
+## 10 Desember 2026 — Tahap 4: finalisasi spesifikasi fisik database per domain
+
+- DOC-026 dibuat untuk crosswalk fisik dependency Domain A/M1-02 dan daftar acceptance teknis.
+- Koreksi audit: Domain A berisi 8 tabel fisik aktif (A1–A7 + A11); A8–A10 adalah legacy pointer G1–G3. Uji DDL historis 7 tabel tidak mencakup A11.
+- Status H-L07/H-L08 ditegaskan specification-resolved, tetapi DDL/index/runtime masih terbuka.
+- Tidak ada perubahan DDL, Entity/DAO, migration, schema version, source aplikasi, build, atau test. Tahap 4 masih PARTIAL; Domain B–H perlu finalisasi per domain dan global schema freeze tetap BLOCKED.
+
+
+## 10 Desember 2026 — Lanjutan Tahap 4: spesifikasi fisik Domain A
+
+- DOC-027 menuntaskan kontrak spesifikasi fisik Domain A A1–A7 dan A11 pada tingkat dokumentasi review.
+- Audit source aktual mengoreksi status implementasi: Entity/DAO tersedia untuk A1–A5 dan A11; A6/A7 belum ada. Room source v5, tetapi schema JSON v5 belum tracked.
+- Trigger existing: satu perangkat utama aktif per business, satu sesi ACTIVE per perangkat, dan validasi timeout A11. Trigger untuk role/status/must_change_pin belum ada walau diwajibkan DEC-091.
+- Status definisi Domain A SPECIFICATION-RESOLVED; implementasi tetap PARTIAL/NOT TECH-VERIFIED. Tidak ada kode, DDL, migration, build, atau test yang diubah/dijalankan.
+
+| 10 Des 2026 | DEC-094–096 disetujui untuk Domain B: normalized customer fields dipersist, variant_code unik per service/tenant, dan service additional fee memisahkan amount Rupiah dari percentage_basis_points. DOC-028 dibuat sebagai spesifikasi fisik kandidat B1–B15; open items dan TECH-VERIFY gap tetap dicatat. | Tidak ada DDL, migration, source code, build, atau test yang dibuat/dijalankan | DECISION_REGISTER; DATA_DICTIONARY_FINAL; DOMAIN_B_PHYSICAL_DATABASE_SPECIFICATION | SPECIFICATION PARTIAL |
+
+| 10 Des 2026 | Audit Domain B diselesaikan pada level spesifikasi: DEC-097–106 ditambahkan berdasarkan delegasi rekomendasi teknis pengguna; DOC-028 dan Data Dictionary/ERD diselaraskan untuk normalisasi, unit/status, formula fee, idempotency, revisions, dan composite FK work group. | Tidak ada DDL, migration, source code, build, atau test yang dibuat/dijalankan | DECISION_REGISTER; DOMAIN_B_PHYSICAL_DATABASE_SPECIFICATION; DATA_DICTIONARY_FINAL; ERD_INDUK_FINAL | SPECIFICATION-RESOLVED FOR REVIEW; TECH-VERIFY OPEN |
+
+
+| 10 Des 2026 | DOC-029–034 dibuat untuk spesifikasi fisik kandidat Domain C–H; DOC-035 mengaudit dependency lintas-domain A–H. Domain D count dikoreksi 24→26; Domain H boundary 8 LOCAL+30 SERVER ditegaskan; konflik klasifikasi F dan open decisions dicatat. | Tidak ada DDL, Room/server migration, source code, build, atau test dibuat/dijalankan | DOMAIN_C_PHYSICAL_DATABASE_SPECIFICATION; DOMAIN_D_PHYSICAL_DATABASE_SPECIFICATION; DOMAIN_E_PHYSICAL_DATABASE_SPECIFICATION; DOMAIN_F_PHYSICAL_DATABASE_SPECIFICATION; DOMAIN_G_PHYSICAL_DATABASE_SPECIFICATION; DOMAIN_H_PHYSICAL_DATABASE_SPECIFICATION; CROSS_DOMAIN_PHYSICAL_SPEC_A-H_AUDIT; DATA_DICTIONARY_FINAL | SPECIFICATION A–H COMPLETE FOR REVIEW; TECH-VERIFY OPEN |
+
+
+| 10 Des 2026 | Audit kedua DOC-030/DOC-032 menambahkan kontrol gabungan D4+D5+D6, cardinality D7/D8, provenance D23→D8A, snapshot cutoff F12/F13, dan unique movement+batch F17. | Tidak ada DDL/migration/code dibuat; CI PR otomatis berjalan terpisah dan bukan bukti TECH-VERIFY domain | DOMAIN_D_PHYSICAL_DATABASE_SPECIFICATION; DOMAIN_F_PHYSICAL_DATABASE_SPECIFICATION; CROSS_DOMAIN_PHYSICAL_SPEC_A-H_AUDIT | OPEN / TECH-VERIFY OPEN |
+
+
+| 10 Des 2026 | DATABASE_PHYSICAL_SPECIFICATION.md diperbarui sebagai indeks kanonis DOC-027–035 untuk spesifikasi fisik A–H dan cross-domain audit. | Tidak ada DDL/migration/code dibuat; CI PR otomatis terpisah dari TECH-VERIFY schema | DATABASE_PHYSICAL_SPECIFICATION; DOC-027–035 | SPECIFICATION A–H COMPLETE FOR REVIEW |
+
+| 11 Des 2026 | DOC-036 finalisasi teknis keputusan fisik A–H; DEC-107–115 menutup C composite keys/source, D deposit-credit source mapping, E redemption lifecycle, F movement sequence/stocktake watermark, G sequence/document whitelist/attachment storage, dan H local sync contract/server schema requirements. Semua dokumen domain A–H diberi addendum status yang merujuk DOC-036. | Keputusan desain fisik ditutup dengan batas deferred eksplisit; tidak membuat DDL, Room Entity/DAO, migration, server schema, build, atau test. TECH-VERIFY dan global schema freeze tetap BLOCKED sampai bukti implementasi per slice tersedia. | PR #11 branch `docs/stage4-physical-db-finalization` | SPECIFICATION-RESOLVED / NOT TECH-VERIFIED |
+
+| 11 Des 2026 | Koreksi presisi DEC-108: enum TRANSFER ditambahkan pada D16/D19 untuk dua entry ledger OUT/IN yang dibuat D17/D19A; reversal deposit/kredit dibatasi full reversal satu kali per sumber; D16/D19 tidak membuat cash posting D7/D8 kedua. Residual H22 invoice item fields dicatat OPEN. | Penyelarasan source mapping dan mencegah double-posting; tidak membuat DDL, migration, atau implementasi. | DOC-036, Data Dictionary, Domain D, Decision Register | SPECIFICATION-RESOLVED / NOT TECH-VERIFIED |
+
+| 11 Des 2026 | DOC-037 menetapkan target implementasi database lokal A/B/C/D/G: 86 tabel, tenant-aware composite FK, integer money, append-only ledger/audit, transaksi atomik, dan dependency deferral D20/G18/G19/G13→E26. DEC-116–122 menutup keputusan teknis migration v5–v10, D21 idempotency, G22 attachment mapping, D22 balance limit, A7 timestamp, dan G3 compatibility. | Target DDL divalidasi pada SQLite desktop 3.46.1: 86 tabel, 141 index, 181 trigger, foreign_key_check kosong, smoke test terpilih PASS. Room migration/Entity/DAO dan Android verification belum dilakukan. | DOC-037–040; DATA_DICTIONARY_FINAL; ERD_INDUK_FINAL; DECISION_REGISTER; Domain A/B/C/D/G | STRUCTURAL VALIDATION PASS / ROOM TECH-VERIFY OPEN |

@@ -30,7 +30,7 @@ Setiap tabel harus diperiksa terhadap:
 
 | Domain | Cakupan identitas aktif | Yang telah diperiksa | Status constraint |
 |---|---:|---|---|
-| A | 7 LOCAL | Selain rekonsiliasi inventaris, kandidat DDL Chat 32 pernah diuji sintaks pada SQLite in-memory: 7 tabel dan 6 index terbentuk; foreign_key_check kosong pada DB kosong. | PARTIAL — sintaks kandidat PASS; belum membuktikan data tenant negatif, SQLite Android minimum, Room schema validation, migration v2, atau DDL final |
+| A | 8 LOCAL (A1–A7 + A11) | Kandidat DDL historis hanya menguji A1–A7: 7 tabel dan 6 index terbentuk pada SQLite in-memory; `foreign_key_check` kosong pada DB kosong. A11 sudah terdaftar dan ada pada Room v4, tetapi tidak termasuk uji kandidat DDL 7 tabel tersebut. A8–A10 adalah legacy pointer ke G1–G3, bukan tabel A. | PARTIAL — hasil sintaks historis terbatas pada A1–A7; belum membuktikan tenant-negative tests, SQLite Android minimum, Room schema validation, migration aktual A11, atau DDL final seluruh 8 tabel |
 | B | 15 LOCAL | Identitas/ID cocok 15/15; klasifikasi CRM dikoreksi. Varian field historis dan empat CREATE TABLE parsial telah dicatat. | OPEN — composite FK, UNIQUE/CHECK, index, delete/update, DDL SQLite belum diuji |
 | C | 15 LOCAL | Identitas/ID cocok 15/15; aturan snapshot workflow, QC/rework, handover atomik, incident, dan poin dicatat. | OPEN — field/relasi/index/constraint dan DDL SQLite belum dibuktikan |
 | D | 26 LOCAL | Identitas/ownership cocok 26/26; D21 13 kolom direkonsiliasi; DEC-079–084 menetapkan settlement, transfer deposit/kredit, account adjustment, tujuh FK sumber, credit limit, D22 owner funding, dan D23 cash count. | OPEN/PARTIAL — keputusan konseptual R-FIN-07 selesai; constraint fisik, composite FK, UNIQUE/CHECK, index, atomic posting, idempotency, dan migration belum TECH-VERIFIED. |
@@ -340,9 +340,9 @@ Angka di atas menghitung identitas tabel inventaris, bukan jumlah fitur atau kel
 - Baseline 177 (145 LOCAL + 32 SERVER) dipertahankan. Tidak ada tabel yang ditambahkan/dihapus dari inventory dalam audit ini.
 
  
-## 12. Rekonsiliasi consistency gate Domain A — 2026-12-10
+## 12. Audit historis konflik identitas Domain A — SUPERSEDED oleh DEC-085
 
-### 12.1 Konflik identitas A5a
+### 12.1 Konflik identitas A5a (status historis, telah ditutup)
 
 - `DATA_DICTIONARY_FINAL.md` memiliki definisi A5a `business_security_settings`.
 - `AppDatabase.kt` Room v4 mendaftarkan `BusinessSecuritySettingsEntity`; schema export v4 juga memuat tabel tersebut.
@@ -350,7 +350,7 @@ Angka di atas menghitung identitas tabel inventaris, bukan jumlah fitur atau kel
 - `MASTER_TABLE_INVENTORY.md` baseline tetap 177 (145 LOCAL+32 SERVER) dan tidak memiliki baris `business_security_settings`.
 - Tidak ditemukan keputusan register yang secara eksplisit mengesahkan penambahan identitas fisik A5a ke baseline.
 
-**Putusan:** konflik dokumen/identitas masih OPEN dan merupakan blocker consistency gate Domain A. Tidak mengubah baseline 177; tidak menghapus atau membuat ulang tabel implementasi; perlu keputusan eksplisit mengenai status identitas dan ownership A5a.
+**Putusan historis:** konflik ini telah ditutup melalui DEC-085. `business_security_settings` menjadi A11 Domain A/LOCAL dan baseline aktif menjadi 178 (146 LOCAL + 32 SERVER; 177 nama berbeda). Catatan OPEN di bawah merupakan keadaan sebelum DEC-085 dan tidak berlaku lagi.
 
 ### 12.2 Audit tenant-aware FK pada lima entity Domain A yang terpetakan
 
@@ -366,13 +366,28 @@ Catatan: `businesses` adalah root tenant dengan PK `id`; FK satu kolom `business
 
 ### 12.3 Implementasi A6/A7
 
-`audit_logs` dan `onboarding_progress` tetap tercatat sebagai identitas desain Domain A pada ERD, Inventory, dan Data Dictionary, tetapi tidak ditemukan sebagai Room entity/DAO/repository dalam source tree yang diperiksa. Ini adalah gap implementasi, bukan konflik identitas desain.
+`audit_logs` dan `onboarding_progress` tetap tercatat sebagai identitas desain Domain A pada ERD, Inventory, dan Data Dictionary, tetapi tidak ditemukan sebagai Room entity/DAO/repository dalam source tree yang diperiksa. `business_security_settings` (A11) sudah terdaftar pada Room v4 dan dipertahankan. Ini adalah gap implementasi, bukan konflik identitas desain.
 
 ### 12.4 Batas verifikasi
 
-Audit ini adalah inspeksi source dan dokumen. Tidak menjalankan build, unit test, schema migration, SQL integrity test, atau uji perangkat. Status teknis Domain A tetap **PARTIALLY IMPLEMENTED / NOT TECH-VERIFIED**. Tidak ada DDL, Entity, DAO, atau migration yang dibuat/diubah.
+Audit ini adalah inspeksi source dan dokumen. Tidak menjalankan build, unit test, schema migration, SQL integrity test, atau uji perangkat. Status teknis Domain A tetap **PARTIALLY IMPLEMENTED / NOT TECH-VERIFIED**; rekonsiliasi identitas A11 bukan bukti kelulusan constraint/runtime. Tidak ada DDL, Entity, DAO, atau migration yang dibuat/diubah.
 
 
 ## 13. Penutupan rekonsiliasi identitas A11 — 2026-12-10
 
 `business_security_settings` disahkan melalui DEC-085 sebagai identitas fisik A11 Domain A / LOCAL / MVP Inti. Room v4 yang telah mendaftarkan entity, DAO, dan repository dipertahankan. A8–A10 tetap legacy pointer untuk G1–G3 dan tidak dipakai ulang. Baseline identitas berubah dari 177 menjadi 178 (146 LOCAL + 32 SERVER; 177 nama berbeda). Penutupan ini hanya menyelesaikan identitas/ownership dan konsistensi daftar; tipe, nullability/default, PK/FK, CHECK/UNIQUE, index, referential action, migration, serta runtime behavior tetap belum TECH-VERIFIED. Tidak ada DDL, Entity, DAO, atau migration yang dibuat/diubah.
+
+
+### 12.5 Klarifikasi baseline A setelah DEC-085
+
+Jumlah fisik Domain A adalah **8 tabel LOCAL**: A1–A7 dan A11. A8–A10 adalah pointer legacy menuju G1–G3 dan tidak boleh dihitung atau dibuat sebagai tabel A. Uji kandidat DDL historis 7 tabel hanya mencakup A1–A7; A11 tidak otomatis ikut teruji hanya karena entity-nya telah ada pada Room v4.
+
+## 12. Keputusan teknis finalisasi — DOC-036 (11 Desember 2026)
+
+DOC-036 `TECHNICAL_FINALIZATION_DECISIONS_A-H.md` adalah otoritas addendum terbaru untuk penyelesaian desain fisik. DEC-107–115 menyelesaikan rekomendasi candidate key Domain C, source mapping D16/D19, redemption lifecycle E, stocktake watermark F, G3/G6/G14, serta kontrak H LOCAL dan kebutuhan H34–H36.
+
+Audit ini tetap membedakan SOURCE-RECOVERED, SPECIFICATION-RESOLVED, dan TECH-VERIFIED. Keputusan desain yang telah ditutup tidak membuktikan bahwa constraint telah dibuat di SQLite/Room/PostgreSQL. DDL, migration, schema export, tenant-negative, concurrency, atomicity, idempotency, ledger reconstruction, dan uji perangkat tetap wajib sebelum TECH-VERIFY PASS.
+
+DEC-OPEN-04/05, DEC-OPEN-08/09, DEC-058/OPEN-06/07 tetap OPEN/DEFERRED pada ruang lingkup masing-masing; tidak boleh dipaksa menjadi keputusan schema.
+
+Residual H22: invoice item snapshot nama/jenis paket atau add-on, quantity, tax/discount basis, dan rekonsiliasi line_total belum ditetapkan. H22 tetap OPEN; jangan menurunkan DDL server dari field asumsi.

@@ -540,3 +540,52 @@ Audit menggunakan kunci `(database, table_name)` dan memeriksa semua baris inven
 - Rekonsiliasi per domain: A 8 LOCAL; B 15 LOCAL; C 15 LOCAL; D 26 LOCAL; E 26 LOCAL + 2 SERVER; F 23 LOCAL; G 25 LOCAL; H 8 LOCAL + 30 SERVER.
 
 **Batas audit:** PASS ini hanya untuk identitas, ownership, dan klasifikasi database. Definisi kolom, relasi, PK/FK, tenant constraints, UNIQUE/CHECK, index, referential action, DDL, migration, dan implementasi tidak dinyatakan lulus oleh pemeriksaan ini.
+
+
+## 18. Finalisasi spesifikasi fisik Domain A–H — DOC-027–035 (10 Desember 2026)
+
+Spesifikasi fisik kandidat per domain telah disusun untuk review:
+
+| Domain | Dokumen | Status spesifikasi | Sisa blocker utama |
+|---|---|---|---|
+| A | DOC-027 DOMAIN_A_PHYSICAL_DATABASE_SPECIFICATION.md | TARGET SQLITE STRUCTURE VALIDATED | Schema export 5.json, rebuild migration, Room Entity/DAO/test |
+| B | DOC-028 DOMAIN_B_PHYSICAL_DATABASE_SPECIFICATION.md | TARGET SQLITE STRUCTURE VALIDATED | Room Entity/DAO, normalizer, idempotency/aggregate migration tests |
+| C | DOC-029 DOMAIN_C_PHYSICAL_DATABASE_SPECIFICATION.md | TARGET SQLITE STRUCTURE VALIDATED | DEC-107 keys/source closed; Room Entity/DAO and aggregate/concurrency tests |
+| D | DOC-030 DOMAIN_D_PHYSICAL_DATABASE_SPECIFICATION.md | TARGET SQLITE STRUCTURE VALIDATED | DEC-108 source/reversal/posting closed; D20 waits for F6; Room migration/ledger tests |
+| E | DOC-031 DOMAIN_E_PHYSICAL_DATABASE_SPECIFICATION.md | SPECIFICATION-RESOLVED FOR REVIEW | Redemption lifecycle, point eligibility, signed central grant/restore and server schema |
+| F | DOC-032 DOMAIN_F_PHYSICAL_DATABASE_SPECIFICATION.md | SPECIFICATION-RESOLVED FOR REVIEW | F1–F23 all MVP Lanjutan per inventory; DEC-OPEN-04/05, stocktake/batch tests |
+| G | DOC-033 DOMAIN_G_PHYSICAL_DATABASE_SPECIFICATION.md | TARGET SQLITE STRUCTURE VALIDATED | G3/G6/G14 resolved; G18/G19 wait for F; DEC-OPEN-08/09 remain open |
+| H | DOC-034 DOMAIN_H_PHYSICAL_DATABASE_SPECIFICATION.md | SPECIFICATION-RESOLVED WITH DEFERRED BOUNDARIES | Backend/API/auth deferred; H22 remains open; H34/H35/H36 requirements resolved |
+| A–H | DOC-035 CROSS_DOMAIN_PHYSICAL_SPEC_A-H_AUDIT.md | CROSS-DOMAIN REVIEW-RESOLVED WITH OPEN ITEMS | Remaining decision and TECH-VERIFY items below |
+
+**Batas status:** validasi struktur SQLite desktop A/B/C/D/G bukan bukti Room migration/runtime. Tidak ada domain A–H yang dinyatakan TECH-VERIFIED menyeluruh. Global schema freeze tetap BLOCKED.
+
+
+### Addendum audit fisik D/F — 10 Desember 2026
+
+DOC-030 dan DOC-032 diperketat setelah pemeriksaan kedua:
+- Alokasi payment D4+D5+D6 harus diuji sebagai satu total gabungan terhadap D3.net_received_amount; tidak cukup memeriksa tiap tabel sendiri-sendiri.
+- D7/D8 source uniqueness belum membuktikan cardinality posting yang wajib; tepat satu posting untuk sumber normal dan tepat dua untuk transfer D21 harus diuji.
+- D23 CASH_VARIANCE harus mempunyai provenance yang dapat dibuktikan ke cash count nonzero yang disetujui.
+- F12/F13 memerlukan snapshot cutoff/watermark yang stabil; DD saat ini belum menampilkan field tersebut.
+- F17 perlu unique key movement + batch untuk menghindari alokasi ganda.
+Status seluruh item tetap OPEN/TECH-VERIFY OPEN sampai schema dan tests tersedia.
+
+## Addendum implementasi database lokal A/B/C/D/G — DOC-037–040 (11 Desember 2026)
+
+Target implementasi lokal mencakup 86 tabel: A=8, B=15, C=15, D=25 (D20 deferred), G=23 (G18/G19 deferred). Target Room v10 melalui migration bertahap v5→v6 A→v7 B→v8 C→v9 D→v10 G.
+
+| Domain | Status implementasi dokumen | Blocker |
+|---|---|---|
+| A | Target DDL/constraint ditetapkan; struktur SQLite awal tervalidasi | Schema export 5.json, rebuild migration, Room Entity/DAO/test |
+| B | Target DDL/constraint ditetapkan; struktur SQLite awal tervalidasi | Room Entity/DAO, migration, normalizer dan idempotency tests |
+| C | Target DDL/constraint ditetapkan; struktur SQLite awal tervalidasi | Room Entity/DAO, aggregate/concurrency tests |
+| D | Target DDL/constraint ditetapkan; struktur SQLite awal tervalidasi | Room migration, ledger/atomicity/concurrency tests; D20 menunggu F6 |
+| G | Target DDL/constraint ditetapkan; struktur SQLite awal tervalidasi | Room migration, backup/restore/device tests; G18/G19 menunggu F |
+
+Validasi lokal SQLite 3.46.1: 86 tabel, 141 index, 181 trigger, foreign_key_check kosong, behavioral smoke test terpilih PASS. Ini bukan TECH-VERIFY Room/Android PASS. Migration code, Room Entity/DAO, schema export v6–v10, build, dan device tests belum dilakukan.
+
+DOC-037: LOCAL_DATABASE_IMPLEMENTATION_A_B_C_D_G.md  
+DOC-038: LOCAL_DATABASE_MIGRATION_PLAN_V5_V10.md  
+DOC-039: LOCAL_DATABASE_CONSTRAINT_TEST_MATRIX_A_B_C_D_G.md  
+DOC-040: SQLITE_SCHEMA_VALIDATION_REPORT_A_B_C_D_G.md

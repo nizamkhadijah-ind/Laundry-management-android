@@ -562,3 +562,64 @@ Rujukan DOC-023 `M1_02_TECH_VERIFY_STAGE5.md`. Tahap 5 COMPLETE sebagai audit/sp
 ### Addendum Tahap 3 — status keputusan bisnis
 
 DEC-OPEN-01 dan DEC-OPEN-11 berstatus RESOLVED melalui DEC-092 dan DEC-093. Penutupan ini menghilangkan blocker keputusan bisnis M4, tetapi tidak mengubah status implementasi, schema freeze, atau acceptance. M4 tetap NOT READY sampai source, unit/integration tests, dan uji perangkat yang relevan tersedia serta lulus.
+
+
+## 23. Tahap 4 — finalisasi spesifikasi fisik database per domain (10 Desember 2026)
+
+**Status pekerjaan: IN PROGRESS / PARTIAL.** DOC-026 `STAGE4_PHYSICAL_DATABASE_FINALIZATION.md` memulai finalisasi spesifikasi fisik pada dependency Domain A untuk slice M1-02. Tahap ini membedakan definisi spesifikasi dari TECH-VERIFY dan implementasi.
+
+- Koreksi baseline Domain A: 8 tabel LOCAL aktif (A1–A7 dan A11); A8–A10 adalah legacy pointer G1–G3. Audit historis DDL 7 tabel hanya meliputi A1–A7.
+- Dependency M1-02 dikunci pada `businesses`, `users`, `registered_devices`, `user_sessions`, `business_security_settings`, dan `audit_logs`. `user_permissions` tetap M1-03; `onboarding_progress` tetap M1-06.
+- Kontrak fisik A6 `audit_logs`, CHECK/trigger users, FK tenant, index query-backed, atomic audit, serta urutan pemulihan schema v5 dan migration v5→v6 dirinci sebagai persyaratan/kandidat teknis.
+- Domain B–H belum difinalisasi satu per satu. Status identitas PASS tidak diubah menjadi schema PASS. Global schema freeze tetap NOT PASSED / BLOCKED.
+- Tidak ada DDL, Room Entity/DAO, schema server, migration, source aplikasi, build, atau test yang dibuat/dijalankan.
+
+
+### Addendum — Domain A physical specification (DOC-027)
+
+Domain A (8 LOCAL) kini memiliki spesifikasi fisik terperinci melalui DOC-027. Status definisi kolom/constraint naik menjadi SPECIFICATION-RESOLVED untuk review, tetapi implementasi/runtime tetap PARTIAL/OPEN. Gap utama: A6/A7 belum memiliki Room Entity/DAO, validasi DB users role/status/must_change_pin belum tersedia, dan schema Room v5 belum tracked. Jangan mengubah status schema freeze atau menyatakan Domain A TECH-VERIFIED.
+
+
+## 25. Finalisasi spesifikasi fisik A–H — DOC-027–035 (10 Desember 2026)
+
+Dokumen spesifikasi fisik kandidat A–H tersedia untuk review (DOC-027 sampai DOC-034), dan cross-domain audit DOC-035 telah dibuat. Status ini tidak mengubah PASS identitas/ownership menjadi PASS schema.
+
+- Domain C–H masing-masing memiliki kontrak kandidat PK/FK, UNIQUE/CHECK, index, referential actions, transaksi dan acceptance.
+- Domain D count dikoreksi menjadi 26 identitas LOCAL; Domain H boundary menjadi 8 LOCAL + 30 SERVER.
+- Domain F klasifikasi MVP Lanjutan diselaraskan dengan Master Inventory; DEC-OPEN-04/05 tetap terbuka.
+- H server engine/API/auth/signature tetap deferred/open; H34/H35/H36 perlu keputusan fisik.
+- DEC-OPEN-08/09 backup encryption/key recovery/retention tetap open.
+- Candidate keys C3/C7/C11 dan source-combination D16/D19 telah disahkan pada DEC-107/108; bukti Room/runtime tetap OPEN.
+
+**Gate status: NOT PASSED / BLOCKED untuk global schema freeze.** Tidak ada domain yang dinyatakan TECH-VERIFIED. DDL, Room schema, server migration, executable constraint tests, migration tests dan Android physical tests belum dilakukan sebagai bagian DOC-029–035.
+
+## Pembaruan finalisasi teknis A–H — DOC-036 (11 Desember 2026)
+
+DOC-036 dan DEC-107–115 menutup keputusan fisik yang dapat ditetapkan sekarang. Status pasangan consistency gate setelah finalisasi desain:
+
+| Gate | Status desain | Bukti implementasi |
+|---|---|---|
+| Candidate keys C3/C7/C11 dan source C15 | RESOLVED | TECH-VERIFY OPEN |
+| Source mapping D16/D19 dan transfer pair | RESOLVED | TECH-VERIFY OPEN |
+| Redemption lifecycle E | RESOLVED | TECH-VERIFY OPEN |
+| F3 movement sequence/F13 stocktake watermark | RESOLVED | TECH-VERIFY OPEN |
+| G3 numbering/G6 source whitelist/G14 storage semantics | RESOLVED | TECH-VERIFY OPEN |
+| H-L01–H-L08 local sync contract | RESOLVED | TECH-VERIFY OPEN |
+| H34/H35/H36 server contract | REQUIREMENTS RESOLVED | DDL BLOCKED BY backend/API/auth |
+| H22 invoice item snapshot/tax/discount fields | OPEN | Server DDL BLOCKED |
+| Backup encryption/key recovery/retention | OPEN | BLOCKED BY DEC-OPEN-08/09 |
+| Inventory costing/unit conversion | OPEN/DEFERRED | BLOCKED BY DEC-OPEN-04/05 |
+
+**Putusan:** DOC-036 menutup technical decision gate pada tingkat spesifikasi, bukan keseluruhan consistency gate. CG-06/08/09/11/12 tetap memerlukan crosswalk tabel, executable schema, migration, test, dan bukti perangkat. CG-10 server tetap deferred dan tidak memblokir MVP lokal offline-first. Global schema freeze: **BLOCKED**.
+
+## Implementasi database lokal A/B/C/D/G — DOC-037–040 (11 Desember 2026)
+
+| Gate | Status desain/struktur | Bukti yang masih dibutuhkan |
+|---|---|---|
+| Domain A | 8 tabel target; SQLite structural validation PASS | v5 schema export, migration rebuild, Room validation |
+| Domain B | 15 tabel target; SQLite structural validation PASS | Room Entity/DAO, normalizer, idempotency/aggregate tests |
+| Domain C | 15 tabel target; SQLite structural validation PASS | Room Entity/DAO, workflow/QC/handover concurrency |
+| Domain D | 25 tabel target; SQLite structural validation PASS | Room migration, ledger posting/atomicity/concurrency; D20 deferred |
+| Domain G | 23 tabel target; SQLite structural validation PASS | Room migration, backup/restore tests; G18/G19 deferred |
+
+Validasi desktop SQLite 3.46.1: 86 tables, 141 indexes, 181 triggers, foreign_key_check=0, selected behavioral smoke tests PASS. Ini hanya bukti awal struktur, bukan Room/Android TECH-VERIFY. Migration, schema export Room v6–v10, CI database tests, dan device tests tetap OPEN. Global schema freeze tetap BLOCKED.

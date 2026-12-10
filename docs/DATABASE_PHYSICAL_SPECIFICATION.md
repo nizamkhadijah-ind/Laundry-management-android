@@ -232,3 +232,67 @@ DOC-014 `DATABASE_PHYSICAL_AUDIT_STAGE5.md` menjadi catatan audit status per dom
 ## 15. TECH-VERIFY M1-02 — hasil source/schema crosswalk (DOC-023)
 
 DOC-023 `M1_02_TECH_VERIFY_STAGE5.md` menjadi crosswalk teknis terperinci untuk slice M1-02. Ringkasan: `users` memiliki FK root tenant dan UNIQUE `(business_id,id)`; `user_sessions` memiliki composite FK ke user dan registered device; `registered_devices` memiliki unique key tenant dan index instalasi/primary; `audit_logs` telah didefinisikan di Data Dictionary A6 tetapi belum menjadi Room Entity/DAO. DB belum enforce enum `users.role`, `users.status`, dan boolean `users.must_change_pin`. Rekomendasi trigger dicatat sebagai kandidat, belum diuji/diimplementasikan. Schema export Room v5 ditemukan pada CI artifact `16418826737` (run `48573552508`) namun file `5.json` belum tracked di repository. Jangan membuat migration atau menyatakan TECH-VERIFIED sebelum test fresh/upgrade, negative constraints, audit atomicity, dan schema snapshot lulus.
+
+
+## 16. Finalisasi spesifikasi fisik Domain A untuk slice M1-02 — DOC-026
+
+DOC-026 `STAGE4_PHYSICAL_DATABASE_FINALIZATION.md` menetapkan crosswalk spesifikasi fisik untuk dependency M1-02: `businesses`, `users`, `registered_devices`, `user_sessions`, `business_security_settings`, dan `audit_logs`. `user_permissions` tetap M1-03; `onboarding_progress` mengikuti M1-06. A8–A10 bukan tabel A. Persyaratan per tabel, constraint, index, referential action, atomicity, dan test wajib dirujuk pada DOC-026.
+
+Status: spesifikasi kandidat M1-02 telah dirinci pada tingkat dokumentasi, tetapi TECH-VERIFY tetap BLOCKED sampai audit_logs, constraint users, edit/reset PIN, schema snapshot v5, migration, dan seluruh negative/migration tests dibuktikan. Tidak ada DDL, Entity, DAO, migration, atau schema version yang diubah pada Tahap 4 ini.
+
+
+## 9. Spesifikasi fisik Domain A
+
+Kontrak lengkap Domain A A1–A7 dan A11 ditetapkan dalam DOC-027 `DOMAIN_A_PHYSICAL_DATABASE_SPECIFICATION.md`. Dokumen tersebut membedakan constraint yang telah ada pada Room source dari constraint yang wajib ditambahkan, index existing dari index kandidat, dan desain tabel yang belum diimplementasikan. Jangan menyamakan spesifikasi-resolved dengan runtime-verified.
+
+
+## 10. Spesifikasi fisik Domain B — DOC-028
+
+Domain B B1–B15 dirinci pada DOC-028 `DOMAIN_B_PHYSICAL_DATABASE_SPECIFICATION.md`. Keputusan DEC-094–106 dicatat dalam Decision Register. Spesifikasi-resolved untuk review; source-combination, cross-domain consistency, DDL, migration dan TECH-VERIFY tetap terpisah.
+
+## 11. Spesifikasi fisik Domain C — DOC-029
+
+Domain C C1–C15 dirinci pada DOC-029 `DOMAIN_C_PHYSICAL_DATABASE_SPECIFICATION.md`. Fokus: workflow snapshot, task target FK eksplisit, QC, rework, handover, incident dan event append-only. Candidate keys C3/C7/C11 serta source minimum C15 masih rekomendasi review, belum keputusan pengguna.
+
+## 12. Spesifikasi fisik Domain D — DOC-030
+
+Domain D memiliki 26 identitas LOCAL (25 MVP Inti + D20 MVP Lanjutan), dirinci pada DOC-030 `DOMAIN_D_PHYSICAL_DATABASE_SPECIFICATION.md`. Tujuh source FK D7, combined allocation D4+D5+D6, account posting cardinality, reversal, deposit/credit source combinations, D22 dan D23 adalah kontrol utama. DDL dan TECH-VERIFY belum lulus.
+
+## 13. Spesifikasi fisik Domain E — DOC-031
+
+Domain E memiliki 26 LOCAL + 2 SERVER. DOC-031 `DOMAIN_E_PHYSICAL_DATABASE_SPECIFICATION.md` menetapkan E12/E20 sebagai cache dan E27/E28 sebagai authoritative server; poin pelanggan, poin mitra, dan kredit transaksi mitra tetap terpisah. Semua fitur E MVP Lanjutan.
+
+## 14. Spesifikasi fisik Domain F — DOC-032
+
+Domain F F1–F23 berada di LOCAL dan diklasifikasikan MVP Lanjutan sesuai Master Table Inventory. DOC-032 `DOMAIN_F_PHYSICAL_DATABASE_SPECIFICATION.md` menetapkan stock ledger, pembelian≠penerimaan, accepted receipt posting, FEFO allocation, stocktake snapshot cutoff, dan batas D20/F11 serta D10/F23. DEC-OPEN-04/05 tetap OPEN.
+
+## 15. Spesifikasi fisik Domain G — DOC-033
+
+Domain G G1–G25 berada di LOCAL. DOC-033 `DOMAIN_G_PHYSICAL_DATABASE_SPECIFICATION.md` menetapkan G1–G3 sebagai owner canonical, G4/G5 template versus G6 receipt snapshot, G14 file metadata, serta backup/restore/export. DEC-OPEN-08/09 dan beberapa sequence/file semantics tetap OPEN.
+
+## 16. Spesifikasi fisik Domain H — DOC-034
+
+Domain H memiliki 8 LOCAL + 30 SERVER. DOC-034 `DOMAIN_H_PHYSICAL_DATABASE_SPECIFICATION.md` memisahkan cache/outbox/cursor/conflict lokal dari authoritative server. Tidak ada FK lintas database. Server DDL belum dapat dibekukan sebelum DEC-058 backend, API, auth, signature, offline license policy dan schema gaps H34/H35/H36 ditutup.
+
+## 17. Audit konsistensi lintas-domain A–H — DOC-035
+
+DOC-035 `CROSS_DOMAIN_PHYSICAL_SPEC_A-H_AUDIT.md` menjadi cross-domain audit rujukan untuk B/C/D/E order-payment-handover-loyalty, D/F double-posting, E/H authority-cache, dan G/H restore/outbox/cursor. Rekomendasi yang belum disahkan tetap ditandai OPEN.
+
+**Status global:** spesifikasi fisik A–H COMPLETE FOR REVIEW, bukan TECH-VERIFIED. Tidak ada global schema freeze. DDL/Room/server migration dan executable tests harus dikerjakan setelah seluruh keputusan yang mempengaruhi schema ditutup.
+
+## 18. Finalisasi teknis keputusan A–H — DOC-036
+
+DOC-036 `TECHNICAL_FINALIZATION_DECISIONS_A-H.md` adalah addendum keputusan teknis terbaru. DEC-107–115 menutup candidate key C3/C7/C11 dan source C15; source mapping D16/D19; redemption lifecycle E; movement sequence/stocktake watermark F; G3 numbering/G6 source whitelist/G14 app-private storage; H LOCAL sync contracts dan kebutuhan field H34–H36.
+
+Status: **SPECIFICATION-RESOLVED WITH EXPLICIT DEFERRED BOUNDARIES.** A–H telah ditutup pada tingkat keputusan yang dapat ditetapkan tanpa mengarang keputusan produk/infrastruktur. DEC-OPEN-04/05 (inventory costing/conversion), DEC-OPEN-08/09 (backup encryption/key recovery/retention), DEC-058/OPEN-06/07 (backend/API/auth) tetap terbuka. TECH-VERIFY per slice belum lulus; tidak ada global schema freeze.
+
+Catatan H SERVER: H34/H35/H36 requirements telah diperinci pada DOC-036, tetapi H22 invoice item snapshot/quantity/tax/discount masih OPEN. Seluruh server DDL tetap deferred sampai backend/API/auth dipilih dan field-level residual ditutup.
+
+## 19. Implementasi database lokal A/B/C/D/G — DOC-037–040
+
+- DOC-037 LOCAL_DATABASE_IMPLEMENTATION_A_B_C_D_G.md: target 86 tabel lokal, constraint, transaksi, dan dependency boundaries.
+- DOC-038 LOCAL_DATABASE_MIGRATION_PLAN_V5_V10.md: urutan migration Room v5→v10 dan prasyarat schema export v5.
+- DOC-039 LOCAL_DATABASE_CONSTRAINT_TEST_MATRIX_A_B_C_D_G.md: positive/negative, tenant, ledger, concurrency, dan device test matrix.
+- DOC-040 SQLITE_SCHEMA_VALIDATION_REPORT_A_B_C_D_G.md: validasi SQLite desktop awal (86 tables, 141 indexes, 181 triggers, FK check 0).
+
+Status: **STRUCTURAL VALIDATION PASS, ROOM/ANDROID TECH-VERIFY OPEN.** D20, G18/G19, dan G13→E26 deferred karena parent belum tersedia. Migration Room belum dibuat; tidak ada global schema freeze.

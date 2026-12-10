@@ -451,9 +451,9 @@ Menyimpan profil pelanggan milik satu usaha laundry.
 | business_id      | TEXT    | FK ke businesses      |
 | customer_number  | TEXT    | Wajib, unik per usaha |
 | name             | TEXT    | Wajib                 |
-| normalized_name  | TEXT    | Untuk pencarian       |
+| normalized_name  | TEXT    | Wajib dipersist; hasil normalisasi name, dipelihara saat name berubah (DEC-094) |
 | phone            | TEXT    | Nullable              |
-| normalized_phone | TEXT    | Nullable              |
+| normalized_phone | TEXT    | Nullable; hasil normalisasi phone, dipelihara saat phone berubah (DEC-094) |
 | address          | TEXT    | Nullable              |
 | notes            | TEXT    | Nullable              |
 | status           | TEXT    | ACTIVE, ARCHIVED      |
@@ -468,6 +468,7 @@ Constraint:
 * UNIQUE `(business_id, customer_number)`.
 
 * Nama dan nomor telepon tidak boleh menjadi UNIQUE.
+* DEC-094/097: normalized_name memakai Unicode NFKC, trim, whitespace collapse, lowercase/case-fold locale-independent; tanda baca/diakritik dipertahankan. normalized_phone mengubah digit Unicode ke ASCII dan membuang pemisah, mempertahankan + di awal; tidak menebak kode negara. Simpan atomik bersama source field.
 
 * Nomor telepon boleh kosong.
 
@@ -553,9 +554,10 @@ Menyimpan tindak lanjut hubungan pelanggan.
 | status           | TEXT    | PENDING, COMPLETED, CANCELLED      |
 | assigned_user_id | TEXT    | Nullable                           |
 | completed_at     | INTEGER | Nullable                           |
+| cancelled_at     | INTEGER | Nullable; DEC-102                  |
 | created_at       | INTEGER | Wajib                              |
 
-Pengingat tindak lanjut harus dapat dinonaktifkan atau diselesaikan. Tidak boleh terus menghasilkan notifikasi setelah status selesai.
+Pengingat tindak lanjut harus dapat dinonaktifkan atau diselesaikan. Tidak boleh terus menghasilkan notifikasi setelah status selesai. DEC-102: PENDING → COMPLETED/CANCELLED; completed_at hanya terisi pada COMPLETED; cancelled_at dicatat untuk CANCELLED; due_at NULL berarti tidak dijadwalkan.
 
 ### B5. `customer_consents`
 
@@ -578,7 +580,7 @@ Mencatat persetujuan pelanggan secara terpisah untuk keanggotaan dan pemasaran.
 
 Penting: tabel ini merupakan histori append-only. Jangan memakai UNIQUE `(business_id, customer_id, consent_type)` karena pelanggan dapat memberikan persetujuan, mencabutnya, lalu memberikan persetujuan kembali.
 
-Status persetujuan terkini ditentukan dari peristiwa terakhir yang sah.
+Status persetujuan terkini ditentukan dari peristiwa terakhir yang sah menurut `(created_at,id)`; MARKETING consent eksplisit dan terpisah dari MEMBERSHIP (DEC-102).
 
 ### B6. `service_categories`
 
@@ -673,13 +675,17 @@ Menyimpan variasi layanan seperti Reguler, Express, dan Same Day.
 | created_at                      | INTEGER | Wajib                         |
 | updated_at                      | INTEGER | Wajib                         |
 
+Constraint:
+
+* UNIQUE `(business_id, service_id, variant_code)` — DEC-095.
+
 Validasi:
 
 * `FIXED_PRICE` wajib mempunyai `fixed_price` dan tidak memakai `adjustment_type`.
 
 * `PRICE_ADJUSTMENT` wajib mempunyai `adjustment_type` dan `adjustment_value`.
 
-* Persentase menggunakan basis point.
+* Persentase menggunakan basis points; adjustment_value adalah Rupiah untuk FIXED_AMOUNT dan basis points untuk PERCENTAGE (DEC-098/099).
 
 * `minimum_weight_grams` dan `minimum_fee` tidak boleh negatif.
 
@@ -714,7 +720,8 @@ Menyimpan biaya tambahan seperti layanan khusus atau biaya penanganan.
 | name                | TEXT    | Wajib                       |
 | applicability_scope | TEXT    | SERVICE_ITEM, ORDER         |
 | calculation_type    | TEXT    | FIXED, PER_UNIT, PERCENTAGE |
-| amount              | INTEGER | Wajib                       |
+| amount              | INTEGER | Wajib untuk FIXED/PER_UNIT; NULL untuk PERCENTAGE (DEC-096) |
+| percentage_basis_points | INTEGER | Wajib untuk PERCENTAGE; NULL untuk FIXED/PER_UNIT (DEC-096) |
 | is_optional         | INTEGER | 0 atau 1                    |
 | application_mode    | TEXT    | MANUAL, AUTOMATIC           |
 | description         | TEXT    | Nullable                    |
@@ -729,8 +736,10 @@ Aturan:
 * `MANUAL` memerlukan tindakan pengguna.
 
 * `AUTOMATIC` hanya boleh diterapkan jika syaratnya jelas dan dapat diuji.
-
-* Jangan membangun rule engine bebas pada MVP.
+* FIXED memakai amount sekali per scope; PER_UNIT memakai amount dikali kuantitas unit dasar; PERCENTAGE memakai percentage_basis_points dikali basis eligible / 10000.
+* Basis SERVICE_ITEM: line subtotal setelah varian, sebelum order-level adjustment. Basis ORDER: subtotal semua line setelah item discount, sebelum order-level discount/fee. Fee tidak menghitung fee lain (DEC-099).
+* Pembulatan standard half-up per baris; integer arithmetic 64-bit. Tidak ada cap global 10000 bps; nilai non-negatif.
+* Fee yang syaratnya tidak deterministik harus MANUAL; tidak ada rule engine bebas pada MVP.
 
 ### B10. `orders`
 
@@ -745,6 +754,7 @@ Tabel utama pesanan laundry.
 | customer_id             | TEXT    | FK                    |
 | order_number            | TEXT    | Wajib, unik per usaha |
 | idempotency_key         | TEXT    | Wajib                 |
+| payload_hash            | TEXT    | Wajib, SHA-256 canonical payload (DEC-101) |
 | order_status            | TEXT    | Status operasional    |
 | payment_status          | TEXT    | UNPAID, PARTIAL, PAID |
 | subtotal                | INTEGER | Rupiah                |
@@ -766,8 +776,11 @@ Constraint:
 * UNIQUE `(business_id, order_number)`.
 
 * UNIQUE `(business_id, idempotency_key)`.
-
+* payload_hash sama untuk retry identik; key sama dengan hash berbeda menjadi konflik (DEC-101).
 * Composite FK ke pelanggan dan pengguna.
+* order_status: RECEIVED, IN_PROGRESS, READY_FOR_HANDOVER, PARTIALLY_HANDED_OVER, HANDED_OVER, CANCELLED. Tahap detail ada di Domain C (DEC-098). PARTIALLY_HANDED_OVER hanya bila partial handover aktif (DEC-093); status terminal tidak dapat dibuka ulang tanpa revision/correction.
+* Nomor order dialokasikan atomik melalui G3 dan tidak pernah digunakan ulang.
+* Header dan minimal satu item dibuat dalam satu transaksi; rollback jika item gagal.
 
 ### Catatan penting tentang status
 
@@ -827,6 +840,7 @@ Constraint:
 
 * UNIQUE `(business_id, id)` untuk relasi tenant-aware yang hanya memerlukan identitas item.
 * UNIQUE `(business_id, order_id, id)` sebagai candidate key bagi composite FK yang membuktikan bahwa `order_item_id` memang milik `order_id` pada baris anak.
+* service_id wajib dan RESTRICT; variant_id nullable dan tenant-aware. Snapshot mempertahankan harga, layanan, varian, dan formula saat transaksi.
 
 ### Arti kolom berat
 
@@ -858,8 +872,15 @@ Mencatat diskon, biaya tambahan, dan koreksi harga.
 | order_item_id       | TEXT    | Nullable                                   |
 | adjustment_type     | TEXT    | DISCOUNT, ADDITIONAL_FEE, PRICE_CORRECTION |
 | calculation_type    | TEXT    | FIXED, PERCENTAGE                          |
-| calculation_value   | INTEGER | Wajib                                      |
+| calculation_value   | INTEGER | Wajib; Rupiah untuk FIXED, basis points untuk PERCENTAGE |
 | calculated_amount   | INTEGER | Rupiah                                     |
+| adjustment_direction | TEXT    | ADD, DEDUCT; wajib untuk PRICE_CORRECTION  |
+| service_additional_fee_id | TEXT | Nullable FK ke B9, RESTRICT               |
+| fee_code_snapshot    | TEXT    | Nullable snapshot                          |
+| fee_name_snapshot    | TEXT    | Nullable snapshot                          |
+| calculation_type_snapshot | TEXT | Nullable snapshot                       |
+| calculation_value_snapshot | INTEGER | Nullable snapshot                      |
+| calculation_base_amount_snapshot | INTEGER | Nullable snapshot                  |
 | reason              | TEXT    | Nullable                                   |
 | approved_by_user_id | TEXT    | Nullable                                   |
 | created_by_user_id  | TEXT    | Wajib                                      |
@@ -873,6 +894,8 @@ Aturan:
 
 * Koreksi harga tidak menghapus nilai sebelumnya.
 
+* DISCOUNT selalu DEDUCT; ADDITIONAL_FEE selalu ADD; PRICE_CORRECTION wajib menyatakan ADD/DEDUCT. Nilai input non-negatif; calculated_amount adalah hasil final setelah rounding.
+* Jika fee berasal dari B9, simpan referensi template dan snapshot; perubahan template tidak mengubah histori (DEC-100).
 * Persetujuan pemilik wajib sesuai batas kewenangan.
 
 ### B13. `order_revisions`
@@ -921,7 +944,7 @@ Mendukung pembagian pekerjaan satu pesanan menjadi beberapa kelompok kerja.
 | created_at  | INTEGER | Wajib                          |
 | updated_at  | INTEGER | Wajib                          |
 
-Satu pesanan dapat memiliki beberapa kelompok kerja, tetapi tidak menciptakan pesanan baru.
+Satu pesanan dapat memiliki beberapa kelompok kerja, tetapi tidak menciptakan pesanan baru. Constraint: UNIQUE `(business_id,order_id,id)` untuk composite FK B15.
 
 ### B15. `order_work_group_items`
 
@@ -933,9 +956,11 @@ Mengalokasikan bagian rincian pesanan ke kelompok kerja.
 | ------------------ | ------- | --------- |
 | id                 | TEXT    | PK        |
 | business_id        | TEXT    | Wajib     |
+| order_id           | TEXT    | FK tenant/order ke B14 dan B11 (DEC-103) |
 | work_group_id      | TEXT    | FK        |
 | order_item_id      | TEXT    | FK        |
-| allocated_quantity | INTEGER | Wajib     |
+| allocated_quantity | INTEGER | Wajib; gram untuk KG, hitungan unit untuk PCS/PAIR/ITEM |
+| allocation_unit_code_snapshot | TEXT | Wajib; KG/PCS/PAIR/ITEM |
 | created_at         | INTEGER | Wajib     |
 
 Constraint:
@@ -944,7 +969,10 @@ Constraint:
 
 * Alokasi tidak boleh melebihi kuantitas pesanan.
 
-* Pemeriksaan harus dilakukan atomik jika terdapat beberapa kelompok kerja.
+* UNIQUE `(business_id,order_id,id)` pada B14; B15 memakai composite FK `(business_id,order_id,work_group_id)` dan `(business_id,order_id,order_item_id)`.
+* UNIQUE `(business_id,work_group_id,order_item_id)`; satu item satu kali per group.
+* Untuk KG, alokasi berdasarkan actual_weight_grams dan hanya setelah berat aktual tersedia; jangan memakai billable_weight_grams untuk alokasi fisik.
+* Pemeriksaan kumulatif lintas group wajib atomik dan tidak boleh melebihi kuantitas operasional item.
 
 ### 8.16. Peta relasi Kelompok B
 
@@ -1527,7 +1555,7 @@ Kamus data konseptual sudah diperinci. Constraint lintas tabel dan kesesuaian de
 
 Kelompok ini mencakup pencatatan uang masuk dan keluar, pembayaran pesanan, pembayaran bertahap, pengeluaran operasional, piutang, deposit pelanggan, dan pengembalian uang.
 
-Ada 24 tabel dalam rancangan Kelompok D setelah keputusan desain 2026-12-10.
+Ada 26 identitas fisik dalam rancangan Kelompok D setelah keputusan desain 2026-12-10: 25 MVP Inti dan 1 MVP Lanjutan (D20 supplier_payments).
 
 Prinsip utamanya: saldo tidak boleh diubah langsung. Semua perubahan harus berasal dari transaksi yang tercatat dan dapat ditelusuri.
 
@@ -3449,11 +3477,11 @@ Batch dan FEFO harus benar-benar terhubung dengan mutasi stok. Kolom tanggal ked
 Biaya perawatan tidak boleh dihitung dua kali. Pengeluaran keuangan dan biaya aset harus saling terhubung.
 Satuan dasar harus stabil. Mengubah kg menjadi gram atau liter menjadi ml harus menggunakan mekanisme konversi yang eksplisit.
 Pemakaian stok harus atomik. Jika stok tidak mencukupi, transaksi pemakaian harus ditolak seluruhnya.
-8.32. Batas implementasi
+8.32. Batas implementasi — dikoreksi melalui DOC-032 berdasarkan Master Table Inventory/DOC-003
 Fitur Prioritas
-Kategori dan master inventaris MVP Inti
-Mutasi stok MVP Inti
-Pemakaian stok manual MVP Inti
+Kategori dan master inventaris MVP Lanjutan
+Mutasi stok MVP Lanjutan
+Pemakaian stok manual MVP Lanjutan
 Pembelian dan pemasok MVP Lanjutan
 Penerimaan barang parsial MVP Lanjutan
 Stock opname dan penyesuaian MVP Lanjutan
@@ -4090,11 +4118,11 @@ Pemisahan ini penting: database lokal tetap dapat menjalankan operasional usaha,
 
 Kelompok H memiliki:
 
-* 6 tabel lokal
+* 8 tabel lokal (H-L01–H-L08)
 
-* 32 tabel server
+* 30 tabel server (H7–H36)
 
-* Total 38 tabel
+* Total 38 identitas fisik
 
 Tidak semua tabel ini harus dibuat pada rilis pertama. Tabel yang diperlukan untuk registrasi, lisensi dasar, dan antrean sinkronisasi diprioritaskan.
 
@@ -5111,3 +5139,73 @@ Pemetaan berikut melengkapi CG-05-04. Target FK dan kardinalitas dibaca bersama 
 | G6 receipt_documents | created_by_user_id nullable | A2 users | Dokumen dapat tidak memiliki user pembuat atau menunjuk satu user; satu user dapat membuat banyak dokumen. |
 
 Referensi eksternal non-FK: E12 central_rule_id, E20 central_reward_id, E17 central_approval_id, E18 product_reference_id, H-L07/H-L08 announcement_id, H31 target_entity_id, dan H35 target_reference_id menunjuk identitas/payload pusat atau target heterogen. Tidak dibuat FK lintas database atau FK polimorfik palsu. Audit tipe, composite FK tenant-aware, UNIQUE/CHECK, index, dan referential action tetap terpisah.
+
+## Addendum atribut fisik dan constraint — DOC-036 (11 Desember 2026)
+
+Addendum ini menjadi pelengkap Data Dictionary dan mengesampingkan definisi lama yang bertentangan. Nama tabel/ownership tidak berubah.
+
+### Domain C — candidate key dan source constraint
+- C3: tambahkan candidate key UNIQUE(business_id,order_id,order_item_id,id).
+- C7: tambahkan candidate key UNIQUE(business_id,order_id,order_item_id,id).
+- C11: tambahkan candidate key UNIQUE(business_id,order_id,id).
+- C15: tepat satu dari incident_id atau source_quality_check_id wajib terisi; kedua composite FK wajib mengikat business/order/item yang sama. Tidak boleh dua sumber atau tanpa sumber.
+
+### Domain D — source mapping
+- D16 TOP_UP: source_payment_id wajib, direction IN; PAYMENT: source_order_id wajib, direction OUT; REFUND: source_order_id wajib, direction IN; REVERSAL: reference_transaction_id wajib dan direction kebalikan asal; ADJUSTMENT: seluruh source FK NULL dan reason wajib.
+- D19 TOP_UP: source_payment_id wajib, direction IN; PAYMENT: source_order_id wajib, direction OUT; REVERSAL: reference_transaction_id wajib dan direction kebalikan asal; ADJUSTMENT: seluruh source FK NULL dan reason wajib.
+- D17/D19A COMPLETED masing-masing membuat tepat dua ledger rows OUT/IN dengan nominal sama dan FK transfer header yang sama. Transfer header + dua ledger rows satu transaksi.
+
+### Domain F — cutoff stocktake
+- F3: tambahkan movement_sequence INTEGER NOT NULL, monoton per (business_id,inventory_item_id), UNIQUE(business_id,inventory_item_id,movement_sequence).
+- F13: tambahkan snapshot_movement_sequence INTEGER NOT NULL sebagai watermark per item yang termasuk dalam system_quantity_snapshot. Reconciliation wajib memperhitungkan movement setelah watermark.
+- DEC-OPEN-04/05 tetap berlaku: belum ada metode valuasi atau unit conversion implisit.
+
+### Domain H — announcement contract
+- H-L07 central_announcement_cache: tambahkan content_hash, signing_key_id, signature_algorithm, dan content_signature; announcement_id+announcement_version tetap unique. Snapshot content/target immutable per version.
+- H34 central_announcements: tambahkan announcement_version, content_format_version, content_hash, signing_key_id, signature_algorithm, content_signature, server_updated_at, withdrawn_at. Setiap perubahan konten membuat version baru.
+- H35 announcement_targets: ganti target_reference_id polimorfik dengan nullable package_id, central_business_id, partner_id. CHECK target_type ALL/PACKAGE/BUSINESS/PARTNER harus memastikan tepat satu target FK sesuai tipe; ALL tidak memiliki target.
+- H36 announcement_acknowledgements: partial unique untuk (announcement_id,announcement_version,central_business_id,user_reference_id) saat user_reference_id NOT NULL dan unique business-level (announcement_id,announcement_version,central_business_id) saat user_reference_id IS NULL.
+
+### Domain G — storage semantics
+- G14 storage_path adalah relative path di app-private storage; SAF URI bukan lokasi permanen file lampiran. Import harus copy+checksum sebelum metadata ACTIVE.
+
+Seluruh constraint di atas adalah kontrak desain; TECH-VERIFY tetap membutuhkan DDL/schema aktual dan tes negatif/konkurensi.
+
+### Domain D — batas reversal deposit/kredit (DEC-108)
+- D16/D19 REVERSAL adalah reversal penuh pada MVP: amount sama dengan transaksi asal, direction kebalikan, dan deposit_id/credit_id serta business_id sama.
+- Partial UNIQUE (business_id,reference_transaction_id) untuk baris REVERSAL mencegah transaksi asal direversal lebih dari sekali.
+- Reversal hanya untuk transaksi asal yang belum direversal. Partial/multiple reversal memerlukan tabel alokasi/model baru dan keputusan eksplisit.
+
+### Domain G — document number and receipt source (DEC-111)
+- G3 allocation is monotonic per business/document_type/period_key. Number allocation and source document insert are one transaction; committed numbers are never reused. Gaps are allowed. Do not expose a number before commit.
+- G6 supports only ORDER_RECEIPT with order_id as its sole source and PAYMENT_RECEIPT with payment_id as its sole source. document_type OTHER is prohibited until an explicit source FK and whitelist are added.
+
+### Domain D — customer balance ledger vs cash ledger
+D16/D19 tidak membuat D7/D8. TOP_UP hanya mereferensikan D3 payment yang sudah diposting; PAYMENT mengurangi saldo deposit/credit untuk order; D17/D19A hanya memindahkan saldo antar akun pelanggan. D16 REFUND mengembalikan nilai ke saldo deposit (IN), bukan refund kas. Refund kas nyata tetap melalui D12 dan posting finansialnya. Reversal/adjustment saldo pelanggan tidak otomatis membuat cash posting kedua.
+
+### Domain D — transaction_type TRANSFER pada D16/D19 (DEC-108)
+- Tambahkan TRANSFER pada enum D16 dan D19. D16 TRANSFER mewajibkan deposit_transfer_id; D19 TRANSFER mewajibkan credit_transfer_id. Setiap transfer header COMPLETED memiliki tepat dua baris TRANSFER: satu OUT dari sumber dan satu IN ke tujuan, amount identik, satu transaksi atomik. Source payment/order/reversal NULL. Transfer tidak membuat D7/D8.
+
+### Domain D — D5/D6 allocation to D16/D19 ledger
+- D5 payment_deposit_allocations menunjuk D16 TOP_UP melalui deposit_transaction_id; business_id/payment_id/source_payment_id dan allocated_amount/amount harus cocok. UNIQUE(business_id,deposit_transaction_id) mencegah ledger top-up dialokasikan dua kali.
+- D6 payment_credit_allocations menunjuk D19 TOP_UP melalui credit_transaction_id; business_id/payment_id/source_payment_id dan allocated_amount/amount harus cocok. UNIQUE(business_id,credit_transaction_id) mencegah ledger top-up dialokasikan dua kali.
+- D16 TOP_UP partial UNIQUE (business_id,source_payment_id,deposit_id); D19 TOP_UP partial UNIQUE (business_id,source_payment_id,credit_id), agar satu payment dapat dibagi ke beberapa akun tetapi tidak menggandakan top-up pada akun yang sama.
+- Konfirmasi payment/settlement, allocation D5/D6, dan ledger top-up D16/D19 satu transaksi atomik; tidak ada D7/D8 kedua.
+
+## Addendum implementasi SQLite lokal A/B/C/D/G — DOC-037 (11 Desember 2026)
+
+- Room target versioning: v5→v6 Domain A, v6→v7 B, v7→v8 C, v8→v9 D, v9→v10 G. Schema export 5.json belum ada; wajib dipulihkan dari source/build Room otoritatif sebelum migration.
+- A7: status SKIPPED diputuskan memiliki completed_at sebagai waktu skip; NOT_STARTED/IN_PROGRESS tidak boleh memiliki completed_at.
+- B1 normalized_name: Unicode NFKC + trim + collapse whitespace + locale-independent lowercase/case-fold; tanda baca dan diakritik dipertahankan. normalized_phone: digit Unicode→ASCII, hapus separator, pertahankan satu + di awal; jangan infer kode negara.
+- B10 idempotency key sama + payload_hash sama berarti dedupe; key sama + hash berbeda berarti conflict.
+- B8 service_variants memperoleh candidate key UNIQUE(business_id,service_id,id) untuk composite FK order_items.
+- D21 account_transfers memperoleh idempotency_key NOT NULL + UNIQUE(business_id,idempotency_key).
+- D22 owner_funding_transactions: CAPITAL_RETURN dibatasi kontribusi modal bersih per owner/business; OWNER_LOAN_REPAYMENT dibatasi pinjaman bersih per owner/business. Perhitungan memakai transaksi POSTED dan dilakukan atomik.
+- D5.payment_deposit_allocations.deposit_transaction_id dan D6.payment_credit_allocations.credit_transaction_id harus UNIQUE per tenant dan FK DEFERRABLE INITIALLY DEFERRED ke D16/D19 agar pasangan allocation+TOP_UP satu transaksi.
+- D20 supplier_payments ditunda sampai F6 suppliers tersedia. D7 supplier_payment_id dicadangkan, tetapi posting SUPPLIER_PAYMENT ditolak sampai FK D20 ditambahkan melalui migration rebuild.
+- G22 backup_files memperoleh attachment_id nullable dengan composite FK ke G14 attachments. Baris file_category ATTACHMENT wajib menunjuk attachment_id; kategori lain wajib NULL. Ini membuat kelengkapan backup FULL dapat diverifikasi.
+- G13 promotion_communication_id tetap NULL sampai E26 tersedia; tidak boleh menyimpan ID tanpa FK.
+- G18/G19 ditunda sampai parent F19/F22 tersedia.
+- G3 sequence: increment dan insert source document satu transaksi; implementasi tidak boleh bergantung pada SQLite RETURNING sebelum versi SQLite minimum perangkat dibuktikan.
+
+Status: keputusan teknis lokal di atas APPROVED-USER (delegated technical recommendation). DDL/Room migration masih harus dibuktikan lewat TECH-VERIFY.

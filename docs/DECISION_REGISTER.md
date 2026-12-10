@@ -190,3 +190,61 @@ Keputusan menetapkan domain owner/lokasi database, bukan mengesahkan definisi fi
 | ID | Keputusan | Status | Sumber |
 |---|---|---|---|
 | DEC-093 | Partial handover **nonaktif secara default**. Owner dapat mengaktifkannya melalui pengaturan usaha. Jika nonaktif, penyerahan hanya dapat diselesaikan ketika seluruh item/kuantitas order siap diserahkan sesuai aturan. Jika aktif, penyerahan sebagian diperbolehkan dengan alokasi item/kuantitas yang eksplisit; jumlah kumulatif yang diserahkan tidak boleh melebihi jumlah order dan status order/penyerahan harus tetap konsisten. | APPROVED-USER — 2026-12-10 | Persetujuan eksplisit pengguna atas rekomendasi Tahap 3 |
+
+
+## DEC-094–096 — Keputusan fisik Domain B (10 Desember 2026)
+
+| ID | Keputusan | Status | Sumber |
+|---|---|---|---|
+| DEC-094 | B1 customers menyimpan `normalized_name` dan `normalized_phone` sebagai kolom persist. Nilai wajib dipelihara secara konsisten setiap name/phone berubah; algoritma normalisasi rinci harus ditetapkan sebelum implementasi. Kolom normalisasi bukan unique key dan tidak mengizinkan auto-merge. | APPROVED-USER | Persetujuan eksplisit pengguna, 10 Des 2026 |
+| DEC-095 | B8 service_variants menerapkan UNIQUE `(business_id, service_id, variant_code)`; variant_code unik per layanan dalam satu usaha. | APPROVED-USER | Persetujuan eksplisit pengguna, 10 Des 2026 |
+| DEC-096 | B9 service_additional_fees memisahkan `amount` (INTEGER Rupiah untuk FIXED/PER_UNIT) dan `percentage_basis_points` (INTEGER basis points untuk PERCENTAGE); constraint wajib memastikan pasangan kolom sesuai calculation_type. Basis kalkulasi, rounding, dan batas persentase tetap perlu dirinci. | APPROVED-USER | Persetujuan eksplisit pengguna, 10 Des 2026 |
+
+
+## DEC-097–106 — Penyelesaian audit teknis Domain B (10 Desember 2026)
+
+Status seluruh keputusan: **APPROVED-USER (delegated technical recommendation)** — pengguna meminta audit diselesaikan mengikuti rekomendasi teknis. Keputusan mengikat spesifikasi, tetapi tidak membuktikan implementasi.
+
+| ID | Keputusan ringkas | Status |
+|---|---|---|
+| DEC-097 | Normalisasi pelanggan: NFKC, trim/whitespace collapse, locale-independent lowercase/case-fold; tanda baca/diakritik dipertahankan. Phone: digit Unicode→ASCII, hapus pemisah, pertahankan +; tidak menebak kode negara. Simpan atomik dengan source field. | APPROVED-USER — delegated |
+| DEC-098 | B10 lifecycle RECEIVED/IN_PROGRESS/READY_FOR_HANDOVER/PARTIALLY_HANDED_OVER/HANDED_OVER/CANCELLED; partial status hanya jika DEC-093 aktif; payment status terpisah dan derived. Unit MVP KG/PCS/PAIR/ITEM; KG gram, unit lain hitungan; service_id wajib, variant_id nullable. | APPROVED-USER — delegated |
+| DEC-099 | Formula B8/B9 memakai integer/basis points; basis fee SERVICE_ITEM dan ORDER ditetapkan; fee tidak compounding; rounding half-up per baris. Persentase non-negatif tanpa cap global 100%. | APPROVED-USER — delegated |
+| DEC-100 | B12 menyimpan fee template reference nullable dan snapshot kode/nama/jenis/nilai/basis; order_item nullable dengan composite FK; PRICE_CORRECTION memakai ADD/DEDUCT eksplisit. | APPROVED-USER — delegated |
+| DEC-101 | B10 wajib payload_hash SHA-256 canonical payload; key sama+hash sama dedupe, key sama+hash berbeda conflict. Create order/header/item/nomor G3 atomik; minimal satu item. | APPROVED-USER — delegated |
+| DEC-102 | Follow-up PENDING→COMPLETED/CANCELLED; completed/cancel timestamps konsisten; consent append-only, current state berdasarkan (created_at,id), marketing consent terpisah. | APPROVED-USER — delegated |
+| DEC-103 | B15 membawa order_id dan allocation_unit_code_snapshot; composite FK mengikat work group dan order item ke order yang sama; alokasi KG memakai actual_weight_grams; alokasi kumulatif atomik. | APPROVED-USER — delegated |
+| DEC-104 | Semua FK tenant-aware; RESTRICT untuk histori/transaksi; arsip/nonaktif untuk master; FK SQLite wajib aktif setiap koneksi. | APPROVED-USER — delegated |
+| DEC-105 | Index awal untuk pencarian pelanggan, daftar/pelanggan order, dan FK nyata; prefix search MVP; tanpa FTS5 spekulatif. | APPROVED-USER — delegated |
+| DEC-106 | Revision append-only dan atomik dengan perubahan order; pembayaran/ledger tidak ditimpa; pembatalan/refund melalui transaksi koreksi domain terkait. | APPROVED-USER — delegated |
+
+
+## DEC-107–115 — Finalisasi teknis fisik Domain A–H (11 Desember 2026)
+
+Status: **APPROVED-USER (delegated technical recommendation)** untuk keputusan yang merupakan penyelesaian constraint/kontrak teknis; keputusan ini tidak mengubah scope bisnis dan tidak membuktikan implementasi.
+
+| ID | Keputusan | Status |
+|---|---|---|
+| DEC-107 | Domain C: candidate key C3 UNIQUE(business_id,order_id,order_item_id,id), C7 UNIQUE(business_id,order_id,order_item_id,id), C11 UNIQUE(business_id,order_id,id). C15 wajib tepat satu sumber pemicu (incident atau quality_check) dengan composite FK yang membuktikan business/order/item yang sama. C4 event menunjuk C3 snapshot; C12 menunjuk C11 handover dalam order yang sama. | APPROVED-USER — delegated technical |
+| DEC-108 | Domain D: source mapping D16/D19 ditetapkan per transaction_type; TOP_UP memakai source_payment_id IN, PAYMENT memakai source_order_id OUT, TRANSFER memakai deposit_transfer_id/credit_transfer_id dan membuat pasangan OUT/IN, REVERSAL memakai reference_transaction_id dengan amount sama dan direction kebalikan, ADJUSTMENT tanpa source FK dengan reason+owner approval. Partial UNIQUE reference_transaction_id membatasi satu full reversal per sumber; deposit/credit dan tenant harus sama. D17/D19A header + tepat dua ledger entry TRANSFER atomik. D5.deposit_transaction_id/D6.credit_transaction_id masing-masing menunjuk D16/D19 TOP_UP secara unik; payment_id/source_payment_id dan allocated_amount/amount harus sama; top-up dapat dibagi ke akun berbeda, tetapi tidak diulang pada akun sama; seluruh alokasi dibuat atomik; D16/D19 tidak membuat D7/D8; TOP_UP hanya mereferensikan D3 yang sudah diposting; PAYMENT mengurangi saldo; refund kas nyata tetap melalui D12. | APPROVED-USER — delegated technical |
+| DEC-109 | Domain E: reward redemption hanya mendebit poin saat FULFILLED, bukan APPROVED; debit dan lot allocation atomik. Pending/rejected/cancelled sebelum fulfillment tidak debit; pembatalan setelah debit wajib reversal. Earning hanya setelah full handover. | APPROVED-USER — delegated technical |
+| DEC-110 | Domain F: F3 movement ledger memiliki per-item monotonic movement_sequence; F13 menyimpan snapshot_movement_sequence sebagai cutoff stok opname. Sampai DEC-OPEN-04/05 ditutup, tidak ada costing method FIFO/weighted-average dan tidak ada unit conversion implisit; hanya base unit yang boleh digunakan. | APPROVED-USER — delegated technical |
+| DEC-111 | Domain G: G3 sequence monotonic; nomor committed tidak pernah dipakai ulang, gap diperbolehkan, alokasi nomor dan dokumen satu transaksi, dan nomor tidak ditampilkan sebelum commit. G6 melarang document_type OTHER sampai sumber FK/whitelist eksplisit tersedia. | APPROVED-USER — delegated technical |
+| DEC-112 | Domain G: G14 storage_path adalah relative path app-private. File import disalin dan checksum diverifikasi sebelum metadata aktif; SAF URI hanya sumber import, bukan jaminan file permanen. Kegagalan copy/checksum membatalkan metadata; orphan dibersihkan melalui reconciliation. | APPROVED-USER — delegated technical |
+| DEC-113 | Domain H LOCAL: H-L04 outbox+payload_hash idempotent; H-L05 cursor maju atomik setelah page commit; H-L06 konflik immutable dan bukan LWW; H-L07 cache announcement versioned+signed; H-L08 ACK unik per announcement/version/user dan ACK resmi hanya setelah server confirm. | APPROVED-USER — delegated technical |
+| DEC-114 | Domain H SERVER: H34 announcement wajib version/hash/signature/key metadata dan immutable version; H35 target menggunakan typed FK bukan polymorphic reference; H36 menggunakan partial unique untuk ACK user-specific dan business-level. H22 invoice item snapshot/quantity/tax/discount fields masih OPEN. Engine, RLS/service authorization, API, auth, key lifecycle tetap menunggu DEC-058/OPEN-06/07; server DDL deferred. | APPROVED-USER — delegated technical, server DDL deferred |
+| DEC-115 | Global schema freeze hanya boleh diberikan setelah TECH-VERIFY pada slice implementasi: DDL/Room schema, migration, FK/UNIQUE/CHECK/index, tenant-negative, atomicity/idempotency/concurrency, append-only/snapshot, CI, dan uji perangkat. APK build success tidak memenuhi gate database. | APPROVED-USER — delegated technical |
+
+## DEC-116–122 — Implementasi database lokal A/B/C/D/G (11 Desember 2026)
+
+Status: **APPROVED-USER — delegated technical recommendation**. Keputusan ini menetapkan bentuk schema/migration lokal, bukan menyatakan implementasi Room telah lulus.
+
+| ID | Keputusan | Status |
+|---|---|---|
+| DEC-116 | Room schema target dinaikkan bertahap v5→v6 A, v6→v7 B, v7→v8 C, v8→v9 D, v9→v10 G. A1–A5/A11 direbuild aman pada v5→v6; A6/A7 dibuat baru. Schema export 5.json wajib dipulihkan dari source/build otoritatif sebelum migration. | APPROVED-USER — delegated |
+| DEC-117 | D20 menunggu F6; G18 menunggu F19; G19 menunggu F22; G13 promotion_communication_id tetap NULL sampai E26. D7 supplier_payment_id reserved dan source posting diblokir sampai D20/F6 tersedia. Tidak boleh membuat placeholder parent. | APPROVED-USER — delegated |
+| DEC-118 | D21 account_transfers wajib memiliki idempotency_key NOT NULL + UNIQUE(business_id,idempotency_key) agar retry tidak membuat dua transfer. | APPROVED-USER — delegated |
+| DEC-119 | G22 backup_files ditambah attachment_id nullable + composite FK ke G14. Baris ATTACHMENT wajib mengisi attachment_id; kategori lain NULL. Backup FULL wajib mencakup semua attachment ACTIVE dan gagal bila ada attachment MISSING. | APPROVED-USER — delegated |
+| DEC-120 | D22 owner funding membatasi CAPITAL_RETURN terhadap net CAPITAL_CONTRIBUTION dan OWNER_LOAN_REPAYMENT terhadap net OWNER_LOAN_RECEIVED per owner/business. Hanya transaksi POSTED yang dihitung; posting dan validasi satu transaksi atomik. | APPROVED-USER — delegated |
+| DEC-121 | A7 SKIPPED wajib completed_at sebagai waktu skip; NOT_STARTED/IN_PROGRESS tidak boleh memiliki completed_at. | APPROVED-USER — delegated |
+| DEC-122 | G3 sequence tidak bergantung pada SQLite RETURNING sebelum minimum SQLite Android dibuktikan. Gunakan write-locked transaction, increment next_number, baca nomor yang dialokasikan, dan insert dokumen dalam transaksi yang sama. | APPROVED-USER — delegated |

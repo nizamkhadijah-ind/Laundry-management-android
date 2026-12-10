@@ -2939,3 +2939,38 @@ Kas kecil menggunakan akun PETTY_CASH; top-up melalui transfer internal; pengelu
 
 ### D23 — cash_counts
 D23 menyimpan setiap pemeriksaan fisik akun PETTY_CASH, termasuk hitung tanpa selisih. `financial_accounts` 1:N `cash_counts`; `users` 1:N sebagai counted_by/approved_by; `cash_counts` 1:0..1 `account_adjustments`. Selisih dihitung sistem dari physical_amount dikurangi ledger_balance_snapshot; hanya selisih yang disetujui owner menghasilkan `account_adjustments` berkategori `CASH_VARIANCE`. Cash count bukan sumber `financial_transactions` langsung.
+
+
+## Addendum audit fisik Domain B — DOC-028 / DEC-094–106 (10 Desember 2026)
+
+Spesifikasi fisik kandidat Domain B dirinci pada docs/DOMAIN_B_PHYSICAL_DATABASE_SPECIFICATION.md. Interpretasi relasi konseptual yang mengikat:
+- orders wajib memiliki minimal satu order_items; header dan detail disimpan atomik. Idempotency memakai (business_id,idempotency_key) serta payload_hash untuk membedakan retry identik dan payload konflik.
+- order_adjustments dapat berada pada tingkat item atau order. Jika terkait B9, referensi template disimpan nullable dan formula/basis fee disnapshot; FK item mengikat (business_id,order_id,order_item_id).
+- order_revisions adalah histori append-only; revisi tidak mengubah atau menghapus pembayaran/ledger domain lain.
+- order_work_group_items wajib membawa order_id agar composite FK membuktikan work group dan order item berada pada order yang sama. B15 adalah MVP Lanjutan.
+- Semua FK operasional bertenant menyertakan business_id; jangan memakai FK tunggal yang membuka cross-business reference.
+- Status lifecycle B10 bersifat tingkat tinggi; tahap produksi rinci dan snapshot workflow tetap Domain C.
+
+Status: spesifikasi konseptual dan relasi kandidat telah diselaraskan untuk review. DDL, migration, dan TECH-VERIFY tetap belum dilakukan.
+
+## Addendum relasi fisik dan integritas — DOC-036 (11 Desember 2026)
+
+- C4 wajib menunjuk C3 snapshot tahap dengan composite FK business+order+order_item+snapshot_id.
+- C12 wajib menunjuk C11 handover dengan composite FK business+order+handover_id; handover dan item harus berada pada order sama.
+- C15 wajib memiliki tepat satu sumber: C13 incident pada order yang sama atau C7 quality_check pada order/item yang sama. Candidate keys parent ditetapkan pada DOC-036/DEC-107.
+- D17 mengikat tepat dua D16 ledger entries OUT/IN; D19A mengikat tepat dua D19 ledger entries OUT/IN. Transfer header dan dua entry dibuat atomik.
+- E9/E21 debit lot points hanya ketika FULFILLED; approval tidak sama dengan debit.
+- F3 movement ledger menggunakan per-item movement_sequence; F13 menyimpan snapshot_movement_sequence sebagai cutoff.
+- H-L07 cache announcement hanya menerima signed/versioned H34 content; H-L08 ACK lokal bukan authoritative sampai server mengonfirmasi.
+- H35 target announcement memakai typed FK ke package/business/partner, bukan polymorphic target_reference_id.
+- Tidak ada relasi FK antara LOCAL dan SERVER. Stable ID dan API/signed payload adalah boundary integrasi.
+
+Addendum ini menjelaskan constraint fisik; tidak mengubah kardinalitas konseptual selain yang secara eksplisit ditetapkan pada DEC-107–114.
+
+## Addendum implementasi lokal A/B/C/D/G — DOC-037
+
+- D21 account_transfers memiliki idempotency_key untuk mencegah duplicate transfer.
+- D5/D6 mengikat D3 payment ke D16/D19 TOP_UP melalui deferred FK dan UNIQUE ledger reference.
+- G22 backup_files mengikat file_category ATTACHMENT ke G14 attachments melalui attachment_id; ini bukan FK lintas-domain/server.
+- D20→F6, G18→F19, G19→F22, dan G13→E26 tetap deferred; tidak ada placeholder parent atau FK lokal ke server.
+- Candidate keys C3/C7/C11 dan source XOR C15 tetap mengikuti DEC-107.
