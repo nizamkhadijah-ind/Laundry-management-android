@@ -19,9 +19,9 @@ Verifikasi dibedakan menjadi:
 | Prioritas | ID | Dokumen aktif | Yang harus diverifikasi | Temuan awal | Status |
 |---|---|---|---|---|---|
 | P0 | DOC-013 | `DECISION_REGISTER.md` | Status APPROVED-USER vs baseline; tautan pesan sumber; keputusan OPEN/DEFERRED; nomor dan tanggal keputusan | DEC-068–071 dan DEC-OPEN-13–15 cocok dengan persetujuan eksplisit yang ditelusuri; keputusan berstatus APPROVED-BASELINE lain belum seluruhnya ditautkan ke pesan pengguna | PARTIALLY VERIFIED |
-| P0 | DOC-005 | `ERD_INDUK_FINAL.md`, `DATABASE_ERD.md`, `DATABASE_PHYSICAL_SPECIFICATION.md` | Inventaris nama unik; lokasi LOCAL/SERVER; pemilik domain; relasi; cardinality; composite FK; delete/update; index; constraint; migration boundary | Baseline jumlah/ownership 172 (140 LOCAL+32 SERVER) dan keputusan relokasi telah dicocokkan; relasi, cardinality, PK/FK, index, constraints, dan migration boundary belum TECH-VERIFIED | PARTIALLY VERIFIED |
-| P0 | DOC-006 | `DATA_DICTIONARY_FINAL.md`, `DATA_DICTIONARY_GROUP_A.md` | Satu definisi kanonis per tabel; ID/domain; kolom; tipe; nullability/default; PK/FK; unique/check/index; relasi | Ownership dan keputusan G1–G3/legacy A8–A10 telah dicocokkan; H-L07/H-L08 kini memiliki rancangan kolom/PK/unique key; tipe fisik, nullability/default, FK/index/DDL dan relasi keseluruhan belum TECH-VERIFIED | PARTIALLY VERIFIED |
-| P0 | — | `MASTER_TABLE_INVENTORY.md` | 172 identitas fisik +1 kandidat; tahap produk; source of truth; PK; fase implementasi/migrasi; sumber; owner; database; approval; sinkronisasi ERD/DD | Metadata inventaris diperkaya pada commit `3eae984b5c5064fbc41e054cd847334e94f50af8`, koreksi ID H34/H35 pada `bec3ce1f8e965c1e2b79c8e082fa8b312a7843b0`, dan pemetaan sumber domain serta koreksi M4 rework pada `ecd8f10067b5b0b32304f3249accd911f790b4b8`; Audit inventaris lintas Domain A–H telah memeriksa 172 identitas fisik: 140 LOCAL+32 SERVER, 171 nama berbeda, 172 DD ID unik, 75 MVP Inti+97 MVP Lanjutan. Nama/domain/database/DD ID cocok; label tahap produk pada 172 DD ID lengkap tanpa mismatch; klasifikasi ERD yang memiliki label cocok dengan inventaris. H-L07/H-L08 sudah memiliki rancangan nama kolom, PK UUIDv4, unique key, soft-withdrawal, dan pembagian retry ke H-L04 yang disetujui pengguna; tipe fisik final, signature verification, API/DDL dan uji retensi tetap OPEN; D21 sudah direkonsiliasi dari spesifikasi rinci transkrip (29). Pemetaan pesan pengguna per baris masih OPEN, dan relasi/FK/constraint/index/DDL seluruh domain belum TECH-VERIFIED. Rincian audit per domain ada pada bagian 2F–2M; rekonsiliasi label DD pada 2N. | PARTIALLY VERIFIED |
+| P0 | DOC-005 | `ERD_INDUK_FINAL.md`, `DATABASE_ERD.md`, `DATABASE_PHYSICAL_SPECIFICATION.md` | Inventaris nama unik; lokasi LOCAL/SERVER; pemilik domain; relasi; cardinality; composite FK; delete/update; index; constraint; migration boundary | Baseline aktif 175 identitas fisik (143 LOCAL+32 SERVER; 174 nama berbeda) dan ownership telah direkonsiliasi; relasi, cardinality, PK/FK, index, constraints, dan migration boundary belum TECH-VERIFIED | PARTIALLY VERIFIED |
+| P0 | DOC-006 | `DATA_DICTIONARY_FINAL.md`, `DATA_DICTIONARY_GROUP_A.md` | Satu definisi kanonis per tabel; ID/domain; kolom; tipe; nullability/default; PK/FK; unique/check/index; relasi | Baseline 175 (143 LOCAL+32 SERVER; 174 nama berbeda); H-L07/H-L08 SPECIFICATION-RESOLVED; keputusan Domain D DEC-079–082 telah dimasukkan termasuk settlement, transfer kredit, account adjustment, enam sumber transaksi, dan credit limit. Detail tipe fisik, nullability/default, composite FK, index, DDL, serta constraint runtime belum TECH-VERIFIED | PARTIALLY VERIFIED |
+| P0 | — | `MASTER_TABLE_INVENTORY.md` | 175 identitas fisik +1 kandidat; tahap produk; source of truth; PK; fase implementasi/migrasi; sumber; owner; database; approval; sinkronisasi ERD/DD | Baseline aktif 175 identitas fisik: 143 LOCAL+32 SERVER, 174 nama berbeda; 175 DD ID unik; `app_update_records` tetap kandidat di luar baseline. Domain D 24 LOCAL. Provenance pesan pengguna per baris masih OPEN; audit relasi/FK/constraint/index/DDL seluruh domain belum TECH-VERIFIED. H-L07/H-L08 dan D21 telah SPECIFICATION-RESOLVED pada tingkat rancangan, bukan TECH-VERIFIED. | PARTIALLY VERIFIED |
 | P0 | DOC-009 | `BUSINESS_RULES.md` | Aturan transaksi/ledger, order, payment, handover, reward, stock, tenant, offline; keputusan terbuka | Aturan keuangan utama cocok dengan keputusan eksplisit 7 Des; detail settlement dan beberapa struktur ledger masih belum memiliki desain fisik; aturan domain lain belum seluruhnya ditelusuri ke sumber | PARTIALLY VERIFIED |
 | P0 | DOC-004 | `FUNCTIONAL_SPECIFICATION_A-H.md` | Alur per domain; aktor/permission; validasi; state; error/offline; sinkronisasi aturan dengan business rules dan schema | Cakupan pembayaran dan CRM sudah diperiksa terhadap keputusan eksplisit; alur/permission/state/error per domain dan keterkaitan schema belum seluruhnya diaudit | PARTIALLY VERIFIED |
 | P0 | DOC-003 | `MVP_SCOPE_AND_ACCEPTANCE.md` | Batas MVP vs lanjutan; acceptance per fitur; dependency; bukti penerimaan | Batas MVP keuangan/CRM telah dicocokkan pada level keputusan; acceptance rinci, dependency, dan test case negatif belum lengkap | PARTIALLY VERIFIED |
@@ -41,7 +41,7 @@ Verifikasi dibedakan menjadi:
 
 Transkrip mentah `Rancang Aplikasi Laundry (7)` tanggal 7 Desember 2026 telah diperiksa pada rangkaian pesan pembayaran. Pengguna secara eksplisit menyetujui metode pembayaran yang dapat dikonfigurasi, pembayaran gabungan/metode campuran, pembayaran lintas pesanan dan lintas pelanggan, payer pihak ketiga, deposit, saldo titipan, piutang, refund, pengeluaran, transfer akun, setoran/penarikan, serta koreksi beralasan dan audit. Keputusan dicatat sebagai DEC-068–DEC-071.
 
-Dokumen Product Specification, MVP Scope, Functional Specification, dan Business Rules telah diselaraskan pada tingkat ruang lingkup. Data Dictionary D5, D6, D13–D19 dan D21 telah diselaraskan dengan keputusan keuangan; B2–B4 (`customer_notes`, `customer_preferences`, `customer_follow_ups`) juga dikoreksi menjadi MVP Inti sesuai keputusan CRM sederhana. Master inventory kini memakai kunci database-qualified: 172 identitas fisik/171 nama berbeda; `app_update_records` dikeluarkan sebagai kandidat belum disahkan. **Ini belum berarti skema fisiknya lulus:** grouping satu proses pembayaran multi-metode, identitas payer terstruktur, transfer saldo titipan antar pelanggan, sumber transaksi koreksi akun, dan field credit limit per customer masih harus dirancang dan diverifikasi. Risk Register mencatat R-FIN-01 sampai R-FIN-04.
+Dokumen Product Specification, MVP Scope, Functional Specification, dan Business Rules telah diselaraskan pada tingkat ruang lingkup. Data Dictionary dan dokumen database telah memasukkan keputusan Domain D terbaru. Baseline inventory aktif 175 identitas fisik (143 LOCAL+32 SERVER; 174 nama berbeda); `app_update_records` tetap kandidat di luar baseline. **Ini belum berarti skema fisiknya lulus:** detail composite FK, CHECK/UNIQUE/index, isolasi tenant, posting atomik, dan migration masih harus diverifikasi. R-FIN-01/02/03/06 telah specification-resolved; R-FIN-07 tetap terbuka untuk pemetaan ledger kas dan transaksi pemilik.
 
 ## 3. Urutan kerja verifikasi
 
@@ -137,9 +137,9 @@ Status PARTIALLY VERIFIED berarti bagian yang disebutkan telah diperiksa terhada
 | DOC-002 Implementation Roadmap | BELUM LENGKAP | PARTIAL | Perlu disinkronkan dengan status repository aktual, dependency, acceptance gate, dan bukti milestone. |
 | DOC-003 MVP Scope & Acceptance | BELUM LENGKAP | PARTIAL | Batas scope sudah ada, tetapi acceptance per fitur, test case rinci, dependency, dan kriteria lulus belum lengkap. |
 | DOC-004 Functional Specification A–H | BELUM LENGKAP | PARTIAL | Cakupan domain ada, tetapi alur, aktor/permission, validasi, state/error/offline, serta sinkronisasi schema belum lengkap untuk seluruh domain; Domain B perlu rekonsiliasi. |
-| DOC-005 ERD Induk / Database ERD / Physical Specification | BELUM LENGKAP | PARTIAL | Dokumen ERD sendiri menyatakan daftar tabel bernomor belum diperbarui; relasi/kolom/PK/FK/index/constraints belum TECH-VERIFIED. |
-| DOC-006 Data Dictionary | BELUM LENGKAP | PARTIAL | Inventaris nama dan ownership direkonsiliasi, tetapi detail fisik 172 identitas belum lengkap; H-L07/H-L08 belum memiliki definisi kolom. |
-| Master Table Inventory | BELUM LENGKAP | PARTIAL | Metadata dasar 172 identitas kini mencakup tahap produk, source of truth, PK, fase implementasi/migrasi. Provenance pesan per tabel, definisi H-L07/H-L08, rekonsiliasi field D21, dan audit kolom/relasi/constraint masih belum lengkap. |
+| DOC-005 ERD Induk / Database ERD / Physical Specification | BELUM LENGKAP | PARTIAL | Baseline 175 identitas telah diselaraskan; relasi/kolom/PK/FK/index/constraints dan migration belum TECH-VERIFIED. |
+| DOC-006 Data Dictionary | BELUM LENGKAP | PARTIAL | Baseline/ownership dan keputusan Domain D telah diselaraskan; definisi fisik lengkap, composite FK, CHECK/UNIQUE/index, dan validasi runtime untuk 175 identitas belum TECH-VERIFIED. H-L07/H-L08 sudah SPECIFICATION-RESOLVED. |
+| Master Table Inventory | BELUM LENGKAP | PARTIAL | Baseline 175 identitas/143 LOCAL+32 SERVER telah diselaraskan; provenance pesan pengguna per baris dan audit teknis kolom/relasi/constraint masih belum lengkap. H-L07/H-L08 dan D21 specification-resolved, belum TECH-VERIFIED. |
 | DOC-007 System Architecture | BELUM LENGKAP | PARTIAL | Prinsip/layer dan batas lokal-server sudah ditulis; keputusan backend, hosting, auth pusat, enkripsi DB, deployment, dan strategi sinkronisasi final masih terbuka. |
 | DOC-008 API & Sync Contract | LENGKAP sebagai baseline konseptual; kontrak implementasi BELUM LENGKAP dan memang DEFERRED | BASELINE | Semantik idempotency, retry, conflict, tenant dan cursor telah dicatat. Endpoint, payload, auth, error schema, rate limit, versioning rinci belum dibekukan karena sync bukan dependensi MVP lokal pertama. |
 | DOC-009 Business Rules | LENGKAP untuk aturan bisnis tingkat produk yang telah disepakati | PARTIAL | Aturan utama order, pelanggan, pembayaran, saldo, piutang, refund dan operasional sudah dicatat. Detail settlement/ledger, FIFO, konversi satuan, preset, dan ekonomi mitra masih OPEN atau butuh spesifikasi teknis. |
@@ -156,7 +156,7 @@ Master Table Inventory diperbarui dan diverifikasi ulang pada `main`:
 - 172 identitas fisik: 140 LOCAL dan 32 SERVER; 171 nama berbeda; `app_update_records` tetap kandidat di luar baseline.
 - Metadata tahap produk, source of truth, PK yang tercatat, fase implementasi, fase migrasi, sumber dokumen, status persetujuan, status verifikasi, dan catatan kini tersedia pada seluruh baris.
 - Klasifikasi kerja mengikuti DOC-003 dan keputusan pengguna: 75 identitas MVP Inti dan 97 MVP Lanjutan. Ini klasifikasi cakupan produk, bukan instruksi membuat semua tabel sekaligus.
-- 172 identitas kini memiliki PK rancangan/tercatat; H-L07/H-L08 baru pada tingkat spesifikasi dan belum TECH-VERIFIED.
+- Baseline terbaru 175 identitas fisik (143 LOCAL+32 SERVER; 174 nama berbeda); PK rancangan/tercatat bukan bukti PK sudah ditegakkan oleh DDL. H-L07/H-L08 tetap belum TECH-VERIFIED.
 - Ditemukan dan dikoreksi salah referensi DD ID: `central_announcements` adalah H34, sedangkan `announcement_targets` adalah H35.
 - `account_transfers` memiliki perbedaan penamaan/kelengkapan field antara transkrip dan Data Dictionary; tetap PARTIAL.
 - Sumber transkrip per baris masih berupa rujukan domain/percakapan, belum ditautkan sampai node pesan pengguna. Karena itu dokumen tetap PARTIAL dan belum FINAL.
@@ -234,15 +234,15 @@ Hasil:
 ## 2I. Audit Master Table Inventory — Domain D
 
 **Tanggal:** 2026-12-10  
-**Cakupan:** 21 tabel Domain D / LOCAL.
+**Cakupan historis:** 21 tabel Domain D / LOCAL pada snapshot sebelum penambahan D3A, D8A, dan D19A. Baseline Domain D saat ini 24 LOCAL.
 
 Hasil:
-- 21/21 nama dan ID D1–D21 cocok antara inventaris, ERD, dan Data Dictionary.
+- Hasil 21/21 merupakan snapshot historis; setelah tiga identitas fisik tambahan disetujui, cakupan Domain D menjadi 24 LOCAL dan harus dibaca bersama audit terbaru.
 - Klasifikasi 20 MVP Inti/1 MVP Lanjutan diselaraskan dengan keputusan keuangan DEC-068–DEC-071; `supplier_payments` tetap Lanjutan.
 - ERD diperbarui agar D1–D19 dan D21 menjadi MVP Inti, sama dengan Data Dictionary dan keputusan pengguna.
 - Tiga tabel alokasi pembayaran tetap terpisah; `supplier_payments` hanya D dan `inventory_purchase_payments` tetap F.
 - D21 `account_transfers` belum lengkap: transkrip dan DD berbeda pada nama field, dan DD mengakui tiga nama kolom belum tersedia. Tetap OPEN.
-- Settlement multi-metode, payer terstruktur, alokasi lintas pelanggan, koreksi ledger, DDL lengkap, FK/index/constraint fisik tetap PARTIAL/OPEN.
+- Settlement grouping/payer, transfer kredit, account adjustment, dan credit limit kini specification-resolved melalui DEC-079–082; validasi composite FK, CHECK/UNIQUE/index, atomic posting, idempotency, dan DDL tetap OPEN.
 
 **Status:** identitas, ownership, dan klasifikasi lulus cross-check; Domain D belum TECH-VERIFIED.
 
@@ -320,7 +320,7 @@ Hasil:
 - Semua Domain H diklasifikasikan MVP Lanjutan sesuai DOC-003; label MVP Inti lama pada H1–H9 diselaraskan di ERD/DD.
 - SERVER authoritative untuk registrasi, langganan, lisensi, approval, sync events, dan pengumuman. LOCAL hanya antrean/outbox/cache/cursor/conflict; tidak ada FK lintas DB.
 - H34 `central_announcements`, H35 `announcement_targets`, H36 `announcement_acknowledgements` dipertahankan. Jangan mengubah H36 menjadi `central_announcement_acknowledgements` tanpa keputusan baru.
-- H-L07/H-L08 hanya memiliki nama dan fungsi; kolom/PK/unique/retry/retensi masih OPEN.
+- H-L07/H-L08 telah SPECIFICATION-RESOLVED (kolom, PK, unique key, snapshot/soft withdrawal, idempotency/ACK, retry didelegasikan ke H-L04); DDL, tipe fisik, signature/API, retensi, dan uji runtime belum TECH-VERIFIED.
 - API/sync contract, endpoint/payload/auth/versioning, DDL/index/constraint lokal/server belum TECH-VERIFIED.
 
 **Status:** identitas, ownership, database boundary, SoT, dan klasifikasi lulus cross-check; definisi H-L07/H-L08 dan implementasi sinkronisasi tetap OPEN.
@@ -494,14 +494,40 @@ DOC-015 lengkap hanya sebagai register awal; pengelolaan eksekusi risiko belum l
 - **SOURCE/CROSS-VERIFIED parsial:** inventaris identitas/ownership/klasifikasi A–H, keputusan keuangan DEC-068–071 dan DEC-077/078, ownership DEC-OPEN-13–15, G1–G3 DEC-075, applicationId DEC-076, D21, dan rancangan H-L07/H-L08 telah direkonsiliasi pada cakupan yang dijelaskan.
 - **TECH-VERIFIED:** belum ada domain database A–H yang lulus menyeluruh. Domain A hanya memiliki bukti syntax test untuk kandidat historis; tidak setara dengan schema Room/migration/data-integrity test.
 - **FINAL:** belum ada dokumen induk yang dinyatakan FINAL setelah seluruh gerbang yang relevan.
-- **Pembangunan bertahap:** implementasi milestone boleh dimulai hanya jika dokumen dan skema untuk milestone tersebut telah melewati gate lokalnya. Tidak perlu menunggu semua 172 tabel, tetapi jangan membangun fitur di atas definisi fisik yang masih OPEN.
+- **Pembangunan bertahap:** implementasi milestone boleh dimulai hanya jika dokumen dan skema untuk milestone tersebut telah melewati gate lokalnya. Tidak perlu menunggu semua 175 identitas, tetapi jangan membangun fitur di atas definisi fisik yang masih OPEN.
 
 ### 2T.5 Urutan tindakan yang diperbarui
 
-1. Tutup gap desain fisik Domain D sebelum membekukan DDL: settlement grouping, payer/debtor, alokasi lintas order/customer, transfer saldo titipan/customer credit, credit limit, account adjustment/cash variance, dan ledger kas kecil/transaksi pemilik.
+1. Tutup verifikasi teknis Domain D berdasarkan desain yang telah disetujui: composite FK tenant-aware, kepemilikan payer/order/customer, batas alokasi, CHECK/partial UNIQUE enam sumber `financial_transactions`, ledger transfer OUT/IN, approval, atomic posting, idempotency, reversal, dan migration. R-FIN-01/02/03/06 bukan lagi gap keputusan konseptual; R-FIN-07 (ledger kas kecil/transaksi pemilik) masih memerlukan pemetaan sumber/ledger dan rekonsiliasi lintas dokumen.
 2. Rekonsiliasi keputusan dan spesifikasi B-01–B-14 sebelum membekukan DDL Domain B; empat CREATE TABLE historis bukan schema lengkap.
 3. Lanjutkan audit constraint per tabel A–H dengan bukti DDL/schema aktual; jangan mengulang audit inventaris yang sudah lulus.
 4. Lengkapi provenance sumber per tabel, lalu audit DOC-003/004/007/010/011/014 berdasarkan kebutuhan MVP dan dependency.
 5. Turunkan test case yang dapat dijalankan dan simpan bukti build/CI/perangkat hanya setelah benar-benar dieksekusi.
 
 **Batas perubahan:** pembaruan ini hanya memperbaiki status audit dan rencana. Tidak mengubah keputusan produk, ownership, applicationId, schema, DDL, migration, atau kode aplikasi.
+
+## 2Y. Snapshot rekonsiliasi terbaru — 2026-12-10
+
+Bagian ini menggantikan status lama yang bertentangan pada snapshot 2T dan subbagian historis terkait. Catatan lama dipertahankan sebagai jejak audit, bukan status saat ini.
+
+### 2Y.1 Baseline dan ownership
+
+- Baseline aktif: **175 identitas fisik = 143 LOCAL + 32 SERVER; 174 nama berbeda**. `app_update_records` tetap kandidat dan tidak dihitung.
+- Domain A–H: A7, B15, C15, D24, E26, F23, G25, H8 LOCAL; Domain D naik dari 21 menjadi 24 LOCAL.
+- Ownership G1–G3 dan legacy pointer A8–A10 tetap satu identitas fisik per tabel. Domain E/H ownership dan cache/server-authoritative boundary tetap mengikuti ERD Induk dan Master Table Inventory.
+
+### 2Y.2 Domain D — keputusan spesifikasi yang sudah ditutup
+
+- **DEC-079 — settlement:** `payment_settlements` mengelompokkan satu proses; `payments.settlement_id` wajib; `payer_customer_id` nullable dan snapshot payer dipertahankan. Settlement dapat melibatkan beberapa order/customer, dengan validasi dan approval lintas customer.
+- **DEC-080 — transfer deposit/kredit:** `customer_deposit_transfers` dan `customer_credit_transfers` adalah header terpisah; ledger D16/D19 wajib membentuk pasangan OUT/IN identik secara atomik, tidak boleh membuat saldo negatif, dan koreksi menggunakan reversal.
+- **DEC-081 — account adjustment:** `account_adjustments` adalah sumber eksplisit; `financial_transactions` mempunyai tepat satu dari enam FK sumber: `payment_id`, `expense_payment_allocation_id`, `refund_id`, `supplier_payment_id`, `account_transfer_id`, atau `account_adjustment_id`.
+- **DEC-082 — credit limit:** `customers.credit_limit_amount` INTEGER Rupiah; 0 berarti tanpa fasilitas, nilai positif adalah batas, NULL berarti tanpa batas; perubahan diaudit dan pengecualian over-limit memerlukan persetujuan pemilik.
+- R-FIN-01, R-FIN-02, R-FIN-03, dan R-FIN-06 berstatus **SPECIFICATION-RESOLVED / TECHNICAL VERIFICATION OPEN**, bukan gap keputusan desain. R-FIN-07 tetap OPEN untuk pemetaan ledger kas kecil dan transaksi pemilik. R-FIN-05 hanya ditutup pada pemulihan spesifikasi field D21, bukan DDL.
+- Belum ada klaim TECH-VERIFIED: composite FK tenant-aware, CHECK/partial UNIQUE, index, posting atomik, concurrency/idempotency, reversal, dan migration masih perlu bukti implementasi serta pengujian.
+
+### 2Y.3 Status dokumen dan tindakan
+
+- `DATA_DICTIONARY_FINAL.md` telah diselaraskan pada commit `f83a17d67d13b06918173ea82357e0b6a5308cc7`; `DATABASE_CONSTRAINT_AUDIT_A-H.md` pada `76adf50e8c260cbd35a75f33d6081183b4c958e6`; `OPEN_ISSUES_RISK_REGISTER.md` pada `9b51e03d1a4e5d6aa8867383980d688a2c70b6f8`. Ketiganya tetap dokumen spesifikasi/audit, bukan bukti DDL runtime.
+- DOC-005, DOC-006, dan Master Table Inventory tetap PARTIALLY VERIFIED; tidak ada domain database A–H yang lulus TECH-VERIFIED menyeluruh. Tidak ada dokumen induk yang FINAL.
+- Prioritas berikutnya: (1) rekonsiliasi ledger kas kecil/transaksi pemilik R-FIN-07 lintas Decision Register, ERD, Data Dictionary, Physical Specification, Business Rules, dan Risk Register; (2) audit teknis constraint/relasi Domain D dengan skema/DDL nyata; (3) lanjutkan Domain B dan provenance sumber per tabel. Tidak membuat tabel/kolom/DDL/migration baru tanpa keputusan dan gate yang sesuai.
+- Audit ini hanya memperbarui status dokumentasi. Tidak menjalankan build, workflow, unit test, migration, atau uji perangkat; tidak ada klaim PASS implementasi.
