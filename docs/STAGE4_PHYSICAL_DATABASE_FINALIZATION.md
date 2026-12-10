@@ -1,0 +1,169 @@
+# DOC-026 — Finalisasi Spesifikasi Fisik Database per Domain (Tahap 4)
+
+**Tanggal:** 10 Desember 2026  
+**Status tahap:** IN PROGRESS / PARTIAL.  
+**Ruang lingkup deliverable ini:** koreksi baseline dan finalisasi spesifikasi kandidat untuk dependency Domain A pada slice M1-02. Ini bukan DDL, bukan migration, bukan TECH-VERIFY PASS, dan bukan global schema freeze.
+
+## 1. Prinsip finalisasi
+
+Spesifikasi fisik harus lengkap per tabel dan per database sebelum implementasi. Untuk setiap tabel, sumber kanonis harus saling cocok:
+- Master Table Inventory: identitas, domain, database LOCAL/SERVER, fase.
+- ERD Induk Final: relasi dan kardinalitas.
+- Data Dictionary Final: kolom, tipe, nullability, default, makna.
+- Database Physical Specification: PK/FK, UNIQUE/CHECK, index, referential action, transaksi, migration.
+- Business Rules dan Decision Register: invarian/keputusan yang disetujui.
+- Test Strategy: bukti yang wajib membuktikan constraint dan perilaku.
+
+Label PASS pada identitas/ownership tidak sama dengan kelengkapan definisi kolom, DDL, migration, atau runtime.
+
+## 2. Koreksi baseline Domain A
+
+Baseline aktif adalah 178 identitas fisik: 146 LOCAL + 32 SERVER, 177 nama tabel berbeda.
+
+Domain A memiliki **8 tabel fisik LOCAL**:
+1. A1 `businesses`
+2. A2 `users`
+3. A3 `user_permissions`
+4. A4 `user_sessions`
+5. A5 `registered_devices`
+6. A6 `audit_logs`
+7. A7 `onboarding_progress`
+8. A11 `business_security_settings`
+
+A8–A10 adalah legacy pointer ke G1–G3 (`business_settings`, `business_setting_versions`, `document_number_sequences`); bukan identitas fisik Domain A dan tidak boleh dibuat sebagai tabel duplikat.
+
+Audit kandidat DDL historis yang pernah menguji 7 tabel dan 6 index hanya mencakup A1–A7. A11 sudah terdaftar pada Room v4, tetapi tidak termasuk cakupan uji sintaks 7 tabel tersebut.
+
+## 3. Dependency fisik M1-02
+
+| Tabel | Peran M1-02 | Kondisi yang tercatat | Putusan slice |
+|---|---|---|---|
+| `businesses` (A1) | Root tenant | Room Entity tersedia; PK `id`; parent langsung users/devices | Dependency; tidak diubah |
+| `users` (A2) | Akun OWNER/EMPLOYEE | Room Entity/DAO/repository tersedia; role/status/flag belum ditegakkan DB | Core; perlu CHECK/trigger dan test |
+| `registered_devices` (A5) | Parent FK sesi | Room Entity/DAO tersedia; UNIQUE tenant/id dan tenant/app_installation; index primary/status | Dependency aktual; uji trigger primary |
+| `user_sessions` (A4) | Validasi OWNER lease dan pencabutan sesi target | Composite FK ke users dan devices; index sesi; trigger satu ACTIVE per device | Dependency aktual; uji tenant-negative dan concurrency |
+| `business_security_settings` (A11) | Kebijakan idle/background timeout untuk session lease | Entity/DAO/repository telah terdaftar pada Room v4; identitas/ownership disahkan DEC-085 | Dependency keamanan; pertahankan struktur yang ada sampai crosswalk schema |
+| `audit_logs` (A6) | Audit atomik create/edit/deactivate/reset PIN | Definisi kamus data tersedia; Entity/DAO/repository belum ada pada source yang diaudit | Dependency wajib DEC-091; belum tersedia |
+| `user_permissions` (A3) | Izin granular per pegawai | Bukan kebutuhan edit/reset pegawai pada M1-02 | Tetap M1-03; jangan perluas scope |
+| `onboarding_progress` (A7) | Progres setup awal | Definisi kamus data tersedia; bukan dependency mutasi pegawai M1-02 | Tetap M1-06 |
+
+Urutan dependency: `businesses` → `users` dan `registered_devices` → `user_sessions`; `business_security_settings` menyediakan kebijakan session lease; `audit_logs` harus tersedia sebelum operasi pegawai M1-02 dinyatakan memenuhi DEC-091.
+
+## 4. Spesifikasi fisik kandidat per tabel
+
+### A1 — `businesses`
+- PK: `id TEXT`.
+- Root tenant; tidak memerlukan composite FK ke dirinya sendiri.
+- `users.business_id` dan `registered_devices.business_id` mereferensikan `businesses.id` dengan ON DELETE RESTRICT.
+- Tidak boleh menghapus usaha dengan menghapus histori transaksi secara cascade.
+- Invarian satu usaha utama pada satu instalasi MVP tetap perlu diuji pada onboarding/repository; jangan menambah constraint unik rekaan pada kolom yang tidak ada.
+
+### A2 — `users`
+- PK: `id TEXT`.
+- FK: `business_id → businesses(id)`, ON DELETE RESTRICT.
+- UNIQUE `(business_id,id)` sebagai parent key composite FK.
+- Wajib ditolak database pada INSERT dan UPDATE jika `role` bukan OWNER/EMPLOYEE, `status` bukan ACTIVE/INACTIVE, atau `must_change_pin` bukan 0/1. DEC-091 mewajibkan enforcement ini.
+- Strategi teknis kandidat: trigger INSERT/UPDATE yang dipasang melalui installer constraint AppDatabase, karena harus kompatibel dengan schema Room yang ada. Validasi repository tetap wajib. Trigger belum diimplementasikan atau diuji.
+- Index tambahan hanya jika dibuktikan oleh query aktual; jangan menambah index tanpa query/use case.
+
+### A3 — `user_permissions` (di luar M1-02)
+- PK: `id TEXT`.
+- Composite FK `(business_id,user_id) → users(business_id,id)`, ON DELETE RESTRICT.
+- UNIQUE `(business_id,user_id,permission_code)`.
+- CHECK `is_allowed IN (0,1)`.
+- Default-deny untuk permission sensitif.
+- Implementasi granular tetap M1-03; tidak menjadi dependency baru M1-02.
+
+### A4 — `user_sessions`
+- PK: `id TEXT`.
+- Composite FK `(business_id,user_id) → users(business_id,id)`, ON DELETE RESTRICT.
+- Composite FK `(business_id,device_id) → registered_devices(business_id,id)`, ON DELETE RESTRICT.
+- Index yang telah tercatat: `(business_id,user_id)`, `(business_id,device_id)`, `(business_id,device_id,status)`, `(business_id,status)`.
+- Trigger existing membatasi satu sesi ACTIVE per device; harus diuji untuk INSERT/UPDATE dan fresh/upgrade database.
+- Status sesi ACTIVE/LOCKED/ENDED harus divalidasi. Aturan timestamp (misalnya ended_at tidak lebih awal dari started_at) perlu diturunkan menjadi CHECK/trigger setelah dipastikan konsisten dengan semua transisi yang sah; jangan menambahkan aturan waktu yang belum dibuktikan.
+- Operasi deactivation/reset PIN mengakhiri sesi ACTIVE/LOCKED target dalam transaksi yang sama dengan perubahan user dan audit.
+
+### A5 — `registered_devices`
+- PK: `id TEXT`.
+- FK `business_id → businesses(id)`, ON DELETE RESTRICT.
+- UNIQUE `(business_id,id)` sebagai parent key; UNIQUE `(business_id,app_installation_id)`.
+- Index tercatat: `(business_id,is_primary,status)`.
+- `is_primary` harus dibatasi 0/1; trigger existing membatasi maksimal satu perangkat primary ACTIVE per business dan harus diuji pada INSERT/UPDATE.
+- Domain nilai `device_type` dan `status` tercantum pada Data Dictionary, tetapi penambahan CHECK khusus di luar scope DEC-091 harus direkonsiliasi dengan constraint audit sebelum dianggap final.
+
+### A6 — `audit_logs`
+- PK: `id TEXT`.
+- FK `business_id → businesses(id)`, ON DELETE RESTRICT.
+- FK opsional tenant-aware `(business_id,actor_user_id) → users(business_id,id)`, ON DELETE RESTRICT. Jika actor_user_id NULL, baris tidak mengarah ke user lokal.
+- CHECK/trigger pasangan actor: actor_type USER mewajibkan actor_user_id; SYSTEM/ADMIN tidak menggunakan actor_user_id lokal. Nilai actor_type dibatasi USER/SYSTEM/ADMIN.
+- `entity_type` + `entity_id` adalah referensi audit heterogen, bukan FK polimorfik.
+- `device_id` nullable; jangan menambahkan FK ke registered_devices sebelum ERD/Data Dictionary mengesahkannya.
+- Append-only: aplikasi hanya INSERT; UPDATE/DELETE ditolak untuk operasi normal. Retensi/backup tetap tunduk DEC-OPEN-08/09.
+- Index kandidat berbasis query: `(business_id,created_at)` dan `(business_id,entity_type,entity_id,created_at)`; finalisasi setelah query audit yang benar-benar dipakai dikonfirmasi.
+- before_data/after_data harus terstruktur dan berversi. Dilarang menyimpan PIN plaintext, pin_hash, pin_salt, token, password, atau secret lain.
+
+### A7 — `onboarding_progress` (di luar M1-02)
+- PK: `id TEXT`.
+- FK `business_id → businesses(id)`, ON DELETE RESTRICT.
+- UNIQUE `(business_id,step_code)`.
+- Status dibatasi NOT_STARTED/IN_PROGRESS/COMPLETED/SKIPPED.
+- Bukan dependency M1-02; implementasi tetap mengikuti M1-06.
+
+### A11 — `business_security_settings`
+- PK `business_id TEXT`; FK `business_id → businesses(id)`, ON DELETE RESTRICT.
+- Satu baris per business.
+- `idle_timeout` dan `background_timeout` dibatasi FIVE_MINUTES/TEN_MINUTES/NEVER; default keduanya FIVE_MINUTES.
+- Mutasi hanya OWNER aktif dengan session lease valid.
+- Identitas dan keberadaan Room v4 sudah dicatat; setiap perubahan fisik wajib direkonsiliasi dengan schema Room yang terlacak dan migration yang benar.
+
+## 5. Kontrak operasi M1-02 dan atomicity
+
+| Operasi | Aturan transaksi wajib |
+|---|---|
+| Create employee | Validasi OWNER/session/tenant; insert user; insert audit event; commit atomik |
+| Edit employee | Hanya `display_name` dan `phone`; validasi OWNER + target EMPLOYEE + tenant; audit before/after; commit atomik |
+| Deactivate employee | Update status INACTIVE; akhiri sesi ACTIVE/LOCKED target; insert audit; commit atomik |
+| Reset PIN oleh OWNER | CSPRNG temporary PIN; simpan hash+salt saja; `must_change_pin=1`; akhiri sesi target; audit tanpa secret; commit atomik; tampilkan PIN sekali hanya setelah commit sukses |
+| Forced PIN change oleh employee | Hanya sesi target yang sah; update hash/salt dan clear flag secara atomik sesuai kontrak yang sudah ada |
+
+Kegagalan insert audit harus me-rollback mutasi akun. Jangan pernah mencatat PIN sementara, PIN lama/baru, hash, salt, atau token ke audit/log. Reset PIN tidak boleh menampilkan PIN sementara jika transaksi gagal.
+
+## 6. Schema version dan migration
+
+1. Baseline source yang diaudit adalah Room v5; migration 4→5 menambahkan `must_change_pin`.
+2. Pulihkan/commit `5.json` hanya dari artifact CI terverifikasi atau hasil generator source yang sama. Jangan membuat JSON schema manual.
+3. Jangan menaikkan schema version hanya untuk memperbaiki dokumentasi.
+4. Penambahan tabel `audit_logs` membutuhkan migration eksplisit dari v5 ke v6 setelah Entity, DAO, FK, append-only, dan constraint disetujui pada implementasi.
+5. Setelah migration, ekspor dan track schema v6; uji fresh install dan upgrade v5→v6, data lama harus terjaga.
+6. Tidak ada migration yang dibuat pada Tahap 4 ini.
+
+## 7. Acceptance teknis sebelum M1-02 dapat dinyatakan PASS
+
+- DB menolak role/status/must_change_pin invalid pada INSERT dan UPDATE.
+- Composite FK session menolak business_id yang tidak cocok dengan user maupun device.
+- Trigger satu primary device aktif per business dan satu sesi ACTIVE per device terbukti pada INSERT/UPDATE, fresh DB, dan upgrade DB.
+- Create/edit/deactivate/reset PIN mencatat tepat satu audit event atomik; kegagalan audit me-rollback mutasi.
+- Edit hanya mengubah display_name/phone.
+- Reset PIN mengakhiri sesi target, menyimpan hash+salt saja, forced-change aktif, dan reveal PIN hanya sekali setelah commit.
+- Audit event tidak mengandung PIN/hash/salt/token/password.
+- Migration v5→v6 mempertahankan data; schema export cocok dengan Room Entity dan migration.
+- Unit/integration/migration/negative tests lulus; uji Android fisik dilakukan pada alur pegawai dan session expiry/lock.
+
+## 8. Status domain lain
+
+| Domain | Baseline fisik | Status spesifikasi saat ini | Blocker/ketergantungan utama |
+|---|---:|---|---|
+| A | 8 LOCAL | PARTIAL; dependency M1-02 dirinci pada DOC-026 | Audit log, CHECK/trigger, schema snapshot, migration, test |
+| B | 15 LOCAL | PARTIAL | Konflik field historis, FK/constraint/index, DDL per tabel |
+| C | 15 LOCAL | PARTIAL | Snapshot workflow, QC/rework, handover agregat dan atomicity |
+| D | 26 LOCAL | PARTIAL | Posting ledger, tujuh source FK, alokasi, reversal/idempotency |
+| E | 26 LOCAL + 2 SERVER | PARTIAL | Cache vs authority, ledger/grant, local/server DDL; tanpa FK lintas DB |
+| F | 23 LOCAL | PARTIAL | DEC-OPEN-04/05 untuk costing/unit; movement/receipt/batch/stocktake |
+| G | 25 LOCAL | PARTIAL | FK/index/referential action, snapshot nota, backup/restore |
+| H | 8 LOCAL + 30 SERVER | PARTIAL/OPEN | DEC-058/OPEN-06/07; API/auth/sync/conflict; H-L07/H-L08 DDL/runtime |
+
+Domain B–H belum difinalisasi dalam DOC-026. Tidak ada global schema freeze.
+
+## 9. Putusan
+
+**Tahap 4 belum COMPLETE.** Baseline fisik dan dependency Domain A/M1-02 telah dikonsolidasikan sebagai spesifikasi kandidat yang dapat direview. M1-02 tetap BLOCKED untuk implementasi final sampai gap di atas dibuktikan. Domain B–H harus difinalisasi satu per satu berdasarkan sumber kanonis dan keputusan yang telah disahkan. Tidak ada DDL, Room Entity/DAO, server schema, migration, source aplikasi, build, atau test yang dibuat/dijalankan pada tahap dokumentasi ini.
