@@ -429,6 +429,8 @@ Klasifikasi:
 | 6   | audit_logs                | Histori aktivitas penting    | MVP Inti    |
 | 7   | onboarding_progress       | Progres konfigurasi awal     | MVP Inti    |
 
+> **Catatan consistency gate 2026-12-10:** Data Dictionary Final memiliki definisi A5a `business_security_settings` dan Room v4 mendaftarkan tabel tersebut, tetapi tabel ini tidak termasuk daftar identitas Kelompok A pada ERD maupun baseline inventaris 177. Jangan membuat inferensi bahwa A5a adalah tabel resmi kedelapan atau mengubah baseline tanpa keputusan eksplisit. Status identitas/ownership A5a: OPEN; gate Domain A terblokir sampai diputuskan.
+
 Keputusan final:
 
 * Tidak membuat `business_profiles` karena identitas usaha sudah berada di `businesses`.
