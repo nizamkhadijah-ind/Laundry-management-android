@@ -316,9 +316,9 @@ Ownership telah disahkan; kolom, PK/FK, index, constraint, dan relasi belum otom
 
 ## 9. Hasil audit Domain A — 2026-12-10
 
-> **Addendum consistency gate 2026-12-10:** hasil PASS 7/7 pada subbagian berikut hanya berlaku untuk tujuh identitas inventaris A1–A7. Data Dictionary memiliki A5a `business_security_settings` dan Room v4 benar-benar mendaftarkannya, tetapi A5a tidak tercantum pada ERD Kelompok A maupun inventaris. Karena perubahan baseline memerlukan keputusan eksplisit, A5a dicatat sebagai identitas implementasi yang belum direkonsiliasi, bukan ditambahkan diam-diam ke 177. R-DB-13 tetap blocker sampai identitas/ownership diputuskan. `audit_logs` dan `onboarding_progress` tetap identitas desain A6/A7, tetapi belum diimplementasikan di Room.
+> **Addendum pasca-DEC-085 (2026-12-10):** hasil PASS 7/7 pada audit historis berikut hanya mencakup A1–A7. `business_security_settings` yang semula dicatat sebagai A5a kini disahkan sebagai A11 dan ditambahkan ke ERD/inventory; baseline menjadi 178 (146 LOCAL+32 SERVER; 177 nama berbeda). R-DB-13 ditutup untuk konflik identitas. `audit_logs` dan `onboarding_progress` tetap identitas desain A6/A7, tetapi belum diimplementasikan di Room.
 
-**Cakupan audit:** tujuh identitas fisik Domain A pada LOCAL; pembandingan terhadap ERD Induk Final, Data Dictionary Final, Data Dictionary Group A, dan Implementation Roadmap. Audit ini merupakan rekonsiliasi inventaris dan konsistensi dokumen, bukan pengujian DDL terhadap SQLite/Room.
+**Cakupan audit historis:** tujuh identitas A1–A7 pada LOCAL; pembandingan terhadap ERD Induk Final, Data Dictionary Final, Data Dictionary Group A, dan Implementation Roadmap. A11 ditambahkan melalui DEC-085 dan belum termasuk pengujian teknis historis 7/7. Audit ini merupakan rekonsiliasi inventaris dan konsistensi dokumen, bukan pengujian DDL terhadap SQLite/Room.
 
 | Pemeriksaan | Hasil | Status |
 |---|---|---|
