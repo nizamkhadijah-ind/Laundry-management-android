@@ -64,3 +64,5 @@ Jangan menghapus atau mengubah perilaku historis tanpa migration dan aturan komp
 
 
 - [Audit Spesifikasi Fisik Database per Domain — Tahap 5 (DOC-018)](docs/DATABASE_PHYSICAL_AUDIT_STAGE5.md) — status per domain, gap fisik, urutan TECH-VERIFY, dan exit criteria per slice.
+
+- [Audit Akhir Dokumentasi — Tahap 6 (DOC-019)](docs/FINAL_DOCUMENTATION_AUDIT_STAGE6.md) — hasil audit akhir, registry ID kanonis, dan gap yang masih terbuka.
