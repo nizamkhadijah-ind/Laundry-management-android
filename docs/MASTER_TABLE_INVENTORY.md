@@ -5,7 +5,7 @@
 **Kunci identitas:** `(database, table_name)`, bukan nama tabel saja. Nama yang sama pada database lokal dan server dapat mewakili dua tabel fisik berbeda jika fungsi dan database-nya berbeda.
 
 **Status: PARTIALLY VERIFIED — identitas fisik, ownership yang telah disetujui, klasifikasi produk, source of truth, primary key yang tercatat, dan pemetaan fase telah diregistrasi. Audit teknis seluruh kolom/relasi/index/constraint serta rekonsiliasi dokumen masih OPEN.**  
-**Catatan:** PARTIALLY VERIFIED bukan berarti 175 skema fisik telah lulus audit. Status hanya menyatakan identitas dan metadata inventaris telah direkonsiliasi.
+**Catatan:** PARTIALLY VERIFIED bukan berarti 177 skema fisik telah lulus audit. Status hanya menyatakan identitas dan metadata inventaris telah direkonsiliasi.
 
 ## 1. Aturan pencatatan
 - Satu baris mewakili satu identitas tabel fisik yang memenuhi pasangan `database + nama_tabel`.
@@ -27,15 +27,15 @@
 |---|---:|
 | Identitas fisik pada ERD rinci setelah rekonsiliasi daftar dan keputusan Domain D | 177 (145 LOCAL +32 SERVER) |
 | Identitas fisik Data Dictionary setelah duplikasi A8–A10 digabung dan tambahan Domain D | 177 (145 LOCAL +32 SERVER) |
-| ID tabel/legacy unik pada Data Dictionary | 175 (termasuk A8–A10 legacy) |
-| Identitas fisik yang ada pada kedua dokumen | 175 |
+| ID tabel/legacy unik pada Data Dictionary | 177 (termasuk A8–A10 legacy) |
+| Identitas fisik yang ada pada kedua dokumen | 177 |
 | Hanya ada pada ERD (database-qualified) | 0 |
 | Hanya ada pada Data Dictionary (database-qualified) | 0 |
 | **Baseline identitas fisik yang didukung kedua dokumen** | **177 (145 LOCAL +32 SERVER)** |
-| Nama tabel berbeda tanpa membedakan database | 174 |
+| Nama tabel berbeda tanpa membedakan database | 176 |
 | Kandidat belum disahkan (tidak dihitung) | 1 (`app_update_records`) |
 
-**Koreksi hitungan:** `partner_program_rules` memiliki dua identitas fisik karena cache E12 berada di LOCAL dan sumber E27 berada di SERVER. Setelah menggabungkan A8–A10 sebagai legacy alias serta menambahkan empat identitas Domain D yang disetujui pada 2026-12-10, ERD dan Data Dictionary sama-sama memuat 177 identitas fisik (145 LOCAL + 32 SERVER) dan 176 nama berbeda. `app_update_records` tetap kandidat terpisah dan tidak dihitung.
+**Koreksi hitungan:** `partner_program_rules` memiliki dua identitas fisik karena cache E12 berada di LOCAL dan sumber E27 berada di SERVER. Setelah menggabungkan A8–A10 sebagai legacy alias serta menambahkan lima identitas Domain D yang disetujui pada 2026-12-10, ERD dan Data Dictionary sama-sama memuat 177 identitas fisik (145 LOCAL + 32 SERVER) dan 176 nama berbeda. `app_update_records` tetap kandidat terpisah dan tidak dihitung.
 
 ## 3. Master inventory — 177 identitas fisik +1 kandidat
 
@@ -389,13 +389,13 @@ Tidak ada tabel baru atau migration yang dibuat.
 
 ## 12. Hasil audit Domain D — 2026-12-10
 
-**Cakupan audit:** 25 identitas fisik Domain D / LOCAL (24 tabel sebelum D22 + D22 yang disetujui pada 2026-12-10). Inventaris dibandingkan dengan ERD Induk Final, Data Dictionary Final, keputusan DEC-068–DEC-071, Roadmap, dan arsip spesifikasi keuangan Domain D.
+**Cakupan audit:** 26 identitas fisik Domain D / LOCAL (24 tabel sebelum D22/D23 + dua tabel yang disetujui pada 2026-12-10). Inventaris dibandingkan dengan ERD Induk Final, Data Dictionary Final, keputusan DEC-068–DEC-071, Roadmap, dan arsip spesifikasi keuangan Domain D.
 
 | Pemeriksaan | Hasil | Status |
 |---|---|---|
-| Identitas tabel | 24/24 nama cocok antara inventaris, ERD, dan Data Dictionary; D3A, D8A, dan D19A tercatat sebagai identitas tambahan | PASS — identitas dokumen |
+| Identitas tabel | 26/26 nama cocok antara inventaris, ERD, dan Data Dictionary; D3A, D8A, dan D19A tercatat sebagai identitas tambahan | PASS — identitas dokumen |
 | Ownership/database | Seluruh 26 tabel dimiliki Domain D dan berada di LOCAL | PASS |
-| Klasifikasi produk | 25 MVP Inti dan 1 MVP Lanjutan; tiga tabel baru MVP Inti, `supplier_payments` tetap MVP Lanjutan | PASS |
+| Klasifikasi produk | 25 MVP Inti dan 1 MVP Lanjutan; D22/D23 MVP Inti, `supplier_payments` tetap MVP Lanjutan | PASS |
 | Fase implementasi | Tabel keuangan pelanggan/akun dipetakan bertahap M5-A sampai M5-D; `supplier_payments` mengikuti pembelian/pemasok dan belum dijadwalkan | PASS — pemetaan roadmap |
 | Pemisahan entitas pembayaran | `payment_order_allocations`, `payment_deposit_allocations`, dan `payment_credit_allocations` tetap tiga tabel berbeda | PASS |
 | Ownership pembayaran pemasok | `supplier_payments` hanya Domain D; `inventory_purchase_payments` tetap tabel alokasi pembelian di Domain F | PASS |
@@ -515,4 +515,4 @@ Tidak ada tabel baru atau migration yang dibuat.
 
 
 ### Rekonsiliasi R-FIN-07 — 10 Desember 2026
-D22 `owner_funding_transactions` ditambahkan sebagai identitas Domain D LOCAL dan MVP Inti. Kas kecil tidak menambah tabel: akun bertipe PETTY_CASH; top-up melalui transfer internal; pengeluaran melalui expense payment; cash count disimpan pada D23 `cash_counts`; selisih melalui account adjustment. Baseline target 176 identitas fisik (144 LOCAL+32 SERVER; 175 nama berbeda), Domain D=25 LOCAL, 80 MVP Inti+97 MVP Lanjutan. Verifikasi teknis tetap terbuka.
+D22 `owner_funding_transactions` ditambahkan sebagai identitas Domain D LOCAL dan MVP Inti. Kas kecil tidak menambah tabel: akun bertipe PETTY_CASH; top-up melalui transfer internal; pengeluaran melalui expense payment; cash count disimpan pada D23 `cash_counts`; selisih melalui account adjustment. Baseline target 177 identitas fisik (145 LOCAL+32 SERVER; 176 nama berbeda), Domain D=26 LOCAL, 80 MVP Inti+97 MVP Lanjutan. Verifikasi teknis tetap terbuka.
