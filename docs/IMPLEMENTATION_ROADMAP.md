@@ -303,8 +303,8 @@ Peta berikut mengatur urutan dependency yang sudah dinyatakan pada ERD/Data Dict
 
 | Milestone | Status |
 |---|---|
-| M0 | PARTIALLY IMPLEMENTED — fondasi source tersedia; CI terakhir mendahului perubahan kode terbaru dan bukti uji fisik belum tercatat pada repository. |
-| M1 | PARTIALLY IMPLEMENTED — enam entity Room, migration sampai v5, test source, CI unit test/debug build, dan schema export v5 tersedia; CI PR lulus, run pasca-merge main sedang berjalan pada snapshot ini, uji perangkat fisik belum tercatat, serta A6/A7 belum diimplementasikan. Scope M1-02 sudah disahkan melalui DEC-090; ini bukan blocker lagi. |
+| M0 | PARTIALLY IMPLEMENTED — fondasi source tersedia; CI unit test/debug build pada HEAD `1a11edd431ae10396f6b906468f9fe864e1753d0` SUCCESS; bukti uji fisik belum tercatat pada repository. |
+| M1 | PARTIALLY IMPLEMENTED — enam entity Room, migration sampai v5, test source, CI unit test/debug build dan schema export v5 tersedia; CI pada HEAD `1a11edd431ae10396f6b906468f9fe864e1753d0` SUCCESS; uji perangkat fisik belum tercatat, serta A6/A7 belum diimplementasikan. Scope M1-02 sudah disahkan melalui DEC-090; ini bukan blocker lagi. |
 | M2 | NOT IMPLEMENTED — belum ada slice entity/DAO/schema/test operasional B pada source tree yang diaudit. |
 | M3 | NOT IMPLEMENTED — belum ada slice entity/DAO/schema/test operasional B untuk orders/order_items. |
 | M4 | NOT IMPLEMENTED — belum ada slice entity/DAO/schema/test operasional C. |
