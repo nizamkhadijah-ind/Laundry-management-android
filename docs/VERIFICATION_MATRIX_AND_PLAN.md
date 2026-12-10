@@ -555,3 +555,7 @@ Target pemeriksaan: branch `main`, HEAD `6d25de9792482b24c09cccee51771a6903f5ab9
 - Temuan samping: `business_security_settings` hadir dalam Room v4 tetapi tidak tercantum di Master Table Inventory; perlu rekonsiliasi terpisah dan tidak mengubah baseline 177 secara otomatis.
 
 **Perubahan status:** D dan H tidak lagi sekadar `TECHNICAL VERIFICATION BLOCKED` karena menunggu artefak uji; pada HEAD yang diaudit, implementasi fisiknya memang belum ada. Status diperjelas menjadi **NOT IMPLEMENTED IN AUDITED MAIN / TECHNICAL VERIFICATION NOT APPLICABLE YET**. Tahap berikutnya adalah menyiapkan implementasi berdasarkan kontrak final dan baru kemudian menguji schema/migration. Rincian bukti ada pada `DATABASE_CONSTRAINT_AUDIT_A-H.md` bagian 10.4–10.7.
+
+
+### 2Z.2 Penelusuran fragmen SQL historis
+Tiga berkas arsip fragmen SQL (76 blok historis) telah diperiksa untuk menghindari kesimpulan keliru bahwa D/H sama sekali tidak pernah memiliki SQL. D memiliki dua CREATE TABLE lengkap serta potongan CHECK lima-source lama dan index alokasi pembayaran; H memiliki satu partial unique index untuk binding perangkat aktif. Fragmen tersebut tidak membentuk schema lengkap, beberapa CHECK finansial saling berbeda/lebih lama, dan seluruhnya tidak membuktikan implementasi Room/PostgreSQL pada branch `main`. Kontrak final tujuh-source Domain D tetap menjadi acuan; fragmen lama tidak boleh dieksekusi atau dirangkai menjadi migration. Lihat Constraint Audit bagian 10.5.1.
