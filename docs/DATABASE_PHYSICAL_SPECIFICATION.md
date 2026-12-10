@@ -239,3 +239,8 @@ DOC-023 `M1_02_TECH_VERIFY_STAGE5.md` menjadi crosswalk teknis terperinci untuk 
 DOC-026 `STAGE4_PHYSICAL_DATABASE_FINALIZATION.md` menetapkan crosswalk spesifikasi fisik untuk dependency M1-02: `businesses`, `users`, `registered_devices`, `user_sessions`, `business_security_settings`, dan `audit_logs`. `user_permissions` tetap M1-03; `onboarding_progress` mengikuti M1-06. A8–A10 bukan tabel A. Persyaratan per tabel, constraint, index, referential action, atomicity, dan test wajib dirujuk pada DOC-026.
 
 Status: spesifikasi kandidat M1-02 telah dirinci pada tingkat dokumentasi, tetapi TECH-VERIFY tetap BLOCKED sampai audit_logs, constraint users, edit/reset PIN, schema snapshot v5, migration, dan seluruh negative/migration tests dibuktikan. Tidak ada DDL, Entity, DAO, migration, atau schema version yang diubah pada Tahap 4 ini.
+
+
+## 9. Spesifikasi fisik Domain A
+
+Kontrak lengkap Domain A A1–A7 dan A11 ditetapkan dalam DOC-027 `DOMAIN_A_PHYSICAL_DATABASE_SPECIFICATION.md`. Dokumen tersebut membedakan constraint yang telah ada pada Room source dari constraint yang wajib ditambahkan, index existing dari index kandidat, dan desain tabel yang belum diimplementasikan. Jangan menyamakan spesifikasi-resolved dengan runtime-verified.
