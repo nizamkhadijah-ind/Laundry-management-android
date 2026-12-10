@@ -705,7 +705,7 @@ Fondasi Room core sudah ada dan CI pernah berhasil pada commit kode sebelumnya, 
 
 ### D. Putusan Langkah 5
 
-**AUDIT DEPENDENCY: PARTIAL. TEST READINESS: NOT READY FOR BROAD IMPLEMENTATION. LANGKAH 5: IN PROGRESS / NOT PASS.**
+**AUDIT DEPENDENCY: COMPLETE (sequencing mapped; unresolved decisions explicitly classified as milestone blockers/deferred). TEST READINESS: NOT READY FOR BROAD IMPLEMENTATION. LANGKAH 5 AUDIT: COMPLETE — OUTCOME NOT PASS.**
 
 Alasan utama: dependency urutan MVP telah dipetakan, tetapi kesiapan implementasi dan pengujian belum terpenuhi. Schema export v5 belum ada; tidak ada CI setelah perubahan kode v5; workflow hanya manual; tidak ada instrumentation/device evidence; dan test operasional B–H belum tersedia. Konflik scope M1-02 telah ditutup melalui DEC-090 dan bukan lagi blocker.
 
@@ -713,4 +713,4 @@ Alasan utama: dependency urutan MVP telah dipetakan, tetapi kesiapan implementas
 
 - Tidak ada DDL, Entity, DAO, server schema, migration, atau kode aplikasi yang dibuat/diubah dalam audit ini.
 - Tidak ada build/test baru yang dijalankan. Run `48506083820` hanya dicatat sebagai hasil historis pada commit lama.
-- Langkah 4 tetap COMPLETE; Langkah 5 belum PASS; consistency gate keseluruhan tetap IN PROGRESS. Keputusan scope M1-02 telah diformalkan sebagai DEC-090. Langkah berikutnya dalam urutan enam tahap tidak dijalankan dalam catatan ini.
+- Langkah 4 tetap COMPLETE. Pekerjaan audit Langkah 5 dinyatakan COMPLETE karena dependency map, readiness evidence, blocker, dan batas milestone telah diidentifikasi serta dicatat. Hasil kesiapan tetap NOT PASS: M1 belum memiliki bukti CI terkini/schema export v5/uji fisik; M2–M6 belum test-ready. Ini bukan kelulusan readiness dan bukan kelulusan consistency gate keseluruhan, yang tetap IN PROGRESS. Keputusan scope M1-02 telah diformalkan sebagai DEC-090. Langkah 6 belum dijalankan.
