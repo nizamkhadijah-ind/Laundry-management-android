@@ -164,3 +164,14 @@ Format entri: YYYY-MM-DD | DOC/DEC ID | perubahan | alasan | dampak | migration 
 
  
 | 10 Des 2026 | Koreksi audit consistency gate Domain A: interpretasi awal FK satu kolom `users.business_id`/`registered_devices.business_id` ke root `businesses(id)` dibatalkan sebagai false positive; root tenant memang direferensikan melalui PK tunggal, sedangkan composite FK berlaku pada relasi antarentitas anak. R-DB-15 ditutup; hanya R-DB-13 tetap blocker identitas A5a. | Constraint Audit Bagian 12, Physical Specification Bagian 13, Verification Matrix 2Z.5, Consistency Gate Master Matrix, Risk Register; documentation-only, tidak ada perubahan kode/DDL/migration. | Correction commits recorded in Git history | VERIFIED BY FETCH |
+
+
+## 2026-12-10 — Consistency Gate Langkah 3: Audit silang seluruh identitas
+
+- **Dokumen:** `CONSISTENCY_GATE_MASTER_MATRIX.md`, `MASTER_TABLE_INVENTORY.md`.
+- **Perubahan:** mencatat hasil audit silang seluruh identitas Domain A–H; CG-02, CG-03, dan CG-04 ditegaskan PASS pada ruang lingkup identitas.
+- **Hasil:** 178 identitas aktif cocok pada inventory, ERD, dan Data Dictionary; 146 LOCAL + 32 SERVER; 177 nama berbeda; `partner_program_rules` sah muncul pada LOCAL dan SERVER; `app_update_records` tetap kandidat yang dikecualikan.
+- **Batas:** tidak mengubah atau menyatakan lulus audit kolom, relasi, constraint, DDL, migration, maupun implementasi.
+- **Kode/DDL/migration:** tidak ada perubahan.
+- **Commit hasil:** matrix `9d59d63a41c624636013612981ff81f8eb136b1e`; inventory `9816c78fd3eed8af7549bfbe0a0812b940c55a2c`.
+- **Verifikasi:** kedua file di-fetch ulang dari GitHub dan kontennya cocok dengan hasil update.
