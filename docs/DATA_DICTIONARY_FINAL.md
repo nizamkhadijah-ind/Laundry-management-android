@@ -1,6 +1,6 @@
 ### Tahap 8 — Kamus Data Final
 
-> **Status ownership dan daftar tabel per 2026-12-10:** baseline 177 identitas fisik (145 LOCAL+32 SERVER; 176 nama berbeda). G memiliki tiga tabel pengaturan; H memiliki 8 LOCAL+30 SERVER; E memiliki 26 LOCAL+2 SERVER; D memiliki `supplier_payments`; F memiliki `inventory_batch_allocations`. E27/E28 telah dipindahkan ke E; H-L07/H-L08 kini memiliki rancangan kolom/PK/unique key yang disetujui, tetapi belum TECH-VERIFIED. A8–A10 adalah referensi legacy untuk audit variasi field terhadap G1–G3. Definisi, tipe, nullability, PK/FK, index, dan constraints belum TECH-VERIFIED.
+> **Status ownership dan daftar tabel per 2026-12-10:** baseline 178 identitas fisik (146 LOCAL+32 SERVER; 177 nama berbeda). G memiliki tiga tabel pengaturan; H memiliki 8 LOCAL+30 SERVER; E memiliki 26 LOCAL+2 SERVER; D memiliki `supplier_payments`; F memiliki `inventory_batch_allocations`. E27/E28 telah dipindahkan ke E; H-L07/H-L08 kini memiliki rancangan kolom/PK/unique key yang disetujui, tetapi belum TECH-VERIFIED. A8–A10 adalah referensi legacy untuk audit variasi field terhadap G1–G3. Definisi, tipe, nullability, PK/FK, index, dan constraints belum TECH-VERIFIED.
 
 ### Kelompok A: Identitas Usaha, Pengguna, dan Hak Akses
 
@@ -176,9 +176,9 @@ Constraint:
 
 Jangan menggunakan IMEI atau identitas perangkat sensitif sebagai kunci utama. `app_installation_id` harus dibuat oleh aplikasi dan dapat diganti melalui prosedur registrasi perangkat.
 
-### A5a. `business_security_settings`
+### A11. `business_security_settings`
 
-> **Status rekonsiliasi consistency gate (2026-12-10):** definisi konseptual dan implementasi Room v4 tersedia, tetapi tabel ini belum tercantum sebagai identitas pada ERD Induk Final bagian daftar Kelompok A maupun Master Table Inventory. Keberadaannya tidak boleh dianggap otomatis menambah baseline 177. Status identitas/ownership fisik menunggu keputusan eksplisit; sampai diputuskan, A5a adalah definisi yang belum direkonsiliasi dan memblokir consistency gate Domain A.
+> **Status keputusan DEC-085 (2026-12-10):** identitas fisik resmi Domain A / LOCAL / MVP Inti. Tabel ini sudah terdaftar pada Room v4 dan dipertahankan tanpa perubahan nama atau struktur. ID A11 dipilih agar tidak bertabrakan dengan A8–A10 yang merupakan referensi legacy Domain G. Baseline diperbarui menjadi 178 identitas fisik (146 LOCAL + 32 SERVER; 177 nama berbeda). Keputusan identitas/ownership ini tidak menyatakan kolom, constraint, relasi, atau migration telah TECH-VERIFIED.
 
 MVP Inti
 
@@ -4823,7 +4823,7 @@ Database server
 Domain E mempunyai 26 tabel LOCAL dan 2 tabel SERVER (E27–E28).
 
 Sekarang kita memiliki rancangan kamus data untuk delapan kelompok domain. Sebelum membekukan ERD, ada satu pekerjaan yang wajib dilakukan: rekonsiliasi seluruh tabel dan audit konsistensi antar-kelompok.
-Baseline inventaris yang telah direkonsiliasi pada 2026-12-10 adalah 177 identitas fisik (145 LOCAL + 32 SERVER; 176 nama berbeda). `app_update_records` tetap kandidat dan tidak dihitung. Pemeriksaan constraint fisik per tabel tetap menjadi pekerjaan terpisah.
+Baseline inventaris yang telah direkonsiliasi pada 2026-12-10 adalah 178 identitas fisik (146 LOCAL + 32 SERVER; 177 nama berbeda). `app_update_records` tetap kandidat dan tidak dihitung. Pemeriksaan constraint fisik per tabel tetap menjadi pekerjaan terpisah.
 Tahap berikutnya:
 Rekonsiliasi seluruh tabel lokal dan server.
 Periksa ulang FK, UNIQUE, indeks, dan aturan penghapusan.
