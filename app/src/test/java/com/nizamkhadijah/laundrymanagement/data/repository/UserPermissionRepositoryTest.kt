@@ -25,10 +25,12 @@ import com.nizamkhadijah.laundrymanagement.domain.security.PinHasher
 import com.nizamkhadijah.laundrymanagement.domain.security.ProcessAuthSessionStore
 import java.util.UUID
 import java.util.concurrent.CountDownLatch
+import java.util.concurrent.CyclicBarrier
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -39,7 +41,9 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -1131,6 +1135,325 @@ class UserPermissionRepositoryTest {
         assertTrue(postClearResults.all { it == PermissionMutationResult.UnauthenticatedSession })
         assertEquals(countAfterClear, userPermissionDao.countAll())
         assertEquals(snapshotAfterClear, userPermissionDao.getPermissionsForUser(business.id, employee.id))
+        assertEquals(0, sessionStore.activeMutationLeaseCount())
+    }
+
+    @Test
+    fun `S12F_clear at transaction commit boundary enforces strict linearizability and releases leases`() = runBlocking {
+        val business = insertBusiness()
+        val owner = insertUser(business.id, UserRole.OWNER)
+        val employee = insertUser(business.id, UserRole.EMPLOYEE)
+        val codes = PermissionCode.entries.filter { it != PermissionCode.SETTINGS_MANAGE }
+
+        repeat(30) { round ->
+            val code = codes[round % codes.size]
+            database.openHelper.writableDatabase.execSQL("DELETE FROM user_permissions")
+            authenticateOwner(business, owner)
+
+            val commitBoundaryBarrier = CyclicBarrier(2)
+            val boundaryRepo = UserPermissionRepositoryImpl(
+                database = database,
+                sessionStore = sessionStore,
+                ioDispatcher = Dispatchers.IO,
+                utcTimeProvider = {
+                    commitBoundaryBarrier.await(3, TimeUnit.SECONDS)
+                    clockMillis.get()
+                }
+            )
+
+            val mutateJob = async(Dispatchers.IO) {
+                boundaryRepo.setPermission(
+                    businessId = business.id,
+                    targetUserId = employee.id,
+                    permissionCode = code,
+                    isAllowed = true
+                )
+            }
+            val clearJob = async(Dispatchers.IO) {
+                commitBoundaryBarrier.await(3, TimeUnit.SECONDS)
+                sessionStore.clear()
+            }
+
+            val mutationResult = mutateJob.await()
+            clearJob.await()
+
+            val stored = userPermissionDao.getPermission(business.id, employee.id, code.name)
+            when (mutationResult) {
+                is PermissionMutationResult.Updated -> {
+                    assertNotNull("Committed result must exist in DB (round $round)", stored)
+                    assertEquals(1, stored!!.isAllowed)
+                }
+                PermissionMutationResult.UnauthenticatedSession -> {
+                    assertNull("Rejected mutation must not commit to DB (round $round)", stored)
+                }
+                else -> fail("Unexpected result at commit boundary: $mutationResult")
+            }
+
+            // Once clear() has returned, no further grant can succeed
+            val postClearResult = repository.setPermission(
+                businessId = business.id,
+                targetUserId = employee.id,
+                permissionCode = PermissionCode.SETTINGS_MANAGE,
+                isAllowed = true
+            )
+            assertEquals(PermissionMutationResult.UnauthenticatedSession, postClearResult)
+            assertNull(userPermissionDao.getPermission(business.id, employee.id, PermissionCode.SETTINGS_MANAGE.name))
+            assertEquals(0, sessionStore.activeMutationLeaseCount())
+        }
+    }
+
+    @Test
+    fun `S12G_revoke and session clear or replacement at commit boundary never diverge from database state`() = runBlocking {
+        val business = insertBusiness()
+        val owner1 = insertUser(business.id, UserRole.OWNER, displayName = "Owner 1")
+        val owner2 = insertUser(business.id, UserRole.OWNER, displayName = "Owner 2")
+        val employee = insertUser(business.id, UserRole.EMPLOYEE)
+        val codes = PermissionCode.entries
+
+        repeat(30) { round ->
+            val code = codes[round % codes.size]
+            database.openHelper.writableDatabase.execSQL("DELETE FROM user_permissions")
+            authenticateOwner(business, owner1)
+            assertTrue(
+                repository.setPermission(
+                    businessId = business.id,
+                    targetUserId = employee.id,
+                    permissionCode = code,
+                    isAllowed = true
+                ) is PermissionMutationResult.Updated
+            )
+
+            val commitBoundaryBarrier = CyclicBarrier(2)
+            val boundaryRepo = UserPermissionRepositoryImpl(
+                database = database,
+                sessionStore = sessionStore,
+                ioDispatcher = Dispatchers.IO,
+                utcTimeProvider = {
+                    commitBoundaryBarrier.await(3, TimeUnit.SECONDS)
+                    clockMillis.get()
+                }
+            )
+
+            val revokeJob = async(Dispatchers.IO) {
+                boundaryRepo.revokePermission(
+                    businessId = business.id,
+                    targetUserId = employee.id,
+                    permissionCode = code
+                )
+            }
+            val sessionInvalidateJob = async(Dispatchers.IO) {
+                commitBoundaryBarrier.await(3, TimeUnit.SECONDS)
+                if (round % 2 == 0) {
+                    sessionStore.clear()
+                } else {
+                    sessionStore.markAuthenticated(business.id, owner2.id)
+                }
+            }
+
+            val revokeResult = revokeJob.await()
+            sessionInvalidateJob.await()
+
+            val stored = userPermissionDao.getPermission(business.id, employee.id, code.name)
+            assertNotNull(stored)
+            when (revokeResult) {
+                is PermissionMutationResult.Revoked -> {
+                    assertEquals("Committed revoke must persist isAllowed=0 (round $round)", 0, stored!!.isAllowed)
+                }
+                PermissionMutationResult.UnauthenticatedSession,
+                PermissionMutationResult.InvalidSession -> {
+                    assertEquals("Rejected revoke must preserve isAllowed=1 (round $round)", 1, stored!!.isAllowed)
+                }
+                else -> fail("Unexpected revoke result at commit boundary: $revokeResult")
+            }
+            assertEquals(0, sessionStore.activeMutationLeaseCount())
+        }
+    }
+
+    @Test
+    fun `S12H_cancellation while waiting for lock or before commit propagates CancellationException and releases lease`() = runBlocking {
+        val business = insertBusiness()
+        val owner = insertUser(business.id, UserRole.OWNER)
+        val employee = insertUser(business.id, UserRole.EMPLOYEE)
+        authenticateOwner(business, owner)
+
+        val firstGateEntered = CountDownLatch(1)
+        val releaseFirstJob = CountDownLatch(1)
+        val gatedRepo = UserPermissionRepositoryImpl(
+            database = database,
+            sessionStore = sessionStore,
+            ioDispatcher = Dispatchers.IO,
+            utcTimeProvider = {
+                firstGateEntered.countDown()
+                releaseFirstJob.await(3, TimeUnit.SECONDS)
+                clockMillis.get()
+            }
+        )
+
+        val firstJob = async(Dispatchers.IO) {
+            gatedRepo.setPermission(
+                businessId = business.id,
+                targetUserId = employee.id,
+                permissionCode = PermissionCode.ORDER_CREATE,
+                isAllowed = true
+            )
+        }
+        assertTrue(firstGateEntered.await(3, TimeUnit.SECONDS))
+
+        // Second job acquires its SessionMutationLease synchronously and suspends waiting for writeMutex
+        val waitingJob = async(Dispatchers.IO, start = CoroutineStart.UNDISPATCHED) {
+            gatedRepo.setPermission(
+                businessId = business.id,
+                targetUserId = employee.id,
+                permissionCode = PermissionCode.ORDER_CANCEL,
+                isAllowed = true
+            )
+        }
+        assertEquals(2, sessionStore.activeMutationLeaseCount())
+
+        waitingJob.cancel()
+        var propagatedCancellation = false
+        try {
+            waitingJob.await()
+        } catch (_: CancellationException) {
+            propagatedCancellation = true
+        }
+        assertTrue("CancellationException must propagate to caller", propagatedCancellation)
+        assertEquals(1, sessionStore.activeMutationLeaseCount())
+
+        releaseFirstJob.countDown()
+        assertTrue(firstJob.await() is PermissionMutationResult.Updated)
+        assertEquals(0, sessionStore.activeMutationLeaseCount())
+        assertTrue(repository.checkPermission(business.id, employee.id, PermissionCode.ORDER_CREATE).isAllowed)
+        assertFalse(repository.checkPermission(business.id, employee.id, PermissionCode.ORDER_CANCEL).isAllowed)
+        assertEquals(1, userPermissionDao.countAll())
+
+        // Cancellation during utcTimeProvider before entering commit critical section also skips DB write
+        val secondGateEntered = CountDownLatch(1)
+        val releaseSecondGate = CountDownLatch(1)
+        val midFlightCancelRepo = UserPermissionRepositoryImpl(
+            database = database,
+            sessionStore = sessionStore,
+            ioDispatcher = Dispatchers.IO,
+            utcTimeProvider = {
+                secondGateEntered.countDown()
+                releaseSecondGate.await(3, TimeUnit.SECONDS)
+                clockMillis.get()
+            }
+        )
+        val midFlightJob = async(Dispatchers.IO) {
+            midFlightCancelRepo.setPermission(
+                businessId = business.id,
+                targetUserId = employee.id,
+                permissionCode = PermissionCode.REPORT_VIEW,
+                isAllowed = true
+            )
+        }
+        assertTrue(secondGateEntered.await(3, TimeUnit.SECONDS))
+        midFlightJob.cancel()
+        releaseSecondGate.countDown()
+
+        var midFlightCancelled = false
+        try {
+            midFlightJob.await()
+        } catch (_: CancellationException) {
+            midFlightCancelled = true
+        }
+        assertTrue("Mid-flight CancellationException must propagate", midFlightCancelled)
+        assertFalse(repository.checkPermission(business.id, employee.id, PermissionCode.REPORT_VIEW).isAllowed)
+        assertEquals(1, userPermissionDao.countAll())
+        assertEquals(0, sessionStore.activeMutationLeaseCount())
+    }
+
+    @Test
+    fun `S12I_all rejection error and success paths release mutation leases`() = runBlocking {
+        val businessA = insertBusiness(name = "Usaha A")
+        val businessB = insertBusiness(name = "Usaha B")
+        val ownerA = insertUser(businessA.id, UserRole.OWNER, status = UserStatus.ACTIVE)
+        val inactiveOwnerA = insertUser(businessA.id, UserRole.OWNER, status = UserStatus.INACTIVE)
+        val employeeA = insertUser(businessA.id, UserRole.EMPLOYEE, status = UserStatus.ACTIVE)
+        val inactiveEmployeeA = insertUser(businessA.id, UserRole.EMPLOYEE, status = UserStatus.INACTIVE)
+        val employeeB = insertUser(businessB.id, UserRole.EMPLOYEE, status = UserStatus.ACTIVE)
+
+        sessionStore.clear()
+        assertEquals(
+            PermissionMutationResult.UnauthenticatedSession,
+            repository.setPermission(businessA.id, employeeA.id, PermissionCode.ORDER_CREATE, true)
+        )
+        assertEquals(0, sessionStore.activeMutationLeaseCount())
+
+        authenticateOwner(businessA, ownerA)
+        assertEquals(
+            PermissionMutationResult.UnknownPermissionCode,
+            repository.setPermission(businessA.id, employeeA.id, "INVALID_CODE", true)
+        )
+        assertEquals(
+            PermissionMutationResult.InvalidInput,
+            repository.setPermission("", employeeA.id, PermissionCode.ORDER_CREATE, true)
+        )
+        assertEquals(
+            PermissionMutationResult.SelfGrantForbidden,
+            repository.setPermission(businessA.id, ownerA.id, PermissionCode.ORDER_CREATE, true)
+        )
+        assertEquals(
+            PermissionMutationResult.TargetUserNotFound,
+            repository.setPermission(businessA.id, UUID.randomUUID().toString(), PermissionCode.ORDER_CREATE, true)
+        )
+        assertEquals(
+            PermissionMutationResult.TargetUserInactive,
+            repository.setPermission(businessA.id, inactiveEmployeeA.id, PermissionCode.ORDER_CREATE, true)
+        )
+        assertEquals(
+            PermissionMutationResult.TenantMismatch,
+            repository.setPermission(businessA.id, employeeB.id, PermissionCode.ORDER_CREATE, true)
+        )
+        assertEquals(
+            PermissionMutationResult.TenantMismatch,
+            repository.setPermission(businessB.id, employeeA.id, PermissionCode.ORDER_CREATE, true)
+        )
+        assertEquals(0, sessionStore.activeMutationLeaseCount())
+
+        sessionStore.markAuthenticated("", "")
+        assertEquals(
+            PermissionMutationResult.InvalidSession,
+            repository.setPermission(businessA.id, employeeA.id, PermissionCode.ORDER_CREATE, true)
+        )
+        sessionStore.markAuthenticated(businessA.id, UUID.randomUUID().toString())
+        assertEquals(
+            PermissionMutationResult.ActorNotFound,
+            repository.setPermission(businessA.id, employeeA.id, PermissionCode.ORDER_CREATE, true)
+        )
+        sessionStore.markAuthenticated(businessA.id, inactiveOwnerA.id)
+        assertEquals(
+            PermissionMutationResult.ActorNotActiveOwner,
+            repository.setPermission(businessA.id, employeeA.id, PermissionCode.ORDER_CREATE, true)
+        )
+        assertEquals(0, sessionStore.activeMutationLeaseCount())
+
+        authenticateOwner(businessA, ownerA)
+        assertEquals(
+            PermissionMutationResult.Revoked(null),
+            repository.revokePermission(businessA.id, employeeA.id, PermissionCode.ORDER_CREATE)
+        )
+        assertTrue(
+            repository.setPermission(businessA.id, employeeA.id, PermissionCode.ORDER_CREATE, true)
+                is PermissionMutationResult.Updated
+        )
+        assertTrue(
+            repository.revokePermission(businessA.id, employeeA.id, PermissionCode.ORDER_CREATE)
+                is PermissionMutationResult.Revoked
+        )
+        assertEquals(0, sessionStore.activeMutationLeaseCount())
+
+        database.close()
+        assertTrue(
+            repository.setPermission(businessA.id, employeeA.id, PermissionCode.ORDER_CREATE, true)
+                is PermissionMutationResult.DatabaseError
+        )
+        assertTrue(
+            repository.revokePermission(businessA.id, employeeA.id, PermissionCode.ORDER_CREATE)
+                is PermissionMutationResult.DatabaseError
+        )
+        assertEquals(0, sessionStore.activeMutationLeaseCount())
     }
 
     @Test

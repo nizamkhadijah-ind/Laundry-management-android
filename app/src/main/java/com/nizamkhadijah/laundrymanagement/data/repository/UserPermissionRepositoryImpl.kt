@@ -12,13 +12,16 @@ import com.nizamkhadijah.laundrymanagement.domain.model.UserPermission
 import com.nizamkhadijah.laundrymanagement.domain.model.UserRole
 import com.nizamkhadijah.laundrymanagement.domain.model.UserStatus
 import com.nizamkhadijah.laundrymanagement.domain.security.AuthenticatedOwnerSession
+import com.nizamkhadijah.laundrymanagement.domain.security.LeaseExecutionResult
 import com.nizamkhadijah.laundrymanagement.domain.security.ProcessAuthSessionStore
 import com.nizamkhadijah.laundrymanagement.domain.security.SessionInvalidationReason
 import com.nizamkhadijah.laundrymanagement.domain.security.SessionMutationLease
 import java.util.UUID
+import java.util.concurrent.Callable
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
@@ -180,51 +183,60 @@ class UserPermissionRepositoryImpl(
 
             writeMutex.withLock {
                 withContext(ioDispatcher) {
+                    coroutineContext.ensureActive()
                     lease.invalidationReasonOrNull()?.let { reason ->
                         return@withContext reason.toRejectionResult()
                     }
 
                     try {
-                        database.withTransaction {
-                            lease.ensureValid()
-
-                            validateAuthorizedSessionAndTarget(
-                                session = session,
-                                requestedBusinessId = trimmedBusinessId,
-                                targetUserId = trimmedTargetId
-                            )?.let { rejection ->
-                                return@withTransaction rejection
+                        val preCheckRejection = database.runInTransaction(
+                            Callable {
+                                validateAuthorizedSessionAndTargetSync(
+                                    session = session,
+                                    requestedBusinessId = trimmedBusinessId,
+                                    targetUserId = trimmedTargetId
+                                )
                             }
-
-                            lease.ensureValid()
-
-                            val nowUtcMillis = utcTimeProvider()
-
-                            lease.ensureValid()
-
-                            validateAuthorizedSessionAndTarget(
-                                session = session,
-                                requestedBusinessId = trimmedBusinessId,
-                                targetUserId = trimmedTargetId
-                            )?.let { rejection ->
-                                return@withTransaction rejection
-                            }
-
-                            val savedEntity = userPermissionDao.upsertPermissionAtomically(
-                                id = uuidGenerator(),
-                                businessId = session.businessId.trim(),
-                                userId = trimmedTargetId,
-                                permissionCode = validPermission.name,
-                                isAllowed = if (isAllowed) 1 else 0,
-                                nowUtcMillis = nowUtcMillis
-                            )
-
-                            lease.ensureValid()
-
-                            PermissionMutationResult.Updated(savedEntity.toDomain())
+                        )
+                        lease.invalidationReasonOrNull()?.let { reason ->
+                            return@withContext reason.toRejectionResult()
                         }
-                    } catch (e: SessionInvalidatedDuringMutationException) {
-                        e.reason.toRejectionResult()
+                        if (preCheckRejection != null) {
+                            return@withContext preCheckRejection
+                        }
+
+                        val nowUtcMillis = utcTimeProvider()
+                        val permissionId = uuidGenerator()
+                        coroutineContext.ensureActive()
+
+                        when (
+                            val execution = sessionStore.executeWithVerifiedLease(lease) {
+                                database.runInTransaction(
+                                    Callable {
+                                        validateAuthorizedSessionAndTargetSync(
+                                            session = session,
+                                            requestedBusinessId = trimmedBusinessId,
+                                            targetUserId = trimmedTargetId
+                                        )?.let { rejection ->
+                                            return@Callable rejection
+                                        }
+
+                                        val savedEntity = userPermissionDao.upsertPermissionAtomicallySync(
+                                            id = permissionId,
+                                            businessId = session.businessId.trim(),
+                                            userId = trimmedTargetId,
+                                            permissionCode = validPermission.name,
+                                            isAllowed = if (isAllowed) 1 else 0,
+                                            nowUtcMillis = nowUtcMillis
+                                        )
+                                        PermissionMutationResult.Updated(savedEntity.toDomain())
+                                    }
+                                )
+                            }
+                        ) {
+                            is LeaseExecutionResult.Executed -> execution.value
+                            is LeaseExecutionResult.Invalidated -> execution.reason.toRejectionResult()
+                        }
                     } catch (e: CancellationException) {
                         throw e
                     } catch (e: Exception) {
@@ -278,63 +290,66 @@ class UserPermissionRepositoryImpl(
 
             writeMutex.withLock {
                 withContext(ioDispatcher) {
+                    coroutineContext.ensureActive()
                     lease.invalidationReasonOrNull()?.let { reason ->
                         return@withContext reason.toRejectionResult()
                     }
 
                     try {
-                        database.withTransaction {
-                            lease.ensureValid()
-
-                            validateAuthorizedSessionAndTarget(
-                                session = session,
-                                requestedBusinessId = trimmedBusinessId,
-                                targetUserId = trimmedTargetId
-                            )?.let { rejection ->
-                                return@withTransaction rejection
+                        val preCheckRejection = database.runInTransaction(
+                            Callable {
+                                validateAuthorizedSessionAndTargetSync(
+                                    session = session,
+                                    requestedBusinessId = trimmedBusinessId,
+                                    targetUserId = trimmedTargetId
+                                )
                             }
-
-                            lease.ensureValid()
-
-                            val sessionBusinessId = session.businessId.trim()
-                            val existing = userPermissionDao.getPermission(
-                                businessId = sessionBusinessId,
-                                userId = trimmedTargetId,
-                                permissionCode = validPermission.name
-                            )
-
-                            val nowUtcMillis = utcTimeProvider()
-
-                            lease.ensureValid()
-
-                            validateAuthorizedSessionAndTarget(
-                                session = session,
-                                requestedBusinessId = trimmedBusinessId,
-                                targetUserId = trimmedTargetId
-                            )?.let { rejection ->
-                                return@withTransaction rejection
-                            }
-
-                            if (existing == null) {
-                                lease.ensureValid()
-                                return@withTransaction PermissionMutationResult.Revoked(null)
-                            }
-
-                            val updatedEntity = userPermissionDao.upsertPermissionAtomically(
-                                id = existing.id,
-                                businessId = sessionBusinessId,
-                                userId = trimmedTargetId,
-                                permissionCode = validPermission.name,
-                                isAllowed = 0,
-                                nowUtcMillis = nowUtcMillis
-                            )
-
-                            lease.ensureValid()
-
-                            PermissionMutationResult.Revoked(updatedEntity.toDomain())
+                        )
+                        lease.invalidationReasonOrNull()?.let { reason ->
+                            return@withContext reason.toRejectionResult()
                         }
-                    } catch (e: SessionInvalidatedDuringMutationException) {
-                        e.reason.toRejectionResult()
+                        if (preCheckRejection != null) {
+                            return@withContext preCheckRejection
+                        }
+
+                        val nowUtcMillis = utcTimeProvider()
+                        coroutineContext.ensureActive()
+
+                        when (
+                            val execution = sessionStore.executeWithVerifiedLease(lease) {
+                                database.runInTransaction(
+                                    Callable {
+                                        validateAuthorizedSessionAndTargetSync(
+                                            session = session,
+                                            requestedBusinessId = trimmedBusinessId,
+                                            targetUserId = trimmedTargetId
+                                        )?.let { rejection ->
+                                            return@Callable rejection
+                                        }
+
+                                        val sessionBusinessId = session.businessId.trim()
+                                        val existing = userPermissionDao.getPermissionSync(
+                                            businessId = sessionBusinessId,
+                                            userId = trimmedTargetId,
+                                            permissionCode = validPermission.name
+                                        ) ?: return@Callable PermissionMutationResult.Revoked(null)
+
+                                        val updatedEntity = userPermissionDao.upsertPermissionAtomicallySync(
+                                            id = existing.id,
+                                            businessId = sessionBusinessId,
+                                            userId = trimmedTargetId,
+                                            permissionCode = validPermission.name,
+                                            isAllowed = 0,
+                                            nowUtcMillis = nowUtcMillis
+                                        )
+                                        PermissionMutationResult.Revoked(updatedEntity.toDomain())
+                                    }
+                                )
+                            }
+                        ) {
+                            is LeaseExecutionResult.Executed -> execution.value
+                            is LeaseExecutionResult.Invalidated -> execution.reason.toRejectionResult()
+                        }
                     } catch (e: CancellationException) {
                         throw e
                     } catch (e: Exception) {
@@ -417,7 +432,7 @@ class UserPermissionRepositoryImpl(
         return null
     }
 
-    private suspend fun validateAuthorizedSessionAndTarget(
+    private fun validateAuthorizedSessionAndTargetSync(
         session: AuthenticatedOwnerSession,
         requestedBusinessId: String,
         targetUserId: String
@@ -425,10 +440,10 @@ class UserPermissionRepositoryImpl(
         val sessionBusinessId = session.businessId.trim()
         val sessionActorId = session.ownerId.trim()
 
-        val sessionBusiness = userPermissionDao.getBusinessById(sessionBusinessId)
+        val sessionBusiness = userPermissionDao.getBusinessByIdSync(sessionBusinessId)
             ?: return PermissionMutationResult.InvalidSession
 
-        val actor = userDao.getUserById(sessionActorId)
+        val actor = userDao.getUserByIdSync(sessionActorId)
             ?: return PermissionMutationResult.ActorNotFound
 
         if (actor.businessId != sessionBusiness.id) {
@@ -449,7 +464,7 @@ class UserPermissionRepositoryImpl(
             return PermissionMutationResult.SelfGrantForbidden
         }
 
-        val target = userDao.getUserById(targetUserId)
+        val target = userDao.getUserByIdSync(targetUserId)
             ?: return PermissionMutationResult.TargetUserNotFound
 
         if (target.businessId != sessionBusiness.id) {
@@ -504,20 +519,10 @@ class UserPermissionRepositoryImpl(
         )
     }
 
-    private fun SessionMutationLease.ensureValid() {
-        invalidationReasonOrNull()?.let { reason ->
-            throw SessionInvalidatedDuringMutationException(reason)
-        }
-    }
-
     private fun SessionInvalidationReason.toRejectionResult(): PermissionMutationResult {
         return when (this) {
             SessionInvalidationReason.CLEARED -> PermissionMutationResult.UnauthenticatedSession
             SessionInvalidationReason.REPLACED -> PermissionMutationResult.InvalidSession
         }
     }
-
-    private class SessionInvalidatedDuringMutationException(
-        val reason: SessionInvalidationReason
-    ) : Exception()
 }

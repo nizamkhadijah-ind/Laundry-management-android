@@ -26,6 +26,9 @@ interface UserDao {
     @Query("SELECT * FROM users WHERE id = :userId LIMIT 1")
     suspend fun getUserById(userId: String): UserEntity?
 
+    @Query("SELECT * FROM users WHERE id = :userId LIMIT 1")
+    fun getUserByIdSync(userId: String): UserEntity?
+
     @Query("SELECT * FROM users WHERE business_id = :businessId AND role = :role ORDER BY created_at ASC")
     suspend fun getUsersByRole(businessId: String, role: String): List<UserEntity>
 
