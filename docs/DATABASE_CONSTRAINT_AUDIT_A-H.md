@@ -300,3 +300,41 @@ Penelusuran dilanjutkan ke tiga berkas fragmen SQL literal hasil ekstraksi trans
 - Fragmen SQL lainnya terutama untuk Domain A–C/E/F dan indeks generik; tidak menutup kekosongan DDL Domain D/H.
 
 Kesimpulan provenance tidak berubah: arsip SQL menyediakan bukti desain parsial dan beberapa constraint/index terisolasi, bukan schema executable lengkap untuk D/H.
+
+
+## 11. Audit implementasi aktual Domain A, B, C, E, F, dan G (2026-12-10)
+
+**Cakupan:** branch `main`, HEAD sebelum dokumentasi audit ini `1abf3e0777e851f8804f8f5a7773a1a41e84d818`. Domain D dan H dikecualikan karena telah diaudit pada Bagian 10. Audit ini membandingkan Master Table Inventory dan ERD/Data Dictionary dengan seluruh source tree aplikasi, registrasi entity Room, schema export v1–v4, repository/DAO, layar UI, dan test source.
+
+### 11.1 Bukti fisik yang ditemukan
+
+- `AppDatabase.kt` mendaftarkan enam entity: `BusinessEntity`, `UserEntity`, `UserPermissionEntity`, `RegisteredDeviceEntity`, `UserSessionEntity`, dan `BusinessSecuritySettingsEntity`. Room berada pada version 4 dengan migration 1→2, 2→3, dan 3→4.
+- Lima entity pertama adalah implementasi yang dapat dipetakan ke Domain A: `businesses`, `users`, `user_permissions`, `registered_devices`, dan `user_sessions`.
+- Dua tabel Domain A lainnya, `audit_logs` dan `onboarding_progress`, tidak ditemukan sebagai Room entity/DAO/repository pada source tree yang diaudit.
+- `business_security_settings` adalah entity keenam yang benar-benar terdaftar di Room, tetapi tidak mempunyai identitas dalam Master Table Inventory 177. Temuan ini tidak boleh diam-diam dimasukkan ke Domain A atau mengubah baseline inventaris; ownership dan identitas fisiknya perlu diputuskan melalui rekonsiliasi terpisah.
+- Tidak ditemukan entity, DAO, repository, migration, atau schema implementasi untuk Domain B (15 LOCAL), C (15 LOCAL), G (25 LOCAL), F (23 LOCAL), maupun E (26 LOCAL + 2 SERVER).
+- Tidak ditemukan backend/server schema untuk E SERVER pada source tree repository. Artefak Domain E yang mungkin berupa model UI atau dokumen tidak membuktikan implementasi tabel authoritative server.
+- `CustomersScreen.kt` dan `OrdersScreen.kt` masih menampilkan empty state; tidak terhubung ke penyimpanan pelanggan atau pesanan. `FinanceScreen.kt` tetap placeholder dan bukan bukti Domain D.
+- Test source yang ada berfokus pada onboarding, business/user/device/session/permission, keamanan PIN, navigasi, dan UI. Tidak ditemukan suite persistensi/migration untuk Domain B, C, E, F, atau G; Domain A hanya mendapat cakupan pada entitas core yang memang sudah ada.
+- Export schema Room v1–v4 tidak memuat tabel B/C/E/F/G. Tidak ada bukti schema/migration server E pada repository.
+
+### 11.2 Matriks putusan domain
+
+| Domain | Inventaris fisik | Implementasi terpetakan pada `main` | Putusan |
+|---|---:|---:|---|
+| A | 7 LOCAL | 5/7 entity terpetakan; 2 belum ada; 1 entity tambahan `business_security_settings` di luar inventaris | **PARTIALLY IMPLEMENTED — TECHNICAL VERIFICATION PARTIAL** |
+| B | 15 LOCAL | 0/15 | **NOT IMPLEMENTED IN AUDITED MAIN** |
+| C | 15 LOCAL | 0/15 | **NOT IMPLEMENTED IN AUDITED MAIN** |
+| E | 26 LOCAL + 2 SERVER | 0/28 | **NOT IMPLEMENTED IN AUDITED MAIN** |
+| F | 23 LOCAL | 0/23 | **NOT IMPLEMENTED IN AUDITED MAIN** |
+| G | 25 LOCAL | 0/25 | **NOT IMPLEMENTED IN AUDITED MAIN** |
+
+Angka di atas menghitung identitas tabel inventaris, bukan jumlah fitur atau kelas model. “Terpetakan” berarti entity Room yang didaftarkan dan dapat ditautkan ke identitas tabel inventaris; keberadaan file UI, model, atau dokumen saja tidak dihitung sebagai implementasi database.
+
+### 11.3 Batas verifikasi dan kesimpulan
+
+- Audit source ini bukan eksekusi build, test, migration, atau pengujian perangkat. Tidak ada hasil PASS yang dapat dinyatakan.
+- Untuk lima entity A yang ada, verifikasi lanjutan tetap perlu memeriksa seluruh kolom, composite tenant FK, UNIQUE/CHECK/index, referential actions, dan perilaku migration terhadap kontrak final; keberadaan entity bukan bukti seluruh constraint benar.
+- Domain B, C, E, F, dan G belum memiliki artefak fisik yang dapat diverifikasi pada `main`; technical verification untuk domain tersebut **belum applicable sebelum implementasi tersedia**.
+- Domain A tidak boleh dinyatakan selesai: dua tabel belum ada dan entity tambahan `business_security_settings` belum direkonsiliasi terhadap inventory.
+- Baseline 177 (145 LOCAL + 32 SERVER) dipertahankan. Tidak ada tabel yang ditambahkan/dihapus dari inventory dalam audit ini.
