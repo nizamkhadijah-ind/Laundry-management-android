@@ -94,5 +94,5 @@ Bagian ini memperjelas cara memverifikasi prinsip yang sudah ada. Bagian ini **t
 | Kunci | round-trip pada perangkat yang didukung | kunci hilang/invalidation/perangkat pengganti |
 | Privasi | revoke consent tercatat | penghapusan menyalahi histori/retensi yang wajib |
 
-**Gerbang:** area yang masih memiliki keputusan OPEN tidak boleh dinyatakan production-ready. DOC-013 menjadi daftar requirement lintas milestone; acceptance test rinci diturunkan saat slice terkait dikerjakan.
+**Gerbang:** area yang masih memiliki keputusan OPEN tidak boleh dinyatakan production-ready. DOC-016 menjadi daftar requirement lintas milestone; acceptance test rinci diturunkan saat slice terkait dikerjakan.
 
