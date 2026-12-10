@@ -59,13 +59,21 @@ Uji fisik:
 | Sub-milestone | Tabel | Ruang lingkup |
 |---|---|---|
 | M1-01 | `businesses` | Fondasi Room, identitas usaha lokal, repository, validasi satu usaha utama, transaksi update atomik, dan migration awal. |
-| M1-02 | `users` | Akun OWNER/EMPLOYEE, relasi tenant ke `businesses`, pembuatan akun OWNER melalui repository, validasi enam digit PIN, KDF dengan salt acak per pengguna, dan verifikasi PIN untuk pengujian. Belum membuat UI login atau manajemen staf. |
+| M1-02 | `users` | Akun OWNER/EMPLOYEE, relasi tenant ke `businesses`, pembuatan akun OWNER melalui repository, validasi enam digit PIN, KDF dengan salt acak per pengguna, verifikasi PIN, UI pengelolaan pegawai dasar, dan alur forced PIN change. UI login umum tetap di luar cakupan M1-02. |
 | M1-03 | `user_permissions` | Izin individual, default-deny untuk tindakan yang dilindungi, unique per business/user/permission, dan pemeriksaan izin di domain/repository. |
 | M1-04 | `registered_devices`, `user_sessions` | Identitas instalasi perangkat lokal, satu perangkat utama pada MVP, sesi multi-pengguna, lock/resume, auto-lock, dan pergantian pengguna. |
 | M1-05 | `audit_logs` | Audit append-only untuk tindakan penting; actor, approver, alasan, dan correlation ditelusuri sesuai keputusan autentikasi/approval. Rahasia autentikasi tidak boleh masuk log. |
 | M1-06 | `onboarding_progress` | Progres pengaturan awal yang dapat dilanjutkan dan disimpan lokal. |
 | M1-07 | `business_settings`, `business_setting_versions` | Pengaturan terstruktur per key dan versi historis immutable; perubahan konfigurasi tidak menimpa histori. |
 | M1-08 | `document_number_sequences` | Alokasi nomor dokumen yang atomik, unik per usaha/jenis/periode, dan tidak menggunakan ulang nomor yang sudah diterbitkan. |
+
+### Batas cakupan M1-02 — akun pegawai
+
+- Pemilik dapat mengelola akun pegawai dasar: membuat akun, mengubah data yang diizinkan, mengaktifkan/menonaktifkan akun, dan mengatur ulang PIN sesuai kontrak keamanan yang berlaku.
+- Forced PIN change wajib dijalankan ketika akun ditandai harus mengganti PIN; pengguna tidak boleh melewati gerbang ini untuk masuk ke alur aplikasi yang dilindungi.
+- Akun EMPLOYEE bersifat opsional; onboarding usaha tidak mewajibkan pembuatan pegawai.
+- Cakupan ini tidak mencakup UI login umum, permission granular baru di luar M1-03, manajemen multi-perangkat, atau autentikasi server.
+- Detail acceptance dan keputusan persetujuan tercatat pada DEC-090 serta Test Strategy Acceptance Matrix.
 
 ### Aturan implementasi M1
 
@@ -75,7 +83,7 @@ Uji fisik:
 - UUID v4 disimpan sebagai TEXT; timestamp sebagai UTC Unix milliseconds; enum divalidasi; boolean SQLite disimpan sebagai 0/1.
 - Room schema version harus dinaikkan setiap kali skema berubah. Tambahkan migration eksplisit dan uji dari versi sebelumnya; destructive migration dilarang.
 - Jangan mengimplementasikan tabel Domain B–H selama M1 hanya karena tabel tersebut tercantum pada ERD Induk.
-- Tidak ada UI login, UI staf, sinkronisasi server, atau multi-perangkat pada M1-02.
+- M1-02 mencakup UI pengelolaan pegawai dasar dan forced PIN change sesuai DEC-090. UI login umum, sinkronisasi server, dan multi-perangkat tetap di luar cakupan M1-02.
 - PIN tidak boleh disimpan sebagai teks biasa atau hash cepat. Algoritma, versi, parameter, dan waktu derivasi harus dipertimbangkan; benchmark dilakukan pada perangkat Android sasaran.
 - Operasi yang melibatkan beberapa tabel harus atomik. Nomor dokumen dan penyimpanan transaksi nantinya harus berada dalam transaksi database yang sama.
 - Audit dan approval harus membedakan pemohon dari penyetuju; persetujuan terikat pada tindakan spesifik, bukan membuka akses umum.
@@ -84,7 +92,7 @@ Uji fisik:
 ### Status M1 saat ini
 
 - **M1-01:** kode dan hardening telah diaudit pada commit `052ea98785aaf339bf33436f5bd3485488c09089`; laporan lokal yang diberikan menyebut 33 unit test lulus dan Debug APK terbangun. Ini bukan bukti CI GitHub. Uji fisik pasca-perubahan masih harus dikonfirmasi.
-- **Langkah berikutnya:** M1-02 — tabel `users` dan fondasi akun OWNER/PIN aman, tanpa UI login.
+- **Langkah berikutnya:** M1-02 — tabel `users`, akun OWNER/EMPLOYEE, UI pengelolaan pegawai dasar, dan forced PIN change sesuai DEC-090.
 
 ## M2 — Pelanggan, CRM dasar, dan katalog layanan
 
