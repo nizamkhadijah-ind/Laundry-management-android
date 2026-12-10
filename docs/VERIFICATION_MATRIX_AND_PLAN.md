@@ -26,7 +26,7 @@ Verifikasi dibedakan menjadi:
 | P0 | DOC-004 | `FUNCTIONAL_SPECIFICATION_A-H.md` | Alur per domain; aktor/permission; validasi; state; error/offline; sinkronisasi aturan dengan business rules dan schema | Cakupan pembayaran dan CRM sudah diperiksa terhadap keputusan eksplisit; alur/permission/state/error per domain dan keterkaitan schema belum seluruhnya diaudit | PARTIALLY VERIFIED |
 | P0 | DOC-003 | `MVP_SCOPE_AND_ACCEPTANCE.md` | Batas MVP vs lanjutan; acceptance per fitur; dependency; bukti penerimaan | Batas MVP keuangan/CRM telah dicocokkan pada level keputusan; acceptance rinci, dependency, dan test case negatif belum lengkap | PARTIALLY VERIFIED |
 | P1 | DOC-001 | `PRODUCT_SPECIFICATION.md`, `PROJECT_BASELINE.md` | Visi, model bisnis, peran, fitur, aturan pelanggan/CRM, nota, loyalty, partner, inventory; semua keputusan pengguna | Product Specification sejalan pada beberapa keputusan inti; Project Baseline masih memuat inventaris 171/139 lokal dan menempatkan sebagian keuangan yang telah disetujui ke tahap lanjutan; pemeriksaan silang belum lulus | PARTIALLY VERIFIED |
-| P1 | DOC-002 | `IMPLEMENTATION_ROADMAP.md`, bagian roadmap pada Product Spec | Urutan milestone, dependency, status aktual, acceptance gate | Gerbang milestone sudah diperiksa; status aktual dan applicationId bertentangan dengan bukti repository/transkrip: permintaan pengguna `id.nizam.laundrymanagement`, tetapi `app/build.gradle.kts` berisi `com.sumberbarokah.zamira`; CI terbaru belum memiliki run/status yang terlampir | PARTIALLY VERIFIED |
+| P1 | DOC-002 | `IMPLEMENTATION_ROADMAP.md`, bagian roadmap pada Product Spec | Urutan milestone, dependency, status aktual, acceptance gate | Gerbang milestone sudah diperiksa; status aktual perlu dicocokkan ke commit dan bukti CI; pengguna mengonfirmasi perubahan applicationId terbaru sudah sesuai, sehingga konflik applicationId sebelumnya ditutup dan tidak lagi menjadi blocker | PARTIALLY VERIFIED |
 | P1 | DOC-007 | `SYSTEM_ARCHITECTURE.md` | Offline-first, boundary lokal/server, layer, tenant, keamanan, storage, performa perangkat | Boundary offline-first dan tanggung jawab layer konsisten secara konseptual; angka inventaris lokal masih 139, sedangkan baseline aktif 140; enkripsi DB dan backend tetap OPEN | PARTIALLY VERIFIED |
 | P1 | DOC-010 | `SECURITY_PRIVACY_BACKUP.md` | PIN/KDF, lockout, session, permission enforcement, PII, retention, backup encryption/recovery | Parameter KDF/backoff/lock/recovery, retensi, format dan enkripsi backup belum final | OPEN |
 | P1 | DOC-011 | `UI_UX_SPECIFICATION.md` | Navigasi, tema, state layar, validasi, responsive, alur per milestone | Detail wireflow/permission per layar belum lengkap; ada catatan konflik Dark/System dengan baseline tema terang | OPEN |
@@ -125,3 +125,36 @@ Status PARTIALLY VERIFIED berarti bagian yang disebutkan telah diperiksa terhada
 - `SECURITY_PRIVACY_BACKUP.md`, `UI_UX_SPECIFICATION.md`, `TEST_STRATEGY_ACCEPTANCE_MATRIX.md`: belum selesai diperiksa per persyaratan dan bukti.
 - `API_SYNC_CONTRACT.md`: hanya baseline konseptual; endpoint/payload final memang ditunda.
 - Arsip percakapan dan fragmen SQL: sumber pemulihan, bukan spesifikasi implementasi atau migration final.
+
+
+## 2D. Klasifikasi kelengkapan dokumen — 2026-12-10
+
+**Definisi:** LENGKAP berarti cakupan dokumen sudah tertulis cukup menyeluruh untuk perannya, meskipun beberapa keputusan boleh tetap OPEN/DEFERRED. BELUM LENGKAP berarti masih ada bagian wajib yang belum ditulis, belum dirinci, atau masih dinyatakan sebagai pekerjaan lanjutan. Kelengkapan tidak sama dengan VERIFIED atau FINAL.
+
+| Dokumen | Kelengkapan isi | Status verifikasi | Alasan / sisa pekerjaan |
+|---|---|---|---|
+| DOC-001 Product Specification | LENGKAP sebagai spesifikasi produk induk | PARTIAL | 20 bagian utama mencakup produk, peran, order, produksi, keuangan, loyalty, mitra, inventory, paket, keamanan, onboarding. Default preset, harga/paket, valuasi inventory, retensi, dan batas ekonomi mitra tetap OPEN; ini tidak menghapus kelengkapan cakupan dokumen. |
+| DOC-002 Implementation Roadmap | BELUM LENGKAP | PARTIAL | Perlu disinkronkan dengan status repository aktual, dependency, acceptance gate, dan bukti milestone. |
+| DOC-003 MVP Scope & Acceptance | BELUM LENGKAP | PARTIAL | Batas scope sudah ada, tetapi acceptance per fitur, test case rinci, dependency, dan kriteria lulus belum lengkap. |
+| DOC-004 Functional Specification A–H | BELUM LENGKAP | PARTIAL | Cakupan domain ada, tetapi alur, aktor/permission, validasi, state/error/offline, serta sinkronisasi schema belum lengkap untuk seluruh domain; Domain B perlu rekonsiliasi. |
+| DOC-005 ERD Induk / Database ERD / Physical Specification | BELUM LENGKAP | PARTIAL | Dokumen ERD sendiri menyatakan daftar tabel bernomor belum diperbarui; relasi/kolom/PK/FK/index/constraints belum TECH-VERIFIED. |
+| DOC-006 Data Dictionary | BELUM LENGKAP | PARTIAL | Inventaris nama dan ownership direkonsiliasi, tetapi detail fisik 172 identitas belum lengkap; H-L07/H-L08 belum memiliki definisi kolom. |
+| Master Table Inventory | BELUM LENGKAP | PARTIAL | Ada 172 identitas dan ownership, tetapi sumber per tabel, definisi kolom/relasi, dan validasi silang final belum lengkap. |
+| DOC-007 System Architecture | BELUM LENGKAP | PARTIAL | Prinsip/layer dan batas lokal-server sudah ditulis; keputusan backend, hosting, auth pusat, enkripsi DB, deployment, dan strategi sinkronisasi final masih terbuka. |
+| DOC-008 API & Sync Contract | LENGKAP sebagai baseline konseptual; kontrak implementasi BELUM LENGKAP dan memang DEFERRED | BASELINE | Semantik idempotency, retry, conflict, tenant dan cursor telah dicatat. Endpoint, payload, auth, error schema, rate limit, versioning rinci belum dibekukan karena sync bukan dependensi MVP lokal pertama. |
+| DOC-009 Business Rules | LENGKAP untuk aturan bisnis tingkat produk yang telah disepakati | PARTIAL | Aturan utama order, pelanggan, pembayaran, saldo, piutang, refund dan operasional sudah dicatat. Detail settlement/ledger, FIFO, konversi satuan, preset, dan ekonomi mitra masih OPEN atau butuh spesifikasi teknis. |
+| DOC-010 Security, Privacy & Backup | BELUM LENGKAP | OPEN | Parameter PIN/KDF/backoff, permission matrix, enkripsi DB/backup, recovery, retensi dan threat controls belum final. |
+| DOC-011 UI/UX Specification | BELUM LENGKAP | OPEN | Navigasi/state/form dan alur milestone tersedia, tetapi inventaris layar, wireflow rinci, permission per layar, dan acceptance visual belum diturunkan. |
+| DOC-012 Test Strategy & Acceptance Matrix | LENGKAP sebagai strategi/governance; test case eksekusi BELUM LENGKAP | BASELINE | Lapisan test, skenario negatif dan release gate sudah ada. Test case konkret, hasil CI, evidence perangkat, dan laporan PASS/FAIL per milestone belum tersedia. |
+| DOC-013 Decision Register | LENGKAP sebagai register keputusan | PARTIAL | Struktur status dan daftar keputusan/OPEN/DEFERRED tersedia. Sebagian APPROVED-BASELINE masih perlu sumber pesan pengguna; nilai applicationId terkini perlu dicatat sebagai keputusan yang menggantikan nilai lama. |
+| DOC-014 Change Log | BELUM LENGKAP | OPEN | Riwayat masih INITIAL/RECOVERED, format entri belum konsisten, beberapa perubahan belum punya commit, sumber, dampak, dan status verifikasi. |
+| DOC-015 Open Issues & Risk Register | LENGKAP sebagai register awal risiko; belum lengkap untuk pengelolaan eksekusi | PARTIAL | Risiko utama terdaftar, tetapi owner, target date, status aktual, dan bukti penutupan belum diisi untuk semua item. |
+
+### Dokumen historis / bukan dokumen aktif
+- DATABASE_INVENTORY.md adalah inventaris historis yang sudah digantikan; tidak dihitung sebagai dokumen aktif yang harus dilengkapi.
+- Arsip chat, fragmen SQL, dan rekonstruksi domain adalah bahan sumber/jejak pemulihan, bukan dokumen spesifikasi final atau migration siap pakai.
+
+### Ringkasan kelengkapan
+- LENGKAP untuk peran dokumennya: DOC-001, DOC-009, DOC-013; DOC-008 dan DOC-012 lengkap hanya sebagai baseline/strategi, bukan kontrak/test execution.
+- BELUM LENGKAP: DOC-002, DOC-003, DOC-004, DOC-005, DOC-006, Master Table Inventory, DOC-007, DOC-010, DOC-011, DOC-014.
+- DOC-015 lengkap sebagai register awal, tetapi belum lengkap untuk pengelolaan eksekusi.
