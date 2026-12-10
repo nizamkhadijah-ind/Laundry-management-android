@@ -22,11 +22,9 @@ import com.nizamkhadijah.laundrymanagement.data.repository.UserSessionRepository
 import com.nizamkhadijah.laundrymanagement.data.repository.UserSessionRepositoryImpl
 import com.nizamkhadijah.laundrymanagement.domain.security.AppLockCoordinator
 import com.nizamkhadijah.laundrymanagement.domain.security.DataStoreInstallationIdentityStore
-import com.nizamkhadijah.laundrymanagement.domain.security.DataStoreSecurityLockSettingsStore
 import com.nizamkhadijah.laundrymanagement.domain.security.InstallationIdentityStore
 import com.nizamkhadijah.laundrymanagement.domain.security.PinHasher
 import com.nizamkhadijah.laundrymanagement.domain.security.ProcessAuthSessionStore
-import com.nizamkhadijah.laundrymanagement.domain.security.SecurityLockSettingsStore
 
 class AppContainer(context: Context) {
     private val appContext = context.applicationContext
@@ -43,10 +41,6 @@ class AppContainer(context: Context) {
 
     val installationIdentityStore: InstallationIdentityStore by lazy {
         DataStoreInstallationIdentityStore(dataStore = securityDataStore)
-    }
-
-    val securityLockSettingsStore: SecurityLockSettingsStore by lazy {
-        DataStoreSecurityLockSettingsStore(dataStore = securityDataStore)
     }
 
     val processAuthSessionStore: ProcessAuthSessionStore by lazy {
@@ -97,8 +91,7 @@ class AppContainer(context: Context) {
     val securitySettingsRepository: SecuritySettingsRepository by lazy {
         SecuritySettingsRepositoryImpl(
             database = database,
-            sessionStore = processAuthSessionStore,
-            settingsStore = securityLockSettingsStore
+            sessionStore = processAuthSessionStore
         )
     }
 

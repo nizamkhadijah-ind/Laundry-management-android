@@ -47,6 +47,15 @@ interface UserSessionDao {
     ): UserSessionEntity?
 
     @Query(
+        "SELECT * FROM user_sessions WHERE business_id = :businessId AND user_id = :userId AND device_id = :deviceId AND status = 'LOCKED' ORDER BY locked_at DESC, started_at DESC LIMIT 1"
+    )
+    fun getLatestLockedSessionForUserOnDeviceSync(
+        businessId: String,
+        userId: String,
+        deviceId: String
+    ): UserSessionEntity?
+
+    @Query(
         "SELECT * FROM user_sessions WHERE business_id = :businessId AND device_id = :deviceId AND status IN ('ACTIVE', 'LOCKED') ORDER BY last_activity_at DESC LIMIT 1"
     )
     suspend fun getLatestNonEndedSessionOnDevice(

@@ -8,6 +8,7 @@ import com.nizamkhadijah.laundrymanagement.data.local.entity.BusinessEntity
 import com.nizamkhadijah.laundrymanagement.data.local.entity.RegisteredDeviceEntity
 import com.nizamkhadijah.laundrymanagement.data.local.entity.UserEntity
 import com.nizamkhadijah.laundrymanagement.domain.model.AutoLockDurationOption
+import com.nizamkhadijah.laundrymanagement.domain.model.AutoLockSettings
 import com.nizamkhadijah.laundrymanagement.domain.model.AutoLockSettingsResult
 import com.nizamkhadijah.laundrymanagement.domain.model.BusinessStatus
 import com.nizamkhadijah.laundrymanagement.domain.model.DeviceStatus
@@ -17,18 +18,22 @@ import com.nizamkhadijah.laundrymanagement.domain.model.SessionActionResult
 import com.nizamkhadijah.laundrymanagement.domain.model.UserRole
 import com.nizamkhadijah.laundrymanagement.domain.model.UserSessionStatus
 import com.nizamkhadijah.laundrymanagement.domain.model.UserStatus
-import com.nizamkhadijah.laundrymanagement.domain.security.InMemorySecurityLockSettingsStore
 import com.nizamkhadijah.laundrymanagement.domain.security.PinHasher
 import com.nizamkhadijah.laundrymanagement.domain.security.ProcessAuthSessionStore
 import java.util.UUID
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicLong
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -48,7 +53,6 @@ class UserSessionRepositoryTest {
     private lateinit var sessionStore: ProcessAuthSessionStore
     private lateinit var clock: AtomicLong
     private lateinit var sessionRepo: UserSessionRepositoryImpl
-    private lateinit var settingsStore: InMemorySecurityLockSettingsStore
     private lateinit var settingsRepo: SecuritySettingsRepositoryImpl
 
     private lateinit var businessId: String
@@ -74,12 +78,11 @@ class UserSessionRepositoryTest {
             ioDispatcher = Dispatchers.IO,
             utcTimeProvider = { clock.getAndIncrement() }
         )
-        settingsStore = InMemorySecurityLockSettingsStore()
         settingsRepo = SecuritySettingsRepositoryImpl(
             database = db,
             sessionStore = sessionStore,
-            settingsStore = settingsStore,
-            ioDispatcher = Dispatchers.IO
+            ioDispatcher = Dispatchers.IO,
+            utcTimeProvider = { clock.getAndIncrement() }
         )
 
         businessId = UUID.randomUUID().toString()
@@ -202,8 +205,6 @@ class UserSessionRepositoryTest {
             as SessionActionResult.Active
         val ownerSessionId = ownerStarted.session.id
 
-        // Wrong PIN for target employee rejects switch and leaves prior state untouched?
-        // Wait: target auth rejects invalid PIN before modifying sessions.
         val invalidSwitch = sessionRepo.switchUser(businessId, deviceId, employeeId, "999999")
         assertEquals(SessionActionResult.InvalidCredentials, invalidSwitch)
         assertEquals(UserSessionStatus.ACTIVE, sessionRepo.getSessionById(ownerSessionId)?.status)
@@ -221,16 +222,65 @@ class UserSessionRepositoryTest {
         assertNotNull(priorOwnerSession.lockedAt)
         assertNull(priorOwnerSession.endedAt)
 
-        // Memory store updated to employee
         val mem = sessionStore.getAuthenticatedSession()!!
         assertEquals(employeeId, mem.ownerId)
         assertEquals(UserRole.EMPLOYEE, mem.role)
         assertEquals(empSession.id, mem.userSessionId)
 
-        // Exactly 1 ACTIVE session on device
         val allSessions = sessionRepo.getSessionsForBusiness(businessId)
         assertEquals(2, allSessions.size)
         assertEquals(1, allSessions.count { it.status == UserSessionStatus.ACTIVE })
+    }
+
+    @Test
+    fun `M1_04_audit_switch user A to B and back to A resumes existing LOCKED session without duplicating ACTIVE or ENDED sessions`() = runTest {
+        // User A (OWNER) starts session S_A
+        val startA = sessionRepo.authenticateAndStartSession(businessId, ownerId, deviceId, "135790")
+            as SessionActionResult.Active
+        val sessionAId = startA.session.id
+
+        // Switch A -> B: S_A becomes LOCKED, S_B created ACTIVE
+        val switchB = sessionRepo.switchUser(businessId, deviceId, employeeId, "246810")
+            as SessionActionResult.Active
+        val sessionBId = switchB.session.id
+        assertNotEquals(sessionAId, sessionBId)
+        assertEquals(UserSessionStatus.LOCKED, sessionRepo.getSessionById(sessionAId)?.status)
+        assertEquals(UserSessionStatus.ACTIVE, sessionRepo.getSessionById(sessionBId)?.status)
+
+        // Switch B -> A: S_B becomes LOCKED, S_A MUST be resumed with the exact same ID!
+        val switchBackToA = sessionRepo.switchUser(businessId, deviceId, ownerId, "135790")
+            as SessionActionResult.Active
+        assertEquals(sessionAId, switchBackToA.session.id)
+        assertEquals(UserSessionStatus.ACTIVE, switchBackToA.session.status)
+        assertNull(switchBackToA.session.lockedAt)
+        assertNull(switchBackToA.session.endedAt)
+
+        val storedB = sessionRepo.getSessionById(sessionBId)!!
+        assertEquals(UserSessionStatus.LOCKED, storedB.status)
+        assertNotNull(storedB.lockedAt)
+
+        // Still only 2 sessions total and strictly 1 ACTIVE on device
+        val sessionsAfterRoundTrip = sessionRepo.getSessionsForBusiness(businessId)
+        assertEquals(2, sessionsAfterRoundTrip.size)
+        assertEquals(1, sessionsAfterRoundTrip.count { it.status == UserSessionStatus.ACTIVE })
+        assertEquals(sessionAId, sessionStore.getAuthenticatedSession()?.userSessionId)
+
+        // Switch back to B resumes S_B as well
+        val switchBackToB = sessionRepo.switchUser(businessId, deviceId, employeeId, "246810")
+            as SessionActionResult.Active
+        assertEquals(sessionBId, switchBackToB.session.id)
+        assertEquals(2, sessionRepo.getSessionsForBusiness(businessId).size)
+
+        // Logout B (S_B -> ENDED), then switch to A, then switch to B -> ENDED S_B MUST NOT be resumed!
+        sessionRepo.logoutSession(sessionBId, businessId)
+        assertEquals(UserSessionStatus.ENDED, sessionRepo.getSessionById(sessionBId)?.status)
+        sessionRepo.switchUser(businessId, deviceId, ownerId, "135790") as SessionActionResult.Active
+        val freshB = sessionRepo.switchUser(businessId, deviceId, employeeId, "246810")
+            as SessionActionResult.Active
+        assertNotEquals(sessionBId, freshB.session.id)
+        assertEquals(UserSessionStatus.ENDED, sessionRepo.getSessionById(sessionBId)?.status)
+        assertEquals(3, sessionRepo.getSessionsForBusiness(businessId).size)
+        assertEquals(1, sessionRepo.getSessionsForBusiness(businessId).count { it.status == UserSessionStatus.ACTIVE })
     }
 
     @Test
@@ -248,14 +298,19 @@ class UserSessionRepositoryTest {
     }
 
     @Test
-    fun `M1_04_auto lock policy can only be updated by active OWNER and rejects EMPLOYEE or locked session`() = runTest {
+    fun `M1_04_auto lock policy defaults to FIVE_MINUTES, persists in Room, and rejects EMPLOYEE or locked session`() = runTest {
+        assertEquals(
+            AutoLockSettings(AutoLockDurationOption.FIVE_MINUTES, AutoLockDurationOption.FIVE_MINUTES),
+            settingsRepo.getAutoLockSettings(businessId)
+        )
+
         // Unauthenticated fails
         assertEquals(
             AutoLockSettingsResult.UnauthenticatedSession,
             settingsRepo.updateIdleAutoLock(businessId, AutoLockDurationOption.TEN_MINUTES)
         )
 
-        // Authenticated OWNER succeeds for both policies independently
+        // Authenticated OWNER succeeds for both policies independently & persists in Room entity
         val ownerStart = sessionRepo.authenticateAndStartSession(businessId, ownerId, deviceId, "135790")
             as SessionActionResult.Active
         val idleUpdated = settingsRepo.updateIdleAutoLock(businessId, AutoLockDurationOption.TEN_MINUTES)
@@ -267,6 +322,10 @@ class UserSessionRepositoryTest {
         assertTrue(bgUpdated is AutoLockSettingsResult.Success)
         assertEquals(AutoLockDurationOption.TEN_MINUTES, (bgUpdated as AutoLockSettingsResult.Success).settings.idleTimeout)
         assertEquals(AutoLockDurationOption.NEVER, bgUpdated.settings.backgroundTimeout)
+
+        val persistedRow = db.businessSecuritySettingsDao().getByBusinessId(businessId)!!
+        assertEquals("TEN_MINUTES", persistedRow.idleTimeout)
+        assertEquals("NEVER", persistedRow.backgroundTimeout)
 
         // Lock clears sessionStore -> rejected
         sessionRepo.lockSession(ownerStart.session.id, businessId)
@@ -286,12 +345,127 @@ class UserSessionRepositoryTest {
     }
 
     @Test
+    fun `M1_04_audit_auto lock update races against sessionStore clear prevent stale commit`() = runBlocking {
+        sessionRepo.authenticateAndStartSession(businessId, ownerId, deviceId, "135790")
+
+        val gateEntered = CountDownLatch(1)
+        val allowProceed = CountDownLatch(1)
+        val gatedSettingsRepo = SecuritySettingsRepositoryImpl(
+            database = db,
+            sessionStore = sessionStore,
+            ioDispatcher = Dispatchers.IO,
+            utcTimeProvider = {
+                gateEntered.countDown()
+                allowProceed.await(3, TimeUnit.SECONDS)
+                clock.getAndIncrement()
+            }
+        )
+
+        val updateJob = async(Dispatchers.IO) {
+            gatedSettingsRepo.updateIdleAutoLock(businessId, AutoLockDurationOption.NEVER)
+        }
+        assertTrue(gateEntered.await(3, TimeUnit.SECONDS))
+
+        // Session is cleared BEFORE the critical section commits
+        sessionStore.clear()
+        val queuedResult = async(Dispatchers.IO, start = CoroutineStart.UNDISPATCHED) {
+            gatedSettingsRepo.updateBackgroundAutoLock(businessId, AutoLockDurationOption.TEN_MINUTES)
+        }
+
+        allowProceed.countDown()
+
+        assertEquals(AutoLockSettingsResult.UnauthenticatedSession, updateJob.await())
+        assertEquals(AutoLockSettingsResult.UnauthenticatedSession, queuedResult.await())
+        assertEquals(
+            AutoLockSettings(AutoLockDurationOption.FIVE_MINUTES, AutoLockDurationOption.FIVE_MINUTES),
+            settingsRepo.getAutoLockSettings(businessId)
+        )
+        assertNull(db.businessSecuritySettingsDao().getByBusinessId(businessId))
+        assertEquals(0, sessionStore.activeMutationLeaseCount())
+    }
+
+    @Test
+    fun `M1_04_audit_auto lock update races against session replacement or switchUser prevent stale commit`() = runBlocking {
+        sessionRepo.authenticateAndStartSession(businessId, ownerId, deviceId, "135790")
+
+        // 1. Mid-flight switch to EMPLOYEE rejects OWNER's stale auto-lock update
+        val gateEntered = CountDownLatch(1)
+        val allowProceed = CountDownLatch(1)
+        val gatedSettingsRepo = SecuritySettingsRepositoryImpl(
+            database = db,
+            sessionStore = sessionStore,
+            ioDispatcher = Dispatchers.IO,
+            utcTimeProvider = {
+                gateEntered.countDown()
+                allowProceed.await(3, TimeUnit.SECONDS)
+                clock.getAndIncrement()
+            }
+        )
+
+        val ownerUpdateJob = async(Dispatchers.IO) {
+            gatedSettingsRepo.updateIdleAutoLock(businessId, AutoLockDurationOption.NEVER)
+        }
+        assertTrue(gateEntered.await(3, TimeUnit.SECONDS))
+
+        // Switch user completes (clears + replaces active session with EMPLOYEE) before old update enters executeWithVerifiedLease
+        val switchRes = sessionRepo.switchUser(businessId, deviceId, employeeId, "246810")
+        assertTrue(switchRes is SessionActionResult.Active)
+        allowProceed.countDown()
+
+        val ownerResult = ownerUpdateJob.await()
+        assertTrue(
+            ownerResult == AutoLockSettingsResult.UnauthenticatedSession ||
+                ownerResult == AutoLockSettingsResult.InvalidSession
+        )
+        assertEquals(
+            AutoLockSettings(AutoLockDurationOption.FIVE_MINUTES, AutoLockDurationOption.FIVE_MINUTES),
+            settingsRepo.getAutoLockSettings(businessId)
+        )
+
+        // 2. Mid-flight re-authentication (markAuthenticated replacement) also rejects stale update
+        val secondOwnerAuth = sessionRepo.switchUser(businessId, deviceId, ownerId, "135790")
+            as SessionActionResult.Active
+        val gate2Entered = CountDownLatch(1)
+        val allow2Proceed = CountDownLatch(1)
+        val gated2Repo = SecuritySettingsRepositoryImpl(
+            database = db,
+            sessionStore = sessionStore,
+            ioDispatcher = Dispatchers.IO,
+            utcTimeProvider = {
+                gate2Entered.countDown()
+                allow2Proceed.await(3, TimeUnit.SECONDS)
+                clock.getAndIncrement()
+            }
+        )
+
+        val staleJob = async(Dispatchers.IO) {
+            gated2Repo.updateBackgroundAutoLock(businessId, AutoLockDurationOption.TEN_MINUTES)
+        }
+        assertTrue(gate2Entered.await(3, TimeUnit.SECONDS))
+
+        sessionStore.markAuthenticated(
+            businessId = businessId,
+            userId = ownerId,
+            role = UserRole.OWNER,
+            userSessionId = secondOwnerAuth.session.id,
+            deviceId = deviceId
+        )
+        allow2Proceed.countDown()
+
+        assertEquals(AutoLockSettingsResult.InvalidSession, staleJob.await())
+        assertEquals(
+            AutoLockSettings(AutoLockDurationOption.FIVE_MINUTES, AutoLockDurationOption.FIVE_MINUTES),
+            settingsRepo.getAutoLockSettings(businessId)
+        )
+        assertEquals(0, sessionStore.activeMutationLeaseCount())
+    }
+
+    @Test
     fun `M1_04_inactive user, revoked device, and cross-tenant session operations are rejected`() = runTest {
         val started = sessionRepo.authenticateAndStartSession(businessId, ownerId, deviceId, "135790")
             as SessionActionResult.Active
         sessionRepo.lockSession(started.session.id, businessId)
 
-        // Revoke device -> resume rejected
         db.openHelper.writableDatabase.execSQL(
             "UPDATE registered_devices SET status = 'REVOKED' WHERE id = ?",
             arrayOf(deviceId)
@@ -302,7 +476,6 @@ class UserSessionRepositoryTest {
         )
         assertFalse(sessionRepo.validateCurrentSessionIntegrity(businessId, ownerId, deviceId, started.session.id))
 
-        // Restore device ACTIVE, deactivate employee -> employee login rejected
         db.openHelper.writableDatabase.execSQL(
             "UPDATE registered_devices SET status = 'ACTIVE' WHERE id = ?",
             arrayOf(deviceId)

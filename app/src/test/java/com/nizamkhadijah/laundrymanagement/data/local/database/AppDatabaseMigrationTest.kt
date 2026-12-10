@@ -740,6 +740,55 @@ class AppDatabaseMigrationTest {
                     deleteDeviceRestricted = true
                 }
                 assertTrue(deleteDeviceRestricted)
+
+                // business_security_settings table created & migrated business gets FIVE_MINUTES defaults
+                val migratedSettings = upgradedDb.businessSecuritySettingsDao().getByBusinessId(businessId)!!
+                assertEquals("FIVE_MINUTES", migratedSettings.idleTimeout)
+                assertEquals("FIVE_MINUTES", migratedSettings.backgroundTimeout)
+
+                // Primary key prevents duplicate row per business
+                var duplicateSettingsRejected = false
+                try {
+                    sqliteDb.execSQL(
+                        """
+                        INSERT INTO business_security_settings (
+                            business_id, idle_timeout, background_timeout, updated_at
+                        ) VALUES (?, 'TEN_MINUTES', 'NEVER', 1735689640000)
+                        """.trimIndent(),
+                        arrayOf(businessId)
+                    )
+                } catch (_: SQLiteConstraintException) {
+                    duplicateSettingsRejected = true
+                }
+                assertTrue(duplicateSettingsRejected)
+
+                // Foreign key rejects orphan business_id
+                var orphanSettingsRejected = false
+                try {
+                    sqliteDb.execSQL(
+                        """
+                        INSERT INTO business_security_settings (
+                            business_id, idle_timeout, background_timeout, updated_at
+                        ) VALUES (?, 'FIVE_MINUTES', 'FIVE_MINUTES', 1735689640000)
+                        """.trimIndent(),
+                        arrayOf(UUID.randomUUID().toString())
+                    )
+                } catch (_: SQLiteConstraintException) {
+                    orphanSettingsRejected = true
+                }
+                assertTrue(orphanSettingsRejected)
+
+                // Constraint trigger rejects invalid auto-lock duration value on insert/update
+                var invalidDurationRejected = false
+                try {
+                    sqliteDb.execSQL(
+                        "UPDATE business_security_settings SET idle_timeout = 'INVALID_OPTION' WHERE business_id = ?",
+                        arrayOf(businessId)
+                    )
+                } catch (_: SQLiteConstraintException) {
+                    invalidDurationRejected = true
+                }
+                assertTrue(invalidDurationRejected)
             } finally {
                 upgradedDb.close()
             }

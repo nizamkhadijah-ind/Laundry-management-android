@@ -176,6 +176,27 @@ Constraint:
 
 Jangan menggunakan IMEI atau identitas perangkat sensitif sebagai kunci utama. `app_installation_id` harus dibuat oleh aplikasi dan dapat diganti melalui prosedur registrasi perangkat.
 
+### A5a. `business_security_settings`
+
+MVP Inti
+
+Menyimpan kebijakan auto-lock per usaha di database lokal Room agar perubahan pengaturan dan validasi sesi `OWNER` berjalan atomik dalam transaksi yang dilindungi session lease.
+
+| Kolom              | Tipe    | Ketentuan                                     |
+| ------------------ | ------- | --------------------------------------------- |
+| business_id        | TEXT    | PK, FK ke `businesses(id)` ON DELETE RESTRICT |
+| idle_timeout       | TEXT    | Wajib, `FIVE_MINUTES`, `TEN_MINUTES`, `NEVER` |
+| background_timeout | TEXT    | Wajib, `FIVE_MINUTES`, `TEN_MINUTES`, `NEVER` |
+| updated_at         | INTEGER | Wajib                                         |
+
+Constraint:
+
+* Maksimal satu baris pengaturan keamanan per `business_id`.
+
+* Default `idle_timeout` dan `background_timeout` adalah `FIVE_MINUTES`.
+
+* Mutasi hanya boleh dilakukan oleh akun `OWNER` aktif dengan session lease yang masih valid.
+
 ### A6. `audit_logs`
 
 MVP Inti

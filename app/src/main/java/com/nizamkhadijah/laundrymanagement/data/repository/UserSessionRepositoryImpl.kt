@@ -502,11 +502,11 @@ class UserSessionRepositoryImpl(
                     val newSessionId = uuidGenerator()
                     val result = database.runInTransaction(
                         Callable {
-                            activateNewSessionSync(
+                            switchOrResumeUserSessionSync(
                                 businessId = trimmedBusinessId,
-                                userId = trimmedTargetUserId,
+                                targetUserId = trimmedTargetUserId,
                                 deviceId = trimmedDeviceId,
-                                newSessionId = newSessionId,
+                                fallbackNewSessionId = newSessionId,
                                 nowUtcMillis = nowUtcMillis
                             )
                         }
@@ -722,6 +722,92 @@ class UserSessionRepositoryImpl(
 
         return SessionActionResult.Active(
             session = newSessionEntity.toDomain(),
+            user = refreshedUser.toDomain(),
+            device = refreshedDevice.toDomain()
+        )
+    }
+
+    private fun switchOrResumeUserSessionSync(
+        businessId: String,
+        targetUserId: String,
+        deviceId: String,
+        fallbackNewSessionId: String,
+        nowUtcMillis: Long
+    ): SessionActionResult {
+        val ctx = validateTargetContextSync(
+            businessId = businessId,
+            userId = targetUserId,
+            deviceId = deviceId
+        )
+        if (ctx is ContextValidation.Rejected) {
+            return ctx.result
+        }
+        val valid = ctx as ContextValidation.Valid
+
+        // Lock any existing ACTIVE session on this device (ACTIVE -> LOCKED, never ENDED)
+        sessionDao.lockAllActiveSessionsOnDeviceSync(
+            businessId = businessId,
+            deviceId = deviceId,
+            lockedAt = nowUtcMillis
+        )
+
+        val existingLocked = sessionDao.getLatestLockedSessionForUserOnDeviceSync(
+            businessId = businessId,
+            userId = valid.user.id,
+            deviceId = valid.device.id
+        )
+
+        val activeSessionEntity = if (
+            existingLocked != null &&
+            existingLocked.status == UserSessionStatus.LOCKED.name &&
+            existingLocked.endedAt == null
+        ) {
+            val resumedRows = sessionDao.resumeLockedSessionSync(
+                sessionId = existingLocked.id,
+                businessId = businessId,
+                nowUtcMillis = nowUtcMillis
+            )
+            if (resumedRows > 0) {
+                sessionDao.getSessionByIdSync(existingLocked.id) ?: existingLocked.copy(
+                    status = UserSessionStatus.ACTIVE.name,
+                    lockedAt = null,
+                    lastActivityAt = nowUtcMillis
+                )
+            } else {
+                null
+            }
+        } else {
+            null
+        } ?: UserSessionEntity(
+            id = fallbackNewSessionId,
+            businessId = businessId,
+            userId = valid.user.id,
+            deviceId = valid.device.id,
+            startedAt = nowUtcMillis,
+            lastActivityAt = nowUtcMillis,
+            lockedAt = null,
+            endedAt = null,
+            status = UserSessionStatus.ACTIVE.name
+        ).also { newEntity ->
+            sessionDao.insertSync(newEntity)
+        }
+
+        userDao.updateLastLoginAtSync(
+            userId = valid.user.id,
+            businessId = businessId,
+            lastLoginAt = nowUtcMillis
+        )
+        deviceDao.updateLastSeenSync(
+            deviceId = valid.device.id,
+            businessId = businessId,
+            lastSeenAt = nowUtcMillis
+        )
+
+        val refreshedUser = userDao.getUserByIdSync(valid.user.id) ?: valid.user
+        val refreshedDevice = deviceDao.getDeviceByIdSync(valid.device.id) ?: valid.device
+
+        return SessionActionResult.Active(
+            session = activeSessionEntity.toDomain(),
             user = refreshedUser.toDomain(),
             device = refreshedDevice.toDomain()
         )

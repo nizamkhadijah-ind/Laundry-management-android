@@ -216,13 +216,16 @@
     <!-- Sesi Pengguna, Switch User & Auto-Lock (M1-04) -->
     <string name="pin_lock_badge_locked">Sesi Terkunci</string>
     <string name="pin_lock_badge_switch">Ganti Pengguna</string>
+    <string name="pin_lock_badge_error">Gangguan Sesi</string>
     <string name="pin_lock_title_locked">Buka Sesi Terkunci</string>
     <string name="pin_lock_title_switch">Pilih &amp; Masuk Pengguna</string>
+    <string name="pin_lock_title_error">Verifikasi Ulang Diperlukan</string>
     <string name="pin_lock_subtitle_manual">Sesi dikunci manual. Masukkan 6 digit PIN %1$s untuk melanjutkan operasional.</string>
     <string name="pin_lock_subtitle_idle">Sesi terkunci otomatis karena tidak ada aktivitas. Masukkan PIN untuk melanjutkan.</string>
     <string name="pin_lock_subtitle_background">Aplikasi berada di background melewati batas waktu. Masukkan PIN untuk melanjutkan.</string>
     <string name="pin_lock_subtitle_switch">Pilih akun aktif lalu masukkan 6 digit PIN untuk beralih pengguna.</string>
     <string name="pin_lock_subtitle_logout">Anda telah keluar dari sesi sebelumnya. Masukkan PIN untuk memulai sesi baru.</string>
+    <string name="pin_lock_subtitle_error">Status sesi di database lokal gagal diperbarui. Sesi aktif di layar telah ditutup demi keamanan; masukkan PIN untuk masuk kembali.</string>
     <string name="pin_login_user_chip">%1$s • %2$s</string>
     <string name="pin_login_select_user_label">Pilih Akun Aktif</string>
     <string name="pin_login_single_user_switch_hint">Baru ada satu akun aktif pada perangkat ini. Masukkan PIN untuk masuk kembali.</string>

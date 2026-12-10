@@ -12,15 +12,18 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
+import com.nizamkhadijah.laundrymanagement.R
 import com.nizamkhadijah.laundrymanagement.data.local.database.AppDatabase
 import com.nizamkhadijah.laundrymanagement.data.local.entity.UserEntity
 import com.nizamkhadijah.laundrymanagement.data.repository.DeviceRepositoryImpl
 import com.nizamkhadijah.laundrymanagement.data.repository.OnboardingRepositoryImpl
 import com.nizamkhadijah.laundrymanagement.data.repository.SecuritySettingsRepositoryImpl
+import com.nizamkhadijah.laundrymanagement.data.repository.UserSessionRepository
 import com.nizamkhadijah.laundrymanagement.data.repository.UserSessionRepositoryImpl
 import com.nizamkhadijah.laundrymanagement.domain.model.AutoLockDurationOption
 import com.nizamkhadijah.laundrymanagement.domain.model.AutoLockSettings
 import com.nizamkhadijah.laundrymanagement.domain.model.AutoLockSettingsResult
+import com.nizamkhadijah.laundrymanagement.domain.model.SessionActionResult
 import com.nizamkhadijah.laundrymanagement.domain.model.UserRole
 import com.nizamkhadijah.laundrymanagement.domain.model.UserSessionStatus
 import com.nizamkhadijah.laundrymanagement.domain.model.UserStatus
@@ -28,7 +31,6 @@ import com.nizamkhadijah.laundrymanagement.domain.security.AppLockCoordinator
 import com.nizamkhadijah.laundrymanagement.domain.security.AutoLockTriggerReason
 import com.nizamkhadijah.laundrymanagement.domain.security.IdleTimerScheduler
 import com.nizamkhadijah.laundrymanagement.domain.security.InMemoryInstallationIdentityStore
-import com.nizamkhadijah.laundrymanagement.domain.security.InMemorySecurityLockSettingsStore
 import com.nizamkhadijah.laundrymanagement.domain.security.PinHasher
 import com.nizamkhadijah.laundrymanagement.domain.security.ProcessAuthSessionStore
 import com.nizamkhadijah.laundrymanagement.ui.navigation.LaundryAppShell
@@ -84,25 +86,20 @@ class AutoLockAndSessionUiTest {
         val monoClock = AtomicLong(10_000L)
         val coordinator = AppLockCoordinator(monotonicClockMillis = { monoClock.get() })
 
-        // Default: 5 minutes both
         coordinator.onSessionActivated()
         assertEquals(300_000L, coordinator.remainingIdleMillis())
 
-        // Activity at +4 minutes resets idle deadline
         monoClock.addAndGet(240_000L)
         assertNull(coordinator.evaluateIdleTimeout())
         coordinator.onUserActivity()
         assertEquals(300_000L, coordinator.remainingIdleMillis())
 
-        // +4m59s after activity -> still unlocked
         monoClock.addAndGet(299_000L)
         assertNull(coordinator.evaluateIdleTimeout())
 
-        // +1s -> reaches 5 minutes -> IDLE_TIMEOUT
         monoClock.addAndGet(1_000L)
         assertEquals(AutoLockTriggerReason.IDLE_TIMEOUT, coordinator.evaluateIdleTimeout())
 
-        // Policy NEVER for idle, 10 minutes for background -> idle never fires, background fires at 10m
         coordinator.updateSettings(
             AutoLockSettings(
                 idleTimeout = AutoLockDurationOption.NEVER,
@@ -114,12 +111,10 @@ class AutoLockAndSessionUiTest {
         monoClock.addAndGet(3_600_000L)
         assertNull(coordinator.evaluateIdleTimeout())
 
-        // Background < 10 minutes stays unlocked
         coordinator.onAppMovedToBackground()
         monoClock.addAndGet(599_000L)
         assertNull(coordinator.onAppReturnedToForeground())
 
-        // Background >= 10 minutes locks with BACKGROUND_TIMEOUT
         coordinator.onAppMovedToBackground()
         monoClock.addAndGet(600_000L)
         assertEquals(AutoLockTriggerReason.BACKGROUND_TIMEOUT, coordinator.onAppReturnedToForeground())
@@ -141,14 +136,13 @@ class AutoLockAndSessionUiTest {
                 val utcClock = AtomicLong(1_735_689_600_000L)
                 val sessionStore = ProcessAuthSessionStore()
                 val installStore = InMemoryInstallationIdentityStore { "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa" }
-                val settingsStore = InMemorySecurityLockSettingsStore()
                 val coordinator = AppLockCoordinator(monotonicClockMillis = { monoClock.get() })
                 val fakeScheduler = FakeIdleTimerScheduler()
 
                 val onboardingRepo = OnboardingRepositoryImpl(db, fastHasher, Dispatchers.IO)
                 val deviceRepo = DeviceRepositoryImpl(db, installStore, Dispatchers.IO, { utcClock.getAndIncrement() })
                 val sessionRepo = UserSessionRepositoryImpl(db, sessionStore, fastHasher, Dispatchers.IO, { utcClock.getAndIncrement() })
-                val settingsRepo = SecuritySettingsRepositoryImpl(db, sessionStore, settingsStore, Dispatchers.IO)
+                val settingsRepo = SecuritySettingsRepositoryImpl(db, sessionStore, Dispatchers.IO, { utcClock.getAndIncrement() })
 
                 val vm1 = OnboardingViewModel(
                     onboardingRepository = onboardingRepo,
@@ -171,7 +165,6 @@ class AutoLockAndSessionUiTest {
                 val business = (vm1.startupState.value as StartupUiState.Ready).business
                 val owner = (vm1.startupState.value as StartupUiState.Ready).activeUser
 
-                // Seed an active EMPLOYEE user in the same business
                 val empHash = fastHasher.hashPin("654321")
                 val empId = UUID.randomUUID().toString()
                 db.userDao().insert(
@@ -189,7 +182,6 @@ class AutoLockAndSessionUiTest {
                     )
                 )
 
-                // OWNER sets both auto-lock policies to NEVER
                 vm1.updateIdleAutoLockOption(AutoLockDurationOption.NEVER)
                 vm1.updateBackgroundAutoLockOption(AutoLockDurationOption.NEVER)
                 awaitCondition {
@@ -201,7 +193,7 @@ class AutoLockAndSessionUiTest {
                 val coldSessionStore = ProcessAuthSessionStore()
                 val coldCoordinator = AppLockCoordinator(monotonicClockMillis = { monoClock.get() })
                 val coldSessionRepo = UserSessionRepositoryImpl(db, coldSessionStore, fastHasher, Dispatchers.IO, { utcClock.getAndIncrement() })
-                val coldSettingsRepo = SecuritySettingsRepositoryImpl(db, coldSessionStore, settingsStore, Dispatchers.IO)
+                val coldSettingsRepo = SecuritySettingsRepositoryImpl(db, coldSessionStore, Dispatchers.IO, { utcClock.getAndIncrement() })
                 val vmCold = OnboardingViewModel(
                     onboardingRepository = onboardingRepo,
                     sessionStore = coldSessionStore,
@@ -216,18 +208,15 @@ class AutoLockAndSessionUiTest {
                 assertEquals(PinLockMode.COLD_START, coldLogin.lockMode)
                 assertEquals(2, coldLogin.availableUsers.size)
 
-                // Verify PinLoginScreen displays user switcher chips for multi-user
                 val loginTags = renderStateTags(coldLogin)
                 assertTrue(loginTags.contains("pin_login_user_selector"))
                 assertTrue(loginTags.contains("pin_user_option_${owner.id}"))
                 assertTrue(loginTags.contains("pin_user_option_$empId"))
 
-                // Unlock as OWNER
                 "123456".forEach { vmCold.onLoginPinDigitPressed(it) }
                 vmCold.submitPinLogin()
                 awaitCondition { vmCold.startupState.value is StartupUiState.Ready }
 
-                // Set idle to 5m, background to 10m
                 vmCold.updateIdleAutoLockOption(AutoLockDurationOption.FIVE_MINUTES)
                 vmCold.updateBackgroundAutoLockOption(AutoLockDurationOption.TEN_MINUTES)
                 awaitCondition {
@@ -235,30 +224,27 @@ class AutoLockAndSessionUiTest {
                     s?.autoLockSettings?.idleTimeout == AutoLockDurationOption.FIVE_MINUTES
                 }
 
-                // Trigger IDLE timeout at +5m
                 monoClock.addAndGet(300_000L)
                 vmCold.checkIdleTimeoutNow()
                 awaitCondition { vmCold.startupState.value is StartupUiState.NeedsPinLogin }
                 assertEquals(PinLockMode.IDLE_TIMEOUT, (vmCold.startupState.value as StartupUiState.NeedsPinLogin).lockMode)
 
-                // Unlock again
                 "123456".forEach { vmCold.onLoginPinDigitPressed(it) }
                 vmCold.submitPinLogin()
                 awaitCondition { vmCold.startupState.value is StartupUiState.Ready }
 
-                // Background >= 10m -> BACKGROUND_TIMEOUT
                 coldCoordinator.onAppMovedToBackground()
                 monoClock.addAndGet(600_000L)
                 coldCoordinator.onAppReturnedToForeground()
                 awaitCondition { vmCold.startupState.value is StartupUiState.NeedsPinLogin }
                 assertEquals(PinLockMode.BACKGROUND_TIMEOUT, (vmCold.startupState.value as StartupUiState.NeedsPinLogin).lockMode)
 
-                // Unlock then Switch User to Employee
                 "123456".forEach { vmCold.onLoginPinDigitPressed(it) }
                 vmCold.submitPinLogin()
                 awaitCondition { vmCold.startupState.value is StartupUiState.Ready }
                 val ownerSessionId = (vmCold.startupState.value as StartupUiState.Ready).currentSession!!.id
 
+                // Switch User A -> B -> A preserves A's session ID and resumes LOCKED session
                 vmCold.initiateSwitchUser()
                 awaitCondition { vmCold.startupState.value is StartupUiState.NeedsPinLogin }
                 assertEquals(PinLockMode.SWITCH_USER, (vmCold.startupState.value as StartupUiState.NeedsPinLogin).lockMode)
@@ -270,27 +256,166 @@ class AutoLockAndSessionUiTest {
                 awaitCondition { vmCold.startupState.value is StartupUiState.Ready }
                 val readyEmployee = vmCold.startupState.value as StartupUiState.Ready
                 assertEquals(empId, readyEmployee.activeUser.id)
+                val empSessionId = readyEmployee.currentSession!!.id
 
-                // Verify MoreScreen disables auto-lock editing for EMPLOYEE & shows owner-only notice
-                val moreTags = renderReadyMoreRoot(readyEmployee, vmCold)
+                // Switch back B -> A through UI/ViewModel
+                vmCold.initiateSwitchUser()
+                awaitCondition { vmCold.startupState.value is StartupUiState.NeedsPinLogin }
+                vmCold.selectPinLoginUser(owner.id)
+                "123456".forEach { vmCold.onLoginPinDigitPressed(it) }
+                vmCold.submitPinLogin()
+                awaitCondition { vmCold.startupState.value is StartupUiState.Ready }
+                val readyOwnerAgain = vmCold.startupState.value as StartupUiState.Ready
+                assertEquals(owner.id, readyOwnerAgain.activeUser.id)
+                assertEquals(ownerSessionId, readyOwnerAgain.currentSession!!.id)
+                assertEquals(UserSessionStatus.LOCKED, coldSessionRepo.getSessionById(empSessionId)?.status)
+
+                // Switch back A -> B to test EMPLOYEE UI restrictions & logout
+                vmCold.initiateSwitchUser()
+                awaitCondition { vmCold.startupState.value is StartupUiState.NeedsPinLogin }
+                vmCold.selectPinLoginUser(empId)
+                "654321".forEach { vmCold.onLoginPinDigitPressed(it) }
+                vmCold.submitPinLogin()
+                awaitCondition { vmCold.startupState.value is StartupUiState.Ready }
+                val readyEmployeeAgain = vmCold.startupState.value as StartupUiState.Ready
+                assertEquals(empSessionId, readyEmployeeAgain.currentSession!!.id)
+
+                val moreTags = renderReadyMoreRoot(readyEmployeeAgain, vmCold)
                 assertTrue(moreTags.contains("more_session_security_card"))
                 assertTrue(moreTags.contains("more_autolock_owner_only_notice"))
 
-                // Employee cannot modify auto-lock via ViewModel either
                 vmCold.updateIdleAutoLockOption(AutoLockDurationOption.TEN_MINUTES)
                 awaitCondition {
                     (vmCold.startupState.value as? StartupUiState.Ready)?.settingsFeedbackMessage != null
                 }
-                val savedResult = settingsStore.getSettings(business.id)
+                val savedResult = coldSettingsRepo.getAutoLockSettings(business.id)
                 assertEquals(AutoLockDurationOption.FIVE_MINUTES, savedResult.idleTimeout)
 
                 // Logout ends employee session and prevents back bypass
-                val empSessionId = (vmCold.startupState.value as StartupUiState.Ready).currentSession!!.id
                 vmCold.logoutCurrentSession()
                 awaitCondition { vmCold.startupState.value is StartupUiState.NeedsPinLogin }
                 assertEquals(PinLockMode.LOGGED_OUT, (vmCold.startupState.value as StartupUiState.NeedsPinLogin).lockMode)
                 assertEquals(UserSessionStatus.ENDED, coldSessionRepo.getSessionById(empSessionId)?.status)
-                assertEquals(AutoLockSettingsResult.UnauthenticatedSession, coldSettingsRepo.updateIdleAutoLock(business.id, AutoLockDurationOption.NEVER))
+                assertEquals(
+                    AutoLockSettingsResult.UnauthenticatedSession,
+                    coldSettingsRepo.updateIdleAutoLock(business.id, AutoLockDurationOption.NEVER)
+                )
+            } finally {
+                db.close()
+            }
+        } finally {
+            dbFile.delete()
+            walFile.delete()
+            shmFile.delete()
+        }
+    }
+
+    @Test
+    fun `M1_04_audit_lock and logout database failures stay fail-closed, show error feedback, and preserve session history`() = runTest {
+        val dbFile = File(context.cacheDir, "session_fail_ui_${UUID.randomUUID()}.db")
+        val walFile = File("${dbFile.absolutePath}-wal")
+        val shmFile = File("${dbFile.absolutePath}-shm")
+        val fastHasher = PinHasher.createForTesting(defaultIterations = 10_000, minAllowedIterations = 10_000)
+
+        try {
+            val db = Room.databaseBuilder(context, AppDatabase::class.java, dbFile.absolutePath)
+                .addMigrations(AppDatabase.MIGRATION_1_2, AppDatabase.MIGRATION_2_3, AppDatabase.MIGRATION_3_4)
+                .build()
+            try {
+                val utcClock = AtomicLong(1_735_689_600_000L)
+                val monoClock = AtomicLong(1_000L)
+                val sessionStore = ProcessAuthSessionStore()
+                val installStore = InMemoryInstallationIdentityStore { "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb" }
+                val coordinator = AppLockCoordinator(monotonicClockMillis = { monoClock.get() })
+                val fakeScheduler = FakeIdleTimerScheduler()
+
+                val onboardingRepo = OnboardingRepositoryImpl(db, fastHasher, Dispatchers.IO)
+                val deviceRepo = DeviceRepositoryImpl(db, installStore, Dispatchers.IO, { utcClock.getAndIncrement() })
+                val realSessionRepo = UserSessionRepositoryImpl(db, sessionStore, fastHasher, Dispatchers.IO, { utcClock.getAndIncrement() })
+                val settingsRepo = SecuritySettingsRepositoryImpl(db, sessionStore, Dispatchers.IO, { utcClock.getAndIncrement() })
+
+                var failLockWithError = false
+                var failLogoutWithError = false
+                val controllableSessionRepo = object : UserSessionRepository by realSessionRepo {
+                    override suspend fun lockSession(sessionId: String, businessId: String): SessionActionResult {
+                        if (failLockWithError) {
+                            return SessionActionResult.DatabaseError("Simulasi kegagalan tulis lock ke database lokal")
+                        }
+                        return realSessionRepo.lockSession(sessionId, businessId)
+                    }
+
+                    override suspend fun logoutSession(sessionId: String, businessId: String): SessionActionResult {
+                        if (failLogoutWithError) {
+                            return SessionActionResult.DatabaseError("Simulasi kegagalan tulis logout ke database lokal")
+                        }
+                        return realSessionRepo.logoutSession(sessionId, businessId)
+                    }
+                }
+
+                val vm = OnboardingViewModel(
+                    onboardingRepository = onboardingRepo,
+                    sessionStore = sessionStore,
+                    deviceRepository = deviceRepo,
+                    userSessionRepository = controllableSessionRepo,
+                    securitySettingsRepository = settingsRepo,
+                    appLockCoordinator = coordinator,
+                    idleTimerScheduler = fakeScheduler
+                )
+                awaitCondition { vm.startupState.value is StartupUiState.NeedsFullSetup }
+
+                vm.onBusinessNameChanged("Zamira FailSafe")
+                vm.onOwnerNameChanged("Nizam")
+                vm.onPinChanged("123456")
+                vm.onConfirmPinChanged("123456")
+                vm.submitSetup()
+                awaitCondition { vm.startupState.value is StartupUiState.Ready }
+
+                val initialReady = vm.startupState.value as StartupUiState.Ready
+                val businessId = initialReady.business.id
+                val sessionId = initialReady.currentSession!!.id
+
+                // 1. Database failure during manual lock -> fail-closed, clears in-memory session, shows error banner, keeps DB history
+                failLockWithError = true
+                vm.lockCurrentSession()
+                awaitCondition { vm.startupState.value is StartupUiState.NeedsPinLogin }
+
+                assertNull(sessionStore.getAuthenticatedSession())
+                val lockErrorState = vm.startupState.value as StartupUiState.NeedsPinLogin
+                assertEquals(PinLockMode.SESSION_ERROR, lockErrorState.lockMode)
+                assertNull(lockErrorState.lockedSessionId)
+                assertEquals(PinLoginErrorType.DATABASE_ERROR, lockErrorState.loginState.errorType)
+                assertEquals("Simulasi kegagalan tulis lock ke database lokal", lockErrorState.loginState.errorMessageOverride)
+                assertEquals(1, realSessionRepo.getSessionsForBusiness(businessId).size)
+
+                val lockErrorRendered = renderStateTagsAndTexts(lockErrorState)
+                assertTrue(lockErrorRendered.tags.contains("pin_login_error_banner"))
+                assertTrue(lockErrorRendered.texts.contains("Simulasi kegagalan tulis lock ke database lokal"))
+
+                // Re-authenticate once DB recovers
+                failLockWithError = false
+                "123456".forEach { vm.onLoginPinDigitPressed(it) }
+                vm.submitPinLogin()
+                awaitCondition { vm.startupState.value is StartupUiState.Ready }
+
+                // 2. Database failure during logout -> MUST NOT claim LOGGED_OUT success, stays fail-closed, keeps DB session history
+                failLogoutWithError = true
+                vm.logoutCurrentSession()
+                awaitCondition { vm.startupState.value is StartupUiState.NeedsPinLogin }
+
+                assertNull(sessionStore.getAuthenticatedSession())
+                val logoutErrorState = vm.startupState.value as StartupUiState.NeedsPinLogin
+                assertEquals(PinLockMode.SESSION_ERROR, logoutErrorState.lockMode)
+                assertNull(logoutErrorState.lockedSessionId)
+                assertEquals(PinLoginErrorType.DATABASE_ERROR, logoutErrorState.loginState.errorType)
+                assertEquals("Simulasi kegagalan tulis logout ke database lokal", logoutErrorState.loginState.errorMessageOverride)
+                assertTrue(realSessionRepo.getSessionsForBusiness(businessId).any { it.id == sessionId })
+
+                val logoutErrorRendered = renderStateTagsAndTexts(logoutErrorState)
+                assertTrue(logoutErrorRendered.tags.contains("pin_login_error_banner"))
+                assertTrue(logoutErrorRendered.texts.contains("Simulasi kegagalan tulis logout ke database lokal"))
+                assertFalse(
+                    logoutErrorRendered.texts.contains(context.getString(R.string.pin_lock_subtitle_logout))
+                )
             } finally {
                 db.close()
             }
@@ -325,7 +450,16 @@ class AutoLockAndSessionUiTest {
         assertTrue("Condition was not satisfied before timeout", predicate())
     }
 
+    private data class RenderedTree(
+        val tags: Set<String>,
+        val texts: Set<String>
+    )
+
     private fun renderStateTags(state: StartupUiState.NeedsPinLogin): Set<String> {
+        return renderStateTagsAndTexts(state).tags
+    }
+
+    private fun renderStateTagsAndTexts(state: StartupUiState.NeedsPinLogin): RenderedTree {
         val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup()
         try {
             val activity = controller.get()
@@ -348,10 +482,11 @@ class AutoLockAndSessionUiTest {
             }
             activity.setContentView(composeView)
             Shadows.shadowOf(Looper.getMainLooper()).idle()
-            val root = findRootForTest(composeView)!!
+            val root = findRootForTest(composeView)!!.semanticsOwner.unmergedRootSemanticsNode
             val tags = mutableSetOf<String>()
-            collectTags(root.semanticsOwner.unmergedRootSemanticsNode, tags)
-            return tags
+            val texts = mutableSetOf<String>()
+            collectTagsAndTexts(root, tags, texts)
+            return RenderedTree(tags = tags, texts = texts)
         } finally {
             controller.pause().stop().destroy()
         }
@@ -418,6 +553,18 @@ class AutoLockAndSessionUiTest {
     private fun collectTags(node: SemanticsNode, out: MutableSet<String>) {
         node.config.getOrNull(SemanticsProperties.TestTag)?.let { out.add(it) }
         node.children.forEach { child -> collectTags(child, out) }
+    }
+
+    private fun collectTagsAndTexts(
+        node: SemanticsNode,
+        tagsOut: MutableSet<String>,
+        textsOut: MutableSet<String>
+    ) {
+        node.config.getOrNull(SemanticsProperties.TestTag)?.let { tagsOut.add(it) }
+        node.config.getOrNull(SemanticsProperties.Text)?.forEach { annotated ->
+            textsOut.add(annotated.text)
+        }
+        node.children.forEach { child -> collectTagsAndTexts(child, tagsOut, textsOut) }
     }
 
     private fun findNodeByTag(node: SemanticsNode, tag: String): SemanticsNode? {

@@ -429,7 +429,8 @@ class OnboardingViewModel(
             existingLocked.userId == targetUser.id &&
             existingLocked.status == UserSessionStatus.LOCKED &&
             loginUiState.lockMode != PinLockMode.SWITCH_USER &&
-            loginUiState.lockMode != PinLockMode.LOGGED_OUT
+            loginUiState.lockMode != PinLockMode.LOGGED_OUT &&
+            loginUiState.lockMode != PinLockMode.SESSION_ERROR
         ) {
             sessRepo.resumeLockedSession(
                 sessionId = existingLocked.id,
@@ -437,7 +438,13 @@ class OnboardingViewModel(
                 deviceId = device.id,
                 pin = pin
             )
-        } else if (loginUiState.lockMode == PinLockMode.SWITCH_USER) {
+        } else if (
+            loginUiState.lockMode == PinLockMode.SWITCH_USER ||
+            (existingLocked != null &&
+                existingLocked.userId != targetUser.id &&
+                loginUiState.lockMode != PinLockMode.LOGGED_OUT &&
+                loginUiState.lockMode != PinLockMode.SESSION_ERROR)
+        ) {
             sessRepo.switchUser(
                 businessId = loginUiState.business.id,
                 deviceId = device.id,
@@ -516,30 +523,112 @@ class OnboardingViewModel(
                 try {
                     val sessRepo = userSessionRepository
                     var lockedSessionId: String? = null
+                    var resolvedLockMode = lockMode
+                    var transitionError: Pair<PinLoginErrorType, String?>? = null
                     val currentDbSession = readyState.currentSession
+
                     if (sessRepo != null) {
-                        if (currentDbSession != null) {
-                            if (isLogout) {
-                                sessRepo.logoutSession(currentDbSession.id, readyState.business.id)
-                            } else {
-                                val res = sessRepo.lockSession(currentDbSession.id, readyState.business.id)
-                                if (res is SessionActionResult.Locked && lockMode != PinLockMode.SWITCH_USER) {
-                                    lockedSessionId = res.session.id
+                        if (isLogout) {
+                            var lookupFailure: String? = null
+                            val targetSession = currentDbSession ?: readyState.currentDevice?.let { dev ->
+                                try {
+                                    sessRepo.getActiveSessionOnDevice(readyState.business.id, dev.id)
+                                } catch (e: CancellationException) {
+                                    throw e
+                                } catch (e: Exception) {
+                                    lookupFailure = e.message ?: "Gagal membaca sesi aktif dari database lokal"
+                                    null
                                 }
                             }
-                        } else if (!isLogout && readyState.currentDevice != null) {
-                            val res = sessRepo.lockActiveSessionOnDevice(readyState.business.id, readyState.currentDevice.id)
-                            if (res is SessionActionResult.Locked && lockMode != PinLockMode.SWITCH_USER) {
-                                lockedSessionId = res.session.id
+                            if (lookupFailure != null) {
+                                resolvedLockMode = PinLockMode.SESSION_ERROR
+                                transitionError = PinLoginErrorType.DATABASE_ERROR to lookupFailure
+                            } else if (targetSession != null) {
+                                val res = try {
+                                    sessRepo.logoutSession(targetSession.id, readyState.business.id)
+                                } catch (e: CancellationException) {
+                                    throw e
+                                } catch (e: Exception) {
+                                    SessionActionResult.DatabaseError(
+                                        message = e.message ?: "Gagal mengakhiri sesi di database lokal",
+                                        cause = e
+                                    )
+                                }
+                                when (res) {
+                                    is SessionActionResult.Ended -> {
+                                        resolvedLockMode = PinLockMode.LOGGED_OUT
+                                    }
+                                    is SessionActionResult.DatabaseError -> {
+                                        resolvedLockMode = PinLockMode.SESSION_ERROR
+                                        transitionError = PinLoginErrorType.DATABASE_ERROR to res.message
+                                    }
+                                    else -> {
+                                        resolvedLockMode = PinLockMode.SESSION_ERROR
+                                        transitionError = PinLoginErrorType.DATABASE_ERROR to
+                                            "Gagal mengonfirmasi pengakhiran sesi pada database lokal."
+                                    }
+                                }
+                            }
+                        } else {
+                            val res = try {
+                                if (currentDbSession != null) {
+                                    sessRepo.lockSession(currentDbSession.id, readyState.business.id)
+                                } else if (readyState.currentDevice != null) {
+                                    sessRepo.lockActiveSessionOnDevice(
+                                        readyState.business.id,
+                                        readyState.currentDevice.id
+                                    )
+                                } else {
+                                    null
+                                }
+                            } catch (e: CancellationException) {
+                                throw e
+                            } catch (e: Exception) {
+                                SessionActionResult.DatabaseError(
+                                    message = e.message ?: "Gagal mengunci sesi di database lokal",
+                                    cause = e
+                                )
+                            }
+
+                            when (res) {
+                                is SessionActionResult.Locked -> {
+                                    if (lockMode != PinLockMode.SWITCH_USER) {
+                                        lockedSessionId = res.session.id
+                                    }
+                                }
+                                SessionActionResult.SessionAlreadyEnded -> {
+                                    resolvedLockMode = PinLockMode.LOGGED_OUT
+                                    transitionError = PinLoginErrorType.SESSION_ENDED to null
+                                }
+                                is SessionActionResult.DatabaseError -> {
+                                    resolvedLockMode = PinLockMode.SESSION_ERROR
+                                    transitionError = PinLoginErrorType.DATABASE_ERROR to res.message
+                                }
+                                null -> Unit
+                                else -> {
+                                    resolvedLockMode = PinLockMode.SESSION_ERROR
+                                    transitionError = PinLoginErrorType.DATABASE_ERROR to
+                                        "Status penguncian sesi pada database lokal tidak dapat dipastikan."
+                                }
                             }
                         }
                     }
 
-                    val activeUsers = sessRepo?.getActiveUsersForBusiness(readyState.business.id)
-                        ?.takeIf { it.isNotEmpty() }
-                        ?: listOf(readyState.activeUser)
+                    val activeUsers = if (sessRepo != null) {
+                        try {
+                            sessRepo.getActiveUsersForBusiness(readyState.business.id)
+                                .takeIf { it.isNotEmpty() }
+                                ?: listOf(readyState.activeUser)
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (_: Exception) {
+                            listOf(readyState.activeUser)
+                        }
+                    } else {
+                        listOf(readyState.activeUser)
+                    }
 
-                    val defaultSelectedUser = if (lockMode == PinLockMode.SWITCH_USER) {
+                    val defaultSelectedUser = if (resolvedLockMode == PinLockMode.SWITCH_USER) {
                         activeUsers.firstOrNull { it.id != readyState.activeUser.id } ?: readyState.activeUser
                     } else {
                         activeUsers.firstOrNull { it.id == readyState.activeUser.id } ?: activeUsers.first()
@@ -549,8 +638,12 @@ class OnboardingViewModel(
                         business = readyState.business,
                         owner = defaultSelectedUser,
                         availableUsers = activeUsers,
-                        lockMode = lockMode,
-                        lockedSessionId = lockedSessionId
+                        lockMode = resolvedLockMode,
+                        lockedSessionId = lockedSessionId,
+                        loginState = PinLoginFormState(
+                            errorType = transitionError?.first,
+                            errorMessageOverride = transitionError?.second
+                        )
                     )
                 } finally {
                     sessionActionInFlight = false
@@ -560,7 +653,7 @@ class OnboardingViewModel(
     }
 
     private suspend fun handleAutoLockTrigger(reason: AutoLockTriggerReason) {
-        val readyState = _startupState.value as? StartupUiState.Ready ?: return
+        if (_startupState.value !is StartupUiState.Ready) return
         sessionTransitionMutex.withLock {
             val currentReady = _startupState.value as? StartupUiState.Ready ?: return
             idleTimerScheduler?.cancel()
@@ -569,32 +662,73 @@ class OnboardingViewModel(
 
             val sessRepo = userSessionRepository
             var lockedSessionId: String? = null
+            var resolvedLockMode = when (reason) {
+                AutoLockTriggerReason.IDLE_TIMEOUT -> PinLockMode.IDLE_TIMEOUT
+                AutoLockTriggerReason.BACKGROUND_TIMEOUT -> PinLockMode.BACKGROUND_TIMEOUT
+            }
+            var transitionError: Pair<PinLoginErrorType, String?>? = null
+
             if (sessRepo != null) {
-                val res = currentReady.currentSession?.let { sess ->
-                    sessRepo.lockSession(sess.id, currentReady.business.id)
-                } ?: currentReady.currentDevice?.let { dev ->
-                    sessRepo.lockActiveSessionOnDevice(currentReady.business.id, dev.id)
+                val res = try {
+                    currentReady.currentSession?.let { sess ->
+                        sessRepo.lockSession(sess.id, currentReady.business.id)
+                    } ?: currentReady.currentDevice?.let { dev ->
+                        sessRepo.lockActiveSessionOnDevice(currentReady.business.id, dev.id)
+                    }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    SessionActionResult.DatabaseError(
+                        message = e.message ?: "Gagal mengunci sesi otomatis di database lokal",
+                        cause = e
+                    )
                 }
-                if (res is SessionActionResult.Locked) {
-                    lockedSessionId = res.session.id
+
+                when (res) {
+                    is SessionActionResult.Locked -> {
+                        lockedSessionId = res.session.id
+                    }
+                    SessionActionResult.SessionAlreadyEnded -> {
+                        resolvedLockMode = PinLockMode.LOGGED_OUT
+                        transitionError = PinLoginErrorType.SESSION_ENDED to null
+                    }
+                    is SessionActionResult.DatabaseError -> {
+                        resolvedLockMode = PinLockMode.SESSION_ERROR
+                        transitionError = PinLoginErrorType.DATABASE_ERROR to res.message
+                    }
+                    null -> Unit
+                    else -> {
+                        resolvedLockMode = PinLockMode.SESSION_ERROR
+                        transitionError = PinLoginErrorType.DATABASE_ERROR to
+                            "Status penguncian sesi otomatis tidak dapat dipastikan."
+                    }
                 }
             }
 
-            val activeUsers = sessRepo?.getActiveUsersForBusiness(currentReady.business.id)
-                ?.takeIf { it.isNotEmpty() }
-                ?: listOf(currentReady.activeUser)
-
-            val lockMode = when (reason) {
-                AutoLockTriggerReason.IDLE_TIMEOUT -> PinLockMode.IDLE_TIMEOUT
-                AutoLockTriggerReason.BACKGROUND_TIMEOUT -> PinLockMode.BACKGROUND_TIMEOUT
+            val activeUsers = if (sessRepo != null) {
+                try {
+                    sessRepo.getActiveUsersForBusiness(currentReady.business.id)
+                        .takeIf { it.isNotEmpty() }
+                        ?: listOf(currentReady.activeUser)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    listOf(currentReady.activeUser)
+                }
+            } else {
+                listOf(currentReady.activeUser)
             }
 
             _startupState.value = StartupUiState.NeedsPinLogin(
                 business = currentReady.business,
                 owner = currentReady.activeUser,
                 availableUsers = activeUsers,
-                lockMode = lockMode,
-                lockedSessionId = lockedSessionId
+                lockMode = resolvedLockMode,
+                lockedSessionId = lockedSessionId,
+                loginState = PinLoginFormState(
+                    errorType = transitionError?.first,
+                    errorMessageOverride = transitionError?.second
+                )
             )
         }
     }

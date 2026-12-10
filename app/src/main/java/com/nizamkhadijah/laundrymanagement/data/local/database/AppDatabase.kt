@@ -7,11 +7,13 @@ import androidx.room.RoomDatabase
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 import com.nizamkhadijah.laundrymanagement.data.local.dao.BusinessDao
+import com.nizamkhadijah.laundrymanagement.data.local.dao.BusinessSecuritySettingsDao
 import com.nizamkhadijah.laundrymanagement.data.local.dao.RegisteredDeviceDao
 import com.nizamkhadijah.laundrymanagement.data.local.dao.UserDao
 import com.nizamkhadijah.laundrymanagement.data.local.dao.UserPermissionDao
 import com.nizamkhadijah.laundrymanagement.data.local.dao.UserSessionDao
 import com.nizamkhadijah.laundrymanagement.data.local.entity.BusinessEntity
+import com.nizamkhadijah.laundrymanagement.data.local.entity.BusinessSecuritySettingsEntity
 import com.nizamkhadijah.laundrymanagement.data.local.entity.RegisteredDeviceEntity
 import com.nizamkhadijah.laundrymanagement.data.local.entity.UserEntity
 import com.nizamkhadijah.laundrymanagement.data.local.entity.UserPermissionEntity
@@ -23,7 +25,8 @@ import com.nizamkhadijah.laundrymanagement.data.local.entity.UserSessionEntity
         UserEntity::class,
         UserPermissionEntity::class,
         RegisteredDeviceEntity::class,
-        UserSessionEntity::class
+        UserSessionEntity::class,
+        BusinessSecuritySettingsEntity::class
     ],
     version = 4,
     exportSchema = true
@@ -39,6 +42,8 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun registeredDeviceDao(): RegisteredDeviceDao
 
     abstract fun userSessionDao(): UserSessionDao
+
+    abstract fun businessSecuritySettingsDao(): BusinessSecuritySettingsDao
 
     companion object {
         const val DATABASE_NAME = "zamira_wash_local.db"
@@ -159,6 +164,28 @@ abstract class AppDatabase : RoomDatabase() {
                     "CREATE INDEX IF NOT EXISTS `index_user_sessions_business_id_status` ON `user_sessions` (`business_id`, `status`)"
                 )
 
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `business_security_settings` (
+                        `business_id` TEXT NOT NULL,
+                        `idle_timeout` TEXT NOT NULL DEFAULT 'FIVE_MINUTES',
+                        `background_timeout` TEXT NOT NULL DEFAULT 'FIVE_MINUTES',
+                        `updated_at` INTEGER NOT NULL,
+                        PRIMARY KEY(`business_id`),
+                        FOREIGN KEY(`business_id`) REFERENCES `businesses`(`id`) ON UPDATE NO ACTION ON DELETE RESTRICT
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    """
+                    INSERT OR IGNORE INTO `business_security_settings` (
+                        `business_id`, `idle_timeout`, `background_timeout`, `updated_at`
+                    )
+                    SELECT `id`, 'FIVE_MINUTES', 'FIVE_MINUTES', `updated_at`
+                    FROM `businesses`
+                    """.trimIndent()
+                )
+
                 installConstraintTriggers(db)
             }
         }
@@ -227,6 +254,28 @@ abstract class AppDatabase : RoomDatabase() {
                           AND `status` = 'ACTIVE'
                           AND `id` != NEW.`id`
                     );
+                END
+                """.trimIndent()
+            )
+            db.execSQL(
+                """
+                CREATE TRIGGER IF NOT EXISTS `trg_business_security_settings_validate_insert`
+                BEFORE INSERT ON `business_security_settings`
+                WHEN NEW.`idle_timeout` NOT IN ('FIVE_MINUTES', 'TEN_MINUTES', 'NEVER')
+                  OR NEW.`background_timeout` NOT IN ('FIVE_MINUTES', 'TEN_MINUTES', 'NEVER')
+                BEGIN
+                    SELECT RAISE(ABORT, 'CHECK constraint failed: invalid auto_lock duration option');
+                END
+                """.trimIndent()
+            )
+            db.execSQL(
+                """
+                CREATE TRIGGER IF NOT EXISTS `trg_business_security_settings_validate_update`
+                BEFORE UPDATE ON `business_security_settings`
+                WHEN NEW.`idle_timeout` NOT IN ('FIVE_MINUTES', 'TEN_MINUTES', 'NEVER')
+                  OR NEW.`background_timeout` NOT IN ('FIVE_MINUTES', 'TEN_MINUTES', 'NEVER')
+                BEGIN
+                    SELECT RAISE(ABORT, 'CHECK constraint failed: invalid auto_lock duration option');
                 END
                 """.trimIndent()
             )

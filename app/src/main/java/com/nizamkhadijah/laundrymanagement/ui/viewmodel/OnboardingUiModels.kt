@@ -34,7 +34,8 @@ enum class PinLockMode {
     IDLE_TIMEOUT,
     BACKGROUND_TIMEOUT,
     SWITCH_USER,
-    LOGGED_OUT
+    LOGGED_OUT,
+    SESSION_ERROR
 }
 
 class PinLoginFormState(

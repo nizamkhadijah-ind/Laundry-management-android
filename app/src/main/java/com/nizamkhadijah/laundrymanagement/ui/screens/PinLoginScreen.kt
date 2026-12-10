@@ -212,6 +212,7 @@ private fun PinLoginHeroHeader(
         PinLockMode.BACKGROUND_TIMEOUT,
         PinLockMode.LOGGED_OUT -> stringResource(R.string.pin_lock_badge_locked)
         PinLockMode.SWITCH_USER -> stringResource(R.string.pin_lock_badge_switch)
+        PinLockMode.SESSION_ERROR -> stringResource(R.string.pin_lock_badge_error)
     }
     val headerTitle = when (lockMode) {
         PinLockMode.COLD_START,
@@ -220,6 +221,7 @@ private fun PinLoginHeroHeader(
         PinLockMode.IDLE_TIMEOUT,
         PinLockMode.BACKGROUND_TIMEOUT -> stringResource(R.string.pin_lock_title_locked)
         PinLockMode.SWITCH_USER -> stringResource(R.string.pin_lock_title_switch)
+        PinLockMode.SESSION_ERROR -> stringResource(R.string.pin_lock_title_error)
     }
     val headerSubtitle = when (lockMode) {
         PinLockMode.COLD_START -> stringResource(R.string.pin_login_subtitle, businessName)
@@ -228,6 +230,7 @@ private fun PinLoginHeroHeader(
         PinLockMode.BACKGROUND_TIMEOUT -> stringResource(R.string.pin_lock_subtitle_background)
         PinLockMode.SWITCH_USER -> stringResource(R.string.pin_lock_subtitle_switch)
         PinLockMode.LOGGED_OUT -> stringResource(R.string.pin_lock_subtitle_logout)
+        PinLockMode.SESSION_ERROR -> stringResource(R.string.pin_lock_subtitle_error)
     }
     val roleLabel = when (selectedUser.role) {
         UserRole.OWNER -> stringResource(R.string.role_owner_label)
@@ -301,11 +304,15 @@ private fun PinLoginHeroHeader(
 
                 StatusIndicator(
                     label = badgeLabel,
-                    tone = StatusTone.INFO,
-                    icon = if (lockMode == PinLockMode.SWITCH_USER) {
-                        Icons.Outlined.SwapHoriz
+                    tone = if (lockMode == PinLockMode.SESSION_ERROR) {
+                        StatusTone.ERROR
                     } else {
-                        Icons.Outlined.Lock
+                        StatusTone.INFO
+                    },
+                    icon = when (lockMode) {
+                        PinLockMode.SWITCH_USER -> Icons.Outlined.SwapHoriz
+                        PinLockMode.SESSION_ERROR -> Icons.Outlined.ErrorOutline
+                        else -> Icons.Outlined.Lock
                     }
                 )
             }
