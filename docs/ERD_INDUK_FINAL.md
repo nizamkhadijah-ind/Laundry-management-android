@@ -2090,7 +2090,7 @@ Constraint tabel penghubung
 
 Aturan ditetapkan
 
-> **Snapshot historis — bukan baseline aktif:** perhitungan 171 tabel (140 LOCAL+31 SERVER), lalu first-pass 173 identitas (141 LOCAL+32 SERVER), telah digantikan oleh baseline aktif 172 identitas fisik (140 LOCAL+32 SERVER; 171 nama berbeda). `app_update_records` dikeluarkan sebagai kandidat yang belum disetujui. Pertahankan paragraf berikut sebagai histori proses, jangan gunakan angka lama untuk implementasi.
+> **Snapshot historis — bukan baseline aktif:** perhitungan 171 tabel (140 LOCAL+31 SERVER), first-pass 173 identitas (141 LOCAL+32 SERVER), dan baseline 172 identitas fisik (140 LOCAL+32 SERVER; 171 nama berbeda) telah digantikan oleh baseline aktif 175 identitas fisik (143 LOCAL+32 SERVER; 174 nama berbeda) setelah tiga entitas Domain D disetujui pada 2026-12-10. `app_update_records` tetap dikeluarkan sebagai kandidat yang belum disetujui. Pertahankan paragraf berikut sebagai histori proses, jangan gunakan angka lama untuk implementasi.
 
 ### Tahap berikutnya — Bagian 7: Finalisasi Constraint, Indeks, dan Aturan Penghapusan
 
