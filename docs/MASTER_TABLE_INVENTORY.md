@@ -5,7 +5,7 @@
 **Kunci identitas:** `(database, table_name)`, bukan nama tabel saja. Nama yang sama pada database lokal dan server dapat mewakili dua tabel fisik berbeda jika fungsi dan database-nya berbeda.
 
 **Status: PARTIALLY VERIFIED — identitas fisik, ownership yang telah disetujui, klasifikasi produk, source of truth, primary key yang tercatat, dan pemetaan fase telah diregistrasi. Audit teknis seluruh kolom/relasi/index/constraint serta rekonsiliasi dokumen masih OPEN.**  
-**Catatan:** PARTIALLY VERIFIED bukan berarti 177 skema fisik telah lulus audit. Status hanya menyatakan identitas dan metadata inventaris telah direkonsiliasi.
+**Catatan:** PARTIALLY VERIFIED bukan berarti 178 skema fisik telah lulus audit. Status hanya menyatakan identitas dan metadata inventaris telah direkonsiliasi.
 
 ## 1. Aturan pencatatan
 - Satu baris mewakili satu identitas tabel fisik yang memenuhi pasangan `database + nama_tabel`.
@@ -295,7 +295,7 @@ Status `APPROVED-USER` hanya untuk keputusan yang benar-benar disetujui pengguna
 
 ## 7. Batas dan catatan
 - Sumber transkrip spesifik per tabel belum ditautkan sampai tingkat pesan; kolom sumber masih menunjukkan arsip domain.
-- Definisi kolom dan relasi belum diaudit penuh untuk 177 identitas fisik.
+- Definisi kolom dan relasi belum diaudit penuh untuk 178 identitas fisik.
 - Keputusan ownership tidak menambah atau menghapus identitas fisik; perpindahan pemilik domain sudah dicatat dan daftar ERD/DD mulai diselaraskan.
 - Tidak ada DDL, migration, build, test, atau workflow yang dijalankan.
 
@@ -512,7 +512,7 @@ Tidak ada tabel baru atau migration yang dibuat.
 - H34 `central_announcements`, H35 `announcement_targets`, dan H36 `announcement_acknowledgements` adalah tabel SERVER.
 - Nama H36 `announcement_acknowledgements` dipertahankan. Jangan menggantinya menjadi `central_announcement_acknowledgements` hanya karena versi arsip historis memakai nama berbeda.
 - H-L07/H-L08 tidak boleh diberi kolom/PK/unique/index hasil tebakan. Dua tabel tersebut tetap OPEN.
-- `app_update_records` tetap kandidat yang belum disetujui dan tidak dihitung dalam 177 identitas fisik.
+- `app_update_records` tetap kandidat yang belum disetujui dan tidak dihitung dalam 178 identitas fisik.
 
 **Koreksi klasifikasi:** seluruh 8 tabel LOCAL dan 30 tabel SERVER Domain H adalah MVP Lanjutan. Domain H mendukung integrasi pusat, lisensi, admin, approval, sinkronisasi, dan pengumuman; tidak menjadi dependensi MVP lokal awal.
 
@@ -520,7 +520,7 @@ Tidak ada tabel baru atau migration yang dibuat.
 
 
 ### Rekonsiliasi R-FIN-07 — 10 Desember 2026
-D22 `owner_funding_transactions` dan D23 `cash_counts` ditambahkan sebagai identitas Domain D LOCAL dan MVP Inti. Kas kecil tidak menambah tabel: akun bertipe PETTY_CASH; top-up melalui transfer internal; pengeluaran melalui expense payment; cash count disimpan pada D23 `cash_counts`; selisih melalui account adjustment. Baseline target 177 identitas fisik (145 LOCAL+32 SERVER; 176 nama berbeda), Domain D=26 LOCAL, 80 MVP Inti+97 MVP Lanjutan. Verifikasi teknis tetap terbuka.
+D22 `owner_funding_transactions` dan D23 `cash_counts` ditambahkan sebagai identitas Domain D LOCAL dan MVP Inti. Kas kecil tidak menambah tabel: akun bertipe PETTY_CASH; top-up melalui transfer internal; pengeluaran melalui expense payment; cash count disimpan pada D23 `cash_counts`; selisih melalui account adjustment. **Snapshot historis sebelum DEC-085:** baseline saat catatan ini dibuat 177 identitas fisik (145 LOCAL+32 SERVER; 176 nama berbeda), Domain D=26 LOCAL. Baseline aktif kemudian diperbarui melalui DEC-085 menjadi 178 (146 LOCAL+32 SERVER; 177 nama berbeda). Verifikasi teknis tetap terbuka.
 
 
 ## 17. Audit silang seluruh identitas — Consistency Gate Langkah 3 (2026-12-10)
