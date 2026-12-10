@@ -1,46 +1,26 @@
 # Rekonstruksi DDL SQLite — Domain A/B/C/D/G
 
-**Status: RECONSTRUCTED BASELINE / NOT TECH-VERIFIED.**
+**Status: RECONSTRUCTED CONSTRAINT BASELINE — DESKTOP VALIDATION PENDING.**  
+Sumber: Data Dictionary, spesifikasi fisik domain, ERD, dan DEC-116–122/DOC-037.
 
-Lima file SQL di folder ini direkonstruksi pada 11 Desember 2026 dari:
-- `docs/DATA_DICTIONARY_FINAL.md`
-- `docs/DOMAIN_A_PHYSICAL_DATABASE_SPECIFICATION.md`
-- `docs/DOMAIN_B_PHYSICAL_DATABASE_SPECIFICATION.md`
-- `docs/DOMAIN_C_PHYSICAL_DATABASE_SPECIFICATION.md`
-- `docs/DOMAIN_D_PHYSICAL_DATABASE_SPECIFICATION.md`
-- `docs/DOMAIN_G_PHYSICAL_DATABASE_SPECIFICATION.md`
-- keputusan DEC-116 sampai DEC-122 yang tercatat pada dokumen implementasi.
+## Cakupan
+- A: 8 tabel
+- B: 15 tabel
+- C: 15 tabel
+- D: 25 tabel (D20 ditunda; D19A termasuk)
+- G: 23 tabel (G18/G19 ditunda)
+- Total: 86 tabel.
 
-File:
-- `domain_a_schema_reconstruction.sql` — 8 tabel
-- `domain_b_schema_reconstruction.sql` — 15 tabel
-- `domain_c_schema_reconstruction.sql` — 15 tabel
-- `domain_d_schema_reconstruction.sql` — 25 tabel (D20 ditunda; D19A termasuk)
-- `domain_g_schema_reconstruction.sql` — 23 tabel (G18/G19 ditunda)
+Lima file SQL sekarang memuat relasi FK tenant-aware, candidate keys untuk composite FK, CHECK enum/flag/nullable-shape, unique/partial indexes, dan trigger append-only untuk histori yang ditetapkan.
 
-Total identitas target: **86 tabel**.
+## Batas yang tetap berlaku
+Ini rekonstruksi baru, bukan salinan identik DDL sementara yang hilang dan bukan Room schema. D20 supplier_payments tidak dibuat karena F6 belum tersedia; kolom supplier_payment_id pada D7 dipertahankan reserved tetapi ditolak untuk MVP. G18/G19 dan FK G13→E26 tetap ditunda. Aggregate rules lintas-row (saldo ledger, over-allocation, over-refund, owner funding cap, transfer pair cardinality, backup FULL completeness), proses file atomik, dan transaksi/locking tetap memerlukan repository transaction + behavioral/integration tests; CHECK/FK saja tidak dapat menjamin semuanya.
 
-## Penting: batas rekonstruksi
+## Validator
+Jalankan dari root repository:
+```sh
+python3 docs/sqlite/validate_reconstructed_schema.py
+```
+Validator menjalankan kelima DDL pada SQLite, menghitung tabel/objek minimum, memeriksa semua FK mengarah ke parent PK/UNIQUE, menjalankan `PRAGMA foreign_key_check`, lalu menguji beberapa penolakan constraint lintas domain.
 
-Ini **bukan salinan identik** dari DDL sementara yang pernah menghasilkan angka 86 tabel/141 indeks/181 trigger. File sumber asli tidak ditemukan pada repository, arsip percakapan, maupun runtime kerja yang tersedia. DDL ini adalah rekonstruksi awal dari dokumen kanonis.
-
-Versi saat ini hanya mengembalikan definisi kolom dasar dan sebagian CHECK/UNIQUE yang dapat diturunkan secara eksplisit. Ia belum mengimplementasikan seluruh:
-- composite/tenant-aware foreign keys;
-- seluruh CHECK, partial UNIQUE indexes, dan ordinary indexes;
-- trigger invariant dan append-only;
-- source/type/cardinality checks untuk ledger D7/D8 dan pasangan transfer;
-- validasi aggregate lintas-row, saldo, alokasi, serta transaksi atomik;
-- seluruh ketentuan snapshot, backup, dan restore.
-
-Karena itu **jangan gunakan file ini untuk migration Room, produksi, atau schema freeze**. Jangan menganggap `PRAGMA foreign_key_check` kosong sebagai bukti integritas relasi; FK yang belum didefinisikan tidak dapat diuji.
-
-## Urutan kerja berikutnya
-
-1. Jalankan validator sintaks dan jumlah tabel pada SQLite.
-2. Rekonsiliasi setiap kolom terhadap Data Dictionary dan domain specification.
-3. Tambahkan seluruh FK tenant-aware, CHECK, UNIQUE/partial indexes, dan triggers dari kontrak domain.
-4. Buat behavioral test yang menolak skenario negatif dan menguji transaksi/rollback.
-5. Baru setelah itu bandingkan hasilnya dengan target historis 141 index/181 trigger. Angka tersebut bukan acceptance target otomatis bila audit menemukan indeks/trigger berlebih atau kurang.
-6. Pulihkan Room schema export v5.json yang otoritatif sebelum merancang migration v5→v6.
-
-Tidak ada klaim bahwa Room Entity/DAO, migration v5→v10, build Android, atau pengujian perangkat telah lulus.
+**PASS validator desktop bukan TECH-VERIFY final.** Belum membuktikan Room migration v5→v10, kecocokan Room Entity/schema JSON, versi SQLite Android minimum, konkurensi/locking, agregat ledger, backup/restore filesystem, atau uji perangkat fisik. Schema export Room v5.json yang otoritatif tetap prasyarat migration.
