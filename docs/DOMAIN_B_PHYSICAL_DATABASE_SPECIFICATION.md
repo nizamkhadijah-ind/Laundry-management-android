@@ -298,3 +298,9 @@ Domain B baru dapat diberi TECH-VERIFY PASS setelah:
 - Fresh install, upgrade migration, schema export, unit/integration tests, serta uji fisik Android lulus.
 
 **Putusan:** DEC-094–106 telah dicatat sebagai keputusan yang disetujui pengguna atau rekomendasi teknis yang didelegasikan. Spesifikasi Domain B berstatus SPECIFICATION-RESOLVED FOR REVIEW. Residual OPEN items pada Bagian 9 adalah pekerjaan verifikasi lintas-domain/implementasi, bukan alasan untuk menunda spesifikasi. Status implementasi tetap NOT TECH-VERIFIED; tidak ada DDL, migration, source code, build, atau test yang dibuat/dijalankan.
+
+## Addendum finalisasi teknis — DOC-036 (11 Desember 2026)
+
+DOC-036 `docs/TECHNICAL_FINALIZATION_DECISIONS_A-H.md` dan DEC-107–115 pada Decision Register adalah keputusan teknis terbaru dan mengesampingkan status residual yang lebih lama pada dokumen ini bila berbeda.
+
+**Status:** Kontrak fisik RESOLVED oleh DEC-094–106; B14/B15 tetap MVP Lanjutan; TECH-VERIFY OPEN. Spesifikasi keputusan tidak sama dengan DDL/migration/runtime TECH-VERIFY. Tidak ada implementasi atau pengujian yang diklaim dari addendum dokumentasi ini.
