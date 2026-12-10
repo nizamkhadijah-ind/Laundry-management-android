@@ -175,3 +175,15 @@ Format entri: YYYY-MM-DD | DOC/DEC ID | perubahan | alasan | dampak | migration 
 - **Kode/DDL/migration:** tidak ada perubahan.
 - **Commit hasil:** matrix `9d59d63a41c624636013612981ff81f8eb136b1e`; inventory `9816c78fd3eed8af7549bfbe0a0812b940c55a2c`.
 - **Verifikasi:** kedua file di-fetch ulang dari GitHub dan kontennya cocok dengan hasil update.
+
+
+## 2026-12-10 — Consistency Gate Langkah 4: Audit relasi ERD ↔ Data Dictionary
+
+- **Dokumen bukti:** `CONSISTENCY_GATE_MASTER_MATRIX.md`.
+- **Pemeriksaan:** ERD Bagian 5–6, relasi/kardinalitas Domain A–H, batas LOCAL/SERVER, serta definisi C5 `tasks` dan C6 `task_assignees`.
+- **Temuan aktif:** CG-05-01 — ERD Bagian 6.3 meminta relasi target tugas eksplisit dan melarang referensi polimorfik sebagai pengganti FK; Data Dictionary C5 justru menggunakan `target_type` + `target_id` non-FK.
+- **Status:** FAIL / NOT PASSED. Langkah 4 belum lulus; tidak ada keputusan desain yang dipilih sepihak.
+- **Dampak:** integritas target dan tenant pada task tidak dapat dijamin oleh FK sesuai kontrak ERD saat ini.
+- **Perubahan:** hanya pencatatan status dan bukti pada master gate. ERD, Data Dictionary, kode, DDL, Entity, DAO, schema server, dan migration tidak diubah.
+- **Commit master gate:** `f3eac56dfd8e929a3e742bf5c694d37125e13d4e`.
+- **Verifikasi:** file master gate dan Change Log di-fetch ulang setelah update.
