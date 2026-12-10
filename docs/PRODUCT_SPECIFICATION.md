@@ -198,7 +198,7 @@ WhatsApp:
 
 ## 15. Persediaan, pembelian, pemasok, dan aset
 
-Baseline database proyek terdiri dari 177 identitas fisik (145 LOCAL + 32 SERVER) dengan 176 nama tabel berbeda; Domain D berjumlah 26 identitas LOCAL. Modul persediaan dan aset tetap dibangun bertahap sesuai Roadmap; inventaris global ini tidak berarti seluruh tabel atau seluruh fitur persediaan harus diimplementasikan pada tahap awal MVP. Modul persediaan dan aset tetap dibangun bertahap sesuai Roadmap; inventaris global ini tidak berarti seluruh tabel atau seluruh fitur persediaan harus diimplementasikan pada tahap awal MVP.
+Baseline database proyek terdiri dari 178 identitas fisik (146 LOCAL + 32 SERVER) dengan 177 nama tabel berbeda; Domain A berjumlah 8 LOCAL dan Domain D berjumlah 26 LOCAL. Modul persediaan dan aset tetap dibangun bertahap sesuai Roadmap; inventaris global ini tidak berarti seluruh tabel atau seluruh fitur persediaan harus diimplementasikan pada tahap awal MVP.
 - Inventory movement adalah sumber kebenaran stok.
 - Purchase order/dokumen pembelian tidak menambah stok; penerimaan barang yang valid menambah stok.
 - Penerimaan parsial didukung.
