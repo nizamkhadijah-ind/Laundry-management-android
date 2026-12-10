@@ -66,6 +66,14 @@ import com.nizamkhadijah.laundrymanagement.ui.theme.LaundryTheme
 import com.nizamkhadijah.laundrymanagement.ui.viewmodel.PinLoginErrorType
 import com.nizamkhadijah.laundrymanagement.ui.viewmodel.PinLoginFormState
 
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.material.icons.outlined.SwapHoriz
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
+import com.nizamkhadijah.laundrymanagement.domain.model.UserRole
+import com.nizamkhadijah.laundrymanagement.ui.viewmodel.PinLockMode
+
 @Composable
 fun PinLoginScreen(
     business: Business,
@@ -76,6 +84,9 @@ fun PinLoginScreen(
     onClear: () -> Unit,
     onConfirm: () -> Unit,
     onBackBlocked: () -> Unit = {},
+    availableUsers: List<User> = listOf(owner),
+    lockMode: PinLockMode = PinLockMode.COLD_START,
+    onSelectUser: (String) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     // Prevent hardware/system Back press from ever bypassing PIN authentication.
@@ -84,6 +95,7 @@ fun PinLoginScreen(
     }
 
     val scrollState = rememberScrollState()
+    val selectableUsers = availableUsers.ifEmpty { listOf(owner) }
 
     BoxWithConstraints(
         modifier = modifier
@@ -104,7 +116,8 @@ fun PinLoginScreen(
         ) {
             PinLoginHeroHeader(
                 businessName = business.businessName,
-                ownerName = owner.displayName,
+                selectedUser = owner,
+                lockMode = lockMode,
                 isTabletWidth = isTabletWidth
             )
 
@@ -124,6 +137,11 @@ fun PinLoginScreen(
                         verticalArrangement = Arrangement.spacedBy(14.dp)
                     ) {
                         PinStatusCard(
+                            selectedUser = owner,
+                            availableUsers = selectableUsers,
+                            lockMode = lockMode,
+                            isVerifying = loginState.isVerifying,
+                            onSelectUser = onSelectUser,
                             enteredCount = loginState.pin.length,
                             errorMessage = resolveLoginErrorMessage(loginState)
                         )
@@ -153,6 +171,11 @@ fun PinLoginScreen(
                     verticalArrangement = Arrangement.spacedBy(16.dp)
                 ) {
                     PinStatusCard(
+                        selectedUser = owner,
+                        availableUsers = selectableUsers,
+                        lockMode = lockMode,
+                        isVerifying = loginState.isVerifying,
+                        onSelectUser = onSelectUser,
                         enteredCount = loginState.pin.length,
                         errorMessage = resolveLoginErrorMessage(loginState)
                     )
@@ -177,10 +200,40 @@ fun PinLoginScreen(
 @Composable
 private fun PinLoginHeroHeader(
     businessName: String,
-    ownerName: String,
+    selectedUser: User,
+    lockMode: PinLockMode,
     isTabletWidth: Boolean
 ) {
     val headerShape = RoundedCornerShape(bottomStart = 28.dp, bottomEnd = 28.dp)
+    val badgeLabel = when (lockMode) {
+        PinLockMode.COLD_START -> stringResource(R.string.pin_login_badge)
+        PinLockMode.MANUAL_LOCK,
+        PinLockMode.IDLE_TIMEOUT,
+        PinLockMode.BACKGROUND_TIMEOUT,
+        PinLockMode.LOGGED_OUT -> stringResource(R.string.pin_lock_badge_locked)
+        PinLockMode.SWITCH_USER -> stringResource(R.string.pin_lock_badge_switch)
+    }
+    val headerTitle = when (lockMode) {
+        PinLockMode.COLD_START,
+        PinLockMode.LOGGED_OUT -> stringResource(R.string.pin_login_title)
+        PinLockMode.MANUAL_LOCK,
+        PinLockMode.IDLE_TIMEOUT,
+        PinLockMode.BACKGROUND_TIMEOUT -> stringResource(R.string.pin_lock_title_locked)
+        PinLockMode.SWITCH_USER -> stringResource(R.string.pin_lock_title_switch)
+    }
+    val headerSubtitle = when (lockMode) {
+        PinLockMode.COLD_START -> stringResource(R.string.pin_login_subtitle, businessName)
+        PinLockMode.MANUAL_LOCK -> stringResource(R.string.pin_lock_subtitle_manual, selectedUser.displayName)
+        PinLockMode.IDLE_TIMEOUT -> stringResource(R.string.pin_lock_subtitle_idle)
+        PinLockMode.BACKGROUND_TIMEOUT -> stringResource(R.string.pin_lock_subtitle_background)
+        PinLockMode.SWITCH_USER -> stringResource(R.string.pin_lock_subtitle_switch)
+        PinLockMode.LOGGED_OUT -> stringResource(R.string.pin_lock_subtitle_logout)
+    }
+    val roleLabel = when (selectedUser.role) {
+        UserRole.OWNER -> stringResource(R.string.role_owner_label)
+        UserRole.EMPLOYEE -> stringResource(R.string.role_employee_label)
+    }
+
     Box(
         modifier = Modifier
             .fillMaxWidth()
@@ -247,27 +300,32 @@ private fun PinLoginHeroHeader(
                 }
 
                 StatusIndicator(
-                    label = stringResource(R.string.pin_login_badge),
+                    label = badgeLabel,
                     tone = StatusTone.INFO,
-                    icon = Icons.Outlined.Lock
+                    icon = if (lockMode == PinLockMode.SWITCH_USER) {
+                        Icons.Outlined.SwapHoriz
+                    } else {
+                        Icons.Outlined.Lock
+                    }
                 )
             }
 
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(
-                    text = stringResource(R.string.pin_login_title),
+                    text = headerTitle,
                     style = MaterialTheme.typography.headlineMedium,
                     color = Color.White
                 )
                 Text(
-                    text = stringResource(R.string.pin_login_subtitle, businessName),
+                    text = headerSubtitle,
                     style = MaterialTheme.typography.bodyMedium,
                     color = Color.White.copy(alpha = 0.92f)
                 )
                 Surface(
                     shape = RoundedCornerShape(999.dp),
                     color = Color.White.copy(alpha = 0.18f),
-                    border = BorderStroke(1.dp, Color.White.copy(alpha = 0.26f))
+                    border = BorderStroke(1.dp, Color.White.copy(alpha = 0.26f)),
+                    modifier = Modifier.testTag("pin_login_active_user_chip")
                 ) {
                     Row(
                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
@@ -281,7 +339,11 @@ private fun PinLoginHeroHeader(
                             modifier = Modifier.size(14.dp)
                         )
                         Text(
-                            text = stringResource(R.string.pin_login_owner_chip, ownerName),
+                            text = stringResource(
+                                R.string.pin_login_user_chip,
+                                selectedUser.displayName,
+                                roleLabel
+                            ),
                             style = MaterialTheme.typography.labelMedium,
                             color = Color.White,
                             maxLines = 1,
@@ -294,8 +356,14 @@ private fun PinLoginHeroHeader(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun PinStatusCard(
+    selectedUser: User,
+    availableUsers: List<User>,
+    lockMode: PinLockMode,
+    isVerifying: Boolean,
+    onSelectUser: (String) -> Unit,
     enteredCount: Int,
     errorMessage: String?
 ) {
@@ -315,6 +383,63 @@ private fun PinStatusCard(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
+            if (availableUsers.size > 1 || lockMode == PinLockMode.SWITCH_USER) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("pin_login_user_selector"),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        text = stringResource(R.string.pin_login_select_user_label),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        availableUsers.forEach { user ->
+                            val isSelected = user.id == selectedUser.id
+                            val roleLabel = when (user.role) {
+                                UserRole.OWNER -> stringResource(R.string.role_owner_label)
+                                UserRole.EMPLOYEE -> stringResource(R.string.role_employee_label)
+                            }
+                            FilterChip(
+                                selected = isSelected,
+                                onClick = { onSelectUser(user.id) },
+                                enabled = !isVerifying,
+                                label = {
+                                    Text(
+                                        text = "${user.displayName} ($roleLabel)",
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                },
+                                colors = FilterChipDefaults.filterChipColors(
+                                    selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                                    selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+                                ),
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .testTag("pin_user_option_${user.id}")
+                            )
+                        }
+                    }
+                    if (availableUsers.size <= 1 && lockMode == PinLockMode.SWITCH_USER) {
+                        Text(
+                            text = stringResource(R.string.pin_login_single_user_switch_hint),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.testTag("pin_login_single_user_hint")
+                        )
+                    }
+                }
+            }
+
             Text(
                 text = stringResource(R.string.pin_login_prompt),
                 style = MaterialTheme.typography.titleMedium,
@@ -560,6 +685,9 @@ private fun resolveLoginErrorMessage(loginState: PinLoginFormState): String? {
         PinLoginErrorType.USER_INACTIVE -> stringResource(R.string.pin_login_error_user_inactive)
         PinLoginErrorType.REAUTHENTICATION_UPGRADE_REQUIRED -> stringResource(R.string.pin_login_error_upgrade_required)
         PinLoginErrorType.UNRECOGNIZED_HASH_FORMAT -> stringResource(R.string.pin_login_error_unrecognized_hash)
+        PinLoginErrorType.DEVICE_REVOKED -> stringResource(R.string.pin_login_error_device_revoked)
+        PinLoginErrorType.DEVICE_REPLACED -> stringResource(R.string.pin_login_error_device_replaced)
+        PinLoginErrorType.SESSION_ENDED -> stringResource(R.string.pin_login_error_session_ended)
         PinLoginErrorType.DATABASE_ERROR -> stringResource(R.string.pin_login_error_database)
         null -> null
     }

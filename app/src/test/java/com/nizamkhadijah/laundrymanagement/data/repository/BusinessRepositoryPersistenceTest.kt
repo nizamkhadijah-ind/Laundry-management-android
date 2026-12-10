@@ -432,6 +432,7 @@ class BusinessRepositoryPersistenceTest {
 
         val failingDao = object : BusinessDao {
             override suspend fun getPrimaryBusiness(): BusinessEntity? = error("unused")
+            override fun getBusinessByIdSync(id: String): BusinessEntity? = error("unused")
             override fun observePrimaryBusiness(): Flow<BusinessEntity?> = error("unused")
             override suspend fun count(): Int = throw IllegalStateException("Simulasi gagal baca database")
             override suspend fun insert(business: BusinessEntity) = error("unused")
@@ -466,6 +467,7 @@ class BusinessRepositoryPersistenceTest {
     fun `A_hasPrimaryBusiness propagates CancellationException without returning NotFound`() = runBlocking {
         val cancellingDao = object : BusinessDao {
             override suspend fun getPrimaryBusiness(): BusinessEntity? = error("unused")
+            override fun getBusinessByIdSync(id: String): BusinessEntity? = error("unused")
             override fun observePrimaryBusiness(): Flow<BusinessEntity?> = error("unused")
             override suspend fun count(): Int = throw CancellationException("Coroutine cancelled")
             override suspend fun insert(business: BusinessEntity) = error("unused")

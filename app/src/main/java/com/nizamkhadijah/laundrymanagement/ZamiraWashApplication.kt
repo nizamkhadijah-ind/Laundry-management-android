@@ -7,4 +7,9 @@ class ZamiraWashApplication : Application() {
     val appContainer: AppContainer by lazy {
         AppContainer(applicationContext)
     }
+
+    override fun onCreate() {
+        super.onCreate()
+        appContainer.appLockCoordinator.registerWithApplication(this)
+    }
 }

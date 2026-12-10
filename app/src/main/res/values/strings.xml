@@ -209,4 +209,44 @@
     <string name="pin_login_error_upgrade_required">Format keamanan PIN memerlukan pembaruan sebelum autentikasi dapat dilanjutkan.</string>
     <string name="pin_login_error_unrecognized_hash">Data verifikasi PIN lokal tidak valid.</string>
     <string name="pin_login_error_database">Gagal membaca data autentikasi dari database lokal.</string>
+    <string name="pin_login_error_device_revoked">Perangkat ini telah dicabut aksesnya dan tidak dapat membuka sesi.</string>
+    <string name="pin_login_error_device_replaced">Perangkat ini telah digantikan dan tidak dapat digunakan lagi.</string>
+    <string name="pin_login_error_session_ended">Sesi sebelumnya sudah berakhir. Silakan login ulang dengan PIN.</string>
+
+    <!-- Sesi Pengguna, Switch User & Auto-Lock (M1-04) -->
+    <string name="pin_lock_badge_locked">Sesi Terkunci</string>
+    <string name="pin_lock_badge_switch">Ganti Pengguna</string>
+    <string name="pin_lock_title_locked">Buka Sesi Terkunci</string>
+    <string name="pin_lock_title_switch">Pilih &amp; Masuk Pengguna</string>
+    <string name="pin_lock_subtitle_manual">Sesi dikunci manual. Masukkan 6 digit PIN %1$s untuk melanjutkan operasional.</string>
+    <string name="pin_lock_subtitle_idle">Sesi terkunci otomatis karena tidak ada aktivitas. Masukkan PIN untuk melanjutkan.</string>
+    <string name="pin_lock_subtitle_background">Aplikasi berada di background melewati batas waktu. Masukkan PIN untuk melanjutkan.</string>
+    <string name="pin_lock_subtitle_switch">Pilih akun aktif lalu masukkan 6 digit PIN untuk beralih pengguna.</string>
+    <string name="pin_lock_subtitle_logout">Anda telah keluar dari sesi sebelumnya. Masukkan PIN untuk memulai sesi baru.</string>
+    <string name="pin_login_user_chip">%1$s • %2$s</string>
+    <string name="pin_login_select_user_label">Pilih Akun Aktif</string>
+    <string name="pin_login_single_user_switch_hint">Baru ada satu akun aktif pada perangkat ini. Masukkan PIN untuk masuk kembali.</string>
+    <string name="role_owner_label">OWNER</string>
+    <string name="role_employee_label">KARYAWAN</string>
+
+    <string name="more_group_session_security">Sesi &amp; Keamanan Perangkat</string>
+    <string name="more_session_active_badge">Sesi Aktif</string>
+    <string name="more_session_user_label">Pengguna Aktif</string>
+    <string name="more_session_device_label">Perangkat Terdaftar</string>
+    <string name="more_session_device_primary_value">%1$s (%2$s) • Utama</string>
+    <string name="more_session_action_lock">Kunci Sesi</string>
+    <string name="more_session_action_switch">Ganti Pengguna</string>
+    <string name="more_session_action_logout">Keluar</string>
+
+    <string name="more_autolock_title">Kebijakan Auto-Lock</string>
+    <string name="more_autolock_idle_label">Auto-Lock Saat Idle (Tidak Aktif)</string>
+    <string name="more_autolock_idle_desc">Mengunci sesi otomatis jika layar tidak digunakan selama durasi tertentu.</string>
+    <string name="more_autolock_background_label">Auto-Lock Saat Background</string>
+    <string name="more_autolock_background_desc">Mengunci sesi jika aplikasi ditinggalkan di background melewati batas waktu.</string>
+    <string name="more_autolock_option_5m">5 menit</string>
+    <string name="more_autolock_option_10m">10 menit</string>
+    <string name="more_autolock_option_never">Jangan berlaku</string>
+    <string name="more_autolock_owner_only_badge">Khusus OWNER</string>
+    <string name="more_autolock_owner_only_notice">Hanya akun OWNER aktif yang dapat mengubah durasi auto-lock.</string>
+    <string name="more_autolock_cold_start_note">PIN tetap wajib dimasukkan saat aplikasi dibuka ulang dari awal.</string>
 </resources>

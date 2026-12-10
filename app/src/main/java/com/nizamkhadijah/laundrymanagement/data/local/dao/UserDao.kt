@@ -35,6 +35,9 @@ interface UserDao {
     @Query("SELECT * FROM users WHERE business_id = :businessId AND role = :role AND status = :status ORDER BY created_at ASC")
     suspend fun getUsersByRoleAndStatus(businessId: String, role: String, status: String): List<UserEntity>
 
+    @Query("SELECT * FROM users WHERE business_id = :businessId AND status = 'ACTIVE' ORDER BY created_at ASC")
+    suspend fun getActiveUsersByBusiness(businessId: String): List<UserEntity>
+
     @Query("SELECT * FROM users WHERE business_id = :businessId ORDER BY created_at ASC")
     fun observeUsersByBusiness(businessId: String): Flow<List<UserEntity>>
 
@@ -49,6 +52,9 @@ interface UserDao {
 
     @Insert(onConflict = OnConflictStrategy.ABORT)
     suspend fun insert(user: UserEntity)
+
+    @Query("UPDATE users SET last_login_at = :lastLoginAt WHERE id = :userId AND business_id = :businessId")
+    fun updateLastLoginAtSync(userId: String, businessId: String, lastLoginAt: Long): Int
 
     @Transaction
     suspend fun createInitialOwnerIfAbsent(

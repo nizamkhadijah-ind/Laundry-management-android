@@ -1,5 +1,6 @@
 package com.nizamkhadijah.laundrymanagement.domain.security
 
+import com.nizamkhadijah.laundrymanagement.domain.model.UserRole
 import java.util.concurrent.atomic.AtomicReference
 import java.util.concurrent.locks.ReentrantLock
 import kotlin.concurrent.withLock
@@ -7,7 +8,10 @@ import kotlin.concurrent.withLock
 data class AuthenticatedOwnerSession(
     val businessId: String,
     val ownerId: String,
-    val sessionGeneration: Long = 0L
+    val sessionGeneration: Long = 0L,
+    val role: UserRole? = null,
+    val userSessionId: String? = null,
+    val deviceId: String? = null
 )
 
 enum class SessionInvalidationReason {
@@ -49,10 +53,10 @@ class SessionMutationLease internal constructor(
 }
 
 /**
- * Holds authenticated OWNER state strictly in process memory for the lifetime of the
+ * Holds authenticated user state strictly in process memory for the lifetime of the
  * running OS process. Never persisted to disk or SavedState so every cold start
- * requires OWNER PIN verification again, while returning from background within the
- * same process preserves the authenticated state.
+ * requires PIN verification again, while returning from background within the
+ * same process preserves the authenticated state unless auto-lock triggers.
  */
 class ProcessAuthSessionStore {
     private val stateLock = ReentrantLock()
@@ -61,12 +65,31 @@ class ProcessAuthSessionStore {
     private val activeMutationLeases = mutableSetOf<SessionMutationLease>()
 
     fun markAuthenticated(businessId: String, ownerId: String) {
+        markAuthenticated(
+            businessId = businessId,
+            userId = ownerId,
+            role = null,
+            userSessionId = null,
+            deviceId = null
+        )
+    }
+
+    fun markAuthenticated(
+        businessId: String,
+        userId: String,
+        role: UserRole? = null,
+        userSessionId: String? = null,
+        deviceId: String? = null
+    ) {
         stateLock.withLock {
             val generation = ++sessionGenerationCounter
             activeSession = AuthenticatedOwnerSession(
                 businessId = businessId,
-                ownerId = ownerId,
-                sessionGeneration = generation
+                ownerId = userId,
+                sessionGeneration = generation,
+                role = role,
+                userSessionId = userSessionId,
+                deviceId = deviceId
             )
             invalidateAllLeasesLocked(SessionInvalidationReason.REPLACED)
         }

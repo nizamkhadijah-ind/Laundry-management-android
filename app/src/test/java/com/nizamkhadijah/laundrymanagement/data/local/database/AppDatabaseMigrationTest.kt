@@ -110,13 +110,13 @@ class AppDatabaseMigrationTest {
                 )
             }
 
-            // Reopen v1 database with Room v3 + explicit MIGRATION_1_2 & MIGRATION_2_3 (Room validates v3 schema automatically)
+            // Reopen v1 database with Room v4 + explicit MIGRATION_1_2, MIGRATION_2_3 & MIGRATION_3_4 (Room validates v4 schema automatically)
             val upgradedDb = Room.databaseBuilder(
                 context,
                 AppDatabase::class.java,
                 dbName
             )
-                .addMigrations(AppDatabase.MIGRATION_1_2, AppDatabase.MIGRATION_2_3)
+                .addMigrations(AppDatabase.MIGRATION_1_2, AppDatabase.MIGRATION_2_3, AppDatabase.MIGRATION_3_4)
                 .build()
 
             try {
@@ -136,7 +136,7 @@ class AppDatabaseMigrationTest {
                 assertEquals(0, upgradedDb.userPermissionDao().countAll())
 
                 val sqliteDb = upgradedDb.openHelper.writableDatabase
-                assertEquals(3, sqliteDb.version)
+                assertEquals(4, sqliteDb.version)
 
                 var hasUniqueUsersIndex = false
                 sqliteDb.query("PRAGMA index_list('users')").use { cursor ->
@@ -277,12 +277,12 @@ class AppDatabaseMigrationTest {
                 AppDatabase::class.java,
                 dbName
             )
-                .addMigrations(AppDatabase.MIGRATION_2_3)
+                .addMigrations(AppDatabase.MIGRATION_2_3, AppDatabase.MIGRATION_3_4)
                 .build()
 
             try {
                 val sqliteDb = upgradedDb.openHelper.writableDatabase
-                assertEquals(3, sqliteDb.version)
+                assertEquals(4, sqliteDb.version)
 
                 // Old businesses and users data remain intact
                 val persistedBusiness = upgradedDb.businessDao().getPrimaryBusiness()!!
@@ -427,7 +427,7 @@ class AppDatabaseMigrationTest {
                 AppDatabase::class.java,
                 dbName
             )
-                .addMigrations(AppDatabase.MIGRATION_1_2, AppDatabase.MIGRATION_2_3)
+                .addMigrations(AppDatabase.MIGRATION_1_2, AppDatabase.MIGRATION_2_3, AppDatabase.MIGRATION_3_4)
                 .build()
 
             try {
@@ -503,13 +503,319 @@ class AppDatabaseMigrationTest {
                 AppDatabase::class.java,
                 dbName
             )
-                .addMigrations(AppDatabase.MIGRATION_2_3)
+                .addMigrations(AppDatabase.MIGRATION_2_3, AppDatabase.MIGRATION_3_4)
                 .build()
 
             try {
                 val business = recoveredDb.businessDao().getPrimaryBusiness()!!
                 assertEquals(businessId, business.id)
                 assertEquals("Zamira Wash V2 Aman", business.businessName)
+                val owner = recoveredDb.userDao().getUserById(ownerId)!!
+                assertEquals(ownerId, owner.id)
+            } finally {
+                recoveredDb.close()
+            }
+        } finally {
+            val dbFile = context.getDatabasePath(dbName)
+            dbFile.delete()
+            File("${dbFile.absolutePath}-wal").delete()
+            File("${dbFile.absolutePath}-shm").delete()
+        }
+    }
+
+    @Test
+    fun `M1_04_migrate3To4 preserves v3 data and enforces registered_devices and user_sessions FKs, indices, and single-active triggers`() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val dbName = "migration_3_to_4_${UUID.randomUUID()}.db"
+        val businessId = UUID.randomUUID().toString()
+        val ownerId = UUID.randomUUID().toString()
+        val employeeId = UUID.randomUUID().toString()
+        val permId = UUID.randomUUID().toString()
+        val hashedOwner = PinHasher().hashPin("123456")
+        val hashedEmployee = PinHasher().hashPin("654321")
+
+        try {
+            createVersionDatabaseFromSchemaFile(context, 3, dbName) { db ->
+                db.execSQL(
+                    """
+                    INSERT INTO businesses (
+                        id, central_business_id, business_name, owner_name, owner_phone,
+                        business_address, business_status, registration_status, identity_verified_at,
+                        business_timezone, created_at, updated_at
+                    ) VALUES (
+                        '$businessId', NULL, 'Zamira Wash V3', 'Nizam', '08123456789',
+                        'Jl. Kenanga No. 8', 'ACTIVE', 'LOCAL_ONLY', NULL,
+                        'Asia/Jakarta', 1735689600000, 1735689605000
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    """
+                    INSERT INTO users (
+                        id, business_id, display_name, phone, pin_hash, pin_salt,
+                        role, status, created_at, last_login_at
+                    ) VALUES (
+                        '$ownerId', '$businessId', 'Nizam', '08123456789',
+                        '${hashedOwner.pinHash}', '${hashedOwner.pinSalt}',
+                        'OWNER', 'ACTIVE', 1735689610000, NULL
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    """
+                    INSERT INTO users (
+                        id, business_id, display_name, phone, pin_hash, pin_salt,
+                        role, status, created_at, last_login_at
+                    ) VALUES (
+                        '$employeeId', '$businessId', 'Kasir Ani', NULL,
+                        '${hashedEmployee.pinHash}', '${hashedEmployee.pinSalt}',
+                        'EMPLOYEE', 'ACTIVE', 1735689612000, NULL
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    """
+                    INSERT INTO user_permissions (
+                        id, business_id, user_id, permission_code, is_allowed, created_at, updated_at
+                    ) VALUES (
+                        '$permId', '$businessId', '$employeeId', 'ORDER_CREATE', 1, 1735689615000, 1735689615000
+                    )
+                    """.trimIndent()
+                )
+            }
+
+            val upgradedDb = Room.databaseBuilder(
+                context,
+                AppDatabase::class.java,
+                dbName
+            )
+                .addMigrations(AppDatabase.MIGRATION_3_4)
+                .build()
+
+            try {
+                val sqliteDb = upgradedDb.openHelper.writableDatabase
+                assertEquals(4, sqliteDb.version)
+
+                // Existing v3 tables remain intact
+                val business = upgradedDb.businessDao().getPrimaryBusiness()!!
+                assertEquals("Zamira Wash V3", business.businessName)
+                assertEquals(2, upgradedDb.userDao().countAll())
+                assertEquals(1, upgradedDb.userPermissionDao().countAll())
+                assertEquals(
+                    1,
+                    upgradedDb.userPermissionDao().getPermission(businessId, employeeId, "ORDER_CREATE")?.isAllowed
+                )
+
+                // Verify indices on registered_devices and user_sessions
+                val deviceIndices = mutableSetOf<String>()
+                sqliteDb.query("PRAGMA index_list('registered_devices')").use { cursor ->
+                    val nameCol = cursor.getColumnIndexOrThrow("name")
+                    while (cursor.moveToNext()) deviceIndices.add(cursor.getString(nameCol))
+                }
+                assertTrue(deviceIndices.contains("index_registered_devices_business_id_id"))
+                assertTrue(deviceIndices.contains("index_registered_devices_business_id_app_installation_id"))
+                assertTrue(deviceIndices.contains("index_registered_devices_business_id_is_primary_status"))
+
+                val sessionIndices = mutableSetOf<String>()
+                sqliteDb.query("PRAGMA index_list('user_sessions')").use { cursor ->
+                    val nameCol = cursor.getColumnIndexOrThrow("name")
+                    while (cursor.moveToNext()) sessionIndices.add(cursor.getString(nameCol))
+                }
+                assertTrue(sessionIndices.contains("index_user_sessions_business_id_user_id"))
+                assertTrue(sessionIndices.contains("index_user_sessions_business_id_device_id"))
+                assertTrue(sessionIndices.contains("index_user_sessions_business_id_device_id_status"))
+                assertTrue(sessionIndices.contains("index_user_sessions_business_id_status"))
+
+                // Insert primary active device
+                val device1Id = UUID.randomUUID().toString()
+                val install1Id = UUID.randomUUID().toString()
+                sqliteDb.execSQL(
+                    """
+                    INSERT INTO registered_devices (
+                        id, business_id, device_name, device_type, app_installation_id,
+                        central_device_id, is_primary, status, registered_at, last_seen_at
+                    ) VALUES (?, ?, ?, ?, ?, NULL, 1, 'ACTIVE', 1735689620000, 1735689620000)
+                    """.trimIndent(),
+                    arrayOf(device1Id, businessId, "Pixel Kasir", "PHONE", install1Id)
+                )
+
+                // Trigger prevents 2nd primary ACTIVE device on same business
+                var secondPrimaryRejected = false
+                try {
+                    sqliteDb.execSQL(
+                        """
+                        INSERT INTO registered_devices (
+                            id, business_id, device_name, device_type, app_installation_id,
+                            central_device_id, is_primary, status, registered_at, last_seen_at
+                        ) VALUES (?, ?, ?, ?, ?, NULL, 1, 'ACTIVE', 1735689625000, 1735689625000)
+                        """.trimIndent(),
+                        arrayOf(UUID.randomUUID().toString(), businessId, "Tablet Kasir", "TABLET", UUID.randomUUID().toString())
+                    )
+                } catch (_: SQLiteConstraintException) {
+                    secondPrimaryRejected = true
+                }
+                assertTrue(secondPrimaryRejected)
+
+                // Unique (business_id, app_installation_id) prevents duplicate installation registration
+                var duplicateInstallRejected = false
+                try {
+                    sqliteDb.execSQL(
+                        """
+                        INSERT INTO registered_devices (
+                            id, business_id, device_name, device_type, app_installation_id,
+                            central_device_id, is_primary, status, registered_at, last_seen_at
+                        ) VALUES (?, ?, ?, ?, ?, NULL, 0, 'ACTIVE', 1735689626000, 1735689626000)
+                        """.trimIndent(),
+                        arrayOf(UUID.randomUUID().toString(), businessId, "Duplicate Install", "PHONE", install1Id)
+                    )
+                } catch (_: SQLiteConstraintException) {
+                    duplicateInstallRejected = true
+                }
+                assertTrue(duplicateInstallRejected)
+
+                // Composite FK rejects cross-tenant user_sessions insert
+                var crossTenantRejected = false
+                try {
+                    sqliteDb.execSQL(
+                        """
+                        INSERT INTO user_sessions (
+                            id, business_id, user_id, device_id, started_at, last_activity_at, locked_at, ended_at, status
+                        ) VALUES (?, ?, ?, ?, 1735689630000, 1735689630000, NULL, NULL, 'ACTIVE')
+                        """.trimIndent(),
+                        arrayOf(UUID.randomUUID().toString(), UUID.randomUUID().toString(), ownerId, device1Id)
+                    )
+                } catch (_: SQLiteConstraintException) {
+                    crossTenantRejected = true
+                }
+                assertTrue(crossTenantRejected)
+
+                // Insert 1 ACTIVE session, 1 LOCKED session, 1 ENDED session on same device -> succeeds
+                val activeSessionId = UUID.randomUUID().toString()
+                sqliteDb.execSQL(
+                    """
+                    INSERT INTO user_sessions (
+                        id, business_id, user_id, device_id, started_at, last_activity_at, locked_at, ended_at, status
+                    ) VALUES (?, ?, ?, ?, 1735689631000, 1735689631000, NULL, NULL, 'ACTIVE')
+                    """.trimIndent(),
+                    arrayOf(activeSessionId, businessId, ownerId, device1Id)
+                )
+                sqliteDb.execSQL(
+                    """
+                    INSERT INTO user_sessions (
+                        id, business_id, user_id, device_id, started_at, last_activity_at, locked_at, ended_at, status
+                    ) VALUES (?, ?, ?, ?, 1735689628000, 1735689629000, 1735689629500, NULL, 'LOCKED')
+                    """.trimIndent(),
+                    arrayOf(UUID.randomUUID().toString(), businessId, employeeId, device1Id)
+                )
+                sqliteDb.execSQL(
+                    """
+                    INSERT INTO user_sessions (
+                        id, business_id, user_id, device_id, started_at, last_activity_at, locked_at, ended_at, status
+                    ) VALUES (?, ?, ?, ?, 1735689620000, 1735689621000, NULL, 1735689625000, 'ENDED')
+                    """.trimIndent(),
+                    arrayOf(UUID.randomUUID().toString(), businessId, ownerId, device1Id)
+                )
+
+                // Trigger prevents 2nd ACTIVE session on same (business_id, device_id)
+                var secondActiveSessionRejected = false
+                try {
+                    sqliteDb.execSQL(
+                        """
+                        INSERT INTO user_sessions (
+                            id, business_id, user_id, device_id, started_at, last_activity_at, locked_at, ended_at, status
+                        ) VALUES (?, ?, ?, ?, 1735689635000, 1735689635000, NULL, NULL, 'ACTIVE')
+                        """.trimIndent(),
+                        arrayOf(UUID.randomUUID().toString(), businessId, employeeId, device1Id)
+                    )
+                } catch (_: SQLiteConstraintException) {
+                    secondActiveSessionRejected = true
+                }
+                assertTrue(secondActiveSessionRejected)
+
+                // ON DELETE RESTRICT prevents deleting device referenced by user_sessions
+                var deleteDeviceRestricted = false
+                try {
+                    sqliteDb.execSQL("DELETE FROM registered_devices WHERE id = ?", arrayOf(device1Id))
+                } catch (_: SQLiteConstraintException) {
+                    deleteDeviceRestricted = true
+                }
+                assertTrue(deleteDeviceRestricted)
+            } finally {
+                upgradedDb.close()
+            }
+        } finally {
+            val dbFile = context.getDatabasePath(dbName)
+            dbFile.delete()
+            File("${dbFile.absolutePath}-wal").delete()
+            File("${dbFile.absolutePath}-shm").delete()
+        }
+    }
+
+    @Test
+    fun `M1_04_opening v3 database without MIGRATION_3_4 fails instead of destructively wiping data`() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val dbName = "no_destructive_migration_v3_${UUID.randomUUID()}.db"
+        val businessId = UUID.randomUUID().toString()
+        val ownerId = UUID.randomUUID().toString()
+        val hashed = PinHasher().hashPin("654321")
+
+        try {
+            createVersionDatabaseFromSchemaFile(context, 3, dbName) { db ->
+                db.execSQL(
+                    """
+                    INSERT INTO businesses (
+                        id, central_business_id, business_name, owner_name, owner_phone,
+                        business_address, business_status, registration_status, identity_verified_at,
+                        business_timezone, created_at, updated_at
+                    ) VALUES (
+                        '$businessId', NULL, 'Zamira Wash V3 Aman', 'Nizam', NULL,
+                        NULL, 'ACTIVE', 'LOCAL_ONLY', NULL,
+                        'Asia/Jakarta', 1735689600000, 1735689600000
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    """
+                    INSERT INTO users (
+                        id, business_id, display_name, phone, pin_hash, pin_salt,
+                        role, status, created_at, last_login_at
+                    ) VALUES (
+                        '$ownerId', '$businessId', 'Nizam', NULL,
+                        '${hashed.pinHash}', '${hashed.pinSalt}',
+                        'OWNER', 'ACTIVE', 1735689600000, NULL
+                    )
+                    """.trimIndent()
+                )
+            }
+
+            val dbWithoutMigration = Room.databaseBuilder(
+                context,
+                AppDatabase::class.java,
+                dbName
+            ).build()
+
+            var migrationErrorThrown = false
+            try {
+                dbWithoutMigration.userDao().getUserById(ownerId)
+            } catch (_: IllegalStateException) {
+                migrationErrorThrown = true
+            } finally {
+                dbWithoutMigration.close()
+            }
+            assertTrue(migrationErrorThrown)
+
+            val recoveredDb = Room.databaseBuilder(
+                context,
+                AppDatabase::class.java,
+                dbName
+            )
+                .addMigrations(AppDatabase.MIGRATION_3_4)
+                .build()
+
+            try {
+                val business = recoveredDb.businessDao().getPrimaryBusiness()!!
+                assertEquals(businessId, business.id)
+                assertEquals("Zamira Wash V3 Aman", business.businessName)
                 val owner = recoveredDb.userDao().getUserById(ownerId)!!
                 assertEquals(ownerId, owner.id)
             } finally {

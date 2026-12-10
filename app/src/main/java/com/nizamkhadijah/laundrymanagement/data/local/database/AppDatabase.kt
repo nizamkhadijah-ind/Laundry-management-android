@@ -7,19 +7,25 @@ import androidx.room.RoomDatabase
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 import com.nizamkhadijah.laundrymanagement.data.local.dao.BusinessDao
+import com.nizamkhadijah.laundrymanagement.data.local.dao.RegisteredDeviceDao
 import com.nizamkhadijah.laundrymanagement.data.local.dao.UserDao
 import com.nizamkhadijah.laundrymanagement.data.local.dao.UserPermissionDao
+import com.nizamkhadijah.laundrymanagement.data.local.dao.UserSessionDao
 import com.nizamkhadijah.laundrymanagement.data.local.entity.BusinessEntity
+import com.nizamkhadijah.laundrymanagement.data.local.entity.RegisteredDeviceEntity
 import com.nizamkhadijah.laundrymanagement.data.local.entity.UserEntity
 import com.nizamkhadijah.laundrymanagement.data.local.entity.UserPermissionEntity
+import com.nizamkhadijah.laundrymanagement.data.local.entity.UserSessionEntity
 
 @Database(
     entities = [
         BusinessEntity::class,
         UserEntity::class,
-        UserPermissionEntity::class
+        UserPermissionEntity::class,
+        RegisteredDeviceEntity::class,
+        UserSessionEntity::class
     ],
-    version = 3,
+    version = 4,
     exportSchema = true
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -29,6 +35,10 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun userDao(): UserDao
 
     abstract fun userPermissionDao(): UserPermissionDao
+
+    abstract fun registeredDeviceDao(): RegisteredDeviceDao
+
+    abstract fun userSessionDao(): UserSessionDao
 
     companion object {
         const val DATABASE_NAME = "zamira_wash_local.db"
@@ -88,6 +98,154 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_3_4 = object : Migration(3, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `registered_devices` (
+                        `id` TEXT NOT NULL,
+                        `business_id` TEXT NOT NULL,
+                        `device_name` TEXT NOT NULL,
+                        `device_type` TEXT NOT NULL,
+                        `app_installation_id` TEXT NOT NULL,
+                        `central_device_id` TEXT,
+                        `is_primary` INTEGER NOT NULL,
+                        `status` TEXT NOT NULL,
+                        `registered_at` INTEGER NOT NULL,
+                        `last_seen_at` INTEGER,
+                        PRIMARY KEY(`id`),
+                        FOREIGN KEY(`business_id`) REFERENCES `businesses`(`id`) ON UPDATE NO ACTION ON DELETE RESTRICT
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    "CREATE UNIQUE INDEX IF NOT EXISTS `index_registered_devices_business_id_id` ON `registered_devices` (`business_id`, `id`)"
+                )
+                db.execSQL(
+                    "CREATE UNIQUE INDEX IF NOT EXISTS `index_registered_devices_business_id_app_installation_id` ON `registered_devices` (`business_id`, `app_installation_id`)"
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_registered_devices_business_id_is_primary_status` ON `registered_devices` (`business_id`, `is_primary`, `status`)"
+                )
+
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `user_sessions` (
+                        `id` TEXT NOT NULL,
+                        `business_id` TEXT NOT NULL,
+                        `user_id` TEXT NOT NULL,
+                        `device_id` TEXT NOT NULL,
+                        `started_at` INTEGER NOT NULL,
+                        `last_activity_at` INTEGER NOT NULL,
+                        `locked_at` INTEGER,
+                        `ended_at` INTEGER,
+                        `status` TEXT NOT NULL,
+                        PRIMARY KEY(`id`),
+                        FOREIGN KEY(`business_id`, `user_id`) REFERENCES `users`(`business_id`, `id`) ON UPDATE NO ACTION ON DELETE RESTRICT,
+                        FOREIGN KEY(`business_id`, `device_id`) REFERENCES `registered_devices`(`business_id`, `id`) ON UPDATE NO ACTION ON DELETE RESTRICT
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_user_sessions_business_id_user_id` ON `user_sessions` (`business_id`, `user_id`)"
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_user_sessions_business_id_device_id` ON `user_sessions` (`business_id`, `device_id`)"
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_user_sessions_business_id_device_id_status` ON `user_sessions` (`business_id`, `device_id`, `status`)"
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_user_sessions_business_id_status` ON `user_sessions` (`business_id`, `status`)"
+                )
+
+                installConstraintTriggers(db)
+            }
+        }
+
+        internal fun installConstraintTriggers(db: SupportSQLiteDatabase) {
+            db.execSQL(
+                """
+                CREATE TRIGGER IF NOT EXISTS `trg_registered_devices_one_primary_active_insert`
+                BEFORE INSERT ON `registered_devices`
+                WHEN NEW.`is_primary` = 1 AND NEW.`status` = 'ACTIVE'
+                BEGIN
+                    SELECT RAISE(ABORT, 'UNIQUE constraint failed: max 1 active primary device per business')
+                    WHERE EXISTS (
+                        SELECT 1 FROM `registered_devices`
+                        WHERE `business_id` = NEW.`business_id`
+                          AND `is_primary` = 1
+                          AND `status` = 'ACTIVE'
+                    );
+                END
+                """.trimIndent()
+            )
+            db.execSQL(
+                """
+                CREATE TRIGGER IF NOT EXISTS `trg_registered_devices_one_primary_active_update`
+                BEFORE UPDATE ON `registered_devices`
+                WHEN NEW.`is_primary` = 1 AND NEW.`status` = 'ACTIVE'
+                BEGIN
+                    SELECT RAISE(ABORT, 'UNIQUE constraint failed: max 1 active primary device per business')
+                    WHERE EXISTS (
+                        SELECT 1 FROM `registered_devices`
+                        WHERE `business_id` = NEW.`business_id`
+                          AND `is_primary` = 1
+                          AND `status` = 'ACTIVE'
+                          AND `id` != NEW.`id`
+                    );
+                END
+                """.trimIndent()
+            )
+            db.execSQL(
+                """
+                CREATE TRIGGER IF NOT EXISTS `trg_user_sessions_one_active_per_device_insert`
+                BEFORE INSERT ON `user_sessions`
+                WHEN NEW.`status` = 'ACTIVE'
+                BEGIN
+                    SELECT RAISE(ABORT, 'UNIQUE constraint failed: max 1 active session per device')
+                    WHERE EXISTS (
+                        SELECT 1 FROM `user_sessions`
+                        WHERE `business_id` = NEW.`business_id`
+                          AND `device_id` = NEW.`device_id`
+                          AND `status` = 'ACTIVE'
+                    );
+                END
+                """.trimIndent()
+            )
+            db.execSQL(
+                """
+                CREATE TRIGGER IF NOT EXISTS `trg_user_sessions_one_active_per_device_update`
+                BEFORE UPDATE ON `user_sessions`
+                WHEN NEW.`status` = 'ACTIVE'
+                BEGIN
+                    SELECT RAISE(ABORT, 'UNIQUE constraint failed: max 1 active session per device')
+                    WHERE EXISTS (
+                        SELECT 1 FROM `user_sessions`
+                        WHERE `business_id` = NEW.`business_id`
+                          AND `device_id` = NEW.`device_id`
+                          AND `status` = 'ACTIVE'
+                          AND `id` != NEW.`id`
+                    );
+                END
+                """.trimIndent()
+            )
+        }
+
+        private val constraintCallback = object : Callback() {
+            override fun onCreate(db: SupportSQLiteDatabase) {
+                super.onCreate(db)
+                installConstraintTriggers(db)
+            }
+
+            override fun onOpen(db: SupportSQLiteDatabase) {
+                super.onOpen(db)
+                if (!db.isReadOnly) {
+                    installConstraintTriggers(db)
+                }
+            }
+        }
+
         @Volatile
         private var instance: AppDatabase? = null
 
@@ -98,7 +256,8 @@ abstract class AppDatabase : RoomDatabase() {
                     AppDatabase::class.java,
                     DATABASE_NAME
                 )
-                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
+                    .addCallback(constraintCallback)
                     .build()
                     .also { created ->
                         instance = created

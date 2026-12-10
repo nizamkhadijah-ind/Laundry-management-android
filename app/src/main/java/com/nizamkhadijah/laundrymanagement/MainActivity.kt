@@ -10,6 +10,8 @@ import androidx.activity.viewModels
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.nizamkhadijah.laundrymanagement.domain.model.DeviceType
+import com.nizamkhadijah.laundrymanagement.domain.security.MainLooperIdleTimerScheduler
 import com.nizamkhadijah.laundrymanagement.ui.navigation.LaundryAppShell
 import com.nizamkhadijah.laundrymanagement.ui.navigation.MainDestination
 import com.nizamkhadijah.laundrymanagement.ui.screens.PinLoginScreen
@@ -28,7 +30,19 @@ class MainActivity : ComponentActivity() {
         val container = (application as ZamiraWashApplication).appContainer
         OnboardingViewModel.Factory(
             onboardingRepositoryProvider = { container.onboardingRepository },
-            sessionStoreProvider = { container.processAuthSessionStore }
+            sessionStoreProvider = { container.processAuthSessionStore },
+            deviceRepositoryProvider = { container.deviceRepository },
+            userSessionRepositoryProvider = { container.userSessionRepository },
+            securitySettingsRepositoryProvider = { container.securitySettingsRepository },
+            appLockCoordinatorProvider = { container.appLockCoordinator },
+            idleTimerSchedulerProvider = { MainLooperIdleTimerScheduler() },
+            deviceTypeProvider = {
+                if (resources.configuration.smallestScreenWidthDp >= 600) {
+                    DeviceType.TABLET
+                } else {
+                    DeviceType.PHONE
+                }
+            }
         )
     }
     private val appShellViewModel: AppShellViewModel by viewModels()
@@ -115,7 +129,10 @@ class MainActivity : ComponentActivity() {
                             onDigitPress = onboardingViewModel::onLoginPinDigitPressed,
                             onBackspace = onboardingViewModel::onLoginPinBackspace,
                             onClear = onboardingViewModel::onLoginPinClear,
-                            onConfirm = onboardingViewModel::submitPinLogin
+                            onConfirm = onboardingViewModel::submitPinLogin,
+                            availableUsers = currentStartup.availableUsers,
+                            lockMode = currentStartup.lockMode,
+                            onSelectUser = onboardingViewModel::selectPinLoginUser
                         )
                     }
                     is StartupUiState.Ready -> {
@@ -129,7 +146,18 @@ class MainActivity : ComponentActivity() {
                             onSelectOrderFilter = appShellViewModel::selectOrderFilter,
                             onOpenOrdersWithFilter = appShellViewModel::openOrdersWithFilter,
                             customerSearchQuery = customerSearchQuery,
-                            onCustomerSearchQueryChange = appShellViewModel::updateCustomerSearchQuery
+                            onCustomerSearchQueryChange = appShellViewModel::updateCustomerSearchQuery,
+                            activeUser = currentStartup.activeUser,
+                            registeredDevice = currentStartup.currentDevice,
+                            activeSession = currentStartup.currentSession,
+                            autoLockSettings = currentStartup.autoLockSettings,
+                            settingsFeedbackMessage = currentStartup.settingsFeedbackMessage,
+                            onUserInteraction = onboardingViewModel::onUserInteraction,
+                            onLockSession = onboardingViewModel::lockCurrentSession,
+                            onSwitchUser = onboardingViewModel::initiateSwitchUser,
+                            onLogout = onboardingViewModel::logoutCurrentSession,
+                            onSelectIdleAutoLock = onboardingViewModel::updateIdleAutoLockOption,
+                            onSelectBackgroundAutoLock = onboardingViewModel::updateBackgroundAutoLockOption
                         )
                     }
                 }

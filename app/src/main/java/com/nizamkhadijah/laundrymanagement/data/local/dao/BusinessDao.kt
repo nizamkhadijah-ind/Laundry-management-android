@@ -15,6 +15,9 @@ interface BusinessDao {
     @Query("SELECT * FROM businesses ORDER BY created_at ASC LIMIT 1")
     suspend fun getPrimaryBusiness(): BusinessEntity?
 
+    @Query("SELECT * FROM businesses WHERE id = :id LIMIT 1")
+    fun getBusinessByIdSync(id: String): BusinessEntity?
+
     @Query("SELECT * FROM businesses ORDER BY created_at ASC LIMIT 1")
     fun observePrimaryBusiness(): Flow<BusinessEntity?>
 

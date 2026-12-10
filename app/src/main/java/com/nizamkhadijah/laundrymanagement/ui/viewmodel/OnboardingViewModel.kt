@@ -1,34 +1,63 @@
 package com.nizamkhadijah.laundrymanagement.ui.viewmodel
 
+import android.os.Build
+import android.os.SystemClock
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import com.nizamkhadijah.laundrymanagement.data.repository.DeviceRepository
 import com.nizamkhadijah.laundrymanagement.data.repository.OnboardingRepository
+import com.nizamkhadijah.laundrymanagement.data.repository.SecuritySettingsRepository
+import com.nizamkhadijah.laundrymanagement.data.repository.UserSessionRepository
+import com.nizamkhadijah.laundrymanagement.domain.model.AutoLockDurationOption
+import com.nizamkhadijah.laundrymanagement.domain.model.AutoLockSettings
+import com.nizamkhadijah.laundrymanagement.domain.model.AutoLockSettingsResult
+import com.nizamkhadijah.laundrymanagement.domain.model.Business
 import com.nizamkhadijah.laundrymanagement.domain.model.CompleteOwnerSetupInput
-import com.nizamkhadijah.laundrymanagement.domain.model.DEFAULT_BUSINESS_TIMEZONE
+import com.nizamkhadijah.laundrymanagement.domain.model.DeviceRegistrationResult
+import com.nizamkhadijah.laundrymanagement.domain.model.DeviceType
 import com.nizamkhadijah.laundrymanagement.domain.model.InitialSetupInput
 import com.nizamkhadijah.laundrymanagement.domain.model.InitialSetupResult
 import com.nizamkhadijah.laundrymanagement.domain.model.OwnerPinAuthResult
+import com.nizamkhadijah.laundrymanagement.domain.model.RegisteredDevice
+import com.nizamkhadijah.laundrymanagement.domain.model.SessionActionResult
 import com.nizamkhadijah.laundrymanagement.domain.model.SetupValidationField
 import com.nizamkhadijah.laundrymanagement.domain.model.StartupSetupStatus
+import com.nizamkhadijah.laundrymanagement.domain.model.User
+import com.nizamkhadijah.laundrymanagement.domain.model.UserSession
+import com.nizamkhadijah.laundrymanagement.domain.model.UserSessionStatus
+import com.nizamkhadijah.laundrymanagement.domain.security.AppLockCoordinator
+import com.nizamkhadijah.laundrymanagement.domain.security.AutoLockTriggerReason
+import com.nizamkhadijah.laundrymanagement.domain.security.IdleTimerScheduler
 import com.nizamkhadijah.laundrymanagement.domain.security.PinHasher
 import com.nizamkhadijah.laundrymanagement.domain.security.ProcessAuthSessionStore
-import java.time.ZoneId
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 class OnboardingViewModel(
     private val onboardingRepository: OnboardingRepository,
     private val sessionStore: ProcessAuthSessionStore = ProcessAuthSessionStore(),
-    autoLoad: Boolean = true
+    autoLoad: Boolean = true,
+    private val deviceRepository: DeviceRepository? = null,
+    private val userSessionRepository: UserSessionRepository? = null,
+    private val securitySettingsRepository: SecuritySettingsRepository? = null,
+    private val appLockCoordinator: AppLockCoordinator? = null,
+    private val idleTimerScheduler: IdleTimerScheduler? = null,
+    private val deviceNameProvider: () -> String = { defaultDeviceDisplayName() },
+    private val deviceTypeProvider: () -> DeviceType = { DeviceType.PHONE },
+    private val activityThrottleClockMillis: () -> Long = { SystemClock.elapsedRealtime() }
 ) : ViewModel() {
 
     private val _startupState = MutableStateFlow<StartupUiState>(StartupUiState.Loading)
     val startupState: StateFlow<StartupUiState> = _startupState.asStateFlow()
+
+    private val sessionTransitionMutex = Mutex()
 
     @Volatile
     private var submissionInFlight: Boolean = false
@@ -36,10 +65,28 @@ class OnboardingViewModel(
     @Volatile
     private var loginVerifyingInFlight: Boolean = false
 
+    @Volatile
+    private var sessionActionInFlight: Boolean = false
+
+    @Volatile
+    private var lastDbActivityTouchMillis: Long = 0L
+
     init {
+        if (appLockCoordinator != null) {
+            viewModelScope.launch {
+                appLockCoordinator.lockTriggers.collect { trigger ->
+                    handleAutoLockTrigger(trigger)
+                }
+            }
+        }
         if (autoLoad) {
             loadStartupStatus()
         }
+    }
+
+    override fun onCleared() {
+        idleTimerScheduler?.cancel()
+        super.onCleared()
     }
 
     fun loadStartupStatus() {
@@ -53,12 +100,16 @@ class OnboardingViewModel(
         try {
             when (val status = onboardingRepository.checkStartupStatus()) {
                 StartupSetupStatus.NeedsFullSetup -> {
+                    idleTimerScheduler?.cancel()
+                    appLockCoordinator?.onSessionCleared()
                     sessionStore.clear()
                     _startupState.value = StartupUiState.NeedsFullSetup(
                         form = SetupFormState(submitErrorMessage = bannerError)
                     )
                 }
                 is StartupSetupStatus.NeedsOwnerSetup -> {
+                    idleTimerScheduler?.cancel()
+                    appLockCoordinator?.onSessionCleared()
                     sessionStore.clear()
                     _startupState.value = StartupUiState.NeedsOwnerSetup(
                         existingBusiness = status.existingBusiness,
@@ -73,78 +124,117 @@ class OnboardingViewModel(
                     )
                 }
                 is StartupSetupStatus.Completed -> {
-                    if (sessionStore.isAuthenticatedFor(status.business.id, status.owner.id)) {
-                        _startupState.value = StartupUiState.Ready(
-                            business = status.business,
-                            owner = status.owner
-                        )
-                    } else {
-                        sessionStore.clear()
-                        _startupState.value = StartupUiState.NeedsPinLogin(
-                            business = status.business,
-                            owner = status.owner
-                        )
-                    }
+                    handleCompletedStartup(status.business, status.owner)
                 }
                 is StartupSetupStatus.DatabaseError -> {
+                    idleTimerScheduler?.cancel()
                     _startupState.value = StartupUiState.Error(status.message)
                 }
             }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
+            idleTimerScheduler?.cancel()
             _startupState.value = StartupUiState.Error(
                 e.message ?: "Gagal memeriksa kondisi database lokal"
             )
         }
     }
 
-    fun onBusinessNameChanged(value: String) {
-        updateFormState { form ->
-            form.copy(
-                businessName = value,
-                businessNameError = null,
-                submitErrorMessage = null
-            )
+    private suspend fun handleCompletedStartup(business: Business, fallbackOwner: User) {
+        val devRepo = deviceRepository
+        val sessRepo = userSessionRepository
+        if (devRepo == null || sessRepo == null) {
+            if (sessionStore.isAuthenticatedFor(business.id, fallbackOwner.id)) {
+                _startupState.value = StartupUiState.Ready(business = business, owner = fallbackOwner)
+            } else {
+                sessionStore.clear()
+                _startupState.value = StartupUiState.NeedsPinLogin(business = business, owner = fallbackOwner)
+            }
+            return
         }
+
+        when (val deviceReg = devRepo.ensureCurrentDeviceRegistered(business.id, deviceNameProvider(), deviceTypeProvider())) {
+            is DeviceRegistrationResult.Success -> {
+                val device = deviceReg.device
+                val activeUsers = sessRepo.getActiveUsersForBusiness(business.id).ifEmpty { listOf(fallbackOwner) }
+                val autoLockSettings = securitySettingsRepository?.getAutoLockSettings(business.id) ?: AutoLockSettings()
+                appLockCoordinator?.updateSettings(autoLockSettings)
+
+                val memSession = sessionStore.getAuthenticatedSession()
+                if (memSession != null && memSession.businessId == business.id) {
+                    val activeUser = activeUsers.firstOrNull { it.id == memSession.ownerId }
+                    val memUserSessionId = memSession.userSessionId
+                    val activeDbSession = if (memUserSessionId != null) {
+                        sessRepo.getSessionById(memUserSessionId)
+                    } else {
+                        sessRepo.getActiveSessionOnDevice(business.id, device.id)
+                    }
+                    val validIntegrity = activeUser != null && activeDbSession != null &&
+                        sessRepo.validateCurrentSessionIntegrity(business.id, activeUser.id, device.id, activeDbSession.id)
+                    if (validIntegrity) {
+                        enterReadyState(business, activeUser!!, activeDbSession, device, autoLockSettings)
+                        return
+                    }
+                    sessionStore.clear()
+                }
+
+                // Cold start or invalid in-memory session: reconcile any lingering ACTIVE DB session to LOCKED.
+                sessRepo.reconcileColdStartSessions(business.id)
+                val latestNonEnded = sessRepo.getLatestNonEndedSession(business.id, device.id)
+                val selectedUser = latestNonEnded?.let { s ->
+                    activeUsers.firstOrNull { it.id == s.userId }
+                } ?: activeUsers.firstOrNull { it.id == fallbackOwner.id } ?: activeUsers.first()
+
+                idleTimerScheduler?.cancel()
+                appLockCoordinator?.onSessionCleared()
+                _startupState.value = StartupUiState.NeedsPinLogin(
+                    business = business,
+                    owner = selectedUser,
+                    availableUsers = activeUsers,
+                    lockMode = PinLockMode.COLD_START,
+                    lockedSessionId = latestNonEnded?.takeIf { it.status == UserSessionStatus.LOCKED }?.id
+                )
+            }
+            DeviceRegistrationResult.DeviceRevoked -> {
+                sessionStore.clear()
+                _startupState.value = StartupUiState.Error("Perangkat ini telah dicabut aksesnya.")
+            }
+            DeviceRegistrationResult.DeviceReplaced -> {
+                sessionStore.clear()
+                _startupState.value = StartupUiState.Error("Perangkat ini telah digantikan oleh perangkat lain.")
+            }
+            DeviceRegistrationResult.PrimaryDeviceAlreadyExists -> {
+                sessionStore.clear()
+                _startupState.value = StartupUiState.Error("Usaha ini sudah terdaftar pada perangkat utama lain.")
+            }
+            is DeviceRegistrationResult.DatabaseError -> {
+                _startupState.value = StartupUiState.Error(deviceReg.message)
+            }
+            else -> {
+                _startupState.value = StartupUiState.Error("Gagal memverifikasi perangkat lokal.")
+            }
+        }
+    }
+
+    fun onBusinessNameChanged(value: String) {
+        updateFormState { it.copy(businessName = value, businessNameError = null, submitErrorMessage = null) }
     }
 
     fun onBusinessAddressChanged(value: String) {
-        updateFormState { form ->
-            form.copy(
-                businessAddress = value,
-                submitErrorMessage = null
-            )
-        }
+        updateFormState { it.copy(businessAddress = value, submitErrorMessage = null) }
     }
 
     fun onBusinessTimezoneChanged(value: String) {
-        updateFormState { form ->
-            form.copy(
-                businessTimezone = value,
-                businessTimezoneError = null,
-                submitErrorMessage = null
-            )
-        }
+        updateFormState { it.copy(businessTimezone = value, businessTimezoneError = null, submitErrorMessage = null) }
     }
 
     fun onOwnerNameChanged(value: String) {
-        updateFormState { form ->
-            form.copy(
-                ownerName = value,
-                ownerNameError = null,
-                submitErrorMessage = null
-            )
-        }
+        updateFormState { it.copy(ownerName = value, ownerNameError = null, submitErrorMessage = null) }
     }
 
     fun onOwnerPhoneChanged(value: String) {
-        updateFormState { form ->
-            form.copy(
-                ownerPhone = value,
-                submitErrorMessage = null
-            )
-        }
+        updateFormState { it.copy(ownerPhone = value, submitErrorMessage = null) }
     }
 
     fun onPinChanged(value: String) {
@@ -152,24 +242,14 @@ class OnboardingViewModel(
             form.copy(
                 pin = value,
                 pinError = null,
-                confirmPinError = if (form.confirmPin.isNotEmpty() && form.confirmPin == value) {
-                    null
-                } else {
-                    form.confirmPinError
-                },
+                confirmPinError = if (form.confirmPin.isNotEmpty() && form.confirmPin == value) null else form.confirmPinError,
                 submitErrorMessage = null
             )
         }
     }
 
     fun onConfirmPinChanged(value: String) {
-        updateFormState { form ->
-            form.copy(
-                confirmPin = value,
-                confirmPinError = null,
-                submitErrorMessage = null
-            )
-        }
+        updateFormState { it.copy(confirmPin = value, confirmPinError = null, submitErrorMessage = null) }
     }
 
     fun submitSetup() {
@@ -179,13 +259,10 @@ class OnboardingViewModel(
             is StartupUiState.NeedsOwnerSetup -> currentState.form
             else -> return
         }
-
-        if (submissionInFlight || currentForm.isSubmitting) {
-            return
-        }
+        if (submissionInFlight || currentForm.isSubmitting) return
 
         val isOwnerOnlyMode = currentState is StartupUiState.NeedsOwnerSetup
-        val validatedForm = validateFormLocally(currentForm, isOwnerOnlyMode = isOwnerOnlyMode)
+        val validatedForm = SetupFormValidator.validateFormLocally(currentForm, isOwnerOnlyMode)
         if (validatedForm != null) {
             setFormState(validatedForm.copy(isSubmitting = false, submitErrorMessage = null))
             return
@@ -208,10 +285,7 @@ class OnboardingViewModel(
             try {
                 val result = if (isOwnerOnlyMode) {
                     onboardingRepository.completeOwnerSetupForExistingBusiness(
-                        CompleteOwnerSetupInput(
-                            pin = currentForm.pin,
-                            confirmPin = currentForm.confirmPin
-                        )
+                        CompleteOwnerSetupInput(pin = currentForm.pin, confirmPin = currentForm.confirmPin)
                     )
                 } else {
                     onboardingRepository.submitInitialSetup(
@@ -230,14 +304,23 @@ class OnboardingViewModel(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                updateFormState { form ->
-                    form.copy(
-                        isSubmitting = false,
-                        submitErrorMessage = e.message ?: "Gagal menyimpan setup awal"
-                    )
-                }
+                updateFormState { it.copy(isSubmitting = false, submitErrorMessage = e.message ?: "Gagal menyimpan setup awal") }
             } finally {
                 submissionInFlight = false
+            }
+        }
+    }
+
+    fun selectPinLoginUser(userId: String) {
+        _startupState.update { state ->
+            if (state !is StartupUiState.NeedsPinLogin || state.loginState.isVerifying) {
+                state
+            } else {
+                val chosen = state.availableUsers.firstOrNull { it.id == userId } ?: return@update state
+                state.copy(
+                    owner = chosen,
+                    loginState = state.loginState.copy(pin = "", errorType = null, errorMessageOverride = null)
+                )
             }
         }
     }
@@ -245,101 +328,60 @@ class OnboardingViewModel(
     fun onLoginPinDigitPressed(digit: Char) {
         if (digit !in '0'..'9') return
         updateLoginState { login ->
-            if (login.isVerifying || login.pin.length >= PinHasher.PIN_LENGTH) {
-                login
-            } else {
-                login.copy(
-                    pin = login.pin + digit,
-                    errorType = null,
-                    errorMessageOverride = null
-                )
-            }
+            if (login.isVerifying || login.pin.length >= PinHasher.PIN_LENGTH) login
+            else login.copy(pin = login.pin + digit, errorType = null, errorMessageOverride = null)
         }
     }
 
     fun onLoginPinBackspace() {
         updateLoginState { login ->
-            if (login.isVerifying || login.pin.isEmpty()) {
-                login
-            } else {
-                login.copy(
-                    pin = login.pin.dropLast(1),
-                    errorType = null,
-                    errorMessageOverride = null
-                )
-            }
+            if (login.isVerifying || login.pin.isEmpty()) login
+            else login.copy(pin = login.pin.dropLast(1), errorType = null, errorMessageOverride = null)
         }
     }
 
     fun onLoginPinClear() {
         updateLoginState { login ->
-            if (login.isVerifying) {
-                login
-            } else {
-                login.copy(
-                    pin = "",
-                    errorType = null,
-                    errorMessageOverride = null
-                )
-            }
+            if (login.isVerifying) login
+            else login.copy(pin = "", errorType = null, errorMessageOverride = null)
         }
     }
 
     fun onLoginPinChanged(rawPin: String) {
         updateLoginState { login ->
-            if (login.isVerifying) {
-                login
-            } else {
-                login.copy(
-                    pin = rawPin.take(PinHasher.PIN_LENGTH),
-                    errorType = null,
-                    errorMessageOverride = null
-                )
-            }
+            if (login.isVerifying) login
+            else login.copy(pin = rawPin.take(PinHasher.PIN_LENGTH), errorType = null, errorMessageOverride = null)
         }
     }
 
     fun submitPinLogin() {
         val currentState = _startupState.value as? StartupUiState.NeedsPinLogin ?: return
         val currentLogin = currentState.loginState
+        if (loginVerifyingInFlight || currentLogin.isVerifying) return
 
-        if (loginVerifyingInFlight || currentLogin.isVerifying) {
-            return
-        }
-
-        if (!isValidSixDigitAsciiPin(currentLogin.pin)) {
-            updateLoginState { login ->
-                login.copy(
-                    errorType = PinLoginErrorType.INVALID_PIN_FORMAT,
-                    errorMessageOverride = null
-                )
-            }
+        if (!SetupFormValidator.isValidSixDigitAsciiPin(currentLogin.pin)) {
+            updateLoginState { it.copy(errorType = PinLoginErrorType.INVALID_PIN_FORMAT, errorMessageOverride = null) }
             return
         }
 
         val pinToVerify = currentLogin.pin
         loginVerifyingInFlight = true
-        updateLoginState { login ->
-            login.copy(
-                isVerifying = true,
-                errorType = null,
-                errorMessageOverride = null
-            )
-        }
+        updateLoginState { it.copy(isVerifying = true, errorType = null, errorMessageOverride = null) }
 
         viewModelScope.launch {
             try {
-                handlePinLoginResult(onboardingRepository.verifyActiveOwnerPin(pinToVerify))
+                val devRepo = deviceRepository
+                val sessRepo = userSessionRepository
+                if (devRepo == null || sessRepo == null) {
+                    handleLegacyPinLoginResult(onboardingRepository.verifyActiveOwnerPin(pinToVerify))
+                } else {
+                    performSessionAwarePinAuth(currentState, pinToVerify, devRepo, sessRepo)
+                }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                updateLoginState { login ->
-                    login.copy(
-                        pin = "",
-                        isVerifying = false,
-                        errorType = PinLoginErrorType.DATABASE_ERROR,
-                        errorMessageOverride = e.message
-                    )
+                updateLoginState {
+                    it.copy(pin = "", isVerifying = false, errorType = PinLoginErrorType.DATABASE_ERROR, errorMessageOverride = e.message)
                 }
             } finally {
                 loginVerifyingInFlight = false
@@ -347,199 +389,392 @@ class OnboardingViewModel(
         }
     }
 
-    private suspend fun handlePinLoginResult(result: OwnerPinAuthResult) {
+    private suspend fun performSessionAwarePinAuth(
+        loginUiState: StartupUiState.NeedsPinLogin,
+        pin: String,
+        devRepo: DeviceRepository,
+        sessRepo: UserSessionRepository
+    ) {
+        val deviceResult = devRepo.ensureCurrentDeviceRegistered(
+            businessId = loginUiState.business.id,
+            deviceName = deviceNameProvider(),
+            deviceType = deviceTypeProvider()
+        )
+        val device = when (deviceResult) {
+            is DeviceRegistrationResult.Success -> deviceResult.device
+            DeviceRegistrationResult.DeviceRevoked -> {
+                updateLoginError(PinLoginErrorType.DEVICE_REVOKED)
+                return
+            }
+            DeviceRegistrationResult.DeviceReplaced -> {
+                updateLoginError(PinLoginErrorType.DEVICE_REPLACED)
+                return
+            }
+            is DeviceRegistrationResult.DatabaseError -> {
+                updateLoginError(PinLoginErrorType.DATABASE_ERROR, deviceResult.message)
+                return
+            }
+            else -> {
+                updateLoginError(PinLoginErrorType.DATABASE_ERROR)
+                return
+            }
+        }
+
+        val lockedId = loginUiState.lockedSessionId
+        val targetUser = loginUiState.owner
+        val existingLocked = if (lockedId != null) sessRepo.getSessionById(lockedId) else null
+
+        val sessionResult = if (
+            existingLocked != null &&
+            existingLocked.userId == targetUser.id &&
+            existingLocked.status == UserSessionStatus.LOCKED &&
+            loginUiState.lockMode != PinLockMode.SWITCH_USER &&
+            loginUiState.lockMode != PinLockMode.LOGGED_OUT
+        ) {
+            sessRepo.resumeLockedSession(
+                sessionId = existingLocked.id,
+                businessId = loginUiState.business.id,
+                deviceId = device.id,
+                pin = pin
+            )
+        } else if (loginUiState.lockMode == PinLockMode.SWITCH_USER) {
+            sessRepo.switchUser(
+                businessId = loginUiState.business.id,
+                deviceId = device.id,
+                targetUserId = targetUser.id,
+                pin = pin
+            )
+        } else {
+            sessRepo.authenticateAndStartSession(
+                businessId = loginUiState.business.id,
+                userId = targetUser.id,
+                deviceId = device.id,
+                pin = pin
+            )
+        }
+
+        handleSessionAuthResult(loginUiState.business, sessionResult)
+    }
+
+    private suspend fun handleSessionAuthResult(business: Business, result: SessionActionResult) {
+        when (result) {
+            is SessionActionResult.Active -> {
+                val settings = securitySettingsRepository?.getAutoLockSettings(business.id) ?: AutoLockSettings()
+                enterReadyState(business, result.user, result.session, result.device, settings)
+            }
+            SessionActionResult.InvalidPinFormat -> updateLoginError(PinLoginErrorType.INVALID_PIN_FORMAT)
+            SessionActionResult.InvalidCredentials -> updateLoginError(PinLoginErrorType.INVALID_CREDENTIALS)
+            SessionActionResult.UserInactive -> updateLoginError(PinLoginErrorType.USER_INACTIVE)
+            SessionActionResult.ReauthenticationUpgradeRequired -> updateLoginError(PinLoginErrorType.REAUTHENTICATION_UPGRADE_REQUIRED)
+            SessionActionResult.UnrecognizedHashFormat -> updateLoginError(PinLoginErrorType.UNRECOGNIZED_HASH_FORMAT)
+            SessionActionResult.DeviceNotActive -> updateLoginError(PinLoginErrorType.DEVICE_REVOKED)
+            SessionActionResult.SessionAlreadyEnded -> {
+                _startupState.update { state ->
+                    if (state is StartupUiState.NeedsPinLogin) {
+                        state.copy(
+                            lockedSessionId = null,
+                            lockMode = PinLockMode.LOGGED_OUT,
+                            loginState = state.loginState.copy(
+                                pin = "",
+                                isVerifying = false,
+                                errorType = PinLoginErrorType.SESSION_ENDED,
+                                errorMessageOverride = null
+                            )
+                        )
+                    } else {
+                        state
+                    }
+                }
+            }
+            is SessionActionResult.DatabaseError -> updateLoginError(PinLoginErrorType.DATABASE_ERROR, result.message)
+            else -> updateLoginError(PinLoginErrorType.DATABASE_ERROR)
+        }
+    }
+
+    fun lockCurrentSession() {
+        transitionFromReadyToPinScreen(PinLockMode.MANUAL_LOCK, isLogout = false)
+    }
+
+    fun initiateSwitchUser() {
+        transitionFromReadyToPinScreen(PinLockMode.SWITCH_USER, isLogout = false)
+    }
+
+    fun logoutCurrentSession() {
+        transitionFromReadyToPinScreen(PinLockMode.LOGGED_OUT, isLogout = true)
+    }
+
+    private fun transitionFromReadyToPinScreen(lockMode: PinLockMode, isLogout: Boolean) {
+        val readyState = _startupState.value as? StartupUiState.Ready ?: return
+        if (sessionActionInFlight) return
+        sessionActionInFlight = true
+        idleTimerScheduler?.cancel()
+        appLockCoordinator?.onSessionCleared()
+        sessionStore.clear()
+
+        viewModelScope.launch {
+            sessionTransitionMutex.withLock {
+                try {
+                    val sessRepo = userSessionRepository
+                    var lockedSessionId: String? = null
+                    val currentDbSession = readyState.currentSession
+                    if (sessRepo != null) {
+                        if (currentDbSession != null) {
+                            if (isLogout) {
+                                sessRepo.logoutSession(currentDbSession.id, readyState.business.id)
+                            } else {
+                                val res = sessRepo.lockSession(currentDbSession.id, readyState.business.id)
+                                if (res is SessionActionResult.Locked && lockMode != PinLockMode.SWITCH_USER) {
+                                    lockedSessionId = res.session.id
+                                }
+                            }
+                        } else if (!isLogout && readyState.currentDevice != null) {
+                            val res = sessRepo.lockActiveSessionOnDevice(readyState.business.id, readyState.currentDevice.id)
+                            if (res is SessionActionResult.Locked && lockMode != PinLockMode.SWITCH_USER) {
+                                lockedSessionId = res.session.id
+                            }
+                        }
+                    }
+
+                    val activeUsers = sessRepo?.getActiveUsersForBusiness(readyState.business.id)
+                        ?.takeIf { it.isNotEmpty() }
+                        ?: listOf(readyState.activeUser)
+
+                    val defaultSelectedUser = if (lockMode == PinLockMode.SWITCH_USER) {
+                        activeUsers.firstOrNull { it.id != readyState.activeUser.id } ?: readyState.activeUser
+                    } else {
+                        activeUsers.firstOrNull { it.id == readyState.activeUser.id } ?: activeUsers.first()
+                    }
+
+                    _startupState.value = StartupUiState.NeedsPinLogin(
+                        business = readyState.business,
+                        owner = defaultSelectedUser,
+                        availableUsers = activeUsers,
+                        lockMode = lockMode,
+                        lockedSessionId = lockedSessionId
+                    )
+                } finally {
+                    sessionActionInFlight = false
+                }
+            }
+        }
+    }
+
+    private suspend fun handleAutoLockTrigger(reason: AutoLockTriggerReason) {
+        val readyState = _startupState.value as? StartupUiState.Ready ?: return
+        sessionTransitionMutex.withLock {
+            val currentReady = _startupState.value as? StartupUiState.Ready ?: return
+            idleTimerScheduler?.cancel()
+            appLockCoordinator?.onSessionCleared()
+            sessionStore.clear()
+
+            val sessRepo = userSessionRepository
+            var lockedSessionId: String? = null
+            if (sessRepo != null) {
+                val res = currentReady.currentSession?.let { sess ->
+                    sessRepo.lockSession(sess.id, currentReady.business.id)
+                } ?: currentReady.currentDevice?.let { dev ->
+                    sessRepo.lockActiveSessionOnDevice(currentReady.business.id, dev.id)
+                }
+                if (res is SessionActionResult.Locked) {
+                    lockedSessionId = res.session.id
+                }
+            }
+
+            val activeUsers = sessRepo?.getActiveUsersForBusiness(currentReady.business.id)
+                ?.takeIf { it.isNotEmpty() }
+                ?: listOf(currentReady.activeUser)
+
+            val lockMode = when (reason) {
+                AutoLockTriggerReason.IDLE_TIMEOUT -> PinLockMode.IDLE_TIMEOUT
+                AutoLockTriggerReason.BACKGROUND_TIMEOUT -> PinLockMode.BACKGROUND_TIMEOUT
+            }
+
+            _startupState.value = StartupUiState.NeedsPinLogin(
+                business = currentReady.business,
+                owner = currentReady.activeUser,
+                availableUsers = activeUsers,
+                lockMode = lockMode,
+                lockedSessionId = lockedSessionId
+            )
+        }
+    }
+
+    fun onUserInteraction() {
+        val readyState = _startupState.value as? StartupUiState.Ready ?: return
+        appLockCoordinator?.onUserActivity()
+        scheduleNextIdleEvaluation()
+
+        val session = readyState.currentSession ?: return
+        val sessRepo = userSessionRepository ?: return
+        val now = activityThrottleClockMillis()
+        if (now - lastDbActivityTouchMillis >= ACTIVITY_TOUCH_THROTTLE_MS) {
+            lastDbActivityTouchMillis = now
+            viewModelScope.launch {
+                sessRepo.recordUserActivity(session.id, readyState.business.id)
+            }
+        }
+    }
+
+    fun checkIdleTimeoutNow() {
+        appLockCoordinator?.evaluateIdleTimeout()
+    }
+
+    fun updateIdleAutoLockOption(option: AutoLockDurationOption) {
+        updateAutoLockSetting { repo, businessId -> repo.updateIdleAutoLock(businessId, option) }
+    }
+
+    fun updateBackgroundAutoLockOption(option: AutoLockDurationOption) {
+        updateAutoLockSetting { repo, businessId -> repo.updateBackgroundAutoLock(businessId, option) }
+    }
+
+    private fun updateAutoLockSetting(
+        block: suspend (SecuritySettingsRepository, String) -> AutoLockSettingsResult
+    ) {
+        val readyState = _startupState.value as? StartupUiState.Ready ?: return
+        val settingsRepo = securitySettingsRepository ?: return
+        viewModelScope.launch {
+            when (val result = block(settingsRepo, readyState.business.id)) {
+                is AutoLockSettingsResult.Success -> {
+                    appLockCoordinator?.updateSettings(result.settings)
+                    _startupState.update { current ->
+                        if (current is StartupUiState.Ready) {
+                            current.copy(autoLockSettings = result.settings, settingsFeedbackMessage = null)
+                        } else {
+                            current
+                        }
+                    }
+                    scheduleNextIdleEvaluation()
+                }
+                AutoLockSettingsResult.ActorNotActiveOwner -> {
+                    setReadyFeedback("Hanya akun OWNER aktif yang dapat mengubah pengaturan auto-lock.")
+                }
+                AutoLockSettingsResult.UnauthenticatedSession,
+                AutoLockSettingsResult.InvalidSession -> {
+                    lockCurrentSession()
+                }
+                is AutoLockSettingsResult.StorageError -> {
+                    setReadyFeedback(result.message)
+                }
+                else -> {
+                    setReadyFeedback("Pengaturan auto-lock tidak dapat diperbarui.")
+                }
+            }
+        }
+    }
+
+    private fun setReadyFeedback(message: String) {
+        _startupState.update { current ->
+            if (current is StartupUiState.Ready) current.copy(settingsFeedbackMessage = message) else current
+        }
+    }
+
+    private fun enterReadyState(
+        business: Business,
+        user: User,
+        session: UserSession?,
+        device: RegisteredDevice?,
+        settings: AutoLockSettings
+    ) {
+        appLockCoordinator?.updateSettings(settings)
+        appLockCoordinator?.onSessionActivated()
+        _startupState.value = StartupUiState.Ready(
+            business = business,
+            owner = user,
+            currentSession = session,
+            currentDevice = device,
+            autoLockSettings = settings
+        )
+        scheduleNextIdleEvaluation()
+    }
+
+    private fun scheduleNextIdleEvaluation() {
+        val scheduler = idleTimerScheduler ?: return
+        val coordinator = appLockCoordinator ?: return
+        if (_startupState.value !is StartupUiState.Ready) {
+            scheduler.cancel()
+            return
+        }
+        val remaining = coordinator.remainingIdleMillis()
+        if (remaining == null) {
+            scheduler.cancel()
+            return
+        }
+        scheduler.schedule(remaining) {
+            coordinator.evaluateIdleTimeout()
+        }
+    }
+
+    private suspend fun handleLegacyPinLoginResult(result: OwnerPinAuthResult) {
         when (result) {
             is OwnerPinAuthResult.Verified -> {
-                sessionStore.markAuthenticated(
-                    businessId = result.business.id,
-                    ownerId = result.owner.id
-                )
-                _startupState.value = StartupUiState.Ready(
-                    business = result.business,
-                    owner = result.owner
-                )
+                sessionStore.markAuthenticated(businessId = result.business.id, ownerId = result.owner.id)
+                _startupState.value = StartupUiState.Ready(business = result.business, owner = result.owner)
             }
-            OwnerPinAuthResult.InvalidPinFormat -> {
-                updateLoginState { login ->
-                    login.copy(
-                        pin = "",
-                        isVerifying = false,
-                        errorType = PinLoginErrorType.INVALID_PIN_FORMAT,
-                        errorMessageOverride = null
-                    )
-                }
-            }
-            OwnerPinAuthResult.InvalidCredentials -> {
-                updateLoginState { login ->
-                    login.copy(
-                        pin = "",
-                        isVerifying = false,
-                        errorType = PinLoginErrorType.INVALID_CREDENTIALS,
-                        errorMessageOverride = null
-                    )
-                }
-            }
-            OwnerPinAuthResult.UserInactive -> {
-                updateLoginState { login ->
-                    login.copy(
-                        pin = "",
-                        isVerifying = false,
-                        errorType = PinLoginErrorType.USER_INACTIVE,
-                        errorMessageOverride = null
-                    )
-                }
-            }
-            OwnerPinAuthResult.ReauthenticationUpgradeRequired -> {
-                updateLoginState { login ->
-                    login.copy(
-                        pin = "",
-                        isVerifying = false,
-                        errorType = PinLoginErrorType.REAUTHENTICATION_UPGRADE_REQUIRED,
-                        errorMessageOverride = null
-                    )
-                }
-            }
-            OwnerPinAuthResult.UnrecognizedHashFormat -> {
-                updateLoginState { login ->
-                    login.copy(
-                        pin = "",
-                        isVerifying = false,
-                        errorType = PinLoginErrorType.UNRECOGNIZED_HASH_FORMAT,
-                        errorMessageOverride = null
-                    )
-                }
-            }
+            OwnerPinAuthResult.InvalidPinFormat -> updateLoginError(PinLoginErrorType.INVALID_PIN_FORMAT)
+            OwnerPinAuthResult.InvalidCredentials -> updateLoginError(PinLoginErrorType.INVALID_CREDENTIALS)
+            OwnerPinAuthResult.UserInactive -> updateLoginError(PinLoginErrorType.USER_INACTIVE)
+            OwnerPinAuthResult.ReauthenticationUpgradeRequired -> updateLoginError(PinLoginErrorType.REAUTHENTICATION_UPGRADE_REQUIRED)
+            OwnerPinAuthResult.UnrecognizedHashFormat -> updateLoginError(PinLoginErrorType.UNRECOGNIZED_HASH_FORMAT)
             OwnerPinAuthResult.PrimaryBusinessNotFound,
             OwnerPinAuthResult.ActiveOwnerNotFound -> {
                 sessionStore.clear()
                 refreshStartupStatus()
             }
-            is OwnerPinAuthResult.DatabaseError -> {
-                updateLoginState { login ->
-                    login.copy(
-                        pin = "",
-                        isVerifying = false,
-                        errorType = PinLoginErrorType.DATABASE_ERROR,
-                        errorMessageOverride = result.message
-                    )
-                }
-            }
+            is OwnerPinAuthResult.DatabaseError -> updateLoginError(PinLoginErrorType.DATABASE_ERROR, result.message)
         }
     }
 
     private suspend fun handleSetupResult(result: InitialSetupResult) {
         when (result) {
             is InitialSetupResult.Success -> {
-                sessionStore.markAuthenticated(
-                    businessId = result.outcome.business.id,
-                    ownerId = result.outcome.owner.id
-                )
-                _startupState.value = StartupUiState.Ready(
-                    business = result.outcome.business,
-                    owner = result.outcome.owner
-                )
+                val devRepo = deviceRepository
+                val sessRepo = userSessionRepository
+                if (devRepo != null && sessRepo != null) {
+                    val devReg = devRepo.ensureCurrentDeviceRegistered(
+                        businessId = result.outcome.business.id,
+                        deviceName = deviceNameProvider(),
+                        deviceType = deviceTypeProvider()
+                    )
+                    if (devReg is DeviceRegistrationResult.Success) {
+                        val sessRes = sessRepo.startSessionAfterSetup(
+                            businessId = result.outcome.business.id,
+                            userId = result.outcome.owner.id,
+                            deviceId = devReg.device.id
+                        )
+                        if (sessRes is SessionActionResult.Active) {
+                            val settings = securitySettingsRepository?.getAutoLockSettings(result.outcome.business.id) ?: AutoLockSettings()
+                            enterReadyState(result.outcome.business, sessRes.user, sessRes.session, sessRes.device, settings)
+                            return
+                        }
+                    }
+                }
+                sessionStore.markAuthenticated(businessId = result.outcome.business.id, ownerId = result.outcome.owner.id)
+                _startupState.value = StartupUiState.Ready(business = result.outcome.business, owner = result.outcome.owner)
             }
             is InitialSetupResult.ValidationError -> {
                 updateFormState { form ->
                     when (result.field) {
-                        SetupValidationField.BUSINESS_NAME -> form.copy(
-                            isSubmitting = false,
-                            businessNameError = SetupFieldError.BUSINESS_NAME_REQUIRED
-                        )
-                        SetupValidationField.BUSINESS_TIMEZONE -> form.copy(
-                            isSubmitting = false,
-                            businessTimezoneError = SetupFieldError.BUSINESS_TIMEZONE_INVALID
-                        )
-                        SetupValidationField.OWNER_NAME -> form.copy(
-                            isSubmitting = false,
-                            ownerNameError = SetupFieldError.OWNER_NAME_REQUIRED
-                        )
-                        SetupValidationField.PIN -> form.copy(
-                            isSubmitting = false,
-                            pinError = SetupFieldError.PIN_INVALID_FORMAT
-                        )
-                        SetupValidationField.CONFIRM_PIN -> form.copy(
-                            isSubmitting = false,
-                            confirmPinError = SetupFieldError.CONFIRM_PIN_MISMATCH
-                        )
+                        SetupValidationField.BUSINESS_NAME -> form.copy(isSubmitting = false, businessNameError = SetupFieldError.BUSINESS_NAME_REQUIRED)
+                        SetupValidationField.BUSINESS_TIMEZONE -> form.copy(isSubmitting = false, businessTimezoneError = SetupFieldError.BUSINESS_TIMEZONE_INVALID)
+                        SetupValidationField.OWNER_NAME -> form.copy(isSubmitting = false, ownerNameError = SetupFieldError.OWNER_NAME_REQUIRED)
+                        SetupValidationField.PIN -> form.copy(isSubmitting = false, pinError = SetupFieldError.PIN_INVALID_FORMAT)
+                        SetupValidationField.CONFIRM_PIN -> form.copy(isSubmitting = false, confirmPinError = SetupFieldError.CONFIRM_PIN_MISMATCH)
                     }
                 }
             }
             InitialSetupResult.BusinessAlreadyExists,
             InitialSetupResult.OwnerAlreadyExists,
-            InitialSetupResult.PrimaryBusinessNotFound -> {
-                refreshStartupStatus()
-            }
+            InitialSetupResult.PrimaryBusinessNotFound -> refreshStartupStatus()
             is InitialSetupResult.DatabaseError -> {
-                updateFormState { form ->
-                    form.copy(
-                        isSubmitting = false,
-                        submitErrorMessage = result.message
-                    )
-                }
+                updateFormState { it.copy(isSubmitting = false, submitErrorMessage = result.message) }
             }
         }
     }
 
-    private fun validateFormLocally(
-        form: SetupFormState,
-        isOwnerOnlyMode: Boolean
-    ): SetupFormState? {
-        val businessNameError = if (!isOwnerOnlyMode && form.businessName.trim().isEmpty()) {
-            SetupFieldError.BUSINESS_NAME_REQUIRED
-        } else {
-            null
+    private fun updateLoginError(errorType: PinLoginErrorType, messageOverride: String? = null) {
+        updateLoginState {
+            it.copy(pin = "", isVerifying = false, errorType = errorType, errorMessageOverride = messageOverride)
         }
-        val ownerNameError = if (!isOwnerOnlyMode && form.ownerName.trim().isEmpty()) {
-            SetupFieldError.OWNER_NAME_REQUIRED
-        } else {
-            null
-        }
-        val businessTimezoneError = if (!isOwnerOnlyMode && !isTimezoneValid(form.businessTimezone)) {
-            SetupFieldError.BUSINESS_TIMEZONE_INVALID
-        } else {
-            null
-        }
-        val pinError = if (!isValidSixDigitAsciiPin(form.pin)) {
-            SetupFieldError.PIN_INVALID_FORMAT
-        } else {
-            null
-        }
-        val confirmPinError = if (form.pin != form.confirmPin) {
-            SetupFieldError.CONFIRM_PIN_MISMATCH
-        } else {
-            null
-        }
-
-        val hasAnyError = businessNameError != null ||
-            ownerNameError != null ||
-            businessTimezoneError != null ||
-            pinError != null ||
-            confirmPinError != null
-
-        return if (hasAnyError) {
-            form.copy(
-                businessNameError = businessNameError,
-                ownerNameError = ownerNameError,
-                businessTimezoneError = businessTimezoneError,
-                pinError = pinError,
-                confirmPinError = confirmPinError
-            )
-        } else {
-            null
-        }
-    }
-
-    private fun isTimezoneValid(rawTimezone: String): Boolean {
-        val candidate = rawTimezone.trim().ifEmpty { DEFAULT_BUSINESS_TIMEZONE }
-        return runCatching {
-            ZoneId.of(candidate)
-            true
-        }.getOrDefault(false)
-    }
-
-    private fun isValidSixDigitAsciiPin(pin: String): Boolean {
-        return pin.length == PinHasher.PIN_LENGTH && pin.all { it in '0'..'9' }
     }
 
     private fun updateFormState(transform: (SetupFormState) -> SetupFormState) {
@@ -564,26 +799,46 @@ class OnboardingViewModel(
 
     private fun updateLoginState(transform: (PinLoginFormState) -> PinLoginFormState) {
         _startupState.update { state ->
-            when (state) {
-                is StartupUiState.NeedsPinLogin -> state.copy(loginState = transform(state.loginState))
-                else -> state
-            }
+            if (state is StartupUiState.NeedsPinLogin) state.copy(loginState = transform(state.loginState)) else state
         }
     }
 
     class Factory(
         private val onboardingRepositoryProvider: () -> OnboardingRepository,
-        private val sessionStoreProvider: () -> ProcessAuthSessionStore
+        private val sessionStoreProvider: () -> ProcessAuthSessionStore,
+        private val deviceRepositoryProvider: () -> DeviceRepository? = { null },
+        private val userSessionRepositoryProvider: () -> UserSessionRepository? = { null },
+        private val securitySettingsRepositoryProvider: () -> SecuritySettingsRepository? = { null },
+        private val appLockCoordinatorProvider: () -> AppLockCoordinator? = { null },
+        private val idleTimerSchedulerProvider: () -> IdleTimerScheduler? = { null },
+        private val deviceTypeProvider: () -> DeviceType = { DeviceType.PHONE }
     ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T {
             if (modelClass.isAssignableFrom(OnboardingViewModel::class.java)) {
                 return OnboardingViewModel(
                     onboardingRepository = onboardingRepositoryProvider(),
-                    sessionStore = sessionStoreProvider()
+                    sessionStore = sessionStoreProvider(),
+                    deviceRepository = deviceRepositoryProvider(),
+                    userSessionRepository = userSessionRepositoryProvider(),
+                    securitySettingsRepository = securitySettingsRepositoryProvider(),
+                    appLockCoordinator = appLockCoordinatorProvider(),
+                    idleTimerScheduler = idleTimerSchedulerProvider(),
+                    deviceTypeProvider = deviceTypeProvider
                 ) as T
             }
             throw IllegalArgumentException("Unknown ViewModel class: ${modelClass.name}")
+        }
+    }
+
+    companion object {
+        private const val ACTIVITY_TOUCH_THROTTLE_MS = 15_000L
+
+        internal fun defaultDeviceDisplayName(): String {
+            val manufacturer = Build.MANUFACTURER.orEmpty().trim()
+            val model = Build.MODEL.orEmpty().trim()
+            val combined = listOf(manufacturer, model).filter { it.isNotEmpty() }.joinToString(" ")
+            return combined.ifEmpty { "Perangkat Android" }
         }
     }
 }

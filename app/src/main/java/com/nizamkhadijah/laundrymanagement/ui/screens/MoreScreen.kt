@@ -42,8 +42,39 @@ import com.nizamkhadijah.laundrymanagement.ui.components.SectionHeader
 import com.nizamkhadijah.laundrymanagement.ui.components.StatusIndicator
 import com.nizamkhadijah.laundrymanagement.ui.components.StatusTone
 
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.material.icons.automirrored.outlined.Logout
+import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material.icons.outlined.PhonelinkLock
+import androidx.compose.material.icons.outlined.SwapHoriz
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.minimumInteractiveComponentSize
+import androidx.compose.ui.platform.testTag
+import com.nizamkhadijah.laundrymanagement.domain.model.AutoLockDurationOption
+import com.nizamkhadijah.laundrymanagement.domain.model.AutoLockSettings
+import com.nizamkhadijah.laundrymanagement.domain.model.DeviceType
+import com.nizamkhadijah.laundrymanagement.domain.model.RegisteredDevice
+import com.nizamkhadijah.laundrymanagement.domain.model.User
+import com.nizamkhadijah.laundrymanagement.domain.model.UserRole
+import com.nizamkhadijah.laundrymanagement.domain.model.UserSession
+import com.nizamkhadijah.laundrymanagement.ui.theme.LaundryTheme
+
 @Composable
 fun MoreScreen(
+    activeUser: User? = null,
+    registeredDevice: RegisteredDevice? = null,
+    activeSession: UserSession? = null,
+    autoLockSettings: AutoLockSettings = AutoLockSettings(),
+    settingsFeedbackMessage: String? = null,
+    onLockSession: () -> Unit = {},
+    onSwitchUser: () -> Unit = {},
+    onLogout: () -> Unit = {},
+    onSelectIdleAutoLock: (AutoLockDurationOption) -> Unit = {},
+    onSelectBackgroundAutoLock: (AutoLockDurationOption) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     BoxWithConstraints(
@@ -88,6 +119,14 @@ fun MoreScreen(
                             modifier = Modifier.weight(1f),
                             verticalArrangement = Arrangement.spacedBy(20.dp)
                         ) {
+                            SessionSecurityGroup(
+                                activeUser = activeUser,
+                                registeredDevice = registeredDevice,
+                                activeSession = activeSession,
+                                onLockSession = onLockSession,
+                                onSwitchUser = onSwitchUser,
+                                onLogout = onLogout
+                            )
                             OperationsModuleGroup()
                             AppInfoCard()
                         }
@@ -96,12 +135,40 @@ fun MoreScreen(
                             modifier = Modifier.weight(1f),
                             verticalArrangement = Arrangement.spacedBy(20.dp)
                         ) {
+                            AutoLockPolicyGroup(
+                                activeUser = activeUser,
+                                autoLockSettings = autoLockSettings,
+                                feedbackMessage = settingsFeedbackMessage,
+                                onSelectIdleAutoLock = onSelectIdleAutoLock,
+                                onSelectBackgroundAutoLock = onSelectBackgroundAutoLock
+                            )
                             TeamPartnerModuleGroup()
                             BusinessSettingsGroup()
                         }
                     }
                 }
             } else {
+                item(key = "session_security_group") {
+                    SessionSecurityGroup(
+                        activeUser = activeUser,
+                        registeredDevice = registeredDevice,
+                        activeSession = activeSession,
+                        onLockSession = onLockSession,
+                        onSwitchUser = onSwitchUser,
+                        onLogout = onLogout
+                    )
+                }
+
+                item(key = "autolock_policy_group") {
+                    AutoLockPolicyGroup(
+                        activeUser = activeUser,
+                        autoLockSettings = autoLockSettings,
+                        feedbackMessage = settingsFeedbackMessage,
+                        onSelectIdleAutoLock = onSelectIdleAutoLock,
+                        onSelectBackgroundAutoLock = onSelectBackgroundAutoLock
+                    )
+                }
+
                 item(key = "operations_group") {
                     OperationsModuleGroup()
                 }
@@ -124,6 +191,320 @@ fun MoreScreen(
             }
         }
     }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun SessionSecurityGroup(
+    activeUser: User?,
+    registeredDevice: RegisteredDevice?,
+    activeSession: UserSession?,
+    onLockSession: () -> Unit,
+    onSwitchUser: () -> Unit,
+    onLogout: () -> Unit
+) {
+    val activeBadge = if (activeSession != null || activeUser != null) {
+        stringResource(R.string.more_session_active_badge)
+    } else {
+        null
+    }
+    val roleLabel = when (activeUser?.role) {
+        UserRole.OWNER -> stringResource(R.string.role_owner_label)
+        UserRole.EMPLOYEE -> stringResource(R.string.role_employee_label)
+        null -> stringResource(R.string.placeholder_value_dash)
+    }
+    val userDisplay = if (activeUser != null) {
+        "${activeUser.displayName} ($roleLabel)"
+    } else {
+        stringResource(R.string.placeholder_value_dash)
+    }
+    val deviceDisplay = if (registeredDevice != null) {
+        val typeText = when (registeredDevice.deviceType) {
+            DeviceType.PHONE -> "HP"
+            DeviceType.TABLET -> "Tablet"
+            DeviceType.OTHER -> "Lainnya"
+        }
+        if (registeredDevice.isPrimary) {
+            stringResource(R.string.more_session_device_primary_value, registeredDevice.deviceName, typeText)
+        } else {
+            "${registeredDevice.deviceName} ($typeText)"
+        }
+    } else {
+        stringResource(R.string.placeholder_value_dash)
+    }
+
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        SectionHeader(
+            title = stringResource(R.string.more_group_session_security),
+            trailingLabel = activeBadge
+        )
+        Card(
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("more_session_security_card"),
+            shape = MaterialTheme.shapes.medium,
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                InfoRow(
+                    label = stringResource(R.string.more_session_user_label),
+                    value = userDisplay
+                )
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                InfoRow(
+                    label = stringResource(R.string.more_session_device_label),
+                    value = deviceDisplay
+                )
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    OutlinedButton(
+                        onClick = onLockSession,
+                        shape = LaundryTheme.shapes.button,
+                        modifier = Modifier
+                            .heightIn(min = 48.dp)
+                            .minimumInteractiveComponentSize()
+                            .testTag("more_lock_session_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.Lock,
+                            contentDescription = stringResource(R.string.more_session_action_lock),
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.size(6.dp))
+                        Text(text = stringResource(R.string.more_session_action_lock))
+                    }
+
+                    FilledTonalButton(
+                        onClick = onSwitchUser,
+                        shape = LaundryTheme.shapes.button,
+                        modifier = Modifier
+                            .heightIn(min = 48.dp)
+                            .minimumInteractiveComponentSize()
+                            .testTag("more_switch_user_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.SwapHoriz,
+                            contentDescription = stringResource(R.string.more_session_action_switch),
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.size(6.dp))
+                        Text(text = stringResource(R.string.more_session_action_switch))
+                    }
+
+                    OutlinedButton(
+                        onClick = onLogout,
+                        shape = LaundryTheme.shapes.button,
+                        colors = ButtonDefaults.outlinedButtonColors(
+                            contentColor = LaundryTheme.colors.error
+                        ),
+                        border = BorderStroke(1.dp, LaundryTheme.colors.error.copy(alpha = 0.45f)),
+                        modifier = Modifier
+                            .heightIn(min = 48.dp)
+                            .minimumInteractiveComponentSize()
+                            .testTag("more_logout_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Outlined.Logout,
+                            contentDescription = stringResource(R.string.more_session_action_logout),
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.size(6.dp))
+                        Text(text = stringResource(R.string.more_session_action_logout))
+                    }
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun AutoLockPolicyGroup(
+    activeUser: User?,
+    autoLockSettings: AutoLockSettings,
+    feedbackMessage: String?,
+    onSelectIdleAutoLock: (AutoLockDurationOption) -> Unit,
+    onSelectBackgroundAutoLock: (AutoLockDurationOption) -> Unit
+) {
+    val isOwner = activeUser?.role == UserRole.OWNER
+
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        SectionHeader(
+            title = stringResource(R.string.more_autolock_title),
+            trailingLabel = stringResource(R.string.more_autolock_owner_only_badge)
+        )
+        Card(
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("more_autolock_card"),
+            shape = MaterialTheme.shapes.medium,
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                if (!isOwner) {
+                    Surface(
+                        color = MaterialTheme.colorScheme.surfaceVariant,
+                        shape = LaundryTheme.shapes.button,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("more_autolock_owner_only_notice")
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.PhonelinkLock,
+                                contentDescription = stringResource(R.string.cd_state_icon),
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Text(
+                                text = stringResource(R.string.more_autolock_owner_only_notice),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                }
+
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(
+                        text = stringResource(R.string.more_autolock_idle_label),
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Text(
+                        text = stringResource(R.string.more_autolock_idle_desc),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    AutoLockOptionRow(
+                        selectedOption = autoLockSettings.idleTimeout,
+                        enabled = isOwner,
+                        tagPrefix = "idle_autolock_option",
+                        onSelect = onSelectIdleAutoLock
+                    )
+                }
+
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(
+                        text = stringResource(R.string.more_autolock_background_label),
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Text(
+                        text = stringResource(R.string.more_autolock_background_desc),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    AutoLockOptionRow(
+                        selectedOption = autoLockSettings.backgroundTimeout,
+                        enabled = isOwner,
+                        tagPrefix = "background_autolock_option",
+                        onSelect = onSelectBackgroundAutoLock
+                    )
+                }
+
+                Text(
+                    text = stringResource(R.string.more_autolock_cold_start_note),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+
+                if (!feedbackMessage.isNullOrBlank()) {
+                    Surface(
+                        color = LaundryTheme.colors.errorContainer,
+                        shape = LaundryTheme.shapes.button,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("more_autolock_feedback")
+                    ) {
+                        Text(
+                            text = feedbackMessage,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = LaundryTheme.colors.onErrorContainer,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun AutoLockOptionRow(
+    selectedOption: AutoLockDurationOption,
+    enabled: Boolean,
+    tagPrefix: String,
+    onSelect: (AutoLockDurationOption) -> Unit
+) {
+    FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        AutoLockOptionChip(
+            label = stringResource(R.string.more_autolock_option_5m),
+            selected = selectedOption == AutoLockDurationOption.FIVE_MINUTES,
+            enabled = enabled,
+            tag = "${tagPrefix}_5m",
+            onClick = { onSelect(AutoLockDurationOption.FIVE_MINUTES) }
+        )
+        AutoLockOptionChip(
+            label = stringResource(R.string.more_autolock_option_10m),
+            selected = selectedOption == AutoLockDurationOption.TEN_MINUTES,
+            enabled = enabled,
+            tag = "${tagPrefix}_10m",
+            onClick = { onSelect(AutoLockDurationOption.TEN_MINUTES) }
+        )
+        AutoLockOptionChip(
+            label = stringResource(R.string.more_autolock_option_never),
+            selected = selectedOption == AutoLockDurationOption.NEVER,
+            enabled = enabled,
+            tag = "${tagPrefix}_never",
+            onClick = { onSelect(AutoLockDurationOption.NEVER) }
+        )
+    }
+}
+
+@Composable
+private fun AutoLockOptionChip(
+    label: String,
+    selected: Boolean,
+    enabled: Boolean,
+    tag: String,
+    onClick: () -> Unit
+) {
+    FilterChip(
+        selected = selected,
+        onClick = onClick,
+        enabled = enabled,
+        label = { Text(text = label) },
+        modifier = Modifier
+            .minimumInteractiveComponentSize()
+            .testTag(tag)
+    )
 }
 
 @Composable

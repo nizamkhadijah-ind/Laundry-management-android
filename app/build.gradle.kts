@@ -66,8 +66,7 @@ dependencies {
     implementation(libs.androidx.room.ktx)
     ksp(libs.androidx.room.compiler)
 
-    // Unused after Light-only theme lock; uncomment when preference storage is needed in later milestones
-    // implementation(libs.androidx.datastore.preferences)
+    implementation(libs.androidx.datastore.preferences)
 
     debugImplementation(libs.androidx.compose.ui.tooling)
 

@@ -63,6 +63,13 @@ import com.nizamkhadijah.laundrymanagement.ui.screens.FinanceScreen
 import com.nizamkhadijah.laundrymanagement.ui.screens.HomeScreen
 import com.nizamkhadijah.laundrymanagement.ui.screens.MoreScreen
 import com.nizamkhadijah.laundrymanagement.ui.screens.OrdersScreen
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
+import com.nizamkhadijah.laundrymanagement.domain.model.AutoLockDurationOption
+import com.nizamkhadijah.laundrymanagement.domain.model.AutoLockSettings
+import com.nizamkhadijah.laundrymanagement.domain.model.RegisteredDevice
+import com.nizamkhadijah.laundrymanagement.domain.model.User
+import com.nizamkhadijah.laundrymanagement.domain.model.UserSession
 import com.nizamkhadijah.laundrymanagement.ui.theme.LaundryTheme
 import com.nizamkhadijah.laundrymanagement.ui.viewmodel.HomeUiState
 import com.nizamkhadijah.laundrymanagement.ui.viewmodel.OrderFilter
@@ -97,10 +104,39 @@ fun LaundryAppShell(
     onSelectOrderFilter: (OrderFilter) -> Unit,
     onOpenOrdersWithFilter: (OrderFilter) -> Unit,
     customerSearchQuery: String,
-    onCustomerSearchQueryChange: (String) -> Unit
+    onCustomerSearchQueryChange: (String) -> Unit,
+    activeUser: User? = null,
+    registeredDevice: RegisteredDevice? = null,
+    activeSession: UserSession? = null,
+    autoLockSettings: AutoLockSettings = AutoLockSettings(),
+    settingsFeedbackMessage: String? = null,
+    onUserInteraction: () -> Unit = {},
+    onLockSession: () -> Unit = {},
+    onSwitchUser: () -> Unit = {},
+    onLogout: () -> Unit = {},
+    onSelectIdleAutoLock: (AutoLockDurationOption) -> Unit = {},
+    onSelectBackgroundAutoLock: (AutoLockDurationOption) -> Unit = {}
 ) {
     BackHandler(enabled = selectedDestination != MainDestination.BERANDA) {
+        onUserInteraction()
         onSelectDestination(MainDestination.BERANDA)
+    }
+
+    val handleSelectDestination: (MainDestination) -> Unit = { dest ->
+        onUserInteraction()
+        onSelectDestination(dest)
+    }
+    val handleSelectOrderFilter: (OrderFilter) -> Unit = { filter ->
+        onUserInteraction()
+        onSelectOrderFilter(filter)
+    }
+    val handleOpenOrdersWithFilter: (OrderFilter) -> Unit = { filter ->
+        onUserInteraction()
+        onOpenOrdersWithFilter(filter)
+    }
+    val handleCustomerSearchChange: (String) -> Unit = { query ->
+        onUserInteraction()
+        onCustomerSearchQueryChange(query)
     }
 
     val showStandardTopBar = selectedDestination != MainDestination.BERANDA
@@ -109,6 +145,14 @@ fun LaundryAppShell(
         modifier = Modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
+            .pointerInput(onUserInteraction) {
+                awaitPointerEventScope {
+                    while (true) {
+                        awaitPointerEvent(PointerEventPass.Initial)
+                        onUserInteraction()
+                    }
+                }
+            }
     ) {
         val layoutMode = resolveNavigationLayoutMode(
             windowWidth = maxWidth,
@@ -135,19 +179,29 @@ fun LaundryAppShell(
                     bottomBar = {
                         PhoneBottomNavigationBar(
                             selectedDestination = selectedDestination,
-                            onSelectDestination = onSelectDestination
+                            onSelectDestination = handleSelectDestination
                         )
                     }
                 ) { innerPadding ->
                     DestinationContentHost(
                         selectedDestination = selectedDestination,
-                        onSelectDestination = onSelectDestination,
+                        onSelectDestination = handleSelectDestination,
                         homeUiState = homeUiState,
                         selectedOrderFilter = selectedOrderFilter,
-                        onSelectOrderFilter = onSelectOrderFilter,
-                        onOpenOrdersWithFilter = onOpenOrdersWithFilter,
+                        onSelectOrderFilter = handleSelectOrderFilter,
+                        onOpenOrdersWithFilter = handleOpenOrdersWithFilter,
                         customerSearchQuery = customerSearchQuery,
-                        onCustomerSearchQueryChange = onCustomerSearchQueryChange,
+                        onCustomerSearchQueryChange = handleCustomerSearchChange,
+                        activeUser = activeUser,
+                        registeredDevice = registeredDevice,
+                        activeSession = activeSession,
+                        autoLockSettings = autoLockSettings,
+                        settingsFeedbackMessage = settingsFeedbackMessage,
+                        onLockSession = onLockSession,
+                        onSwitchUser = onSwitchUser,
+                        onLogout = onLogout,
+                        onSelectIdleAutoLock = onSelectIdleAutoLock,
+                        onSelectBackgroundAutoLock = onSelectBackgroundAutoLock,
                         modifier = Modifier
                             .fillMaxSize()
                             .padding(innerPadding)
@@ -159,7 +213,7 @@ fun LaundryAppShell(
                 Row(modifier = Modifier.fillMaxSize()) {
                     TabletNavigationRail(
                         selectedDestination = selectedDestination,
-                        onSelectDestination = onSelectDestination
+                        onSelectDestination = handleSelectDestination
                     )
                     VerticalDivider(color = LaundryTheme.colors.border)
                     Scaffold(
@@ -182,13 +236,23 @@ fun LaundryAppShell(
                     ) { innerPadding ->
                         DestinationContentHost(
                             selectedDestination = selectedDestination,
-                            onSelectDestination = onSelectDestination,
+                            onSelectDestination = handleSelectDestination,
                             homeUiState = homeUiState,
                             selectedOrderFilter = selectedOrderFilter,
-                            onSelectOrderFilter = onSelectOrderFilter,
-                            onOpenOrdersWithFilter = onOpenOrdersWithFilter,
+                            onSelectOrderFilter = handleSelectOrderFilter,
+                            onOpenOrdersWithFilter = handleOpenOrdersWithFilter,
                             customerSearchQuery = customerSearchQuery,
-                            onCustomerSearchQueryChange = onCustomerSearchQueryChange,
+                            onCustomerSearchQueryChange = handleCustomerSearchChange,
+                            activeUser = activeUser,
+                            registeredDevice = registeredDevice,
+                            activeSession = activeSession,
+                            autoLockSettings = autoLockSettings,
+                            settingsFeedbackMessage = settingsFeedbackMessage,
+                            onLockSession = onLockSession,
+                            onSwitchUser = onSwitchUser,
+                            onLogout = onLogout,
+                            onSelectIdleAutoLock = onSelectIdleAutoLock,
+                            onSelectBackgroundAutoLock = onSelectBackgroundAutoLock,
                             modifier = Modifier
                                 .fillMaxSize()
                                 .padding(innerPadding)
@@ -201,7 +265,7 @@ fun LaundryAppShell(
                 Row(modifier = Modifier.fillMaxSize()) {
                     ExtendedTabletRail(
                         selectedDestination = selectedDestination,
-                        onSelectDestination = onSelectDestination
+                        onSelectDestination = handleSelectDestination
                     )
                     VerticalDivider(color = LaundryTheme.colors.border)
                     Scaffold(
@@ -224,13 +288,23 @@ fun LaundryAppShell(
                     ) { innerPadding ->
                         DestinationContentHost(
                             selectedDestination = selectedDestination,
-                            onSelectDestination = onSelectDestination,
+                            onSelectDestination = handleSelectDestination,
                             homeUiState = homeUiState,
                             selectedOrderFilter = selectedOrderFilter,
-                            onSelectOrderFilter = onSelectOrderFilter,
-                            onOpenOrdersWithFilter = onOpenOrdersWithFilter,
+                            onSelectOrderFilter = handleSelectOrderFilter,
+                            onOpenOrdersWithFilter = handleOpenOrdersWithFilter,
                             customerSearchQuery = customerSearchQuery,
-                            onCustomerSearchQueryChange = onCustomerSearchQueryChange,
+                            onCustomerSearchQueryChange = handleCustomerSearchChange,
+                            activeUser = activeUser,
+                            registeredDevice = registeredDevice,
+                            activeSession = activeSession,
+                            autoLockSettings = autoLockSettings,
+                            settingsFeedbackMessage = settingsFeedbackMessage,
+                            onLockSession = onLockSession,
+                            onSwitchUser = onSwitchUser,
+                            onLogout = onLogout,
+                            onSelectIdleAutoLock = onSelectIdleAutoLock,
+                            onSelectBackgroundAutoLock = onSelectBackgroundAutoLock,
                             modifier = Modifier
                                 .fillMaxSize()
                                 .padding(innerPadding)
@@ -487,6 +561,16 @@ private fun DestinationContentHost(
     onOpenOrdersWithFilter: (OrderFilter) -> Unit,
     customerSearchQuery: String,
     onCustomerSearchQueryChange: (String) -> Unit,
+    activeUser: User?,
+    registeredDevice: RegisteredDevice?,
+    activeSession: UserSession?,
+    autoLockSettings: AutoLockSettings,
+    settingsFeedbackMessage: String?,
+    onLockSession: () -> Unit,
+    onSwitchUser: () -> Unit,
+    onLogout: () -> Unit,
+    onSelectIdleAutoLock: (AutoLockDurationOption) -> Unit,
+    onSelectBackgroundAutoLock: (AutoLockDurationOption) -> Unit,
     modifier: Modifier = Modifier
 ) {
     AnimatedContent(
@@ -512,7 +596,18 @@ private fun DestinationContentHost(
                 onSearchQueryChange = onCustomerSearchQueryChange
             )
             MainDestination.KEUANGAN -> FinanceScreen()
-            MainDestination.LAINNYA -> MoreScreen()
+            MainDestination.LAINNYA -> MoreScreen(
+                activeUser = activeUser,
+                registeredDevice = registeredDevice,
+                activeSession = activeSession,
+                autoLockSettings = autoLockSettings,
+                settingsFeedbackMessage = settingsFeedbackMessage,
+                onLockSession = onLockSession,
+                onSwitchUser = onSwitchUser,
+                onLogout = onLogout,
+                onSelectIdleAutoLock = onSelectIdleAutoLock,
+                onSelectBackgroundAutoLock = onSelectBackgroundAutoLock
+            )
         }
     }
 }

@@ -1,8 +1,11 @@
 package com.nizamkhadijah.laundrymanagement.ui.viewmodel
 
+import com.nizamkhadijah.laundrymanagement.domain.model.AutoLockSettings
 import com.nizamkhadijah.laundrymanagement.domain.model.Business
 import com.nizamkhadijah.laundrymanagement.domain.model.DEFAULT_BUSINESS_TIMEZONE
+import com.nizamkhadijah.laundrymanagement.domain.model.RegisteredDevice
 import com.nizamkhadijah.laundrymanagement.domain.model.User
+import com.nizamkhadijah.laundrymanagement.domain.model.UserSession
 import com.nizamkhadijah.laundrymanagement.domain.security.PinHasher
 
 enum class SetupFieldError {
@@ -19,7 +22,19 @@ enum class PinLoginErrorType {
     USER_INACTIVE,
     REAUTHENTICATION_UPGRADE_REQUIRED,
     UNRECOGNIZED_HASH_FORMAT,
+    DEVICE_REVOKED,
+    DEVICE_REPLACED,
+    SESSION_ENDED,
     DATABASE_ERROR
+}
+
+enum class PinLockMode {
+    COLD_START,
+    MANUAL_LOCK,
+    IDLE_TIMEOUT,
+    BACKGROUND_TIMEOUT,
+    SWITCH_USER,
+    LOGGED_OUT
 }
 
 class PinLoginFormState(
@@ -183,11 +198,20 @@ sealed interface StartupUiState {
     data class NeedsPinLogin(
         val business: Business,
         val owner: User,
-        val loginState: PinLoginFormState = PinLoginFormState()
+        val loginState: PinLoginFormState = PinLoginFormState(),
+        val availableUsers: List<User> = listOf(owner),
+        val lockMode: PinLockMode = PinLockMode.COLD_START,
+        val lockedSessionId: String? = null
     ) : StartupUiState
     data class Ready(
         val business: Business,
-        val owner: User
-    ) : StartupUiState
+        val owner: User,
+        val currentSession: UserSession? = null,
+        val currentDevice: RegisteredDevice? = null,
+        val autoLockSettings: AutoLockSettings = AutoLockSettings(),
+        val settingsFeedbackMessage: String? = null
+    ) : StartupUiState {
+        val activeUser: User get() = owner
+    }
     data class Error(val message: String) : StartupUiState
 }
