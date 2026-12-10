@@ -1561,6 +1561,7 @@ erDiagram
     ASSET_INCIDENTS o|--o{ ASSET_MAINTENANCE_RECORDS : incident_optional
     SUPPLIERS ||--o{ INVENTORY_PURCHASES : memasok
     ASSET_MAINTENANCE_RECORDS ||--o{ ASSET_MAINTENANCE_COSTS : menimbulkan
+    EXPENSES o|--o{ ASSET_MAINTENANCE_COSTS : expense_optional
 ```
 
 Aturan relasi:
@@ -1589,7 +1590,7 @@ erDiagram
     INCIDENTS ||--o{ INCIDENT_ATTACHMENTS : memiliki
     ATTACHMENTS ||--o{ ATTACHMENT_REVISIONS : memiliki_riwayat
     BACKUP_JOBS ||--|{ BACKUP_FILES : menghasilkan
-    RESTORE_JOBS ||--o{ BACKUP_FILES : menggunakan
+    BACKUP_JOBS o|--o{ RESTORE_JOBS : source_backup_optional
     EXPORT_JOBS ||--o{ DATA_EXPORT_FILES : menghasilkan
     REMINDER_RULES ||--o{ REMINDER_INSTANCES : menghasilkan
     REMINDER_INSTANCES ||--o{ REMINDER_DELIVERY_ATTEMPTS : memiliki
