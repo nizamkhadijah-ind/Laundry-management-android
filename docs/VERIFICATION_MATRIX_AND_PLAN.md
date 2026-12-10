@@ -25,7 +25,7 @@ Verifikasi dibedakan menjadi:
 | P0 | DOC-009 | `BUSINESS_RULES.md` | Aturan transaksi/ledger, order, payment, handover, reward, stock, tenant, offline; keputusan terbuka | Aturan keuangan utama cocok dengan keputusan eksplisit 7 Des; detail settlement dan beberapa struktur ledger masih belum memiliki desain fisik; aturan domain lain belum seluruhnya ditelusuri ke sumber | PARTIALLY VERIFIED |
 | P0 | DOC-004 | `FUNCTIONAL_SPECIFICATION_A-H.md` | Alur per domain; aktor/permission; validasi; state; error/offline; sinkronisasi aturan dengan business rules dan schema | Cakupan pembayaran dan CRM sudah diperiksa terhadap keputusan eksplisit; alur/permission/state/error per domain dan keterkaitan schema belum seluruhnya diaudit | PARTIALLY VERIFIED |
 | P0 | DOC-003 | `MVP_SCOPE_AND_ACCEPTANCE.md` | Batas MVP vs lanjutan; acceptance per fitur; dependency; bukti penerimaan | Batas MVP keuangan/CRM telah dicocokkan pada level keputusan; acceptance rinci, dependency, dan test case negatif belum lengkap | PARTIALLY VERIFIED |
-| P1 | DOC-001 | `PRODUCT_SPECIFICATION.md`, `PROJECT_BASELINE.md` | Visi, model bisnis, peran, fitur, aturan pelanggan/CRM, nota, loyalty, partner, inventory; semua keputusan pengguna | Project Baseline telah direkonsiliasi pada commit `db711adfeff918582b2ec79bbc8f8d11c4cf664f`: 172 identitas (140 LOCAL+32 SERVER), Domain E 26+2, 75 MVP Inti+97 MVP Lanjutan, dan keuangan MVP M5-A–D. Product Specification masih menyebut inventaris 171 tabel pada bagian persediaan; cross-check pasangan dokumen belum lulus sampai referensi itu dikoreksi. | PARTIALLY VERIFIED |
+| P1 | DOC-001 | `PRODUCT_SPECIFICATION.md`, `PROJECT_BASELINE.md` | Visi, model bisnis, peran, fitur, aturan pelanggan/CRM, nota, loyalty, partner, inventory; semua keputusan pengguna | Project Baseline dan Product Specification kini sama-sama mencatat 172 identitas fisik (140 LOCAL+32 SERVER), 171 nama berbeda, dan membedakan inventaris global dari urutan implementasi modul. Cakupan keuangan DEC-068–071 pada baseline juga konsisten dengan keputusan produk; DOC-001 tetap PARTIAL untuk keputusan/acceptance lain yang masih terbuka. | PARTIALLY VERIFIED |
 | P1 | DOC-002 | `IMPLEMENTATION_ROADMAP.md`, bagian roadmap pada Product Spec | Urutan milestone, dependency, status aktual, acceptance gate | Gerbang milestone sudah diperiksa; status aktual perlu dicocokkan ke commit dan bukti CI; pengguna mengonfirmasi perubahan applicationId terbaru sudah sesuai, sehingga konflik applicationId sebelumnya ditutup dan tidak lagi menjadi blocker | PARTIALLY VERIFIED |
 | P1 | DOC-007 | `SYSTEM_ARCHITECTURE.md` | Offline-first, boundary lokal/server, layer, tenant, keamanan, storage, performa perangkat | Boundary offline-first dan tanggung jawab layer konsisten secara konseptual; angka inventaris lokal masih 139, sedangkan baseline aktif 140; enkripsi DB dan backend tetap OPEN | PARTIALLY VERIFIED |
 | P1 | DOC-010 | `SECURITY_PRIVACY_BACKUP.md` | PIN/KDF, lockout, session, permission enforcement, PII, retention, backup encryption/recovery | Parameter KDF/backoff/lock/recovery, retensi, format dan enkripsi backup belum final | OPEN |
@@ -410,6 +410,15 @@ Penelusuran ekspor percakapan lama dan repository menemukan audit DDL yang sebel
 **Status:** historical blueprint audit recovered; Domain A partial SQLite syntax PASS; Domain B blueprint reviewed; C–H source/conceptual review. Seluruh DDL final, Room/PostgreSQL validation, migration dan integration tests tetap OPEN.
 
 
+## 2V. Koreksi referensi inventaris Product Specification — 2026-12-10
+
+**Bukti perubahan:** `PRODUCT_SPECIFICATION.md` commit `b30e946f3d73c70d7ff2c969bfd310f537bbee7a`; `PROJECT_BASELINE.md` commit `db711adfeff918582b2ec79bbc8f8d11c4cf664f`; `MASTER_TABLE_INVENTORY.md` baseline aktif 172 identitas.
+
+- Bagian 15 Product Specification tidak lagi menyebut rancangan 171 tabel sebagai jumlah baseline database. Referensi diganti menjadi 172 identitas fisik (140 LOCAL + 32 SERVER) dan 171 nama tabel berbeda.
+- Kalimat baru secara eksplisit membedakan inventaris database global dari tahap implementasi modul persediaan/aset; tidak ada perubahan scope atau klasifikasi MVP.
+- Perubahan dicatat pada Change Log commit `d773b37e0b964a0cdad4e892db40d6ffee862a68`.
+
+**Hasil:** cross-check angka inventaris antara Product Specification, Project Baseline, dan Master Table Inventory lulus untuk bagian yang diperiksa. DOC-001 tetap PARTIALLY VERIFIED secara keseluruhan. Prioritas dokumentasi berikutnya adalah menyelaraskan angka pada `SYSTEM_ARCHITECTURE.md`; tidak ada perubahan backend, security decision, schema, DDL, migration, atau kode.
 ## 2T. Audit konsolidasi dan koreksi status — 2026-12-10
 
 Bagian ini adalah **snapshot status terbaru dan otoritatif** setelah membandingkan Verification Matrix pada `main`, dokumen induk, Decision Register, Master Table Inventory, register constraint, arsip percakapan lama, dan bukti repository. Bagian historis 2B–2S dipertahankan sebagai jejak audit; jika ada pernyataan yang bertentangan dengan bagian 2T, gunakan koreksi 2T.
@@ -425,7 +434,7 @@ Bagian ini adalah **snapshot status terbaru dan otoritatif** setelah membandingk
 ### 2T.2 Temuan yang masih benar dan perlu ditindaklanjuti
 
 1. **Project Baseline telah direkonsiliasi.** `PROJECT_BASELINE.md` pada commit `db711adfeff918582b2ec79bbc8f8d11c4cf664f` kini memakai 172 identitas (140 LOCAL + 32 SERVER), Domain E 26 LOCAL + 2 SERVER, klasifikasi 75 MVP Inti + 97 MVP Lanjutan, serta menegaskan cakupan keuangan DEC-068–071 sebagai MVP bertahap M5-A–D. Status implementasi juga diperjelas sebagai parsial; ini bukan bukti seluruh M0 selesai.
-2. **Product Specification masih memiliki satu referensi inventaris usang.** Bagian 15 `PRODUCT_SPECIFICATION.md` masih menyebut inventaris 171 tabel. Koreksi harus mengikuti Master Table Inventory: 172 identitas fisik, 140 LOCAL + 32 SERVER, 171 nama berbeda. Sampai koreksi itu dilakukan, pasangan DOC-001 belum CROSS-VERIFIED.
+2. **Referensi inventaris Product Specification telah dikoreksi.** Commit `b30e946f3d73c70d7ff2c969bfd310f537bbee7a` memperbarui bagian 15 menjadi 172 identitas fisik (140 LOCAL + 32 SERVER) dan 171 nama berbeda. Kalimatnya juga menjelaskan bahwa inventaris global bukan instruksi membangun seluruh tabel atau modul persediaan pada tahap awal. Pemeriksaan silang angka dengan Project Baseline dan Master Table Inventory lulus untuk cakupan inventaris; DOC-001 tetap PARTIAL secara keseluruhan.
 3. **System Architecture masih memuat angka lama.** `SYSTEM_ARCHITECTURE.md` masih menyebut 139 tabel lokal. Angka inventaris perlu diselaraskan menjadi 140 LOCAL + 32 SERVER. Backend, hosting, autentikasi pusat, database pusat final, dan pilihan enkripsi database lokal tetap OPEN/DEFERRED sesuai Decision Register.
 4. **Database belum TECH-VERIFIED.** Rekonsiliasi nama, ID, domain, database, klasifikasi produk, dan source of truth tidak menutup audit kolom/tipe/nullability/default, PK/FK/composite FK, UNIQUE/CHECK, index, ON DELETE/UPDATE, tenant isolation, transaksi atomik, DDL Room/SQLite/PostgreSQL, dan migration. Tidak ada DDL/migration final yang disahkan oleh audit ini.
 5. **Domain D masih memiliki gap desain fisik finansial.** Settlement multi-metode, identitas payer terstruktur, alokasi pembayaran/deposit/kredit lintas order/customer, credit limit, serta sumber transaksi koreksi ledger harus diselesaikan sebelum DDL Domain D dibekukan. D21 sendiri sudah specification-resolved.
@@ -456,7 +465,7 @@ DOC-015 lengkap hanya sebagai register awal; pengelolaan eksekusi risiko belum l
 
 ### 2T.5 Urutan tindakan yang diperbarui
 
-1. Koreksi referensi inventaris 171 tabel pada bagian 15 `PRODUCT_SPECIFICATION.md` agar konsisten dengan baseline 172 identitas fisik; lakukan cross-check dengan Project Baseline dan Master Table Inventory.
+1. Perbarui `SYSTEM_ARCHITECTURE.md` dari 139 LOCAL menjadi 140 LOCAL + 32 SERVER (172 identitas fisik; 171 nama berbeda; Domain E 26 LOCAL + 2 SERVER). Jangan mengubah pilihan backend, hosting, autentikasi, atau enkripsi yang masih OPEN/DEFERRED.
 2. Perbarui `SYSTEM_ARCHITECTURE.md` dari 139 LOCAL menjadi 140 LOCAL + 32 SERVER. Jangan mengubah pilihan backend, hosting, autentikasi, atau enkripsi yang masih OPEN/DEFERRED.
 3. Tutup gap desain fisik Domain D dan keputusan B-01–B-14 sebelum membekukan DDL domain terkait.
 4. Lanjutkan audit constraint per tabel A–H dengan bukti DDL/schema aktual; jangan mengulang audit inventaris yang sudah lulus.
