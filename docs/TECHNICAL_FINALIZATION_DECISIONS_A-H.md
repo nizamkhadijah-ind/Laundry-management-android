@@ -244,7 +244,7 @@ Kedua ledger harus memiliki transaction_type TRANSFER karena D17/D19A menghasilk
 
 ### Koreksi integrasi D5/D6 dengan ledger deposit/kredit — DEC-108
 
-- Setiap D5 payment_deposit_allocations wajib menghasilkan tepat satu D16 TOP_UP dengan business_id, source_payment_id, deposit_id, dan amount yang sama.
-- Setiap D6 payment_credit_allocations wajib menghasilkan tepat satu D19 TOP_UP dengan business_id, source_payment_id, credit_id, dan amount yang sama.
+- Setiap D5 payment_deposit_allocations menunjuk tepat satu D16 TOP_UP melalui deposit_transaction_id; business_id, payment_id = D16.source_payment_id, dan allocated_amount = D16.amount harus cocok. UNIQUE(business_id,deposit_transaction_id) mencegah satu ledger top-up dialokasikan dua kali.
+- Setiap D6 payment_credit_allocations menunjuk tepat satu D19 TOP_UP melalui credit_transaction_id; business_id, payment_id = D19.source_payment_id, dan allocated_amount = D19.amount harus cocok. UNIQUE(business_id,credit_transaction_id) mencegah satu ledger top-up dialokasikan dua kali.
 - Terapkan partial UNIQUE (business_id,source_payment_id,deposit_id) pada D16 baris TOP_UP dan partial UNIQUE (business_id,source_payment_id,credit_id) pada D19 baris TOP_UP. Ini mencegah retry menggandakan top-up ke akun yang sama, tetapi tetap mengizinkan satu payment dibagi ke beberapa akun.
 - Konfirmasi D3, D5/D6 allocation, D16/D19 TOP_UP, dan settlement harus atomik. Gagal pada salah satu langkah me-rollback seluruh proses. D5/D6 dan D16/D19 tidak menghasilkan D7/D8 tambahan.
