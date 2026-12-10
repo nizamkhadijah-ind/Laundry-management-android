@@ -33,7 +33,7 @@ Setiap tabel harus diperiksa terhadap:
 | A | 7 LOCAL | Selain rekonsiliasi inventaris, kandidat DDL Chat 32 pernah diuji sintaks pada SQLite in-memory: 7 tabel dan 6 index terbentuk; foreign_key_check kosong pada DB kosong. | PARTIAL — sintaks kandidat PASS; belum membuktikan data tenant negatif, SQLite Android minimum, Room schema validation, migration v2, atau DDL final |
 | B | 15 LOCAL | Identitas/ID cocok 15/15; klasifikasi CRM dikoreksi. Varian field historis dan empat CREATE TABLE parsial telah dicatat. | OPEN — composite FK, UNIQUE/CHECK, index, delete/update, DDL SQLite belum diuji |
 | C | 15 LOCAL | Identitas/ID cocok 15/15; aturan snapshot workflow, QC/rework, handover atomik, incident, dan poin dicatat. | OPEN — field/relasi/index/constraint dan DDL SQLite belum dibuktikan |
-| D | 24 LOCAL | Identitas/ownership cocok 24/24; alokasi pembayaran bertipe dipisah; D21 13 kolom direkonsiliasi; keputusan settlement, transfer deposit/kredit, `account_adjustments`, enam FK sumber `financial_transactions`, dan semantik `customers.credit_limit_amount` telah disahkan. | OPEN/PARTIAL — spesifikasi konseptual telah diselaraskan; constraint fisik, composite FK, UNIQUE/CHECK, index, atomic posting, idempotency, dan migration belum TECH-VERIFIED. Pemetaan ledger kas kecil/transaksi pemilik masih perlu rekonsiliasi rinci. |
+| D | 26 LOCAL | Identitas/ownership cocok 26/26; D21 13 kolom direkonsiliasi; DEC-079–084 menetapkan settlement, transfer deposit/kredit, account adjustment, tujuh FK sumber, credit limit, D22 owner funding, dan D23 cash count. | OPEN/PARTIAL — keputusan konseptual R-FIN-07 selesai; constraint fisik, composite FK, UNIQUE/CHECK, index, atomic posting, idempotency, dan migration belum TECH-VERIFIED. |
 | E | 28 fisik (26 LOCAL + 2 SERVER) | Ownership, cache vs server-authoritative, dan database boundary cocok. | OPEN — field/relasi/index/constraint DDL lokal dan server belum TECH-VERIFIED |
 | F | 23 LOCAL | Ownership D/F, inventory purchase allocation, stock ledger, receipt, stocktake dan anti-double-posting dicatat. | OPEN — field/relasi/index/constraint dan DDL belum TECH-VERIFIED |
 | G | 25 LOCAL | Ownership G1–G3, snapshot nota, file metadata, backup manifest dan restore preflight dicatat. | OPEN — FK/index/constraint/migration serta uji backup-restore belum TECH-VERIFIED |
@@ -189,7 +189,7 @@ Percakapan 31–32 memuat penetapan/penelaahan standar:
 - Alokasi, saldo, refund, transfer, handover, dan stok lintas baris memerlukan transaksi atomik/mekanisme konsistensi; CHECK satu baris tidak cukup.
 - SQLite dan PostgreSQL memerlukan DDL terpisah.
 
-Standar ini adalah hasil audit/review desain. Itu tidak berarti seluruh 175 identitas fisik (143 LOCAL+32 SERVER; 174 nama berbeda) sudah mempunyai constraint final satu per satu atau seluruh aturan sudah lulus pengujian.
+Standar ini adalah hasil audit/review desain. Itu tidak berarti seluruh 177 identitas fisik (145 LOCAL+32 SERVER; 176 nama berbeda) sudah mempunyai constraint final satu per satu atau seluruh aturan sudah lulus pengujian.
 
 ### 8.4 Status koreksi per domain
 
@@ -198,7 +198,7 @@ Standar ini adalah hasil audit/review desain. Itu tidak berarti seluruh 175 iden
 | A | Kandidat 7-table DDL; syntax test SQLite in-memory tercatat PASS; rekonsiliasi terhadap Room v2 juga dilakukan | PARTIAL — kandidat lolos syntax test, bukan final/Room verified |
 | B | Empat CREATE TABLE + review tenant/constraint dan 14 keputusan terbuka | PARTIAL — blueprint reviewed, belum test script lengkap |
 | C | Spesifikasi fisik dan relasi historis; belum ditemukan bukti paket CREATE TABLE lengkap atau test runtime | SOURCE/CONCEPTUAL REVIEW |
-| D | Spesifikasi keuangan dan constraint ledger; D21 direkonsiliasi; keputusan desain settlement, transfer deposit/kredit, adjustment, sumber posting, dan credit limit telah disahkan pada DEC-079–082 | SPECIFICATION-RESOLVED untuk keputusan tersebut; constraint DDL, atomicity/idempotency, dan migration tetap OPEN |
+| D | Spesifikasi keuangan dan constraint ledger; D21 direkonsiliasi; keputusan desain settlement, transfer deposit/kredit, adjustment, tujuh sumber posting, credit limit, kas kecil, dan owner funding telah disahkan pada DEC-079–084 | SPECIFICATION-RESOLVED untuk keputusan tersebut; constraint DDL, atomicity/idempotency, dan migration tetap OPEN |
 | E | Spesifikasi membership/loyalty dan unique/idempotency/index rules | SOURCE/CONCEPTUAL REVIEW; DDL/server test OPEN |
 | F | Spesifikasi inventory ledger, receipt, batch dan constraint source | SOURCE/CONCEPTUAL REVIEW; DDL/test OPEN |
 | G | Spesifikasi snapshot, sequence, attachment dan backup integrity | SOURCE/CONCEPTUAL REVIEW; DDL/restore test OPEN |
