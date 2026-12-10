@@ -92,7 +92,7 @@ Menyimpan data operasional yang diperlukan agar usaha tetap berjalan offline. In
 ### Database server pusat
 Menyimpan data yang membutuhkan otoritas pusat, termasuk registrasi pusat, paket/langganan, lisensi, keputusan persetujuan, sinkronisasi, pengumuman, dan aturan program mitra. Inventaris kerja server berjumlah 32 identitas tabel fisik.
 
-Baseline inventaris aktif per 2026-12-10 adalah 175 identitas fisik (143 LOCAL + 32 SERVER) dan 174 nama tabel berbeda. Domain A=7, B=15, C=15, D=24, E=26 LOCAL+2 SERVER, F=23, G=25, dan H=8 LOCAL+30 SERVER. Perbedaan jumlah nama dan identitas berasal dari tabel dengan fungsi berbeda pada database lokal dan server, termasuk pasangan cache LOCAL dan sumber authoritative SERVER untuk `partner_program_rules` serta `partner_rewards`. Tidak boleh membuat foreign key lintas database. Hubungan lokal-server memakai ID stabil dan kontrak API/sinkronisasi.
+Baseline inventaris aktif per 2026-12-10 adalah 176 identitas fisik (144 LOCAL + 32 SERVER) dan 174 nama tabel berbeda. Domain A=7, B=15, C=15, D=24, E=26 LOCAL+2 SERVER, F=23, G=25, dan H=8 LOCAL+30 SERVER. Perbedaan jumlah nama dan identitas berasal dari tabel dengan fungsi berbeda pada database lokal dan server, termasuk pasangan cache LOCAL dan sumber authoritative SERVER untuk `partner_program_rules` serta `partner_rewards`. Tidak boleh membuat foreign key lintas database. Hubungan lokal-server memakai ID stabil dan kontrak API/sinkronisasi.
 
 ### Keputusan arsitektur Domain D — keuangan
 
@@ -201,3 +201,7 @@ Jangan menganggap hal-hal ini sudah diputuskan:
 - Platform desktop masa depan (web atau Windows).
 
 Keputusan terbuka harus diselesaikan saat diperlukan oleh milestone terkait, bukan menjadi alasan menunda fondasi MVP yang tidak bergantung padanya.
+
+
+## R-FIN-07 — keputusan konseptual final (10 Desember 2026)
+Kas kecil menggunakan akun PETTY_CASH; top-up melalui transfer internal; pengeluaran melalui expenses/expense_payment_allocations; cash count adalah snapshot dan selisih yang disetujui owner memakai account_adjustments. Kontribusi modal, return modal, prive, pinjaman pemilik, dan pembayaran kembali memakai D22 owner_funding_transactions serta FK sumber ketujuh financial_transactions. Klasifikasi ekuitas/kewajiban dipisahkan dari pendapatan/biaya. Status spesifikasi selesai; DDL, constraints, atomicity/idempotency, reversal, dan pengujian teknis tetap terbuka.
