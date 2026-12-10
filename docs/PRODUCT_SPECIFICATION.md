@@ -198,7 +198,7 @@ WhatsApp:
 
 ## 15. Persediaan, pembelian, pemasok, dan aset
 
-Baseline database proyek terdiri dari 175 identitas fisik (143 LOCAL + 32 SERVER) dengan 174 nama tabel berbeda; Domain D berjumlah 24 identitas LOCAL. Modul persediaan dan aset tetap dibangun bertahap sesuai Roadmap; inventaris global ini tidak berarti seluruh tabel atau seluruh fitur persediaan harus diimplementasikan pada tahap awal MVP. Modul persediaan dan aset tetap dibangun bertahap sesuai Roadmap; inventaris global ini tidak berarti seluruh tabel atau seluruh fitur persediaan harus diimplementasikan pada tahap awal MVP.
+Baseline database proyek terdiri dari 176 identitas fisik (144 LOCAL + 32 SERVER) dengan 174 nama tabel berbeda; Domain D berjumlah 24 identitas LOCAL. Modul persediaan dan aset tetap dibangun bertahap sesuai Roadmap; inventaris global ini tidak berarti seluruh tabel atau seluruh fitur persediaan harus diimplementasikan pada tahap awal MVP. Modul persediaan dan aset tetap dibangun bertahap sesuai Roadmap; inventaris global ini tidak berarti seluruh tabel atau seluruh fitur persediaan harus diimplementasikan pada tahap awal MVP.
 - Inventory movement adalah sumber kebenaran stok.
 - Purchase order/dokumen pembelian tidak menambah stok; penerimaan barang yang valid menambah stok.
 - Penerimaan parsial didukung.
@@ -273,3 +273,7 @@ Boleh melewati langkah opsional; jangan mengunci aplikasi secara tidak perlu.
 ## 20. Batas ruang lingkup
 
 Dokumen ini mencatat seluruh rancangan produk, bukan instruksi membangun semuanya dalam MVP. Klasifikasi MVP/later per modul dan per tabel harus ditetapkan pada roadmap dan spesifikasi database. Jangan menghilangkan kebutuhan hanya karena implementasinya ditunda.
+
+
+## R-FIN-07 — keputusan konseptual final (10 Desember 2026)
+Kas kecil menggunakan akun PETTY_CASH; top-up melalui transfer internal; pengeluaran melalui expenses/expense_payment_allocations; cash count adalah snapshot dan selisih yang disetujui owner memakai account_adjustments. Kontribusi modal, return modal, prive, pinjaman pemilik, dan pembayaran kembali memakai D22 owner_funding_transactions serta FK sumber ketujuh financial_transactions. Klasifikasi ekuitas/kewajiban dipisahkan dari pendapatan/biaya. Status spesifikasi selesai; DDL, constraints, atomicity/idempotency, reversal, dan pengujian teknis tetap terbuka.
