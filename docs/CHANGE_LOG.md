@@ -52,3 +52,6 @@ Format entri: YYYY-MM-DD | DOC/DEC ID | perubahan | alasan | dampak | migration 
 
 
 | 10 Des 2026 | Koreksi verifikasi applicationId: pengguna mengonfirmasi perubahan nilai applicationId sudah sesuai; R-APP-01 ditutup dan keputusan terkini dicatat sebagai DEC-076. Klasifikasi kelengkapan dokumen dipisahkan dari status verifikasi. | `DECISION_REGISTER.md`; `OPEN_ISSUES_RISK_REGISTER.md`; `VERIFICATION_MATRIX_AND_PLAN.md` |
+
+
+| 10 Des 2026 | Master Table Inventory diperkaya: 172 identitas fisik diberi klasifikasi produk, source of truth, PK, fase implementasi/migrasi, sumber dokumen, dan status verifikasi; koreksi ID `central_announcements` menjadi H34 (bukan H35); fase G1–G3 dipetakan ke M1-07/M1-08 | Cakupan produk mengikuti DOC-003; H-L07/H-L08 dan D21 tetap OPEN; belum membuat DDL/migration | Master Table Inventory; Verification Matrix; commit `3eae984b5c5064fbc41e054cd847334e94f50af8` dan `bec3ce1f8e965c1e2b79c8e082fa8b312a7843b0` | PARTIAL |
