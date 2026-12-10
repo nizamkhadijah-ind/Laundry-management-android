@@ -167,3 +167,12 @@ Domain B–H belum difinalisasi dalam DOC-026. Tidak ada global schema freeze.
 ## 9. Putusan
 
 **Tahap 4 belum COMPLETE.** Baseline fisik dan dependency Domain A/M1-02 telah dikonsolidasikan sebagai spesifikasi kandidat yang dapat direview. M1-02 tetap BLOCKED untuk implementasi final sampai gap di atas dibuktikan. Domain B–H harus difinalisasi satu per satu berdasarkan sumber kanonis dan keputusan yang telah disahkan. Tidak ada DDL, Room Entity/DAO, server schema, migration, source aplikasi, build, atau test yang dibuat/dijalankan pada tahap dokumentasi ini.
+
+
+## 10. Finalisasi penuh spesifikasi Domain A — DOC-027
+
+DOC-027 `DOMAIN_A_PHYSICAL_DATABASE_SPECIFICATION.md` merinci kontrak fisik semua 8 identitas Domain A (A1–A7 dan A11), termasuk kolom, PK/FK, CHECK/UNIQUE, index yang sudah ada vs kandidat, state consistency, append-only audit, transaksi, migration, dan acceptance.
+
+Audit source Room pada branch `main` menemukan enam Entity/DAO yang sudah ada (A1–A5 dan A11). A6 `audit_logs` dan A7 `onboarding_progress` belum tersedia sebagai Entity/DAO. Source Room version 5; repository hanya melacak schema JSON v4. Trigger yang ada belum menegakkan `users.role`, `users.status`, atau `users.must_change_pin` sebagaimana DEC-091. Trigger perangkat/sesi/A11 memang sudah dipasang melalui callback fresh create/onOpen dan migration 3→4.
+
+Putusan Domain A: spesifikasi fisik telah dirinci untuk review; implementasi tetap PARTIAL / NOT TECH-VERIFIED. Domain A belum PASS dan belum boleh dianggap siap implementasi tanpa pemulihan schema v5, pemenuhan constraint DEC-091, implementasi A6/A7 sesuai milestone, serta test fresh/upgrade/negative/concurrency. Tidak ada source, DDL, Entity/DAO, migration, build, atau test yang diubah/dijalankan dalam kelanjutan dokumentasi ini.
