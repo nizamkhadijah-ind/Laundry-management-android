@@ -175,20 +175,20 @@ Baseline aktif mengikuti `MASTER_TABLE_INVENTORY.md`, ERD, Data Dictionary, dan 
 
 | Domain | Local | Server | Total |
 |---|---:|---:|---:|
-| A — Identitas | 7 | 0 | 7 |
+| A — Identitas | 8 | 0 | 8 |
 | B — Pelanggan, layanan, pesanan | 15 | 0 | 15 |
 | C — Produksi dan serah terima | 15 | 0 | 15 |
-| D — Keuangan | 24 | 0 | 24 |
+| D — Keuangan | 26 | 0 | 26 |
 | E — Loyalitas dan program mitra | 26 | 2 | 28 |
 | F — Persediaan dan aset | 23 | 0 | 23 |
 | G — Pengaturan, dokumen, backup | 25 | 0 | 25 |
 | H — Registrasi, lisensi, sinkronisasi | 8 | 30 | 38 |
-| **Total** | **143** | **32** | **175** |
+| **Total** | **146** | **32** | **178** |
 
 Rincian baseline:
-- 177 identitas fisik: 145 LOCAL + 32 SERVER.
-- 176 nama tabel berbeda; satu nama tabel memiliki identitas fisik LOCAL cache dan SERVER authoritative.
-- Klasifikasi produk: 80 MVP Inti + 97 MVP Lanjutan.
+- 178 identitas fisik: 146 LOCAL + 32 SERVER.
+- 177 nama tabel berbeda; satu nama tabel memiliki identitas fisik LOCAL cache dan SERVER authoritative.
+- Klasifikasi produk: 81 MVP Inti + 97 MVP Lanjutan.
 - `app_update_records` adalah kandidat yang belum disetujui dan tidak termasuk baseline.
 - `partner_program_rules` memiliki cache LOCAL dan sumber authoritative SERVER; `partner_rewards` juga memiliki cache LOCAL dan sumber authoritative SERVER sesuai inventaris.
 - Tidak ada foreign key lintas database LOCAL–SERVER.
