@@ -26,7 +26,7 @@ P1 blocker: menghambat milestone aktif/berisiko data atau security. P2 high: tut
 |---|---|---|---|
 | R-TEST-01 | CI sukses terakhir pada commit 5084adcf, tetapi kode setelahnya berubah pada 4af66c4 (Room v5, employee management, forced PIN change); belum ada CI run pascaperubahan. Workflow hanya workflow_dispatch. | P1 | Jalankan workflow pada commit kode terbaru; simpan hasil unit test dan build. Jangan gunakan run lama sebagai bukti untuk kode baru. |
 | R-TEST-02 | Room AppDatabase sudah version 5 tetapi schema export 5.json belum ada; tidak ada app/src/androidTest dan belum ada test operasional B–H. | P1 | Ekspor dan commit schema v5; tambahkan test DAO/constraint/migration per slice dan bukti uji perangkat sesuai acceptance. |
-| R-ROADMAP-01 | EmployeeManagementScreen dan ForcePinChangeScreen ada di source, sedangkan Roadmap M1-02 mengecualikan UI login/manajemen staf; Decision Register belum mencatat persetujuan scope. | P2 | Minta klarifikasi scope dan acceptance pengguna sebelum menandai M1 lulus atau menyelaraskan Roadmap. |
+| R-ROADMAP-01 | Konflik scope EmployeeManagementScreen/ForcePinChangeScreen terhadap Roadmap M1-02. | CLOSED — 10 Des 2026, DEC-090 | Scope disahkan: UI pengelolaan pegawai dasar dan forced PIN change masuk M1-02; akun pegawai opsional; UI login umum tetap di luar M1-02. Roadmap, Decision Register, dan acceptance matrix diselaraskan. Penutupan isu scope tidak menyatakan implementasi/test lulus. |
 
 ## Produk dan transaksi
 | ID | Risiko/isu | Prioritas | Tindakan |
