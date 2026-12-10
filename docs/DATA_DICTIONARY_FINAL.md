@@ -1942,28 +1942,48 @@ Pembayaran pemasok adalah uang keluar. Jangan mencampurnya dengan `payments` yan
 
 D21. account_transfers
 
-Mencatat perpindahan uang antarrekening usaha.
+Mencatat perpindahan uang antar akun usaha. Transfer adalah perpindahan internal, bukan pendapatan atau pengeluaran usaha.
 
-**MVP Inti**
+**MVP Inti — implementasi bertahap M5-D**
 
-**Definisi kolom belum lengkap pada sumber Data Dictionary saat ini:** nama kolom untuk tiga elemen bertipe `TEXT PK`, `INTEGER Rupiah`, dan `TEXT Nullable` tidak tercantum. Nama kolom harus ditelusuri ke transkrip sebelum schema final; jangan menebak.
+| Kolom | Tipe | Null | Ketentuan |
+|---|---|---|---|
+| id | TEXT | Tidak | Primary key UUIDv4 |
+| business_id | TEXT | Tidak | FK ke businesses; tenant pemilik transfer |
+| transfer_number | TEXT | Tidak | Nomor transfer; unik dalam satu business |
+| from_account_id | TEXT | Tidak | FK ke financial_accounts; akun asal |
+| to_account_id | TEXT | Tidak | FK ke financial_accounts; akun tujuan |
+| transfer_amount | INTEGER | Tidak | Nominal transfer Rupiah; harus > 0 |
+| transfer_fee | INTEGER | Tidak | Biaya transfer Rupiah; nilai 0 atau lebih |
+| transfer_status | TEXT | Tidak | PENDING, COMPLETED, CANCELLED |
+| transfer_reference | TEXT | Ya | Referensi bank atau bukti transfer |
+| transfer_reason | TEXT | Ya | Alasan/keterangan transfer |
+| transferred_by | TEXT | Tidak | FK ke users; pelaksana transfer |
+| completed_at | INTEGER | Ya | Waktu transfer berhasil diselesaikan |
+| created_at | INTEGER | Tidak | Waktu pencatatan |
 
-| Kolom yang teridentifikasi | Tipe | Ketentuan |
-|---|---|---|
-| business_id | TEXT | Wajib |
-| transfer_number | TEXT | Wajib |
-| source_account_id | TEXT | FK |
-| destination_account_id | TEXT | FK |
-| transfer_status | TEXT | PENDING, CONFIRMED, REVERSED |
-| created_by_user_id | TEXT | Wajib |
-| confirmed_at | INTEGER | Nullable |
-| created_at | INTEGER | Wajib |
+**Relasi dan integrasi ledger:**
+- `businesses` 1:N `account_transfers`.
+- `financial_accounts` 1:N `account_transfers` melalui dua FK berbeda: `from_account_id` dan `to_account_id`.
+- `users` 1:N `account_transfers` melalui `transferred_by`.
+- Transfer berstatus COMPLETED menjadi satu-satunya sumber `financial_transactions` dengan `source_type = ACCOUNT_TRANSFER`; `source_id` menunjuk `account_transfers.id`.
+- Satu transfer selesai menghasilkan tepat dua posting `account_transactions`: OUT pada akun asal dan IN pada akun tujuan, dengan nominal transfer identik.
+- `transfer_fee` bukan bagian dari nominal yang diterima akun tujuan. Biaya tersebut dicatat sebagai pengeluaran terpisah dan tidak boleh digabung ke dua posting transfer.
 
-Constraint:
-- Rekening asal dan tujuan harus berbeda.
-- Jumlah harus lebih dari nol.
-- Transfer yang dikonfirmasi menghasilkan posting OUT dan IN dengan jumlah identik.
-- Transfer tidak dihitung sebagai pendapatan atau pengeluaran usaha.
+**Constraint minimum:**
+- UNIQUE (`business_id`, `transfer_number`).
+- CHECK (`from_account_id` <> `to_account_id`).
+- CHECK (`transfer_amount` > 0).
+- CHECK (`transfer_fee` >= 0).
+- Kedua akun wajib berada pada `business_id` yang sama dengan transfer; gunakan composite FK/validasi database, bukan UI saja.
+- `transferred_by` harus pengguna yang berwenang pada usaha yang sama.
+- Status PENDING atau CANCELLED tidak menghasilkan posting ledger.
+- Perubahan menjadi COMPLETED, pembuatan financial transaction, dan dua posting OUT/IN harus atomik dalam satu transaksi database.
+- Transfer yang sudah COMPLETED tidak boleh diubah menjadi CANCELLED atau dihapus; koreksi dilakukan melalui reversal yang mereferensikan transaksi asli.
+- Idempotency harus mencegah retry membuat financial transaction atau posting ganda.
+
+**Rekonsiliasi sumber:** spesifikasi rinci D-21 pada transkrip “Rancang Aplikasi Laundry (29)” menetapkan nama kolom `from_account_id`, `to_account_id`, `transfer_amount`, `transfer_fee`, `transfer_status`, `transfer_reference`, `transfer_reason`, dan `transferred_by`. Ini dipilih sebagai definisi rinci terbaru dibandingkan versi awal pada percakapan (9)/(12) dan nama kolom parsial `source_account_id`/`destination_account_id` pada Data Dictionary lama. Tidak ada field tambahan yang ditebak di luar definisi tersebut.
+
 
 8.23. Temuan audit Kelompok D
 Ada beberapa masalah yang wajib dibereskan sebelum skema fisik dibuat.
