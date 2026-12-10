@@ -1348,6 +1348,7 @@ erDiagram
     BUSINESSES ||--o{ AUDIT_LOGS : mencatat
     USERS o|--o{ AUDIT_LOGS : melakukan
     BUSINESSES ||--o{ BUSINESS_SETTINGS : memiliki
+    BUSINESSES ||--o{ BUSINESS_SETTING_VERSIONS : memiliki_riwayat
     BUSINESSES ||--o{ ONBOARDING_PROGRESS : menyimpan
 ```
 
@@ -1422,6 +1423,8 @@ erDiagram
     ORDERS ||--o{ ORDER_HANDOVERS : diserahkan
     ORDER_HANDOVERS ||--|{ ORDER_HANDOVER_ITEMS : berisi
     ORDER_ITEMS ||--o{ ORDER_HANDOVER_ITEMS : diserahkan
+    ORDER_ITEMS ||--o{ ORDER_ITEM_STORAGE : disimpan
+    STORAGE_LOCATIONS ||--o{ ORDER_ITEM_STORAGE : lokasi_simpan
     ORDERS ||--o{ INCIDENTS : mengalami
     INCIDENTS ||--o{ INCIDENT_EVENTS : memiliki
     INCIDENTS ||--o{ REWORK_JOBS : menyebabkan
@@ -1455,6 +1458,13 @@ erDiagram
     FINANCIAL_ACCOUNTS ||--o{ ACCOUNT_TRANSACTIONS : memiliki
     PAYMENTS ||--o{ PAYMENT_ORDER_ALLOCATIONS : dialokasikan
     ORDERS ||--o{ PAYMENT_ORDER_ALLOCATIONS : menerima
+    PAYMENTS ||--o{ PAYMENT_DEPOSIT_ALLOCATIONS : alokasi_deposit
+    CUSTOMER_DEPOSIT_TRANSACTIONS ||--o{ PAYMENT_DEPOSIT_ALLOCATIONS : menerima_alokasi
+    PAYMENTS ||--o{ PAYMENT_CREDIT_ALLOCATIONS : alokasi_kredit
+    CUSTOMER_CREDIT_TRANSACTIONS ||--o{ PAYMENT_CREDIT_ALLOCATIONS : menerima_alokasi
+    FINANCIAL_ACCOUNTS o|--o{ PAYMENT_METHODS : akun_default_opsional
+    PAYMENT_METHODS ||--o{ EXPENSE_PAYMENT_ALLOCATIONS : metode_pembayaran
+    EXPENSE_CATEGORIES ||--o{ EXPENSES : mengategorikan
     PAYMENTS ||--o{ FINANCIAL_TRANSACTIONS : menghasilkan
     FINANCIAL_TRANSACTIONS ||--o{ ACCOUNT_TRANSACTIONS : diposting
     EXPENSES ||--o{ EXPENSE_PAYMENT_ALLOCATIONS : dibayar
@@ -1490,7 +1500,11 @@ Pengembalian uang juga tidak menghapus pembayaran awal. Pengembalian menghasilka
 erDiagram
     CUSTOMERS ||--o{ CUSTOMER_MEMBERSHIPS : memiliki
     MEMBERSHIP_PROGRAMS ||--o{ MEMBERSHIP_TIERS : memiliki
+    CUSTOMER_MEMBERSHIPS ||--o{ MEMBERSHIP_TIER_HISTORY : memiliki_histori_tier
+    MEMBERSHIP_TIERS o|--o{ MEMBERSHIP_TIER_HISTORY : tier_sebelumnya
+    MEMBERSHIP_TIERS ||--o{ MEMBERSHIP_TIER_HISTORY : tier_baru
     CUSTOMERS ||--o{ CUSTOMER_POINT_LOTS : menerima
+    CUSTOMER_LOYALTY_PROGRAMS ||--o{ CUSTOMER_POINT_LOTS : program_poin
     CUSTOMER_POINT_LOTS ||--o{ CUSTOMER_POINT_TRANSACTIONS : dicatat
     CUSTOMER_REWARDS ||--o{ CUSTOMER_REWARD_REDEMPTIONS : ditukar
     CUSTOMER_REWARD_REDEMPTIONS ||--o{ CUSTOMER_POINT_REDEMPTION_ALLOCATIONS : menggunakan
@@ -1502,6 +1516,11 @@ erDiagram
     PARTNER_REWARDS ||--o{ PARTNER_REWARD_REDEMPTIONS : ditukar
     PARTNER_REWARD_REDEMPTIONS ||--o{ PARTNER_POINT_REDEMPTION_ALLOCATIONS : menggunakan
     PARTNER_CREDIT_EXCHANGE_REQUESTS ||--o{ PARTNER_CREDIT_EXCHANGE_ALLOCATIONS : menggunakan
+    PROMOTIONS ||--o{ PROMOTION_AUDIENCES : menargetkan
+    CUSTOMER_SEGMENTS o|--o{ PROMOTION_AUDIENCES : segmen_opsional
+    CUSTOMERS o|--o{ PROMOTION_AUDIENCES : pelanggan_terpilih
+    PROMOTIONS ||--o{ PROMOTION_COMMUNICATIONS : menjalankan
+    CUSTOMERS ||--o{ PROMOTION_COMMUNICATIONS : menerima_promosi
 ```
 
 Ada dua sistem yang tidak boleh dicampur:
@@ -1532,7 +1551,10 @@ erDiagram
     INVENTORY_ADJUSTMENTS ||--|{ INVENTORY_ADJUSTMENT_ITEMS : menyesuaikan
     ASSET_CATEGORIES ||--o{ BUSINESS_ASSETS : mengelompokkan
     BUSINESS_ASSETS ||--o{ ASSET_INCIDENTS : mengalami
+    BUSINESS_ASSETS ||--o{ ASSET_MAINTENANCE_SCHEDULES : dijadwalkan
+    ASSET_MAINTENANCE_SCHEDULES o|--o{ ASSET_MAINTENANCE_RECORDS : jadwal_opsional
     BUSINESS_ASSETS ||--o{ ASSET_MAINTENANCE_RECORDS : dirawat
+    SUPPLIERS ||--o{ INVENTORY_PURCHASES : memasok
     ASSET_MAINTENANCE_RECORDS ||--o{ ASSET_MAINTENANCE_COSTS : menimbulkan
 ```
 
@@ -1560,11 +1582,16 @@ erDiagram
     ORDERS ||--o{ ORDER_ATTACHMENTS : memiliki
     ATTACHMENTS ||--o{ INCIDENT_ATTACHMENTS : ditautkan
     INCIDENTS ||--o{ INCIDENT_ATTACHMENTS : memiliki
+    ATTACHMENTS ||--o{ ATTACHMENT_REVISIONS : memiliki_riwayat
     BACKUP_JOBS ||--|{ BACKUP_FILES : menghasilkan
     RESTORE_JOBS ||--o{ BACKUP_FILES : menggunakan
     EXPORT_JOBS ||--o{ DATA_EXPORT_FILES : menghasilkan
     REMINDER_RULES ||--o{ REMINDER_INSTANCES : menghasilkan
     REMINDER_INSTANCES ||--o{ REMINDER_DELIVERY_ATTEMPTS : memiliki
+    USERS o|--o{ NOTIFICATIONS : penerima_opsional
+    NOTIFICATIONS ||--o{ NOTIFICATION_DELIVERY_LOGS : percobaan_kirim
+    CUSTOMERS o|--o{ COMMUNICATION_LOGS : pelanggan_opsional
+    MESSAGE_TEMPLATES o|--o{ COMMUNICATION_LOGS : template_opsional
 ```
 
 Aturan penting:
@@ -1582,6 +1609,14 @@ Aturan penting:
 ### 5.8. Integrasi Android dan server pusat
 
 ```mermaid
+
+erDiagram
+    CENTRAL_ADMIN_USERS ||--o{ CENTRAL_ADMIN_SESSIONS : memiliki_sesi
+    CENTRAL_ADMIN_USERS o|--o{ CENTRAL_ADMIN_AUDIT_LOGS : aktor_opsional
+    CENTRAL_ADMIN_USERS o|--o{ BUSINESS_REGISTRATIONS : meninjau_opsional
+    CENTRAL_ADMIN_USERS o|--o{ SUBSCRIPTION_HISTORY : mengubah_opsional
+    PACKAGE_ADDONS ||--o{ BUSINESS_ADDON_SUBSCRIPTIONS : dilanggan
+    CENTRAL_BUSINESSES ||--o{ BUSINESS_ADDON_SUBSCRIPTIONS : memiliki_langganan
 
 flowchart TB
     subgraph ANDROID["Database Lokal Android"]
