@@ -1,4 +1,4 @@
-> **Status verifikasi 2026-12-10:** dokumen ini adalah mirror Domain A, bukan sumber kebenaran terpisah. A1–A7 tetap tabel fisik Domain A. A8–A10 hanya referensi legacy untuk tiga tabel yang sekarang dimiliki Domain G; jangan membuat tabel A duplikat. Definisi G1–G3 pada `DATA_DICTIONARY_FINAL.md` menjadi acuan pemilik dan field kanonis. A8–A10 dipertahankan hanya sebagai catatan historis, bukan tabel A terpisah.
+> **Status verifikasi 2026-12-10:** dokumen ini adalah mirror Domain A, bukan sumber kebenaran terpisah. A1–A7 dan A11 adalah tabel fisik Domain A. A8–A10 hanya referensi legacy untuk tiga tabel yang sekarang dimiliki Domain G; jangan membuat tabel A duplikat. Definisi G1–G3 pada `DATA_DICTIONARY_FINAL.md` menjadi acuan pemilik dan field kanonis. A8–A10 dipertahankan hanya sebagai catatan historis, bukan tabel A terpisah. A11 `business_security_settings` adalah tabel fisik Domain A yang disahkan melalui DEC-085.
 
 # Tahap 8 — Kamus Data Final
 
@@ -206,6 +206,30 @@ Menyimpan kemajuan pengaturan awal usaha.
 - `BACKUP_SETUP`
 
 Pengguna boleh menyimpan progres dan melanjutkan nanti. Pengaturan opsional boleh dilewati.
+
+
+### A11. `business_security_settings`
+
+> **Status keputusan DEC-085 (2026-12-10):** identitas fisik resmi Domain A / LOCAL / MVP Inti. Tabel ini sudah terdaftar pada Room v4 dan dipertahankan tanpa perubahan nama atau struktur. ID A11 dipilih agar tidak bertabrakan dengan A8–A10 yang merupakan referensi legacy Domain G. Baseline diperbarui menjadi 178 identitas fisik (146 LOCAL + 32 SERVER; 177 nama berbeda). Keputusan identitas/ownership ini tidak menyatakan kolom, constraint, relasi, atau migration telah TECH-VERIFIED.
+
+MVP Inti
+
+Menyimpan kebijakan auto-lock per usaha di database lokal Room agar perubahan pengaturan dan validasi sesi `OWNER` berjalan atomik dalam transaksi yang dilindungi session lease.
+
+| Kolom              | Tipe    | Ketentuan                                     |
+| ------------------ | ------- | --------------------------------------------- |
+| business_id        | TEXT    | PK, FK ke `businesses(id)` ON DELETE RESTRICT |
+| idle_timeout       | TEXT    | Wajib, `FIVE_MINUTES`, `TEN_MINUTES`, `NEVER` |
+| background_timeout | TEXT    | Wajib, `FIVE_MINUTES`, `TEN_MINUTES`, `NEVER` |
+| updated_at         | INTEGER | Wajib                                         |
+
+Constraint:
+
+* Maksimal satu baris pengaturan keamanan per `business_id`.
+
+* Default `idle_timeout` dan `background_timeout` adalah `FIVE_MINUTES`.
+
+* Mutasi hanya boleh dilakukan oleh akun `OWNER` aktif dengan session lease yang masih valid.
 
 ## A8. Legacy duplicate pointer — `business_settings` (lihat G1; bukan tabel A terpisah)
 
