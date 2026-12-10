@@ -339,3 +339,17 @@ Setelah audit Domain A–H, 15 label tahap produk yang sebelumnya tidak tercantu
 **Status:** konsistensi klasifikasi lintas inventaris–Data Dictionary lulus; definisi fisik dan DDL tetap PARTIALLY VERIFIED/OPEN.
 
 **Bukti backup:** Data Dictionary commit `0b27a319dc14a6d3c9978052f6e45ad671d3569d`.
+
+## 2O. Rekonsiliasi D21 — account_transfers
+
+**Tanggal:** 2026-12-10  
+**Sumber primer:** transkrip “Rancang Aplikasi Laundry (29)”, bagian D-21; dicocokkan dengan aturan ledger pada percakapan (31).
+
+- Konflik nama kolom selesai: spesifikasi rinci D-21 menetapkan `from_account_id` dan `to_account_id`; versi `source_account_id`/`destination_account_id` pada Data Dictionary lama adalah versi parsial yang lebih awal.
+- Definisi 13 kolom, PK, FK konseptual, relasi ke `financial_transactions` dan dua posting `account_transactions`, status, transfer fee, constraint, atomicity, reversal, dan idempotency sudah dicantumkan pada Data Dictionary dan ERD.
+- Transfer COMPLETED menghasilkan satu financial transaction dan tepat dua posting OUT/IN atomik. Fee dicatat sebagai pengeluaran terpisah. PENDING/CANCELLED tidak memengaruhi ledger.
+- Tidak ada keputusan bisnis baru atau tabel baru yang ditambahkan; dokumen diselaraskan ke spesifikasi historis yang lebih rinci.
+
+**Status:** D21 lulus rekonsiliasi sumber dan definisi konseptual. Tetap PARTIAL secara teknis sampai DDL, composite FK, UNIQUE/CHECK, indeks, dan uji transaksi atomik dijalankan pada SQLite/Room.
+
+**Bukti backup:** Data Dictionary `8bb42188691cc15f47948a082596d5327ea27826`; Inventory `76bf835732d5a7b68355ea8abc45d75be29392d7`; ERD `d5bf60a605b7c8078ccb9c53095e55aa955c6877`.
