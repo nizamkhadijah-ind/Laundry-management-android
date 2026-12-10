@@ -509,7 +509,7 @@ Serah terima parsial harus mencatat kuantitas yang diserahkan dan tidak boleh me
 
 ### 2.4. Kelompok D — Keuangan laundry
 
-> **Koreksi klasifikasi 2026-12-10:** seluruh tabel keuangan pelanggan D1–D19, tambahan `payment_settlements`, `customer_credit_transfers`, `account_adjustments`, serta `account_transfers` D21 termasuk MVP Inti sesuai keputusan eksplisit keuangan DEC-068–DEC-071. `supplier_payments` D20 tetap MVP Lanjutan karena mengikuti modul pembelian/pemasok. Tahap implementasi keuangan tetap bertahap M5-A sampai M5-D.
+> **Koreksi klasifikasi 2026-12-10:** seluruh tabel keuangan D1–D23 termasuk `payment_settlements`, `customer_credit_transfers`, `account_adjustments`, `account_transfers`, `owner_funding_transactions`, dan `cash_counts` termasuk MVP Inti sesuai keputusan eksplisit keuangan DEC-068–DEC-071. `supplier_payments` D20 tetap MVP Lanjutan karena mengikuti modul pembelian/pemasok. Tahap implementasi keuangan tetap bertahap M5-A sampai M5-D.
 
 
 | No. | Nama tabel                    | Fungsi                                 | Klasifikasi  |
@@ -537,11 +537,11 @@ Serah terima parsial harus mencatat kuantitas yang diserahkan dan tidak boleh me
 | 61 | customer_credit_transactions | Ledger kredit pelanggan                | MVP Inti     |
 | 62 | customer_credit_transfers | Transfer kredit antar pelanggan | MVP Inti |
 | 63 | supplier_payments | Pembayaran kepada pemasok              | MVP Lanjutan |
-| 64 | account_transfers | Transfer antar rekening                | MVP Inti     |
-| 65 | owner_funding_transactions | Transaksi modal, prive, dan pinjaman pemilik | MVP Inti |
-| 66 | cash_counts | Snapshot pemeriksaan fisik kas kecil | MVP Inti |
-| 65 | owner_funding_transactions | Transaksi modal, prive, dan pinjaman pemilik | MVP Inti |
-| 65 | owner_funding_transactions | Transaksi modal, prive, dan pinjaman pemilik | MVP Inti |
+| 64 | account_transfers | Transfer antar rekening                | MVP Inti     |\n| D22 | owner_funding_transactions | Transaksi modal, prive, dan pinjaman pemilik | MVP Inti |\n| D23 | cash_counts | Snapshot pemeriksaan fisik kas kecil | MVP Inti |
+
+
+
+
 
 Catatan: settlement, komponen pembayaran, alokasi pembayaran, deposit, kredit, transfer saldo pelanggan, dan koreksi rekening termasuk rancangan MVP Inti sesuai keputusan Domain D. `supplier_payments` tetap MVP Lanjutan. Implementasi bertahap pada M5-A sampai M5-D.
 
