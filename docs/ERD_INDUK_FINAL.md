@@ -480,6 +480,9 @@ Koreksi yang harus diterapkan pada struktur final:
 
 ### 2.3. Kelompok C — Produksi, QC, dan serah terima
 
+> **Koreksi klasifikasi 2026-12-10:** `rework_jobs` termasuk MVP Inti karena DOC-003 M4 secara eksplisit mencakup rework setelah QC/insiden. Label MVP Lanjutan pada versi ERD sebelumnya tidak berlaku.
+
+
 | No. | Nama tabel                   | Fungsi                     | Klasifikasi  |
 | --- | ---------------------------- | -------------------------- | ------------ |
 | 26  | production_workflows         | Preset alur produksi       | MVP Inti     |
@@ -496,7 +499,7 @@ Koreksi yang harus diterapkan pada struktur final:
 | 37  | order_handover_items         | Item yang diserahkan       | MVP Inti     |
 | 38  | incidents                    | Insiden dan keluhan        | MVP Inti     |
 | 39  | incident_events              | Histori penanganan insiden | MVP Inti     |
-| 40  | rework_jobs                  | Pekerjaan ulang            | MVP Lanjutan |
+| 40  | rework_jobs                  | Pekerjaan ulang            | MVP Inti     |
 
 Catatan penting: snapshot tahapan produksi harus tetap tersedia meskipun pemilik mengubah preset untuk pesanan baru.
 
