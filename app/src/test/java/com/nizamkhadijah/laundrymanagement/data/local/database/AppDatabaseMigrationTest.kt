@@ -3,22 +3,27 @@ package com.nizamkhadijah.laundrymanagement.data.local.database
 import android.content.Context
 import android.database.sqlite.SQLiteConstraintException
 import androidx.room.Room
+import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 import androidx.sqlite.db.SupportSQLiteOpenHelper
 import androidx.sqlite.db.framework.FrameworkSQLiteOpenHelperFactory
 import androidx.test.core.app.ApplicationProvider
 import com.nizamkhadijah.laundrymanagement.data.local.entity.BusinessEntity
 import com.nizamkhadijah.laundrymanagement.data.local.entity.UserEntity
+import com.nizamkhadijah.laundrymanagement.data.repository.UserRepositoryImpl
 import com.nizamkhadijah.laundrymanagement.domain.model.BusinessStatus
 import com.nizamkhadijah.laundrymanagement.domain.model.RegistrationStatus
+import com.nizamkhadijah.laundrymanagement.domain.model.UserResult
 import com.nizamkhadijah.laundrymanagement.domain.model.UserRole
 import com.nizamkhadijah.laundrymanagement.domain.model.UserStatus
 import com.nizamkhadijah.laundrymanagement.domain.security.PinHasher
 import java.io.File
 import java.util.UUID
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.runBlocking
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -993,13 +998,29 @@ class AppDatabaseMigrationTest {
         val businessId = UUID.randomUUID().toString()
         val ownerId = UUID.randomUUID().toString()
         val legacyEmployeeId = UUID.randomUUID().toString()
+        val permissionId = UUID.randomUUID().toString()
         val deviceId = UUID.randomUUID().toString()
         val sessionId = UUID.randomUUID().toString()
-        val hashedOwner = PinHasher().hashPin("123456")
-        val hashedLegacyEmployee = PinHasher().hashPin("654321")
+        val fastHasher = PinHasher.createForTesting(defaultIterations = 10_000, minAllowedIterations = 10_000)
+        val hashedOwner = fastHasher.hashPin("123456")
+        val hashedLegacyEmployee = fastHasher.hashPin("654321")
+        val ownerCreatedAt = 1735689610000L
+        val ownerLastLoginAt = 1735689611500L
+        val empCreatedAt = 1735689612000L
+        val empLastLoginAt = 1735689612500L
 
         try {
             createVersionDatabaseFromSchemaFile(context, 4, dbName) { db ->
+                // Confirm v4 schema genuinely lacks must_change_pin before migration
+                val v4Columns = mutableSetOf<String>()
+                db.query("PRAGMA table_info('users')").use { cursor ->
+                    val nameCol = cursor.getColumnIndexOrThrow("name")
+                    while (cursor.moveToNext()) {
+                        v4Columns.add(cursor.getString(nameCol))
+                    }
+                }
+                assertFalse("Skema v4 seharusnya belum memiliki kolom must_change_pin", v4Columns.contains("must_change_pin"))
+
                 db.execSQL(
                     """
                     INSERT INTO businesses (
@@ -1021,7 +1042,7 @@ class AppDatabaseMigrationTest {
                     ) VALUES (
                         '$ownerId', '$businessId', 'Nizam Owner', '08123456789',
                         '${hashedOwner.pinHash}', '${hashedOwner.pinSalt}',
-                        'OWNER', 'ACTIVE', 1735689610000, NULL
+                        'OWNER', 'ACTIVE', $ownerCreatedAt, $ownerLastLoginAt
                     )
                     """.trimIndent()
                 )
@@ -1031,9 +1052,18 @@ class AppDatabaseMigrationTest {
                         id, business_id, display_name, phone, pin_hash, pin_salt,
                         role, status, created_at, last_login_at
                     ) VALUES (
-                        '$legacyEmployeeId', '$businessId', 'Kasir Lama', NULL,
+                        '$legacyEmployeeId', '$businessId', 'Kasir Lama', '08129876543',
                         '${hashedLegacyEmployee.pinHash}', '${hashedLegacyEmployee.pinSalt}',
-                        'EMPLOYEE', 'ACTIVE', 1735689612000, NULL
+                        'EMPLOYEE', 'ACTIVE', $empCreatedAt, $empLastLoginAt
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    """
+                    INSERT INTO user_permissions (
+                        id, business_id, user_id, permission_code, is_allowed, created_at, updated_at
+                    ) VALUES (
+                        '$permissionId', '$businessId', '$legacyEmployeeId', 'ORDER_CREATE', 1, 1735689612600, 1735689612600
                     )
                     """.trimIndent()
                 )
@@ -1059,7 +1089,7 @@ class AppDatabaseMigrationTest {
                 )
             }
 
-            // Opening v4 without MIGRATION_4_5 must fail instead of wiping data
+            // Opening v4 without MIGRATION_4_5 must fail instead of destructively resetting data
             val dbWithoutMigration = Room.databaseBuilder(
                 context,
                 AppDatabase::class.java,
@@ -1075,34 +1105,86 @@ class AppDatabaseMigrationTest {
             }
             assertTrue(migrationErrorThrown)
 
-            // Reopen with MIGRATION_4_5
+            // Spy wrapper around official AppDatabase.MIGRATION_4_5 to prove migration v4 -> v5 executes
+            val migration4To5Executed = AtomicBoolean(false)
+            val trackedMigration4To5 = object : Migration(4, 5) {
+                override fun migrate(db: SupportSQLiteDatabase) {
+                    assertEquals(4, db.version)
+                    AppDatabase.MIGRATION_4_5.migrate(db)
+                    migration4To5Executed.set(true)
+                }
+            }
+
             val upgradedDb = Room.databaseBuilder(
                 context,
                 AppDatabase::class.java,
                 dbName
             )
-                .addMigrations(AppDatabase.MIGRATION_4_5)
+                .addMigrations(trackedMigration4To5)
                 .build()
 
             try {
                 val sqliteDb = upgradedDb.openHelper.writableDatabase
+                assertTrue("MIGRATION_4_5 wajib dijalankan saat membuka DB v4 di Room v5", migration4To5Executed.get())
                 assertEquals(5, sqliteDb.version)
                 assertUsersMustChangePinDefault(sqliteDb)
 
+                // Business preserved intact
+                val persistedBusiness = upgradedDb.businessDao().getPrimaryBusiness()!!
+                assertEquals(businessId, persistedBusiness.id)
+                assertEquals("Zamira Wash V4", persistedBusiness.businessName)
+                assertEquals("Nizam", persistedBusiness.ownerName)
+
+                // Both legacy accounts found via DAO and all columns preserved untouched
+                assertEquals(2, upgradedDb.userDao().countAll())
+                val activeUsers = upgradedDb.userDao().getActiveUsersByBusiness(businessId)
+                assertEquals(setOf(ownerId, legacyEmployeeId), activeUsers.map { it.id }.toSet())
+
                 val migratedOwner = upgradedDb.userDao().getUserById(ownerId)!!
-                assertEquals(0, migratedOwner.mustChangePin)
+                assertEquals(ownerId, migratedOwner.id)
+                assertEquals(businessId, migratedOwner.businessId)
                 assertEquals("Nizam Owner", migratedOwner.displayName)
+                assertEquals("08123456789", migratedOwner.phone)
+                assertEquals(hashedOwner.pinHash, migratedOwner.pinHash)
+                assertEquals(hashedOwner.pinSalt, migratedOwner.pinSalt)
+                assertEquals(UserRole.OWNER.name, migratedOwner.role)
+                assertEquals(UserStatus.ACTIVE.name, migratedOwner.status)
+                assertEquals(ownerCreatedAt, migratedOwner.createdAt)
+                assertEquals(ownerLastLoginAt, migratedOwner.lastLoginAt)
+                assertEquals(0, migratedOwner.mustChangePin)
 
                 val migratedLegacyEmp = upgradedDb.userDao().getUserById(legacyEmployeeId)!!
-                assertEquals(0, migratedLegacyEmp.mustChangePin)
+                assertEquals(legacyEmployeeId, migratedLegacyEmp.id)
+                assertEquals(businessId, migratedLegacyEmp.businessId)
                 assertEquals("Kasir Lama", migratedLegacyEmp.displayName)
+                assertEquals("08129876543", migratedLegacyEmp.phone)
+                assertEquals(hashedLegacyEmployee.pinHash, migratedLegacyEmp.pinHash)
+                assertEquals(hashedLegacyEmployee.pinSalt, migratedLegacyEmp.pinSalt)
+                assertEquals(UserRole.EMPLOYEE.name, migratedLegacyEmp.role)
+                assertEquals(UserStatus.ACTIVE.name, migratedLegacyEmp.status)
+                assertEquals(empCreatedAt, migratedLegacyEmp.createdAt)
+                assertEquals(empLastLoginAt, migratedLegacyEmp.lastLoginAt)
+                assertEquals(0, migratedLegacyEmp.mustChangePin)
+
+                // Domain layer reports mustChangePin = false for both legacy accounts
+                val userRepo = UserRepositoryImpl(upgradedDb.userDao(), fastHasher)
+                val ownerDomain = (userRepo.getUserById(ownerId) as UserResult.Success).data!!
+                val empDomain = (userRepo.getUserById(legacyEmployeeId) as UserResult.Success).data!!
+                assertFalse(ownerDomain.mustChangePin)
+                assertFalse(empDomain.mustChangePin)
+
+                // Permissions and sessions preserved intact
+                assertEquals(1, upgradedDb.userPermissionDao().countAll())
+                val preservedPerm = upgradedDb.userPermissionDao().getPermission(businessId, legacyEmployeeId, "ORDER_CREATE")!!
+                assertEquals(permissionId, preservedPerm.id)
+                assertEquals(1, preservedPerm.isAllowed)
 
                 val preservedSession = upgradedDb.userSessionDao().getSessionById(sessionId)!!
                 assertEquals(ownerId, preservedSession.userId)
                 assertEquals("LOCKED", preservedSession.status)
 
                 // Newly registered employee with must_change_pin = 1 persists cleanly
-                val newEmpHash = PinHasher().hashPin("482910")
+                val newEmpHash = fastHasher.hashPin("482910")
                 val newEmpId = UUID.randomUUID().toString()
                 upgradedDb.userDao().insert(
                     UserEntity(
