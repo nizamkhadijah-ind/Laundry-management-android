@@ -5170,3 +5170,8 @@ Addendum ini menjadi pelengkap Data Dictionary dan mengesampingkan definisi lama
 - G14 storage_path adalah relative path di app-private storage; SAF URI bukan lokasi permanen file lampiran. Import harus copy+checksum sebelum metadata ACTIVE.
 
 Seluruh constraint di atas adalah kontrak desain; TECH-VERIFY tetap membutuhkan DDL/schema aktual dan tes negatif/konkurensi.
+
+### Domain D — batas reversal deposit/kredit (DEC-108)
+- D16/D19 REVERSAL adalah reversal penuh pada MVP: amount sama dengan transaksi asal, direction kebalikan, dan deposit_id/credit_id serta business_id sama.
+- Partial UNIQUE (business_id,reference_transaction_id) untuk baris REVERSAL mencegah transaksi asal direversal lebih dari sekali.
+- Reversal hanya untuk transaksi asal yang belum direversal. Partial/multiple reversal memerlukan tabel alokasi/model baru dan keputusan eksplisit.
