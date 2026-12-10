@@ -2829,7 +2829,6 @@ id TEXT PK
 business_id TEXT Wajib
 promotion_id TEXT FK
 customer_id TEXT FK
-communication_log_id TEXT Nullable, FK
 status TEXT PREPARED, OPENED, CONFIRMED_SENT, CANCELLED
 prepared_at INTEGER Wajib
 opened_at INTEGER Nullable
@@ -4970,7 +4969,7 @@ Suplemen ini melengkapi target relasi yang sebelumnya hanya ditulis sebagai `FK`
 | E23 `promotions` | Relasi masuk `promotion_audiences.promotion_id` dan `promotion_communications.promotion_id` | `promotions` 1:N audiens promosi dan 1:N komunikasi promosi. |
 | E24 `promotion_audiences` | `promotion_id`, `segment_id` nullable, `customer_id` nullable | Setiap baris wajib menunjuk satu promosi; dapat menunjuk nol/satu segmen atau nol/satu pelanggan sesuai `audience_type`. Bentuk target wajib divalidasi agar konsisten. |
 | E25 `customer_segments` | Relasi masuk `promotion_audiences.segment_id` | `customer_segments` 0..1:N `promotion_audiences`; satu audiens dapat tidak memakai segmen atau memakai satu segmen. |
-| E26 `promotion_communications` | `promotion_id`, `customer_id`, `communication_log_id` nullable | Wajib menunjuk satu promosi dan satu pelanggan. `communication_log_id` adalah FK nullable ke G13, tetapi berkonflik secara arah dengan FK balik G13 `promotion_communication_id`; belum diputuskan sebagai relasi kanonis. |
+| E26 `promotion_communications` | `promotion_id`, `customer_id` | Wajib menunjuk satu promosi dan satu pelanggan. Satu komunikasi promosi dapat menghasilkan nol atau banyak baris G13 `communication_logs`; E26 tidak menyimpan FK balik ke G13. |
 | F21 `asset_maintenance_schedules` | `asset_id`; relasi masuk `asset_maintenance_records.schedule_id` nullable | `business_assets` 1:N jadwal; satu jadwal dapat dipakai 0..N catatan perawatan; setiap catatan dapat tanpa jadwal atau menunjuk satu jadwal. |
 | F6 `suppliers` | Relasi masuk `inventory_purchases.supplier_id` | `suppliers` 1:N `inventory_purchases`; setiap pembelian menunjuk satu pemasok sesuai definisi FK saat ini. |
 | G20 `attachment_revisions` | `attachment_id` | `attachments` 1:N `attachment_revisions`; setiap revisi menunjuk satu lampiran. |
@@ -4984,6 +4983,6 @@ Suplemen ini melengkapi target relasi yang sebelumnya hanya ditulis sebagai `FK`
 | D6 `payment_credit_allocations` | `payment_id`, `credit_transaction_id` | `payments` 1:N alokasi kredit; `customer_credit_transactions` 1:N alokasi kredit. |
 | G10 `notifications` | `user_id` nullable; relasi masuk `notification_delivery_logs.notification_id` | Notifikasi dapat ditujukan ke nol/satu pengguna atau ke seluruh pengguna; satu notifikasi memiliki banyak delivery log. |
 | G11 `notification_delivery_logs` | `notification_id` | Setiap delivery log wajib menunjuk satu notifikasi; satu notifikasi dapat memiliki banyak delivery log. |
-| G13 `communication_logs` | `customer_id` nullable, `message_template_id` nullable, `promotion_communication_id` nullable | Log dapat tidak menunjuk pelanggan/template/promosi atau menunjuk masing-masing satu. Relasi balik E26 `communication_log_id` masih konflik dan menunggu keputusan. |
+| G13 `communication_logs` | `customer_id` nullable, `message_template_id` nullable, `promotion_communication_id` nullable | Setiap log dapat tidak terkait komunikasi promosi atau menunjuk tepat satu E26 `promotion_communications`; satu komunikasi promosi dapat menghasilkan nol atau banyak log. |
 
-**Temuan yang belum dapat ditutup tanpa persetujuan:** E26 `promotion_communications.communication_log_id` dan G13 `communication_logs.promotion_communication_id` adalah dua FK nullable yang saling menunjuk. Mempertahankan keduanya tanpa aturan 1:1/1:N yang eksplisit menciptakan dua sumber relasi yang redundan dan berpotensi membentuk siklus insert/update. Rekomendasi arsitektur: jadikan G13 `promotion_communication_id` sebagai FK kanonis (satu promosi dapat menghasilkan banyak log komunikasi; setiap log maksimal terkait satu promosi), lalu hapus kolom E26 `communication_log_id`. Perubahan kolom ini memerlukan persetujuan pengguna dan belum diterapkan.
+**Keputusan relasi promosi–komunikasi:** G13 `communication_logs.promotion_communication_id` adalah satu-satunya FK kanonis menuju E26 `promotion_communications`. Relasi E26 1:N G13; FK nullable pada G13 memungkinkan log operasional yang tidak terkait promosi. E26 tidak menyimpan `communication_log_id`. Mempertahankan keduanya tanpa aturan 1:1/1:N yang eksplisit menciptakan dua sumber relasi yang redundan dan berpotensi membentuk siklus insert/update. Rekomendasi arsitektur: jadikan G13 `promotion_communication_id` sebagai FK kanonis (satu promosi dapat menghasilkan banyak log komunikasi; setiap log maksimal terkait satu promosi), lalu hapus kolom E26 `communication_log_id`. Perubahan kolom ini memerlukan persetujuan pengguna dan belum diterapkan.
