@@ -4096,22 +4096,32 @@ MVP Lanjutan
 
 **Database:** LOCAL — Domain H.
 
-**Status:** PARTIAL — sumber historis menetapkan fungsi dan elemen data konseptual, tetapi belum menetapkan nama/tipe seluruh kolom, primary key, dan kebijakan retensi.
+**Status:** SPECIFICATION-RESOLVED / PARTIAL TECHNICAL — definisi konseptual dan rancangan kolom disepakati; DDL, tipe fisik final, indeks, dan kebijakan retensi operasional belum diuji.
 
-Fungsi dan elemen data yang sudah didukung sumber:
-- Cache lokal untuk membaca pengumuman pusat ketika perangkat offline.
-- Identitas pengumuman server dan versi konten.
-- Snapshot isi/konten, kategori, penanda mandatory, masa berlaku, snapshot target, dan signature.
-- Cache hanya salinan baca; server tetap authoritative dan cache tidak boleh mengubah isi/status pengumuman pusat.
+**Primary key:** `id TEXT NOT NULL PRIMARY KEY`, UUIDv4.
 
-Constraint yang sudah didukung sumber:
+| Kolom | Tipe rancangan | Ketentuan |
+|---|---|---|
+| id | TEXT | PK, UUIDv4, NOT NULL |
+| announcement_id | TEXT | NOT NULL; ID pengumuman authoritative di server |
+| announcement_version | INTEGER | NOT NULL; versi konten pengumuman |
+| content_snapshot_json | TEXT | NOT NULL; snapshot konten untuk akses offline |
+| category | TEXT | NOT NULL |
+| is_mandatory | INTEGER | NOT NULL; boolean 0/1 |
+| valid_from | INTEGER | NOT NULL; UTC Unix milliseconds |
+| expires_at | INTEGER | NULL; batas berlaku jika ditetapkan server |
+| target_snapshot_json | TEXT | NOT NULL; snapshot target audiens |
+| content_signature | TEXT | NOT NULL; signature yang diverifikasi sesuai kontrak server |
+| server_updated_at | INTEGER | NOT NULL; waktu versi authoritative diperbarui |
+| cached_at | INTEGER | NOT NULL; waktu cache lokal diperbarui |
+| withdrawn_at | INTEGER | NULL; penanda penarikan tanpa menghapus histori |
+
+Constraint dan aturan:
 - UNIQUE (`announcement_id`, `announcement_version`).
-
-Hal yang masih OPEN:
-- Nama dan tipe kolom fisik, termasuk bentuk penyimpanan content/target snapshot dan signature.
-- Primary key.
-- Waktu cache/expiry dan batas retensi.
-- Kebijakan saat pengumuman ditarik atau versi lama diganti, termasuk apakah snapshot lama dihapus atau dipertahankan untuk audit.
+- Cache hanya salinan baca; server tetap authoritative untuk konten, versi, dan status publikasi.
+- Penarikan dicatat melalui `withdrawn_at`; jangan menghapus snapshot yang masih diperlukan untuk menjelaskan acknowledgement historis.
+- Konten yang kedaluwarsa/ditarik tidak ditampilkan sebagai pengumuman aktif. Kebijakan retensi/purge fisik harus mempertahankan referensi yang dibutuhkan antrean ACK dan audit.
+- Signature wajib diverifikasi sebelum snapshot dipercaya; format/algoritme signature mengikuti kontrak server dan belum dibekukan di dokumen ini.
 
 ### H-L08. `announcement_acknowledgement_queue`
 
@@ -4119,24 +4129,32 @@ MVP Lanjutan
 
 **Database:** LOCAL — Domain H.
 
-**Status:** PARTIAL — sumber historis menetapkan fungsi, elemen data konseptual, dan unique key, tetapi belum menetapkan nama/tipe seluruh kolom, primary key, atau lifecycle retry secara lengkap.
+**Status:** SPECIFICATION-RESOLVED / PARTIAL TECHNICAL — definisi konseptual, kolom rancangan, unique key, dan pembagian tanggung jawab retry disepakati; DDL dan kontrak API belum diuji.
 
-Fungsi dan elemen data yang sudah didukung sumber:
-- Antrean acknowledgement baca pengumuman wajib yang dibuat ketika offline.
-- Referensi pengumuman dan versi yang diakui.
-- Identitas pengguna yang membaca.
-- Idempotency key untuk mencegah acknowledgement ganda.
-- Waktu baca, waktu pengiriman, dan waktu konfirmasi server.
-- ACK belum dianggap resmi sebelum server mengonfirmasi; ACK versi lama tidak menggantikan ACK versi baru.
+**Primary key:** `id TEXT NOT NULL PRIMARY KEY`, UUIDv4.
 
-Constraint yang sudah didukung sumber:
+| Kolom | Tipe rancangan | Ketentuan |
+|---|---|---|
+| id | TEXT | PK, UUIDv4, NOT NULL |
+| announcement_id | TEXT | NOT NULL; ID pengumuman server |
+| announcement_version | INTEGER | NOT NULL; versi yang dibaca |
+| user_id | TEXT | NOT NULL; ID pengguna lokal yang membaca |
+| idempotency_key | TEXT | NOT NULL; UUID/token stabil untuk satu ACK |
+| sync_operation_id | TEXT | NULL; referensi operasi pada H-L04 `sync_operations` |
+| read_at | INTEGER | NOT NULL; waktu pengguna membaca |
+| sent_at | INTEGER | NULL; waktu pengiriman terakhir yang dicatat |
+| acknowledged_at | INTEGER | NULL; hanya diisi setelah konfirmasi server |
+| ack_status | TEXT | NOT NULL; PENDING, SENT, ACKNOWLEDGED, FAILED |
+| created_at | INTEGER | NOT NULL; UTC Unix milliseconds |
+
+Constraint dan aturan:
 - UNIQUE (`announcement_id`, `announcement_version`, `user_id`).
-
-Hal yang masih OPEN:
-- Nama/tipe kolom fisik dan primary key.
-- Relasi user lokal ke identitas user/device server.
-- Status antrean, retry count/backoff, penanganan error, dan idempotency lintas retry.
-- Kebijakan retensi/penghapusan setelah ACK server diterima.
+- UNIQUE (`idempotency_key`).
+- ACK resmi hanya setelah server mengonfirmasi; `acknowledged_at` tidak boleh diisi hanya karena request berhasil dikirim.
+- Retry/backoff, jumlah percobaan, dan detail error dikelola oleh H-L04 `sync_operations`; jangan membuat retry engine kedua pada tabel ini.
+- `user_id` adalah ID lokal; pemetaan ke identitas user/device pusat dilakukan oleh lapisan sinkronisasi terautentikasi, bukan FK lintas database.
+- Retensi: pertahankan bukti ACK sampai sinkronisasi server terkonfirmasi dan kebijakan retensi audit terpenuhi; penghapusan lokal tidak boleh mengubah bukti authoritative server.
+- Untuk ACK yang belum terkonfirmasi, data antrean tidak boleh dihapus saat offline, logout, atau aplikasi ditutup.
 
 
 ### H2. Database server pusat
