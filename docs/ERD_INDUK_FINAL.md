@@ -1,4 +1,4 @@
-> **Koreksi ownership dan daftar tabel per 2026-12-10:** tiga tabel pengaturan berada di G; delapan tabel integrasi LOCAL berada di H; `supplier_payments` hanya D; `inventory_batch_allocations` F; `partner_program_rules` LOCAL cache+SERVER authoritative dan `central_partner_rewards` SERVER berada di E. Baseline: E=26 LOCAL+2 SERVER; H=8 LOCAL+30 SERVER; total 173 identitas fisik (141 LOCAL+32 SERVER), 172 nama berbeda. **Daftar relasi, kolom, PK/FK, index, dan constraints tetap belum TECH-VERIFIED.**
+> **Koreksi ownership dan daftar tabel per 2026-12-10:** tiga tabel pengaturan berada di G; delapan tabel integrasi LOCAL berada di H; `supplier_payments` hanya D; `inventory_batch_allocations` F; `partner_program_rules` LOCAL cache+SERVER authoritative dan `central_partner_rewards` SERVER berada di E. Baseline: E=26 LOCAL+2 SERVER; H=8 LOCAL+30 SERVER; total 172 identitas fisik (140 LOCAL+32 SERVER), 171 nama berbeda. `app_update_records` belum disetujui sebagai tabel fisik dan dikeluarkan dari total. **Daftar relasi, kolom, PK/FK, index, dan constraints tetap belum TECH-VERIFIED.**
 
 ### Tahap 7 — Penyusunan ERD Induk Final
 
@@ -631,7 +631,7 @@ Koreksi final: `inventory_purchase_payments` wajib masuk daftar karena sebelumny
 | 133 | business_settings                  | Pengaturan usaha               | MVP Inti     |
 | 134 | business_setting_versions          | Histori versi pengaturan       | MVP Inti     |
 | 135 | document_number_sequences          | Pembentuk nomor dokumen        | MVP Inti     |
-| 136 | app_update_records                 | Cache informasi pembaruan      | MVP Lanjutan |
+
 
 ### 2.8. Kelompok H — Integrasi lokal Android
 
@@ -646,11 +646,13 @@ Koreksi final: `inventory_purchase_payments` wajib masuk daftar karena sebelumny
 | H-L07 | central_announcement_cache | Cache pengumuman pusat | MVP Lanjutan |
 | H-L08 | announcement_acknowledgement_queue | Antrean acknowledgement offline | MVP Lanjutan |
 
+**Kandidat yang belum disahkan:** `app_update_records` muncul pada salah satu daftar ERD yang dibuat assistant, tetapi tidak ditemukan sebagai keputusan eksplisit pengguna atau definisi Data Dictionary. Karena belum ada kebutuhan bisnis yang terverifikasi, tabel ini tidak dihitung dan tidak masuk baseline fisik.
+
 ### 2.9. Ringkasan inventaris database lokal
 
-### 141 tabel
+### 140 tabel
 
-Jumlah inventaris database lokal setelah penggabungan kelompok A–H. Baris H-L01 sampai H-L08 adalah tabel lokal; tabel server tidak dihitung di subtotal ini.
+Jumlah inventaris database lokal yang telah didukung daftar ERD dan Data Dictionary setelah mengecualikan kandidat `app_update_records` yang belum mempunyai sumber persetujuan pengguna. Baris H-L01 sampai H-L08 adalah tabel lokal; tabel server tidak dihitung di subtotal ini.
 
 | Kelompok | Jumlah LOCAL |
 |---|---:|
@@ -660,9 +662,9 @@ Jumlah inventaris database lokal setelah penggabungan kelompok A–H. Baris H-L0
 | D — Keuangan | 21 |
 | E — Loyalitas dan mitra | 26 |
 | F — Persediaan dan aset | 23 |
-| G — Pengaturan dan dokumen | 26 |
+| G — Pengaturan dan dokumen | 25 |
 | H — Integrasi lokal | 8 |
-| **Total LOCAL** | **141** |
+| **Total LOCAL** | **140** |
 
 Catatan audit: jumlah di atas adalah inventaris tabel rancangan, bukan jumlah tabel yang harus langsung dibuat dalam Room. Ada tabel yang hanya diperlukan ketika fitur lanjutan diaktifkan.
 
@@ -1118,9 +1120,9 @@ Rinciannya setelah menghapus duplikasi `supplier_payments` dan memasukkan tabel 
 
 | Database      | Jumlah final inventaris |
 | ------------- | ----------------------- |
-| Android lokal | 141                     |
+| Android lokal | 140                     |
 | Server pusat  | 32                      |
-| Total         | 173                     |
+| Total         | 172                     |
 
 Koreksi pengelompokan:
 
