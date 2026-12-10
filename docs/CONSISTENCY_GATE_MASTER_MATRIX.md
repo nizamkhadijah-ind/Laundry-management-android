@@ -166,7 +166,7 @@ Perbaikan dokumentasi untuk menutup temuan audit tetap diperbolehkan dan harus d
 
 - A1–A7 tetap tujuh identitas desain pada ERD/Inventory/Data Dictionary; A6/A7 belum diimplementasikan pada Room.
 - A5a `business_security_settings` ada pada Data Dictionary dan Room v4 tetapi tidak ada pada ERD Kelompok A atau Master Table Inventory. R-DB-13 P1 menjadi blocker; baseline 177 dipertahankan sampai keputusan eksplisit.
-- `users` dan `registered_devices` pada Room memakai FK tunggal `business_id` → `businesses(id)`, tidak memenuhi composite tenant-aware FK pada Data Dictionary. Dicatat sebagai R-DB-15 P1.
+- FK `users` dan `registered_devices` satu kolom ke root tenant `businesses(id)` dinyatakan sesuai; composite FK digunakan pada relasi antarentitas anak. Tidak ada temuan gap deklarasi tenant FK pada lima entity yang diperiksa.
 - `user_permissions` dan `user_sessions` mendeklarasikan composite FK sesuai tenant scope; runtime belum diuji.
 - Tidak ada build, migration, unit test, integration test, atau device test dalam langkah ini.
 - Tidak ada DDL, Entity, DAO, atau migration yang dibuat/diubah.
