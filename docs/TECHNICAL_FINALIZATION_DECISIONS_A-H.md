@@ -234,3 +234,10 @@ D16/D19 adalah ledger saldo pelanggan, bukan ledger kas:
 
 ### Batas residual tambahan Domain H SERVER
 H22 subscription_invoice_items masih memiliki gap field-level: snapshot nama/jenis paket/add-on, quantity, tax/discount basis, dan rekonsiliasi line_total belum ditetapkan lengkap pada Data Dictionary. Ini tetap OPEN bersama pemilihan engine/API/auth; jangan membuat DDL H22 dengan field asumsi. Keputusan DOC-036 untuk H34–H36 menutup bentuk persyaratan announcement/target/ACK saja, bukan seluruh schema H7–H36.
+
+### Koreksi enum transfer ledger D16/D19 — DEC-108
+
+Kedua ledger harus memiliki transaction_type TRANSFER karena D17/D19A menghasilkan pasangan entry:
+- D16: tambah TRANSFER. Baris TRANSFER wajib memiliki deposit_transfer_id, amount sama dengan header D17, satu OUT pada source_deposit_id dan satu IN pada destination_deposit_id. source_payment_id, source_order_id, reference_transaction_id NULL.
+- D19: tambah TRANSFER. Baris TRANSFER wajib memiliki credit_transfer_id, amount sama dengan header D19A, satu OUT pada source_credit_id dan satu IN pada destination_credit_id. source_payment_id, source_order_id, reference_transaction_id NULL.
+- D17/D19A header dan tepat dua ledger entry TRANSFER wajib commit atomik; status header COMPLETED hanya bila pasangan lengkap dan konsisten. Transfer bukan D7/D8 cash posting.
