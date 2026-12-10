@@ -8,7 +8,7 @@
 - **Status Langkah 2:** COMPLETE — rekonsiliasi identitas Domain A selesai; A11 disahkan melalui DEC-085.
 - **Status Langkah 3:** COMPLETE — audit silang seluruh 178 identitas Domain A–H PASS tanpa pengecualian identitas aktif.
 - **Status Langkah 4:** COMPLETE — CG-05 PASS pada tingkat spesifikasi dokumentasi; seluruh 178 identitas fisik telah dicocokkan dengan ERD dan relasi/FK yang dinyatakan telah dipetakan ke Data Dictionary. Status ini bukan TECH-VERIFIED/DDL/runtime.
-- **Status Langkah 5:** IN PROGRESS — audit dependency dan kesiapan pengujian telah dilakukan; hasil PARTIAL / NOT READY untuk implementasi luas. Blocker tercatat pada Bagian 13 dan Verification Matrix Bagian 2Z.6.
+- **Status Langkah 5:** AUDIT COMPLETE — dependency map dan kesiapan pengujian telah diperiksa serta didokumentasikan. **Hasil readiness: NOT PASS / NOT READY untuk implementasi luas** karena bukti schema export v5, CI kode terbaru, instrumentation/uji fisik, dan test operasional B–H belum tersedia. Langkah 6 belum dijalankan.
 - **Status consistency gate keseluruhan:** **IN PROGRESS** — audit identitas lintas Domain A–H lulus; tahapan consistency gate berikutnya tetap berjalan sesuai enam langkah.
 - **Larangan:** pembuatan/perubahan DDL, Entity, DAO, schema server, dan migration tidak diizinkan berdasarkan dokumen ini saja.
 
