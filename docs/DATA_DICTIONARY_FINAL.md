@@ -2120,7 +2120,7 @@ Mencatat pembayaran kepada pemasok.
 | amount | INTEGER | Rupiah |
 | payment_status | TEXT | PENDING, CONFIRMED, REVERSED |
 | reference_number | TEXT | Nullable |
-| paid_by_user_id | TEXT | Wajib |
+| paid_by_user_id | TEXT | Wajib, FK ke users |
 | paid_at | INTEGER | Wajib |
 | created_at | INTEGER | Wajib |
 
@@ -2345,7 +2345,7 @@ Mencatat perubahan tingkat keanggotaan.
 | id               | TEXT    | PK        |
 | business_id      | TEXT    | Wajib     |
 | membership_id    | TEXT    | FK        |
-| previous_tier_id | TEXT    | Nullable  |
+| previous_tier_id | TEXT    | Nullable, FK ke membership_tiers |
 | new_tier_id      | TEXT    | FK        |
 | change_reason    | TEXT    | Wajib     |
 | effective_at     | INTEGER | Wajib     |
@@ -2795,8 +2795,8 @@ id TEXT PK
 business_id TEXT Wajib
 promotion_id TEXT FK
 audience_type TEXT ALL, SEGMENT, SELECTED_CUSTOMERS
-segment_id TEXT Nullable
-customer_id TEXT Nullable
+segment_id TEXT Nullable, FK ke customer_segments
+customer_id TEXT Nullable, FK ke customers
 created_at INTEGER Wajib
 
 Validasi harus memastikan bentuk target konsisten. Misalnya, target SELECTED_CUSTOMERS harus mempunyai customer_id.
@@ -2833,7 +2833,7 @@ status TEXT PREPARED, OPENED, CONFIRMED_SENT, CANCELLED
 prepared_at INTEGER Wajib
 opened_at INTEGER Nullable
 confirmed_sent_at INTEGER Nullable
-created_by_user_id TEXT Nullable
+created_by_user_id TEXT Nullable, FK ke users
 Membuka WhatsApp tidak berarti pesan sudah dikirim. Pengiriman dikonfirmasi secara manual oleh petugas.
 8.27. Catatan konsolidasi jumlah tabel
 Rekonsiliasi Domain E: terdapat 26 tabel LOCAL (E1–E26) dan 2 tabel SERVER (E27–E28). Dua tabel server tersebut merupakan kebijakan mitra dan katalog hadiah pusat.
@@ -3368,7 +3368,7 @@ Mencatat kerusakan atau kejadian pada aset.
 | description         | TEXT    | Wajib                               |
 | severity            | TEXT    | LOW, MEDIUM, HIGH, CRITICAL         |
 | status              | TEXT    | OPEN, IN_PROGRESS, RESOLVED, CLOSED |
-| reported_by_user_id | TEXT    | Wajib                               |
+| reported_by_user_id | TEXT    | Wajib, FK ke users                  |
 | reported_at         | INTEGER | Wajib                               |
 
 Mencatat kerusakan atau kejadian pada aset.
@@ -3487,7 +3487,7 @@ Menyimpan konfigurasi usaha yang digunakan aplikasi.
 | setting_key        | TEXT    | Wajib, unik per usaha         |
 | setting_value      | TEXT    | JSON atau nilai sederhana     |
 | value_type         | TEXT    | STRING, NUMBER, BOOLEAN, JSON |
-| updated_by_user_id | TEXT    | Nullable                      |
+| updated_by_user_id | TEXT    | Nullable, FK ke users       |
 | updated_at         | INTEGER | Wajib                         |
 
 Contoh pengaturan:
@@ -3521,7 +3521,7 @@ Mencatat versi perubahan pengaturan penting.
 | setting_value_snapshot | TEXT    | Wajib     |
 | effective_from         | INTEGER | Wajib     |
 | effective_until        | INTEGER | Nullable  |
-| changed_by_user_id     | TEXT    | Nullable  |
+| changed_by_user_id     | TEXT    | Nullable, FK ke users |
 | change_reason          | TEXT    | Nullable  |
 | created_at             | INTEGER | Wajib     |
 
@@ -4181,7 +4181,7 @@ Antrean permintaan persetujuan yang membutuhkan otorisasi pusat.
 | target_entity_id        | TEXT    | Wajib                                         |
 | request_payload         | TEXT    | JSON                                          |
 | reason                  | TEXT    | Wajib                                         |
-| requested_by_user_id    | TEXT    | Wajib                                         |
+| requested_by_user_id    | TEXT    | Wajib, FK ke users                          |
 | request_status          | TEXT    | QUEUED, SUBMITTED, APPROVED, REJECTED, FAILED |
 | central_request_id      | TEXT    | Nullable                                      |
 | decision_snapshot       | TEXT    | Nullable                                      |
@@ -4323,9 +4323,9 @@ MVP Lanjutan
 | id | TEXT | PK, UUIDv4, NOT NULL |
 | announcement_id | TEXT | NOT NULL; ID pengumuman server |
 | announcement_version | INTEGER | NOT NULL; versi yang dibaca |
-| user_id | TEXT | NOT NULL; ID pengguna lokal yang membaca |
+| user_id | TEXT | NOT NULL, FK lokal ke A2 `users`; bukan FK lintas database ke identitas pengguna pusat |
 | idempotency_key | TEXT | NOT NULL; UUID/token stabil untuk satu ACK |
-| sync_operation_id | TEXT | NULL; referensi operasi pada H-L04 `sync_operations` |
+| sync_operation_id | TEXT | NULL, FK lokal ke H4 `sync_operations`; mengaitkan ACK dengan operasi sinkronisasi |
 | read_at | INTEGER | NOT NULL; waktu pengguna membaca |
 | sent_at | INTEGER | NULL; waktu pengiriman terakhir yang dicatat |
 | acknowledged_at | INTEGER | NULL; hanya diisi setelah konfirmasi server |
@@ -4381,7 +4381,7 @@ Riwayat proses registrasi.
 | request_idempotency_key | TEXT    | Unik                        |
 | registration_status     | TEXT    | PENDING, APPROVED, REJECTED |
 | submitted_at            | INTEGER | Wajib                       |
-| reviewed_by_admin_id    | TEXT    | Nullable                    |
+| reviewed_by_admin_id    | TEXT    | Nullable, FK ke central_admin_users         |
 | reviewed_at             | INTEGER | Nullable                    |
 | rejection_reason        | TEXT    | Nullable                    |
 | created_at              | INTEGER | Wajib                       |
@@ -4471,11 +4471,11 @@ Mencatat perubahan paket dan langganan.
 | ------------------- | ------- | ------------------------------------------------- |
 | id                  | TEXT    | PK                                                |
 | subscription_id     | TEXT    | FK                                                |
-| previous_package_id | TEXT    | Nullable                                          |
-| new_package_id      | TEXT    | Nullable                                          |
+| previous_package_id | TEXT    | Nullable, FK ke subscription_packages        |
+| new_package_id      | TEXT    | Nullable, FK ke subscription_packages        |
 | change_type         | TEXT    | CREATED, UPGRADED, DOWNGRADED, RENEWED, CANCELLED |
 | reason              | TEXT    | Nullable                                          |
-| changed_by_admin_id | TEXT    | Nullable                                          |
+| changed_by_admin_id | TEXT    | Nullable, FK ke central_admin_users          |
 | created_at          | INTEGER | Wajib                                             |
 
 ### H15. `package_addons`
@@ -4520,10 +4520,10 @@ Hak fitur efektif yang dimiliki usaha.
 | central_business_id          | TEXT    | FK        |
 | feature_id                   | TEXT    | FK        |
 | feature_value                | TEXT    | Wajib     |
-| source_subscription_id       | TEXT    | Nullable  |
-| source_addon_subscription_id | TEXT    | Nullable  |
-| source_trial_id              | TEXT    | Nullable  |
-| source_manual_grant_id       | TEXT    | Nullable  |
+| source_subscription_id       | TEXT    | Nullable, FK ke business_subscriptions |
+| source_addon_subscription_id | TEXT    | Nullable, FK ke business_addon_subscriptions |
+| source_trial_id              | TEXT    | Nullable, FK ke business_trials |
+| source_manual_grant_id       | TEXT    | Nullable, FK ke manual_feature_grants |
 | effective_from               | INTEGER | Wajib     |
 | effective_until              | INTEGER | Nullable  |
 | created_at                   | INTEGER | Wajib     |
@@ -4986,3 +4986,75 @@ Suplemen ini melengkapi target relasi yang sebelumnya hanya ditulis sebagai `FK`
 | G13 `communication_logs` | `customer_id` nullable, `message_template_id` nullable, `promotion_communication_id` nullable | Setiap log dapat tidak terkait komunikasi promosi atau menunjuk tepat satu E26 `promotion_communications`; satu komunikasi promosi dapat menghasilkan nol atau banyak log. |
 
 **Keputusan relasi promosi–komunikasi:** G13 `communication_logs.promotion_communication_id` adalah satu-satunya FK kanonis menuju E26 `promotion_communications`. Relasi E26 1:N G13; FK nullable pada G13 memungkinkan log operasional yang tidak terkait promosi. E26 tidak menyimpan `communication_log_id`.
+
+
+## Suplemen relasi Langkah 4 — rekonsiliasi FK tambahan lintas domain
+
+Pemetaan berikut melengkapi CG-05-04. Target FK dan kardinalitas dibaca bersama definisi kolom di tabel masing-masing. FK nullable berarti child dapat tanpa parent; relasi berperan ganda dibedakan berdasarkan nama kolom. Ini kontrak spesifikasi, bukan bukti DDL/runtime.
+
+| Tabel child | Kolom/peran | Parent | Kardinalitas dan ketentuan |
+|---|---|---|---|
+| A11 business_security_settings | business_id PK/FK | businesses | Satu business memiliki 0..1 pengaturan; setiap pengaturan wajib milik satu business. |
+| G3 document_number_sequences | business_id | businesses | Satu business memiliki 0..N sequence. |
+| D3A payment_settlements | created_by_user_id, completed_by_user_id | users | Pembuat wajib; penyelesai opsional. |
+| D3 payments | settlement_id | payment_settlements | Setiap payment wajib pada satu settlement; settlement 0..N payments. |
+| D8A account_adjustments | financial_account_id, requested_by_user_id, approved_by_user_id | financial_accounts, users | Akun dan pemohon wajib; approver opsional sebelum POSTED. |
+| D8A account_adjustments | source posting | D7 financial_transactions | Satu adjustment menghasilkan 0..1 financial transaction. |
+| D23 cash_counts | financial_account_id, counted_by_user_id, approved_by_user_id | financial_accounts, users | Akun dan penghitung wajib; approver opsional. |
+| D23 cash_counts | account_adjustment_id nullable UNIQUE | D8A account_adjustments | Count menghasilkan 0..1 adjustment; adjustment maksimal ditautkan ke satu count. |
+| D22 owner_funding_transactions | owner_user_id, requested_by_user_id, approved_by_user_id, financial_account_id | users, financial_accounts | Owner, pemohon, akun wajib; approver opsional. |
+| D22 owner_funding_transactions | source posting | D7 financial_transactions | Satu owner funding transaction menghasilkan 0..1 financial transaction. |
+| D17 customer_deposit_transfers | source_deposit_id, destination_deposit_id | D15 customer_deposits | Transfer menunjuk satu deposit asal dan satu deposit tujuan. |
+| D17 customer_deposit_transfers | deposit_transfer_id pada ledger | D16 customer_deposit_transactions | Transfer COMPLETED menghasilkan tepat dua mutasi OUT/IN. |
+| D19A customer_credit_transfers | source_credit_id, destination_credit_id | D18 customer_credits | Transfer menunjuk satu kredit asal dan satu kredit tujuan yang berbeda. |
+| D19A customer_credit_transfers | credit_transfer_id pada ledger | D19 customer_credit_transactions | Transfer COMPLETED menghasilkan tepat dua mutasi OUT/IN. |
+| E4 membership_tier_history | membership_id, previous_tier_id nullable, new_tier_id | customer_memberships, membership_tiers | Membership dan tier baru wajib; tier sebelumnya opsional. |
+| E17 partner_point_transactions | partner_profile_id, point_lot_id nullable, source_order_id nullable, reference_transaction_id nullable | perfume_partner_profiles, partner_point_lots, orders, self-reference | Profil wajib; lot/order/reversal reference opsional sesuai jenis mutasi. |
+| E18 partner_credit_exchange_requests | partner_profile_id | perfume_partner_profiles | Setiap permintaan menunjuk satu profil mitra. |
+| E19 partner_credit_exchange_allocations | exchange_request_id, credit_lot_id | partner_credit_exchange_requests, partner_credit_lots | Setiap alokasi menunjuk satu permintaan dan satu lot. |
+| E21 partner_reward_redemptions | partner_profile_id, reward_id | perfume_partner_profiles, partner_rewards LOCAL cache | Setiap penukaran menunjuk satu profil dan satu reward cache. |
+| E22 partner_point_redemption_allocations | redemption_id, point_lot_id | partner_reward_redemptions, partner_point_lots | Setiap alokasi menunjuk satu penukaran dan satu lot poin. |
+| E24 promotion_audiences | promotion_id, segment_id nullable, customer_id nullable | promotions, customer_segments, customers | Promosi wajib; segmen/pelanggan opsional sesuai audience_type. |
+| E26 promotion_communications | promotion_id, customer_id, created_by_user_id nullable | promotions, customers, users | Promosi/pelanggan wajib; pembuat opsional. |
+| E27 partner_program_rules SERVER | created_by_admin_id | central_admin_users SERVER | Setiap versi aturan dibuat satu admin; tidak ada FK lintas database ke E12 LOCAL cache. |
+| F11 inventory_purchase_payments | purchase_id, supplier_payment_id | inventory_purchases, supplier_payments | Setiap alokasi menunjuk satu pembelian dan satu pembayaran pemasok. |
+| F17 inventory_batch_allocations | inventory_movement_id, stock_batch_id | inventory_movements, inventory_stock_batches | Setiap alokasi menunjuk satu mutasi dan satu batch. |
+| F20 asset_incidents | asset_id, reported_by_user_id | business_assets, users | Insiden menunjuk satu aset dan satu pelapor. |
+| F22 asset_maintenance_records | asset_id, schedule_id nullable, incident_id nullable, created_by_user_id | business_assets, asset_maintenance_schedules, asset_incidents, users | Aset/pembuat wajib; jadwal/insiden opsional. |
+| F23 asset_maintenance_costs | maintenance_record_id, expense_id nullable | asset_maintenance_records, expenses | Catatan perawatan wajib; expense opsional. |
+| G1 business_settings | business_id, updated_by_user_id nullable | businesses, users | Business wajib; updater opsional. |
+| G2 business_setting_versions | business_id, changed_by_user_id nullable | businesses, users | Business wajib; aktor perubahan opsional. |
+| G17 payment_attachments | payment_id, attachment_id | payments, attachments | Setiap relasi lampiran menunjuk satu payment dan satu attachment. |
+| G18 asset_attachments | asset_id, attachment_id | business_assets, attachments | Setiap relasi lampiran menunjuk satu aset dan satu attachment. |
+| G19 maintenance_attachments | maintenance_record_id, attachment_id | asset_maintenance_records, attachments | Setiap relasi lampiran menunjuk satu catatan perawatan dan satu attachment. |
+| G22 backup_files | backup_job_id | backup_jobs | Setiap file backup milik satu job. |
+| G23 restore_jobs | backup_job_id nullable | backup_jobs | Restore dapat merujuk 0..1 job backup. |
+| G25 data_export_files | export_job_id | export_jobs | Setiap file ekspor milik satu job. |
+| H1 business_registration_requests LOCAL | business_id | businesses | Setiap permintaan registrasi lokal milik satu business. |
+| H6 sync_conflicts LOCAL | operation_id | sync_operations | Setiap konflik menunjuk satu operasi sinkronisasi. |
+| H-L08 announcement_acknowledgement_queue LOCAL | sync_operation_id nullable, user_id | sync_operations, users LOCAL | Operasi sinkronisasi opsional; user lokal wajib. announcement_id tetap ID eksternal server. |
+| H8 business_registrations SERVER | central_business_id, reviewed_by_admin_id nullable | central_businesses, central_admin_users | Business pusat wajib; reviewer opsional. |
+| H9 business_registration_services SERVER | registration_id | business_registrations | Setiap layanan milik satu registrasi. |
+| H12 package_feature_assignments SERVER | package_id, feature_id | subscription_packages, package_features | Setiap assignment menunjuk satu paket dan satu fitur. |
+| H13 business_subscriptions SERVER | central_business_id, package_id | central_businesses, subscription_packages | Setiap langganan menunjuk satu business dan satu paket. |
+| H14 subscription_history SERVER | subscription_id, previous_package_id nullable, new_package_id nullable, changed_by_admin_id nullable | business_subscriptions, subscription_packages, central_admin_users | Histori wajib menunjuk satu langganan; paket lama/baru dan admin opsional. |
+| H16 business_addon_subscriptions SERVER | central_business_id, addon_id | central_businesses, package_addons | Setiap langganan add-on menunjuk satu business dan satu add-on. |
+| H17 business_feature_entitlements SERVER | central_business_id, feature_id, empat source_*_id nullable | central_businesses, package_features, business_subscriptions, business_addon_subscriptions, business_trials, manual_feature_grants | Business/fitur wajib; tepat satu dari empat FK sumber wajib terisi. |
+| H18 manual_feature_grants SERVER | central_business_id, feature_id, granted_by_admin_id | central_businesses, package_features, central_admin_users | Business, fitur, admin pemberi wajib. |
+| H20 business_trials SERVER | central_business_id, trial_policy_id | central_businesses, trial_policies | Setiap trial menunjuk satu business dan satu kebijakan trial. |
+| H21 subscription_invoices SERVER | central_business_id | central_businesses | Setiap invoice milik satu business pusat. |
+| H22 subscription_invoice_items SERVER | invoice_id | subscription_invoices | Setiap item milik satu invoice. |
+| H23 subscription_payments SERVER | invoice_id | subscription_invoices | Setiap pembayaran milik satu invoice. |
+| H24 business_licenses SERVER | central_business_id | central_businesses | Setiap lisensi milik satu business pusat. |
+| H26 device_license_bindings SERVER | license_id, device_id | business_licenses, central_devices | Setiap binding menunjuk satu lisensi dan satu perangkat. |
+| H27 license_claims SERVER | license_id, device_id | business_licenses, central_devices | Setiap klaim menunjuk satu lisensi dan satu perangkat. |
+| H29 central_admin_sessions SERVER | admin_user_id | central_admin_users | Setiap sesi menunjuk satu admin. |
+| H30 central_admin_audit_logs SERVER | admin_user_id nullable | central_admin_users | Log boleh tanpa admin teridentifikasi. |
+| H31 central_approval_requests SERVER | central_business_id | central_businesses | Setiap permintaan milik satu business; target_entity_id bukan FK polimorfik. |
+| H32 central_approval_decisions SERVER | approval_request_id, decided_by_admin_id | central_approval_requests, central_admin_users | Setiap keputusan menunjuk satu permintaan dan satu admin. |
+| H33 sync_events SERVER | central_business_id | central_businesses | Setiap event sinkronisasi milik satu business. |
+| H34 central_announcements SERVER | created_by_admin_id | central_admin_users | Setiap pengumuman dibuat satu admin. |
+| H35 announcement_targets SERVER | announcement_id | central_announcements | Setiap target milik satu pengumuman; target_reference_id bukan FK. |
+| H36 announcement_acknowledgements SERVER | announcement_id, central_business_id | central_announcements, central_businesses | Setiap ACK menunjuk satu pengumuman dan satu business. |
+
+Referensi eksternal non-FK: E12 central_rule_id, E20 central_reward_id, E17 central_approval_id, E18 product_reference_id, H-L07/H-L08 announcement_id, H31 target_entity_id, dan H35 target_reference_id menunjuk identitas/payload pusat atau target heterogen. Tidak dibuat FK lintas database atau FK polimorfik palsu. Audit tipe, composite FK tenant-aware, UNIQUE/CHECK, index, dan referential action tetap terpisah.
