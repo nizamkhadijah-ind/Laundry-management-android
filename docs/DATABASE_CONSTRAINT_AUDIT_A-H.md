@@ -289,3 +289,14 @@ Schema Room v4 memuat `business_security_settings`, tetapi nama tersebut tidak d
 | H | 0/8 entity lokal; tidak ada server schema/migration atau test harness di repository. Blueprint awal hanya lima dari 30 tabel server dan tidak lengkap. | **NOT IMPLEMENTED IN AUDITED MAIN / TECHNICAL VERIFICATION NOT APPLICABLE YET**. Backend/schema H belum menjadi artefak repository yang dapat diuji. |
 
 Tidak ada build, migration, unit test, integration test, atau uji perangkat yang dijalankan pada audit ini. Bukti test yang disebut di atas adalah isi source test, bukan hasil eksekusi pada commit audit.
+
+
+### 10.5.1 Pemeriksaan seluruh 76 fragmen SQL historis
+Penelusuran dilanjutkan ke tiga berkas fragmen SQL literal hasil ekstraksi transkrip, bukan hanya blueprint naratif:
+
+- Fragmen Domain D yang relevan tetap terbatas pada dua CREATE TABLE (`financial_accounts`, `payments`), CHECK lima-source lama untuk `financial_transactions` (muncul berulang dengan variasi CASE), dan satu index `payment_order_allocations(business_id, order_id)`. Tidak ditemukan definisi tabel lengkap untuk settlement, allocation, account posting, expense, refund, receivable, deposit/credit ledger, account adjustment, owner funding, atau cash count.
+- Fragmen Domain H menambah satu partial unique index historis `device_license_bindings(business_id, device_id) WHERE binding_status='ACTIVE'`. Ini hanya index tanpa definisi tabel/constraint induk; tidak membuktikan tabel H-S20 dapat dibuat atau diuji. DDL tabel server H tetap hanya lima CREATE TABLE pada blueprint awal.
+- Fragmen CHECK finansial lima-source dan variasi tiga-source adalah potongan historis yang tidak konsisten satu sama lain serta telah disupersede oleh kontrak final tujuh-source DEC-081/084. Fragmen tidak boleh digabungkan secara mekanis menjadi migration.
+- Fragmen SQL lainnya terutama untuk Domain A–C/E/F dan indeks generik; tidak menutup kekosongan DDL Domain D/H.
+
+Kesimpulan provenance tidak berubah: arsip SQL menyediakan bukti desain parsial dan beberapa constraint/index terisolasi, bukan schema executable lengkap untuk D/H.
