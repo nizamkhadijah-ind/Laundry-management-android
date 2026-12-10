@@ -91,7 +91,6 @@ CREATE TABLE `receipt_template_versions` (
   ,UNIQUE (business_id,template_id,version_number)
   ,CHECK (version_number>0)
   ,CHECK (effective_until IS NULL OR effective_until>effective_from)
-  ,CHECK (json_valid(template_config))
   ,FOREIGN KEY (business_id,template_id) REFERENCES receipt_templates (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
   ,FOREIGN KEY (business_id,created_by_user_id) REFERENCES users (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
 );
@@ -113,7 +112,6 @@ CREATE TABLE `receipt_documents` (
   ,UNIQUE (business_id,document_number)
   ,CHECK (document_type IN ('ORDER_RECEIPT','PAYMENT_RECEIPT'))
   ,CHECK ((document_type='ORDER_RECEIPT' AND order_id IS NOT NULL AND payment_id IS NULL) OR (document_type='PAYMENT_RECEIPT' AND payment_id IS NOT NULL AND order_id IS NULL))
-  ,CHECK (json_valid(document_snapshot))
   ,FOREIGN KEY (business_id,template_version_id) REFERENCES receipt_template_versions (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
   ,FOREIGN KEY (business_id,order_id) REFERENCES orders (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
   ,FOREIGN KEY (business_id,payment_id) REFERENCES payments (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
@@ -162,7 +160,7 @@ CREATE TABLE `reminder_instances` (
   UNIQUE (`business_id`, `id`)
   ,CHECK (status IN ('PENDING','SHOWN','DISMISSED','COMPLETED','CANCELLED'))
   ,CHECK (repeat_number>=0)
-  ,CHECK ((target_order_id IS NOT NULL)+(target_payment_id IS NOT NULL)+(target_entity_id IS NOT NULL)<=1)
+  ,CHECK ((target_type='ORDER' AND target_order_id IS NOT NULL AND target_payment_id IS NULL AND target_entity_type IS NULL AND target_entity_id IS NULL) OR (target_type='PAYMENT' AND target_payment_id IS NOT NULL AND target_order_id IS NULL AND target_entity_type IS NULL AND target_entity_id IS NULL) OR (target_type IN ('PICKUP','DELIVERY','OTHER') AND target_order_id IS NULL AND target_payment_id IS NULL AND ((target_entity_type IS NULL AND target_entity_id IS NULL) OR (target_entity_type IS NOT NULL AND target_entity_id IS NOT NULL))))
   ,FOREIGN KEY (business_id,reminder_rule_id) REFERENCES reminder_rules (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
   ,FOREIGN KEY (business_id,target_order_id) REFERENCES orders (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
   ,FOREIGN KEY (business_id,target_payment_id) REFERENCES payments (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
@@ -263,7 +261,6 @@ CREATE TABLE `communication_logs` (
   ,CHECK (status IN ('PREPARED','OPENED','CONFIRMED_SENT','CANCELLED'))
   ,CHECK ((status='OPENED' AND opened_at IS NOT NULL) OR status<>'OPENED')
   ,CHECK ((status='CONFIRMED_SENT' AND confirmed_sent_at IS NOT NULL) OR status<>'CONFIRMED_SENT')
-  ,CHECK (json_valid(message_snapshot))
   ,FOREIGN KEY (business_id,customer_id) REFERENCES customers (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
   ,FOREIGN KEY (business_id,message_template_id) REFERENCES message_templates (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
   ,FOREIGN KEY (business_id,prepared_by_user_id) REFERENCES users (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
@@ -287,7 +284,7 @@ CREATE TABLE `attachments` (
   ,CHECK (length(checksum_sha256)=64)
   ,CHECK (attachment_type IN ('PHOTO','PAYMENT_PROOF','DOCUMENT','OTHER'))
   ,CHECK (status IN ('ACTIVE','MISSING','DELETED'))
-  ,CHECK (storage_path NOT LIKE 'content://%' AND storage_path NOT LIKE '/%')
+  ,CHECK (storage_path NOT LIKE 'content://%' AND storage_path NOT LIKE '/%' AND storage_path NOT LIKE '../%' AND storage_path NOT LIKE '%/../%' AND storage_path NOT LIKE '%/..')
   ,FOREIGN KEY (business_id) REFERENCES businesses (id) ON DELETE RESTRICT ON UPDATE NO ACTION
   ,FOREIGN KEY (business_id,created_by_user_id) REFERENCES users (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
 );
@@ -500,3 +497,24 @@ WHEN NOT (
  (OLD.status='RUNNING' AND NEW.status IN ('COMPLETED','FAILED','ROLLED_BACK'))
 )
 BEGIN SELECT RAISE(ABORT,'invalid restore state transition'); END;
+
+CREATE TRIGGER trg_g13_promotional_consent BEFORE INSERT ON communication_logs
+WHEN NEW.message_category='PROMOTIONAL'
+BEGIN
+ SELECT CASE WHEN NEW.customer_id IS NULL OR COALESCE((SELECT consent_status FROM customer_consents
+   WHERE business_id=NEW.business_id AND customer_id=NEW.customer_id AND consent_type='MARKETING'
+   ORDER BY created_at DESC,id DESC LIMIT 1),'REVOKED')<>'GRANTED'
+ THEN RAISE(ABORT,'promotional communication requires current MARKETING consent') END;
+END;
+CREATE TRIGGER trg_g22_attachment_active BEFORE INSERT ON backup_files
+WHEN NEW.file_category='ATTACHMENT'
+BEGIN
+ SELECT CASE WHEN (SELECT status FROM attachments WHERE business_id=NEW.business_id AND id=NEW.attachment_id)<>'ACTIVE'
+ THEN RAISE(ABORT,'backup attachment must reference ACTIVE attachment') END;
+END;
+CREATE TRIGGER trg_g21_full_backup_no_missing BEFORE UPDATE OF status ON backup_jobs
+WHEN NEW.status='COMPLETED' AND NEW.backup_scope='FULL'
+BEGIN
+ SELECT CASE WHEN EXISTS (SELECT 1 FROM attachments WHERE business_id=NEW.business_id AND status='MISSING')
+ THEN RAISE(ABORT,'FULL backup cannot complete while an attachment is MISSING') END;
+END;
