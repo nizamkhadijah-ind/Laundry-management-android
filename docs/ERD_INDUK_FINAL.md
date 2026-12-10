@@ -1844,7 +1844,7 @@ flowchart TD
 
 ### Aturan khusus `financial_transactions`
 
-Satu baris transaksi keuangan harus mempunyai tepat satu dari enam sumber:
+Satu baris transaksi keuangan harus mempunyai tepat satu dari tujuh sumber:
 
 * `payment_id`;
 
@@ -1856,7 +1856,7 @@ Satu baris transaksi keuangan harus mempunyai tepat satu dari enam sumber:
 
 * `account_transfer_id`;
 
-* `account_adjustment_id`.
+* `account_adjustment_id`;
 * `owner_funding_transaction_id`.
 
 Gunakan CHECK constraint untuk memastikan hanya satu sumber yang terisi, ditambah unique partial index untuk mencegah sumber yang sama diposting dua kali.
@@ -2686,7 +2686,7 @@ A: identitas/pengguna/akses; E: loyalitas dan program mitra termasuk aturan cach
 
 
 ## R-FIN-07 — keputusan konseptual final (10 Desember 2026)
-Kas kecil menggunakan akun PETTY_CASH; top-up melalui transfer internal; pengeluaran melalui expenses/expense_payment_allocations; cash count adalah snapshot dan selisih yang disetujui owner memakai account_adjustments. Kontribusi modal, return modal, prive, pinjaman pemilik, dan pembayaran kembali memakai D22 owner_funding_transactions serta FK sumber ketujuh financial_transactions. Klasifikasi ekuitas/kewajiban dipisahkan dari pendapatan/biaya. Status spesifikasi selesai; DDL, constraints, atomicity/idempotency, reversal, dan pengujian teknis tetap terbuka.
+Kas kecil menggunakan akun PETTY_CASH; top-up melalui transfer internal; pengeluaran melalui expenses/expense_payment_allocations; setiap cash count tersimpan di D23 `cash_counts`; selisih nonnol yang disetujui owner menghasilkan satu `account_adjustments` tertaut. Kontribusi modal, return modal, prive, pinjaman pemilik, dan pembayaran kembali memakai D22 owner_funding_transactions serta FK sumber ketujuh financial_transactions. Klasifikasi ekuitas/kewajiban dipisahkan dari pendapatan/biaya. Status spesifikasi selesai; DDL, constraints, atomicity/idempotency, reversal, dan pengujian teknis tetap terbuka.
 
 
 ### D22 — owner_funding_transactions
