@@ -222,3 +222,8 @@ Audit source Room mengonfirmasi `users.business_id` dan `registered_devices.busi
 `audit_logs` dan `onboarding_progress` tetap terdaftar sebagai desain Domain A tetapi belum memiliki Room entity/DAO/repository pada source tree yang diaudit. Hal tersebut merupakan gap implementasi, bukan konflik identitas dokumen.
 
 Tidak ada DDL, Entity, DAO, atau migration yang dibuat/diubah dalam rekonsiliasi ini.
+
+
+## 14. Audit fisik per domain — rujukan Tahap 5
+
+DOC-014 `DATABASE_PHYSICAL_AUDIT_STAGE5.md` menjadi catatan audit status per domain dan urutan TECH-VERIFY per slice. Dokumen ini tidak menggantikan kontrak fisik kanonis pada file ini atau definisi atribut pada Data Dictionary. Status identity PASS tidak sama dengan DDL/TECH-VERIFIED. Seluruh kolom, PK/FK, composite FK, UNIQUE/CHECK, index, referential action, migration, dan runtime constraint harus dibuktikan untuk tabel yang termasuk slice aktif. Tidak ada otorisasi global DDL/schema freeze dari audit Tahap 5.

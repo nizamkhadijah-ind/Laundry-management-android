@@ -1,0 +1,95 @@
+# Audit Spesifikasi Fisik Database per Domain — Tahap 5 (DOC-014)
+
+**Tanggal:** 10 Desember 2026  
+**Status deliverable:** COMPLETE untuk audit dokumentasi dan penetapan urutan TECH-VERIFY.  
+**Status schema global:** NOT PASSED / BLOCKED. Dokumen ini bukan persetujuan global schema freeze dan bukan DDL siap migrasi.
+
+## 1. Tujuan dan batas audit
+
+Tahap 5 memeriksa kesiapan spesifikasi fisik database per domain dengan membedakan:
+- **Identity PASS:** identitas, ownership, dan lokasi LOCAL/SERVER cocok.
+- **Specification PARTIAL:** definisi atribut/relasi/aturan tersedia, tetapi belum seluruhnya terbukti lengkap dan konsisten pada tingkat kolom.
+- **DDL/TECH-VERIFY OPEN:** belum ada bukti DDL final yang dapat dieksekusi, constraints/index/referential actions teruji, migration, dan runtime test lengkap.
+
+Audit menggunakan Master Table Inventory, ERD Induk Final, Data Dictionary Final, Database Physical Specification, Business Rules, Decision Register, Roadmap, serta catatan audit domain yang sudah ada. Status di bawah adalah sintesis bukti dokumentasi yang tercatat; bukan klaim bahwa seluruh 178 tabel telah diuji ulang secara independen.
+
+**Tidak termasuk:** membuat/mengubah DDL, Room Entity/DAO, server schema, migration, atau source aplikasi; menutup keputusan OPEN/DEFERRED; menetapkan PostgreSQL final; atau mengesahkan global schema freeze.
+
+## 2. Baseline identitas
+
+- 178 identitas fisik: 146 LOCAL + 32 SERVER.
+- 177 nama tabel berbeda karena satu nama dapat mewakili identitas fisik terpisah di database LOCAL dan SERVER.
+- `app_update_records` tetap kandidat dan tidak dihitung.
+- A8–A10 merupakan legacy pointers ke G1–G3, bukan tabel fisik tambahan.
+- Domain H LOCAL/SERVER dan Domain E LOCAL/SERVER tetap dipisahkan; tidak ada FK lintas database.
+
+## 3. Hasil per domain
+
+| Domain | Identitas/ownership | Definisi kolom | Relasi & constraint | DDL/migration | Catatan utama |
+|---|---|---|---|---|---|
+| A — Identitas & akses (11 LOCAL) | PASS pada rekonsiliasi identitas | PARTIAL | PARTIAL | OPEN | A1–A7 cocok pada audit historis 7/7; A11 ditambahkan setelahnya. Source Room yang pernah diperiksa mencakup lima entity; A6/A7 belum memiliki Entity/DAO/repository. A11 belum termasuk audit fisik historis. |
+| B — CRM, katalog, order (15 LOCAL) | PASS | PARTIAL | PARTIAL | OPEN | Definisi DD tersedia; konflik historis field harus diselesaikan terhadap sumber kanonis. Arsip hanya memuat empat blok CREATE TABLE parsial, bukan DDL lengkap 15 tabel. |
+| C — Produksi, QC, handover (15 LOCAL) | PASS | PARTIAL | PARTIAL | OPEN | Relasi lintas B/C/D/E dan aturan snapshot, rework, handover, poin perlu dibuktikan melalui FK/constraint/transaksi. Index konseptual belum dibuktikan sebagai index fisik. |
+| D — Keuangan (26 LOCAL) | PASS | PARTIAL | PARTIAL | OPEN | Settlement, tiga jenis alokasi, tujuh source FK financial_transactions, transfer ledger, approval, dan R-FIN-07 telah direkonsiliasi konseptual. Atomic posting, idempotency, reversal, constraint, dan rekonstruksi saldo belum TECH-VERIFIED. |
+| E — Membership/loyalty/mitra (28: 26 LOCAL + 2 SERVER) | PASS | PARTIAL | PARTIAL | OPEN | Source of truth cache vs server sudah dipisahkan; tidak ada FK lintas DB. DDL lokal/server, aturan grant, ledger, dan sync belum diuji. |
+| F — Persediaan/aset (23 LOCAL) | PASS | PARTIAL | PARTIAL | OPEN | Inventory movement sebagai ledger, accepted receipt, batch allocation, stocktake, dan batas Domain D/F telah dijelaskan; valuasi FIFO vs weighted average masih OPEN. |
+| G — Pengaturan/dokumen/backup (25 LOCAL) | PASS | PARTIAL | PARTIAL | OPEN | Snapshot nota dan backup/restore sudah dijelaskan; uji pemulihan aktual belum ada. FK, unique/index, referential action dan DDL belum lengkap. |
+| H — Integrasi pusat (38: 8 LOCAL + 30 SERVER) | PASS pada identitas/boundary | PARTIAL/OPEN | OPEN | OPEN | H-L07/H-L08 belum memiliki definisi kolom/PK/unique final. API, auth, payload, ACK, retry, conflict policy, dan PostgreSQL masih deferred/open. |
+
+**Makna PASS:** hanya berlaku untuk identitas, ownership, atau boundary yang disebutkan. Tidak boleh diperluas menjadi PASS untuk seluruh schema domain.
+
+## 4. Gap lintas domain yang wajib ditutup per slice
+
+Sebelum sebuah tabel dinyatakan siap implementasi, bukti harus tersedia untuk:
+
+1. Nama kolom, tipe fisik, satuan, nullability, default, dan enum.
+2. PK, FK, composite FK tenant-aware, serta unique parent key yang cocok.
+3. UNIQUE, CHECK, index yang diturunkan dari query/use case, dan referential action per relasi.
+4. Tenant isolation dan default-deny/otorisasi pada akses data.
+5. Source of truth, snapshot, soft-delete/archive, append-only ledger, dan audit.
+6. Atomicity, idempotency, batas alokasi, reversal, dan concurrency untuk aturan lintas baris.
+7. Migration berurutan, non-destructive, dan kompatibilitas data lama.
+8. Test schema/DAO/repository, negative constraint tests, migration tests, serta acceptance perangkat jika slice berjalan di Android.
+
+Tidak semua aturan dapat dipaksakan oleh CHECK SQL tunggal. Aturan agregat/antarbaris harus dijaga oleh transaksi, unique key, locking, atau mekanisme konsistensi yang sesuai dan diuji.
+
+## 5. Urutan TECH-VERIFY yang direkomendasikan
+
+Urutan berikut adalah rekomendasi engineering, bukan keputusan bisnis baru:
+
+1. **Domain A / M1 slice aktif:** verifikasi hanya tabel yang menjadi dependensi sub-milestone aktif. M1-01/M1-02 tidak otomatis mengizinkan seluruh A1–A11. Pastikan relasi ke root tenant, composite FK anak, unique parent key, dan kontrak PIN/session yang telah disetujui.
+2. **Domain B / M2–M3:** pelanggan/katalog lebih dulu, kemudian order dan revision; jangan membuat work-group lanjutan sebelum scope diaktifkan.
+3. **Domain C / M4:** stage snapshot, event, QC/rework, dan batas handover setelah kontrak order B stabil.
+4. **Domain D / M5:** mulai dari akun/metode/settlement/payment/alokasi; ledger, deposit/credit, refund, transfer, owner funding, cash count diuji sebagai slice atomik.
+5. **Domain G / M1/M5/M6:** pengaturan dan nomor dokumen sesuai milestone; receipt snapshot dan backup/restore diuji pada milestone masing-masing.
+6. **Domain F dan E:** tetap lanjutan; jangan menjadi blocker implementasi lokal awal.
+7. **Domain H:** ditahan sampai keputusan backend/API/auth/sync/conflict dan pilihan database server cukup final.
+
+## 6. Blocker dan keputusan yang tidak boleh diasumsikan
+
+- PostgreSQL server masih kandidat (DEC-058 OPEN).
+- H endpoint/payload/auth/versioning/ACK/retry/conflict policy belum dibekukan.
+- H-L07/H-L08 tetap OPEN; jangan menebak kolom atau key.
+- FIFO vs weighted average dan aturan konversi unit masih OPEN.
+- Parameter keamanan, enkripsi, key recovery, dan retensi mengikuti DEC-OPEN terkait.
+- Composite FK, CHECK/UNIQUE/index, referential actions, serta migration masih membutuhkan verifikasi per tabel.
+- Global DDL dan global schema freeze tidak diotorisasi oleh penyelesaian audit ini.
+
+## 7. Exit criteria TECH-VERIFY per slice
+
+Sebuah slice boleh maju ke implementasi fisik hanya jika:
+- keputusan yang diperlukan untuk slice berstatus approved;
+- setiap tabel slice memiliki definisi kolom/PK/FK/UNIQUE/CHECK/index/referential action;
+- ERD, Data Dictionary, Physical Spec, Business Rules, dan test case saling cocok;
+- transaksi/idempotency/reversal/audit ditetapkan bila relevan;
+- DDL/Room schema atau server migration dapat dibangun dan divalidasi;
+- migration tests dan constraint-negative tests lulus;
+- untuk Android: build, test, dan uji perangkat fisik direkam.
+
+Jika satu item belum ada, status slice tetap BLOCKED/PARTIAL dan implementasi tidak boleh menebak.
+
+## 8. Putusan Tahap 5
+
+Tahap 5 selesai sebagai **audit dokumentasi fisik per domain dan penetapan urutan verifikasi**. Tidak ada domain yang dinyatakan TECH-VERIFIED secara menyeluruh. Domain A adalah kandidat slice pertama karena menjadi fondasi M1, tetapi kelulusan harus dinilai per sub-milestone dan per tabel, bukan otomatis seluruh Domain A.
+
+Consistency Gate keseluruhan tetap **NOT PASSED / BLOCKED** untuk global schema freeze. Langkah berikutnya adalah audit final dokumentasi dan penetapan daftar keputusan/bukti yang masih menghalangi tiap slice; bukan pembuatan DDL global.

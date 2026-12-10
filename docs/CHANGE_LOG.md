@@ -267,3 +267,12 @@ Format entri: YYYY-MM-DD | DOC/DEC ID | perubahan | alasan | dampak | migration 
 - Status KDF/lockout, owner recovery, enkripsi database/backup, key recovery, retensi, target performa numerik, Android/printer compatibility tetap TBD/OPEN; tidak ada keputusan baru yang disahkan.
 - Dokumentasi saja: tidak ada source aplikasi, DDL, Room Entity/DAO, schema, migration, atau workflow CI yang diubah.
 
+
+
+## 10 Desember 2026 — Tahap 5: audit spesifikasi fisik database per domain
+
+- Ditambahkan DOC-014 `docs/DATABASE_PHYSICAL_AUDIT_STAGE5.md` yang merangkum status identitas, definisi kolom, relasi/constraint, DDL/migration untuk Domain A–H berdasarkan bukti audit dokumentasi yang tersedia.
+- Menegaskan perbedaan identity PASS, specification PARTIAL, dan DDL/TECH-VERIFY OPEN; tidak ada klaim bahwa 178 tabel telah TECH-VERIFIED.
+- Menetapkan urutan TECH-VERIFY per slice dan exit criteria sebelum implementasi fisik.
+- Keputusan OPEN/DEFERRED tetap terbuka; Domain H, valuasi persediaan, dan keputusan keamanan tidak diasumsikan selesai.
+- Dokumentasi saja: tidak ada DDL, Room Entity/DAO, server schema, migration, source aplikasi, atau workflow CI yang diubah.

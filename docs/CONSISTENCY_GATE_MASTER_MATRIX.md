@@ -467,3 +467,16 @@ Sebelum DDL/migration per slice: (a) keputusan terkait tidak OPEN; (b) DD/ERD/Ph
 
 **Putusan:** Tahap 4 selesai pada tingkat spesifikasi NFR/security. CG-11 tetap PARTIAL/OPEN sampai keputusan dan verifikasi teknis keamanan ditutup. CG-12 tetap PARTIAL sampai acceptance test dan bukti perangkat dijalankan. Consistency Gate keseluruhan tetap NOT PASSED / BLOCKED untuk global schema freeze sesuai §14.
 
+
+
+## 22. Tahap 5 — audit spesifikasi fisik database per domain (10 Desember 2026)
+
+**Status deliverable dokumentasi: COMPLETE. Status TECH-VERIFY: tidak ada domain yang dinyatakan selesai secara menyeluruh.** DOC-014 `DATABASE_PHYSICAL_AUDIT_STAGE5.md` merangkum bukti audit Domain A–H dan membedakan identity PASS dari specification PARTIAL serta DDL/migration OPEN.
+
+- Baseline identitas tetap 178 (146 LOCAL + 32 SERVER), 177 nama berbeda; `app_update_records` tetap kandidat di luar baseline.
+- A–G: identitas/ownership cocok pada audit dokumentasi; definisi fisik dan/atau constraint/DDL/migration masih PARTIAL/OPEN. Domain H: identitas/boundary cocok, sedangkan H-L07/H-L08 dan kontrak API/sync tetap OPEN.
+- Domain A diprioritaskan sebagai kandidat slice pertama untuk M1, tetapi tidak seluruh A1–A11 otomatis siap. A6/A7 belum memiliki Room Entity/DAO/repository menurut catatan source audit; A11 belum termasuk audit fisik historis A1–A7.
+- Composite FK tenant-aware, unique parent key, UNIQUE/CHECK, index, referential action, atomicity, idempotency, reversal, audit, migration, dan negative tests harus dibuktikan per slice.
+- Tidak ada DDL, Room Entity/DAO, server schema, migration, source aplikasi, atau workflow CI yang diubah.
+
+**Putusan:** Tahap 5 selesai pada tingkat audit dokumentasi dan urutan TECH-VERIFY. Global schema freeze tetap **NOT PASSED / BLOCKED**. DOC-014 tidak mengotorisasi implementasi database global atau penutupan keputusan OPEN/DEFERRED.
