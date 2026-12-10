@@ -236,3 +236,9 @@ SERVER: H7 business_code; H8 registration_number/request key; H9 registration/se
 - Physical Android tests offline/online, network interruption, app force-close, duplicate retry, device registration and license expiry.
 
 **Putusan:** H memiliki 8 LOCAL + 30 SERVER dan ownership/boundary telah direkonsiliasi. H-L07/H-L08 memiliki kontrak kolom dan unique key untuk review. Server physical DDL belum dapat dibekukan karena backend/API/auth/signature decisions masih deferred/open. Tidak ada SQL, Room migration, server migration, build, atau test yang dibuat/dijalankan.
+
+## Addendum finalisasi teknis — DOC-036 (11 Desember 2026)
+
+DOC-036 `docs/TECHNICAL_FINALIZATION_DECISIONS_A-H.md` dan DEC-107–115 pada Decision Register adalah keputusan teknis terbaru dan mengesampingkan status residual yang lebih lama pada dokumen ini bila berbeda.
+
+**Status:** H-L01–H-L08 kontrak LOCAL RESOLVED; H34–H36 server field/typed target requirements ditetapkan engine-independent. Backend/API/auth/signature deployment tetap DEFERRED; server DDL BLOCKED. Spesifikasi keputusan tidak sama dengan DDL/migration/runtime TECH-VERIFY. Tidak ada implementasi atau pengujian yang diklaim dari addendum dokumentasi ini.
