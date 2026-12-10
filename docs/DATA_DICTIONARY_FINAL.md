@@ -2630,7 +2630,7 @@ Tidak ada loop ekonomi: poin tidak dapat dikonversi menjadi kredit transaksi.
 Offline dan idempotensi: setiap permintaan penukaran, pemberian poin, dan pemakaian kredit membutuhkan identitas operasi unik agar sinkronisasi ulang tidak menggandakan transaksi.
 
 Kelompok E
-Daftar rinci sudah disusun. Selisih satu tabel terhadap inventaris induk sebelumnya wajib direkonsiliasi sebelum ERD fisik dibekukan.
+Domain E memiliki 26 tabel LOCAL (E1–E26) dan 2 tabel SERVER (E27–E28). Ownership telah diputuskan; audit kolom, relasi, dan constraints masih OPEN.
 Berikutnya: Kelompok F 
 
 ### E27. `partner_program_rules` — SERVER authoritative
@@ -4084,8 +4084,6 @@ Hal yang masih harus ditetapkan:
 - Identitas pengguna lokal yang mengakui.
 - Timestamp acknowledgement dan status sinkronisasi.
 - Aturan retry, duplicate handling, dan penghapusan setelah konfirmasi.
-
-### H2. Database server pusat
 
 ### H2. Database server pusat
 
