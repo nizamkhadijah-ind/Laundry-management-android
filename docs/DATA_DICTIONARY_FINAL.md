@@ -2693,7 +2693,7 @@ Ada 23 tabel dalam rancangan Kelompok F.
 
 ### F1. `inventory_categories`
 
-MVP Inti
+MVP Lanjutan
 
 | Kolom         | Tipe    | Ketentuan             |
 | ------------- | ------- | --------------------- |
@@ -2710,7 +2710,7 @@ Kategori digunakan untuk mengelompokkan bahan dan barang inventaris. Kategori ya
 
 ### F2. `inventory_items`
 
-MVP Inti
+MVP Lanjutan
 
 Master barang inventaris.
 
@@ -2745,7 +2745,7 @@ Aturan:
 
 ### F3. `inventory_movements`
 
-MVP Inti
+MVP Lanjutan
 
 Ledger seluruh pergerakan stok.
 
@@ -2777,7 +2777,7 @@ Constraint kritis:
 
 ### F4. `inventory_usages`
 
-MVP Inti
+MVP Lanjutan
 
 Header pencatatan pemakaian barang.
 
@@ -2806,7 +2806,7 @@ Aturan:
 
 ### F5. `inventory_usage_items`
 
-MVP Inti
+MVP Lanjutan
 
 Detail barang yang digunakan.
 
@@ -3169,6 +3169,7 @@ Foto kerusakan disimpan melalui sistem attachment Kelompok G, bukan BLOB di tabe
 F21. asset_maintenance_schedules
 
 F21. asset_maintenance_schedules
+MVP Lanjutan
 Jadwal pemeliharaan rutin aset.
 Kolom Tipe Ketentuan
 id TEXT PK
@@ -3184,6 +3185,7 @@ created_at INTEGER Wajib
 updated_at INTEGER Wajib
 Untuk interval berbasis pemakaian mesin, diperlukan pencatatan meter atau counter. Fitur ini tidak perlu dipaksakan masuk MVP Inti.
 F22. asset_maintenance_records
+MVP Lanjutan
 
 Mencatat kegiatan perawatan atau perbaikan aset.
 Kolom Tipe Ketentuan
@@ -3204,6 +3206,7 @@ F23. asset_maintenance_costs
 Mencatat biaya pemeliharaan aset.
 
 F23. asset_maintenance_costs
+MVP Lanjutan
 Mencatat biaya pemeliharaan aset.
 Kolom Tipe Ketentuan
 id TEXT PK
