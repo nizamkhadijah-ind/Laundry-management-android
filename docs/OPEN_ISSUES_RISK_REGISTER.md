@@ -11,7 +11,7 @@ P1 blocker: menghambat milestone aktif/berisiko data atau security. P2 high: tut
 | R-DB-01 | DDL Domain A/B belum direkonsiliasi dengan Room aktual | P1 | Audit per tabel/kolom; arsip SQL jangan dieksekusi langsung |
 | R-DB-02 | Konflik ERD/dictionary Domain B pada notes/preferences/follow-ups/consents/services/fees | P1 | Tetapkan kontrak tabel sebelum migration |
 | R-DB-03 | Baseline ERD/DD 172 identitas fisik (140 LOCAL+32 SERVER; 171 nama); `app_update_records` masih kandidat tidak disahkan; detail field/relasi belum diverifikasi | P1 | Selesaikan field A8–A10/G1–G3, H-L07/H-L08, seluruh PK/FK, index, constraint, dan migration; kandidat app_update_records tetap di luar DDL |
-| R-DB-11 | Konflik ownership cache/approval queue dan batas Domain E/H | P1 | CLOSED — owner disahkan 2026-12-10; relokasi ERD/DD dilanjutkan pada R-DB-03 dan R-DB-09 |
+| R-DB-11 | Konflik ownership cache/approval queue dan batas Domain E/H | P1 | CLOSED — owner dan daftar ERD/DD telah diselaraskan; audit field/constraints dilanjutkan pada R-DB-03 dan R-DB-09 |
 | R-DB-04 | DDL services membutuhkan service_categories; dependency historis tidak lengkap | P2 | Dependency order + FK test |
 | R-DB-05 | owner_name/phone berpotensi terduplikasi pada business dan user | P2 | Tetapkan source of truth |
 | R-DB-06 | Timestamp ISO TEXT vs INTEGER epoch ms | P1 | Pertahankan Room Long/INTEGER sampai keputusan/migration |
