@@ -618,7 +618,7 @@ Fondasi Room core sudah ada dan CI pernah berhasil pada commit kode sebelumnya, 
 
 #### D. Urutan kesiapan yang disarankan
 
-1. **Tutup rekonsiliasi Domain A**: putuskan identitas/ownership `business_security_settings`; tetapkan nasib A `audit_logs` dan `onboarding_progress`; audit lima entity existing terhadap Data Dictionary, terutama composite tenant FK, uniqueness, trigger, dan migration v1–v4.
+1. **Lanjutkan verifikasi teknis Domain A**: audit enam entity yang ada (termasuk A11 `business_security_settings`) terhadap Data Dictionary, terutama composite tenant FK, uniqueness, referential action, dan migration v1–v4; `audit_logs` dan `onboarding_progress` tetap gap implementasi terpisah.
 2. **Bekukan kontrak fisik slice Domain B minimum** yang diperlukan untuk pelanggan/CRM dan pesanan, termasuk dependency serta constraint; jangan membangun seluruh 15 tabel B sekaligus.
 3. **Bekukan slice Domain C yang dibutuhkan alur order** setelah B siap; pastikan service/category dan dependency produksi yang relevan ditutup sebelum migration.
 4. **Domain D** mengikuti urutan dependency setelah model order/pelanggan tersedia; DEC-079–084 harus diterjemahkan menjadi constraint dan test, bukan hanya kolom.
@@ -627,7 +627,7 @@ Fondasi Room core sudah ada dan CI pernah berhasil pada commit kode sebelumnya, 
 
 #### E. Temuan yang sengaja tidak diubah
 
-- Baseline inventaris tetap 177 (145 LOCAL+32 SERVER); `business_security_settings` tidak otomatis dihitung sebagai tabel ke-178.
+- Baseline inventaris setelah DEC-085 adalah 178 (146 LOCAL+32 SERVER); `business_security_settings` resmi dihitung sebagai A11.
 - Tidak ada DDL, entity, migration, atau perubahan kode yang dibuat dalam pemeriksaan readiness ini.
 - Tidak ada build/test baru yang dijalankan. Workflow sukses yang disebut di atas adalah run historis pada commit kode sebelumnya.
 - Keputusan backend PostgreSQL, enkripsi DB lokal, dan retensi tetap mengikuti status OPEN/DEFERRED di Decision Register; audit ini tidak mengubah keputusan tersebut.
@@ -640,11 +640,11 @@ Fondasi Room core sudah ada dan CI pernah berhasil pada commit kode sebelumnya, 
 | Pemeriksaan | Bukti | Putusan |
 |---|---|---|
 | Identitas A1–A7 pada inventory/ERD/DD | Tujuh identitas desain Domain A konsisten; A6 `audit_logs` dan A7 `onboarding_progress` ada pada seluruh dokumen desain | PASS — hanya untuk identitas desain A1–A7 |
-| A5a `business_security_settings` | Ada pada Data Dictionary dan Room v4; tidak ada pada daftar Kelompok A ERD dan Master Table Inventory 177 | **FAIL / BLOCKER** — perlu keputusan eksplisit identitas/ownership; baseline tidak diubah |
+| A11 `business_security_settings` | Room v4, Data Dictionary, ERD, dan Master Table Inventory telah diselaraskan melalui DEC-085 | PASS — identity/ownership; physical constraints and runtime behavior remain unverified |
 | Implementasi A6/A7 | Tidak ditemukan Room entity/DAO/repository | IMPLEMENTATION GAP — bukan konflik desain |
 | FK `users.business_id` | FK satu kolom ke root tenant `businesses(id)`; UNIQUE `(business_id,id)` tersedia untuk child FK | PASS — sesuai untuk root tenant; runtime belum diuji |
 | FK `registered_devices.business_id` | FK satu kolom ke root tenant `businesses(id)`; UNIQUE `(business_id,id)` tersedia untuk child FK | PASS — sesuai untuk root tenant; runtime belum diuji |
 | FK `user_permissions` dan `user_sessions` | Composite FK tenant-aware dinyatakan pada entity | PASS pada deklarasi source; runtime belum diuji |
 | Build/migration/unit/device test | Tidak dijalankan dalam rekonsiliasi ini | NOT RUN |
 
-**Putusan Langkah 2:** rekonsiliasi dan pencatatan gap Domain A selesai, tetapi Domain A belum lulus consistency gate. R-DB-13 menjadi blocker aktif. Audit source tidak menemukan gap deklarasi tenant FK pada lima entity yang diperiksa. Baseline tetap 177 (145 LOCAL+32 SERVER); tidak ada DDL, Entity, DAO, schema, atau migration yang dibuat/diubah.
+**Putusan Langkah 2 setelah DEC-085:** konflik identitas Domain A telah ditutup; A11 tercantum konsisten pada ERD, Data Dictionary, dan Inventory. Domain A identity consistency gate **PASS**. Ini bukan kelulusan teknis schema: enam entity masih memerlukan audit fisik/runtime, A6/A7 belum diimplementasikan, dan tidak ada build/test/migration/device test baru yang dijalankan. Baseline aktif 178 (146 LOCAL+32 SERVER). Tidak ada DDL, Entity, DAO, schema, atau migration yang dibuat/diubah.
