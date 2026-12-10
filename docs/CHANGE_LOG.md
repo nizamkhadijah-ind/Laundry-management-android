@@ -27,6 +27,9 @@ Catat tanggal, dokumen/Decision ID, perubahan, alasan, dampak database/kode/migr
 | 10 Des 2026 | Perbedaan qualified tables Domain H dipetakan sampai nama cache, acknowledgement, dan dua server additions; source-only acknowledgement tidak dihitung sebelum keputusan rename | Master Table Inventory; Audit Inventaris; Verification Matrix |
 | 10 Des 2026 | DEC-OPEN-13–15 dan R-DB-11 mencatat tiga kelompok persetujuan pengguna yang dibutuhkan untuk menutup konflik ownership A/G, E/H dan D/F, serta baseline Domain H | Decision Register; Risk Register; Verification Matrix |
 
+
+| 10 Des 2026 | DEC-085 — `business_security_settings` disahkan sebagai A11 Domain A / LOCAL / MVP Inti. A8–A10 tetap legacy pointer Domain G. ERD, Data Dictionary Final/Group A, Master Table Inventory, Project Baseline, Decision Register, Risk Register, Verification Matrix, dan Consistency Gate diselaraskan; baseline menjadi 178 identitas fisik (146 LOCAL+32 SERVER; 177 nama berbeda). | Rekonsiliasi identitas/ownership saja; implementasi Room v4 dipertahankan; tidak membuat tabel, DDL, atau migration baru. Detail fisik belum TECH-VERIFIED. | Commit dokumentasi DEC-085 | PASS — identity reconciliation; technical verification remains open |
+
 ## Implementasi yang tercatat
 - Android Kotlin, Jetpack Compose, Material 3, Room.
 - Onboarding/setup usaha dan owner sudah diimplementasikan.
