@@ -1,0 +1,159 @@
+# Consistency Gate Master Matrix — Laundry Management Android
+
+- **Branch:** `main`
+- **Baseline commit saat matriks dibuat:** `9fb39ec09a4415b1c25861dd300582595383dc01`
+- **Tanggal pencatatan:** 2026-12-10
+- **Tujuan:** register tunggal untuk mengendalikan pemeriksaan konsistensi seluruh dokumen sebelum DDL, Room Entity/DAO, schema server, atau migration dibuat.
+- **Status Langkah 1:** COMPLETE — matriks induk dibuat dan disimpan.
+- **Status consistency gate keseluruhan:** **NOT PASSED / NOT YET AUDITED**.
+- **Larangan:** pembuatan/perubahan DDL, Entity, DAO, schema server, dan migration tidak diizinkan berdasarkan dokumen ini saja.
+
+## 1. Aturan penggunaan matriks
+
+1. Matriks ini adalah alat kendali audit, bukan sumber keputusan bisnis atau pengganti dokumen domain.
+2. Dokumen sumber tetap memiliki otoritas sesuai perannya pada Bagian 2.
+3. Setiap audit harus mencatat bukti spesifik: file, bagian/tabel/kolom, keputusan terkait, temuan, tindakan koreksi, dan commit yang diverifikasi.
+4. Jangan menandai PASS hanya karena suatu definisi tercantum di satu dokumen. PASS membutuhkan pembandingan terhadap seluruh sumber yang relevan.
+5. Status historis/superseded tidak dihitung sebagai konflik aktif jika penanda historis dan rujukan ke sumber terbaru jelas.
+6. Temuan implementasi aktual (Room/server) harus dibedakan dari konsistensi spesifikasi. Spesifikasi yang konsisten tidak membuktikan implementasi tersedia atau benar.
+7. Perubahan baseline identitas tabel hanya boleh dilakukan melalui keputusan eksplisit dan pembaruan inventaris yang dapat dilacak.
+8. Setiap pembaruan matriks harus diverifikasi dengan fetch ulang file dari GitHub setelah commit.
+
+## 2. Hierarki sumber kebenaran
+
+| Lapisan | Dokumen kanonis | Otoritas |
+|---|---|---|
+| Keputusan | `DECISION_REGISTER.md` | Keputusan produk, bisnis, arsitektur, ownership, serta status approved/open/deferred. |
+| Baseline proyek | `PROJECT_BASELINE.md` | Konteks produk, prinsip, batas ruang lingkup, baseline dan aturan perubahan. |
+| Identitas/ownership tabel | `MASTER_TABLE_INVENTORY.md` | Identitas fisik, domain pemilik, LOCAL/SERVER, klasifikasi tahap, dan jumlah baseline. |
+| Relasi | `ERD_INDUK_FINAL.md` | Relasi, kardinalitas, dependency, pemisahan database, dan gambaran struktur. |
+| Definisi atribut | `DATA_DICTIONARY_FINAL.md` | Definisi tabel/kolom, tipe, nullability, default, dan makna atribut. |
+| Kontrak fisik | `DATABASE_PHYSICAL_SPECIFICATION.md` | PK/FK, tenant isolation, UNIQUE/CHECK/index, referential action, ledger, dan migration policy. |
+| Aturan operasional | `BUSINESS_RULES.md` | Invarian dan alur bisnis yang harus direpresentasikan pada data/transaksi. |
+| Kontrak integrasi | `API_SYNC_CONTRACT.md` | Batas lokal-server, API, sync, idempotensi, dan konflik data sesuai keputusan yang telah final. |
+| Keamanan | `SECURITY_PRIVACY_BACKUP.md` | Otorisasi, privasi, backup, restore, dan perlindungan data. |
+| Pengujian | `TEST_STRATEGY_ACCEPTANCE_MATRIX.md` | Skenario dan kriteria penerimaan yang membuktikan aturan. |
+| Verifikasi | `VERIFICATION_MATRIX_AND_PLAN.md` | Status bukti, hasil audit, dan rencana verifikasi lintas dokumen/implementasi. |
+| Risiko | `OPEN_ISSUES_RISK_REGISTER.md` | Isu/risiko terbuka, prioritas, dampak, dan tindakan. |
+| Riwayat | `CHANGE_LOG.md` | Jejak perubahan, alasan, dampak, migration, dan commit. |
+
+Jika dua dokumen berbeda, jangan memilih salah satu berdasarkan asumsi. Tentukan otoritas sesuai jenis keputusan, catat konflik, lalu selesaikan melalui keputusan dan pembaruan dokumen yang terdampak.
+
+## 3. Register seluruh dokumen di folder docs
+
+Status di bawah merupakan **status awal registrasi**, bukan hasil audit konsistensi final. Dokumen yang belum diperiksa silang diberi NOT AUDITED, bukan PASS.
+
+| ID | Dokumen | Peran dalam gate | Status awal / catatan |
+|---|---|---|---|
+| DOC-BASE | `PROJECT_BASELINE.md` | Baseline produk, ruang lingkup, prinsip dan aturan perubahan | REGISTERED — perlu cross-check baseline dan status keputusan terbaru. |
+| DOC-PROD | `PRODUCT_SPECIFICATION.md` | Spesifikasi produk | REGISTERED — perlu cross-check dengan MVP, business rules, dan keputusan. |
+| DOC-MVP | `MVP_SCOPE_AND_ACCEPTANCE.md` | Batas MVP dan penerimaan | REGISTERED — perlu cross-check fitur dan dependensi data. |
+| DOC-FUNC | `FUNCTIONAL_SPECIFICATION_A-H.md` | Fungsi per domain | REGISTERED — perlu cross-check terhadap inventory, ERD dan business rules. |
+| DOC-UI | `UI_UX_SPECIFICATION.md` | Alur UI/UX yang memakai data | REGISTERED — perlu cross-check terhadap fungsi dan status data. |
+| DOC-ARCH | `SYSTEM_ARCHITECTURE.md` | Batas komponen dan arsitektur | REGISTERED — perlu cross-check LOCAL/SERVER, offline-first dan security. |
+| DOC-DEC | `DECISION_REGISTER.md` | Sumber keputusan | CANONICAL — status setiap keputusan harus dihormati; keputusan OPEN/DEFERRED bukan keputusan final. |
+| DOC-INV | `MASTER_TABLE_INVENTORY.md` | Identitas dan ownership tabel | CANONICAL — baseline tercatat 177 identitas (145 LOCAL + 32 SERVER), 176 nama; kandidat `app_update_records` dikecualikan. |
+| DOC-ERD | `ERD_INDUK_FINAL.md` | Relasi dan struktur konseptual | CANONICAL — perlu audit silang seluruh identitas, relasi dan kardinalitas. |
+| DOC-DD | `DATA_DICTIONARY_FINAL.md` | Definisi tabel dan kolom | CANONICAL — memuat A5a `business_security_settings`, A6 `audit_logs`, A7 `onboarding_progress`; statusnya harus direkonsiliasi dengan inventory. |
+| DOC-PHYS | `DATABASE_PHYSICAL_SPECIFICATION.md` | Kontrak fisik dan aturan constraint | CANONICAL — beberapa aturan masih membutuhkan bukti/definisi teknis final sebelum implementasi. |
+| DOC-BR | `BUSINESS_RULES.md` | Invarian dan alur bisnis | REGISTERED — perlu pemetaan aturan ke constraint/transaksi/test. |
+| DOC-API | `API_SYNC_CONTRACT.md` | Batas API dan sinkronisasi | REGISTERED — keputusan backend/API tertentu masih OPEN/DEFERRED; jangan menganggap final. |
+| DOC-SEC | `SECURITY_PRIVACY_BACKUP.md` | Keamanan, privasi, backup/restore | REGISTERED — beberapa keputusan keamanan/retensi masih perlu status final. |
+| DOC-TEST | `TEST_STRATEGY_ACCEPTANCE_MATRIX.md` | Strategi dan acceptance test | REGISTERED — perlu keterlacakan ke semua invarian dan constraint. |
+| DOC-VERIFY | `VERIFICATION_MATRIX_AND_PLAN.md` | Catatan bukti verifikasi | CONTROL — sudah memuat audit readiness dan implementasi; perlu disinkronkan dengan matriks ini tanpa menggandakan hasil audit. |
+| DOC-RISK | `OPEN_ISSUES_RISK_REGISTER.md` | Isu dan risiko terbuka | CONTROL — R-DB-12, R-DB-13, R-DB-14 dan isu terkait perlu ditutup sesuai bukti. |
+| DOC-ROADMAP | `IMPLEMENTATION_ROADMAP.md` | Urutan implementasi | REGISTERED — perlu cross-check dependency dan gate per slice. |
+| DOC-CHANGE | `CHANGE_LOG.md` | Riwayat perubahan | CONTROL — wajib mencatat perubahan matriks dan commit. |
+| DOC-CONSTRAINT | `DATABASE_CONSTRAINT_AUDIT_A-H.md` | Audit constraint per domain | EVIDENCE — temuan audit aktual dan kebutuhan constraint; bukan pengganti physical specification. |
+| DOC-DD-GROUP-A | `DATA_DICTIONARY_GROUP_A.md` | Dokumen pendukung/riwayat definisi Domain A | SUPPORTING — perlu ditentukan apakah seluruh isinya superseded oleh Data Dictionary Final; jangan jadikan otoritas paralel. |
+| DOC-ERD-LEGACY | `DATABASE_ERD.md` | ERD generasi sebelumnya | HISTORICAL / NON-CANONICAL — bukan sumber implementasi jika berbeda dari ERD Induk Final. |
+| DOC-INV-LEGACY | `DATABASE_INVENTORY.md` | Inventaris generasi sebelumnya | HISTORICAL / NON-CANONICAL — angka/identitas lama tidak boleh menimpa Master Table Inventory. |
+
+## 4. Register pemeriksaan silang dokumen
+
+Status awal semua pasangan adalah NOT AUDITED kecuali jika ada bukti audit spesifik yang telah dicatat pada baris tersebut. Temuan awal tidak dianggap selesai hanya karena telah diregistrasi.
+
+| ID | Pemeriksaan silang | Hal yang wajib dibandingkan | Status awal | Bukti/temuan awal |
+|---|---|---|---|---|
+| CG-01 | Decision Register ↔ Project Baseline | Keputusan approved/open/deferred, ruang lingkup, baseline | NOT AUDITED | Baseline memuat ringkasan keputusan; perlu validasi seluruh perubahan terbaru. |
+| CG-02 | Decision Register ↔ Master Table Inventory | Ownership, identitas, LOCAL/SERVER, alias, kandidat | NOT AUDITED | Baseline inventaris terbaru 177; G owns G1–G3; A8–A10 legacy alias. |
+| CG-03 | Master Table Inventory ↔ ERD Induk | Setiap identitas, domain, database, relasi dan dependency | NOT AUDITED | Inventory mencatat 177; ERD memiliki riwayat bagian/angka lebih lama yang harus dibaca sesuai snapshot terbaru. |
+| CG-04 | Inventory ↔ Data Dictionary | Nama tabel, jumlah, domain, LOCAL/SERVER, status | BLOCKED BY KNOWN GAP | A5a `business_security_settings` tercantum di Dictionary dan Room tetapi belum tercatat sebagai identitas inventory; A6/A7 tercatat di inventory/dictionary namun belum ada di Room. |
+| CG-05 | ERD ↔ Data Dictionary | Semua relasi, kardinalitas, kolom FK dan nullable | NOT AUDITED | Perlu audit per tabel, bukan sampling. |
+| CG-06 | Data Dictionary ↔ Physical Specification | Tipe, nullability, default, PK/FK, UNIQUE/CHECK/index, referential action | NOT AUDITED | Physical Specification menyatakan sejumlah detail teknis masih memerlukan verifikasi. |
+| CG-07 | Decision Register ↔ Business Rules | Keputusan yang disetujui vs aturan operasional | NOT AUDITED | R-FIN-07 konseptual selesai; bukti teknis masih terbuka. |
+| CG-08 | Business Rules ↔ Data Dictionary/ERD | Invarian bisnis direpresentasikan oleh struktur dan relasi | NOT AUDITED | Harus mencakup transaksi lintas tabel dan histori. |
+| CG-09 | Physical Specification ↔ Constraint Audit | Constraint wajib vs temuan/gap audit per domain | NOT AUDITED | D/H dan domain lain telah diaudit terhadap implementasi; hasil implementasi tidak sama dengan kelengkapan spesifikasi. |
+| CG-10 | API Sync Contract ↔ Architecture ↔ Inventory | Otoritas data, batas LOCAL/SERVER, outbox/inbox, sync | BLOCKED BY OPEN DECISIONS | Backend pusat, auth, endpoint/payload dan beberapa aspek sync masih OPEN/DEFERRED. |
+| CG-11 | Security ↔ Architecture ↔ Physical Specification | Tenant isolation, otorisasi, audit, enkripsi, backup/restore | NOT AUDITED | Enkripsi DB lokal dan kebijakan backup/retensi belum final. |
+| CG-12 | Test Strategy ↔ Business Rules/Physical Specification | Setiap invarian/constraint memiliki test case dan expected result | NOT AUDITED | Test harness saat ini terutama mencakup entitas core A/security; belum mencakup domain database lainnya. |
+| CG-13 | Verification Matrix ↔ seluruh dokumen kanonis | Status bukti tidak bertentangan dan memiliki referensi | NOT AUDITED | Matrix telah merekam audit Domain A–H dan readiness; status gate keseluruhan belum lulus. |
+| CG-14 | Risk Register ↔ Decision Register/Verification Matrix | Semua OPEN, BLOCKED, risiko P1/P2 konsisten | NOT AUDITED | R-DB-12, R-DB-13, R-DB-14 tercatat; perlu verifikasi status aktual dan keterlacakan. |
+| CG-15 | Implementation Roadmap ↔ dependency ERD/MVP | Urutan slice implementasi dan prasyarat | NOT AUDITED | Readiness audit menyarankan Domain A direkonsiliasi sebelum slice Domain B. |
+| CG-16 | Change Log ↔ seluruh hasil perubahan | Commit, file, alasan, dampak, migration, status | NOT AUDITED | Riwayat commit perlu diperiksa saat setiap temuan ditutup. |
+| CG-17 | Dokumen supporting/legacy ↔ dokumen kanonis | Penanda superseded, rujukan dan larangan otoritas paralel | NOT AUDITED | `DATABASE_ERD.md` dan `DATABASE_INVENTORY.md` historis; status `DATA_DICTIONARY_GROUP_A.md` perlu ditegaskan. |
+
+## 5. Register isu yang sudah diketahui dan tidak boleh hilang dari audit
+
+| ID | Isu | Status pada saat matriks dibuat | Pengaruh pada gate |
+|---|---|---|---|
+| CG-K01 | `business_security_settings` ada sebagai Room entity, tetapi tidak tercatat sebagai identitas pada Master Table Inventory. | OPEN — perlu rekonsiliasi ownership/identity; jangan otomatis mengubah baseline 177. | BLOCKER untuk konsistensi Domain A. |
+| CG-K02 | `audit_logs` dan `onboarding_progress` tercatat sebagai tabel Domain A tetapi belum ditemukan sebagai Room entity. | GAP IMPLEMENTASI — bukan otomatis konflik spesifikasi. | Harus jelas dibedakan antara desain dan implementasi. |
+| CG-K03 | Room v4 memiliki enam entity; lima terpetakan ke Domain A dan satu adalah `business_security_settings`. | IMPLEMENTATION GAP / INVENTORY GAP. | Tidak membuktikan keseluruhan kontrak Domain A lulus. |
+| CG-K04 | Domain B, C, D, E, F, G belum memiliki implementasi entity/database sesuai hasil audit 10 Desember 2026; Domain H lokal/server juga belum diimplementasikan. | NOT IMPLEMENTED IN AUDITED MAIN sesuai cakupan audit sebelumnya. | Gate spesifikasi dapat diaudit; gate implementasi belum dapat dinyatakan lulus. |
+| CG-K05 | Domain D R-FIN-07 selesai secara konseptual, belum DDL/constraint/test teknis. | SPECIFICATION-RESOLVED / TECHNICAL VERIFICATION PENDING IMPLEMENTATION. | Semua keputusan R-FIN-07 wajib masuk checklist fisik dan test sebelum DDL. |
+| CG-K06 | Backend pusat, pilihan PostgreSQL pusat, auth/API/deployment, enkripsi DB lokal, dan backup/retensi memiliki keputusan OPEN/DEFERRED. | OPEN/DEFERRED sesuai register saat audit readiness. | Memblokir bagian server/security yang bergantung padanya; tidak otomatis memblokir seluruh slice lokal. |
+| CG-K07 | `app_update_records` merupakan kandidat belum disetujui. | EXCLUDED dari 177 identitas fisik. | Tidak boleh dihitung sebagai tabel final tanpa keputusan. |
+| CG-K08 | Dokumen ERD/inventory lama memuat angka/definisi historis. | HISTORICAL / NON-CANONICAL. | Tidak boleh menjadi sumber konflik aktif jika sudah ditandai jelas. |
+
+## 6. Status gate per kelompok dokumen
+
+| Kelompok | Cakupan | Status awal |
+|---|---|---|
+| Produk dan MVP | Product, MVP, Functional, UI/UX, Project Baseline | NOT AUDITED |
+| Keputusan dan arsitektur | Decision Register, System Architecture, Project Baseline | NOT AUDITED |
+| Database kanonis | Inventory, ERD, Dictionary, Physical Specification | NOT PASSED — terdapat gap inventory A5a dan pemeriksaan silang menyeluruh belum selesai. |
+| Aturan bisnis | Business Rules dan Decision Register | NOT AUDITED |
+| Integrasi dan keamanan | API Sync, Security, Architecture, Physical Specification | BLOCKED IN PART — beberapa keputusan OPEN/DEFERRED. |
+| Pengujian dan verifikasi | Test Strategy, Verification Matrix, Constraint Audit | NOT PASSED — belum seluruh invarian memiliki bukti test. |
+| Risiko dan riwayat | Risk Register, Change Log, Roadmap | NOT AUDITED |
+
+## 7. Kriteria status
+
+- **PASS:** pemeriksaan selesai, tidak ada konflik aktif, dan bukti spesifik dicatat.
+- **FAIL:** ditemukan definisi/keputusan yang bertentangan atau constraint yang tidak dapat dipenuhi.
+- **OPEN:** keputusan atau definisi yang diperlukan belum ditetapkan.
+- **BLOCKED:** pemeriksaan tidak dapat diselesaikan karena prasyarat/keputusan lain belum tersedia.
+- **NOT AUDITED:** belum diperiksa silang secara memadai.
+- **NOT APPLICABLE:** tidak berlaku, disertai alasan.
+- **HISTORICAL / NON-CANONICAL:** hanya untuk dokumen lama yang bukan sumber aktif.
+
+PASS hanya diberikan per pasangan pemeriksaan, per kelompok, atau per slice dengan ruang lingkup jelas. Gate keseluruhan hanya PASS jika semua pemeriksaan wajib yang relevan PASS, tidak ada FAIL/OPEN/BLOCKED, dan pengecualian historis terdokumentasi.
+
+## 8. Larangan sebelum gate lulus
+
+Sebelum consistency gate yang relevan dinyatakan PASS, dilarang:
+- membuat atau mengubah DDL/schema database;
+- membuat Room Entity/DAO/repository sebagai implementasi tabel yang belum lolos kontrak;
+- membuat schema/migration server;
+- menambah migration Room;
+- mengubah baseline identitas tabel untuk menutupi ketidaksesuaian;
+- menandai spesifikasi sebagai TECH-VERIFIED tanpa artefak dan hasil pengujian.
+
+Perbaikan dokumentasi untuk menutup temuan audit tetap diperbolehkan dan harus dicatat pada Change Log.
+
+## 9. Riwayat matriks
+
+| Tanggal | Perubahan | Hasil |
+|---|---|---|
+| 2026-12-10 | Pembuatan matriks induk, hierarki sumber, register 23 dokumen, 17 pemeriksaan silang, known gaps, dan status awal gate berdasarkan repository `main`. | Langkah 1 COMPLETE. Gate keseluruhan NOT PASSED / NOT YET AUDITED. Tidak ada perubahan kode, DDL, schema, Entity, DAO, atau migration. |
+
+## 10. Snapshot baseline
+
+- Repository: `nizamkhadijah-ind/Laundry-management-android`
+- Branch: `main`
+- Commit sebelum pembuatan matriks: `9fb39ec09a4415b1c25861dd300582595383dc01`
+- Baseline inventory yang dipakai: 177 identitas fisik (145 LOCAL + 32 SERVER), 176 nama berbeda.
+- Kandidat `app_update_records`: tidak dihitung.
+- Status implementasi database menurut audit sebelumnya: Room v4 enam entity; lima terpetakan ke Domain A; satu entity tambahan belum tercatat di inventory. Domain database lain belum diimplementasikan pada cakupan audit yang dilaporkan.
+- Tidak ada build, test, migration, atau device test dijalankan sebagai bagian dari pembuatan matriks ini.
