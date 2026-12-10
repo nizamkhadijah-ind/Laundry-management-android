@@ -548,17 +548,17 @@ Spesifikasi fisik kandidat per domain telah disusun untuk review:
 
 | Domain | Dokumen | Status spesifikasi | Sisa blocker utama |
 |---|---|---|---|
-| A | DOC-027 DOMAIN_A_PHYSICAL_DATABASE_SPECIFICATION.md | SPECIFICATION-RESOLVED FOR REVIEW | A6/A7 Room, DEC-091 DB constraints, schema v5 snapshot, migration/test |
-| B | DOC-028 DOMAIN_B_PHYSICAL_DATABASE_SPECIFICATION.md | SPECIFICATION-RESOLVED FOR REVIEW | Cross-domain checks, DDL/migration/TECH-VERIFY |
-| C | DOC-029 DOMAIN_C_PHYSICAL_DATABASE_SPECIFICATION.md | SPECIFICATION-RESOLVED FOR REVIEW | Candidate keys C3/C7/C11 and C15 source constraints remain recommendations; aggregate handover tests |
-| D | DOC-030 DOMAIN_D_PHYSICAL_DATABASE_SPECIFICATION.md | SPECIFICATION-RESOLVED FOR REVIEW | DD count corrected to 26; D16/D19 source combinations, reversal, posting, concurrency |
+| A | DOC-027 DOMAIN_A_PHYSICAL_DATABASE_SPECIFICATION.md | TARGET SQLITE STRUCTURE VALIDATED | Schema export 5.json, rebuild migration, Room Entity/DAO/test |
+| B | DOC-028 DOMAIN_B_PHYSICAL_DATABASE_SPECIFICATION.md | TARGET SQLITE STRUCTURE VALIDATED | Room Entity/DAO, normalizer, idempotency/aggregate migration tests |
+| C | DOC-029 DOMAIN_C_PHYSICAL_DATABASE_SPECIFICATION.md | TARGET SQLITE STRUCTURE VALIDATED | DEC-107 keys/source closed; Room Entity/DAO and aggregate/concurrency tests |
+| D | DOC-030 DOMAIN_D_PHYSICAL_DATABASE_SPECIFICATION.md | TARGET SQLITE STRUCTURE VALIDATED | DEC-108 source/reversal/posting closed; D20 waits for F6; Room migration/ledger tests |
 | E | DOC-031 DOMAIN_E_PHYSICAL_DATABASE_SPECIFICATION.md | SPECIFICATION-RESOLVED FOR REVIEW | Redemption lifecycle, point eligibility, signed central grant/restore and server schema |
 | F | DOC-032 DOMAIN_F_PHYSICAL_DATABASE_SPECIFICATION.md | SPECIFICATION-RESOLVED FOR REVIEW | F1–F23 all MVP Lanjutan per inventory; DEC-OPEN-04/05, stocktake/batch tests |
-| G | DOC-033 DOMAIN_G_PHYSICAL_DATABASE_SPECIFICATION.md | SPECIFICATION-RESOLVED FOR REVIEW | G3 sequence rollback/gap, G6 OTHER source, G14 SAF semantics, DEC-OPEN-08/09 |
-| H | DOC-034 DOMAIN_H_PHYSICAL_DATABASE_SPECIFICATION.md | SPECIFICATION-RESOLVED FOR REVIEW (boundary) | Backend/API/auth/signature deferred; H34/H35/H36 server schema gaps |
+| G | DOC-033 DOMAIN_G_PHYSICAL_DATABASE_SPECIFICATION.md | TARGET SQLITE STRUCTURE VALIDATED | G3/G6/G14 resolved; G18/G19 wait for F; DEC-OPEN-08/09 remain open |
+| H | DOC-034 DOMAIN_H_PHYSICAL_DATABASE_SPECIFICATION.md | SPECIFICATION-RESOLVED WITH DEFERRED BOUNDARIES | Backend/API/auth deferred; H22 remains open; H34/H35/H36 requirements resolved |
 | A–H | DOC-035 CROSS_DOMAIN_PHYSICAL_SPEC_A-H_AUDIT.md | CROSS-DOMAIN REVIEW-RESOLVED WITH OPEN ITEMS | Remaining decision and TECH-VERIFY items below |
 
-**Batas status:** identitas/ownership PASS pada Consistency Gate tidak berarti definisi fisik, DDL, migration, atau runtime PASS. Tidak ada domain A–H yang dinyatakan TECH-VERIFIED menyeluruh. Tidak ada DDL/Room/server migration/build/test dibuat atau dijalankan melalui finalisasi dokumen ini. Global schema freeze tetap BLOCKED.
+**Batas status:** validasi struktur SQLite desktop A/B/C/D/G bukan bukti Room migration/runtime. Tidak ada domain A–H yang dinyatakan TECH-VERIFIED menyeluruh. Global schema freeze tetap BLOCKED.
 
 
 ### Addendum audit fisik D/F — 10 Desember 2026
