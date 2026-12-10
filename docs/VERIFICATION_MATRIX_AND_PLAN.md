@@ -269,3 +269,23 @@ Hasil:
 - ERD Domain E: `0cef9ce8ee4db16959efcebe086602ec194e3370`
 - Data Dictionary Domain E: `6fef560272266e57f9f21b22b8ed34a62051af47`
 - Inventory Domain E: `267e3c1d3938274505c9d3f57e808b2c53ce592c`
+
+## 2K. Audit Master Table Inventory — Domain F
+
+**Tanggal:** 2026-12-10  
+**Cakupan:** 23 tabel Domain F / LOCAL.
+
+Hasil:
+- 23/23 nama dan ID F1–F23 cocok antara inventaris, ERD, dan Data Dictionary.
+- Seluruh tabel F1–F23 diklasifikasikan MVP Lanjutan sesuai DOC-003; ERD dan Data Dictionary diselaraskan dari label MVP Inti lama pada tabel stok dasar.
+- `inventory_purchase_payments` F11 tetap alokasi yang menghubungkan purchase dan payment Domain D; `supplier_payments` D20 tetap pembayaran pemasok. Tidak ada penggabungan atau pemindahan ownership.
+- `inventory_batch_allocations` F17 tetap Domain F.
+- Aturan ledger stok, pembelian vs penerimaan, stocktake snapshot/delta, dan pencegahan double-posting dipertahankan dari audit lama.
+- Detail field/relasi/index/constraint dan DDL aktual belum TECH-VERIFIED; milestone F belum dijadwalkan.
+
+**Status:** identitas, ownership, klasifikasi dan boundary D/F lulus cross-check; detail fisik tetap PARTIALLY VERIFIED.
+
+**Bukti backup:**
+- ERD Domain F: `e94559a7477110026c99d668dc5abe3d0b6c8d12`
+- Data Dictionary Domain F: `28ae10a2407e468e4427d90b366f172e14c4449e`
+- Inventory Domain F: `9f168738bc520b26854fb76e897e591db10d2fff`
