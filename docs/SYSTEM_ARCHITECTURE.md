@@ -87,12 +87,12 @@ Struktur aktual harus mengikuti repository saat implementasi dimulai. Contoh ini
 ## 4. Database dan pemisahan sumber kebenaran
 
 ### Database lokal Android
-Menyimpan data operasional yang diperlukan agar usaha tetap berjalan offline. Inventaris kerja lokal berjumlah 143 identitas tabel fisik lintas Domain A–H; tidak semuanya masuk MVP.
+Menyimpan data operasional yang diperlukan agar usaha tetap berjalan offline. Inventaris kerja lokal berjumlah 146 identitas tabel fisik lintas Domain A–H; tidak semuanya masuk MVP.
 
 ### Database server pusat
 Menyimpan data yang membutuhkan otoritas pusat, termasuk registrasi pusat, paket/langganan, lisensi, keputusan persetujuan, sinkronisasi, pengumuman, dan aturan program mitra. Inventaris kerja server berjumlah 32 identitas tabel fisik.
 
-Baseline inventaris aktif per 2026-12-10 adalah 177 identitas fisik (145 LOCAL + 32 SERVER) dan 176 nama tabel berbeda. Domain A=7, B=15, C=15, D=26, E=26 LOCAL+2 SERVER, F=23, G=25, dan H=8 LOCAL+30 SERVER. Perbedaan jumlah nama dan identitas berasal dari tabel dengan fungsi berbeda pada database lokal dan server, termasuk pasangan cache LOCAL dan sumber authoritative SERVER untuk `partner_program_rules` serta `partner_rewards`. Tidak boleh membuat foreign key lintas database. Hubungan lokal-server memakai ID stabil dan kontrak API/sinkronisasi.
+Baseline inventaris aktif per 2026-12-10 adalah 178 identitas fisik (146 LOCAL + 32 SERVER) dan 177 nama tabel berbeda. Domain A=8, B=15, C=15, D=26, E=26 LOCAL+2 SERVER, F=23, G=25, dan H=8 LOCAL+30 SERVER. Perbedaan jumlah nama dan identitas berasal dari tabel dengan fungsi berbeda pada database lokal dan server, termasuk pasangan cache LOCAL dan sumber authoritative SERVER untuk `partner_program_rules` serta `partner_rewards`. Tidak boleh membuat foreign key lintas database. Hubungan lokal-server memakai ID stabil dan kontrak API/sinkronisasi.
 
 ### Keputusan arsitektur Domain D — keuangan
 
