@@ -1737,8 +1737,9 @@ Mencatat koreksi saldo rekening yang disetujui. Adjustment adalah sumber transak
 | adjustment_number | TEXT | Wajib, unik per usaha |
 | financial_account_id | TEXT | Wajib, FK ke financial_accounts |
 | direction | TEXT | IN atau OUT |
+| adjustment_category | TEXT | Wajib: OPENING_BALANCE, CASH_VARIANCE, DATA_CORRECTION, OTHER |
 | amount | INTEGER | Rupiah, harus > 0 |
-| reason | TEXT | Wajib, penjelasan rinci |
+| reason | TEXT | Wajib, penjelasan rinci; untuk CASH_VARIANCE menjelaskan sebab/hasil pemeriksaan |
 | evidence_reference | TEXT | Nullable, referensi bukti |
 | adjustment_status | TEXT | PENDING, APPROVED, POSTED, REJECTED |
 | requested_by_user_id | TEXT | Wajib, FK users |
@@ -1748,7 +1749,7 @@ Mencatat koreksi saldo rekening yang disetujui. Adjustment adalah sumber transak
 
 Aturan:
 
-* Adjustment hanya untuk koreksi saldo awal/selisih yang dapat dijelaskan, bukan pengganti pencatatan penerimaan atau pengeluaran normal.
+* Adjustment hanya untuk koreksi saldo awal/selisih yang dapat dijelaskan, bukan pengganti pencatatan penerimaan atau pengeluaran normal. `adjustment_category` mengklasifikasikan sebab; cash count D23 harus menghasilkan kategori `CASH_VARIANCE`.
 * Pemohon dan pemberi persetujuan harus tercatat; persetujuan pemilik diwajibkan sebelum posting.
 * Hanya status APPROVED yang dapat menghasilkan satu `financial_transactions` dengan `account_adjustment_id`, lalu satu `account_transactions` pada rekening terkait.
 * Perubahan status, pembuatan sumber, transaksi keuangan, dan posting rekening harus idempotent serta atomik.
