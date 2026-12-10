@@ -1760,7 +1760,9 @@ erDiagram
     USERS ||--o{ OWNER_FUNDING_TRANSACTIONS : requested_by
     USERS ||--o{ PAYMENT_SETTLEMENTS : created_by
     USERS ||--o{ SUPPLIER_PAYMENTS : paid_by
-    CENTRAL_ANNOUNCEMENT_CACHE { }
+    CENTRAL_ANNOUNCEMENT_CACHE {
+        string id PK
+    }
 ```
 
 ```mermaid
@@ -1802,7 +1804,9 @@ erDiagram
     SUBSCRIPTION_PACKAGES ||--o{ BUSINESS_SUBSCRIPTIONS : selected_package
     SUBSCRIPTION_PACKAGES ||--o{ PACKAGE_FEATURE_ASSIGNMENTS : feature_assignments
     TRIAL_POLICIES ||--o{ BUSINESS_TRIALS : trial_policy
-    CENTRAL_PARTNER_REWARDS { }
+    CENTRAL_PARTNER_REWARDS {
+        string id PK
+    }
 ```
 
 **Batas database:** E27 `partner_program_rules` dan H28+ adalah relasi server; E12 LOCAL `partner_program_rules`, E20 LOCAL `partner_rewards`, H-L07 announcement cache, dan H-L08 acknowledgement queue tidak boleh memiliki FK lintas database ke katalog/announcement server. ID pusat pada cache tetap referensi eksternal yang divalidasi melalui sync/API.
