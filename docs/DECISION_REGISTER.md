@@ -164,3 +164,10 @@ Keputusan menetapkan domain owner/lokasi database, bukan mengesahkan definisi fi
 | ID | Keputusan | Status | Sumber |
 |---|---|---|---|
 | DEC-089 | G13 `communication_logs.promotion_communication_id` dipertahankan sebagai satu-satunya FK kanonis nullable menuju E26 `promotion_communications`. Kolom E26 `communication_log_id` dihapus dari kontrak Data Dictionary agar tidak ada dua FK nullable yang saling menunjuk dan membentuk sumber relasi ganda/siklus. Kardinalitas: satu E26 dapat memiliki nol atau banyak G13; setiap G13 dapat tidak terkait promosi atau menunjuk tepat satu E26. Log operasional tetap sah tanpa komunikasi promosi. | APPROVED-USER — disetujui pengguna, 10 Des 2026 | Persetujuan pengguna untuk rekomendasi penyelesaian CG-05-04; rekonsiliasi ERD 5.5/5.8 ↔ Data Dictionary E26/G13 | |
+
+
+## DEC-090 — Cakupan M1-02: pengelolaan pegawai dan forced PIN change
+
+| ID | Keputusan | Status | Sumber |
+|---|---|---|---|
+| DEC-090 | M1-02 mencakup akun OWNER/EMPLOYEE, UI pengelolaan pegawai dasar, dan alur forced PIN change. Akun pegawai bersifat opsional dan tidak wajib dibuat saat onboarding usaha. Forced PIN change wajib menjadi gerbang sebelum akun yang ditandai harus mengganti PIN dapat mengakses alur aplikasi yang dilindungi. UI login umum tidak otomatis termasuk M1-02; permission granular tetap berada pada M1-03; autentikasi server dan multi-perangkat tetap di luar cakupan lokal M1. | APPROVED-USER — 10 Desember 2026 | Persetujuan pengguna atas rekomendasi penyelarasan scope; temuan audit Langkah 5 / R-ROADMAP-01 |
