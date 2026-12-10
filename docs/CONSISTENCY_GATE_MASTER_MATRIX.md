@@ -494,3 +494,6 @@ Sebelum DDL/migration per slice: (a) keputusan terkait tidak OPEN; (b) DD/ERD/Ph
 - Tidak ada source aplikasi, DDL, Entity/DAO, server schema, migration, atau keputusan produk baru.
 
 **Putusan:** Tahap 6 COMPLETE sebagai audit dokumentasi. Consistency Gate keseluruhan tetap **NOT PASSED / BLOCKED** untuk global schema freeze dan implementasi lintas domain. Kelengkapan dokumen tidak sama dengan implementasi, test, atau release approval.
+
+
+**Addendum status CI:** run push `48569488772` pada commit merge PR #6 `56eacca6fa8c45e3cf2439e49f4b2bc38f12fd13` telah selesai `completed / success`. Snapshot `in_progress` di atas adalah status saat audit awal, bukan status final. Kelulusan CI tidak mengubah putusan global schema freeze atau acceptance perangkat.
