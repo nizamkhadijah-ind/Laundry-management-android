@@ -1659,13 +1659,14 @@ Menjadi header setiap kejadian keuangan yang benar-benar menghasilkan pergerakan
 | ----------------------------- | ------- | ------------------------------------------------------------ |
 | id                            | TEXT    | PK                                                           |
 | business_id                   | TEXT    | Wajib                                                        |
-| transaction_type              | TEXT    | PAYMENT, EXPENSE, REFUND, SUPPLIER_PAYMENT, ACCOUNT_TRANSFER, ACCOUNT_ADJUSTMENT |
+| transaction_type              | TEXT    | PAYMENT, EXPENSE, REFUND, SUPPLIER_PAYMENT, ACCOUNT_TRANSFER, ACCOUNT_ADJUSTMENT, OWNER_FUNDING |
 | payment_id                    | TEXT    | Nullable, FK                                                 |
 | expense_payment_allocation_id | TEXT    | Nullable, FK                                                 |
 | refund_id                     | TEXT    | Nullable, FK                                                 |
 | supplier_payment_id           | TEXT    | Nullable, FK                                                 |
 | account_transfer_id           | TEXT    | Nullable, FK                                                 |
 | account_adjustment_id          | TEXT    | Nullable, FK ke account_adjustments                          |
+| owner_funding_transaction_id    | TEXT    | Nullable, FK ke owner_funding_transactions                   |
 | amount                        | INTEGER | Rupiah                                                       |
 | direction                     | TEXT    | IN, OUT, TRANSFER                                            |
 | status                        | TEXT    | POSTED, REVERSED                                             |
@@ -1686,6 +1687,7 @@ Tepat satu dari tujuh kolom sumber harus terisi. Constraint ini wajib ditegakkan
 
 * `account_transfer_id`
 * `account_adjustment_id`
+* `owner_funding_transaction_id`
 
 Masing-masing sumber hanya boleh menghasilkan satu posting transaksi keuangan yang sah.
 
@@ -4837,3 +4839,27 @@ Status saat ini: kamus data konseptual A–H telah disusun; ERD fisik dan SQL fi
 
 ## R-FIN-07 — keputusan konseptual final (10 Desember 2026)
 Kas kecil menggunakan akun PETTY_CASH; top-up melalui transfer internal; pengeluaran melalui expenses/expense_payment_allocations; cash count adalah snapshot dan selisih yang disetujui owner memakai account_adjustments. Kontribusi modal, return modal, prive, pinjaman pemilik, dan pembayaran kembali memakai D22 owner_funding_transactions serta FK sumber ketujuh financial_transactions. Klasifikasi ekuitas/kewajiban dipisahkan dari pendapatan/biaya. Status spesifikasi selesai; DDL, constraints, atomicity/idempotency, reversal, dan pengujian teknis tetap terbuka.
+
+
+### D22. `owner_funding_transactions` — MVP Inti
+
+| Kolom | Tipe | Ketentuan |
+|---|---|---|
+| id | TEXT | PK UUIDv4 |
+| business_id | TEXT | Wajib, tenant pemilik |
+| transaction_number | TEXT | Wajib, unik per usaha |
+| owner_user_id | TEXT | Wajib, FK users |
+| financial_account_id | TEXT | Wajib, FK financial_accounts |
+| owner_transaction_type | TEXT | CAPITAL_CONTRIBUTION, CAPITAL_RETURN, OWNER_DRAWING, OWNER_LOAN_RECEIVED, OWNER_LOAN_REPAYMENT |
+| amount | INTEGER | Rupiah, > 0 |
+| transaction_date | INTEGER | Wajib |
+| description | TEXT | Wajib |
+| evidence_reference | TEXT | Nullable |
+| transaction_status | TEXT | PENDING, APPROVED, POSTED, REJECTED, REVERSED |
+| requested_by_user_id | TEXT | Wajib, FK users |
+| approved_by_user_id | TEXT | Nullable, FK users; wajib sebelum POSTED |
+| approved_at | INTEGER | Nullable |
+| idempotency_key | TEXT | Wajib, unik per usaha |
+| created_at | INTEGER | Wajib |
+
+D22 menjadi sumber transaksi eksplisit untuk kontribusi modal, pengembalian modal, prive, pinjaman pemilik yang diterima, dan pembayaran kembali pinjaman. Hanya POSTED menghasilkan satu `financial_transactions` melalui `owner_funding_transaction_id` dan satu posting `account_transactions`. Approval owner, bukti, audit, atomicity/idempotency, larangan saldo negatif, dan reversal wajib. Kontribusi/return/prive memengaruhi ekuitas; pinjaman diterima/pembayaran kembali memengaruhi kewajiban. Bukan pendapatan atau biaya.
