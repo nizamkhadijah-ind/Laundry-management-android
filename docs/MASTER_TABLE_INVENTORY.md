@@ -240,7 +240,7 @@ Klasifikasi ini adalah cakupan produk, bukan urutan pembuatan seluruh tabel. Nom
 
 ### 4.1 Status kecocokan ERD dan Data Dictionary
 
-Setelah rekonsiliasi daftar dan penambahan Domain D, seluruh 175 identitas fisik pada ERD aktif memiliki pasangan definisi atau placeholder teridentifikasi pada Data Dictionary. Jumlah ini menghitung pasangan `database + table_name`, bukan sekadar nama.
+Setelah rekonsiliasi daftar dan penambahan D22 Domain D, seluruh 176 identitas fisik pada ERD aktif memiliki pasangan definisi atau placeholder teridentifikasi pada Data Dictionary. Jumlah ini menghitung pasangan `database + table_name`, bukan sekadar nama.
 
 ### 4.2 Kandidat yang tidak dihitung
 
@@ -389,7 +389,7 @@ Tidak ada tabel baru atau migration yang dibuat.
 
 ## 12. Hasil audit Domain D — 2026-12-10
 
-**Cakupan audit:** 24 identitas fisik Domain D / LOCAL (24 tabel baseline + D22 yang disetujui pada 2026-12-10). Inventaris dibandingkan dengan ERD Induk Final, Data Dictionary Final, keputusan DEC-068–DEC-071, Roadmap, dan arsip spesifikasi keuangan Domain D.
+**Cakupan audit:** 25 identitas fisik Domain D / LOCAL (24 tabel sebelum D22 + D22 yang disetujui pada 2026-12-10). Inventaris dibandingkan dengan ERD Induk Final, Data Dictionary Final, keputusan DEC-068–DEC-071, Roadmap, dan arsip spesifikasi keuangan Domain D.
 
 | Pemeriksaan | Hasil | Status |
 |---|---|---|
@@ -507,7 +507,7 @@ Tidak ada tabel baru atau migration yang dibuat.
 - H34 `central_announcements`, H35 `announcement_targets`, dan H36 `announcement_acknowledgements` adalah tabel SERVER.
 - Nama H36 `announcement_acknowledgements` dipertahankan. Jangan menggantinya menjadi `central_announcement_acknowledgements` hanya karena versi arsip historis memakai nama berbeda.
 - H-L07/H-L08 tidak boleh diberi kolom/PK/unique/index hasil tebakan. Dua tabel tersebut tetap OPEN.
-- `app_update_records` tetap kandidat yang belum disetujui dan tidak dihitung dalam 175 identitas fisik.
+- `app_update_records` tetap kandidat yang belum disetujui dan tidak dihitung dalam 176 identitas fisik.
 
 **Koreksi klasifikasi:** seluruh 8 tabel LOCAL dan 30 tabel SERVER Domain H adalah MVP Lanjutan. Domain H mendukung integrasi pusat, lisensi, admin, approval, sinkronisasi, dan pengumuman; tidak menjadi dependensi MVP lokal awal.
 
