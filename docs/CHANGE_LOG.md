@@ -329,3 +329,11 @@ Run push `48569488772` pada commit `56eacca6fa8c45e3cf2439e49f4b2bc38f12fd13` se
 - Pengguna menyetujui partial handover nonaktif secara default; Owner dapat mengaktifkannya (DEC-093). Batas kuantitas, idempotency, authorization, dan histori tetap menjadi kewajiban implementasi/test.
 - Decision Register, Business Rules, Roadmap, Test Strategy, Risk Register, dan Consistency Gate Master Matrix diselaraskan. DOC-025 ditambahkan sebagai catatan keputusan dan dampak acceptance.
 - Dokumentasi/keputusan saja. Tidak ada perubahan source aplikasi, DDL, Room Entity/DAO, schema server, migration, build, atau test. M4 belum dinyatakan lulus; hanya blocker keputusan bisnis DEC-OPEN-01/11 yang ditutup.
+
+
+## 10 Desember 2026 — Tahap 4: finalisasi spesifikasi fisik database per domain
+
+- DOC-026 dibuat untuk crosswalk fisik dependency Domain A/M1-02 dan daftar acceptance teknis.
+- Koreksi audit: Domain A berisi 8 tabel fisik aktif (A1–A7 + A11); A8–A10 adalah legacy pointer G1–G3. Uji DDL historis 7 tabel tidak mencakup A11.
+- Status H-L07/H-L08 ditegaskan specification-resolved, tetapi DDL/index/runtime masih terbuka.
+- Tidak ada perubahan DDL, Entity/DAO, migration, schema version, source aplikasi, build, atau test. Tahap 4 masih PARTIAL; Domain B–H perlu finalisasi per domain dan global schema freeze tetap BLOCKED.
