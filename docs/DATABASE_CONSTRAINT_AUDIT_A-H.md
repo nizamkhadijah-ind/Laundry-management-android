@@ -258,3 +258,34 @@ R-FIN-07 berstatus SPECIFICATION-RESOLVED / TECHNICAL VERIFICATION OPEN. Ini buk
 - Setiap artefak harus diambil dari branch/commit implementasi yang dinyatakan sebagai target audit. Jangan membuat DDL baru untuk mengisi kekosongan bukti dan jangan menaikkan status hanya berdasarkan dokumen desain.
 
 **Status akhir Domain D dan H: SPECIFICATION-RESOLVED/BASELINE-RECOVERED; TECHNICAL VERIFICATION BLOCKED menunggu schema dan migration aktual. Tidak ada SQL, migration, kode, build, atau test yang dibuat/dijalankan dalam pemeriksaan ini.**
+
+
+### 10.4 Bukti implementasi Room aktual pada branch `main`
+Audit repository dilakukan pada HEAD `6d25de9792482b24c09cccee51771a6903f5ab91`.
+
+- `AppDatabase.kt` menetapkan Room database version 4 dan hanya mendaftarkan enam entity: `BusinessEntity`, `UserEntity`, `UserPermissionEntity`, `RegisteredDeviceEntity`, `UserSessionEntity`, dan `BusinessSecuritySettingsEntity`.
+- Export schema `app/schemas/.../1.json` sampai `4.json` konsisten menunjukkan evolusi tabel: v1 `businesses`; v2 tambah `users`; v3 tambah `user_permissions`; v4 tambah `registered_devices`, `user_sessions`, dan `business_security_settings`.
+- Tidak ada satu pun tabel Domain D dalam schema v1–v4. Tidak ada pula H-L01–H-L08. Dengan demikian, jumlah entity Domain D yang terimplementasi di Room = **0/26** dan H lokal = **0/8** pada commit yang diaudit.
+- `AppDatabase.kt` hanya menyediakan migration 1→2, 2→3, dan 3→4. Tidak ada migration Domain D/H.
+- `AppDatabaseMigrationTest.kt` menguji jalur migrasi core v1–v4, preservasi data bisnis/pengguna, FK, index, dan constraint core. Tidak ditemukan test suite Domain D atau H pada tree test.
+- `FinanceScreen.kt` masih menampilkan placeholder nilai kas (`placeholder_currency_dash`) dan empty state; layar ini bukan bukti ledger keuangan sudah terhubung ke Room.
+- `businesses.central_business_id` dan `registration_status` memang ada, tetapi hanya field pemetaan/status lokal. Keduanya tidak menggantikan antrean registrasi, cache lisensi, approval queue, transactional outbox, cursor, conflict, atau announcement queue Domain H.
+- Root repository pada commit tersebut tidak memiliki direktori backend/server/PostgreSQL, migration server, atau schema SQL server yang executable. Artefak Domain H yang ditemukan berada di dokumentasi/arsip historis.
+
+### 10.5 Audit provenance DDL historis terhadap keputusan final
+- Arsip transkrip bagian `20.11.7.5 — DDL Blueprint Room: Keuangan dan Pembayaran` memuat hanya dua statement `CREATE TABLE` lengkap untuk Domain D: `financial_accounts` dan `payments`. Tabel D lain dijelaskan secara naratif; ini bukan DDL Domain D lengkap.
+- Blueprint itu mendahului keputusan DEC-079–084. Source CHECK `financial_transactions` di dalamnya hanya memuat lima sumber lama dan tidak mencakup `account_adjustment_id` serta `owner_funding_transaction_id`. Blueprint tersebut juga tidak mendefinisikan D22 `owner_funding_transactions` atau D23 `cash_counts`.
+- DDL historis `financial_accounts` membatasi `account_type` ke CASH/BANK/EWALLET/OTHER sehingga tidak memuat tipe PETTY_CASH yang diwajibkan DEC-083. DDL historis `payments` belum memiliki `settlement_id` wajib; FK `payment_method_id` dan `payer_customer_id` hanya disebut sebagai pekerjaan lanjutan, tidak benar-benar didefinisikan di statement tersebut. Bentuk payer snapshot juga belum sama dengan kontrak final `payer_name` + `payer_type`.
+- Karena itu, dua statement tersebut hanya bukti blueprint historis parsial dan **tidak boleh** diperlakukan sebagai DDL final atau dijalankan sebagai migration. Keduanya harus direkonsiliasi ulang dari Data Dictionary/ERD/DEC-079–084 sebelum implementasi.
+- Blueprint PostgreSQL awal pada arsip hanya memuat lima statement `CREATE TABLE`: `business_registrations`, `central_businesses`, `subscription_packages`, `package_features`, dan `package_feature_assignments`. Tidak ada DDL lengkap untuk 30 tabel H-S atau delapan tabel H-L. Ini tidak memenuhi spesifikasi fisik Domain H.
+
+### 10.6 Temuan tambahan di luar ruang lingkup D/H
+Schema Room v4 memuat `business_security_settings`, tetapi nama tersebut tidak ditemukan pada `MASTER_TABLE_INVENTORY.md` dan tidak tercantum sebagai salah satu identitas fisik baseline 177. Jangan mengubah hitungan atau ownership secara otomatis. Catat sebagai implementation-to-inventory reconciliation item terpisah sebelum inventaris dibekukan untuk implementasi.
+
+### 10.7 Putusan audit setelah bukti implementasi ditemukan
+| Domain | Bukti implementasi aktual | Putusan teknis |
+|---|---|---|
+| D | 0/26 entity Room; tidak ada D migration atau D test. DDL historis hanya dua tabel dan sudah tertinggal dari keputusan final. | **NOT IMPLEMENTED IN AUDITED MAIN / TECHNICAL VERIFICATION NOT APPLICABLE YET**. Siapkan schema dari kontrak final; jangan mengadaptasi blueprint lama tanpa rekonsiliasi. |
+| H | 0/8 entity lokal; tidak ada server schema/migration atau test harness di repository. Blueprint awal hanya lima dari 30 tabel server dan tidak lengkap. | **NOT IMPLEMENTED IN AUDITED MAIN / TECHNICAL VERIFICATION NOT APPLICABLE YET**. Backend/schema H belum menjadi artefak repository yang dapat diuji. |
+
+Tidak ada build, migration, unit test, integration test, atau uji perangkat yang dijalankan pada audit ini. Bukti test yang disebut di atas adalah isi source test, bukan hasil eksekusi pada commit audit.
