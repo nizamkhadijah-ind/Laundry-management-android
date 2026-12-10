@@ -542,3 +542,16 @@ Bagian ini menggantikan status lama yang bertentangan pada snapshot 2T dan subba
 - Tidak ada klaim PK/FK/CHECK/UNIQUE/index, tenant isolation runtime, atomicity, idempotency, migration, build, atau test PASS untuk D/H.
 - Gerbang berikutnya bukan menulis DDL dari asumsi: ambil artefak implementasi aktual pada branch/commit target (Room entities, DAO, database schema export, migrations; server migrations/schema dan test harness). Setelah itu audit per tabel dan jalankan test positif/negatif, tenant boundary, retry/concurrency, rollback, dan migration.
 - Rincian temuan dan daftar artefak wajib dicatat pada `DATABASE_CONSTRAINT_AUDIT_A-H.md` bagian 10.
+
+
+### 2Z.1 Bukti implementasi aktual — audit lanjutan
+
+Target pemeriksaan: branch `main`, HEAD `6d25de9792482b24c09cccee51771a6903f5ab91` (sebelum commit dokumentasi audit ini).
+
+- Room schema version 4 berisi enam entity core A/security. Schema export v1–v4 tidak memuat tabel Domain D maupun H-L01–H-L08; `AppDatabase.kt` juga hanya mendaftarkan enam entity tersebut dan migration 1→2→3→4.
+- Domain D: 0/26 entity Room, tanpa migration/test D. Arsip DDL historis hanya memiliki dua statement lengkap (`financial_accounts`, `payments`), dan keduanya belum sesuai penuh dengan keputusan final: belum ada `PETTY_CASH`, settlement wajib, payer snapshot final, serta dua source FK terbaru untuk adjustment dan owner funding.
+- Domain H: 0/8 entity lokal, tidak ada server schema/migration/backend pada repository. Blueprint PostgreSQL historis hanya memiliki lima CREATE TABLE dari 30 tabel server; delapan tabel lokal juga tidak mempunyai DDL Room.
+- Test source yang ada menguji migrasi core Room v1–v4, bukan Domain D/H. Tidak ada hasil eksekusi build/test yang diklaim dalam audit ini.
+- Temuan samping: `business_security_settings` hadir dalam Room v4 tetapi tidak tercantum di Master Table Inventory; perlu rekonsiliasi terpisah dan tidak mengubah baseline 177 secara otomatis.
+
+**Perubahan status:** D dan H tidak lagi sekadar `TECHNICAL VERIFICATION BLOCKED` karena menunggu artefak uji; pada HEAD yang diaudit, implementasi fisiknya memang belum ada. Status diperjelas menjadi **NOT IMPLEMENTED IN AUDITED MAIN / TECHNICAL VERIFICATION NOT APPLICABLE YET**. Tahap berikutnya adalah menyiapkan implementasi berdasarkan kontrak final dan baru kemudian menguji schema/migration. Rincian bukti ada pada `DATABASE_CONSTRAINT_AUDIT_A-H.md` bagian 10.4–10.7.
