@@ -241,3 +241,11 @@ Format entri: YYYY-MM-DD | DOC/DEC ID | perubahan | alasan | dampak | migration 
 
 
 | 10 Des 2026 | Consistency Gate — Tahap 1 rekonsiliasi inkonsistensi dokumentasi | Menyelaraskan Functional Specification dengan CG-05 resolved pada tingkat spesifikasi; memperbaiki jumlah sumber finansial dari enam menjadi tujuh sesuai DEC-081/084; memperbarui status Master Table Inventory di README; memperbarui snapshot CI berdasarkan run 48559088303 SUCCESS pada HEAD 3a38b0a28259faa99c400d377b4981a1b4eeda4c; menyelaraskan tema M0 dengan baseline UI/UX; dan menetapkan M1-04 sebagai titik spesifikasi alur login umum/pergantian pengguna sebelum implementasi sesi. | Dokumentasi saja; tidak mengubah keputusan produk, source aplikasi, DDL, Entity, DAO, schema server, atau migration. Consistency Gate keseluruhan tetap BLOCKED untuk global schema freeze. | Consistency Gate Master Matrix Bagian 18; CI run 48559088303. |
+
+
+## 2026-12-10 — Tahap 2: perincian spesifikasi fungsional A–H
+
+- DOC-004 diperluas dengan kontrak umum lintas domain dan alur fungsional A–H: prasyarat, alur utama, validasi, kegagalan/pemulihan, histori, offline, serta batas akses.
+- Keputusan OPEN/DEFERRED tetap ditandai dan dipetakan ke domain pemilik; tidak ada nilai/default atau endpoint yang diasumsikan.
+- Penegasan batas: DOC-004 bukan spesifikasi UI, bukan kontrak fisik database, dan bukan bukti implementasi/acceptance.
+- Tidak ada keputusan produk baru, perubahan baseline 178 identitas, DDL, Room Entity/DAO, migration, atau source aplikasi.
