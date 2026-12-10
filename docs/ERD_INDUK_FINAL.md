@@ -540,6 +540,9 @@ Catatan: pembayaran dasar untuk satu order tetap MVP Inti. Tabel alokasi komplek
 
 ### 2.5. Kelompok E — Keanggotaan, poin, dan program mitra parfum
 
+> **Koreksi klasifikasi 2026-12-10:** seluruh Domain E (membership/loyalty pelanggan, program mitra parfum, reward, dan promosi) berada pada MVP Lanjutan sesuai DOC-003. Tabel kredit/poin mitra tetap fondasi wajib ketika program mitra diaktifkan, tetapi tidak dipaksakan ke MVP lokal awal.
+
+
 | No. | Nama tabel                            | Fungsi                      | Klasifikasi                            |
 | --- | ------------------------------------- | --------------------------- | -------------------------------------- |
 | 62  | membership_programs                   | Program keanggotaan laundry | MVP Lanjutan                           |
@@ -552,18 +555,18 @@ Catatan: pembayaran dasar untuk satu order tetap MVP Inti. Tabel alokasi komplek
 | 69  | customer_rewards                      | Katalog hadiah pelanggan    | MVP Lanjutan                           |
 | 70  | customer_reward_redemptions           | Penukaran hadiah pelanggan  | MVP Lanjutan                           |
 | 71  | customer_point_redemption_allocations | Alokasi lot poin pelanggan  | MVP Lanjutan                           |
-| 72  | perfume_partner_profiles              | Profil mitra parfum lokal   | MVP Inti jika program mitra diaktifkan |
-| 73  | partner_credit_lots                   | Lot kredit transaksi mitra  | MVP Inti jika program mitra diaktifkan |
-| 74  | partner_credit_transactions           | Ledger kredit mitra         | MVP Inti jika program mitra diaktifkan |
-| 75  | partner_credit_usage_allocations      | Alokasi kredit ke pesanan   | MVP Inti jika program mitra diaktifkan |
-| 76  | partner_point_lots                    | Lot poin mitra              | MVP Inti jika program mitra diaktifkan |
-| 77  | partner_point_transactions            | Ledger poin mitra           | MVP Inti jika program mitra diaktifkan |
+| 72  | perfume_partner_profiles              | Profil mitra parfum lokal   | MVP Lanjutan |
+| 73  | partner_credit_lots                   | Lot kredit transaksi mitra  | MVP Lanjutan |
+| 74  | partner_credit_transactions           | Ledger kredit mitra         | MVP Lanjutan |
+| 75  | partner_credit_usage_allocations      | Alokasi kredit ke pesanan   | MVP Lanjutan |
+| 76  | partner_point_lots                    | Lot poin mitra              | MVP Lanjutan |
+| 77  | partner_point_transactions            | Ledger poin mitra           | MVP Lanjutan |
 | 78  | partner_credit_exchange_requests      | Permintaan penukaran kredit | MVP Lanjutan                           |
 | 79  | partner_credit_exchange_allocations   | Alokasi kredit penukaran    | MVP Lanjutan                           |
 | 80  | partner_rewards                       | Hadiah mitra                | MVP Lanjutan                           |
 | 81  | partner_reward_redemptions            | Penukaran hadiah mitra      | MVP Lanjutan                           |
 | 82  | partner_point_redemption_allocations  | Alokasi lot poin mitra      | MVP Lanjutan                           |
-| 83  | partner_program_rules                 | Cache aturan program mitra  | MVP Inti jika program mitra diaktifkan |
+| 83  | partner_program_rules                 | Cache aturan program mitra  | MVP Lanjutan |
 | 84  | promotions                            | Program promosi laundry     | MVP Lanjutan                           |
 | 85  | promotion_audiences                   | Sasaran promosi             | MVP Lanjutan                           |
 | 86  | customer_segments                     | Segmentasi pelanggan        | MVP Lanjutan                           |
@@ -977,6 +980,9 @@ Aturan:
 * Server tidak boleh menganggap perubahan saldo lokal sebagai fakta yang otomatis sah.
 
 ### 3.9. Domain E — Tabel server program mitra parfum
+
+**Tahap produk:** MVP Lanjutan (mendukung program mitra parfum yang dijadwalkan setelah MVP lokal awal).
+
 
 | No. | Nama tabel | Fungsi | Database |
 |---:|---|---|---|
