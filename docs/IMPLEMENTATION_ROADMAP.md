@@ -327,3 +327,8 @@ Gunakan [Non-Functional Requirements](./NON_FUNCTIONAL_REQUIREMENTS.md) (DOC-013
 ## Gerbang spesifikasi fisik database per slice
 
 Gunakan [DOC-014 Audit Spesifikasi Fisik Database per Domain](./DATABASE_PHYSICAL_AUDIT_STAGE5.md) bersama Master Table Inventory, ERD, Data Dictionary, Physical Specification, Business Rules, Decision Register, dan Test Strategy. Identity PASS tidak berarti DDL/constraint/migration TECH-VERIFIED. Implementasi hanya boleh mengambil tabel yang dibutuhkan sub-milestone aktif setelah seluruh exit criteria DOC-014 terpenuhi. Domain H tetap ditahan sampai kontrak API/sync dan keputusan backend terkait cukup final; global DDL/schema freeze tidak diotorisasi.
+
+
+## Gerbang spesifikasi fisik database per slice
+
+Gunakan [DOC-014 Audit Spesifikasi Fisik Database per Domain](./DATABASE_PHYSICAL_AUDIT_STAGE5.md) bersama Master Table Inventory, ERD, Data Dictionary, Physical Specification, Business Rules, Decision Register, dan Test Strategy. Identity PASS tidak berarti DDL/constraint/migration TECH-VERIFIED. Implementasi hanya boleh mengambil tabel yang dibutuhkan sub-milestone aktif setelah seluruh exit criteria DOC-014 terpenuhi. Domain H tetap ditahan sampai kontrak API/sync dan keputusan backend terkait cukup final; global DDL/schema freeze tidak diotorisasi.
