@@ -7,6 +7,7 @@
 - **Status Langkah 1:** COMPLETE — matriks induk dibuat dan disimpan.
 - **Status Langkah 2:** COMPLETE — rekonsiliasi identitas Domain A selesai; A11 disahkan melalui DEC-085.
 - **Status Langkah 3:** COMPLETE — audit silang seluruh 178 identitas Domain A–H PASS tanpa pengecualian identitas aktif.
+- **Status Langkah 4:** NOT PASSED — audit relasi/kardinalitas ERD ↔ Data Dictionary menemukan konflik aktif pada relasi `tasks`; perlu rekonsiliasi sebelum dinyatakan lulus.
 - **Status consistency gate keseluruhan:** **IN PROGRESS** — audit identitas lintas Domain A–H lulus; tahapan consistency gate berikutnya tetap berjalan sesuai enam langkah.
 - **Larangan:** pembuatan/perubahan DDL, Entity, DAO, schema server, dan migration tidak diizinkan berdasarkan dokumen ini saja.
 
@@ -81,7 +82,7 @@ Status awal semua pasangan adalah NOT AUDITED kecuali jika ada bukti audit spesi
 | CG-02 | Decision Register ↔ Master Table Inventory | Ownership, identitas, LOCAL/SERVER, alias, kandidat | PASS — seluruh Domain A–H | DEC-085 menetapkan A11; keputusan ownership DEC-075 dan DEC-OPEN-14/15 cocok dengan seluruh 178 identitas. Kandidat `app_update_records` dikecualikan. |
 | CG-03 | Master Table Inventory ↔ ERD Induk | Setiap identitas, domain, database, relasi dan dependency | PASS — seluruh identitas | Seluruh 178 identitas aktual di inventory ditemukan di ERD; tidak ada identitas inventory yang hilang. Audit relasi/dependency tetap pada CG-05/CG-06. |
 | CG-04 | Inventory ↔ Data Dictionary | Nama tabel, jumlah, domain, LOCAL/SERVER, status | PASS — seluruh identitas | Seluruh 178 identitas aktual di inventory ditemukan di Data Dictionary; tidak ada identitas inventory yang hilang. A6/A7 adalah gap implementasi, bukan konflik identitas. Detail fisik tetap di luar audit identitas. |
-| CG-05 | ERD ↔ Data Dictionary | Semua relasi, kardinalitas, kolom FK dan nullable | NOT AUDITED | Perlu audit per tabel, bukan sampling. |
+| CG-05 | ERD ↔ Data Dictionary | Semua relasi, kardinalitas, kolom FK dan nullable | FAIL — konflik aktif | ERD Bagian 6.3 meminta target tugas eksplisit dan melarang `entity_type`/`entity_id` sebagai pengganti FK; Data Dictionary C5 memakai `target_type` + `target_id` polimorfik tanpa FK. Rujuk Hasil Langkah 4. |
 | CG-06 | Data Dictionary ↔ Physical Specification | Tipe, nullability, default, PK/FK, UNIQUE/CHECK/index, referential action | NOT AUDITED | Physical Specification menyatakan sejumlah detail teknis masih memerlukan verifikasi. |
 | CG-07 | Decision Register ↔ Business Rules | Keputusan yang disetujui vs aturan operasional | NOT AUDITED | R-FIN-07 konseptual selesai; bukti teknis masih terbuka. |
 | CG-08 | Business Rules ↔ Data Dictionary/ERD | Invarian bisnis direpresentasikan oleh struktur dan relasi | NOT AUDITED | Harus mencakup transaksi lintas tabel dan histori. |
@@ -218,3 +219,35 @@ Audit dilakukan dengan membandingkan setiap baris identitas pada Master Table In
 6. Audit ini menguji keberadaan dan klasifikasi identitas, bukan kesamaan definisi kolom, relasi, PK/FK, constraint, index, DDL, migration, atau implementasi.
 
 **Kesimpulan:** audit silang identitas Domain A–H **PASS tanpa pengecualian identitas aktif**. Status ini tidak otomatis meluluskan pemeriksaan relasi/atribut/constraint pada langkah consistency gate berikutnya.
+
+
+## 12. Hasil Langkah 4 — Audit Relasi, Kardinalitas, dan FK ERD ↔ Data Dictionary (2026-12-10)
+
+**Status: NOT PASSED — ditemukan konflik desain aktif yang harus direkonsiliasi.** Langkah 4 belum boleh ditandai COMPLETE/PASS.
+
+### Temuan CG-05-01 — Relasi `tasks` bertentangan
+
+| Sumber | Ketentuan |
+|---|---|
+| ERD Induk Final, Bagian 6.3 — “Temuan: hubungan tugas produksi” | Menyatakan target tugas belum cukup terperinci; melarang `entity_type`/`entity_id` sebagai pengganti FK; meminta relasi target eksplisit. Tugas produksi harus dapat ditelusuri ke pesanan dan tahap terkait. |
+| Data Dictionary Final, C5 — `tasks` | Menggunakan `target_type` (ORDER, ORDER_ITEM, PRODUCTION_STAGE, INCIDENT) dan `target_id` sebagai referensi fleksibel non-FK; integritas target diserahkan ke domain service. |
+
+**Jenis konflik:** kontrak relasi tidak konsisten. ERD meminta relasi eksplisit/FK, sedangkan Data Dictionary menetapkan referensi polimorfik non-FK. Ini bukan sekadar perbedaan tingkat detail.
+
+**Dampak:** database tidak dapat menjamin keberadaan target dan kesesuaian tenant melalui FK. Implementasi dapat menyimpan task yang menunjuk target tidak ada atau target milik usaha lain bila validasi domain service tidak lengkap.
+
+**Status:** FAIL pada CG-05 untuk konflik ini. Tidak mengubah desain atau memilih salah satu sumber secara sepihak. Perlu keputusan rekonsiliasi yang menetapkan apakah target relasi dibuat eksplisit (termasuk bentuk relasi untuk tugas umum) atau ERD direvisi untuk mengizinkan referensi fleksibel dengan kontrol integritas alternatif yang dinyatakan eksplisit.
+
+### Cakupan audit yang sudah diperiksa
+
+- Peta relasi domain dan integrasi pada ERD Bagian 5.
+- Kardinalitas dan relasi kritis pada ERD Bagian 6.
+- Kontrak kolom/relasi C5 `tasks` dan C6 `task_assignees`.
+- Relasi integrasi H lokal/server dan batas larangan FK lintas database.
+- Relasi finansial Domain D yang ditambahkan dalam keputusan 2026-12-10, termasuk tujuh FK sumber `financial_transactions`, settlement, transfer, adjustment, dan ledger.
+
+### Batas hasil
+
+Temuan di atas cukup untuk menggagalkan PASS CG-05. Audit belum menyatakan seluruh 178 tabel telah lolos pencocokan setiap FK/kardinalitas; detail relasi per tabel yang belum eksplisit tetap harus diperlakukan sebagai belum terverifikasi, bukan diasumsikan benar.
+
+**Tidak ada perubahan** pada ERD, Data Dictionary, kode, DDL, Entity, DAO, schema server, atau migration. Hanya status dan bukti temuan audit yang dicatat pada matriks.
