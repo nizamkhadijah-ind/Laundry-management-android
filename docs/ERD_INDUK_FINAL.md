@@ -586,11 +586,14 @@ Pemisahan penting:
 
 ### 2.6. Kelompok F — Persediaan dan aset
 
+> **Koreksi klasifikasi 2026-12-10:** seluruh Domain F (persediaan, penggunaan stok, pembelian, stocktake, batch, dan aset) termasuk MVP Lanjutan sesuai DOC-003. Lima tabel stok dasar yang sebelumnya berlabel MVP Inti pada ERD tidak mengubah keputusan bahwa modul inventaris belum menjadi bagian MVP lokal awal.
+
+
 | No. | Nama tabel                       | Fungsi                              | Klasifikasi               |
 | --- | -------------------------------- | ----------------------------------- | ------------------------- |
-| 88  | inventory_categories             | Kategori persediaan                 | MVP Inti                  |
-| 89  | inventory_items                  | Master barang                       | MVP Inti                  |
-| 90  | inventory_movements              | Ledger stok                         | MVP Inti                  |
+| 88  | inventory_categories             | Kategori persediaan                 | MVP Lanjutan |
+| 89  | inventory_items                  | Master barang                       | MVP Lanjutan |
+| 90  | inventory_movements              | Ledger stok                         | MVP Lanjutan |
 | 91  | suppliers                        | Master pemasok                      | MVP Lanjutan              |
 | 92  | inventory_purchases              | Pembelian barang                    | MVP Lanjutan              |
 | 93  | inventory_purchase_items         | Detail pembelian                    | MVP Lanjutan              |
@@ -598,8 +601,8 @@ Pemisahan penting:
 | 95  | inventory_purchase_receipt_items | Detail penerimaan                   | MVP Lanjutan              |
 | 96  | inventory_purchase_payments      | Penghubung pembelian dan pembayaran | MVP Lanjutan              |
 | 97  | inventory_batch_allocations      | Alokasi stok dari batch             | MVP Lanjutan              |
-| 98  | inventory_usages                 | Header pemakaian barang             | MVP Inti                  |
-| 99  | inventory_usage_items            | Detail pemakaian barang             | MVP Inti                  |
+| 98  | inventory_usages                 | Header pemakaian barang             | MVP Lanjutan |
+| 99  | inventory_usage_items            | Detail pemakaian barang             | MVP Lanjutan |
 | 100 | stocktakes                       | Proses stock opname                 | MVP Lanjutan              |
 | 101 | stocktake_items                  | Detail penghitungan fisik           | MVP Lanjutan              |
 | 102 | inventory_adjustments            | Header penyesuaian stok             | MVP Lanjutan              |
