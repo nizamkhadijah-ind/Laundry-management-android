@@ -230,3 +230,22 @@ Hasil:
 - ERD Domain C: `1f4b8ed99099ecb26a1f4f526ed5e6119618a011`
 - Data Dictionary C15: `93fc90605a3748350a0ead281c31c354026ee67f`
 - Inventory Domain C: `3ab75e04cb7d47bb0fbc38c74922661138885213`
+
+## 2I. Audit Master Table Inventory — Domain D
+
+**Tanggal:** 2026-12-10  
+**Cakupan:** 21 tabel Domain D / LOCAL.
+
+Hasil:
+- 21/21 nama dan ID D1–D21 cocok antara inventaris, ERD, dan Data Dictionary.
+- Klasifikasi 20 MVP Inti/1 MVP Lanjutan diselaraskan dengan keputusan keuangan DEC-068–DEC-071; `supplier_payments` tetap Lanjutan.
+- ERD diperbarui agar D1–D19 dan D21 menjadi MVP Inti, sama dengan Data Dictionary dan keputusan pengguna.
+- Tiga tabel alokasi pembayaran tetap terpisah; `supplier_payments` hanya D dan `inventory_purchase_payments` tetap F.
+- D21 `account_transfers` belum lengkap: transkrip dan DD berbeda pada nama field, dan DD mengakui tiga nama kolom belum tersedia. Tetap OPEN.
+- Settlement multi-metode, payer terstruktur, alokasi lintas pelanggan, koreksi ledger, DDL lengkap, FK/index/constraint fisik tetap PARTIAL/OPEN.
+
+**Status:** identitas, ownership, dan klasifikasi lulus cross-check; Domain D belum TECH-VERIFIED.
+
+**Bukti backup:**
+- ERD Domain D: `b93e2761c17161363ad98d7177a92093560d94a3`
+- Inventory Domain D: `878401962672d5e62f003d60e34656b208f32de3`
