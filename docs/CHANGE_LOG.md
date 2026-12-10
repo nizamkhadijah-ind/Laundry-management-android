@@ -358,3 +358,5 @@ Run push `48569488772` pada commit `56eacca6fa8c45e3cf2439e49f4b2bc38f12fd13` se
 
 
 | 10 Des 2026 | DATABASE_PHYSICAL_SPECIFICATION.md diperbarui sebagai indeks kanonis DOC-027–035 untuk spesifikasi fisik A–H dan cross-domain audit. | Tidak ada DDL/migration/code dibuat; CI PR otomatis terpisah dari TECH-VERIFY schema | DATABASE_PHYSICAL_SPECIFICATION; DOC-027–035 | SPECIFICATION A–H COMPLETE FOR REVIEW |
+
+| 11 Des 2026 | DOC-036 finalisasi teknis keputusan fisik A–H; DEC-107–115 menutup C composite keys/source, D deposit-credit source mapping, E redemption lifecycle, F movement sequence/stocktake watermark, G sequence/document whitelist/attachment storage, dan H local sync contract/server schema requirements. Semua dokumen domain A–H diberi addendum status yang merujuk DOC-036. | Keputusan desain fisik ditutup dengan batas deferred eksplisit; tidak membuat DDL, Room Entity/DAO, migration, server schema, build, atau test. TECH-VERIFY dan global schema freeze tetap BLOCKED sampai bukti implementasi per slice tersedia. | PR #11 branch `docs/stage4-physical-db-finalization` | SPECIFICATION-RESOLVED / NOT TECH-VERIFIED |
