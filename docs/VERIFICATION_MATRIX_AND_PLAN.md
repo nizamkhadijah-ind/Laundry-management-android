@@ -380,3 +380,18 @@ Setelah audit Domain A–H, 15 label tahap produk yang sebelumnya tidak tercantu
 **Status:** SPECIFICATION-RESOLVED; TECHNICAL VERIFICATION masih PARTIAL. Tipe fisik final, indeks, signature verification, mapping identitas pusat, API, DDL, migration, dan uji retensi belum dilaksanakan. Tidak ada tabel baru atau DDL/migration dibuat.
 
 **Bukti backup:** Data Dictionary `6f87be6f4f1c37694316813cd99edbf0a9a0e644`; Master Table Inventory `85f0e9f0db90b852a11d3220724ec18b26889763`; ERD `8cb8bcd158e38b4d569b22972ee227383f7682e8`.
+
+
+## 2R. Register audit constraint database A–H — 2026-12-10
+
+Dokumen kanonis baru: `docs/DATABASE_CONSTRAINT_AUDIT_A-H.md`.
+
+- Mengonsolidasikan status audit per Domain A–H, standar pemeriksaan PK/FK/composite FK, UNIQUE, CHECK, index, nullability/default, ON DELETE/UPDATE, tenant isolation, idempotency, ledger, dan batas LOCAL/SERVER.
+- Memulihkan constraint Domain H dari arsip `docs/arsip-chat-lama/domain-h-server-pusat-ddl-dan-spesifikasi.md`, termasuk aturan unik antrean registrasi, license cache, approval queue, sync outbox/cursor, announcement cache/ACK, server sync deduplication, serta indeks subscription/entitlement/admin audit.
+- H-L07/H-L08 dicatat sebagai SPECIFICATION-RESOLVED berdasarkan keputusan pengguna; keduanya tetap belum TECH-VERIFIED.
+- Domain A–G tetap OPEN/PARTIAL untuk audit fisik; hasil rekonsiliasi inventaris bukan bukti DDL/constraint lulus.
+- Tidak ada DDL, migration, tabel, atau keputusan bisnis baru dibuat.
+
+**Status:** BASELINE RECOVERED — NOT TECHNICALLY VERIFIED. Audit teknis berikutnya harus membuktikan setiap constraint terhadap DDL/schema Room/server dan test integritas aktual.
+
+**Bukti backup:** commit dokumen `a174b27f6d5ab34fc8fb89684a13b8e81b3097e4`; file dapat dibaca di GitHub pada `docs/DATABASE_CONSTRAINT_AUDIT_A-H.md`.
