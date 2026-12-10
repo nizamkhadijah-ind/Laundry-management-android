@@ -399,11 +399,11 @@ Ownership fisik ketiga tabel sudah diputuskan berada di G. Definisi A8–A10 di 
 
 | Tabel | Perbedaan yang ditemukan | Status field |
 |---|---|---|
-| `business_settings` | A8 memakai `value_type: STRING, INTEGER, BOOLEAN, JSON`; G1 memakai `STRING, NUMBER, BOOLEAN, JSON`. | OPEN — tetapkan apakah angka desimal memang diperlukan; `setting_value` tetap TEXT. |
-| `business_setting_versions` | A9 memakai `setting_value` dan `created_by_user_id`; G2 memakai `setting_value_snapshot`, `changed_by_user_id`, serta `change_reason`. | OPEN — putuskan nama snapshot, aktor perubahan, dan kebutuhan alasan perubahan berdasarkan aturan versi. |
-| `document_number_sequences` | A10 memakai `last_number` dan `number_width`; G3 memakai `next_number`, `padding_length`, `reset_policy`, serta menambahkan tipe PAYMENT/EXPENSE. | OPEN — perbedaan semantik counter harus diputuskan untuk mencegah off-by-one dan nomor terbit ganda. |
+| `business_settings` | A8 memakai `value_type: STRING, INTEGER, BOOLEAN, JSON`; G1 memakai `STRING, NUMBER, BOOLEAN, JSON`. | RESOLVED — gunakan G1 `NUMBER` agar mendukung nilai integer/desimal; A8 hanya legacy. `setting_value` tetap TEXT dan divalidasi sesuai `value_type`. |
+| `business_setting_versions` | A9 memakai `setting_value` dan `created_by_user_id`; G2 memakai `setting_value_snapshot`, `changed_by_user_id`, serta `change_reason`. | RESOLVED — gunakan snapshot eksplisit, aktor perubahan, dan alasan opsional dari G2; A9 hanya legacy. |
+| `document_number_sequences` | A10 memakai `last_number` dan `number_width`; G3 memakai `next_number`, `padding_length`, `reset_policy`, serta menambahkan tipe PAYMENT/EXPENSE. | RESOLVED — gunakan `next_number` (nomor berikutnya yang belum dipakai), `padding_length`, dan `reset_policy` dari G3; A10 hanya legacy. |
 
-G1–G3 adalah pemilik/domain kanonis, tetapi pilihan kolom final belum disahkan. Jangan menghapus definisi legacy sebelum perbedaan tersebut ditelusuri ke sumber dan diselesaikan.
+G1–G3 adalah definisi kanonis yang dipilih untuk satu tabel fisik per nama. A8–A10 tetap sebagai catatan historis, bukan tabel fisik. Perbedaan semantik yang tersisa harus diuji pada implementasi generator nomor dan validasi nilai, bukan dengan membuat tabel duplikat.
 
 ### Kelompok B: Pelanggan, Layanan, Tarif, Pesanan, dan Revisi
 
@@ -4620,3 +4620,9 @@ Periksa tabel yang hanya menjadi cache agar tidak dianggap sebagai sumber data u
 Bekukan ERD induk dan susun dokumen spesifikasi yang akan disimpan di GitHub sebagai sumber kebenaran proyek.
 Status saat ini: kamus data konseptual A–H telah disusun; ERD fisik dan SQL final belum dibekukan.
 
+## Keputusan field kanonis Domain G — 2026-12-10
+
+- **G1 `business_settings`:** gunakan `value_type` ENUM `STRING/NUMBER/BOOLEAN/JSON`; `NUMBER` mencakup bilangan bulat maupun desimal. Nilai disimpan sebagai TEXT, tetapi harus divalidasi dan diparse sesuai tipe sebelum dipakai. `updated_by_user_id` nullable dan merujuk pengguna lokal.
+- **G2 `business_setting_versions`:** gunakan `setting_value_snapshot`, `changed_by_user_id`, dan `change_reason`; versi bersifat append-only dan tidak ditimpa. Periode efektif tidak boleh tumpang tindih untuk satu `business_id + setting_key`.
+- **G3 `document_number_sequences`:** gunakan `next_number` sebagai angka berikutnya yang belum diterbitkan, `padding_length`, dan `reset_policy` (`NEVER/YEARLY/MONTHLY`). Alokasi nomor harus atomik dalam transaksi yang menerbitkan dokumen; nomor yang sudah diterbitkan tidak boleh dipakai ulang. `period_key` harus konsisten dengan reset policy.
+- Ketiga tabel tetap LOCAL, tenant-scoped dengan `business_id`, dan tidak boleh menyimpan rahasia mentah. Perubahan konfigurasi yang memengaruhi transaksi tetap memerlukan snapshot pada transaksi.
