@@ -1629,212 +1629,171 @@ erDiagram
 
 #### Relasi FK tambahan hasil audit Langkah 4
 
-Relasi berikut melengkapi diagram domain 5.1–5.8. Diagram dipisah menurut konteks agar tidak mencampur database lokal dan server.
+Relasi pelengkap dipisahkan tegas antara database lokal dan server. Identitas dengan nama tabel sama pada database berbeda diberi alias berbeda pada diagram.
 
 ```mermaid
 erDiagram
-    BUSINESSES ||--o| BUSINESS_SECURITY_SETTINGS : pengaturan_keamanan_opsional
-    BUSINESSES ||--o{ DOCUMENT_NUMBER_SEQUENCES : sequence_nomor
-    USERS ||--o{ PAYMENT_SETTLEMENTS : created_by
-    USERS o|--o{ PAYMENT_SETTLEMENTS : completed_by
-    PAYMENT_SETTLEMENTS ||--o{ PAYMENTS : komponen_settlement
-    PAYMENT_METHODS ||--o{ PAYMENTS : payment_method
-    FINANCIAL_ACCOUNTS ||--o{ PAYMENTS : receiving_account
-    CUSTOMERS o|--o{ PAYMENTS : payer_customer_optional
-    FINANCIAL_ACCOUNTS ||--o{ ACCOUNT_ADJUSTMENTS : akun_adjustment
-    USERS ||--o{ ACCOUNT_ADJUSTMENTS : requested_by
-    USERS o|--o{ ACCOUNT_ADJUSTMENTS : approved_by
     ACCOUNT_ADJUSTMENTS o|--o| FINANCIAL_TRANSACTIONS : source_adjustment_optional_unique
-    FINANCIAL_ACCOUNTS ||--o{ CASH_COUNTS : cash_count
-    USERS ||--o{ CASH_COUNTS : counted_by
-    USERS o|--o{ CASH_COUNTS : approved_by
-    CASH_COUNTS o|--o| ACCOUNT_ADJUSTMENTS : creates_optional_adjustment
-    FINANCIAL_ACCOUNTS ||--o{ OWNER_FUNDING_TRANSACTIONS : funding_account
-    USERS ||--o{ OWNER_FUNDING_TRANSACTIONS : owner
-    USERS ||--o{ OWNER_FUNDING_TRANSACTIONS : requested_by
-    USERS o|--o{ OWNER_FUNDING_TRANSACTIONS : approved_by
-    OWNER_FUNDING_TRANSACTIONS o|--o| FINANCIAL_TRANSACTIONS : source_owner_funding_optional_unique
-    CUSTOMER_DEPOSITS ||--o{ CUSTOMER_DEPOSIT_TRANSFERS : source_deposit
-    CUSTOMER_DEPOSITS ||--o{ CUSTOMER_DEPOSIT_TRANSFERS : destination_deposit
-    CUSTOMER_DEPOSIT_TRANSFERS ||--|{ CUSTOMER_DEPOSIT_TRANSACTIONS : transfer_ledger_pair
-    CUSTOMER_CREDITS ||--o{ CUSTOMER_CREDIT_TRANSFERS : source_credit
-    CUSTOMER_CREDITS ||--o{ CUSTOMER_CREDIT_TRANSFERS : destination_credit
-    CUSTOMER_CREDIT_TRANSFERS ||--|{ CUSTOMER_CREDIT_TRANSACTIONS : transfer_ledger_pair
-    PERFUME_PARTNER_PROFILES ||--o{ PARTNER_CREDIT_EXCHANGE_REQUESTS : requests
-    PARTNER_CREDIT_EXCHANGE_REQUESTS ||--o{ PARTNER_CREDIT_EXCHANGE_ALLOCATIONS : allocations
-    PARTNER_CREDIT_LOTS ||--o{ PARTNER_CREDIT_EXCHANGE_ALLOCATIONS : lot_usage
-    PARTNER_REWARDS ||--o{ PARTNER_REWARD_REDEMPTIONS : reward_cache
-    PERFUME_PARTNER_PROFILES ||--o{ PARTNER_REWARD_REDEMPTIONS : requests
-    PARTNER_REWARD_REDEMPTIONS ||--o{ PARTNER_POINT_REDEMPTION_ALLOCATIONS : allocations
-    PARTNER_POINT_LOTS ||--o{ PARTNER_POINT_REDEMPTION_ALLOCATIONS : lot_usage
-    INVENTORY_PURCHASES ||--o{ INVENTORY_PURCHASE_PAYMENTS : payment_allocations
-    SUPPLIER_PAYMENTS ||--o{ INVENTORY_PURCHASE_PAYMENTS : allocated_payment
-    SUPPLIER_PAYMENTS o|--o| FINANCIAL_TRANSACTIONS : source_supplier_payment_optional_unique
     ACCOUNT_TRANSFERS o|--o| FINANCIAL_TRANSACTIONS : source_account_transfer_optional_unique
-    SUPPLIERS ||--o{ SUPPLIER_PAYMENTS : supplier_bill
-    FINANCIAL_ACCOUNTS ||--o{ SUPPLIER_PAYMENTS : paid_from_account
-    PAYMENT_METHODS ||--o{ SUPPLIER_PAYMENTS : paid_by_method
+    ASSET_MAINTENANCE_RECORDS o|--o{ INVENTORY_USAGES : maintenance_usage_optional
+    ASSET_MAINTENANCE_RECORDS ||--o{ MAINTENANCE_ATTACHMENTS : maintenance_files
+    ATTACHMENTS o|--o{ RECEIPT_DOCUMENTS : receipt_file_optional
+    ATTACHMENTS ||--o{ ASSET_ATTACHMENTS : asset_file
+    ATTACHMENTS ||--o{ MAINTENANCE_ATTACHMENTS : maintenance_file
+    ATTACHMENTS ||--o{ PAYMENT_ATTACHMENTS : payment_file
     BUSINESSES ||--o{ ACCOUNT_TRANSFERS : transfer_tenant
+    BUSINESSES ||--o{ BUSINESS_REGISTRATION_REQUESTS : local_registration_requests
+    BUSINESSES ||--o{ DOCUMENT_NUMBER_SEQUENCES : sequence_nomor
+    BUSINESSES ||--o{ LOCAL_PARTNER_PROGRAM_RULES : local_rule_cache
+    BUSINESSES ||--o{ PARTNER_REWARDS : local_reward_cache
+    BUSINESSES ||--o{ PERFUME_PARTNER_PROFILES : partner_profile
+    BUSINESSES ||--o| BUSINESS_SECURITY_SETTINGS : pengaturan_keamanan_opsional
+    BUSINESS_ASSETS ||--o{ ASSET_ATTACHMENTS : asset_files
+    CASH_COUNTS o|--o| ACCOUNT_ADJUSTMENTS : creates_optional_adjustment
+    CUSTOMERS o|--o{ PAYMENTS : payer_customer_optional
+    CUSTOMERS ||--o{ CUSTOMER_CREDITS : credit_accounts
+    CUSTOMERS ||--o{ CUSTOMER_DEPOSITS : deposit_accounts
+    CUSTOMERS ||--o{ CUSTOMER_POINT_TRANSACTIONS : point_ledger
+    CUSTOMERS ||--o{ CUSTOMER_REWARD_REDEMPTIONS : reward_redemptions
+    CUSTOMERS ||--o{ RECEIVABLES : customer_balance
+    CUSTOMER_CREDITS ||--o{ CUSTOMER_CREDIT_TRANSFERS : destination_credit
+    CUSTOMER_CREDITS ||--o{ CUSTOMER_CREDIT_TRANSFERS : source_credit
+    CUSTOMER_CREDIT_TRANSACTIONS o|--o{ CUSTOMER_CREDIT_TRANSACTIONS : reversal_source_optional
+    CUSTOMER_CREDIT_TRANSFERS ||--|{ CUSTOMER_CREDIT_TRANSACTIONS : transfer_ledger_pair
+    CUSTOMER_DEPOSITS ||--o{ CUSTOMER_DEPOSIT_TRANSFERS : destination_deposit
+    CUSTOMER_DEPOSITS ||--o{ CUSTOMER_DEPOSIT_TRANSFERS : source_deposit
+    CUSTOMER_DEPOSIT_TRANSACTIONS o|--o{ CUSTOMER_DEPOSIT_TRANSACTIONS : reversal_source_optional
+    CUSTOMER_DEPOSIT_TRANSFERS ||--|{ CUSTOMER_DEPOSIT_TRANSACTIONS : transfer_ledger_pair
+    CUSTOMER_POINT_TRANSACTIONS o|--o{ CUSTOMER_POINT_TRANSACTIONS : reversal_source_optional
+    FINANCIAL_ACCOUNTS ||--o{ ACCOUNT_ADJUSTMENTS : akun_adjustment
     FINANCIAL_ACCOUNTS ||--o{ ACCOUNT_TRANSFERS : from_account
     FINANCIAL_ACCOUNTS ||--o{ ACCOUNT_TRANSFERS : to_account
-    USERS ||--o{ ACCOUNT_TRANSFERS : transferred_by
+    FINANCIAL_ACCOUNTS ||--o{ CASH_COUNTS : cash_count
+    FINANCIAL_ACCOUNTS ||--o{ OWNER_FUNDING_TRANSACTIONS : funding_account
+    FINANCIAL_ACCOUNTS ||--o{ PAYMENTS : receiving_account
+    FINANCIAL_ACCOUNTS ||--o{ REFUNDS : refund_account
+    FINANCIAL_ACCOUNTS ||--o{ SUPPLIER_PAYMENTS : paid_from_account
+    INVENTORY_ADJUSTMENT_ITEMS o|--o{ INVENTORY_MOVEMENTS : source_adjustment_item_optional
     INVENTORY_MOVEMENTS ||--o{ INVENTORY_BATCH_ALLOCATIONS : batch_usage
+    INVENTORY_PURCHASES ||--o{ INVENTORY_PURCHASE_PAYMENTS : payment_allocations
+    INVENTORY_PURCHASE_RECEIPT_ITEMS o|--o{ INVENTORY_MOVEMENTS : source_receipt_item_optional
     INVENTORY_STOCK_BATCHES ||--o{ INVENTORY_BATCH_ALLOCATIONS : allocated_batch
+    INVENTORY_USAGE_ITEMS o|--o{ INVENTORY_MOVEMENTS : source_usage_item_optional
+    MEMBERSHIP_PROGRAMS ||--o{ CUSTOMER_MEMBERSHIPS : membership_program
+    MEMBERSHIP_TIERS o|--o{ CUSTOMER_MEMBERSHIPS : current_tier_optional
+    ORDERS o|--o{ CUSTOMER_CREDIT_TRANSACTIONS : source_order_optional
+    ORDERS o|--o{ CUSTOMER_DEPOSIT_TRANSACTIONS : source_order_optional
+    ORDERS o|--o{ CUSTOMER_POINT_TRANSACTIONS : source_order_optional
+    ORDERS o|--o{ INVENTORY_USAGES : order_usage_optional
+    ORDERS o|--o{ PARTNER_CREDIT_TRANSACTIONS : source_order_optional
+    ORDERS o|--o{ PARTNER_POINT_TRANSACTIONS : source_order_optional
+    ORDERS o|--o{ RECEIVABLES : source_order_optional
+    ORDERS o|--o{ REFUNDS : refund_order_optional
+    ORDERS o|--o{ REMINDER_INSTANCES : order_reminders_optional
+    ORDERS ||--o{ PARTNER_CREDIT_USAGE_ALLOCATIONS : order_usage
+    OWNER_FUNDING_TRANSACTIONS o|--o| FINANCIAL_TRANSACTIONS : source_owner_funding_optional_unique
+    PARTNER_CREDIT_EXCHANGE_REQUESTS ||--o{ PARTNER_CREDIT_EXCHANGE_ALLOCATIONS : allocations
+    PARTNER_CREDIT_LOTS ||--o{ PARTNER_CREDIT_EXCHANGE_ALLOCATIONS : lot_usage
+    PARTNER_CREDIT_TRANSACTIONS o|--o{ PARTNER_CREDIT_TRANSACTIONS : reversal_source_optional
+    PARTNER_CREDIT_TRANSACTIONS ||--o{ PARTNER_CREDIT_USAGE_ALLOCATIONS : allocated_credit
+    PARTNER_POINT_LOTS ||--o{ PARTNER_POINT_REDEMPTION_ALLOCATIONS : lot_usage
+    PARTNER_POINT_TRANSACTIONS o|--o{ PARTNER_POINT_TRANSACTIONS : reversal_source_optional
+    PARTNER_REWARDS ||--o{ PARTNER_REWARD_REDEMPTIONS : reward_cache
+    PARTNER_REWARD_REDEMPTIONS ||--o{ PARTNER_POINT_REDEMPTION_ALLOCATIONS : allocations
+    PAYMENTS o|--o{ CUSTOMER_CREDIT_TRANSACTIONS : source_payment_optional
+    PAYMENTS o|--o{ CUSTOMER_DEPOSIT_TRANSACTIONS : source_payment_optional
+    PAYMENTS o|--o{ RECEIPT_DOCUMENTS : payment_receipt_optional
+    PAYMENTS o|--o{ REMINDER_INSTANCES : payment_reminders_optional
     PAYMENTS ||--o{ PAYMENT_ATTACHMENTS : proof_files
-    ATTACHMENTS ||--o{ PAYMENT_ATTACHMENTS : payment_file
-    BUSINESS_ASSETS ||--o{ ASSET_ATTACHMENTS : asset_files
-    ATTACHMENTS ||--o{ ASSET_ATTACHMENTS : asset_file
-    ASSET_MAINTENANCE_RECORDS ||--o{ MAINTENANCE_ATTACHMENTS : maintenance_files
-    ATTACHMENTS ||--o{ MAINTENANCE_ATTACHMENTS : maintenance_file
-    USERS ||--o{ ASSET_INCIDENTS : reported_by
-    USERS ||--o{ ASSET_MAINTENANCE_RECORDS : created_by
+    PAYMENTS ||--o{ REFUNDS : refunded_payment
+    PAYMENT_METHODS ||--o{ PAYMENTS : payment_method
+    PAYMENT_METHODS ||--o{ REFUNDS : refund_method
+    PAYMENT_METHODS ||--o{ SUPPLIER_PAYMENTS : paid_by_method
+    PAYMENT_SETTLEMENTS o|--o{ CUSTOMER_CREDIT_TRANSACTIONS : settlement_use
+    PAYMENT_SETTLEMENTS o|--o{ CUSTOMER_DEPOSIT_TRANSACTIONS : settlement_use
+    PAYMENT_SETTLEMENTS ||--o{ PAYMENTS : komponen_settlement
+    PERFUME_PARTNER_PROFILES ||--o{ PARTNER_CREDIT_EXCHANGE_REQUESTS : requests
+    PERFUME_PARTNER_PROFILES ||--o{ PARTNER_CREDIT_TRANSACTIONS : credit_ledger
+    PERFUME_PARTNER_PROFILES ||--o{ PARTNER_POINT_TRANSACTIONS : point_ledger
+    PERFUME_PARTNER_PROFILES ||--o{ PARTNER_REWARD_REDEMPTIONS : requests
+    STOCKTAKE_ITEMS o|--o{ INVENTORY_MOVEMENTS : source_stocktake_item_optional
+    SUPPLIERS ||--o{ SUPPLIER_PAYMENTS : supplier_bill
+    SUPPLIER_PAYMENTS o|--o| FINANCIAL_TRANSACTIONS : source_supplier_payment_optional_unique
+    SUPPLIER_PAYMENTS ||--o{ INVENTORY_PURCHASE_PAYMENTS : allocated_payment
+    SYNC_OPERATIONS o|--o{ ANNOUNCEMENT_ACKNOWLEDGEMENT_QUEUE : ack_sync_operation
+    SYNC_OPERATIONS ||--o{ SYNC_CONFLICTS : conflict_records
+    USERS o|--o{ ACCOUNT_ADJUSTMENTS : approved_by
     USERS o|--o{ BUSINESS_SETTINGS : updated_by
     USERS o|--o{ BUSINESS_SETTING_VERSIONS : changed_by
-    USERS o|--o{ PROMOTION_COMMUNICATIONS : created_by
-    USERS ||--o{ SUPPLIER_PAYMENTS : paid_by
-    USERS ||--o{ CUSTOMER_DEPOSIT_TRANSFERS : approved_by
-    USERS ||--o{ CUSTOMER_CREDIT_TRANSFERS : requested_by
+    USERS o|--o{ CASH_COUNTS : approved_by
+    USERS o|--o{ CUSTOMER_CREDIT_TRANSACTIONS : created_by_optional
     USERS o|--o{ CUSTOMER_CREDIT_TRANSFERS : approved_by
-    BUSINESSES ||--o{ BUSINESS_REGISTRATION_REQUESTS : local_registration_requests
-    USERS ||--o{ CENTRAL_APPROVAL_REQUEST_QUEUE : requested_by
-    USERS ||--o{ ANNOUNCEMENT_ACKNOWLEDGEMENT_QUEUE : ack_user
-    BUSINESS_REGISTRATIONS ||--o{ BUSINESS_REGISTRATION_SERVICES : registered_services
-    SYNC_OPERATIONS ||--o{ SYNC_CONFLICTS : conflict_records
-    SYNC_OPERATIONS o|--o{ ANNOUNCEMENT_ACKNOWLEDGEMENT_QUEUE : ack_sync_operation
-```
-
-
-```mermaid
-erDiagram
-    PAYMENTS ||--o{ REFUNDS : refunded_payment
-    ORDERS o|--o{ REFUNDS : refund_order_optional
-    PAYMENT_METHODS ||--o{ REFUNDS : refund_method
-    FINANCIAL_ACCOUNTS ||--o{ REFUNDS : refund_account
-    CUSTOMERS ||--o{ RECEIVABLES : customer_balance
-    ORDERS o|--o{ RECEIVABLES : source_order_optional
-    CUSTOMERS ||--o{ CUSTOMER_DEPOSITS : deposit_accounts
-    PAYMENT_SETTLEMENTS o|--o{ CUSTOMER_DEPOSIT_TRANSACTIONS : settlement_use
-    CUSTOMERS ||--o{ CUSTOMER_CREDITS : credit_accounts
-    PAYMENTS o|--o{ CUSTOMER_CREDIT_TRANSACTIONS : source_payment_optional
-    ORDERS o|--o{ CUSTOMER_CREDIT_TRANSACTIONS : source_order_optional
-    CUSTOMER_CREDIT_TRANSACTIONS o|--o{ CUSTOMER_CREDIT_TRANSACTIONS : reversal_source_optional
-    PAYMENT_SETTLEMENTS o|--o{ CUSTOMER_CREDIT_TRANSACTIONS : settlement_use
-    USERS o|--o{ CUSTOMER_CREDIT_TRANSACTIONS : created_by_optional
-    MEMBERSHIP_PROGRAMS ||--o{ CUSTOMER_MEMBERSHIPS : membership_program
-    MEMBERSHIP_TIERS o|--o{ CUSTOMER_MEMBERSHIPS : current_tier_optional
-    CUSTOMERS ||--o{ CUSTOMER_POINT_TRANSACTIONS : point_ledger
-    CUSTOMERS ||--o{ CUSTOMER_REWARD_REDEMPTIONS : reward_redemptions
-    BUSINESSES ||--o{ PERFUME_PARTNER_PROFILES : partner_profile
-    PERFUME_PARTNER_PROFILES ||--o{ PARTNER_CREDIT_TRANSACTIONS : credit_ledger
-    PARTNER_CREDIT_TRANSACTIONS ||--o{ PARTNER_CREDIT_USAGE_ALLOCATIONS : allocated_credit
-    ORDERS ||--o{ PARTNER_CREDIT_USAGE_ALLOCATIONS : order_usage
-    PERFUME_PARTNER_PROFILES ||--o{ PARTNER_POINT_TRANSACTIONS : point_ledger
-    INVENTORY_PURCHASE_RECEIPT_ITEMS o|--o{ INVENTORY_MOVEMENTS : source_receipt_item_optional
-    INVENTORY_USAGE_ITEMS o|--o{ INVENTORY_MOVEMENTS : source_usage_item_optional
-    STOCKTAKE_ITEMS o|--o{ INVENTORY_MOVEMENTS : source_stocktake_item_optional
-    INVENTORY_ADJUSTMENT_ITEMS o|--o{ INVENTORY_MOVEMENTS : source_adjustment_item_optional
-    ORDERS o|--o{ INVENTORY_USAGES : order_usage_optional
-    ASSET_MAINTENANCE_RECORDS o|--o{ INVENTORY_USAGES : maintenance_usage_optional
-    USERS ||--o{ INVENTORY_USAGES : created_by
-    PAYMENTS o|--o{ RECEIPT_DOCUMENTS : payment_receipt_optional
-    ATTACHMENTS o|--o{ RECEIPT_DOCUMENTS : receipt_file_optional
-    ORDERS o|--o{ REMINDER_INSTANCES : order_reminders_optional
-    PAYMENTS o|--o{ REMINDER_INSTANCES : payment_reminders_optional
-    CENTRAL_BUSINESSES ||--o{ BUSINESS_REGISTRATIONS : registration_history
-```
-
-
-```mermaid
-erDiagram
-    PAYMENTS ||--o{ REFUNDS : refunded_payment
-    ORDERS o|--o{ REFUNDS : refund_order_optional
-    PAYMENT_METHODS ||--o{ REFUNDS : refund_method
-    FINANCIAL_ACCOUNTS ||--o{ REFUNDS : refund_account
-    CUSTOMERS ||--o{ RECEIVABLES : customer_balance
-    ORDERS o|--o{ RECEIVABLES : source_order_optional
-    CUSTOMERS ||--o{ CUSTOMER_DEPOSITS : deposit_accounts
-    PAYMENTS o|--o{ CUSTOMER_DEPOSIT_TRANSACTIONS : source_payment_optional
-    ORDERS o|--o{ CUSTOMER_DEPOSIT_TRANSACTIONS : source_order_optional
-    CUSTOMER_DEPOSIT_TRANSACTIONS o|--o{ CUSTOMER_DEPOSIT_TRANSACTIONS : reversal_source_optional
     USERS o|--o{ CUSTOMER_DEPOSIT_TRANSACTIONS : created_by_optional
-    PAYMENT_SETTLEMENTS o|--o{ CUSTOMER_DEPOSIT_TRANSACTIONS : settlement_use
-    CUSTOMERS ||--o{ CUSTOMER_CREDITS : credit_accounts
-    PAYMENTS o|--o{ CUSTOMER_CREDIT_TRANSACTIONS : source_payment_optional
-    ORDERS o|--o{ CUSTOMER_CREDIT_TRANSACTIONS : source_order_optional
-    CUSTOMER_CREDIT_TRANSACTIONS o|--o{ CUSTOMER_CREDIT_TRANSACTIONS : reversal_source_optional
-    PAYMENT_SETTLEMENTS o|--o{ CUSTOMER_CREDIT_TRANSACTIONS : settlement_use
-    USERS o|--o{ CUSTOMER_CREDIT_TRANSACTIONS : created_by_optional
-    MEMBERSHIP_PROGRAMS ||--o{ CUSTOMER_MEMBERSHIPS : membership_program
-    MEMBERSHIP_TIERS o|--o{ CUSTOMER_MEMBERSHIPS : current_tier_optional
-    CUSTOMERS ||--o{ CUSTOMER_POINT_TRANSACTIONS : point_ledger
-    ORDERS o|--o{ CUSTOMER_POINT_TRANSACTIONS : source_order_optional
-    CUSTOMER_POINT_TRANSACTIONS o|--o{ CUSTOMER_POINT_TRANSACTIONS : reversal_source_optional
-    CUSTOMERS ||--o{ CUSTOMER_REWARD_REDEMPTIONS : reward_redemptions
-    USERS o|--o{ CUSTOMER_REWARD_REDEMPTIONS : requested_by_optional
     USERS o|--o{ CUSTOMER_REWARD_REDEMPTIONS : approved_by_optional
-    BUSINESSES ||--o{ PERFUME_PARTNER_PROFILES : partner_profile
-    PERFUME_PARTNER_PROFILES ||--o{ PARTNER_CREDIT_TRANSACTIONS : credit_ledger
-    ORDERS o|--o{ PARTNER_CREDIT_TRANSACTIONS : source_order_optional
-    PARTNER_CREDIT_TRANSACTIONS o|--o{ PARTNER_CREDIT_TRANSACTIONS : reversal_source_optional
-    ORDERS o|--o{ PARTNER_CREDIT_TRANSACTIONS : source_order_optional
-    PARTNER_CREDIT_TRANSACTIONS ||--o{ PARTNER_CREDIT_USAGE_ALLOCATIONS : allocated_credit
-    ORDERS ||--o{ PARTNER_CREDIT_USAGE_ALLOCATIONS : order_usage
-    PERFUME_PARTNER_PROFILES ||--o{ PARTNER_POINT_TRANSACTIONS : point_ledger
-    ORDERS o|--o{ PARTNER_POINT_TRANSACTIONS : source_order_optional
-    PARTNER_POINT_TRANSACTIONS o|--o{ PARTNER_POINT_TRANSACTIONS : reversal_source_optional
-    INVENTORY_PURCHASE_RECEIPT_ITEMS o|--o{ INVENTORY_MOVEMENTS : source_receipt_item_optional
-    INVENTORY_USAGE_ITEMS o|--o{ INVENTORY_MOVEMENTS : source_usage_item_optional
-    STOCKTAKE_ITEMS o|--o{ INVENTORY_MOVEMENTS : source_stocktake_item_optional
-    INVENTORY_ADJUSTMENT_ITEMS o|--o{ INVENTORY_MOVEMENTS : source_adjustment_item_optional
-    ORDERS o|--o{ INVENTORY_USAGES : order_usage_optional
-    ASSET_MAINTENANCE_RECORDS o|--o{ INVENTORY_USAGES : maintenance_usage_optional
-    PAYMENTS o|--o{ RECEIPT_DOCUMENTS : payment_receipt_optional
-    ATTACHMENTS o|--o{ RECEIPT_DOCUMENTS : receipt_file_optional
-    ORDERS o|--o{ REMINDER_INSTANCES : order_reminders_optional
-    PAYMENTS o|--o{ REMINDER_INSTANCES : payment_reminders_optional
-    CENTRAL_BUSINESSES ||--o{ BUSINESS_REGISTRATIONS : registration_history
+    USERS o|--o{ CUSTOMER_REWARD_REDEMPTIONS : requested_by_optional
+    USERS o|--o{ OWNER_FUNDING_TRANSACTIONS : approved_by
+    USERS o|--o{ PAYMENT_SETTLEMENTS : completed_by
+    USERS o|--o{ PROMOTION_COMMUNICATIONS : created_by
+    USERS ||--o{ ACCOUNT_ADJUSTMENTS : requested_by
+    USERS ||--o{ ACCOUNT_TRANSFERS : transferred_by
+    USERS ||--o{ ANNOUNCEMENT_ACKNOWLEDGEMENT_QUEUE : ack_user
+    USERS ||--o{ ASSET_INCIDENTS : reported_by
+    USERS ||--o{ ASSET_MAINTENANCE_RECORDS : created_by
+    USERS ||--o{ CASH_COUNTS : counted_by
+    USERS ||--o{ CENTRAL_APPROVAL_REQUEST_QUEUE : requested_by
+    USERS ||--o{ CUSTOMER_CREDIT_TRANSFERS : requested_by
+    USERS ||--o{ CUSTOMER_DEPOSIT_TRANSFERS : approved_by
+    USERS ||--o{ INVENTORY_USAGES : created_by
+    USERS ||--o{ OWNER_FUNDING_TRANSACTIONS : owner
+    USERS ||--o{ OWNER_FUNDING_TRANSACTIONS : requested_by
+    USERS ||--o{ PAYMENT_SETTLEMENTS : created_by
+    USERS ||--o{ SUPPLIER_PAYMENTS : paid_by
+    CENTRAL_ANNOUNCEMENT_CACHE { }
 ```
 
 ```mermaid
 erDiagram
+    BUSINESS_ADDON_SUBSCRIPTIONS o|--o{ BUSINESS_FEATURE_ENTITLEMENTS : source_addon
+    BUSINESS_LICENSES ||--o{ DEVICE_LICENSE_BINDINGS : device_bindings
+    BUSINESS_LICENSES ||--o{ LICENSE_CLAIMS : claims
+    BUSINESS_REGISTRATIONS ||--o{ BUSINESS_REGISTRATION_SERVICES : registered_services
+    BUSINESS_SUBSCRIPTIONS o|--o{ BUSINESS_FEATURE_ENTITLEMENTS : source_subscription
+    BUSINESS_SUBSCRIPTIONS ||--o{ SUBSCRIPTION_HISTORY : history
+    BUSINESS_TRIALS o|--o{ BUSINESS_FEATURE_ENTITLEMENTS : source_trial
+    CENTRAL_ADMIN_USERS ||--o{ CENTRAL_ANNOUNCEMENTS : created_by
+    CENTRAL_ADMIN_USERS ||--o{ CENTRAL_APPROVAL_DECISIONS : decided_by
+    CENTRAL_ADMIN_USERS ||--o{ MANUAL_FEATURE_GRANTS : granted_by
+    CENTRAL_ADMIN_USERS ||--o{ SERVER_PARTNER_PROGRAM_RULES : rule_author
+    CENTRAL_ANNOUNCEMENTS ||--o{ ANNOUNCEMENT_ACKNOWLEDGEMENTS : acknowledgements
+    CENTRAL_ANNOUNCEMENTS ||--o{ ANNOUNCEMENT_TARGETS : targets
+    CENTRAL_APPROVAL_REQUESTS ||--o{ CENTRAL_APPROVAL_DECISIONS : decisions
+    CENTRAL_BUSINESSES ||--o{ ANNOUNCEMENT_ACKNOWLEDGEMENTS : acknowledged_by_business
+    CENTRAL_BUSINESSES ||--o{ BUSINESS_ADDON_SUBSCRIPTIONS : addon_subscriptions
+    CENTRAL_BUSINESSES ||--o{ BUSINESS_FEATURE_ENTITLEMENTS : entitlements
+    CENTRAL_BUSINESSES ||--o{ BUSINESS_LICENSES : licenses
+    CENTRAL_BUSINESSES ||--o{ BUSINESS_REGISTRATIONS : registration_history
     CENTRAL_BUSINESSES ||--o{ BUSINESS_REGISTRATIONS : registrations
     CENTRAL_BUSINESSES ||--o{ BUSINESS_SUBSCRIPTIONS : subscriptions
-    SUBSCRIPTION_PACKAGES ||--o{ BUSINESS_SUBSCRIPTIONS : selected_package
-    SUBSCRIPTION_PACKAGES ||--o{ PACKAGE_FEATURE_ASSIGNMENTS : feature_assignments
-    PACKAGE_FEATURES ||--o{ PACKAGE_FEATURE_ASSIGNMENTS : assigned_feature
-    BUSINESS_SUBSCRIPTIONS ||--o{ SUBSCRIPTION_HISTORY : history
-    SUBSCRIPTION_PACKAGES o|--o{ SUBSCRIPTION_HISTORY : previous_package
-    SUBSCRIPTION_PACKAGES o|--o{ SUBSCRIPTION_HISTORY : new_package
-    CENTRAL_BUSINESSES ||--o{ BUSINESS_ADDON_SUBSCRIPTIONS : addon_subscriptions
-    PACKAGE_ADDONS ||--o{ BUSINESS_ADDON_SUBSCRIPTIONS : selected_addon
-    CENTRAL_BUSINESSES ||--o{ BUSINESS_FEATURE_ENTITLEMENTS : entitlements
-    PACKAGE_FEATURES ||--o{ BUSINESS_FEATURE_ENTITLEMENTS : entitlement_feature
-    BUSINESS_SUBSCRIPTIONS o|--o{ BUSINESS_FEATURE_ENTITLEMENTS : source_subscription
-    BUSINESS_ADDON_SUBSCRIPTIONS o|--o{ BUSINESS_FEATURE_ENTITLEMENTS : source_addon
-    BUSINESS_TRIALS o|--o{ BUSINESS_FEATURE_ENTITLEMENTS : source_trial
-    MANUAL_FEATURE_GRANTS o|--o{ BUSINESS_FEATURE_ENTITLEMENTS : source_manual_grant
-    CENTRAL_BUSINESSES ||--o{ MANUAL_FEATURE_GRANTS : manual_grants
-    PACKAGE_FEATURES ||--o{ MANUAL_FEATURE_GRANTS : granted_feature
-    CENTRAL_ADMIN_USERS ||--o{ MANUAL_FEATURE_GRANTS : granted_by
     CENTRAL_BUSINESSES ||--o{ BUSINESS_TRIALS : trials
-    TRIAL_POLICIES ||--o{ BUSINESS_TRIALS : trial_policy
+    CENTRAL_BUSINESSES ||--o{ CENTRAL_APPROVAL_REQUESTS : approval_requests
+    CENTRAL_BUSINESSES ||--o{ MANUAL_FEATURE_GRANTS : manual_grants
     CENTRAL_BUSINESSES ||--o{ SUBSCRIPTION_INVOICES : invoices
+    CENTRAL_BUSINESSES ||--o{ SYNC_EVENTS : sync_events
+    CENTRAL_DEVICES ||--o{ DEVICE_LICENSE_BINDINGS : bound_device
+    CENTRAL_DEVICES ||--o{ LICENSE_CLAIMS : claimed_device
+    MANUAL_FEATURE_GRANTS o|--o{ BUSINESS_FEATURE_ENTITLEMENTS : source_manual_grant
+    PACKAGE_ADDONS ||--o{ BUSINESS_ADDON_SUBSCRIPTIONS : selected_addon
+    PACKAGE_FEATURES ||--o{ BUSINESS_FEATURE_ENTITLEMENTS : entitlement_feature
+    PACKAGE_FEATURES ||--o{ MANUAL_FEATURE_GRANTS : granted_feature
+    PACKAGE_FEATURES ||--o{ PACKAGE_FEATURE_ASSIGNMENTS : assigned_feature
     SUBSCRIPTION_INVOICES ||--o{ SUBSCRIPTION_INVOICE_ITEMS : invoice_items
     SUBSCRIPTION_INVOICES ||--o{ SUBSCRIPTION_PAYMENTS : invoice_payments
-    CENTRAL_BUSINESSES ||--o{ BUSINESS_LICENSES : licenses
-    BUSINESS_LICENSES ||--o{ DEVICE_LICENSE_BINDINGS : device_bindings
-    CENTRAL_DEVICES ||--o{ DEVICE_LICENSE_BINDINGS : bound_device
-    BUSINESS_LICENSES ||--o{ LICENSE_CLAIMS : claims
-    CENTRAL_DEVICES ||--o{ LICENSE_CLAIMS : claimed_device
-    CENTRAL_BUSINESSES ||--o{ CENTRAL_APPROVAL_REQUESTS : approval_requests
-    CENTRAL_APPROVAL_REQUESTS ||--o{ CENTRAL_APPROVAL_DECISIONS : decisions
-    CENTRAL_ADMIN_USERS ||--o{ CENTRAL_APPROVAL_DECISIONS : decided_by
-    CENTRAL_BUSINESSES ||--o{ SYNC_EVENTS : sync_events
-    CENTRAL_ADMIN_USERS ||--o{ CENTRAL_ANNOUNCEMENTS : created_by
-    CENTRAL_ANNOUNCEMENTS ||--o{ ANNOUNCEMENT_TARGETS : targets
-    CENTRAL_ANNOUNCEMENTS ||--o{ ANNOUNCEMENT_ACKNOWLEDGEMENTS : acknowledgements
-    CENTRAL_BUSINESSES ||--o{ ANNOUNCEMENT_ACKNOWLEDGEMENTS : acknowledged_by_business
-    CENTRAL_ADMIN_USERS ||--o{ PARTNER_PROGRAM_RULES : rule_author
+    SUBSCRIPTION_PACKAGES o|--o{ SUBSCRIPTION_HISTORY : new_package
+    SUBSCRIPTION_PACKAGES o|--o{ SUBSCRIPTION_HISTORY : previous_package
+    SUBSCRIPTION_PACKAGES ||--o{ BUSINESS_SUBSCRIPTIONS : selected_package
+    SUBSCRIPTION_PACKAGES ||--o{ PACKAGE_FEATURE_ASSIGNMENTS : feature_assignments
+    TRIAL_POLICIES ||--o{ BUSINESS_TRIALS : trial_policy
+    CENTRAL_PARTNER_REWARDS { }
 ```
 
 **Batas database:** E27 `partner_program_rules` dan H28+ adalah relasi server; E12 LOCAL `partner_program_rules`, E20 LOCAL `partner_rewards`, H-L07 announcement cache, dan H-L08 acknowledgement queue tidak boleh memiliki FK lintas database ke katalog/announcement server. ID pusat pada cache tetap referensi eksternal yang divalidasi melalui sync/API.
