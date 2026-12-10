@@ -62,7 +62,7 @@ Status di bawah merupakan **status awal registrasi**, bukan hasil audit konsiste
 | DOC-SEC | `SECURITY_PRIVACY_BACKUP.md` | Keamanan, privasi, backup/restore | REGISTERED — beberapa keputusan keamanan/retensi masih perlu status final. |
 | DOC-TEST | `TEST_STRATEGY_ACCEPTANCE_MATRIX.md` | Strategi dan acceptance test | REGISTERED — perlu keterlacakan ke semua invarian dan constraint. |
 | DOC-VERIFY | `VERIFICATION_MATRIX_AND_PLAN.md` | Catatan bukti verifikasi | CONTROL — sudah memuat audit readiness dan implementasi; perlu disinkronkan dengan matriks ini tanpa menggandakan hasil audit. |
-| DOC-RISK | `OPEN_ISSUES_RISK_REGISTER.md` | Isu dan risiko terbuka | CONTROL — R-DB-12, R-DB-13, R-DB-14 dan isu terkait perlu ditutup sesuai bukti. |
+| DOC-RISK | `OPEN_ISSUES_RISK_REGISTER.md` | Isu dan risiko terbuka | CONTROL — R-DB-13 ditutup melalui DEC-085; R-DB-12/R-DB-14 dan isu lain tetap perlu ditangani sesuai bukti. |
 | DOC-ROADMAP | `IMPLEMENTATION_ROADMAP.md` | Urutan implementasi | REGISTERED — perlu cross-check dependency dan gate per slice. |
 | DOC-CHANGE | `CHANGE_LOG.md` | Riwayat perubahan | CONTROL — wajib mencatat perubahan matriks dan commit. |
 | DOC-CONSTRAINT | `DATABASE_CONSTRAINT_AUDIT_A-H.md` | Audit constraint per domain | EVIDENCE — temuan audit aktual dan kebutuhan constraint; bukan pengganti physical specification. |
