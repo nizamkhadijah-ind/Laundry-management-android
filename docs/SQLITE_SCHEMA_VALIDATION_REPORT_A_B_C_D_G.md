@@ -29,3 +29,6 @@ Tidak dibuktikan:
 - APK/build aplikasi berhasil.
 
 **Status:** STRUCTURAL VALIDATION PASS / BEHAVIORAL SMOKE TEST PASS / ROOM TECH-VERIFY OPEN / ANDROID DEVICE VERIFY OPEN.
+
+## Catatan artefak yang dibackup
+PR ini membackup kontrak schema, kamus data, ERD, urutan migration, test matrix, dan laporan hasil validasi. Source SQL DDL lengkap yang dipakai untuk menghitung 86 tabel/141 index/181 trigger belum disimpan sebagai file .sql terpisah di repository. Karena itu hasil validasi bersifat bukti sesi kerja, belum reproducible dari checkout repository. Sebelum menyatakan paket DDL siap implementasi, source SQL harus dibentuk sebagai artefak versioned dan menjalani ulang seluruh validasi dari file repository. Tidak ada klaim bahwa Room migration sudah dibuat.
