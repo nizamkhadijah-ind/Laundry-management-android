@@ -32,7 +32,7 @@
 
 ## 3. Master inventory — 172 identitas fisik +1 kandidat
 
-**Ownership disahkan 2026-12-10:** tiga tabel pengaturan→G; approval queue, announcement cache dan acknowledgement queue→H LOCAL; `supplier_payments`→D; `inventory_batch_allocations`→F; `partner_program_rules` (cache LOCAL dan sumber SERVER) serta `central_partner_rewards` SERVER→E. Baseline H=8 LOCAL+30 SERVER; E=26 LOCAL+2 SERVER. Total global tetap 141 LOCAL+32 SERVER. Definisi/ID ERD dan Data Dictionary masih perlu direlokasi dan diverifikasi.
+**Ownership disahkan 2026-12-10:** tiga tabel pengaturan→G; approval queue, announcement cache dan acknowledgement queue→H LOCAL; `supplier_payments`→D; `inventory_batch_allocations`→F; `partner_program_rules` (cache LOCAL dan sumber SERVER) serta `central_partner_rewards` SERVER→E. Baseline H=8 LOCAL+30 SERVER; E=26 LOCAL+2 SERVER. Total baseline 140 LOCAL+32 SERVER. Ownership/ID ERD dan Data Dictionary sudah diselaraskan; audit field/relasi masih terbuka.
 
 | No. | Nama tabel | Domain kandidat | Database | ERD rinci | Data Dictionary ID | Definisi kolom | Relasi/constraint | Sumber transkrip | Persetujuan pengguna | Status |
 |---:|---|---|---|---|---|---|---|---|---|---|
@@ -96,7 +96,7 @@
 | 58 | `receivable_write_offs` | D | LOCAL | Ya | D14 | Ada entri; kelengkapan belum diverifikasi | Belum diaudit | Domain D; pesan spesifik belum ditautkan | Belum diverifikasi | OPEN — audit detail |
 | 59 | `receivables` | D | LOCAL | Ya | D13 | Ada entri; kelengkapan belum diverifikasi | Belum diaudit | Domain D; pesan spesifik belum ditautkan | Belum diverifikasi | OPEN — audit detail |
 | 60 | `refunds` | D | LOCAL | Ya | D12 | Ada entri; kelengkapan belum diverifikasi | Belum diaudit | Domain D; pesan spesifik belum ditautkan | Belum diverifikasi | OPEN — audit detail |
-| 61 | `supplier_payments` | D | LOCAL | Ya (D only) | D20 | D20 kanonis | Relasi pembelian perlu audit | Domain D; dibedakan dari alokasi pembelian | APPROVED-USER | OPEN — audit detail D20 dan koreksi ERD F |
+| 61 | `supplier_payments` | D | LOCAL | Ya (D only) | D20 | D20 kanonis | Relasi pembelian perlu audit | Domain D; dibedakan dari alokasi pembelian | APPROVED-USER | OPEN — audit detail D20 |
 | 62 | `customer_loyalty_programs` | E | LOCAL | Ya | E5 | Ada entri; kelengkapan belum diverifikasi | Belum diaudit | Domain E; pesan spesifik belum ditautkan | Belum diverifikasi | OPEN — audit detail |
 | 63 | `customer_memberships` | E | LOCAL | Ya | E3 | Ada entri; kelengkapan belum diverifikasi | Belum diaudit | Domain E; pesan spesifik belum ditautkan | Belum diverifikasi | OPEN — audit detail |
 | 64 | `customer_point_lots` | E | LOCAL | Ya | E6 | Ada entri; kelengkapan belum diverifikasi | Belum diaudit | Domain E; pesan spesifik belum ditautkan | Belum diverifikasi | OPEN — audit detail |
@@ -116,7 +116,7 @@
 | 78 | `partner_point_lots` | E | LOCAL | Ya | E16 | Ada entri; kelengkapan belum diverifikasi | Belum diaudit | Domain E; pesan spesifik belum ditautkan | Belum diverifikasi | OPEN — audit detail |
 | 79 | `partner_point_redemption_allocations` | E | LOCAL | Ya | E22 | Ada entri; kelengkapan belum diverifikasi | Belum diaudit | Domain E; pesan spesifik belum ditautkan | Belum diverifikasi | OPEN — audit detail |
 | 80 | `partner_point_transactions` | E | LOCAL | Ya | E17 | Ada entri; kelengkapan belum diverifikasi | Belum diaudit | Domain E; pesan spesifik belum ditautkan | Belum diverifikasi | OPEN — audit detail |
-| 81 | `partner_program_rules` | E | LOCAL | Ya (E cache) | E12 | Cache lokal; server sumber aturan resmi | Sinkronisasi/API, tanpa FK lintas DB | Domain E cache lokal | APPROVED-USER | OPEN — audit detail dan ERD cache |
+| 81 | `partner_program_rules` | E | LOCAL | Ya (E cache) | E12 | Cache lokal; server sumber aturan resmi | Sinkronisasi/API, tanpa FK lintas DB | Domain E cache lokal | APPROVED-USER | OPEN — audit detail E12 cache |
 | 82 | `partner_reward_redemptions` | E | LOCAL | Ya | E21 | Ada entri; kelengkapan belum diverifikasi | Belum diaudit | Domain E; pesan spesifik belum ditautkan | Belum diverifikasi | OPEN — audit detail |
 | 83 | `partner_rewards` | E | LOCAL | Ya | E20 | Ada entri; kelengkapan belum diverifikasi | Belum diaudit | Domain E; pesan spesifik belum ditautkan | Belum diverifikasi | OPEN — audit detail |
 | 84 | `perfume_partner_profiles` | E | LOCAL | Ya | E11 | Ada entri; kelengkapan belum diverifikasi | Belum diaudit | Domain E; pesan spesifik belum ditautkan | Belum diverifikasi | OPEN — audit detail |
@@ -131,7 +131,7 @@
 | 93 | `business_assets` | F | LOCAL | Ya | F19 | Ada entri; kelengkapan belum diverifikasi | Belum diaudit | Domain F; pesan spesifik belum ditautkan | Belum diverifikasi | OPEN — audit detail |
 | 94 | `inventory_adjustment_items` | F | LOCAL | Ya | F15 | Ada entri; kelengkapan belum diverifikasi | Belum diaudit | Domain F; pesan spesifik belum ditautkan | Belum diverifikasi | OPEN — audit detail |
 | 95 | `inventory_adjustments` | F | LOCAL | Ya | F14 | Ada entri; kelengkapan belum diverifikasi | Belum diaudit | Domain F; pesan spesifik belum ditautkan | Belum diverifikasi | OPEN — audit detail |
-| 96 | `inventory_batch_allocations` | F | LOCAL | Ya (F) | F17 | Definisi F17 acuan | Relasi batch/pemakaian perlu audit | Domain F, sumber transkrip 2026-12-07 | APPROVED-USER | OPEN — audit detail dan ERD F |
+| 96 | `inventory_batch_allocations` | F | LOCAL | Ya (F) | F17 | Definisi F17 acuan | Relasi batch/pemakaian perlu audit | Domain F, sumber transkrip 2026-12-07 | APPROVED-USER | OPEN — audit detail F17 |
 | 97 | `inventory_categories` | F | LOCAL | Ya | F1 | Ada entri; kelengkapan belum diverifikasi | Belum diaudit | Domain F; pesan spesifik belum ditautkan | Belum diverifikasi | OPEN — audit detail |
 | 98 | `inventory_items` | F | LOCAL | Ya | F2 | Ada entri; kelengkapan belum diverifikasi | Belum diaudit | Domain F; pesan spesifik belum ditautkan | Belum diverifikasi | OPEN — audit detail |
 | 99 | `inventory_movements` | F | LOCAL | Ya | F3 | Ada entri; kelengkapan belum diverifikasi | Belum diaudit | Domain F; pesan spesifik belum ditautkan | Belum diverifikasi | OPEN — audit detail |
@@ -194,14 +194,14 @@
 | 156 | `central_approval_requests` | H | SERVER | Ya | H31 | Ada entri; kelengkapan belum diverifikasi | Belum diaudit | Domain H; pesan spesifik belum ditautkan | Belum diverifikasi | OPEN — audit detail |
 | 157 | `central_businesses` | H | SERVER | Ya | H7 | Ada entri; kelengkapan belum diverifikasi | Belum diaudit | Domain H; pesan spesifik belum ditautkan | Belum diverifikasi | OPEN — audit detail |
 | 158 | `central_devices` | H | SERVER | Ya | H25 | Ada entri; kelengkapan belum diverifikasi | Belum diaudit | Domain H; pesan spesifik belum ditautkan | Belum diverifikasi | OPEN — audit detail |
-| 159 | `central_partner_rewards` | E | SERVER | Ya (E) | E28 (ID H38 lama; reindex pending) | Definisi dipindahkan ke E28; audit field/constraint | Katalog hadiah pusat | Domain E, 26 LOCAL+2 SERVER | APPROVED-USER | OPEN — relokasi definisi/ERD E |
+| 159 | `central_partner_rewards` | E | SERVER | Ya (E) | E28 (ID lama H38 direlokasi) | Definisi dipindahkan ke E28; audit field/constraint | Katalog hadiah pusat | Domain E, 26 LOCAL+2 SERVER | APPROVED-USER | OPEN — audit detail dan constraints |
 | 160 | `device_license_bindings` | H | SERVER | Ya | H26 | Ada entri; kelengkapan belum diverifikasi | Belum diaudit | Domain H; pesan spesifik belum ditautkan | Belum diverifikasi | OPEN — audit detail |
 | 161 | `license_claims` | H | SERVER | Ya | H27 | Ada entri; kelengkapan belum diverifikasi | Belum diaudit | Domain H; pesan spesifik belum ditautkan | Belum diverifikasi | OPEN — audit detail |
 | 162 | `manual_feature_grants` | H | SERVER | Ya | H18 | Ada entri; kelengkapan belum diverifikasi | Belum diaudit | Domain H; pesan spesifik belum ditautkan | Belum diverifikasi | OPEN — audit detail |
 | 163 | `package_addons` | H | SERVER | Ya | H15 | Ada entri; kelengkapan belum diverifikasi | Belum diaudit | Domain H; pesan spesifik belum ditautkan | Belum diverifikasi | OPEN — audit detail |
 | 164 | `package_feature_assignments` | H | SERVER | Ya | H12 | Ada entri; kelengkapan belum diverifikasi | Belum diaudit | Domain H; pesan spesifik belum ditautkan | Belum diverifikasi | OPEN — audit detail |
 | 165 | `package_features` | H | SERVER | Ya | H11 | Ada entri; kelengkapan belum diverifikasi | Belum diaudit | Domain H; pesan spesifik belum ditautkan | Belum diverifikasi | OPEN — audit detail |
-| 166 | `partner_program_rules` | E | SERVER | Ya (E) | E27 (ID H34 lama; reindex pending) | Definisi dipindahkan ke E27; audit field/constraint | Authoritative rules; cache E12 lokal | Domain E, 26 LOCAL+2 SERVER | APPROVED-USER | OPEN — relokasi definisi/ERD E |
+| 166 | `partner_program_rules` | E | SERVER | Ya (E) | E27 (ID lama H34 direlokasi) | Definisi dipindahkan ke E27; audit field/constraint | Authoritative rules; cache E12 lokal | Domain E, 26 LOCAL+2 SERVER | APPROVED-USER | OPEN — relokasi definisi/ERD E |
 | 167 | `subscription_history` | H | SERVER | Ya | H14 | Ada entri; kelengkapan belum diverifikasi | Belum diaudit | Domain H; pesan spesifik belum ditautkan | Belum diverifikasi | OPEN — audit detail |
 | 168 | `subscription_invoice_items` | H | SERVER | Ya | H22 | Ada entri; kelengkapan belum diverifikasi | Belum diaudit | Domain H; pesan spesifik belum ditautkan | Belum diverifikasi | OPEN — audit detail |
 | 169 | `subscription_invoices` | H | SERVER | Ya | H21 | Ada entri; kelengkapan belum diverifikasi | Belum diaudit | Domain H; pesan spesifik belum ditautkan | Belum diverifikasi | OPEN — audit detail |
