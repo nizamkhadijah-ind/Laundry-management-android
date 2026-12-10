@@ -209,3 +209,9 @@ Tepat satu source FK D7 harus terisi dan source id unik. D8 unique (business_id,
 Uji fresh SQLite/Room seluruh 26 tabel, FK tenant-negative, CHECK/UNIQUE, one-source-only, source/type match, idempotency, over-allocation, over-refund, over-writeoff, negative balance, duplicate transfer, approval, rollback, concurrency, ledger reconstruction, D22 capital/loan, D23 zero/surplus/shortage/rejection, migration preservation, schema export, dan physical Android flows. Tidak ada status TECH-VERIFIED sebelum bukti tersebut tersedia.
 
 **Putusan:** kontrak fisik kandidat Domain D tersedia untuk review; belum TECH-VERIFIED. Tidak ada DDL, migration, Room source, build, atau test yang dibuat/dijalankan.
+
+## Addendum finalisasi teknis — DOC-036 (11 Desember 2026)
+
+DOC-036 `docs/TECHNICAL_FINALIZATION_DECISIONS_A-H.md` dan DEC-107–115 pada Decision Register adalah keputusan teknis terbaru dan mengesampingkan status residual yang lebih lama pada dokumen ini bila berbeda.
+
+**Status:** Source mapping D16/D19 dan transfer pair cardinality disahkan melalui DEC-108; ledger/posting/reversal TECH-VERIFY OPEN. Spesifikasi keputusan tidak sama dengan DDL/migration/runtime TECH-VERIFY. Tidak ada implementasi atau pengujian yang diklaim dari addendum dokumentasi ini.
