@@ -190,3 +190,12 @@ Keputusan menetapkan domain owner/lokasi database, bukan mengesahkan definisi fi
 | ID | Keputusan | Status | Sumber |
 |---|---|---|---|
 | DEC-093 | Partial handover **nonaktif secara default**. Owner dapat mengaktifkannya melalui pengaturan usaha. Jika nonaktif, penyerahan hanya dapat diselesaikan ketika seluruh item/kuantitas order siap diserahkan sesuai aturan. Jika aktif, penyerahan sebagian diperbolehkan dengan alokasi item/kuantitas yang eksplisit; jumlah kumulatif yang diserahkan tidak boleh melebihi jumlah order dan status order/penyerahan harus tetap konsisten. | APPROVED-USER — 2026-12-10 | Persetujuan eksplisit pengguna atas rekomendasi Tahap 3 |
+
+
+## DEC-094–096 — Keputusan fisik Domain B (10 Desember 2026)
+
+| ID | Keputusan | Status | Sumber |
+|---|---|---|---|
+| DEC-094 | B1 customers menyimpan `normalized_name` dan `normalized_phone` sebagai kolom persist. Nilai wajib dipelihara secara konsisten setiap name/phone berubah; algoritma normalisasi rinci harus ditetapkan sebelum implementasi. Kolom normalisasi bukan unique key dan tidak mengizinkan auto-merge. | APPROVED-USER | Persetujuan eksplisit pengguna, 10 Des 2026 |
+| DEC-095 | B8 service_variants menerapkan UNIQUE `(business_id, service_id, variant_code)`; variant_code unik per layanan dalam satu usaha. | APPROVED-USER | Persetujuan eksplisit pengguna, 10 Des 2026 |
+| DEC-096 | B9 service_additional_fees memisahkan `amount` (INTEGER Rupiah untuk FIXED/PER_UNIT) dan `percentage_basis_points` (INTEGER basis points untuk PERCENTAGE); constraint wajib memastikan pasangan kolom sesuai calculation_type. Basis kalkulasi, rounding, dan batas persentase tetap perlu dirinci. | APPROVED-USER | Persetujuan eksplisit pengguna, 10 Des 2026 |
