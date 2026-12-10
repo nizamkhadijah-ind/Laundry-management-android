@@ -1412,7 +1412,10 @@ erDiagram
     ORDER_ITEMS ||--o{ ORDER_ITEM_PRODUCTION_STAGES : memiliki
     PRODUCTION_STAGES ||--o{ ORDER_ITEM_PRODUCTION_STAGES : menjadi
     ORDER_ITEM_PRODUCTION_STAGES ||--o{ PRODUCTION_STAGE_EVENTS : mencatat
-    ORDERS ||--o{ TASKS : memiliki
+    ORDERS o|--o{ TASKS : target_order_opsional
+    ORDER_ITEMS o|--o{ TASKS : target_order_item_opsional
+    ORDER_ITEM_PRODUCTION_STAGES o|--o{ TASKS : target_stage_opsional
+    INCIDENTS o|--o{ TASKS : target_incident_opsional
     TASKS ||--o{ TASK_ASSIGNEES : ditugaskan
     ORDER_ITEMS ||--o{ QUALITY_CHECKS : diperiksa
     QUALITY_CHECKS ||--o{ QUALITY_CHECK_FINDINGS : menghasilkan
@@ -1791,21 +1794,21 @@ Total penyerahan tidak boleh lebih dari 5 kg.
 
 Validasi wajib dilakukan dalam transaksi database atomik agar dua proses penyerahan bersamaan tidak menyebabkan kuantitas berlebih.
 
-### Temuan: hubungan tugas produksi
+### Relasi target tugas operasional
 
-Tabel `tasks` dan `task_assignees` belum cukup terperinci untuk menentukan apakah tugas terkait dengan:
+Tabel `tasks` menggunakan target eksplisit, bukan pasangan kolom polimorfik.
 
-* seluruh pesanan;
+* `task_scope=GENERAL`: tugas umum usaha, tanpa target pesanan/insiden.
+* `task_scope=ORDER`: target melalui FK `order_id`.
+* `task_scope=ORDER_ITEM`: target melalui FK `order_item_id`.
+* `task_scope=PRODUCTION_STAGE`: target melalui FK `order_item_production_stage_id`, yaitu snapshot tahap produksi milik satu rincian layanan. Relasi snapshot menyediakan jejak ke order dan order item.
+* `task_scope=INCIDENT`: target melalui FK `incident_id`; tabel insiden menyediakan jejak ke order dan order item bila relevan.
 
-* satu rincian layanan;
+Pada setiap task, tepat satu target terisi sesuai `task_scope`; task umum tidak memiliki target. Seluruh FK target bersifat tenant-aware melalui pasangan `(business_id, target_id)`. CHECK constraint menolak kombinasi scope dan kolom target yang tidak sesuai.
 
-* satu tahap produksi;
+`task_type` tetap menyatakan kategori pekerjaan (PRODUCTION, QC, HANDOVER, FOLLOW_UP, OTHER), sedangkan `task_scope` menyatakan objek yang menjadi target. Keduanya tidak boleh dicampur.
 
-* atau tugas operasional umum.
-
-Jangan menggunakan satu kolom `entity_type` dan `entity_id` sebagai pengganti foreign key untuk semua kebutuhan tersebut.
-
-Tindakan desain: pada Kamus Data final, `tasks` harus memiliki relasi target yang eksplisit sesuai jenis tugas. Tugas produksi wajib dapat ditelusuri ke pesanan dan tahap terkait. Tugas umum usaha boleh tidak memiliki pesanan.
+Tabel `task_assignees` tetap memiliki relasi many-to-many historis antara task dan user melalui composite FK tenant-aware. Otorisasi penugasan tetap divalidasi domain service.
 
 ### 6.4. Pembayaran dan pencatatan keuangan
 
