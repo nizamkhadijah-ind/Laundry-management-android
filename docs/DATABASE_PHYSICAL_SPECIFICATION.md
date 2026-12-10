@@ -155,8 +155,8 @@ CHECK SQL saja tidak cukup untuk aturan lintas baris atau agregat. Aturan terseb
 - Verifikasi teknis `account_adjustments`: persetujuan pemilik sebelum POSTED, tepat satu source posting, audit trail, atomicity, dan idempotency.
 - Verifikasi teknis `customers.credit_limit_amount`: default 0, nilai positif sebagai limit, NULL tanpa batas, audit perubahan, dan pengecualian over-limit hanya dengan approval pemilik yang tercatat.
 - Verifikasi teknis D21 `account_transfers`: composite FK, UNIQUE/CHECK, index, atomicity, idempotency, dan migration. Definisi konseptual 13 kolom telah direkonsiliasi; DDL/runtime belum lulus.
-- Nama dan bentuk final alokasi deposit/customer credit.
-- Desain referensi sumber polimorfik yang final.
+- Verifikasi teknis tiga tabel alokasi pembayaran (`payment_order_allocations`, `payment_deposit_allocations`, `payment_credit_allocations`): FK tenant-aware, batas alokasi terhadap sumber, unique/index, dan atomic posting.
+- Audit pola referensi sumber pada tabel selain `financial_transactions`; enam FK sumber `financial_transactions` sudah ditetapkan secara eksplisit, tetapi desain tabel lain tidak boleh diasumsikan sama.
 - FIFO vs weighted average.
 - Tabel/aturan konversi unit.
 - Relasi maintenance cost ke expense.
