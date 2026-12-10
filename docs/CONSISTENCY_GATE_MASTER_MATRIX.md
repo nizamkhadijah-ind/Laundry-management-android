@@ -8,8 +8,8 @@
 - **Status Langkah 2:** COMPLETE — rekonsiliasi identitas Domain A selesai; A11 disahkan melalui DEC-085.
 - **Status Langkah 3:** COMPLETE — audit silang seluruh 178 identitas Domain A–H PASS tanpa pengecualian identitas aktif.
 - **Status Langkah 4:** COMPLETE — CG-05 PASS pada tingkat spesifikasi dokumentasi; seluruh 178 identitas fisik telah dicocokkan dengan ERD dan relasi/FK yang dinyatakan telah dipetakan ke Data Dictionary. Status ini bukan TECH-VERIFIED/DDL/runtime.
-- **Status Langkah 5:** **COMPLETE — PASS untuk deliverable audit dependency dan kesiapan pengujian.** Dependency map, urutan implementasi, blocker/deferred, test governance, serta CI otomatis telah diverifikasi dan didokumentasikan. PR #1 merged; PR run lulus unit test, debug build, dan validasi schema v5. Status PASS ini hanya untuk Langkah 5 sebagai audit/gate, bukan sertifikasi release atau kelulusan seluruh milestone. Uji fisik M0/M1 tetap menjadi acceptance execution; test B–H dibuat bersama implementasi domain masing-masing. Langkah 6 belum dijalankan.
-- **Status consistency gate keseluruhan:** **IN PROGRESS** — audit identitas lintas Domain A–H lulus; tahapan consistency gate berikutnya tetap berjalan sesuai enam langkah.
+- **Status Langkah 5:** **COMPLETE — PASS untuk deliverable audit dependency dan kesiapan pengujian.** Dependency map, urutan implementasi, blocker/deferred, test governance, serta CI otomatis telah diverifikasi dan didokumentasikan. PR #1 merged; PR run lulus unit test, debug build, dan validasi schema v5. Status PASS ini hanya untuk Langkah 5 sebagai audit/gate, bukan sertifikasi release atau kelulusan seluruh milestone. Uji fisik M0/M1 tetap menjadi acceptance execution; test B–H dibuat bersama implementasi domain masing-masing. Langkah 6 COMPLETE; putusan final lihat Bagian 14.
+- **Status consistency gate keseluruhan:** **NOT PASSED / BLOCKED** — Langkah 6 selesai dengan temuan teknis dan keputusan OPEN/DEFERRED yang masih menghalangi schema freeze lintas domain. Lihat Bagian 14.
 - **Larangan:** pembuatan/perubahan DDL, Entity, DAO, schema server, dan migration tidak diizinkan berdasarkan dokumen ini saja.
 
 ## 1. Aturan penggunaan matriks
@@ -350,3 +350,63 @@ Keputusan DEC-086 menyelaraskan ERD Bagian 5.3/6.3 dan Data Dictionary C5: task_
 - **Consistency gate keseluruhan:** tetap IN PROGRESS. Langkah 4 COMPLETE; Langkah 6 belum dijalankan. Tidak ada DDL, Entity, DAO, schema server, migration, atau kode aplikasi yang diubah dalam pekerjaan audit ini; perubahan kode hanya workflow CI.
 
 Bukti: PR https://github.com/nizamkhadijah-ind/Laundry-management-android/pull/1, run https://github.com/nizamkhadijah-ind/Laundry-management-android/actions/runs/48553670659, dan run terbaru https://github.com/nizamkhadijah-ind/Laundry-management-android/actions/runs/48556257411.
+
+
+## 14. Langkah 6 — Final Consistency Gate (10 Desember 2026)
+
+**Status pekerjaan Langkah 6: COMPLETE — final review dan adjudication selesai.**
+**Putusan consistency gate keseluruhan: NOT PASSED / BLOCKED FOR SCHEMA FREEZE DAN IMPLEMENTASI DATABASE LINTAS DOMAIN.**
+Putusan ini bukan kegagalan seluruh dokumen. Audit dokumentasi konseptual telah menutup identitas dan relasi, tetapi kontrak fisik, keputusan yang masih OPEN, serta bukti teknis belum memenuhi kriteria PASS pada Bagian 7.
+
+### 14.1 Snapshot final yang diverifikasi
+
+- Repository: `nizamkhadijah-ind/Laundry-management-android`, branch `main`.
+- HEAD yang diperiksa: `1a11edd431ae10396f6b906468f9fe864e1753d0`.
+- CI pada HEAD tersebut: [run 48556510123](https://github.com/nizamkhadijah-ind/Laundry-management-android/actions/runs/48556510123) — **SUCCESS**.
+- PR #1 workflow automation merged; PR run [48553670659](https://github.com/nizamkhadijah-ind/Laundry-management-android/actions/runs/48553670659) juga SUCCESS untuk unit test, debug build, dan schema export v5.
+- Baseline identitas aktif: **178 identitas fisik = 146 LOCAL + 32 SERVER; 177 nama berbeda**. `app_update_records` tetap kandidat di luar baseline.
+- Tidak ada perubahan DDL, Room Entity/DAO, schema server, atau migration pada Langkah 6.
+
+### 14.2 Putusan 17 pemeriksaan silang
+
+| ID | Pemeriksaan | Putusan final | Alasan / batas |
+|---|---|---|---|
+| CG-01 | Decision Register ↔ Project Baseline | PASS WITH SCOPE NOTE | DEC-090 dan keputusan ownership terbaru terdaftar; keputusan OPEN/DEFERRED tetap batas, bukan approved. |
+| CG-02 | Decision Register ↔ Master Table Inventory | PASS | Ownership/identitas 178 sesuai DEC-075/085 dan DEC-OPEN-14/15 yang disahkan. |
+| CG-03 | Inventory ↔ ERD Induk | PASS | 178/178 identitas, tanpa missing/extra pada audit Langkah 3. |
+| CG-04 | Inventory ↔ Data Dictionary | PASS | 178/178 identitas; A8–A10 legacy pointer, bukan identitas fisik tambahan. |
+| CG-05 | ERD ↔ Data Dictionary | PASS — SPECIFICATION LEVEL | CG-05-01–05 resolved; relasi, target FK, cardinality dan nullability dipetakan. Bukan TECH-VERIFIED. |
+| CG-06 | Data Dictionary ↔ Physical Specification | PARTIAL / OPEN | Tipe fisik, seluruh PK/FK komposit, UNIQUE/CHECK, index, referential action dan migration belum diverifikasi tabel per tabel. |
+| CG-07 | Decision Register ↔ Business Rules | PARTIAL | R-FIN-07 dan aturan inti direpresentasikan; belum seluruh keputusan/aturan memiliki crosswalk eksplisit. |
+| CG-08 | Business Rules ↔ Data Dictionary/ERD | PARTIAL / OPEN | Invarian dipetakan konseptual; atomicity, idempotency, ledger, reversal dan constraint perlu verifikasi per domain. |
+| CG-09 | Physical Specification ↔ Constraint Audit | PARTIAL / NOT TECH-VERIFIED | Constraint audit A–H adalah baseline temuan; belum ada bukti DDL/runtime menyeluruh. |
+| CG-10 | API Sync ↔ Architecture ↔ Inventory | BLOCKED BY INTENTIONAL DEFERRED DECISIONS | Backend, PostgreSQL final, auth, endpoint/payload dan conflict policy belum diputuskan; tidak memblokir MVP lokal yang tidak memerlukan server. |
+| CG-11 | Security ↔ Architecture ↔ Physical Specification | PARTIAL / OPEN | Tenant/authorization konsisten; enkripsi DB, parameter KDF/lockout, backup encryption, key recovery dan retensi belum final. |
+| CG-12 | Test Strategy ↔ Business Rules/Physical Specification | PARTIAL | Traceability tersedia; CI unit/build/schema lulus pada HEAD. Test fisik M0/M1 dan test operasional B–H belum terbukti. |
+| CG-13 | Verification Matrix ↔ seluruh dokumen kanonis | PASS WITH EXCEPTIONS | Status spesifikasi, implementasi, readiness dan technical verification dipisahkan; pembaruan Langkah 6 menjadi status final terkini. |
+| CG-14 | Risk Register ↔ Decision Register/Verification Matrix | PARTIAL | Risiko terbuka tercatat; R-TEST-01 harus ditutup berdasarkan CI terbaru dan R-TEST-02 dipisahkan antara schema export selesai dan device/domain tests tertunda. |
+| CG-15 | Roadmap ↔ dependency ERD/MVP | PASS WITH SCOPE NOTE | Urutan dependency dan DEC-090 konsisten; status M0/M1 harus mencerminkan CI terbaru dan bukti device yang belum ada. |
+| CG-16 | Change Log ↔ seluruh hasil perubahan | PARTIAL | Riwayat utama tercatat; final gate ini harus ditambahkan ke Change Log. |
+| CG-17 | Supporting/legacy ↔ dokumen kanonis | PASS | DATABASE_ERD/INVENTORY berlabel historis; DATA_DICTIONARY_GROUP_A adalah mirror dan A8–A10 legacy pointer. |
+
+### 14.3 Isu yang menghalangi PASS keseluruhan
+
+1. **Schema/constraint freeze belum layak.** Spesifikasi fisik 178 identitas belum TECH-VERIFIED per tabel; PK/FK, tenant composite FK, UNIQUE/CHECK, index, referential action, atomicity, idempotency dan migration perlu dibuktikan saat tiap slice dibangun.
+2. **Keputusan OPEN yang mengikat slice belum ditutup:** DEC-OPEN-01/11 untuk acceptance M4; DEC-OPEN-04/05 untuk inventory Domain F; DEC-OPEN-08/09 untuk backup, enkripsi dan retensi; DEC-058/OPEN-06/07 untuk backend/H/sync.
+3. **Security/recovery belum final:** enkripsi DB/backup, key recovery, parameter PIN lockout/KDF, dan retensi belum cukup untuk release backup/recovery aman.
+4. **Bukti acceptance perangkat belum ada:** M0/M1 belum memiliki checklist/log uji Android fisik terverifikasi di repository.
+5. **Domain B–H belum diimplementasikan/tested menyeluruh.** Test operasional dibuat per slice; jangan membuat test dummy sebelum domain tersedia.
+
+### 14.4 Keputusan final dan batas otorisasi
+
+- **Langkah 6: COMPLETE** — final consistency review, klasifikasi 17 pasangan, pencatatan blocker dan putusan gate selesai.
+- **Consistency gate dokumentasi identitas/relasi: PASS** pada CG-02–CG-05 yang telah diselesaikan; keputusan/relasi approved tidak dibuka ulang tanpa bukti konflik baru.
+- **Consistency gate keseluruhan: NOT PASSED / BLOCKED** karena CG-06–CG-12 dan sebagian CG-14/16 belum memenuhi kriteria PASS penuh. CG-10 adalah deferred scope backend, bukan blocker semua pekerjaan lokal.
+- **Schema freeze / DDL / migration lintas domain: NOT AUTHORIZED** oleh hasil final ini. Perbaikan dokumen dan implementasi slice lokal yang kontraknya cukup boleh dilanjutkan bertahap, dengan TECH-VERIFY sebelum migration.
+- **MVP lokal tidak otomatis diblokir seluruhnya:** hanya slice yang dependency, keputusan dan kontrak fisiknya cukup yang dapat diproses; jangan mengimplementasikan keputusan OPEN sebagai asumsi.
+- **Tidak ada keputusan produk baru** yang dibuat oleh audit ini. Tidak ada DDL, Entity, DAO, schema server, migration, atau source aplikasi yang diubah.
+
+### 14.5 Exit criteria untuk gate teknis per slice
+
+Sebelum DDL/migration per slice: (a) keputusan terkait tidak OPEN; (b) DD/ERD/Physical Spec/Business Rules konsisten pada tabel dan kolom yang disentuh; (c) PK/FK tenant-aware, UNIQUE/CHECK/index/delete action ditetapkan; (d) transaksi, idempotency, reversal dan audit ditentukan; (e) test case expected result tersedia; (f) migration/schema test lulus; (g) APK dan acceptance perangkat dicatat. Backend/H/sync mengikuti gate terpisah setelah keputusan backend disahkan.
+
