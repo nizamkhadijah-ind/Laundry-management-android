@@ -138,3 +138,5 @@ DOC-036 `TECHNICAL_FINALIZATION_DECISIONS_A-H.md` dan DEC-107–115 pada Decisio
 | Server architecture | DEC-058/OPEN-06/07 remain DEFERRED |
 
 **Putusan:** cross-domain design decision closure selesai untuk kontrak yang dapat diputuskan sekarang. Ini bukan DDL/runtime verification. Global schema freeze tetap BLOCKED sampai implementasi dan TECH-VERIFY per slice memiliki bukti.
+
+Catatan residual H SERVER: DOC-036 menutup kebutuhan H34/H35/H36, tetapi H22 invoice item snapshot/quantity/tax/discount masih OPEN. Karena DEC-058/OPEN-06/07 juga deferred, H7–H36 belum siap menjadi DDL server final.
