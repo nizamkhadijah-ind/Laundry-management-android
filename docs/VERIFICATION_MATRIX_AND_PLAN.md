@@ -533,3 +533,12 @@ Bagian ini menggantikan status lama yang bertentangan pada snapshot 2T dan subba
 - DOC-005, DOC-006, dan Master Table Inventory tetap PARTIALLY VERIFIED; tidak ada domain database A–H yang lulus TECH-VERIFIED menyeluruh. Tidak ada dokumen induk yang FINAL.
 - Prioritas berikutnya: (1) TECH-VERIFY D22/D23 dan seluruh Domain D menggunakan DDL/Room schema nyata; (2) lanjutkan Domain B dan provenance sumber per tabel. Tidak membuat tabel/kolom/DDL/migration baru tanpa keputusan dan gate yang sesuai.
 - Audit ini hanya memperbarui status dokumentasi. Tidak menjalankan build, workflow, unit test, migration, atau uji perangkat; tidak ada klaim PASS implementasi.
+
+
+### 2Z. Pemeriksaan teknis Domain D dan H — 2026-12-10
+
+- Domain D: pemeriksaan spesifikasi dan constraint telah diturunkan sampai D22/D23 dan tujuh source FK. Namun arsip Domain D bukan DDL lengkap; tidak ditemukan bukti Room Entity/DAO/Database, migration, atau DDL executable yang dapat menjadi target pengujian. Status: **TECHNICAL VERIFICATION BLOCKED — schema evidence belum tersedia**.
+- Domain H: boundary 8 LOCAL + 30 SERVER, ownership, unique-key minimum, transactional outbox, dedupe, cursor, approval, lisensi, dan ACK telah direkonsiliasi dari arsip. Arsip H bukan 38 CREATE TABLE lengkap; schema Room/SQLite dan PostgreSQL/server migration aktual belum tersedia sebagai bukti audit. Status: **TECHNICAL VERIFICATION BLOCKED — schema evidence belum tersedia**.
+- Tidak ada klaim PK/FK/CHECK/UNIQUE/index, tenant isolation runtime, atomicity, idempotency, migration, build, atau test PASS untuk D/H.
+- Gerbang berikutnya bukan menulis DDL dari asumsi: ambil artefak implementasi aktual pada branch/commit target (Room entities, DAO, database schema export, migrations; server migrations/schema dan test harness). Setelah itu audit per tabel dan jalankan test positif/negatif, tenant boundary, retry/concurrency, rollback, dan migration.
+- Rincian temuan dan daftar artefak wajib dicatat pada `DATABASE_CONSTRAINT_AUDIT_A-H.md` bagian 10.
