@@ -778,7 +778,7 @@ Constraint:
 * UNIQUE `(business_id, idempotency_key)`.
 * payload_hash sama untuk retry identik; key sama dengan hash berbeda menjadi konflik (DEC-101).
 * Composite FK ke pelanggan dan pengguna.
-* order_status: RECEIVED, IN_PROGRESS, READY_FOR_HANDOVER, HANDED_OVER, CANCELLED. Tahap detail ada di Domain C (DEC-098).
+* order_status: RECEIVED, IN_PROGRESS, READY_FOR_HANDOVER, PARTIALLY_HANDED_OVER, HANDED_OVER, CANCELLED. Tahap detail ada di Domain C (DEC-098). PARTIALLY_HANDED_OVER hanya bila partial handover aktif (DEC-093); status terminal tidak dapat dibuka ulang tanpa revision/correction.
 * Nomor order dialokasikan atomik melalui G3 dan tidak pernah digunakan ulang.
 * Header dan minimal satu item dibuat dalam satu transaksi; rollback jika item gagal.
 
