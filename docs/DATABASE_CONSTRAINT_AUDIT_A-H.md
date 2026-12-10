@@ -371,3 +371,8 @@ Catatan: `businesses` adalah root tenant dengan PK `id`; FK satu kolom `business
 ### 12.4 Batas verifikasi
 
 Audit ini adalah inspeksi source dan dokumen. Tidak menjalankan build, unit test, schema migration, SQL integrity test, atau uji perangkat. Status teknis Domain A tetap **PARTIALLY IMPLEMENTED / NOT TECH-VERIFIED**. Tidak ada DDL, Entity, DAO, atau migration yang dibuat/diubah.
+
+
+## 13. Penutupan rekonsiliasi identitas A11 — 2026-12-10
+
+`business_security_settings` disahkan melalui DEC-085 sebagai identitas fisik A11 Domain A / LOCAL / MVP Inti. Room v4 yang telah mendaftarkan entity, DAO, dan repository dipertahankan. A8–A10 tetap legacy pointer untuk G1–G3 dan tidak dipakai ulang. Baseline identitas berubah dari 177 menjadi 178 (146 LOCAL + 32 SERVER; 177 nama berbeda). Penutupan ini hanya menyelesaikan identitas/ownership dan konsistensi daftar; tipe, nullability/default, PK/FK, CHECK/UNIQUE, index, referential action, migration, serta runtime behavior tetap belum TECH-VERIFIED. Tidak ada DDL, Entity, DAO, atau migration yang dibuat/diubah.
