@@ -825,7 +825,8 @@ Menyimpan setiap layanan yang dipesan.
 
 Constraint:
 
-* UNIQUE `(business_id, id)` untuk mendukung composite FK tenant-aware dari tabel anak, termasuk `tasks`.
+* UNIQUE `(business_id, id)` untuk relasi tenant-aware yang hanya memerlukan identitas item.
+* UNIQUE `(business_id, order_id, id)` sebagai candidate key bagi composite FK yang membuktikan bahwa `order_item_id` memang milik `order_id` pada baris anak.
 
 ### Arti kolom berat
 
@@ -1096,9 +1097,9 @@ Constraint:
 
 * UNIQUE `(business_id, order_item_id, sequence_number)`.
 
-* Composite FK `(business_id, order_id)` → `orders(business_id, id)`.
+* Composite FK `(business_id, order_id, order_item_id)` → `order_items(business_id, order_id, id)`; constraint ini mengikat tenant, order, dan item sekaligus.
 
-* Composite FK `(business_id, order_item_id)` → `order_items(business_id, id)`; pengikatan bahwa item tersebut milik order yang sama dibahas terpisah pada CG-05-03.
+
 
 * Composite FK `(business_id, workflow_id, production_stage_id)` → `production_stages(business_id, workflow_id, id)`; constraint ini memastikan tahap snapshot berasal dari workflow yang sama. Workflow induk divalidasi melalui FK pada C2 `production_stages`.
 
@@ -1138,7 +1139,7 @@ Constraint dan aturan relasi:
 
 * FK event ke snapshot tahap menggunakan `order_item_production_stage_id`; event tidak menyimpan FK langsung ke master `production_stages`. Identitas master tahap ditelusuri melalui snapshot C3.
 
-* `order_id` dan `order_item_id` tetap dicatat untuk kebutuhan penelusuran; jaminan bahwa keduanya menunjuk order/item yang sama merupakan temuan terpisah CG-05-03 dan belum dinyatakan selesai di sini.
+* Composite FK `(business_id, order_id, order_item_id)` → `order_items(business_id, order_id, id)` mengikat pasangan order/item pada event. FK event ke snapshot C3 tetap dipertahankan; kedua constraint memeriksa aspek relasi yang berbeda.
 
 * Referensi snapshot dan histori tidak boleh dihapus melalui cascade; gunakan kebijakan RESTRICT.
 
@@ -1244,6 +1245,7 @@ Mencatat pemeriksaan kualitas pesanan atau rincian layanan.
 Constraint:
 
 * UNIQUE `(business_id, order_item_id, attempt_number)`.
+* Composite FK `(business_id, order_id, order_item_id)` → `order_items(business_id, order_id, id)`.
 
 * Setiap pemeriksaan baru mendapatkan nomor percobaan berikutnya.
 
@@ -1319,6 +1321,10 @@ Mencatat penempatan dan perpindahan barang pesanan.
 | removed_by_user_id  | TEXT    | Nullable  |
 | notes               | TEXT    | Nullable  |
 
+Constraint:
+
+* Composite FK `(business_id, order_id, order_item_id)` → `order_items(business_id, order_id, id)`.
+
 Aturan:
 
 * Kuantitas harus lebih dari nol.
@@ -1378,6 +1384,10 @@ Mencatat rincian barang yang diserahkan pada setiap peristiwa penyerahan.
 | notes                | TEXT    | Nullable  |
 | created_at           | INTEGER | Wajib     |
 
+Constraint:
+
+* Composite FK `(business_id, order_id, order_item_id)` → `order_items(business_id, order_id, id)`.
+
 Aturan:
 
 * Kuantitas harus lebih dari nol.
@@ -1419,6 +1429,7 @@ Constraint:
 
 * UNIQUE `(business_id, id)` untuk mendukung composite FK tenant-aware dari tabel anak, termasuk `tasks`.
 * UNIQUE `(business_id, incident_number)`.
+* `order_item_id` nullable: jika terisi, composite FK `(business_id, order_id, order_item_id)` → `order_items(business_id, order_id, id)` wajib cocok; jika NULL, insiden berlaku untuk seluruh pesanan.
 
 * Satu insiden dapat terkait seluruh pesanan atau satu rincian layanan.
 
@@ -1482,6 +1493,10 @@ Mencatat pekerjaan ulang akibat kegagalan QC atau insiden.
 | created_by_user_id      | TEXT    | Wajib                                      |
 | completed_at            | INTEGER | Nullable                                   |
 | created_at              | INTEGER | Wajib         
+
+Constraint:
+
+* Composite FK `(business_id, order_id, order_item_id)` → `order_items(business_id, order_id, id)`.
 
 Aturan:
 Pekerjaan ulang tetap terkait pesanan asli.
