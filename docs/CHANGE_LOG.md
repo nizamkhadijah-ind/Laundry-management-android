@@ -355,3 +355,6 @@ Run push `48569488772` pada commit `56eacca6fa8c45e3cf2439e49f4b2bc38f12fd13` se
 
 
 | 10 Des 2026 | Audit kedua DOC-030/DOC-032 menambahkan kontrol gabungan D4+D5+D6, cardinality D7/D8, provenance D23→D8A, snapshot cutoff F12/F13, dan unique movement+batch F17. | Tidak ada DDL/migration/code dibuat; CI PR otomatis berjalan terpisah dan bukan bukti TECH-VERIFY domain | DOMAIN_D_PHYSICAL_DATABASE_SPECIFICATION; DOMAIN_F_PHYSICAL_DATABASE_SPECIFICATION; CROSS_DOMAIN_PHYSICAL_SPEC_A-H_AUDIT | OPEN / TECH-VERIFY OPEN |
+
+
+| 10 Des 2026 | DATABASE_PHYSICAL_SPECIFICATION.md diperbarui sebagai indeks kanonis DOC-027–035 untuk spesifikasi fisik A–H dan cross-domain audit. | Tidak ada DDL/migration/code dibuat; CI PR otomatis terpisah dari TECH-VERIFY schema | DATABASE_PHYSICAL_SPECIFICATION; DOC-027–035 | SPECIFICATION A–H COMPLETE FOR REVIEW |
