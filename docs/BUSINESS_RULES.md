@@ -225,3 +225,7 @@ Perubahan pada aturan terbuka memerlukan keputusan eksplisit; jangan mengisi nil
 
 ## R-FIN-07 — keputusan konseptual final (10 Desember 2026)
 Kas kecil menggunakan akun PETTY_CASH; top-up melalui transfer internal; pengeluaran melalui expenses/expense_payment_allocations; cash count adalah snapshot dan selisih yang disetujui owner memakai account_adjustments. Kontribusi modal, return modal, prive, pinjaman pemilik, dan pembayaran kembali memakai D22 owner_funding_transactions serta FK sumber ketujuh financial_transactions. Klasifikasi ekuitas/kewajiban dipisahkan dari pendapatan/biaya. Status spesifikasi selesai; DDL, constraints, atomicity/idempotency, reversal, dan pengujian teknis tetap terbuka.
+
+
+### Pemeriksaan fisik kas kecil — D23 `cash_counts`
+Setiap pemeriksaan kas kecil wajib disimpan, termasuk ketika tidak ada selisih. `ledger_balance_snapshot` mengambil saldo ledger saat pemeriksaan dimulai; `physical_amount` adalah hasil hitung; `variance_amount` dihitung sistem sebagai physical_amount dikurangi ledger_balance_snapshot. Selisih nol tidak menghasilkan transaksi uang. Selisih nonnol wajib alasan dan persetujuan owner; setelah disetujui, satu `account_adjustments` dibuat atomik dan direferensikan oleh `cash_counts.account_adjustment_id`. Selisih positif menjadi adjustment IN, negatif menjadi OUT sebesar nilai absolut. Penolakan tidak mengubah saldo. Cash count dan adjustment yang sudah diposting tidak boleh diedit/dihapus; koreksi memakai count baru dan reversal. Cash count bukan sumber `financial_transactions` tersendiri.
