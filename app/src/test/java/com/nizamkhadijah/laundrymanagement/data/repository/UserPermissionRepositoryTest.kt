@@ -26,6 +26,8 @@ import com.nizamkhadijah.laundrymanagement.domain.security.ProcessAuthSessionSto
 import java.util.UUID
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -723,7 +725,7 @@ class UserPermissionRepositoryTest {
             }
         )
 
-        // First call enters transaction and holds writeMutex inside utcTimeProvider
+        // First call enters transaction and pauses inside utcTimeProvider before DB write/commit
         val firstJob = async(Dispatchers.IO) {
             gatedRepository.setPermission(
                 businessId = business.id,
@@ -734,7 +736,7 @@ class UserPermissionRepositoryTest {
         }
         assertTrue(gateEntered.await(3, TimeUnit.SECONDS))
 
-        // Session ends BEFORE queued second call can acquire lock and execute
+        // Session ends BEFORE first operation finishes and before queued second call can commit
         sessionStore.clear()
         val secondJob = async(Dispatchers.IO) {
             gatedRepository.setPermission(
@@ -746,9 +748,390 @@ class UserPermissionRepositoryTest {
         }
 
         allowWriteFinish.countDown()
-        assertTrue(firstJob.await() is PermissionMutationResult.Updated)
+        assertEquals(PermissionMutationResult.UnauthenticatedSession, firstJob.await())
         assertEquals(PermissionMutationResult.UnauthenticatedSession, secondJob.await())
+        assertFalse(repository.checkPermission(business.id, employee.id, PermissionCode.ORDER_CREATE).isAllowed)
         assertFalse(repository.checkPermission(business.id, employee.id, PermissionCode.ORDER_CANCEL).isAllowed)
+        assertEquals(0, userPermissionDao.countAll())
+    }
+
+    @Test
+    fun `S12A_session cleared before mutation starts rejects grant and revoke without altering database`() = runBlocking {
+        val business = insertBusiness()
+        val owner = insertUser(business.id, UserRole.OWNER)
+        val employee = insertUser(business.id, UserRole.EMPLOYEE)
+        authenticateOwner(business, owner)
+
+        val seeded = repository.setPermission(
+            businessId = business.id,
+            targetUserId = employee.id,
+            permissionCode = PermissionCode.ORDER_EDIT,
+            isAllowed = true
+        )
+        assertTrue(seeded is PermissionMutationResult.Updated)
+        assertEquals(1, userPermissionDao.countAll())
+
+        sessionStore.clear()
+
+        val grantNewResult = repository.setPermission(
+            businessId = business.id,
+            targetUserId = employee.id,
+            permissionCode = PermissionCode.ORDER_CREATE,
+            isAllowed = true
+        )
+        val denyExistingResult = repository.setPermission(
+            businessId = business.id,
+            targetUserId = employee.id,
+            permissionCode = PermissionCode.ORDER_EDIT,
+            isAllowed = false
+        )
+        val revokeExistingResult = repository.revokePermission(
+            businessId = business.id,
+            targetUserId = employee.id,
+            permissionCode = PermissionCode.ORDER_EDIT
+        )
+
+        assertEquals(PermissionMutationResult.UnauthenticatedSession, grantNewResult)
+        assertEquals(PermissionMutationResult.UnauthenticatedSession, denyExistingResult)
+        assertEquals(PermissionMutationResult.UnauthenticatedSession, revokeExistingResult)
+        assertEquals(1, userPermissionDao.countAll())
+        assertTrue(repository.checkPermission(business.id, employee.id, PermissionCode.ORDER_EDIT).isAllowed)
+        assertFalse(repository.checkPermission(business.id, employee.id, PermissionCode.ORDER_CREATE).isAllowed)
+    }
+
+    @Test
+    fun `S12B_session changing identity or reauthenticating mid-flight prevents old mutation from committing`() = runBlocking {
+        val businessA = insertBusiness(name = "Usaha A")
+        val businessB = insertBusiness(name = "Usaha B")
+        val ownerA1 = insertUser(businessA.id, UserRole.OWNER, displayName = "Owner A1")
+        val ownerA2 = insertUser(businessA.id, UserRole.OWNER, displayName = "Owner A2")
+        val ownerB = insertUser(businessB.id, UserRole.OWNER, displayName = "Owner B")
+        val employeeA = insertUser(businessA.id, UserRole.EMPLOYEE)
+
+        // 1. Mid-flight switch to another business/owner rejects grant
+        authenticateOwner(businessA, ownerA1)
+        val grantGateEntered = CountDownLatch(1)
+        val allowGrantFinish = CountDownLatch(1)
+        val grantGatedRepo = UserPermissionRepositoryImpl(
+            database = database,
+            sessionStore = sessionStore,
+            ioDispatcher = Dispatchers.IO,
+            utcTimeProvider = {
+                grantGateEntered.countDown()
+                allowGrantFinish.await(3, TimeUnit.SECONDS)
+                clockMillis.get()
+            }
+        )
+
+        val grantJob = async(Dispatchers.IO) {
+            grantGatedRepo.setPermission(
+                businessId = businessA.id,
+                targetUserId = employeeA.id,
+                permissionCode = PermissionCode.ORDER_CREATE,
+                isAllowed = true
+            )
+        }
+        assertTrue(grantGateEntered.await(3, TimeUnit.SECONDS))
+
+        // Queued mutation initiated under ownerA1 BEFORE session changes
+        val queuedUnderOldSession = async(Dispatchers.IO) {
+            grantGatedRepo.setPermission(
+                businessId = businessA.id,
+                targetUserId = employeeA.id,
+                permissionCode = PermissionCode.ORDER_CANCEL,
+                isAllowed = true
+            )
+        }
+        // Yield briefly so queuedUnderOldSession acquires its lease before session switch
+        Thread.sleep(50)
+
+        sessionStore.markAuthenticated(businessId = businessB.id, ownerId = ownerB.id)
+        allowGrantFinish.countDown()
+
+        assertEquals(PermissionMutationResult.InvalidSession, grantJob.await())
+        assertEquals(PermissionMutationResult.InvalidSession, queuedUnderOldSession.await())
+        assertEquals(0, userPermissionDao.countAll())
+
+        // 2. Mid-flight switch to another active OWNER of the same business rejects revoke
+        authenticateOwner(businessA, ownerA1)
+        assertTrue(
+            repository.setPermission(
+                businessId = businessA.id,
+                targetUserId = employeeA.id,
+                permissionCode = PermissionCode.PAYMENT_RECEIVE,
+                isAllowed = true
+            ) is PermissionMutationResult.Updated
+        )
+
+        val revokeGateEntered = CountDownLatch(1)
+        val allowRevokeFinish = CountDownLatch(1)
+        val revokeGatedRepo = UserPermissionRepositoryImpl(
+            database = database,
+            sessionStore = sessionStore,
+            ioDispatcher = Dispatchers.IO,
+            utcTimeProvider = {
+                revokeGateEntered.countDown()
+                allowRevokeFinish.await(3, TimeUnit.SECONDS)
+                clockMillis.get()
+            }
+        )
+
+        val revokeJob = async(Dispatchers.IO) {
+            revokeGatedRepo.revokePermission(
+                businessId = businessA.id,
+                targetUserId = employeeA.id,
+                permissionCode = PermissionCode.PAYMENT_RECEIVE
+            )
+        }
+        assertTrue(revokeGateEntered.await(3, TimeUnit.SECONDS))
+        sessionStore.markAuthenticated(businessId = businessA.id, ownerId = ownerA2.id)
+        allowRevokeFinish.countDown()
+
+        assertEquals(PermissionMutationResult.InvalidSession, revokeJob.await())
+        assertTrue(repository.checkPermission(businessA.id, employeeA.id, PermissionCode.PAYMENT_RECEIVE).isAllowed)
+
+        // 3. Mid-flight clear + re-login with SAME (businessId, ownerId) still rejects stale mutation
+        authenticateOwner(businessA, ownerA1)
+        val reloginGateEntered = CountDownLatch(1)
+        val allowReloginFinish = CountDownLatch(1)
+        val reloginGatedRepo = UserPermissionRepositoryImpl(
+            database = database,
+            sessionStore = sessionStore,
+            ioDispatcher = Dispatchers.IO,
+            utcTimeProvider = {
+                reloginGateEntered.countDown()
+                allowReloginFinish.await(3, TimeUnit.SECONDS)
+                clockMillis.get()
+            }
+        )
+
+        val staleJob = async(Dispatchers.IO) {
+            reloginGatedRepo.setPermission(
+                businessId = businessA.id,
+                targetUserId = employeeA.id,
+                permissionCode = PermissionCode.REPORT_VIEW,
+                isAllowed = true
+            )
+        }
+        assertTrue(reloginGateEntered.await(3, TimeUnit.SECONDS))
+        sessionStore.clear()
+        sessionStore.markAuthenticated(businessId = businessA.id, ownerId = ownerA1.id)
+        allowReloginFinish.countDown()
+
+        assertEquals(PermissionMutationResult.UnauthenticatedSession, staleJob.await())
+        assertFalse(repository.checkPermission(businessA.id, employeeA.id, PermissionCode.REPORT_VIEW).isAllowed)
+    }
+
+    @Test
+    fun `S12C_owner session becoming invalid before or mid-flight rejects grant and revoke without permission changes`() = runBlocking {
+        val business = insertBusiness()
+        val owner = insertUser(business.id, UserRole.OWNER, status = UserStatus.ACTIVE)
+        val employee = insertUser(business.id, UserRole.EMPLOYEE, status = UserStatus.ACTIVE)
+        authenticateOwner(business, owner)
+
+        assertTrue(
+            repository.setPermission(
+                businessId = business.id,
+                targetUserId = employee.id,
+                permissionCode = PermissionCode.CUSTOMER_VIEW,
+                isAllowed = true
+            ) is PermissionMutationResult.Updated
+        )
+
+        // 1. OWNER deactivated before grant/revoke
+        database.openHelper.writableDatabase.execSQL(
+            "UPDATE users SET status = ? WHERE id = ?",
+            arrayOf(UserStatus.INACTIVE.name, owner.id)
+        )
+
+        assertEquals(
+            PermissionMutationResult.ActorNotActiveOwner,
+            repository.setPermission(
+                businessId = business.id,
+                targetUserId = employee.id,
+                permissionCode = PermissionCode.ORDER_CREATE,
+                isAllowed = true
+            )
+        )
+        assertEquals(
+            PermissionMutationResult.ActorNotActiveOwner,
+            repository.revokePermission(
+                businessId = business.id,
+                targetUserId = employee.id,
+                permissionCode = PermissionCode.CUSTOMER_VIEW
+            )
+        )
+        assertTrue(repository.checkPermission(business.id, employee.id, PermissionCode.CUSTOMER_VIEW).isAllowed)
+        assertFalse(repository.checkPermission(business.id, employee.id, PermissionCode.ORDER_CREATE).isAllowed)
+        assertEquals(1, userPermissionDao.countAll())
+
+        // 2. OWNER deactivated mid-flight before write/commit
+        database.openHelper.writableDatabase.execSQL(
+            "UPDATE users SET status = ? WHERE id = ?",
+            arrayOf(UserStatus.ACTIVE.name, owner.id)
+        )
+        val deactivatedMidFlight = AtomicBoolean(false)
+        val midFlightInvalidOwnerRepo = UserPermissionRepositoryImpl(
+            database = database,
+            sessionStore = sessionStore,
+            ioDispatcher = Dispatchers.IO,
+            utcTimeProvider = {
+                if (deactivatedMidFlight.compareAndSet(false, true)) {
+                    database.openHelper.writableDatabase.execSQL(
+                        "UPDATE users SET status = ? WHERE id = ?",
+                        arrayOf(UserStatus.INACTIVE.name, owner.id)
+                    )
+                }
+                clockMillis.get()
+            }
+        )
+
+        val midFlightGrant = midFlightInvalidOwnerRepo.setPermission(
+            businessId = business.id,
+            targetUserId = employee.id,
+            permissionCode = PermissionCode.INVENTORY_ADJUST,
+            isAllowed = true
+        )
+        assertEquals(PermissionMutationResult.ActorNotActiveOwner, midFlightGrant)
+        assertFalse(repository.checkPermission(business.id, employee.id, PermissionCode.INVENTORY_ADJUST).isAllowed)
+        assertEquals(1, userPermissionDao.countAll())
+    }
+
+    @Test
+    fun `S12D_valid session preserved until completion grants and revokes permissions normally`() = runBlocking {
+        val business = insertBusiness()
+        val owner = insertUser(business.id, UserRole.OWNER)
+        val employee = insertUser(business.id, UserRole.EMPLOYEE)
+        authenticateOwner(business, owner)
+
+        val gateEntered = CountDownLatch(1)
+        val allowFinish = CountDownLatch(1)
+        val gatedRepo = UserPermissionRepositoryImpl(
+            database = database,
+            sessionStore = sessionStore,
+            ioDispatcher = Dispatchers.IO,
+            utcTimeProvider = {
+                gateEntered.countDown()
+                allowFinish.await(3, TimeUnit.SECONDS)
+                clockMillis.get()
+            }
+        )
+
+        val grantJob = async(Dispatchers.IO) {
+            gatedRepo.setPermission(
+                businessId = business.id,
+                targetUserId = employee.id,
+                permissionCode = PermissionCode.ORDER_CREATE,
+                isAllowed = true
+            )
+        }
+        assertTrue(gateEntered.await(3, TimeUnit.SECONDS))
+        allowFinish.countDown()
+
+        val grantResult = grantJob.await()
+        assertTrue(grantResult is PermissionMutationResult.Updated)
+        assertTrue(repository.checkPermission(business.id, employee.id, PermissionCode.ORDER_CREATE).isAllowed)
+
+        val revokeResult = repository.revokePermission(
+            businessId = business.id,
+            targetUserId = employee.id,
+            permissionCode = PermissionCode.ORDER_CREATE
+        )
+        assertTrue(revokeResult is PermissionMutationResult.Revoked)
+        assertFalse(repository.checkPermission(business.id, employee.id, PermissionCode.ORDER_CREATE).isAllowed)
+    }
+
+    @Test
+    fun `S12E_concurrent mutations and session invalidation prevent duplicates unauthorized mutations and false successes`() = runBlocking {
+        val business = insertBusiness()
+        val owner1 = insertUser(business.id, UserRole.OWNER, displayName = "Owner 1")
+        val owner2 = insertUser(business.id, UserRole.OWNER, displayName = "Owner 2")
+        val employee = insertUser(business.id, UserRole.EMPLOYEE)
+
+        // Phase 1: Gated concurrent batch interrupted by sessionStore.clear() produces zero false successes
+        authenticateOwner(business, owner1)
+        val firstGateEntered = CountDownLatch(1)
+        val releaseBatchGate = CountDownLatch(1)
+        val gatedRepo = UserPermissionRepositoryImpl(
+            database = database,
+            sessionStore = sessionStore,
+            ioDispatcher = Dispatchers.IO,
+            utcTimeProvider = {
+                firstGateEntered.countDown()
+                releaseBatchGate.await(3, TimeUnit.SECONDS)
+                clockMillis.get()
+            }
+        )
+
+        val gatedJobs = PermissionCode.entries.take(5).map { code ->
+            async(Dispatchers.IO) {
+                gatedRepo.setPermission(
+                    businessId = business.id,
+                    targetUserId = employee.id,
+                    permissionCode = code,
+                    isAllowed = true
+                )
+            }
+        }
+        assertTrue(firstGateEntered.await(3, TimeUnit.SECONDS))
+        sessionStore.clear()
+        releaseBatchGate.countDown()
+
+        val gatedResults = gatedJobs.awaitAll()
+        assertTrue(gatedResults.all { it == PermissionMutationResult.UnauthenticatedSession })
+        assertEquals(0, userPermissionDao.countAll())
+
+        // Phase 2: Free-running concurrent grants/revokes racing with session switches and clears
+        authenticateOwner(business, owner1)
+        val targetCodes = listOf(
+            PermissionCode.ORDER_CREATE,
+            PermissionCode.ORDER_EDIT,
+            PermissionCode.PAYMENT_RECEIVE
+        )
+        val reportedSuccessCount = AtomicInteger(0)
+
+        val concurrentJobs = (1..24).map { idx ->
+            async(Dispatchers.IO) {
+                val code = targetCodes[idx % targetCodes.size]
+                when (idx) {
+                    8 -> sessionStore.markAuthenticated(business.id, owner2.id)
+                    16 -> sessionStore.clear()
+                }
+                val result = if (idx % 4 == 0) {
+                    repository.revokePermission(business.id, employee.id, code)
+                } else {
+                    repository.setPermission(business.id, employee.id, code, isAllowed = true)
+                }
+                if (result is PermissionMutationResult.Updated || result is PermissionMutationResult.Revoked) {
+                    reportedSuccessCount.incrementAndGet()
+                }
+                result
+            }
+        }
+        val concurrentResults = concurrentJobs.awaitAll()
+
+        // No database errors and no duplicate permission rows
+        assertFalse(concurrentResults.any { it is PermissionMutationResult.DatabaseError })
+        val storedPermissions = userPermissionDao.getPermissionsForUser(business.id, employee.id)
+        assertEquals(
+            storedPermissions.map { it.permissionCode }.toSet().size,
+            storedPermissions.size
+        )
+        assertTrue(userPermissionDao.countAll() <= targetCodes.size)
+
+        // After session is cleared, no further mutation can succeed and DB state remains frozen
+        sessionStore.clear()
+        val countAfterClear = userPermissionDao.countAll()
+        val snapshotAfterClear = userPermissionDao.getPermissionsForUser(business.id, employee.id)
+        val postClearResults = targetCodes.map { code ->
+            async(Dispatchers.IO) {
+                repository.setPermission(business.id, employee.id, code, isAllowed = true)
+            }
+        }.awaitAll()
+
+        assertTrue(postClearResults.all { it == PermissionMutationResult.UnauthenticatedSession })
+        assertEquals(countAfterClear, userPermissionDao.countAll())
+        assertEquals(snapshotAfterClear, userPermissionDao.getPermissionsForUser(business.id, employee.id))
     }
 
     @Test

@@ -13,6 +13,8 @@ import com.nizamkhadijah.laundrymanagement.domain.model.UserRole
 import com.nizamkhadijah.laundrymanagement.domain.model.UserStatus
 import com.nizamkhadijah.laundrymanagement.domain.security.AuthenticatedOwnerSession
 import com.nizamkhadijah.laundrymanagement.domain.security.ProcessAuthSessionStore
+import com.nizamkhadijah.laundrymanagement.domain.security.SessionInvalidationReason
+import com.nizamkhadijah.laundrymanagement.domain.security.SessionMutationLease
 import java.util.UUID
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
@@ -166,49 +168,75 @@ class UserPermissionRepositoryImpl(
             return PermissionMutationResult.InvalidInput
         }
 
-        return writeMutex.withLock {
-            withContext(ioDispatcher) {
-                val session = sessionStore.getAuthenticatedSession()
-                    ?: return@withContext PermissionMutationResult.UnauthenticatedSession
+        val lease = sessionStore.acquireMutationLease()
+            ?: return PermissionMutationResult.UnauthenticatedSession
 
-                val sessionValidationError = validateSessionShape(session)
-                if (sessionValidationError != null) {
-                    return@withContext sessionValidationError
-                }
+        return try {
+            val session = lease.session
+            val sessionValidationError = validateSessionShape(session)
+            if (sessionValidationError != null) {
+                return sessionValidationError
+            }
 
-                try {
-                    database.withTransaction {
-                        validateAuthorizedSessionAndTarget(
-                            session = session,
-                            requestedBusinessId = trimmedBusinessId,
-                            targetUserId = trimmedTargetId
-                        )?.let { rejection ->
-                            return@withTransaction rejection
-                        }
-
-                        if (!sessionStore.isAuthenticatedFor(session.businessId, session.ownerId)) {
-                            return@withTransaction PermissionMutationResult.UnauthenticatedSession
-                        }
-
-                        val savedEntity = userPermissionDao.upsertPermissionAtomically(
-                            id = uuidGenerator(),
-                            businessId = session.businessId.trim(),
-                            userId = trimmedTargetId,
-                            permissionCode = validPermission.name,
-                            isAllowed = if (isAllowed) 1 else 0,
-                            nowUtcMillis = utcTimeProvider()
-                        )
-                        PermissionMutationResult.Updated(savedEntity.toDomain())
+            writeMutex.withLock {
+                withContext(ioDispatcher) {
+                    lease.invalidationReasonOrNull()?.let { reason ->
+                        return@withContext reason.toRejectionResult()
                     }
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    PermissionMutationResult.DatabaseError(
-                        message = "Gagal memperbarui izin pengguna lokal",
-                        cause = e
-                    )
+
+                    try {
+                        database.withTransaction {
+                            lease.ensureValid()
+
+                            validateAuthorizedSessionAndTarget(
+                                session = session,
+                                requestedBusinessId = trimmedBusinessId,
+                                targetUserId = trimmedTargetId
+                            )?.let { rejection ->
+                                return@withTransaction rejection
+                            }
+
+                            lease.ensureValid()
+
+                            val nowUtcMillis = utcTimeProvider()
+
+                            lease.ensureValid()
+
+                            validateAuthorizedSessionAndTarget(
+                                session = session,
+                                requestedBusinessId = trimmedBusinessId,
+                                targetUserId = trimmedTargetId
+                            )?.let { rejection ->
+                                return@withTransaction rejection
+                            }
+
+                            val savedEntity = userPermissionDao.upsertPermissionAtomically(
+                                id = uuidGenerator(),
+                                businessId = session.businessId.trim(),
+                                userId = trimmedTargetId,
+                                permissionCode = validPermission.name,
+                                isAllowed = if (isAllowed) 1 else 0,
+                                nowUtcMillis = nowUtcMillis
+                            )
+
+                            lease.ensureValid()
+
+                            PermissionMutationResult.Updated(savedEntity.toDomain())
+                        }
+                    } catch (e: SessionInvalidatedDuringMutationException) {
+                        e.reason.toRejectionResult()
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        PermissionMutationResult.DatabaseError(
+                            message = "Gagal memperbarui izin pengguna lokal",
+                            cause = e
+                        )
+                    }
                 }
             }
+        } finally {
+            lease.close()
         }
     }
 
@@ -238,56 +266,87 @@ class UserPermissionRepositoryImpl(
             return PermissionMutationResult.InvalidInput
         }
 
-        return writeMutex.withLock {
-            withContext(ioDispatcher) {
-                val session = sessionStore.getAuthenticatedSession()
-                    ?: return@withContext PermissionMutationResult.UnauthenticatedSession
+        val lease = sessionStore.acquireMutationLease()
+            ?: return PermissionMutationResult.UnauthenticatedSession
 
-                val sessionValidationError = validateSessionShape(session)
-                if (sessionValidationError != null) {
-                    return@withContext sessionValidationError
-                }
+        return try {
+            val session = lease.session
+            val sessionValidationError = validateSessionShape(session)
+            if (sessionValidationError != null) {
+                return sessionValidationError
+            }
 
-                try {
-                    database.withTransaction {
-                        validateAuthorizedSessionAndTarget(
-                            session = session,
-                            requestedBusinessId = trimmedBusinessId,
-                            targetUserId = trimmedTargetId
-                        )?.let { rejection ->
-                            return@withTransaction rejection
-                        }
-
-                        if (!sessionStore.isAuthenticatedFor(session.businessId, session.ownerId)) {
-                            return@withTransaction PermissionMutationResult.UnauthenticatedSession
-                        }
-
-                        val sessionBusinessId = session.businessId.trim()
-                        val existing = userPermissionDao.getPermission(
-                            businessId = sessionBusinessId,
-                            userId = trimmedTargetId,
-                            permissionCode = validPermission.name
-                        ) ?: return@withTransaction PermissionMutationResult.Revoked(null)
-
-                        val updatedEntity = userPermissionDao.upsertPermissionAtomically(
-                            id = existing.id,
-                            businessId = sessionBusinessId,
-                            userId = trimmedTargetId,
-                            permissionCode = validPermission.name,
-                            isAllowed = 0,
-                            nowUtcMillis = utcTimeProvider()
-                        )
-                        PermissionMutationResult.Revoked(updatedEntity.toDomain())
+            writeMutex.withLock {
+                withContext(ioDispatcher) {
+                    lease.invalidationReasonOrNull()?.let { reason ->
+                        return@withContext reason.toRejectionResult()
                     }
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    PermissionMutationResult.DatabaseError(
-                        message = "Gagal mencabut izin pengguna lokal",
-                        cause = e
-                    )
+
+                    try {
+                        database.withTransaction {
+                            lease.ensureValid()
+
+                            validateAuthorizedSessionAndTarget(
+                                session = session,
+                                requestedBusinessId = trimmedBusinessId,
+                                targetUserId = trimmedTargetId
+                            )?.let { rejection ->
+                                return@withTransaction rejection
+                            }
+
+                            lease.ensureValid()
+
+                            val sessionBusinessId = session.businessId.trim()
+                            val existing = userPermissionDao.getPermission(
+                                businessId = sessionBusinessId,
+                                userId = trimmedTargetId,
+                                permissionCode = validPermission.name
+                            )
+
+                            val nowUtcMillis = utcTimeProvider()
+
+                            lease.ensureValid()
+
+                            validateAuthorizedSessionAndTarget(
+                                session = session,
+                                requestedBusinessId = trimmedBusinessId,
+                                targetUserId = trimmedTargetId
+                            )?.let { rejection ->
+                                return@withTransaction rejection
+                            }
+
+                            if (existing == null) {
+                                lease.ensureValid()
+                                return@withTransaction PermissionMutationResult.Revoked(null)
+                            }
+
+                            val updatedEntity = userPermissionDao.upsertPermissionAtomically(
+                                id = existing.id,
+                                businessId = sessionBusinessId,
+                                userId = trimmedTargetId,
+                                permissionCode = validPermission.name,
+                                isAllowed = 0,
+                                nowUtcMillis = nowUtcMillis
+                            )
+
+                            lease.ensureValid()
+
+                            PermissionMutationResult.Revoked(updatedEntity.toDomain())
+                        }
+                    } catch (e: SessionInvalidatedDuringMutationException) {
+                        e.reason.toRejectionResult()
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        PermissionMutationResult.DatabaseError(
+                            message = "Gagal mencabut izin pengguna lokal",
+                            cause = e
+                        )
+                    }
                 }
             }
+        } finally {
+            lease.close()
         }
     }
 
@@ -444,4 +503,21 @@ class UserPermissionRepositoryImpl(
             updatedAt = updatedAt
         )
     }
+
+    private fun SessionMutationLease.ensureValid() {
+        invalidationReasonOrNull()?.let { reason ->
+            throw SessionInvalidatedDuringMutationException(reason)
+        }
+    }
+
+    private fun SessionInvalidationReason.toRejectionResult(): PermissionMutationResult {
+        return when (this) {
+            SessionInvalidationReason.CLEARED -> PermissionMutationResult.UnauthenticatedSession
+            SessionInvalidationReason.REPLACED -> PermissionMutationResult.InvalidSession
+        }
+    }
+
+    private class SessionInvalidatedDuringMutationException(
+        val reason: SessionInvalidationReason
+    ) : Exception()
 }
