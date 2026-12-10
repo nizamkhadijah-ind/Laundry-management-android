@@ -462,6 +462,8 @@ Keputusan final:
 | 24  | order_work_groups       | Kelompok pekerjaan dalam order        | MVP Lanjutan |
 | 25  | order_work_group_items  | Alokasi item ke kelompok kerja        | MVP Lanjutan |
 
+> **Keputusan batas kredit pelanggan — 2026-12-10:** entitas `customers` memuat `credit_limit_amount` (INTEGER Rupiah): `0` berarti tanpa fasilitas kredit, nilai positif adalah batas kredit, dan `NULL` berarti tanpa batas. Perubahan batas wajib tercatat di `audit_logs`; pelampauan ditolak secara default dan hanya dapat dikecualikan melalui persetujuan pemilik yang tercatat.
+
 Koreksi yang harus diterapkan pada struktur final:
 
 * `service_variants` harus memiliki `fixed_price` untuk mode harga tetap.
@@ -1855,6 +1857,16 @@ Gunakan CHECK constraint untuk memastikan hanya satu sumber yang terisi, ditamba
 Ada satu detail penting: transfer antarakun menghasilkan dua posting akun, yaitu OUT dari akun asal dan IN ke akun tujuan. Keduanya harus berasal dari satu transaksi transfer yang sama.
 
 Jangan membuat dua penerimaan atau dua pengeluaran independen untuk satu transfer.
+
+### Relasi dan aturan integritas tambahan Domain D — keputusan 2026-12-10
+
+- `payment_settlements` 1:N `payments`; setiap baris `payments` wajib menunjuk satu settlement melalui `settlement_id`. Satu settlement dapat mengelompokkan beberapa metode penerimaan. `payer_customer_id` pada `payments` nullable dan tidak menggantikan snapshot `payer_name`/`payer_type`.
+- `payment_settlements` 1:N `customer_deposit_transactions` dan 1:N `customer_credit_transactions` melalui `settlement_id` nullable. Mutasi ini mencatat penggunaan saldo yang telah ada; bukan penerimaan uang baru dan tidak membuat `financial_transactions`.
+- `customer_deposit_transfers` 1:N `customer_deposit_transactions` secara konseptual dengan tepat dua baris ledger per transfer COMPLETED: OUT dan IN. Keduanya memakai `deposit_transfer_id` yang sama, nominal identik, dan dibuat atomik bersama header.
+- `customer_credit_transfers` 1:N `customer_credit_transactions` secara konseptual dengan tepat dua baris ledger per transfer COMPLETED: OUT dan IN. Keduanya memakai `credit_transfer_id` yang sama, nominal identik, dan dibuat atomik bersama header.
+- `account_adjustments` 1:0..1 `financial_transactions` melalui `account_adjustment_id`; transaksi keuangan tersebut menghasilkan satu posting `account_transactions` pada rekening yang dikoreksi. Adjustment memerlukan alasan dan persetujuan pemilik sebelum posting.
+- `financial_transactions` wajib memiliki tepat satu dari enam FK sumber: `payment_id`, `expense_payment_allocation_id`, `refund_id`, `supplier_payment_id`, `account_transfer_id`, atau `account_adjustment_id`. CHECK dan unique partial index wajib menegakkan aturan tersebut.
+- Seluruh relasi di atas wajib tenant-aware dengan composite FK. Settlement selesai, transfer, adjustment, alokasi, dan posting terkait harus atomik serta idempotent; koreksi histori menggunakan reversal, bukan edit/hapus ledger.
 
 ### 6.5. Kredit dan poin
 
