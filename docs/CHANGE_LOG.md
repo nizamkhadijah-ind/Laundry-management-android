@@ -276,3 +276,12 @@ Format entri: YYYY-MM-DD | DOC/DEC ID | perubahan | alasan | dampak | migration 
 - Menetapkan urutan TECH-VERIFY per slice dan exit criteria sebelum implementasi fisik.
 - Keputusan OPEN/DEFERRED tetap terbuka; Domain H, valuasi persediaan, dan keputusan keamanan tidak diasumsikan selesai.
 - Dokumentasi saja: tidak ada DDL, Room Entity/DAO, server schema, migration, source aplikasi, atau workflow CI yang diubah.
+
+
+## 10 Desember 2026 — Tahap 6: audit akhir dokumentasi
+
+- Ditambahkan DOC-019 `docs/FINAL_DOCUMENTATION_AUDIT_STAGE6.md` sebagai audit akhir per kelompok dokumen, status kelengkapan, gap implementasi, dan batas otorisasi.
+- Benturan ID diperbaiki: Screen Inventory DOC-017, NFR DOC-016, dan Audit Fisik Database Tahap 5 DOC-018; Decision Register DOC-013, Test Strategy DOC-012, Change Log DOC-014 tetap.
+- Roadmap dibersihkan dari blok gerbang spesifikasi fisik yang terduplikasi; referensi aktif pada README, Roadmap, Security, Change Log, dan Consistency Gate diselaraskan.
+- Run push terbaru setelah merge PR #6 adalah 48569488772 pada commit 56eacca6fa8c45e3cf2439e49f4b2bc38f12fd13; status saat audit `in_progress`, sehingga tidak dinyatakan lulus.
+- Dokumentasi saja; tidak ada source aplikasi, DDL, Entity/DAO, server schema, migration, atau keputusan produk baru.
