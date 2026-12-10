@@ -89,7 +89,7 @@ Blocker: kehilangan/korupsi data, tenant leak, duplicate ledger, bypass security
 | M1 | Fondasi bisnis/user/security tersedia sebagian; A6/A7 belum diimplementasikan | CI unit test, debug build, dan export schema v5 lulus pada tree PR; uji fisik dan coverage acceptance penuh belum terbukti | PARTIAL / NOT PASS |
 | M2 | Memerlukan M1 dan customer/CRM serta service category→service→variant | Test operasional B/CRM belum tersedia; dibuat saat slice B diimplementasikan | NOT READY |
 | M3 | Memerlukan customer + service/catalog, M1 document-number sequence, lalu orders→order_items | Test order belum tersedia; dibuat saat slice order diimplementasikan | NOT READY |
-| M4 | Memerlukan orders/order_items; workflow→stages→item-stage snapshot→events; QC/rework dan handover | Test produksi/QC/handover belum tersedia; keputusan default workflow/partial handover masih OPEN | NOT READY |
+| M4 | Memerlukan orders/order_items; workflow→stages→item-stage snapshot→events; QC/rework dan handover | DEC-092/093 sudah disahkan. Test wajib: preset Medium awal; toggle tahap oleh Owner; snapshot order lama tidak berubah setelah konfigurasi diubah; partial handover default OFF; ON hanya oleh Owner; alokasi parsial berulang/idempotent; kuantitas kumulatif tidak melebihi order; status konsisten. Test source/run belum tersedia. | NOT READY |
 | M5-A | Memerlukan order/customer M3, settlement/payment, metode pembayaran, receipt snapshot/template | Test operasional finance belum tersedia; Domain D belum diimplementasikan | NOT READY |
 | M5-B/C/D | M5-A dan M3; alokasi, ledger, transfer, refund, akun, expense, adjustment | TC-FIN-003–010 belum menjadi test source; Domain D belum diimplementasikan | NOT READY |
 | M6 | Memerlukan DB lokal dan attachment; enkripsi/retensi perlu final sebelum release aman | Test backup/restore belum tersedia | NOT READY |
@@ -148,3 +148,13 @@ TC di atas adalah acceptance yang harus dibuat/dijalankan pada milestone impleme
 ### Addendum DB-M102 — test teknis wajib Tahap 5 (DOC-023)
 
 Tambahkan/selaraskan test DB-M102-01 s.d. DB-M102-13 pada DOC-023: invalid role/status/must_change_pin ditolak DB; composite FK session menolak business mismatch untuk user/device; deactivation/reset atomik dengan session revocation dan audit; audit failure rollback; audit event tidak mengandung PIN/hash/salt/token; update/delete audit ditolak; fresh DB dan upgrade v4→v5 memastikan trigger terpasang dan data terjaga; Room schema export cocok dengan Entity/migration dan disimpan di Git. Ini acceptance yang harus dijalankan, bukan klaim test telah lulus.
+
+
+### Addendum M4 — acceptance setelah DEC-092/DEC-093
+
+- Verifikasi preset Medium dan urutan default yang disahkan.
+- Verifikasi hanya Owner dapat mengubah konfigurasi tahap dan partial handover.
+- Verifikasi perubahan preset tidak mengubah snapshot workflow order yang sudah ada.
+- Verifikasi partial handover OFF menolak penyerahan parsial; ON mengizinkan penyerahan bertahap dengan alokasi eksplisit.
+- Verifikasi penyerahan berulang/idempotent, batas kuantitas kumulatif, retry/double tap, dan kalkulasi status order.
+- Seluruh poin adalah kriteria yang harus diuji pada implementasi M4, bukan bukti test telah tersedia atau lulus.
