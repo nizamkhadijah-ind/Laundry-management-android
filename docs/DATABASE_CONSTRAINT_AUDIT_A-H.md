@@ -30,7 +30,7 @@ Setiap tabel harus diperiksa terhadap:
 
 | Domain | Cakupan identitas aktif | Yang telah diperiksa | Status constraint |
 |---|---:|---|---|
-| A | 7 LOCAL | Identitas, ownership, DD ID, field/tipe DD Group A dan Final cocok 7/7. Relasi/constraint tertulis, tetapi DDL historis bukan DDL final. | OPEN — FK, UNIQUE, CHECK, index, referential action belum diuji |
+| A | 7 LOCAL | Selain rekonsiliasi inventaris, kandidat DDL Chat 32 pernah diuji sintaks pada SQLite in-memory: 7 tabel dan 6 index terbentuk; foreign_key_check kosong pada DB kosong. | PARTIAL — sintaks kandidat PASS; belum membuktikan data tenant negatif, SQLite Android minimum, Room schema validation, migration v2, atau DDL final |
 | B | 15 LOCAL | Identitas/ID cocok 15/15; klasifikasi CRM dikoreksi. Varian field historis dan empat CREATE TABLE parsial telah dicatat. | OPEN — composite FK, UNIQUE/CHECK, index, delete/update, DDL SQLite belum diuji |
 | C | 15 LOCAL | Identitas/ID cocok 15/15; aturan snapshot workflow, QC/rework, handover atomik, incident, dan poin dicatat. | OPEN — field/relasi/index/constraint dan DDL SQLite belum dibuktikan |
 | D | 21 LOCAL | Identitas/ID cocok 21/21; alokasi pembayaran dipisah; D21 direkonsiliasi dari transkrip rinci. | OPEN/PARTIAL — settlement, payer, alokasi lintas pelanggan, ledger correction, composite FK, UNIQUE/CHECK, index, atomicity belum diuji |
@@ -135,3 +135,81 @@ Urutan:
 - **FINAL:** semua gerbang yang relevan lulus; tidak ada OPEN blocker untuk cakupan yang dinyatakan final.
 
 Dokumen ini tidak mengubah status domain menjadi TECH-VERIFIED. Setiap perubahan keputusan harus dicatat pada Decision Register dan Change Log.
+
+
+## 8. Pemulihan audit DDL/constraint dari percakapan lama dan bukti repository
+
+Penelusuran ulang ekspor percakapan pengguna menemukan bahwa audit blueprint DDL memang pernah dilakukan. Koreksi status: audit tersebut bukan sekadar rencana, tetapi cakupannya parsial dan level pembuktiannya berbeda per domain.
+
+### 8.1 Artefak historis yang sudah tersimpan di GitHub
+
+Semua file berikut sudah ada pada branch `main`; tidak dibuat ulang agar jejak historis tetap terjaga:
+
+- [Audit pemulihan DDL dan konflik](arsip-chat-lama/AUDIT_PEMULIHAN_DDL_DAN_KONFLIK.md)
+- [Audit Domain B dan DDL](arsip-chat-lama/AUDIT_DOMAIN_B_DAN_DDL.md)
+- [Pemulihan DDL dari transkrip](arsip-chat-lama/PEMULIHAN_DDL_DARI_TRANSKRIP.md)
+- [Kandidat DDL Domain A — Chat 32](arsip-chat-lama/sql/domain-a-chat32-candidate-historical.sql)
+- [Blueprint DDL Domain B — Chat 26](arsip-chat-lama/sql/domain-b-chat26-blueprint-historical.sql)
+- [Fragmen SQL 01–25](arsip-chat-lama/sql/fragmen-sql-transkrip-01.md)
+- [Fragmen SQL 26–50](arsip-chat-lama/sql/fragmen-sql-transkrip-02.md)
+- [Fragmen SQL 51–76](arsip-chat-lama/sql/fragmen-sql-transkrip-03.md)
+- [Indeks seluruh fragmen SQL](arsip-chat-lama/sql/seluruh-fragmen-sql-literal-dari-transkrip.md)
+
+Indeks arsip mencatat 77 blok kode berlabel SQL: 76 memuat statement/constraint/fragmen SQL, satu blok berisi diagnostik PRAGMA. Fragmen historis dipertahankan termasuk pengulangan dan revisi; tidak boleh digabung mentah menjadi migration.
+
+### 8.2 Hasil yang benar-benar pernah diuji
+
+**Domain A — kandidat DDL Chat 32**
+- Seluruh CREATE TABLE dan CREATE INDEX kandidat berhasil dieksekusi pada SQLite in-memory di lingkungan audit yang dicatat dalam arsip.
+- Terbentuk 7 tabel dan 6 index eksplisit.
+- `PRAGMA foreign_key_check` tidak menemukan pelanggaran pada database kosong.
+- Status bukti: **SQLITE SYNTAX TEST PASS untuk kandidat historis saja**.
+
+Batas:
+- Belum membuktikan integritas data nyata atau tenant isolation dengan insert lintas business.
+- Belum diuji pada versi SQLite minimum Android.
+- Belum dibandingkan penuh dengan Room schema validation.
+- Belum diuji sebagai migration dari Room v2.
+- Kandidat Chat 32 masih DRAFT/NOT FROZEN; timestamp TEXT bertentangan dengan blueprint Chat 26 dan Room aktif yang menggunakan INTEGER/Long.
+
+**Domain B — blueprint Chat 26**
+- Empat CREATE TABLE historis ditemukan: `customers`, `services`, `orders`, `order_items`.
+- Composite FK, CHECK, UNIQUE, dan index pada empat blok telah ditelaah secara konseptual dan dibandingkan dengan ERD/Data Dictionary.
+- Dependensi `service_categories` tidak tersedia dalam paket SQL yang sama; 11 tabel lain hanya mempunyai spesifikasi kolom/relasi atau snippet, bukan CREATE TABLE lengkap.
+- Konflik nama kolom dan aturan pada Data Dictionary vs audit ERD telah didaftar sebagai B-01 sampai B-14.
+- Status: **BLUEPRINT REVIEWED / NOT EXECUTED AS A COMPLETE DOMAIN SCRIPT**. Tidak ada bukti skrip Domain B lengkap dijalankan pada SQLite/Room.
+
+### 8.3 Audit standar lintas domain yang dipulihkan
+
+Percakapan 31–32 memuat penetapan/penelaahan standar:
+- CHECK untuk nominal, berat, persentase basis points, status, rentang waktu; kecuali kolom yang secara semantik memang signed.
+- UNIQUE untuk nomor dokumen, operasi idempotent, dan sumber posting.
+- Composite FK `(business_id, parent_id)` ke `(business_id, id)` untuk relasi tenant-aware.
+- Indeks komposit mengikuti query operasional.
+- Alokasi, saldo, refund, transfer, handover, dan stok lintas baris memerlukan transaksi atomik/mekanisme konsistensi; CHECK satu baris tidak cukup.
+- SQLite dan PostgreSQL memerlukan DDL terpisah.
+
+Standar ini adalah hasil audit/review desain. Itu tidak berarti seluruh 172 tabel sudah mempunyai constraint final satu per satu atau seluruh aturan sudah lulus pengujian.
+
+### 8.4 Status koreksi per domain
+
+| Domain | Bukti historis yang ditemukan | Status yang tepat |
+|---|---|---|
+| A | Kandidat 7-table DDL; syntax test SQLite in-memory tercatat PASS; rekonsiliasi terhadap Room v2 juga dilakukan | PARTIAL — kandidat lolos syntax test, bukan final/Room verified |
+| B | Empat CREATE TABLE + review tenant/constraint dan 14 keputusan terbuka | PARTIAL — blueprint reviewed, belum test script lengkap |
+| C | Spesifikasi fisik dan relasi historis; belum ditemukan bukti paket CREATE TABLE lengkap atau test runtime | SOURCE/CONCEPTUAL REVIEW |
+| D | Spesifikasi keuangan dan constraint ledger; konflik settlement/alokasi dan D21 pernah terbuka, D21 kemudian direkonsiliasi | SOURCE/CONCEPTUAL REVIEW; DDL/atomicity test OPEN |
+| E | Spesifikasi membership/loyalty dan unique/idempotency/index rules | SOURCE/CONCEPTUAL REVIEW; DDL/server test OPEN |
+| F | Spesifikasi inventory ledger, receipt, batch dan constraint source | SOURCE/CONCEPTUAL REVIEW; DDL/test OPEN |
+| G | Spesifikasi snapshot, sequence, attachment dan backup integrity | SOURCE/CONCEPTUAL REVIEW; DDL/restore test OPEN |
+| H | Spesifikasi server/local, unique keys, sync dedupe dan acceptance criteria; H-L07/H-L08 kemudian diputuskan | SOURCE/CONCEPTUAL REVIEW; PostgreSQL/Room DDL dan sync test OPEN |
+
+Jangan menyebut audit Domain C–H sebagai pengujian fisik runtime tanpa bukti eksekusi yang spesifik.
+
+### 8.5 Tindakan lanjutan tanpa mengulang audit
+
+1. Pertahankan seluruh artefak historis di atas; jangan menimpa atau menghapusnya.
+2. Rekonsiliasi kandidat Domain A dengan Room aktif dan migration yang sekarang ada, bukan dengan menganggap kandidat Chat 32 sebagai schema kanonis.
+3. Selesaikan B-01–B-14 dari audit Domain B sebelum membuat DDL MVP Domain B.
+4. Untuk C–H, ekstrak aturan/fragmen historis ke matriks per tabel dan tandai yang benar-benar memiliki bukti SQL.
+5. Pengujian teknis lanjutan harus dijalankan terhadap DDL final dan versi SQLite/PostgreSQL target, dengan data positif/negatif, FK tenant, idempotency, atomicity, dan migration.
