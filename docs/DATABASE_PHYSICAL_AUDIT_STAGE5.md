@@ -112,3 +112,14 @@ DOC-029 sampai DOC-034 menambahkan kontrak fisik kandidat Domain C–H; DOC-035 
 - Cross-domain: B/C/D/E order/payment/handover/loyalty boundaries, D/F no-double-post, E/H cache-authority, G/H restore/outbox/cursor telah dipetakan pada DOC-035.
 
 **Status:** spesifikasi fisik A–H tersedia untuk review; TECH-VERIFY tetap OPEN/BLOCKED karena tidak ada executable DDL, Room schema, server migration, migration tests, constraint-negative tests, atau runtime evidence yang dijalankan pada pekerjaan dokumentasi ini. Global schema freeze tetap NOT PASSED.
+
+
+### 16. Addendum D/F — aggregate allocation, posting cardinality, stocktake cutoff
+
+Pemeriksaan kedua DOC-030/DOC-032 menemukan:
+- D4+D5+D6 wajib berbagi satu batas aggregate payment allocation; total tidak boleh melampaui D3.net_received_amount.
+- D7 source uniqueness/D8 unique per account tidak sendirinya membuktikan jumlah posting wajib; satu posting untuk source normal, dua untuk account transfer.
+- D23 CASH_VARIANCE harus punya provenance yang dapat diverifikasi ke cash count approved.
+- F12/F13 belum menyatakan snapshot timestamp/movement watermark yang stabil; ini schema gap.
+- F17 perlu UNIQUE movement+batch.
+Semua tetap OPEN sampai kontrak dan executable tests tersedia. Ini tidak mengubah TECH-VERIFY status.
