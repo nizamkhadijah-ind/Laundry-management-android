@@ -1,6 +1,6 @@
 ### Tahap 8 — Kamus Data Final
 
-> **Status ownership dan daftar tabel per 2026-12-10:** baseline 172 identitas fisik (140 LOCAL+32 SERVER; 171 nama berbeda). G memiliki tiga tabel pengaturan; H memiliki 8 LOCAL+30 SERVER; E memiliki 26 LOCAL+2 SERVER; D memiliki `supplier_payments`; F memiliki `inventory_batch_allocations`. E27/E28 telah dipindahkan ke E; H-L07/H-L08 kini memiliki rancangan kolom/PK/unique key yang disetujui, tetapi belum TECH-VERIFIED. A8–A10 adalah referensi legacy untuk audit variasi field terhadap G1–G3. Definisi, tipe, nullability, PK/FK, index, dan constraints belum TECH-VERIFIED.
+> **Status ownership dan daftar tabel per 2026-12-10:** baseline 175 identitas fisik (143 LOCAL+32 SERVER; 174 nama berbeda). G memiliki tiga tabel pengaturan; H memiliki 8 LOCAL+30 SERVER; E memiliki 26 LOCAL+2 SERVER; D memiliki `supplier_payments`; F memiliki `inventory_batch_allocations`. E27/E28 telah dipindahkan ke E; H-L07/H-L08 kini memiliki rancangan kolom/PK/unique key yang disetujui, tetapi belum TECH-VERIFIED. A8–A10 adalah referensi legacy untuk audit variasi field terhadap G1–G3. Definisi, tipe, nullability, PK/FK, index, dan constraints belum TECH-VERIFIED.
 
 ### Kelompok A: Identitas Usaha, Pengguna, dan Hak Akses
 
@@ -433,6 +433,7 @@ Menyimpan profil pelanggan milik satu usaha laundry.
 | address          | TEXT    | Nullable              |
 | notes            | TEXT    | Nullable              |
 | status           | TEXT    | ACTIVE, ARCHIVED      |
+| credit_limit_amount | INTEGER | 0=tanpa fasilitas; positif=batas; NULL=tanpa batas |
 | created_at       | INTEGER | Wajib                 |
 | updated_at       | INTEGER | Wajib                 |
 
@@ -447,6 +448,8 @@ Constraint:
 * Nomor telepon boleh kosong.
 
 * Pelanggan yang mempunyai transaksi tidak boleh dihapus sembarangan.
+* `credit_limit_amount` default 0; nilai positif menetapkan batas kredit; NULL berarti tanpa batas. Perubahan wajib dicatat pada `audit_logs` dengan nilai sebelum/sesudah, aktor, waktu, dan alasan.
+* Pemakaian kredit yang melampaui batas ditolak secara default; pengecualian hanya melalui persetujuan pemilik yang tercatat dan divalidasi atomik.
 
 Aturan bisnis:
 
@@ -1440,7 +1443,7 @@ Kamus data konseptual sudah diperinci. Constraint lintas tabel dan kesesuaian de
 
 Kelompok ini mencakup pencatatan uang masuk dan keluar, pembayaran pesanan, pembayaran bertahap, pengeluaran operasional, piutang, deposit pelanggan, dan pengembalian uang.
 
-Ada 21 tabel dalam rancangan Kelompok D.
+Ada 24 tabel dalam rancangan Kelompok D setelah keputusan desain 2026-12-10.
 
 Prinsip utamanya: saldo tidak boleh diubah langsung. Semua perubahan harus berasal dari transaksi yang tercatat dan dapat ditelusuri.
 
@@ -1496,6 +1499,33 @@ Contoh metode: tunai, transfer bank, QRIS, dompet digital, kartu debit/kredit, d
 
 Metode pembayaran berbeda dari rekening penerima. Satu metode dapat diarahkan ke rekening usaha yang sesuai.
 
+### D3. `payment_settlements`
+
+MVP Inti
+
+Header yang mengelompokkan satu proses penyelesaian pembayaran. Satu settlement dapat memuat beberapa komponen pembayaran (misalnya tunai + transfer) dan/atau penggunaan saldo deposit/kredit. Tabel ini bukan sumber uang masuk; uang masuk hanya dicatat oleh `payments` yang benar-benar menerima uang.
+
+| Kolom | Tipe | Ketentuan |
+|---|---|---|
+| id | TEXT | PK, UUIDv4 |
+| business_id | TEXT | Wajib, tenant pemilik |
+| settlement_number | TEXT | Wajib, unik per usaha |
+| idempotency_key | TEXT | Wajib, unik per usaha |
+| settlement_status | TEXT | OPEN, COMPLETED, CANCELLED |
+| created_by_user_id | TEXT | Wajib, FK users |
+| completed_by_user_id | TEXT | Nullable, FK users |
+| completed_at | INTEGER | Nullable |
+| notes | TEXT | Nullable |
+| created_at | INTEGER | Wajib |
+
+Aturan:
+
+* Satu settlement dapat mencakup beberapa order dan beberapa customer sebagai pihak berbeda, sepanjang aturan alokasi dan persetujuan cross-customer terpenuhi.
+* Setiap komponen `payments` tetap mempunyai status konfirmasi sendiri. Settlement hanya COMPLETED setelah seluruh komponen yang diwajibkan dikonfirmasi dan seluruh alokasi saldo berhasil diposting.
+* Penyelesaian settlement, alokasi pembayaran, pemakaian deposit/kredit, dan pembaruan status kewajiban harus atomik. Retry tidak boleh menggandakan posting.
+* Settlement COMPLETED tidak boleh diedit/dihapus; koreksi memakai reversal tertaut.
+* Penggunaan saldo deposit/kredit yang sudah ada bukan penerimaan uang baru dan tidak boleh membuat posting kas.
+
 ### D3. `payments`
 
 MVP Inti
@@ -1508,6 +1538,8 @@ Mencatat penerimaan pembayaran pelanggan.
 | business_id          | TEXT    | Wajib                                  |
 | payment_number       | TEXT    | Wajib, unik per usaha                  |
 | idempotency_key      | TEXT    | Wajib                                  |
+| settlement_id        | TEXT    | FK ke payment_settlements              |
+| payer_customer_id     | TEXT    | Nullable, FK ke customers              |
 | payment_method_id    | TEXT    | FK                                     |
 | financial_account_id | TEXT    | FK                                     |
 | payer_name           | TEXT    | Nullable                               |
@@ -1535,7 +1567,7 @@ Aturan:
 
 * Satu pembayaran yang sudah dikonfirmasi tidak boleh diposting dua kali.
 
-**Gap schema:** belum ada header/group identifier yang mengikat beberapa record `payments` menjadi satu proses pembayaran campuran. `payer_name` adalah snapshot teks; belum ada FK opsional ke customer terdaftar untuk mengidentifikasi payer yang juga merupakan customer. Kedua hal ini harus ditutup sebelum DDL final.
+`settlement_id` mengikat komponen pembayaran ke satu proses; `payer_customer_id` mengidentifikasi payer terdaftar bila tersedia. `payer_name` dan `payer_type` tetap disimpan sebagai snapshot historis. Payer boleh berbeda dari customer pemilik order; alokasi lintas customer harus divalidasi dan diaudit.
 
 ### D4. `payment_order_allocations`
 
@@ -1612,6 +1644,7 @@ Menjadi header setiap kejadian keuangan yang benar-benar menghasilkan pergerakan
 | refund_id                     | TEXT    | Nullable, FK                                                 |
 | supplier_payment_id           | TEXT    | Nullable, FK                                                 |
 | account_transfer_id           | TEXT    | Nullable, FK                                                 |
+| account_adjustment_id          | TEXT    | Nullable, FK ke account_adjustments                          |
 | amount                        | INTEGER | Rupiah                                                       |
 | direction                     | TEXT    | IN, OUT, TRANSFER                                            |
 | status                        | TEXT    | POSTED, REVERSED                                             |
@@ -1620,7 +1653,7 @@ Menjadi header setiap kejadian keuangan yang benar-benar menghasilkan pergerakan
 
 Constraint kritis:
 
-Tepat satu dari lima kolom sumber harus terisi:
+Tepat satu dari enam kolom sumber harus terisi:
 
 * `payment_id`
 
@@ -1631,10 +1664,11 @@ Tepat satu dari lima kolom sumber harus terisi:
 * `supplier_payment_id`
 
 * `account_transfer_id`
+* `account_adjustment_id`
 
 Masing-masing sumber hanya boleh menghasilkan satu posting transaksi keuangan yang sah.
 
-**Gap schema:** daftar sumber belum mencakup koreksi/penyesuaian akun yang disetujui harus beralasan dan diaudit. Entitas adjustment dan aturan postingnya harus dirancang sebelum DDL final.
+`account_adjustment_id` menghubungkan posting ke entitas koreksi rekening yang memiliki alasan, aktor, persetujuan pemilik, dan jejak audit.
 
 Jangan membuat `financial_transactions` untuk alokasi pembayaran. Alokasi hanya membagi tujuan penggunaan uang yang sudah tercatat.
 
@@ -1666,6 +1700,36 @@ Aturan:
 * Saldo tidak boleh diperbaiki dengan mengedit posting lama.
 
 * Koreksi menggunakan transaksi pembalik atau penyesuaian yang memiliki audit.
+
+### D8A. `account_adjustments`
+
+MVP Inti
+
+Mencatat koreksi saldo rekening yang disetujui. Adjustment adalah sumber transaksi eksplisit untuk `financial_transactions`, bukan perubahan langsung pada saldo atau `account_transactions`.
+
+| Kolom | Tipe | Ketentuan |
+|---|---|---|
+| id | TEXT | PK, UUIDv4 |
+| business_id | TEXT | Wajib |
+| adjustment_number | TEXT | Wajib, unik per usaha |
+| financial_account_id | TEXT | Wajib, FK ke financial_accounts |
+| direction | TEXT | IN atau OUT |
+| amount | INTEGER | Rupiah, harus > 0 |
+| reason | TEXT | Wajib, penjelasan rinci |
+| evidence_reference | TEXT | Nullable, referensi bukti |
+| adjustment_status | TEXT | PENDING, APPROVED, POSTED, REJECTED |
+| requested_by_user_id | TEXT | Wajib, FK users |
+| approved_by_user_id | TEXT | Nullable, FK users; wajib sebelum POSTED |
+| approved_at | INTEGER | Nullable |
+| created_at | INTEGER | Wajib |
+
+Aturan:
+
+* Adjustment hanya untuk koreksi saldo awal/selisih yang dapat dijelaskan, bukan pengganti pencatatan penerimaan atau pengeluaran normal.
+* Pemohon dan pemberi persetujuan harus tercatat; persetujuan pemilik diwajibkan sebelum posting.
+* Hanya status APPROVED yang dapat menghasilkan satu `financial_transactions` dengan `account_adjustment_id`, lalu satu `account_transactions` pada rekening terkait.
+* Perubahan status, pembuatan sumber, transaksi keuangan, dan posting rekening harus idempotent serta atomik.
+* Adjustment POSTED tidak boleh dihapus atau diedit; koreksi dilakukan dengan adjustment/reversal baru yang merujuk sumber sebelumnya.
 
 ### D9. `expense_categories`
 
@@ -1835,6 +1899,8 @@ Mencatat mutasi deposit pelanggan.
 | source_payment_id        | TEXT    | Nullable                                      |
 | source_order_id          | TEXT    | Nullable                                      |
 | reference_transaction_id | TEXT    | Nullable                                      |
+| settlement_id             | TEXT    | Nullable, FK ke payment_settlements          |
+| deposit_transfer_id       | TEXT    | Nullable, FK ke customer_deposit_transfers   |
 | reason                   | TEXT    | Nullable                                      |
 | created_by_user_id       | TEXT    | Nullable                                      |
 | created_at               | INTEGER | Wajib                                         |
@@ -1867,9 +1933,9 @@ Mencatat pemindahan deposit antar pelanggan.
 | approved_by_user_id    | TEXT    | Wajib     |
 | created_at             | INTEGER | Wajib     |
 
-Transfer harus atomik: debit dari deposit asal dan kredit ke deposit tujuan. Jika salah satu gagal, seluruh transfer dibatalkan.
+Transfer harus atomik: debit dari deposit asal dan kredit ke deposit tujuan. Jika salah satu gagal, seluruh transfer dibatalkan. Kedua baris ledger D16 wajib mengisi `deposit_transfer_id` yang sama dan membentuk pasangan OUT/IN dengan jumlah identik. Header D17 dan kedua mutasi ledger dibuat dalam satu transaksi database.
 
-**Gap schema:** tabel ini hanya mencatat transfer deposit. Transfer saldo titipan/customer credit antar pelanggan juga telah disetujui untuk MVP, tetapi belum memiliki struktur ledger/tabel yang ditetapkan.
+D16 menghubungkan pasangan mutasi transfer melalui `deposit_transfer_id`; header D17 adalah sumber transfer dan harus mempunyai tepat dua mutasi ledger pasangan dengan nominal identik.
 
 ### D18. `customer_credits`
 
@@ -1916,6 +1982,36 @@ created_at INTEGER Wajib
 
 
 Semua mutasi harus mempunyai sumber yang dapat ditelusuri. Saldo negatif dilarang kecuali ada kebijakan khusus yang disetujui dan dirancang terpisah.
+
+### D19A. `customer_credit_transfers`
+
+MVP Inti
+
+Header transfer saldo kredit antar pelanggan.
+
+| Kolom | Tipe | Ketentuan |
+|---|---|---|
+| id | TEXT | PK, UUIDv4 |
+| business_id | TEXT | Wajib |
+| transfer_number | TEXT | Wajib, unik per usaha |
+| source_credit_id | TEXT | Wajib, FK ke customer_credits |
+| destination_credit_id | TEXT | Wajib, FK ke customer_credits |
+| amount | INTEGER | Rupiah, harus > 0 |
+| reason | TEXT | Wajib |
+| transfer_status | TEXT | PENDING, COMPLETED, CANCELLED |
+| requested_by_user_id | TEXT | Wajib, FK users |
+| approved_by_user_id | TEXT | Nullable, FK users; wajib sebelum COMPLETED |
+| completed_at | INTEGER | Nullable |
+| idempotency_key | TEXT | Wajib, unik per usaha |
+| created_at | INTEGER | Wajib |
+
+Aturan:
+
+* Kredit asal dan tujuan harus berbeda serta berada pada usaha yang sama.
+* Transfer antar pelanggan memerlukan persetujuan pemilik.
+* Transfer COMPLETED menghasilkan tepat dua baris D19: OUT pada kredit asal dan IN pada kredit tujuan, dengan `credit_transfer_id` sama dan nominal identik.
+* Header dan dua baris ledger harus dibuat atomik; saldo asal tidak boleh menjadi negatif.
+* Transfer COMPLETED tidak boleh dihapus atau dibatalkan dengan mengubah histori; koreksi menggunakan reversal tertaut.
 
 D20. supplier_payments
 
@@ -2001,7 +2097,7 @@ Ada satu kekurangan yang harus diselesaikan dalam rancangan ini: financial_trans
 Selain itu, rancangan payment_order_allocations dan tabel alokasi deposit/kredit harus memastikan bahwa seluruh alokasi berasal dari transaksi dan usaha yang sama. Composite foreign key wajib diterapkan.
 
 Kelompok D
-Spesifikasi konseptual kolom dan aturan utama sudah diperinci. Belum menjadi SQL final. Validasi ledger, posting, dan alokasi lintas tabel masih harus diperiksa pada audit silang akhir.
+Spesifikasi konseptual kolom dan aturan utama sudah diperinci. Keputusan 2026-12-10 menambahkan `payment_settlements`, `customer_credit_transfers`, dan `account_adjustments`; definisi ini belum menjadi SQL final dan masih memerlukan audit konsistensi silang. Belum menjadi SQL final. Validasi ledger, posting, dan alokasi lintas tabel masih harus diperiksa pada audit silang akhir.
 Berikutnya: Kelompok E —
 
 Tidak otomatis. Jumlah tabel database tidak berbanding lurus dengan ukuran file APK. Aplikasi dengan 172 tabel belum tentu lebih besar daripada aplikasi dengan 50 tabel.
