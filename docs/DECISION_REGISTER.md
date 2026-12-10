@@ -64,7 +64,7 @@ APPROVED-USER = persetujuan eksplisit pengguna; APPROVED-BASELINE = termuat seba
 | DEC-056 | Snapshot untuk master yang dapat berubah | APPROVED-BASELINE |
 | DEC-057 | Migration eksplisit non-destruktif | APPROVED-BASELINE |
 | DEC-058 | PostgreSQL pusat masih kandidat | OPEN |
-| DEC-059 | Baseline inventaris database: 175 identitas fisik (143 LOCAL+32 SERVER), 174 nama berbeda; `app_update_records` tetap kandidat dan tidak dihitung. Identitas, ownership, serta klasifikasi telah direkonsiliasi; definisi kolom, tipe, nullability, PK/FK, composite FK, UNIQUE/CHECK, index, referential action, dan migration tetap memerlukan verifikasi teknis per domain. | APPROVED-BASELINE |
+| DEC-059 | Baseline inventaris database: 177 identitas fisik (145 LOCAL+32 SERVER), 176 nama berbeda; `app_update_records` tetap kandidat dan tidak dihitung. Identitas, ownership, serta klasifikasi telah direkonsiliasi; definisi kolom, tipe, nullability, PK/FK, composite FK, UNIQUE/CHECK, index, referential action, dan migration tetap memerlukan verifikasi teknis per domain. | APPROVED-BASELINE |
 
 ## Security dan program mitra
 | ID | Keputusan | Status |
@@ -126,7 +126,7 @@ Pengguna menginstruksikan agar rekonsiliasi dilanjutkan mengikuti rekomendasi te
 - **DEC-OPEN-14 (disahkan):** `central_approval_request_queue` dimiliki H LOCAL; `supplier_payments` hanya D LOCAL; `inventory_batch_allocations` dimiliki F LOCAL.
 - **DEC-OPEN-15 (disahkan):** H memakai 8 LOCAL+30 SERVER. Cache pengumuman dan antrean acknowledgement berada di H LOCAL. E memuat `partner_program_rules` LOCAL cache, `partner_program_rules` SERVER authoritative, dan `central_partner_rewards` SERVER; total E=26 LOCAL+2 SERVER. Nama server acknowledgement kanonis `announcement_acknowledgements`.
 
-Keputusan menetapkan domain owner/lokasi database, bukan mengesahkan definisi fisik. ID lama H34/H38 perlu direlokasi menjadi E27/E28; H-L07/H-L08 perlu dipulihkan. Total baseline aktif 175 identitas fisik (143 LOCAL+32 SERVER), 174 nama berbeda. Domain D berjumlah 26 LOCAL (25 MVP Inti + 1 MVP Lanjutan). `app_update_records` tidak dihitung karena belum disetujui sebagai tabel fisik. Tidak ada FK lintas database.
+Keputusan menetapkan domain owner/lokasi database, bukan mengesahkan definisi fisik. ID lama H34/H38 perlu direlokasi menjadi E27/E28; H-L07/H-L08 perlu dipulihkan. Total baseline aktif 177 identitas fisik (145 LOCAL+32 SERVER), 176 nama berbeda. Domain D berjumlah 26 LOCAL (25 MVP Inti + 1 MVP Lanjutan). `app_update_records` tidak dihitung karena belum disetujui sebagai tabel fisik. Tidak ada FK lintas database.
 
 ## DEC-075 — Field kanonis tabel pengaturan Domain G
 
