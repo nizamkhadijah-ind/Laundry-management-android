@@ -95,7 +95,7 @@ Status awal semua pasangan adalah NOT AUDITED kecuali jika ada bukti audit spesi
 | CG-14 | Risk Register ↔ Decision Register/Verification Matrix | Semua OPEN, BLOCKED, risiko P1/P2 konsisten | PARTIAL | R-M1-02-01..10 ditambahkan pada DOC-023; penutupan risiko wajib menunjuk exit evidence. R-DB-14 adalah gap implementasi. Lihat DOC-024 §CG-14. |
 | CG-15 | Implementation Roadmap ↔ dependency ERD/MVP | Urutan slice implementasi dan prasyarat | PARTIAL — klarifikasi ditambahkan | M1-02 memakai dependency session/device minimum; M1-04 tetap memiliki lifecycle/login penuh. Roadmap diklarifikasi agar tidak terjadi implementasi ganda. Lihat DOC-024 §CG-15. |
 | CG-16 | Change Log ↔ seluruh hasil perubahan | Commit, file, alasan, dampak, migration, status | PARTIAL — diperbarui | Entri PR #8 dan audit CG-06–17 ditambahkan pada branch audit; commit PR final dicatat setelah merge. Lihat DOC-024 §CG-16. |
-| CG-17 | Dokumen supporting/legacy ↔ dokumen kanonis | Penanda superseded, rujukan dan larangan otoritas paralel | NOT AUDITED | `DATABASE_ERD.md` dan `DATABASE_INVENTORY.md` historis; status `DATA_DICTIONARY_GROUP_A.md` perlu ditegaskan. |
+| CG-17 | Dokumen supporting/legacy ↔ dokumen kanonis | Penanda superseded, rujukan dan larangan otoritas paralel | PARTIAL — koreksi dilakukan | ERD/Inventory lama historis; Group A dikoreksi dari klaim mirror menjadi snapshot pendukung non-kanonis karena field A2 tertinggal. Lihat DOC-024 §CG-17. |
 
 ## 5. Register isu yang sudah diketahui dan tidak boleh hilang dari audit
 
@@ -387,7 +387,7 @@ Putusan ini bukan kegagalan seluruh dokumen. Audit dokumentasi konseptual telah 
 | CG-14 | Risk Register ↔ Decision Register/Verification Matrix | PASS WITH OPEN RISKS | R-TEST-01 ditutup berdasarkan CI SUCCESS; R-TEST-02 tetap PARTIAL untuk device/domain tests. Keputusan OPEN dan risiko teknis lainnya tetap tercatat, bukan disembunyikan.
 | CG-15 | Roadmap ↔ dependency ERD/MVP | PASS WITH SCOPE NOTE | Urutan dependency dan DEC-090 konsisten; status M0/M1 harus mencerminkan CI terbaru dan bukti device yang belum ada. |
 | CG-16 | Change Log ↔ seluruh hasil perubahan | PASS WITH SCOPE NOTE | Perubahan Langkah 6 dan bukti CI dicatat pada Change Log; setiap perubahan berikutnya tetap wajib menambah jejak commit dan dampak.
-| CG-17 | Supporting/legacy ↔ dokumen kanonis | PASS | DATABASE_ERD/INVENTORY berlabel historis; DATA_DICTIONARY_GROUP_A adalah mirror dan A8–A10 legacy pointer. |
+| CG-17 | Supporting/legacy ↔ dokumen kanonis | PARTIAL | ERD/Inventory lama berlabel historis; Group A adalah snapshot pendukung non-kanonis (bukan mirror lengkap); banner Inventory diperbarui agar merujuk baseline kanonis 178. Lihat DOC-024 §CG-17. |
 
 ### 14.3 Isu yang menghalangi PASS keseluruhan
 
