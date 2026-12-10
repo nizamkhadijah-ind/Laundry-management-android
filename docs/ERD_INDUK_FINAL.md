@@ -1430,6 +1430,10 @@ erDiagram
 
 Aturan relasi:
 
+* Setiap `order_item_production_stages` menyimpan `production_stage_id` sebagai referensi tenant-aware ke master `production_stages`, sekaligus menyimpan kode, nama, urutan, dan aturan tahap sebagai snapshot historis.
+* Setiap `production_stage_events` wajib menunjuk tepat ke snapshot tahap yang dicatat melalui `order_item_production_stage_id`; event tidak menunjuk langsung ke master `production_stages`.
+* Relasi ERD `ORDER_ITEM_PRODUCTION_STAGES ||--o{ PRODUCTION_STAGE_EVENTS` berarti satu snapshot tahap dapat memiliki nol atau banyak event, dan setiap event berasal dari satu snapshot tahap.
+* Referensi master hanya menjaga identitas asal; perubahan master tidak mengubah snapshot pesanan yang sudah dibuat.
 * Workflow dan tahap produksi disalin sebagai snapshot untuk pesanan baru.
 
 * Riwayat tahap tidak boleh ditimpa ketika status berubah.
