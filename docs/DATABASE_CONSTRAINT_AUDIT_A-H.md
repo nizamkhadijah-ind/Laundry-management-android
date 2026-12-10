@@ -291,7 +291,7 @@ Schema Room v4 memuat `business_security_settings`, tetapi nama tersebut tidak d
 Tidak ada build, migration, unit test, integration test, atau uji perangkat yang dijalankan pada audit ini. Bukti test yang disebut di atas adalah isi source test, bukan hasil eksekusi pada commit audit.
 
 
-### 10.5.1 Pemeriksaan seluruh 76 fragmen SQL historis
+### 10.8 Pemeriksaan seluruh 76 fragmen SQL historis
 Penelusuran dilanjutkan ke tiga berkas fragmen SQL literal hasil ekstraksi transkrip, bukan hanya blueprint naratif:
 
 - Fragmen Domain D yang relevan tetap terbatas pada dua CREATE TABLE (`financial_accounts`, `payments`), CHECK lima-source lama untuk `financial_transactions` (muncul berulang dengan variasi CASE), dan satu index `payment_order_allocations(business_id, order_id)`. Tidak ditemukan definisi tabel lengkap untuk settlement, allocation, account posting, expense, refund, receivable, deposit/credit ledger, account adjustment, owner funding, atau cash count.
