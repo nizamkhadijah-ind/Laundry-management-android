@@ -1555,7 +1555,7 @@ Kamus data konseptual sudah diperinci. Constraint lintas tabel dan kesesuaian de
 
 Kelompok ini mencakup pencatatan uang masuk dan keluar, pembayaran pesanan, pembayaran bertahap, pengeluaran operasional, piutang, deposit pelanggan, dan pengembalian uang.
 
-Ada 24 tabel dalam rancangan Kelompok D setelah keputusan desain 2026-12-10.
+Ada 26 identitas fisik dalam rancangan Kelompok D setelah keputusan desain 2026-12-10: 25 MVP Inti dan 1 MVP Lanjutan (D20 supplier_payments).
 
 Prinsip utamanya: saldo tidak boleh diubah langsung. Semua perubahan harus berasal dari transaksi yang tercatat dan dapat ditelusuri.
 
@@ -3477,11 +3477,11 @@ Batch dan FEFO harus benar-benar terhubung dengan mutasi stok. Kolom tanggal ked
 Biaya perawatan tidak boleh dihitung dua kali. Pengeluaran keuangan dan biaya aset harus saling terhubung.
 Satuan dasar harus stabil. Mengubah kg menjadi gram atau liter menjadi ml harus menggunakan mekanisme konversi yang eksplisit.
 Pemakaian stok harus atomik. Jika stok tidak mencukupi, transaksi pemakaian harus ditolak seluruhnya.
-8.32. Batas implementasi
+8.32. Batas implementasi — dikoreksi melalui DOC-032 berdasarkan Master Table Inventory/DOC-003
 Fitur Prioritas
-Kategori dan master inventaris MVP Inti
-Mutasi stok MVP Inti
-Pemakaian stok manual MVP Inti
+Kategori dan master inventaris MVP Lanjutan
+Mutasi stok MVP Lanjutan
+Pemakaian stok manual MVP Lanjutan
 Pembelian dan pemasok MVP Lanjutan
 Penerimaan barang parsial MVP Lanjutan
 Stock opname dan penyesuaian MVP Lanjutan
@@ -4118,11 +4118,11 @@ Pemisahan ini penting: database lokal tetap dapat menjalankan operasional usaha,
 
 Kelompok H memiliki:
 
-* 6 tabel lokal
+* 8 tabel lokal (H-L01–H-L08)
 
-* 32 tabel server
+* 30 tabel server (H7–H36)
 
-* Total 38 tabel
+* Total 38 identitas fisik
 
 Tidak semua tabel ini harus dibuat pada rilis pertama. Tabel yang diperlukan untuk registrasi, lisensi dasar, dan antrean sinkronisasi diprioritaskan.
 
