@@ -120,7 +120,7 @@ Lisensi aplikasi, kredit transaksi, dan poin loyalitas adalah tiga hak/saldo yan
 - Kegagalan salah satu bagian transaksi atomik harus membatalkan seluruh rangkaian.
 - Semua refund, koreksi, transfer saldo, dan write-off mencatat alasan, aktor, waktu, dan referensi transaksi asal.
 - Struktur settlement, payer, alokasi pembayaran/deposit/kredit, account adjustment, dan batas kredit pelanggan telah diputuskan pada tingkat spesifikasi melalui DEC-079–DEC-082. Verifikasi composite FK, ownership, batas alokasi, approval, atomicity, idempotency, DDL/constraint, dan migration tetap terbuka.
-- R-FIN-07 tetap OPEN: pemetaan ledger rinci untuk kas kecil serta setoran modal, prive, pengembalian modal, pinjaman pemilik, dan pembayaran kembali pinjaman harus direkonsiliasi lintas dokumen sebelum menetapkan sumber transaksi/FK atau DDL. Kebutuhan bisnisnya tetap tercakup dalam MVP.
+- R-FIN-07 SPECIFICATION-RESOLVED melalui DEC-083/084: kas kecil memakai akun PETTY_CASH; top-up melalui transfer; pengeluaran melalui expense payment; cash count snapshot; selisih melalui account adjustment. Transaksi pemilik memakai D22 dan FK sumber ketujuh. Verifikasi teknis/DDL tetap OPEN.
 
 ## 6. Pelanggan, loyalitas, dan promosi
 
@@ -224,7 +224,7 @@ Hal berikut belum boleh dianggap final:
 - Framework, hosting, autentikasi, dan deployment backend.
 - Kebijakan retensi data.
 - Metode valuasi persediaan.
-- R-FIN-07: pemetaan sumber dan posting ledger untuk kas kecil serta transaksi kas/modal/pemilik (setoran modal, prive, pengembalian modal, pinjaman, dan pembayaran kembali pinjaman).
+- R-FIN-07: verifikasi teknis D22, kas kecil, approval, FK sumber ketujuh, atomicity/idempotency, reversal, dan rekonstruksi saldo.
 - Verifikasi teknis Domain D: composite FK/ownership, batas alokasi, approval, atomicity, idempotency, CHECK/UNIQUE atau mekanisme setara, DDL, dan migration.
 - Definisi fisik, relasi, PK/FK termasuk composite FK tenant, UNIQUE/CHECK, index, referential action, atomicity, DDL SQLite/Room/PostgreSQL, dan migration untuk domain yang belum TECH-VERIFIED.
 - Keputusan operasional tertentu seperti preset produksi dan aturan ekonomi program mitra tetap harus diselesaikan sebelum fitur terkait dibangun.
