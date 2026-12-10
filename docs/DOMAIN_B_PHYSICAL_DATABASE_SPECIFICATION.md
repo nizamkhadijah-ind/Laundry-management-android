@@ -1,7 +1,7 @@
 # DOC-028 — Spesifikasi Fisik Database Domain B
 
 **Tanggal:** 10 Desember 2026  
-**Status:** SPECIFICATION IN PROGRESS / USER DECISIONS RECORDED.  
+**Status:** SPECIFICATION-RESOLVED FOR REVIEW / TECH-VERIFY NOT RUN.  
 **Database:** LOCAL (SQLite / Room).  
 **Cakupan:** B1–B15; bukan DDL siap migrasi, bukan schema freeze, dan bukan TECH-VERIFY PASS.
 
@@ -202,7 +202,7 @@ Nama/index final harus dicek terhadap query DAO aktual dan EXPLAIN QUERY PLAN; j
 - Setiap migration wajib non-destruktif, ekspor schema Room dari source yang sama, uji fresh install dan upgrade dari versi sebelumnya, serta memastikan data lama tidak hilang.
 - Jangan menaikkan schema version hanya untuk menyelaraskan dokumentasi.
 
-## 9. Open items sebelum DDL dinyatakan final
+## 9. Residual OPEN items sebelum DDL/migration final
 
 1. Algoritma normalisasi name/phone, termasuk Unicode, whitespace, dan format nomor internasional.
 2. Nilai enum lengkap dan lifecycle status orders yang diselaraskan dengan Domain C.
@@ -215,7 +215,76 @@ Nama/index final harus dicek terhadap query DAO aktual dan EXPLAIN QUERY PLAN; j
 9. Index berdasarkan query DAO nyata, bukan perkiraan.
 10. Audit event dan kewenangan yang diperlukan untuk perubahan harga/limit/pesanan.
 
-## 10. Acceptance teknis
+
+## 10. Keputusan teknis hasil audit (delegasi rekomendasi pengguna)
+
+Pengguna meminta audit diselesaikan dan mengizinkan keputusan teknis mengikuti rekomendasi arsitektur. DEC-097–106 berstatus APPROVED-USER (delegated technical recommendation). Ini mengikat spesifikasi, bukan klaim implementasi.
+
+### DEC-097 — Normalisasi pencarian pelanggan
+- normalized_name: Unicode NFKC, trim, whitespace collapse, lowercase/case-fold locale-independent. Pertahankan tanda baca dan diakritik.
+- normalized_phone: digit Unicode menjadi ASCII; buang spasi, kurung, titik dan tanda hubung; pertahankan satu tanda + di awal. Jangan menebak kode negara atau mengubah 08 menjadi +62.
+- phone NULL menghasilkan normalized_phone NULL; input kosong setelah normalisasi disimpan NULL setelah validasi.
+- Satu domain function memelihara source dan normalized fields secara atomik. Migration/backfill menggunakan fungsi yang sama.
+
+### DEC-098 — Enum, unit, dan semantik kuantitas
+- B10 order_status: RECEIVED, IN_PROGRESS, READY_FOR_HANDOVER, HANDED_OVER, CANCELLED. Detail tahap produksi tetap Domain C.
+- payment_status: UNPAID, PARTIAL, PAID; dihitung dari kewajiban dan alokasi pembayaran sah, bukan diedit bebas.
+- unit_code MVP tertutup: KG, PCS, PAIR, ITEM.
+- KG disimpan dalam gram; actual_weight_grams dan billable_weight_grams tetap terpisah. PCS/PAIR/ITEM adalah hitungan unit; berat nullable kecuali pengukuran fisik diperlukan.
+- service_id wajib pada order_items; variant_id nullable. FK RESTRICT; master diarsipkan/nonaktif dan snapshot menjaga histori.
+
+### DEC-099 — Formula harga dan biaya
+- B8 FIXED_AMOUNT adalah Rupiah per unit dasar; PERCENTAGE memakai basis points. Nilai adjustment non-negatif.
+- B9 FIXED = nominal sekali per scope; PER_UNIT = amount × kuantitas unit dasar; PERCENTAGE = percentage_basis_points × basis eligible / 10000.
+- Basis SERVICE_ITEM: line subtotal setelah varian, sebelum order-level adjustment. Basis ORDER: subtotal semua line setelah item discount, sebelum order-level discount/fee. Fee tidak menghitung fee lain.
+- Pembulatan standard half-up per baris; total menjumlahkan nilai baris yang telah dibulatkan. Gunakan integer arithmetic 64-bit.
+- Tidak ada cap global 10000 bps karena surcharge dapat melebihi 100%; nilai non-negatif. Discount tidak boleh membuat total negatif.
+- Automatic fee hanya jika kondisi deterministik; selain itu MANUAL. Tidak ada rule engine bebas pada MVP.
+
+### DEC-100 — Snapshot fee dan penyesuaian
+- B12 mencatat setiap fee/discount/correction yang benar-benar diterapkan.
+- Tambahkan nullable service_additional_fee_id dan snapshot fee_code, fee_name, calculation_type, calculation_value, calculation_base_amount. Perubahan master tidak mengubah transaksi lama.
+- order_item_id NULL berarti adjustment tingkat order; bila terisi wajib composite FK (business_id,order_id,order_item_id) ke B11.
+- calculation_value adalah Rupiah untuk FIXED dan basis points untuk PERCENTAGE. PRICE_CORRECTION wajib adjustment_direction ADD/DEDUCT; DISCOUNT selalu DEDUCT dan ADDITIONAL_FEE selalu ADD.
+
+### DEC-101 — Idempotency dan transaksi order
+- B10 wajib payload_hash SHA-256 dari canonical payload selain idempotency_key.
+- Key sama + hash sama mengembalikan order yang telah dibuat; key sama + hash berbeda menghasilkan konflik.
+- Nomor G3, header, minimal satu item, snapshots, adjustments dan total dibuat atomik; kegagalan satu bagian me-rollback semuanya.
+- UNIQUE (business_id,idempotency_key) dan UNIQUE (business_id,order_number); nomor order tidak dipakai ulang.
+- Kredit pusat tidak dianggap terpotong ketika offline; gunakan antrean sinkronisasi/approval.
+
+### DEC-102 — Lifecycle CRM dan consent
+- B4: PENDING → COMPLETED atau CANCELLED; status terminal tidak kembali ke PENDING. completed_at hanya untuk COMPLETED; cancelled_at untuk CANCELLED. due_at NULL berarti tidak dijadwalkan.
+- B5 consent append-only. Status terkini ditentukan event sah terakhir menurut (created_at,id). MARKETING consent eksplisit dan terpisah dari MEMBERSHIP.
+- Retensi mengikuti kebijakan retensi global; jangan hard-delete event selama masa retensi atau bukti terkait masih diperlukan.
+
+### DEC-103 — Relasi B15 work-group allocation
+- B15 menambah order_id. B14 menyediakan UNIQUE (business_id,order_id,id); B15 memakai composite FK (business_id,order_id,work_group_id) dan (business_id,order_id,order_item_id).
+- B15 UNIQUE (business_id,work_group_id,order_item_id).
+- allocated_quantity adalah INTEGER dalam unit dasar: gram untuk KG, hitungan untuk PCS/PAIR/ITEM. Tambahkan allocation_unit_code_snapshot.
+- Untuk KG, alokasi hanya setelah actual_weight_grams tersedia; jangan memakai billable_weight_grams sebagai berat fisik.
+- Total alokasi aktif per item tidak boleh melebihi kuantitas operasional item. Validasi dan mutasi atomik. B14/B15 tetap MVP Lanjutan.
+
+### DEC-104 — Referential integrity dan penghapusan
+- Semua FK operasional tenant-aware menyertakan business_id dan parent candidate key yang sesuai.
+- RESTRICT untuk order, customer, service, variant, fee/revision snapshot, consent dan histori ekonomi. Master dinonaktifkan/diarsipkan.
+- Akun staf dinonaktifkan, bukan dihapus; SET NULL hanya untuk referensi actor opsional bila penghapusan memang diizinkan.
+- PRAGMA foreign_keys=ON wajib pada setiap koneksi SQLite dan dibuktikan instrumentation test.
+
+### DEC-105 — Index dan konsistensi perhitungan
+- Index awal: customers (business_id,normalized_name), customers (business_id,normalized_phone), orders (business_id,order_status,created_at), orders (business_id,customer_id,created_at), serta FK child yang digunakan DAO.
+- Query prefix untuk MVP. Jangan mengandalkan LIKE '%term%' memakai B-tree; jangan menambah FTS5 sebelum terbukti perlu.
+- Hindari index duplikat yang sudah tercakup UNIQUE; finalisasi melalui DAO dan EXPLAIN QUERY PLAN.
+- Satu domain calculator menghitung ulang total dari snapshot dan adjustments; nilai header adalah cache terverifikasi, bukan sumber tunggal.
+
+### DEC-106 — Revision, audit, dan paid-order change
+- Setiap perubahan setelah order tersimpan membuat B13 revision append-only dengan revision_number atomik, reason, actor, before/after snapshot berversi.
+- Perubahan order/items/totals dan revision satu transaksi. Pembayaran/ledger yang sudah terjadi tidak diedit atau dihapus; selisih kewajiban ditangani Domain D.
+- Cancellation tidak menghapus order/item/revision; refund/credit/poin melalui transaksi koreksi domain terkait.
+- Perubahan harga/diskon mengikuti permission, limit, owner approval dan audit yang telah ditetapkan.
+
+## 11. Acceptance teknis
 
 Domain B baru dapat diberi TECH-VERIFY PASS setelah:
 - DDL SQLite seluruh tabel yang masuk slice diuji pada SQLite/Room.
@@ -228,4 +297,4 @@ Domain B baru dapat diberi TECH-VERIFY PASS setelah:
 - Work-group allocation concurrency/over-allocation diuji bila B14–B15 diimplementasikan.
 - Fresh install, upgrade migration, schema export, unit/integration tests, serta uji fisik Android lulus.
 
-**Putusan:** Tiga keputusan pengguna DEC-094–096 telah disetujui. Dokumen ini mengonsolidasikan kontrak fisik kandidat dan menandai gap yang belum diputuskan. Domain B tetap PARTIAL / NOT TECH-VERIFIED; tidak ada DDL, migration, source code, build, atau test yang dibuat/dijalankan.
+**Putusan:** Tiga keputusan pengguna DEC-094–096 telah disetujui. Dokumen ini mengonsolidasikan kontrak fisik kandidat dan menandai gap yang belum diputuskan. Domain B berstatus SPECIFICATION-RESOLVED FOR REVIEW / NOT TECH-VERIFIED; tidak ada DDL, migration, source code, build, atau test yang dibuat/dijalankan.
