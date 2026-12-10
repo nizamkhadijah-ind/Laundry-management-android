@@ -191,3 +191,22 @@ Hasil:
 **Status:** Domain A lulus rekonsiliasi inventaris dan cross-document untuk cakupan di atas; belum TECH-VERIFIED sebagai skema fisik. Master Table Inventory tetap PARTIALLY VERIFIED.
 
 **Bukti backup:** commit `42f234564e511d68471f61bce09e2b5aa982bf01` pada `main`.
+
+## 2G. Audit Master Table Inventory — Domain B
+
+**Tanggal:** 2026-12-10  
+**Cakupan:** 15 tabel Domain B / LOCAL.
+
+Hasil:
+- 15/15 nama tabel cocok antara Master Table Inventory, ERD Induk Final, dan Data Dictionary Final; seluruh ID B1–B15 cocok.
+- Klasifikasi akhir: 12 MVP Inti dan 3 MVP Lanjutan.
+- Tiga tabel CRM sederhana B2–B4 (`customer_notes`, `customer_preferences`, `customer_follow_ups`) adalah MVP Inti sesuai keputusan pengguna dan Data Dictionary Final. Label lama di ERD telah dikoreksi.
+- Fase M2/M3/M3-Lanjutan cocok dengan pembagian Roadmap.
+- Definisi field historis memiliki varian yang sudah direkam dalam arsip audit Domain B; tidak semua varian dianggap selesai diverifikasi. Empat CREATE TABLE lama bersifat parsial, bukan paket DDL lengkap.
+- Relasi, composite FK, UNIQUE/CHECK, index, referential action, dan validasi DDL SQLite tetap belum TECH-VERIFIED.
+
+**Status:** identitas/ownership/database/ID dan klasifikasi inventaris lulus cross-check; detail fisik Domain B tetap PARTIALLY VERIFIED.
+
+**Bukti backup:**
+- ERD CRM classification: `ec3c8cc601245b601d4e73be6448da44a156786c`
+- Inventory Domain B: `1b25e54946fe3fbf223f8d9098408fba79ca83ae`
