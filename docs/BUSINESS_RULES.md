@@ -88,7 +88,7 @@
 ## 8. Ledger keuangan dan akun
 
 1. Financial transaction mencatat kejadian finansial; account transaction mencatat posting aktual pada akun kas/bank/e-wallet.
-2. Setiap `financial_transactions` harus memiliki tepat satu sumber yang sah dari enam FK: `payment_id`, `expense_payment_allocation_id`, `refund_id`, `supplier_payment_id`, `account_transfer_id`, atau `account_adjustment_id`; CHECK dan unique partial index harus menegakkan eksklusivitas serta mencegah posting ganda.
+2. Setiap `financial_transactions` harus memiliki tepat satu sumber yang sah dari tujuh FK: `payment_id`, `expense_payment_allocation_id`, `refund_id`, `supplier_payment_id`, `account_transfer_id`, atau `account_adjustment_id`; CHECK dan unique partial index harus menegakkan eksklusivitas serta mencegah posting ganda.
 3. Satu kejadian uang tidak boleh menghasilkan posting akun ganda.
 4. Account transfer menghasilkan pasangan posting OUT dan IN yang seimbang dalam satu transaksi atomik.
 5. Expense dan expense payment adalah entitas berbeda; biaya pengeluaran tidak otomatis berarti uang sudah dibayar.
@@ -221,3 +221,7 @@
 - Detail kolom/FK/nullable/index/check dan ON DELETE per tabel yang belum direkonsiliasi.
 
 Perubahan pada aturan terbuka memerlukan keputusan eksplisit; jangan mengisi nilai default berdasarkan asumsi developer.
+
+
+## R-FIN-07 — keputusan konseptual final (10 Desember 2026)
+Kas kecil menggunakan akun PETTY_CASH; top-up melalui transfer internal; pengeluaran melalui expenses/expense_payment_allocations; cash count adalah snapshot dan selisih yang disetujui owner memakai account_adjustments. Kontribusi modal, return modal, prive, pinjaman pemilik, dan pembayaran kembali memakai D22 owner_funding_transactions serta FK sumber ketujuh financial_transactions. Klasifikasi ekuitas/kewajiban dipisahkan dari pendapatan/biaya. Status spesifikasi selesai; DDL, constraints, atomicity/idempotency, reversal, dan pengujian teknis tetap terbuka.
