@@ -231,3 +231,9 @@ Semua index di atas adalah kandidat spesifikasi. Finalisasi terhadap query DAO d
 | C-EVENT-01 | C4/C14 dan C3/C13 state mutation harus atomik dan event append-only | REQUIREMENT |
 
 **Catatan status:** rekomendasi candidate key di tabel temuan belum dicatat sebagai keputusan pengguna. Jangan menganggap rekomendasi ini sudah disahkan sampai dicatat pada Decision Register. Dokumen ini bukan DDL final atau TECH-VERIFY PASS.
+
+## Addendum finalisasi teknis — DOC-036 (11 Desember 2026)
+
+DOC-036 `docs/TECHNICAL_FINALIZATION_DECISIONS_A-H.md` dan DEC-107–115 pada Decision Register adalah keputusan teknis terbaru dan mengesampingkan status residual yang lebih lama pada dokumen ini bila berbeda.
+
+**Status:** Candidate keys C3/C7/C11 dan source exclusivity C15 disahkan melalui DEC-107; C9/C10 tetap MVP Lanjutan; TECH-VERIFY OPEN. Spesifikasi keputusan tidak sama dengan DDL/migration/runtime TECH-VERIFY. Tidak ada implementasi atau pengujian yang diklaim dari addendum dokumentasi ini.
