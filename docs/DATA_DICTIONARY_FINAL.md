@@ -1480,7 +1480,7 @@ Menyimpan rekening atau tempat penyimpanan uang usaha.
 | business_id           | TEXT    | Wajib                      |
 | account_code          | TEXT    | Wajib, unik per usaha      |
 | account_name          | TEXT    | Wajib                      |
-| account_type          | TEXT    | CASH, BANK, EWALLET, OTHER |
+| account_type          | TEXT    | CASH, BANK, EWALLET, PETTY_CASH, OTHER |
 | provider_name         | TEXT    | Nullable                   |
 | account_number_masked | TEXT    | Nullable                   |
 | opening_balance       | INTEGER | Rupiah                     |
