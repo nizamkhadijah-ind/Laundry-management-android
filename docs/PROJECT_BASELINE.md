@@ -229,7 +229,7 @@ Hal berikut belum boleh dianggap final:
 - Definisi fisik, relasi, PK/FK termasuk composite FK tenant, UNIQUE/CHECK, index, referential action, atomicity, DDL SQLite/Room/PostgreSQL, dan migration untuk domain yang belum TECH-VERIFIED.
 - Keputusan operasional tertentu seperti preset produksi dan aturan ekonomi program mitra tetap harus diselesaikan sebelum fitur terkait dibangun.
 
-Klasifikasi 79 MVP Inti dan 97 MVP Lanjutan telah direkonsiliasi pada inventaris; klasifikasi tersebut bukan pekerjaan terbuka. Verifikasi fisik skema dan implementasi tetap pekerjaan terpisah.
+Klasifikasi 80 MVP Inti dan 97 MVP Lanjutan telah direkonsiliasi pada inventaris; klasifikasi tersebut bukan pekerjaan terbuka. Verifikasi fisik skema dan implementasi tetap pekerjaan terpisah.
 
 ## 13. Aturan perubahan dokumen
 
@@ -242,4 +242,4 @@ Klasifikasi 79 MVP Inti dan 97 MVP Lanjutan telah direkonsiliasi pada inventaris
 
 
 ## R-FIN-07 — keputusan konseptual final (10 Desember 2026)
-Kas kecil menggunakan akun PETTY_CASH; top-up melalui transfer internal; pengeluaran melalui expenses/expense_payment_allocations; cash count adalah snapshot dan selisih yang disetujui owner memakai account_adjustments. Kontribusi modal, return modal, prive, pinjaman pemilik, dan pembayaran kembali memakai D22 owner_funding_transactions serta FK sumber ketujuh financial_transactions. Klasifikasi ekuitas/kewajiban dipisahkan dari pendapatan/biaya. Status spesifikasi selesai; DDL, constraints, atomicity/idempotency, reversal, dan pengujian teknis tetap terbuka.
+Kas kecil menggunakan akun PETTY_CASH; top-up melalui transfer internal; pengeluaran melalui expenses/expense_payment_allocations; cash count disimpan pada D23 cash_counts sebagai snapshot dan selisih yang disetujui owner memakai account_adjustments. Kontribusi modal, return modal, prive, pinjaman pemilik, dan pembayaran kembali memakai D22 owner_funding_transactions serta FK sumber ketujuh financial_transactions. Klasifikasi ekuitas/kewajiban dipisahkan dari pendapatan/biaya. Status spesifikasi selesai; DDL, constraints, atomicity/idempotency, reversal, dan pengujian teknis tetap terbuka.
