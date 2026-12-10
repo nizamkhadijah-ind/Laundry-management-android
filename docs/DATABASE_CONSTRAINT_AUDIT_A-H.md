@@ -362,7 +362,7 @@ Angka di atas menghitung identitas tabel inventaris, bukan jumlah fitur atau kel
 | `registered_devices` | `business_id` → `businesses(id)` (single-column); tersedia UNIQUE `(business_id,id)` | FK ke root tenant `businesses(id)` dan UNIQUE `(business_id,id)` sebagai parent key untuk child | Sesuai untuk relasi ke root tenant; bukan composite child-to-child FK |
 | `user_sessions` | `(business_id,user_id)` → `users(business_id,id)` dan `(business_id,device_id)` → `registered_devices(business_id,id)` | Relasi tenant-aware ke user dan device | Sesuai pada deklarasi entity |
 
-Catatan: `businesses.id` adalah PK tunggal. `users` dan `registered_devices` masing-masing memiliki unique index `(business_id,id)`, tetapi deklarasi FK aktual tetap hanya memakai `business_id` → `businesses.id`; unique index anak tidak mengubah FK tersebut menjadi composite FK. Perbaikan harus menjaga kompatibilitas SQLite/Room, menyediakan unique parent key yang tepat bila dibutuhkan, migration non-destruktif, dan tes lintas-tenant yang membuktikan penolakan relasi silang.
+Catatan: `businesses` adalah root tenant dengan PK `id`; FK satu kolom `business_id` → `businesses.id` adalah bentuk yang tepat untuk mengikat row ke root tenant. Composite FK diperlukan pada relasi antarentitas anak yang sama-sama membawa `business_id`, seperti `user_permissions` → `users` dan `user_sessions` → `users/registered_devices`. Unique index `(business_id,id)` pada `users` dan `registered_devices` menyediakan parent key untuk relasi anak tersebut.
 
 ### 12.3 Implementasi A6/A7
 
