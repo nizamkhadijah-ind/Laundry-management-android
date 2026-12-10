@@ -1,4 +1,4 @@
-> **Koreksi ownership dan daftar tabel per 2026-12-10:** tiga tabel pengaturan berada di G; delapan tabel integrasi LOCAL berada di H; `supplier_payments` hanya D; `inventory_batch_allocations` F; `partner_program_rules` LOCAL cache+SERVER authoritative dan `central_partner_rewards` SERVER berada di E. Baseline: E=26 LOCAL+2 SERVER; H=8 LOCAL+30 SERVER; total 176 identitas fisik (144 LOCAL+32 SERVER), 175 nama berbeda. `app_update_records` belum disetujui sebagai tabel fisik dan dikeluarkan dari total. **Daftar relasi, kolom, PK/FK, index, dan constraints tetap belum TECH-VERIFIED.**
+> **Koreksi ownership dan daftar tabel per 2026-12-10:** tiga tabel pengaturan berada di G; delapan tabel integrasi LOCAL berada di H; `supplier_payments` hanya D; `inventory_batch_allocations` F; `partner_program_rules` LOCAL cache+SERVER authoritative dan `central_partner_rewards` SERVER berada di E. Baseline: E=26 LOCAL+2 SERVER; H=8 LOCAL+30 SERVER; total 177 identitas fisik (145 LOCAL+32 SERVER), 176 nama berbeda. `app_update_records` belum disetujui sebagai tabel fisik dan dikeluarkan dari total. **Daftar relasi, kolom, PK/FK, index, dan constraints tetap belum TECH-VERIFIED.**
 
 ### Tahap 7 — Penyusunan ERD Induk Final
 
@@ -539,6 +539,7 @@ Serah terima parsial harus mencatat kuantitas yang diserahkan dan tidak boleh me
 | 63 | supplier_payments | Pembayaran kepada pemasok              | MVP Lanjutan |
 | 64 | account_transfers | Transfer antar rekening                | MVP Inti     |
 | 65 | owner_funding_transactions | Transaksi modal, prive, dan pinjaman pemilik | MVP Inti |
+| 66 | cash_counts | Snapshot pemeriksaan fisik kas kecil | MVP Inti |
 | 65 | owner_funding_transactions | Transaksi modal, prive, dan pinjaman pemilik | MVP Inti |
 | 65 | owner_funding_transactions | Transaksi modal, prive, dan pinjaman pemilik | MVP Inti |
 
@@ -1868,7 +1869,7 @@ Jangan membuat dua penerimaan atau dua pengeluaran independen untuk satu transfe
 - `customer_deposit_transfers` 1:N `customer_deposit_transactions` secara konseptual dengan tepat dua baris ledger per transfer COMPLETED: OUT dan IN. Keduanya memakai `deposit_transfer_id` yang sama, nominal identik, dan dibuat atomik bersama header.
 - `customer_credit_transfers` 1:N `customer_credit_transactions` secara konseptual dengan tepat dua baris ledger per transfer COMPLETED: OUT dan IN. Keduanya memakai `credit_transfer_id` yang sama, nominal identik, dan dibuat atomik bersama header.
 - `account_adjustments` 1:0..1 `financial_transactions` melalui `account_adjustment_id`; transaksi keuangan tersebut menghasilkan satu posting `account_transactions` pada rekening yang dikoreksi. Adjustment memerlukan alasan dan persetujuan pemilik sebelum posting.\n- `owner_funding_transactions` 1:0..1 `financial_transactions` melalui `owner_funding_transaction_id`; setiap transaksi POSTED menghasilkan satu posting `account_transactions` pada akun usaha.
-- `financial_transactions` wajib memiliki tepat satu dari tujuh FK sumber: `payment_id`, `expense_payment_allocation_id`, `refund_id`, `supplier_payment_id`, `account_transfer_id`, `account_adjustment_id`, atau `owner_funding_transaction_id`. CHECK dan unique partial index wajib menegakkan aturan tersebut.
+- `financial_transactions` wajib memiliki tepat satu dari tujuh FK sumber: `payment_id`, `expense_payment_allocation_id`, `refund_id`, `supplier_payment_id`, `account_transfer_id`, `account_adjustment_id`, `owner_funding_transaction_id`, atau `cash_count_id`. CHECK dan unique partial index wajib menegakkan aturan tersebut.
 - Seluruh relasi di atas wajib tenant-aware dengan composite FK. Settlement selesai, transfer, adjustment, alokasi, dan posting terkait harus atomik serta idempotent; koreksi histori menggunakan reversal, bukan edit/hapus ledger.
 
 ### 6.5. Kredit dan poin
@@ -2686,3 +2687,7 @@ Kas kecil menggunakan akun PETTY_CASH; top-up melalui transfer internal; pengelu
 
 ### D22 — owner_funding_transactions
 `businesses` 1:N D22; `users` 1:N melalui owner/requester/approver; `financial_accounts` 1:N; D22 1:0..1 `financial_transactions` melalui `owner_funding_transaction_id`; satu posting `account_transactions` saat POSTED. Lima tipe event: kontribusi modal, pengembalian modal, prive, pinjaman pemilik diterima, dan pembayaran kembali pinjaman. Kas kecil memakai akun PETTY_CASH, top-up melalui account_transfers, expense memakai expenses/expense_payment_allocations, cash count snapshot, selisih memakai account_adjustments.
+
+
+### D23 — cash_counts
+D23 menyimpan setiap pemeriksaan fisik akun PETTY_CASH, termasuk hitung tanpa selisih. `financial_accounts` 1:N `cash_counts`; `users` 1:N sebagai counted_by/approved_by; `cash_counts` 1:0..1 `account_adjustments`. Selisih dihitung sistem dari physical_amount dikurangi ledger_balance_snapshot; hanya selisih yang disetujui owner menghasilkan adjustment. Cash count bukan sumber `financial_transactions` langsung.
