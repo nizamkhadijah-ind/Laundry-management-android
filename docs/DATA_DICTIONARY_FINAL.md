@@ -2291,7 +2291,7 @@ Alokasi mengikuti FEFO: poin yang paling dahulu kedaluwarsa digunakan terlebih d
 
 ### E11. `perfume_partner_profiles`
 
-MVP Inti untuk program mitra
+MVP Lanjutan
 
 Menghubungkan identitas usaha laundry dengan program mitra parfum.
 
@@ -2317,7 +2317,7 @@ Constraint:
 
 ### E12. `partner_program_rules`
 
-MVP Inti untuk program mitra
+MVP Lanjutan
 
 Menyimpan salinan aturan program pusat yang berlaku pada mitra.
 
@@ -2346,7 +2346,7 @@ Aturan:
 
 ### E13. `partner_credit_lots`
 
-MVP Inti
+MVP Lanjutan
 
 Mencatat kredit transaksi yang diberikan berdasarkan pembelian parfum.
 
@@ -2376,7 +2376,7 @@ Aturan:
 
 ### E14. `partner_credit_transactions`
 
-MVP Inti
+MVP Lanjutan
 
 Ledger mutasi kredit mitra.
 
@@ -2398,7 +2398,7 @@ Satu pesanan yang berhasil disimpan menggunakan satu kredit. Jika pesanan dibata
 
 ### E15. `partner_credit_usage_allocations`
 
-MVP Inti
+MVP Lanjutan
 
 Menghubungkan penggunaan satu kredit pesanan dengan lot kredit asal.
 
@@ -2424,7 +2424,7 @@ Constraint:
 
 ### E16. `partner_point_lots`
 
-MVP Inti
+MVP Lanjutan
 
 Menyimpan kelompok poin mitra parfum.
 
@@ -2444,7 +2444,7 @@ Poin mitra diberikan setelah pesanan diserahkan sepenuhnya. Satu pesanan hanya m
 
 ### E17. `partner_point_transactions`
 
-MVP Inti
+MVP Lanjutan
 
 Ledger seluruh mutasi poin mitra.
 
@@ -2635,7 +2635,7 @@ Berikutnya: Kelompok F
 
 ### E27. `partner_program_rules` — SERVER authoritative
 
-**MVP Inti untuk program mitra**
+**MVP Lanjutan**
 
 Sumber resmi kebijakan kredit, poin, pertukaran, dan reward mitra yang dikelola pusat. E12 LOCAL tetap menjadi cache versi aturan untuk penggunaan offline; kedua tabel berada di database berbeda dan tidak mempunyai FK lintas database.
 
@@ -2655,7 +2655,7 @@ Aturan: satu versi kebijakan tidak boleh ditimpa; kebijakan baru berlaku sesuai 
 
 ### E28. `central_partner_rewards` — SERVER authoritative
 
-**MVP Inti untuk program mitra**
+**MVP Lanjutan**
 
 Katalog hadiah resmi yang dikelola pusat. `partner_rewards` pada LOCAL adalah cache; snapshot hadiah, biaya, dan ketentuan wajib disimpan pada transaksi penukaran.
 
