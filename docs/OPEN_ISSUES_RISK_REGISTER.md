@@ -88,3 +88,9 @@ Sebelum M2/M3: R-DB-01/02/06/07/08, R-PROD-01/03/04, R-SEC-02. Sebelum M4/M5: R-
 | ID | Risiko/isu | Prioritas | Tindakan |
 |---|---|---|---|
 | R-APP-01 | Perubahan applicationId yang sebelumnya ditandai konflik | CLOSED — pengguna mengonfirmasi nilai applicationId saat ini sudah sesuai; nilai repository dicatat di DEC-076. | Tidak ada tindakan terbuka kecuali pengguna memberi keputusan baru. |
+
+ 
+## Database implementation audit — 2026-12-10
+| ID | Risiko/isu | Prioritas | Tindakan |
+|---|---|---|---|
+| R-DB-14 | Domain B, C, E, F, dan G belum memiliki implementasi tabel/entity pada branch main; Domain A baru 5/7 entity dan satu entity Room tambahan belum terdaftar dalam inventory. | P1 | Pertahankan status NOT IMPLEMENTED/PARTIALLY IMPLEMENTED. Implementasi bertahap mengikuti kontrak final; audit constraint/migration setelah entity tersedia. Rekonsiliasi `business_security_settings` secara terpisah tanpa mengubah baseline 177 otomatis. |
