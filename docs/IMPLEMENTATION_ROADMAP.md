@@ -295,7 +295,7 @@ Peta berikut mengatur urutan dependency yang sudah dinyatakan pada ERD/Data Dict
 
 ### Temuan scope dan bukti
 
-- Source `main` sudah memuat `EmployeeManagementScreen` dan `ForcePinChangeScreen` dari commit `4af66c4`, sedangkan M1-02 masih mengecualikan UI login/manajemen staf. Roadmap tidak mengubah scope ini secara sepihak; butuh klarifikasi keputusan dan acceptance sebelum M1 dinyatakan lulus.
+- Source `main` sudah memuat `EmployeeManagementScreen` dan `ForcePinChangeScreen` dari commit `4af66c4`. Scope keduanya telah disahkan melalui DEC-090: UI pengelolaan pegawai dasar dan forced PIN change termasuk M1-02; UI login umum tetap di luar cakupan. R-ROADMAP-01 ditutup. Status implementasi M1 tetap PARTIAL sampai bukti CI terbaru, schema export v5, dan pengujian perangkat tersedia.
 - Status test readiness per milestone mengikuti `TEST_STRATEGY_ACCEPTANCE_MATRIX.md` bagian Audit Langkah 5. Test ID yang belum memiliki test source tetap merupakan rencana, bukan bukti.
 - Urutan di atas tidak mengubah ownership 178 identitas fisik, klasifikasi MVP, atau keputusan bisnis yang sudah disahkan.
 
@@ -304,7 +304,7 @@ Peta berikut mengatur urutan dependency yang sudah dinyatakan pada ERD/Data Dict
 | Milestone | Status |
 |---|---|
 | M0 | PARTIALLY IMPLEMENTED — fondasi source tersedia; CI terakhir mendahului perubahan kode terbaru dan bukti uji fisik belum tercatat pada repository. |
-| M1 | PARTIALLY IMPLEMENTED — enam entity Room, migration sampai v5, dan test source tersedia; schema export v5 belum tersimpan, CI pasca-commit v5 belum ada, A6/A7 belum diimplementasikan, serta scope UI pegawai perlu diklarifikasi. |
+| M1 | PARTIALLY IMPLEMENTED — enam entity Room, migration sampai v5, dan test source tersedia; schema export v5 belum tersimpan, CI pasca-commit v5 belum ada, serta A6/A7 belum diimplementasikan. Scope M1-02 sudah disahkan melalui DEC-090; ini bukan blocker lagi. |
 | M2 | NOT IMPLEMENTED — belum ada slice entity/DAO/schema/test operasional B pada source tree yang diaudit. |
 | M3 | NOT IMPLEMENTED — belum ada slice entity/DAO/schema/test operasional B untuk orders/order_items. |
 | M4 | NOT IMPLEMENTED — belum ada slice entity/DAO/schema/test operasional C. |
