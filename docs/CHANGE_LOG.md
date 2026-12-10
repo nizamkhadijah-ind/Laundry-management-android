@@ -196,6 +196,4 @@ Format entri: YYYY-MM-DD | DOC/DEC ID | perubahan | alasan | dampak | migration 
 - **Hasil:** CG-05-01 RESOLVED. Kontrak tidak lagi memakai `target_type` + `target_id` non-FK.
 - **Batas:** CG-05 dan Langkah 4 tetap IN PROGRESS sampai audit menyeluruh seluruh relasi/kardinalitas/FK dalam cakupannya selesai. Tidak ada DDL, Entity, DAO, schema server, migration, atau kode yang dibuat/diubah.
 - **Verifikasi:** seluruh dokumen yang diperbarui di-fetch ulang dari GitHub dan konten diverifikasi.
-
-
-- **Koreksi kelengkapan FK target:** Data Dictionary B11 `order_items` dan C13 `incidents` kini mensyaratkan UNIQUE `(business_id, id)` agar menjadi candidate key yang sah bagi composite FK dari `tasks`. Key yang sama telah tersedia pada `orders` dan `order_item_production_stages`.
+- **Koreksi kelengkapan FK target:** Data Dictionary B11 `order_items` dan C13 `incidents` mensyaratkan UNIQUE `(business_id, id)` sebagai candidate key bagi composite FK dari `tasks`. Key yang sama telah tersedia pada `orders` dan `order_item_production_stages`.
