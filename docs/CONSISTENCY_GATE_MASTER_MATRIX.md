@@ -528,3 +528,16 @@ Dependency map awal: `businesses`, `users`, `user_sessions`, `registered_devices
 - Schema export Room v5 masih OPEN untuk rekonsiliasi artifact CI dan snapshot yang dilacak Git.
 
 **Putusan:** keputusan Tahap 4 tertutup. M1-02 tetap **NOT PASS / BLOCKED** sampai Tahap 5 memverifikasi kontrak fisik, transaksi, constraint, migration/schema export, dan bukti test. Global schema freeze tetap NOT PASSED; tidak ada source/DDL/migration yang diubah.
+
+
+## 26. Tahap 5 — TECH-VERIFY M1-02 (10 Desember 2026)
+
+Rujukan DOC-023 `M1_02_TECH_VERIFY_STAGE5.md`. Tahap 5 COMPLETE sebagai audit/specification; bukan PASS implementasi.
+
+- Room v5 mengandung `businesses`, `users`, `user_permissions`, `registered_devices`, `user_sessions`, `business_security_settings`. Composite FK tenant-aware pada `user_sessions` diverifikasi dari Entity.
+- Schema export CI run `48573552508` (commit `a353a10...`) artifact `16418826737` berisi `5.json`; file belum dilacak permanen pada `app/schemas`.
+- `audit_logs` ada pada Data Dictionary A6, tetapi belum ada Room Entity/DAO. `users.role`, `users.status`, `users.must_change_pin` belum memiliki DB enforcement.
+- Create employee/deactivate sudah ada; deactivate + session end berjalan dalam transaksi tetapi tanpa audit. Edit pegawai dan owner reset PIN belum ditemukan.
+- Test source migration v4→v5/default flag ada; audit tidak menjalankan Gradle tests atau APK/device tests. Latest PR workflow ketika audit ditulis masih berjalan.
+
+**Slice M1-02: NOT PASS / BLOCKED** sampai audit_logs, edit/reset, DB constraints, schema snapshot tracked, dan test bukti selesai. Global schema freeze tetap NOT PASSED.
