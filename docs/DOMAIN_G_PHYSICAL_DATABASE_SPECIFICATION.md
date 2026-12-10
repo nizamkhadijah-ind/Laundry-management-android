@@ -164,3 +164,9 @@ G1 unique business/setting_key; G2 unique business/setting_key/version; G3 uniqu
 Acceptance: settings/version atomicity, sequence concurrency/no duplicate/reuse, historical receipt snapshot, reminder idempotency/terminal stop, consent enforcement, communication semantics, attachment checksum/missing-file, backup completeness/encryption, restore corruption/rollback, export integrity, migration preservation, and Android SAF revoke/move/offline tests.
 
 **Putusan:** ownership G1–G3 dan snapshot/backup/export principles telah direkonsiliasi. Domain G spesifikasi kandidat tersedia untuk review; DEC-OPEN-08/09 dan beberapa physical contracts masih OPEN. Tidak ada DDL, migration, Room source, build, atau test yang dibuat/dijalankan.
+
+## Addendum finalisasi teknis — DOC-036 (11 Desember 2026)
+
+DOC-036 `docs/TECHNICAL_FINALIZATION_DECISIONS_A-H.md` dan DEC-107–115 pada Decision Register adalah keputusan teknis terbaru dan mengesampingkan status residual yang lebih lama pada dokumen ini bila berbeda.
+
+**Status:** Sequence, document source whitelist, dan app-private attachment semantics disahkan; backup encryption/key recovery/retention tetap OPEN; TECH-VERIFY OPEN. Spesifikasi keputusan tidak sama dengan DDL/migration/runtime TECH-VERIFY. Tidak ada implementasi atau pengujian yang diklaim dari addendum dokumentasi ini.
