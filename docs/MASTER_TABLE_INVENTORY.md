@@ -37,10 +37,10 @@
 | No. | Nama tabel | Domain kandidat | Database | ERD rinci | Data Dictionary ID | Definisi kolom | Relasi/constraint | Sumber transkrip | Persetujuan pengguna | Status |
 |---:|---|---|---|---|---|---|---|---|---|---|
 | 1 | `audit_logs` | A | LOCAL | Ya | A6 | Ada entri; kelengkapan belum diverifikasi | Belum diaudit | Domain A; pesan spesifik belum ditautkan | Belum diverifikasi | OPEN — audit detail |
-| 2 | `business_setting_versions` | G | LOCAL | Ya (G) | G2 (A9 duplikat historis) | G2 kanonis; diff kolom masih perlu | Belum diaudit | Ownership G disahkan 2026-12-10 | APPROVED-USER | OPEN — audit detail dan pensiunkan A9 |
-| 3 | `business_settings` | G | LOCAL | Ya (G) | G1 (A8 duplikat historis) | G1 kanonis; diff kolom masih perlu | Belum diaudit | Ownership G disahkan 2026-12-10 | APPROVED-USER | OPEN — audit detail dan pensiunkan A8 |
+| 2 | `business_setting_versions` | G | LOCAL | Ya (G) | G2 (A9 legacy) | G2 field kanonis dipilih | Belum diaudit | DEC-075; ownership/field diputuskan 2026-12-10 | APPROVED-USER | OPEN — verifikasi constraints/relasi |
+| 3 | `business_settings` | G | LOCAL | Ya (G) | G1 (A8 legacy) | G1 field kanonis dipilih | Belum diaudit | DEC-075; ownership/field diputuskan 2026-12-10 | APPROVED-USER | OPEN — verifikasi constraints/relasi |
 | 4 | `businesses` | A | LOCAL | Ya | A1 | Ada entri; kelengkapan belum diverifikasi | Belum diaudit | Domain A; pesan spesifik belum ditautkan | Belum diverifikasi | OPEN — audit detail |
-| 5 | `document_number_sequences` | G | LOCAL | Ya (G) | G3 (A10 duplikat historis) | G3 kanonis; diff kolom masih perlu | Belum diaudit | Ownership G disahkan 2026-12-10 | APPROVED-USER | OPEN — audit detail dan pensiunkan A10 |
+| 5 | `document_number_sequences` | G | LOCAL | Ya (G) | G3 (A10 legacy) | G3 field kanonis dipilih | Belum diaudit | DEC-075; ownership/field diputuskan 2026-12-10 | APPROVED-USER | OPEN — verifikasi atomicity/constraints |
 | 6 | `onboarding_progress` | A | LOCAL | Ya | A7 | Ada entri; kelengkapan belum diverifikasi | Belum diaudit | Domain A; pesan spesifik belum ditautkan | Belum diverifikasi | OPEN — audit detail |
 | 7 | `registered_devices` | A | LOCAL | Ya | A5 | Ada entri; kelengkapan belum diverifikasi | Belum diaudit | Domain A; pesan spesifik belum ditautkan | Belum diverifikasi | OPEN — audit detail |
 | 8 | `user_permissions` | A | LOCAL | Ya | A3 | Ada entri; kelengkapan belum diverifikasi | Belum diaudit | Domain A; pesan spesifik belum ditautkan | Belum diverifikasi | OPEN — audit detail |
@@ -256,7 +256,7 @@ Baris baru boleh menjadi VERIFIED setelah:
 Status `APPROVED-USER` hanya untuk keputusan yang benar-benar disetujui pengguna. Status `VERIFIED` berarti pemeriksaan sumber/teknis selesai; keduanya tidak saling menggantikan.
 
 ## 6. Urutan penyelesaian dokumen
-1. Audit perbedaan kolom A8–A10 versus G1–G3 dan putuskan definisi fisik final setelah sumber ditelusuri.
+1. Verifikasi constraints dan transaksi atomik untuk definisi kanonis G1–G3, terutama generator nomor G3.
 2. Audit E12 cache LOCAL versus E27 authoritative SERVER; pastikan sinkronisasi tidak membuat FK lintas database.
 3. Audit H-L07/H-L08, terutama idempotency acknowledgement, retensi cache, dan status konfirmasi server.
 4. Pertahankan `app_update_records` di luar baseline sampai ada kebutuhan dan persetujuan eksplisit.
