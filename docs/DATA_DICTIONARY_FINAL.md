@@ -178,6 +178,8 @@ Jangan menggunakan IMEI atau identitas perangkat sensitif sebagai kunci utama. `
 
 ### A5a. `business_security_settings`
 
+> **Status rekonsiliasi consistency gate (2026-12-10):** definisi konseptual dan implementasi Room v4 tersedia, tetapi tabel ini belum tercantum sebagai identitas pada ERD Induk Final bagian daftar Kelompok A maupun Master Table Inventory. Keberadaannya tidak boleh dianggap otomatis menambah baseline 177. Status identitas/ownership fisik menunggu keputusan eksplisit; sampai diputuskan, A5a adalah definisi yang belum direkonsiliasi dan memblokir consistency gate Domain A.
+
 MVP Inti
 
 Menyimpan kebijakan auto-lock per usaha di database lokal Room agar perubahan pengaturan dan validasi sesi `OWNER` berjalan atomik dalam transaksi yang dilindungi session lease.
