@@ -4953,3 +4953,37 @@ Mencatat setiap pemeriksaan fisik kas kecil, termasuk pemeriksaan tanpa selisih.
 | created_at | INTEGER | Wajib |
 
 Aturan: setiap cash count menyimpan snapshot ledger dan hasil fisik pada satu transaksi database dengan snapshot saldo yang konsisten pada `counted_at`. `variance_amount` dihitung sistem, bukan dipercaya dari input. Jika nol, status RECORDED dan tidak membuat posting. Jika tidak nol, wajib alasan dan approval owner; setelah disetujui, satu `account_adjustment` dibuat atomik dan direferensikan oleh `account_adjustment_id`. Nilai positif menghasilkan adjustment IN (surplus), nilai negatif OUT (shortage) sebesar nilai absolut. Penolakan menyimpan hasil hitung tanpa mengubah saldo. Cash count tidak mengubah ledger secara langsung; cash count dan adjustment POSTED tidak diedit/dihapus. Koreksi memakai count baru dan reversal adjustment jika sudah diposting.
+
+
+## Suplemen relasi CG-05-04 — pemetaan target FK dan kardinalitas
+
+Suplemen ini melengkapi target relasi yang sebelumnya hanya ditulis sebagai `FK` generik atau belum digambarkan pada ERD. Kardinalitas berikut dibaca dari nullability kolom anak: FK wajib berarti setiap baris anak menunjuk tepat satu parent; FK nullable berarti baris anak boleh tidak memiliki parent. Satu parent dapat direferensikan banyak baris anak kecuali ada UNIQUE yang secara eksplisit membatasi.
+
+| Identitas yang dicakup | Kolom relasi pada tabel tersebut / relasi masuk | Target relasi dan kardinalitas |
+|---|---|---|
+| G2 `business_setting_versions` | `business_id` | `businesses(id)`; satu usaha memiliki banyak versi pengaturan. `setting_key` tetap menjadi identitas pengaturan historis; suplemen ini tidak menambahkan FK ke G1 karena versi historis harus tetap dapat bertahan sebagai snapshot. |
+| C9 `storage_locations` | Relasi masuk `order_item_storage.storage_location_id` | `storage_locations` 1:N `order_item_storage`; setiap baris penempatan wajib menunjuk satu lokasi. |
+| D9 `expense_categories` | Relasi masuk `expenses.category_id` | `expense_categories` 1:N `expenses`; setiap pengeluaran menunjuk satu kategori. |
+| D2 `payment_methods` | `default_account_id`; relasi masuk `expense_payment_allocations.payment_method_id` | `financial_accounts` 0..1:N `payment_methods` (akun default nullable); `payment_methods` 1:N `expense_payment_allocations`. |
+| E5 `customer_loyalty_programs` | Relasi masuk `customer_point_lots.program_id` | `customer_loyalty_programs` 1:N `customer_point_lots`; setiap lot poin memakai satu program poin pelanggan. |
+| E4 `membership_tier_history` | `membership_id`, `previous_tier_id`, `new_tier_id` | `customer_memberships` 1:N histori; `membership_tiers` 0..1:N sebagai tier sebelumnya (nullable) dan 1:N sebagai tier baru (wajib). |
+| E23 `promotions` | Relasi masuk `promotion_audiences.promotion_id` dan `promotion_communications.promotion_id` | `promotions` 1:N audiens promosi dan 1:N komunikasi promosi. |
+| E24 `promotion_audiences` | `promotion_id`, `segment_id` nullable, `customer_id` nullable | Setiap baris wajib menunjuk satu promosi; dapat menunjuk nol/satu segmen atau nol/satu pelanggan sesuai `audience_type`. Bentuk target wajib divalidasi agar konsisten. |
+| E25 `customer_segments` | Relasi masuk `promotion_audiences.segment_id` | `customer_segments` 0..1:N `promotion_audiences`; satu audiens dapat tidak memakai segmen atau memakai satu segmen. |
+| E26 `promotion_communications` | `promotion_id`, `customer_id`, `communication_log_id` nullable | Wajib menunjuk satu promosi dan satu pelanggan. `communication_log_id` adalah FK nullable ke G13, tetapi berkonflik secara arah dengan FK balik G13 `promotion_communication_id`; belum diputuskan sebagai relasi kanonis. |
+| F21 `asset_maintenance_schedules` | `asset_id`; relasi masuk `asset_maintenance_records.schedule_id` nullable | `business_assets` 1:N jadwal; satu jadwal dapat dipakai 0..N catatan perawatan; setiap catatan dapat tanpa jadwal atau menunjuk satu jadwal. |
+| F6 `suppliers` | Relasi masuk `inventory_purchases.supplier_id` | `suppliers` 1:N `inventory_purchases`; setiap pembelian menunjuk satu pemasok sesuai definisi FK saat ini. |
+| G20 `attachment_revisions` | `attachment_id` | `attachments` 1:N `attachment_revisions`; setiap revisi menunjuk satu lampiran. |
+| G12 `message_templates` | Relasi masuk `communication_logs.message_template_id` nullable | `message_templates` 0..1:N `communication_logs`; log komunikasi boleh tidak memakai template. |
+| H28 `central_admin_users` | Relasi masuk `central_admin_sessions.admin_user_id`, `central_admin_audit_logs.admin_user_id`, `business_registrations.reviewed_by_admin_id`, `subscription_history.changed_by_admin_id` | Satu admin memiliki banyak sesi; dapat menjadi aktor pada banyak audit log, registrasi, dan histori langganan. Referensi aktor pada tiga relasi terakhir nullable. |
+| H29 `central_admin_sessions` | `admin_user_id` | Setiap sesi wajib menunjuk satu `central_admin_users`; satu admin dapat memiliki banyak sesi. |
+| H30 `central_admin_audit_logs` | `admin_user_id` nullable | Setiap log dapat tanpa admin yang teridentifikasi atau menunjuk satu `central_admin_users`; satu admin dapat menghasilkan banyak log. `entity_type/entity_id` tetap metadata audit, bukan FK polimorfik. |
+| H15 `package_addons` | Relasi masuk `business_addon_subscriptions.addon_id` | `package_addons` 1:N `business_addon_subscriptions`; satu langganan add-on menunjuk satu katalog add-on. |
+| C10 `order_item_storage` | `order_id`, `order_item_id`, `storage_location_id` | Relasi item dijamin oleh composite FK ke B11 `order_items(business_id, order_id, id)`; setiap catatan penempatan menunjuk satu lokasi penyimpanan. |
+| D5 `payment_deposit_allocations` | `payment_id`, `deposit_transaction_id` | `payments` 1:N alokasi deposit; `customer_deposit_transactions` 1:N alokasi deposit. |
+| D6 `payment_credit_allocations` | `payment_id`, `credit_transaction_id` | `payments` 1:N alokasi kredit; `customer_credit_transactions` 1:N alokasi kredit. |
+| G10 `notifications` | `user_id` nullable; relasi masuk `notification_delivery_logs.notification_id` | Notifikasi dapat ditujukan ke nol/satu pengguna atau ke seluruh pengguna; satu notifikasi memiliki banyak delivery log. |
+| G11 `notification_delivery_logs` | `notification_id` | Setiap delivery log wajib menunjuk satu notifikasi; satu notifikasi dapat memiliki banyak delivery log. |
+| G13 `communication_logs` | `customer_id` nullable, `message_template_id` nullable, `promotion_communication_id` nullable | Log dapat tidak menunjuk pelanggan/template/promosi atau menunjuk masing-masing satu. Relasi balik E26 `communication_log_id` masih konflik dan menunggu keputusan. |
+
+**Temuan yang belum dapat ditutup tanpa persetujuan:** E26 `promotion_communications.communication_log_id` dan G13 `communication_logs.promotion_communication_id` adalah dua FK nullable yang saling menunjuk. Mempertahankan keduanya tanpa aturan 1:1/1:N yang eksplisit menciptakan dua sumber relasi yang redundan dan berpotensi membentuk siklus insert/update. Rekomendasi arsitektur: jadikan G13 `promotion_communication_id` sebagai FK kanonis (satu promosi dapat menghasilkan banyak log komunikasi; setiap log maksimal terkait satu promosi), lalu hapus kolom E26 `communication_log_id`. Perubahan kolom ini memerlukan persetujuan pengguna dan belum diterapkan.
