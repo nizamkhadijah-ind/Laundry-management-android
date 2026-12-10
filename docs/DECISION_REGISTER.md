@@ -119,3 +119,9 @@ Pengguna menginstruksikan agar rekonsiliasi dilanjutkan mengikuti rekomendasi te
 - **DEC-OPEN-15 (disahkan):** H memakai 8 LOCAL+30 SERVER. Cache pengumuman dan antrean acknowledgement berada di H LOCAL. E memuat `partner_program_rules` LOCAL cache, `partner_program_rules` SERVER authoritative, dan `central_partner_rewards` SERVER; total E=26 LOCAL+2 SERVER. Nama server acknowledgement kanonis `announcement_acknowledgements`.
 
 Keputusan menetapkan domain owner/lokasi database, bukan mengesahkan definisi fisik. ID lama H34/H38 perlu direlokasi menjadi E27/E28; H-L07/H-L08 perlu dipulihkan. Total baseline 172 identitas fisik (140 LOCAL+32 SERVER), 171 nama berbeda. `app_update_records` tidak dihitung karena belum disetujui sebagai tabel fisik. Tidak ada FK lintas database.
+
+## DEC-075 — Field kanonis tabel pengaturan Domain G
+
+| ID | Keputusan | Status |
+|---|---|---|
+| DEC-075 | Untuk satu tabel fisik per nama di Domain G, gunakan definisi G1–G3: G1 `value_type=STRING/NUMBER/BOOLEAN/JSON`; G2 `setting_value_snapshot`, `changed_by_user_id`, `change_reason`; G3 `next_number`, `padding_length`, `reset_policy` dan document_type ORDER/RECEIPT/PAYMENT/EXPENSE/OTHER. A8–A10 menjadi legacy alias, bukan tabel fisik. | APPROVED-USER — 2026-12-10, pengguna mendelegasikan pilihan teknis sesuai rekomendasi |
