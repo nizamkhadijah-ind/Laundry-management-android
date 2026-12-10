@@ -611,3 +611,15 @@ DOC-036 dan DEC-107–115 menutup keputusan fisik yang dapat ditetapkan sekarang
 | Inventory costing/unit conversion | OPEN/DEFERRED | BLOCKED BY DEC-OPEN-04/05 |
 
 **Putusan:** DOC-036 menutup technical decision gate pada tingkat spesifikasi, bukan keseluruhan consistency gate. CG-06/08/09/11/12 tetap memerlukan crosswalk tabel, executable schema, migration, test, dan bukti perangkat. CG-10 server tetap deferred dan tidak memblokir MVP lokal offline-first. Global schema freeze: **BLOCKED**.
+
+## Implementasi database lokal A/B/C/D/G — DOC-037–040 (11 Desember 2026)
+
+| Gate | Status desain/struktur | Bukti yang masih dibutuhkan |
+|---|---|---|
+| Domain A | 8 tabel target; SQLite structural validation PASS | v5 schema export, migration rebuild, Room validation |
+| Domain B | 15 tabel target; SQLite structural validation PASS | Room Entity/DAO, normalizer, idempotency/aggregate tests |
+| Domain C | 15 tabel target; SQLite structural validation PASS | Room Entity/DAO, workflow/QC/handover concurrency |
+| Domain D | 25 tabel target; SQLite structural validation PASS | Room migration, ledger posting/atomicity/concurrency; D20 deferred |
+| Domain G | 23 tabel target; SQLite structural validation PASS | Room migration, backup/restore tests; G18/G19 deferred |
+
+Validasi desktop SQLite 3.46.1: 86 tables, 141 indexes, 181 triggers, foreign_key_check=0, selected behavioral smoke tests PASS. Ini hanya bukti awal struktur, bukan Room/Android TECH-VERIFY. Migration, schema export Room v6–v10, CI database tests, dan device tests tetap OPEN. Global schema freeze tetap BLOCKED.
