@@ -2952,3 +2952,17 @@ Spesifikasi fisik kandidat Domain B dirinci pada docs/DOMAIN_B_PHYSICAL_DATABASE
 - Status lifecycle B10 bersifat tingkat tinggi; tahap produksi rinci dan snapshot workflow tetap Domain C.
 
 Status: spesifikasi konseptual dan relasi kandidat telah diselaraskan untuk review. DDL, migration, dan TECH-VERIFY tetap belum dilakukan.
+
+## Addendum relasi fisik dan integritas — DOC-036 (11 Desember 2026)
+
+- C4 wajib menunjuk C3 snapshot tahap dengan composite FK business+order+order_item+snapshot_id.
+- C12 wajib menunjuk C11 handover dengan composite FK business+order+handover_id; handover dan item harus berada pada order sama.
+- C15 wajib memiliki tepat satu sumber: C13 incident pada order yang sama atau C7 quality_check pada order/item yang sama. Candidate keys parent ditetapkan pada DOC-036/DEC-107.
+- D17 mengikat tepat dua D16 ledger entries OUT/IN; D19A mengikat tepat dua D19 ledger entries OUT/IN. Transfer header dan dua entry dibuat atomik.
+- E9/E21 debit lot points hanya ketika FULFILLED; approval tidak sama dengan debit.
+- F3 movement ledger menggunakan per-item movement_sequence; F13 menyimpan snapshot_movement_sequence sebagai cutoff.
+- H-L07 cache announcement hanya menerima signed/versioned H34 content; H-L08 ACK lokal bukan authoritative sampai server mengonfirmasi.
+- H35 target announcement memakai typed FK ke package/business/partner, bukan polymorphic target_reference_id.
+- Tidak ada relasi FK antara LOCAL dan SERVER. Stable ID dan API/signed payload adalah boundary integrasi.
+
+Addendum ini menjelaskan constraint fisik; tidak mengubah kardinalitas konseptual selain yang secara eksplisit ditetapkan pada DEC-107–114.
