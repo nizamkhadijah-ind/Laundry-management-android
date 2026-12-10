@@ -381,3 +381,11 @@ Audit ini adalah inspeksi source dan dokumen. Tidak menjalankan build, unit test
 ### 12.5 Klarifikasi baseline A setelah DEC-085
 
 Jumlah fisik Domain A adalah **8 tabel LOCAL**: A1–A7 dan A11. A8–A10 adalah pointer legacy menuju G1–G3 dan tidak boleh dihitung atau dibuat sebagai tabel A. Uji kandidat DDL historis 7 tabel hanya mencakup A1–A7; A11 tidak otomatis ikut teruji hanya karena entity-nya telah ada pada Room v4.
+
+## 12. Keputusan teknis finalisasi — DOC-036 (11 Desember 2026)
+
+DOC-036 `TECHNICAL_FINALIZATION_DECISIONS_A-H.md` adalah otoritas addendum terbaru untuk penyelesaian desain fisik. DEC-107–115 menyelesaikan rekomendasi candidate key Domain C, source mapping D16/D19, redemption lifecycle E, stocktake watermark F, G3/G6/G14, serta kontrak H LOCAL dan kebutuhan H34–H36.
+
+Audit ini tetap membedakan SOURCE-RECOVERED, SPECIFICATION-RESOLVED, dan TECH-VERIFIED. Keputusan desain yang telah ditutup tidak membuktikan bahwa constraint telah dibuat di SQLite/Room/PostgreSQL. DDL, migration, schema export, tenant-negative, concurrency, atomicity, idempotency, ledger reconstruction, dan uji perangkat tetap wajib sebelum TECH-VERIFY PASS.
+
+DEC-OPEN-04/05, DEC-OPEN-08/09, DEC-058/OPEN-06/07 tetap OPEN/DEFERRED pada ruang lingkup masing-masing; tidak boleh dipaksa menjadi keputusan schema.
