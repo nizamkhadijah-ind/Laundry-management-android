@@ -549,3 +549,10 @@ BEGIN
    ORDER BY created_at DESC,id DESC LIMIT 1),'REVOKED')<>'GRANTED'
  THEN RAISE(ABORT,'promotional send requires current MARKETING consent') END;
 END;
+
+CREATE TRIGGER trg_g21_full_backup_file_missing BEFORE UPDATE OF status ON backup_jobs
+WHEN NEW.status='COMPLETED' AND NEW.backup_scope='FULL'
+BEGIN
+ SELECT CASE WHEN EXISTS (SELECT 1 FROM backup_files WHERE business_id=NEW.business_id AND backup_job_id=NEW.id AND file_path='')
+ THEN RAISE(ABORT,'FULL backup contains empty file path') END;
+END;
