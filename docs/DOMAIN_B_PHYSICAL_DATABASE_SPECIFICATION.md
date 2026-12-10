@@ -304,3 +304,13 @@ Domain B baru dapat diberi TECH-VERIFY PASS setelah:
 DOC-036 `docs/TECHNICAL_FINALIZATION_DECISIONS_A-H.md` dan DEC-107–115 pada Decision Register adalah keputusan teknis terbaru dan mengesampingkan status residual yang lebih lama pada dokumen ini bila berbeda.
 
 **Status:** Kontrak fisik RESOLVED oleh DEC-094–106; B14/B15 tetap MVP Lanjutan; TECH-VERIFY OPEN. Spesifikasi keputusan tidak sama dengan DDL/migration/runtime TECH-VERIFY. Tidak ada implementasi atau pengujian yang diklaim dari addendum dokumentasi ini.
+
+## Addendum implementasi SQLite — DOC-037
+
+- B1 normalized_name memakai NFKC, trim, collapse whitespace, locale-independent lowercase/case-fold; punctuation dan diacritic dipertahankan.
+- B1 normalized_phone hanya mengubah digit Unicode ke ASCII dan menghapus separator; satu leading + dipertahankan. Tidak ada inferensi kode negara atau auto-convert 08 ke +62.
+- Normalization wajib dilakukan satu domain function pada create/update/import/migration/restore, bukan SQLite CHECK.
+- B8 menambah candidate key UNIQUE(business_id,service_id,id) untuk composite FK order item → service variant.
+- B10 key idempotency sama + payload hash sama adalah dedupe; hash berbeda adalah conflict.
+- B10 + minimal satu B11 + B12 + G3 number allocation harus atomik.
+- B14/B15 alokasi KG menggunakan actual_weight_grams; alokasi kumulatif tidak boleh overshoot.
