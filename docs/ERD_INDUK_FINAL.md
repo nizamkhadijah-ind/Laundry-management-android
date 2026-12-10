@@ -1732,6 +1732,56 @@ erDiagram
     CENTRAL_BUSINESSES ||--o{ BUSINESS_REGISTRATIONS : registration_history
 ```
 
+
+```mermaid
+erDiagram
+    PAYMENTS ||--o{ REFUNDS : refunded_payment
+    ORDERS o|--o{ REFUNDS : refund_order_optional
+    PAYMENT_METHODS ||--o{ REFUNDS : refund_method
+    FINANCIAL_ACCOUNTS ||--o{ REFUNDS : refund_account
+    CUSTOMERS ||--o{ RECEIVABLES : customer_balance
+    ORDERS o|--o{ RECEIVABLES : source_order_optional
+    CUSTOMERS ||--o{ CUSTOMER_DEPOSITS : deposit_accounts
+    PAYMENTS o|--o{ CUSTOMER_DEPOSIT_TRANSACTIONS : source_payment_optional
+    ORDERS o|--o{ CUSTOMER_DEPOSIT_TRANSACTIONS : source_order_optional
+    CUSTOMER_DEPOSIT_TRANSACTIONS o|--o{ CUSTOMER_DEPOSIT_TRANSACTIONS : reversal_source_optional
+    PAYMENT_SETTLEMENTS o|--o{ CUSTOMER_DEPOSIT_TRANSACTIONS : settlement_use
+    CUSTOMERS ||--o{ CUSTOMER_CREDITS : credit_accounts
+    PAYMENTS o|--o{ CUSTOMER_CREDIT_TRANSACTIONS : source_payment_optional
+    ORDERS o|--o{ CUSTOMER_CREDIT_TRANSACTIONS : source_order_optional
+    CUSTOMER_CREDIT_TRANSACTIONS o|--o{ CUSTOMER_CREDIT_TRANSACTIONS : reversal_source_optional
+    PAYMENT_SETTLEMENTS o|--o{ CUSTOMER_CREDIT_TRANSACTIONS : settlement_use
+    USERS o|--o{ CUSTOMER_CREDIT_TRANSACTIONS : created_by_optional
+    MEMBERSHIP_PROGRAMS ||--o{ CUSTOMER_MEMBERSHIPS : membership_program
+    MEMBERSHIP_TIERS o|--o{ CUSTOMER_MEMBERSHIPS : current_tier_optional
+    CUSTOMERS ||--o{ CUSTOMER_POINT_TRANSACTIONS : point_ledger
+    ORDERS o|--o{ CUSTOMER_POINT_TRANSACTIONS : source_order_optional
+    CUSTOMER_POINT_TRANSACTIONS o|--o{ CUSTOMER_POINT_TRANSACTIONS : reversal_source_optional
+    CUSTOMERS ||--o{ CUSTOMER_REWARD_REDEMPTIONS : reward_redemptions
+    USERS o|--o{ CUSTOMER_REWARD_REDEMPTIONS : requested_by_optional
+    USERS o|--o{ CUSTOMER_REWARD_REDEMPTIONS : approved_by_optional
+    BUSINESSES ||--o{ PERFUME_PARTNER_PROFILES : partner_profile
+    PERFUME_PARTNER_PROFILES ||--o{ PARTNER_CREDIT_TRANSACTIONS : credit_ledger
+    ORDERS o|--o{ PARTNER_CREDIT_TRANSACTIONS : source_order_optional
+    PARTNER_CREDIT_TRANSACTIONS o|--o{ PARTNER_CREDIT_TRANSACTIONS : reversal_source_optional
+    PARTNER_CREDIT_TRANSACTIONS ||--o{ PARTNER_CREDIT_USAGE_ALLOCATIONS : allocated_credit
+    ORDERS ||--o{ PARTNER_CREDIT_USAGE_ALLOCATIONS : order_usage
+    PERFUME_PARTNER_PROFILES ||--o{ PARTNER_POINT_TRANSACTIONS : point_ledger
+    ORDERS o|--o{ PARTNER_POINT_TRANSACTIONS : source_order_optional
+    PARTNER_POINT_TRANSACTIONS o|--o{ PARTNER_POINT_TRANSACTIONS : reversal_source_optional
+    INVENTORY_PURCHASE_RECEIPT_ITEMS o|--o{ INVENTORY_MOVEMENTS : source_receipt_item_optional
+    INVENTORY_USAGE_ITEMS o|--o{ INVENTORY_MOVEMENTS : source_usage_item_optional
+    STOCKTAKE_ITEMS o|--o{ INVENTORY_MOVEMENTS : source_stocktake_item_optional
+    INVENTORY_ADJUSTMENT_ITEMS o|--o{ INVENTORY_MOVEMENTS : source_adjustment_item_optional
+    ORDERS o|--o{ INVENTORY_USAGES : order_usage_optional
+    ASSET_MAINTENANCE_RECORDS o|--o{ INVENTORY_USAGES : maintenance_usage_optional
+    PAYMENTS o|--o{ RECEIPT_DOCUMENTS : payment_receipt_optional
+    ATTACHMENTS o|--o{ RECEIPT_DOCUMENTS : receipt_file_optional
+    ORDERS o|--o{ REMINDER_INSTANCES : order_reminders_optional
+    PAYMENTS o|--o{ REMINDER_INSTANCES : payment_reminders_optional
+    CENTRAL_BUSINESSES ||--o{ BUSINESS_REGISTRATIONS : registration_history
+```
+
 ```mermaid
 erDiagram
     CENTRAL_BUSINESSES ||--o{ BUSINESS_REGISTRATIONS : registrations
