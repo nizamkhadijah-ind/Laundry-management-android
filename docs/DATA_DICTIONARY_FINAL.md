@@ -1989,7 +1989,7 @@ Mencatat mutasi deposit pelanggan.
 | settlement_id             | TEXT    | Nullable, FK ke payment_settlements          |
 | deposit_transfer_id       | TEXT    | Nullable, FK ke customer_deposit_transfers   |
 | reason                   | TEXT    | Nullable                                      |
-| created_by_user_id       | TEXT    | Nullable                                      |
+| created_by_user_id       | TEXT    | Nullable, FK ke users                         |
 | created_at               | INTEGER | Wajib                                         |
 
 Aturan:
@@ -2600,8 +2600,8 @@ Ledger mutasi kredit mitra.
 | transaction_type         | TEXT    | GRANT, USE, EXPIRE, RESTORE, EXCHANGE, REVERSAL |
 | direction                | TEXT    | IN, OUT                                         |
 | credits                  | INTEGER | Wajib                                           |
-| source_order_id          | TEXT    | Nullable                                        |
-| reference_transaction_id | TEXT    | Nullable                                        |
+| source_order_id          | TEXT    | Nullable, FK ke orders                         |
+| reference_transaction_id | TEXT    | Nullable, FK self-reference ke partner_credit_transactions |
 | central_approval_id      | TEXT    | Nullable                                        |
 | created_at               | INTEGER | Wajib                                           |
 
@@ -3380,7 +3380,7 @@ incident_type TEXT DAMAGE, FAILURE, LOST, OTHER
 description TEXT Wajib
 severity TEXT LOW, MEDIUM, HIGH, CRITICAL
 status TEXT OPEN, IN_PROGRESS, RESOLVED, CLOSED
-reported_by_user_id TEXT Wajib
+reported_by_user_id TEXT Wajib, FK ke users
 reported_at INTEGER Wajib
 resolved_at INTEGER Nullable
 created_at INTEGER Wajib
@@ -3419,7 +3419,7 @@ performed_by TEXT Nullable
 started_at INTEGER Nullable
 completed_at INTEGER Nullable
 status TEXT PLANNED, IN_PROGRESS, COMPLETED, CANCELLED
-created_by_user_id TEXT Wajib
+created_by_user_id TEXT Wajib, FK ke users
 created_at INTEGER Wajib
 F23. asset_maintenance_costs
 Mencatat biaya pemeliharaan aset.
@@ -3515,7 +3515,7 @@ Mencatat versi perubahan pengaturan penting.
 | Kolom                  | Tipe    | Ketentuan |
 | ---------------------- | ------- | --------- |
 | id                     | TEXT    | PK        |
-| business_id            | TEXT    | Wajib     |
+| business_id            | TEXT    | Wajib, FK ke businesses |
 | setting_key            | TEXT    | Wajib     |
 | version_number         | INTEGER | Wajib     |
 | setting_value_snapshot | TEXT    | Wajib     |
