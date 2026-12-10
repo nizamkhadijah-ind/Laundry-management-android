@@ -2023,7 +2023,7 @@ Constraint tabel penghubung
 
 Aturan ditetapkan
 
-> **Snapshot historis — bukan baseline aktif:** perhitungan 171 tabel (140 LOCAL+31 SERVER) pada tahap ini telah digantikan oleh rekonsiliasi database-qualified 173 identitas fisik (141 LOCAL+32 SERVER). Pertahankan paragraf berikut sebagai histori proses, jangan gunakan angka ini untuk implementasi.
+> **Snapshot historis — bukan baseline aktif:** perhitungan 171 tabel (140 LOCAL+31 SERVER), lalu first-pass 173 identitas (141 LOCAL+32 SERVER), telah digantikan oleh baseline aktif 172 identitas fisik (140 LOCAL+32 SERVER; 171 nama berbeda). `app_update_records` dikeluarkan sebagai kandidat yang belum disetujui. Pertahankan paragraf berikut sebagai histori proses, jangan gunakan angka lama untuk implementasi.
 
 ### Tahap berikutnya — Bagian 7: Finalisasi Constraint, Indeks, dan Aturan Penghapusan
 
