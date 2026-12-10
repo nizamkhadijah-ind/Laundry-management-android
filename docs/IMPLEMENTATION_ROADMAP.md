@@ -75,6 +75,10 @@ Uji fisik:
 - Cakupan ini tidak mencakup UI login umum, permission granular baru di luar M1-03, manajemen multi-perangkat, atau autentikasi server.
 - Detail acceptance dan keputusan persetujuan tercatat pada DEC-090 serta Test Strategy Acceptance Matrix.
 
+### Catatan audit slice M1-02 — DOC-020/DOC-021
+
+M1-02 telah dipilih sebagai slice audit aktif pada Tahap 2. Audit source Tahap 3 menemukan bahwa mutasi pegawai saat ini bergantung pada `user_sessions` dan `registered_devices`, yang pada urutan tabel roadmap berada di M1-04. Urutan ini harus diselaraskan pada Tahap 4 sebelum slice dinyatakan siap. Audit juga menemukan gap source untuk edit data pegawai dan reset PIN oleh OWNER, serta schema export Room v5 yang belum terlacak pada tree `main`. Rincian dan status blocker ada pada DOC-021. Catatan ini tidak mengubah scope DEC-090, tidak memindahkan seluruh M1-04 ke M1-02, dan tidak mengizinkan implementasi sebelum TECH-VERIFY Tahap 5.
+
 ### Aturan implementasi M1
 
 - Semua tabel Domain A diklasifikasikan sebagai MVP Inti pada ERD Induk, tetapi dibuat berurutan sesuai dependensi dan kapasitas pengujian.
