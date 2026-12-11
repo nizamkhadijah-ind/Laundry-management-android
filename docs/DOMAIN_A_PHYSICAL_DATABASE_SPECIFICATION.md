@@ -259,7 +259,7 @@ Index: PK `business_id` cukup.
 
 ## 7. Putusan Domain A
 
-**Spesifikasi fisik Domain A: SPECIFICATION-RESOLVED. Implementasi source: PRESENT / PARTIAL; TECH-VERIFY OPEN.** Source HEAD `1fe013adf89b21c565131cbe56b93902e0b04aa9` sudah memiliki Room v6, A6/A7 Entity/DAO, migration v5→v6, dan trigger CHECK-equivalent. Sisa gate: schema export v6 belum terlacak; strategi trigger/fresh-vs-upgrade parity belum dibuktikan lewat automated tests; CI v6 pada HEAD sebelumnya CANCELLED saat unit test; migration, negative/rollback, dan uji fisik belum lulus. Domain A/M1-05 tidak dapat diberi PASS sampai seluruh acceptance dibuktikan.
+**Spesifikasi fisik Domain A: SPECIFICATION-RESOLVED. Implementasi source: PRESENT / PARTIAL; TECH-VERIFY OPEN.** Source HEAD `1fe013adf89b21c565131cbe56b93902e0b04aa9` sudah memiliki Room v6, A6/A7 Entity/DAO, migration v5→v6, dan trigger CHECK-equivalent. Sisa gate: schema v6 sudah dihasilkan sebagai artifact pada CI PR #189 (`48691125421`) dan unit tests/build/schema check lulus, tetapi `6.json` belum terlacak di Git; trigger/fresh-vs-upgrade parity belum dibuktikan; migration/negative/rollback acceptance khusus dan uji fisik belum lulus. Domain A/M1-05 tidak dapat diberi PASS sampai seluruh acceptance dibuktikan.
 
 ## Addendum finalisasi teknis — DOC-036 (11 Desember 2026)
 
