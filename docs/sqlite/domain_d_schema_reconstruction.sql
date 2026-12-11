@@ -570,8 +570,6 @@ CREATE TABLE `account_transfers` (
   UNIQUE (`business_id`,`id`),
   UNIQUE (`business_id`,`transfer_number`),
   UNIQUE (`business_id`,`idempotency_key`)
-  ,UNIQUE (business_id,transfer_number)
-  ,UNIQUE (business_id,idempotency_key)
   ,CHECK (from_account_id<>to_account_id)
   ,CHECK (transfer_amount>0 AND transfer_fee>=0)
   ,CHECK (transfer_status IN ('PENDING','COMPLETED','CANCELLED'))
