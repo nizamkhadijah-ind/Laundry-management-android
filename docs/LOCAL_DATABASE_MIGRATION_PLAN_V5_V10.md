@@ -84,3 +84,16 @@ Catatan prasyarat di bagian awal yang menyebut schema export v5 belum ditemukan 
 - Dengan demikian, prasyarat pemulihan schema v5 telah terpenuhi. Migration v5→v6 masih **belum ditulis/dijalankan** dan harus dibangun dari schema v5 terverifikasi.
 - DOC-041 menetapkan acceptance A6 dan event audit M1. A7 tetap dibuat sebagai bagian schema v6 sesuai DEC-116, tetapi fitur M1-06 tidak dinyatakan selesai.
 
+
+
+## Addendum kontrak slice v5→v6 — DOC-042 (11 Desember 2026)
+
+`docs/ROOM_MIGRATION_V5_V6_CONTRACT.md` menjadi kontrak rinci migration pertama. Dokumen tersebut mengunci inventory enam tabel v5, target delapan tabel A pada v6, A6/A7 constraint, hardening A1–A5/A11, data-preservation, FK/trigger, failure atomicity, dan Android acceptance.
+
+Poin khusus:
+- A7 mengikuti DEC-121: COMPLETED dan SKIPPED wajib memiliki completed_at; NOT_STARTED dan IN_PROGRESS wajib NULL.
+- A6 actor USER harus aktif saat INSERT; SYSTEM/ADMIN tidak memiliki actor_user_id.
+- Audit dan mutasi bisnis ditulis dalam satu transaksi dan baru terlihat bersama setelah COMMIT.
+- Rebuild wajib mengikuti dependency graph FK aktual. Jangan mengubah foreign_keys PRAGMA di tengah transaksi Room; buktikan strategi dengan instrumentation test.
+- DOC-042 adalah kontrak, bukan implementasi. Migration 5→6 tetap belum ditulis dan TECH-VERIFY tetap OPEN.
+
