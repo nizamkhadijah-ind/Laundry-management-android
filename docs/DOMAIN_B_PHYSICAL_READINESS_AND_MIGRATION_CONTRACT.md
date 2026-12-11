@@ -77,12 +77,12 @@ B5/B14/B15 are not part of this migration. No seed rows are required except data
 - Used services are deactivated, not deleted.
 
 ### B8 service_variants
-- FK (business_id,service_id)→B7; UNIQUE(business_id,id), UNIQUE(business_id,service_id,variant_code).
+- FK (business_id,service_id)→B7; UNIQUE(business_id,id), UNIQUE(business_id,service_id,id), UNIQUE(business_id,service_id,variant_code). The middle candidate key is required by B11's same-service variant composite FK.
 - pricing_mode FIXED_PRICE requires fixed_price≥0 and adjustment_type/adjustment_value NULL. PRICE_ADJUSTMENT requires fixed_price NULL, adjustment_type FIXED_AMOUNT/PERCENTAGE and adjustment_value≥0. PERCENTAGE adjustment_value is basis points.
 - minimum_weight_grams/minimum_fee NULL or ≥0. Rounding NONE requires increment NULL; UP/DOWN/NEAREST requires increment>0. cutoff_time, if set, must be valid HH:mm. status ACTIVE/INACTIVE.
 
 ### B9 service_additional_fees
-- Nullable service_id is tenant-aware FK to B7. ORDER scope requires service_id NULL; SERVICE_ITEM scope requires service_id NOT NULL.
+- Nullable service_id is tenant-aware FK to B7. ORDER scope requires service_id NULL. SERVICE_ITEM permits service_id NULL (applies to any service item) or non-NULL (restricted to that service).
 - applicability_scope SERVICE_ITEM/ORDER; calculation_type FIXED/PER_UNIT/PERCENTAGE; amount≥0 for FIXED/PER_UNIT and percentage_basis_points NULL; percentage_basis_points≥0 for PERCENTAGE and amount NULL.
 - application_mode MANUAL/AUTOMATIC; is_optional 0/1; status ACTIVE/INACTIVE; fee_code/name non-empty.
 - FIXED applies once per scope; PER_UNIT multiplies base unit quantity; PERCENTAGE uses eligible basis/10000. No compounding; half-up rounding per line using 64-bit integer arithmetic. SERVICE_ITEM basis is line subtotal after variant and before order adjustment. ORDER basis is aggregate line subtotal after item discounts and before order-level discount/fee. Non-deterministic conditions must be MANUAL.
