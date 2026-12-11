@@ -25,6 +25,30 @@ EXPECTED_TABLES = {
     "D": {"financial_accounts","payment_methods","payment_settlements","payments","payment_order_allocations","payment_deposit_allocations","payment_credit_allocations","financial_transactions","account_transactions","account_adjustments","expense_categories","expenses","expense_payment_allocations","refunds","receivables","receivable_write_offs","customer_deposits","customer_deposit_transactions","customer_deposit_transfers","customer_credits","customer_credit_transfers","owner_funding_transactions","cash_counts","customer_credit_transactions","account_transfers"},
     "G": {"business_settings","business_setting_versions","document_number_sequences","receipt_templates","receipt_template_versions","receipt_documents","reminder_rules","reminder_instances","reminder_delivery_attempts","notifications","notification_delivery_logs","message_templates","communication_logs","attachments","order_attachments","incident_attachments","payment_attachments","attachment_revisions","backup_jobs","backup_files","restore_jobs","export_jobs","data_export_files"},
 }
+EXPECTED_FK_COUNTS = {
+    "account_adjustments":6,"account_transactions":4,"account_transfers":6,"attachment_revisions":4,
+    "attachments":3,"audit_logs":3,"backup_files":4,"backup_jobs":3,"business_security_settings":1,
+    "business_setting_versions":3,"business_settings":3,"businesses":0,"cash_counts":8,
+    "communication_logs":6,"customer_consents":4,"customer_credit_transactions":15,
+    "customer_credit_transfers":8,"customer_credits":2,"customer_deposit_transactions":14,
+    "customer_deposit_transfers":6,"customer_deposits":2,"customer_follow_ups":4,"customer_notes":4,
+    "customer_preferences":4,"customers":1,"data_export_files":2,"document_number_sequences":1,
+    "expense_categories":1,"expense_payment_allocations":8,"expenses":4,"export_jobs":3,
+    "financial_accounts":1,"financial_transactions":12,"incident_attachments":4,"incident_events":4,
+    "incidents":11,"message_templates":1,"notification_delivery_logs":2,"notifications":3,
+    "onboarding_progress":1,"order_adjustments":9,"order_attachments":4,"order_handover_items":6,
+    "order_handovers":4,"order_item_production_stages":6,"order_item_storage":9,"order_items":7,
+    "order_revisions":6,"order_work_group_items":6,"order_work_groups":2,"orders":4,
+    "owner_funding_transactions":8,"payment_attachments":4,"payment_credit_allocations":4,
+    "payment_deposit_allocations":4,"payment_methods":3,"payment_order_allocations":4,
+    "payment_settlements":5,"payments":12,"production_stage_events":6,"production_stages":2,
+    "production_workflows":1,"quality_check_findings":4,"quality_checks":5,"receipt_documents":10,
+    "receipt_template_versions":4,"receipt_templates":1,"receivable_write_offs":4,"receivables":4,
+    "refunds":12,"registered_devices":1,"reminder_delivery_attempts":2,"reminder_instances":6,
+    "reminder_rules":1,"restore_jobs":4,"rework_jobs":14,"service_additional_fees":2,
+    "service_categories":1,"service_variants":2,"services":2,"storage_locations":1,
+    "task_assignees":6,"tasks":10,"user_permissions":2,"user_sessions":4,"users":1,
+}
 REQUIRED_TRIGGERS = {
     "trg_audit_logs_actor_active_insert","trg_c12_handover_validate_on_complete",
     "trg_c15_incident_item_insert","trg_c15_incident_item_update",
@@ -97,10 +121,9 @@ def assert_expected_inventory(db):
             raise SystemExit(f"FAIL expected inventory count for domain {domain}")
         for table in tables:
             count = len(list(db.execute(f'PRAGMA foreign_key_list("{table}")')))
-            if table == "businesses":
-                continue  # tenant root; intentionally has no parent FK
-            if count < 1:
-                raise SystemExit(f"FAIL {domain}.{table}: missing tenant/parent FK")
+            expected_count = EXPECTED_FK_COUNTS.get(table)
+            if expected_count is None or count != expected_count:
+                raise SystemExit(f"FAIL {domain}.{table}: expected {expected_count} FK components, got {count}")
     print("PASS every expected table has declared FK(s)")
     for table in expected:
         seen_unique = set()
@@ -114,8 +137,6 @@ def assert_expected_inventory(db):
                 raise SystemExit(f"FAIL {table}: duplicate UNIQUE index on {cols}")
             seen_unique.add(cols)
     print("PASS no duplicate non-partial UNIQUE index signatures")
-    fk_counts = {table: len(list(db.execute(f'PRAGMA foreign_key_list("{table}")'))) for table in sorted(expected)}
-    print("FK_COUNTS_MANIFEST=" + repr(fk_counts))
     sec = {row[1]: row for row in db.execute('PRAGMA table_info("business_security_settings")')}
     if sec["business_id"][5] != 1:
         raise SystemExit("FAIL A11 business_id must be PRIMARY KEY")
