@@ -46,6 +46,11 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -56,6 +61,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.nizamkhadijah.laundrymanagement.R
+import com.nizamkhadijah.laundrymanagement.data.local.database.AppDatabase
+import com.nizamkhadijah.laundrymanagement.diagnostics.DebugSqliteDiagnosticsFeature
 import com.nizamkhadijah.laundrymanagement.ui.components.AppTopBar
 import com.nizamkhadijah.laundrymanagement.ui.components.OfflineIndicator
 import com.nizamkhadijah.laundrymanagement.ui.screens.CustomersScreen
@@ -156,8 +163,14 @@ fun LaundryAppShell(
     customerManagementUiState: CustomerManagementUiState = CustomerManagementUiState(),
     customerUiActions: CustomerUiActions = CustomerUiActions(),
     serviceCatalogUiState: ServiceCatalogUiState = ServiceCatalogUiState(),
-    serviceCatalogUiActions: ServiceCatalogUiActions = ServiceCatalogUiActions()
+    serviceCatalogUiActions: ServiceCatalogUiActions = ServiceCatalogUiActions(),
+    databaseProvider: () -> AppDatabase? = { null }
 ) {
+    var isSqliteDiagnosticsOpen by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(activeUser?.id, activeSession?.id) {
+        isSqliteDiagnosticsOpen = false
+    }
+
     val isActiveOwner = activeUser?.role == UserRole.OWNER && activeUser.status == UserStatus.ACTIVE
     val isOnboardingProgressVisible = onboardingProgressUiState.isOpen && isActiveOwner
     val isServiceCatalogVisible = !isOnboardingProgressVisible &&
@@ -168,12 +181,19 @@ fun LaundryAppShell(
         selectedDestination == MainDestination.LAINNYA &&
         employeeManagementUiState.isOpen &&
         isActiveOwner
+    val isSqliteDiagnosticsVisible = DebugSqliteDiagnosticsFeature.isAvailable &&
+        isSqliteDiagnosticsOpen &&
+        !isOnboardingProgressVisible &&
+        !isServiceCatalogVisible &&
+        !isEmployeeManagementVisible &&
+        selectedDestination == MainDestination.LAINNYA
 
     BackHandler(
         enabled = selectedDestination != MainDestination.BERANDA &&
             !isEmployeeManagementVisible &&
             !isServiceCatalogVisible &&
-            !isOnboardingProgressVisible
+            !isOnboardingProgressVisible &&
+            !isSqliteDiagnosticsVisible
     ) {
         onUserInteraction()
         onSelectDestination(MainDestination.BERANDA)
@@ -189,6 +209,9 @@ fun LaundryAppShell(
         }
         if (dest != MainDestination.LAINNYA && serviceCatalogUiState.isOpen) {
             serviceCatalogUiActions.onCloseCatalog()
+        }
+        if (dest != MainDestination.LAINNYA && isSqliteDiagnosticsOpen) {
+            isSqliteDiagnosticsOpen = false
         }
         onSelectDestination(dest)
     }
@@ -394,6 +417,16 @@ fun LaundryAppShell(
                         customerUiActions = customerUiActions,
                         serviceCatalogUiState = serviceCatalogUiState,
                         serviceCatalogUiActions = serviceCatalogUiActions,
+                        isSqliteDiagnosticsOpen = isSqliteDiagnosticsVisible,
+                        onOpenSqliteDiagnostics = {
+                            onUserInteraction()
+                            isSqliteDiagnosticsOpen = true
+                        },
+                        onCloseSqliteDiagnostics = {
+                            onUserInteraction()
+                            isSqliteDiagnosticsOpen = false
+                        },
+                        databaseProvider = databaseProvider,
                         onUserInteraction = onUserInteraction,
                         modifier = Modifier
                             .fillMaxSize()
@@ -476,6 +509,16 @@ fun LaundryAppShell(
                             customerUiActions = customerUiActions,
                             serviceCatalogUiState = serviceCatalogUiState,
                             serviceCatalogUiActions = serviceCatalogUiActions,
+                            isSqliteDiagnosticsOpen = isSqliteDiagnosticsVisible,
+                            onOpenSqliteDiagnostics = {
+                                onUserInteraction()
+                                isSqliteDiagnosticsOpen = true
+                            },
+                            onCloseSqliteDiagnostics = {
+                                onUserInteraction()
+                                isSqliteDiagnosticsOpen = false
+                            },
+                            databaseProvider = databaseProvider,
                             onUserInteraction = onUserInteraction,
                             modifier = Modifier
                                 .fillMaxSize()
@@ -559,6 +602,16 @@ fun LaundryAppShell(
                             customerUiActions = customerUiActions,
                             serviceCatalogUiState = serviceCatalogUiState,
                             serviceCatalogUiActions = serviceCatalogUiActions,
+                            isSqliteDiagnosticsOpen = isSqliteDiagnosticsVisible,
+                            onOpenSqliteDiagnostics = {
+                                onUserInteraction()
+                                isSqliteDiagnosticsOpen = true
+                            },
+                            onCloseSqliteDiagnostics = {
+                                onUserInteraction()
+                                isSqliteDiagnosticsOpen = false
+                            },
+                            databaseProvider = databaseProvider,
                             onUserInteraction = onUserInteraction,
                             modifier = Modifier
                                 .fillMaxSize()
@@ -856,6 +909,10 @@ private fun DestinationContentHost(
     customerUiActions: CustomerUiActions,
     serviceCatalogUiState: ServiceCatalogUiState,
     serviceCatalogUiActions: ServiceCatalogUiActions,
+    isSqliteDiagnosticsOpen: Boolean,
+    onOpenSqliteDiagnostics: () -> Unit,
+    onCloseSqliteDiagnostics: () -> Unit,
+    databaseProvider: () -> AppDatabase?,
     onUserInteraction: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -1054,6 +1111,12 @@ private fun DestinationContentHost(
                         onDismissResetEmployeePinDialog = onDismissResetEmployeePinDialog,
                         onDismissResetTemporaryPin = onDismissResetTemporaryPin
                     )
+                } else if (isSqliteDiagnosticsOpen && DebugSqliteDiagnosticsFeature.isAvailable) {
+                    DebugSqliteDiagnosticsFeature.Screen(
+                        databaseProvider = databaseProvider,
+                        onClose = onCloseSqliteDiagnostics,
+                        onUserInteraction = onUserInteraction
+                    )
                 } else {
                     MoreScreen(
                         activeUser = activeUser,
@@ -1071,7 +1134,8 @@ private fun DestinationContentHost(
                         onOpenServiceCatalog = {
                             onUserInteraction()
                             serviceCatalogUiActions.onOpenCatalog()
-                        }
+                        },
+                        onOpenSqliteDiagnostics = onOpenSqliteDiagnostics
                     )
                 }
             }

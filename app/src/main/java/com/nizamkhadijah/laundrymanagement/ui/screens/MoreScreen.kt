@@ -56,6 +56,7 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.ui.platform.testTag
+import com.nizamkhadijah.laundrymanagement.diagnostics.DebugSqliteDiagnosticsFeature
 import com.nizamkhadijah.laundrymanagement.domain.model.AutoLockDurationOption
 import com.nizamkhadijah.laundrymanagement.domain.model.AutoLockSettings
 import com.nizamkhadijah.laundrymanagement.domain.model.DeviceType
@@ -81,6 +82,7 @@ fun MoreScreen(
     onOpenEmployeeManagement: () -> Unit = {},
     onOpenOnboardingProgress: () -> Unit = {},
     onOpenServiceCatalog: () -> Unit = {},
+    onOpenSqliteDiagnostics: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val isActiveOwner = activeUser?.role == UserRole.OWNER && activeUser.status == UserStatus.ACTIVE
@@ -139,6 +141,11 @@ fun MoreScreen(
                                 onOpenServiceCatalog = onOpenServiceCatalog
                             )
                             AppInfoCard()
+                            if (DebugSqliteDiagnosticsFeature.isAvailable) {
+                                DebugSqliteDiagnosticsFeature.MoreEntryCard(
+                                    onClick = onOpenSqliteDiagnostics
+                                )
+                            }
                         }
 
                         Column(
@@ -216,6 +223,14 @@ fun MoreScreen(
 
                 item(key = "app_info") {
                     AppInfoCard()
+                }
+
+                if (DebugSqliteDiagnosticsFeature.isAvailable) {
+                    item(key = "debug_sqlite_diagnostics") {
+                        DebugSqliteDiagnosticsFeature.MoreEntryCard(
+                            onClick = onOpenSqliteDiagnostics
+                        )
+                    }
                 }
             }
 

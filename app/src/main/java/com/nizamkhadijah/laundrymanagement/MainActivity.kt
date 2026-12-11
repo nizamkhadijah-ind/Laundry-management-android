@@ -383,7 +383,10 @@ class MainActivity : ComponentActivity() {
                             customerManagementUiState = customerManagementState,
                             customerUiActions = customerUiActions,
                             serviceCatalogUiState = serviceCatalogState,
-                            serviceCatalogUiActions = serviceCatalogUiActions
+                            serviceCatalogUiActions = serviceCatalogUiActions,
+                            databaseProvider = {
+                                (application as? ZamiraWashApplication)?.appContainer?.database
+                            }
                         )
                     }
                 }

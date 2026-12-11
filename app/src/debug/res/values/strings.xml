@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="debug_sqlite_entry_section">Diagnostik Debug</string>
+    <string name="debug_sqlite_entry_badge">DEBUG BUILD</string>
+    <string name="debug_sqlite_entry_title">SQLite Diagnostics</string>
+    <string name="debug_sqlite_entry_desc">Periksa versi SQLite dari koneksi Room aktif (SELECT sqlite_version();)</string>
+
+    <string name="debug_sqlite_title">SQLite Diagnostics</string>
+    <string name="debug_sqlite_subtitle">Pembacaan versi SQLite langsung melalui koneksi RoomDatabase aktif aplikasi</string>
+    <string name="debug_sqlite_back_cd">Kembali ke menu Lainnya</string>
+    <string name="debug_sqlite_status_label">Status Pembacaan</string>
+    <string name="debug_sqlite_status_idle">SIAP</string>
+    <string name="debug_sqlite_status_checking">MEMERIKSA</string>
+    <string name="debug_sqlite_status_success">SUCCESS</string>
+    <string name="debug_sqlite_status_failed">FAILED</string>
+    <string name="debug_sqlite_version_label">Versi SQLite Terdeteksi</string>
+    <string name="debug_sqlite_version_unavailable">Tidak tersedia</string>
+    <string name="debug_sqlite_error_title">Gagal Membaca Versi SQLite</string>
+    <string name="debug_sqlite_connection_title">Detail Koneksi Room Aktif</string>
+    <string name="debug_sqlite_query_label">Query Diagnostik</string>
+    <string name="debug_sqlite_query_value">SELECT sqlite_version();</string>
+    <string name="debug_sqlite_source_label">Sumber Koneksi</string>
+    <string name="debug_sqlite_source_value">roomDatabase.openHelper.readableDatabase</string>
+    <string name="debug_sqlite_db_name_label">Nama Database</string>
+    <string name="debug_sqlite_db_open_label">Status Koneksi Terbuka</string>
+    <string name="debug_sqlite_db_readonly_label">Mode Read-Only</string>
+    <string name="debug_sqlite_check_count_label">Jumlah Pemeriksaan</string>
+    <string name="debug_sqlite_rerun_button">Jalankan Ulang Pemeriksaan</string>
+    <string name="debug_sqlite_running_button">Memeriksa Versi SQLite…</string>
+    <string name="debug_sqlite_boolean_yes">Ya</string>
+    <string name="debug_sqlite_boolean_no">Tidak</string>
+</resources>
