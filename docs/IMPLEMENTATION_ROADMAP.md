@@ -366,3 +366,17 @@ Pemeriksaan source `AppDatabase.kt` pada `main` menunjukkan Room v5 belum mendaf
 
 **Langkah aktif berikutnya: M1-05 — A6 `audit_logs`.** Gunakan DOC-041 `M1_05_AUDIT_LOGS_SPECIFICATION.md` sebagai acceptance slice. DEC-116 tetap mengatur migration Room v5→v6 (hardening A1–A5/A11 serta pembuatan A6/A7). Pembuatan schema A7 tidak menyelesaikan fitur M1-06. Schema export v5 telah dilacak pada commit `57aa1c76fefd5eb590b8f30acc659475e3028534`; CI #144 lulus. Tidak ada izin untuk mengubah mapping migration atau memulai Domain B–G sebelum slice A yang relevan lulus.
 
+
+
+## Addendum urutan kerja setelah DOC-041 — 11 Desember 2026
+
+DOC-042 `ROOM_MIGRATION_V5_V6_CONTRACT.md` telah memfinalisasi kontrak migration v5→v6. Tahap berikutnya adalah implementasi pada chat coding/repository slice:
+1. Audit source dan fixture v5 terhadap schema JSON v5 otoritatif.
+2. Implementasikan Entity/DAO A6 dan A7 serta constraint hardening A1–A5/A11.
+3. Implementasikan Migration v5→v6 berdasarkan DOC-042.
+4. Hasilkan schema export v6 dari Room/KSP.
+5. Jalankan migration/negative/atomicity/instrumentation/CI test.
+6. Uji upgrade pada perangkat Android fisik dengan salinan fixture.
+
+Jangan memulai migration Domain B v6→v7 sebelum slice A v5→v6 lulus TECH-VERIFY. Tidak ada build/test yang dijalankan oleh pekerjaan dokumentasi ini.
+
