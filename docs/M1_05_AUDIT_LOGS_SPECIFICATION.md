@@ -73,7 +73,7 @@ Kolom kanonis mengikuti Data Dictionary Final dan DOC-027:
 
 ## 4. Katalog event minimum M1
 
-Event berikut merupakan cakupan audit lokal M1. Event dicatat hanya setelah mutasi sukses dan commit; keberadaan row event berarti hasil mutasi SUCCESS. Percobaan gagal tanpa mutasi tidak dimasukkan ke audit bisnis ini dan tidak boleh direkam dengan menyimpan credential; diagnostic/security telemetry terpisah memerlukan keputusan tersendiri.
+Event berikut merupakan cakupan audit lokal M1. Event di-insert dalam transaksi yang sama dengan mutasi; row event dan perubahan bisnis baru terlihat bersama setelah COMMIT berhasil. Jika insert audit gagal, seluruh transaksi rollback. Percobaan gagal tanpa mutasi tidak dimasukkan ke audit bisnis ini dan tidak boleh direkam dengan menyimpan credential; diagnostic/security telemetry terpisah memerlukan keputusan tersendiri.
 
 | Area | `action` | `entity_type` | Data before/after minimum |
 |---|---|---|---|
