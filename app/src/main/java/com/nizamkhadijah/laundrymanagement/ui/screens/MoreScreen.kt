@@ -80,6 +80,7 @@ fun MoreScreen(
     onSelectBackgroundAutoLock: (AutoLockDurationOption) -> Unit = {},
     onOpenEmployeeManagement: () -> Unit = {},
     onOpenOnboardingProgress: () -> Unit = {},
+    onOpenServiceCatalog: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val isActiveOwner = activeUser?.role == UserRole.OWNER && activeUser.status == UserStatus.ACTIVE
@@ -134,7 +135,9 @@ fun MoreScreen(
                                 onSwitchUser = onSwitchUser,
                                 onLogout = onLogout
                             )
-                            OperationsModuleGroup()
+                            OperationsModuleGroup(
+                                onOpenServiceCatalog = onOpenServiceCatalog
+                            )
                             AppInfoCard()
                         }
 
@@ -198,7 +201,9 @@ fun MoreScreen(
                 }
 
                 item(key = "operations_group") {
-                    OperationsModuleGroup()
+                    OperationsModuleGroup(
+                        onOpenServiceCatalog = onOpenServiceCatalog
+                    )
                 }
 
                 item(key = "team_partner_group") {
@@ -536,22 +541,129 @@ private fun AutoLockOptionChip(
 }
 
 @Composable
-private fun OperationsModuleGroup() {
-    ModuleGroupCard(
-        groupTitle = stringResource(R.string.more_group_operations),
-        items = listOf(
-            ModuleRowSpec(
-                icon = Icons.Outlined.LocalOffer,
-                title = stringResource(R.string.more_item_services),
-                description = stringResource(R.string.more_item_services_desc)
-            ),
-            ModuleRowSpec(
-                icon = Icons.Outlined.Inventory2,
-                title = stringResource(R.string.more_item_inventory),
-                description = stringResource(R.string.more_item_inventory_desc)
-            )
+private fun OperationsModuleGroup(
+    onOpenServiceCatalog: () -> Unit
+) {
+    val upcomingLabel = stringResource(R.string.more_status_upcoming)
+
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        SectionHeader(
+            title = stringResource(R.string.more_group_operations)
         )
-    )
+        Card(
+            onClick = onOpenServiceCatalog,
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 64.dp)
+                .minimumInteractiveComponentSize()
+                .testTag("more_service_catalog_button"),
+            shape = MaterialTheme.shapes.medium,
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f))
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Surface(
+                    shape = MaterialTheme.shapes.small,
+                    color = MaterialTheme.colorScheme.primaryContainer,
+                    modifier = Modifier.size(40.dp)
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = Icons.Outlined.LocalOffer,
+                            contentDescription = stringResource(R.string.more_item_services),
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                }
+
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
+                    Text(
+                        text = stringResource(R.string.more_item_services),
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Text(
+                        text = stringResource(R.string.more_item_services_desc),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+
+                StatusIndicator(
+                    label = stringResource(R.string.more_service_catalog_badge),
+                    tone = StatusTone.INFO
+                )
+
+                Icon(
+                    imageVector = Icons.AutoMirrored.Outlined.KeyboardArrowRight,
+                    contentDescription = stringResource(R.string.more_item_services),
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(20.dp)
+                )
+            }
+        }
+
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            shape = MaterialTheme.shapes.medium,
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Surface(
+                    shape = MaterialTheme.shapes.small,
+                    color = MaterialTheme.colorScheme.surfaceVariant,
+                    modifier = Modifier.size(38.dp)
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = Icons.Outlined.Inventory2,
+                            contentDescription = stringResource(R.string.more_item_inventory),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                }
+
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
+                    Text(
+                        text = stringResource(R.string.more_item_inventory),
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Text(
+                        text = stringResource(R.string.more_item_inventory_desc),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+
+                StatusIndicator(
+                    label = upcomingLabel,
+                    tone = StatusTone.NEUTRAL
+                )
+            }
+        }
+    }
 }
 
 @Composable
