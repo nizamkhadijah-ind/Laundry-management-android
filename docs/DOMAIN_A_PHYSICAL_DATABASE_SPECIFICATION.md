@@ -35,7 +35,7 @@ Sumber spesifikasi kolom: `DATA_DICTIONARY_FINAL.md`; relasi: `ERD_INDUK_FINAL.m
 
 Fakta tambahan:
 - `AppDatabase.kt` menetapkan Room version **5** dan migration 4→5 menambahkan `users.must_change_pin INTEGER NOT NULL DEFAULT 0`.
-- Repository melacak `4.json`, tetapi tidak melacak `5.json`. Ada catatan artifact CI v5; file schema v5 harus dipulihkan dari artifact terverifikasi atau generator Room yang sama, bukan dibuat manual.
+- Repository kini melacak `4.json` dan `5.json`; schema v5 ditambahkan pada commit `57aa1c76fefd5eb590b8f30acc659475e3028534` dan CI #144 lulus. Schema tersebut harus tetap diverifikasi terhadap artifact/build Room otoritatif; jangan membuat snapshot manual.
 - `installConstraintTriggers` saat ini membuat trigger satu perangkat utama aktif per business, satu sesi ACTIVE per perangkat, dan validasi timeout A11. Tidak ditemukan trigger yang memvalidasi `users.role`, `users.status`, atau `users.must_change_pin`.
 - Callback Room memasang trigger pada fresh create dan onOpen; migration 3→4 juga memasangnya. Constraint yang diwajibkan harus tetap diuji pada fresh install dan seluruh jalur upgrade.
 
