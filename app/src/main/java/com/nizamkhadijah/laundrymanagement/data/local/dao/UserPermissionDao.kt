@@ -47,6 +47,14 @@ interface UserPermissionDao {
     @Query(
         "SELECT * FROM user_permissions WHERE business_id = :businessId AND user_id = :userId ORDER BY permission_code ASC"
     )
+    fun getPermissionsForUserSync(
+        businessId: String,
+        userId: String
+    ): List<UserPermissionEntity>
+
+    @Query(
+        "SELECT * FROM user_permissions WHERE business_id = :businessId AND user_id = :userId ORDER BY permission_code ASC"
+    )
     fun observePermissionsForUser(
         businessId: String,
         userId: String

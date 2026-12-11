@@ -19,6 +19,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Backup
 import androidx.compose.material.icons.outlined.Badge
+import androidx.compose.material.icons.outlined.Checklist
 import androidx.compose.material.icons.outlined.Inventory2
 import androidx.compose.material.icons.outlined.LocalOffer
 import androidx.compose.material.icons.outlined.Storefront
@@ -78,6 +79,7 @@ fun MoreScreen(
     onSelectIdleAutoLock: (AutoLockDurationOption) -> Unit = {},
     onSelectBackgroundAutoLock: (AutoLockDurationOption) -> Unit = {},
     onOpenEmployeeManagement: () -> Unit = {},
+    onOpenOnboardingProgress: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val isActiveOwner = activeUser?.role == UserRole.OWNER && activeUser.status == UserStatus.ACTIVE
@@ -144,6 +146,9 @@ fun MoreScreen(
                                 OwnerEmployeeManagementGroup(
                                     onOpenEmployeeManagement = onOpenEmployeeManagement
                                 )
+                                OwnerOnboardingProgressGroup(
+                                    onOpenOnboardingProgress = onOpenOnboardingProgress
+                                )
                             }
                             AutoLockPolicyGroup(
                                 activeUser = activeUser,
@@ -173,6 +178,11 @@ fun MoreScreen(
                     item(key = "owner_employee_management_group") {
                         OwnerEmployeeManagementGroup(
                             onOpenEmployeeManagement = onOpenEmployeeManagement
+                        )
+                    }
+                    item(key = "owner_onboarding_progress_group") {
+                        OwnerOnboardingProgressGroup(
+                            onOpenOnboardingProgress = onOpenOnboardingProgress
                         )
                     }
                 }
@@ -610,6 +620,80 @@ private fun OwnerEmployeeManagementGroup(
                 Icon(
                     imageVector = Icons.AutoMirrored.Outlined.KeyboardArrowRight,
                     contentDescription = stringResource(R.string.more_manage_employees_title),
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(20.dp)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun OwnerOnboardingProgressGroup(
+    onOpenOnboardingProgress: () -> Unit
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        SectionHeader(
+            title = stringResource(R.string.more_group_settings),
+            trailingLabel = stringResource(R.string.more_autolock_owner_only_badge)
+        )
+        Card(
+            onClick = onOpenOnboardingProgress,
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 64.dp)
+                .minimumInteractiveComponentSize()
+                .testTag("more_onboarding_progress_button"),
+            shape = MaterialTheme.shapes.medium,
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f))
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Surface(
+                    shape = MaterialTheme.shapes.small,
+                    color = MaterialTheme.colorScheme.primaryContainer,
+                    modifier = Modifier.size(40.dp)
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = Icons.Outlined.Checklist,
+                            contentDescription = stringResource(R.string.more_onboarding_progress_title),
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                }
+
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
+                    Text(
+                        text = stringResource(R.string.more_onboarding_progress_title),
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Text(
+                        text = stringResource(R.string.more_onboarding_progress_desc),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+
+                StatusIndicator(
+                    label = stringResource(R.string.more_onboarding_progress_badge),
+                    tone = StatusTone.INFO
+                )
+
+                Icon(
+                    imageVector = Icons.AutoMirrored.Outlined.KeyboardArrowRight,
+                    contentDescription = stringResource(R.string.more_onboarding_progress_title),
                     tint = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.size(20.dp)
                 )

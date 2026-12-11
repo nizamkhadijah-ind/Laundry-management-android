@@ -88,6 +88,9 @@ sealed interface PermissionMutationResult {
 sealed interface PermissionListResult {
     data class Success(val permissions: List<UserPermission>) : PermissionListResult
     data object InvalidInput : PermissionListResult
+    data object UnauthenticatedSession : PermissionListResult
+    data object InvalidSession : PermissionListResult
+    data object ActorNotActiveOwner : PermissionListResult
     data object UserNotFound : PermissionListResult
     data object TenantMismatch : PermissionListResult
     data class DatabaseError(

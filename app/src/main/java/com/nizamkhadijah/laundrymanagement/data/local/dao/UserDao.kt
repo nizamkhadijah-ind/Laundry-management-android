@@ -50,8 +50,14 @@ interface UserDao {
     @Query("SELECT COUNT(*) FROM users WHERE business_id = :businessId AND role = :role")
     suspend fun countUsersByRole(businessId: String, role: String): Int
 
+    @Query("SELECT COUNT(*) FROM users WHERE business_id = :businessId AND role = :role")
+    fun countUsersByRoleSync(businessId: String, role: String): Int
+
     @Query("SELECT COUNT(*) FROM users WHERE business_id = :businessId AND role = :role AND status = :status")
     suspend fun countUsersByRoleAndStatus(businessId: String, role: String, status: String): Int
+
+    @Query("SELECT COUNT(*) FROM users WHERE business_id = :businessId AND role = :role AND status = :status")
+    fun countUsersByRoleAndStatusSync(businessId: String, role: String, status: String): Int
 
     @Query("SELECT COUNT(*) FROM users")
     suspend fun countAll(): Int

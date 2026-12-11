@@ -460,31 +460,79 @@ class UserPermissionRepositoryImpl(
             return PermissionListResult.InvalidInput
         }
 
-        return withContext(ioDispatcher) {
-            try {
-                database.withTransaction {
-                    val user = userDao.getUserById(trimmedUserId)
-                        ?: return@withTransaction PermissionListResult.UserNotFound
+        val lease = sessionStore.acquireMutationLease()
+            ?: return PermissionListResult.UnauthenticatedSession
 
-                    if (user.businessId != trimmedBusinessId) {
-                        return@withTransaction PermissionListResult.TenantMismatch
-                    }
-
-                    val permissions = userPermissionDao.getPermissionsForUser(
-                        businessId = trimmedBusinessId,
-                        userId = trimmedUserId
-                    ).map { it.toDomain() }
-
-                    PermissionListResult.Success(permissions)
-                }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                PermissionListResult.DatabaseError(
-                    message = "Gagal membaca daftar izin pengguna lokal",
-                    cause = e
-                )
+        return try {
+            val session = lease.session
+            if (validateSessionShape(session) != null) {
+                return PermissionListResult.InvalidSession
             }
+
+            withContext(ioDispatcher) {
+                coroutineContext.ensureActive()
+                try {
+                    when (
+                        val execution = sessionStore.executeWithVerifiedLease(lease) {
+                            database.runInTransaction(
+                                Callable {
+                                    val sessionBusinessId = session.businessId.trim()
+                                    val sessionActorId = session.ownerId.trim()
+
+                                    val sessionBusiness = userPermissionDao.getBusinessByIdSync(sessionBusinessId)
+                                        ?: return@Callable PermissionListResult.InvalidSession
+
+                                    val actor = userDao.getUserByIdSync(sessionActorId)
+                                        ?: return@Callable PermissionListResult.InvalidSession
+
+                                    if (actor.businessId != sessionBusiness.id) {
+                                        return@Callable PermissionListResult.InvalidSession
+                                    }
+
+                                    if (sessionBusiness.id != trimmedBusinessId) {
+                                        return@Callable PermissionListResult.TenantMismatch
+                                    }
+
+                                    val actorRole = runCatching { UserRole.fromStorage(actor.role) }.getOrNull()
+                                    val actorStatus = runCatching { UserStatus.fromStorage(actor.status) }.getOrNull()
+                                    if (actorRole != UserRole.OWNER || actorStatus != UserStatus.ACTIVE) {
+                                        return@Callable PermissionListResult.ActorNotActiveOwner
+                                    }
+
+                                    val targetUser = userDao.getUserByIdSync(trimmedUserId)
+                                        ?: return@Callable PermissionListResult.UserNotFound
+
+                                    if (targetUser.businessId != trimmedBusinessId) {
+                                        return@Callable PermissionListResult.TenantMismatch
+                                    }
+
+                                    val permissions = userPermissionDao.getPermissionsForUserSync(
+                                        businessId = trimmedBusinessId,
+                                        userId = trimmedUserId
+                                    ).map { it.toDomain() }
+
+                                    PermissionListResult.Success(permissions)
+                                }
+                            )
+                        }
+                    ) {
+                        is LeaseExecutionResult.Executed -> execution.value
+                        is LeaseExecutionResult.Invalidated -> when (execution.reason) {
+                            SessionInvalidationReason.CLEARED -> PermissionListResult.UnauthenticatedSession
+                            SessionInvalidationReason.REPLACED -> PermissionListResult.InvalidSession
+                        }
+                    }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    PermissionListResult.DatabaseError(
+                        message = "Gagal membaca daftar izin pengguna lokal",
+                        cause = e
+                    )
+                }
+            }
+        } finally {
+            lease.close()
         }
     }
 
@@ -502,7 +550,20 @@ class UserPermissionRepositoryImpl(
             businessId = trimmedBusinessId,
             userId = trimmedUserId
         )
-            .map { entities -> entities.mapNotNull { it.toDomainOrNull() } }
+            .map { entities ->
+                val session = sessionStore.getAuthenticatedSession() ?: return@map emptyList()
+                if (session.businessId.trim() != trimmedBusinessId) return@map emptyList()
+                val actor = userDao.getUserByIdSync(session.ownerId.trim()) ?: return@map emptyList()
+                val actorRole = runCatching { UserRole.fromStorage(actor.role) }.getOrNull()
+                val actorStatus = runCatching { UserStatus.fromStorage(actor.status) }.getOrNull()
+                if (actor.businessId != trimmedBusinessId ||
+                    actorRole != UserRole.OWNER ||
+                    actorStatus != UserStatus.ACTIVE
+                ) {
+                    return@map emptyList()
+                }
+                entities.mapNotNull { it.toDomainOrNull() }
+            }
             .flowOn(ioDispatcher)
     }
 

@@ -63,11 +63,14 @@ import com.nizamkhadijah.laundrymanagement.ui.screens.EmployeeManagementScreen
 import com.nizamkhadijah.laundrymanagement.ui.screens.FinanceScreen
 import com.nizamkhadijah.laundrymanagement.ui.screens.HomeScreen
 import com.nizamkhadijah.laundrymanagement.ui.screens.MoreScreen
+import com.nizamkhadijah.laundrymanagement.ui.screens.OnboardingProgressScreen
 import com.nizamkhadijah.laundrymanagement.ui.screens.OrdersScreen
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import com.nizamkhadijah.laundrymanagement.domain.model.AutoLockDurationOption
 import com.nizamkhadijah.laundrymanagement.domain.model.AutoLockSettings
+import com.nizamkhadijah.laundrymanagement.domain.model.OnboardingStepCode
+import com.nizamkhadijah.laundrymanagement.domain.model.PermissionCode
 import com.nizamkhadijah.laundrymanagement.domain.model.RegisteredDevice
 import com.nizamkhadijah.laundrymanagement.domain.model.User
 import com.nizamkhadijah.laundrymanagement.domain.model.UserRole
@@ -76,6 +79,7 @@ import com.nizamkhadijah.laundrymanagement.domain.model.UserStatus
 import com.nizamkhadijah.laundrymanagement.ui.theme.LaundryTheme
 import com.nizamkhadijah.laundrymanagement.ui.viewmodel.EmployeeManagementUiState
 import com.nizamkhadijah.laundrymanagement.ui.viewmodel.HomeUiState
+import com.nizamkhadijah.laundrymanagement.ui.viewmodel.OnboardingProgressUiState
 import com.nizamkhadijah.laundrymanagement.ui.viewmodel.OrderFilter
 
 internal enum class NavigationLayoutMode {
@@ -127,20 +131,47 @@ fun LaundryAppShell(
     onEmployeePhoneChange: (String) -> Unit = {},
     onCreateEmployee: () -> Unit = {},
     onDismissTemporaryPin: () -> Unit = {},
-    onToggleEmployeeStatus: (User) -> Unit = {}
+    onToggleEmployeeStatus: (User) -> Unit = {},
+    onSelectEmployee: (User) -> Unit = {},
+    onCloseEmployeeProfile: () -> Unit = {},
+    onToggleEmployeePermission: (PermissionCode, Boolean) -> Unit = { _, _ -> },
+    onRetryLoadEmployeePermissions: () -> Unit = {},
+    onRequestResetEmployeePin: () -> Unit = {},
+    onConfirmResetEmployeePin: () -> Unit = {},
+    onDismissResetEmployeePinDialog: () -> Unit = {},
+    onDismissResetTemporaryPin: () -> Unit = {},
+    onboardingProgressUiState: OnboardingProgressUiState = OnboardingProgressUiState(),
+    onOpenOnboardingProgress: () -> Unit = {},
+    onCloseOnboardingProgress: () -> Unit = {},
+    onRetryOnboardingProgress: () -> Unit = {},
+    onStartOnboardingStep: (OnboardingStepCode) -> Unit = {},
+    onCompleteOnboardingStep: (OnboardingStepCode) -> Unit = {},
+    onRequestSkipOnboardingStep: (OnboardingStepCode) -> Unit = {},
+    onConfirmSkipOnboardingStep: () -> Unit = {},
+    onDismissOnboardingSkipDialog: () -> Unit = {},
+    onResumeSkippedOnboardingStep: (OnboardingStepCode) -> Unit = {}
 ) {
-    val isEmployeeManagementVisible = selectedDestination == MainDestination.LAINNYA &&
+    val isActiveOwner = activeUser?.role == UserRole.OWNER && activeUser.status == UserStatus.ACTIVE
+    val isOnboardingProgressVisible = onboardingProgressUiState.isOpen && isActiveOwner
+    val isEmployeeManagementVisible = !isOnboardingProgressVisible &&
+        selectedDestination == MainDestination.LAINNYA &&
         employeeManagementUiState.isOpen &&
-        activeUser?.role == UserRole.OWNER &&
-        activeUser.status == UserStatus.ACTIVE
+        isActiveOwner
 
-    BackHandler(enabled = selectedDestination != MainDestination.BERANDA && !isEmployeeManagementVisible) {
+    BackHandler(
+        enabled = selectedDestination != MainDestination.BERANDA &&
+            !isEmployeeManagementVisible &&
+            !isOnboardingProgressVisible
+    ) {
         onUserInteraction()
         onSelectDestination(MainDestination.BERANDA)
     }
 
     val handleSelectDestination: (MainDestination) -> Unit = { dest ->
         onUserInteraction()
+        if (onboardingProgressUiState.isOpen) {
+            onCloseOnboardingProgress()
+        }
         if (dest != MainDestination.LAINNYA && employeeManagementUiState.isOpen) {
             onCloseEmployeeManagement()
         }
@@ -186,8 +217,76 @@ fun LaundryAppShell(
         onUserInteraction()
         onToggleEmployeeStatus(user)
     }
+    val handleSelectEmployee: (User) -> Unit = { user ->
+        onUserInteraction()
+        onSelectEmployee(user)
+    }
+    val handleCloseEmployeeProfile: () -> Unit = {
+        onUserInteraction()
+        onCloseEmployeeProfile()
+    }
+    val handleToggleEmployeePermission: (PermissionCode, Boolean) -> Unit = { code, allowed ->
+        onUserInteraction()
+        onToggleEmployeePermission(code, allowed)
+    }
+    val handleRetryLoadEmployeePermissions: () -> Unit = {
+        onUserInteraction()
+        onRetryLoadEmployeePermissions()
+    }
+    val handleRequestResetEmployeePin: () -> Unit = {
+        onUserInteraction()
+        onRequestResetEmployeePin()
+    }
+    val handleConfirmResetEmployeePin: () -> Unit = {
+        onUserInteraction()
+        onConfirmResetEmployeePin()
+    }
+    val handleDismissResetEmployeePinDialog: () -> Unit = {
+        onUserInteraction()
+        onDismissResetEmployeePinDialog()
+    }
+    val handleDismissResetTemporaryPin: () -> Unit = {
+        onUserInteraction()
+        onDismissResetTemporaryPin()
+    }
+    val handleOpenOnboardingProgress: () -> Unit = {
+        onUserInteraction()
+        onOpenOnboardingProgress()
+    }
+    val handleCloseOnboardingProgress: () -> Unit = {
+        onUserInteraction()
+        onCloseOnboardingProgress()
+    }
+    val handleRetryOnboardingProgress: () -> Unit = {
+        onUserInteraction()
+        onRetryOnboardingProgress()
+    }
+    val handleStartOnboardingStep: (OnboardingStepCode) -> Unit = { code ->
+        onUserInteraction()
+        onStartOnboardingStep(code)
+    }
+    val handleCompleteOnboardingStep: (OnboardingStepCode) -> Unit = { code ->
+        onUserInteraction()
+        onCompleteOnboardingStep(code)
+    }
+    val handleRequestSkipOnboardingStep: (OnboardingStepCode) -> Unit = { code ->
+        onUserInteraction()
+        onRequestSkipOnboardingStep(code)
+    }
+    val handleConfirmSkipOnboardingStep: () -> Unit = {
+        onUserInteraction()
+        onConfirmSkipOnboardingStep()
+    }
+    val handleDismissOnboardingSkipDialog: () -> Unit = {
+        onUserInteraction()
+        onDismissOnboardingSkipDialog()
+    }
+    val handleResumeSkippedOnboardingStep: (OnboardingStepCode) -> Unit = { code ->
+        onUserInteraction()
+        onResumeSkippedOnboardingStep(code)
+    }
 
-    val showStandardTopBar = selectedDestination != MainDestination.BERANDA
+    val showStandardTopBar = selectedDestination != MainDestination.BERANDA || isOnboardingProgressVisible
 
     BoxWithConstraints(
         modifier = Modifier
@@ -258,6 +357,24 @@ fun LaundryAppShell(
                         onCreateEmployee = handleCreateEmployee,
                         onDismissTemporaryPin = handleDismissTemporaryPin,
                         onToggleEmployeeStatus = handleToggleEmployeeStatus,
+                        onSelectEmployee = handleSelectEmployee,
+                        onCloseEmployeeProfile = handleCloseEmployeeProfile,
+                        onToggleEmployeePermission = handleToggleEmployeePermission,
+                        onRetryLoadEmployeePermissions = handleRetryLoadEmployeePermissions,
+                        onRequestResetEmployeePin = handleRequestResetEmployeePin,
+                        onConfirmResetEmployeePin = handleConfirmResetEmployeePin,
+                        onDismissResetEmployeePinDialog = handleDismissResetEmployeePinDialog,
+                        onDismissResetTemporaryPin = handleDismissResetTemporaryPin,
+                        onboardingProgressUiState = onboardingProgressUiState,
+                        onOpenOnboardingProgress = handleOpenOnboardingProgress,
+                        onCloseOnboardingProgress = handleCloseOnboardingProgress,
+                        onRetryOnboardingProgress = handleRetryOnboardingProgress,
+                        onStartOnboardingStep = handleStartOnboardingStep,
+                        onCompleteOnboardingStep = handleCompleteOnboardingStep,
+                        onRequestSkipOnboardingStep = handleRequestSkipOnboardingStep,
+                        onConfirmSkipOnboardingStep = handleConfirmSkipOnboardingStep,
+                        onDismissOnboardingSkipDialog = handleDismissOnboardingSkipDialog,
+                        onResumeSkippedOnboardingStep = handleResumeSkippedOnboardingStep,
                         modifier = Modifier
                             .fillMaxSize()
                             .padding(innerPadding)
@@ -317,6 +434,24 @@ fun LaundryAppShell(
                             onCreateEmployee = handleCreateEmployee,
                             onDismissTemporaryPin = handleDismissTemporaryPin,
                             onToggleEmployeeStatus = handleToggleEmployeeStatus,
+                            onSelectEmployee = handleSelectEmployee,
+                            onCloseEmployeeProfile = handleCloseEmployeeProfile,
+                            onToggleEmployeePermission = handleToggleEmployeePermission,
+                            onRetryLoadEmployeePermissions = handleRetryLoadEmployeePermissions,
+                            onRequestResetEmployeePin = handleRequestResetEmployeePin,
+                            onConfirmResetEmployeePin = handleConfirmResetEmployeePin,
+                            onDismissResetEmployeePinDialog = handleDismissResetEmployeePinDialog,
+                            onDismissResetTemporaryPin = handleDismissResetTemporaryPin,
+                            onboardingProgressUiState = onboardingProgressUiState,
+                            onOpenOnboardingProgress = handleOpenOnboardingProgress,
+                            onCloseOnboardingProgress = handleCloseOnboardingProgress,
+                            onRetryOnboardingProgress = handleRetryOnboardingProgress,
+                            onStartOnboardingStep = handleStartOnboardingStep,
+                            onCompleteOnboardingStep = handleCompleteOnboardingStep,
+                            onRequestSkipOnboardingStep = handleRequestSkipOnboardingStep,
+                            onConfirmSkipOnboardingStep = handleConfirmSkipOnboardingStep,
+                            onDismissOnboardingSkipDialog = handleDismissOnboardingSkipDialog,
+                            onResumeSkippedOnboardingStep = handleResumeSkippedOnboardingStep,
                             modifier = Modifier
                                 .fillMaxSize()
                                 .padding(innerPadding)
@@ -377,6 +512,24 @@ fun LaundryAppShell(
                             onCreateEmployee = handleCreateEmployee,
                             onDismissTemporaryPin = handleDismissTemporaryPin,
                             onToggleEmployeeStatus = handleToggleEmployeeStatus,
+                            onSelectEmployee = handleSelectEmployee,
+                            onCloseEmployeeProfile = handleCloseEmployeeProfile,
+                            onToggleEmployeePermission = handleToggleEmployeePermission,
+                            onRetryLoadEmployeePermissions = handleRetryLoadEmployeePermissions,
+                            onRequestResetEmployeePin = handleRequestResetEmployeePin,
+                            onConfirmResetEmployeePin = handleConfirmResetEmployeePin,
+                            onDismissResetEmployeePinDialog = handleDismissResetEmployeePinDialog,
+                            onDismissResetTemporaryPin = handleDismissResetTemporaryPin,
+                            onboardingProgressUiState = onboardingProgressUiState,
+                            onOpenOnboardingProgress = handleOpenOnboardingProgress,
+                            onCloseOnboardingProgress = handleCloseOnboardingProgress,
+                            onRetryOnboardingProgress = handleRetryOnboardingProgress,
+                            onStartOnboardingStep = handleStartOnboardingStep,
+                            onCompleteOnboardingStep = handleCompleteOnboardingStep,
+                            onRequestSkipOnboardingStep = handleRequestSkipOnboardingStep,
+                            onConfirmSkipOnboardingStep = handleConfirmSkipOnboardingStep,
+                            onDismissOnboardingSkipDialog = handleDismissOnboardingSkipDialog,
+                            onResumeSkippedOnboardingStep = handleResumeSkippedOnboardingStep,
                             modifier = Modifier
                                 .fillMaxSize()
                                 .padding(innerPadding)
@@ -651,8 +804,45 @@ private fun DestinationContentHost(
     onCreateEmployee: () -> Unit,
     onDismissTemporaryPin: () -> Unit,
     onToggleEmployeeStatus: (User) -> Unit,
+    onSelectEmployee: (User) -> Unit,
+    onCloseEmployeeProfile: () -> Unit,
+    onToggleEmployeePermission: (PermissionCode, Boolean) -> Unit,
+    onRetryLoadEmployeePermissions: () -> Unit,
+    onRequestResetEmployeePin: () -> Unit,
+    onConfirmResetEmployeePin: () -> Unit,
+    onDismissResetEmployeePinDialog: () -> Unit,
+    onDismissResetTemporaryPin: () -> Unit,
+    onboardingProgressUiState: OnboardingProgressUiState,
+    onOpenOnboardingProgress: () -> Unit,
+    onCloseOnboardingProgress: () -> Unit,
+    onRetryOnboardingProgress: () -> Unit,
+    onStartOnboardingStep: (OnboardingStepCode) -> Unit,
+    onCompleteOnboardingStep: (OnboardingStepCode) -> Unit,
+    onRequestSkipOnboardingStep: (OnboardingStepCode) -> Unit,
+    onConfirmSkipOnboardingStep: () -> Unit,
+    onDismissOnboardingSkipDialog: () -> Unit,
+    onResumeSkippedOnboardingStep: (OnboardingStepCode) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val isActiveOwner = activeUser?.role == UserRole.OWNER && activeUser.status == UserStatus.ACTIVE
+
+    if (onboardingProgressUiState.isOpen && isActiveOwner) {
+        OnboardingProgressScreen(
+            activeUser = activeUser,
+            uiState = onboardingProgressUiState,
+            onRetry = onRetryOnboardingProgress,
+            onStartStep = onStartOnboardingStep,
+            onCompleteStep = onCompleteOnboardingStep,
+            onRequestSkipStep = onRequestSkipOnboardingStep,
+            onConfirmSkipStep = onConfirmSkipOnboardingStep,
+            onDismissSkipDialog = onDismissOnboardingSkipDialog,
+            onResumeSkippedStep = onResumeSkippedOnboardingStep,
+            onClose = onCloseOnboardingProgress,
+            modifier = modifier
+        )
+        return
+    }
+
     AnimatedContent(
         targetState = selectedDestination,
         transitionSpec = {
@@ -665,7 +855,10 @@ private fun DestinationContentHost(
             MainDestination.BERANDA -> HomeScreen(
                 uiState = homeUiState,
                 onNavigateToOrders = onOpenOrdersWithFilter,
-                onNavigateToDestination = onSelectDestination
+                onNavigateToDestination = onSelectDestination,
+                isOwnerOnboardingAccessEnabled = isActiveOwner,
+                onboardingProgressSummary = onboardingProgressUiState.summary,
+                onOpenOnboardingProgress = if (isActiveOwner) onOpenOnboardingProgress else null
             )
             MainDestination.PESANAN -> OrdersScreen(
                 selectedFilter = selectedOrderFilter,
@@ -677,10 +870,7 @@ private fun DestinationContentHost(
             )
             MainDestination.KEUANGAN -> FinanceScreen()
             MainDestination.LAINNYA -> {
-                if (employeeManagementUiState.isOpen &&
-                    activeUser?.role == UserRole.OWNER &&
-                    activeUser.status == UserStatus.ACTIVE
-                ) {
+                if (employeeManagementUiState.isOpen && isActiveOwner) {
                     EmployeeManagementScreen(
                         activeUser = activeUser,
                         uiState = employeeManagementUiState,
@@ -689,7 +879,15 @@ private fun DestinationContentHost(
                         onCreateEmployee = onCreateEmployee,
                         onDismissTemporaryPin = onDismissTemporaryPin,
                         onToggleEmployeeStatus = onToggleEmployeeStatus,
-                        onClose = onCloseEmployeeManagement
+                        onClose = onCloseEmployeeManagement,
+                        onSelectEmployee = onSelectEmployee,
+                        onCloseEmployeeProfile = onCloseEmployeeProfile,
+                        onToggleEmployeePermission = onToggleEmployeePermission,
+                        onRetryLoadEmployeePermissions = onRetryLoadEmployeePermissions,
+                        onRequestResetEmployeePin = onRequestResetEmployeePin,
+                        onConfirmResetEmployeePin = onConfirmResetEmployeePin,
+                        onDismissResetEmployeePinDialog = onDismissResetEmployeePinDialog,
+                        onDismissResetTemporaryPin = onDismissResetTemporaryPin
                     )
                 } else {
                     MoreScreen(
@@ -703,7 +901,8 @@ private fun DestinationContentHost(
                         onLogout = onLogout,
                         onSelectIdleAutoLock = onSelectIdleAutoLock,
                         onSelectBackgroundAutoLock = onSelectBackgroundAutoLock,
-                        onOpenEmployeeManagement = onOpenEmployeeManagement
+                        onOpenEmployeeManagement = onOpenEmployeeManagement,
+                        onOpenOnboardingProgress = onOpenOnboardingProgress
                     )
                 }
             }

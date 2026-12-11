@@ -121,6 +121,18 @@ object AuditPayloadSerializer {
         AuditAction.BUSINESS_SECURITY_SETTINGS_UPDATED to setOf(
             "idle_timeout",
             "background_timeout"
+        ),
+        AuditAction.ONBOARDING_STEP_COMPLETED to setOf(
+            "step_code",
+            "status",
+            "is_optional",
+            "completed_at"
+        ),
+        AuditAction.ONBOARDING_STEP_SKIPPED to setOf(
+            "step_code",
+            "status",
+            "is_optional",
+            "completed_at"
         )
     )
 

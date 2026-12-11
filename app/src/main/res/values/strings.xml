@@ -307,4 +307,112 @@
     <string name="force_pin_error_session">Sesi login tidak valid. Silakan masuk ulang dengan PIN.</string>
     <string name="force_pin_error_inactive">Akun Anda sedang dinonaktifkan oleh pemilik usaha.</string>
     <string name="force_pin_error_database">Gagal menyimpan PIN baru ke database lokal. Silakan coba lagi.</string>
+
+    <!-- M1-06 Progres Pengaturan Usaha (Onboarding Progress) -->
+    <string name="more_onboarding_progress_title">Progres Pengaturan Usaha</string>
+    <string name="more_onboarding_progress_desc">Pantau kesiapan 7 langkah pengaturan awal dan aktivasi outlet Anda.</string>
+    <string name="more_onboarding_progress_badge">Pengaturan</string>
+    <string name="home_onboarding_progress_title">Progres Pengaturan Outlet</string>
+    <string name="home_onboarding_progress_desc">Tinjau langkah wajib &amp; opsional kesiapan operasional usaha Anda.</string>
+    <string name="home_onboarding_progress_action">Lihat Progres</string>
+
+    <string name="onboarding_progress_title">Progres Pengaturan Usaha</string>
+    <string name="onboarding_progress_subtitle">Kelola kesiapan usaha langkah demi langkah. Progres tersimpan otomatis secara lokal.</string>
+    <string name="onboarding_progress_back_cd">Kembali dari progres pengaturan usaha</string>
+    <string name="onboarding_progress_summary_title">Ringkasan Kesiapan</string>
+    <string name="onboarding_progress_summary_count">%1$d dari %2$d langkah selesai</string>
+    <string name="onboarding_progress_summary_skipped">%1$d langkah dilewati (tidak dihitung selesai)</string>
+    <string name="onboarding_progress_mandatory_badge">Wajib</string>
+    <string name="onboarding_progress_optional_badge">Opsional</string>
+
+    <string name="onboarding_status_not_started">Belum dimulai</string>
+    <string name="onboarding_status_in_progress">Sedang dikerjakan</string>
+    <string name="onboarding_status_completed">Selesai</string>
+    <string name="onboarding_status_skipped">Dilewati</string>
+
+    <string name="onboarding_step_business_profile_title">Profil Usaha &amp; Pemilik</string>
+    <string name="onboarding_step_business_profile_desc">Identitas outlet, zona waktu operasional, dan akun OWNER utama.</string>
+    <string name="onboarding_step_service_setup_title">Katalog Layanan &amp; Harga</string>
+    <string name="onboarding_step_service_setup_desc">Atur layanan kiloan, satuan, dan daftar tarif laundry.</string>
+    <string name="onboarding_step_production_setup_title">Alur Produksi &amp; QC</string>
+    <string name="onboarding_step_production_setup_desc">Konfigurasi tahapan cuci, setrika, dan kontrol kualitas.</string>
+    <string name="onboarding_step_finance_setup_title">Keuangan &amp; Pembayaran</string>
+    <string name="onboarding_step_finance_setup_desc">Atur metode penerimaan pembayaran, kas, dan laporan kasir.</string>
+    <string name="onboarding_step_staff_setup_title">Akun &amp; Izin Karyawan</string>
+    <string name="onboarding_step_staff_setup_desc">Daftarkan minimal 1 akun karyawan dan atur izin aksesnya di Kelola Karyawan.</string>
+    <string name="onboarding_step_receipt_setup_title">Format Nomor &amp; Template Nota</string>
+    <string name="onboarding_step_receipt_setup_desc">Atur penomoran pesanan otomatis dan informasi struk outlet.</string>
+    <string name="onboarding_step_backup_setup_title">Cadangan Data Terenkripsi</string>
+    <string name="onboarding_step_backup_setup_desc">Atur penyimpanan cadangan lokal dan pemulihan data usaha.</string>
+
+    <string name="onboarding_module_unavailable_note">Modul domain ini belum tersedia pada rilis saat ini dan tidak dapat ditandai selesai. Anda dapat menandainya sedang dikerjakan atau melewati langkah opsional ini.</string>
+    <string name="onboarding_staff_prereq_note">Belum ada karyawan terdaftar. Tambahkan minimal 1 karyawan melalui menu Kelola Karyawan sebelum menandai selesai.</string>
+    <string name="onboarding_business_ready_note">Profil usaha dan akun OWNER aktif telah tersimpan di database lokal.</string>
+    <string name="onboarding_staff_ready_note">Akun karyawan sudah terdaftar dan siap ditandai selesai.</string>
+
+    <string name="onboarding_action_start">Mulai Langkah</string>
+    <string name="onboarding_action_complete">Tandai Selesai</string>
+    <string name="onboarding_action_skip">Lewati</string>
+    <string name="onboarding_action_resume">Lanjutkan Step</string>
+
+    <string name="onboarding_skip_dialog_title">Lewati Langkah Opsional?</string>
+    <string name="onboarding_skip_dialog_message">Langkah \"%1$s\" akan ditandai dilewati dan tidak dihitung sebagai selesai. Anda dapat melanjutkannya kembali kapan saja.</string>
+    <string name="onboarding_skip_dialog_confirm">Ya, Lewati</string>
+    <string name="onboarding_skip_dialog_cancel">Batal</string>
+    <string name="onboarding_owner_only_blocked">Hanya akun OWNER aktif yang dapat mengakses progres pengaturan usaha.</string>
+
+    <!-- Profil Pegawai, Pengaturan Izin & Reset PIN -->
+    <string name="employee_card_profile_hint">Ketuk untuk lihat profil, atur izin &amp; reset PIN</string>
+    <string name="employee_profile_title">Profil Karyawan</string>
+    <string name="employee_profile_subtitle">Detail akun, pengaturan hak akses, dan reset PIN sementara.</string>
+    <string name="employee_profile_back_cd">Kembali ke daftar karyawan</string>
+    <string name="employee_profile_info_title">Informasi Akun</string>
+    <string name="employee_profile_name_label">Nama Karyawan</string>
+    <string name="employee_profile_role_label">Peran Akun</string>
+    <string name="employee_profile_phone_label">Nomor Telepon</string>
+    <string name="employee_profile_phone_empty">Belum diisi</string>
+    <string name="employee_profile_status_label">Status Akun</string>
+    <string name="employee_profile_pin_status_label">Status Keamanan PIN</string>
+    <string name="employee_profile_pin_must_change">Wajib ganti PIN saat login berikutnya</string>
+    <string name="employee_profile_pin_personal_active">PIN pribadi aktif</string>
+    <string name="employee_profile_created_at_label">Terdaftar Pada</string>
+    <string name="employee_profile_last_login_label">Login Terakhir</string>
+    <string name="employee_profile_never_logged_in">Belum pernah login</string>
+
+    <string name="employee_permissions_section_title">Izin Akses Operasional</string>
+    <string name="employee_permissions_section_desc">Atur 9 hak akses modul operasional. Perubahan langsung disimpan dan diaudit di database lokal.</string>
+    <string name="employee_permissions_inactive_notice">Karyawan berstatus nonaktif. Pemberian atau perubahan izin ditolak hingga akun diaktifkan kembali.</string>
+    <string name="employee_permissions_loading">Memuat daftar izin karyawan…</string>
+    <string name="employee_permissions_retry">Muat Ulang Izin</string>
+
+    <string name="perm_order_create_title">Buat Pesanan Baru</string>
+    <string name="perm_order_create_desc">Mencatat pesanan kiloan atau satuan baru dari pelanggan.</string>
+    <string name="perm_order_edit_title">Ubah Pesanan</string>
+    <string name="perm_order_edit_desc">Memperbarui rincian layanan, berat, atau catatan pesanan.</string>
+    <string name="perm_order_cancel_title">Batalkan Pesanan</string>
+    <string name="perm_order_cancel_desc">Membatalkan pesanan berjalan sesuai kebijakan outlet.</string>
+    <string name="perm_payment_receive_title">Terima Pembayaran</string>
+    <string name="perm_payment_receive_desc">Mencatat penerimaan pembayaran tunai maupun non-tunai.</string>
+    <string name="perm_payment_refund_request_title">Ajukan Pengembalian Dana</string>
+    <string name="perm_payment_refund_request_desc">Mengajukan permintaan pengembalian dana pembayaran.</string>
+    <string name="perm_customer_view_title">Lihat Data Pelanggan</string>
+    <string name="perm_customer_view_desc">Mengakses daftar pelanggan dan riwayat pesanan outlet.</string>
+    <string name="perm_inventory_adjust_title">Sesuaikan Inventaris</string>
+    <string name="perm_inventory_adjust_desc">Mencatat penyesuaian stok perlengkapan, parfum, dan bahan cuci.</string>
+    <string name="perm_report_view_title">Lihat Laporan</string>
+    <string name="perm_report_view_desc">Melihat ringkasan laporan operasional dan penerimaan kas.</string>
+    <string name="perm_settings_manage_title">Kelola Pengaturan</string>
+    <string name="perm_settings_manage_desc">Mengubah konfigurasi operasional dan preferensi outlet.</string>
+
+    <string name="employee_reset_pin_section_title">Keamanan &amp; Reset PIN</string>
+    <string name="employee_reset_pin_section_desc">Jika karyawan lupa PIN, reset akan membuat PIN sementara 6 digit baru, mewajibkan ganti PIN saat login berikutnya, dan mengakhiri semua sesi aktif/terkunci akun ini.</string>
+    <string name="employee_reset_pin_button">Reset PIN Karyawan</string>
+    <string name="employee_reset_pin_submitting">Mereset PIN…</string>
+    <string name="employee_reset_pin_dialog_title">Reset PIN Karyawan?</string>
+    <string name="employee_reset_pin_dialog_message">PIN lama milik %1$s akan dinonaktifkan, seluruh sesi aktif atau terkunci akun ini akan segera diakhiri, dan sistem akan membuat PIN sementara 6 digit baru yang wajib diganti saat login berikutnya.</string>
+    <string name="employee_reset_pin_dialog_confirm">Ya, Reset PIN</string>
+    <string name="employee_reset_pin_dialog_cancel">Batal</string>
+    <string name="employee_reset_pin_result_title">PIN Sementara Baru Berhasil Dibuat</string>
+    <string name="employee_reset_pin_result_subtitle">Berikan PIN sementara ini kepada %1$s (%2$d sesi diakhiri). PIN hanya ditampilkan satu kali di layar ini.</string>
+    <string name="employee_reset_pin_dismiss">Tutup &amp; Sembunyikan PIN</string>
 </resources>

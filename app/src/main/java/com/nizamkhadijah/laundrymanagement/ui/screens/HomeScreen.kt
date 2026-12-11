@@ -15,8 +15,10 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.FactCheck
+import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.outlined.ReceiptLong
 import androidx.compose.material.icons.outlined.AccountBalanceWallet
+import androidx.compose.material.icons.outlined.Checklist
 import androidx.compose.material.icons.outlined.FiberNew
 import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.Inventory2
@@ -27,9 +29,12 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -42,9 +47,14 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.size
 import com.nizamkhadijah.laundrymanagement.R
 import com.nizamkhadijah.laundrymanagement.domain.model.DashboardMetricType
 import com.nizamkhadijah.laundrymanagement.domain.model.DashboardSummaryItem
+import com.nizamkhadijah.laundrymanagement.domain.model.OnboardingProgressSummary
+import com.nizamkhadijah.laundrymanagement.domain.model.OnboardingStepCode
 import com.nizamkhadijah.laundrymanagement.ui.components.AttentionStatusRow
 import com.nizamkhadijah.laundrymanagement.ui.components.DashboardHeroHeader
 import com.nizamkhadijah.laundrymanagement.ui.components.EmptyStateCard
@@ -52,6 +62,8 @@ import com.nizamkhadijah.laundrymanagement.ui.components.GradientSummaryCard
 import com.nizamkhadijah.laundrymanagement.ui.components.OperationalStatusCard
 import com.nizamkhadijah.laundrymanagement.ui.components.QuickOrderActionCard
 import com.nizamkhadijah.laundrymanagement.ui.components.SectionHeader
+import com.nizamkhadijah.laundrymanagement.ui.components.StatusIndicator
+import com.nizamkhadijah.laundrymanagement.ui.components.StatusTone
 import com.nizamkhadijah.laundrymanagement.ui.navigation.MainDestination
 import com.nizamkhadijah.laundrymanagement.ui.theme.LaundryTheme
 import com.nizamkhadijah.laundrymanagement.ui.viewmodel.HomeUiState
@@ -67,7 +79,10 @@ fun HomeScreen(
     uiState: HomeUiState,
     onNavigateToOrders: (OrderFilter) -> Unit,
     onNavigateToDestination: (MainDestination) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    isOwnerOnboardingAccessEnabled: Boolean = false,
+    onboardingProgressSummary: OnboardingProgressSummary? = null,
+    onOpenOnboardingProgress: (() -> Unit)? = null
 ) {
     var showUpcomingOrderDialog by remember { mutableStateOf(false) }
 
@@ -157,6 +172,19 @@ fun HomeScreen(
                         isCompactLandscape = isCompactLandscape,
                         isTabletWidth = isTabletWidth
                     )
+                }
+
+                if (isOwnerOnboardingAccessEnabled && onOpenOnboardingProgress != null) {
+                    item(key = "owner_onboarding_progress_entry") {
+                        OwnerOnboardingProgressEntryCard(
+                            summary = onboardingProgressSummary,
+                            onClick = onOpenOnboardingProgress,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .widthIn(max = 1040.dp)
+                                .padding(horizontal = horizontalPadding)
+                        )
+                    }
                 }
 
                 if (isWideTablet) {
@@ -285,6 +313,87 @@ fun HomeScreen(
                     Spacer(modifier = Modifier.height(4.dp))
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun OwnerOnboardingProgressEntryCard(
+    summary: OnboardingProgressSummary?,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val totalCount = summary?.totalCount ?: OnboardingStepCode.entries.size
+    val completedCount = summary?.completedCount ?: 0
+
+    Card(
+        onClick = onClick,
+        modifier = modifier
+            .heightIn(min = 64.dp)
+            .minimumInteractiveComponentSize()
+            .testTag("home_open_onboarding_progress_button"),
+        shape = LaundryTheme.shapes.card,
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        elevation = CardDefaults.cardElevation(defaultElevation = LaundryTheme.elevation.card),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.4f))
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Surface(
+                shape = MaterialTheme.shapes.small,
+                color = MaterialTheme.colorScheme.primaryContainer,
+                modifier = Modifier.size(40.dp)
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = Icons.Outlined.Checklist,
+                        contentDescription = stringResource(R.string.home_onboarding_progress_title),
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+            }
+
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+                Text(
+                    text = stringResource(R.string.home_onboarding_progress_title),
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Text(
+                    text = if (summary != null) {
+                        stringResource(
+                            R.string.onboarding_progress_summary_count,
+                            completedCount,
+                            totalCount
+                        )
+                    } else {
+                        stringResource(R.string.home_onboarding_progress_desc)
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+
+            StatusIndicator(
+                label = stringResource(R.string.home_onboarding_progress_action),
+                tone = StatusTone.INFO
+            )
+
+            Icon(
+                imageVector = Icons.AutoMirrored.Outlined.KeyboardArrowRight,
+                contentDescription = stringResource(R.string.home_onboarding_progress_action),
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(20.dp)
+            )
         }
     }
 }

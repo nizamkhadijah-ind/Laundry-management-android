@@ -24,6 +24,7 @@ import com.nizamkhadijah.laundrymanagement.ui.theme.LaundryManagementTheme
 import com.nizamkhadijah.laundrymanagement.ui.viewmodel.AppShellViewModel
 import com.nizamkhadijah.laundrymanagement.ui.viewmodel.EmployeeManagementViewModel
 import com.nizamkhadijah.laundrymanagement.ui.viewmodel.HomeViewModel
+import com.nizamkhadijah.laundrymanagement.ui.viewmodel.OnboardingProgressViewModel
 import com.nizamkhadijah.laundrymanagement.ui.viewmodel.OnboardingViewModel
 import com.nizamkhadijah.laundrymanagement.ui.viewmodel.StartupUiState
 
@@ -51,7 +52,14 @@ class MainActivity : ComponentActivity() {
     }
     private val employeeManagementViewModel: EmployeeManagementViewModel by viewModels {
         val container = (application as ZamiraWashApplication).appContainer
-        EmployeeManagementViewModel.Factory { container.userRepository }
+        EmployeeManagementViewModel.Factory(
+            userRepositoryProvider = { container.userRepository },
+            userPermissionRepositoryProvider = { container.userPermissionRepository }
+        )
+    }
+    private val onboardingProgressViewModel: OnboardingProgressViewModel by viewModels {
+        val container = (application as ZamiraWashApplication).appContainer
+        OnboardingProgressViewModel.Factory { container.onboardingProgressRepository }
     }
     private val appShellViewModel: AppShellViewModel by viewModels()
     private val homeViewModel: HomeViewModel by viewModels()
@@ -66,6 +74,7 @@ class MainActivity : ComponentActivity() {
         setContent {
             val startupState by onboardingViewModel.startupState.collectAsStateWithLifecycle()
             val employeeManagementState by employeeManagementViewModel.uiState.collectAsStateWithLifecycle()
+            val onboardingProgressState by onboardingProgressViewModel.uiState.collectAsStateWithLifecycle()
             val selectedDestination by appShellViewModel.selectedDestination.collectAsStateWithLifecycle()
             val homeUiState by homeViewModel.uiState.collectAsStateWithLifecycle()
             val selectedOrderFilter by appShellViewModel.selectedOrderFilter.collectAsStateWithLifecycle()
@@ -76,6 +85,7 @@ class MainActivity : ComponentActivity() {
             }
             LaunchedEffect(activeSessionUserKey) {
                 employeeManagementViewModel.resetForSessionChange()
+                onboardingProgressViewModel.resetForSessionChange()
             }
 
             val isHeroHeaderActive = when (startupState) {
@@ -83,7 +93,8 @@ class MainActivity : ComponentActivity() {
                 is StartupUiState.NeedsOwnerSetup,
                 is StartupUiState.NeedsPinLogin,
                 is StartupUiState.MustChangePin -> true
-                is StartupUiState.Ready -> selectedDestination == MainDestination.BERANDA
+                is StartupUiState.Ready -> selectedDestination == MainDestination.BERANDA &&
+                    !onboardingProgressState.isOpen
                 StartupUiState.Loading,
                 is StartupUiState.Error -> false
             }
@@ -195,7 +206,27 @@ class MainActivity : ComponentActivity() {
                             onEmployeePhoneChange = employeeManagementViewModel::onPhoneChanged,
                             onCreateEmployee = employeeManagementViewModel::createEmployee,
                             onDismissTemporaryPin = employeeManagementViewModel::dismissTemporaryPin,
-                            onToggleEmployeeStatus = employeeManagementViewModel::toggleEmployeeStatus
+                            onToggleEmployeeStatus = employeeManagementViewModel::toggleEmployeeStatus,
+                            onSelectEmployee = employeeManagementViewModel::selectEmployee,
+                            onCloseEmployeeProfile = employeeManagementViewModel::closeEmployeeProfile,
+                            onToggleEmployeePermission = employeeManagementViewModel::toggleEmployeePermission,
+                            onRetryLoadEmployeePermissions = employeeManagementViewModel::retryLoadSelectedEmployeePermissions,
+                            onRequestResetEmployeePin = employeeManagementViewModel::requestResetEmployeePin,
+                            onConfirmResetEmployeePin = employeeManagementViewModel::confirmResetEmployeePin,
+                            onDismissResetEmployeePinDialog = employeeManagementViewModel::dismissResetEmployeePinDialog,
+                            onDismissResetTemporaryPin = employeeManagementViewModel::dismissResetTemporaryPin,
+                            onboardingProgressUiState = onboardingProgressState,
+                            onOpenOnboardingProgress = {
+                                onboardingProgressViewModel.openProgress(currentStartup.activeUser)
+                            },
+                            onCloseOnboardingProgress = onboardingProgressViewModel::closeProgress,
+                            onRetryOnboardingProgress = onboardingProgressViewModel::refresh,
+                            onStartOnboardingStep = onboardingProgressViewModel::startStep,
+                            onCompleteOnboardingStep = onboardingProgressViewModel::completeStep,
+                            onRequestSkipOnboardingStep = onboardingProgressViewModel::requestSkipStep,
+                            onConfirmSkipOnboardingStep = onboardingProgressViewModel::confirmSkipStep,
+                            onDismissOnboardingSkipDialog = onboardingProgressViewModel::dismissSkipDialog,
+                            onResumeSkippedOnboardingStep = onboardingProgressViewModel::resumeSkippedStep
                         )
                     }
                 }

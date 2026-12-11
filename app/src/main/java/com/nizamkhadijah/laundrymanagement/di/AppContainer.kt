@@ -12,6 +12,8 @@ import com.nizamkhadijah.laundrymanagement.data.repository.BusinessRepository
 import com.nizamkhadijah.laundrymanagement.data.repository.BusinessRepositoryImpl
 import com.nizamkhadijah.laundrymanagement.data.repository.DeviceRepository
 import com.nizamkhadijah.laundrymanagement.data.repository.DeviceRepositoryImpl
+import com.nizamkhadijah.laundrymanagement.data.repository.OnboardingProgressRepository
+import com.nizamkhadijah.laundrymanagement.data.repository.OnboardingProgressRepositoryImpl
 import com.nizamkhadijah.laundrymanagement.data.repository.OnboardingRepository
 import com.nizamkhadijah.laundrymanagement.data.repository.OnboardingRepositoryImpl
 import com.nizamkhadijah.laundrymanagement.data.repository.SecuritySettingsRepository
@@ -110,6 +112,13 @@ class AppContainer(context: Context) {
         OnboardingRepositoryImpl(
             database = database,
             pinHasher = pinHasher
+        )
+    }
+
+    val onboardingProgressRepository: OnboardingProgressRepository by lazy {
+        OnboardingProgressRepositoryImpl(
+            database = database,
+            sessionStore = processAuthSessionStore
         )
     }
 

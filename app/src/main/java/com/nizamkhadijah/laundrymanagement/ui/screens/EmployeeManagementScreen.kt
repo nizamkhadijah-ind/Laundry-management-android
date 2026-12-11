@@ -26,6 +26,7 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.Badge
 import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material.icons.outlined.Key
@@ -60,6 +61,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.nizamkhadijah.laundrymanagement.R
+import com.nizamkhadijah.laundrymanagement.domain.model.PermissionCode
 import com.nizamkhadijah.laundrymanagement.domain.model.User
 import com.nizamkhadijah.laundrymanagement.domain.model.UserRole
 import com.nizamkhadijah.laundrymanagement.domain.model.UserStatus
@@ -81,13 +83,20 @@ fun EmployeeManagementScreen(
     onDismissTemporaryPin: () -> Unit,
     onToggleEmployeeStatus: (User) -> Unit,
     onClose: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onSelectEmployee: (User) -> Unit = {},
+    onCloseEmployeeProfile: () -> Unit = {},
+    onToggleEmployeePermission: (PermissionCode, Boolean) -> Unit = { _, _ -> },
+    onRetryLoadEmployeePermissions: () -> Unit = {},
+    onRequestResetEmployeePin: () -> Unit = {},
+    onConfirmResetEmployeePin: () -> Unit = {},
+    onDismissResetEmployeePinDialog: () -> Unit = {},
+    onDismissResetTemporaryPin: () -> Unit = {}
 ) {
-    BackHandler(enabled = true) {
-        onClose()
-    }
-
-    if (activeUser?.role != UserRole.OWNER) {
+    if (activeUser?.role != UserRole.OWNER || activeUser.status != UserStatus.ACTIVE) {
+        BackHandler(enabled = true) {
+            onClose()
+        }
         Box(
             modifier = modifier
                 .fillMaxSize()
@@ -123,6 +132,29 @@ fun EmployeeManagementScreen(
             }
         }
         return
+    }
+
+    val selectedProfile = uiState.selectedProfile
+    if (selectedProfile != null) {
+        EmployeeProfileScreen(
+            activeUser = activeUser,
+            profileState = selectedProfile,
+            isUpdatingStatus = uiState.updatingEmployeeId == selectedProfile.employee.id,
+            onBack = onCloseEmployeeProfile,
+            onToggleStatus = onToggleEmployeeStatus,
+            onTogglePermission = onToggleEmployeePermission,
+            onRetryLoadPermissions = onRetryLoadEmployeePermissions,
+            onRequestResetPin = onRequestResetEmployeePin,
+            onConfirmResetPin = onConfirmResetEmployeePin,
+            onDismissResetPinDialog = onDismissResetEmployeePinDialog,
+            onDismissResetTemporaryPin = onDismissResetTemporaryPin,
+            modifier = modifier
+        )
+        return
+    }
+
+    BackHandler(enabled = true) {
+        onClose()
     }
 
     val focusManager = LocalFocusManager.current
@@ -396,6 +428,7 @@ fun EmployeeManagementScreen(
                     EmployeeListItemCard(
                         employee = employee,
                         isUpdating = uiState.updatingEmployeeId == employee.id,
+                        onSelect = { onSelectEmployee(employee) },
                         onToggleStatus = { onToggleEmployeeStatus(employee) }
                     )
                 }
@@ -508,10 +541,12 @@ private fun TemporaryPinRevealCard(
 private fun EmployeeListItemCard(
     employee: User,
     isUpdating: Boolean,
+    onSelect: () -> Unit,
     onToggleStatus: () -> Unit
 ) {
     val isActive = employee.status == UserStatus.ACTIVE
     Card(
+        onClick = onSelect,
         modifier = Modifier
             .fillMaxWidth()
             .testTag("employee_card_${employee.id}"),
@@ -556,6 +591,22 @@ private fun EmployeeListItemCard(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
+                    }
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Text(
+                            text = stringResource(R.string.employee_card_profile_hint),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Outlined.KeyboardArrowRight,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(16.dp)
+                        )
                     }
                 }
 
