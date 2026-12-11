@@ -91,7 +91,7 @@ Constraint:
 - Phone tidak unique.
 - PIN hanya berupa KDF hash dan salt acak; jangan log atau audit nilai tersebut.
 
-Penerapan final sesuai DOC-042: Room Entity/schema export menjadi otoritas struktur tabel. Karena Entity saat ini tidak mendeklarasikan table-level CHECK, enum/boolean/status-timestamp ditegakkan dengan trigger SQLite BEFORE INSERT/UPDATE (CHECK-equivalent) melalui installer kanonis yang sama pada fresh install dan migration. Jangan menambahkan CHECK manual atau rebuild tabel hanya untuk CHECK. DEC-091 mewajibkan database menolak nilai invalid; validasi UI/repository saja tidak cukup.
+Penerapan final sesuai DEC-124/DOC-042: Room Entity/schema export menjadi otoritas struktur tabel. Karena Entity saat ini tidak mendeklarasikan table-level CHECK, enum/boolean/status-timestamp ditegakkan dengan trigger SQLite BEFORE INSERT/UPDATE (CHECK-equivalent) melalui installer kanonis yang sama pada fresh install dan migration. Jangan menambahkan CHECK manual atau rebuild tabel hanya untuk CHECK. DEC-091 mewajibkan database menolak nilai invalid; validasi UI/repository saja tidak cukup.
 
 Index: UNIQUE `(business_id,id)`; tidak menambahkan index phone atau display_name tanpa query pencarian yang terukur.
 
@@ -270,7 +270,7 @@ DOC-036 `docs/TECHNICAL_FINALIZATION_DECISIONS_A-H.md` dan DEC-107–115 pada De
 ## Addendum implementasi SQLite — DOC-037
 
 - Target migration Domain A adalah Room v6.
-- Strategi final DOC-042: A1–A5/A11 tidak direbuild hanya untuk menambahkan CHECK; aturan enum/boolean/status-timestamp ditegakkan dengan trigger CHECK-equivalent melalui installer kanonis yang sama pada fresh install dan migration. A6/A7 dibuat baru.
+- Strategi final DEC-124/DOC-042: A1–A5/A11 tidak direbuild hanya untuk menambahkan CHECK; aturan enum/boolean/status-timestamp ditegakkan dengan trigger CHECK-equivalent melalui installer kanonis yang sama pada fresh install dan migration. A6/A7 dibuat baru.
 - Schema export v5 sudah tracked; source v6 memiliki `MIGRATION_5_6`, Entity/DAO A6/A7, dan trigger installer. Schema export v6, parity test, serta migration/device acceptance masih belum terbukti.
 - A7 COMPLETED dan SKIPPED wajib memiliki completed_at; untuk SKIPPED nilainya adalah timestamp skip. NOT_STARTED/IN_PROGRESS harus NULL. Tidak ada kolom skipped_at.
 - Audit actor USER harus user ACTIVE di business yang sama; SYSTEM/ADMIN tidak menggunakan FK user lokal.
