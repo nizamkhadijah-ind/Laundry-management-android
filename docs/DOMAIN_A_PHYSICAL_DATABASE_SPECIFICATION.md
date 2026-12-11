@@ -203,7 +203,9 @@ Constraint:
 - FK `business_id → businesses(id)`, ON DELETE RESTRICT.
 - UNIQUE `(business_id,step_code)`.
 - CHECK `status IN ('NOT_STARTED','IN_PROGRESS','COMPLETED','SKIPPED')`.
-- `completed_at` wajib terisi saat status COMPLETED dan null untuk status yang belum selesai; status SKIPPED dapat menyimpan waktu penyelesaian langkah jika produk memerlukan audit skip, sehingga aturan detailnya harus konsisten dengan event onboarding sebelum CHECK final dipasang.
+- DEC-121: COMPLETED dan SKIPPED wajib memiliki `completed_at IS NOT NULL`; NOT_STARTED dan IN_PROGRESS wajib memiliki `completed_at IS NULL`.
+- Untuk SKIPPED, `completed_at` berarti waktu skip/terminalisasi, bukan waktu langkah dikerjakan selesai. Tidak ada kolom `skipped_at`.
+- Melanjutkan langkah SKIPPED mengubah status menjadi IN_PROGRESS dan mengosongkan `completed_at` dalam transaksi yang sama.
 - Tidak boleh membuat satu baris duplikat untuk step yang sama pada business yang sama.
 
 Index: UNIQUE `(business_id,step_code)` sekaligus mendukung pencarian langkah per business.
@@ -270,7 +272,7 @@ DOC-036 `docs/TECHNICAL_FINALIZATION_DECISIONS_A-H.md` dan DEC-107–115 pada De
 - Target migration Domain A adalah Room v6.
 - A1–A5 dan A11 direbuild dari schema v5 untuk menambahkan constraint tanpa kehilangan data; A6 audit_logs dan A7 onboarding_progress dibuat baru.
 - Schema export 5.json tidak ditemukan dan wajib dipulihkan sebelum Migration v5→v6 ditulis.
-- A7 SKIPPED wajib memiliki completed_at sebagai timestamp skip. NOT_STARTED/IN_PROGRESS harus NULL.
+- A7 COMPLETED dan SKIPPED wajib memiliki completed_at; untuk SKIPPED nilainya adalah timestamp skip. NOT_STARTED/IN_PROGRESS harus NULL. Tidak ada kolom skipped_at.
 - Audit actor USER harus user ACTIVE di business yang sama; SYSTEM/ADMIN tidak menggunakan FK user lokal.
 - Audit log append-only. Create/update/deactivate/reset PIN employee dan audit terkait harus satu transaksi.
 - Migration/Room Entity belum diimplementasikan dan belum TECH-VERIFIED.
@@ -297,3 +299,8 @@ DOC-042 `ROOM_MIGRATION_V5_V6_CONTRACT.md` menurunkan DEC-121 secara eksplisit u
 - Migration membuat tabel A7 kosong; tidak melakukan seed progress atau menandai langkah selesai.
 A6/A7 tetap belum diimplementasikan pada Room. DOC-042 tidak mengubah status TECH-VERIFY.
 
+
+
+## Addendum rekonsiliasi status A7 — 11 Desember 2026
+
+DEC-121 dan DOC-042 tetap menjadi otoritas A7. Kontraknya berlaku untuk INSERT dan UPDATE: COMPLETED/SKIPPED → `completed_at` wajib; NOT_STARTED/IN_PROGRESS → `completed_at` harus NULL. SKIPPED tidak dianggap COMPLETED dan tidak dihitung sebagai pekerjaan selesai; `completed_at` hanya menyimpan waktu terminalisasi/skip. Source Room v6 yang diperiksa pada commit `1fe013adf89b21c565131cbe56b93902e0b04aa9` sudah memiliki trigger INSERT/UPDATE yang menegakkan pasangan status/timestamp ini. A7 tetap bagian fitur M1-06; keberadaan Entity/DAO/migration bukan bukti alur onboarding selesai.
