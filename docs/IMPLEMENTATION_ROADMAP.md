@@ -421,7 +421,7 @@ Konflik antara roadmap dan LOCAL_DATABASE_MIGRATION_PLAN diselesaikan melalui DO
 
 ### Addendum kesiapan Domain B Room
 
-Paket handoff implementasi Room Domain B tersedia pada DOC-046 dan DOC-047. Statusnya READY FOR IMPLEMENTATION AFTER M1-05 PASS, bukan izin menjalankan migration terhadap data pengguna. M2/M3 tetap NOT READY sampai implementasi dan acceptance masing-masing lulus; M3 order creation juga menunggu M1-08/G3 PASS.
+Paket handoff implementasi Room Domain B tersedia pada DOC-046 dan DOC-047. Statusnya READY FOR ROOM IMPLEMENTATION; M1-05 dan M1-06 sudah PASS dan bukan blocker. Migration Domain B tetap memerlukan acceptance v6→v7 tersendiri sebelum release. M2/M3 tetap NOT READY sampai implementasi dan acceptance masing-masing lulus; M3 order creation juga menunggu M1-08/G3 PASS.
 
 
 ## Status correction — 11 December 2026
