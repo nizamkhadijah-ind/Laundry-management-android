@@ -12,7 +12,7 @@ Schema export Room v5 telah dilacak di `app/schemas/com.nizamkhadijah.laundryman
 | Migration | Scope | Hasil |
 |---|---|---|
 | 5→6 | A1–A5/A11 hardening + A6/A7 | A lengkap |
-| 6→7 | B1–B15 | B lengkap |
+| 6→7 | B1–B4 + B6–B13 | Domain B MVP Core; B5/B14/B15 ditunda |
 | 7→8 | C1–C15 | C lengkap |
 | 8→9 | D1–D19A dan D21–D23 | D lokal inti |
 | 9→10 | G1–G2 saja | M1-07: pengaturan usaha dan histori versi immutable |
@@ -36,7 +36,7 @@ Rincian inventory, trigger, atomicity, dan parity ada di DOC-042.
 
 ## Migration 6→7 — Domain B
 
-Buat B1–B15 dalam urutan dependency. Parent B6/B7 dibuat sebelum varian/fee/order item; B10 sebelum B11; B11 sebelum B12; B14 sebelum B15. Buat index setelah tabel tersedia. Jangan membuat dummy data untuk mengisi tabel.
+Buat hanya B1–B4 dan B6–B13 sesuai `DOMAIN_B_PHYSICAL_READINESS_AND_MIGRATION_CONTRACT.md`. Urutan: B1 → B2/B3/B4; B6 → B7 → B8/B9; B10 → B11 → B12/B13. B10–B13 dibuat pada schema release yang sama agar tidak menggeser versi Room C/D/G yang telah dikontrak; implementasi fitur M3 tetap menunggu M2 dan M1-08/G3 PASS. Jangan membuat B5 `customer_consents`, B14 `order_work_groups`, atau B15 `order_work_group_items`; ketiganya MVP Lanjutan dan tidak boleh dibuat sebagai placeholder. Buat indeks sesuai kontrak Domain B setelah tabel tersedia. Tidak ada dummy data.
 
 ## Migration 7→8 — Domain C
 
@@ -112,3 +112,8 @@ DOC-044 dan DEC-125 menyelesaikan konflik urutan milestone:
 - Tidak ada migration 9→10 yang membuat G3, G4/G5, atau tabel G lain.
 - G4/G5/G6 dan G7–G25 mengikuti milestone pemilik fungsinya; versi Room baru ditetapkan saat milestone tersebut siap.
 - Dengan demikian roadmap milestone, ownership G, dan urutan migration tidak lagi bertentangan.
+
+
+## Addendum Domain B — koreksi scope migration (11 Desember 2026)
+
+Kontrak lama yang menyebut B1–B15 pada 6→7 digantikan oleh DEC-126 dan [Domain B Physical Readiness and Migration Contract](./DOMAIN_B_PHYSICAL_READINESS_AND_MIGRATION_CONTRACT.md). Migration 6→7 hanya membuat B1–B4 dan B6–B13. B5/B14/B15 tetap identitas inventaris, tetapi tidak dibuat sampai milestone pemilik fitur disetujui. M2/M3 tetap staged pada level fitur; B10–B13 berada di schema release v7 secara sengaja untuk menjaga urutan versi C/D/G yang telah dikontrak. Order runtime tetap diblokir sampai M1-08/G3 PASS.
