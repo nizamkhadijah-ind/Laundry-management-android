@@ -158,3 +158,16 @@ Tambahkan/selaraskan test DB-M102-01 s.d. DB-M102-13 pada DOC-023: invalid role/
 - Verifikasi partial handover OFF menolak penyerahan parsial; ON mengizinkan penyerahan bertahap dengan alokasi eksplisit.
 - Verifikasi penyerahan berulang/idempotent, batas kuantitas kumulatif, retry/double tap, dan kalkulasi status order.
 - Seluruh poin adalah kriteria yang harus diuji pada implementasi M4, bukan bukti test telah tersedia atau lulus.
+
+
+### Acceptance khusus M1-07 — G1/G2 (DOC-044 / DEC-125)
+
+Gunakan matriks lengkap M107-01–M107-20 pada `docs/M1_07_SETTINGS_CONTRACT_AND_ACCEPTANCE.md`. Cakupan wajib meliputi:
+- G1 current + G2 version + A6 audit atomik; rollback jika salah satu write gagal.
+- Append-only G2, versi lama ditutup secara derived, no-op untuk nilai canonical sama, retry/idempotency dan force close.
+- Isolasi tenant pada query, FK dan actor; OWNER boleh mengubah, EMPLOYEE ditolak.
+- Validasi JSON schema, default unconfigured, ukuran maksimum, tipe/waktu/hari invalid, unknown key.
+- Fresh install/migration 9→10, seed seluruh tenant existing secara atomik, Room schema export, foreign_key_check, reopen/offline.
+- Uji perangkat fisik: ubah jam sebagai OWNER, tolak EMPLOYEE, force-close saat simpan, restart, dan verifikasi histori.
+
+Status semua skenario di atas: **REQUIRED — NOT YET EXECUTED**. DOC-044 adalah kontrak acceptance, bukan bukti test lulus.
