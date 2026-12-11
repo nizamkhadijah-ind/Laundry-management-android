@@ -413,7 +413,7 @@ BEGIN
    AND (SELECT order_item_id FROM incidents WHERE business_id=NEW.business_id AND id=NEW.incident_id)<>NEW.order_item_id
  THEN RAISE(ABORT,'rework incident item must match rework item or be order-level') END;
 END;
-CREATE TRIGGER trg_c15_incident_item_update BEFORE UPDATE OF incident_id,order_item_id ON rework_jobs
+CREATE TRIGGER trg_c15_incident_item_update BEFORE UPDATE OF business_id,order_id,incident_id,order_item_id ON rework_jobs
 WHEN NEW.incident_id IS NOT NULL
 BEGIN
  SELECT CASE WHEN (SELECT order_item_id FROM incidents WHERE business_id=NEW.business_id AND id=NEW.incident_id) IS NOT NULL
