@@ -145,4 +145,9 @@ Specification-level blockers addressed by this contract. Remaining implementatio
 
 ## 8. Room implementation handoff
 
-The implementation handoff and SQLite structural DDL/trigger reference are maintained in [DOC-046 — Domain B Room Implementation Handoff](DOMAIN_B_ROOM_IMPLEMENTATION_HANDOFF.md) and [DOC-047 — Domain B SQLite DDL Contract](DOMAIN_B_SQLITE_DDL_CONTRACT.sql). They refine the implementation mapping without changing this normative contract. M1-05 remains a hard prerequisite before migration 6→7 is run against user data or declared PASS. M3 order runtime separately waits for M1-08/G3 PASS.
+The implementation handoff and SQLite structural DDL/trigger reference are maintained in [DOC-046 — Domain B Room Implementation Handoff](DOMAIN_B_ROOM_IMPLEMENTATION_HANDOFF.md) and [DOC-047 — Domain B SQLite DDL Contract](DOMAIN_B_SQLITE_DDL_CONTRACT.sql). They refine the implementation mapping without changing this normative contract. M1-05 (A6) and M1-06 (A7) are PASS; neither requires re-testing as a prerequisite for Domain B. Domain B migration v6→v7 must pass its own migration acceptance before release. M3 order runtime separately waits for M1-08/G3 PASS.
+
+
+## Status correction — M1 prerequisite gates
+
+M1-05 (A6 `audit_logs`) and M1-06 (A7 `onboarding_progress`) are **PASS**. They are closed and must not be reopened or repeated as prerequisites for Domain B. Domain B v6→v7 is ready for Room implementation under DOC-046 and DOC-047; only Domain B-specific implementation and verification remain open.
