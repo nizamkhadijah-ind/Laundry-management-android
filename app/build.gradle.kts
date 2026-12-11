@@ -12,13 +12,50 @@ android {
         applicationId = "com.sumberbarokah.zamira"
         minSdk = 26
         targetSdk = 36
-        versionCode = 1
+        versionCode = 2
         versionName = "0.1.0-shell"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
+
+    // Use a persistent CI signing identity when the keystore environment is supplied.
+    // Local builds without these variables continue using Android's default debug key.
+    val signingStorePath = System.getenv("ANDROID_KEYSTORE_PATH")
+    val signingStorePassword = System.getenv("ANDROID_KEYSTORE_PASSWORD")
+    val signingKeyAlias = System.getenv("ANDROID_KEY_ALIAS")
+    val signingKeyPassword = System.getenv("ANDROID_KEY_PASSWORD")
+    val signingValues = listOf(
+        signingStorePath,
+        signingStorePassword,
+        signingKeyAlias,
+        signingKeyPassword
+    )
+    val hasAnySigningValue = signingValues.any { !it.isNullOrBlank() }
+    val hasCompleteSigningValues = signingValues.all { !it.isNullOrBlank() }
+
+    if (hasAnySigningValue && !hasCompleteSigningValues) {
+        throw GradleException(
+            "Incomplete Android signing configuration. Provide ANDROID_KEYSTORE_PATH, " +
+                "ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS, and ANDROID_KEY_PASSWORD."
+        )
+    }
+
+    if (hasCompleteSigningValues) {
+        signingConfigs.create("stable") {
+            storeFile = file(signingStorePath!!)
+            storePassword = signingStorePassword
+            keyAlias = signingKeyAlias
+            keyPassword = signingKeyPassword
+        }
+    }
+
     buildTypes {
+        debug {
+            if (hasCompleteSigningValues) {
+                signingConfig = signingConfigs.getByName("stable")
+            }
+        }
         release {
             isMinifyEnabled = true
             isShrinkResources = true
