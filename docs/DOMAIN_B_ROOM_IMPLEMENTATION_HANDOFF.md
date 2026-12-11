@@ -1,12 +1,12 @@
 # DOC-046 — Domain B Room Implementation Handoff
 
-**Status:** READY FOR ROOM IMPLEMENTATION AFTER M1-05 PASS  
+**Status:** READY FOR ROOM IMPLEMENTATION  
 **Normative inputs:** DOC-045, DEC-126, Data Dictionary Final (B1–B15), ERD Induk Final, migration plan v5–v11.  
 **Scope:** Local Room/SQLite only; migration v6→v7. This handoff does not authorize feature/UI implementation ahead of its milestone.
 
 ## 1. Gate and exact scope
 
-The repository currently tracks Room schema v5 and v6. Source declares Room version 6 and registers migrations only through 5→6. M1-05 remains PARTIAL / NOT PASS because physical-device acceptance and complete migration acceptance are not evidenced. Therefore:
+The repository tracks Room schema v6; source declares Room version 6 and registers migrations through 5→6. M1-05 (A6 audit_logs) and M1-06 (A7 onboarding_progress) are confirmed PASS in the current project state. M1-06 physical resume/persistence was confirmed by the user; implementation evidence includes commit e72e069 and GitHub Actions #214 PASS. These milestones are closed; do not repeat their audits or tests as a prerequisite to Domain B. Therefore:
 
 - Implementation may prepare entities, migration code, schema export and tests on a controlled development database/branch of work.
 - Do not release, run against user data, or mark migration 6→7 PASS until M1-05 is explicitly PASS.
@@ -146,7 +146,12 @@ All scenarios in DOC-045/Test Strategy remain NOT RUN until runner output, commi
 ## 9. Handoff decision
 
 **Specification and Room handoff: READY.**  
-**Permission to run migration against user data / declare TECH-VERIFY PASS: BLOCKED by M1-05 and later implementation evidence.**  
+**Permission to implement and test migration 6→7: READY.** Migration v7 must still pass its own schema parity, migration, rollback, tenant isolation, trigger and device acceptance before release.  
 **M3 order runtime: separately BLOCKED by M1-08/G3 PASS.**
 
 The implementation owner must implement exactly this contract and DOC-045. Any schema deviation must be raised as a contract change, not silently improvised.
+
+
+## Status correction — milestone gates
+
+M1-05 (A6 audit_logs) and M1-06 (A7 onboarding_progress) are PASS. M1-06 evidence includes commit `e72e069`, GitHub Actions #214 PASS, and user-confirmed persistence/resume after closing and reopening the app. Do not re-run or re-open these milestones. Domain B v6→v7 is the next implementation slice; its own tests and TECH-VERIFY remain OPEN until executed.
