@@ -274,3 +274,16 @@ DOC-036 `docs/TECHNICAL_FINALIZATION_DECISIONS_A-H.md` dan DEC-107–115 pada De
 - Audit actor USER harus user ACTIVE di business yang sama; SYSTEM/ADMIN tidak menggunakan FK user lokal.
 - Audit log append-only. Create/update/deactivate/reset PIN employee dan audit terkait harus satu transaksi.
 - Migration/Room Entity belum diimplementasikan dan belum TECH-VERIFIED.
+
+
+
+
+## Addendum status repository — 11 Desember 2026
+
+Pembaruan ini menggantikan catatan lama bahwa schema export v5 belum tersedia:
+- Commit `57aa1c76fefd5eb590b8f30acc659475e3028534` menambahkan schema export Room v5 ke Git.
+- GitHub Actions run #144 pada commit tersebut lulus untuk unit test, assembleDebug, dan upload artifact.
+- Audit source terbaru tetap menemukan A6 `audit_logs` belum menjadi Room Entity/DAO pada `AppDatabase.kt` v5. Karena itu, status A6 masih DESIGN-ONLY / IMPLEMENTATION GAP.
+- DOC-041 menjadi acceptance rinci M1-05, termasuk katalog event, transaksi audit atomik, redaksi rahasia, dan uji negatif.
+- DEC-116 tetap menetapkan A6/A7 dibuat pada migration v5→v6. Schema v5 sudah tersedia; migration v5→v6 belum dibuat atau diuji.
+
