@@ -259,7 +259,7 @@ Index: PK `business_id` cukup.
 
 ## 7. Putusan Domain A
 
-**Spesifikasi fisik Domain A: SPECIFICATION-RESOLVED untuk review. Implementasi: PARTIAL / NOT TECH-VERIFIED.** Gap implementasi utama adalah A6/A7 belum ada di Room, constraint users belum ditegakkan, constraint enum/boolean sebagian belum ditegakkan, dan schema snapshot v5 belum tracked. Domain A tidak dapat diberi status PASS sampai seluruh acceptance di atas dibuktikan.
+**Spesifikasi fisik Domain A: SPECIFICATION-RESOLVED. Implementasi source: PRESENT / PARTIAL; TECH-VERIFY OPEN.** Source HEAD `1fe013adf89b21c565131cbe56b93902e0b04aa9` sudah memiliki Room v6, A6/A7 Entity/DAO, migration v5→v6, dan trigger CHECK-equivalent. Sisa gate: schema export v6 belum terlacak; strategi trigger/fresh-vs-upgrade parity belum dibuktikan lewat automated tests; CI v6 pada HEAD sebelumnya CANCELLED saat unit test; migration, negative/rollback, dan uji fisik belum lulus. Domain A/M1-05 tidak dapat diberi PASS sampai seluruh acceptance dibuktikan.
 
 ## Addendum finalisasi teknis — DOC-036 (11 Desember 2026)
 
