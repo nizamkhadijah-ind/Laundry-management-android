@@ -34,8 +34,14 @@ import com.nizamkhadijah.laundrymanagement.domain.security.PinHasher
 import com.nizamkhadijah.laundrymanagement.domain.security.ProcessAuthSessionStore
 import java.io.File
 import java.util.UUID
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicLong
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import org.junit.Assert.assertEquals
@@ -85,20 +91,7 @@ class AuditLogAndLifecycleIntegrationTest {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val dbFile = File(context.cacheDir, "audit_int_${UUID.randomUUID()}.db")
         val db = Room.databaseBuilder(context, AppDatabase::class.java, dbFile.absolutePath)
-            .addCallback(object : RoomDatabase.Callback() {
-                override fun onCreate(db: SupportSQLiteDatabase) {
-                    super.onCreate(db)
-                    AppDatabase.installConstraintTriggers(db)
-                }
-
-                override fun onOpen(db: SupportSQLiteDatabase) {
-                    super.onOpen(db)
-                    if (!db.isReadOnly) {
-                        if (!db.inTransaction()) db.setForeignKeyConstraintsEnabled(true)
-                        AppDatabase.installConstraintTriggers(db)
-                    }
-                }
-            })
+            .addCallback(AppDatabase.constraintCallback)
             .build()
         val clock = AtomicLong(1_735_689_600_000L)
         val hasher = PinHasher.createForTesting(defaultIterations = 10_000, minAllowedIterations = 10_000)
@@ -458,6 +451,172 @@ class AuditLogAndLifecycleIntegrationTest {
                 AuditLogQueryResult.UnauthenticatedSession,
                 env.auditRepo.getAuditLogsForCurrentBusiness(env.business.id)
             )
+        }
+    }
+
+    @Test
+    fun `audit insert failure preserves in-memory session, leases, target sessions, and PIN state across session and employee mutations`() = runBlocking {
+        createReadyEnv().use { env ->
+            // Create employee, let employee log in once (creating an employee DB session), then switch back to OWNER
+            val empCreated = env.userRepo.createEmployee("Kasir Session Guard", "08123334444") as EmployeeCreationResult.Created
+            val empId = empCreated.outcome.user.id
+            val tempPin = empCreated.outcome.temporaryPin
+
+            val empSwitch = env.sessionRepo.switchUser(env.business.id, env.deviceId, empId, tempPin) as SessionActionResult.Active
+            val empSessionId = empSwitch.session.id
+            val ownerSwitch = env.sessionRepo.switchUser(env.business.id, env.deviceId, env.owner.id, "123456") as SessionActionResult.Active
+            assertEquals(env.ownerSessionId, ownerSwitch.session.id)
+
+            val initialSessionCount = env.db.userSessionDao().getSessionsForBusiness(env.business.id).size
+            val initialAuditCount = env.db.auditLogDao().countAll()
+
+            val sqliteDb = env.db.openHelper.writableDatabase
+            sqliteDb.execSQL(
+                """
+                CREATE TRIGGER `trg_test_fail_audit_insert`
+                BEFORE INSERT ON `audit_logs`
+                BEGIN
+                    SELECT RAISE(ABORT, 'simulated audit insert failure');
+                END
+                """.trimIndent()
+            )
+
+            // Acquire a lease for OWNER before failing session invalidation calls
+            val ownerLease = env.sessionStore.acquireMutationLease()!!
+            assertTrue(ownerLease.isStillValid())
+
+            try {
+                // 1. lockSession failure MUST roll back DB AND MUST NOT clear sessionStore or invalidate lease!
+                val lockRes = env.sessionRepo.lockSession(env.ownerSessionId, env.business.id)
+                assertTrue(lockRes is SessionActionResult.DatabaseError)
+                assertEquals("ACTIVE", env.db.userSessionDao().getSessionById(env.ownerSessionId)!!.status)
+                assertNotNull("In-memory session must not leak invalidation on rolled-back lockSession", env.sessionStore.getAuthenticatedSession())
+                assertEquals(env.ownerSessionId, env.sessionStore.getAuthenticatedSession()!!.userSessionId)
+                assertTrue("Existing lease must remain valid after rolled-back lockSession", ownerLease.isStillValid())
+
+                // 2. lockActiveSessionOnDevice failure MUST roll back DB AND MUST NOT clear sessionStore!
+                val lockDevRes = env.sessionRepo.lockActiveSessionOnDevice(env.business.id, env.deviceId)
+                assertTrue(lockDevRes is SessionActionResult.DatabaseError)
+                assertEquals("ACTIVE", env.db.userSessionDao().getSessionById(env.ownerSessionId)!!.status)
+                assertNotNull(env.sessionStore.getAuthenticatedSession())
+                assertTrue(ownerLease.isStillValid())
+
+                // 3. logoutSession failure MUST roll back DB AND MUST NOT clear sessionStore!
+                val logoutRes = env.sessionRepo.logoutSession(env.ownerSessionId, env.business.id)
+                assertTrue(logoutRes is SessionActionResult.DatabaseError)
+                assertEquals("ACTIVE", env.db.userSessionDao().getSessionById(env.ownerSessionId)!!.status)
+                assertNotNull("In-memory session must not be cleared on rolled-back logoutSession", env.sessionStore.getAuthenticatedSession())
+                assertTrue(ownerLease.isStillValid())
+
+                // 4. switchUser failure MUST roll back prior session lock + target unlock AND preserve OWNER sessionStore!
+                val switchFailRes = env.sessionRepo.switchUser(env.business.id, env.deviceId, empId, tempPin)
+                assertTrue(switchFailRes is SessionActionResult.DatabaseError)
+                assertEquals("ACTIVE", env.db.userSessionDao().getSessionById(env.ownerSessionId)!!.status)
+                assertEquals("LOCKED", env.db.userSessionDao().getSessionById(empSessionId)!!.status)
+                assertEquals(env.owner.id, env.sessionStore.getAuthenticatedSession()?.ownerId)
+                assertTrue(ownerLease.isStillValid())
+
+                // 5. authenticateAndStartSession failure MUST roll back AND preserve existing OWNER sessionStore!
+                val authFailRes = env.sessionRepo.authenticateAndStartSession(env.business.id, empId, env.deviceId, tempPin)
+                assertTrue(authFailRes is SessionActionResult.DatabaseError)
+                assertEquals(initialSessionCount, env.db.userSessionDao().getSessionsForBusiness(env.business.id).size)
+                assertEquals("ACTIVE", env.db.userSessionDao().getSessionById(env.ownerSessionId)!!.status)
+                assertEquals(env.owner.id, env.sessionStore.getAuthenticatedSession()?.ownerId)
+                assertTrue(ownerLease.isStillValid())
+
+                // 6. deactivate & resetEmployeePin failure MUST NOT end employee's LOCKED session!
+                val deactFail = env.userRepo.updateEmployeeStatus(empId, UserStatus.INACTIVE)
+                assertTrue(deactFail is EmployeeStatusUpdateResult.DatabaseError)
+                assertEquals("ACTIVE", env.db.userDao().getUserById(empId)!!.status)
+                assertEquals("LOCKED", env.db.userSessionDao().getSessionById(empSessionId)!!.status)
+
+                val resetFail = env.userRepo.resetEmployeePin(empId)
+                assertTrue(resetFail is EmployeePinResetResult.DatabaseError)
+                assertEquals("LOCKED", env.db.userSessionDao().getSessionById(empSessionId)!!.status)
+                assertTrue(env.userRepo.verifyUserPin(empId, tempPin) is PinVerificationResult.Verified)
+            } finally {
+                ownerLease.close()
+            }
+
+            // 7. resumeLockedSession failure when unauthenticated MUST stay LOCKED & keep sessionStore null
+            sqliteDb.execSQL("DROP TRIGGER `trg_test_fail_audit_insert`")
+            assertTrue(env.sessionRepo.lockSession(env.ownerSessionId, env.business.id) is SessionActionResult.Locked)
+            assertNull(env.sessionStore.getAuthenticatedSession())
+            val countBeforeResumeFail = env.db.auditLogDao().countAll()
+
+            sqliteDb.execSQL(
+                """
+                CREATE TRIGGER `trg_test_fail_audit_insert`
+                BEFORE INSERT ON `audit_logs`
+                BEGIN
+                    SELECT RAISE(ABORT, 'simulated audit insert failure');
+                END
+                """.trimIndent()
+            )
+            val resumeFail = env.sessionRepo.resumeLockedSession(env.ownerSessionId, env.business.id, env.deviceId, "123456")
+            assertTrue(resumeFail is SessionActionResult.DatabaseError)
+            assertEquals("LOCKED", env.db.userSessionDao().getSessionById(env.ownerSessionId)!!.status)
+            assertNull(env.sessionStore.getAuthenticatedSession())
+            assertEquals(countBeforeResumeFail, env.db.auditLogDao().countAll())
+
+            // 8. changeTemporaryPinOnFirstLogin failure MUST roll back PIN & keep must_change_pin = 1
+            sqliteDb.execSQL("DROP TRIGGER `trg_test_fail_audit_insert`")
+            assertTrue(env.sessionRepo.switchUser(env.business.id, env.deviceId, empId, tempPin) is SessionActionResult.Active)
+            sqliteDb.execSQL(
+                """
+                CREATE TRIGGER `trg_test_fail_audit_insert`
+                BEFORE INSERT ON `audit_logs`
+                BEGIN
+                    SELECT RAISE(ABORT, 'simulated audit insert failure');
+                END
+                """.trimIndent()
+            )
+            val pinChangeFail = env.userRepo.changeTemporaryPinOnFirstLogin("369258", "369258")
+            assertTrue(pinChangeFail is FirstLoginPinChangeResult.DatabaseError)
+            assertEquals(1, env.db.userDao().getUserById(empId)!!.mustChangePin)
+            assertTrue(env.userRepo.verifyUserPin(empId, tempPin) is PinVerificationResult.Verified)
+            assertTrue(env.userRepo.verifyUserPin(empId, "369258") is PinVerificationResult.InvalidCredentials)
+            assertTrue(initialAuditCount <= env.db.auditLogDao().countAll())
+        }
+    }
+
+    @Test
+    fun `CancellationException propagates cleanly instead of being swallowed as DatabaseError`() = runBlocking {
+        createReadyEnv().use { env ->
+            val entered = CountDownLatch(1)
+            val release = CountDownLatch(1)
+            val blockingPermRepo = UserPermissionRepositoryImpl(
+                database = env.db,
+                sessionStore = env.sessionStore,
+                ioDispatcher = Dispatchers.IO,
+                utcTimeProvider = {
+                    entered.countDown()
+                    release.await(5, TimeUnit.SECONDS)
+                    System.currentTimeMillis()
+                }
+            )
+            val emp = (env.userRepo.createEmployee("Kasir Cancel", null) as EmployeeCreationResult.Created).outcome.user
+
+            val job = async(Dispatchers.IO) {
+                blockingPermRepo.setPermission(env.business.id, emp.id, PermissionCode.ORDER_CREATE, true)
+            }
+            assertTrue(entered.await(3, TimeUnit.SECONDS))
+            release.countDown()
+            job.cancelAndJoin()
+            assertTrue("Coroutine job must end cancelled", job.isCancelled)
+
+            // Verify cancellation during pre-cancelled coroutine throws CancellationException directly
+            val preCancelledJob = async(Dispatchers.IO) {
+                cancel()
+                env.settingsRepo.updateIdleAutoLock(env.business.id, AutoLockDurationOption.NEVER)
+            }
+            var caughtCancellation = false
+            try {
+                preCancelledJob.await()
+            } catch (_: CancellationException) {
+                caughtCancellation = true
+            }
+            assertTrue("CancellationException must propagate rather than turn into StorageError", caughtCancellation)
         }
     }
 }

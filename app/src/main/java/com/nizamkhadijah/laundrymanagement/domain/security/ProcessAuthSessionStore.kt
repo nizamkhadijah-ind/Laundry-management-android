@@ -64,6 +64,42 @@ class ProcessAuthSessionStore {
     private var sessionGenerationCounter: Long = 0L
     private val activeMutationLeases = mutableSetOf<SessionMutationLease>()
 
+    interface SessionTransitionScope {
+        fun currentSession(): AuthenticatedOwnerSession?
+        fun clear()
+        fun markAuthenticated(
+            businessId: String,
+            userId: String,
+            role: UserRole? = null,
+            userSessionId: String? = null,
+            deviceId: String? = null
+        )
+    }
+
+    private val transitionScope = object : SessionTransitionScope {
+        override fun currentSession(): AuthenticatedOwnerSession? = activeSession
+
+        override fun clear() {
+            clearLocked()
+        }
+
+        override fun markAuthenticated(
+            businessId: String,
+            userId: String,
+            role: UserRole?,
+            userSessionId: String?,
+            deviceId: String?
+        ) {
+            markAuthenticatedLocked(
+                businessId = businessId,
+                userId = userId,
+                role = role,
+                userSessionId = userSessionId,
+                deviceId = deviceId
+            )
+        }
+    }
+
     fun markAuthenticated(businessId: String, ownerId: String) {
         markAuthenticated(
             businessId = businessId,
@@ -82,17 +118,33 @@ class ProcessAuthSessionStore {
         deviceId: String? = null
     ) {
         stateLock.withLock {
-            val generation = ++sessionGenerationCounter
-            activeSession = AuthenticatedOwnerSession(
+            markAuthenticatedLocked(
                 businessId = businessId,
-                ownerId = userId,
-                sessionGeneration = generation,
+                userId = userId,
                 role = role,
                 userSessionId = userSessionId,
                 deviceId = deviceId
             )
-            invalidateAllLeasesLocked(SessionInvalidationReason.REPLACED)
         }
+    }
+
+    private fun markAuthenticatedLocked(
+        businessId: String,
+        userId: String,
+        role: UserRole?,
+        userSessionId: String?,
+        deviceId: String?
+    ) {
+        val generation = ++sessionGenerationCounter
+        activeSession = AuthenticatedOwnerSession(
+            businessId = businessId,
+            ownerId = userId,
+            sessionGeneration = generation,
+            role = role,
+            userSessionId = userSessionId,
+            deviceId = deviceId
+        )
+        invalidateAllLeasesLocked(SessionInvalidationReason.REPLACED)
     }
 
     fun isAuthenticatedFor(businessId: String, ownerId: String): Boolean {
@@ -106,10 +158,14 @@ class ProcessAuthSessionStore {
 
     fun clear() {
         stateLock.withLock {
-            sessionGenerationCounter++
-            activeSession = null
-            invalidateAllLeasesLocked(SessionInvalidationReason.CLEARED)
+            clearLocked()
         }
+    }
+
+    private fun clearLocked() {
+        sessionGenerationCounter++
+        activeSession = null
+        invalidateAllLeasesLocked(SessionInvalidationReason.CLEARED)
     }
 
     fun acquireMutationLease(): SessionMutationLease? {
@@ -121,6 +177,23 @@ class ProcessAuthSessionStore {
             )
             activeMutationLeases.add(lease)
             lease
+        }
+    }
+
+    /**
+     * Executes a synchronous, non-suspending commit critical section (such as Room's
+     * runInTransaction) strictly serialized against clear(), markAuthenticated(), and
+     * executeWithVerifiedLease(). Session invalidation/replacement in [onCommit] is
+     * applied ONLY if [block] returns normally without throwing.
+     */
+    fun <T> executeSerializedCommit(
+        block: () -> T,
+        onCommit: SessionTransitionScope.(T) -> Unit
+    ): T {
+        return stateLock.withLock {
+            val result = block()
+            transitionScope.onCommit(result)
+            result
         }
     }
 

@@ -402,43 +402,44 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
-        private fun tableExists(db: SupportSQLiteDatabase, tableName: String): Boolean {
-            return db.query(
-                "SELECT 1 FROM `sqlite_master` WHERE `type` = 'table' AND `name` = ? LIMIT 1",
-                arrayOf(tableName)
-            ).use { cursor -> cursor.moveToFirst() }
-        }
+        internal data class ManagedTriggerSpec(
+            val name: String,
+            val tableName: String,
+            val createSql: String
+        )
 
-        internal fun installConstraintTriggers(db: SupportSQLiteDatabase) {
-            if (tableExists(db, "businesses")) {
-                db.execSQL(
-                    """
-                    CREATE TRIGGER IF NOT EXISTS `trg_businesses_validate_insert`
+        private val canonicalTriggerSpecs: List<ManagedTriggerSpec> = listOf(
+            ManagedTriggerSpec(
+                name = "trg_businesses_validate_insert",
+                tableName = "businesses",
+                createSql = """
+                    CREATE TRIGGER `trg_businesses_validate_insert`
                     BEFORE INSERT ON `businesses`
                     WHEN NEW.`business_status` NOT IN ('ACTIVE', 'INACTIVE', 'SUSPENDED')
                       OR NEW.`registration_status` NOT IN ('LOCAL_ONLY', 'PENDING', 'VERIFIED', 'REJECTED')
                     BEGIN
                         SELECT RAISE(ABORT, 'CHECK constraint failed: invalid businesses status');
                     END
-                    """.trimIndent()
-                )
-                db.execSQL(
-                    """
-                    CREATE TRIGGER IF NOT EXISTS `trg_businesses_validate_update`
+                """.trimIndent()
+            ),
+            ManagedTriggerSpec(
+                name = "trg_businesses_validate_update",
+                tableName = "businesses",
+                createSql = """
+                    CREATE TRIGGER `trg_businesses_validate_update`
                     BEFORE UPDATE ON `businesses`
                     WHEN NEW.`business_status` NOT IN ('ACTIVE', 'INACTIVE', 'SUSPENDED')
                       OR NEW.`registration_status` NOT IN ('LOCAL_ONLY', 'PENDING', 'VERIFIED', 'REJECTED')
                     BEGIN
                         SELECT RAISE(ABORT, 'CHECK constraint failed: invalid businesses status');
                     END
-                    """.trimIndent()
-                )
-            }
-
-            if (tableExists(db, "users")) {
-                db.execSQL(
-                    """
-                    CREATE TRIGGER IF NOT EXISTS `trg_users_validate_insert`
+                """.trimIndent()
+            ),
+            ManagedTriggerSpec(
+                name = "trg_users_validate_insert",
+                tableName = "users",
+                createSql = """
+                    CREATE TRIGGER `trg_users_validate_insert`
                     BEFORE INSERT ON `users`
                     WHEN NEW.`role` NOT IN ('OWNER', 'EMPLOYEE')
                       OR NEW.`status` NOT IN ('ACTIVE', 'INACTIVE')
@@ -446,11 +447,13 @@ abstract class AppDatabase : RoomDatabase() {
                     BEGIN
                         SELECT RAISE(ABORT, 'CHECK constraint failed: invalid users attributes');
                     END
-                    """.trimIndent()
-                )
-                db.execSQL(
-                    """
-                    CREATE TRIGGER IF NOT EXISTS `trg_users_validate_update`
+                """.trimIndent()
+            ),
+            ManagedTriggerSpec(
+                name = "trg_users_validate_update",
+                tableName = "users",
+                createSql = """
+                    CREATE TRIGGER `trg_users_validate_update`
                     BEFORE UPDATE ON `users`
                     WHEN NEW.`role` NOT IN ('OWNER', 'EMPLOYEE')
                       OR NEW.`status` NOT IN ('ACTIVE', 'INACTIVE')
@@ -458,11 +461,13 @@ abstract class AppDatabase : RoomDatabase() {
                     BEGIN
                         SELECT RAISE(ABORT, 'CHECK constraint failed: invalid users attributes');
                     END
-                    """.trimIndent()
-                )
-                db.execSQL(
-                    """
-                    CREATE TRIGGER IF NOT EXISTS `trg_users_preserve_active_owner`
+                """.trimIndent()
+            ),
+            ManagedTriggerSpec(
+                name = "trg_users_preserve_active_owner",
+                tableName = "users",
+                createSql = """
+                    CREATE TRIGGER `trg_users_preserve_active_owner`
                     BEFORE UPDATE ON `users`
                     WHEN OLD.`role` = 'OWNER'
                       AND OLD.`status` = 'ACTIVE'
@@ -481,11 +486,13 @@ abstract class AppDatabase : RoomDatabase() {
                               AND `id` != OLD.`id`
                         );
                     END
-                    """.trimIndent()
-                )
-                db.execSQL(
-                    """
-                    CREATE TRIGGER IF NOT EXISTS `trg_users_preserve_active_owner_delete`
+                """.trimIndent()
+            ),
+            ManagedTriggerSpec(
+                name = "trg_users_preserve_active_owner_delete",
+                tableName = "users",
+                createSql = """
+                    CREATE TRIGGER `trg_users_preserve_active_owner_delete`
                     BEFORE DELETE ON `users`
                     WHEN OLD.`role` = 'OWNER' AND OLD.`status` = 'ACTIVE'
                     BEGIN
@@ -498,37 +505,37 @@ abstract class AppDatabase : RoomDatabase() {
                               AND `id` != OLD.`id`
                         );
                     END
-                    """.trimIndent()
-                )
-            }
-
-            if (tableExists(db, "user_permissions")) {
-                db.execSQL(
-                    """
-                    CREATE TRIGGER IF NOT EXISTS `trg_user_permissions_validate_insert`
+                """.trimIndent()
+            ),
+            ManagedTriggerSpec(
+                name = "trg_user_permissions_validate_insert",
+                tableName = "user_permissions",
+                createSql = """
+                    CREATE TRIGGER `trg_user_permissions_validate_insert`
                     BEFORE INSERT ON `user_permissions`
                     WHEN NEW.`is_allowed` NOT IN (0, 1)
                     BEGIN
                         SELECT RAISE(ABORT, 'CHECK constraint failed: user_permissions.is_allowed must be 0 or 1');
                     END
-                    """.trimIndent()
-                )
-                db.execSQL(
-                    """
-                    CREATE TRIGGER IF NOT EXISTS `trg_user_permissions_validate_update`
+                """.trimIndent()
+            ),
+            ManagedTriggerSpec(
+                name = "trg_user_permissions_validate_update",
+                tableName = "user_permissions",
+                createSql = """
+                    CREATE TRIGGER `trg_user_permissions_validate_update`
                     BEFORE UPDATE ON `user_permissions`
                     WHEN NEW.`is_allowed` NOT IN (0, 1)
                     BEGIN
                         SELECT RAISE(ABORT, 'CHECK constraint failed: user_permissions.is_allowed must be 0 or 1');
                     END
-                    """.trimIndent()
-                )
-            }
-
-            if (tableExists(db, "registered_devices")) {
-                db.execSQL(
-                    """
-                    CREATE TRIGGER IF NOT EXISTS `trg_registered_devices_validate_insert`
+                """.trimIndent()
+            ),
+            ManagedTriggerSpec(
+                name = "trg_registered_devices_validate_insert",
+                tableName = "registered_devices",
+                createSql = """
+                    CREATE TRIGGER `trg_registered_devices_validate_insert`
                     BEFORE INSERT ON `registered_devices`
                     WHEN NEW.`device_type` NOT IN ('PHONE', 'TABLET', 'OTHER')
                       OR NEW.`status` NOT IN ('ACTIVE', 'REVOKED', 'REPLACED')
@@ -536,11 +543,13 @@ abstract class AppDatabase : RoomDatabase() {
                     BEGIN
                         SELECT RAISE(ABORT, 'CHECK constraint failed: invalid registered_devices attributes');
                     END
-                    """.trimIndent()
-                )
-                db.execSQL(
-                    """
-                    CREATE TRIGGER IF NOT EXISTS `trg_registered_devices_validate_update`
+                """.trimIndent()
+            ),
+            ManagedTriggerSpec(
+                name = "trg_registered_devices_validate_update",
+                tableName = "registered_devices",
+                createSql = """
+                    CREATE TRIGGER `trg_registered_devices_validate_update`
                     BEFORE UPDATE ON `registered_devices`
                     WHEN NEW.`device_type` NOT IN ('PHONE', 'TABLET', 'OTHER')
                       OR NEW.`status` NOT IN ('ACTIVE', 'REVOKED', 'REPLACED')
@@ -548,11 +557,13 @@ abstract class AppDatabase : RoomDatabase() {
                     BEGIN
                         SELECT RAISE(ABORT, 'CHECK constraint failed: invalid registered_devices attributes');
                     END
-                    """.trimIndent()
-                )
-                db.execSQL(
-                    """
-                    CREATE TRIGGER IF NOT EXISTS `trg_registered_devices_one_primary_active_insert`
+                """.trimIndent()
+            ),
+            ManagedTriggerSpec(
+                name = "trg_registered_devices_one_primary_active_insert",
+                tableName = "registered_devices",
+                createSql = """
+                    CREATE TRIGGER `trg_registered_devices_one_primary_active_insert`
                     BEFORE INSERT ON `registered_devices`
                     WHEN NEW.`is_primary` = 1 AND NEW.`status` = 'ACTIVE'
                     BEGIN
@@ -564,11 +575,13 @@ abstract class AppDatabase : RoomDatabase() {
                               AND `status` = 'ACTIVE'
                         );
                     END
-                    """.trimIndent()
-                )
-                db.execSQL(
-                    """
-                    CREATE TRIGGER IF NOT EXISTS `trg_registered_devices_one_primary_active_update`
+                """.trimIndent()
+            ),
+            ManagedTriggerSpec(
+                name = "trg_registered_devices_one_primary_active_update",
+                tableName = "registered_devices",
+                createSql = """
+                    CREATE TRIGGER `trg_registered_devices_one_primary_active_update`
                     BEFORE UPDATE ON `registered_devices`
                     WHEN NEW.`is_primary` = 1 AND NEW.`status` = 'ACTIVE'
                     BEGIN
@@ -581,14 +594,13 @@ abstract class AppDatabase : RoomDatabase() {
                               AND `id` != NEW.`id`
                         );
                     END
-                    """.trimIndent()
-                )
-            }
-
-            if (tableExists(db, "user_sessions")) {
-                db.execSQL(
-                    """
-                    CREATE TRIGGER IF NOT EXISTS `trg_user_sessions_validate_insert`
+                """.trimIndent()
+            ),
+            ManagedTriggerSpec(
+                name = "trg_user_sessions_validate_insert",
+                tableName = "user_sessions",
+                createSql = """
+                    CREATE TRIGGER `trg_user_sessions_validate_insert`
                     BEFORE INSERT ON `user_sessions`
                     WHEN NEW.`status` NOT IN ('ACTIVE', 'LOCKED', 'ENDED')
                       OR (NEW.`status` = 'ACTIVE' AND (NEW.`locked_at` IS NOT NULL OR NEW.`ended_at` IS NOT NULL))
@@ -597,11 +609,13 @@ abstract class AppDatabase : RoomDatabase() {
                     BEGIN
                         SELECT RAISE(ABORT, 'CHECK constraint failed: invalid user_sessions state or timestamps');
                     END
-                    """.trimIndent()
-                )
-                db.execSQL(
-                    """
-                    CREATE TRIGGER IF NOT EXISTS `trg_user_sessions_validate_update`
+                """.trimIndent()
+            ),
+            ManagedTriggerSpec(
+                name = "trg_user_sessions_validate_update",
+                tableName = "user_sessions",
+                createSql = """
+                    CREATE TRIGGER `trg_user_sessions_validate_update`
                     BEFORE UPDATE ON `user_sessions`
                     WHEN NEW.`status` NOT IN ('ACTIVE', 'LOCKED', 'ENDED')
                       OR (NEW.`status` = 'ACTIVE' AND (NEW.`locked_at` IS NOT NULL OR NEW.`ended_at` IS NOT NULL))
@@ -610,11 +624,13 @@ abstract class AppDatabase : RoomDatabase() {
                     BEGIN
                         SELECT RAISE(ABORT, 'CHECK constraint failed: invalid user_sessions state or timestamps');
                     END
-                    """.trimIndent()
-                )
-                db.execSQL(
-                    """
-                    CREATE TRIGGER IF NOT EXISTS `trg_user_sessions_one_active_per_device_insert`
+                """.trimIndent()
+            ),
+            ManagedTriggerSpec(
+                name = "trg_user_sessions_one_active_per_device_insert",
+                tableName = "user_sessions",
+                createSql = """
+                    CREATE TRIGGER `trg_user_sessions_one_active_per_device_insert`
                     BEFORE INSERT ON `user_sessions`
                     WHEN NEW.`status` = 'ACTIVE'
                     BEGIN
@@ -626,11 +642,13 @@ abstract class AppDatabase : RoomDatabase() {
                               AND `status` = 'ACTIVE'
                         );
                     END
-                    """.trimIndent()
-                )
-                db.execSQL(
-                    """
-                    CREATE TRIGGER IF NOT EXISTS `trg_user_sessions_one_active_per_device_update`
+                """.trimIndent()
+            ),
+            ManagedTriggerSpec(
+                name = "trg_user_sessions_one_active_per_device_update",
+                tableName = "user_sessions",
+                createSql = """
+                    CREATE TRIGGER `trg_user_sessions_one_active_per_device_update`
                     BEFORE UPDATE ON `user_sessions`
                     WHEN NEW.`status` = 'ACTIVE'
                     BEGIN
@@ -643,39 +661,39 @@ abstract class AppDatabase : RoomDatabase() {
                               AND `id` != NEW.`id`
                         );
                     END
-                    """.trimIndent()
-                )
-            }
-
-            if (tableExists(db, "business_security_settings")) {
-                db.execSQL(
-                    """
-                    CREATE TRIGGER IF NOT EXISTS `trg_business_security_settings_validate_insert`
+                """.trimIndent()
+            ),
+            ManagedTriggerSpec(
+                name = "trg_business_security_settings_validate_insert",
+                tableName = "business_security_settings",
+                createSql = """
+                    CREATE TRIGGER `trg_business_security_settings_validate_insert`
                     BEFORE INSERT ON `business_security_settings`
                     WHEN NEW.`idle_timeout` NOT IN ('FIVE_MINUTES', 'TEN_MINUTES', 'NEVER')
                       OR NEW.`background_timeout` NOT IN ('FIVE_MINUTES', 'TEN_MINUTES', 'NEVER')
                     BEGIN
                         SELECT RAISE(ABORT, 'CHECK constraint failed: invalid auto_lock duration option');
                     END
-                    """.trimIndent()
-                )
-                db.execSQL(
-                    """
-                    CREATE TRIGGER IF NOT EXISTS `trg_business_security_settings_validate_update`
+                """.trimIndent()
+            ),
+            ManagedTriggerSpec(
+                name = "trg_business_security_settings_validate_update",
+                tableName = "business_security_settings",
+                createSql = """
+                    CREATE TRIGGER `trg_business_security_settings_validate_update`
                     BEFORE UPDATE ON `business_security_settings`
                     WHEN NEW.`idle_timeout` NOT IN ('FIVE_MINUTES', 'TEN_MINUTES', 'NEVER')
                       OR NEW.`background_timeout` NOT IN ('FIVE_MINUTES', 'TEN_MINUTES', 'NEVER')
                     BEGIN
                         SELECT RAISE(ABORT, 'CHECK constraint failed: invalid auto_lock duration option');
                     END
-                    """.trimIndent()
-                )
-            }
-
-            if (tableExists(db, "audit_logs")) {
-                db.execSQL(
-                    """
-                    CREATE TRIGGER IF NOT EXISTS `trg_audit_logs_validate_insert`
+                """.trimIndent()
+            ),
+            ManagedTriggerSpec(
+                name = "trg_audit_logs_validate_insert",
+                tableName = "audit_logs",
+                createSql = """
+                    CREATE TRIGGER `trg_audit_logs_validate_insert`
                     BEFORE INSERT ON `audit_logs`
                     WHEN trim(NEW.`action`) = ''
                       OR trim(NEW.`entity_type`) = ''
@@ -686,11 +704,13 @@ abstract class AppDatabase : RoomDatabase() {
                     BEGIN
                         SELECT RAISE(ABORT, 'CHECK constraint failed: invalid audit_logs metadata or actor invariant');
                     END
-                    """.trimIndent()
-                )
-                db.execSQL(
-                    """
-                    CREATE TRIGGER IF NOT EXISTS `trg_audit_logs_actor_active_insert`
+                """.trimIndent()
+            ),
+            ManagedTriggerSpec(
+                name = "trg_audit_logs_actor_active_insert",
+                tableName = "audit_logs",
+                createSql = """
+                    CREATE TRIGGER `trg_audit_logs_actor_active_insert`
                     BEFORE INSERT ON `audit_logs`
                     WHEN NEW.`actor_type` = 'USER'
                     BEGIN
@@ -702,32 +722,35 @@ abstract class AppDatabase : RoomDatabase() {
                               AND `status` = 'ACTIVE'
                         );
                     END
-                    """.trimIndent()
-                )
-                db.execSQL(
-                    """
-                    CREATE TRIGGER IF NOT EXISTS `trg_audit_logs_no_update`
+                """.trimIndent()
+            ),
+            ManagedTriggerSpec(
+                name = "trg_audit_logs_no_update",
+                tableName = "audit_logs",
+                createSql = """
+                    CREATE TRIGGER `trg_audit_logs_no_update`
                     BEFORE UPDATE ON `audit_logs`
                     BEGIN
                         SELECT RAISE(ABORT, 'audit_logs is append-only');
                     END
-                    """.trimIndent()
-                )
-                db.execSQL(
-                    """
-                    CREATE TRIGGER IF NOT EXISTS `trg_audit_logs_no_delete`
+                """.trimIndent()
+            ),
+            ManagedTriggerSpec(
+                name = "trg_audit_logs_no_delete",
+                tableName = "audit_logs",
+                createSql = """
+                    CREATE TRIGGER `trg_audit_logs_no_delete`
                     BEFORE DELETE ON `audit_logs`
                     BEGIN
                         SELECT RAISE(ABORT, 'audit_logs is append-only');
                     END
-                    """.trimIndent()
-                )
-            }
-
-            if (tableExists(db, "onboarding_progress")) {
-                db.execSQL(
-                    """
-                    CREATE TRIGGER IF NOT EXISTS `trg_onboarding_progress_validate_insert`
+                """.trimIndent()
+            ),
+            ManagedTriggerSpec(
+                name = "trg_onboarding_progress_validate_insert",
+                tableName = "onboarding_progress",
+                createSql = """
+                    CREATE TRIGGER `trg_onboarding_progress_validate_insert`
                     BEFORE INSERT ON `onboarding_progress`
                     WHEN trim(NEW.`step_code`) = ''
                       OR NEW.`status` NOT IN ('NOT_STARTED', 'IN_PROGRESS', 'COMPLETED', 'SKIPPED')
@@ -736,11 +759,13 @@ abstract class AppDatabase : RoomDatabase() {
                     BEGIN
                         SELECT RAISE(ABORT, 'CHECK constraint failed: invalid onboarding_progress state or completed_at');
                     END
-                    """.trimIndent()
-                )
-                db.execSQL(
-                    """
-                    CREATE TRIGGER IF NOT EXISTS `trg_onboarding_progress_validate_update`
+                """.trimIndent()
+            ),
+            ManagedTriggerSpec(
+                name = "trg_onboarding_progress_validate_update",
+                tableName = "onboarding_progress",
+                createSql = """
+                    CREATE TRIGGER `trg_onboarding_progress_validate_update`
                     BEFORE UPDATE ON `onboarding_progress`
                     WHEN trim(NEW.`step_code`) = ''
                       OR NEW.`status` NOT IN ('NOT_STARTED', 'IN_PROGRESS', 'COMPLETED', 'SKIPPED')
@@ -749,12 +774,177 @@ abstract class AppDatabase : RoomDatabase() {
                     BEGIN
                         SELECT RAISE(ABORT, 'CHECK constraint failed: invalid onboarding_progress state or completed_at');
                     END
-                    """.trimIndent()
+                """.trimIndent()
+            )
+        )
+
+        internal fun canonicalTriggerSpecs(): List<ManagedTriggerSpec> = canonicalTriggerSpecs
+
+        private fun tableExists(db: SupportSQLiteDatabase, tableName: String): Boolean {
+            return db.query(
+                "SELECT 1 FROM `sqlite_master` WHERE `type` = 'table' AND `name` = ? LIMIT 1",
+                arrayOf(tableName)
+            ).use { cursor -> cursor.moveToFirst() }
+        }
+
+        private data class TriggerMasterRecord(
+            val tableName: String,
+            val sql: String
+        )
+
+        private fun readTriggerMasterRecord(
+            db: SupportSQLiteDatabase,
+            triggerName: String
+        ): TriggerMasterRecord? {
+            return db.query(
+                "SELECT `tbl_name`, `sql` FROM `sqlite_master` WHERE `type` = 'trigger' AND `name` = ? LIMIT 1",
+                arrayOf(triggerName)
+            ).use { cursor ->
+                if (!cursor.moveToFirst()) return@use null
+                val tblName = cursor.getString(0) ?: ""
+                val sql = cursor.getString(1) ?: ""
+                TriggerMasterRecord(tableName = tblName, sql = sql)
+            }
+        }
+
+        internal fun normalizeTriggerSql(sql: String): String {
+            val trimmed = sql.trim().trimEnd(';').trim()
+            val out = StringBuilder(trimmed.length)
+            var inSingleQuote = false
+            var inBacktick = false
+            var pendingSpace = false
+            var i = 0
+            while (i < trimmed.length) {
+                val ch = trimmed[i]
+                when {
+                    inSingleQuote -> {
+                        out.append(ch)
+                        if (ch == '\'') {
+                            if (i + 1 < trimmed.length && trimmed[i + 1] == '\'') {
+                                i++
+                                out.append(trimmed[i])
+                            } else {
+                                inSingleQuote = false
+                            }
+                        }
+                    }
+                    inBacktick -> {
+                        out.append(ch)
+                        if (ch == '`') {
+                            inBacktick = false
+                        }
+                    }
+                    ch == '\'' -> {
+                        if (pendingSpace && out.isNotEmpty()) {
+                            out.append(' ')
+                        }
+                        pendingSpace = false
+                        inSingleQuote = true
+                        out.append(ch)
+                    }
+                    ch == '`' -> {
+                        if (pendingSpace && out.isNotEmpty()) {
+                            out.append(' ')
+                        }
+                        pendingSpace = false
+                        inBacktick = true
+                        out.append(ch)
+                    }
+                    ch.isWhitespace() -> {
+                        if (out.isNotEmpty()) {
+                            pendingSpace = true
+                        }
+                    }
+                    else -> {
+                        if (pendingSpace && out.isNotEmpty()) {
+                            out.append(' ')
+                        }
+                        pendingSpace = false
+                        out.append(ch)
+                    }
+                }
+                i++
+            }
+            return out.toString()
+        }
+
+        internal fun installConstraintTriggers(db: SupportSQLiteDatabase) {
+            if (db.isReadOnly) {
+                verifyManagedTriggersStrict(db)
+                return
+            }
+
+            val applicableSpecs = canonicalTriggerSpecs.filter { tableExists(db, it.tableName) }
+            if (applicableSpecs.isEmpty()) return
+
+            val pendingActions = mutableListOf<Pair<ManagedTriggerSpec, Boolean>>() // Boolean: needsDropFirst
+            for (spec in applicableSpecs) {
+                val existing = readTriggerMasterRecord(db, spec.name)
+                if (existing == null) {
+                    pendingActions.add(spec to false)
+                } else {
+                    val matchesTable = existing.tableName == spec.tableName
+                    val matchesSql = normalizeTriggerSql(existing.sql) == normalizeTriggerSql(spec.createSql)
+                    if (!matchesTable || !matchesSql) {
+                        pendingActions.add(spec to true)
+                    }
+                }
+            }
+
+            if (pendingActions.isNotEmpty()) {
+                val ownTransaction = !db.inTransaction()
+                if (ownTransaction) {
+                    db.beginTransaction()
+                }
+                try {
+                    for ((spec, needsDrop) in pendingActions) {
+                        if (needsDrop) {
+                            db.execSQL("DROP TRIGGER IF EXISTS `${spec.name}`")
+                        }
+                        db.execSQL(spec.createSql)
+                    }
+                    if (ownTransaction) {
+                        db.setTransactionSuccessful()
+                    }
+                } finally {
+                    if (ownTransaction) {
+                        db.endTransaction()
+                    }
+                }
+            }
+
+            verifyManagedTriggersStrict(db)
+        }
+
+        internal fun verifyManagedTriggersStrict(db: SupportSQLiteDatabase) {
+            val applicableSpecs = canonicalTriggerSpecs.filter { tableExists(db, it.tableName) }
+            val diagnostics = mutableListOf<String>()
+            for (spec in applicableSpecs) {
+                val actual = readTriggerMasterRecord(db, spec.name)
+                when {
+                    actual == null -> {
+                        diagnostics.add("missing trigger `${spec.name}` on `${spec.tableName}`")
+                    }
+                    actual.tableName != spec.tableName -> {
+                        diagnostics.add(
+                            "trigger `${spec.name}` table mismatch: expected `${spec.tableName}`, actual `${actual.tableName}`"
+                        )
+                    }
+                    normalizeTriggerSql(actual.sql) != normalizeTriggerSql(spec.createSql) -> {
+                        diagnostics.add(
+                            "trigger `${spec.name}` SQL drift detected (readOnly=${db.isReadOnly}): actual=`${normalizeTriggerSql(actual.sql)}` != canonical=`${normalizeTriggerSql(spec.createSql)}`"
+                        )
+                    }
+                }
+            }
+            if (diagnostics.isNotEmpty()) {
+                throw IllegalStateException(
+                    "Canonical constraint trigger verification failed (${diagnostics.size} issue(s)): ${diagnostics.joinToString("; ")}"
                 )
             }
         }
 
-        private val constraintCallback = object : Callback() {
+        internal val constraintCallback = object : Callback() {
             override fun onCreate(db: SupportSQLiteDatabase) {
                 super.onCreate(db)
                 installConstraintTriggers(db)
@@ -767,6 +957,8 @@ abstract class AppDatabase : RoomDatabase() {
                         db.setForeignKeyConstraintsEnabled(true)
                     }
                     installConstraintTriggers(db)
+                } else {
+                    verifyManagedTriggersStrict(db)
                 }
             }
         }
