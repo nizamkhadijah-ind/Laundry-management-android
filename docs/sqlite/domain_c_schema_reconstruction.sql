@@ -16,7 +16,6 @@ CREATE TABLE `production_workflows` (
   `created_at` INTEGER NOT NULL,
   `updated_at` INTEGER NOT NULL,
   UNIQUE (`business_id`, `id`)
-  ,UNIQUE (business_id,id)
   ,CHECK (workflow_type IN ('SIMPLE','MEDIUM','DETAILED','CUSTOM'))
   ,CHECK (is_default IN (0,1))
   ,CHECK (status IN ('ACTIVE','INACTIVE'))
@@ -39,7 +38,6 @@ CREATE TABLE `production_stages` (
   ,UNIQUE (business_id,workflow_id,id)
   ,UNIQUE (business_id,workflow_id,stage_code)
   ,UNIQUE (business_id,workflow_id,sequence_number)
-  ,UNIQUE (business_id,workflow_id,id)
   ,CHECK (sequence_number>0)
   ,CHECK (is_required IN (0,1))
   ,CHECK (is_active IN (0,1))
@@ -67,7 +65,6 @@ CREATE TABLE `order_item_production_stages` (
   UNIQUE (`business_id`, `id`)
   ,UNIQUE (business_id,order_id,order_item_id,id)
   ,UNIQUE (business_id,order_item_id,sequence_number)
-  ,UNIQUE (business_id,order_id,order_item_id,id)
   ,CHECK (status IN ('PENDING','IN_PROGRESS','COMPLETED','SKIPPED'))
   ,CHECK (is_required_snapshot IN (0,1))
   ,CHECK (sequence_number>0 AND workflow_version>0)
@@ -141,7 +138,6 @@ CREATE TABLE `task_assignees` (
   `unassigned_at` INTEGER,
   `status` TEXT NOT NULL,
   UNIQUE (`business_id`, `id`)
-  ,UNIQUE (business_id,id)
   ,CHECK (status IN ('ACTIVE','COMPLETED','REMOVED'))
   ,CHECK (unassigned_at IS NULL OR unassigned_at>=assigned_at)
   ,FOREIGN KEY (business_id,task_id) REFERENCES tasks (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
@@ -164,7 +160,6 @@ CREATE TABLE `quality_checks` (
   UNIQUE (`business_id`, `id`)
   ,UNIQUE (business_id,order_id,order_item_id,id)
   ,UNIQUE (business_id,order_item_id,attempt_number)
-  ,UNIQUE (business_id,order_id,order_item_id,id)
   ,CHECK (attempt_number>0)
   ,CHECK (check_status IN ('PASS','FAIL'))
   ,FOREIGN KEY (business_id,order_id,order_item_id) REFERENCES order_items (business_id,order_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
@@ -250,7 +245,6 @@ CREATE TABLE `order_handovers` (
   UNIQUE (`business_id`, `id`)
   ,UNIQUE (business_id,order_id,id)
   ,UNIQUE (business_id,order_id,handover_number)
-  ,UNIQUE (business_id,order_id,id)
   ,CHECK (handover_status IN ('COMPLETED','CANCELLED'))
   ,CHECK (payment_override_used IN (0,1))
   ,CHECK ((payment_override_used=1 AND length(trim(coalesce(override_reason,'')))>0) OR payment_override_used=0)
@@ -295,7 +289,6 @@ CREATE TABLE `incidents` (
   UNIQUE (`business_id`, `id`)
   ,UNIQUE (business_id,order_id,id)
   ,UNIQUE (business_id,incident_number)
-  ,UNIQUE (business_id,order_id,id)
   ,CHECK (incident_type IN ('DAMAGE','LOST','STAIN','COLOR_BLEED','MISMATCH','OTHER'))
   ,CHECK (severity IN ('LOW','MEDIUM','HIGH'))
   ,CHECK (status IN ('OPEN','INVESTIGATING','RESOLVED','CLOSED'))
@@ -391,4 +384,29 @@ BEGIN
  SELECT CASE WHEN COALESCE((SELECT SUM(quantity) FROM order_item_storage WHERE business_id=NEW.business_id AND order_item_id=NEW.order_item_id AND removed_at IS NULL AND id<>OLD.id),0)+NEW.quantity >
    (SELECT CASE WHEN unit_code_snapshot='KG' THEN COALESCE(actual_weight_grams,0) ELSE quantity END FROM order_items WHERE business_id=NEW.business_id AND id=NEW.order_item_id)
  THEN RAISE(ABORT,'storage quantity exceeds remaining item quantity') END;
+END;
+
+
+CREATE TRIGGER trg_c12_handover_validate_on_complete BEFORE UPDATE OF handover_status ON order_handovers
+WHEN NEW.handover_status='COMPLETED' AND OLD.handover_status<>'COMPLETED'
+BEGIN
+ SELECT CASE WHEN COALESCE((SELECT SUM(hi.quantity_handed_over)
+   FROM order_handover_items hi WHERE hi.business_id=NEW.business_id AND hi.handover_id=NEW.id),0) >
+   (SELECT CASE WHEN oi.unit_code_snapshot='KG' THEN COALESCE(oi.actual_weight_grams,0) ELSE oi.quantity END
+    FROM order_items oi WHERE oi.business_id=NEW.business_id AND oi.id=NEW.order_id)
+ THEN RAISE(ABORT,'handover exceeds ordered item quantity') END;
+END;
+CREATE TRIGGER trg_c15_incident_item_insert BEFORE INSERT ON rework_jobs
+WHEN NEW.incident_id IS NOT NULL
+BEGIN
+ SELECT CASE WHEN (SELECT order_item_id FROM incidents WHERE business_id=NEW.business_id AND id=NEW.incident_id) IS NOT NULL
+   AND (SELECT order_item_id FROM incidents WHERE business_id=NEW.business_id AND id=NEW.incident_id)<>NEW.order_item_id
+ THEN RAISE(ABORT,'rework incident item must match rework item or be order-level') END;
+END;
+CREATE TRIGGER trg_c15_incident_item_update BEFORE UPDATE OF incident_id,order_item_id ON rework_jobs
+WHEN NEW.incident_id IS NOT NULL
+BEGIN
+ SELECT CASE WHEN (SELECT order_item_id FROM incidents WHERE business_id=NEW.business_id AND id=NEW.incident_id) IS NOT NULL
+   AND (SELECT order_item_id FROM incidents WHERE business_id=NEW.business_id AND id=NEW.incident_id)<>NEW.order_item_id
+ THEN RAISE(ABORT,'rework incident item must match rework item or be order-level') END;
 END;
