@@ -7,9 +7,9 @@
 ## Bukti eksekusi
 
 GitHub Actions workflow **Reconstructed SQLite schema validation**, run #32:  
-https://github.com/nizamkhadijah-ind/Laundry-management-android/actions/runs/48679292847
+https://github.com/nizamkhadijah-ind/Laundry-management-android/actions/runs/48679950883
 
-Commit yang diuji: `3edf73a56fc71d3c937089f3ff084bf3af51965e`  
+Commit yang diuji: `fe1a034e26c9f8dbf338d89f9f5a4a73e9c39b7e`  
 SQLite runtime pada runner: `3.46.1`.
 
 ## Hasil
@@ -24,7 +24,7 @@ SQLite runtime pada runner: `3.46.1`.
 | Triggers | 99 |
 | FK parent candidate-key audit | PASS |
 | `PRAGMA foreign_key_check` | 0 violation |
-| Exact table inventory | PASS |
+| Exact table inventory + per-table FK count manifest | PASS |\n| Duplicate non-partial UNIQUE index signatures | 0 |
 | Critical trigger inventory | PASS |
 | Selected behavioral negative tests | PASS |
 
