@@ -58,10 +58,10 @@
 ## 4. Kontrak fisik per tabel
 
 ### G1 business_settings
-Kolom: id, business_id, setting_key, setting_value, value_type, updated_by_user_id?, updated_at. UNIQUE(business_id,id), UNIQUE(business_id,setting_key). FK business A1 dan nullable actor A2. CHECK value_type STRING/NUMBER/BOOLEAN/JSON; setting_key nonempty. Value divalidasi sesuai value_type. Sensitif tidak boleh menyimpan credential/token plaintext; secret management mengikuti security spec. Update G1 dan append G2 atomik untuk key yang wajib versioned.
+Kolom: id, business_id, setting_key, setting_value, value_type, updated_by_user_id?, updated_at. UNIQUE(business_id,id), UNIQUE(business_id,setting_key). FK business A1 dan nullable actor A2. CHECK value_type STRING/NUMBER/BOOLEAN/JSON; setting_key nonempty. Value divalidasi terhadap allowlist dan schema key aktif; validasi UI saja tidak cukup. Credential/token/secret/PIN dilarang. Untuk M1-07 allowlist hanya `business.operating_hours` dengan `value_type=JSON`, default `{"schema_version":1,"configured":false,"days":{}}`, dan kontrak lengkap pada DOC-044. Timezone tidak disimpan di G1 karena sudah menjadi `businesses.business_timezone` pada A1.
 
 ### G2 business_setting_versions
-Kolom: id, business_id, setting_key, version_number, setting_value_snapshot, effective_from, effective_until?, changed_by_user_id?, change_reason?, created_at. UNIQUE(business_id,id), UNIQUE(business_id,setting_key,version_number). FK business A1 dan actor A2 nullable. Tidak wajib FK ke G1: snapshot historis harus tetap bertahan walau current setting berubah/hilang. CHECK version_number>0; effective_until>effective_from bila ada. Append-only; satu perubahan setting + version insert atomik.
+Kolom fisik: id, business_id, setting_key, version_number, setting_value_snapshot, effective_from, changed_by_user_id?, change_reason?, created_at. UNIQUE(business_id,id), UNIQUE(business_id,setting_key,version_number). FK business A1 dan actor A2 nullable. Tidak wajib FK ke G1: snapshot historis harus tetap bertahan walau current setting berubah atau tidak lagi aktif. CHECK version_number>0. G2 benar-benar append-only: UPDATE dan DELETE ditolak trigger. `effective_until` bukan kolom fisik; rentang akhir versi diturunkan dari `effective_from` versi berikutnya pada business/key yang sama. Perubahan G1 dan insert G2 wajib satu transaksi.
 
 ### G3 document_number_sequences
 Kolom: id, business_id, document_type, period_key, prefix?, next_number, padding_length, reset_policy, updated_at. UNIQUE(business_id,id), UNIQUE(business_id,document_type,period_key). FK business A1. CHECK document_type ORDER/RECEIPT/PAYMENT/EXPENSE/OTHER; period_key NOT NULL (default empty string untuk NEVER); next_number>0; padding_length>=0; reset_policy NEVER/YEARLY/MONTHLY. Sequence allocation menggunakan UPDATE ... RETURNING atau transaction/locking setara; nomor diambil dan dokumen sumber dibuat dalam satu transaksi. Retry tidak boleh mengeluarkan nomor ganda atau memakai nomor yang sudah diterbitkan kembali. Period key harus dihitung dari timezone usaha yang disepakati.
@@ -179,3 +179,15 @@ DOC-036 `docs/TECHNICAL_FINALIZATION_DECISIONS_A-H.md` dan DEC-107–115 pada De
 - G13 promotion_communication_id tetap NULL sampai E26 tersedia; G18/G19 ditunda sampai F19/F22.
 - G6 hanya ORDER_RECEIPT dan PAYMENT_RECEIPT pada MVP; OTHER belum boleh dipakai sebelum source FK/whitelist eksplisit tersedia.
 - G3 sequence monotonik; alokasi nomor dan insert dokumen satu transaksi; jangan mengandalkan SQLite RETURNING tanpa bukti versi minimum perangkat.
+
+
+## Addendum M1-07 — kontrak setting dan histori (DOC-044 / DEC-125)
+
+- M1-07 hanya mengaktifkan `business.operating_hours`; tidak ada generic arbitrary key write.
+- Default berarti belum dikonfigurasi, bukan usaha tutup.
+- Hanya OWNER aktif tenant dapat mengubah; employee ditolak.
+- Nilai identik setelah canonicalization adalah no-op tanpa versi baru.
+- Perubahan efektif mengubah G1 dan menambah G2 versi berikutnya atomik; A6 audit event berada pada transaksi yang sama sesuai dependency M1-05.
+- G2 tidak pernah di-update untuk menutup versi lama. `effective_until` dihitung dari versi berikutnya; seluruh histori tetap immutable.
+- M1-07 menggunakan migration 9→10. G3 dipisahkan ke M1-08 migration 10→11.
+- Acceptance M107-01–M107-20 didefinisikan di DOC-044; seluruhnya masih harus diuji. M1-07 belum TECH-VERIFIED.
