@@ -26,6 +26,7 @@ Pemeriksaan source `main` pada HEAD `1fe013adf89b21c565131cbe56b93902e0b04aa9` m
 **Bukti CI:**
 - Run #187 `48683528067` SUCCESS pada commit induk `5ac4c59102032db805e21dcf5a87a7989a6de540`. Run tersebut masih memverifikasi Room schema v5; bukan bukti untuk implementasi v6 pada HEAD sekarang.
 - Run #188 `48688079206` untuk HEAD `1fe013adf89b21c565131cbe56b93902e0b04aa9` berstatus CANCELLED pada langkah `Run unit tests`. Build, verifikasi schema, dan upload artifact dilewati.
+- Run PR #189 `48691125421` pada commit `9206c4879c714f7a5c77e942700b650fbe3a9672` berstatus SUCCESS: unit tests, assembleDebug, verifikasi Room schema version 6, serta upload APK dan schema artifact berhasil. Ini membuktikan CI/build pada source aplikasi tersebut dan export v6 dihasilkan sebagai artifact; file `6.json` tetap belum terlacak di Git. Run #189 tidak menguji parity fresh-vs-upgrade atau acceptance perangkat.
 - Workflow `.github/workflows/android-debug.yml` masih mencari schema version 5, padahal `AppDatabase.kt` sudah version 6. Ini merupakan blocker CI yang harus dikoreksi menjadi v6 dan diverifikasi lewat PR run baru.
 
 Pengujian fisik E01–E11 dan S01–S05 yang dilaporkan pengguna tetap membuktikan alur pegawai/sesi yang diuji, bukan acceptance audit M1-05. Belum ada bukti uji fisik khusus A6, atomicity audit, atau upgrade v5→v6 pada perangkat. Karena itu M1-05 belum PASS.
@@ -171,7 +172,7 @@ Index harus dicocokkan dengan DAO/query aktual dan diuji menggunakan EXPLAIN QUE
 
 ## 9. Gate
 
-M1-05 berstatus **NOT PASS / BLOCKED**. Entity/DAO, migration, trigger, dan integrasi audit sudah ditemukan pada source HEAD `1fe013a`; namun bukti kelulusan belum lengkap. Exit gate wajib: (1) schema export v6 dihasilkan Room/KSP dan dilacak di Git; (2) unit + migration + negative + rollback tests lulus pada HEAD yang sama; (3) workflow CI memeriksa version 6 dan run pada HEAD/PR final berstatus SUCCESS; (4) uji fisik upgrade v5→v6 dan skenario audit pada perangkat dicatat; (5) tidak ada defect P0/P1 terbuka. Run #187 bukan bukti karena menguji parent v5; run #188 CANCELLED bukan PASS.
+M1-05 berstatus **NOT PASS / BLOCKED**. Entity/DAO, migration, trigger, dan integrasi audit sudah ditemukan pada source HEAD `1fe013a`. PR CI #189 SUCCESS pada commit `9206c48` untuk unit tests, assembleDebug, schema v6 check, dan artifact upload; schema v6 dihasilkan sebagai artifact tetapi belum dilacak di Git. Parity fresh-vs-upgrade, migration/negative/rollback acceptance khusus, uji fisik upgrade v5→v6 dan skenario audit, serta CI pada HEAD dokumentasi final masih harus ditutup. Exit gate: (1) schema export v6 dilacak di Git; (2) migration + parity + negative + rollback tests lulus; (3) CI final SUCCESS; (4) uji fisik dicatat; (5) tidak ada defect P0/P1 terbuka. Run #187 adalah parent v5 dan #188 CANCELLED, bukan bukti v6.
 
 E01–E11 dan S01–S05 tetap tercatat lulus sebagai pengujian alur yang telah dilakukan; pengujian audit tambahan tidak membatalkan hasil tersebut, tetapi wajib dilakukan untuk menutup DEC-091 dan M1-05.
 
