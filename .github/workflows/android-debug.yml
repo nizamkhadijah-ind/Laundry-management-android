@@ -71,29 +71,46 @@ jobs:
       - name: Build Debug APK and export Room schemas
         run: ./gradlew --no-daemon :app:assembleDebug
 
-      - name: Verify Room schema version 6 export
+      - name: Verify Room schema version 7 export
         shell: bash
         run: |
           python3 - <<'PY'
           import json
           from pathlib import Path
 
-          schema_dir = Path("app/schemas")
-          matches = []
-          for path in schema_dir.rglob("*.json") if schema_dir.exists() else []:
-              try:
-                  data = json.loads(path.read_text(encoding="utf-8"))
-              except (OSError, json.JSONDecodeError):
-                  continue
-              if data.get("database", {}).get("version") == 6:
-                  matches.append(path)
+          expected_path = Path(
+              "app/schemas/com.nizamkhadijah.laundrymanagement.data.local.database.AppDatabase/7.json"
+          )
 
-          if len(matches) != 1:
+          if not expected_path.is_file():
               raise SystemExit(
-                  f"Expected exactly one exported Room schema version 6; found {len(matches)}: "
-                  + ", ".join(str(path) for path in matches)
+                  f"Expected Room schema version 7 file does not exist: {expected_path}"
               )
-          print(f"Room schema v6 export verified: {matches[0]}")
+
+          try:
+              data = json.loads(expected_path.read_text(encoding="utf-8"))
+          except OSError as exc:
+              raise SystemExit(
+                  f"Failed to read Room schema version 7 file {expected_path}: {exc}"
+              ) from exc
+          except json.JSONDecodeError as exc:
+              raise SystemExit(
+                  f"Invalid JSON in Room schema version 7 file {expected_path}: {exc}"
+              ) from exc
+
+          if not isinstance(data, dict) or not isinstance(data.get("database"), dict):
+              raise SystemExit(
+                  f"Malformed Room schema JSON in {expected_path}: missing 'database' object"
+              )
+
+          version = data["database"].get("version")
+          if type(version) is not int or version != 7:
+              raise SystemExit(
+                  f"Expected database.version to be integer 7 in {expected_path}, "
+                  f"found {version!r} ({type(version).__name__})"
+              )
+
+          print(f"Room schema v7 export verified: {expected_path} (database.version={version})")
           PY
 
       - name: Upload Debug APK
