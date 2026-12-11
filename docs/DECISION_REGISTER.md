@@ -241,13 +241,20 @@ Status: **APPROVED-USER — delegated technical recommendation**. Keputusan ini 
 
 | ID | Keputusan | Status |
 |---|---|---|
-| DEC-116 | Room schema target dinaikkan bertahap v5→v6 A, v6→v7 B, v7→v8 C, v8→v9 D, v9→v10 G. A1–A5/A11 direbuild aman pada v5→v6; A6/A7 dibuat baru. Schema export 5.json wajib dipulihkan dari source/build otoritatif sebelum migration. | APPROVED-USER — delegated |
+| DEC-116 | Keputusan awal menetapkan Room schema bertahap v5→v6 A, v6→v7 B, v7→v8 C, v8→v9 D, v9→v10 G; A6/A7 dibuat baru dan schema export 5.json harus otoritatif. Klausul rebuild A1–A5/A11 digantikan DEC-124; pemisahan G1/G2 dan G3 menjadi migration 9→10 serta 10→11 ditetapkan DEC-125. | APPROVED-USER — delegated; physical rebuild clause SUPERSEDED by DEC-124; G migration scope refined by DEC-125 |
 | DEC-117 | D20 menunggu F6; G18 menunggu F19; G19 menunggu F22; G13 promotion_communication_id tetap NULL sampai E26. D7 supplier_payment_id reserved dan source posting diblokir sampai D20/F6 tersedia. Tidak boleh membuat placeholder parent. | APPROVED-USER — delegated |
 | DEC-118 | D21 account_transfers wajib memiliki idempotency_key NOT NULL + UNIQUE(business_id,idempotency_key) agar retry tidak membuat dua transfer. | APPROVED-USER — delegated |
 | DEC-119 | G22 backup_files ditambah attachment_id nullable + composite FK ke G14. Baris ATTACHMENT wajib mengisi attachment_id; kategori lain NULL. Backup FULL wajib mencakup semua attachment ACTIVE dan gagal bila ada attachment MISSING. | APPROVED-USER — delegated |
 | DEC-120 | D22 owner funding membatasi CAPITAL_RETURN terhadap net CAPITAL_CONTRIBUTION dan OWNER_LOAN_REPAYMENT terhadap net OWNER_LOAN_RECEIVED per owner/business. Hanya transaksi POSTED yang dihitung; posting dan validasi satu transaksi atomik. | APPROVED-USER — delegated |
 | DEC-121 | A7 SKIPPED wajib completed_at sebagai waktu skip; NOT_STARTED/IN_PROGRESS tidak boleh memiliki completed_at. | APPROVED-USER — delegated |
 | DEC-122 | G3 sequence tidak bergantung pada SQLite RETURNING sebelum minimum SQLite Android dibuktikan. Gunakan write-locked transaction, increment next_number, baca nomor yang dialokasikan, dan insert dokumen dalam transaksi yang sama. | APPROVED-USER — delegated |
+
+
+## DEC-124 — Strategi enforcement CHECK pada Room v6
+
+| ID | Keputusan | Status |
+|---|---|---|
+| DEC-124 | Room Entity/schema export adalah otoritas struktur tabel. Karena Entity A1–A5/A11 tidak mendeklarasikan table-level CHECK, jangan rebuild tabel hanya untuk menambahkan CHECK. Terapkan enum/boolean/status-timestamp invariant menggunakan trigger SQLite BEFORE INSERT dan BEFORE UPDATE dengan RAISE(ABORT), melalui installer SQL kanonis yang sama pada fresh install dan migration. PK/FK/NOT NULL/DEFAULT/UNIQUE tetap native Room. Fresh-v6 dan migrated-v6 wajib parity pada Room structure, index, FK, trigger SQL, identity hash, dan perilaku positif/negatif. Installer tidak boleh menganggap CREATE TRIGGER IF NOT EXISTS sebagai verifikasi definisi trigger. | APPROVED-USER — delegated technical recommendation, 2026-12-11 |
 
 
 ## DEC-125 — Kontrak setting M1-07 dan pemisahan migration M1-08
