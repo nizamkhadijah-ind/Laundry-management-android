@@ -678,6 +678,7 @@ Menyimpan variasi layanan seperti Reguler, Express, dan Same Day.
 Constraint:
 
 * UNIQUE `(business_id, service_id, variant_code)` — DEC-095.
+* UNIQUE `(business_id, service_id, id)` sebagai candidate key untuk composite FK yang memastikan variant yang dipakai order item berasal dari service yang sama.
 
 Validasi:
 
