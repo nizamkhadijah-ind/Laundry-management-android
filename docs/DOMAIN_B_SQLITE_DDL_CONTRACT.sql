@@ -288,3 +288,115 @@ CREATE UNIQUE INDEX ux_b_order_revisions_order_revision ON order_revisions(busin
 --    do not depend on SQLite JSON1 or locale-specific SQL functions.
 -- 6) Cross-row totals, minimum-one-item, idempotency, revision sequencing, approval,
 --    G3 allocation and A6 audit are transaction-level invariants, not row CHECKs.
+
+
+-- Executable row guards. The installer must install these exact statements on fresh v7 and migration v6->v7.
+CREATE TRIGGER trg_b_customers_insert_guard BEFORE INSERT ON customers
+WHEN NEW.customer_number IS NULL OR length(trim(NEW.customer_number))=0 OR NEW.name IS NULL OR length(trim(NEW.name))=0 OR NEW.normalized_name IS NULL OR length(trim(NEW.normalized_name))=0 OR NEW.status NOT IN ('ACTIVE','ARCHIVED') OR (NEW.credit_limit_amount IS NOT NULL AND NEW.credit_limit_amount<0) OR ((NEW.phone IS NULL) != (NEW.normalized_phone IS NULL))
+BEGIN SELECT RAISE(ABORT, 'customer invariant'); END;
+
+CREATE TRIGGER trg_b_customers_update_guard BEFORE UPDATE ON customers
+WHEN NEW.customer_number IS NULL OR length(trim(NEW.customer_number))=0 OR NEW.name IS NULL OR length(trim(NEW.name))=0 OR NEW.normalized_name IS NULL OR length(trim(NEW.normalized_name))=0 OR NEW.status NOT IN ('ACTIVE','ARCHIVED') OR (NEW.credit_limit_amount IS NOT NULL AND NEW.credit_limit_amount<0) OR ((NEW.phone IS NULL) != (NEW.normalized_phone IS NULL))
+BEGIN SELECT RAISE(ABORT, 'customer invariant'); END;
+
+CREATE TRIGGER trg_b_customer_notes_insert_guard BEFORE INSERT ON customer_notes
+WHEN NEW.note_type NOT IN ('GENERAL','SERVICE','COMPLAINT','OTHER') OR NEW.status NOT IN ('ACTIVE','ARCHIVED') OR length(trim(NEW.content))=0
+BEGIN SELECT RAISE(ABORT, 'customer note invariant'); END;
+
+CREATE TRIGGER trg_b_customer_notes_update_guard BEFORE UPDATE ON customer_notes
+WHEN NEW.note_type NOT IN ('GENERAL','SERVICE','COMPLAINT','OTHER') OR NEW.status NOT IN ('ACTIVE','ARCHIVED') OR length(trim(NEW.content))=0
+BEGIN SELECT RAISE(ABORT, 'customer note invariant'); END;
+
+CREATE TRIGGER trg_b_customer_preferences_insert_guard BEFORE INSERT ON customer_preferences
+WHEN length(trim(NEW.preference_key))=0 OR NEW.value_type NOT IN ('STRING','INTEGER','BOOLEAN','JSON') OR length(CAST(NEW.preference_value AS BLOB))>4096 OR (NEW.value_type='BOOLEAN' AND NEW.preference_value NOT IN ('true','false'))
+BEGIN SELECT RAISE(ABORT, 'customer preference invariant'); END;
+
+CREATE TRIGGER trg_b_customer_preferences_update_guard BEFORE UPDATE ON customer_preferences
+WHEN length(trim(NEW.preference_key))=0 OR NEW.value_type NOT IN ('STRING','INTEGER','BOOLEAN','JSON') OR length(CAST(NEW.preference_value AS BLOB))>4096 OR (NEW.value_type='BOOLEAN' AND NEW.preference_value NOT IN ('true','false'))
+BEGIN SELECT RAISE(ABORT, 'customer preference invariant'); END;
+
+CREATE TRIGGER trg_b_customer_follow_ups_insert_guard BEFORE INSERT ON customer_follow_ups
+WHEN NEW.follow_up_type NOT IN ('SERVICE','COMPLAINT','PAYMENT','OTHER') OR NEW.status NOT IN ('PENDING','COMPLETED','CANCELLED') OR (NEW.status='PENDING' AND (NEW.completed_at IS NOT NULL OR NEW.cancelled_at IS NOT NULL)) OR (NEW.status='COMPLETED' AND (NEW.completed_at IS NULL OR NEW.cancelled_at IS NOT NULL)) OR (NEW.status='CANCELLED' AND (NEW.cancelled_at IS NULL OR NEW.completed_at IS NOT NULL))
+BEGIN SELECT RAISE(ABORT, 'follow-up invariant'); END;
+
+CREATE TRIGGER trg_b_customer_follow_ups_update_guard BEFORE UPDATE ON customer_follow_ups
+WHEN NEW.follow_up_type NOT IN ('SERVICE','COMPLAINT','PAYMENT','OTHER') OR NEW.status NOT IN ('PENDING','COMPLETED','CANCELLED') OR (NEW.status='PENDING' AND (NEW.completed_at IS NOT NULL OR NEW.cancelled_at IS NOT NULL)) OR (NEW.status='COMPLETED' AND (NEW.completed_at IS NULL OR NEW.cancelled_at IS NOT NULL)) OR (NEW.status='CANCELLED' AND (NEW.cancelled_at IS NULL OR NEW.completed_at IS NOT NULL))
+BEGIN SELECT RAISE(ABORT, 'follow-up invariant'); END;
+
+CREATE TRIGGER trg_b_service_categories_insert_guard BEFORE INSERT ON service_categories
+WHEN length(trim(NEW.name))=0 OR length(trim(NEW.code))=0 OR NEW.sort_order<0 OR NEW.status NOT IN ('ACTIVE','INACTIVE')
+BEGIN SELECT RAISE(ABORT, 'service category invariant'); END;
+
+CREATE TRIGGER trg_b_service_categories_update_guard BEFORE UPDATE ON service_categories
+WHEN length(trim(NEW.name))=0 OR length(trim(NEW.code))=0 OR NEW.sort_order<0 OR NEW.status NOT IN ('ACTIVE','INACTIVE')
+BEGIN SELECT RAISE(ABORT, 'service category invariant'); END;
+
+CREATE TRIGGER trg_b_services_insert_guard BEFORE INSERT ON services
+WHEN length(trim(NEW.service_code))=0 OR length(trim(NEW.name))=0 OR NEW.unit_code NOT IN ('KG','PCS','PAIR','ITEM') OR NEW.pricing_mode NOT IN ('PER_WEIGHT','PER_UNIT','FIXED') OR NEW.base_price<0 OR (NEW.estimated_duration_minutes IS NOT NULL AND NEW.estimated_duration_minutes<=0) OR NEW.status NOT IN ('ACTIVE','INACTIVE')
+BEGIN SELECT RAISE(ABORT, 'service invariant'); END;
+
+CREATE TRIGGER trg_b_services_update_guard BEFORE UPDATE ON services
+WHEN length(trim(NEW.service_code))=0 OR length(trim(NEW.name))=0 OR NEW.unit_code NOT IN ('KG','PCS','PAIR','ITEM') OR NEW.pricing_mode NOT IN ('PER_WEIGHT','PER_UNIT','FIXED') OR NEW.base_price<0 OR (NEW.estimated_duration_minutes IS NOT NULL AND NEW.estimated_duration_minutes<=0) OR NEW.status NOT IN ('ACTIVE','INACTIVE')
+BEGIN SELECT RAISE(ABORT, 'service invariant'); END;
+
+CREATE TRIGGER trg_b_service_variants_insert_guard BEFORE INSERT ON service_variants
+WHEN length(trim(NEW.variant_code))=0 OR length(trim(NEW.name))=0 OR NEW.pricing_mode NOT IN ('FIXED_PRICE','PRICE_ADJUSTMENT') OR (NEW.pricing_mode='FIXED_PRICE' AND (NEW.fixed_price IS NULL OR NEW.fixed_price<0 OR NEW.adjustment_type IS NOT NULL OR NEW.adjustment_value IS NOT NULL)) OR (NEW.pricing_mode='PRICE_ADJUSTMENT' AND (NEW.fixed_price IS NOT NULL OR NEW.adjustment_type NOT IN ('FIXED_AMOUNT','PERCENTAGE') OR NEW.adjustment_value IS NULL OR NEW.adjustment_value<0)) OR (NEW.minimum_weight_grams IS NOT NULL AND NEW.minimum_weight_grams<0) OR (NEW.minimum_fee IS NOT NULL AND NEW.minimum_fee<0) OR NEW.weight_rounding_mode NOT IN ('NONE','UP','DOWN','NEAREST') OR (NEW.weight_rounding_mode='NONE' AND NEW.weight_rounding_increment_grams IS NOT NULL) OR (NEW.weight_rounding_mode IN ('UP','DOWN','NEAREST') AND (NEW.weight_rounding_increment_grams IS NULL OR NEW.weight_rounding_increment_grams<=0)) OR (NEW.estimated_duration_minutes IS NOT NULL AND NEW.estimated_duration_minutes<=0) OR (NEW.cutoff_time IS NOT NULL AND (length(NEW.cutoff_time)<>5 OR substr(NEW.cutoff_time,3,1)<>':' OR substr(NEW.cutoff_time,1,2) NOT BETWEEN '00' AND '23' OR substr(NEW.cutoff_time,4,2) NOT BETWEEN '00' AND '59')) OR NEW.status NOT IN ('ACTIVE','INACTIVE')
+BEGIN SELECT RAISE(ABORT, 'service variant invariant'); END;
+
+CREATE TRIGGER trg_b_service_variants_update_guard BEFORE UPDATE ON service_variants
+WHEN length(trim(NEW.variant_code))=0 OR length(trim(NEW.name))=0 OR NEW.pricing_mode NOT IN ('FIXED_PRICE','PRICE_ADJUSTMENT') OR (NEW.pricing_mode='FIXED_PRICE' AND (NEW.fixed_price IS NULL OR NEW.fixed_price<0 OR NEW.adjustment_type IS NOT NULL OR NEW.adjustment_value IS NOT NULL)) OR (NEW.pricing_mode='PRICE_ADJUSTMENT' AND (NEW.fixed_price IS NOT NULL OR NEW.adjustment_type NOT IN ('FIXED_AMOUNT','PERCENTAGE') OR NEW.adjustment_value IS NULL OR NEW.adjustment_value<0)) OR (NEW.minimum_weight_grams IS NOT NULL AND NEW.minimum_weight_grams<0) OR (NEW.minimum_fee IS NOT NULL AND NEW.minimum_fee<0) OR NEW.weight_rounding_mode NOT IN ('NONE','UP','DOWN','NEAREST') OR (NEW.weight_rounding_mode='NONE' AND NEW.weight_rounding_increment_grams IS NOT NULL) OR (NEW.weight_rounding_mode IN ('UP','DOWN','NEAREST') AND (NEW.weight_rounding_increment_grams IS NULL OR NEW.weight_rounding_increment_grams<=0)) OR (NEW.estimated_duration_minutes IS NOT NULL AND NEW.estimated_duration_minutes<=0) OR (NEW.cutoff_time IS NOT NULL AND (length(NEW.cutoff_time)<>5 OR substr(NEW.cutoff_time,3,1)<>':' OR substr(NEW.cutoff_time,1,2) NOT BETWEEN '00' AND '23' OR substr(NEW.cutoff_time,4,2) NOT BETWEEN '00' AND '59')) OR NEW.status NOT IN ('ACTIVE','INACTIVE')
+BEGIN SELECT RAISE(ABORT, 'service variant invariant'); END;
+
+CREATE TRIGGER trg_b_service_additional_fees_insert_guard BEFORE INSERT ON service_additional_fees
+WHEN length(trim(NEW.fee_code))=0 OR length(trim(NEW.name))=0 OR NEW.applicability_scope NOT IN ('SERVICE_ITEM','ORDER') OR (NEW.applicability_scope='ORDER' AND NEW.service_id IS NOT NULL) OR NEW.calculation_type NOT IN ('FIXED','PER_UNIT','PERCENTAGE') OR (NEW.calculation_type IN ('FIXED','PER_UNIT') AND (NEW.amount IS NULL OR NEW.amount<0 OR NEW.percentage_basis_points IS NOT NULL)) OR (NEW.calculation_type='PERCENTAGE' AND (NEW.amount IS NOT NULL OR NEW.percentage_basis_points IS NULL OR NEW.percentage_basis_points<0)) OR NEW.is_optional NOT IN (0,1) OR NEW.application_mode NOT IN ('MANUAL','AUTOMATIC') OR NEW.status NOT IN ('ACTIVE','INACTIVE')
+BEGIN SELECT RAISE(ABORT, 'additional fee invariant'); END;
+
+CREATE TRIGGER trg_b_service_additional_fees_update_guard BEFORE UPDATE ON service_additional_fees
+WHEN length(trim(NEW.fee_code))=0 OR length(trim(NEW.name))=0 OR NEW.applicability_scope NOT IN ('SERVICE_ITEM','ORDER') OR (NEW.applicability_scope='ORDER' AND NEW.service_id IS NOT NULL) OR NEW.calculation_type NOT IN ('FIXED','PER_UNIT','PERCENTAGE') OR (NEW.calculation_type IN ('FIXED','PER_UNIT') AND (NEW.amount IS NULL OR NEW.amount<0 OR NEW.percentage_basis_points IS NOT NULL)) OR (NEW.calculation_type='PERCENTAGE' AND (NEW.amount IS NOT NULL OR NEW.percentage_basis_points IS NULL OR NEW.percentage_basis_points<0)) OR NEW.is_optional NOT IN (0,1) OR NEW.application_mode NOT IN ('MANUAL','AUTOMATIC') OR NEW.status NOT IN ('ACTIVE','INACTIVE')
+BEGIN SELECT RAISE(ABORT, 'additional fee invariant'); END;
+
+CREATE TRIGGER trg_b_orders_insert_guard BEFORE INSERT ON orders
+WHEN NEW.order_status NOT IN ('RECEIVED','IN_PROGRESS','READY_FOR_HANDOVER','PARTIALLY_HANDED_OVER','HANDED_OVER','CANCELLED') OR NEW.payment_status NOT IN ('UNPAID','PARTIAL','PAID') OR NEW.subtotal<0 OR NEW.discount_total<0 OR NEW.additional_fee_total<0 OR NEW.grand_total<0 OR (NEW.subtotal-NEW.discount_total+NEW.additional_fee_total)<>NEW.grand_total OR length(NEW.payload_hash)<>64 OR NEW.payload_hash GLOB '*[^0-9A-Fa-f]*'
+BEGIN SELECT RAISE(ABORT, 'order invariant'); END;
+
+CREATE TRIGGER trg_b_orders_update_guard BEFORE UPDATE ON orders
+WHEN NEW.order_status NOT IN ('RECEIVED','IN_PROGRESS','READY_FOR_HANDOVER','PARTIALLY_HANDED_OVER','HANDED_OVER','CANCELLED') OR NEW.payment_status NOT IN ('UNPAID','PARTIAL','PAID') OR NEW.subtotal<0 OR NEW.discount_total<0 OR NEW.additional_fee_total<0 OR NEW.grand_total<0 OR (NEW.subtotal-NEW.discount_total+NEW.additional_fee_total)<>NEW.grand_total OR length(NEW.payload_hash)<>64 OR NEW.payload_hash GLOB '*[^0-9A-Fa-f]*'
+BEGIN SELECT RAISE(ABORT, 'order invariant'); END;
+
+CREATE TRIGGER trg_b_order_items_insert_guard BEFORE INSERT ON order_items
+WHEN NEW.unit_code_snapshot NOT IN ('KG','PCS','PAIR','ITEM') OR NEW.quantity<=0 OR NEW.unit_price<0 OR NEW.base_price_snapshot<0 OR NEW.line_subtotal<0 OR NEW.line_discount<0 OR NEW.line_additional_fee<0 OR NEW.line_total<0 OR (NEW.unit_code_snapshot='KG' AND ((NEW.actual_weight_grams IS NOT NULL AND NEW.actual_weight_grams<=0) OR (NEW.billable_weight_grams IS NOT NULL AND NEW.billable_weight_grams<=0))) OR (NEW.unit_code_snapshot<>'KG' AND (NEW.actual_weight_grams IS NOT NULL OR NEW.billable_weight_grams IS NOT NULL))
+BEGIN SELECT RAISE(ABORT, 'order item invariant'); END;
+
+CREATE TRIGGER trg_b_order_items_update_guard BEFORE UPDATE ON order_items
+WHEN NEW.unit_code_snapshot NOT IN ('KG','PCS','PAIR','ITEM') OR NEW.quantity<=0 OR NEW.unit_price<0 OR NEW.base_price_snapshot<0 OR NEW.line_subtotal<0 OR NEW.line_discount<0 OR NEW.line_additional_fee<0 OR NEW.line_total<0 OR (NEW.unit_code_snapshot='KG' AND ((NEW.actual_weight_grams IS NOT NULL AND NEW.actual_weight_grams<=0) OR (NEW.billable_weight_grams IS NOT NULL AND NEW.billable_weight_grams<=0))) OR (NEW.unit_code_snapshot<>'KG' AND (NEW.actual_weight_grams IS NOT NULL OR NEW.billable_weight_grams IS NOT NULL))
+BEGIN SELECT RAISE(ABORT, 'order item invariant'); END;
+
+CREATE TRIGGER trg_b_order_adjustments_insert_guard BEFORE INSERT ON order_adjustments
+WHEN NEW.adjustment_type NOT IN ('DISCOUNT','ADDITIONAL_FEE','PRICE_CORRECTION') OR NEW.calculation_type NOT IN ('FIXED','PERCENTAGE') OR NEW.calculation_value<0 OR NEW.calculated_amount<0 OR (NEW.adjustment_type='DISCOUNT' AND NEW.adjustment_direction<>'DEDUCT') OR (NEW.adjustment_type='ADDITIONAL_FEE' AND NEW.adjustment_direction<>'ADD') OR (NEW.adjustment_type='PRICE_CORRECTION' AND (NEW.adjustment_direction NOT IN ('ADD','DEDUCT') OR NEW.reason IS NULL OR length(trim(NEW.reason))=0))
+BEGIN SELECT RAISE(ABORT, 'order adjustment invariant'); END;
+
+CREATE TRIGGER trg_b_order_adjustments_update_guard BEFORE UPDATE ON order_adjustments
+WHEN NEW.adjustment_type NOT IN ('DISCOUNT','ADDITIONAL_FEE','PRICE_CORRECTION') OR NEW.calculation_type NOT IN ('FIXED','PERCENTAGE') OR NEW.calculation_value<0 OR NEW.calculated_amount<0 OR (NEW.adjustment_type='DISCOUNT' AND NEW.adjustment_direction<>'DEDUCT') OR (NEW.adjustment_type='ADDITIONAL_FEE' AND NEW.adjustment_direction<>'ADD') OR (NEW.adjustment_type='PRICE_CORRECTION' AND (NEW.adjustment_direction NOT IN ('ADD','DEDUCT') OR NEW.reason IS NULL OR length(trim(NEW.reason))=0))
+BEGIN SELECT RAISE(ABORT, 'order adjustment invariant'); END;
+
+CREATE TRIGGER trg_b_order_revisions_insert_guard BEFORE INSERT ON order_revisions
+WHEN NEW.revision_number<=0 OR NEW.revision_type NOT IN ('EDIT','PRICE_CHANGE','CANCEL','OTHER') OR length(trim(NEW.reason))=0
+BEGIN SELECT RAISE(ABORT, 'order revision invariant'); END;
+
+CREATE TRIGGER trg_b_order_revisions_update_guard BEFORE UPDATE ON order_revisions
+WHEN NEW.revision_number<=0 OR NEW.revision_type NOT IN ('EDIT','PRICE_CHANGE','CANCEL','OTHER') OR length(trim(NEW.reason))=0
+BEGIN SELECT RAISE(ABORT, 'order revision invariant'); END;
+
+CREATE TRIGGER trg_b_customer_follow_ups_update_transition
+BEFORE UPDATE ON customer_follow_ups
+WHEN OLD.status IN ('COMPLETED','CANCELLED')
+  AND (NEW.status<>OLD.status OR NEW.completed_at IS NOT OLD.completed_at OR NEW.cancelled_at IS NOT OLD.cancelled_at)
+BEGIN SELECT RAISE(ABORT, 'follow-up terminal state cannot be reopened or rewritten'); END;
+
+CREATE TRIGGER trg_b_order_revisions_no_update
+BEFORE UPDATE ON order_revisions
+BEGIN SELECT RAISE(ABORT, 'B13 append-only'); END;
+
+CREATE TRIGGER trg_b_order_revisions_no_delete
+BEFORE DELETE ON order_revisions
+BEGIN SELECT RAISE(ABORT, 'B13 append-only'); END;
