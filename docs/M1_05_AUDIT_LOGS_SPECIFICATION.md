@@ -1,7 +1,7 @@
 # DOC-041 — Spesifikasi Pelaksanaan M1-05: Audit Logs
 
 **Tanggal:** 11 Desember 2026  
-**Status:** SPECIFICATION-READY / IMPLEMENTATION NOT VERIFIED  
+**Status:** IMPLEMENTATION PRESENT / GATE BLOCKED — CI, tracked schema v6, and physical acceptance are not yet proven  
 **Ruang lingkup:** A6 `audit_logs`, integrasi audit pada mutasi Domain A yang telah berjalan, migration Room v5→v6, dan acceptance M1-05.  
 **Otoritas:** DEC-091, DEC-116, DOC-027, DOC-037–040, Data Dictionary Final, Domain A Physical Database Specification, dan Security Specification.
 
@@ -13,15 +13,22 @@ M1-05 **tidak** membangun audit server, sinkronisasi audit, dashboard analitik, 
 
 M1-05 tidak mengubah alur PIN, sesi, permission, perangkat, atau UI pegawai yang telah diuji. Perubahan yang diperlukan terbatas pada pencatatan event dan transaksi yang menaunginya.
 
-## 2. Koreksi status baseline
+## 2. Baseline implementasi dan bukti terbaru — 11 Desember 2026
 
-Pemeriksaan `main` menunjukkan:
-- Commit Room v5: `57aa1c76fefd5eb590b8f30acc659475e3028534`.
-- CI GitHub Actions #144 pada commit tersebut lulus untuk `testDebugUnitTest`, `assembleDebug`, dan upload artifact.
-- Schema export Room v5 telah tersedia sebagai `app/schemas/com.nizamkhadijah.laundrymanagement.data.local.database.AppDatabase/5.json`.
-- `AppDatabase.kt` v5 saat diperiksa masih mendaftarkan A1–A5 dan A11; A6 `audit_logs` belum terdaftar sebagai Room Entity/DAO.
+Pemeriksaan source `main` pada HEAD `1fe013adf89b21c565131cbe56b93902e0b04aa9` menunjukkan:
+- `AppDatabase.kt` sudah Room v6 dan mendaftarkan A6 `AuditLogEntity` serta A7 `OnboardingProgressEntity`.
+- Migration `MIGRATION_5_6` sudah ditulis; membuat tabel A6/A7, index, preflight v5, memasang trigger constraint, dan menjalankan `PRAGMA foreign_key_check`.
+- A6 sudah memiliki DAO append/read-only, validasi metadata/actor ACTIVE, serta trigger penolak UPDATE/DELETE.
+- Integrasi audit sudah ditambahkan pada operasi lifecycle user/session/device/settings; test source `AuditLogAndLifecycleIntegrationTest.kt` mencakup event lifecycle, guard akses Owner, noise exclusion, dan rollback saat insert audit gagal.
+- A7 sudah memiliki Entity, DAO dasar, UNIQUE business/step, serta trigger INSERT/UPDATE yang menegakkan DEC-121.
+- Schema export `app/schemas/.../6.json` belum ditemukan pada tree `main`; tidak boleh dibuat manual.
 
-Pengujian fisik E01–E11 dan S01–S05 telah dilaporkan lulus oleh pengguna. Hasil tersebut membuktikan alur pegawai dan pergantian pengguna yang diuji, tetapi **tidak membuktikan audit DEC-091**, karena A6 belum ada pada Room v5. Karena itu, fitur pegawai tetap lulus uji fungsional yang dilaporkan, sedangkan acceptance audit akun dan M1-05 masih terbuka.
+**Bukti CI:**
+- Run #187 `48683528067` SUCCESS pada commit induk `5ac4c59102032db805e21dcf5a87a7989a6de540`. Run tersebut masih memverifikasi Room schema v5; bukan bukti untuk implementasi v6 pada HEAD sekarang.
+- Run #188 `48688079206` untuk HEAD `1fe013adf89b21c565131cbe56b93902e0b04aa9` berstatus CANCELLED pada langkah `Run unit tests`. Build, verifikasi schema, dan upload artifact dilewati.
+- Workflow `.github/workflows/android-debug.yml` masih mencari schema version 5, padahal `AppDatabase.kt` sudah version 6. Ini merupakan blocker CI yang harus dikoreksi menjadi v6 dan diverifikasi lewat PR run baru.
+
+Pengujian fisik E01–E11 dan S01–S05 yang dilaporkan pengguna tetap membuktikan alur pegawai/sesi yang diuji, bukan acceptance audit M1-05. Belum ada bukti uji fisik khusus A6, atomicity audit, atau upgrade v5→v6 pada perangkat. Karena itu M1-05 belum PASS.
 
 ## 3. Kontrak tabel A6 `audit_logs`
 
@@ -164,8 +171,8 @@ Index harus dicocokkan dengan DAO/query aktual dan diuji menggunakan EXPLAIN QUE
 
 ## 9. Gate
 
-M1-05 berstatus **NOT PASS** sampai Entity, DAO, repository/use case integration, migration v5→v6, Room schema export, automated tests, CI evidence, dan uji fisik yang relevan tersedia.
+M1-05 berstatus **NOT PASS / BLOCKED**. Entity/DAO, migration, trigger, dan integrasi audit sudah ditemukan pada source HEAD `1fe013a`; namun bukti kelulusan belum lengkap. Exit gate wajib: (1) schema export v6 dihasilkan Room/KSP dan dilacak di Git; (2) unit + migration + negative + rollback tests lulus pada HEAD yang sama; (3) workflow CI memeriksa version 6 dan run pada HEAD/PR final berstatus SUCCESS; (4) uji fisik upgrade v5→v6 dan skenario audit pada perangkat dicatat; (5) tidak ada defect P0/P1 terbuka. Run #187 bukan bukti karena menguji parent v5; run #188 CANCELLED bukan PASS.
 
 E01–E11 dan S01–S05 tetap tercatat lulus sebagai pengujian alur yang telah dilakukan; pengujian audit tambahan tidak membatalkan hasil tersebut, tetapi wajib dilakukan untuk menutup DEC-091 dan M1-05.
 
-Tidak ada perubahan kode aplikasi, Entity/DAO, DDL, migration, schema version, build, atau test yang dibuat/dijalankan oleh dokumen ini.
+Dokumen ini memperbarui status berdasarkan source dan workflow yang sudah ada; tidak mengubah source aplikasi, Entity/DAO, DDL, migration, atau schema version. Koreksi workflow schema-check ke v6 dilakukan terpisah sebagai perbaikan CI. Tidak ada klaim build/test baru dari dokumen ini.
