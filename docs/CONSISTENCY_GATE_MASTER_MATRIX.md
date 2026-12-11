@@ -623,3 +623,14 @@ DOC-036 dan DEC-107–115 menutup keputusan fisik yang dapat ditetapkan sekarang
 | Domain G | 23 tabel target; SQLite structural validation PASS | Room migration, backup/restore tests; G18/G19 deferred |
 
 Validasi desktop SQLite 3.46.1: 86 tables, 141 indexes, 181 triggers, foreign_key_check=0, selected behavioral smoke tests PASS. Ini hanya bukti awal struktur, bukan Room/Android TECH-VERIFY. Migration, schema export Room v6–v10, CI database tests, dan device tests tetap OPEN. Global schema freeze tetap BLOCKED.
+
+## Addendum gate M1-05/M1-06 dan rekonsiliasi timestamp — 11 Desember 2026
+
+Snapshot source: `main` HEAD `1fe013adf89b21c565131cbe56b93902e0b04aa9`.
+
+- A7/DEC-121: COMPLETED dan SKIPPED wajib `completed_at`; NOT_STARTED/IN_PROGRESS wajib NULL. Pada SKIPPED, nilai tersebut adalah waktu skip, bukan bukti langkah selesai. Tidak ada `skipped_at`.
+- C3/DEC-123: COMPLETED dan SKIPPED wajib `completed_at` sebagai waktu terminal; PENDING/IN_PROGRESS wajib NULL. SKIPPED tidak dianggap COMPLETED, tidak dihitung untuk handover, dan terminal. C4 mencatat event SKIPPED secara append-only; perubahan C3+C4 atomik.
+- M1-05: source A6, migration v5→v6, trigger, integrasi audit, dan test source sudah ada. Gate **NOT PASS / BLOCKED** karena schema export v6 belum terlacak, run #188 pada HEAD CANCELLED saat unit test, workflow sebelumnya masih cek schema v5, dan uji fisik A6/upgrade belum tersedia. Run #187 SUCCESS pada parent v5 tidak membuktikan HEAD v6.
+- M1-06: DOC-043 selesai sebagai spesifikasi; A7 Entity/DAO dasar sudah ada, tetapi repository/use case/UI progress belum ditemukan. Gate **NOT IMPLEMENTED / NOT PASS**.
+
+Koreksi workflow schema check menjadi versi 6 berada pada branch PR dokumentasi/CI ini. Hasil CI baru hanya boleh dicatat setelah PR run benar-benar selesai; tidak ada status PASS yang diasumsikan dari perubahan workflow.
