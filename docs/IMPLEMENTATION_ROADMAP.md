@@ -67,6 +67,24 @@ Uji fisik:
 | M1-07 | `business_settings`, `business_setting_versions` | Pengaturan terstruktur per key dan versi historis immutable; perubahan konfigurasi tidak menimpa histori. |
 | M1-08 | `document_number_sequences` | Alokasi nomor dokumen yang atomik, unik per usaha/jenis/periode, dan tidak menggunakan ulang nomor yang sudah diterbitkan. |
 
+### Kontrak rinci M1-07 dan M1-08 (DOC-044 / DEC-125)
+
+**M1-07 — G1/G2, Room 9→10**
+- Setting key aktif hanya `business.operating_hours` (JSON). Default `{"schema_version":1,"configured":false,"days":{}}` berarti belum dikonfigurasi.
+- Nama/alamat/telepon/timezone usaha tetap milik A1; timezone memakai `businesses.business_timezone`. Security/session tetap A11/A4; workflow produksi C1/C2; template nota G4/G5; nomor dokumen G3 bukan M1-07.
+- Hanya OWNER aktif tenant dapat mengubah. Employee tidak dapat menulis setting.
+- Setiap perubahan nilai efektif menambah G2; nilai canonical yang sama adalah no-op.
+- G2 immutable/append-only. Penutupan versi lama dihitung dari `effective_from` versi berikutnya, bukan UPDATE row lama.
+- G1 current + G2 history + A6 audit event (bila A6 tersedia) commit atomik.
+- Jam operasional pada M1-07 hanya informasi; tidak memblokir order dan tidak memicu reminder otomatis.
+
+**M1-08 — G3, Room 10→11**
+- Hanya `document_number_sequences`; tidak digabung ke migration M1-07.
+- Alokasi nomor dan insert dokumen sumber harus satu transaksi, monotonik, unik per business/jenis/periode, dan tidak menggunakan nomor yang sudah diterbitkan kembali.
+- G4/G5 dan G6+ tetap mengikuti milestone nota/operasional terkait, bukan dipaksakan masuk M1-07/M1-08.
+
+Detail key, schema JSON, transaksi, migration, dan 20 acceptance test M1-07 ada di [DOC-044](./M1_07_SETTINGS_CONTRACT_AND_ACCEPTANCE.md).
+
 ### Klarifikasi dependency M1-02 terhadap M1-04
 
 DOC-023 / DEC-091 menetapkan bahwa M1-02 memakai user_sessions dan registered_devices sebagai dependency teknis minimum untuk validasi session lease, pencabutan sesi saat reset/nonaktif, dan audit actor/device. Penempatan tabel pada M1-04 tetap menunjukkan kepemilikan implementasi penuh lifecycle perangkat, login umum, lock/resume, dan pergantian pengguna. Karena itu:
@@ -288,8 +306,8 @@ Peta berikut mengatur urutan dependency yang sudah dinyatakan pada ERD/Data Dict
 | M1-04 | `registered_devices`, `user_sessions`, A11 `business_security_settings` | Device dan security settings memerlukan business; session memerlukan user dan registered device. |
 | M1-05 | `audit_logs` | Business context dan actor user sesuai nullable/approval contract; belum menjadi implementasi saat audit. |
 | M1-06 | `onboarding_progress` | Business/onboarding context sesuai definisi final; belum menjadi implementasi saat audit. |
-| M1-07 | `business_settings`, `business_setting_versions` | Business; versi perubahan dapat merujuk actor user bila tersedia. |
-| M1-08 | `document_number_sequences` | Business; wajib siap sebelum nomor order/dokumen yang mengandalkannya diterbitkan. |
+| M1-07 | `business_settings`, `business_setting_versions` | Business; migration Room 9→10. Setting key dan acceptance sesuai DOC-044. |
+| M1-08 | `document_number_sequences` | Business; migration Room 10→11; wajib siap sebelum nomor order/dokumen yang mengandalkannya diterbitkan. |
 | M2 | Customer/CRM dan katalog | M1 business/user/permission; `customers` sebelum notes/preferences/consents/follow-ups; `service_categories` sebelum `services`; `services` sebelum `service_variants`. |
 | M3 | Orders dan order items | M2 customer dan service/catalog; M1 document-number sequence; `orders` sebelum `order_items`. |
 | M4 | Produksi, QC, incident, storage, handover | M3 orders/order_items; `production_workflows` sebelum `production_stages`; stage master dan order item sebelum snapshot; snapshot sebelum stage events. QC/rework dan handover harus mengikuti order/item yang sama. |
@@ -380,3 +398,12 @@ DOC-042 `ROOM_MIGRATION_V5_V6_CONTRACT.md` telah memfinalisasi kontrak migration
 
 Jangan memulai migration Domain B v6→v7 sebelum slice A v5→v6 lulus TECH-VERIFY. Tidak ada build/test yang dijalankan oleh pekerjaan dokumentasi ini.
 
+
+
+## Addendum M1-07/M1-08 — rekonsiliasi milestone dan migration (11 Desember 2026)
+
+Konflik antara roadmap dan LOCAL_DATABASE_MIGRATION_PLAN diselesaikan melalui DOC-044/DEC-125:
+- M1-07 hanya G1/G2 dan migration Room 9→10.
+- M1-08 hanya G3 dan migration Room 10→11.
+- G4/G5/G6 serta tabel G lainnya tidak ikut migration 9→10 atau 10→11; implementasinya mengikuti milestone nota, reminder, backup, atau export.
+- M1-07 memiliki satu setting key aktif, `business.operating_hours`; tidak membuka generic setting registry tanpa allowlist.
