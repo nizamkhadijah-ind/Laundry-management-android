@@ -114,6 +114,8 @@ def assert_expected_inventory(db):
                 raise SystemExit(f"FAIL {table}: duplicate UNIQUE index on {cols}")
             seen_unique.add(cols)
     print("PASS no duplicate non-partial UNIQUE index signatures")
+    fk_counts = {table: len(list(db.execute(f'PRAGMA foreign_key_list("{table}")'))) for table in sorted(expected)}
+    print("FK_COUNTS_MANIFEST=" + repr(fk_counts))
     sec = {row[1]: row for row in db.execute('PRAGMA table_info("business_security_settings")')}
     if sec["business_id"][5] != 1:
         raise SystemExit("FAIL A11 business_id must be PRIMARY KEY")
