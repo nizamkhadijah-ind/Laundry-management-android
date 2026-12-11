@@ -1,7 +1,7 @@
-# Kontrak Migration Database Lokal Room v5–v10
+# Kontrak Migration Database Lokal Room v5–v11
 
-**Status:** DESIGN READY — MIGRATION CODE NOT WRITTEN  
-**Baseline:** Room v5 di main. **Target:** Room v10.
+**Status:** Migration Room v5→v6 sudah ada pada source; gate M1-05 tetap harus dinyatakan berdasarkan bukti acceptance. Migration setelah v6 adalah rencana bertahap, bukan implementasi.  
+**Baseline historis:** Room v5. **Target rencana:** Room v11. Nama file V5_V10 dipertahankan sementara untuk menjaga tautan lama; cakupan kini diperluas sampai v11.
 
 ## Prasyarat yang memblokir
 
@@ -15,25 +15,24 @@ Schema export Room v5 telah dilacak di `app/schemas/com.nizamkhadijah.laundryman
 | 6→7 | B1–B15 | B lengkap |
 | 7→8 | C1–C15 | C lengkap |
 | 8→9 | D1–D19A dan D21–D23 | D lokal inti |
-| 9→10 | G1–G17 dan G20–G25 | G lokal inti |
+| 9→10 | G1–G2 saja | M1-07: pengaturan usaha dan histori versi immutable |
+| 10→11 | G3 saja | M1-08: nomor dokumen atomik |
 
 D20, G18, G19, dan FK G13→E26 menunggu parent domain terkait. Jangan membuat placeholder parent.
 
-## Prosedur 5→6 — rebuild tabel A
+## Prosedur 5→6 — A1–A5/A11 hardening + A6/A7
 
-A1–A5 dan A11 sudah ada pada v5. Karena SQLite tidak dapat menambahkan semua CHECK/UNIQUE/FK secara langsung, lakukan rebuild terkendali:
+Ikuti DOC-042 dan DEC-124 sebagai kontrak rinci. Jangan rebuild A1–A5/A11 hanya untuk menambahkan CHECK-equivalent; gunakan trigger SQLite BEFORE INSERT/UPDATE dengan RAISE(ABORT), installer kanonis yang sama pada fresh install dan migration, serta verifikasi definisi trigger. PK/FK/NOT NULL/DEFAULT/UNIQUE tetap native Room.
 
-1. Ambil schema export v5 dan fixture database v5 berisi data.
-2. Inventarisasi seluruh child table, index, trigger, dan FK aktual.
-3. Dalam transaksi Room, buat tabel sementara dengan suffix _new sesuai target A v6.
-4. Copy seluruh data dengan mapping kolom eksplisit; pertahankan ID, hash/salt PIN, waktu, dan status.
-5. Validasi row count, PK, enum, nullability, dan tenant relationship.
-6. Drop tabel lama child-first sesuai FK aktual v5.
-7. Rename tabel _new ke nama final dan pasang index/trigger A.
-8. Buat audit_logs dan onboarding_progress.
-9. Jalankan foreign_key_check dan Room schema validation sebelum commit.
+1. Gunakan schema export v5 dan fixture database v5 berisi data sebagai baseline otoritatif.
+2. Preflight nilai enum/boolean/status-timestamp dan FK; data legacy invalid harus menghasilkan diagnostik dan rollback.
+3. Buat A6 `audit_logs` dan A7 `onboarding_progress` sesuai Room schema v6.
+4. Pasang trigger A melalui installer kanonis; jangan menganggap CREATE TRIGGER IF NOT EXISTS membuktikan definisi SQL sudah cocok.
+5. Jalankan foreign_key_check dan Room schema validation sebelum transaksi migration commit.
+6. Fresh v6 dan upgraded v6 wajib parity pada struktur Room, index, FK, trigger SQL, identity hash, dan perilaku positif/negatif.
+7. Tidak ada synthetic historical audit rows; A7 dimulai kosong. Migration gagal harus rollback utuh.
 
-Urutan drop wajib mengikuti schema v5 yang dipulihkan; jangan menganggap urutan contoh tanpa memeriksa FK aktual. Jika satu validasi gagal, rollback seluruh migration.
+Rincian inventory, trigger, atomicity, dan parity ada di DOC-042.
 
 ## Migration 6→7 — Domain B
 
@@ -49,9 +48,15 @@ Buat D1/D2/D3A terlebih dahulu; kemudian D3; ledger dan header transfer; sumber 
 
 D5/D6 ke D16/D19 memakai deferred FK. D20 belum dibuat sampai F6 tersedia.
 
-## Migration 9→10 — Domain G
+## Migration 9→10 — M1-07: G1/G2
 
-Buat G1–G3, G4/G5, G14, lalu G6. Buat reminder/notifikasi, template komunikasi, relasi lampiran, backup/restore, dan export. G13 promotion_communication_id tetap NULL sampai E26 tersedia. G18/G19 ditunda.
+Buat **hanya** G1 `business_settings` dan G2 `business_setting_versions`, termasuk index, trigger append-only G2, dan seed default `business.operating_hours` sesuai DOC-044/DEC-125. Satu business existing memperoleh G1 + G2 version 1 dalam transaksi migration yang sama. Tidak membuat G3 atau tabel G lain.
+
+## Migration 10→11 — M1-08: G3
+
+Buat **hanya** G3 `document_number_sequences` dan constraint/index-nya sesuai DOC-033, DOC-036, DEC-075, DEC-122, serta kontrak nomor dokumen. Sequence tidak boleh menggunakan SQLite RETURNING tanpa bukti minimum SQLite Android; gunakan write-locked transaction dan insert dokumen sumber dalam transaksi yang sama.
+
+G4/G5/G6, reminder/notifikasi, template komunikasi, attachments, backup/restore, dan export dialokasikan ke milestone operasional terkait (M5/M6), dengan versi Room baru yang ditetapkan saat scope tersebut siap. G13 promotion_communication_id tetap NULL sampai E26 tersedia; G18/G19 ditunda sampai parent F19/F22 tersedia.
 
 ## Ketentuan Room
 
@@ -65,8 +70,8 @@ Buat G1–G3, G4/G5, G14, lalu G6. Buat reminder/notifikasi, template komunikasi
 
 ## Acceptance migration
 
-1. Fresh install v10 berhasil.
-2. Fixture v5 berhasil naik sampai v10.
+1. Fresh install pada versi Room target yang sedang diuji berhasil.
+2. Fixture v5 berhasil naik berurutan sampai versi target (v11 setelah M1-08).
 3. Semua row v5 tetap ada dan nilainya identik.
 4. Room schema validation lulus di setiap versi.
 5. foreign_keys=1 dan foreign_key_check kosong.
@@ -86,7 +91,7 @@ Catatan prasyarat di bagian awal yang menyebut schema export v5 belum ditemukan 
 
 
 
-## Addendum kontrak slice v5→v6 — DOC-042 (11 Desember 2026)
+## Addendum kontrak slice v5→v6 — DOC-042 / DEC-124 (11 Desember 2026)
 
 `docs/ROOM_MIGRATION_V5_V6_CONTRACT.md` menjadi kontrak rinci migration pertama. Dokumen tersebut mengunci inventory enam tabel v5, target delapan tabel A pada v6, A6/A7 constraint, hardening A1–A5/A11, data-preservation, FK/trigger, failure atomicity, dan Android acceptance.
 
@@ -94,6 +99,16 @@ Poin khusus:
 - A7 mengikuti DEC-121: COMPLETED dan SKIPPED wajib memiliki completed_at; NOT_STARTED dan IN_PROGRESS wajib NULL.
 - A6 actor USER harus aktif saat INSERT; SYSTEM/ADMIN tidak memiliki actor_user_id.
 - Audit dan mutasi bisnis ditulis dalam satu transaksi dan baru terlihat bersama setelah COMMIT.
-- Rebuild wajib mengikuti dependency graph FK aktual. Jangan mengubah foreign_keys PRAGMA di tengah transaksi Room; buktikan strategi dengan instrumentation test.
-- DOC-042 adalah kontrak, bukan implementasi. Migration 5→6 tetap belum ditulis dan TECH-VERIFY tetap OPEN.
+- Trigger CHECK-equivalent wajib mengikuti DEC-124; tidak rebuild A1–A5/A11 hanya untuk CHECK. Jangan mengubah foreign_keys PRAGMA di tengah transaksi Room.
+- DOC-042 adalah kontrak rinci; source migration v5→v6 sudah ada, tetapi status PASS hanya boleh diberikan setelah seluruh acceptance M1-05 terbukti.
 
+
+
+## Addendum M1-07/M1-08 — rekonsiliasi versi Room (11 Desember 2026)
+
+DOC-044 dan DEC-125 menyelesaikan konflik urutan milestone:
+- M1-07 = G1 + G2 pada Room migration 9→10.
+- M1-08 = G3 pada Room migration 10→11.
+- Tidak ada migration 9→10 yang membuat G3, G4/G5, atau tabel G lain.
+- G4/G5/G6 dan G7–G25 mengikuti milestone pemilik fungsinya; versi Room baru ditetapkan saat milestone tersebut siap.
+- Dengan demikian roadmap milestone, ownership G, dan urutan migration tidak lagi bertentangan.
