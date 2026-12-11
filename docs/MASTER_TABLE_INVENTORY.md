@@ -594,3 +594,8 @@ DOC-040: SQLITE_SCHEMA_VALIDATION_REPORT_A_B_C_D_G.md
 ## Addendum Domain B — scope migration (11 Desember 2026)
 
 DOC-045/DEC-126 menetapkan migration Room v6→v7 hanya untuk B1–B4 dan B6–B13. B5/B14/B15 tetap identitas inventory tetapi DEFERRED dan tidak memiliki nomor migration. Tabel B10–B13 hadir pada schema v7 untuk menjaga sequence Room downstream; fitur M3 tetap menunggu M2 dan M1-08/G3 PASS. Status PARTIAL/DEFERRED tidak boleh dibaca sebagai TECH-VERIFY PASS.
+
+
+### Addendum Domain B Room handoff
+
+Implementasi Room Domain B wajib mengikuti DOC-045 (kontrak normatif), DOC-046 (handoff Entity/DAO/migration/test), dan DOC-047 (DDL/index/trigger). Scope migration 6→7 tetap B1–B4 dan B6–B13; B5/B14/B15 ditunda dan tidak dibuat.
