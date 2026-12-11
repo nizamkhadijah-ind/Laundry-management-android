@@ -259,6 +259,7 @@ CREATE TABLE `communication_logs` (
   ,CHECK (channel IN ('WHATSAPP','SMS','OTHER'))
   ,CHECK (message_category IN ('OPERATIONAL','PROMOTIONAL'))
   ,CHECK (status IN ('PREPARED','OPENED','CONFIRMED_SENT','CANCELLED'))
+  ,CHECK (promotion_communication_id IS NULL)
   ,CHECK ((status='OPENED' AND opened_at IS NOT NULL) OR status<>'OPENED')
   ,CHECK ((status='CONFIRMED_SENT' AND confirmed_sent_at IS NOT NULL) OR status<>'CONFIRMED_SENT')
   ,FOREIGN KEY (business_id,customer_id) REFERENCES customers (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
@@ -556,3 +557,39 @@ BEGIN
  SELECT CASE WHEN EXISTS (SELECT 1 FROM backup_files WHERE business_id=NEW.business_id AND backup_job_id=NEW.id AND file_path='')
  THEN RAISE(ABORT,'FULL backup contains empty file path') END;
 END;
+
+CREATE TRIGGER trg_g21_backup_no_direct_completed BEFORE INSERT ON backup_jobs
+WHEN NEW.status='COMPLETED'
+BEGIN SELECT RAISE(ABORT,'backup job must be completed through validated status transition'); END;
+CREATE TRIGGER trg_g24_export_no_direct_completed BEFORE INSERT ON export_jobs
+WHEN NEW.status='COMPLETED'
+BEGIN SELECT RAISE(ABORT,'export job must be completed through validated status transition'); END;
+CREATE TRIGGER trg_g23_restore_initial_state BEFORE INSERT ON restore_jobs
+WHEN NEW.status<>'PREFLIGHT'
+BEGIN SELECT RAISE(ABORT,'restore job must start in PREFLIGHT'); END;
+
+CREATE TRIGGER trg_g21_backup_files_no_insert_after_complete BEFORE INSERT ON backup_files
+WHEN (SELECT status FROM backup_jobs WHERE business_id=NEW.business_id AND id=NEW.backup_job_id)='COMPLETED'
+BEGIN SELECT RAISE(ABORT,'backup files are immutable after backup completion'); END;
+CREATE TRIGGER trg_g21_backup_files_no_update_after_complete BEFORE UPDATE ON backup_files
+WHEN (SELECT status FROM backup_jobs WHERE business_id=OLD.business_id AND id=OLD.backup_job_id)='COMPLETED'
+BEGIN SELECT RAISE(ABORT,'backup files are immutable after backup completion'); END;
+CREATE TRIGGER trg_g21_backup_files_no_delete_after_complete BEFORE DELETE ON backup_files
+WHEN (SELECT status FROM backup_jobs WHERE business_id=OLD.business_id AND id=OLD.backup_job_id)='COMPLETED'
+BEGIN SELECT RAISE(ABORT,'backup files are immutable after backup completion'); END;
+CREATE TRIGGER trg_g24_export_files_no_insert_after_complete BEFORE INSERT ON data_export_files
+WHEN (SELECT status FROM export_jobs WHERE business_id=NEW.business_id AND id=NEW.export_job_id)='COMPLETED'
+BEGIN SELECT RAISE(ABORT,'export files are immutable after export completion'); END;
+CREATE TRIGGER trg_g24_export_files_no_update_after_complete BEFORE UPDATE ON data_export_files
+WHEN (SELECT status FROM export_jobs WHERE business_id=OLD.business_id AND id=OLD.export_job_id)='COMPLETED'
+BEGIN SELECT RAISE(ABORT,'export files are immutable after export completion'); END;
+CREATE TRIGGER trg_g24_export_files_no_delete_after_complete BEFORE DELETE ON data_export_files
+WHEN (SELECT status FROM export_jobs WHERE business_id=OLD.business_id AND id=OLD.export_job_id)='COMPLETED'
+BEGIN SELECT RAISE(ABORT,'export files are immutable after export completion'); END;
+
+CREATE TRIGGER trg_g21_full_backup_completeness_insert_guard BEFORE INSERT ON backup_jobs
+WHEN NEW.status='COMPLETED' AND NEW.backup_scope='FULL'
+BEGIN SELECT RAISE(ABORT,'FULL backup must pass completion validation'); END;
+CREATE TRIGGER trg_g24_export_file_insert_guard BEFORE INSERT ON export_jobs
+WHEN NEW.status='COMPLETED'
+BEGIN SELECT RAISE(ABORT,'export must pass completion validation'); END;
