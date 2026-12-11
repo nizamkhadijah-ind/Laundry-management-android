@@ -48,7 +48,23 @@ Room version menjadi 6. Target memuat delapan tabel Domain A:
 - A7 `onboarding_progress`
 - A11 `business_security_settings`
 
-Tidak ada perubahan nama kolom bisnis yang sudah ada, tidak ada penghapusan data, dan tidak ada perubahan nilai enum historis kecuali validasi preflight membuktikan data lama invalid. Jika data v5 tidak memenuhi constraint target, migration wajib gagal dengan laporan yang dapat ditindaklanjuti; jangan diam-diam mengubah status/role atau menghapus baris.
+**Strategi final constraint v6:**
+1. Room Entity/schema export adalah otoritas untuk struktur tabel: kolom, tipe/affinity, nullability, default, primary key, foreign key, dan index.
+2. Room Entity yang digunakan saat ini tidak mendeklarasikan table-level SQL `CHECK`. Karena itu seluruh aturan yang secara konseptual merupakan CHECK (enum, boolean 0/1, pasangan status/timestamp, dan validasi nilai lokal) ditegakkan di SQLite menggunakan pasangan trigger `BEFORE INSERT` dan `BEFORE UPDATE` dengan `RAISE(ABORT,...)`. Trigger adalah enforcement database, bukan validasi UI/repository saja. Jangan menambahkan CHECK clause pada DDL manual yang tidak dapat direpresentasikan oleh Room schema export.
+3. FK, PK, NOT NULL, DEFAULT, dan UNIQUE tetap berupa constraint/index native yang dideklarasikan oleh Room Entity. Aturan agregat/lifecycle yang tidak dapat dinyatakan sebagai CHECK satu baris tetap memakai trigger atau transaksi repository sesuai spesifikasi.
+4. Satu installer trigger kanonis wajib dipakai untuk fresh install dan migration. Fresh install memanggil installer dari callback `onCreate`; migration v5→v6 memanggil installer yang sama dalam transaksi migration; `onOpen` hanya boleh memastikan/menegakkan bahwa set trigger kanonis tersedia secara idempotent. Jangan memelihara dua salinan definisi trigger.
+5. Semua trigger harus memiliki nama stabil dan isi SQL identik pada kedua jalur. `CREATE TRIGGER IF NOT EXISTS` tidak memperbarui definisi trigger yang sudah ada; bila definisi berubah, installer harus melakukan versioned replacement yang aman (drop/recreate terkontrol) atau gagal dengan diagnostic, bukan diam-diam mempertahankan definisi lama.
+
+**Kesetaraan fresh install dan hasil migration adalah exit requirement**, bukan sekadar kesamaan nama tabel. Setelah Room membuka kedua database sebagai v6, keduanya wajib setara untuk:
+- seluruh delapan tabel: nama kolom, affinity, nullability, default, PK, FK, dan aksi FK;
+- seluruh index: nama, uniqueness, urutan kolom;
+- seluruh trigger constraint/lifecycle: nama dan definisi SQL kanonis;
+- Room schema validation dan identity hash v6;
+- perilaku menerima/menolak operasi untuk setiap invariant.
+
+Perbedaan data yang memang diharapkan: A6/A7 kosong pada fresh install dan pada hasil upgrade v5→v6; tabel bisnis existing pada hasil migration mempertahankan seluruh data v5. Perbandingan schema tidak boleh mensyaratkan isi data bisnis fresh install sama dengan fixture upgrade.
+
+Tidak ada perubahan nama/tipe kolom bisnis existing yang disetujui pada slice ini. Jika audit schema v5 terhadap schema export v6 menemukan perbedaan struktur tabel A1–A5/A11 (kolom, default, PK, FK, index), hentikan migration dan dokumentasikan discrepancy sebelum coding lanjutan. Jangan menganggap trigger dapat memperbaiki ketidakcocokan struktur tabel. Data v5 yang gagal preflight CHECK/trigger harus menyebabkan migration gagal dengan laporan yang dapat ditindaklanjuti; jangan diam-diam mengubah role/status atau menghapus baris.
 
 ### 3.2 A6 `audit_logs`
 
@@ -103,36 +119,58 @@ Constraint:
 
 ## 4. Constraint hardening tabel existing
 
-Sesuai DEC-116, A1–A5 dan A11 direbuild aman agar constraint database konsisten dengan DOC-027/DOC-036:
+**Keputusan final: A1–A5 dan A11 tidak direbuild hanya untuk menambahkan CHECK.** Struktur tabel existing dipertahankan karena Room Entity tidak memiliki deklarasi table-level CHECK yang menjadi sumber schema export; aturan CHECK-equivalent dipasang sebagai trigger database bersama pada fresh install dan migration.
 
-- A1: enum `business_status` dan `registration_status`.
-- A2: role OWNER/EMPLOYEE; status ACTIVE/INACTIVE; `must_change_pin IN (0,1)`.
-- A3: `is_allowed IN (0,1)`.
-- A4: enum ACTIVE/LOCKED/ENDED dan konsistensi `locked_at/ended_at`.
-- A5: enum `device_type`, enum status, `is_primary IN (0,1)`.
-- A11: timeout enum yang telah ditetapkan.
-- Pertahankan seluruh UNIQUE, FK, index, trigger dan default yang sah dari v5, lalu tambahkan constraint final sesuai DOC-027.
-- Pertahankan trigger maksimal satu primary ACTIVE per business dan satu session ACTIVE per device pada INSERT maupun UPDATE.
-- Pertahankan aturan minimal satu OWNER ACTIVE per business pada transaksi mutasi user; aturan agregat ini tidak dapat diganti CHECK satu baris.
+Daftar invariant yang wajib ditegakkan oleh trigger kanonis:
 
-Tidak boleh ada perubahan algoritma PIN, salt, hash, ID, role, status, created_at, last_login_at, must_change_pin, permission, session, atau device hanya demi mempermudah migration.
+- A1: `business_status` dan `registration_status` hanya menerima enum yang ditetapkan.
+- A2: `role` OWNER/EMPLOYEE; `status` ACTIVE/INACTIVE; `must_change_pin` 0/1.
+- A3: `is_allowed` 0/1.
+- A4: `status` ACTIVE/LOCKED/ENDED dengan pasangan `locked_at/ended_at` konsisten.
+- A5: enum `device_type`, enum `status`, dan `is_primary` 0/1.
+- A11: `idle_timeout` dan `background_timeout` hanya menerima opsi yang disetujui.
+- A6: actor_type USER/SYSTEM/ADMIN; USER wajib actor_user_id; SYSTEM/ADMIN wajib NULL; actor USER harus ACTIVE pada business yang sama. Audit UPDATE/DELETE ditolak.
+- A7: status enum yang disetujui; COMPLETED/SKIPPED wajib `completed_at`; NOT_STARTED/IN_PROGRESS wajib NULL (DEC-121).
+
+Aturan tambahan yang bukan CHECK satu baris:
+- Maksimal satu primary ACTIVE per business dan maksimal satu session ACTIVE per device ditegakkan oleh trigger INSERT/UPDATE.
+- Minimal satu OWNER ACTIVE per business dipertahankan oleh trigger pada operasi mutasi user; tidak dapat diganti CHECK satu baris.
+- FK/UNIQUE tetap native constraint/index Room, bukan diganti trigger.
+
+**Schema parity gate sebelum migration diterima:**
+1. Bandingkan schema v5 `createSql`, FK, dan index untuk A1–A5/A11 dengan schema v6 hasil KSP/Room.
+2. Jika definisi struktur Room-managed identik, jangan rebuild tabel existing; cukup preflight data lalu pasang trigger kanonis.
+3. Jika ada perbedaan struktur Room-managed, pekerjaan berhenti. Buat rencana rebuild eksplisit per tabel dengan dependency graph FK, preservasi data, dan test terpisah; jangan menyisipkan rebuild generik ke migration ini tanpa revisi kontrak dan bukti.
+4. Tidak boleh ada perubahan algoritma PIN, salt, hash, ID, role, status, timestamps, permission, session, atau device hanya demi mempermudah migration.
+
+Dengan strategi ini, hardening CHECK tidak mengubah table SQL yang dikelola Room dan tidak menciptakan perbedaan fresh-vs-upgrade.
 
 ## 5. Protokol migration
 
-Urutan detail DDL wajib ditetapkan setelah audit dependency FK aktual dari schema v5 dan migration source. Implementer tidak boleh menyalin urutan drop/rename generik tanpa memeriksa dependency graph.
+Migration v5→v6 dijalankan atomik dan tidak melakukan rebuild A1–A5/A11 selama parity gate §4 membuktikan struktur tabel existing identik dengan schema v6. Migration hanya membuat A6/A7, memasang trigger kanonis, dan menjalankan validasi.
 
-Persyaratan prosedural:
-1. Jalankan migration sebagai satu transaksi Room; tidak boleh ada intermediate schema yang terlihat oleh aplikasi.
-2. Lakukan preflight terhadap data existing untuk semua nilai yang akan dikenai CHECK baru.
-3. Siapkan tabel target dengan definisi yang cocok dengan Entity v6.
-4. Copy data dengan daftar kolom eksplisit, bukan `SELECT *`.
-5. Validasi row count, PK, nullability, nilai enum/boolean, FK tenant, index, dan trigger.
-6. Rebuild dilakukan child-aware sesuai dependency graph. Pastikan tidak ada FK yang tertinggal menunjuk tabel sementara setelah rename.
-7. A6 dan A7 dibuat dalam migration yang sama.
-8. Pasang kembali trigger callback yang memang harus ada setelah migration; jangan membuat duplikat trigger.
-9. Jalankan `PRAGMA foreign_key_check` dan pemeriksaan schema Room.
-10. Bila salah satu langkah gagal, seluruh migration rollback; database v5 harus tetap dapat dibuka.
-11. Jangan mematikan foreign key di tengah transaksi Room dengan PRAGMA yang tidak efektif. Strategi rebuild harus dibuktikan lewat instrumentation test menggunakan SQLite/Room Android yang dipakai aplikasi.
+Urutan wajib:
+
+1. Room menjalankan `MIGRATION_5_6` dalam transaksi migration. Jangan membuka koneksi kedua atau mengekspos database pada state antara.
+2. Jalankan preflight terhadap data v5: `PRAGMA foreign_key_check`, seluruh nilai enum/boolean, status/timestamp, dan invariant yang akan ditegakkan trigger. Query preflight wajib mendeteksi nilai NULL yang melanggar invariant, bukan hanya nilai di luar enum.
+3. Jika ditemukan pelanggaran, batalkan migration dengan nama tabel/kolom dan jumlah/identitas baris yang dapat ditindaklanjuti. Jangan normalisasi otomatis, mengubah role/status, menghapus data, atau mengubah hash/salt.
+4. Buat A6 dan A7 dengan DDL yang identik secara struktural terhadap `createSql` dan index pada Room schema export v6. Gunakan daftar kolom eksplisit; tidak ada seed A7 dan tidak ada audit historis sintetis.
+5. Jangan rebuild A1–A5/A11 untuk menambahkan CHECK. Constraint CHECK-equivalent dipasang melalui installer trigger kanonis sebagaimana §3.1/§4. Jika parity schema existing gagal, hentikan dan revisi kontrak sebelum migration dilanjutkan.
+6. Buat seluruh index A6/A7 dengan nama, uniqueness, dan urutan kolom yang sama persis dengan Room schema export v6.
+7. Panggil installer trigger kanonis yang sama dengan fresh install. Installer harus menghasilkan set trigger dan SQL yang identik. Migration tidak boleh memiliki salinan DDL trigger khusus yang berbeda dari installer.
+8. Pastikan foreign key aktif pada koneksi Room; jangan mencoba mematikan FK di tengah transaksi. Jalankan `PRAGMA foreign_key_check` setelah seluruh DDL/trigger terpasang.
+9. Setelah migration commit, Room wajib memvalidasi schema v6. Kegagalan validasi Room harus menggagalkan pembukaan database, bukan diabaikan.
+10. Setiap kegagalan pada langkah mana pun harus me-rollback seluruh migration sehingga file tetap valid sebagai v5 dan dapat dicoba ulang.
+11. Fresh install v6 menjalankan Room create lalu installer trigger yang sama. Tidak boleh ada jalur DDL/trigger khusus fresh install yang berbeda dari jalur migration.
+
+**Kesetaraan yang wajib dibuktikan automated test:**
+- Buat satu database fresh v6 dan satu database dari fixture v5 yang di-upgrade ke v6 menggunakan versi kode yang sama.
+- Bandingkan normalized `sqlite_master` untuk seluruh tabel A1–A5/A6/A7/A11, seluruh index, dan seluruh trigger; abaikan hanya objek internal Room/SQLite yang memang berbeda karena data/runtime dan dokumentasikan pengecualian eksplisit.
+- Bandingkan `PRAGMA table_info`, `foreign_key_list`, `index_list/index_info`, trigger name+SQL, Room schema validation, dan Room identity hash v6.
+- Jalankan suite operasi positif/negatif yang sama pada kedua database. Setiap invariant harus menerima/menolak input yang sama pada fresh dan migrated.
+- Kedua jalur harus menghasilkan A6/A7 kosong; tidak boleh ada seed atau audit sintetis saat migration.
+
+DDL/urutan detail pembuatan A6/A7 mengikuti Room schema export v6 yang dihasilkan KSP. Jangan menebak SQL atau membuat schema JSON secara manual.
 
 ### Data yang wajib identik sebelum dan sesudah
 
@@ -161,6 +199,7 @@ Semua use case yang diwajibkan DEC-091 harus memasukkan perubahan data dan audit
 
 ### Fixture dan data preservation
 - Fresh install v6 membentuk seluruh delapan tabel A.
+- Perbandingan fresh v6 versus hasil upgrade v5→v6 membuktikan parity `sqlite_master`, `table_info`, FK, index, trigger, Room validation, identity hash, dan hasil suite constraint (lihat §5).
 - Upgrade fixture v5 kosong berhasil.
 - Upgrade fixture v5 dengan OWNER, EMPLOYEE, permission, device, session ACTIVE/LOCKED/ENDED, dan security settings berhasil.
 - Seluruh row count dan seluruh nilai kolom lama identik setelah upgrade.
@@ -193,9 +232,8 @@ Semua use case yang diwajibkan DEC-091 harus memasukkan perubahan data dan audit
 
 ## 8. Batas status
 
-DOC-042 hanya kontrak migration. Status tetap **MIGRATION CODE NOT WRITTEN / TECH-VERIFY OPEN** sampai:
-- Migration class v5→v6 diimplementasikan;
-- Room Entities/DAOs A6/A7 dan hardening existing entities selesai;
+DOC-042 adalah kontrak migration. Pada source yang diaudit, migration v5→v6 sudah ditulis; status yang benar adalah **IMPLEMENTATION PRESENT / TECH-VERIFY OPEN**, bukan “migration code not written”. TECH-VERIFY tetap OPEN sampai:
+- Source migration class v5→v6, Room Entities/DAOs A6/A7, dan trigger installer direview terhadap kontrak final ini;
 - schema export v6 dihasilkan oleh KSP/Room;
 - unit, migration, instrumentation, negative, concurrency, dan CI tests lulus;
 - uji fisik upgrade lulus.
@@ -204,6 +242,6 @@ Tidak ada kode aplikasi, Entity/DAO, DDL migration, schema version, build, atau 
 
 ## Addendum status implementasi v5→v6 — 11 Desember 2026
 
-Source HEAD yang diperiksa pada `1fe013adf89b21c565131cbe56b93902e0b04aa9` kini memiliki `MIGRATION_5_6`, Entity/DAO A6 dan A7, serta trigger A7 yang menegakkan DEC-121 pada INSERT dan UPDATE. Dengan demikian kalimat status historis “migration code not written” pada §8 telah superseded oleh source tersebut. Namun TECH-VERIFY belum PASS: schema export v6 belum terlacak di Git, CI run #188 pada HEAD ini CANCELLED ketika unit test, workflow masih memeriksa versi 5 (dikoreksi dalam PR dokumentasi/CI ini), dan migration/device acceptance belum dibuktikan. Run #187 SUCCESS berada pada parent v5 dan tidak dapat dipakai sebagai bukti v6.
+Source HEAD yang diperiksa pada `1fe013adf89b21c565131cbe56b93902e0b04aa9` memiliki `MIGRATION_5_6`, Entity/DAO A6 dan A7, serta trigger installer untuk fresh install dan migration. Karena itu status kontrak adalah IMPLEMENTATION PRESENT / TECH-VERIFY OPEN. Implementasi belum dianggap sesuai kontrak final sampai parity test fresh-vs-upgrade dan constraint test Android lulus. Namun TECH-VERIFY belum PASS: schema export v6 belum terlacak di Git, CI run #188 pada HEAD ini CANCELLED ketika unit test, workflow masih memeriksa versi 5 (dikoreksi dalam PR dokumentasi/CI ini), dan migration/device acceptance belum dibuktikan. Run #187 SUCCESS berada pada parent v5 dan tidak dapat dipakai sebagai bukti v6.
 
 DEC-121 tetap: A7 COMPLETED/SKIPPED memiliki `completed_at`; NOT_STARTED/IN_PROGRESS NULL. SKIPPED berarti waktu skip, bukan langkah selesai. M1-06 tetap terpisah dari pembuatan tabel A7 pada migration.
