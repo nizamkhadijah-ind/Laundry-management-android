@@ -104,7 +104,9 @@ M1-02 telah dipilih sebagai slice audit aktif pada Tahap 2. Audit source Tahap 3
 ### Status M1 saat ini
 
 - **M1-01:** kode dan hardening telah diaudit pada commit `052ea98785aaf339bf33436f5bd3485488c09089`; laporan lokal yang diberikan menyebut 33 unit test lulus dan Debug APK terbangun. Ini bukan bukti CI GitHub. Uji fisik pasca-perubahan masih harus dikonfirmasi.
-- **Langkah berikutnya:** M1-02 — tabel `users`, akun OWNER/EMPLOYEE, UI pengelolaan pegawai dasar, dan forced PIN change sesuai DEC-090.
+- **M1-02:** alur fungsional employee onboarding/forced PIN change telah diuji pengguna (E01–E11); audit event DEC-091 tetap OPEN sampai A6 diintegrasikan pada M1-05.
+- **M1-03/M1-04:** fondasi permission, perangkat, sesi, dan switch-user telah diuji sesuai hasil yang dilaporkan pengguna.
+- **Langkah berikutnya:** M1-05 — `audit_logs`, mengikuti DOC-041. M1-02 audit compliance tidak dinyatakan lulus sebelum event akun tersimpan atomik.
 
 ## M2 — Pelanggan, CRM dasar, dan katalog layanan
 
