@@ -86,7 +86,7 @@ Blocker: kehilangan/korupsi data, tenant leak, duplicate ledger, bypass security
 | Milestone | Dependency readiness | Test readiness | Putusan |
 |---|---|---|---|
 | M0 | Fondasi Gradle/app shell/Room tersedia | Unit test dan debug build CI lulus pada tree PR; uji fisik belum tercatat | PARTIAL — device evidence pending |
-| M1 | Fondasi bisnis/user/security tersedia sebagian; A6/A7 belum diimplementasikan | CI unit test, debug build, dan export schema v5 lulus pada tree PR; uji fisik dan coverage acceptance penuh belum terbukti | PARTIAL / NOT PASS |
+| M1 | Fondasi bisnis/user/security; A6 `audit_logs` (M1-05) dan A7 `onboarding_progress` (M1-06) selesai | M1-05 dan M1-06 dinyatakan PASS; M1-06 commit `e72e069`, GitHub Actions #214 PASS, dan persistensi/resume setelah app ditutup-dibuka dikonfirmasi pengguna | PASS |
 | M2 | Memerlukan M1 dan customer/CRM serta service category→service→variant | Test operasional B/CRM belum tersedia; dibuat saat slice B diimplementasikan | NOT READY |
 | M3 | Memerlukan customer + service/catalog, M1 document-number sequence, lalu orders→order_items | Test order belum tersedia; dibuat saat slice order diimplementasikan | NOT READY |
 | M4 | Memerlukan orders/order_items; workflow→stages→item-stage snapshot→events; QC/rework dan handover | DEC-092/093 sudah disahkan. Test wajib: preset Medium awal; toggle tahap oleh Owner; snapshot order lama tidak berubah setelah konfigurasi diubah; partial handover default OFF; ON hanya oleh Owner; alokasi parsial berulang/idempotent; kuantitas kumulatif tidak melebihi order; status konsisten. Test source/run belum tersedia. | NOT READY |
@@ -195,4 +195,7 @@ Semua test berstatus **NOT RUN** sampai hasil test runner dan bukti perangkat di
 
 ### Addendum — Domain B Room implementation handoff (DOC-046/DOC-047)
 
-DOC-046 dan DOC-047 kini menyediakan mapping Room Entity, FK komposit, DDL referensi, trigger guard, index, dan batas transaksi untuk implementer. Ini hanya spesifikasi/handoff; seluruh test Domain B di atas tetap **NOT RUN**. Prasyarat M1-05 masih PARTIAL / NOT PASS sampai uji fisik dan acceptance lengkap terdokumentasi. Jangan menyatakan migration v6→v7 PASS berdasarkan dokumen atau APK build saja.
+DOC-046 dan DOC-047 kini menyediakan mapping Room Entity, FK komposit, DDL referensi, trigger guard, index, dan batas transaksi untuk implementer. Ini hanya spesifikasi/handoff; seluruh test Domain B di atas tetap **NOT RUN**. M1-05 dan M1-06 sudah PASS; tidak perlu mengulang acceptance keduanya. Migration v6→v7 tetap harus menjalani acceptance Domain B tersendiri. Jangan menyatakan Domain B PASS berdasarkan dokumen atau APK build saja.
+
+
+**Status koreksi:** M1-05 (A6) dan M1-06 (A7) PASS. Keduanya closed dan tidak boleh diperlakukan sebagai blocker atau diminta diuji ulang untuk memulai Domain B. Test Domain B tetap NOT RUN sampai implementasi aktual dijalankan.
