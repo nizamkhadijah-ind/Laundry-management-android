@@ -608,6 +608,12 @@ BEGIN
    OR (NEW.account_transfer_id IS NOT NULL AND NEW.transaction_type<>'ACCOUNT_TRANSFER')
    OR (NEW.account_adjustment_id IS NOT NULL AND NEW.transaction_type<>'ACCOUNT_ADJUSTMENT')
    OR (NEW.owner_funding_transaction_id IS NOT NULL AND NEW.transaction_type<>'OWNER_FUNDING')
+   OR (NEW.payment_id IS NOT NULL AND NEW.direction<>'IN')
+   OR (NEW.expense_payment_allocation_id IS NOT NULL AND NEW.direction<>'OUT')
+   OR (NEW.refund_id IS NOT NULL AND NEW.direction<>'OUT')
+   OR (NEW.account_transfer_id IS NOT NULL AND NEW.direction<>'TRANSFER')
+   OR (NEW.account_adjustment_id IS NOT NULL AND NEW.direction<>(SELECT direction FROM account_adjustments WHERE business_id=NEW.business_id AND id=NEW.account_adjustment_id))
+   OR (NEW.owner_funding_transaction_id IS NOT NULL AND NEW.direction<>(SELECT CASE WHEN owner_transaction_type IN ('CAPITAL_CONTRIBUTION','OWNER_LOAN_RECEIVED') THEN 'IN' ELSE 'OUT' END FROM owner_funding_transactions WHERE business_id=NEW.business_id AND id=NEW.owner_funding_transaction_id))
  THEN RAISE(ABORT,'financial transaction type does not match source') END;
 END;
 CREATE TRIGGER trg_d16_nonnegative_balance BEFORE INSERT ON customer_deposit_transactions
@@ -665,7 +671,8 @@ BEGIN
    +NEW.allocated_amount > (SELECT net_received_amount FROM payments WHERE business_id=NEW.business_id AND id=NEW.payment_id)
  THEN RAISE(ABORT,'payment allocations exceed net received amount') END;
  SELECT CASE WHEN (SELECT transaction_type FROM customer_deposit_transactions WHERE business_id=NEW.business_id AND id=NEW.deposit_transaction_id)<>'TOP_UP'
-   OR NEW.allocated_amount>(SELECT amount FROM customer_deposit_transactions WHERE business_id=NEW.business_id AND id=NEW.deposit_transaction_id)
+   OR (SELECT source_payment_id FROM customer_deposit_transactions WHERE business_id=NEW.business_id AND id=NEW.deposit_transaction_id)<>NEW.payment_id
+   OR NEW.allocated_amount<>(SELECT amount FROM customer_deposit_transactions WHERE business_id=NEW.business_id AND id=NEW.deposit_transaction_id)
  THEN RAISE(ABORT,'deposit allocation must target sufficient TOP_UP transaction') END;
 END;
 CREATE TRIGGER trg_d6_allocation_limit BEFORE INSERT ON payment_credit_allocations
@@ -676,7 +683,8 @@ BEGIN
    +NEW.allocated_amount > (SELECT net_received_amount FROM payments WHERE business_id=NEW.business_id AND id=NEW.payment_id)
  THEN RAISE(ABORT,'payment allocations exceed net received amount') END;
  SELECT CASE WHEN (SELECT transaction_type FROM customer_credit_transactions WHERE business_id=NEW.business_id AND id=NEW.credit_transaction_id)<>'TOP_UP'
-   OR NEW.allocated_amount>(SELECT amount FROM customer_credit_transactions WHERE business_id=NEW.business_id AND id=NEW.credit_transaction_id)
+   OR (SELECT source_payment_id FROM customer_credit_transactions WHERE business_id=NEW.business_id AND id=NEW.credit_transaction_id)<>NEW.payment_id
+   OR NEW.allocated_amount<>(SELECT amount FROM customer_credit_transactions WHERE business_id=NEW.business_id AND id=NEW.credit_transaction_id)
  THEN RAISE(ABORT,'credit allocation must target sufficient TOP_UP transaction') END;
 END;
 CREATE TRIGGER trg_d12_refund_limit BEFORE INSERT ON refunds
@@ -780,35 +788,35 @@ END;
 CREATE TRIGGER trg_d3_confirm_requires_posting BEFORE UPDATE OF payment_status ON payments
 WHEN NEW.payment_status='CONFIRMED'
 BEGIN
- SELECT CASE WHEN (SELECT COUNT(*) FROM financial_transactions WHERE business_id=NEW.business_id AND payment_id=NEW.id AND transaction_type='PAYMENT' AND amount=NEW.net_received_amount)<>1
+ SELECT CASE WHEN (SELECT COUNT(*) FROM financial_transactions WHERE business_id=NEW.business_id AND payment_id=NEW.id AND transaction_type='PAYMENT' AND status='POSTED' AND amount=NEW.net_received_amount)<>1
    OR (SELECT COUNT(*) FROM account_transactions at JOIN financial_transactions ft ON ft.business_id=at.business_id AND ft.id=at.financial_transaction_id WHERE ft.business_id=NEW.business_id AND ft.payment_id=NEW.id AND at.direction='IN' AND at.amount=NEW.net_received_amount)<>1
  THEN RAISE(ABORT,'confirmed payment requires one matching D7 and D8 IN posting') END;
 END;
 CREATE TRIGGER trg_d11_confirm_requires_posting BEFORE UPDATE OF payment_status ON expense_payment_allocations
 WHEN NEW.payment_status='CONFIRMED'
 BEGIN
- SELECT CASE WHEN (SELECT COUNT(*) FROM financial_transactions WHERE business_id=NEW.business_id AND expense_payment_allocation_id=NEW.id AND transaction_type='EXPENSE' AND amount=NEW.paid_amount)<>1
+ SELECT CASE WHEN (SELECT COUNT(*) FROM financial_transactions WHERE business_id=NEW.business_id AND expense_payment_allocation_id=NEW.id AND transaction_type='EXPENSE' AND status='POSTED' AND amount=NEW.paid_amount)<>1
    OR (SELECT COUNT(*) FROM account_transactions at JOIN financial_transactions ft ON ft.business_id=at.business_id AND ft.id=at.financial_transaction_id WHERE ft.business_id=NEW.business_id AND ft.expense_payment_allocation_id=NEW.id AND at.direction='OUT' AND at.amount=NEW.paid_amount)<>1
  THEN RAISE(ABORT,'confirmed expense allocation requires one matching D7 and D8 OUT posting') END;
 END;
 CREATE TRIGGER trg_d12_paid_requires_posting BEFORE UPDATE OF refund_status ON refunds
 WHEN NEW.refund_status='PAID'
 BEGIN
- SELECT CASE WHEN (SELECT COUNT(*) FROM financial_transactions WHERE business_id=NEW.business_id AND refund_id=NEW.id AND transaction_type='REFUND' AND amount=NEW.refund_amount)<>1
+ SELECT CASE WHEN (SELECT COUNT(*) FROM financial_transactions WHERE business_id=NEW.business_id AND refund_id=NEW.id AND transaction_type='REFUND' AND status='POSTED' AND amount=NEW.refund_amount)<>1
    OR (SELECT COUNT(*) FROM account_transactions at JOIN financial_transactions ft ON ft.business_id=at.business_id AND ft.id=at.financial_transaction_id WHERE ft.business_id=NEW.business_id AND ft.refund_id=NEW.id AND at.direction='OUT' AND at.amount=NEW.refund_amount)<>1
  THEN RAISE(ABORT,'paid refund requires one matching D7 and D8 OUT posting') END;
 END;
 CREATE TRIGGER trg_d8a_posted_requires_posting BEFORE UPDATE OF adjustment_status ON account_adjustments
 WHEN NEW.adjustment_status='POSTED'
 BEGIN
- SELECT CASE WHEN (SELECT COUNT(*) FROM financial_transactions WHERE business_id=NEW.business_id AND account_adjustment_id=NEW.id AND transaction_type='ACCOUNT_ADJUSTMENT' AND amount=NEW.amount)<>1
+ SELECT CASE WHEN (SELECT COUNT(*) FROM financial_transactions WHERE business_id=NEW.business_id AND account_adjustment_id=NEW.id AND transaction_type='ACCOUNT_ADJUSTMENT' AND status='POSTED' AND amount=NEW.amount)<>1
    OR (SELECT COUNT(*) FROM account_transactions at JOIN financial_transactions ft ON ft.business_id=at.business_id AND ft.id=at.financial_transaction_id WHERE ft.business_id=NEW.business_id AND ft.account_adjustment_id=NEW.id AND at.direction=NEW.direction AND at.amount=NEW.amount)<>1
  THEN RAISE(ABORT,'posted adjustment requires one matching D7 and D8 posting') END;
 END;
 CREATE TRIGGER trg_d22_posted_requires_posting BEFORE UPDATE OF transaction_status ON owner_funding_transactions
 WHEN NEW.transaction_status='POSTED'
 BEGIN
- SELECT CASE WHEN (SELECT COUNT(*) FROM financial_transactions WHERE business_id=NEW.business_id AND owner_funding_transaction_id=NEW.id AND transaction_type='OWNER_FUNDING' AND amount=NEW.amount)<>1
+ SELECT CASE WHEN (SELECT COUNT(*) FROM financial_transactions WHERE business_id=NEW.business_id AND owner_funding_transaction_id=NEW.id AND transaction_type='OWNER_FUNDING' AND status='POSTED' AND amount=NEW.amount)<>1
    OR (SELECT COUNT(*) FROM account_transactions at JOIN financial_transactions ft ON ft.business_id=at.business_id AND ft.id=at.financial_transaction_id WHERE ft.business_id=NEW.business_id AND ft.owner_funding_transaction_id=NEW.id AND at.amount=NEW.amount)<>1
  THEN RAISE(ABORT,'posted owner funding requires one matching D7 and D8 posting') END;
 END;
@@ -821,3 +829,65 @@ BEGIN SELECT RAISE(ABORT,'completed credit transfer is immutable'); END;
 CREATE TRIGGER trg_d21_completed_immutable BEFORE UPDATE ON account_transfers
 WHEN OLD.transfer_status='COMPLETED'
 BEGIN SELECT RAISE(ABORT,'completed account transfer is immutable'); END;
+
+-- D5/D6 are one-to-one provenance links: one payment allocation per TOP_UP ledger row.
+CREATE UNIQUE INDEX ux_d5_deposit_transaction_once ON payment_deposit_allocations(business_id,deposit_transaction_id);
+CREATE UNIQUE INDEX ux_d6_credit_transaction_once ON payment_credit_allocations(business_id,credit_transaction_id);
+
+-- A final state cannot be inserted directly: create the pending row, write D7/D8 atomically,
+-- then transition status so the corresponding BEFORE UPDATE posting guard can validate it.
+CREATE TRIGGER trg_d3_no_direct_confirmed_insert BEFORE INSERT ON payments
+WHEN NEW.payment_status='CONFIRMED'
+BEGIN SELECT RAISE(ABORT,'payment must be confirmed through posting transition'); END;
+CREATE TRIGGER trg_d11_no_direct_confirmed_insert BEFORE INSERT ON expense_payment_allocations
+WHEN NEW.payment_status='CONFIRMED'
+BEGIN SELECT RAISE(ABORT,'expense payment must be confirmed through posting transition'); END;
+CREATE TRIGGER trg_d12_no_direct_paid_insert BEFORE INSERT ON refunds
+WHEN NEW.refund_status='PAID'
+BEGIN SELECT RAISE(ABORT,'refund must be paid through posting transition'); END;
+CREATE TRIGGER trg_d8a_no_direct_posted_insert BEFORE INSERT ON account_adjustments
+WHEN NEW.adjustment_status='POSTED'
+BEGIN SELECT RAISE(ABORT,'account adjustment must be posted through posting transition'); END;
+CREATE TRIGGER trg_d22_no_direct_posted_insert BEFORE INSERT ON owner_funding_transactions
+WHEN NEW.transaction_status='POSTED'
+BEGIN SELECT RAISE(ABORT,'owner funding must be posted through posting transition'); END;
+
+-- D8 must match a POSTED D7 in amount and source-specific direction.
+CREATE TRIGGER trg_d8_matches_posted_d7_insert BEFORE INSERT ON account_transactions
+BEGIN
+ SELECT CASE WHEN NOT EXISTS (
+   SELECT 1 FROM financial_transactions ft
+   WHERE ft.business_id=NEW.business_id AND ft.id=NEW.financial_transaction_id
+     AND ft.status='POSTED' AND ft.amount=NEW.amount
+     AND (
+       (ft.payment_id IS NOT NULL AND NEW.direction='IN') OR
+       (ft.expense_payment_allocation_id IS NOT NULL AND NEW.direction='OUT') OR
+       (ft.refund_id IS NOT NULL AND NEW.direction='OUT') OR
+       (ft.account_adjustment_id IS NOT NULL AND NEW.direction=(SELECT direction FROM account_adjustments WHERE business_id=ft.business_id AND id=ft.account_adjustment_id)) OR
+       (ft.owner_funding_transaction_id IS NOT NULL AND NEW.direction=(SELECT CASE WHEN owner_transaction_type IN ('CAPITAL_CONTRIBUTION','OWNER_LOAN_RECEIVED') THEN 'IN' ELSE 'OUT' END FROM owner_funding_transactions WHERE business_id=ft.business_id AND id=ft.owner_funding_transaction_id)) OR
+       (ft.account_transfer_id IS NOT NULL AND EXISTS (
+          SELECT 1 FROM account_transfers tr WHERE tr.business_id=ft.business_id AND tr.id=ft.account_transfer_id
+          AND ((NEW.direction='OUT' AND NEW.financial_account_id=tr.from_account_id) OR (NEW.direction='IN' AND NEW.financial_account_id=tr.to_account_id))
+       ))
+     )
+ ) THEN RAISE(ABORT,'D8 must match a POSTED D7 source, amount, and direction') END;
+END;
+CREATE TRIGGER trg_d8_matches_posted_d7_update BEFORE UPDATE OF financial_transaction_id,financial_account_id,direction,amount ON account_transactions
+BEGIN
+ SELECT CASE WHEN NOT EXISTS (
+   SELECT 1 FROM financial_transactions ft
+   WHERE ft.business_id=NEW.business_id AND ft.id=NEW.financial_transaction_id
+     AND ft.status='POSTED' AND ft.amount=NEW.amount
+     AND (
+       (ft.payment_id IS NOT NULL AND NEW.direction='IN') OR
+       (ft.expense_payment_allocation_id IS NOT NULL AND NEW.direction='OUT') OR
+       (ft.refund_id IS NOT NULL AND NEW.direction='OUT') OR
+       (ft.account_adjustment_id IS NOT NULL AND NEW.direction=(SELECT direction FROM account_adjustments WHERE business_id=ft.business_id AND id=ft.account_adjustment_id)) OR
+       (ft.owner_funding_transaction_id IS NOT NULL AND NEW.direction=(SELECT CASE WHEN owner_transaction_type IN ('CAPITAL_CONTRIBUTION','OWNER_LOAN_RECEIVED') THEN 'IN' ELSE 'OUT' END FROM owner_funding_transactions WHERE business_id=ft.business_id AND id=ft.owner_funding_transaction_id)) OR
+       (ft.account_transfer_id IS NOT NULL AND EXISTS (
+          SELECT 1 FROM account_transfers tr WHERE tr.business_id=ft.business_id AND tr.id=ft.account_transfer_id
+          AND ((NEW.direction='OUT' AND NEW.financial_account_id=tr.from_account_id) OR (NEW.direction='IN' AND NEW.financial_account_id=tr.to_account_id))
+       ))
+     )
+ ) THEN RAISE(ABORT,'D8 must match a POSTED D7 source, amount, and direction') END;
+END;
