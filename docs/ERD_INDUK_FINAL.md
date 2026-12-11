@@ -2974,3 +2974,8 @@ Addendum ini menjelaskan constraint fisik; tidak mengubah kardinalitas konseptua
 - G22 backup_files mengikat file_category ATTACHMENT ke G14 attachments melalui attachment_id; ini bukan FK lintas-domain/server.
 - D20→F6, G18→F19, G19→F22, dan G13→E26 tetap deferred; tidak ada placeholder parent atau FK lokal ke server.
 - Candidate keys C3/C7/C11 dan source XOR C15 tetap mengikuti DEC-107.
+
+
+## Addendum Domain B — status scope fisik (11 Desember 2026)
+
+Identitas B1–B15 tetap dipertahankan pada ERD. Scope Room migration 6→7 hanya B1–B4 dan B6–B13. B5/B14/B15 adalah MVP Lanjutan dan tidak termasuk migration MVP. B10–B13 dibuat pada schema release yang sama dengan B1–B9 untuk mempertahankan urutan versi Room downstream; implementasi fitur M3 tetap bergantung pada M2 dan M1-08/G3 PASS. Detail constraint, relasi komposit, indeks, dan acceptance normatif berada di [kontrak fisik Domain B](./DOMAIN_B_PHYSICAL_READINESS_AND_MIGRATION_CONTRACT.md).
