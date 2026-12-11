@@ -1,6 +1,6 @@
 # DOC-045 — Domain B Physical Readiness and Migration Contract
 
-**Status:** SPECIFICATION RESOLVED FOR MVP CORE; DDL/Room implementation and TECH-VERIFY remain OPEN.  
+**Status:** SPECIFICATION RESOLVED FOR MVP CORE; Room handoff READY (DOC-046/DOC-047); Room implementation and TECH-VERIFY remain OPEN.  
 **Scope:** Local Room/SQLite only. This document is normative for Domain B and supersedes any older instruction to create B1–B15 together.
 
 ## 1. Scope decision
@@ -141,3 +141,8 @@ Index names must be deterministic `idx_b_<table>_<purpose>` / `ux_b_<table>_<pur
 ## 7. Status
 
 Specification-level blockers addressed by this contract. Remaining implementation gates: exact DDL/Room Entity parity, migration tests, tenant-negative tests, transaction/idempotency/concurrency tests, index-plan checks, CI and physical-device force-close/recovery. Do not label Domain B migration PASS until all evidence exists.
+
+
+## 8. Room implementation handoff
+
+The implementation handoff and SQLite structural DDL/trigger reference are maintained in [DOC-046 — Domain B Room Implementation Handoff](DOMAIN_B_ROOM_IMPLEMENTATION_HANDOFF.md) and [DOC-047 — Domain B SQLite DDL Contract](DOMAIN_B_SQLITE_DDL_CONTRACT.sql). They refine the implementation mapping without changing this normative contract. M1-05 remains a hard prerequisite before migration 6→7 is run against user data or declared PASS. M3 order runtime separately waits for M1-08/G3 PASS.
