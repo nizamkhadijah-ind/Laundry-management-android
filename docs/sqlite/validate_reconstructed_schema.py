@@ -291,6 +291,29 @@ def main():
       lambda: db.execute("UPDATE order_handovers SET handover_status='COMPLETED' WHERE id='handover-x'"),
       "handover exceeds ordered item quantity")
 
+    # C10 storage capacity is the unhanded-over remainder, not the original order quantity.
+    db.execute("""INSERT INTO storage_locations
+      (id,business_id,location_code,location_name,status,created_at,updated_at)
+      VALUES ('loc-a','biz-a','RACK-A','Rack A','ACTIVE',1,1)""")
+    db.execute("""INSERT INTO order_item_storage
+      (id,business_id,order_id,order_item_id,storage_location_id,quantity,stored_at)
+      VALUES ('storage-x','biz-a','order-a','item-a','loc-a',1,1)""")
+    db.execute("""INSERT INTO order_handovers
+      (id,business_id,order_id,handover_number,handover_status,payment_override_used,handed_over_by_user_id,handed_over_at,created_at)
+      VALUES ('handover-storage','biz-a','order-a',2,'CANCELLED',0,'user-a',1,1)""")
+    db.execute("""INSERT INTO order_handover_items
+      (id,business_id,handover_id,order_id,order_item_id,quantity_handed_over,created_at)
+      VALUES ('handover-item-storage','biz-a','handover-storage','order-a','item-a',1,1)""")
+    expect_failure("C10 handover completion cannot consume quantity still in storage",
+      lambda: db.execute("UPDATE order_handovers SET handover_status='COMPLETED' WHERE id='handover-storage'"),
+      "storage quantity exceeds remaining item quantity after handover")
+    db.execute("UPDATE order_item_storage SET removed_at=2 WHERE id='storage-x'")
+    db.execute("UPDATE order_handovers SET handover_status='COMPLETED' WHERE id='handover-storage'")
+    expect_failure("C10 new storage is capped by unhanded-over quantity", lambda: db.execute("""INSERT INTO order_item_storage
+      (id,business_id,order_id,order_item_id,storage_location_id,quantity,stored_at)
+      VALUES ('storage-y','biz-a','order-a','item-a','loc-a',1,3)"""),
+      "storage quantity exceeds remaining item quantity")
+
     # C15 must reject an incident tied to a different item in the same order.
     db.execute("""INSERT INTO order_items
       (id,business_id,order_id,service_id,service_name_snapshot,service_code_snapshot,unit_code_snapshot,
