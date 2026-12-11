@@ -91,7 +91,7 @@ Constraint:
 - Phone tidak unique.
 - PIN hanya berupa KDF hash dan salt acak; jangan log atau audit nilai tersebut.
 
-Penerapan constraint: gunakan trigger INSERT/UPDATE bila table rebuild tidak diperlukan; atau CHECK saat table rebuild terencana. Strategi harus sama pada fresh DB dan upgrade. DEC-091 mewajibkan database menolak nilai enum/flag invalid; validasi UI/repository saja tidak cukup.
+Penerapan final sesuai DOC-042: Room Entity/schema export menjadi otoritas struktur tabel. Karena Entity saat ini tidak mendeklarasikan table-level CHECK, enum/boolean/status-timestamp ditegakkan dengan trigger SQLite BEFORE INSERT/UPDATE (CHECK-equivalent) melalui installer kanonis yang sama pada fresh install dan migration. Jangan menambahkan CHECK manual atau rebuild tabel hanya untuk CHECK. DEC-091 mewajibkan database menolak nilai invalid; validasi UI/repository saja tidak cukup.
 
 Index: UNIQUE `(business_id,id)`; tidak menambahkan index phone atau display_name tanpa query pencarian yang terukur.
 
@@ -237,18 +237,18 @@ Index: PK `business_id` cukup.
 
 ## 5. Schema version dan migrasi
 
-- Room source saat audit adalah version 5.
+- Baseline migration adalah Room v5; schema `5.json` sudah terlacak dan diverifikasi pada commit `57aa1c76fefd5eb590b8f30acc659475e3028534`.
 - Migration 4→5 menambahkan `must_change_pin INTEGER NOT NULL DEFAULT 0`.
-- Schema JSON v4 tersedia di Git; schema v5 belum terlacak. Pulihkan dari artifact CI yang terverifikasi atau hasil export generator source yang sama.
-- Penambahan A6/A7 dan constraint yang memerlukan table rebuild harus direncanakan sebagai migration terkontrol dari v5 setelah schema v5 dipulihkan.
+- Target v6 menambahkan A6/A7. A1–A5/A11 tidak direbuild hanya untuk CHECK; gunakan trigger CHECK-equivalent sesuai DOC-042.
+- Source yang diaudit pada `1fe013adf89b21c565131cbe56b93902e0b04aa9` sudah Room v6 dan memiliki `MIGRATION_5_6`; schema export v6 belum terlacak dan migration belum TECH-VERIFIED.
 - Jangan membuat snapshot JSON manual, jangan mengubah schema version hanya untuk menyelaraskan dokumentasi, dan jangan menjalankan destructive fallback.
-- Migration harus diuji fresh install, upgrade dari seluruh versi yang didukung, preservasi data, FK check, trigger existence, dan Room schema validation.
+- Migration harus diuji fresh install, upgrade dari seluruh versi yang didukung, preservasi data, parity fresh-vs-upgrade, FK check, trigger behavior, dan Room schema validation.
 
 ## 6. Acceptance Domain A
 
-- Fresh v5 schema dan tracked schema JSON identik.
-- Seluruh 8 tabel terdaftar di inventory; untuk scope implementasi yang belum lengkap, gap A6/A7 dicatat eksplisit.
-- Database menolak enum/boolean invalid untuk A1–A5, A11, termasuk DEC-091 pada A2.
+- Fresh v6 dan hasil upgrade v5→v6 memiliki parity struktur Room, FK, index, trigger kanonis, Room validation, identity hash, dan perilaku constraint.
+- Seluruh 8 tabel terdaftar di inventory; A6/A7 ada di schema v6 dan kosong setelah upgrade v5.
+- Database menolak enum/boolean/status-timestamp invalid untuk A1–A5, A6, A7, A11 melalui trigger CHECK-equivalent pada INSERT dan UPDATE.
 - Composite FK menolak user/device lintas business.
 - Trigger satu primary ACTIVE per business dan satu session ACTIVE per device berlaku pada INSERT dan UPDATE.
 - State session konsisten; invalid transition ditolak.
@@ -270,12 +270,12 @@ DOC-036 `docs/TECHNICAL_FINALIZATION_DECISIONS_A-H.md` dan DEC-107–115 pada De
 ## Addendum implementasi SQLite — DOC-037
 
 - Target migration Domain A adalah Room v6.
-- A1–A5 dan A11 direbuild dari schema v5 untuk menambahkan constraint tanpa kehilangan data; A6 audit_logs dan A7 onboarding_progress dibuat baru.
-- Schema export 5.json tidak ditemukan dan wajib dipulihkan sebelum Migration v5→v6 ditulis.
+- Strategi final DOC-042: A1–A5/A11 tidak direbuild hanya untuk menambahkan CHECK; aturan enum/boolean/status-timestamp ditegakkan dengan trigger CHECK-equivalent melalui installer kanonis yang sama pada fresh install dan migration. A6/A7 dibuat baru.
+- Schema export v5 sudah tracked; source v6 memiliki `MIGRATION_5_6`, Entity/DAO A6/A7, dan trigger installer. Schema export v6, parity test, serta migration/device acceptance masih belum terbukti.
 - A7 COMPLETED dan SKIPPED wajib memiliki completed_at; untuk SKIPPED nilainya adalah timestamp skip. NOT_STARTED/IN_PROGRESS harus NULL. Tidak ada kolom skipped_at.
 - Audit actor USER harus user ACTIVE di business yang sama; SYSTEM/ADMIN tidak menggunakan FK user lokal.
 - Audit log append-only. Create/update/deactivate/reset PIN employee dan audit terkait harus satu transaksi.
-- Migration/Room Entity belum diimplementasikan dan belum TECH-VERIFIED.
+- Migration implementation PRESENT / TECH-VERIFY OPEN.
 
 
 
@@ -285,9 +285,9 @@ DOC-036 `docs/TECHNICAL_FINALIZATION_DECISIONS_A-H.md` dan DEC-107–115 pada De
 Pembaruan ini menggantikan catatan lama bahwa schema export v5 belum tersedia:
 - Commit `57aa1c76fefd5eb590b8f30acc659475e3028534` menambahkan schema export Room v5 ke Git.
 - GitHub Actions run #144 pada commit tersebut lulus untuk unit test, assembleDebug, dan upload artifact.
-- Audit source terbaru tetap menemukan A6 `audit_logs` belum menjadi Room Entity/DAO pada `AppDatabase.kt` v5. Karena itu, status A6 masih DESIGN-ONLY / IMPLEMENTATION GAP.
+- Audit source terbaru pada HEAD `1fe013adf89b21c565131cbe56b93902e0b04aa9` menemukan Room v6, A6/A7 Entity/DAO, dan Migration 5→6 sudah ada.
 - DOC-041 menjadi acceptance rinci M1-05, termasuk katalog event, transaksi audit atomik, redaksi rahasia, dan uji negatif.
-- DEC-116 tetap menetapkan A6/A7 dibuat pada migration v5→v6. Schema v5 sudah tersedia; migration v5→v6 belum dibuat atau diuji.
+- Schema export v6 belum terlacak; CI #188 CANCELLED saat unit test; parity test fresh-vs-upgrade dan uji fisik belum dibuktikan. Karena itu A6/M1-05 tetap NOT PASS / TECH-VERIFY OPEN.
 
 
 
@@ -297,10 +297,15 @@ DOC-042 `ROOM_MIGRATION_V5_V6_CONTRACT.md` menurunkan DEC-121 secara eksplisit u
 - COMPLETED dan SKIPPED wajib memiliki completed_at.
 - NOT_STARTED dan IN_PROGRESS wajib memiliki completed_at NULL.
 - Migration membuat tabel A7 kosong; tidak melakukan seed progress atau menandai langkah selesai.
-A6/A7 tetap belum diimplementasikan pada Room. DOC-042 tidak mengubah status TECH-VERIFY.
+A6/A7 sudah ada pada Room v6 secara struktural; alur A7 M1-06 belum lengkap. DOC-042 tidak mengubah status TECH-VERIFY OPEN.
 
 
 
 ## Addendum rekonsiliasi status A7 — 11 Desember 2026
 
 DEC-121 dan DOC-042 tetap menjadi otoritas A7. Kontraknya berlaku untuk INSERT dan UPDATE: COMPLETED/SKIPPED → `completed_at` wajib; NOT_STARTED/IN_PROGRESS → `completed_at` harus NULL. SKIPPED tidak dianggap COMPLETED dan tidak dihitung sebagai pekerjaan selesai; `completed_at` hanya menyimpan waktu terminalisasi/skip. Source Room v6 yang diperiksa pada commit `1fe013adf89b21c565131cbe56b93902e0b04aa9` sudah memiliki trigger INSERT/UPDATE yang menegakkan pasangan status/timestamp ini. A7 tetap bagian fitur M1-06; keberadaan Entity/DAO/migration bukan bukti alur onboarding selesai.
+
+
+## Addendum parity CHECK dan migration v5→v6 — 11 Desember 2026
+
+Ketentuan yang menyebut rebuild tabel pada bagian historis dokumen ini telah superseded oleh DOC-042 §3.1, §4, dan §5. Strategi final adalah trigger CHECK-equivalent pada INSERT/UPDATE dengan satu installer kanonis untuk fresh install dan migration; A1–A5/A11 tidak direbuild hanya demi CHECK. Jika schema export v6 menunjukkan perbedaan struktur Room-managed terhadap v5, hentikan dan revisi kontrak sebelum implementasi migration dilanjutkan. Gate fresh-v6 versus migrated-v6 wajib membandingkan tabel, kolom/default/nullability, PK/FK, index, trigger SQL, Room validation/identity hash, dan perilaku positif/negatif yang sama.
