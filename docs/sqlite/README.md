@@ -21,18 +21,18 @@ Jalankan dari root repository:
 ```sh
 python3 docs/sqlite/validate_reconstructed_schema.py
 ```
-Validator memeriksa inventaris tepat 86 tabel per domain, jumlah FK per tabel terhadap manifest eksplisit, FK parent PK/UNIQUE, `PRAGMA foreign_key_check`, duplikasi UNIQUE index, critical trigger inventory, A11 defaults/PK, aktor audit aktif, C12/C15, D8, dan bypass status G21/G23/G24. Uji DDL masih focused; trigger D5/D6, seluruh jalur D7/D8, ledger, reversal, concurrency, dan filesystem belum seluruhnya dieksekusi sebagai fixture.
+Validator memeriksa inventaris tepat 86 tabel per domain, jumlah FK per tabel terhadap manifest eksplisit, FK parent PK/UNIQUE, `PRAGMA foreign_key_check`, duplikasi UNIQUE index, critical trigger inventory, A11 defaults/PK, aktor audit aktif, C10/C12/C15, D8, dan bypass status G21/G23/G24. Uji DDL masih focused; trigger D5/D6, seluruh jalur D7/D8, ledger, reversal, concurrency, dan filesystem belum seluruhnya dieksekusi sebagai fixture.
 
 **PASS validator desktop bukan TECH-VERIFY final.** Belum membuktikan Room migration v5→v10, kecocokan Room Entity/schema JSON, versi SQLite Android minimum, konkurensi/locking, agregat ledger, backup/restore filesystem, atau uji perangkat fisik. Schema export Room v5.json yang otoritatif tetap prasyarat migration.
 
 ## Hasil validator terakhir
 
-- GitHub Actions run #46: **PASS** — [lihat log validator](https://github.com/nizamkhadijah-ind/Laundry-management-android/actions/runs/48680304668).
-- Commit yang diuji: `7e39a371624dbe1a7a5922c5b2e7746b856161d3`.
+- GitHub Actions run #51: **PASS** — [lihat log validator](https://github.com/nizamkhadijah-ind/Laundry-management-android/actions/runs/48680760735).
+- Commit yang diuji: `376810689bcc61938e71b78dad783eed993180b7`.
 - Runtime SQLite desktop: **3.46.1**.
 - Tabel: **86** (A 8, B 15, C 15, D 25, G 23).
 - Foreign-key constraints: **201** (395 komponen kolom FK); FK parent key audit PASS; `foreign_key_check`: 0 violation.
 - CHECK constraints: **283**; explicit indexes: **46**; triggers: **100**.
-- Behavioral negative tests: A11 single-row/defaults; aktor audit nonaktif; A2/A3/A7; OWNER aktif terakhir; B1 tenant FK; C12 aggregate saat completion; C15 incident-item mismatch + exactly-one-source; C5 target; D8 tanpa D7 POSTED; D7 exactly-one-source; D21 akun sama; G21/G23/G24 direct final-state insert; G14 path; G22 attachment mapping: **PASS**.
+- Behavioral negative tests: A11 single-row/defaults; aktor audit nonaktif; A2/A3/A7; OWNER aktif terakhir; B1 tenant FK; C10 storage capacity terhadap sisa setelah handover; C12 aggregate saat completion; C15 incident-item mismatch + exactly-one-source; C5 target; D8 tanpa D7 POSTED; D7 exactly-one-source; D21 akun sama; G21/G23/G24 direct final-state insert; G14 path; G22 attachment mapping: **PASS**.
 
 PASS ini adalah bukti desktop SQLite dan test fixture terpilih, bukan bukti semua trigger/aturan bisnis telah teruji. DDL tetap rekonstruksi dan belum setara dengan DDL historis yang hilang.
