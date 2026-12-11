@@ -297,11 +297,11 @@ def main():
     expect_failure("G21 rejects direct COMPLETED backup insert", lambda: db.execute("""INSERT INTO backup_jobs
       (id,business_id,backup_type,backup_scope,status,completed_at,manifest_checksum,created_at)
       VALUES ('backup-direct','biz-a','MANUAL','FULL','COMPLETED',2,'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',1)"""),
-      "backup job must be completed through validated status transition")
+      "backup job must start in QUEUED")
     expect_failure("G24 rejects direct COMPLETED export insert", lambda: db.execute("""INSERT INTO export_jobs
       (id,business_id,export_type,file_format,filter_snapshot,status,requested_by_user_id,completed_at,created_at)
       VALUES ('export-direct','biz-a','CUSTOMERS','CSV','{}','COMPLETED','user-a',2,1)"""),
-      "export job must be completed through validated status transition")
+      "export job must start in QUEUED")
     expect_failure("G23 restore must start in PREFLIGHT", lambda: db.execute("""INSERT INTO restore_jobs
       (id,business_id,source_manifest_checksum,status,started_at,initiated_by_user_id,created_at)
       VALUES ('restore-direct','biz-a','aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa','RUNNING',2,'user-a',1)"""),
