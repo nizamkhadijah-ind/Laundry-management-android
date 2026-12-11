@@ -32,6 +32,9 @@ REQUIRED_TRIGGERS = {
     "trg_d3_no_direct_confirmed_insert","trg_d11_no_direct_confirmed_insert",
     "trg_d12_no_direct_paid_insert","trg_d8a_no_direct_posted_insert",
     "trg_d22_no_direct_posted_insert","trg_d22_active_owner_insert",
+    "trg_d11_expense_total_limit_insert","trg_d11_expense_total_limit_update",
+    "trg_g21_backup_state_transition","trg_g24_export_state_transition",
+    "trg_g22_attachment_active_update",
     "trg_g21_backup_no_direct_completed","trg_g24_export_no_direct_completed",
     "trg_g23_restore_initial_state",
 }
@@ -94,6 +97,8 @@ def assert_expected_inventory(db):
             raise SystemExit(f"FAIL expected inventory count for domain {domain}")
         for table in tables:
             count = len(list(db.execute(f'PRAGMA foreign_key_list("{table}")')))
+            if table == "businesses":
+                continue  # tenant root; intentionally has no parent FK
             if count < 1:
                 raise SystemExit(f"FAIL {domain}.{table}: missing tenant/parent FK")
     print("PASS every expected table has declared FK(s)")
