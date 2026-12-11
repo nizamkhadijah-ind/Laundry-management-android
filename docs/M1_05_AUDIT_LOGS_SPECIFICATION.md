@@ -98,8 +98,9 @@ Event berikut merupakan cakupan audit lokal M1. Event dicatat hanya setelah muta
 Ketentuan:
 - Mutasi pegawai empat jenis yang disebut DEC-091 (`EMPLOYEE_CREATED`, `EMPLOYEE_UPDATED`, `EMPLOYEE_DEACTIVATED`, `EMPLOYEE_PIN_RESET`) wajib tersedia; event aktivasi melengkapi lifecycle enable/disable.
 - `USER_PIN_CHANGED` harus dicatat ketika forced PIN change berhasil.
-- Event permission, device, session, dan security settings melengkapi cakupan M1. Jangan mencatat setiap heartbeat/activity update sebagai event audit.
-- Login gagal, PIN salah, lockout counter, dan diagnostic exception bukan bagian katalog ini.
+- Event permission, session, dan security settings dicatat hanya untuk use case yang memang sudah tersedia pada M1; jangan menambah UI atau operasi perangkat baru demi memenuhi audit. `DEVICE_REVOKED` dan `DEVICE_REPLACED` adalah kode cadangan untuk slice mendatang, bukan acceptance M1-05 selama use case tersebut belum tersedia.
+- Jika suatu alur masa depan memiliki pemohon dan penyetuju, catat sebagai event terpisah dengan actor masing-masing dan correlation_id yang sama; jangan menambah kolom approver polimorfik pada A6 tanpa keputusan schema baru.
+- Jangan mencatat setiap heartbeat/activity update sebagai event audit. Login gagal, PIN salah, lockout counter, dan diagnostic exception bukan bagian katalog ini.
 - Domain B/C/D/G menambahkan katalog event masing-masing ketika slice domain tersebut diimplementasikan; jangan membangun event bisnis domain tersebut sekarang.
 
 ## 5. Transaksi dan otorisasi
