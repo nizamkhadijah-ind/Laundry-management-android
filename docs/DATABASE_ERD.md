@@ -281,6 +281,8 @@ erDiagram
 ### Relasi yang disepakati
 
 - `business_settings` → `business_setting_versions`.
+- G2 menyimpan snapshot immutable; versi lama tidak ditutup dengan UPDATE. Rentang akhir versi diturunkan dari `effective_from` versi berikutnya untuk business/key yang sama.
+- Urutan implementasi: M1-07 G1/G2 pada Room 9→10; M1-08 G3 pada Room 10→11. G4/G5 dan tabel G lain mengikuti milestone pemilik fungsinya. Detail M1-07: DOC-044/DEC-125.
 - `document_number_sequences` mengatur nomor dokumen dalam lingkup business.
 - `receipt_templates` → `receipt_template_versions` → `receipt_documents`. Dokumen nota menyimpan snapshot immutable; perubahan template tidak mengubah nota historis.
 - `reminder_rules` → `reminder_instances` → `reminder_delivery_attempts`.
