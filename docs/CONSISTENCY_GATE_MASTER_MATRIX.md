@@ -64,6 +64,8 @@ Status di bawah merupakan **status awal registrasi**, bukan hasil audit konsiste
 | DOC-API | `API_SYNC_CONTRACT.md` | Batas API dan sinkronisasi | REGISTERED — keputusan backend/API tertentu masih OPEN/DEFERRED; jangan menganggap final. |
 | DOC-SEC | `SECURITY_PRIVACY_BACKUP.md` | Keamanan, privasi, backup/restore | REGISTERED — beberapa keputusan keamanan/retensi masih perlu status final. |
 | DOC-TEST | `TEST_STRATEGY_ACCEPTANCE_MATRIX.md` | Strategi dan acceptance test | REGISTERED — perlu keterlacakan ke semua invarian dan constraint. |
+| DOC-041 | `M1_05_AUDIT_LOGS_SPECIFICATION.md` | Acceptance implementasi A6 audit logs | CONTROL — source sudah sebagian tersedia; gate CI/schema/perangkat masih BLOCKED. |
+| DOC-043 | `M1_06_ONBOARDING_PROGRESS_SPECIFICATION.md` | Acceptance implementasi A7 onboarding progress | CONTROL — spesifikasi siap; repository/use case/UI belum diimplementasikan. |
 | DOC-VERIFY | `VERIFICATION_MATRIX_AND_PLAN.md` | Catatan bukti verifikasi | CONTROL — sudah memuat audit readiness dan implementasi; perlu disinkronkan dengan matriks ini tanpa menggandakan hasil audit. |
 | DOC-RISK | `OPEN_ISSUES_RISK_REGISTER.md` | Isu dan risiko terbuka | CONTROL — R-DB-13 ditutup melalui DEC-085; R-DB-12/R-DB-14 dan isu lain tetap perlu ditangani sesuai bukti. |
 | DOC-ROADMAP | `IMPLEMENTATION_ROADMAP.md` | Urutan implementasi | REGISTERED — perlu cross-check dependency dan gate per slice. |
