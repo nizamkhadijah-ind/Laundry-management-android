@@ -102,13 +102,13 @@ Room Entity native schema must express PK, NOT NULL, defaults, FK and named UNIQ
 ## 6. Indexes
 
 Use the exact logical paths in DOC-045. Avoid duplicate indexes covered by UNIQUE prefixes. Minimum required non-unique indexes:
-- B1 normalized_name + id; normalized_phone + id partial where normalized_phone IS NOT NULL.
+- B1 normalized_name + id; normalized_phone + id partial where normalized_phone IS NOT NULL. Customer prefix search must use a BINARY range predicate (`normalized_name >= :prefix AND normalized_name < :prefixUpperBound`) with a tested Unicode-code-point upper-bound helper; do not use plain `LIKE 'prefix%'` because it does not constrain the normalized_name range with the current index.
 - B2 customer_id + created_at DESC + id.
 - B4 customer_id + created_at DESC + id; pending status/due_at partial; assigned_user_id/status/due_at partial.
 - B6 status/sort_order/id.
 - B7 category_id; status/name/id.
 - B9 service_id partial; status/applicability_scope/service_id.
-- B10 customer_id/created_at DESC/id; order_status/created_at DESC/id.
+- B10 customer_id/created_at DESC/id; order_status/created_at DESC/id. Matching DAO queries must order by `created_at DESC, id ASC` so the index satisfies the full deterministic ordering without a temporary B-tree.
 - B11 service_id/id child-FK lookup. No extra order index: UNIQUE(business_id,order_id,id) covers order/item prefix.
 - B12 order_id/created_at/id; order_id/order_item_id partial.
 - No extra B3/B8/B13 index beyond their unique keys unless query-plan evidence proves a missing path.
@@ -137,7 +137,7 @@ Implement tests for:
 - Idempotency same-hash dedupe and different-hash conflict; empty order rollback.
 - Failure injection across order/revision/A6/G3 transaction.
 - B13 UPDATE/DELETE rejected.
-- EXPLAIN QUERY PLAN for customer prefix, customer order history, order status list and child FK lookup.
+- EXPLAIN QUERY PLAN for customer prefix, customer order history, order status list and child FK lookup. See `DOMAIN_B_QUERY_PLAN_AUDIT_STAGE_E.md` for canonical SQL and host SQLite evidence; host results do not replace verification on the Android SQLite version actually shipped on the target device.
 - Force-close/reopen at transaction boundaries.
 - `PRAGMA foreign_key_check` zero rows and exact sqlite_master allowlist.
 
