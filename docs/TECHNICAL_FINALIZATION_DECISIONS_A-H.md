@@ -255,3 +255,7 @@ Kedua ledger harus memiliki transaction_type TRANSFER karena D17/D19A menghasilk
 - A7: aturan DEC-121/DOC-042 berlaku hanya pada `onboarding_progress`: COMPLETED/SKIPPED memiliki `completed_at`; NOT_STARTED/IN_PROGRESS NULL. SKIPPED tidak berarti selesai dikerjakan.
 - C3: aturan produksi terpisah: COMPLETED/SKIPPED memiliki `completed_at` sebagai waktu terminal; PENDING/IN_PROGRESS NULL. SKIPPED bukan completed-work dan tidak dapat direopen; C4 merekam SKIPPED secara append-only.
 - Jangan menambah kolom `skipped_at` pada A7 atau C3. Jangan menyamakan event SKIPPED dengan event COMPLETED.
+
+## Addendum status A6/A7 setelah implementasi awal — 11 Desember 2026
+
+Source HEAD `1fe013adf89b21c565131cbe56b93902e0b04aa9` sudah memiliki A6/A7 Entity/DAO, Migration 5→6, dan trigger. A6 juga memiliki integrasi audit serta test source; A7 baru memiliki DAO dasar dan trigger timestamp. Repository/use case/UI onboarding belum lengkap. Schema export v6 belum terlacak, CI run #188 CANCELLED saat unit test, dan uji fisik upgrade/audit belum tersedia. Maka TECH-VERIFY Domain A dan M1-05 tetap BLOCKED; M1-06 tetap NOT IMPLEMENTED.
