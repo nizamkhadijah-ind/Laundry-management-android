@@ -264,3 +264,10 @@ Status: **APPROVED-USER — delegated technical recommendation**. Keputusan ini 
 | DEC-125 | M1-07 hanya membuat G1 `business_settings` dan G2 `business_setting_versions` pada Room migration 9→10. M1-08 membuat G3 `document_number_sequences` terpisah pada migration 10→11. G4/G5 dan G6–G25 mengikuti milestone pemiliknya, bukan migration M1-07. Setting key aktif M1-07 hanya `business.operating_hours` (JSON, default unconfigured). Hanya OWNER aktif tenant dapat mengubah. Nilai canonical yang sama adalah no-op. Perubahan efektif mengubah G1 + append G2 + A6 audit atomik. G2 tidak dapat di-update/delete; akhir masa versi dihitung dari effective_from versi berikutnya, bukan menyimpan effective_until. Jam operasional hanya informasi pada M1-07, tidak memblokir order atau mengirim reminder. | APPROVED-USER — delegated technical recommendation, 2026-12-11; detail DOC-044 | 
 
 DEC-125 mengunci scope M1-07 dan M1-08 agar tidak bertabrakan; tidak mengubah scope bisnis di luar setting jam operasional dan tidak mengotorisasi implementasi sebelum prerequisite milestone sebelumnya lulus.
+
+
+## DEC-126 — Scope dan kontrak fisik migration Domain B
+
+| ID | Keputusan | Status |
+|---|---|---|
+| DEC-126 | Room migration v6→v7 membuat B1–B4 dan B6–B13 saja. B5 customer_consents, B14 order_work_groups, dan B15 order_work_group_items adalah MVP Lanjutan, tetap tercatat pada inventaris tetapi tidak dibuat sebagai placeholder dan belum diberi nomor migration. B10–B13 disertakan pada schema release v7 bersama tabel M2 secara sengaja agar tidak menggeser urutan migration C/D/G yang telah dikontrak; fitur M3 tetap staged dan order creation menunggu M1-08/G3 PASS. Kontrak fisik normatif ada di DOC-045 DOMAIN_B_PHYSICAL_READINESS_AND_MIGRATION_CONTRACT.md. B2 created_by_user_id wajib untuk catatan baru. Seluruh relasi lintas tenant memakai composite FK; child order_item_id mengikat business_id+order_id+item; invariants, indeks, append-only, idempotency, dan acceptance mengikuti DOC-045. | APPROVED-USER — delegated technical recommendation, 2026-12-11; scope resolution and physical contract |
