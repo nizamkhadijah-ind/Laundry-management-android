@@ -5,7 +5,7 @@
 
 ## Prasyarat yang memblokir
 
-Schema export Room v5 telah dilacak di `app/schemas/com.nizamkhadijah.laundrymanagement.data.local.database.AppDatabase/5.json` pada commit `57aa1c76fefd5eb590b8f30acc659475e3028534`; GitHub Actions #144 lulus. Migration tetap tidak boleh ditulis sebelum isi schema v5 dan source baseline diverifikasi terhadap artifact/build Room yang sama. Jangan menyusun ulang v5 dari ingatan atau Data Dictionary.
+Schema export Room v5 telah dilacak di `app/schemas/com.nizamkhadijah.laundrymanagement.data.local.database.AppDatabase/5.json` pada commit `57aa1c76fefd5eb590b8f30acc659475e3028534`; GitHub Actions #144 lulus. Source Room v6 dan migration 5→6 sudah ada, tetapi M1-05 tetap harus memenuhi gate acceptance (schema v6 tracked, parity, rollback, CI final, dan uji fisik). Jangan menyusun ulang schema versi lama dari ingatan atau Data Dictionary.
 
 ## Rangkaian versi
 
