@@ -371,7 +371,7 @@ END;
 CREATE TRIGGER trg_c10_storage_quantity_limit BEFORE INSERT ON order_item_storage
 BEGIN
  SELECT CASE WHEN NEW.removed_at IS NULL AND COALESCE((SELECT SUM(quantity) FROM order_item_storage WHERE business_id=NEW.business_id AND order_item_id=NEW.order_item_id AND removed_at IS NULL),0)+NEW.quantity >
-   (SELECT CASE WHEN unit_code_snapshot='KG' THEN COALESCE(actual_weight_grams,0) ELSE quantity END FROM order_items WHERE business_id=NEW.business_id AND id=NEW.order_item_id)
+   (SELECT (CASE WHEN oi.unit_code_snapshot='KG' THEN COALESCE(oi.actual_weight_grams,0) ELSE oi.quantity END)-COALESCE((SELECT SUM(hi.quantity_handed_over) FROM order_handover_items hi JOIN order_handovers h ON h.business_id=hi.business_id AND h.id=hi.handover_id WHERE hi.business_id=oi.business_id AND hi.order_item_id=oi.id AND h.handover_status='COMPLETED'),0) FROM order_items oi WHERE oi.business_id=NEW.business_id AND oi.id=NEW.order_item_id)
  THEN RAISE(ABORT,'storage quantity exceeds remaining item quantity') END;
 END;
 
@@ -386,7 +386,7 @@ CREATE TRIGGER trg_c10_storage_quantity_limit_update BEFORE UPDATE OF business_i
 WHEN NEW.removed_at IS NULL
 BEGIN
  SELECT CASE WHEN COALESCE((SELECT SUM(quantity) FROM order_item_storage WHERE business_id=NEW.business_id AND order_item_id=NEW.order_item_id AND removed_at IS NULL AND id<>OLD.id),0)+NEW.quantity >
-   (SELECT CASE WHEN unit_code_snapshot='KG' THEN COALESCE(actual_weight_grams,0) ELSE quantity END FROM order_items WHERE business_id=NEW.business_id AND id=NEW.order_item_id)
+   (SELECT (CASE WHEN oi.unit_code_snapshot='KG' THEN COALESCE(oi.actual_weight_grams,0) ELSE oi.quantity END)-COALESCE((SELECT SUM(hi.quantity_handed_over) FROM order_handover_items hi JOIN order_handovers h ON h.business_id=hi.business_id AND h.id=hi.handover_id WHERE hi.business_id=oi.business_id AND hi.order_item_id=oi.id AND h.handover_status='COMPLETED'),0) FROM order_items oi WHERE oi.business_id=NEW.business_id AND oi.id=NEW.order_item_id)
  THEN RAISE(ABORT,'storage quantity exceeds remaining item quantity') END;
 END;
 
