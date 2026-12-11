@@ -3518,19 +3518,9 @@ Menyimpan konfigurasi usaha yang digunakan aplikasi.
 | updated_by_user_id | TEXT    | Nullable, FK ke users       |
 | updated_at         | INTEGER | Wajib                         |
 
-Contoh pengaturan:
+Allowlist setting aktif M1-07 hanya `business.operating_hours` (JSON), dengan default belum dikonfigurasi dan validasi terperinci pada `docs/M1_07_SETTINGS_CONTRACT_AND_ACCEPTANCE.md`. Key lain tidak boleh ditulis sampai ditetapkan oleh milestone dan keputusan tersendiri.
 
-* Format nomor pesanan.
-
-* Zona waktu.
-
-* Tema tampilan.
-
-* Pengaturan operasional.
-
-* Kebijakan pengambilan pesanan.
-
-* Preferensi pengingat.
+Nama/alamat/telepon/timezone usaha berada pada A1; timezone menggunakan `businesses.business_timezone`. Tema tampilan adalah preferensi UI lokal dan bukan G1. Format nomor dokumen berada pada G3/M1-08. Workflow produksi, template nota, kebijakan pengambilan, dan preferensi pengingat mengikuti domain/milestone pemiliknya.
 
 Jangan memasukkan seluruh data usaha ke satu JSON besar. Data yang memiliki relasi, histori, atau aturan bisnis khusus tetap harus mempunyai tabel tersendiri.
 
@@ -3548,7 +3538,6 @@ Mencatat versi perubahan pengaturan penting.
 | version_number         | INTEGER | Wajib     |
 | setting_value_snapshot | TEXT    | Wajib     |
 | effective_from         | INTEGER | Wajib     |
-| effective_until        | INTEGER | Nullable  |
 | changed_by_user_id     | TEXT    | Nullable, FK ke users |
 | change_reason          | TEXT    | Nullable  |
 | created_at             | INTEGER | Wajib     |
@@ -3557,8 +3546,9 @@ Constraint:
 
 * Kombinasi usaha, kunci pengaturan, dan nomor versi harus unik.
 
-* Versi lama tidak boleh ditimpa.
-
+* Versi lama tidak boleh di-UPDATE atau dihapus; G2 append-only.
+* Tidak ada kolom fisik `effective_until`. Akhir masa berlaku versi dihitung dari `effective_from` versi berikutnya untuk business/key yang sama.
+* Perubahan G1 current dan insert G2 versi baru wajib atomik; nilai canonical yang sama adalah no-op dan tidak membuat versi baru.
 * Perubahan pengaturan tidak mengubah transaksi historis.
 
 ### G3. `document_number_sequences`
