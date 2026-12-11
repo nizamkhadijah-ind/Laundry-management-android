@@ -364,7 +364,6 @@ CREATE TRIGGER trg_customer_consents_no_delete BEFORE DELETE ON customer_consent
 CREATE TRIGGER trg_order_revisions_no_update BEFORE UPDATE ON order_revisions BEGIN SELECT RAISE(ABORT,'order_revisions is append-only'); END;
 CREATE TRIGGER trg_order_revisions_no_delete BEFORE DELETE ON order_revisions BEGIN SELECT RAISE(ABORT,'order_revisions is append-only'); END;
 
-CREATE UNIQUE INDEX ux_b10_order_idempotency ON orders(business_id,idempotency_key);
 CREATE TRIGGER trg_b15_allocation_limit BEFORE INSERT ON order_work_group_items
 BEGIN
  SELECT CASE WHEN COALESCE((SELECT SUM(allocated_quantity) FROM order_work_group_items WHERE business_id=NEW.business_id AND order_item_id=NEW.order_item_id),0)+NEW.allocated_quantity >
