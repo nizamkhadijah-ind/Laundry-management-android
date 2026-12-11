@@ -527,6 +527,7 @@ class OnboardingViewModel(
         viewModelScope.launch {
             sessionTransitionMutex.withLock {
                 try {
+                    if (_startupState.value !is StartupUiState.Ready) return@withLock
                     val sessRepo = userSessionRepository
                     var lockedSessionId: String? = null
                     var resolvedLockMode = lockMode

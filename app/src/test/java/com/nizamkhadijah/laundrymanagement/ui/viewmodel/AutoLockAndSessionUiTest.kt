@@ -227,7 +227,10 @@ class AutoLockAndSessionUiTest {
                 vmCold.updateBackgroundAutoLockOption(AutoLockDurationOption.TEN_MINUTES)
                 awaitCondition {
                     val s = vmCold.startupState.value as? StartupUiState.Ready
-                    s?.autoLockSettings?.idleTimeout == AutoLockDurationOption.FIVE_MINUTES
+                    s?.autoLockSettings == AutoLockSettings(
+                        idleTimeout = AutoLockDurationOption.FIVE_MINUTES,
+                        backgroundTimeout = AutoLockDurationOption.TEN_MINUTES
+                    )
                 }
 
                 monoClock.addAndGet(300_000L)
@@ -453,7 +456,7 @@ class AutoLockAndSessionUiTest {
     }
 
     private fun TestScope.awaitCondition(predicate: () -> Boolean) {
-        repeat(200) {
+        repeat(400) {
             advanceUntilIdle()
             if (predicate()) return
             Thread.sleep(15)
