@@ -1,0 +1,604 @@
+-- RECONSTRUCTED BASELINE — G
+-- Source: DATA_DICTIONARY_FINAL.md + domain physical specification.
+-- NOT the lost original DDL; constraints not represented below remain documented gaps.
+PRAGMA foreign_keys = ON;
+
+-- G1: business_settings
+CREATE TABLE `business_settings` (
+  `id` TEXT PRIMARY KEY,
+  `business_id` TEXT NOT NULL,
+  `setting_key` TEXT NOT NULL,
+  `setting_value` TEXT NOT NULL,
+  `value_type` TEXT NOT NULL,
+  `updated_by_user_id` TEXT,
+  `updated_at` INTEGER NOT NULL,
+  UNIQUE (`business_id`, `id`)
+  ,UNIQUE (business_id,setting_key)
+  ,CHECK (length(trim(setting_key))>0)
+  ,CHECK (value_type IN ('STRING','NUMBER','BOOLEAN','JSON'))
+  ,FOREIGN KEY (business_id) REFERENCES businesses (id) ON DELETE RESTRICT ON UPDATE NO ACTION
+  ,FOREIGN KEY (business_id,updated_by_user_id) REFERENCES users (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
+);
+
+-- G2: business_setting_versions
+CREATE TABLE `business_setting_versions` (
+  `id` TEXT PRIMARY KEY,
+  `business_id` TEXT NOT NULL,
+  `setting_key` TEXT NOT NULL,
+  `version_number` INTEGER NOT NULL,
+  `setting_value_snapshot` TEXT NOT NULL,
+  `effective_from` INTEGER NOT NULL,
+  `effective_until` INTEGER,
+  `changed_by_user_id` TEXT,
+  `change_reason` TEXT,
+  `created_at` INTEGER NOT NULL,
+  UNIQUE (`business_id`, `id`)
+  ,UNIQUE (business_id,setting_key,version_number)
+  ,CHECK (version_number>0)
+  ,CHECK (effective_until IS NULL OR effective_until>effective_from)
+  ,FOREIGN KEY (business_id) REFERENCES businesses (id) ON DELETE RESTRICT ON UPDATE NO ACTION
+  ,FOREIGN KEY (business_id,changed_by_user_id) REFERENCES users (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
+);
+
+-- G3: document_number_sequences
+CREATE TABLE `document_number_sequences` (
+  `id` TEXT PRIMARY KEY,
+  `business_id` TEXT NOT NULL,
+  `document_type` TEXT NOT NULL,
+  `period_key` TEXT NOT NULL,
+  `prefix` TEXT,
+  `next_number` INTEGER NOT NULL,
+  `padding_length` INTEGER NOT NULL,
+  `reset_policy` TEXT NOT NULL,
+  `updated_at` INTEGER NOT NULL,
+  UNIQUE (`business_id`, `id`)
+  ,UNIQUE (business_id,document_type,period_key)
+  ,CHECK (document_type IN ('ORDER','RECEIPT','PAYMENT','EXPENSE','OTHER'))
+  ,CHECK (next_number>0 AND padding_length>=0)
+  ,CHECK (reset_policy IN ('NEVER','YEARLY','MONTHLY'))
+  ,FOREIGN KEY (business_id) REFERENCES businesses (id) ON DELETE RESTRICT ON UPDATE NO ACTION
+);
+
+-- G4: receipt_templates
+CREATE TABLE `receipt_templates` (
+  `id` TEXT PRIMARY KEY,
+  `business_id` TEXT NOT NULL,
+  `template_name` TEXT NOT NULL,
+  `document_type` TEXT NOT NULL,
+  `is_default` INTEGER NOT NULL,
+  `status` TEXT NOT NULL,
+  `created_at` INTEGER NOT NULL,
+  `updated_at` INTEGER NOT NULL,
+  UNIQUE (`business_id`, `id`)
+  ,CHECK (document_type IN ('ORDER_RECEIPT','PAYMENT_RECEIPT','OTHER'))
+  ,CHECK (is_default IN (0,1))
+  ,CHECK (status IN ('ACTIVE','INACTIVE'))
+  ,FOREIGN KEY (business_id) REFERENCES businesses (id) ON DELETE RESTRICT ON UPDATE NO ACTION
+);
+
+-- G5: receipt_template_versions
+CREATE TABLE `receipt_template_versions` (
+  `id` TEXT PRIMARY KEY,
+  `business_id` TEXT NOT NULL,
+  `template_id` TEXT NOT NULL,
+  `version_number` INTEGER NOT NULL,
+  `template_config` TEXT NOT NULL,
+  `effective_from` INTEGER NOT NULL,
+  `effective_until` INTEGER,
+  `created_by_user_id` TEXT,
+  `created_at` INTEGER NOT NULL,
+  UNIQUE (`business_id`, `id`)
+  ,UNIQUE (business_id,template_id,version_number)
+  ,CHECK (version_number>0)
+  ,CHECK (effective_until IS NULL OR effective_until>effective_from)
+  ,FOREIGN KEY (business_id,template_id) REFERENCES receipt_templates (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
+  ,FOREIGN KEY (business_id,created_by_user_id) REFERENCES users (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
+);
+
+-- G6: receipt_documents
+CREATE TABLE `receipt_documents` (
+  `id` TEXT PRIMARY KEY,
+  `business_id` TEXT NOT NULL,
+  `document_number` TEXT NOT NULL,
+  `document_type` TEXT NOT NULL,
+  `template_version_id` TEXT NOT NULL,
+  `order_id` TEXT,
+  `payment_id` TEXT,
+  `document_snapshot` TEXT NOT NULL,
+  `file_attachment_id` TEXT,
+  `issued_at` INTEGER NOT NULL,
+  `created_by_user_id` TEXT,
+  UNIQUE (`business_id`, `id`)
+  ,UNIQUE (business_id,document_number)
+  ,CHECK (document_type IN ('ORDER_RECEIPT','PAYMENT_RECEIPT'))
+  ,CHECK ((document_type='ORDER_RECEIPT' AND order_id IS NOT NULL AND payment_id IS NULL) OR (document_type='PAYMENT_RECEIPT' AND payment_id IS NOT NULL AND order_id IS NULL))
+  ,FOREIGN KEY (business_id,template_version_id) REFERENCES receipt_template_versions (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
+  ,FOREIGN KEY (business_id,order_id) REFERENCES orders (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
+  ,FOREIGN KEY (business_id,payment_id) REFERENCES payments (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
+  ,FOREIGN KEY (business_id,file_attachment_id) REFERENCES attachments (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
+  ,FOREIGN KEY (business_id,created_by_user_id) REFERENCES users (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
+);
+
+-- G7: reminder_rules
+CREATE TABLE `reminder_rules` (
+  `id` TEXT PRIMARY KEY,
+  `business_id` TEXT NOT NULL,
+  `rule_code` TEXT NOT NULL,
+  `rule_name` TEXT NOT NULL,
+  `target_type` TEXT NOT NULL,
+  `trigger_type` TEXT NOT NULL,
+  `delay_minutes` INTEGER NOT NULL,
+  `repeat_interval_minutes` INTEGER,
+  `maximum_repeats` INTEGER,
+  `is_enabled` INTEGER NOT NULL,
+  `created_at` INTEGER NOT NULL,
+  `updated_at` INTEGER NOT NULL,
+  UNIQUE (`business_id`, `id`)
+  ,UNIQUE (business_id,rule_code)
+  ,CHECK (target_type IN ('ORDER','PAYMENT','PICKUP','DELIVERY','OTHER'))
+  ,CHECK (trigger_type IN ('BEFORE_DUE','AFTER_DUE','STATUS_BASED','SCHEDULED'))
+  ,CHECK (delay_minutes>=0)
+  ,CHECK (repeat_interval_minutes IS NULL OR repeat_interval_minutes>0)
+  ,CHECK (maximum_repeats IS NULL OR maximum_repeats>0)
+  ,CHECK (is_enabled IN (0,1))
+  ,FOREIGN KEY (business_id) REFERENCES businesses (id) ON DELETE RESTRICT ON UPDATE NO ACTION
+);
+
+-- G8: reminder_instances
+CREATE TABLE `reminder_instances` (
+  `id` TEXT PRIMARY KEY,
+  `business_id` TEXT NOT NULL,
+  `reminder_rule_id` TEXT NOT NULL,
+  `target_order_id` TEXT,
+  `target_payment_id` TEXT,
+  `target_entity_type` TEXT,
+  `target_entity_id` TEXT,
+  `scheduled_at` INTEGER NOT NULL,
+  `status` TEXT NOT NULL,
+  `repeat_number` INTEGER NOT NULL,
+  `created_at` INTEGER NOT NULL,
+  UNIQUE (`business_id`, `id`)
+  ,CHECK (status IN ('PENDING','SHOWN','DISMISSED','COMPLETED','CANCELLED'))
+  ,CHECK (repeat_number>=0)
+  ,CHECK ((target_entity_type IS NULL AND target_entity_id IS NULL) OR (target_entity_type IS NOT NULL AND target_entity_id IS NOT NULL))
+  ,FOREIGN KEY (business_id,reminder_rule_id) REFERENCES reminder_rules (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
+  ,FOREIGN KEY (business_id,target_order_id) REFERENCES orders (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
+  ,FOREIGN KEY (business_id,target_payment_id) REFERENCES payments (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
+);
+
+-- G9: reminder_delivery_attempts
+CREATE TABLE `reminder_delivery_attempts` (
+  `id` TEXT PRIMARY KEY,
+  `business_id` TEXT NOT NULL,
+  `reminder_instance_id` TEXT NOT NULL,
+  `delivery_channel` TEXT NOT NULL,
+  `attempt_status` TEXT NOT NULL,
+  `attempted_at` INTEGER NOT NULL,
+  `error_code` TEXT,
+  `error_message` TEXT,
+  UNIQUE (`business_id`, `id`)
+  ,CHECK (delivery_channel IN ('IN_APP','WHATSAPP_INTENT','OTHER'))
+  ,CHECK (attempt_status IN ('SUCCESS','FAILED','OPENED','UNKNOWN'))
+  ,FOREIGN KEY (business_id,reminder_instance_id) REFERENCES reminder_instances (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
+);
+
+-- G10: notifications
+CREATE TABLE `notifications` (
+  `id` TEXT PRIMARY KEY,
+  `business_id` TEXT NOT NULL,
+  `user_id` TEXT,
+  `notification_type` TEXT NOT NULL,
+  `title` TEXT NOT NULL,
+  `message` TEXT NOT NULL,
+  `reference_type` TEXT,
+  `reference_id` TEXT,
+  `priority` TEXT NOT NULL,
+  `is_read` INTEGER NOT NULL,
+  `created_at` INTEGER NOT NULL,
+  `read_at` INTEGER,
+  UNIQUE (`business_id`, `id`)
+  ,CHECK (notification_type IN ('ORDER','PAYMENT','REMINDER','SYSTEM','OTHER'))
+  ,CHECK (priority IN ('LOW','NORMAL','HIGH','CRITICAL'))
+  ,CHECK (is_read IN (0,1))
+  ,CHECK ((is_read=1 AND read_at IS NOT NULL) OR is_read=0)
+  ,FOREIGN KEY (business_id) REFERENCES businesses (id) ON DELETE RESTRICT ON UPDATE NO ACTION
+  ,FOREIGN KEY (business_id,user_id) REFERENCES users (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
+);
+
+-- G11: notification_delivery_logs
+CREATE TABLE `notification_delivery_logs` (
+  `id` TEXT PRIMARY KEY,
+  `business_id` TEXT NOT NULL,
+  `notification_id` TEXT NOT NULL,
+  `channel` TEXT NOT NULL,
+  `delivery_status` TEXT NOT NULL,
+  `attempted_at` INTEGER,
+  `delivered_at` INTEGER,
+  `error_code` TEXT,
+  UNIQUE (`business_id`, `id`)
+  ,CHECK (channel IN ('IN_APP','ANDROID_LOCAL','OTHER'))
+  ,CHECK (delivery_status IN ('PENDING','DELIVERED','FAILED','UNKNOWN'))
+  ,CHECK ((delivery_status='DELIVERED' AND delivered_at IS NOT NULL) OR delivery_status<>'DELIVERED')
+  ,FOREIGN KEY (business_id,notification_id) REFERENCES notifications (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
+);
+
+-- G12: message_templates
+CREATE TABLE `message_templates` (
+  `id` TEXT PRIMARY KEY,
+  `business_id` TEXT NOT NULL,
+  `template_code` TEXT NOT NULL,
+  `template_name` TEXT NOT NULL,
+  `message_category` TEXT NOT NULL,
+  `message_content` TEXT NOT NULL,
+  `status` TEXT NOT NULL,
+  `created_at` INTEGER NOT NULL,
+  `updated_at` INTEGER NOT NULL,
+  UNIQUE (`business_id`, `id`)
+  ,UNIQUE (business_id,template_code)
+  ,CHECK (message_category IN ('OPERATIONAL','PROMOTIONAL'))
+  ,CHECK (status IN ('ACTIVE','INACTIVE'))
+  ,FOREIGN KEY (business_id) REFERENCES businesses (id) ON DELETE RESTRICT ON UPDATE NO ACTION
+);
+
+-- G13: communication_logs
+CREATE TABLE `communication_logs` (
+  `id` TEXT PRIMARY KEY,
+  `business_id` TEXT NOT NULL,
+  `customer_id` TEXT,
+  `message_template_id` TEXT,
+  `promotion_communication_id` TEXT,
+  `channel` TEXT NOT NULL,
+  `message_category` TEXT NOT NULL,
+  `message_snapshot` TEXT NOT NULL,
+  `status` TEXT NOT NULL,
+  `prepared_by_user_id` TEXT,
+  `prepared_at` INTEGER NOT NULL,
+  `opened_at` INTEGER,
+  `confirmed_sent_at` INTEGER,
+  UNIQUE (`business_id`, `id`)
+  ,CHECK (channel IN ('WHATSAPP','SMS','OTHER'))
+  ,CHECK (message_category IN ('OPERATIONAL','PROMOTIONAL'))
+  ,CHECK (status IN ('PREPARED','OPENED','CONFIRMED_SENT','CANCELLED'))
+  ,CHECK (promotion_communication_id IS NULL)
+  ,CHECK ((status='OPENED' AND opened_at IS NOT NULL) OR status<>'OPENED')
+  ,CHECK ((status='CONFIRMED_SENT' AND confirmed_sent_at IS NOT NULL) OR status<>'CONFIRMED_SENT')
+  ,FOREIGN KEY (business_id,customer_id) REFERENCES customers (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
+  ,FOREIGN KEY (business_id,message_template_id) REFERENCES message_templates (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
+  ,FOREIGN KEY (business_id,prepared_by_user_id) REFERENCES users (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
+);
+
+-- G14: attachments
+CREATE TABLE `attachments` (
+  `id` TEXT PRIMARY KEY,
+  `business_id` TEXT NOT NULL,
+  `file_name` TEXT NOT NULL,
+  `mime_type` TEXT NOT NULL,
+  `file_size_bytes` INTEGER NOT NULL,
+  `storage_path` TEXT NOT NULL,
+  `checksum_sha256` TEXT NOT NULL,
+  `attachment_type` TEXT NOT NULL,
+  `status` TEXT NOT NULL,
+  `created_by_user_id` TEXT,
+  `created_at` INTEGER NOT NULL,
+  UNIQUE (`business_id`, `id`)
+  ,CHECK (file_size_bytes>=0)
+  ,CHECK (length(checksum_sha256)=64)
+  ,CHECK (attachment_type IN ('PHOTO','PAYMENT_PROOF','DOCUMENT','OTHER'))
+  ,CHECK (status IN ('ACTIVE','MISSING','DELETED'))
+  ,CHECK (storage_path NOT LIKE 'content://%' AND storage_path NOT LIKE '/%' AND storage_path NOT LIKE '../%' AND storage_path NOT LIKE '%/../%' AND storage_path NOT LIKE '%/..')
+  ,FOREIGN KEY (business_id) REFERENCES businesses (id) ON DELETE RESTRICT ON UPDATE NO ACTION
+  ,FOREIGN KEY (business_id,created_by_user_id) REFERENCES users (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
+);
+
+-- G15: order_attachments
+CREATE TABLE `order_attachments` (
+  `id` TEXT PRIMARY KEY,
+  `business_id` TEXT NOT NULL,
+  `order_id` TEXT NOT NULL,
+  `attachment_id` TEXT NOT NULL,
+  `attachment_purpose` TEXT NOT NULL,
+  `created_at` INTEGER NOT NULL,
+  UNIQUE (`business_id`, `id`)
+  ,CHECK (attachment_purpose IN ('CONDITION','OTHER'))
+  ,FOREIGN KEY (business_id,order_id) REFERENCES orders (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
+  ,FOREIGN KEY (business_id,attachment_id) REFERENCES attachments (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
+);
+
+-- G16: incident_attachments
+CREATE TABLE `incident_attachments` (
+  `id` TEXT PRIMARY KEY,
+  `business_id` TEXT NOT NULL,
+  `incident_id` TEXT NOT NULL,
+  `attachment_id` TEXT NOT NULL,
+  `created_at` INTEGER NOT NULL,
+  UNIQUE (`business_id`, `id`)
+  ,FOREIGN KEY (business_id,incident_id) REFERENCES incidents (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
+  ,FOREIGN KEY (business_id,attachment_id) REFERENCES attachments (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
+);
+
+-- G17: payment_attachments
+CREATE TABLE `payment_attachments` (
+  `id` TEXT PRIMARY KEY,
+  `business_id` TEXT NOT NULL,
+  `payment_id` TEXT NOT NULL,
+  `attachment_id` TEXT NOT NULL,
+  `attachment_purpose` TEXT NOT NULL,
+  `created_at` INTEGER NOT NULL,
+  UNIQUE (`business_id`, `id`)
+  ,CHECK (attachment_purpose IN ('PROOF','OTHER'))
+  ,FOREIGN KEY (business_id,payment_id) REFERENCES payments (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
+  ,FOREIGN KEY (business_id,attachment_id) REFERENCES attachments (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
+);
+
+-- G20: attachment_revisions
+CREATE TABLE `attachment_revisions` (
+  `id` TEXT PRIMARY KEY,
+  `business_id` TEXT NOT NULL,
+  `attachment_id` TEXT NOT NULL,
+  `previous_checksum` TEXT,
+  `new_checksum` TEXT,
+  `revision_action` TEXT NOT NULL,
+  `reason` TEXT NOT NULL,
+  `changed_by_user_id` TEXT NOT NULL,
+  `created_at` INTEGER NOT NULL,
+  UNIQUE (`business_id`, `id`)
+  ,CHECK (revision_action IN ('REPLACE','DELETE','RESTORE'))
+  ,CHECK (length(trim(reason))>0)
+  ,FOREIGN KEY (business_id,attachment_id) REFERENCES attachments (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
+  ,FOREIGN KEY (business_id,changed_by_user_id) REFERENCES users (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
+);
+
+-- G21: backup_jobs
+CREATE TABLE `backup_jobs` (
+  `id` TEXT PRIMARY KEY,
+  `business_id` TEXT NOT NULL,
+  `backup_type` TEXT NOT NULL,
+  `backup_scope` TEXT NOT NULL,
+  `status` TEXT NOT NULL,
+  `started_at` INTEGER,
+  `completed_at` INTEGER,
+  `total_size_bytes` INTEGER,
+  `manifest_checksum` TEXT,
+  `error_code` TEXT,
+  `created_by_user_id` TEXT,
+  `created_at` INTEGER NOT NULL,
+  UNIQUE (`business_id`, `id`)
+  ,CHECK (backup_type IN ('MANUAL','AUTOMATIC'))
+  ,CHECK (backup_scope IN ('FULL','SELECTIVE'))
+  ,CHECK (status IN ('QUEUED','RUNNING','COMPLETED','FAILED'))
+  ,CHECK (total_size_bytes IS NULL OR total_size_bytes>=0)
+  ,CHECK ((status='COMPLETED' AND completed_at IS NOT NULL AND manifest_checksum IS NOT NULL) OR status<>'COMPLETED')
+  ,FOREIGN KEY (business_id) REFERENCES businesses (id) ON DELETE RESTRICT ON UPDATE NO ACTION
+  ,FOREIGN KEY (business_id,created_by_user_id) REFERENCES users (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
+);
+
+-- G22: backup_files (DEC-119 attachment mapping included)
+CREATE TABLE `backup_files` (
+  `id` TEXT PRIMARY KEY NOT NULL,
+  `business_id` TEXT NOT NULL,
+  `backup_job_id` TEXT NOT NULL,
+  `attachment_id` TEXT,
+  `file_category` TEXT NOT NULL CHECK (`file_category` IN ('DATABASE','ATTACHMENT','MANIFEST','SYNC_QUEUE')),
+  `file_path` TEXT NOT NULL,
+  `file_size_bytes` INTEGER NOT NULL CHECK (`file_size_bytes` >= 0),
+  `checksum_sha256` TEXT NOT NULL,
+  `encryption_version` TEXT NOT NULL,
+  `created_at` INTEGER NOT NULL,
+  UNIQUE (`business_id`,`id`)
+  ,UNIQUE (business_id,backup_job_id,file_category,attachment_id)
+  ,CHECK (file_category IN ('DATABASE','ATTACHMENT','MANIFEST','SYNC_QUEUE'))
+  ,CHECK (file_size_bytes>=0)
+  ,CHECK (length(checksum_sha256)=64)
+  ,CHECK (encryption_version>0)
+  ,CHECK ((file_category='ATTACHMENT' AND attachment_id IS NOT NULL) OR (file_category<>'ATTACHMENT' AND attachment_id IS NULL))
+  ,FOREIGN KEY (business_id,backup_job_id) REFERENCES backup_jobs (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
+  ,FOREIGN KEY (business_id,attachment_id) REFERENCES attachments (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
+);
+
+-- G23: restore_jobs
+CREATE TABLE `restore_jobs` (
+  `id` TEXT PRIMARY KEY NOT NULL,
+  `business_id` TEXT NOT NULL,
+  `backup_job_id` TEXT,
+  `source_manifest_checksum` TEXT NOT NULL,
+  `status` TEXT NOT NULL CHECK (`status` IN ('PREFLIGHT','VALIDATED','CONFIRMED','RUNNING','COMPLETED','FAILED','ROLLED_BACK')),
+  `validation_result` TEXT,
+  `started_at` INTEGER,
+  `completed_at` INTEGER,
+  `initiated_by_user_id` TEXT NOT NULL,
+  `created_at` INTEGER NOT NULL,
+  UNIQUE (`business_id`,`id`)
+  ,CHECK (status IN ('PREFLIGHT','VALIDATED','CONFIRMED','RUNNING','COMPLETED','FAILED','ROLLED_BACK'))
+  ,CHECK ((status IN ('RUNNING','COMPLETED') AND started_at IS NOT NULL) OR status NOT IN ('RUNNING','COMPLETED'))
+  ,CHECK ((status='COMPLETED' AND completed_at IS NOT NULL) OR status<>'COMPLETED')
+  ,FOREIGN KEY (business_id,backup_job_id) REFERENCES backup_jobs (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
+  ,FOREIGN KEY (business_id,initiated_by_user_id) REFERENCES users (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
+);
+
+-- G24: export_jobs
+CREATE TABLE `export_jobs` (
+  `id` TEXT PRIMARY KEY NOT NULL,
+  `business_id` TEXT NOT NULL,
+  `export_type` TEXT NOT NULL CHECK (`export_type` IN ('CUSTOMERS','ORDERS','PAYMENTS','INVENTORY','REPORT','FULL_DATA')),
+  `file_format` TEXT NOT NULL CHECK (`file_format` IN ('CSV','XLSX','PDF')),
+  `filter_snapshot` TEXT NOT NULL,
+  `status` TEXT NOT NULL CHECK (`status` IN ('QUEUED','RUNNING','COMPLETED','FAILED')),
+  `requested_by_user_id` TEXT NOT NULL,
+  `started_at` INTEGER,
+  `completed_at` INTEGER,
+  `created_at` INTEGER NOT NULL,
+  UNIQUE (`business_id`,`id`)
+  ,CHECK (export_type IN ('CUSTOMERS','ORDERS','PAYMENTS','INVENTORY','REPORT','FULL_DATA'))
+  ,CHECK (file_format IN ('CSV','XLSX','PDF'))
+  ,CHECK (status IN ('QUEUED','RUNNING','COMPLETED','FAILED'))
+  ,FOREIGN KEY (business_id) REFERENCES businesses (id) ON DELETE RESTRICT ON UPDATE NO ACTION
+  ,FOREIGN KEY (business_id,requested_by_user_id) REFERENCES users (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
+);
+
+-- G25: data_export_files
+CREATE TABLE `data_export_files` (
+  `id` TEXT PRIMARY KEY NOT NULL,
+  `business_id` TEXT NOT NULL,
+  `export_job_id` TEXT NOT NULL,
+  `file_name` TEXT NOT NULL,
+  `file_path` TEXT NOT NULL,
+  `file_size_bytes` INTEGER NOT NULL CHECK (`file_size_bytes` >= 0),
+  `checksum_sha256` TEXT NOT NULL,
+  `created_at` INTEGER NOT NULL,
+  `expires_at` INTEGER,
+  UNIQUE (`business_id`,`id`),
+  CHECK (`expires_at` IS NULL OR `expires_at` > `created_at`)
+  ,CHECK (file_size_bytes>=0)
+  ,CHECK (length(checksum_sha256)=64)
+  ,CHECK (expires_at IS NULL OR expires_at>created_at)
+  ,FOREIGN KEY (business_id,export_job_id) REFERENCES export_jobs (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
+);
+
+-- Indexes and DB-enforced invariants derived from the domain contracts.
+CREATE UNIQUE INDEX ux_receipt_template_default_active ON receipt_templates(business_id,document_type) WHERE is_default=1 AND status='ACTIVE';
+CREATE INDEX ix_reminder_instances_due ON reminder_instances(business_id,status,scheduled_at);
+CREATE INDEX ix_notifications_user_read_time ON notifications(business_id,user_id,is_read,created_at);
+CREATE INDEX ix_communication_customer_time ON communication_logs(business_id,customer_id,prepared_at);
+CREATE INDEX ix_attachments_checksum_status ON attachments(business_id,checksum_sha256,status);
+CREATE INDEX ix_backup_jobs_status_time ON backup_jobs(business_id,status,created_at);
+CREATE INDEX ix_backup_files_job_category ON backup_files(business_id,backup_job_id,file_category);
+CREATE INDEX ix_export_jobs_status_time ON export_jobs(business_id,status,created_at);
+CREATE TRIGGER trg_setting_versions_no_update BEFORE UPDATE ON business_setting_versions BEGIN SELECT RAISE(ABORT,'business_setting_versions is append-only'); END;
+CREATE TRIGGER trg_setting_versions_no_delete BEFORE DELETE ON business_setting_versions BEGIN SELECT RAISE(ABORT,'business_setting_versions is append-only'); END;
+CREATE TRIGGER trg_receipt_documents_no_update BEFORE UPDATE ON receipt_documents BEGIN SELECT RAISE(ABORT,'receipt_documents is immutable'); END;
+CREATE TRIGGER trg_receipt_documents_no_delete BEFORE DELETE ON receipt_documents BEGIN SELECT RAISE(ABORT,'receipt_documents is immutable'); END;
+CREATE TRIGGER trg_communication_logs_snapshot_immutable BEFORE UPDATE OF message_snapshot ON communication_logs BEGIN SELECT RAISE(ABORT,'communication snapshot is immutable'); END;
+CREATE TRIGGER trg_attachment_revisions_no_update BEFORE UPDATE ON attachment_revisions BEGIN SELECT RAISE(ABORT,'attachment_revisions is append-only'); END;
+CREATE TRIGGER trg_attachment_revisions_no_delete BEFORE DELETE ON attachment_revisions BEGIN SELECT RAISE(ABORT,'attachment_revisions is append-only'); END;
+
+CREATE UNIQUE INDEX ux_g15_order_attachment ON order_attachments(business_id,order_id,attachment_id);
+CREATE UNIQUE INDEX ux_g16_incident_attachment ON incident_attachments(business_id,incident_id,attachment_id);
+CREATE UNIQUE INDEX ux_g17_payment_attachment ON payment_attachments(business_id,payment_id,attachment_id);
+CREATE UNIQUE INDEX ux_g22_non_attachment_category ON backup_files(business_id,backup_job_id,file_category) WHERE attachment_id IS NULL;
+CREATE TRIGGER trg_g21_full_backup_completeness BEFORE UPDATE OF status ON backup_jobs
+WHEN NEW.status='COMPLETED' AND NEW.backup_scope='FULL'
+BEGIN
+ SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM backup_files WHERE business_id=NEW.business_id AND backup_job_id=NEW.id AND file_category='DATABASE')
+   OR NOT EXISTS (SELECT 1 FROM backup_files WHERE business_id=NEW.business_id AND backup_job_id=NEW.id AND file_category='MANIFEST')
+   OR EXISTS (SELECT 1 FROM attachments a WHERE a.business_id=NEW.business_id AND a.status='ACTIVE'
+     AND NOT EXISTS (SELECT 1 FROM backup_files bf WHERE bf.business_id=a.business_id AND bf.backup_job_id=NEW.id AND bf.file_category='ATTACHMENT' AND bf.attachment_id=a.id))
+ THEN RAISE(ABORT,'FULL backup missing database, manifest, or ACTIVE attachment') END;
+END;
+CREATE TRIGGER trg_g24_export_file_required BEFORE UPDATE OF status ON export_jobs
+WHEN NEW.status='COMPLETED'
+BEGIN
+ SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM data_export_files WHERE business_id=NEW.business_id AND export_job_id=NEW.id)
+ THEN RAISE(ABORT,'completed export requires output file') END;
+END;
+CREATE TRIGGER trg_g23_restore_state BEFORE UPDATE OF status ON restore_jobs
+WHEN NOT (
+ (OLD.status='PREFLIGHT' AND NEW.status IN ('VALIDATED','FAILED')) OR
+ (OLD.status='VALIDATED' AND NEW.status IN ('CONFIRMED','FAILED')) OR
+ (OLD.status='CONFIRMED' AND NEW.status IN ('RUNNING','FAILED')) OR
+ (OLD.status='RUNNING' AND NEW.status IN ('COMPLETED','FAILED','ROLLED_BACK'))
+)
+BEGIN SELECT RAISE(ABORT,'invalid restore state transition'); END;
+
+CREATE TRIGGER trg_g13_promotional_consent BEFORE INSERT ON communication_logs
+WHEN NEW.message_category='PROMOTIONAL'
+BEGIN
+ SELECT CASE WHEN NEW.customer_id IS NULL OR COALESCE((SELECT consent_status FROM customer_consents
+   WHERE business_id=NEW.business_id AND customer_id=NEW.customer_id AND consent_type='MARKETING'
+   ORDER BY created_at DESC,id DESC LIMIT 1),'REVOKED')<>'GRANTED'
+ THEN RAISE(ABORT,'promotional communication requires current MARKETING consent') END;
+END;
+CREATE TRIGGER trg_g22_attachment_active BEFORE INSERT ON backup_files
+WHEN NEW.file_category='ATTACHMENT'
+BEGIN
+ SELECT CASE WHEN (SELECT status FROM attachments WHERE business_id=NEW.business_id AND id=NEW.attachment_id)<>'ACTIVE'
+ THEN RAISE(ABORT,'backup attachment must reference ACTIVE attachment') END;
+END;
+CREATE TRIGGER trg_g21_full_backup_no_missing BEFORE UPDATE OF status ON backup_jobs
+WHEN NEW.status='COMPLETED' AND NEW.backup_scope='FULL'
+BEGIN
+ SELECT CASE WHEN EXISTS (SELECT 1 FROM attachments WHERE business_id=NEW.business_id AND status='MISSING')
+ THEN RAISE(ABORT,'FULL backup cannot complete while an attachment is MISSING') END;
+END;
+
+CREATE TRIGGER trg_g8_target_shape_insert BEFORE INSERT ON reminder_instances
+BEGIN
+ SELECT CASE WHEN
+   ((SELECT target_type FROM reminder_rules WHERE business_id=NEW.business_id AND id=NEW.reminder_rule_id)='ORDER'
+      AND NOT (NEW.target_order_id IS NOT NULL AND NEW.target_payment_id IS NULL AND NEW.target_entity_type IS NULL AND NEW.target_entity_id IS NULL))
+   OR ((SELECT target_type FROM reminder_rules WHERE business_id=NEW.business_id AND id=NEW.reminder_rule_id)='PAYMENT'
+      AND NOT (NEW.target_payment_id IS NOT NULL AND NEW.target_order_id IS NULL AND NEW.target_entity_type IS NULL AND NEW.target_entity_id IS NULL))
+   OR ((SELECT target_type FROM reminder_rules WHERE business_id=NEW.business_id AND id=NEW.reminder_rule_id) IN ('PICKUP','DELIVERY','OTHER')
+      AND NOT (NEW.target_order_id IS NULL AND NEW.target_payment_id IS NULL))
+ THEN RAISE(ABORT,'reminder instance target does not match reminder rule target_type') END;
+END;
+CREATE TRIGGER trg_g8_target_shape_update BEFORE UPDATE OF reminder_rule_id,target_order_id,target_payment_id,target_entity_type,target_entity_id ON reminder_instances
+BEGIN
+ SELECT CASE WHEN
+   ((SELECT target_type FROM reminder_rules WHERE business_id=NEW.business_id AND id=NEW.reminder_rule_id)='ORDER'
+      AND NOT (NEW.target_order_id IS NOT NULL AND NEW.target_payment_id IS NULL AND NEW.target_entity_type IS NULL AND NEW.target_entity_id IS NULL))
+   OR ((SELECT target_type FROM reminder_rules WHERE business_id=NEW.business_id AND id=NEW.reminder_rule_id)='PAYMENT'
+      AND NOT (NEW.target_payment_id IS NOT NULL AND NEW.target_order_id IS NULL AND NEW.target_entity_type IS NULL AND NEW.target_entity_id IS NULL))
+   OR ((SELECT target_type FROM reminder_rules WHERE business_id=NEW.business_id AND id=NEW.reminder_rule_id) IN ('PICKUP','DELIVERY','OTHER')
+      AND NOT (NEW.target_order_id IS NULL AND NEW.target_payment_id IS NULL))
+ THEN RAISE(ABORT,'reminder instance target does not match reminder rule target_type') END;
+END;
+CREATE TRIGGER trg_g13_promotional_consent_before_send BEFORE UPDATE OF business_id,customer_id,message_category,status ON communication_logs
+WHEN NEW.status='CONFIRMED_SENT' AND NEW.message_category='PROMOTIONAL'
+BEGIN
+ SELECT CASE WHEN NEW.customer_id IS NULL OR COALESCE((SELECT consent_status FROM customer_consents
+   WHERE business_id=NEW.business_id AND customer_id=NEW.customer_id AND consent_type='MARKETING'
+   ORDER BY created_at DESC,id DESC LIMIT 1),'REVOKED')<>'GRANTED'
+ THEN RAISE(ABORT,'promotional send requires current MARKETING consent') END;
+END;
+
+CREATE TRIGGER trg_g21_full_backup_file_missing BEFORE UPDATE OF status ON backup_jobs
+WHEN NEW.status='COMPLETED' AND NEW.backup_scope='FULL'
+BEGIN
+ SELECT CASE WHEN EXISTS (SELECT 1 FROM backup_files WHERE business_id=NEW.business_id AND backup_job_id=NEW.id AND file_path='')
+ THEN RAISE(ABORT,'FULL backup contains empty file path') END;
+END;
+
+CREATE TRIGGER trg_g21_backup_no_direct_completed BEFORE INSERT ON backup_jobs
+WHEN NEW.status='COMPLETED'
+BEGIN SELECT RAISE(ABORT,'backup job must be completed through validated status transition'); END;
+CREATE TRIGGER trg_g24_export_no_direct_completed BEFORE INSERT ON export_jobs
+WHEN NEW.status='COMPLETED'
+BEGIN SELECT RAISE(ABORT,'export job must be completed through validated status transition'); END;
+CREATE TRIGGER trg_g23_restore_initial_state BEFORE INSERT ON restore_jobs
+WHEN NEW.status<>'PREFLIGHT'
+BEGIN SELECT RAISE(ABORT,'restore job must start in PREFLIGHT'); END;
+
+
+
+
+
+
+
+
+CREATE TRIGGER trg_g21_full_backup_completeness_insert_guard BEFORE INSERT ON backup_jobs
+WHEN NEW.status='COMPLETED' AND NEW.backup_scope='FULL'
+BEGIN SELECT RAISE(ABORT,'FULL backup must pass completion validation'); END;
+CREATE TRIGGER trg_g24_export_file_insert_guard BEFORE INSERT ON export_jobs
+WHEN NEW.status='COMPLETED'
+BEGIN SELECT RAISE(ABORT,'export must pass completion validation'); END;
+
+CREATE TRIGGER trg_g21_backup_initial_state BEFORE INSERT ON backup_jobs
+WHEN NEW.status<>'QUEUED'
+BEGIN SELECT RAISE(ABORT,'backup job must start in QUEUED'); END;
+CREATE TRIGGER trg_g21_backup_state_transition BEFORE UPDATE OF status ON backup_jobs
+WHEN NOT ((OLD.status='QUEUED' AND NEW.status IN ('RUNNING','FAILED')) OR
+          (OLD.status='RUNNING' AND NEW.status IN ('COMPLETED','FAILED')))
+BEGIN SELECT RAISE(ABORT,'invalid backup job state transition'); END;
+CREATE TRIGGER trg_g24_export_initial_state BEFORE INSERT ON export_jobs
+WHEN NEW.status<>'QUEUED'
+BEGIN SELECT RAISE(ABORT,'export job must start in QUEUED'); END;
+CREATE TRIGGER trg_g24_export_state_transition BEFORE UPDATE OF status ON export_jobs
+WHEN NOT ((OLD.status='QUEUED' AND NEW.status IN ('RUNNING','FAILED')) OR
+          (OLD.status='RUNNING' AND NEW.status IN ('COMPLETED','FAILED')))
+BEGIN SELECT RAISE(ABORT,'invalid export job state transition'); END;
+CREATE TRIGGER trg_g22_attachment_active_update BEFORE UPDATE OF business_id,attachment_id,file_category ON backup_files
+WHEN NEW.file_category='ATTACHMENT'
+BEGIN
+ SELECT CASE WHEN (SELECT status FROM attachments WHERE business_id=NEW.business_id AND id=NEW.attachment_id)<>'ACTIVE'
+ THEN RAISE(ABORT,'backup attachment must reference ACTIVE attachment') END;
+END;

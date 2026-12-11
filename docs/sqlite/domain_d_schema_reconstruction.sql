@@ -1,0 +1,947 @@
+-- RECONSTRUCTED BASELINE — D
+-- Source: DATA_DICTIONARY_FINAL.md + domain physical specification.
+-- NOT the lost original DDL; constraints not represented below remain documented gaps.
+PRAGMA foreign_keys = ON;
+
+-- D1: financial_accounts
+CREATE TABLE `financial_accounts` (
+  `id` TEXT PRIMARY KEY,
+  `business_id` TEXT NOT NULL,
+  `account_code` TEXT NOT NULL,
+  `account_name` TEXT NOT NULL,
+  `account_type` TEXT NOT NULL,
+  `provider_name` TEXT,
+  `account_number_masked` TEXT,
+  `opening_balance` INTEGER NOT NULL,
+  `is_default` INTEGER NOT NULL,
+  `status` TEXT NOT NULL,
+  `created_at` INTEGER NOT NULL,
+  `updated_at` INTEGER NOT NULL,
+  UNIQUE (`business_id`, `id`)
+  ,UNIQUE (business_id,account_code)
+  ,CHECK (account_type IN ('CASH','BANK','EWALLET','PETTY_CASH','OTHER'))
+  ,CHECK (opening_balance>=0)
+  ,CHECK (is_default IN (0,1))
+  ,CHECK (status IN ('ACTIVE','INACTIVE'))
+  ,FOREIGN KEY (business_id) REFERENCES businesses (id) ON DELETE RESTRICT ON UPDATE NO ACTION
+);
+
+-- D2: payment_methods
+CREATE TABLE `payment_methods` (
+  `id` TEXT PRIMARY KEY,
+  `business_id` TEXT NOT NULL,
+  `method_code` TEXT NOT NULL,
+  `method_name` TEXT NOT NULL,
+  `method_type` TEXT NOT NULL,
+  `requires_manual_confirmation` INTEGER NOT NULL,
+  `default_account_id` TEXT,
+  `status` TEXT NOT NULL,
+  `created_at` INTEGER NOT NULL,
+  `updated_at` INTEGER NOT NULL,
+  UNIQUE (`business_id`, `id`)
+  ,UNIQUE (business_id,method_code)
+  ,CHECK (method_type IN ('CASH','TRANSFER','QRIS','EWALLET','CARD','OTHER'))
+  ,CHECK (requires_manual_confirmation IN (0,1))
+  ,CHECK (status IN ('ACTIVE','INACTIVE'))
+  ,FOREIGN KEY (business_id) REFERENCES businesses (id) ON DELETE RESTRICT ON UPDATE NO ACTION
+  ,FOREIGN KEY (business_id,default_account_id) REFERENCES financial_accounts (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
+);
+
+-- D3A: payment_settlements
+CREATE TABLE `payment_settlements` (
+  `id` TEXT PRIMARY KEY,
+  `business_id` TEXT NOT NULL,
+  `settlement_number` TEXT NOT NULL,
+  `idempotency_key` TEXT NOT NULL,
+  `settlement_status` TEXT NOT NULL,
+  `created_by_user_id` TEXT NOT NULL,
+  `completed_by_user_id` TEXT,
+  `completed_at` INTEGER,
+  `notes` TEXT,
+  `created_at` INTEGER NOT NULL,
+  UNIQUE (`business_id`, `id`)
+  ,UNIQUE (business_id,settlement_number)
+  ,UNIQUE (business_id,idempotency_key)
+  ,CHECK (settlement_status IN ('OPEN','COMPLETED','CANCELLED'))
+  ,CHECK ((settlement_status='COMPLETED' AND completed_by_user_id IS NOT NULL AND completed_at IS NOT NULL) OR settlement_status<>'COMPLETED')
+  ,FOREIGN KEY (business_id) REFERENCES businesses (id) ON DELETE RESTRICT ON UPDATE NO ACTION
+  ,FOREIGN KEY (business_id,created_by_user_id) REFERENCES users (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
+  ,FOREIGN KEY (business_id,completed_by_user_id) REFERENCES users (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
+);
+
+-- D3: payments
+CREATE TABLE `payments` (
+  `id` TEXT PRIMARY KEY,
+  `business_id` TEXT NOT NULL,
+  `payment_number` TEXT NOT NULL,
+  `idempotency_key` TEXT NOT NULL,
+  `settlement_id` TEXT NOT NULL,
+  `payer_customer_id` TEXT,
+  `payment_method_id` TEXT NOT NULL,
+  `financial_account_id` TEXT NOT NULL,
+  `payer_name` TEXT,
+  `payer_type` TEXT NOT NULL,
+  `received_amount` INTEGER NOT NULL,
+  `change_amount` INTEGER NOT NULL,
+  `net_received_amount` INTEGER NOT NULL,
+  `payment_status` TEXT NOT NULL,
+  `reference_number` TEXT,
+  `confirmed_by_user_id` TEXT,
+  `confirmed_at` INTEGER,
+  `received_by_user_id` TEXT NOT NULL,
+  `received_at` INTEGER NOT NULL,
+  `notes` TEXT,
+  UNIQUE (`business_id`, `id`)
+  ,UNIQUE (business_id,payment_number)
+  ,UNIQUE (business_id,idempotency_key)
+  ,CHECK (payer_type IN ('CUSTOMER','THIRD_PARTY','OTHER'))
+  ,CHECK (payment_status IN ('PENDING','CONFIRMED','REJECTED','REVERSED'))
+  ,CHECK (received_amount>0 AND change_amount>=0 AND change_amount<=received_amount AND net_received_amount=received_amount-change_amount AND net_received_amount>0)
+  ,CHECK ((payment_status IN ('CONFIRMED','REVERSED') AND confirmed_at IS NOT NULL AND confirmed_by_user_id IS NOT NULL) OR payment_status IN ('PENDING','REJECTED'))
+  ,FOREIGN KEY (business_id,settlement_id) REFERENCES payment_settlements (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
+  ,FOREIGN KEY (business_id,payer_customer_id) REFERENCES customers (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
+  ,FOREIGN KEY (business_id,payment_method_id) REFERENCES payment_methods (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
+  ,FOREIGN KEY (business_id,financial_account_id) REFERENCES financial_accounts (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
+  ,FOREIGN KEY (business_id,confirmed_by_user_id) REFERENCES users (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
+  ,FOREIGN KEY (business_id,received_by_user_id) REFERENCES users (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
+);
+
+-- D4: payment_order_allocations
+CREATE TABLE `payment_order_allocations` (
+  `id` TEXT PRIMARY KEY,
+  `business_id` TEXT NOT NULL,
+  `payment_id` TEXT NOT NULL,
+  `order_id` TEXT NOT NULL,
+  `allocated_amount` INTEGER NOT NULL,
+  `created_at` INTEGER NOT NULL,
+  UNIQUE (`business_id`, `id`)
+  ,CHECK (allocated_amount>0)
+  ,FOREIGN KEY (business_id,payment_id) REFERENCES payments (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
+  ,FOREIGN KEY (business_id,order_id) REFERENCES orders (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
+);
+
+-- D5: payment_deposit_allocations
+CREATE TABLE `payment_deposit_allocations` (
+  `id` TEXT PRIMARY KEY,
+  `business_id` TEXT NOT NULL,
+  `payment_id` TEXT NOT NULL,
+  `deposit_transaction_id` TEXT NOT NULL,
+  `allocated_amount` INTEGER NOT NULL,
+  `created_at` INTEGER NOT NULL,
+  UNIQUE (`business_id`, `id`)
+  ,CHECK (allocated_amount>0)
+  ,FOREIGN KEY (business_id,payment_id) REFERENCES payments (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
+  ,FOREIGN KEY (business_id,deposit_transaction_id) REFERENCES customer_deposit_transactions (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION DEFERRABLE INITIALLY DEFERRED
+);
+
+-- D6: payment_credit_allocations
+CREATE TABLE `payment_credit_allocations` (
+  `id` TEXT PRIMARY KEY,
+  `business_id` TEXT NOT NULL,
+  `payment_id` TEXT NOT NULL,
+  `credit_transaction_id` TEXT NOT NULL,
+  `allocated_amount` INTEGER NOT NULL,
+  `created_at` INTEGER NOT NULL,
+  UNIQUE (`business_id`, `id`)
+  ,CHECK (allocated_amount>0)
+  ,FOREIGN KEY (business_id,payment_id) REFERENCES payments (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
+  ,FOREIGN KEY (business_id,credit_transaction_id) REFERENCES customer_credit_transactions (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION DEFERRABLE INITIALLY DEFERRED
+);
+
+-- D7: financial_transactions
+CREATE TABLE `financial_transactions` (
+  `id` TEXT PRIMARY KEY,
+  `business_id` TEXT NOT NULL,
+  `transaction_type` TEXT NOT NULL,
+  `payment_id` TEXT,
+  `expense_payment_allocation_id` TEXT,
+  `refund_id` TEXT,
+  `supplier_payment_id` TEXT,
+  `account_transfer_id` TEXT,
+  `account_adjustment_id` TEXT,
+  `owner_funding_transaction_id` TEXT,
+  `amount` INTEGER NOT NULL,
+  `direction` TEXT NOT NULL,
+  `status` TEXT NOT NULL,
+  `idempotency_key` TEXT NOT NULL,
+  `created_at` INTEGER NOT NULL,
+  UNIQUE (`business_id`, `id`)
+  ,CHECK (transaction_type IN ('PAYMENT','EXPENSE','REFUND','ACCOUNT_TRANSFER','ACCOUNT_ADJUSTMENT','OWNER_FUNDING'))
+  ,CHECK (amount>0)
+  ,CHECK (direction IN ('IN','OUT','TRANSFER'))
+  ,CHECK (status IN ('POSTED','REVERSED'))
+  ,CHECK ((payment_id IS NOT NULL)+(expense_payment_allocation_id IS NOT NULL)+(refund_id IS NOT NULL)+(supplier_payment_id IS NOT NULL)+(account_transfer_id IS NOT NULL)+(account_adjustment_id IS NOT NULL)+(owner_funding_transaction_id IS NOT NULL)=1)
+  ,CHECK (supplier_payment_id IS NULL)
+  ,FOREIGN KEY (business_id,payment_id) REFERENCES payments (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
+  ,FOREIGN KEY (business_id,expense_payment_allocation_id) REFERENCES expense_payment_allocations (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
+  ,FOREIGN KEY (business_id,refund_id) REFERENCES refunds (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
+  ,FOREIGN KEY (business_id,account_transfer_id) REFERENCES account_transfers (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
+  ,FOREIGN KEY (business_id,account_adjustment_id) REFERENCES account_adjustments (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
+  ,FOREIGN KEY (business_id,owner_funding_transaction_id) REFERENCES owner_funding_transactions (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
+);
+
+-- D8: account_transactions
+CREATE TABLE `account_transactions` (
+  `id` TEXT PRIMARY KEY,
+  `business_id` TEXT NOT NULL,
+  `financial_transaction_id` TEXT NOT NULL,
+  `financial_account_id` TEXT NOT NULL,
+  `direction` TEXT NOT NULL,
+  `amount` INTEGER NOT NULL,
+  `balance_after` INTEGER,
+  `created_at` INTEGER NOT NULL,
+  UNIQUE (`business_id`, `id`)
+  ,UNIQUE (business_id,financial_transaction_id,financial_account_id)
+  ,CHECK (direction IN ('IN','OUT'))
+  ,CHECK (amount>0)
+  ,FOREIGN KEY (business_id,financial_transaction_id) REFERENCES financial_transactions (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
+  ,FOREIGN KEY (business_id,financial_account_id) REFERENCES financial_accounts (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
+);
+
+-- D8A: account_adjustments
+CREATE TABLE `account_adjustments` (
+  `id` TEXT PRIMARY KEY,
+  `business_id` TEXT NOT NULL,
+  `adjustment_number` TEXT NOT NULL,
+  `financial_account_id` TEXT NOT NULL,
+  `direction` TEXT NOT NULL,
+  `adjustment_category` TEXT NOT NULL,
+  `amount` INTEGER NOT NULL,
+  `reason` TEXT NOT NULL,
+  `evidence_reference` TEXT,
+  `adjustment_status` TEXT NOT NULL,
+  `requested_by_user_id` TEXT NOT NULL,
+  `approved_by_user_id` TEXT,
+  `approved_at` INTEGER,
+  `created_at` INTEGER NOT NULL,
+  UNIQUE (`business_id`, `id`)
+  ,UNIQUE (business_id,adjustment_number)
+  ,CHECK (direction IN ('IN','OUT'))
+  ,CHECK (adjustment_category IN ('OPENING_BALANCE','CASH_VARIANCE','DATA_CORRECTION','OTHER'))
+  ,CHECK (amount>0)
+  ,CHECK (adjustment_status IN ('PENDING','APPROVED','POSTED','REJECTED'))
+  ,CHECK ((adjustment_status='POSTED' AND approved_by_user_id IS NOT NULL AND approved_at IS NOT NULL) OR adjustment_status<>'POSTED')
+  ,FOREIGN KEY (business_id,financial_account_id) REFERENCES financial_accounts (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
+  ,FOREIGN KEY (business_id,requested_by_user_id) REFERENCES users (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
+  ,FOREIGN KEY (business_id,approved_by_user_id) REFERENCES users (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
+);
+
+-- D9: expense_categories
+CREATE TABLE `expense_categories` (
+  `id` TEXT PRIMARY KEY,
+  `business_id` TEXT NOT NULL,
+  `category_code` TEXT NOT NULL,
+  `category_name` TEXT NOT NULL,
+  `description` TEXT,
+  `status` TEXT NOT NULL,
+  `created_at` INTEGER NOT NULL,
+  UNIQUE (`business_id`, `id`)
+  ,UNIQUE (business_id,category_code)
+  ,CHECK (status IN ('ACTIVE','INACTIVE'))
+  ,FOREIGN KEY (business_id) REFERENCES businesses (id) ON DELETE RESTRICT ON UPDATE NO ACTION
+);
+
+-- D10: expenses
+CREATE TABLE `expenses` (
+  `id` TEXT PRIMARY KEY,
+  `business_id` TEXT NOT NULL,
+  `expense_number` TEXT NOT NULL,
+  `category_id` TEXT NOT NULL,
+  `description` TEXT NOT NULL,
+  `total_amount` INTEGER NOT NULL,
+  `expense_date` INTEGER NOT NULL,
+  `due_date` INTEGER,
+  `payment_status` TEXT NOT NULL,
+  `created_by_user_id` TEXT NOT NULL,
+  `created_at` INTEGER NOT NULL,
+  `updated_at` INTEGER NOT NULL,
+  UNIQUE (`business_id`, `id`)
+  ,UNIQUE (business_id,expense_number)
+  ,CHECK (total_amount>0)
+  ,CHECK (payment_status IN ('UNPAID','PARTIAL','PAID'))
+  ,FOREIGN KEY (business_id,category_id) REFERENCES expense_categories (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
+  ,FOREIGN KEY (business_id,created_by_user_id) REFERENCES users (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
+);
+
+-- D11: expense_payment_allocations
+CREATE TABLE `expense_payment_allocations` (
+  `id` TEXT PRIMARY KEY,
+  `business_id` TEXT NOT NULL,
+  `expense_id` TEXT NOT NULL,
+  `financial_account_id` TEXT NOT NULL,
+  `payment_method_id` TEXT NOT NULL,
+  `paid_amount` INTEGER NOT NULL,
+  `payment_reference` TEXT,
+  `paid_by_user_id` TEXT NOT NULL,
+  `paid_at` INTEGER NOT NULL,
+  `payment_status` TEXT NOT NULL,
+  UNIQUE (`business_id`, `id`)
+  ,CHECK (paid_amount>0)
+  ,CHECK (payment_status IN ('PENDING','CONFIRMED','REVERSED'))
+  ,FOREIGN KEY (business_id,expense_id) REFERENCES expenses (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
+  ,FOREIGN KEY (business_id,financial_account_id) REFERENCES financial_accounts (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
+  ,FOREIGN KEY (business_id,payment_method_id) REFERENCES payment_methods (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
+  ,FOREIGN KEY (business_id,paid_by_user_id) REFERENCES users (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
+);
+
+-- D12: refunds
+CREATE TABLE `refunds` (
+  `id` TEXT PRIMARY KEY,
+  `business_id` TEXT NOT NULL,
+  `refund_number` TEXT NOT NULL,
+  `payment_id` TEXT NOT NULL,
+  `order_id` TEXT,
+  `refund_amount` INTEGER NOT NULL,
+  `refund_method_id` TEXT NOT NULL,
+  `refund_account_id` TEXT NOT NULL,
+  `reason` TEXT NOT NULL,
+  `refund_status` TEXT NOT NULL,
+  `requested_by_user_id` TEXT NOT NULL,
+  `approved_by_user_id` TEXT,
+  `paid_at` INTEGER,
+  `created_at` INTEGER NOT NULL,
+  UNIQUE (`business_id`, `id`)
+  ,UNIQUE (business_id,refund_number)
+  ,CHECK (refund_amount>0)
+  ,CHECK (refund_status IN ('REQUESTED','APPROVED','PAID','REJECTED'))
+  ,CHECK ((refund_status='PAID' AND paid_at IS NOT NULL) OR refund_status<>'PAID')
+  ,FOREIGN KEY (business_id,payment_id) REFERENCES payments (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
+  ,FOREIGN KEY (business_id,order_id) REFERENCES orders (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
+  ,FOREIGN KEY (business_id,refund_method_id) REFERENCES payment_methods (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
+  ,FOREIGN KEY (business_id,refund_account_id) REFERENCES financial_accounts (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
+  ,FOREIGN KEY (business_id,requested_by_user_id) REFERENCES users (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
+  ,FOREIGN KEY (business_id,approved_by_user_id) REFERENCES users (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
+);
+
+-- D13: receivables
+CREATE TABLE `receivables` (
+  `id` TEXT PRIMARY KEY,
+  `business_id` TEXT NOT NULL,
+  `customer_id` TEXT NOT NULL,
+  `order_id` TEXT,
+  `receivable_number` TEXT NOT NULL,
+  `original_amount` INTEGER NOT NULL,
+  `outstanding_amount` INTEGER NOT NULL,
+  `due_date` INTEGER,
+  `status` TEXT NOT NULL,
+  `created_at` INTEGER NOT NULL,
+  `updated_at` INTEGER NOT NULL,
+  UNIQUE (`business_id`, `id`)
+  ,UNIQUE (business_id,receivable_number)
+  ,CHECK (original_amount>0 AND outstanding_amount>=0 AND outstanding_amount<=original_amount)
+  ,CHECK (status IN ('OPEN','PARTIAL','SETTLED','WRITTEN_OFF'))
+  ,FOREIGN KEY (business_id,customer_id) REFERENCES customers (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
+  ,FOREIGN KEY (business_id,order_id) REFERENCES orders (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
+);
+
+-- D14: receivable_write_offs
+CREATE TABLE `receivable_write_offs` (
+  `id` TEXT PRIMARY KEY,
+  `business_id` TEXT NOT NULL,
+  `receivable_id` TEXT NOT NULL,
+  `amount` INTEGER NOT NULL,
+  `reason` TEXT NOT NULL,
+  `approved_by_user_id` TEXT NOT NULL,
+  `created_at` INTEGER NOT NULL,
+  UNIQUE (`business_id`, `id`)
+  ,CHECK (amount>0)
+  ,CHECK (length(trim(reason))>0)
+  ,FOREIGN KEY (business_id,receivable_id) REFERENCES receivables (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
+  ,FOREIGN KEY (business_id,approved_by_user_id) REFERENCES users (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
+);
+
+-- D15: customer_deposits
+CREATE TABLE `customer_deposits` (
+  `id` TEXT PRIMARY KEY,
+  `business_id` TEXT NOT NULL,
+  `customer_id` TEXT NOT NULL,
+  `deposit_number` TEXT NOT NULL,
+  `status` TEXT NOT NULL,
+  `created_at` INTEGER NOT NULL,
+  `updated_at` INTEGER NOT NULL,
+  UNIQUE (`business_id`, `id`)
+  ,UNIQUE (business_id,deposit_number)
+  ,CHECK (status IN ('ACTIVE','CLOSED'))
+  ,FOREIGN KEY (business_id,customer_id) REFERENCES customers (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
+);
+
+-- D16: customer_deposit_transactions
+CREATE TABLE `customer_deposit_transactions` (
+  `id` TEXT PRIMARY KEY,
+  `business_id` TEXT NOT NULL,
+  `deposit_id` TEXT NOT NULL,
+  `transaction_type` TEXT NOT NULL,
+  `direction` TEXT NOT NULL,
+  `amount` INTEGER NOT NULL,
+  `source_payment_id` TEXT,
+  `source_order_id` TEXT,
+  `reference_transaction_id` TEXT,
+  `settlement_id` TEXT,
+  `deposit_transfer_id` TEXT,
+  `reason` TEXT,
+  `created_by_user_id` TEXT,
+  `created_at` INTEGER NOT NULL,
+  UNIQUE (`business_id`, `id`)
+  ,CHECK (amount>0)
+  ,CHECK (transaction_type IN ('TOP_UP','PAYMENT','REFUND','REVERSAL','ADJUSTMENT'))
+  ,CHECK (direction IN ('IN','OUT'))
+  ,CHECK ((transaction_type='TOP_UP' AND direction='IN' AND source_payment_id IS NOT NULL AND source_order_id IS NULL AND reference_transaction_id IS NULL AND deposit_transfer_id IS NULL) OR (transaction_type='PAYMENT' AND direction='OUT' AND source_order_id IS NOT NULL AND reference_transaction_id IS NULL AND deposit_transfer_id IS NULL) OR (transaction_type='REFUND' AND direction='IN' AND source_order_id IS NOT NULL AND reference_transaction_id IS NULL AND deposit_transfer_id IS NULL) OR (transaction_type='REVERSAL' AND reference_transaction_id IS NOT NULL AND deposit_transfer_id IS NULL) OR (transaction_type='ADJUSTMENT' AND reason IS NOT NULL AND deposit_transfer_id IS NULL) OR (deposit_transfer_id IS NOT NULL AND transaction_type IN ('ADJUSTMENT','REVERSAL')))
+  ,FOREIGN KEY (business_id,deposit_id) REFERENCES customer_deposits (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
+  ,FOREIGN KEY (business_id,source_payment_id) REFERENCES payments (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
+  ,FOREIGN KEY (business_id,source_order_id) REFERENCES orders (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
+  ,FOREIGN KEY (business_id,reference_transaction_id) REFERENCES customer_deposit_transactions (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
+  ,FOREIGN KEY (business_id,settlement_id) REFERENCES payment_settlements (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
+  ,FOREIGN KEY (business_id,deposit_transfer_id) REFERENCES customer_deposit_transfers (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
+  ,FOREIGN KEY (business_id,created_by_user_id) REFERENCES users (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
+);
+
+-- D17: customer_deposit_transfers
+CREATE TABLE `customer_deposit_transfers` (
+  `id` TEXT PRIMARY KEY,
+  `business_id` TEXT NOT NULL,
+  `source_deposit_id` TEXT NOT NULL,
+  `destination_deposit_id` TEXT NOT NULL,
+  `amount` INTEGER NOT NULL,
+  `reason` TEXT NOT NULL,
+  `transfer_status` TEXT NOT NULL,
+  `idempotency_key` TEXT NOT NULL,
+  `approved_by_user_id` TEXT NOT NULL,
+  `created_at` INTEGER NOT NULL,
+  UNIQUE (`business_id`, `id`)
+  ,UNIQUE (business_id,idempotency_key)
+  ,CHECK (source_deposit_id<>destination_deposit_id)
+  ,CHECK (amount>0)
+  ,CHECK (transfer_status IN ('PENDING','COMPLETED','CANCELLED'))
+  ,FOREIGN KEY (business_id,source_deposit_id) REFERENCES customer_deposits (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
+  ,FOREIGN KEY (business_id,destination_deposit_id) REFERENCES customer_deposits (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
+  ,FOREIGN KEY (business_id,approved_by_user_id) REFERENCES users (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
+);
+
+-- D18: customer_credits
+CREATE TABLE `customer_credits` (
+  `id` TEXT PRIMARY KEY,
+  `business_id` TEXT NOT NULL,
+  `customer_id` TEXT NOT NULL,
+  `credit_number` TEXT NOT NULL,
+  `status` TEXT NOT NULL,
+  `created_at` INTEGER NOT NULL,
+  `updated_at` INTEGER NOT NULL,
+  UNIQUE (`business_id`, `id`)
+  ,UNIQUE (business_id,credit_number)
+  ,CHECK (status IN ('ACTIVE','CLOSED'))
+  ,FOREIGN KEY (business_id,customer_id) REFERENCES customers (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
+);
+
+-- D19A: customer_credit_transfers
+CREATE TABLE `customer_credit_transfers` (
+  `id` TEXT PRIMARY KEY,
+  `business_id` TEXT NOT NULL,
+  `transfer_number` TEXT NOT NULL,
+  `source_credit_id` TEXT NOT NULL,
+  `destination_credit_id` TEXT NOT NULL,
+  `amount` INTEGER NOT NULL,
+  `reason` TEXT NOT NULL,
+  `transfer_status` TEXT NOT NULL,
+  `requested_by_user_id` TEXT NOT NULL,
+  `approved_by_user_id` TEXT,
+  `completed_at` INTEGER,
+  `idempotency_key` TEXT NOT NULL,
+  `created_at` INTEGER NOT NULL,
+  UNIQUE (`business_id`, `id`)
+  ,UNIQUE (business_id,transfer_number)
+  ,UNIQUE (business_id,idempotency_key)
+  ,CHECK (source_credit_id<>destination_credit_id)
+  ,CHECK (amount>0)
+  ,CHECK (transfer_status IN ('PENDING','COMPLETED','CANCELLED'))
+  ,FOREIGN KEY (business_id,source_credit_id) REFERENCES customer_credits (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
+  ,FOREIGN KEY (business_id,destination_credit_id) REFERENCES customer_credits (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
+  ,FOREIGN KEY (business_id,requested_by_user_id) REFERENCES users (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
+  ,FOREIGN KEY (business_id,approved_by_user_id) REFERENCES users (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
+);
+
+-- D22: owner_funding_transactions
+CREATE TABLE `owner_funding_transactions` (
+  `id` TEXT PRIMARY KEY,
+  `business_id` TEXT NOT NULL,
+  `transaction_number` TEXT NOT NULL,
+  `owner_user_id` TEXT NOT NULL,
+  `financial_account_id` TEXT NOT NULL,
+  `owner_transaction_type` TEXT NOT NULL,
+  `amount` INTEGER NOT NULL,
+  `transaction_date` INTEGER NOT NULL,
+  `description` TEXT NOT NULL,
+  `evidence_reference` TEXT,
+  `transaction_status` TEXT NOT NULL,
+  `requested_by_user_id` TEXT NOT NULL,
+  `approved_by_user_id` TEXT,
+  `approved_at` INTEGER,
+  `idempotency_key` TEXT NOT NULL,
+  `created_at` INTEGER NOT NULL,
+  UNIQUE (`business_id`, `id`)
+  ,UNIQUE (business_id,transaction_number)
+  ,UNIQUE (business_id,idempotency_key)
+  ,CHECK (owner_transaction_type IN ('CAPITAL_CONTRIBUTION','CAPITAL_RETURN','OWNER_DRAWING','OWNER_LOAN_RECEIVED','OWNER_LOAN_REPAYMENT'))
+  ,CHECK (amount>0)
+  ,CHECK (transaction_status IN ('PENDING','APPROVED','POSTED','REJECTED','REVERSED'))
+  ,CHECK ((transaction_status='POSTED' AND approved_by_user_id IS NOT NULL AND approved_at IS NOT NULL) OR transaction_status<>'POSTED')
+  ,FOREIGN KEY (business_id,owner_user_id) REFERENCES users (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
+  ,FOREIGN KEY (business_id,financial_account_id) REFERENCES financial_accounts (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
+  ,FOREIGN KEY (business_id,requested_by_user_id) REFERENCES users (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
+  ,FOREIGN KEY (business_id,approved_by_user_id) REFERENCES users (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
+);
+
+-- D23: cash_counts
+CREATE TABLE `cash_counts` (
+  `id` TEXT PRIMARY KEY,
+  `business_id` TEXT NOT NULL,
+  `cash_count_number` TEXT NOT NULL,
+  `financial_account_id` TEXT NOT NULL,
+  `ledger_balance_snapshot` INTEGER NOT NULL,
+  `physical_amount` INTEGER NOT NULL,
+  `variance_amount` INTEGER NOT NULL,
+  `counted_by_user_id` TEXT NOT NULL,
+  `counted_at` INTEGER NOT NULL,
+  `reason` TEXT NOT NULL,
+  `evidence_reference` TEXT,
+  `count_status` TEXT NOT NULL,
+  `approved_by_user_id` TEXT,
+  `approved_at` INTEGER,
+  `account_adjustment_id` TEXT,
+  `created_at` INTEGER NOT NULL,
+  UNIQUE (`business_id`, `id`)
+  ,UNIQUE (business_id,cash_count_number)
+  ,CHECK (ledger_balance_snapshot>=0 AND physical_amount>=0)
+  ,CHECK (variance_amount=physical_amount-ledger_balance_snapshot)
+  ,CHECK (count_status IN ('RECORDED','PENDING_APPROVAL','ADJUSTED','REJECTED'))
+  ,FOREIGN KEY (business_id,financial_account_id) REFERENCES financial_accounts (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
+  ,FOREIGN KEY (business_id,counted_by_user_id) REFERENCES users (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
+  ,FOREIGN KEY (business_id,approved_by_user_id) REFERENCES users (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
+  ,FOREIGN KEY (business_id,account_adjustment_id) REFERENCES account_adjustments (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
+);
+
+-- D19: customer_credit_transactions (field contract from DOMAIN_D spec)
+CREATE TABLE `customer_credit_transactions` (
+  `id` TEXT PRIMARY KEY NOT NULL,
+  `business_id` TEXT NOT NULL,
+  `credit_id` TEXT NOT NULL,
+  `transaction_type` TEXT NOT NULL,
+  `direction` TEXT NOT NULL,
+  `amount` INTEGER NOT NULL CHECK (`amount` > 0),
+  `source_payment_id` TEXT,
+  `source_order_id` TEXT,
+  `reference_transaction_id` TEXT,
+  `settlement_id` TEXT,
+  `credit_transfer_id` TEXT,
+  `reason` TEXT,
+  `created_by_user_id` TEXT,
+  `created_at` INTEGER NOT NULL,
+  UNIQUE (`business_id`,`id`)
+  ,CHECK (amount>0)
+  ,CHECK (transaction_type IN ('TOP_UP','PAYMENT','REVERSAL','ADJUSTMENT'))
+  ,CHECK (direction IN ('IN','OUT'))
+  ,CHECK ((transaction_type='TOP_UP' AND direction='IN' AND source_payment_id IS NOT NULL AND source_order_id IS NULL AND reference_transaction_id IS NULL AND credit_transfer_id IS NULL) OR (transaction_type='PAYMENT' AND direction='OUT' AND source_order_id IS NOT NULL AND reference_transaction_id IS NULL AND credit_transfer_id IS NULL) OR (transaction_type='REVERSAL' AND reference_transaction_id IS NOT NULL AND credit_transfer_id IS NULL) OR (transaction_type='ADJUSTMENT' AND reason IS NOT NULL AND credit_transfer_id IS NULL) OR (credit_transfer_id IS NOT NULL AND transaction_type IN ('ADJUSTMENT','REVERSAL')))
+  ,FOREIGN KEY (business_id,credit_id) REFERENCES customer_credits (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
+  ,FOREIGN KEY (business_id,source_payment_id) REFERENCES payments (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
+  ,FOREIGN KEY (business_id,source_order_id) REFERENCES orders (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
+  ,FOREIGN KEY (business_id,reference_transaction_id) REFERENCES customer_credit_transactions (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
+  ,FOREIGN KEY (business_id,settlement_id) REFERENCES payment_settlements (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
+  ,FOREIGN KEY (business_id,credit_transfer_id) REFERENCES customer_credit_transfers (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
+  ,FOREIGN KEY (business_id,created_by_user_id) REFERENCES users (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
+  ,FOREIGN KEY (business_id) REFERENCES businesses (id) ON DELETE RESTRICT ON UPDATE NO ACTION
+);
+
+-- D21: account_transfers (DEC-118 idempotency key included)
+CREATE TABLE `account_transfers` (
+  `id` TEXT PRIMARY KEY NOT NULL,
+  `business_id` TEXT NOT NULL,
+  `transfer_number` TEXT NOT NULL,
+  `from_account_id` TEXT NOT NULL,
+  `to_account_id` TEXT NOT NULL,
+  `transfer_amount` INTEGER NOT NULL CHECK (`transfer_amount` > 0),
+  `transfer_fee` INTEGER NOT NULL DEFAULT 0 CHECK (`transfer_fee` >= 0),
+  `transfer_status` TEXT NOT NULL CHECK (`transfer_status` IN ('PENDING','COMPLETED','CANCELLED')),
+  `transfer_reference` TEXT,
+  `transfer_reason` TEXT,
+  `transferred_by` TEXT NOT NULL,
+  `completed_at` INTEGER,
+  `idempotency_key` TEXT NOT NULL,
+  `created_at` INTEGER NOT NULL,
+  CHECK (`from_account_id` <> `to_account_id`),
+  UNIQUE (`business_id`,`id`),
+  UNIQUE (`business_id`,`transfer_number`),
+  UNIQUE (`business_id`,`idempotency_key`)
+  ,CHECK (from_account_id<>to_account_id)
+  ,CHECK (transfer_amount>0 AND transfer_fee>=0)
+  ,CHECK (transfer_status IN ('PENDING','COMPLETED','CANCELLED'))
+  ,FOREIGN KEY (business_id,from_account_id) REFERENCES financial_accounts (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
+  ,FOREIGN KEY (business_id,to_account_id) REFERENCES financial_accounts (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
+  ,FOREIGN KEY (business_id,transferred_by) REFERENCES users (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
+);
+
+-- Indexes and DB-enforced invariants derived from the domain contracts.
+CREATE UNIQUE INDEX ux_financial_accounts_default_active ON financial_accounts(business_id) WHERE is_default=1 AND status='ACTIVE';
+CREATE UNIQUE INDEX ux_financial_transactions_payment ON financial_transactions(business_id,payment_id) WHERE payment_id IS NOT NULL;
+CREATE UNIQUE INDEX ux_financial_transactions_expense_allocation ON financial_transactions(business_id,expense_payment_allocation_id) WHERE expense_payment_allocation_id IS NOT NULL;
+CREATE UNIQUE INDEX ux_financial_transactions_refund ON financial_transactions(business_id,refund_id) WHERE refund_id IS NOT NULL;
+CREATE UNIQUE INDEX ux_financial_transactions_transfer ON financial_transactions(business_id,account_transfer_id) WHERE account_transfer_id IS NOT NULL;
+CREATE UNIQUE INDEX ux_financial_transactions_adjustment ON financial_transactions(business_id,account_adjustment_id) WHERE account_adjustment_id IS NOT NULL;
+CREATE UNIQUE INDEX ux_financial_transactions_owner_funding ON financial_transactions(business_id,owner_funding_transaction_id) WHERE owner_funding_transaction_id IS NOT NULL;
+CREATE INDEX ix_account_transactions_account_time ON account_transactions(business_id,financial_account_id,created_at);
+CREATE INDEX ix_payment_allocations_payment ON payment_order_allocations(business_id,payment_id);
+CREATE INDEX ix_deposit_ledger_time ON customer_deposit_transactions(business_id,deposit_id,created_at);
+CREATE INDEX ix_credit_ledger_time ON customer_credit_transactions(business_id,credit_id,created_at);
+CREATE TRIGGER trg_deposit_ledger_no_update BEFORE UPDATE ON customer_deposit_transactions BEGIN SELECT RAISE(ABORT,'customer_deposit_transactions is append-only'); END;
+CREATE TRIGGER trg_deposit_ledger_no_delete BEFORE DELETE ON customer_deposit_transactions BEGIN SELECT RAISE(ABORT,'customer_deposit_transactions is append-only'); END;
+CREATE TRIGGER trg_credit_ledger_no_update BEFORE UPDATE ON customer_credit_transactions BEGIN SELECT RAISE(ABORT,'customer_credit_transactions is append-only'); END;
+CREATE TRIGGER trg_credit_ledger_no_delete BEFORE DELETE ON customer_credit_transactions BEGIN SELECT RAISE(ABORT,'customer_credit_transactions is append-only'); END;
+CREATE TRIGGER trg_account_transactions_no_update BEFORE UPDATE ON account_transactions BEGIN SELECT RAISE(ABORT,'account_transactions is append-only'); END;
+CREATE TRIGGER trg_account_transactions_no_delete BEFORE DELETE ON account_transactions BEGIN SELECT RAISE(ABORT,'account_transactions is append-only'); END;
+
+CREATE UNIQUE INDEX ux_cash_counts_adjustment ON cash_counts(business_id,account_adjustment_id) WHERE account_adjustment_id IS NOT NULL;
+CREATE TRIGGER trg_d7_source_type BEFORE INSERT ON financial_transactions
+BEGIN
+ SELECT CASE WHEN (NEW.payment_id IS NOT NULL AND NEW.transaction_type<>'PAYMENT')
+   OR (NEW.expense_payment_allocation_id IS NOT NULL AND NEW.transaction_type<>'EXPENSE')
+   OR (NEW.refund_id IS NOT NULL AND NEW.transaction_type<>'REFUND')
+   OR (NEW.account_transfer_id IS NOT NULL AND NEW.transaction_type<>'ACCOUNT_TRANSFER')
+   OR (NEW.account_adjustment_id IS NOT NULL AND NEW.transaction_type<>'ACCOUNT_ADJUSTMENT')
+   OR (NEW.owner_funding_transaction_id IS NOT NULL AND NEW.transaction_type<>'OWNER_FUNDING')
+   OR (NEW.payment_id IS NOT NULL AND NEW.direction<>'IN')
+   OR (NEW.expense_payment_allocation_id IS NOT NULL AND NEW.direction<>'OUT')
+   OR (NEW.refund_id IS NOT NULL AND NEW.direction<>'OUT')
+   OR (NEW.account_transfer_id IS NOT NULL AND NEW.direction<>'TRANSFER')
+   OR (NEW.account_adjustment_id IS NOT NULL AND NEW.direction<>(SELECT direction FROM account_adjustments WHERE business_id=NEW.business_id AND id=NEW.account_adjustment_id))
+   OR (NEW.owner_funding_transaction_id IS NOT NULL AND NEW.direction<>(SELECT CASE WHEN owner_transaction_type IN ('CAPITAL_CONTRIBUTION','OWNER_LOAN_RECEIVED') THEN 'IN' ELSE 'OUT' END FROM owner_funding_transactions WHERE business_id=NEW.business_id AND id=NEW.owner_funding_transaction_id))
+ THEN RAISE(ABORT,'financial transaction type does not match source') END;
+END;
+CREATE TRIGGER trg_d16_nonnegative_balance BEFORE INSERT ON customer_deposit_transactions
+BEGIN
+ SELECT CASE WHEN NEW.direction='OUT' AND COALESCE((SELECT SUM(CASE direction WHEN 'IN' THEN amount ELSE -amount END) FROM customer_deposit_transactions WHERE business_id=NEW.business_id AND deposit_id=NEW.deposit_id),0)<NEW.amount
+ THEN RAISE(ABORT,'customer deposit balance cannot be negative') END;
+END;
+CREATE TRIGGER trg_d19_nonnegative_balance BEFORE INSERT ON customer_credit_transactions
+BEGIN
+ SELECT CASE WHEN NEW.direction='OUT' AND COALESCE((SELECT SUM(CASE direction WHEN 'IN' THEN amount ELSE -amount END) FROM customer_credit_transactions WHERE business_id=NEW.business_id AND credit_id=NEW.credit_id),0)<NEW.amount
+ THEN RAISE(ABORT,'customer credit balance cannot be negative') END;
+END;
+CREATE TRIGGER trg_d17_completed_pair BEFORE UPDATE OF transfer_status ON customer_deposit_transfers
+WHEN NEW.transfer_status='COMPLETED'
+BEGIN
+ SELECT CASE WHEN (SELECT COUNT(*) FROM customer_deposit_transactions WHERE business_id=NEW.business_id AND deposit_transfer_id=NEW.id)<>2
+   OR (SELECT COUNT(*) FROM customer_deposit_transactions WHERE business_id=NEW.business_id AND deposit_transfer_id=NEW.id AND direction='OUT' AND deposit_id=NEW.source_deposit_id AND amount=NEW.amount)<>1
+   OR (SELECT COUNT(*) FROM customer_deposit_transactions WHERE business_id=NEW.business_id AND deposit_transfer_id=NEW.id AND direction='IN' AND deposit_id=NEW.destination_deposit_id AND amount=NEW.amount)<>1
+ THEN RAISE(ABORT,'completed deposit transfer requires matching OUT/IN pair') END;
+END;
+CREATE TRIGGER trg_d19a_completed_pair BEFORE UPDATE OF transfer_status ON customer_credit_transfers
+WHEN NEW.transfer_status='COMPLETED'
+BEGIN
+ SELECT CASE WHEN (SELECT COUNT(*) FROM customer_credit_transactions WHERE business_id=NEW.business_id AND credit_transfer_id=NEW.id)<>2
+   OR (SELECT COUNT(*) FROM customer_credit_transactions WHERE business_id=NEW.business_id AND credit_transfer_id=NEW.id AND direction='OUT' AND credit_id=NEW.source_credit_id AND amount=NEW.amount)<>1
+   OR (SELECT COUNT(*) FROM customer_credit_transactions WHERE business_id=NEW.business_id AND credit_transfer_id=NEW.id AND direction='IN' AND credit_id=NEW.destination_credit_id AND amount=NEW.amount)<>1
+ THEN RAISE(ABORT,'completed credit transfer requires matching OUT/IN pair') END;
+END;
+CREATE TRIGGER trg_d21_completed_pair BEFORE UPDATE OF transfer_status ON account_transfers
+WHEN NEW.transfer_status='COMPLETED'
+BEGIN
+ SELECT CASE WHEN (SELECT COUNT(*) FROM financial_transactions WHERE business_id=NEW.business_id AND account_transfer_id=NEW.id AND transaction_type='ACCOUNT_TRANSFER' AND status='POSTED')<>1
+   OR (SELECT COUNT(*) FROM account_transactions at JOIN financial_transactions ft ON ft.business_id=at.business_id AND ft.id=at.financial_transaction_id WHERE ft.business_id=NEW.business_id AND ft.account_transfer_id=NEW.id AND ((at.direction='OUT' AND at.financial_account_id=NEW.from_account_id) OR (at.direction='IN' AND at.financial_account_id=NEW.to_account_id)) AND at.amount=NEW.transfer_amount)<>2
+ THEN RAISE(ABORT,'completed account transfer requires one D7 and matching two D8 postings') END;
+END;
+CREATE TRIGGER trg_d23_petty_cash_only BEFORE INSERT ON cash_counts
+BEGIN
+ SELECT CASE WHEN (SELECT account_type FROM financial_accounts WHERE business_id=NEW.business_id AND id=NEW.financial_account_id)<>'PETTY_CASH'
+ THEN RAISE(ABORT,'cash count only supports PETTY_CASH account') END;
+END;
+
+CREATE TRIGGER trg_d4_allocation_limit BEFORE INSERT ON payment_order_allocations
+BEGIN
+ SELECT CASE WHEN COALESCE((SELECT SUM(allocated_amount) FROM payment_order_allocations WHERE business_id=NEW.business_id AND payment_id=NEW.payment_id),0)
+   +COALESCE((SELECT SUM(allocated_amount) FROM payment_deposit_allocations WHERE business_id=NEW.business_id AND payment_id=NEW.payment_id),0)
+   +COALESCE((SELECT SUM(allocated_amount) FROM payment_credit_allocations WHERE business_id=NEW.business_id AND payment_id=NEW.payment_id),0)
+   +NEW.allocated_amount > (SELECT net_received_amount FROM payments WHERE business_id=NEW.business_id AND id=NEW.payment_id)
+ THEN RAISE(ABORT,'payment allocations exceed net received amount') END;
+END;
+CREATE TRIGGER trg_d5_allocation_limit BEFORE INSERT ON payment_deposit_allocations
+BEGIN
+ SELECT CASE WHEN COALESCE((SELECT SUM(allocated_amount) FROM payment_order_allocations WHERE business_id=NEW.business_id AND payment_id=NEW.payment_id),0)
+   +COALESCE((SELECT SUM(allocated_amount) FROM payment_deposit_allocations WHERE business_id=NEW.business_id AND payment_id=NEW.payment_id),0)
+   +COALESCE((SELECT SUM(allocated_amount) FROM payment_credit_allocations WHERE business_id=NEW.business_id AND payment_id=NEW.payment_id),0)
+   +NEW.allocated_amount > (SELECT net_received_amount FROM payments WHERE business_id=NEW.business_id AND id=NEW.payment_id)
+ THEN RAISE(ABORT,'payment allocations exceed net received amount') END;
+ SELECT CASE WHEN (SELECT transaction_type FROM customer_deposit_transactions WHERE business_id=NEW.business_id AND id=NEW.deposit_transaction_id)<>'TOP_UP'
+   OR (SELECT source_payment_id FROM customer_deposit_transactions WHERE business_id=NEW.business_id AND id=NEW.deposit_transaction_id)<>NEW.payment_id
+   OR NEW.allocated_amount<>(SELECT amount FROM customer_deposit_transactions WHERE business_id=NEW.business_id AND id=NEW.deposit_transaction_id)
+ THEN RAISE(ABORT,'deposit allocation must target sufficient TOP_UP transaction') END;
+END;
+CREATE TRIGGER trg_d6_allocation_limit BEFORE INSERT ON payment_credit_allocations
+BEGIN
+ SELECT CASE WHEN COALESCE((SELECT SUM(allocated_amount) FROM payment_order_allocations WHERE business_id=NEW.business_id AND payment_id=NEW.payment_id),0)
+   +COALESCE((SELECT SUM(allocated_amount) FROM payment_deposit_allocations WHERE business_id=NEW.business_id AND payment_id=NEW.payment_id),0)
+   +COALESCE((SELECT SUM(allocated_amount) FROM payment_credit_allocations WHERE business_id=NEW.business_id AND payment_id=NEW.payment_id),0)
+   +NEW.allocated_amount > (SELECT net_received_amount FROM payments WHERE business_id=NEW.business_id AND id=NEW.payment_id)
+ THEN RAISE(ABORT,'payment allocations exceed net received amount') END;
+ SELECT CASE WHEN (SELECT transaction_type FROM customer_credit_transactions WHERE business_id=NEW.business_id AND id=NEW.credit_transaction_id)<>'TOP_UP'
+   OR (SELECT source_payment_id FROM customer_credit_transactions WHERE business_id=NEW.business_id AND id=NEW.credit_transaction_id)<>NEW.payment_id
+   OR NEW.allocated_amount<>(SELECT amount FROM customer_credit_transactions WHERE business_id=NEW.business_id AND id=NEW.credit_transaction_id)
+ THEN RAISE(ABORT,'credit allocation must target sufficient TOP_UP transaction') END;
+END;
+CREATE TRIGGER trg_d12_refund_limit BEFORE INSERT ON refunds
+WHEN NEW.refund_status='PAID'
+BEGIN
+ SELECT CASE WHEN COALESCE((SELECT SUM(refund_amount) FROM refunds WHERE business_id=NEW.business_id AND payment_id=NEW.payment_id AND refund_status='PAID'),0)+NEW.refund_amount >
+   (SELECT net_received_amount FROM payments WHERE business_id=NEW.business_id AND id=NEW.payment_id)
+ THEN RAISE(ABORT,'paid refunds exceed net payment received') END;
+END;
+CREATE TRIGGER trg_d12_refund_limit_update BEFORE UPDATE OF refund_status,refund_amount ON refunds
+WHEN NEW.refund_status='PAID'
+BEGIN
+ SELECT CASE WHEN COALESCE((SELECT SUM(refund_amount) FROM refunds WHERE business_id=NEW.business_id AND payment_id=NEW.payment_id AND refund_status='PAID' AND id<>NEW.id),0)+NEW.refund_amount >
+   (SELECT net_received_amount FROM payments WHERE business_id=NEW.business_id AND id=NEW.payment_id)
+ THEN RAISE(ABORT,'paid refunds exceed net payment received') END;
+END;
+CREATE TRIGGER trg_d22_owner_funding_caps BEFORE INSERT ON owner_funding_transactions
+WHEN NEW.transaction_status='POSTED'
+BEGIN
+ SELECT CASE WHEN NEW.owner_transaction_type='CAPITAL_RETURN' AND NEW.amount >
+   COALESCE((SELECT SUM(amount) FROM owner_funding_transactions WHERE business_id=NEW.business_id AND owner_user_id=NEW.owner_user_id AND owner_transaction_type='CAPITAL_CONTRIBUTION' AND transaction_status='POSTED'),0)
+   -COALESCE((SELECT SUM(amount) FROM owner_funding_transactions WHERE business_id=NEW.business_id AND owner_user_id=NEW.owner_user_id AND owner_transaction_type='CAPITAL_RETURN' AND transaction_status='POSTED'),0)
+ THEN RAISE(ABORT,'capital return exceeds net contribution') END;
+ SELECT CASE WHEN NEW.owner_transaction_type='OWNER_LOAN_REPAYMENT' AND NEW.amount >
+   COALESCE((SELECT SUM(amount) FROM owner_funding_transactions WHERE business_id=NEW.business_id AND owner_user_id=NEW.owner_user_id AND owner_transaction_type='OWNER_LOAN_RECEIVED' AND transaction_status='POSTED'),0)
+   -COALESCE((SELECT SUM(amount) FROM owner_funding_transactions WHERE business_id=NEW.business_id AND owner_user_id=NEW.owner_user_id AND owner_transaction_type='OWNER_LOAN_REPAYMENT' AND transaction_status='POSTED'),0)
+ THEN RAISE(ABORT,'owner loan repayment exceeds outstanding loan') END;
+END;
+CREATE TRIGGER trg_d23_petty_cash_only_update BEFORE UPDATE OF financial_account_id ON cash_counts
+BEGIN
+ SELECT CASE WHEN (SELECT account_type FROM financial_accounts WHERE business_id=NEW.business_id AND id=NEW.financial_account_id)<>'PETTY_CASH'
+ THEN RAISE(ABORT,'cash count only supports PETTY_CASH account') END;
+END;
+CREATE TRIGGER trg_d17_completed_pair_insert BEFORE INSERT ON customer_deposit_transfers
+WHEN NEW.transfer_status='COMPLETED'
+BEGIN SELECT RAISE(ABORT,'create paired deposit ledger rows before completing transfer'); END;
+CREATE TRIGGER trg_d19a_completed_pair_insert BEFORE INSERT ON customer_credit_transfers
+WHEN NEW.transfer_status='COMPLETED'
+BEGIN SELECT RAISE(ABORT,'create paired credit ledger rows before completing transfer'); END;
+CREATE TRIGGER trg_d21_completed_pair_insert BEFORE INSERT ON account_transfers
+WHEN NEW.transfer_status='COMPLETED'
+BEGIN SELECT RAISE(ABORT,'create D7 and D8 postings before completing account transfer'); END;
+
+CREATE TRIGGER trg_d4_allocation_limit_update BEFORE UPDATE OF payment_id,allocated_amount ON payment_order_allocations
+BEGIN
+ SELECT CASE WHEN COALESCE((SELECT SUM(allocated_amount) FROM payment_order_allocations WHERE business_id=NEW.business_id AND payment_id=NEW.payment_id AND id<>OLD.id),0)
+   +COALESCE((SELECT SUM(allocated_amount) FROM payment_deposit_allocations WHERE business_id=NEW.business_id AND payment_id=NEW.payment_id),0)
+   +COALESCE((SELECT SUM(allocated_amount) FROM payment_credit_allocations WHERE business_id=NEW.business_id AND payment_id=NEW.payment_id),0)
+   +NEW.allocated_amount > (SELECT net_received_amount FROM payments WHERE business_id=NEW.business_id AND id=NEW.payment_id)
+ THEN RAISE(ABORT,'payment allocations exceed net received amount') END;
+END;
+CREATE TRIGGER trg_d5_allocation_limit_update BEFORE UPDATE OF business_id,payment_id,deposit_transaction_id,allocated_amount ON payment_deposit_allocations
+BEGIN
+ SELECT CASE WHEN COALESCE((SELECT SUM(allocated_amount) FROM payment_order_allocations WHERE business_id=NEW.business_id AND payment_id=NEW.payment_id),0)
+   +COALESCE((SELECT SUM(allocated_amount) FROM payment_deposit_allocations WHERE business_id=NEW.business_id AND payment_id=NEW.payment_id AND id<>OLD.id),0)
+   +COALESCE((SELECT SUM(allocated_amount) FROM payment_credit_allocations WHERE business_id=NEW.business_id AND payment_id=NEW.payment_id),0)
+   +NEW.allocated_amount > (SELECT net_received_amount FROM payments WHERE business_id=NEW.business_id AND id=NEW.payment_id)
+ THEN RAISE(ABORT,'payment allocations exceed net received amount') END;
+ SELECT CASE WHEN (SELECT transaction_type FROM customer_deposit_transactions WHERE business_id=NEW.business_id AND id=NEW.deposit_transaction_id)<>'TOP_UP'
+   OR (SELECT source_payment_id FROM customer_deposit_transactions WHERE business_id=NEW.business_id AND id=NEW.deposit_transaction_id)<>NEW.payment_id
+   OR NEW.allocated_amount<>(SELECT amount FROM customer_deposit_transactions WHERE business_id=NEW.business_id AND id=NEW.deposit_transaction_id)
+ THEN RAISE(ABORT,'deposit allocation must target sufficient TOP_UP transaction') END;
+END;
+CREATE TRIGGER trg_d6_allocation_limit_update BEFORE UPDATE OF business_id,payment_id,credit_transaction_id,allocated_amount ON payment_credit_allocations
+BEGIN
+ SELECT CASE WHEN COALESCE((SELECT SUM(allocated_amount) FROM payment_order_allocations WHERE business_id=NEW.business_id AND payment_id=NEW.payment_id),0)
+   +COALESCE((SELECT SUM(allocated_amount) FROM payment_deposit_allocations WHERE business_id=NEW.business_id AND payment_id=NEW.payment_id),0)
+   +COALESCE((SELECT SUM(allocated_amount) FROM payment_credit_allocations WHERE business_id=NEW.business_id AND payment_id=NEW.payment_id AND id<>OLD.id),0)
+   +NEW.allocated_amount > (SELECT net_received_amount FROM payments WHERE business_id=NEW.business_id AND id=NEW.payment_id)
+ THEN RAISE(ABORT,'payment allocations exceed net received amount') END;
+ SELECT CASE WHEN (SELECT transaction_type FROM customer_credit_transactions WHERE business_id=NEW.business_id AND id=NEW.credit_transaction_id)<>'TOP_UP'
+   OR (SELECT source_payment_id FROM customer_credit_transactions WHERE business_id=NEW.business_id AND id=NEW.credit_transaction_id)<>NEW.payment_id
+   OR NEW.allocated_amount<>(SELECT amount FROM customer_credit_transactions WHERE business_id=NEW.business_id AND id=NEW.credit_transaction_id)
+ THEN RAISE(ABORT,'credit allocation must target sufficient TOP_UP transaction') END;
+END;
+CREATE TRIGGER trg_d14_writeoff_limit BEFORE INSERT ON receivable_write_offs
+BEGIN
+ SELECT CASE WHEN COALESCE((SELECT SUM(amount) FROM receivable_write_offs WHERE business_id=NEW.business_id AND receivable_id=NEW.receivable_id),0)+NEW.amount >
+   (SELECT outstanding_amount FROM receivables WHERE business_id=NEW.business_id AND id=NEW.receivable_id)
+ THEN RAISE(ABORT,'write-off exceeds receivable outstanding') END;
+ SELECT CASE WHEN (SELECT role FROM users WHERE business_id=NEW.business_id AND id=NEW.approved_by_user_id)<>'OWNER'
+   OR (SELECT status FROM users WHERE business_id=NEW.business_id AND id=NEW.approved_by_user_id)<>'ACTIVE'
+ THEN RAISE(ABORT,'write-off requires ACTIVE OWNER approval') END;
+END;
+CREATE TRIGGER trg_d14_writeoff_limit_update BEFORE UPDATE OF amount,receivable_id ON receivable_write_offs
+BEGIN
+ SELECT CASE WHEN COALESCE((SELECT SUM(amount) FROM receivable_write_offs WHERE business_id=NEW.business_id AND receivable_id=NEW.receivable_id AND id<>OLD.id),0)+NEW.amount >
+   (SELECT outstanding_amount FROM receivables WHERE business_id=NEW.business_id AND id=NEW.receivable_id)
+ THEN RAISE(ABORT,'write-off exceeds receivable outstanding') END;
+END;
+CREATE TRIGGER trg_d22_owner_funding_caps_update BEFORE UPDATE OF business_id,transaction_status,amount,owner_transaction_type,owner_user_id ON owner_funding_transactions
+WHEN NEW.transaction_status='POSTED'
+BEGIN
+ SELECT CASE WHEN NEW.owner_transaction_type='CAPITAL_RETURN' AND NEW.amount >
+   COALESCE((SELECT SUM(amount) FROM owner_funding_transactions WHERE business_id=NEW.business_id AND owner_user_id=NEW.owner_user_id AND owner_transaction_type='CAPITAL_CONTRIBUTION' AND transaction_status='POSTED' AND id<>OLD.id),0)
+   -COALESCE((SELECT SUM(amount) FROM owner_funding_transactions WHERE business_id=NEW.business_id AND owner_user_id=NEW.owner_user_id AND owner_transaction_type='CAPITAL_RETURN' AND transaction_status='POSTED' AND id<>OLD.id),0)
+ THEN RAISE(ABORT,'capital return exceeds net contribution') END;
+ SELECT CASE WHEN NEW.owner_transaction_type='OWNER_LOAN_REPAYMENT' AND NEW.amount >
+   COALESCE((SELECT SUM(amount) FROM owner_funding_transactions WHERE business_id=NEW.business_id AND owner_user_id=NEW.owner_user_id AND owner_transaction_type='OWNER_LOAN_RECEIVED' AND transaction_status='POSTED' AND id<>OLD.id),0)
+   -COALESCE((SELECT SUM(amount) FROM owner_funding_transactions WHERE business_id=NEW.business_id AND owner_user_id=NEW.owner_user_id AND owner_transaction_type='OWNER_LOAN_REPAYMENT' AND transaction_status='POSTED' AND id<>OLD.id),0)
+ THEN RAISE(ABORT,'owner loan repayment exceeds outstanding loan') END;
+END;
+CREATE TRIGGER trg_d3_confirm_requires_posting BEFORE UPDATE OF payment_status ON payments
+WHEN NEW.payment_status='CONFIRMED'
+BEGIN
+ SELECT CASE WHEN (SELECT COUNT(*) FROM financial_transactions WHERE business_id=NEW.business_id AND payment_id=NEW.id AND transaction_type='PAYMENT' AND status='POSTED' AND amount=NEW.net_received_amount)<>1
+   OR (SELECT COUNT(*) FROM account_transactions at JOIN financial_transactions ft ON ft.business_id=at.business_id AND ft.id=at.financial_transaction_id WHERE ft.business_id=NEW.business_id AND ft.payment_id=NEW.id AND at.direction='IN' AND at.amount=NEW.net_received_amount)<>1
+ THEN RAISE(ABORT,'confirmed payment requires one matching D7 and D8 IN posting') END;
+END;
+CREATE TRIGGER trg_d11_confirm_requires_posting BEFORE UPDATE OF payment_status ON expense_payment_allocations
+WHEN NEW.payment_status='CONFIRMED'
+BEGIN
+ SELECT CASE WHEN (SELECT COUNT(*) FROM financial_transactions WHERE business_id=NEW.business_id AND expense_payment_allocation_id=NEW.id AND transaction_type='EXPENSE' AND status='POSTED' AND amount=NEW.paid_amount)<>1
+   OR (SELECT COUNT(*) FROM account_transactions at JOIN financial_transactions ft ON ft.business_id=at.business_id AND ft.id=at.financial_transaction_id WHERE ft.business_id=NEW.business_id AND ft.expense_payment_allocation_id=NEW.id AND at.direction='OUT' AND at.amount=NEW.paid_amount)<>1
+ THEN RAISE(ABORT,'confirmed expense allocation requires one matching D7 and D8 OUT posting') END;
+END;
+CREATE TRIGGER trg_d12_paid_requires_posting BEFORE UPDATE OF refund_status ON refunds
+WHEN NEW.refund_status='PAID'
+BEGIN
+ SELECT CASE WHEN (SELECT COUNT(*) FROM financial_transactions WHERE business_id=NEW.business_id AND refund_id=NEW.id AND transaction_type='REFUND' AND status='POSTED' AND amount=NEW.refund_amount)<>1
+   OR (SELECT COUNT(*) FROM account_transactions at JOIN financial_transactions ft ON ft.business_id=at.business_id AND ft.id=at.financial_transaction_id WHERE ft.business_id=NEW.business_id AND ft.refund_id=NEW.id AND at.direction='OUT' AND at.amount=NEW.refund_amount)<>1
+ THEN RAISE(ABORT,'paid refund requires one matching D7 and D8 OUT posting') END;
+END;
+CREATE TRIGGER trg_d8a_posted_requires_posting BEFORE UPDATE OF adjustment_status ON account_adjustments
+WHEN NEW.adjustment_status='POSTED'
+BEGIN
+ SELECT CASE WHEN (SELECT COUNT(*) FROM financial_transactions WHERE business_id=NEW.business_id AND account_adjustment_id=NEW.id AND transaction_type='ACCOUNT_ADJUSTMENT' AND status='POSTED' AND amount=NEW.amount)<>1
+   OR (SELECT COUNT(*) FROM account_transactions at JOIN financial_transactions ft ON ft.business_id=at.business_id AND ft.id=at.financial_transaction_id WHERE ft.business_id=NEW.business_id AND ft.account_adjustment_id=NEW.id AND at.direction=NEW.direction AND at.amount=NEW.amount)<>1
+ THEN RAISE(ABORT,'posted adjustment requires one matching D7 and D8 posting') END;
+END;
+CREATE TRIGGER trg_d22_posted_requires_posting BEFORE UPDATE OF transaction_status ON owner_funding_transactions
+WHEN NEW.transaction_status='POSTED'
+BEGIN
+ SELECT CASE WHEN (SELECT COUNT(*) FROM financial_transactions WHERE business_id=NEW.business_id AND owner_funding_transaction_id=NEW.id AND transaction_type='OWNER_FUNDING' AND status='POSTED' AND amount=NEW.amount)<>1
+   OR (SELECT COUNT(*) FROM account_transactions at JOIN financial_transactions ft ON ft.business_id=at.business_id AND ft.id=at.financial_transaction_id WHERE ft.business_id=NEW.business_id AND ft.owner_funding_transaction_id=NEW.id AND at.amount=NEW.amount)<>1
+ THEN RAISE(ABORT,'posted owner funding requires one matching D7 and D8 posting') END;
+END;
+CREATE TRIGGER trg_d17_completed_immutable BEFORE UPDATE ON customer_deposit_transfers
+WHEN OLD.transfer_status='COMPLETED'
+BEGIN SELECT RAISE(ABORT,'completed deposit transfer is immutable'); END;
+CREATE TRIGGER trg_d19a_completed_immutable BEFORE UPDATE ON customer_credit_transfers
+WHEN OLD.transfer_status='COMPLETED'
+BEGIN SELECT RAISE(ABORT,'completed credit transfer is immutable'); END;
+CREATE TRIGGER trg_d21_completed_immutable BEFORE UPDATE ON account_transfers
+WHEN OLD.transfer_status='COMPLETED'
+BEGIN SELECT RAISE(ABORT,'completed account transfer is immutable'); END;
+
+-- D5/D6 are one-to-one provenance links: one payment allocation per TOP_UP ledger row.
+CREATE UNIQUE INDEX ux_d5_deposit_transaction_once ON payment_deposit_allocations(business_id,deposit_transaction_id);
+CREATE UNIQUE INDEX ux_d6_credit_transaction_once ON payment_credit_allocations(business_id,credit_transaction_id);
+
+-- A final state cannot be inserted directly: create the pending row, write D7/D8 atomically,
+-- then transition status so the corresponding BEFORE UPDATE posting guard can validate it.
+CREATE TRIGGER trg_d3_no_direct_confirmed_insert BEFORE INSERT ON payments
+WHEN NEW.payment_status='CONFIRMED'
+BEGIN SELECT RAISE(ABORT,'payment must be confirmed through posting transition'); END;
+CREATE TRIGGER trg_d11_no_direct_confirmed_insert BEFORE INSERT ON expense_payment_allocations
+WHEN NEW.payment_status='CONFIRMED'
+BEGIN SELECT RAISE(ABORT,'expense payment must be confirmed through posting transition'); END;
+CREATE TRIGGER trg_d12_no_direct_paid_insert BEFORE INSERT ON refunds
+WHEN NEW.refund_status='PAID'
+BEGIN SELECT RAISE(ABORT,'refund must be paid through posting transition'); END;
+CREATE TRIGGER trg_d8a_no_direct_posted_insert BEFORE INSERT ON account_adjustments
+WHEN NEW.adjustment_status='POSTED'
+BEGIN SELECT RAISE(ABORT,'account adjustment must be posted through posting transition'); END;
+CREATE TRIGGER trg_d22_no_direct_posted_insert BEFORE INSERT ON owner_funding_transactions
+WHEN NEW.transaction_status='POSTED'
+BEGIN SELECT RAISE(ABORT,'owner funding must be posted through posting transition'); END;
+
+-- D8 must match a POSTED D7 in amount and source-specific direction.
+CREATE TRIGGER trg_d8_matches_posted_d7_insert BEFORE INSERT ON account_transactions
+BEGIN
+ SELECT CASE WHEN NOT EXISTS (
+   SELECT 1 FROM financial_transactions ft
+   WHERE ft.business_id=NEW.business_id AND ft.id=NEW.financial_transaction_id
+     AND ft.status='POSTED' AND ft.amount=NEW.amount
+     AND (
+       (ft.payment_id IS NOT NULL AND NEW.direction='IN') OR
+       (ft.expense_payment_allocation_id IS NOT NULL AND NEW.direction='OUT') OR
+       (ft.refund_id IS NOT NULL AND NEW.direction='OUT') OR
+       (ft.account_adjustment_id IS NOT NULL AND NEW.direction=(SELECT direction FROM account_adjustments WHERE business_id=ft.business_id AND id=ft.account_adjustment_id)) OR
+       (ft.owner_funding_transaction_id IS NOT NULL AND NEW.direction=(SELECT CASE WHEN owner_transaction_type IN ('CAPITAL_CONTRIBUTION','OWNER_LOAN_RECEIVED') THEN 'IN' ELSE 'OUT' END FROM owner_funding_transactions WHERE business_id=ft.business_id AND id=ft.owner_funding_transaction_id)) OR
+       (ft.account_transfer_id IS NOT NULL AND EXISTS (
+          SELECT 1 FROM account_transfers tr WHERE tr.business_id=ft.business_id AND tr.id=ft.account_transfer_id
+          AND ((NEW.direction='OUT' AND NEW.financial_account_id=tr.from_account_id) OR (NEW.direction='IN' AND NEW.financial_account_id=tr.to_account_id))
+       ))
+     )
+ ) THEN RAISE(ABORT,'D8 must match a POSTED D7 source, amount, and direction') END;
+END;
+CREATE TRIGGER trg_d8_matches_posted_d7_update BEFORE UPDATE OF business_id,financial_transaction_id,financial_account_id,direction,amount ON account_transactions
+BEGIN
+ SELECT CASE WHEN NOT EXISTS (
+   SELECT 1 FROM financial_transactions ft
+   WHERE ft.business_id=NEW.business_id AND ft.id=NEW.financial_transaction_id
+     AND ft.status='POSTED' AND ft.amount=NEW.amount
+     AND (
+       (ft.payment_id IS NOT NULL AND NEW.direction='IN') OR
+       (ft.expense_payment_allocation_id IS NOT NULL AND NEW.direction='OUT') OR
+       (ft.refund_id IS NOT NULL AND NEW.direction='OUT') OR
+       (ft.account_adjustment_id IS NOT NULL AND NEW.direction=(SELECT direction FROM account_adjustments WHERE business_id=ft.business_id AND id=ft.account_adjustment_id)) OR
+       (ft.owner_funding_transaction_id IS NOT NULL AND NEW.direction=(SELECT CASE WHEN owner_transaction_type IN ('CAPITAL_CONTRIBUTION','OWNER_LOAN_RECEIVED') THEN 'IN' ELSE 'OUT' END FROM owner_funding_transactions WHERE business_id=ft.business_id AND id=ft.owner_funding_transaction_id)) OR
+       (ft.account_transfer_id IS NOT NULL AND EXISTS (
+          SELECT 1 FROM account_transfers tr WHERE tr.business_id=ft.business_id AND tr.id=ft.account_transfer_id
+          AND ((NEW.direction='OUT' AND NEW.financial_account_id=tr.from_account_id) OR (NEW.direction='IN' AND NEW.financial_account_id=tr.to_account_id))
+       ))
+     )
+ ) THEN RAISE(ABORT,'D8 must match a POSTED D7 source, amount, and direction') END;
+END;
+
+CREATE TRIGGER trg_d22_active_owner_insert BEFORE INSERT ON owner_funding_transactions
+BEGIN
+ SELECT CASE WHEN (SELECT role FROM users WHERE business_id=NEW.business_id AND id=NEW.owner_user_id)<>'OWNER'
+   OR (SELECT status FROM users WHERE business_id=NEW.business_id AND id=NEW.owner_user_id)<>'ACTIVE'
+ THEN RAISE(ABORT,'owner funding requires an ACTIVE OWNER') END;
+END;
+CREATE TRIGGER trg_d22_active_owner_update BEFORE UPDATE OF owner_user_id,business_id ON owner_funding_transactions
+BEGIN
+ SELECT CASE WHEN (SELECT role FROM users WHERE business_id=NEW.business_id AND id=NEW.owner_user_id)<>'OWNER'
+   OR (SELECT status FROM users WHERE business_id=NEW.business_id AND id=NEW.owner_user_id)<>'ACTIVE'
+ THEN RAISE(ABORT,'owner funding requires an ACTIVE OWNER') END;
+END;
+
+CREATE TRIGGER trg_d11_expense_total_limit_insert BEFORE INSERT ON expense_payment_allocations
+WHEN NEW.payment_status='CONFIRMED'
+BEGIN
+ SELECT CASE WHEN COALESCE((SELECT SUM(paid_amount) FROM expense_payment_allocations
+   WHERE business_id=NEW.business_id AND expense_id=NEW.expense_id AND payment_status='CONFIRMED'),0)+NEW.paid_amount >
+   (SELECT total_amount FROM expenses WHERE business_id=NEW.business_id AND id=NEW.expense_id)
+ THEN RAISE(ABORT,'confirmed expense allocations exceed expense total') END;
+END;
+CREATE TRIGGER trg_d11_expense_total_limit_update BEFORE UPDATE OF business_id,expense_id,paid_amount,payment_status ON expense_payment_allocations
+WHEN NEW.payment_status='CONFIRMED'
+BEGIN
+ SELECT CASE WHEN COALESCE((SELECT SUM(paid_amount) FROM expense_payment_allocations
+   WHERE business_id=NEW.business_id AND expense_id=NEW.expense_id AND payment_status='CONFIRMED' AND id<>OLD.id),0)+NEW.paid_amount >
+   (SELECT total_amount FROM expenses WHERE business_id=NEW.business_id AND id=NEW.expense_id)
+ THEN RAISE(ABORT,'confirmed expense allocations exceed expense total') END;
+END;
+
+CREATE TRIGGER trg_d7_source_type_update BEFORE UPDATE OF business_id,transaction_type,payment_id,expense_payment_allocation_id,refund_id,supplier_payment_id,account_transfer_id,account_adjustment_id,owner_funding_transaction_id,direction ON financial_transactions
+BEGIN
+ SELECT CASE WHEN (NEW.payment_id IS NOT NULL AND NEW.transaction_type<>'PAYMENT')
+   OR (NEW.expense_payment_allocation_id IS NOT NULL AND NEW.transaction_type<>'EXPENSE')
+   OR (NEW.refund_id IS NOT NULL AND NEW.transaction_type<>'REFUND')
+   OR (NEW.account_transfer_id IS NOT NULL AND NEW.transaction_type<>'ACCOUNT_TRANSFER')
+   OR (NEW.account_adjustment_id IS NOT NULL AND NEW.transaction_type<>'ACCOUNT_ADJUSTMENT')
+   OR (NEW.owner_funding_transaction_id IS NOT NULL AND NEW.transaction_type<>'OWNER_FUNDING')
+   OR (NEW.payment_id IS NOT NULL AND NEW.direction<>'IN')
+   OR (NEW.expense_payment_allocation_id IS NOT NULL AND NEW.direction<>'OUT')
+   OR (NEW.refund_id IS NOT NULL AND NEW.direction<>'OUT')
+   OR (NEW.account_transfer_id IS NOT NULL AND NEW.direction<>'TRANSFER')
+   OR (NEW.account_adjustment_id IS NOT NULL AND NEW.direction<>(SELECT direction FROM account_adjustments WHERE business_id=NEW.business_id AND id=NEW.account_adjustment_id))
+   OR (NEW.owner_funding_transaction_id IS NOT NULL AND NEW.direction<>(SELECT CASE WHEN owner_transaction_type IN ('CAPITAL_CONTRIBUTION','OWNER_LOAN_RECEIVED') THEN 'IN' ELSE 'OUT' END FROM owner_funding_transactions WHERE business_id=NEW.business_id AND id=NEW.owner_funding_transaction_id))
+ THEN RAISE(ABORT,'financial transaction type/direction does not match source') END;
+END;
+
+CREATE TRIGGER trg_d11_expense_total_not_below_confirmed BEFORE UPDATE OF total_amount ON expenses
+BEGIN
+ SELECT CASE WHEN NEW.total_amount < COALESCE((SELECT SUM(paid_amount) FROM expense_payment_allocations
+   WHERE business_id=NEW.business_id AND expense_id=NEW.id AND payment_status='CONFIRMED'),0)
+ THEN RAISE(ABORT,'expense total cannot be lower than confirmed payments') END;
+END;
