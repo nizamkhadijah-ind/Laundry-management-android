@@ -380,3 +380,14 @@ DOC-042 `ROOM_MIGRATION_V5_V6_CONTRACT.md` telah memfinalisasi kontrak migration
 
 Jangan memulai migration Domain B v6→v7 sebelum slice A v5→v6 lulus TECH-VERIFY. Tidak ada build/test yang dijalankan oleh pekerjaan dokumentasi ini.
 
+## Addendum status M1-05/M1-06 — 11 Desember 2026
+
+### M1-05 Audit Logs
+
+Source HEAD `1fe013adf89b21c565131cbe56b93902e0b04aa9` sudah memiliki A6 Entity/DAO, Migration 5→6, trigger append-only/actor validation, integrasi audit lifecycle, dan test source. Namun M1-05 **belum PASS**: schema export v6 belum terlacak, CI run #188 CANCELLED pada unit test, workflow sebelumnya masih memeriksa schema v5, dan uji fisik A6/upgrade belum ada. Run #187 SUCCESS adalah parent Room v5 dan bukan bukti kelulusan M1-05. DOC-041 adalah acceptance kanonis.
+
+### M1-06 Onboarding Progress
+
+DOC-043 `M1_06_ONBOARDING_PROGRESS_SPECIFICATION.md` kini menjadi acceptance kanonis. A7 Entity/DAO dasar, migration, dan trigger DEC-121 sudah ada pada source v6; repository/use case, katalog langkah terintegrasi, transisi status, audit event, UI resume/skip, dan acceptance fisik masih harus diimplementasikan. M1-06 **NOT IMPLEMENTED / NOT PASS**. Jangan memulai fitur onboarding hanya dengan menambahkan UI; implementasikan repository/transaksi dan test sesuai DOC-043.
+
+Urutan kerja chat implementasi: selesaikan blocker CI/schema/upgrade dan uji M1-05 terlebih dahulu; setelah A6 gate lulus, lanjutkan repository/use case/UI M1-06 tanpa mengubah schema version atau menambah kolom `skipped_at`.
