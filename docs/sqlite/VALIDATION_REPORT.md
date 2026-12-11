@@ -7,9 +7,9 @@
 ## Bukti eksekusi
 
 GitHub Actions workflow **Reconstructed SQLite schema validation**, run #32:  
-https://github.com/nizamkhadijah-ind/Laundry-management-android/actions/runs/48680304668
+https://github.com/nizamkhadijah-ind/Laundry-management-android/actions/runs/48680760735
 
-Commit yang diuji: `7e39a371624dbe1a7a5922c5b2e7746b856161d3`  
+Commit yang diuji: `376810689bcc61938e71b78dad783eed993180b7`  
 SQLite runtime pada runner: `3.46.1`.
 
 ## Hasil
@@ -35,7 +35,7 @@ SQLite runtime pada runner: `3.46.1`.
 - A2/A3/A7: enum, tenant FK, dan SKIPPED timestamp.
 - A: OWNER aktif terakhir tidak dapat dinonaktifkan.
 - B1: tenant-aware FK.
-- C12: completion handover ditolak jika agregat kuantitas melampaui item.
+- C10: storage aktif tidak boleh melebihi sisa kuantitas setelah handover; completion handover ditolak bila storage masih memakai kuantitas yang akan diserahkan.\n- C12: completion handover ditolak jika agregat kuantitas melampaui item.
 - C15: incident yang terikat ke item lain ditolak; exact-one-source tetap diuji.
 - C5: task target exclusivity.
 - D8: posting tanpa D7 berstatus POSTED ditolak; D7 exact-one-source.
