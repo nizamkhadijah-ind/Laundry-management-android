@@ -11,7 +11,7 @@ Sumber: Data Dictionary, spesifikasi fisik domain, ERD, dan DEC-116–122/DOC-03
 - G: 23 tabel (G18/G19 ditunda)
 - Total: 86 tabel.
 
-Lima file SQL memuat relasi FK tenant-aware, candidate keys composite, CHECK enum/flag/nullable-shape, unique/partial indexes, dan trigger untuk histori append-only serta invariant lintas-row. Temuan audit A/C/D/G telah ditangani pada DDL: A11 dan aktor audit aktif; C12 validasi saat completion dan C15 kecocokan item insiden; D5/D6 provenance + exact amount, D7/D8 posting status/direction, D11 expense cap, D22 owner caps; G13 deferred link, lifecycle backup/export/restore, dan FULL backup completeness.
+Lima file SQL memuat relasi FK tenant-aware, candidate keys composite, CHECK enum/flag/nullable-shape, unique/partial indexes, dan trigger untuk histori append-only serta invariant lintas-row. Temuan audit A/C/D/G telah ditangani pada DDL: A11 dan aktor audit aktif; C12 validasi saat completion dan C15 kecocokan item insiden; D5/D6 provenance + exact amount, D7/D8 posting status/direction, D11 confirmed allocation cap (termasuk larangan menurunkan total expense di bawah pembayaran terkonfirmasi), D22 owner caps; G13 deferred link, lifecycle backup/export/restore, dan FULL backup completeness.
 
 ## Batas yang tetap berlaku
 Ini rekonstruksi baru, bukan salinan identik DDL sementara yang hilang dan bukan Room schema. D20 supplier_payments tidak dibuat karena F6 belum tersedia; kolom supplier_payment_id pada D7 dipertahankan reserved tetapi ditolak untuk MVP. G18/G19 dan FK G13→E26 tetap ditunda. Aggregate rules yang bergantung pada banyak tabel, reversal, concurrency/idempotency, file I/O atomik, dan transaksi/locking tetap memerlukan repository transaction + behavioral/integration tests; DDL tidak dapat menjamin filesystem atau atomicity aplikasi.
@@ -21,18 +21,18 @@ Jalankan dari root repository:
 ```sh
 python3 docs/sqlite/validate_reconstructed_schema.py
 ```
-Validator memeriksa inventaris tepat 86 tabel per domain, FK parent PK/UNIQUE, `PRAGMA foreign_key_check`, critical trigger inventory, A11 defaults/PK, aktor audit aktif, C12/C15, D8, dan bypass status G21/G23/G24. Uji DDL masih focused; trigger D5/D6, seluruh jalur D7/D8, ledger, reversal, concurrency, dan filesystem belum seluruhnya dieksekusi sebagai fixture.
+Validator memeriksa inventaris tepat 86 tabel per domain, jumlah FK per tabel terhadap manifest eksplisit, FK parent PK/UNIQUE, `PRAGMA foreign_key_check`, duplikasi UNIQUE index, critical trigger inventory, A11 defaults/PK, aktor audit aktif, C12/C15, D8, dan bypass status G21/G23/G24. Uji DDL masih focused; trigger D5/D6, seluruh jalur D7/D8, ledger, reversal, concurrency, dan filesystem belum seluruhnya dieksekusi sebagai fixture.
 
 **PASS validator desktop bukan TECH-VERIFY final.** Belum membuktikan Room migration v5→v10, kecocokan Room Entity/schema JSON, versi SQLite Android minimum, konkurensi/locking, agregat ledger, backup/restore filesystem, atau uji perangkat fisik. Schema export Room v5.json yang otoritatif tetap prasyarat migration.
 
 ## Hasil validator terakhir
 
-- GitHub Actions run #32: **PASS** — [lihat log validator](https://github.com/nizamkhadijah-ind/Laundry-management-android/actions/runs/48679292847).
-- Commit yang diuji: `3edf73a56fc71d3c937089f3ff084bf3af51965e`.
+- GitHub Actions run #39: **PASS** — [lihat log validator](https://github.com/nizamkhadijah-ind/Laundry-management-android/actions/runs/48679950883).
+- Commit yang diuji: `fe1a034e26c9f8dbf338d89f9f5a4a73e9c39b7e`.
 - Runtime SQLite desktop: **3.46.1**.
 - Tabel: **86** (A 8, B 15, C 15, D 25, G 23).
 - Foreign-key constraints: **201** (395 komponen kolom FK); FK parent key audit PASS; `foreign_key_check`: 0 violation.
-- CHECK constraints: **283**; explicit indexes: **47**; triggers: **99**.
+- CHECK constraints: **283**; explicit indexes: **46**; triggers: **100**.
 - Behavioral negative tests: A11 single-row/defaults; aktor audit nonaktif; A2/A3/A7; OWNER aktif terakhir; B1 tenant FK; C12 aggregate saat completion; C15 incident-item mismatch + exactly-one-source; C5 target; D8 tanpa D7 POSTED; D7 exactly-one-source; D21 akun sama; G21/G23/G24 direct final-state insert; G14 path; G22 attachment mapping: **PASS**.
 
 PASS ini adalah bukti desktop SQLite dan test fixture terpilih, bukan bukti semua trigger/aturan bisnis telah teruji. DDL tetap rekonstruksi dan belum setara dengan DDL historis yang hilang.
