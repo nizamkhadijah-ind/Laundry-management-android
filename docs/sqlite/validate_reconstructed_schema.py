@@ -28,7 +28,7 @@ EXPECTED_TABLES = {
 REQUIRED_TRIGGERS = {
     "trg_audit_logs_actor_active_insert","trg_c12_handover_validate_on_complete",
     "trg_c15_incident_item_insert","trg_c15_incident_item_update",
-    "trg_d8_matches_posted_d7_insert","trg_d8_matches_posted_d7_update",
+    "trg_d8_matches_posted_d7_insert","trg_d8_matches_posted_d7_update","trg_d7_source_type_update",
     "trg_d3_no_direct_confirmed_insert","trg_d11_no_direct_confirmed_insert",
     "trg_d12_no_direct_paid_insert","trg_d8a_no_direct_posted_insert",
     "trg_d22_no_direct_posted_insert","trg_d22_active_owner_insert",
@@ -245,6 +245,32 @@ def main():
        quantity,unit_price,base_price_snapshot,pricing_formula_snapshot,line_subtotal,line_discount,
        line_additional_fee,line_total,created_at)
       VALUES ('item-a','biz-a','order-a','svc-a','Service','SVC','PCS',1,100,100,'FIXED',100,0,0,100,1)""")
+    # C12 must validate all item quantities when a handover is completed, not only on detail writes.
+    db.execute("""INSERT INTO order_handovers
+      (id,business_id,order_id,handover_number,handover_status,payment_override_used,handed_over_by_user_id,handed_over_at,created_at)
+      VALUES ('handover-x','biz-a','order-a',1,'CANCELLED',0,'user-a',1,1)""")
+    db.execute("""INSERT INTO order_handover_items
+      (id,business_id,handover_id,order_id,order_item_id,quantity_handed_over,created_at)
+      VALUES ('handover-item-x','biz-a','handover-x','order-a','item-a',2,1)""")
+    expect_failure("C12 completion rejects aggregate handover overrun",
+      lambda: db.execute("UPDATE order_handovers SET handover_status='COMPLETED' WHERE id='handover-x'"),
+      "handover exceeds ordered item quantity")
+
+    # C15 must reject an incident tied to a different item in the same order.
+    db.execute("""INSERT INTO order_items
+      (id,business_id,order_id,service_id,service_name_snapshot,service_code_snapshot,unit_code_snapshot,
+       quantity,unit_price,base_price_snapshot,pricing_formula_snapshot,line_subtotal,line_discount,
+       line_additional_fee,line_total,created_at)
+      VALUES ('item-b','biz-a','order-a','svc-a','Service','SVC','PCS',1,100,100,'FIXED',100,0,0,100,1)""")
+    db.execute("""INSERT INTO incidents
+      (id,business_id,order_id,order_item_id,incident_number,incident_type,severity,description,
+       reported_by_user_id,status,created_at,updated_at)
+      VALUES ('incident-b','biz-a','order-a','item-b','I-1','DAMAGE','LOW','test','user-a','OPEN',1,1)""")
+    expect_failure("C15 rejects incident bound to another order item", lambda: db.execute("""INSERT INTO rework_jobs
+      (id,business_id,order_id,order_item_id,incident_id,source_quality_check_id,rework_type,description,status,created_by_user_id)
+      VALUES ('rw-mismatch','biz-a','order-a','item-a','incident-b',NULL,'REWASH','test','PENDING','user-a')"""),
+      "rework incident item must match rework item or be order-level")
+
     expect_failure("C15 exact-one-source CHECK", lambda: db.execute("""INSERT INTO rework_jobs
       (id,business_id,order_id,order_item_id,incident_id,source_quality_check_id,rework_type,description,status,created_by_user_id)
       VALUES ('rw-x','biz-a','order-a','item-a',NULL,NULL,'REWASH','test','PENDING','user-a')"""),
@@ -254,6 +280,11 @@ def main():
       VALUES ('task-x','biz-a','T-1','Task','PRODUCTION','ORDER_ITEM','order-a','item-a','NORMAL','PENDING','user-a',1,1)"""),
       "CHECK constraint failed")
 
+    expect_failure("D8 rejects posting without a matching POSTED D7", lambda: db.execute("""INSERT INTO account_transactions
+      (id,business_id,financial_transaction_id,financial_account_id,direction,amount,created_at)
+      VALUES ('d8-orphan','biz-a','missing-d7','missing-account','IN',100,1)"""),
+      "D8 must match a POSTED D7 source, amount, and direction")
+
     expect_failure("D7 exactly-one-source CHECK", lambda: db.execute("""INSERT INTO financial_transactions
       (id,business_id,transaction_type,amount,direction,status,idempotency_key,created_at)
       VALUES ('ft-x','biz-a','PAYMENT',100,'IN','POSTED','ft-idem',1)"""),
@@ -262,6 +293,19 @@ def main():
       (id,business_id,transfer_number,from_account_id,to_account_id,transfer_amount,transfer_fee,transfer_status,transferred_by,created_at,idempotency_key)
       VALUES ('tr-x','biz-a','T-1','same','same',100,0,'PENDING','user-a',1,'tr-idem')"""),
       "CHECK constraint failed")
+
+    expect_failure("G21 rejects direct COMPLETED backup insert", lambda: db.execute("""INSERT INTO backup_jobs
+      (id,business_id,backup_type,backup_scope,status,completed_at,manifest_checksum,created_at)
+      VALUES ('backup-direct','biz-a','MANUAL','FULL','COMPLETED',2,'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',1)"""),
+      "backup job must be completed through validated status transition")
+    expect_failure("G24 rejects direct COMPLETED export insert", lambda: db.execute("""INSERT INTO export_jobs
+      (id,business_id,export_type,file_format,filter_snapshot,status,requested_by_user_id,completed_at,created_at)
+      VALUES ('export-direct','biz-a','CUSTOMERS','CSV','{}','COMPLETED','user-a',2,1)"""),
+      "export job must be completed through validated status transition")
+    expect_failure("G23 restore must start in PREFLIGHT", lambda: db.execute("""INSERT INTO restore_jobs
+      (id,business_id,source_manifest_checksum,status,started_at,initiated_by_user_id,created_at)
+      VALUES ('restore-direct','biz-a','aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa','RUNNING',2,'user-a',1)"""),
+      "restore job must start in PREFLIGHT")
 
     expect_failure("G14 rejects SAF URI as permanent storage path", lambda: db.execute("""INSERT INTO attachments
       (id,business_id,file_name,mime_type,file_size_bytes,storage_path,checksum_sha256,attachment_type,status,created_at)
