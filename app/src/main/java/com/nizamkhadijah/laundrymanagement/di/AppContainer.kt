@@ -10,8 +10,6 @@ import com.nizamkhadijah.laundrymanagement.data.repository.AuditLogRepository
 import com.nizamkhadijah.laundrymanagement.data.repository.AuditLogRepositoryImpl
 import com.nizamkhadijah.laundrymanagement.data.repository.BusinessRepository
 import com.nizamkhadijah.laundrymanagement.data.repository.BusinessRepositoryImpl
-import com.nizamkhadijah.laundrymanagement.data.repository.CustomerRepository
-import com.nizamkhadijah.laundrymanagement.data.repository.CustomerRepositoryImpl
 import com.nizamkhadijah.laundrymanagement.data.repository.DeviceRepository
 import com.nizamkhadijah.laundrymanagement.data.repository.DeviceRepositoryImpl
 import com.nizamkhadijah.laundrymanagement.data.repository.OnboardingProgressRepository
@@ -20,8 +18,6 @@ import com.nizamkhadijah.laundrymanagement.data.repository.OnboardingRepository
 import com.nizamkhadijah.laundrymanagement.data.repository.OnboardingRepositoryImpl
 import com.nizamkhadijah.laundrymanagement.data.repository.SecuritySettingsRepository
 import com.nizamkhadijah.laundrymanagement.data.repository.SecuritySettingsRepositoryImpl
-import com.nizamkhadijah.laundrymanagement.data.repository.ServiceCatalogRepository
-import com.nizamkhadijah.laundrymanagement.data.repository.ServiceCatalogRepositoryImpl
 import com.nizamkhadijah.laundrymanagement.data.repository.UserPermissionRepository
 import com.nizamkhadijah.laundrymanagement.data.repository.UserPermissionRepositoryImpl
 import com.nizamkhadijah.laundrymanagement.data.repository.UserRepository
@@ -121,20 +117,6 @@ class AppContainer(context: Context) {
 
     val onboardingProgressRepository: OnboardingProgressRepository by lazy {
         OnboardingProgressRepositoryImpl(
-            database = database,
-            sessionStore = processAuthSessionStore
-        )
-    }
-
-    val customerRepository: CustomerRepository by lazy {
-        CustomerRepositoryImpl(
-            database = database,
-            sessionStore = processAuthSessionStore
-        )
-    }
-
-    val serviceCatalogRepository: ServiceCatalogRepository by lazy {
-        ServiceCatalogRepositoryImpl(
             database = database,
             sessionStore = processAuthSessionStore
         )

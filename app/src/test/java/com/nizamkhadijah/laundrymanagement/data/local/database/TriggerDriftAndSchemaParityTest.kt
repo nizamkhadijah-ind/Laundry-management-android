@@ -425,7 +425,7 @@ class TriggerDriftAndSchemaParityTest {
     }
 
     @Test
-    fun `fresh v7 database and migrated v5-to-v7 database have full schema, index, partial index, FK, trigger, identity hash, and behavior parity`() = runBlocking {
+    fun `fresh v6 database and migrated v5-to-v6 database have full schema, index, FK, trigger, identity hash, and behavior parity`() = runBlocking {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val freshDbName = "parity_fresh_${UUID.randomUUID()}.db"
         val migratedDbName = "parity_migrated_${UUID.randomUUID()}.db"
@@ -437,7 +437,7 @@ class TriggerDriftAndSchemaParityTest {
 
             createSeededV5Database(context, migratedDbName)
             val migratedDb = Room.databaseBuilder(context, AppDatabase::class.java, migratedDbName)
-                .addMigrations(AppDatabase.MIGRATION_5_6, AppDatabase.MIGRATION_6_7)
+                .addMigrations(AppDatabase.MIGRATION_5_6)
                 .addCallback(AppDatabase.constraintCallback)
                 .build()
 
@@ -445,26 +445,22 @@ class TriggerDriftAndSchemaParityTest {
                 val freshSqlite = freshDb.openHelper.writableDatabase
                 val migratedSqlite = migratedDb.openHelper.writableDatabase
 
-                assertEquals(7, freshSqlite.version)
-                assertEquals(7, migratedSqlite.version)
+                assertEquals(6, freshSqlite.version)
+                assertEquals(6, migratedSqlite.version)
 
-                // A6, A7, and all 12 Domain B tables must be empty (0 rows) after fresh install & after v5 -> v7 migration
+                // Both A6 and A7 must be empty (0 rows) after fresh install & after v5 -> v6 migration
                 assertEquals(0, freshDb.auditLogDao().countAll())
                 assertEquals(0, freshDb.onboardingProgressDao().countAll())
-                assertEquals(0, freshDb.customerDao().countAll())
-                assertEquals(0, freshDb.serviceCategoryDao().countAll())
                 assertEquals(0, migratedDb.auditLogDao().countAll())
                 assertEquals(0, migratedDb.onboardingProgressDao().countAll())
-                assertEquals(0, migratedDb.customerDao().countAll())
-                assertEquals(0, migratedDb.serviceCategoryDao().countAll())
 
-                // Identity hash parity with 7.json
-                val expectedHash = readSchemaFile(7).getString("identityHash")
-                assertEquals("35b31434a32550b56c195f4320920b64", expectedHash)
+                // Identity hash parity with 6.json
+                val expectedHash = readSchemaFile(6).getString("identityHash")
+                assertEquals("b73c1429b23e40643158be8584f5380b", expectedHash)
                 assertEquals(expectedHash, readIdentityHash(freshSqlite))
                 assertEquals(expectedHash, readIdentityHash(migratedSqlite))
 
-                // Table list and sqlite_master CREATE TABLE SQL parity (8 Domain A + 12 Domain B = 20 tables)
+                // Table list and sqlite_master CREATE TABLE SQL parity
                 val expectedTables = setOf(
                     "businesses",
                     "users",
@@ -473,30 +469,12 @@ class TriggerDriftAndSchemaParityTest {
                     "user_sessions",
                     "business_security_settings",
                     "audit_logs",
-                    "onboarding_progress",
-                    "customers",
-                    "customer_notes",
-                    "customer_preferences",
-                    "customer_follow_ups",
-                    "service_categories",
-                    "services",
-                    "service_variants",
-                    "service_additional_fees",
-                    "orders",
-                    "order_items",
-                    "order_adjustments",
-                    "order_revisions"
+                    "onboarding_progress"
                 )
                 val freshTables = listDomainTables(freshSqlite)
                 val migratedTables = listDomainTables(migratedSqlite)
                 assertEquals(expectedTables, freshTables)
                 assertEquals(expectedTables, migratedTables)
-
-                // Guard against out-of-scope tables (B5, B14, B15)
-                listOf("customer_consents", "order_work_groups", "order_work_group_items").forEach { forbidden ->
-                    assertFalse("Forbidden table $forbidden must not exist", freshTables.contains(forbidden))
-                    assertFalse("Forbidden table $forbidden must not exist", migratedTables.contains(forbidden))
-                }
 
                 val freshTableSqls = readDomainTableDefinitions(freshSqlite)
                 val migratedTableSqls = readDomainTableDefinitions(migratedSqlite)
@@ -507,8 +485,8 @@ class TriggerDriftAndSchemaParityTest {
                 expectedTables.sorted().forEach { table ->
                     val freshRawSql = freshTableSqls[table]
                     val migratedRawSql = migratedTableSqls[table]
-                    assertNotNull("Fresh v7 sqlite_master SQL missing for table `$table`", freshRawSql)
-                    assertNotNull("Migrated v5->v7 sqlite_master SQL missing for table `$table`", migratedRawSql)
+                    assertNotNull("Fresh v6 sqlite_master SQL missing for table `$table`", freshRawSql)
+                    assertNotNull("Migrated v5->v6 sqlite_master SQL missing for table `$table`", migratedRawSql)
                     assertEquals(
                         "Table definition SQL parity mismatch in sqlite_master for table `$table`",
                         normalizeTableSql(freshRawSql!!),
@@ -522,21 +500,9 @@ class TriggerDriftAndSchemaParityTest {
                     assertEquals("Index parity mismatch on table `$table`", freshSnapshot.indices, migratedSnapshot.indices)
                 }
 
-                // Partial index SQL parity (including WHERE clauses on all 5 canonical partial indexes)
-                val freshPartialIndices = readPartialIndexDefinitions(freshSqlite)
-                val migratedPartialIndices = readPartialIndexDefinitions(migratedSqlite)
-                assertEquals(AppDatabase.canonicalPartialIndexSpecs().size, freshPartialIndices.size)
-                assertEquals(freshPartialIndices, migratedPartialIndices)
-                AppDatabase.canonicalPartialIndexSpecs().forEach { spec ->
-                    val sql = freshPartialIndices[spec.name]
-                    assertNotNull("Missing partial index ${spec.name}", sql)
-                    assertTrue("Partial index ${spec.name} must contain WHERE predicate", sql!!.contains("WHERE", ignoreCase = true))
-                }
-
-                // Trigger parity across all 51 canonical triggers (24 Domain A + 27 Domain B)
+                // Trigger parity across all 24 canonical triggers
                 val freshTriggers = readAllTriggers(freshSqlite).mapValues { AppDatabase.normalizeTriggerSql(it.value) }
                 val migratedTriggers = readAllTriggers(migratedSqlite).mapValues { AppDatabase.normalizeTriggerSql(it.value) }
-                assertEquals(51, AppDatabase.canonicalTriggerSpecs().size)
                 assertEquals(AppDatabase.canonicalTriggerSpecs().size, freshTriggers.size)
                 assertEquals(freshTriggers, migratedTriggers)
 
@@ -562,17 +528,6 @@ class TriggerDriftAndSchemaParityTest {
                             arrayOf(UUID.randomUUID().toString(), bizId)
                         )
                     }
-                    assertConstraintRejected {
-                        sqlite.execSQL(
-                            """
-                            INSERT INTO customers (
-                                id, business_id, customer_number, name, normalized_name,
-                                phone, normalized_phone, address, notes, status, credit_limit_amount, created_at, updated_at
-                            ) VALUES (?, ?, 'PEL-00001', 'Budi', 'budi', '0812', NULL, NULL, NULL, 'ACTIVE', 0, 1, 1)
-                            """.trimIndent(),
-                            arrayOf(UUID.randomUUID().toString(), bizId)
-                        )
-                    }
                 }
             } finally {
                 freshDb.close()
@@ -582,16 +537,6 @@ class TriggerDriftAndSchemaParityTest {
             deleteDbFiles(context, freshDbName)
             deleteDbFiles(context, migratedDbName)
         }
-    }
-
-    private fun readPartialIndexDefinitions(db: SupportSQLiteDatabase): Map<String, String> {
-        val out = linkedMapOf<String, String>()
-        db.query("SELECT name, sql FROM sqlite_master WHERE type = 'index' AND sql LIKE '%WHERE%' ORDER BY name ASC").use { c ->
-            while (c.moveToNext()) {
-                out[c.getString(0)] = AppDatabase.normalizeTriggerSql(c.getString(1) ?: "")
-            }
-        }
-        return out
     }
 
     private fun seedMinimalBusinessOnFresh(sqlite: SupportSQLiteDatabase) {

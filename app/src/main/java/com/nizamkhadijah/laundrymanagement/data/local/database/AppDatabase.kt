@@ -9,37 +9,16 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 import com.nizamkhadijah.laundrymanagement.data.local.dao.AuditLogDao
 import com.nizamkhadijah.laundrymanagement.data.local.dao.BusinessDao
 import com.nizamkhadijah.laundrymanagement.data.local.dao.BusinessSecuritySettingsDao
-import com.nizamkhadijah.laundrymanagement.data.local.dao.CustomerDao
-import com.nizamkhadijah.laundrymanagement.data.local.dao.CustomerFollowUpDao
-import com.nizamkhadijah.laundrymanagement.data.local.dao.CustomerNoteDao
-import com.nizamkhadijah.laundrymanagement.data.local.dao.CustomerPreferenceDao
 import com.nizamkhadijah.laundrymanagement.data.local.dao.OnboardingProgressDao
-import com.nizamkhadijah.laundrymanagement.data.local.dao.OrderReferenceDao
 import com.nizamkhadijah.laundrymanagement.data.local.dao.RegisteredDeviceDao
-import com.nizamkhadijah.laundrymanagement.data.local.dao.ServiceAdditionalFeeDao
-import com.nizamkhadijah.laundrymanagement.data.local.dao.ServiceCategoryDao
-import com.nizamkhadijah.laundrymanagement.data.local.dao.ServiceDao
-import com.nizamkhadijah.laundrymanagement.data.local.dao.ServiceVariantDao
 import com.nizamkhadijah.laundrymanagement.data.local.dao.UserDao
 import com.nizamkhadijah.laundrymanagement.data.local.dao.UserPermissionDao
 import com.nizamkhadijah.laundrymanagement.data.local.dao.UserSessionDao
 import com.nizamkhadijah.laundrymanagement.data.local.entity.AuditLogEntity
 import com.nizamkhadijah.laundrymanagement.data.local.entity.BusinessEntity
 import com.nizamkhadijah.laundrymanagement.data.local.entity.BusinessSecuritySettingsEntity
-import com.nizamkhadijah.laundrymanagement.data.local.entity.CustomerEntity
-import com.nizamkhadijah.laundrymanagement.data.local.entity.CustomerFollowUpEntity
-import com.nizamkhadijah.laundrymanagement.data.local.entity.CustomerNoteEntity
-import com.nizamkhadijah.laundrymanagement.data.local.entity.CustomerPreferenceEntity
 import com.nizamkhadijah.laundrymanagement.data.local.entity.OnboardingProgressEntity
-import com.nizamkhadijah.laundrymanagement.data.local.entity.OrderAdjustmentEntity
-import com.nizamkhadijah.laundrymanagement.data.local.entity.OrderEntity
-import com.nizamkhadijah.laundrymanagement.data.local.entity.OrderItemEntity
-import com.nizamkhadijah.laundrymanagement.data.local.entity.OrderRevisionEntity
 import com.nizamkhadijah.laundrymanagement.data.local.entity.RegisteredDeviceEntity
-import com.nizamkhadijah.laundrymanagement.data.local.entity.ServiceAdditionalFeeEntity
-import com.nizamkhadijah.laundrymanagement.data.local.entity.ServiceCategoryEntity
-import com.nizamkhadijah.laundrymanagement.data.local.entity.ServiceEntity
-import com.nizamkhadijah.laundrymanagement.data.local.entity.ServiceVariantEntity
 import com.nizamkhadijah.laundrymanagement.data.local.entity.UserEntity
 import com.nizamkhadijah.laundrymanagement.data.local.entity.UserPermissionEntity
 import com.nizamkhadijah.laundrymanagement.data.local.entity.UserSessionEntity
@@ -53,21 +32,9 @@ import com.nizamkhadijah.laundrymanagement.data.local.entity.UserSessionEntity
         UserSessionEntity::class,
         BusinessSecuritySettingsEntity::class,
         AuditLogEntity::class,
-        OnboardingProgressEntity::class,
-        CustomerEntity::class,
-        CustomerNoteEntity::class,
-        CustomerPreferenceEntity::class,
-        CustomerFollowUpEntity::class,
-        ServiceCategoryEntity::class,
-        ServiceEntity::class,
-        ServiceVariantEntity::class,
-        ServiceAdditionalFeeEntity::class,
-        OrderEntity::class,
-        OrderItemEntity::class,
-        OrderAdjustmentEntity::class,
-        OrderRevisionEntity::class
+        OnboardingProgressEntity::class
     ],
-    version = 7,
+    version = 6,
     exportSchema = true
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -87,24 +54,6 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun auditLogDao(): AuditLogDao
 
     abstract fun onboardingProgressDao(): OnboardingProgressDao
-
-    abstract fun customerDao(): CustomerDao
-
-    abstract fun customerNoteDao(): CustomerNoteDao
-
-    abstract fun customerPreferenceDao(): CustomerPreferenceDao
-
-    abstract fun customerFollowUpDao(): CustomerFollowUpDao
-
-    abstract fun serviceCategoryDao(): ServiceCategoryDao
-
-    abstract fun serviceDao(): ServiceDao
-
-    abstract fun serviceVariantDao(): ServiceVariantDao
-
-    abstract fun serviceAdditionalFeeDao(): ServiceAdditionalFeeDao
-
-    abstract fun orderReferenceDao(): OrderReferenceDao
 
     companion object {
         const val DATABASE_NAME = "zamira_wash_local.db"
@@ -324,16 +273,6 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
-        val MIGRATION_6_7 = object : Migration(6, 7) {
-            override fun migrate(db: SupportSQLiteDatabase) {
-                assertForeignKeyCheckClean(db, "preflight migrasi v6 -> v7")
-                DomainBDatabaseContract.execCreateTablesAndIndexes6To7(db)
-                installCanonicalPartialIndexes(db)
-                installConstraintTriggers(db)
-                assertForeignKeyCheckClean(db, "pasca migrasi v6 -> v7")
-            }
-        }
-
         private fun preflightV5DataOrThrow(db: SupportSQLiteDatabase) {
             assertForeignKeyCheckClean(db, "preflight migrasi v5 -> v6")
 
@@ -462,6 +401,12 @@ abstract class AppDatabase : RoomDatabase() {
                 }
             }
         }
+
+        internal data class ManagedTriggerSpec(
+            val name: String,
+            val tableName: String,
+            val createSql: String
+        )
 
         private val canonicalTriggerSpecs: List<ManagedTriggerSpec> = listOf(
             ManagedTriggerSpec(
@@ -831,12 +776,9 @@ abstract class AppDatabase : RoomDatabase() {
                     END
                 """.trimIndent()
             )
-        ) + DomainBDatabaseContract.canonicalTriggerSpecs
+        )
 
         internal fun canonicalTriggerSpecs(): List<ManagedTriggerSpec> = canonicalTriggerSpecs
-
-        internal fun canonicalPartialIndexSpecs(): List<ManagedPartialIndexSpec> =
-            DomainBDatabaseContract.canonicalPartialIndexSpecs
 
         private fun tableExists(db: SupportSQLiteDatabase, tableName: String): Boolean {
             return db.query(
@@ -1002,103 +944,9 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
-        private fun readIndexMasterRecord(
-            db: SupportSQLiteDatabase,
-            indexName: String
-        ): TriggerMasterRecord? {
-            return db.query(
-                "SELECT `tbl_name`, `sql` FROM `sqlite_master` WHERE `type` = 'index' AND `name` = ? LIMIT 1",
-                arrayOf(indexName)
-            ).use { cursor ->
-                if (!cursor.moveToFirst()) return@use null
-                val tblName = cursor.getString(0) ?: ""
-                val sql = cursor.getString(1) ?: ""
-                TriggerMasterRecord(tableName = tblName, sql = sql)
-            }
-        }
-
-        internal fun installCanonicalPartialIndexes(db: SupportSQLiteDatabase) {
-            if (db.isReadOnly) {
-                verifyManagedPartialIndexesStrict(db)
-                return
-            }
-
-            val applicableSpecs = DomainBDatabaseContract.canonicalPartialIndexSpecs
-                .filter { tableExists(db, it.tableName) }
-            if (applicableSpecs.isEmpty()) return
-
-            val pendingActions = mutableListOf<Pair<ManagedPartialIndexSpec, Boolean>>()
-            for (spec in applicableSpecs) {
-                val existing = readIndexMasterRecord(db, spec.name)
-                if (existing == null) {
-                    pendingActions.add(spec to false)
-                } else {
-                    val matchesTable = existing.tableName == spec.tableName
-                    val matchesSql = normalizeTriggerSql(existing.sql) == normalizeTriggerSql(spec.createSql)
-                    if (!matchesTable || !matchesSql) {
-                        pendingActions.add(spec to true)
-                    }
-                }
-            }
-
-            if (pendingActions.isNotEmpty()) {
-                val ownTransaction = !db.inTransaction()
-                if (ownTransaction) {
-                    db.beginTransaction()
-                }
-                try {
-                    for ((spec, needsDrop) in pendingActions) {
-                        if (needsDrop) {
-                            db.execSQL("DROP INDEX IF EXISTS `${spec.name}`")
-                        }
-                        db.execSQL(spec.createSql)
-                    }
-                    if (ownTransaction) {
-                        db.setTransactionSuccessful()
-                    }
-                } finally {
-                    if (ownTransaction) {
-                        db.endTransaction()
-                    }
-                }
-            }
-
-            verifyManagedPartialIndexesStrict(db)
-        }
-
-        internal fun verifyManagedPartialIndexesStrict(db: SupportSQLiteDatabase) {
-            val applicableSpecs = DomainBDatabaseContract.canonicalPartialIndexSpecs
-                .filter { tableExists(db, it.tableName) }
-            val diagnostics = mutableListOf<String>()
-            for (spec in applicableSpecs) {
-                val actual = readIndexMasterRecord(db, spec.name)
-                when {
-                    actual == null -> {
-                        diagnostics.add("missing partial index `${spec.name}` on `${spec.tableName}`")
-                    }
-                    actual.tableName != spec.tableName -> {
-                        diagnostics.add(
-                            "partial index `${spec.name}` table mismatch: expected `${spec.tableName}`, actual `${actual.tableName}`"
-                        )
-                    }
-                    normalizeTriggerSql(actual.sql) != normalizeTriggerSql(spec.createSql) -> {
-                        diagnostics.add(
-                            "partial index `${spec.name}` SQL drift detected (readOnly=${db.isReadOnly}): actual=`${normalizeTriggerSql(actual.sql)}` != canonical=`${normalizeTriggerSql(spec.createSql)}`"
-                        )
-                    }
-                }
-            }
-            if (diagnostics.isNotEmpty()) {
-                throw IllegalStateException(
-                    "Canonical partial index verification failed (${diagnostics.size} issue(s)): ${diagnostics.joinToString("; ")}"
-                )
-            }
-        }
-
         internal val constraintCallback = object : Callback() {
             override fun onCreate(db: SupportSQLiteDatabase) {
                 super.onCreate(db)
-                installCanonicalPartialIndexes(db)
                 installConstraintTriggers(db)
             }
 
@@ -1108,10 +956,8 @@ abstract class AppDatabase : RoomDatabase() {
                     if (!db.inTransaction()) {
                         db.setForeignKeyConstraintsEnabled(true)
                     }
-                    installCanonicalPartialIndexes(db)
                     installConstraintTriggers(db)
                 } else {
-                    verifyManagedPartialIndexesStrict(db)
                     verifyManagedTriggersStrict(db)
                 }
             }
@@ -1132,8 +978,7 @@ abstract class AppDatabase : RoomDatabase() {
                         MIGRATION_2_3,
                         MIGRATION_3_4,
                         MIGRATION_4_5,
-                        MIGRATION_5_6,
-                        MIGRATION_6_7
+                        MIGRATION_5_6
                     )
                     .addCallback(constraintCallback)
                     .build()

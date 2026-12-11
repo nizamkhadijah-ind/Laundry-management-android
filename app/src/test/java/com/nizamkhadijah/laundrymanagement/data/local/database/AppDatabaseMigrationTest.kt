@@ -129,8 +129,7 @@ class AppDatabaseMigrationTest {
                     AppDatabase.MIGRATION_2_3,
                     AppDatabase.MIGRATION_3_4,
                     AppDatabase.MIGRATION_4_5,
-                    AppDatabase.MIGRATION_5_6,
-                    AppDatabase.MIGRATION_6_7
+                    AppDatabase.MIGRATION_5_6
                 )
                 .build()
 
@@ -151,7 +150,7 @@ class AppDatabaseMigrationTest {
                 assertEquals(0, upgradedDb.userPermissionDao().countAll())
 
                 val sqliteDb = upgradedDb.openHelper.writableDatabase
-                assertEquals(7, sqliteDb.version)
+                assertEquals(6, sqliteDb.version)
 
                 var hasUniqueUsersIndex = false
                 sqliteDb.query("PRAGMA index_list('users')").use { cursor ->
@@ -296,14 +295,13 @@ class AppDatabaseMigrationTest {
                     AppDatabase.MIGRATION_2_3,
                     AppDatabase.MIGRATION_3_4,
                     AppDatabase.MIGRATION_4_5,
-                    AppDatabase.MIGRATION_5_6,
-                    AppDatabase.MIGRATION_6_7
+                    AppDatabase.MIGRATION_5_6
                 )
                 .build()
 
             try {
                 val sqliteDb = upgradedDb.openHelper.writableDatabase
-                assertEquals(7, sqliteDb.version)
+                assertEquals(6, sqliteDb.version)
 
                 // Old businesses and users data remain intact
                 val persistedBusiness = upgradedDb.businessDao().getPrimaryBusiness()!!
@@ -453,8 +451,7 @@ class AppDatabaseMigrationTest {
                     AppDatabase.MIGRATION_2_3,
                     AppDatabase.MIGRATION_3_4,
                     AppDatabase.MIGRATION_4_5,
-                    AppDatabase.MIGRATION_5_6,
-                    AppDatabase.MIGRATION_6_7
+                    AppDatabase.MIGRATION_5_6
                 )
                 .build()
 
@@ -535,8 +532,7 @@ class AppDatabaseMigrationTest {
                     AppDatabase.MIGRATION_2_3,
                     AppDatabase.MIGRATION_3_4,
                     AppDatabase.MIGRATION_4_5,
-                    AppDatabase.MIGRATION_5_6,
-                    AppDatabase.MIGRATION_6_7
+                    AppDatabase.MIGRATION_5_6
                 )
                 .build()
 
@@ -626,14 +622,13 @@ class AppDatabaseMigrationTest {
                 .addMigrations(
                     AppDatabase.MIGRATION_3_4,
                     AppDatabase.MIGRATION_4_5,
-                    AppDatabase.MIGRATION_5_6,
-                    AppDatabase.MIGRATION_6_7
+                    AppDatabase.MIGRATION_5_6
                 )
                 .build()
 
             try {
                 val sqliteDb = upgradedDb.openHelper.writableDatabase
-                assertEquals(7, sqliteDb.version)
+                assertEquals(6, sqliteDb.version)
 
                 // Existing v3 tables remain intact
                 val business = upgradedDb.businessDao().getPrimaryBusiness()!!
@@ -927,8 +922,7 @@ class AppDatabaseMigrationTest {
                 .addMigrations(
                     AppDatabase.MIGRATION_3_4,
                     AppDatabase.MIGRATION_4_5,
-                    AppDatabase.MIGRATION_5_6,
-                    AppDatabase.MIGRATION_6_7
+                    AppDatabase.MIGRATION_5_6
                 )
                 .build()
 
@@ -964,7 +958,7 @@ class AppDatabaseMigrationTest {
 
             try {
                 val sqliteDb = freshDb.openHelper.writableDatabase
-                assertEquals(7, sqliteDb.version)
+                assertEquals(6, sqliteDb.version)
                 assertSecuritySettingsColumnDefaults(sqliteDb)
 
                 freshDb.businessDao().insert(
@@ -1146,13 +1140,13 @@ class AppDatabaseMigrationTest {
                 AppDatabase::class.java,
                 dbName
             )
-                .addMigrations(trackedMigration4To5, AppDatabase.MIGRATION_5_6, AppDatabase.MIGRATION_6_7)
+                .addMigrations(trackedMigration4To5, AppDatabase.MIGRATION_5_6)
                 .build()
 
             try {
                 val sqliteDb = upgradedDb.openHelper.writableDatabase
-                assertTrue("MIGRATION_4_5 wajib dijalankan saat membuka DB v4 di Room v7", migration4To5Executed.get())
-                assertEquals(7, sqliteDb.version)
+                assertTrue("MIGRATION_4_5 wajib dijalankan saat membuka DB v4 di Room v6", migration4To5Executed.get())
+                assertEquals(6, sqliteDb.version)
                 assertUsersMustChangePinDefault(sqliteDb)
 
                 // Business preserved intact
@@ -1256,7 +1250,7 @@ class AppDatabaseMigrationTest {
 
             try {
                 val sqliteDb = freshDb.openHelper.writableDatabase
-                assertEquals(7, sqliteDb.version)
+                assertEquals(6, sqliteDb.version)
                 assertUsersMustChangePinDefault(sqliteDb)
 
                 freshDb.businessDao().insert(
@@ -1310,109 +1304,5 @@ class AppDatabaseMigrationTest {
             }
         }
         assertEquals("0", defaultsByColumn["must_change_pin"])
-    }
-
-    @Test
-    fun `M2_migrate6To7 preserves all Domain A data, creates all 12 Domain B tables empty, and fails without migration`() = runBlocking {
-        val context = ApplicationProvider.getApplicationContext<Context>()
-        val dbName = "migration_6_to_7_${UUID.randomUUID()}.db"
-        val businessId = UUID.randomUUID().toString()
-        val ownerId = UUID.randomUUID().toString()
-        val hashed = PinHasher.createForTesting(defaultIterations = 10_000, minAllowedIterations = 10_000).hashPin("123456")
-
-        try {
-            createVersionDatabaseFromSchemaFile(context, 6, dbName) { db ->
-                db.execSQL(
-                    """
-                    INSERT INTO businesses (
-                        id, central_business_id, business_name, owner_name, owner_phone,
-                        business_address, business_status, registration_status, identity_verified_at,
-                        business_timezone, created_at, updated_at
-                    ) VALUES (
-                        '$businessId', NULL, 'Zamira Wash V6', 'Nizam', '08123456789',
-                        'Jl. Flamboyan 6', 'ACTIVE', 'LOCAL_ONLY', NULL,
-                        'Asia/Jakarta', 1735689600000, 1735689605000
-                    )
-                    """.trimIndent()
-                )
-                db.execSQL(
-                    """
-                    INSERT INTO users (
-                        id, business_id, display_name, phone, pin_hash, pin_salt,
-                        role, status, created_at, last_login_at, must_change_pin
-                    ) VALUES (
-                        '$ownerId', '$businessId', 'Nizam Owner', '08123456789',
-                        '${hashed.pinHash}', '${hashed.pinSalt}',
-                        'OWNER', 'ACTIVE', 1735689610000, NULL, 0
-                    )
-                    """.trimIndent()
-                )
-                db.execSQL(
-                    """
-                    INSERT INTO audit_logs (
-                        id, business_id, actor_user_id, actor_type, action, entity_type, entity_id, created_at
-                    ) VALUES (
-                        'aud-v6-1', '$businessId', '$ownerId', 'USER', 'TEST_AUDIT', 'BUSINESS', '$businessId', 1735689611000
-                    )
-                    """.trimIndent()
-                )
-                db.execSQL(
-                    """
-                    INSERT INTO onboarding_progress (
-                        id, business_id, step_code, status, completed_at, updated_at
-                    ) VALUES (
-                        'onb-v6-1', '$businessId', 'BUSINESS_PROFILE', 'COMPLETED', 1735689612000, 1735689612000
-                    )
-                    """.trimIndent()
-                )
-            }
-
-            val withoutMigration = Room.databaseBuilder(context, AppDatabase::class.java, dbName).build()
-            var missingMigrationFailed = false
-            try {
-                withoutMigration.businessDao().getPrimaryBusiness()
-            } catch (_: IllegalStateException) {
-                missingMigrationFailed = true
-            } finally {
-                withoutMigration.close()
-            }
-            assertTrue("Opening v6 without MIGRATION_6_7 must fail", missingMigrationFailed)
-
-            val upgradedDb = Room.databaseBuilder(context, AppDatabase::class.java, dbName)
-                .addMigrations(AppDatabase.MIGRATION_6_7)
-                .addCallback(AppDatabase.constraintCallback)
-                .build()
-            try {
-                val sqliteDb = upgradedDb.openHelper.writableDatabase
-                assertEquals(7, sqliteDb.version)
-                assertFalse(sqliteDb.query("PRAGMA foreign_key_check").use { it.moveToNext() })
-
-                val business = upgradedDb.businessDao().getPrimaryBusiness()!!
-                assertEquals("Zamira Wash V6", business.businessName)
-                assertEquals(1, upgradedDb.userDao().countAll())
-                assertEquals(1, upgradedDb.auditLogDao().countAll())
-                assertEquals(1, upgradedDb.onboardingProgressDao().countAll())
-
-                assertEquals(0, upgradedDb.customerDao().countAll())
-                assertEquals(0, upgradedDb.customerNoteDao().countAll())
-                assertEquals(0, upgradedDb.customerPreferenceDao().countAll())
-                assertEquals(0, upgradedDb.customerFollowUpDao().countAll())
-                assertEquals(0, upgradedDb.serviceCategoryDao().countAll())
-                assertEquals(0, upgradedDb.serviceDao().countAll())
-                assertEquals(0, upgradedDb.serviceVariantDao().countAll())
-                assertEquals(0, upgradedDb.serviceAdditionalFeeDao().countAll())
-                assertEquals(0, upgradedDb.orderReferenceDao().countAllOrders())
-                assertEquals(0, upgradedDb.orderReferenceDao().countAllOrderItems())
-                assertEquals(0, upgradedDb.orderReferenceDao().countAllOrderAdjustments())
-                assertEquals(0, upgradedDb.orderReferenceDao().countAllOrderRevisions())
-            } finally {
-                upgradedDb.close()
-            }
-        } finally {
-            val dbFile = context.getDatabasePath(dbName)
-            dbFile.delete()
-            File("${dbFile.absolutePath}-wal").delete()
-            File("${dbFile.absolutePath}-shm").delete()
-        }
     }
 }

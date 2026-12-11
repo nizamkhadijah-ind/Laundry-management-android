@@ -65,7 +65,6 @@ import com.nizamkhadijah.laundrymanagement.ui.screens.HomeScreen
 import com.nizamkhadijah.laundrymanagement.ui.screens.MoreScreen
 import com.nizamkhadijah.laundrymanagement.ui.screens.OnboardingProgressScreen
 import com.nizamkhadijah.laundrymanagement.ui.screens.OrdersScreen
-import com.nizamkhadijah.laundrymanagement.ui.screens.ServiceCatalogScreen
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import com.nizamkhadijah.laundrymanagement.domain.model.AutoLockDurationOption
@@ -78,12 +77,10 @@ import com.nizamkhadijah.laundrymanagement.domain.model.UserRole
 import com.nizamkhadijah.laundrymanagement.domain.model.UserSession
 import com.nizamkhadijah.laundrymanagement.domain.model.UserStatus
 import com.nizamkhadijah.laundrymanagement.ui.theme.LaundryTheme
-import com.nizamkhadijah.laundrymanagement.ui.viewmodel.CustomerManagementUiState
 import com.nizamkhadijah.laundrymanagement.ui.viewmodel.EmployeeManagementUiState
 import com.nizamkhadijah.laundrymanagement.ui.viewmodel.HomeUiState
 import com.nizamkhadijah.laundrymanagement.ui.viewmodel.OnboardingProgressUiState
 import com.nizamkhadijah.laundrymanagement.ui.viewmodel.OrderFilter
-import com.nizamkhadijah.laundrymanagement.ui.viewmodel.ServiceCatalogUiState
 
 internal enum class NavigationLayoutMode {
     BOTTOM_BAR,
@@ -152,19 +149,11 @@ fun LaundryAppShell(
     onRequestSkipOnboardingStep: (OnboardingStepCode) -> Unit = {},
     onConfirmSkipOnboardingStep: () -> Unit = {},
     onDismissOnboardingSkipDialog: () -> Unit = {},
-    onResumeSkippedOnboardingStep: (OnboardingStepCode) -> Unit = {},
-    customerManagementUiState: CustomerManagementUiState = CustomerManagementUiState(),
-    customerUiActions: CustomerUiActions = CustomerUiActions(),
-    serviceCatalogUiState: ServiceCatalogUiState = ServiceCatalogUiState(),
-    serviceCatalogUiActions: ServiceCatalogUiActions = ServiceCatalogUiActions()
+    onResumeSkippedOnboardingStep: (OnboardingStepCode) -> Unit = {}
 ) {
     val isActiveOwner = activeUser?.role == UserRole.OWNER && activeUser.status == UserStatus.ACTIVE
     val isOnboardingProgressVisible = onboardingProgressUiState.isOpen && isActiveOwner
-    val isServiceCatalogVisible = !isOnboardingProgressVisible &&
-        selectedDestination == MainDestination.LAINNYA &&
-        serviceCatalogUiState.isOpen
     val isEmployeeManagementVisible = !isOnboardingProgressVisible &&
-        !isServiceCatalogVisible &&
         selectedDestination == MainDestination.LAINNYA &&
         employeeManagementUiState.isOpen &&
         isActiveOwner
@@ -172,7 +161,6 @@ fun LaundryAppShell(
     BackHandler(
         enabled = selectedDestination != MainDestination.BERANDA &&
             !isEmployeeManagementVisible &&
-            !isServiceCatalogVisible &&
             !isOnboardingProgressVisible
     ) {
         onUserInteraction()
@@ -186,9 +174,6 @@ fun LaundryAppShell(
         }
         if (dest != MainDestination.LAINNYA && employeeManagementUiState.isOpen) {
             onCloseEmployeeManagement()
-        }
-        if (dest != MainDestination.LAINNYA && serviceCatalogUiState.isOpen) {
-            serviceCatalogUiActions.onCloseCatalog()
         }
         onSelectDestination(dest)
     }
@@ -390,11 +375,6 @@ fun LaundryAppShell(
                         onConfirmSkipOnboardingStep = handleConfirmSkipOnboardingStep,
                         onDismissOnboardingSkipDialog = handleDismissOnboardingSkipDialog,
                         onResumeSkippedOnboardingStep = handleResumeSkippedOnboardingStep,
-                        customerManagementUiState = customerManagementUiState,
-                        customerUiActions = customerUiActions,
-                        serviceCatalogUiState = serviceCatalogUiState,
-                        serviceCatalogUiActions = serviceCatalogUiActions,
-                        onUserInteraction = onUserInteraction,
                         modifier = Modifier
                             .fillMaxSize()
                             .padding(innerPadding)
@@ -472,11 +452,6 @@ fun LaundryAppShell(
                             onConfirmSkipOnboardingStep = handleConfirmSkipOnboardingStep,
                             onDismissOnboardingSkipDialog = handleDismissOnboardingSkipDialog,
                             onResumeSkippedOnboardingStep = handleResumeSkippedOnboardingStep,
-                            customerManagementUiState = customerManagementUiState,
-                            customerUiActions = customerUiActions,
-                            serviceCatalogUiState = serviceCatalogUiState,
-                            serviceCatalogUiActions = serviceCatalogUiActions,
-                            onUserInteraction = onUserInteraction,
                             modifier = Modifier
                                 .fillMaxSize()
                                 .padding(innerPadding)
@@ -555,11 +530,6 @@ fun LaundryAppShell(
                             onConfirmSkipOnboardingStep = handleConfirmSkipOnboardingStep,
                             onDismissOnboardingSkipDialog = handleDismissOnboardingSkipDialog,
                             onResumeSkippedOnboardingStep = handleResumeSkippedOnboardingStep,
-                            customerManagementUiState = customerManagementUiState,
-                            customerUiActions = customerUiActions,
-                            serviceCatalogUiState = serviceCatalogUiState,
-                            serviceCatalogUiActions = serviceCatalogUiActions,
-                            onUserInteraction = onUserInteraction,
                             modifier = Modifier
                                 .fillMaxSize()
                                 .padding(innerPadding)
@@ -852,11 +822,6 @@ private fun DestinationContentHost(
     onConfirmSkipOnboardingStep: () -> Unit,
     onDismissOnboardingSkipDialog: () -> Unit,
     onResumeSkippedOnboardingStep: (OnboardingStepCode) -> Unit,
-    customerManagementUiState: CustomerManagementUiState,
-    customerUiActions: CustomerUiActions,
-    serviceCatalogUiState: ServiceCatalogUiState,
-    serviceCatalogUiActions: ServiceCatalogUiActions,
-    onUserInteraction: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val isActiveOwner = activeUser?.role == UserRole.OWNER && activeUser.status == UserStatus.ACTIVE
@@ -901,141 +866,11 @@ private fun DestinationContentHost(
             )
             MainDestination.PELANGGAN -> CustomersScreen(
                 searchQuery = customerSearchQuery,
-                onSearchQueryChange = onCustomerSearchQueryChange,
-                activeUser = activeUser,
-                uiState = customerManagementUiState,
-                onEnsureLoaded = customerUiActions.onEnsureLoaded,
-                onRefresh = customerUiActions.onRefresh,
-                onStatusFilterSelect = customerUiActions.onStatusFilterSelect,
-                onLoadMore = customerUiActions.onLoadMore,
-                onSelectCustomer = customerUiActions.onSelectCustomer,
-                onCloseDetail = customerUiActions.onCloseDetail,
-                onRetryDetail = customerUiActions.onRetryDetail,
-                onOpenCreateCustomer = customerUiActions.onOpenCreateCustomer,
-                onOpenEditCustomer = customerUiActions.onOpenEditCustomer,
-                onCustomerFormNameChange = customerUiActions.onCustomerFormNameChange,
-                onCustomerFormPhoneChange = customerUiActions.onCustomerFormPhoneChange,
-                onCustomerFormAddressChange = customerUiActions.onCustomerFormAddressChange,
-                onCustomerFormNotesChange = customerUiActions.onCustomerFormNotesChange,
-                onCustomerFormCreditModeChange = customerUiActions.onCustomerFormCreditModeChange,
-                onCustomerFormCreditAmountChange = customerUiActions.onCustomerFormCreditAmountChange,
-                onCustomerFormCreditReasonChange = customerUiActions.onCustomerFormCreditReasonChange,
-                onOpenDuplicateCandidate = customerUiActions.onOpenDuplicateCandidate,
-                onSubmitCustomerForm = customerUiActions.onSubmitCustomerForm,
-                onDismissCustomerForm = customerUiActions.onDismissCustomerForm,
-                onRequestArchiveOrReactivate = customerUiActions.onRequestArchiveOrReactivate,
-                onConfirmStatusChange = customerUiActions.onConfirmStatusChange,
-                onDismissStatusConfirm = customerUiActions.onDismissStatusConfirm,
-                onOpenCreditLimitDialog = customerUiActions.onOpenCreditLimitDialog,
-                onCreditLimitModeChange = customerUiActions.onCreditLimitModeChange,
-                onCreditLimitAmountChange = customerUiActions.onCreditLimitAmountChange,
-                onCreditLimitReasonChange = customerUiActions.onCreditLimitReasonChange,
-                onSubmitCreditLimit = customerUiActions.onSubmitCreditLimit,
-                onDismissCreditLimit = customerUiActions.onDismissCreditLimit,
-                onSelectCrmTab = customerUiActions.onSelectCrmTab,
-                onOpenAddNote = customerUiActions.onOpenAddNote,
-                onOpenEditNote = customerUiActions.onOpenEditNote,
-                onNoteTypeChange = customerUiActions.onNoteTypeChange,
-                onNoteContentChange = customerUiActions.onNoteContentChange,
-                onSubmitNote = customerUiActions.onSubmitNote,
-                onDismissNote = customerUiActions.onDismissNote,
-                onArchiveNote = customerUiActions.onArchiveNote,
-                onOpenAddPreference = customerUiActions.onOpenAddPreference,
-                onOpenEditPreference = customerUiActions.onOpenEditPreference,
-                onPreferenceKeyChange = customerUiActions.onPreferenceKeyChange,
-                onPreferenceTypeChange = customerUiActions.onPreferenceTypeChange,
-                onPreferenceValueChange = customerUiActions.onPreferenceValueChange,
-                onSubmitPreference = customerUiActions.onSubmitPreference,
-                onDismissPreference = customerUiActions.onDismissPreference,
-                onDeletePreference = customerUiActions.onDeletePreference,
-                onOpenAddFollowUp = customerUiActions.onOpenAddFollowUp,
-                onFollowUpTypeChange = customerUiActions.onFollowUpTypeChange,
-                onFollowUpDescriptionChange = customerUiActions.onFollowUpDescriptionChange,
-                onFollowUpDuePresetChange = customerUiActions.onFollowUpDuePresetChange,
-                onFollowUpAssigneeChange = customerUiActions.onFollowUpAssigneeChange,
-                onSubmitFollowUp = customerUiActions.onSubmitFollowUp,
-                onDismissFollowUp = customerUiActions.onDismissFollowUp,
-                onCompleteFollowUp = customerUiActions.onCompleteFollowUp,
-                onCancelFollowUp = customerUiActions.onCancelFollowUp,
-                onDismissFeedback = customerUiActions.onDismissFeedback
+                onSearchQueryChange = onCustomerSearchQueryChange
             )
             MainDestination.KEUANGAN -> FinanceScreen()
             MainDestination.LAINNYA -> {
-                if (serviceCatalogUiState.isOpen) {
-                    ServiceCatalogScreen(
-                        uiState = serviceCatalogUiState,
-                        onClose = {
-                            onUserInteraction()
-                            serviceCatalogUiActions.onCloseCatalog()
-                        },
-                        onRefresh = serviceCatalogUiActions.onRefresh,
-                        onSelectTab = serviceCatalogUiActions.onSelectTab,
-                        onSelectCategoryFilter = serviceCatalogUiActions.onSelectCategoryFilter,
-                        onDismissFeedback = serviceCatalogUiActions.onDismissFeedback,
-                        onOpenAddCategory = serviceCatalogUiActions.onOpenAddCategory,
-                        onOpenEditCategory = serviceCatalogUiActions.onOpenEditCategory,
-                        onCategoryCodeChange = serviceCatalogUiActions.onCategoryCodeChange,
-                        onCategoryNameChange = serviceCatalogUiActions.onCategoryNameChange,
-                        onCategoryDescriptionChange = serviceCatalogUiActions.onCategoryDescriptionChange,
-                        onCategorySortOrderChange = serviceCatalogUiActions.onCategorySortOrderChange,
-                        onSubmitCategory = serviceCatalogUiActions.onSubmitCategory,
-                        onDismissCategory = serviceCatalogUiActions.onDismissCategory,
-                        onToggleCategoryStatus = serviceCatalogUiActions.onToggleCategoryStatus,
-                        onDeleteCategory = serviceCatalogUiActions.onDeleteCategory,
-                        onOpenAddService = serviceCatalogUiActions.onOpenAddService,
-                        onOpenEditService = serviceCatalogUiActions.onOpenEditService,
-                        onServiceCategoryChange = serviceCatalogUiActions.onServiceCategoryChange,
-                        onServiceCodeChange = serviceCatalogUiActions.onServiceCodeChange,
-                        onServiceNameChange = serviceCatalogUiActions.onServiceNameChange,
-                        onServiceUnitChange = serviceCatalogUiActions.onServiceUnitChange,
-                        onServicePricingModeChange = serviceCatalogUiActions.onServicePricingModeChange,
-                        onServiceBasePriceChange = serviceCatalogUiActions.onServiceBasePriceChange,
-                        onServiceDurationChange = serviceCatalogUiActions.onServiceDurationChange,
-                        onServiceDescriptionChange = serviceCatalogUiActions.onServiceDescriptionChange,
-                        onSubmitService = serviceCatalogUiActions.onSubmitService,
-                        onDismissService = serviceCatalogUiActions.onDismissService,
-                        onToggleServiceStatus = serviceCatalogUiActions.onToggleServiceStatus,
-                        onDeleteService = serviceCatalogUiActions.onDeleteService,
-                        onOpenAddVariant = serviceCatalogUiActions.onOpenAddVariant,
-                        onOpenEditVariant = serviceCatalogUiActions.onOpenEditVariant,
-                        onVariantCodeChange = serviceCatalogUiActions.onVariantCodeChange,
-                        onVariantNameChange = serviceCatalogUiActions.onVariantNameChange,
-                        onVariantPricingModeChange = serviceCatalogUiActions.onVariantPricingModeChange,
-                        onVariantFixedPriceChange = serviceCatalogUiActions.onVariantFixedPriceChange,
-                        onVariantAdjustmentTypeChange = serviceCatalogUiActions.onVariantAdjustmentTypeChange,
-                        onVariantAdjustmentValueChange = serviceCatalogUiActions.onVariantAdjustmentValueChange,
-                        onVariantRoundingModeChange = serviceCatalogUiActions.onVariantRoundingModeChange,
-                        onVariantRoundingIncrementChange = serviceCatalogUiActions.onVariantRoundingIncrementChange,
-                        onVariantMinWeightChange = serviceCatalogUiActions.onVariantMinWeightChange,
-                        onVariantMinFeeChange = serviceCatalogUiActions.onVariantMinFeeChange,
-                        onVariantCutoffTimeChange = serviceCatalogUiActions.onVariantCutoffTimeChange,
-                        onSubmitVariant = serviceCatalogUiActions.onSubmitVariant,
-                        onDismissVariant = serviceCatalogUiActions.onDismissVariant,
-                        onToggleVariantStatus = serviceCatalogUiActions.onToggleVariantStatus,
-                        onDeleteVariant = serviceCatalogUiActions.onDeleteVariant,
-                        onOpenAddFee = serviceCatalogUiActions.onOpenAddFee,
-                        onOpenEditFee = serviceCatalogUiActions.onOpenEditFee,
-                        onFeeScopeChange = serviceCatalogUiActions.onFeeScopeChange,
-                        onFeeServiceChange = serviceCatalogUiActions.onFeeServiceChange,
-                        onFeeCodeChange = serviceCatalogUiActions.onFeeCodeChange,
-                        onFeeNameChange = serviceCatalogUiActions.onFeeNameChange,
-                        onFeeCalcTypeChange = serviceCatalogUiActions.onFeeCalcTypeChange,
-                        onFeeAmountChange = serviceCatalogUiActions.onFeeAmountChange,
-                        onFeePercentageChange = serviceCatalogUiActions.onFeePercentageChange,
-                        onFeeModeChange = serviceCatalogUiActions.onFeeModeChange,
-                        onFeeOptionalChange = serviceCatalogUiActions.onFeeOptionalChange,
-                        onFeeDescriptionChange = serviceCatalogUiActions.onFeeDescriptionChange,
-                        onSubmitFee = serviceCatalogUiActions.onSubmitFee,
-                        onDismissFee = serviceCatalogUiActions.onDismissFee,
-                        onToggleFeeStatus = serviceCatalogUiActions.onToggleFeeStatus,
-                        onDeleteFee = serviceCatalogUiActions.onDeleteFee,
-                        onSimSelectService = serviceCatalogUiActions.onSimSelectService,
-                        onSimSelectVariant = serviceCatalogUiActions.onSimSelectVariant,
-                        onSimWeightChange = serviceCatalogUiActions.onSimWeightChange,
-                        onSimQuantityChange = serviceCatalogUiActions.onSimQuantityChange,
-                        onSimToggleFee = serviceCatalogUiActions.onSimToggleFee
-                    )
-                } else if (employeeManagementUiState.isOpen && isActiveOwner) {
+                if (employeeManagementUiState.isOpen && isActiveOwner) {
                     EmployeeManagementScreen(
                         activeUser = activeUser,
                         uiState = employeeManagementUiState,
@@ -1067,11 +902,7 @@ private fun DestinationContentHost(
                         onSelectIdleAutoLock = onSelectIdleAutoLock,
                         onSelectBackgroundAutoLock = onSelectBackgroundAutoLock,
                         onOpenEmployeeManagement = onOpenEmployeeManagement,
-                        onOpenOnboardingProgress = onOpenOnboardingProgress,
-                        onOpenServiceCatalog = {
-                            onUserInteraction()
-                            serviceCatalogUiActions.onOpenCatalog()
-                        }
+                        onOpenOnboardingProgress = onOpenOnboardingProgress
                     )
                 }
             }
