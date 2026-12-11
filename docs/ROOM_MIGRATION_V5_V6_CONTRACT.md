@@ -1,7 +1,7 @@
 # DOC-042 — Kontrak Migration Room v5→v6 Domain A
 
 **Tanggal:** 11 Desember 2026  
-**Status:** MIGRATION CONTRACT READY / MIGRATION CODE NOT WRITTEN / ANDROID TECH-VERIFY OPEN  
+**Status:** MIGRATION IMPLEMENTATION PRESENT / CONTRACT HARDENED / ANDROID TECH-VERIFY OPEN  
 **Baseline:** Room v5 pada `main`, schema export `5.json`  
 **Target:** Room v6 sesuai DEC-116  
 **Ruang lingkup:** A1–A5, A6, A7, A11. Tidak mencakup Domain B/C/D/G.
@@ -86,8 +86,8 @@ Gunakan kolom dan tipe persis dari DOC-041/Data Dictionary:
 Constraint:
 1. FK `business_id → businesses(id)`, ON DELETE RESTRICT, ON UPDATE NO ACTION.
 2. Composite FK `(business_id, actor_user_id) → users(business_id,id)`, ON DELETE RESTRICT, ON UPDATE NO ACTION.
-3. CHECK `actor_type IN ('USER','SYSTEM','ADMIN')`.
-4. CHECK USER wajib `actor_user_id IS NOT NULL`; SYSTEM/ADMIN wajib `actor_user_id IS NULL`.
+3. Trigger CHECK-equivalent pada INSERT/UPDATE membatasi `actor_type IN ('USER','SYSTEM','ADMIN')`.
+4. Trigger CHECK-equivalent pada INSERT/UPDATE mewajibkan USER memiliki `actor_user_id IS NOT NULL`; SYSTEM/ADMIN wajib `actor_user_id IS NULL`.
 5. Trigger INSERT menolak actor USER yang tidak ACTIVE atau tidak berada pada business yang sama. Composite FK menegakkan tenant identity; trigger menegakkan active-at-event-time.
 6. Trigger UPDATE dan DELETE menolak perubahan/penghapusan audit log pada jalur aplikasi normal.
 7. `entity_type/entity_id` bukan polymorphic FK. `device_id` nullable tanpa FK sesuai DOC-027.
@@ -113,8 +113,8 @@ Kolom:
 Constraint:
 1. FK `business_id → businesses(id)`, ON DELETE RESTRICT, ON UPDATE NO ACTION.
 2. UNIQUE `(business_id, step_code)`.
-3. CHECK `status IN ('NOT_STARTED','IN_PROGRESS','COMPLETED','SKIPPED')`.
-4. DEC-121: `COMPLETED` dan `SKIPPED` wajib memiliki `completed_at IS NOT NULL`; `NOT_STARTED` dan `IN_PROGRESS` wajib `completed_at IS NULL`.
+3. Trigger CHECK-equivalent pada INSERT/UPDATE membatasi `status IN ('NOT_STARTED','IN_PROGRESS','COMPLETED','SKIPPED')`.
+4. DEC-121 ditegakkan oleh trigger CHECK-equivalent: `COMPLETED` dan `SKIPPED` wajib memiliki `completed_at IS NOT NULL`; `NOT_STARTED` dan `IN_PROGRESS` wajib `completed_at IS NULL`.
 5. Tidak ada seed progress otomatis yang mengklaim langkah telah selesai. Fitur onboarding progress tetap M1-06; migration hanya menyiapkan tabel kosong.
 
 ## 4. Constraint hardening tabel existing
