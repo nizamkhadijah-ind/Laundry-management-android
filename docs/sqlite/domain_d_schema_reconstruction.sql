@@ -734,7 +734,7 @@ BEGIN
    +NEW.allocated_amount > (SELECT net_received_amount FROM payments WHERE business_id=NEW.business_id AND id=NEW.payment_id)
  THEN RAISE(ABORT,'payment allocations exceed net received amount') END;
 END;
-CREATE TRIGGER trg_d5_allocation_limit_update BEFORE UPDATE OF payment_id,deposit_transaction_id,allocated_amount ON payment_deposit_allocations
+CREATE TRIGGER trg_d5_allocation_limit_update BEFORE UPDATE OF business_id,payment_id,deposit_transaction_id,allocated_amount ON payment_deposit_allocations
 BEGIN
  SELECT CASE WHEN COALESCE((SELECT SUM(allocated_amount) FROM payment_order_allocations WHERE business_id=NEW.business_id AND payment_id=NEW.payment_id),0)
    +COALESCE((SELECT SUM(allocated_amount) FROM payment_deposit_allocations WHERE business_id=NEW.business_id AND payment_id=NEW.payment_id AND id<>OLD.id),0)
@@ -746,7 +746,7 @@ BEGIN
    OR NEW.allocated_amount<>(SELECT amount FROM customer_deposit_transactions WHERE business_id=NEW.business_id AND id=NEW.deposit_transaction_id)
  THEN RAISE(ABORT,'deposit allocation must target sufficient TOP_UP transaction') END;
 END;
-CREATE TRIGGER trg_d6_allocation_limit_update BEFORE UPDATE OF payment_id,credit_transaction_id,allocated_amount ON payment_credit_allocations
+CREATE TRIGGER trg_d6_allocation_limit_update BEFORE UPDATE OF business_id,payment_id,credit_transaction_id,allocated_amount ON payment_credit_allocations
 BEGIN
  SELECT CASE WHEN COALESCE((SELECT SUM(allocated_amount) FROM payment_order_allocations WHERE business_id=NEW.business_id AND payment_id=NEW.payment_id),0)
    +COALESCE((SELECT SUM(allocated_amount) FROM payment_deposit_allocations WHERE business_id=NEW.business_id AND payment_id=NEW.payment_id),0)
@@ -773,7 +773,7 @@ BEGIN
    (SELECT outstanding_amount FROM receivables WHERE business_id=NEW.business_id AND id=NEW.receivable_id)
  THEN RAISE(ABORT,'write-off exceeds receivable outstanding') END;
 END;
-CREATE TRIGGER trg_d22_owner_funding_caps_update BEFORE UPDATE OF transaction_status,amount,owner_transaction_type,owner_user_id ON owner_funding_transactions
+CREATE TRIGGER trg_d22_owner_funding_caps_update BEFORE UPDATE OF business_id,transaction_status,amount,owner_transaction_type,owner_user_id ON owner_funding_transactions
 WHEN NEW.transaction_status='POSTED'
 BEGIN
  SELECT CASE WHEN NEW.owner_transaction_type='CAPITAL_RETURN' AND NEW.amount >
@@ -872,7 +872,7 @@ BEGIN
      )
  ) THEN RAISE(ABORT,'D8 must match a POSTED D7 source, amount, and direction') END;
 END;
-CREATE TRIGGER trg_d8_matches_posted_d7_update BEFORE UPDATE OF financial_transaction_id,financial_account_id,direction,amount ON account_transactions
+CREATE TRIGGER trg_d8_matches_posted_d7_update BEFORE UPDATE OF business_id,financial_transaction_id,financial_account_id,direction,amount ON account_transactions
 BEGIN
  SELECT CASE WHEN NOT EXISTS (
    SELECT 1 FROM financial_transactions ft
@@ -913,7 +913,7 @@ BEGIN
    (SELECT total_amount FROM expenses WHERE business_id=NEW.business_id AND id=NEW.expense_id)
  THEN RAISE(ABORT,'confirmed expense allocations exceed expense total') END;
 END;
-CREATE TRIGGER trg_d11_expense_total_limit_update BEFORE UPDATE OF expense_id,paid_amount,payment_status ON expense_payment_allocations
+CREATE TRIGGER trg_d11_expense_total_limit_update BEFORE UPDATE OF business_id,expense_id,paid_amount,payment_status ON expense_payment_allocations
 WHEN NEW.payment_status='CONFIRMED'
 BEGIN
  SELECT CASE WHEN COALESCE((SELECT SUM(paid_amount) FROM expense_payment_allocations
@@ -922,7 +922,7 @@ BEGIN
  THEN RAISE(ABORT,'confirmed expense allocations exceed expense total') END;
 END;
 
-CREATE TRIGGER trg_d7_source_type_update BEFORE UPDATE OF transaction_type,payment_id,expense_payment_allocation_id,refund_id,supplier_payment_id,account_transfer_id,account_adjustment_id,owner_funding_transaction_id,direction ON financial_transactions
+CREATE TRIGGER trg_d7_source_type_update BEFORE UPDATE OF business_id,transaction_type,payment_id,expense_payment_allocation_id,refund_id,supplier_payment_id,account_transfer_id,account_adjustment_id,owner_funding_transaction_id,direction ON financial_transactions
 BEGIN
  SELECT CASE WHEN (NEW.payment_id IS NOT NULL AND NEW.transaction_type<>'PAYMENT')
    OR (NEW.expense_payment_allocation_id IS NOT NULL AND NEW.transaction_type<>'EXPENSE')
