@@ -253,7 +253,6 @@ CREATE TABLE `order_items` (
   `created_at` INTEGER NOT NULL,
   UNIQUE (`business_id`, `id`)
   ,UNIQUE (business_id,order_id,id)
-  ,UNIQUE (business_id,order_id,id)
   ,CHECK (quantity>0)
   ,CHECK (actual_weight_grams IS NULL OR actual_weight_grams>=0)
   ,CHECK (billable_weight_grams IS NULL OR billable_weight_grams>=0)
@@ -331,7 +330,6 @@ CREATE TABLE `order_work_groups` (
   `created_at` INTEGER NOT NULL,
   `updated_at` INTEGER NOT NULL,
   UNIQUE (`business_id`, `id`)
-  ,UNIQUE (business_id,order_id,id)
   ,UNIQUE (business_id,order_id,id)
   ,FOREIGN KEY (business_id,order_id) REFERENCES orders (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
 );
