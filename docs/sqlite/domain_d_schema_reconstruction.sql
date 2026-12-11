@@ -904,3 +904,20 @@ BEGIN
    OR (SELECT status FROM users WHERE business_id=NEW.business_id AND id=NEW.owner_user_id)<>'ACTIVE'
  THEN RAISE(ABORT,'owner funding requires an ACTIVE OWNER') END;
 END;
+
+CREATE TRIGGER trg_d11_expense_total_limit_insert BEFORE INSERT ON expense_payment_allocations
+WHEN NEW.payment_status='CONFIRMED'
+BEGIN
+ SELECT CASE WHEN COALESCE((SELECT SUM(paid_amount) FROM expense_payment_allocations
+   WHERE business_id=NEW.business_id AND expense_id=NEW.expense_id AND payment_status='CONFIRMED'),0)+NEW.paid_amount >
+   (SELECT total_amount FROM expenses WHERE business_id=NEW.business_id AND id=NEW.expense_id)
+ THEN RAISE(ABORT,'confirmed expense allocations exceed expense total') END;
+END;
+CREATE TRIGGER trg_d11_expense_total_limit_update BEFORE UPDATE OF expense_id,paid_amount,payment_status ON expense_payment_allocations
+WHEN NEW.payment_status='CONFIRMED'
+BEGIN
+ SELECT CASE WHEN COALESCE((SELECT SUM(paid_amount) FROM expense_payment_allocations
+   WHERE business_id=NEW.business_id AND expense_id=NEW.expense_id AND payment_status='CONFIRMED' AND id<>OLD.id),0)+NEW.paid_amount >
+   (SELECT total_amount FROM expenses WHERE business_id=NEW.business_id AND id=NEW.expense_id)
+ THEN RAISE(ABORT,'confirmed expense allocations exceed expense total') END;
+END;
