@@ -64,3 +64,14 @@ Belum dibuktikan:
 D20, G18/G19, dan FK G13→E26 tetap deferred sesuai keputusan domain. G13 `promotion_communication_id` dipaksa NULL sampai E26 tersedia. D7 `supplier_payment_id` tetap reserved dan ditolak untuk MVP sampai parent F6/D20 tersedia.
 
 **Putusan:** validator desktop lulus untuk cakupan yang disebutkan. DDL tetap berstatus rekonstruksi; belum boleh dijadikan sumber migration Room, produksi, atau schema freeze.
+
+
+## Addendum M1-07 — G2 append-only (11 Desember 2026)
+
+DOC-044/DEC-125 mengubah kontrak G2 agar benar-benar append-only. Rekonstruksi SQL Domain G dan validator kini:
+- Menghapus kolom fisik `effective_until` dari G2.
+- Menambahkan trigger `trg_g2_no_update` dan `trg_g2_no_delete`.
+- Menambahkan fixture G1/G2 dan negative test untuk UPDATE/DELETE histori G2.
+- Rentang akhir versi dihitung dari `effective_from` versi berikutnya.
+
+**Status validasi setelah perubahan:** NOT YET RUN. Hasil GitHub Actions #55 di atas adalah bukti untuk commit historis sebelum perubahan G2 ini dan tidak boleh dianggap memvalidasi addendum. Jalankan ulang workflow validator pada HEAD yang memuat perubahan ini; setelah itu perbarui jumlah trigger dan hasil aktual. Tidak ada klaim PASS baru.
