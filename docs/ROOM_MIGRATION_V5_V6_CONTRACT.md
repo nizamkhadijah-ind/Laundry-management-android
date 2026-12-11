@@ -201,3 +201,9 @@ DOC-042 hanya kontrak migration. Status tetap **MIGRATION CODE NOT WRITTEN / TEC
 - uji fisik upgrade lulus.
 
 Tidak ada kode aplikasi, Entity/DAO, DDL migration, schema version, build, atau test yang dibuat/dijalankan oleh dokumen ini.
+
+## Addendum status implementasi v5→v6 — 11 Desember 2026
+
+Source HEAD yang diperiksa pada `1fe013adf89b21c565131cbe56b93902e0b04aa9` kini memiliki `MIGRATION_5_6`, Entity/DAO A6 dan A7, serta trigger A7 yang menegakkan DEC-121 pada INSERT dan UPDATE. Dengan demikian kalimat status historis “migration code not written” pada §8 telah superseded oleh source tersebut. Namun TECH-VERIFY belum PASS: schema export v6 belum terlacak di Git, CI run #188 pada HEAD ini CANCELLED ketika unit test, workflow masih memeriksa versi 5 (dikoreksi dalam PR dokumentasi/CI ini), dan migration/device acceptance belum dibuktikan. Run #187 SUCCESS berada pada parent v5 dan tidak dapat dipakai sebagai bukti v6.
+
+DEC-121 tetap: A7 COMPLETED/SKIPPED memiliki `completed_at`; NOT_STARTED/IN_PROGRESS NULL. SKIPPED berarti waktu skip, bukan langkah selesai. M1-06 tetap terpisah dari pembuatan tabel A7 pada migration.
