@@ -35,7 +35,6 @@ CREATE TABLE `users` (
   `last_login_at` INTEGER,
   `must_change_pin` INTEGER NOT NULL DEFAULT 0,
   UNIQUE (`business_id`, `id`)
-  ,UNIQUE (business_id,id)
   ,CHECK (role IN ('OWNER','EMPLOYEE'))
   ,CHECK (status IN ('ACTIVE','INACTIVE'))
   ,CHECK (must_change_pin IN (0,1))
@@ -69,7 +68,6 @@ CREATE TABLE `user_sessions` (
   `ended_at` INTEGER,
   `status` TEXT NOT NULL,
   UNIQUE (`business_id`, `id`)
-  ,UNIQUE (business_id,id)
   ,CHECK (status IN ('ACTIVE','LOCKED','ENDED'))
   ,CHECK ((status='ACTIVE' AND locked_at IS NULL AND ended_at IS NULL) OR (status='LOCKED' AND locked_at IS NOT NULL AND ended_at IS NULL) OR (status='ENDED' AND ended_at IS NOT NULL))
   ,FOREIGN KEY (business_id,user_id) REFERENCES users (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
@@ -98,9 +96,9 @@ CREATE TABLE `registered_devices` (
 
 -- A11: business_security_settings
 CREATE TABLE `business_security_settings` (
-  `business_id` TEXT NOT NULL,
-  `idle_timeout` TEXT NOT NULL,
-  `background_timeout` TEXT NOT NULL,
+  `business_id` TEXT PRIMARY KEY NOT NULL,
+  `idle_timeout` TEXT NOT NULL DEFAULT 'FIVE_MINUTES',
+  `background_timeout` TEXT NOT NULL DEFAULT 'FIVE_MINUTES',
   `updated_at` INTEGER NOT NULL
   ,CHECK (idle_timeout IN ('FIVE_MINUTES','TEN_MINUTES','NEVER'))
   ,CHECK (background_timeout IN ('FIVE_MINUTES','TEN_MINUTES','NEVER'))
@@ -123,7 +121,6 @@ CREATE TABLE `audit_logs` (
   `correlation_id` TEXT,
   `created_at` INTEGER NOT NULL,
   UNIQUE (`business_id`, `id`)
-  ,UNIQUE (business_id,id)
   ,CHECK (actor_type IN ('USER','SYSTEM','ADMIN'))
   ,CHECK ((actor_type='USER' AND actor_user_id IS NOT NULL) OR (actor_type IN ('SYSTEM','ADMIN') AND actor_user_id IS NULL))
   ,FOREIGN KEY (business_id) REFERENCES businesses (id) ON DELETE RESTRICT ON UPDATE NO ACTION
@@ -152,6 +149,18 @@ CREATE INDEX ix_user_permissions_user ON user_permissions(business_id,user_id);
 CREATE INDEX ix_user_sessions_user_status ON user_sessions(business_id,user_id,status);
 CREATE INDEX ix_audit_logs_entity_time ON audit_logs(business_id,entity_type,entity_id,created_at);
 CREATE INDEX ix_audit_logs_actor_time ON audit_logs(business_id,actor_user_id,created_at);
+CREATE TRIGGER trg_audit_logs_actor_active_insert BEFORE INSERT ON audit_logs
+WHEN NEW.actor_type='USER'
+BEGIN
+ SELECT CASE WHEN (SELECT status FROM users WHERE business_id=NEW.business_id AND id=NEW.actor_user_id)<>'ACTIVE'
+ THEN RAISE(ABORT,'audit log USER actor must be ACTIVE') END;
+END;
+CREATE TRIGGER trg_audit_logs_actor_active_update BEFORE UPDATE OF actor_type,actor_user_id,business_id ON audit_logs
+WHEN NEW.actor_type='USER'
+BEGIN
+ SELECT CASE WHEN (SELECT status FROM users WHERE business_id=NEW.business_id AND id=NEW.actor_user_id)<>'ACTIVE'
+ THEN RAISE(ABORT,'audit log USER actor must be ACTIVE') END;
+END;
 CREATE TRIGGER trg_audit_logs_no_update BEFORE UPDATE ON audit_logs BEGIN SELECT RAISE(ABORT,'audit_logs is append-only'); END;
 CREATE TRIGGER trg_audit_logs_no_delete BEFORE DELETE ON audit_logs BEGIN SELECT RAISE(ABORT,'audit_logs is append-only'); END;
 
