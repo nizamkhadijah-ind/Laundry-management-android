@@ -364,3 +364,14 @@ Run push `48569488772` pada commit `56eacca6fa8c45e3cf2439e49f4b2bc38f12fd13` se
 | 11 Des 2026 | Koreksi presisi DEC-108: enum TRANSFER ditambahkan pada D16/D19 untuk dua entry ledger OUT/IN yang dibuat D17/D19A; reversal deposit/kredit dibatasi full reversal satu kali per sumber; D16/D19 tidak membuat cash posting D7/D8 kedua. Residual H22 invoice item fields dicatat OPEN. | Penyelarasan source mapping dan mencegah double-posting; tidak membuat DDL, migration, atau implementasi. | DOC-036, Data Dictionary, Domain D, Decision Register | SPECIFICATION-RESOLVED / NOT TECH-VERIFIED |
 
 | 11 Des 2026 | DOC-037 menetapkan target implementasi database lokal A/B/C/D/G: 86 tabel, tenant-aware composite FK, integer money, append-only ledger/audit, transaksi atomik, dan dependency deferral D20/G18/G19/G13→E26. DEC-116–122 menutup keputusan teknis migration v5–v10, D21 idempotency, G22 attachment mapping, D22 balance limit, A7 timestamp, dan G3 compatibility. | Target DDL divalidasi pada SQLite desktop 3.46.1: 86 tabel, 141 index, 181 trigger, foreign_key_check kosong, smoke test terpilih PASS. Room migration/Entity/DAO dan Android verification belum dilakukan. | DOC-037–040; DATA_DICTIONARY_FINAL; ERD_INDUK_FINAL; DECISION_REGISTER; Domain A/B/C/D/G | STRUCTURAL VALIDATION PASS / ROOM TECH-VERIFY OPEN |
+
+
+
+
+## 11 Desember 2026 — DOC-041: spesifikasi M1-05 Audit Logs
+
+- Ditambahkan `docs/M1_05_AUDIT_LOGS_SPECIFICATION.md` untuk kontrak A6, katalog event M1, tenant-aware actor, JSON metadata aman, append-only, transaksi fail-closed, migration, dan acceptance.
+- Audit source `AppDatabase.kt` pada `main` mengonfirmasi Room v5 belum mendaftarkan A6 Entity/DAO. E01–E11 dan S01–S05 dilaporkan lulus secara fisik, tetapi audit DEC-091 belum terbukti; audit create/edit/deactivate/reset PIN tetap menjadi gap yang harus ditutup M1-05.
+- Schema export v5 sudah dilacak pada commit `57aa1c76fefd5eb590b8f30acc659475e3028534`; CI #144 lulus. DEC-116 tetap menjadi otoritas migration v5→v6.
+- Dokumentasi saja. Tidak ada source aplikasi, Entity/DAO, DDL, migration, schema version, build, atau test yang diubah/dijalankan. M1-05 NOT PASS; Room/Android TECH-VERIFY tetap menunggu implementasi.
+
