@@ -938,3 +938,10 @@ BEGIN
    OR (NEW.owner_funding_transaction_id IS NOT NULL AND NEW.direction<>(SELECT CASE WHEN owner_transaction_type IN ('CAPITAL_CONTRIBUTION','OWNER_LOAN_RECEIVED') THEN 'IN' ELSE 'OUT' END FROM owner_funding_transactions WHERE business_id=NEW.business_id AND id=NEW.owner_funding_transaction_id))
  THEN RAISE(ABORT,'financial transaction type/direction does not match source') END;
 END;
+
+CREATE TRIGGER trg_d11_expense_total_not_below_confirmed BEFORE UPDATE OF total_amount ON expenses
+BEGIN
+ SELECT CASE WHEN NEW.total_amount < COALESCE((SELECT SUM(paid_amount) FROM expense_payment_allocations
+   WHERE business_id=NEW.business_id AND expense_id=NEW.id AND payment_status='CONFIRMED'),0)
+ THEN RAISE(ABORT,'expense total cannot be lower than confirmed payments') END;
+END;
