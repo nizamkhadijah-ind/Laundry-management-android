@@ -72,3 +72,15 @@ Buat G1–G3, G4/G5, G14, lalu G6. Buat reminder/notifikasi, template komunikasi
 5. foreign_keys=1 dan foreign_key_check kosong.
 6. Negative/positive constraint tests lulus.
 7. Migration diuji pada perangkat Android fisik.
+
+
+
+
+## Addendum prasyarat schema v5 — 11 Desember 2026
+
+Catatan prasyarat di bagian awal yang menyebut schema export v5 belum ditemukan telah diperbarui oleh bukti berikut:
+- Commit `57aa1c76fefd5eb590b8f30acc659475e3028534` melacak `app/schemas/com.nizamkhadijah.laundrymanagement.data.local.database.AppDatabase/5.json`.
+- GitHub Actions run #144 pada commit tersebut lulus, termasuk upload Room schema.
+- Dengan demikian, prasyarat pemulihan schema v5 telah terpenuhi. Migration v5→v6 masih **belum ditulis/dijalankan** dan harus dibangun dari schema v5 terverifikasi.
+- DOC-041 menetapkan acceptance A6 dan event audit M1. A7 tetap dibuat sebagai bagian schema v6 sesuai DEC-116, tetapi fitur M1-06 tidak dinyatakan selesai.
+
