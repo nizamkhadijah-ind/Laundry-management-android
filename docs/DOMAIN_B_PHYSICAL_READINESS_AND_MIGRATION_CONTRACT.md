@@ -31,7 +31,7 @@ B5/B14/B15 are not part of this migration. No seed rows are required except data
 
 ## 3. Global physical rules
 
-- Every table has TEXT UUID primary key `id`, non-null `business_id`, and tenant-aware candidate key `UNIQUE(business_id,id)`.
+- Every table has TEXT UUID primary key `id`, non-null `business_id`, tenant-aware candidate key `UNIQUE(business_id,id)`, and FK `business_id`→A1 `businesses(id)` with RESTRICT. This also prevents orphan business-owned rows.
 - Every FK that crosses a business-owned table must include `business_id`; never rely on a standalone child ID FK for tenant isolation.
 - A child carrying both `order_id` and `order_item_id` must use one composite FK proving the item belongs to that same order.
 - FK enforcement is enabled on every SQLite connection. Use RESTRICT for historical/customer/service/order references unless a specific disposable child relation is explicitly approved. No cross-database FK.
@@ -115,14 +115,14 @@ Required unique indexes are the UNIQUE constraints above. Add these non-unique i
 - B1: (business_id, normalized_name, id); (business_id, normalized_phone, id) partial WHERE normalized_phone IS NOT NULL.
 - B2: (business_id, customer_id, created_at DESC, id).
 - B3: the unique preference key already supports customer/key lookup; no duplicate index.
-- B4: (business_id, status, due_at, id) partial for PENDING rows; (business_id,assigned_user_id,status,due_at) where assigned_user_id IS NOT NULL.
+- B4: (business_id, customer_id, created_at DESC, id); (business_id, status, due_at, id) partial for PENDING rows; (business_id,assigned_user_id,status,due_at) where assigned_user_id IS NOT NULL.
 - B6: (business_id,status,sort_order,id).
-- B7: (business_id,status,name,id).
+- B7: (business_id,category_id); (business_id,status,name,id).
 - B8: service_id/variant_code unique index already supports service lookup; no duplicate index.
-- B9: (business_id,status,applicability_scope,service_id).
+- B9: (business_id,service_id) partial WHERE service_id IS NOT NULL; (business_id,status,applicability_scope,service_id).
 - B10: (business_id,customer_id,created_at DESC,id); (business_id,order_status,created_at DESC,id).
-- B11: no additional non-unique index; UNIQUE(business_id,order_id,id) already supports order/item lookup.
-- B12: (business_id,order_id,created_at,id).
+- B11: (business_id,service_id,id) for service FK child lookup; no additional order index because UNIQUE(business_id,order_id,id) already supports order/item lookup.
+- B12: (business_id,order_id,created_at,id); (business_id,order_id,order_item_id) partial WHERE order_item_id IS NOT NULL.
 - B13: unique (business_id,order_id,revision_number) already supports order/revision lookup; no duplicate index.
 
 Index names must be deterministic `idx_b_<table>_<purpose>` / `ux_b_<table>_<purpose>`. Validate EXPLAIN QUERY PLAN for customer prefix search, customer order history, order list by status, and child FK lookup. Avoid duplicating UNIQUE autoindexes.
