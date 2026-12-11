@@ -1610,10 +1610,11 @@ class UserPermissionRepositoryTest {
             )
         } finally {
             container.processAuthSessionStore.clear()
-            val sqlite = container.database.openHelper.writableDatabase
-            sqlite.execSQL("DELETE FROM user_permissions")
-            sqlite.execSQL("DELETE FROM users")
-            sqlite.execSQL("DELETE FROM businesses")
+            AppDatabase.resetInstanceForTesting()
+            val dbFile = context.getDatabasePath(AppDatabase.DATABASE_NAME)
+            dbFile.delete()
+            java.io.File("${dbFile.absolutePath}-wal").delete()
+            java.io.File("${dbFile.absolutePath}-shm").delete()
         }
     }
 

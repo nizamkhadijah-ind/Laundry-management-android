@@ -6,6 +6,8 @@ import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.preferencesDataStoreFile
 import com.nizamkhadijah.laundrymanagement.data.local.database.AppDatabase
+import com.nizamkhadijah.laundrymanagement.data.repository.AuditLogRepository
+import com.nizamkhadijah.laundrymanagement.data.repository.AuditLogRepositoryImpl
 import com.nizamkhadijah.laundrymanagement.data.repository.BusinessRepository
 import com.nizamkhadijah.laundrymanagement.data.repository.BusinessRepositoryImpl
 import com.nizamkhadijah.laundrymanagement.data.repository.DeviceRepository
@@ -92,6 +94,13 @@ class AppContainer(context: Context) {
 
     val securitySettingsRepository: SecuritySettingsRepository by lazy {
         SecuritySettingsRepositoryImpl(
+            database = database,
+            sessionStore = processAuthSessionStore
+        )
+    }
+
+    val auditLogRepository: AuditLogRepository by lazy {
+        AuditLogRepositoryImpl(
             database = database,
             sessionStore = processAuthSessionStore
         )

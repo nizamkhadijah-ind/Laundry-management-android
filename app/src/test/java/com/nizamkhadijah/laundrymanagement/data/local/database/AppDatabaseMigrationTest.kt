@@ -118,7 +118,7 @@ class AppDatabaseMigrationTest {
                 )
             }
 
-            // Reopen v1 database with Room v5 + explicit MIGRATION_1_2..MIGRATION_4_5 (Room validates v5 schema automatically)
+            // Reopen v1 database with Room v6 + explicit MIGRATION_1_2..MIGRATION_5_6 (Room validates v6 schema automatically)
             val upgradedDb = Room.databaseBuilder(
                 context,
                 AppDatabase::class.java,
@@ -128,7 +128,8 @@ class AppDatabaseMigrationTest {
                     AppDatabase.MIGRATION_1_2,
                     AppDatabase.MIGRATION_2_3,
                     AppDatabase.MIGRATION_3_4,
-                    AppDatabase.MIGRATION_4_5
+                    AppDatabase.MIGRATION_4_5,
+                    AppDatabase.MIGRATION_5_6
                 )
                 .build()
 
@@ -149,7 +150,7 @@ class AppDatabaseMigrationTest {
                 assertEquals(0, upgradedDb.userPermissionDao().countAll())
 
                 val sqliteDb = upgradedDb.openHelper.writableDatabase
-                assertEquals(5, sqliteDb.version)
+                assertEquals(6, sqliteDb.version)
 
                 var hasUniqueUsersIndex = false
                 sqliteDb.query("PRAGMA index_list('users')").use { cursor ->
@@ -290,12 +291,17 @@ class AppDatabaseMigrationTest {
                 AppDatabase::class.java,
                 dbName
             )
-                .addMigrations(AppDatabase.MIGRATION_2_3, AppDatabase.MIGRATION_3_4, AppDatabase.MIGRATION_4_5)
+                .addMigrations(
+                    AppDatabase.MIGRATION_2_3,
+                    AppDatabase.MIGRATION_3_4,
+                    AppDatabase.MIGRATION_4_5,
+                    AppDatabase.MIGRATION_5_6
+                )
                 .build()
 
             try {
                 val sqliteDb = upgradedDb.openHelper.writableDatabase
-                assertEquals(5, sqliteDb.version)
+                assertEquals(6, sqliteDb.version)
 
                 // Old businesses and users data remain intact
                 val persistedBusiness = upgradedDb.businessDao().getPrimaryBusiness()!!
@@ -444,7 +450,8 @@ class AppDatabaseMigrationTest {
                     AppDatabase.MIGRATION_1_2,
                     AppDatabase.MIGRATION_2_3,
                     AppDatabase.MIGRATION_3_4,
-                    AppDatabase.MIGRATION_4_5
+                    AppDatabase.MIGRATION_4_5,
+                    AppDatabase.MIGRATION_5_6
                 )
                 .build()
 
@@ -521,7 +528,12 @@ class AppDatabaseMigrationTest {
                 AppDatabase::class.java,
                 dbName
             )
-                .addMigrations(AppDatabase.MIGRATION_2_3, AppDatabase.MIGRATION_3_4, AppDatabase.MIGRATION_4_5)
+                .addMigrations(
+                    AppDatabase.MIGRATION_2_3,
+                    AppDatabase.MIGRATION_3_4,
+                    AppDatabase.MIGRATION_4_5,
+                    AppDatabase.MIGRATION_5_6
+                )
                 .build()
 
             try {
@@ -607,12 +619,16 @@ class AppDatabaseMigrationTest {
                 AppDatabase::class.java,
                 dbName
             )
-                .addMigrations(AppDatabase.MIGRATION_3_4, AppDatabase.MIGRATION_4_5)
+                .addMigrations(
+                    AppDatabase.MIGRATION_3_4,
+                    AppDatabase.MIGRATION_4_5,
+                    AppDatabase.MIGRATION_5_6
+                )
                 .build()
 
             try {
                 val sqliteDb = upgradedDb.openHelper.writableDatabase
-                assertEquals(5, sqliteDb.version)
+                assertEquals(6, sqliteDb.version)
 
                 // Existing v3 tables remain intact
                 val business = upgradedDb.businessDao().getPrimaryBusiness()!!
@@ -903,7 +919,11 @@ class AppDatabaseMigrationTest {
                 AppDatabase::class.java,
                 dbName
             )
-                .addMigrations(AppDatabase.MIGRATION_3_4, AppDatabase.MIGRATION_4_5)
+                .addMigrations(
+                    AppDatabase.MIGRATION_3_4,
+                    AppDatabase.MIGRATION_4_5,
+                    AppDatabase.MIGRATION_5_6
+                )
                 .build()
 
             try {
@@ -938,7 +958,7 @@ class AppDatabaseMigrationTest {
 
             try {
                 val sqliteDb = freshDb.openHelper.writableDatabase
-                assertEquals(5, sqliteDb.version)
+                assertEquals(6, sqliteDb.version)
                 assertSecuritySettingsColumnDefaults(sqliteDb)
 
                 freshDb.businessDao().insert(
@@ -1083,7 +1103,7 @@ class AppDatabaseMigrationTest {
                     INSERT INTO user_sessions (
                         id, business_id, user_id, device_id, started_at, last_activity_at, locked_at, ended_at, status
                     ) VALUES (
-                        '$sessionId', '$businessId', '$ownerId', '$deviceId', 1735689614000, 1735689614000, NULL, NULL, 'LOCKED'
+                        '$sessionId', '$businessId', '$ownerId', '$deviceId', 1735689614000, 1735689614000, 1735689614500, NULL, 'LOCKED'
                     )
                     """.trimIndent()
                 )
@@ -1120,13 +1140,13 @@ class AppDatabaseMigrationTest {
                 AppDatabase::class.java,
                 dbName
             )
-                .addMigrations(trackedMigration4To5)
+                .addMigrations(trackedMigration4To5, AppDatabase.MIGRATION_5_6)
                 .build()
 
             try {
                 val sqliteDb = upgradedDb.openHelper.writableDatabase
-                assertTrue("MIGRATION_4_5 wajib dijalankan saat membuka DB v4 di Room v5", migration4To5Executed.get())
-                assertEquals(5, sqliteDb.version)
+                assertTrue("MIGRATION_4_5 wajib dijalankan saat membuka DB v4 di Room v6", migration4To5Executed.get())
+                assertEquals(6, sqliteDb.version)
                 assertUsersMustChangePinDefault(sqliteDb)
 
                 // Business preserved intact
@@ -1230,7 +1250,7 @@ class AppDatabaseMigrationTest {
 
             try {
                 val sqliteDb = freshDb.openHelper.writableDatabase
-                assertEquals(5, sqliteDb.version)
+                assertEquals(6, sqliteDb.version)
                 assertUsersMustChangePinDefault(sqliteDb)
 
                 freshDb.businessDao().insert(

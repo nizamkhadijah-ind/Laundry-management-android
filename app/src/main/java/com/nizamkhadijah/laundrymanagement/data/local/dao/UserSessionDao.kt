@@ -33,9 +33,22 @@ interface UserSessionDao {
     ): UserSessionEntity?
 
     @Query(
+        "SELECT * FROM user_sessions WHERE business_id = :businessId AND device_id = :deviceId AND status = 'ACTIVE' ORDER BY started_at DESC"
+    )
+    fun getActiveSessionsOnDeviceSync(
+        businessId: String,
+        deviceId: String
+    ): List<UserSessionEntity>
+
+    @Query(
         "SELECT * FROM user_sessions WHERE business_id = :businessId AND status = 'ACTIVE' ORDER BY started_at DESC"
     )
     suspend fun getActiveSessionsForBusiness(businessId: String): List<UserSessionEntity>
+
+    @Query(
+        "SELECT * FROM user_sessions WHERE business_id = :businessId AND status = 'ACTIVE' ORDER BY started_at DESC"
+    )
+    fun getActiveSessionsForBusinessSync(businessId: String): List<UserSessionEntity>
 
     @Query(
         "SELECT * FROM user_sessions WHERE business_id = :businessId AND user_id = :userId AND device_id = :deviceId AND status = 'LOCKED' ORDER BY locked_at DESC, started_at DESC LIMIT 1"
@@ -136,6 +149,20 @@ interface UserSessionDao {
         """
     )
     suspend fun lockAllActiveSessionsForBusiness(
+        businessId: String,
+        lockedAt: Long
+    ): Int
+
+    @Query(
+        """
+        UPDATE user_sessions
+        SET status = 'LOCKED',
+            locked_at = :lockedAt
+        WHERE business_id = :businessId
+          AND status = 'ACTIVE'
+        """
+    )
+    fun lockAllActiveSessionsForBusinessSync(
         businessId: String,
         lockedAt: Long
     ): Int

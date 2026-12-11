@@ -6,14 +6,18 @@ import androidx.room.Room
 import androidx.room.RoomDatabase
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
+import com.nizamkhadijah.laundrymanagement.data.local.dao.AuditLogDao
 import com.nizamkhadijah.laundrymanagement.data.local.dao.BusinessDao
 import com.nizamkhadijah.laundrymanagement.data.local.dao.BusinessSecuritySettingsDao
+import com.nizamkhadijah.laundrymanagement.data.local.dao.OnboardingProgressDao
 import com.nizamkhadijah.laundrymanagement.data.local.dao.RegisteredDeviceDao
 import com.nizamkhadijah.laundrymanagement.data.local.dao.UserDao
 import com.nizamkhadijah.laundrymanagement.data.local.dao.UserPermissionDao
 import com.nizamkhadijah.laundrymanagement.data.local.dao.UserSessionDao
+import com.nizamkhadijah.laundrymanagement.data.local.entity.AuditLogEntity
 import com.nizamkhadijah.laundrymanagement.data.local.entity.BusinessEntity
 import com.nizamkhadijah.laundrymanagement.data.local.entity.BusinessSecuritySettingsEntity
+import com.nizamkhadijah.laundrymanagement.data.local.entity.OnboardingProgressEntity
 import com.nizamkhadijah.laundrymanagement.data.local.entity.RegisteredDeviceEntity
 import com.nizamkhadijah.laundrymanagement.data.local.entity.UserEntity
 import com.nizamkhadijah.laundrymanagement.data.local.entity.UserPermissionEntity
@@ -26,9 +30,11 @@ import com.nizamkhadijah.laundrymanagement.data.local.entity.UserSessionEntity
         UserPermissionEntity::class,
         RegisteredDeviceEntity::class,
         UserSessionEntity::class,
-        BusinessSecuritySettingsEntity::class
+        BusinessSecuritySettingsEntity::class,
+        AuditLogEntity::class,
+        OnboardingProgressEntity::class
     ],
-    version = 5,
+    version = 6,
     exportSchema = true
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -44,6 +50,10 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun userSessionDao(): UserSessionDao
 
     abstract fun businessSecuritySettingsDao(): BusinessSecuritySettingsDao
+
+    abstract fun auditLogDao(): AuditLogDao
+
+    abstract fun onboardingProgressDao(): OnboardingProgressDao
 
     companion object {
         const val DATABASE_NAME = "zamira_wash_local.db"
@@ -198,95 +208,550 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_5_6 = object : Migration(5, 6) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                preflightV5DataOrThrow(db)
+
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `audit_logs` (
+                        `id` TEXT NOT NULL,
+                        `business_id` TEXT NOT NULL,
+                        `actor_user_id` TEXT,
+                        `actor_type` TEXT NOT NULL,
+                        `action` TEXT NOT NULL,
+                        `entity_type` TEXT NOT NULL,
+                        `entity_id` TEXT NOT NULL,
+                        `before_data` TEXT,
+                        `after_data` TEXT,
+                        `reason` TEXT,
+                        `device_id` TEXT,
+                        `correlation_id` TEXT,
+                        `created_at` INTEGER NOT NULL,
+                        PRIMARY KEY(`id`),
+                        FOREIGN KEY(`business_id`) REFERENCES `businesses`(`id`) ON UPDATE NO ACTION ON DELETE RESTRICT,
+                        FOREIGN KEY(`business_id`, `actor_user_id`) REFERENCES `users`(`business_id`, `id`) ON UPDATE NO ACTION ON DELETE RESTRICT
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    "CREATE UNIQUE INDEX IF NOT EXISTS `index_audit_logs_business_id_id` ON `audit_logs` (`business_id`, `id`)"
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_audit_logs_business_id_created_at_id` ON `audit_logs` (`business_id`, `created_at`, `id`)"
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_audit_logs_business_id_entity_type_entity_id_created_at_id` ON `audit_logs` (`business_id`, `entity_type`, `entity_id`, `created_at`, `id`)"
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_audit_logs_business_id_actor_user_id_created_at_id` ON `audit_logs` (`business_id`, `actor_user_id`, `created_at`, `id`)"
+                )
+
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `onboarding_progress` (
+                        `id` TEXT NOT NULL,
+                        `business_id` TEXT NOT NULL,
+                        `step_code` TEXT NOT NULL,
+                        `status` TEXT NOT NULL,
+                        `completed_at` INTEGER,
+                        `updated_at` INTEGER NOT NULL,
+                        PRIMARY KEY(`id`),
+                        FOREIGN KEY(`business_id`) REFERENCES `businesses`(`id`) ON UPDATE NO ACTION ON DELETE RESTRICT
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    "CREATE UNIQUE INDEX IF NOT EXISTS `index_onboarding_progress_business_id_id` ON `onboarding_progress` (`business_id`, `id`)"
+                )
+                db.execSQL(
+                    "CREATE UNIQUE INDEX IF NOT EXISTS `index_onboarding_progress_business_id_step_code` ON `onboarding_progress` (`business_id`, `step_code`)"
+                )
+
+                installConstraintTriggers(db)
+                assertForeignKeyCheckClean(db, "pasca migrasi v5 -> v6")
+            }
+        }
+
+        private fun preflightV5DataOrThrow(db: SupportSQLiteDatabase) {
+            assertForeignKeyCheckClean(db, "preflight migrasi v5 -> v6")
+
+            assertZeroViolations(
+                db = db,
+                sql = "SELECT COUNT(*) FROM `businesses` WHERE `business_status` NOT IN ('ACTIVE', 'INACTIVE', 'SUSPENDED')",
+                label = "businesses.business_status tidak valid"
+            )
+            assertZeroViolations(
+                db = db,
+                sql = "SELECT COUNT(*) FROM `businesses` WHERE `registration_status` NOT IN ('LOCAL_ONLY', 'PENDING', 'VERIFIED', 'REJECTED')",
+                label = "businesses.registration_status tidak valid"
+            )
+            assertZeroViolations(
+                db = db,
+                sql = "SELECT COUNT(*) FROM `users` WHERE `role` NOT IN ('OWNER', 'EMPLOYEE')",
+                label = "users.role tidak valid"
+            )
+            assertZeroViolations(
+                db = db,
+                sql = "SELECT COUNT(*) FROM `users` WHERE `status` NOT IN ('ACTIVE', 'INACTIVE')",
+                label = "users.status tidak valid"
+            )
+            assertZeroViolations(
+                db = db,
+                sql = "SELECT COUNT(*) FROM `users` WHERE `must_change_pin` NOT IN (0, 1)",
+                label = "users.must_change_pin tidak valid"
+            )
+            assertZeroViolations(
+                db = db,
+                sql = "SELECT COUNT(*) FROM `user_permissions` WHERE `is_allowed` NOT IN (0, 1)",
+                label = "user_permissions.is_allowed tidak valid"
+            )
+            assertZeroViolations(
+                db = db,
+                sql = "SELECT COUNT(*) FROM `registered_devices` WHERE `device_type` NOT IN ('PHONE', 'TABLET', 'OTHER')",
+                label = "registered_devices.device_type tidak valid"
+            )
+            assertZeroViolations(
+                db = db,
+                sql = "SELECT COUNT(*) FROM `registered_devices` WHERE `status` NOT IN ('ACTIVE', 'REVOKED', 'REPLACED')",
+                label = "registered_devices.status tidak valid"
+            )
+            assertZeroViolations(
+                db = db,
+                sql = "SELECT COUNT(*) FROM `registered_devices` WHERE `is_primary` NOT IN (0, 1)",
+                label = "registered_devices.is_primary tidak valid"
+            )
+            assertZeroViolations(
+                db = db,
+                sql = """
+                    SELECT COUNT(*) FROM (
+                        SELECT `business_id` FROM `registered_devices`
+                        WHERE `is_primary` = 1 AND `status` = 'ACTIVE'
+                        GROUP BY `business_id`
+                        HAVING COUNT(*) > 1
+                    )
+                """.trimIndent(),
+                label = "lebih dari satu perangkat primary ACTIVE per business"
+            )
+            assertZeroViolations(
+                db = db,
+                sql = "SELECT COUNT(*) FROM `user_sessions` WHERE `status` NOT IN ('ACTIVE', 'LOCKED', 'ENDED')",
+                label = "user_sessions.status tidak valid"
+            )
+            assertZeroViolations(
+                db = db,
+                sql = """
+                    SELECT COUNT(*) FROM `user_sessions`
+                    WHERE (`status` = 'ACTIVE' AND (`locked_at` IS NOT NULL OR `ended_at` IS NOT NULL))
+                       OR (`status` = 'LOCKED' AND (`locked_at` IS NULL OR `ended_at` IS NOT NULL))
+                       OR (`status` = 'ENDED' AND `ended_at` IS NULL)
+                """.trimIndent(),
+                label = "user_sessions tidak memenuhi invarian timestamp status/locked_at/ended_at"
+            )
+            assertZeroViolations(
+                db = db,
+                sql = """
+                    SELECT COUNT(*) FROM (
+                        SELECT `business_id`, `device_id` FROM `user_sessions`
+                        WHERE `status` = 'ACTIVE'
+                        GROUP BY `business_id`, `device_id`
+                        HAVING COUNT(*) > 1
+                    )
+                """.trimIndent(),
+                label = "lebih dari satu sesi ACTIVE per perangkat"
+            )
+            assertZeroViolations(
+                db = db,
+                sql = """
+                    SELECT COUNT(*) FROM `business_security_settings`
+                    WHERE `idle_timeout` NOT IN ('FIVE_MINUTES', 'TEN_MINUTES', 'NEVER')
+                       OR `background_timeout` NOT IN ('FIVE_MINUTES', 'TEN_MINUTES', 'NEVER')
+                """.trimIndent(),
+                label = "business_security_settings berisi durasi auto-lock tidak valid"
+            )
+        }
+
+        private fun assertZeroViolations(
+            db: SupportSQLiteDatabase,
+            sql: String,
+            label: String
+        ) {
+            val count = db.query(sql).use { cursor ->
+                if (cursor.moveToFirst()) cursor.getInt(0) else 0
+            }
+            if (count > 0) {
+                throw IllegalStateException(
+                    "Migrasi v5 -> v6 ditolak pada preflight: $label ($count baris melanggar)"
+                )
+            }
+        }
+
+        private fun assertForeignKeyCheckClean(
+            db: SupportSQLiteDatabase,
+            stage: String
+        ) {
+            db.query("PRAGMA foreign_key_check").use { cursor ->
+                if (cursor.moveToFirst()) {
+                    val table = cursor.getString(0)
+                    val rowId = cursor.getLong(1)
+                    val parent = cursor.getString(2)
+                    throw IllegalStateException(
+                        "Migrasi v5 -> v6 mendeteksi pelanggaran foreign key pada $stage: table=$table, rowid=$rowId, parent=$parent"
+                    )
+                }
+            }
+        }
+
+        private fun tableExists(db: SupportSQLiteDatabase, tableName: String): Boolean {
+            return db.query(
+                "SELECT 1 FROM `sqlite_master` WHERE `type` = 'table' AND `name` = ? LIMIT 1",
+                arrayOf(tableName)
+            ).use { cursor -> cursor.moveToFirst() }
+        }
+
         internal fun installConstraintTriggers(db: SupportSQLiteDatabase) {
-            db.execSQL(
-                """
-                CREATE TRIGGER IF NOT EXISTS `trg_registered_devices_one_primary_active_insert`
-                BEFORE INSERT ON `registered_devices`
-                WHEN NEW.`is_primary` = 1 AND NEW.`status` = 'ACTIVE'
-                BEGIN
-                    SELECT RAISE(ABORT, 'UNIQUE constraint failed: max 1 active primary device per business')
-                    WHERE EXISTS (
-                        SELECT 1 FROM `registered_devices`
-                        WHERE `business_id` = NEW.`business_id`
-                          AND `is_primary` = 1
-                          AND `status` = 'ACTIVE'
-                    );
-                END
-                """.trimIndent()
-            )
-            db.execSQL(
-                """
-                CREATE TRIGGER IF NOT EXISTS `trg_registered_devices_one_primary_active_update`
-                BEFORE UPDATE ON `registered_devices`
-                WHEN NEW.`is_primary` = 1 AND NEW.`status` = 'ACTIVE'
-                BEGIN
-                    SELECT RAISE(ABORT, 'UNIQUE constraint failed: max 1 active primary device per business')
-                    WHERE EXISTS (
-                        SELECT 1 FROM `registered_devices`
-                        WHERE `business_id` = NEW.`business_id`
-                          AND `is_primary` = 1
-                          AND `status` = 'ACTIVE'
-                          AND `id` != NEW.`id`
-                    );
-                END
-                """.trimIndent()
-            )
-            db.execSQL(
-                """
-                CREATE TRIGGER IF NOT EXISTS `trg_user_sessions_one_active_per_device_insert`
-                BEFORE INSERT ON `user_sessions`
-                WHEN NEW.`status` = 'ACTIVE'
-                BEGIN
-                    SELECT RAISE(ABORT, 'UNIQUE constraint failed: max 1 active session per device')
-                    WHERE EXISTS (
-                        SELECT 1 FROM `user_sessions`
-                        WHERE `business_id` = NEW.`business_id`
-                          AND `device_id` = NEW.`device_id`
-                          AND `status` = 'ACTIVE'
-                    );
-                END
-                """.trimIndent()
-            )
-            db.execSQL(
-                """
-                CREATE TRIGGER IF NOT EXISTS `trg_user_sessions_one_active_per_device_update`
-                BEFORE UPDATE ON `user_sessions`
-                WHEN NEW.`status` = 'ACTIVE'
-                BEGIN
-                    SELECT RAISE(ABORT, 'UNIQUE constraint failed: max 1 active session per device')
-                    WHERE EXISTS (
-                        SELECT 1 FROM `user_sessions`
-                        WHERE `business_id` = NEW.`business_id`
-                          AND `device_id` = NEW.`device_id`
-                          AND `status` = 'ACTIVE'
-                          AND `id` != NEW.`id`
-                    );
-                END
-                """.trimIndent()
-            )
-            db.execSQL(
-                """
-                CREATE TRIGGER IF NOT EXISTS `trg_business_security_settings_validate_insert`
-                BEFORE INSERT ON `business_security_settings`
-                WHEN NEW.`idle_timeout` NOT IN ('FIVE_MINUTES', 'TEN_MINUTES', 'NEVER')
-                  OR NEW.`background_timeout` NOT IN ('FIVE_MINUTES', 'TEN_MINUTES', 'NEVER')
-                BEGIN
-                    SELECT RAISE(ABORT, 'CHECK constraint failed: invalid auto_lock duration option');
-                END
-                """.trimIndent()
-            )
-            db.execSQL(
-                """
-                CREATE TRIGGER IF NOT EXISTS `trg_business_security_settings_validate_update`
-                BEFORE UPDATE ON `business_security_settings`
-                WHEN NEW.`idle_timeout` NOT IN ('FIVE_MINUTES', 'TEN_MINUTES', 'NEVER')
-                  OR NEW.`background_timeout` NOT IN ('FIVE_MINUTES', 'TEN_MINUTES', 'NEVER')
-                BEGIN
-                    SELECT RAISE(ABORT, 'CHECK constraint failed: invalid auto_lock duration option');
-                END
-                """.trimIndent()
-            )
+            if (tableExists(db, "businesses")) {
+                db.execSQL(
+                    """
+                    CREATE TRIGGER IF NOT EXISTS `trg_businesses_validate_insert`
+                    BEFORE INSERT ON `businesses`
+                    WHEN NEW.`business_status` NOT IN ('ACTIVE', 'INACTIVE', 'SUSPENDED')
+                      OR NEW.`registration_status` NOT IN ('LOCAL_ONLY', 'PENDING', 'VERIFIED', 'REJECTED')
+                    BEGIN
+                        SELECT RAISE(ABORT, 'CHECK constraint failed: invalid businesses status');
+                    END
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    """
+                    CREATE TRIGGER IF NOT EXISTS `trg_businesses_validate_update`
+                    BEFORE UPDATE ON `businesses`
+                    WHEN NEW.`business_status` NOT IN ('ACTIVE', 'INACTIVE', 'SUSPENDED')
+                      OR NEW.`registration_status` NOT IN ('LOCAL_ONLY', 'PENDING', 'VERIFIED', 'REJECTED')
+                    BEGIN
+                        SELECT RAISE(ABORT, 'CHECK constraint failed: invalid businesses status');
+                    END
+                    """.trimIndent()
+                )
+            }
+
+            if (tableExists(db, "users")) {
+                db.execSQL(
+                    """
+                    CREATE TRIGGER IF NOT EXISTS `trg_users_validate_insert`
+                    BEFORE INSERT ON `users`
+                    WHEN NEW.`role` NOT IN ('OWNER', 'EMPLOYEE')
+                      OR NEW.`status` NOT IN ('ACTIVE', 'INACTIVE')
+                      OR NEW.`must_change_pin` NOT IN (0, 1)
+                    BEGIN
+                        SELECT RAISE(ABORT, 'CHECK constraint failed: invalid users attributes');
+                    END
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    """
+                    CREATE TRIGGER IF NOT EXISTS `trg_users_validate_update`
+                    BEFORE UPDATE ON `users`
+                    WHEN NEW.`role` NOT IN ('OWNER', 'EMPLOYEE')
+                      OR NEW.`status` NOT IN ('ACTIVE', 'INACTIVE')
+                      OR NEW.`must_change_pin` NOT IN (0, 1)
+                    BEGIN
+                        SELECT RAISE(ABORT, 'CHECK constraint failed: invalid users attributes');
+                    END
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    """
+                    CREATE TRIGGER IF NOT EXISTS `trg_users_preserve_active_owner`
+                    BEFORE UPDATE ON `users`
+                    WHEN OLD.`role` = 'OWNER'
+                      AND OLD.`status` = 'ACTIVE'
+                      AND (
+                          NEW.`role` != 'OWNER'
+                          OR NEW.`status` != 'ACTIVE'
+                          OR NEW.`business_id` != OLD.`business_id`
+                      )
+                    BEGIN
+                        SELECT RAISE(ABORT, 'Business must retain at least one ACTIVE OWNER')
+                        WHERE NOT EXISTS (
+                            SELECT 1 FROM `users`
+                            WHERE `business_id` = OLD.`business_id`
+                              AND `role` = 'OWNER'
+                              AND `status` = 'ACTIVE'
+                              AND `id` != OLD.`id`
+                        );
+                    END
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    """
+                    CREATE TRIGGER IF NOT EXISTS `trg_users_preserve_active_owner_delete`
+                    BEFORE DELETE ON `users`
+                    WHEN OLD.`role` = 'OWNER' AND OLD.`status` = 'ACTIVE'
+                    BEGIN
+                        SELECT RAISE(ABORT, 'Business must retain at least one ACTIVE OWNER')
+                        WHERE NOT EXISTS (
+                            SELECT 1 FROM `users`
+                            WHERE `business_id` = OLD.`business_id`
+                              AND `role` = 'OWNER'
+                              AND `status` = 'ACTIVE'
+                              AND `id` != OLD.`id`
+                        );
+                    END
+                    """.trimIndent()
+                )
+            }
+
+            if (tableExists(db, "user_permissions")) {
+                db.execSQL(
+                    """
+                    CREATE TRIGGER IF NOT EXISTS `trg_user_permissions_validate_insert`
+                    BEFORE INSERT ON `user_permissions`
+                    WHEN NEW.`is_allowed` NOT IN (0, 1)
+                    BEGIN
+                        SELECT RAISE(ABORT, 'CHECK constraint failed: user_permissions.is_allowed must be 0 or 1');
+                    END
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    """
+                    CREATE TRIGGER IF NOT EXISTS `trg_user_permissions_validate_update`
+                    BEFORE UPDATE ON `user_permissions`
+                    WHEN NEW.`is_allowed` NOT IN (0, 1)
+                    BEGIN
+                        SELECT RAISE(ABORT, 'CHECK constraint failed: user_permissions.is_allowed must be 0 or 1');
+                    END
+                    """.trimIndent()
+                )
+            }
+
+            if (tableExists(db, "registered_devices")) {
+                db.execSQL(
+                    """
+                    CREATE TRIGGER IF NOT EXISTS `trg_registered_devices_validate_insert`
+                    BEFORE INSERT ON `registered_devices`
+                    WHEN NEW.`device_type` NOT IN ('PHONE', 'TABLET', 'OTHER')
+                      OR NEW.`status` NOT IN ('ACTIVE', 'REVOKED', 'REPLACED')
+                      OR NEW.`is_primary` NOT IN (0, 1)
+                    BEGIN
+                        SELECT RAISE(ABORT, 'CHECK constraint failed: invalid registered_devices attributes');
+                    END
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    """
+                    CREATE TRIGGER IF NOT EXISTS `trg_registered_devices_validate_update`
+                    BEFORE UPDATE ON `registered_devices`
+                    WHEN NEW.`device_type` NOT IN ('PHONE', 'TABLET', 'OTHER')
+                      OR NEW.`status` NOT IN ('ACTIVE', 'REVOKED', 'REPLACED')
+                      OR NEW.`is_primary` NOT IN (0, 1)
+                    BEGIN
+                        SELECT RAISE(ABORT, 'CHECK constraint failed: invalid registered_devices attributes');
+                    END
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    """
+                    CREATE TRIGGER IF NOT EXISTS `trg_registered_devices_one_primary_active_insert`
+                    BEFORE INSERT ON `registered_devices`
+                    WHEN NEW.`is_primary` = 1 AND NEW.`status` = 'ACTIVE'
+                    BEGIN
+                        SELECT RAISE(ABORT, 'UNIQUE constraint failed: max 1 active primary device per business')
+                        WHERE EXISTS (
+                            SELECT 1 FROM `registered_devices`
+                            WHERE `business_id` = NEW.`business_id`
+                              AND `is_primary` = 1
+                              AND `status` = 'ACTIVE'
+                        );
+                    END
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    """
+                    CREATE TRIGGER IF NOT EXISTS `trg_registered_devices_one_primary_active_update`
+                    BEFORE UPDATE ON `registered_devices`
+                    WHEN NEW.`is_primary` = 1 AND NEW.`status` = 'ACTIVE'
+                    BEGIN
+                        SELECT RAISE(ABORT, 'UNIQUE constraint failed: max 1 active primary device per business')
+                        WHERE EXISTS (
+                            SELECT 1 FROM `registered_devices`
+                            WHERE `business_id` = NEW.`business_id`
+                              AND `is_primary` = 1
+                              AND `status` = 'ACTIVE'
+                              AND `id` != NEW.`id`
+                        );
+                    END
+                    """.trimIndent()
+                )
+            }
+
+            if (tableExists(db, "user_sessions")) {
+                db.execSQL(
+                    """
+                    CREATE TRIGGER IF NOT EXISTS `trg_user_sessions_validate_insert`
+                    BEFORE INSERT ON `user_sessions`
+                    WHEN NEW.`status` NOT IN ('ACTIVE', 'LOCKED', 'ENDED')
+                      OR (NEW.`status` = 'ACTIVE' AND (NEW.`locked_at` IS NOT NULL OR NEW.`ended_at` IS NOT NULL))
+                      OR (NEW.`status` = 'LOCKED' AND (NEW.`locked_at` IS NULL OR NEW.`ended_at` IS NOT NULL))
+                      OR (NEW.`status` = 'ENDED' AND NEW.`ended_at` IS NULL)
+                    BEGIN
+                        SELECT RAISE(ABORT, 'CHECK constraint failed: invalid user_sessions state or timestamps');
+                    END
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    """
+                    CREATE TRIGGER IF NOT EXISTS `trg_user_sessions_validate_update`
+                    BEFORE UPDATE ON `user_sessions`
+                    WHEN NEW.`status` NOT IN ('ACTIVE', 'LOCKED', 'ENDED')
+                      OR (NEW.`status` = 'ACTIVE' AND (NEW.`locked_at` IS NOT NULL OR NEW.`ended_at` IS NOT NULL))
+                      OR (NEW.`status` = 'LOCKED' AND (NEW.`locked_at` IS NULL OR NEW.`ended_at` IS NOT NULL))
+                      OR (NEW.`status` = 'ENDED' AND NEW.`ended_at` IS NULL)
+                    BEGIN
+                        SELECT RAISE(ABORT, 'CHECK constraint failed: invalid user_sessions state or timestamps');
+                    END
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    """
+                    CREATE TRIGGER IF NOT EXISTS `trg_user_sessions_one_active_per_device_insert`
+                    BEFORE INSERT ON `user_sessions`
+                    WHEN NEW.`status` = 'ACTIVE'
+                    BEGIN
+                        SELECT RAISE(ABORT, 'UNIQUE constraint failed: max 1 active session per device')
+                        WHERE EXISTS (
+                            SELECT 1 FROM `user_sessions`
+                            WHERE `business_id` = NEW.`business_id`
+                              AND `device_id` = NEW.`device_id`
+                              AND `status` = 'ACTIVE'
+                        );
+                    END
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    """
+                    CREATE TRIGGER IF NOT EXISTS `trg_user_sessions_one_active_per_device_update`
+                    BEFORE UPDATE ON `user_sessions`
+                    WHEN NEW.`status` = 'ACTIVE'
+                    BEGIN
+                        SELECT RAISE(ABORT, 'UNIQUE constraint failed: max 1 active session per device')
+                        WHERE EXISTS (
+                            SELECT 1 FROM `user_sessions`
+                            WHERE `business_id` = NEW.`business_id`
+                              AND `device_id` = NEW.`device_id`
+                              AND `status` = 'ACTIVE'
+                              AND `id` != NEW.`id`
+                        );
+                    END
+                    """.trimIndent()
+                )
+            }
+
+            if (tableExists(db, "business_security_settings")) {
+                db.execSQL(
+                    """
+                    CREATE TRIGGER IF NOT EXISTS `trg_business_security_settings_validate_insert`
+                    BEFORE INSERT ON `business_security_settings`
+                    WHEN NEW.`idle_timeout` NOT IN ('FIVE_MINUTES', 'TEN_MINUTES', 'NEVER')
+                      OR NEW.`background_timeout` NOT IN ('FIVE_MINUTES', 'TEN_MINUTES', 'NEVER')
+                    BEGIN
+                        SELECT RAISE(ABORT, 'CHECK constraint failed: invalid auto_lock duration option');
+                    END
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    """
+                    CREATE TRIGGER IF NOT EXISTS `trg_business_security_settings_validate_update`
+                    BEFORE UPDATE ON `business_security_settings`
+                    WHEN NEW.`idle_timeout` NOT IN ('FIVE_MINUTES', 'TEN_MINUTES', 'NEVER')
+                      OR NEW.`background_timeout` NOT IN ('FIVE_MINUTES', 'TEN_MINUTES', 'NEVER')
+                    BEGIN
+                        SELECT RAISE(ABORT, 'CHECK constraint failed: invalid auto_lock duration option');
+                    END
+                    """.trimIndent()
+                )
+            }
+
+            if (tableExists(db, "audit_logs")) {
+                db.execSQL(
+                    """
+                    CREATE TRIGGER IF NOT EXISTS `trg_audit_logs_validate_insert`
+                    BEFORE INSERT ON `audit_logs`
+                    WHEN trim(NEW.`action`) = ''
+                      OR trim(NEW.`entity_type`) = ''
+                      OR trim(NEW.`entity_id`) = ''
+                      OR NEW.`actor_type` NOT IN ('USER', 'SYSTEM', 'ADMIN')
+                      OR (NEW.`actor_type` = 'USER' AND NEW.`actor_user_id` IS NULL)
+                      OR (NEW.`actor_type` IN ('SYSTEM', 'ADMIN') AND NEW.`actor_user_id` IS NOT NULL)
+                    BEGIN
+                        SELECT RAISE(ABORT, 'CHECK constraint failed: invalid audit_logs metadata or actor invariant');
+                    END
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    """
+                    CREATE TRIGGER IF NOT EXISTS `trg_audit_logs_actor_active_insert`
+                    BEFORE INSERT ON `audit_logs`
+                    WHEN NEW.`actor_type` = 'USER'
+                    BEGIN
+                        SELECT RAISE(ABORT, 'audit_logs USER actor must exist and be ACTIVE in same business')
+                        WHERE NOT EXISTS (
+                            SELECT 1 FROM `users`
+                            WHERE `business_id` = NEW.`business_id`
+                              AND `id` = NEW.`actor_user_id`
+                              AND `status` = 'ACTIVE'
+                        );
+                    END
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    """
+                    CREATE TRIGGER IF NOT EXISTS `trg_audit_logs_no_update`
+                    BEFORE UPDATE ON `audit_logs`
+                    BEGIN
+                        SELECT RAISE(ABORT, 'audit_logs is append-only');
+                    END
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    """
+                    CREATE TRIGGER IF NOT EXISTS `trg_audit_logs_no_delete`
+                    BEFORE DELETE ON `audit_logs`
+                    BEGIN
+                        SELECT RAISE(ABORT, 'audit_logs is append-only');
+                    END
+                    """.trimIndent()
+                )
+            }
+
+            if (tableExists(db, "onboarding_progress")) {
+                db.execSQL(
+                    """
+                    CREATE TRIGGER IF NOT EXISTS `trg_onboarding_progress_validate_insert`
+                    BEFORE INSERT ON `onboarding_progress`
+                    WHEN trim(NEW.`step_code`) = ''
+                      OR NEW.`status` NOT IN ('NOT_STARTED', 'IN_PROGRESS', 'COMPLETED', 'SKIPPED')
+                      OR (NEW.`status` IN ('COMPLETED', 'SKIPPED') AND NEW.`completed_at` IS NULL)
+                      OR (NEW.`status` IN ('NOT_STARTED', 'IN_PROGRESS') AND NEW.`completed_at` IS NOT NULL)
+                    BEGIN
+                        SELECT RAISE(ABORT, 'CHECK constraint failed: invalid onboarding_progress state or completed_at');
+                    END
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    """
+                    CREATE TRIGGER IF NOT EXISTS `trg_onboarding_progress_validate_update`
+                    BEFORE UPDATE ON `onboarding_progress`
+                    WHEN trim(NEW.`step_code`) = ''
+                      OR NEW.`status` NOT IN ('NOT_STARTED', 'IN_PROGRESS', 'COMPLETED', 'SKIPPED')
+                      OR (NEW.`status` IN ('COMPLETED', 'SKIPPED') AND NEW.`completed_at` IS NULL)
+                      OR (NEW.`status` IN ('NOT_STARTED', 'IN_PROGRESS') AND NEW.`completed_at` IS NOT NULL)
+                    BEGIN
+                        SELECT RAISE(ABORT, 'CHECK constraint failed: invalid onboarding_progress state or completed_at');
+                    END
+                    """.trimIndent()
+                )
+            }
         }
 
         private val constraintCallback = object : Callback() {
@@ -298,6 +763,9 @@ abstract class AppDatabase : RoomDatabase() {
             override fun onOpen(db: SupportSQLiteDatabase) {
                 super.onOpen(db)
                 if (!db.isReadOnly) {
+                    if (!db.inTransaction()) {
+                        db.setForeignKeyConstraintsEnabled(true)
+                    }
                     installConstraintTriggers(db)
                 }
             }
@@ -313,12 +781,25 @@ abstract class AppDatabase : RoomDatabase() {
                     AppDatabase::class.java,
                     DATABASE_NAME
                 )
-                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
+                    .addMigrations(
+                        MIGRATION_1_2,
+                        MIGRATION_2_3,
+                        MIGRATION_3_4,
+                        MIGRATION_4_5,
+                        MIGRATION_5_6
+                    )
                     .addCallback(constraintCallback)
                     .build()
                     .also { created ->
                         instance = created
                     }
+            }
+        }
+
+        internal fun resetInstanceForTesting() {
+            synchronized(this) {
+                instance?.close()
+                instance = null
             }
         }
     }

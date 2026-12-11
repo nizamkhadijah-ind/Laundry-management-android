@@ -1,9 +1,13 @@
 package com.nizamkhadijah.laundrymanagement.data.repository
 
 import com.nizamkhadijah.laundrymanagement.data.local.database.AppDatabase
+import com.nizamkhadijah.laundrymanagement.data.local.entity.AuditLogEntity
 import com.nizamkhadijah.laundrymanagement.data.local.entity.RegisteredDeviceEntity
 import com.nizamkhadijah.laundrymanagement.data.local.entity.UserEntity
 import com.nizamkhadijah.laundrymanagement.data.local.entity.UserSessionEntity
+import com.nizamkhadijah.laundrymanagement.domain.model.AuditAction
+import com.nizamkhadijah.laundrymanagement.domain.model.AuditActorType
+import com.nizamkhadijah.laundrymanagement.domain.model.AuditEntityType
 import com.nizamkhadijah.laundrymanagement.domain.model.BusinessStatus
 import com.nizamkhadijah.laundrymanagement.domain.model.DeviceStatus
 import com.nizamkhadijah.laundrymanagement.domain.model.DeviceType
@@ -14,6 +18,7 @@ import com.nizamkhadijah.laundrymanagement.domain.model.UserRole
 import com.nizamkhadijah.laundrymanagement.domain.model.UserSession
 import com.nizamkhadijah.laundrymanagement.domain.model.UserSessionStatus
 import com.nizamkhadijah.laundrymanagement.domain.model.UserStatus
+import com.nizamkhadijah.laundrymanagement.domain.security.AuditPayloadSerializer
 import com.nizamkhadijah.laundrymanagement.domain.security.PinHashVerificationOutcome
 import com.nizamkhadijah.laundrymanagement.domain.security.PinHasher
 import com.nizamkhadijah.laundrymanagement.domain.security.ProcessAuthSessionStore
@@ -43,6 +48,7 @@ class UserSessionRepositoryImpl(
     private val userDao = database.userDao()
     private val deviceDao = database.registeredDeviceDao()
     private val sessionDao = database.userSessionDao()
+    private val auditLogDao = database.auditLogDao()
     private val sessionMutex = Mutex()
 
     override suspend fun startSessionAfterSetup(
@@ -183,11 +189,25 @@ class UserSessionRepositoryImpl(
                                 UserSessionStatus.ENDED -> SessionActionResult.SessionAlreadyEnded
                                 UserSessionStatus.LOCKED -> SessionActionResult.Locked(session.toDomain())
                                 UserSessionStatus.ACTIVE -> {
-                                    sessionDao.lockActiveSessionSync(
+                                    val lockedRows = sessionDao.lockActiveSessionSync(
                                         sessionId = session.id,
                                         businessId = trimmedBusinessId,
                                         lockedAt = nowUtcMillis
                                     )
+                                    if (lockedRows > 0) {
+                                        recordSessionTransitionAuditSync(
+                                            businessId = trimmedBusinessId,
+                                            preferredActorUserId = session.userId,
+                                            action = AuditAction.SESSION_LOCKED,
+                                            sessionId = session.id,
+                                            deviceId = session.deviceId,
+                                            beforeStatus = UserSessionStatus.ACTIVE.name,
+                                            afterStatus = UserSessionStatus.LOCKED.name,
+                                            reason = null,
+                                            correlationId = null,
+                                            createdAt = nowUtcMillis
+                                        )
+                                    }
                                     val updated = sessionDao.getSessionByIdSync(session.id)
                                         ?: session.copy(
                                             status = UserSessionStatus.LOCKED.name,
@@ -234,11 +254,25 @@ class UserSessionRepositoryImpl(
                                 deviceId = trimmedDeviceId
                             ) ?: return@Callable null
 
-                            sessionDao.lockActiveSessionSync(
+                            val lockedRows = sessionDao.lockActiveSessionSync(
                                 sessionId = active.id,
                                 businessId = trimmedBusinessId,
                                 lockedAt = nowUtcMillis
                             )
+                            if (lockedRows > 0) {
+                                recordSessionTransitionAuditSync(
+                                    businessId = trimmedBusinessId,
+                                    preferredActorUserId = active.userId,
+                                    action = AuditAction.SESSION_LOCKED,
+                                    sessionId = active.id,
+                                    deviceId = active.deviceId,
+                                    beforeStatus = UserSessionStatus.ACTIVE.name,
+                                    afterStatus = UserSessionStatus.LOCKED.name,
+                                    reason = null,
+                                    correlationId = null,
+                                    createdAt = nowUtcMillis
+                                )
+                            }
                             val updated = sessionDao.getSessionByIdSync(active.id)
                                 ?: active.copy(
                                     status = UserSessionStatus.LOCKED.name,
@@ -341,11 +375,32 @@ class UserSessionRepositoryImpl(
 
                             if (currentStatus == UserSessionStatus.LOCKED) {
                                 // Ensure no stale ACTIVE session exists on this device before unlocking
-                                sessionDao.lockAllActiveSessionsOnDeviceSync(
+                                val conflictingActive = sessionDao.getActiveSessionsOnDeviceSync(
                                     businessId = trimmedBusinessId,
-                                    deviceId = trimmedDeviceId,
-                                    lockedAt = nowUtcMillis
-                                )
+                                    deviceId = trimmedDeviceId
+                                ).filter { it.id != session.id }
+                                val correlationId = if (conflictingActive.isNotEmpty()) uuidGenerator() else null
+                                if (conflictingActive.isNotEmpty()) {
+                                    sessionDao.lockAllActiveSessionsOnDeviceSync(
+                                        businessId = trimmedBusinessId,
+                                        deviceId = trimmedDeviceId,
+                                        lockedAt = nowUtcMillis
+                                    )
+                                    conflictingActive.forEach { priorSession ->
+                                        recordSessionTransitionAuditSync(
+                                            businessId = trimmedBusinessId,
+                                            preferredActorUserId = validCtx.user.id,
+                                            action = AuditAction.SESSION_LOCKED,
+                                            sessionId = priorSession.id,
+                                            deviceId = priorSession.deviceId,
+                                            beforeStatus = UserSessionStatus.ACTIVE.name,
+                                            afterStatus = UserSessionStatus.LOCKED.name,
+                                            reason = "AUTO_LOCKED_ON_SESSION_RESUME",
+                                            correlationId = correlationId,
+                                            createdAt = nowUtcMillis
+                                        )
+                                    }
+                                }
                                 val resumedRows = sessionDao.resumeLockedSessionSync(
                                     sessionId = session.id,
                                     businessId = trimmedBusinessId,
@@ -354,6 +409,18 @@ class UserSessionRepositoryImpl(
                                 if (resumedRows == 0) {
                                     return@Callable SessionActionResult.SessionAlreadyEnded
                                 }
+                                recordSessionTransitionAuditSync(
+                                    businessId = trimmedBusinessId,
+                                    preferredActorUserId = validCtx.user.id,
+                                    action = AuditAction.SESSION_UNLOCKED,
+                                    sessionId = session.id,
+                                    deviceId = validCtx.device.id,
+                                    beforeStatus = UserSessionStatus.LOCKED.name,
+                                    afterStatus = UserSessionStatus.ACTIVE.name,
+                                    reason = null,
+                                    correlationId = correlationId,
+                                    createdAt = nowUtcMillis
+                                )
                             } else {
                                 // Already ACTIVE; check no other session conflict
                                 val active = sessionDao.getActiveSessionOnDeviceSync(trimmedBusinessId, trimmedDeviceId)
@@ -432,11 +499,25 @@ class UserSessionRepositoryImpl(
                             if (status == UserSessionStatus.ENDED) {
                                 return@Callable SessionActionResult.Ended(session.toDomain())
                             }
-                            sessionDao.endSessionSync(
+                            val endedRows = sessionDao.endSessionSync(
                                 sessionId = session.id,
                                 businessId = trimmedBusinessId,
                                 endedAt = nowUtcMillis
                             )
+                            if (endedRows > 0) {
+                                recordSessionTransitionAuditSync(
+                                    businessId = trimmedBusinessId,
+                                    preferredActorUserId = session.userId,
+                                    action = AuditAction.SESSION_ENDED,
+                                    sessionId = session.id,
+                                    deviceId = session.deviceId,
+                                    beforeStatus = status.name,
+                                    afterStatus = UserSessionStatus.ENDED.name,
+                                    reason = null,
+                                    correlationId = null,
+                                    createdAt = nowUtcMillis
+                                )
+                            }
                             val ended = sessionDao.getSessionByIdSync(session.id)
                                 ?: session.copy(
                                     status = UserSessionStatus.ENDED.name,
@@ -534,9 +615,31 @@ class UserSessionRepositoryImpl(
             withContext(ioDispatcher) {
                 if (sessionStore.getAuthenticatedSession() == null) {
                     runCatching {
-                        sessionDao.lockAllActiveSessionsForBusiness(
-                            businessId = trimmedBusinessId,
-                            lockedAt = utcTimeProvider()
+                        val nowUtcMillis = utcTimeProvider()
+                        database.runInTransaction(
+                            Callable {
+                                val activeSessions = sessionDao.getActiveSessionsForBusinessSync(trimmedBusinessId)
+                                if (activeSessions.isNotEmpty()) {
+                                    sessionDao.lockAllActiveSessionsForBusinessSync(
+                                        businessId = trimmedBusinessId,
+                                        lockedAt = nowUtcMillis
+                                    )
+                                    activeSessions.forEach { activeSession ->
+                                        recordSessionTransitionAuditSync(
+                                            businessId = trimmedBusinessId,
+                                            preferredActorUserId = null,
+                                            action = AuditAction.SESSION_LOCKED,
+                                            sessionId = activeSession.id,
+                                            deviceId = activeSession.deviceId,
+                                            beforeStatus = UserSessionStatus.ACTIVE.name,
+                                            afterStatus = UserSessionStatus.LOCKED.name,
+                                            reason = "COLD_START_RECONCILIATION",
+                                            correlationId = null,
+                                            createdAt = nowUtcMillis
+                                        )
+                                    }
+                                }
+                            }
                         )
                     }.onFailure { throwable ->
                         if (throwable is CancellationException) throw throwable
@@ -687,11 +790,32 @@ class UserSessionRepositoryImpl(
         val valid = ctx as ContextValidation.Valid
 
         // Lock any existing ACTIVE session on this device (ACTIVE -> LOCKED, never ENDED)
-        sessionDao.lockAllActiveSessionsOnDeviceSync(
+        val priorActiveSessions = sessionDao.getActiveSessionsOnDeviceSync(
             businessId = businessId,
-            deviceId = deviceId,
-            lockedAt = nowUtcMillis
+            deviceId = deviceId
         )
+        val correlationId = if (priorActiveSessions.isNotEmpty()) uuidGenerator() else null
+        if (priorActiveSessions.isNotEmpty()) {
+            sessionDao.lockAllActiveSessionsOnDeviceSync(
+                businessId = businessId,
+                deviceId = deviceId,
+                lockedAt = nowUtcMillis
+            )
+            priorActiveSessions.forEach { priorSession ->
+                recordSessionTransitionAuditSync(
+                    businessId = businessId,
+                    preferredActorUserId = valid.user.id,
+                    action = AuditAction.SESSION_LOCKED,
+                    sessionId = priorSession.id,
+                    deviceId = priorSession.deviceId,
+                    beforeStatus = UserSessionStatus.ACTIVE.name,
+                    afterStatus = UserSessionStatus.LOCKED.name,
+                    reason = "REPLACED_BY_NEW_SESSION",
+                    correlationId = correlationId,
+                    createdAt = nowUtcMillis
+                )
+            }
+        }
 
         val newSessionEntity = UserSessionEntity(
             id = newSessionId,
@@ -705,6 +829,32 @@ class UserSessionRepositoryImpl(
             status = UserSessionStatus.ACTIVE.name
         )
         sessionDao.insertSync(newSessionEntity)
+
+        auditLogDao.insertSync(
+            AuditLogEntity(
+                id = uuidGenerator(),
+                businessId = businessId,
+                actorUserId = valid.user.id,
+                actorType = AuditActorType.USER.name,
+                action = AuditAction.SESSION_STARTED,
+                entityType = AuditEntityType.USER_SESSION,
+                entityId = newSessionEntity.id,
+                beforeData = null,
+                afterData = AuditPayloadSerializer.serializeForAction(
+                    action = AuditAction.SESSION_STARTED,
+                    fields = mapOf(
+                        "session_id" to newSessionEntity.id,
+                        "user_id" to newSessionEntity.userId,
+                        "device_id" to newSessionEntity.deviceId,
+                        "status" to newSessionEntity.status
+                    )
+                ),
+                reason = null,
+                deviceId = valid.device.id,
+                correlationId = correlationId,
+                createdAt = nowUtcMillis
+            )
+        )
 
         userDao.updateLastLoginAtSync(
             userId = valid.user.id,
@@ -743,13 +893,35 @@ class UserSessionRepositoryImpl(
             return ctx.result
         }
         val valid = ctx as ContextValidation.Valid
+        val correlationId = uuidGenerator()
 
         // Lock any existing ACTIVE session on this device (ACTIVE -> LOCKED, never ENDED)
-        sessionDao.lockAllActiveSessionsOnDeviceSync(
+        val priorActiveSessions = sessionDao.getActiveSessionsOnDeviceSync(
             businessId = businessId,
-            deviceId = deviceId,
-            lockedAt = nowUtcMillis
+            deviceId = deviceId
         )
+        val primaryPriorSession = priorActiveSessions.firstOrNull()
+        if (priorActiveSessions.isNotEmpty()) {
+            sessionDao.lockAllActiveSessionsOnDeviceSync(
+                businessId = businessId,
+                deviceId = deviceId,
+                lockedAt = nowUtcMillis
+            )
+            priorActiveSessions.forEach { priorSession ->
+                recordSessionTransitionAuditSync(
+                    businessId = businessId,
+                    preferredActorUserId = valid.user.id,
+                    action = AuditAction.SESSION_LOCKED,
+                    sessionId = priorSession.id,
+                    deviceId = priorSession.deviceId,
+                    beforeStatus = UserSessionStatus.ACTIVE.name,
+                    afterStatus = UserSessionStatus.LOCKED.name,
+                    reason = "USER_SWITCH",
+                    correlationId = correlationId,
+                    createdAt = nowUtcMillis
+                )
+            }
+        }
 
         val existingLocked = sessionDao.getLatestLockedSessionForUserOnDeviceSync(
             businessId = businessId,
@@ -757,7 +929,7 @@ class UserSessionRepositoryImpl(
             deviceId = valid.device.id
         )
 
-        val activeSessionEntity = if (
+        val resumedEntity = if (
             existingLocked != null &&
             existingLocked.status == UserSessionStatus.LOCKED.name &&
             existingLocked.endedAt == null
@@ -778,19 +950,94 @@ class UserSessionRepositoryImpl(
             }
         } else {
             null
-        } ?: UserSessionEntity(
-            id = fallbackNewSessionId,
-            businessId = businessId,
-            userId = valid.user.id,
-            deviceId = valid.device.id,
-            startedAt = nowUtcMillis,
-            lastActivityAt = nowUtcMillis,
-            lockedAt = null,
-            endedAt = null,
-            status = UserSessionStatus.ACTIVE.name
-        ).also { newEntity ->
-            sessionDao.insertSync(newEntity)
         }
+
+        val activeSessionEntity = if (resumedEntity != null) {
+            recordSessionTransitionAuditSync(
+                businessId = businessId,
+                preferredActorUserId = valid.user.id,
+                action = AuditAction.SESSION_UNLOCKED,
+                sessionId = resumedEntity.id,
+                deviceId = valid.device.id,
+                beforeStatus = UserSessionStatus.LOCKED.name,
+                afterStatus = UserSessionStatus.ACTIVE.name,
+                reason = "USER_SWITCH",
+                correlationId = correlationId,
+                createdAt = nowUtcMillis
+            )
+            resumedEntity
+        } else {
+            val newEntity = UserSessionEntity(
+                id = fallbackNewSessionId,
+                businessId = businessId,
+                userId = valid.user.id,
+                deviceId = valid.device.id,
+                startedAt = nowUtcMillis,
+                lastActivityAt = nowUtcMillis,
+                lockedAt = null,
+                endedAt = null,
+                status = UserSessionStatus.ACTIVE.name
+            )
+            sessionDao.insertSync(newEntity)
+            auditLogDao.insertSync(
+                AuditLogEntity(
+                    id = uuidGenerator(),
+                    businessId = businessId,
+                    actorUserId = valid.user.id,
+                    actorType = AuditActorType.USER.name,
+                    action = AuditAction.SESSION_STARTED,
+                    entityType = AuditEntityType.USER_SESSION,
+                    entityId = newEntity.id,
+                    beforeData = null,
+                    afterData = AuditPayloadSerializer.serializeForAction(
+                        action = AuditAction.SESSION_STARTED,
+                        fields = mapOf(
+                            "session_id" to newEntity.id,
+                            "user_id" to newEntity.userId,
+                            "device_id" to newEntity.deviceId,
+                            "status" to newEntity.status
+                        )
+                    ),
+                    reason = "USER_SWITCH",
+                    deviceId = valid.device.id,
+                    correlationId = correlationId,
+                    createdAt = nowUtcMillis
+                )
+            )
+            newEntity
+        }
+
+        auditLogDao.insertSync(
+            AuditLogEntity(
+                id = uuidGenerator(),
+                businessId = businessId,
+                actorUserId = valid.user.id,
+                actorType = AuditActorType.USER.name,
+                action = AuditAction.USER_SWITCHED,
+                entityType = AuditEntityType.USER_SESSION,
+                entityId = activeSessionEntity.id,
+                beforeData = AuditPayloadSerializer.serializeForAction(
+                    action = AuditAction.USER_SWITCHED,
+                    fields = mapOf(
+                        "previous_session_id" to primaryPriorSession?.id,
+                        "previous_user_id" to primaryPriorSession?.userId,
+                        "device_id" to valid.device.id
+                    )
+                ),
+                afterData = AuditPayloadSerializer.serializeForAction(
+                    action = AuditAction.USER_SWITCHED,
+                    fields = mapOf(
+                        "new_session_id" to activeSessionEntity.id,
+                        "new_user_id" to valid.user.id,
+                        "device_id" to valid.device.id
+                    )
+                ),
+                reason = null,
+                deviceId = valid.device.id,
+                correlationId = correlationId,
+                createdAt = nowUtcMillis
+            )
+        )
 
         userDao.updateLastLoginAtSync(
             userId = valid.user.id,
@@ -811,6 +1058,62 @@ class UserSessionRepositoryImpl(
             user = refreshedUser.toDomain(),
             device = refreshedDevice.toDomain()
         )
+    }
+
+    private fun recordSessionTransitionAuditSync(
+        businessId: String,
+        preferredActorUserId: String?,
+        action: String,
+        sessionId: String,
+        deviceId: String,
+        beforeStatus: String,
+        afterStatus: String,
+        reason: String?,
+        correlationId: String?,
+        createdAt: Long
+    ) {
+        val (actorType, actorUserId) = resolveSessionActorSync(businessId, preferredActorUserId)
+        auditLogDao.insertSync(
+            AuditLogEntity(
+                id = uuidGenerator(),
+                businessId = businessId,
+                actorUserId = actorUserId,
+                actorType = actorType.name,
+                action = action,
+                entityType = AuditEntityType.USER_SESSION,
+                entityId = sessionId,
+                beforeData = AuditPayloadSerializer.serializeForAction(
+                    action = action,
+                    fields = mapOf("status" to beforeStatus)
+                ),
+                afterData = AuditPayloadSerializer.serializeForAction(
+                    action = action,
+                    fields = mapOf(
+                        "status" to afterStatus,
+                        "device_id" to deviceId
+                    )
+                ),
+                reason = reason,
+                deviceId = deviceId,
+                correlationId = correlationId,
+                createdAt = createdAt
+            )
+        )
+    }
+
+    private fun resolveSessionActorSync(
+        businessId: String,
+        preferredActorUserId: String?
+    ): Pair<AuditActorType, String?> {
+        val trimmedId = preferredActorUserId?.trim()?.takeIf { it.isNotEmpty() }
+            ?: return AuditActorType.SYSTEM to null
+        val user = userDao.getUserByIdSync(trimmedId) ?: return AuditActorType.SYSTEM to null
+        val userStatus = runCatching { UserStatus.fromStorage(user.status) }.getOrNull()
+        return if (user.businessId == businessId && userStatus == UserStatus.ACTIVE) {
+            AuditActorType.USER to user.id
+        } else {
+            AuditActorType.SYSTEM to null
+        }
     }
 
     private fun validateTargetContextSync(

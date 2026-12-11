@@ -3,13 +3,20 @@ package com.nizamkhadijah.laundrymanagement.data.repository
 import com.nizamkhadijah.laundrymanagement.data.local.dao.CreateInitialOwnerDaoOutcome
 import com.nizamkhadijah.laundrymanagement.data.local.dao.UserDao
 import com.nizamkhadijah.laundrymanagement.data.local.database.AppDatabase
+import com.nizamkhadijah.laundrymanagement.data.local.entity.AuditLogEntity
 import com.nizamkhadijah.laundrymanagement.data.local.entity.UserEntity
+import com.nizamkhadijah.laundrymanagement.domain.model.AuditAction
+import com.nizamkhadijah.laundrymanagement.domain.model.AuditActorType
+import com.nizamkhadijah.laundrymanagement.domain.model.AuditEntityType
 import com.nizamkhadijah.laundrymanagement.domain.model.BusinessStatus
 import com.nizamkhadijah.laundrymanagement.domain.model.CreatedEmployeeOutcome
 import com.nizamkhadijah.laundrymanagement.domain.model.EmployeeCreationResult
 import com.nizamkhadijah.laundrymanagement.domain.model.EmployeeFormField
 import com.nizamkhadijah.laundrymanagement.domain.model.EmployeeListResult
+import com.nizamkhadijah.laundrymanagement.domain.model.EmployeePinResetOutcome
+import com.nizamkhadijah.laundrymanagement.domain.model.EmployeePinResetResult
 import com.nizamkhadijah.laundrymanagement.domain.model.EmployeeStatusUpdateResult
+import com.nizamkhadijah.laundrymanagement.domain.model.EmployeeUpdateResult
 import com.nizamkhadijah.laundrymanagement.domain.model.FirstLoginPinChangeResult
 import com.nizamkhadijah.laundrymanagement.domain.model.PinVerificationResult
 import com.nizamkhadijah.laundrymanagement.domain.model.User
@@ -17,6 +24,7 @@ import com.nizamkhadijah.laundrymanagement.domain.model.UserResult
 import com.nizamkhadijah.laundrymanagement.domain.model.UserRole
 import com.nizamkhadijah.laundrymanagement.domain.model.UserSessionStatus
 import com.nizamkhadijah.laundrymanagement.domain.model.UserStatus
+import com.nizamkhadijah.laundrymanagement.domain.security.AuditPayloadSerializer
 import com.nizamkhadijah.laundrymanagement.domain.security.AuthenticatedOwnerSession
 import com.nizamkhadijah.laundrymanagement.domain.security.LeaseExecutionResult
 import com.nizamkhadijah.laundrymanagement.domain.security.PinHashVerificationOutcome
@@ -262,6 +270,33 @@ class UserRepositoryImpl(
                                             mustChangePin = 1
                                         )
                                         db.userDao().insertSync(employeeEntity)
+                                        db.auditLogDao().insertSync(
+                                            AuditLogEntity(
+                                                id = uuidGenerator(),
+                                                businessId = sessionBusinessId,
+                                                actorUserId = sessionActorId,
+                                                actorType = AuditActorType.USER.name,
+                                                action = AuditAction.EMPLOYEE_CREATED,
+                                                entityType = AuditEntityType.USER,
+                                                entityId = employeeEntity.id,
+                                                beforeData = null,
+                                                afterData = AuditPayloadSerializer.serializeForAction(
+                                                    action = AuditAction.EMPLOYEE_CREATED,
+                                                    fields = mapOf(
+                                                        "user_id" to employeeEntity.id,
+                                                        "role" to employeeEntity.role,
+                                                        "status" to employeeEntity.status,
+                                                        "display_name" to employeeEntity.displayName,
+                                                        "phone" to employeeEntity.phone,
+                                                        "must_change_pin" to (employeeEntity.mustChangePin == 1)
+                                                    )
+                                                ),
+                                                reason = null,
+                                                deviceId = resolveValidatedDeviceIdSync(db, sessionBusinessId, session),
+                                                correlationId = null,
+                                                createdAt = nowUtcMillis
+                                            )
+                                        )
                                         EmployeeCreationResult.Created(
                                             CreatedEmployeeOutcome(
                                                 user = employeeEntity.toDomain(),
@@ -280,6 +315,135 @@ class UserRepositoryImpl(
                     } catch (e: Exception) {
                         EmployeeCreationResult.DatabaseError(
                             message = "Gagal mendaftarkan akun karyawan ke database lokal",
+                            cause = e
+                        )
+                    }
+                }
+            }
+        } finally {
+            lease.close()
+        }
+    }
+
+    override suspend fun updateEmployee(
+        targetUserId: String,
+        displayName: String,
+        phone: String?
+    ): EmployeeUpdateResult {
+        val trimmedTargetId = targetUserId.trim()
+        if (trimmedTargetId.isEmpty()) {
+            return EmployeeUpdateResult.TargetUserNotFound
+        }
+        val trimmedName = displayName.trim()
+        if (trimmedName.isEmpty()) {
+            return EmployeeUpdateResult.ValidationError(
+                field = EmployeeFormField.DISPLAY_NAME,
+                message = "Nama karyawan wajib diisi"
+            )
+        }
+        val normalizedPhone = phone?.trim()?.takeIf { it.isNotEmpty() }
+
+        val db = database ?: return EmployeeUpdateResult.UnauthenticatedSession
+        val store = sessionStore ?: return EmployeeUpdateResult.UnauthenticatedSession
+        val lease = store.acquireMutationLease()
+            ?: return EmployeeUpdateResult.UnauthenticatedSession
+
+        return try {
+            val session = lease.session
+            val sessionBusinessId = session.businessId.trim()
+            val sessionActorId = session.ownerId.trim()
+            if (sessionBusinessId.isEmpty() || sessionActorId.isEmpty()) {
+                return EmployeeUpdateResult.InvalidSession
+            }
+
+            writeMutex.withLock {
+                withContext(ioDispatcher) {
+                    coroutineContext.ensureActive()
+                    lease.invalidationReasonOrNull()?.let { reason ->
+                        return@withContext reason.toUpdateRejection()
+                    }
+
+                    try {
+                        val nowUtcMillis = utcTimeProvider()
+                        coroutineContext.ensureActive()
+
+                        when (
+                            val execution = store.executeWithVerifiedLease(lease) {
+                                db.runInTransaction(
+                                    Callable {
+                                        validateActiveOwnerSessionSync(db, session)?.let { failure ->
+                                            return@Callable failure.toUpdateRejection()
+                                        }
+
+                                        val target = db.userDao().getUserByIdSync(trimmedTargetId)
+                                            ?: return@Callable EmployeeUpdateResult.TargetUserNotFound
+                                        if (target.businessId != sessionBusinessId) {
+                                            return@Callable EmployeeUpdateResult.TenantMismatch
+                                        }
+                                        val targetRole = runCatching { UserRole.fromStorage(target.role) }.getOrNull()
+                                        if (targetRole != UserRole.EMPLOYEE) {
+                                            return@Callable EmployeeUpdateResult.TargetNotEmployee
+                                        }
+
+                                        if (target.displayName == trimmedName && target.phone == normalizedPhone) {
+                                            return@Callable EmployeeUpdateResult.Updated(target.toDomain())
+                                        }
+
+                                        val updatedRows = db.userDao().updateEmployeeProfileSync(
+                                            userId = target.id,
+                                            businessId = sessionBusinessId,
+                                            displayName = trimmedName,
+                                            phone = normalizedPhone
+                                        )
+                                        if (updatedRows != 1) {
+                                            return@Callable EmployeeUpdateResult.TargetUserNotFound
+                                        }
+
+                                        db.auditLogDao().insertSync(
+                                            AuditLogEntity(
+                                                id = uuidGenerator(),
+                                                businessId = sessionBusinessId,
+                                                actorUserId = sessionActorId,
+                                                actorType = AuditActorType.USER.name,
+                                                action = AuditAction.EMPLOYEE_UPDATED,
+                                                entityType = AuditEntityType.USER,
+                                                entityId = target.id,
+                                                beforeData = AuditPayloadSerializer.serializeForAction(
+                                                    action = AuditAction.EMPLOYEE_UPDATED,
+                                                    fields = mapOf(
+                                                        "display_name" to target.displayName,
+                                                        "phone" to target.phone
+                                                    )
+                                                ),
+                                                afterData = AuditPayloadSerializer.serializeForAction(
+                                                    action = AuditAction.EMPLOYEE_UPDATED,
+                                                    fields = mapOf(
+                                                        "display_name" to trimmedName,
+                                                        "phone" to normalizedPhone
+                                                    )
+                                                ),
+                                                reason = null,
+                                                deviceId = resolveValidatedDeviceIdSync(db, sessionBusinessId, session),
+                                                correlationId = null,
+                                                createdAt = nowUtcMillis
+                                            )
+                                        )
+
+                                        val refreshed = db.userDao().getUserByIdSync(target.id)
+                                            ?: target.copy(displayName = trimmedName, phone = normalizedPhone)
+                                        EmployeeUpdateResult.Updated(refreshed.toDomain())
+                                    }
+                                )
+                            }
+                        ) {
+                            is LeaseExecutionResult.Executed -> execution.value
+                            is LeaseExecutionResult.Invalidated -> execution.reason.toUpdateRejection()
+                        }
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        EmployeeUpdateResult.DatabaseError(
+                            message = "Gagal memperbarui profil karyawan",
                             cause = e
                         )
                     }
@@ -341,6 +505,7 @@ class UserRepositoryImpl(
                                             return@Callable EmployeeStatusUpdateResult.TargetNotEmployee
                                         }
 
+                                        val previousStatus = target.status
                                         val updatedRows = db.userDao().updateEmployeeStatusSync(
                                             userId = target.id,
                                             businessId = sessionBusinessId,
@@ -350,11 +515,51 @@ class UserRepositoryImpl(
                                             return@Callable EmployeeStatusUpdateResult.TargetUserNotFound
                                         }
 
-                                        if (newStatus == UserStatus.INACTIVE) {
+                                        val revokedSessionsCount = if (newStatus == UserStatus.INACTIVE) {
                                             db.userSessionDao().endAllSessionsForUserSync(
                                                 businessId = sessionBusinessId,
                                                 userId = target.id,
                                                 endedAt = nowUtcMillis
+                                            )
+                                        } else {
+                                            0
+                                        }
+
+                                        val statusChanged = previousStatus != newStatus.name
+                                        if (statusChanged || revokedSessionsCount > 0) {
+                                            val action = if (newStatus == UserStatus.INACTIVE) {
+                                                AuditAction.EMPLOYEE_DEACTIVATED
+                                            } else {
+                                                AuditAction.EMPLOYEE_ACTIVATED
+                                            }
+                                            val afterFields = buildMap<String, Any?> {
+                                                put("status", newStatus.name)
+                                                if (action == AuditAction.EMPLOYEE_DEACTIVATED) {
+                                                    put("revoked_sessions_count", revokedSessionsCount)
+                                                }
+                                            }
+                                            db.auditLogDao().insertSync(
+                                                AuditLogEntity(
+                                                    id = uuidGenerator(),
+                                                    businessId = sessionBusinessId,
+                                                    actorUserId = sessionActorId,
+                                                    actorType = AuditActorType.USER.name,
+                                                    action = action,
+                                                    entityType = AuditEntityType.USER,
+                                                    entityId = target.id,
+                                                    beforeData = AuditPayloadSerializer.serializeForAction(
+                                                        action = action,
+                                                        fields = mapOf("status" to previousStatus)
+                                                    ),
+                                                    afterData = AuditPayloadSerializer.serializeForAction(
+                                                        action = action,
+                                                        fields = afterFields
+                                                    ),
+                                                    reason = null,
+                                                    deviceId = resolveValidatedDeviceIdSync(db, sessionBusinessId, session),
+                                                    correlationId = null,
+                                                    createdAt = nowUtcMillis
+                                                )
                                             )
                                         }
 
@@ -373,6 +578,159 @@ class UserRepositoryImpl(
                     } catch (e: Exception) {
                         EmployeeStatusUpdateResult.DatabaseError(
                             message = "Gagal memperbarui status karyawan",
+                            cause = e
+                        )
+                    }
+                }
+            }
+        } finally {
+            lease.close()
+        }
+    }
+
+    override suspend fun resetEmployeePin(targetUserId: String): EmployeePinResetResult {
+        val trimmedTargetId = targetUserId.trim()
+        if (trimmedTargetId.isEmpty()) {
+            return EmployeePinResetResult.TargetUserNotFound
+        }
+
+        val db = database ?: return EmployeePinResetResult.UnauthenticatedSession
+        val store = sessionStore ?: return EmployeePinResetResult.UnauthenticatedSession
+        val lease = store.acquireMutationLease()
+            ?: return EmployeePinResetResult.UnauthenticatedSession
+
+        return try {
+            val session = lease.session
+            val sessionBusinessId = session.businessId.trim()
+            val sessionActorId = session.ownerId.trim()
+            if (sessionBusinessId.isEmpty() || sessionActorId.isEmpty()) {
+                return EmployeePinResetResult.InvalidSession
+            }
+
+            writeMutex.withLock {
+                withContext(ioDispatcher) {
+                    coroutineContext.ensureActive()
+                    lease.invalidationReasonOrNull()?.let { reason ->
+                        return@withContext reason.toPinResetRejection()
+                    }
+
+                    try {
+                        val preCheckRejection = db.runInTransaction(
+                            Callable {
+                                validateActiveOwnerSessionSync(db, session)?.let { failure ->
+                                    return@Callable failure.toPinResetRejection()
+                                }
+                                val target = db.userDao().getUserByIdSync(trimmedTargetId)
+                                    ?: return@Callable EmployeePinResetResult.TargetUserNotFound
+                                if (target.businessId != sessionBusinessId) {
+                                    return@Callable EmployeePinResetResult.TenantMismatch
+                                }
+                                val targetRole = runCatching { UserRole.fromStorage(target.role) }.getOrNull()
+                                if (targetRole != UserRole.EMPLOYEE) {
+                                    return@Callable EmployeePinResetResult.TargetNotEmployee
+                                }
+                                null
+                            }
+                        )
+                        lease.invalidationReasonOrNull()?.let { reason ->
+                            return@withContext reason.toPinResetRejection()
+                        }
+                        if (preCheckRejection != null) {
+                            return@withContext preCheckRejection
+                        }
+
+                        val temporaryPin = pinHasher.generateTemporarySixDigitPin()
+                        val hashedPin = pinHasher.hashPin(temporaryPin)
+                        val nowUtcMillis = utcTimeProvider()
+                        coroutineContext.ensureActive()
+
+                        when (
+                            val execution = store.executeWithVerifiedLease(lease) {
+                                db.runInTransaction(
+                                    Callable {
+                                        validateActiveOwnerSessionSync(db, session)?.let { failure ->
+                                            return@Callable failure.toPinResetRejection()
+                                        }
+
+                                        val target = db.userDao().getUserByIdSync(trimmedTargetId)
+                                            ?: return@Callable EmployeePinResetResult.TargetUserNotFound
+                                        if (target.businessId != sessionBusinessId) {
+                                            return@Callable EmployeePinResetResult.TenantMismatch
+                                        }
+                                        val targetRole = runCatching { UserRole.fromStorage(target.role) }.getOrNull()
+                                        if (targetRole != UserRole.EMPLOYEE) {
+                                            return@Callable EmployeePinResetResult.TargetNotEmployee
+                                        }
+
+                                        val beforeMustChangePin = target.mustChangePin == 1
+                                        val updatedRows = db.userDao().resetEmployeePinSync(
+                                            userId = target.id,
+                                            businessId = sessionBusinessId,
+                                            pinHash = hashedPin.pinHash,
+                                            pinSalt = hashedPin.pinSalt
+                                        )
+                                        if (updatedRows != 1) {
+                                            return@Callable EmployeePinResetResult.TargetUserNotFound
+                                        }
+
+                                        val revokedSessionsCount = db.userSessionDao().endAllSessionsForUserSync(
+                                            businessId = sessionBusinessId,
+                                            userId = target.id,
+                                            endedAt = nowUtcMillis
+                                        )
+
+                                        db.auditLogDao().insertSync(
+                                            AuditLogEntity(
+                                                id = uuidGenerator(),
+                                                businessId = sessionBusinessId,
+                                                actorUserId = sessionActorId,
+                                                actorType = AuditActorType.USER.name,
+                                                action = AuditAction.EMPLOYEE_PIN_RESET,
+                                                entityType = AuditEntityType.USER,
+                                                entityId = target.id,
+                                                beforeData = AuditPayloadSerializer.serializeForAction(
+                                                    action = AuditAction.EMPLOYEE_PIN_RESET,
+                                                    fields = mapOf("must_change_pin" to beforeMustChangePin)
+                                                ),
+                                                afterData = AuditPayloadSerializer.serializeForAction(
+                                                    action = AuditAction.EMPLOYEE_PIN_RESET,
+                                                    fields = mapOf(
+                                                        "must_change_pin" to true,
+                                                        "revoked_sessions_count" to revokedSessionsCount
+                                                    )
+                                                ),
+                                                reason = null,
+                                                deviceId = resolveValidatedDeviceIdSync(db, sessionBusinessId, session),
+                                                correlationId = null,
+                                                createdAt = nowUtcMillis
+                                            )
+                                        )
+
+                                        val refreshed = db.userDao().getUserByIdSync(target.id)
+                                            ?: target.copy(
+                                                pinHash = hashedPin.pinHash,
+                                                pinSalt = hashedPin.pinSalt,
+                                                mustChangePin = 1
+                                            )
+                                        EmployeePinResetResult.Reset(
+                                            EmployeePinResetOutcome(
+                                                user = refreshed.toDomain(),
+                                                temporaryPin = temporaryPin,
+                                                revokedSessionsCount = revokedSessionsCount
+                                            )
+                                        )
+                                    }
+                                )
+                            }
+                        ) {
+                            is LeaseExecutionResult.Executed -> execution.value
+                            is LeaseExecutionResult.Invalidated -> execution.reason.toPinResetRejection()
+                        }
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        EmployeePinResetResult.DatabaseError(
+                            message = "Gagal mereset PIN sementara karyawan",
                             cause = e
                         )
                     }
@@ -491,7 +849,7 @@ class UserRepositoryImpl(
                         }
 
                         val newHashed = pinHasher.hashPin(newPin)
-                        utcTimeProvider()
+                        val nowUtcMillis = utcTimeProvider()
                         coroutineContext.ensureActive()
 
                         when (
@@ -523,6 +881,30 @@ class UserRepositoryImpl(
                                         if (updatedUser == null || updatedUser.mustChangePin != 0) {
                                             throw IllegalStateException("Status must_change_pin gagal dibersihkan setelah pembaruan PIN")
                                         }
+
+                                        db.auditLogDao().insertSync(
+                                            AuditLogEntity(
+                                                id = uuidGenerator(),
+                                                businessId = sessionBusinessId,
+                                                actorUserId = verifiedUser.id,
+                                                actorType = AuditActorType.USER.name,
+                                                action = AuditAction.USER_PIN_CHANGED,
+                                                entityType = AuditEntityType.USER,
+                                                entityId = verifiedUser.id,
+                                                beforeData = AuditPayloadSerializer.serializeForAction(
+                                                    action = AuditAction.USER_PIN_CHANGED,
+                                                    fields = mapOf("must_change_pin" to true)
+                                                ),
+                                                afterData = AuditPayloadSerializer.serializeForAction(
+                                                    action = AuditAction.USER_PIN_CHANGED,
+                                                    fields = mapOf("must_change_pin" to false)
+                                                ),
+                                                reason = null,
+                                                deviceId = resolveValidatedDeviceIdSync(db, sessionBusinessId, session),
+                                                correlationId = null,
+                                                createdAt = nowUtcMillis
+                                            )
+                                        )
 
                                         FirstLoginPinChangeResult.Success(updatedUser.toDomain())
                                     }
@@ -640,6 +1022,20 @@ class UserRepositoryImpl(
         return SelfPinValidation.Valid(user)
     }
 
+    private fun resolveValidatedDeviceIdSync(
+        db: AppDatabase,
+        businessId: String,
+        session: AuthenticatedOwnerSession
+    ): String? {
+        val boundSessionDeviceId = session.userSessionId?.trim()?.takeIf { it.isNotEmpty() }
+            ?.let { sessionId -> db.userSessionDao().getSessionByIdSync(sessionId)?.deviceId }
+        val candidateId = session.deviceId?.trim()?.takeIf { it.isNotEmpty() }
+            ?: boundSessionDeviceId
+            ?: return null
+        val device = db.registeredDeviceDao().getDeviceByIdSync(candidateId) ?: return null
+        return if (device.businessId == businessId) device.id else null
+    }
+
     private enum class OwnerSessionFailure {
         INVALID_SESSION,
         ACTOR_NOT_ACTIVE_OWNER;
@@ -651,10 +1047,24 @@ class UserRepositoryImpl(
             }
         }
 
+        fun toUpdateRejection(): EmployeeUpdateResult {
+            return when (this) {
+                INVALID_SESSION -> EmployeeUpdateResult.InvalidSession
+                ACTOR_NOT_ACTIVE_OWNER -> EmployeeUpdateResult.ActorNotActiveOwner
+            }
+        }
+
         fun toStatusUpdateRejection(): EmployeeStatusUpdateResult {
             return when (this) {
                 INVALID_SESSION -> EmployeeStatusUpdateResult.InvalidSession
                 ACTOR_NOT_ACTIVE_OWNER -> EmployeeStatusUpdateResult.ActorNotActiveOwner
+            }
+        }
+
+        fun toPinResetRejection(): EmployeePinResetResult {
+            return when (this) {
+                INVALID_SESSION -> EmployeePinResetResult.InvalidSession
+                ACTOR_NOT_ACTIVE_OWNER -> EmployeePinResetResult.ActorNotActiveOwner
             }
         }
 
@@ -678,10 +1088,24 @@ class UserRepositoryImpl(
         }
     }
 
+    private fun SessionInvalidationReason.toUpdateRejection(): EmployeeUpdateResult {
+        return when (this) {
+            SessionInvalidationReason.CLEARED -> EmployeeUpdateResult.UnauthenticatedSession
+            SessionInvalidationReason.REPLACED -> EmployeeUpdateResult.InvalidSession
+        }
+    }
+
     private fun SessionInvalidationReason.toStatusUpdateRejection(): EmployeeStatusUpdateResult {
         return when (this) {
             SessionInvalidationReason.CLEARED -> EmployeeStatusUpdateResult.UnauthenticatedSession
             SessionInvalidationReason.REPLACED -> EmployeeStatusUpdateResult.InvalidSession
+        }
+    }
+
+    private fun SessionInvalidationReason.toPinResetRejection(): EmployeePinResetResult {
+        return when (this) {
+            SessionInvalidationReason.CLEARED -> EmployeePinResetResult.UnauthenticatedSession
+            SessionInvalidationReason.REPLACED -> EmployeePinResetResult.InvalidSession
         }
     }
 

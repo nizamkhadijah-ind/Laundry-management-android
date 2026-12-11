@@ -1,12 +1,17 @@
 package com.nizamkhadijah.laundrymanagement.data.repository
 
 import com.nizamkhadijah.laundrymanagement.data.local.database.AppDatabase
+import com.nizamkhadijah.laundrymanagement.data.local.entity.AuditLogEntity
 import com.nizamkhadijah.laundrymanagement.data.local.entity.RegisteredDeviceEntity
+import com.nizamkhadijah.laundrymanagement.domain.model.AuditAction
+import com.nizamkhadijah.laundrymanagement.domain.model.AuditActorType
+import com.nizamkhadijah.laundrymanagement.domain.model.AuditEntityType
 import com.nizamkhadijah.laundrymanagement.domain.model.BusinessStatus
 import com.nizamkhadijah.laundrymanagement.domain.model.DeviceRegistrationResult
 import com.nizamkhadijah.laundrymanagement.domain.model.DeviceStatus
 import com.nizamkhadijah.laundrymanagement.domain.model.DeviceType
 import com.nizamkhadijah.laundrymanagement.domain.model.RegisteredDevice
+import com.nizamkhadijah.laundrymanagement.domain.security.AuditPayloadSerializer
 import com.nizamkhadijah.laundrymanagement.domain.security.InstallationIdentityStore
 import java.util.UUID
 import java.util.concurrent.Callable
@@ -31,6 +36,7 @@ class DeviceRepositoryImpl(
 
     private val businessDao = database.businessDao()
     private val registeredDeviceDao = database.registeredDeviceDao()
+    private val auditLogDao = database.auditLogDao()
     private val writeMutex = Mutex()
 
     override suspend fun ensureCurrentDeviceRegistered(
@@ -116,6 +122,31 @@ class DeviceRepositoryImpl(
                                 lastSeenAt = nowUtcMillis
                             )
                             registeredDeviceDao.insertSync(newEntity)
+                            auditLogDao.insertSync(
+                                AuditLogEntity(
+                                    id = uuidGenerator(),
+                                    businessId = business.id,
+                                    actorUserId = null,
+                                    actorType = AuditActorType.SYSTEM.name,
+                                    action = AuditAction.DEVICE_REGISTERED,
+                                    entityType = AuditEntityType.REGISTERED_DEVICE,
+                                    entityId = newEntity.id,
+                                    beforeData = null,
+                                    afterData = AuditPayloadSerializer.serializeForAction(
+                                        action = AuditAction.DEVICE_REGISTERED,
+                                        fields = mapOf(
+                                            "device_id" to newEntity.id,
+                                            "device_type" to newEntity.deviceType,
+                                            "status" to newEntity.status,
+                                            "is_primary" to (newEntity.isPrimary == 1)
+                                        )
+                                    ),
+                                    reason = null,
+                                    deviceId = newEntity.id,
+                                    correlationId = null,
+                                    createdAt = nowUtcMillis
+                                )
+                            )
                             DeviceRegistrationResult.Success(newEntity.toDomain())
                         }
                     )

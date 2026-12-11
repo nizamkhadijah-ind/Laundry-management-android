@@ -2,7 +2,11 @@ package com.nizamkhadijah.laundrymanagement.data.repository
 
 import androidx.room.withTransaction
 import com.nizamkhadijah.laundrymanagement.data.local.database.AppDatabase
+import com.nizamkhadijah.laundrymanagement.data.local.entity.AuditLogEntity
 import com.nizamkhadijah.laundrymanagement.data.local.entity.UserPermissionEntity
+import com.nizamkhadijah.laundrymanagement.domain.model.AuditAction
+import com.nizamkhadijah.laundrymanagement.domain.model.AuditActorType
+import com.nizamkhadijah.laundrymanagement.domain.model.AuditEntityType
 import com.nizamkhadijah.laundrymanagement.domain.model.PermissionCheckResult
 import com.nizamkhadijah.laundrymanagement.domain.model.PermissionCode
 import com.nizamkhadijah.laundrymanagement.domain.model.PermissionDenyReason
@@ -11,6 +15,7 @@ import com.nizamkhadijah.laundrymanagement.domain.model.PermissionMutationResult
 import com.nizamkhadijah.laundrymanagement.domain.model.UserPermission
 import com.nizamkhadijah.laundrymanagement.domain.model.UserRole
 import com.nizamkhadijah.laundrymanagement.domain.model.UserStatus
+import com.nizamkhadijah.laundrymanagement.domain.security.AuditPayloadSerializer
 import com.nizamkhadijah.laundrymanagement.domain.security.AuthenticatedOwnerSession
 import com.nizamkhadijah.laundrymanagement.domain.security.LeaseExecutionResult
 import com.nizamkhadijah.laundrymanagement.domain.security.ProcessAuthSessionStore
@@ -40,6 +45,9 @@ class UserPermissionRepositoryImpl(
 
     private val userDao = database.userDao()
     private val userPermissionDao = database.userPermissionDao()
+    private val registeredDeviceDao = database.registeredDeviceDao()
+    private val userSessionDao = database.userSessionDao()
+    private val auditLogDao = database.auditLogDao()
     private val writeMutex = Mutex()
 
     override suspend fun checkPermission(
@@ -221,14 +229,59 @@ class UserPermissionRepositoryImpl(
                                             return@Callable rejection
                                         }
 
+                                        val sessionBusinessId = session.businessId.trim()
+                                        val prior = userPermissionDao.getPermissionSync(
+                                            businessId = sessionBusinessId,
+                                            userId = trimmedTargetId,
+                                            permissionCode = validPermission.name
+                                        )
                                         val savedEntity = userPermissionDao.upsertPermissionAtomicallySync(
                                             id = permissionId,
-                                            businessId = session.businessId.trim(),
+                                            businessId = sessionBusinessId,
                                             userId = trimmedTargetId,
                                             permissionCode = validPermission.name,
                                             isAllowed = if (isAllowed) 1 else 0,
                                             nowUtcMillis = nowUtcMillis
                                         )
+                                        val priorAllowed = prior?.let { it.isAllowed == 1 }
+                                        if (priorAllowed != isAllowed) {
+                                            val action = if (isAllowed) {
+                                                AuditAction.USER_PERMISSION_GRANTED
+                                            } else {
+                                                AuditAction.USER_PERMISSION_REVOKED
+                                            }
+                                            auditLogDao.insertSync(
+                                                AuditLogEntity(
+                                                    id = uuidGenerator(),
+                                                    businessId = sessionBusinessId,
+                                                    actorUserId = session.ownerId.trim(),
+                                                    actorType = AuditActorType.USER.name,
+                                                    action = action,
+                                                    entityType = AuditEntityType.USER_PERMISSION,
+                                                    entityId = savedEntity.id,
+                                                    beforeData = priorAllowed?.let { wasAllowed ->
+                                                        AuditPayloadSerializer.serializeForAction(
+                                                            action = action,
+                                                            fields = mapOf(
+                                                                "permission_code" to validPermission.name,
+                                                                "is_allowed" to wasAllowed
+                                                            )
+                                                        )
+                                                    },
+                                                    afterData = AuditPayloadSerializer.serializeForAction(
+                                                        action = action,
+                                                        fields = mapOf(
+                                                            "permission_code" to validPermission.name,
+                                                            "is_allowed" to isAllowed
+                                                        )
+                                                    ),
+                                                    reason = null,
+                                                    deviceId = resolveValidatedDeviceIdSync(sessionBusinessId, session),
+                                                    correlationId = null,
+                                                    createdAt = nowUtcMillis
+                                                )
+                                            )
+                                        }
                                         PermissionMutationResult.Updated(savedEntity.toDomain())
                                     }
                                 )
@@ -334,6 +387,7 @@ class UserPermissionRepositoryImpl(
                                             permissionCode = validPermission.name
                                         ) ?: return@Callable PermissionMutationResult.Revoked(null)
 
+                                        val wasAllowed = existing.isAllowed == 1
                                         val updatedEntity = userPermissionDao.upsertPermissionAtomicallySync(
                                             id = existing.id,
                                             businessId = sessionBusinessId,
@@ -342,6 +396,37 @@ class UserPermissionRepositoryImpl(
                                             isAllowed = 0,
                                             nowUtcMillis = nowUtcMillis
                                         )
+                                        if (wasAllowed) {
+                                            auditLogDao.insertSync(
+                                                AuditLogEntity(
+                                                    id = uuidGenerator(),
+                                                    businessId = sessionBusinessId,
+                                                    actorUserId = session.ownerId.trim(),
+                                                    actorType = AuditActorType.USER.name,
+                                                    action = AuditAction.USER_PERMISSION_REVOKED,
+                                                    entityType = AuditEntityType.USER_PERMISSION,
+                                                    entityId = updatedEntity.id,
+                                                    beforeData = AuditPayloadSerializer.serializeForAction(
+                                                        action = AuditAction.USER_PERMISSION_REVOKED,
+                                                        fields = mapOf(
+                                                            "permission_code" to validPermission.name,
+                                                            "is_allowed" to true
+                                                        )
+                                                    ),
+                                                    afterData = AuditPayloadSerializer.serializeForAction(
+                                                        action = AuditAction.USER_PERMISSION_REVOKED,
+                                                        fields = mapOf(
+                                                            "permission_code" to validPermission.name,
+                                                            "is_allowed" to false
+                                                        )
+                                                    ),
+                                                    reason = null,
+                                                    deviceId = resolveValidatedDeviceIdSync(sessionBusinessId, session),
+                                                    correlationId = null,
+                                                    createdAt = nowUtcMillis
+                                                )
+                                            )
+                                        }
                                         PermissionMutationResult.Revoked(updatedEntity.toDomain())
                                     }
                                 )
@@ -482,6 +567,19 @@ class UserPermissionRepositoryImpl(
         }
 
         return null
+    }
+
+    private fun resolveValidatedDeviceIdSync(
+        businessId: String,
+        session: AuthenticatedOwnerSession
+    ): String? {
+        val boundSessionDeviceId = session.userSessionId?.trim()?.takeIf { it.isNotEmpty() }
+            ?.let { sessionId -> userSessionDao.getSessionByIdSync(sessionId)?.deviceId }
+        val candidateId = session.deviceId?.trim()?.takeIf { it.isNotEmpty() }
+            ?: boundSessionDeviceId
+            ?: return null
+        val device = registeredDeviceDao.getDeviceByIdSync(candidateId) ?: return null
+        return if (device.businessId == businessId) device.id else null
     }
 
     private fun UserPermissionEntity.toDomain(): UserPermission {

@@ -99,6 +99,41 @@ interface UserDao {
         status: String
     ): Int
 
+    @Query(
+        """
+        UPDATE users
+        SET display_name = :displayName,
+            phone = :phone
+        WHERE id = :userId
+          AND business_id = :businessId
+          AND role = 'EMPLOYEE'
+        """
+    )
+    fun updateEmployeeProfileSync(
+        userId: String,
+        businessId: String,
+        displayName: String,
+        phone: String?
+    ): Int
+
+    @Query(
+        """
+        UPDATE users
+        SET pin_hash = :pinHash,
+            pin_salt = :pinSalt,
+            must_change_pin = 1
+        WHERE id = :userId
+          AND business_id = :businessId
+          AND role = 'EMPLOYEE'
+        """
+    )
+    fun resetEmployeePinSync(
+        userId: String,
+        businessId: String,
+        pinHash: String,
+        pinSalt: String
+    ): Int
+
     @Transaction
     suspend fun createInitialOwnerIfAbsent(
         userId: String,

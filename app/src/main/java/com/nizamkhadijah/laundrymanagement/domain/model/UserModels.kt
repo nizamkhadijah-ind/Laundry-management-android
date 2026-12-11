@@ -70,6 +70,39 @@ sealed interface EmployeeStatusUpdateResult {
     data class DatabaseError(val message: String, val cause: Throwable? = null) : EmployeeStatusUpdateResult
 }
 
+sealed interface EmployeeUpdateResult {
+    data class Updated(val user: User) : EmployeeUpdateResult
+    data class ValidationError(val field: EmployeeFormField, val message: String) : EmployeeUpdateResult
+    data object UnauthenticatedSession : EmployeeUpdateResult
+    data object InvalidSession : EmployeeUpdateResult
+    data object ActorNotActiveOwner : EmployeeUpdateResult
+    data object TargetUserNotFound : EmployeeUpdateResult
+    data object TargetNotEmployee : EmployeeUpdateResult
+    data object TenantMismatch : EmployeeUpdateResult
+    data class DatabaseError(val message: String, val cause: Throwable? = null) : EmployeeUpdateResult
+}
+
+data class EmployeePinResetOutcome(
+    val user: User,
+    val temporaryPin: String,
+    val revokedSessionsCount: Int
+) {
+    override fun toString(): String {
+        return "EmployeePinResetOutcome(user=$user, temporaryPin='***', revokedSessionsCount=$revokedSessionsCount)"
+    }
+}
+
+sealed interface EmployeePinResetResult {
+    data class Reset(val outcome: EmployeePinResetOutcome) : EmployeePinResetResult
+    data object UnauthenticatedSession : EmployeePinResetResult
+    data object InvalidSession : EmployeePinResetResult
+    data object ActorNotActiveOwner : EmployeePinResetResult
+    data object TargetUserNotFound : EmployeePinResetResult
+    data object TargetNotEmployee : EmployeePinResetResult
+    data object TenantMismatch : EmployeePinResetResult
+    data class DatabaseError(val message: String, val cause: Throwable? = null) : EmployeePinResetResult
+}
+
 sealed interface EmployeeListResult {
     data class Success(val employees: List<User>) : EmployeeListResult
     data object UnauthenticatedSession : EmployeeListResult
