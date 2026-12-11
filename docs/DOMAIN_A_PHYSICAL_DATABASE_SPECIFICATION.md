@@ -287,3 +287,13 @@ Pembaruan ini menggantikan catatan lama bahwa schema export v5 belum tersedia:
 - DOC-041 menjadi acceptance rinci M1-05, termasuk katalog event, transaksi audit atomik, redaksi rahasia, dan uji negatif.
 - DEC-116 tetap menetapkan A6/A7 dibuat pada migration v5→v6. Schema v5 sudah tersedia; migration v5→v6 belum dibuat atau diuji.
 
+
+
+## Addendum koreksi DEC-121 dan kontrak migration — 11 Desember 2026
+
+DOC-042 `ROOM_MIGRATION_V5_V6_CONTRACT.md` menurunkan DEC-121 secara eksplisit untuk A7:
+- COMPLETED dan SKIPPED wajib memiliki completed_at.
+- NOT_STARTED dan IN_PROGRESS wajib memiliki completed_at NULL.
+- Migration membuat tabel A7 kosong; tidak melakukan seed progress atau menandai langkah selesai.
+A6/A7 tetap belum diimplementasikan pada Room. DOC-042 tidak mengubah status TECH-VERIFY.
+
