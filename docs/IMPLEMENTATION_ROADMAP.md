@@ -422,3 +422,8 @@ Konflik antara roadmap dan LOCAL_DATABASE_MIGRATION_PLAN diselesaikan melalui DO
 ### Addendum kesiapan Domain B Room
 
 Paket handoff implementasi Room Domain B tersedia pada DOC-046 dan DOC-047. Statusnya READY FOR IMPLEMENTATION AFTER M1-05 PASS, bukan izin menjalankan migration terhadap data pengguna. M2/M3 tetap NOT READY sampai implementasi dan acceptance masing-masing lulus; M3 order creation juga menunggu M1-08/G3 PASS.
+
+
+## Status correction — 11 December 2026
+
+The latest milestone state supersedes earlier historical addenda in this roadmap: **M1-05 (A6 `audit_logs`) PASS; M1-06 (A7 `onboarding_progress`) PASS.** M1-06 was verified with commit `e72e069`, GitHub Actions #214 PASS, and user-confirmed persistence/resume after closing and reopening the app. Do not repeat these milestone tests or use either as a blocker for Domain B. Next technical implementation slice is Domain B Room migration v6→v7 (B1–B4 and B6–B13), following DOC-045, DOC-046 and DOC-047. Domain B's own migration/Room tests and TECH-VERIFY remain to be executed; M3 order runtime remains separately gated by M1-08/G3 PASS.
