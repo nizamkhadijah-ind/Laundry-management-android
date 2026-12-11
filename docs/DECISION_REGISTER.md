@@ -248,3 +248,12 @@ Status: **APPROVED-USER — delegated technical recommendation**. Keputusan ini 
 | DEC-120 | D22 owner funding membatasi CAPITAL_RETURN terhadap net CAPITAL_CONTRIBUTION dan OWNER_LOAN_REPAYMENT terhadap net OWNER_LOAN_RECEIVED per owner/business. Hanya transaksi POSTED yang dihitung; posting dan validasi satu transaksi atomik. | APPROVED-USER — delegated |
 | DEC-121 | A7 SKIPPED wajib completed_at sebagai waktu skip; NOT_STARTED/IN_PROGRESS tidak boleh memiliki completed_at. | APPROVED-USER — delegated |
 | DEC-122 | G3 sequence tidak bergantung pada SQLite RETURNING sebelum minimum SQLite Android dibuktikan. Gunakan write-locked transaction, increment next_number, baca nomor yang dialokasikan, dan insert dokumen dalam transaksi yang sama. | APPROVED-USER — delegated |
+
+
+## DEC-125 — Kontrak setting M1-07 dan pemisahan migration M1-08
+
+| ID | Keputusan | Status |
+|---|---|---|
+| DEC-125 | M1-07 hanya membuat G1 `business_settings` dan G2 `business_setting_versions` pada Room migration 9→10. M1-08 membuat G3 `document_number_sequences` terpisah pada migration 10→11. G4/G5 dan G6–G25 mengikuti milestone pemiliknya, bukan migration M1-07. Setting key aktif M1-07 hanya `business.operating_hours` (JSON, default unconfigured). Hanya OWNER aktif tenant dapat mengubah. Nilai canonical yang sama adalah no-op. Perubahan efektif mengubah G1 + append G2 + A6 audit atomik. G2 tidak dapat di-update/delete; akhir masa versi dihitung dari effective_from versi berikutnya, bukan menyimpan effective_until. Jam operasional hanya informasi pada M1-07, tidak memblokir order atau mengirim reminder. | APPROVED-USER — delegated technical recommendation, 2026-12-11; detail DOC-044 | 
+
+DEC-125 mengunci scope M1-07 dan M1-08 agar tidak bertabrakan; tidak mengubah scope bisnis di luar setting jam operasional dan tidak mengotorisasi implementasi sebelum prerequisite milestone sebelumnya lulus.
