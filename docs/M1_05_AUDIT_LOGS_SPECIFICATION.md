@@ -1,7 +1,7 @@
 # DOC-041 — Spesifikasi Pelaksanaan M1-05: Audit Logs
 
 **Tanggal:** 11 Desember 2026  
-**Status:** SPECIFICATION-READY / IMPLEMENTATION NOT VERIFIED  
+**Status:** IMPLEMENTATION PRESENT / GATE BLOCKED — CI, tracked schema v6, and physical acceptance are not yet proven  
 **Ruang lingkup:** A6 `audit_logs`, integrasi audit pada mutasi Domain A yang telah berjalan, migration Room v5→v6, dan acceptance M1-05.  
 **Otoritas:** DEC-091, DEC-116, DOC-027, DOC-037–040, Data Dictionary Final, Domain A Physical Database Specification, dan Security Specification.
 
@@ -13,15 +13,23 @@ M1-05 **tidak** membangun audit server, sinkronisasi audit, dashboard analitik, 
 
 M1-05 tidak mengubah alur PIN, sesi, permission, perangkat, atau UI pegawai yang telah diuji. Perubahan yang diperlukan terbatas pada pencatatan event dan transaksi yang menaunginya.
 
-## 2. Koreksi status baseline
+## 2. Baseline implementasi dan bukti terbaru — 11 Desember 2026
 
-Pemeriksaan `main` menunjukkan:
-- Commit Room v5: `57aa1c76fefd5eb590b8f30acc659475e3028534`.
-- CI GitHub Actions #144 pada commit tersebut lulus untuk `testDebugUnitTest`, `assembleDebug`, dan upload artifact.
-- Schema export Room v5 telah tersedia sebagai `app/schemas/com.nizamkhadijah.laundrymanagement.data.local.database.AppDatabase/5.json`.
-- `AppDatabase.kt` v5 saat diperiksa masih mendaftarkan A1–A5 dan A11; A6 `audit_logs` belum terdaftar sebagai Room Entity/DAO.
+Pemeriksaan source `main` pada HEAD `1fe013adf89b21c565131cbe56b93902e0b04aa9` menunjukkan:
+- `AppDatabase.kt` sudah Room v6 dan mendaftarkan A6 `AuditLogEntity` serta A7 `OnboardingProgressEntity`.
+- Migration `MIGRATION_5_6` sudah ditulis; membuat tabel A6/A7, index, preflight v5, memasang trigger constraint, dan menjalankan `PRAGMA foreign_key_check`.
+- A6 sudah memiliki DAO append/read-only, validasi metadata/actor ACTIVE, serta trigger penolak UPDATE/DELETE.
+- Integrasi audit sudah ditambahkan pada operasi lifecycle user/session/device/settings; test source `AuditLogAndLifecycleIntegrationTest.kt` mencakup event lifecycle, guard akses Owner, noise exclusion, dan rollback saat insert audit gagal.
+- A7 sudah memiliki Entity, DAO dasar, UNIQUE business/step, serta trigger INSERT/UPDATE yang menegakkan DEC-121.
+- Schema export `app/schemas/.../6.json` belum ditemukan pada tree `main`; tidak boleh dibuat manual.
 
-Pengujian fisik E01–E11 dan S01–S05 telah dilaporkan lulus oleh pengguna. Hasil tersebut membuktikan alur pegawai dan pergantian pengguna yang diuji, tetapi **tidak membuktikan audit DEC-091**, karena A6 belum ada pada Room v5. Karena itu, fitur pegawai tetap lulus uji fungsional yang dilaporkan, sedangkan acceptance audit akun dan M1-05 masih terbuka.
+**Bukti CI:**
+- Run #187 `48683528067` SUCCESS pada commit induk `5ac4c59102032db805e21dcf5a87a7989a6de540`. Run tersebut masih memverifikasi Room schema v5; bukan bukti untuk implementasi v6 pada HEAD sekarang.
+- Run #188 `48688079206` untuk HEAD `1fe013adf89b21c565131cbe56b93902e0b04aa9` berstatus CANCELLED pada langkah `Run unit tests`. Build, verifikasi schema, dan upload artifact dilewati.
+- Run PR #189 `48691125421` pada commit `9206c4879c714f7a5c77e942700b650fbe3a9672` berstatus SUCCESS: unit tests, assembleDebug, verifikasi Room schema version 6, serta upload APK dan schema artifact berhasil. Artifact schema ID `16476756611` telah diunduh dan diperiksa; `6.json` berisi Room version 6, delapan tabel, identity hash `b73c1429b23e40643158be8584f5380b`. File `6.json` tetap belum terlacak di Git. Run #189 tidak menguji parity fresh-vs-upgrade atau acceptance perangkat.
+- Run PR #193 `48692663597` berstatus CANCELLED pada langkah `Run unit tests`; assembleDebug, schema check, dan artifact upload berstatus SKIPPED. Run ini bukan bukti PASS maupun kegagalan test.\n- Workflow `.github/workflows/android-debug.yml` pada perubahan PR #13 sudah memeriksa schema version 6; Run #189 membuktikan langkah schema-check v6 berhasil pada commit yang diuji. Tetap wajib ada CI sukses pada HEAD final setelah seluruh perubahan source/test.
+
+Pengujian fisik E01–E11 dan S01–S05 yang dilaporkan pengguna tetap membuktikan alur pegawai/sesi yang diuji, bukan acceptance audit M1-05. Belum ada bukti uji fisik khusus A6, atomicity audit, atau upgrade v5→v6 pada perangkat. Karena itu M1-05 belum PASS.
 
 ## 3. Kontrak tabel A6 `audit_logs`
 
@@ -164,8 +172,8 @@ Index harus dicocokkan dengan DAO/query aktual dan diuji menggunakan EXPLAIN QUE
 
 ## 9. Gate
 
-M1-05 berstatus **NOT PASS** sampai Entity, DAO, repository/use case integration, migration v5→v6, Room schema export, automated tests, CI evidence, dan uji fisik yang relevan tersedia.
+M1-05 berstatus **NOT PASS / BLOCKED**. Entity/DAO, migration, trigger, dan integrasi audit sudah ditemukan pada source HEAD `1fe013a`. PR CI #189 SUCCESS pada commit `9206c48` untuk unit tests, assembleDebug, schema v6 check, dan artifact upload. Artifact schema `16476756611` berisi `6.json` version 6 dengan identity hash `b73c1429b23e40643158be8584f5380b`, tetapi file tersebut belum dilacak di Git. Run #193 CANCELLED saat unit tests dan bukan bukti lulus. Parity fresh-vs-upgrade, migration/negative/rollback acceptance khusus, uji fisik upgrade v5→v6 dan skenario audit, serta CI pada HEAD final masih harus ditutup. Exit gate: (1) schema export v6 dilacak di Git; (2) migration + parity + negative + rollback tests lulus; (3) CI final SUCCESS; (4) uji fisik dicatat; (5) tidak ada defect P0/P1 terbuka. Run #187 adalah parent v5 dan #188 CANCELLED, bukan bukti v6.
 
 E01–E11 dan S01–S05 tetap tercatat lulus sebagai pengujian alur yang telah dilakukan; pengujian audit tambahan tidak membatalkan hasil tersebut, tetapi wajib dilakukan untuk menutup DEC-091 dan M1-05.
 
-Tidak ada perubahan kode aplikasi, Entity/DAO, DDL, migration, schema version, build, atau test yang dibuat/dijalankan oleh dokumen ini.
+Dokumen ini memperbarui status berdasarkan source dan workflow yang sudah ada; tidak mengubah source aplikasi, Entity/DAO, DDL, migration, atau schema version. Koreksi workflow schema-check ke v6 dilakukan terpisah sebagai perbaikan CI. Tidak ada klaim build/test baru dari dokumen ini.

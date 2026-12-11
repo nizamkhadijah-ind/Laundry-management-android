@@ -375,3 +375,10 @@ Run push `48569488772` pada commit `56eacca6fa8c45e3cf2439e49f4b2bc38f12fd13` se
 - Schema export v5 sudah dilacak pada commit `57aa1c76fefd5eb590b8f30acc659475e3028534`; CI #144 lulus. DEC-116 tetap menjadi otoritas migration v5→v6.
 - Dokumentasi saja. Tidak ada source aplikasi, Entity/DAO, DDL, migration, schema version, build, atau test yang diubah/dijalankan. M1-05 NOT PASS; Room/Android TECH-VERIFY tetap menunggu implementasi.
 
+## 11 Desember 2026 — Rekonsiliasi SKIPPED/completed_at, DOC-043, dan status gate M1-05
+
+- A7/DEC-121 diselaraskan: COMPLETED/SKIPPED wajib `completed_at`; NOT_STARTED/IN_PROGRESS NULL. Pada SKIPPED, `completed_at` adalah waktu skip, bukan bukti pekerjaan selesai; tidak ada `skipped_at`.
+- C3/DEC-123 diselaraskan: COMPLETED/SKIPPED wajib `completed_at` sebagai timestamp terminal; PENDING/IN_PROGRESS NULL. SKIPPED bukan COMPLETED, tidak dihitung untuk handover, tidak dapat diaktifkan ulang; C4 merekam event SKIPPED append-only dan mutasi C3+C4 atomik.
+- Dibuat DOC-043 `M1_06_ONBOARDING_PROGRESS_SPECIFICATION.md` sebagai spesifikasi implementasi M1-06. A7 source v6 sudah ada secara dasar; repository/use case/UI progress belum selesai.
+- DOC-041 diperbarui dengan fakta source v6 dan bukti CI: run #188 pada HEAD `1fe013a` CANCELLED saat unit test; run #187 SUCCESS hanya pada parent Room v5. M1-05 tetap NOT PASS sampai schema export v6 terlacak, CI v6 lulus, migration/negative/rollback tests terverifikasi, dan uji fisik selesai.
+- Workflow `.github/workflows/android-debug.yml` disesuaikan untuk memverifikasi schema version 6, bukan 5. Ini perbaikan gate CI, bukan bukti kelulusan; hasil PR CI wajib diperiksa sebelum status diperbarui.

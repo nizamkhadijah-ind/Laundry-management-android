@@ -296,3 +296,9 @@ Catatan H SERVER: H34/H35/H36 requirements telah diperinci pada DOC-036, tetapi 
 - DOC-040 SQLITE_SCHEMA_VALIDATION_REPORT_A_B_C_D_G.md: validasi SQLite desktop awal (86 tables, 141 indexes, 181 triggers, FK check 0).
 
 Status: **STRUCTURAL VALIDATION PASS, ROOM/ANDROID TECH-VERIFY OPEN.** D20, G18/G19, dan G13→E26 deferred karena parent belum tersedia. Migration Room belum dibuat; tidak ada global schema freeze.
+
+## Addendum status implementasi Domain A A6/A7 — 11 Desember 2026
+
+Snapshot source `main` yang diaudit: HEAD `1fe013adf89b21c565131cbe56b93902e0b04aa9`. Berbeda dari audit historis pada bagian sebelumnya, source sekarang sudah memuat Room v6, Migration 5→6, `AuditLogEntity/Dao`, `OnboardingProgressEntity/Dao`, trigger append-only A6, validasi actor, dan trigger timestamp A7. A6 sudah diintegrasikan ke beberapa operasi lifecycle dan memiliki test source integrasi. A7 belum memiliki repository/use case progres dan integrasi onboarding end-to-end.
+
+Status teknis tetap **PARTIAL / NOT TECH-VERIFIED**: `6.json` belum ada pada tree Git, CI run #188 untuk HEAD v6 CANCELLED pada unit test, workflow schema check masih v5 sebelum koreksi, dan uji fisik upgrade/audit belum tersedia. Keberadaan migration/source bukan bukti migration berhasil di perangkat.

@@ -216,3 +216,9 @@ Validasi SQLite desktop 3.46.1 menunjukkan 86 tabel, 141 index, 181 trigger, for
 Schema export Room 5.json tidak ditemukan. Ini blocker langsung untuk menulis migration aman dari v5. Dilarang mengarang schema v5 atau memakai destructive migration.
 
 Dokumen: DOC-037 implementasi lokal; DOC-038 migration plan; DOC-039 constraint test matrix; DOC-040 validation report. Status: STRUCTURAL VALIDATION PASS / ROOM TECH-VERIFY OPEN / GLOBAL SCHEMA FREEZE BLOCKED.
+
+## Addendum implementasi setelah DOC-041/DOC-042 — 11 Desember 2026
+
+Audit source terkini pada HEAD `1fe013adf89b21c565131cbe56b93902e0b04aa9` memperbarui status historis §10: Room sudah v6; A6/A7 Entity/DAO dan Migration 5→6 telah ditambahkan; trigger A6 append-only/actor validation dan A7 status-time validation telah ditemukan. A6 juga memiliki integrasi event dan test source. A7 masih belum memiliki repository/use case progress dan UI end-to-end; M1-06 membutuhkan DOC-043.
+
+Gerbang A6 belum PASS: schema export v6 belum dilacak di Git; run CI #188 pada HEAD v6 CANCELLED saat unit test; workflow lama memeriksa schema v5; uji fisik khusus audit dan upgrade belum dibuktikan. Run #187 SUCCESS menguji parent v5, bukan HEAD v6.

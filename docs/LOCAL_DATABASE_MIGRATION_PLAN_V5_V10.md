@@ -1,11 +1,11 @@
 # Kontrak Migration Database Lokal Room v5–v10
 
-**Status:** DESIGN READY — MIGRATION CODE NOT WRITTEN  
+**Status:** MIGRATION 5→6 IMPLEMENTATION PRESENT / TECH-VERIFY OPEN; 6→10 DESIGN TRACKED  
 **Baseline:** Room v5 di main. **Target:** Room v10.
 
 ## Prasyarat yang memblokir
 
-Schema export Room v5 telah dilacak di `app/schemas/com.nizamkhadijah.laundrymanagement.data.local.database.AppDatabase/5.json` pada commit `57aa1c76fefd5eb590b8f30acc659475e3028534`; GitHub Actions #144 lulus. Migration tetap tidak boleh ditulis sebelum isi schema v5 dan source baseline diverifikasi terhadap artifact/build Room yang sama. Jangan menyusun ulang v5 dari ingatan atau Data Dictionary.
+Schema export Room v5 telah dilacak di `app/schemas/com.nizamkhadijah.laundrymanagement.data.local.database.AppDatabase/5.json` pada commit `57aa1c76fefd5eb590b8f30acc659475e3028534`; GitHub Actions #144 lulus. Schema v5 dan source baseline harus diverifikasi terhadap artifact/build Room yang sama. Migration v5→v6 kini sudah ada pada source, tetapi belum TECH-VERIFIED; schema export v6 dan parity fresh-vs-upgrade masih wajib dibuktikan. Jangan menyusun ulang v5 dari ingatan atau Data Dictionary.
 
 ## Rangkaian versi
 
@@ -19,21 +19,19 @@ Schema export Room v5 telah dilacak di `app/schemas/com.nizamkhadijah.laundryman
 
 D20, G18, G19, dan FK G13→E26 menunggu parent domain terkait. Jangan membuat placeholder parent.
 
-## Prosedur 5→6 — rebuild tabel A
+## Prosedur 5→6 — penambahan A6/A7 dan trigger hardening
 
-A1–A5 dan A11 sudah ada pada v5. Karena SQLite tidak dapat menambahkan semua CHECK/UNIQUE/FK secara langsung, lakukan rebuild terkendali:
+**Strategi final DEC-124, dirinci pada DOC-042 §3.1, §4, dan §5:** A1–A5/A11 tidak direbuild hanya untuk menambahkan aturan CHECK. Room Entity tidak mendeklarasikan table-level CHECK; seluruh invariant enum/boolean/status-timestamp ditegakkan oleh trigger SQLite BEFORE INSERT/UPDATE yang sama pada fresh install dan upgrade. PK, FK, NOT NULL, DEFAULT, dan UNIQUE tetap native Room schema.
 
-1. Ambil schema export v5 dan fixture database v5 berisi data.
-2. Inventarisasi seluruh child table, index, trigger, dan FK aktual.
-3. Dalam transaksi Room, buat tabel sementara dengan suffix _new sesuai target A v6.
-4. Copy seluruh data dengan mapping kolom eksplisit; pertahankan ID, hash/salt PIN, waktu, dan status.
-5. Validasi row count, PK, enum, nullability, dan tenant relationship.
-6. Drop tabel lama child-first sesuai FK aktual v5.
-7. Rename tabel _new ke nama final dan pasang index/trigger A.
-8. Buat audit_logs dan onboarding_progress.
-9. Jalankan foreign_key_check dan Room schema validation sebelum commit.
+Urutan 5→6:
+1. Verifikasi schema v5 tracked dan bandingkan struktur A1–A5/A11 dengan schema v6 hasil KSP/Room. Jika kolom, affinity, nullability, default, PK, FK, atau index berbeda, hentikan dan revisi kontrak; jangan melakukan rebuild generik.
+2. Jalankan preflight FK, enum, boolean, dan pasangan status/timestamp. Data lama invalid menyebabkan rollback dengan diagnostic; jangan mengubah atau menghapus data.
+3. Buat A6 `audit_logs` dan A7 `onboarding_progress` memakai DDL/index yang identik dengan Room schema export v6. A7 kosong; tidak ada audit historis sintetis.
+4. Pasang seluruh trigger memakai satu installer kanonis yang juga dipakai callback fresh install. Jangan menyalin definisi trigger ke dua jalur.
+5. Jalankan foreign_key_check, validasi struktur Room, dan uji parity fresh-v6 versus upgraded-v6.
+6. Seluruh proses migration satu transaksi Room. Kegagalan pada tahap mana pun harus rollback ke v5 utuh.
 
-Urutan drop wajib mengikuti schema v5 yang dipulihkan; jangan menganggap urutan contoh tanpa memeriksa FK aktual. Jika satu validasi gagal, rollback seluruh migration.
+Tidak ada rebuild tabel existing pada strategi final saat ini. Jika parity gate membuktikan struktur v5 dan target v6 berbeda, migration tidak boleh diteruskan dengan asumsi trigger cukup; perubahan strategi memerlukan revisi DOC-042 dan test tersendiri.
 
 ## Migration 6→7 — Domain B
 
@@ -57,7 +55,7 @@ Buat G1–G3, G4/G5, G14, lalu G6. Buat reminder/notifikasi, template komunikasi
 
 - Naikkan @Database version satu langkah per migration.
 - Export schema JSON setiap versi ke direktori schema yang dilacak Git.
-- Entity harus cocok dengan DDL: nama tabel/kolom, affinity, nullability, default, index, FK, onDelete/onUpdate, dan CHECK/trigger migration.
+- Entity/schema export harus cocok dengan DDL: nama tabel/kolom, affinity, nullability, default, index, FK, onDelete/onUpdate. Invariant CHECK-equivalent wajib ditegakkan oleh trigger kanonis pada fresh install dan migration sesuai DOC-042; jangan menambah CHECK manual yang tidak tercermin pada Room schema.
 - ForeignKey D5/D6 harus deferred.
 - Dilarang fallbackToDestructiveMigration.
 - Dilarang menghapus/mengganti ID existing.
@@ -81,7 +79,7 @@ Buat G1–G3, G4/G5, G14, lalu G6. Buat reminder/notifikasi, template komunikasi
 Catatan prasyarat di bagian awal yang menyebut schema export v5 belum ditemukan telah diperbarui oleh bukti berikut:
 - Commit `57aa1c76fefd5eb590b8f30acc659475e3028534` melacak `app/schemas/com.nizamkhadijah.laundrymanagement.data.local.database.AppDatabase/5.json`.
 - GitHub Actions run #144 pada commit tersebut lulus, termasuk upload Room schema.
-- Dengan demikian, prasyarat pemulihan schema v5 telah terpenuhi. Migration v5→v6 masih **belum ditulis/dijalankan** dan harus dibangun dari schema v5 terverifikasi.
+- Dengan demikian, prasyarat pemulihan schema v5 telah terpenuhi. Source migration v5→v6 kini sudah ditulis; keberhasilan runtime tetap belum dibuktikan sampai schema v6, migration tests, parity, CI, dan uji fisik lulus.
 - DOC-041 menetapkan acceptance A6 dan event audit M1. A7 tetap dibuat sebagai bagian schema v6 sesuai DEC-116, tetapi fitur M1-06 tidak dinyatakan selesai.
 
 
@@ -94,6 +92,12 @@ Poin khusus:
 - A7 mengikuti DEC-121: COMPLETED dan SKIPPED wajib memiliki completed_at; NOT_STARTED dan IN_PROGRESS wajib NULL.
 - A6 actor USER harus aktif saat INSERT; SYSTEM/ADMIN tidak memiliki actor_user_id.
 - Audit dan mutasi bisnis ditulis dalam satu transaksi dan baru terlihat bersama setelah COMMIT.
-- Rebuild wajib mengikuti dependency graph FK aktual. Jangan mengubah foreign_keys PRAGMA di tengah transaksi Room; buktikan strategi dengan instrumentation test.
-- DOC-042 adalah kontrak, bukan implementasi. Migration 5→6 tetap belum ditulis dan TECH-VERIFY tetap OPEN.
+- Strategi final DEC-124/DOC-042: tidak rebuild A1–A5/A11 hanya untuk CHECK; gunakan trigger CHECK-equivalent kanonis pada fresh install dan migration. Rebuild hanya dapat dipertimbangkan bila parity audit membuktikan struktur Room-managed berbeda dan kontrak direvisi.
+- Jangan mengubah foreign_keys PRAGMA di tengah transaksi Room; buktikan migration dan fresh-vs-upgrade parity dengan instrumentation test.
+- DOC-042 adalah kontrak; source migration 5→6 sudah ada tetapi TECH-VERIFY tetap OPEN.
 
+
+
+## Addendum status implementasi v5→v6 dan parity — 11 Desember 2026
+
+Pada source HEAD yang diaudit `1fe013adf89b21c565131cbe56b93902e0b04aa9`, Room v6, `MIGRATION_5_6`, Entity/DAO A6/A7, dan trigger installer sudah tersedia. Strategi final untuk v5→v6 kini mengikuti DOC-042: tidak rebuild A1–A5/A11 hanya untuk CHECK; gunakan trigger CHECK-equivalent dengan installer yang sama pada fresh install dan migration. Schema v6 sudah dihasilkan sebagai CI artifact pada run PR #189 (`48691125421`) commit `9206c4879c714f7a5c77e942700b650fbe3a9672`; unit tests, assembleDebug, dan schema v6 check lulus. Namun `6.json` belum terlacak di Git, parity test fresh-vs-upgrade, migration/rollback acceptance khusus, dan acceptance perangkat belum dibuktikan. Karena itu migration implementation PRESENT tetapi TECH-VERIFY OPEN.

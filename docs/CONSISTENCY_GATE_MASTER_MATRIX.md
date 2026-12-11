@@ -64,6 +64,8 @@ Status di bawah merupakan **status awal registrasi**, bukan hasil audit konsiste
 | DOC-API | `API_SYNC_CONTRACT.md` | Batas API dan sinkronisasi | REGISTERED — keputusan backend/API tertentu masih OPEN/DEFERRED; jangan menganggap final. |
 | DOC-SEC | `SECURITY_PRIVACY_BACKUP.md` | Keamanan, privasi, backup/restore | REGISTERED — beberapa keputusan keamanan/retensi masih perlu status final. |
 | DOC-TEST | `TEST_STRATEGY_ACCEPTANCE_MATRIX.md` | Strategi dan acceptance test | REGISTERED — perlu keterlacakan ke semua invarian dan constraint. |
+| DOC-041 | `M1_05_AUDIT_LOGS_SPECIFICATION.md` | Acceptance implementasi A6 audit logs | CONTROL — source sudah sebagian tersedia; gate CI/schema/perangkat masih BLOCKED. |
+| DOC-043 | `M1_06_ONBOARDING_PROGRESS_SPECIFICATION.md` | Acceptance implementasi A7 onboarding progress | CONTROL — spesifikasi siap; repository/use case/UI belum diimplementasikan. |
 | DOC-VERIFY | `VERIFICATION_MATRIX_AND_PLAN.md` | Catatan bukti verifikasi | CONTROL — sudah memuat audit readiness dan implementasi; perlu disinkronkan dengan matriks ini tanpa menggandakan hasil audit. |
 | DOC-RISK | `OPEN_ISSUES_RISK_REGISTER.md` | Isu dan risiko terbuka | CONTROL — R-DB-13 ditutup melalui DEC-085; R-DB-12/R-DB-14 dan isu lain tetap perlu ditangani sesuai bukti. |
 | DOC-ROADMAP | `IMPLEMENTATION_ROADMAP.md` | Urutan implementasi | REGISTERED — perlu cross-check dependency dan gate per slice. |
@@ -623,3 +625,14 @@ DOC-036 dan DEC-107–115 menutup keputusan fisik yang dapat ditetapkan sekarang
 | Domain G | 23 tabel target; SQLite structural validation PASS | Room migration, backup/restore tests; G18/G19 deferred |
 
 Validasi desktop SQLite 3.46.1: 86 tables, 141 indexes, 181 triggers, foreign_key_check=0, selected behavioral smoke tests PASS. Ini hanya bukti awal struktur, bukan Room/Android TECH-VERIFY. Migration, schema export Room v6–v10, CI database tests, dan device tests tetap OPEN. Global schema freeze tetap BLOCKED.
+
+## Addendum gate M1-05/M1-06 dan rekonsiliasi timestamp — 11 Desember 2026
+
+Snapshot source: `main` HEAD `1fe013adf89b21c565131cbe56b93902e0b04aa9`.
+
+- A7/DEC-121: COMPLETED dan SKIPPED wajib `completed_at`; NOT_STARTED/IN_PROGRESS wajib NULL. Pada SKIPPED, nilai tersebut adalah waktu skip, bukan bukti langkah selesai. Tidak ada `skipped_at`.
+- C3/DEC-123: COMPLETED dan SKIPPED wajib `completed_at` sebagai waktu terminal; PENDING/IN_PROGRESS wajib NULL. SKIPPED tidak dianggap COMPLETED, tidak dihitung untuk handover, dan terminal. C4 mencatat event SKIPPED secara append-only; perubahan C3+C4 atomik.
+- M1-05: source A6, migration v5→v6, trigger, integrasi audit, dan test source sudah ada. CI #189 SUCCESS pada commit `9206c4879c714f7a5c77e942700b650fbe3a9672` untuk unit tests, assembleDebug, Room schema v6 check, dan upload APK/schema artifacts. Schema v6 belum terlacak di Git; parity fresh-vs-upgrade, migration/rollback acceptance, dan uji fisik A6/upgrade belum dibuktikan. #188 CANCELLED; #187 SUCCESS hanya parent v5. Gate tetap **NOT PASS / BLOCKED**.
+- M1-06: DOC-043 selesai sebagai spesifikasi; A7 Entity/DAO dasar sudah ada, tetapi repository/use case/UI progress belum ditemukan. Gate **NOT IMPLEMENTED / NOT PASS**.
+
+Koreksi workflow schema check menjadi versi 6 berada pada branch PR dokumentasi/CI ini. Hasil CI baru hanya boleh dicatat setelah PR run benar-benar selesai; tidak ada status PASS yang diasumsikan dari perubahan workflow.

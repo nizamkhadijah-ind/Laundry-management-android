@@ -45,7 +45,7 @@ jobs:
       - name: Build Debug APK and export Room schemas
         run: ./gradlew --no-daemon :app:assembleDebug
 
-      - name: Verify Room schema version 5 export
+      - name: Verify Room schema version 6 export
         shell: bash
         run: |
           python3 - <<'PY'
@@ -59,15 +59,15 @@ jobs:
                   data = json.loads(path.read_text(encoding="utf-8"))
               except (OSError, json.JSONDecodeError):
                   continue
-              if data.get("database", {}).get("version") == 5:
+              if data.get("database", {}).get("version") == 6:
                   matches.append(path)
 
           if len(matches) != 1:
               raise SystemExit(
-                  f"Expected exactly one exported Room schema version 5; found {len(matches)}: "
+                  f"Expected exactly one exported Room schema version 6; found {len(matches)}: "
                   + ", ".join(str(path) for path in matches)
               )
-          print(f"Room schema v5 export verified: {matches[0]}")
+          print(f"Room schema v6 export verified: {matches[0]}")
           PY
 
       - name: Upload Debug APK

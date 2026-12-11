@@ -43,7 +43,7 @@ Tidak ada klaim bahwa dokumen ini membuat Entity/DAO, SQL executable, migration,
 - Minimal satu OWNER ACTIVE per business dijaga dalam transaksi yang memutasi role/status owner. Jangan mengandalkan CHECK satu baris.
 - A6 audit_logs append-only. Mutasi pegawai yang diwajibkan DEC-091 dan insert audit harus satu transaksi; kegagalan audit me-rollback mutasi. Audit tidak boleh memuat PIN, hash, salt, token, password, atau secret.
 - Reset PIN memakai CSPRNG dan KDF yang disepakati pada spesifikasi keamanan; simpan hash+salt saja, set must_change_pin=1, akhiri sesi target, dan tampilkan PIN sementara hanya setelah commit sukses.
-- A7 onboarding_progress menggunakan UNIQUE(business_id,step_code). Status COMPLETED mensyaratkan completed_at; SKIPPED adalah status tersendiri dan tidak dianggap COMPLETED.
+- A7 onboarding_progress menggunakan UNIQUE(business_id,step_code). COMPLETED dan SKIPPED wajib memiliki completed_at; untuk SKIPPED nilainya adalah waktu skip, bukan waktu pekerjaan selesai. NOT_STARTED/IN_PROGRESS wajib NULL. SKIPPED tetap status tersendiri dan tidak dianggap COMPLETED (DEC-121/DOC-042).
 - A6/A7 belum ada pada Room source yang diaudit; ini implementation gap, bukan alasan menghapus identitas desain. Schema snapshot v5 harus berasal dari generator/artifact terverifikasi, bukan dibuat manual.
 
 **Sisa:** parameter KDF/lockout dan backup key recovery berada di dokumen keamanan; TECH-VERIFY A tetap OPEN sampai A6/A7, migration, schema export, negative/concurrency tests dibuktikan.
@@ -75,7 +75,7 @@ Tidak ada UNIQUE pada nama/telepon pelanggan. Key idempotency yang sama dengan p
 2. C7 quality_checks wajib memiliki UNIQUE(business_id,order_id,order_item_id,id). C15 menggunakan FK komposit ke C7 jika sumber rework adalah QC.
 3. C11 order_handovers wajib memiliki UNIQUE(business_id,order_id,id). C12 menunjuk handover dengan (business_id,order_id,handover_id), sehingga handover dan item harus berada pada order yang sama.
 4. C13 incidents tetap memiliki UNIQUE(business_id,order_id,id). C15 harus mempunyai tepat satu sumber pemicu: incident atau quality_check. Jika sumber QC terisi, FK wajib mengikat business+order+item+QC yang sama; jika sumber incident terisi, FK wajib mengikat business+order+incident yang sama. Dua sumber sekaligus atau keduanya NULL ditolak.
-5. C3 status transition: PENDING→IN_PROGRESS atau SKIPPED; IN_PROGRESS→COMPLETED; COMPLETED hanya dapat dibuka kembali melalui event REOPENED yang berotorisasi dan transisi ke IN_PROGRESS. SKIPPED tidak dapat diaktifkan ulang; buat snapshot tahap baru bila pekerjaan memang harus diulang. C4 append-only dan perubahan C3+C4 atomik.
+5. C3 status transition: PENDING→IN_PROGRESS atau SKIPPED; IN_PROGRESS→COMPLETED; COMPLETED hanya dapat dibuka kembali melalui event REOPENED yang berotorisasi dan transisi ke IN_PROGRESS. COMPLETED dan SKIPPED wajib memiliki completed_at sebagai timestamp terminal; PENDING/IN_PROGRESS tidak boleh memilikinya. SKIPPED tidak dihitung sebagai tahap selesai dan tidak dapat diaktifkan ulang; buat snapshot tahap baru bila pekerjaan memang harus diulang. C4 append-only dan perubahan C3+C4 atomik (DEC-123).
 6. C7 attempt_number unik per business/order_item dan meningkat atomik. Hasil QC lama tidak ditimpa. C8 finding tetap terkait QC yang sama.
 7. Handover kuantitas kumulatif hanya menghitung C11 COMPLETED dan C12 detail aktif; total tidak boleh melampaui kuantitas order. Partial handover tetap default OFF sesuai DEC-093. B10 status, C11/C12, dan event/audit terkait berubah dalam satu transaksi.
 8. Full handover, bukan order creation atau partial handover, menjadi pemicu satu kali earning poin E. Rework tidak membuat order/kewajiban pembayaran baru.
@@ -248,3 +248,14 @@ Kedua ledger harus memiliki transaction_type TRANSFER karena D17/D19A menghasilk
 - Setiap D6 payment_credit_allocations menunjuk tepat satu D19 TOP_UP melalui credit_transaction_id; business_id, payment_id = D19.source_payment_id, dan allocated_amount = D19.amount harus cocok. UNIQUE(business_id,credit_transaction_id) mencegah satu ledger top-up dialokasikan dua kali.
 - Terapkan partial UNIQUE (business_id,source_payment_id,deposit_id) pada D16 baris TOP_UP dan partial UNIQUE (business_id,source_payment_id,credit_id) pada D19 baris TOP_UP. Ini mencegah retry menggandakan top-up ke akun yang sama, tetapi tetap mengizinkan satu payment dibagi ke beberapa akun.
 - Konfirmasi D3, D5/D6 allocation, D16/D19 TOP_UP, dan settlement harus atomik. Gagal pada salah satu langkah me-rollback seluruh proses. D5/D6 dan D16/D19 tidak menghasilkan D7/D8 tambahan.
+
+
+## Addendum konsistensi timestamp terminal — 11 Desember 2026
+
+- A7: aturan DEC-121/DOC-042 berlaku hanya pada `onboarding_progress`: COMPLETED/SKIPPED memiliki `completed_at`; NOT_STARTED/IN_PROGRESS NULL. SKIPPED tidak berarti selesai dikerjakan.
+- C3: aturan produksi terpisah: COMPLETED/SKIPPED memiliki `completed_at` sebagai waktu terminal; PENDING/IN_PROGRESS NULL. SKIPPED bukan completed-work dan tidak dapat direopen; C4 merekam SKIPPED secara append-only.
+- Jangan menambah kolom `skipped_at` pada A7 atau C3. Jangan menyamakan event SKIPPED dengan event COMPLETED.
+
+## Addendum status A6/A7 setelah implementasi awal — 11 Desember 2026
+
+Source HEAD `1fe013adf89b21c565131cbe56b93902e0b04aa9` sudah memiliki A6/A7 Entity/DAO, Migration 5→6, dan trigger. A6 juga memiliki integrasi audit serta test source; A7 baru memiliki DAO dasar dan trigger timestamp. Repository/use case/UI onboarding belum lengkap. Schema export v6 belum terlacak, CI run #188 CANCELLED saat unit test, dan uji fisik upgrade/audit belum tersedia. Maka TECH-VERIFY Domain A dan M1-05 tetap BLOCKED; M1-06 tetap NOT IMPLEMENTED.

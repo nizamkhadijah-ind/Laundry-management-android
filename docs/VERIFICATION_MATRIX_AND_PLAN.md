@@ -699,3 +699,11 @@ Commit merge PR #6 ke `main`: `56eacca6fa8c45e3cf2439e49f4b2bc38f12fd13`. Workfl
 ### Addendum hasil akhir CI run pasca-merge PR #6 — 10 Desember 2026
 
 Run push `48569488772` pada commit `56eacca6fa8c45e3cf2439e49f4b2bc38f12fd13` kini berstatus `completed / success` (pemeriksaan ulang setelah snapshot awal `in_progress`). Ini hanya memperbarui status CI pada commit tersebut; bukti uji fisik dan acceptance milestone tetap terpisah.
+
+## Addendum verifikasi M1-05/M1-06 — 11 Desember 2026
+
+- Source baseline diperiksa pada `1fe013adf89b21c565131cbe56b93902e0b04aa9`.
+- M1-05: A6 Entity/DAO, Migration 5→6, trigger, audit lifecycle integration, dan `AuditLogAndLifecycleIntegrationTest` tersedia pada source. CI #189 (`48691125421`) SUCCESS pada commit `9206c4879c714f7a5c77e942700b650fbe3a9672`: unit tests, assembleDebug, schema version 6 check, APK/schema artifact upload lulus. Schema v6 dihasilkan sebagai artifact tetapi belum terlacak di Git. Run #189 belum membuktikan parity fresh-vs-upgrade atau uji fisik. CI #188 CANCELLED; #187 SUCCESS hanya parent Room v5. Uji migration/parity/rollback dan acceptance fisik A6/upgrade belum dibuktikan. **M1-05 NOT PASS.**
+- Workflow Android Debug sebelumnya masih mencari schema version 5; pada PR ini diperbarui untuk mencari version 6. Status hanya dapat diperbarui setelah run PR baru selesai dan diverifikasi.
+- M1-06: A7 Entity/DAO dasar, migration, dan trigger timestamp sudah ada; repository/use case progress dan integrasi UI belum tersedia. DOC-043 menetapkan acceptance; **M1-06 NOT IMPLEMENTED / NOT PASS.**
+- Timestamp: A7 mengikuti DEC-121; C3 mengikuti DEC-123. SKIPPED memiliki timestamp terminal tetapi tidak dihitung sebagai COMPLETED.

@@ -158,3 +158,17 @@ Tambahkan/selaraskan test DB-M102-01 s.d. DB-M102-13 pada DOC-023: invalid role/
 - Verifikasi partial handover OFF menolak penyerahan parsial; ON mengizinkan penyerahan bertahap dengan alokasi eksplisit.
 - Verifikasi penyerahan berulang/idempotent, batas kuantitas kumulatif, retry/double tap, dan kalkulasi status order.
 - Seluruh poin adalah kriteria yang harus diuji pada implementasi M4, bukan bukti test telah tersedia atau lulus.
+
+## Addendum acceptance SKIPPED/completed_at — 11 Desember 2026
+
+### A7 onboarding_progress (DEC-121)
+- COMPLETED tanpa completed_at ditolak; SKIPPED tanpa completed_at ditolak.
+- NOT_STARTED/IN_PROGRESS dengan completed_at ditolak.
+- SKIPPED memiliki timestamp skip tetapi tidak dihitung COMPLETED; tidak ada kolom skipped_at.
+- Resume SKIPPED→IN_PROGRESS mengosongkan completed_at dalam transaksi.
+
+### C3/C4 production stages (DEC-123)
+- COMPLETED dan SKIPPED wajib memiliki completed_at; PENDING/IN_PROGRESS wajib NULL.
+- SKIPPED tidak dihitung untuk handover dan tidak dapat diaktifkan ulang.
+- Transisi ke SKIPPED harus menulis event C4 SKIPPED secara append-only dalam transaksi yang sama dengan update C3.
+- REOPENED yang sah hanya membuka kembali COMPLETED ke IN_PROGRESS dan mengosongkan completed_at; event REOPENED harus atomik dengan update C3.
