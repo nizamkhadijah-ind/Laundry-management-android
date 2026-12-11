@@ -48,7 +48,7 @@ Room version menjadi 6. Target memuat delapan tabel Domain A:
 - A7 `onboarding_progress`
 - A11 `business_security_settings`
 
-**Strategi final constraint v6:**
+**Strategi final constraint v6 (DEC-124, yang menggantikan klausul rebuild fisik DEC-116):**
 1. Room Entity/schema export adalah otoritas untuk struktur tabel: kolom, tipe/affinity, nullability, default, primary key, foreign key, dan index.
 2. Room Entity yang digunakan saat ini tidak mendeklarasikan table-level SQL `CHECK`. Karena itu seluruh aturan yang secara konseptual merupakan CHECK (enum, boolean 0/1, pasangan status/timestamp, dan validasi nilai lokal) ditegakkan di SQLite menggunakan pasangan trigger `BEFORE INSERT` dan `BEFORE UPDATE` dengan `RAISE(ABORT,...)`. Trigger adalah enforcement database, bukan validasi UI/repository saja. Jangan menambahkan CHECK clause pada DDL manual yang tidak dapat direpresentasikan oleh Room schema export.
 3. FK, PK, NOT NULL, DEFAULT, dan UNIQUE tetap berupa constraint/index native yang dideklarasikan oleh Room Entity. Aturan agregat/lifecycle yang tidak dapat dinyatakan sebagai CHECK satu baris tetap memakai trigger atau transaksi repository sesuai spesifikasi.
@@ -119,7 +119,7 @@ Constraint:
 
 ## 4. Constraint hardening tabel existing
 
-**Keputusan final: A1–A5 dan A11 tidak direbuild hanya untuk menambahkan CHECK.** Struktur tabel existing dipertahankan karena Room Entity tidak memiliki deklarasi table-level CHECK yang menjadi sumber schema export; aturan CHECK-equivalent dipasang sebagai trigger database bersama pada fresh install dan migration.
+**Keputusan final DEC-124: A1–A5 dan A11 tidak direbuild hanya untuk menambahkan CHECK.** Struktur tabel existing dipertahankan karena Room Entity tidak memiliki deklarasi table-level CHECK yang menjadi sumber schema export; aturan CHECK-equivalent dipasang sebagai trigger database bersama pada fresh install dan migration.
 
 Daftar invariant yang wajib ditegakkan oleh trigger kanonis:
 
@@ -147,7 +147,7 @@ Dengan strategi ini, hardening CHECK tidak mengubah table SQL yang dikelola Room
 
 ## 5. Protokol migration
 
-Migration v5→v6 dijalankan atomik dan tidak melakukan rebuild A1–A5/A11 selama parity gate §4 membuktikan struktur tabel existing identik dengan schema v6. Migration hanya membuat A6/A7, memasang trigger kanonis, dan menjalankan validasi.
+Migration v5→v6 dijalankan atomik dan mengikuti DEC-124: tidak melakukan rebuild A1–A5/A11 hanya untuk CHECK selama parity gate §4 membuktikan struktur tabel existing identik dengan schema v6. Migration hanya membuat A6/A7, memasang trigger kanonis, dan menjalankan validasi.
 
 Urutan wajib:
 
