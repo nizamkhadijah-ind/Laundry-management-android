@@ -21,7 +21,7 @@ D20, G18, G19, dan FK G13→E26 menunggu parent domain terkait. Jangan membuat p
 
 ## Prosedur 5→6 — penambahan A6/A7 dan trigger hardening
 
-**Strategi final merujuk DOC-042 §3.1, §4, dan §5:** A1–A5/A11 tidak direbuild hanya untuk menambahkan aturan CHECK. Room Entity tidak mendeklarasikan table-level CHECK; seluruh invariant enum/boolean/status-timestamp ditegakkan oleh trigger SQLite BEFORE INSERT/UPDATE yang sama pada fresh install dan upgrade. PK, FK, NOT NULL, DEFAULT, dan UNIQUE tetap native Room schema.
+**Strategi final DEC-124, dirinci pada DOC-042 §3.1, §4, dan §5:** A1–A5/A11 tidak direbuild hanya untuk menambahkan aturan CHECK. Room Entity tidak mendeklarasikan table-level CHECK; seluruh invariant enum/boolean/status-timestamp ditegakkan oleh trigger SQLite BEFORE INSERT/UPDATE yang sama pada fresh install dan upgrade. PK, FK, NOT NULL, DEFAULT, dan UNIQUE tetap native Room schema.
 
 Urutan 5→6:
 1. Verifikasi schema v5 tracked dan bandingkan struktur A1–A5/A11 dengan schema v6 hasil KSP/Room. Jika kolom, affinity, nullability, default, PK, FK, atau index berbeda, hentikan dan revisi kontrak; jangan melakukan rebuild generik.
@@ -92,7 +92,7 @@ Poin khusus:
 - A7 mengikuti DEC-121: COMPLETED dan SKIPPED wajib memiliki completed_at; NOT_STARTED dan IN_PROGRESS wajib NULL.
 - A6 actor USER harus aktif saat INSERT; SYSTEM/ADMIN tidak memiliki actor_user_id.
 - Audit dan mutasi bisnis ditulis dalam satu transaksi dan baru terlihat bersama setelah COMMIT.
-- Strategi final DOC-042: tidak rebuild A1–A5/A11 hanya untuk CHECK; gunakan trigger CHECK-equivalent kanonis pada fresh install dan migration. Rebuild hanya dapat dipertimbangkan bila parity audit membuktikan struktur Room-managed berbeda dan kontrak direvisi.
+- Strategi final DEC-124/DOC-042: tidak rebuild A1–A5/A11 hanya untuk CHECK; gunakan trigger CHECK-equivalent kanonis pada fresh install dan migration. Rebuild hanya dapat dipertimbangkan bila parity audit membuktikan struktur Room-managed berbeda dan kontrak direvisi.
 - Jangan mengubah foreign_keys PRAGMA di tengah transaksi Room; buktikan migration dan fresh-vs-upgrade parity dengan instrumentation test.
 - DOC-042 adalah kontrak; source migration 5→6 sudah ada tetapi TECH-VERIFY tetap OPEN.
 
