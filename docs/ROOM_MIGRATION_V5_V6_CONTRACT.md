@@ -159,7 +159,7 @@ Urutan wajib:
 6. Buat seluruh index A6/A7 dengan nama, uniqueness, dan urutan kolom yang sama persis dengan Room schema export v6.
 7. Panggil installer trigger kanonis yang sama dengan fresh install. Installer harus menghasilkan set trigger dan SQL yang identik. Migration tidak boleh memiliki salinan DDL trigger khusus yang berbeda dari installer.
 8. Pastikan foreign key aktif pada koneksi Room; jangan mencoba mematikan FK di tengah transaksi. Jalankan `PRAGMA foreign_key_check` setelah seluruh DDL/trigger terpasang.
-9. Setelah migration commit, Room wajib memvalidasi schema v6. Kegagalan validasi Room harus menggagalkan pembukaan database, bukan diabaikan.
+9. Sebelum transaksi migration di-commit, Room wajib menjalankan validasi schema v6 terhadap Entity. Kegagalan validasi harus menggagalkan migration dan me-rollback transaksi; jangan menandai migration sukses lalu baru memvalidasi setelah commit.
 10. Setiap kegagalan pada langkah mana pun harus me-rollback seluruh migration sehingga file tetap valid sebagai v5 dan dapat dicoba ulang.
 11. Fresh install v6 menjalankan Room create lalu installer trigger yang sama. Tidak boleh ada jalur DDL/trigger khusus fresh install yang berbeda dari jalur migration.
 
