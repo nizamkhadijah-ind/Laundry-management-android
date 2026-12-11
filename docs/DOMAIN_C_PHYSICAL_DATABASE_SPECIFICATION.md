@@ -76,7 +76,7 @@ Jumlah 15 identitas LOCAL: 13 MVP Inti + 2 MVP Lanjutan. Jangan menaikkan C9/C10
 - FK `(business_id,order_id,order_item_id)` → B11 `order_items(business_id,order_id,id)`, RESTRICT.
 - FK `(business_id,workflow_id,production_stage_id)` → C2 `production_stages(business_id,workflow_id,id)`, RESTRICT.
 - CHECK status IN (PENDING, IN_PROGRESS, COMPLETED, SKIPPED); is_required_snapshot IN (0,1); sequence_number/workflow_version > 0.
-- Konsistensi waktu: COMPLETED mewajibkan completed_at; PENDING tidak memiliki started_at/completed_at; IN_PROGRESS mewajibkan started_at dan belum completed_at. Finalisasi CHECK harus mengizinkan transisi reopen yang sah.
+- Konsistensi waktu: COMPLETED dan SKIPPED wajib memiliki `completed_at`; untuk SKIPPED nilainya adalah waktu skip/terminalisasi, bukan waktu pekerjaan selesai. PENDING tidak memiliki `started_at/completed_at`; IN_PROGRESS mewajibkan `started_at` dan `completed_at IS NULL`. SKIPPED tidak dihitung sebagai tahap selesai untuk prasyarat handover.
 - Kolom snapshot tidak diperbarui ketika master workflow/stage berubah. Status saat ini boleh berubah hanya bersama event C4 pada satu transaksi.
 
 ### C4 — production_stage_events
@@ -84,8 +84,9 @@ Jumlah 15 identitas LOCAL: 13 MVP Inti + 2 MVP Lanjutan. Jangan menaikkan C9/C10
 - PK `id`; UNIQUE `(business_id,id)`.
 - FK `(business_id,order_id,order_item_id,order_item_production_stage_id)` → C3 `(business_id,order_id,order_item_id,id)` (candidate key ditambahkan pada C3); ini mengikat event ke snapshot dan order/item yang tepat.
 - FK actor nullable `(business_id,performed_by_user_id)` → A2 `(business_id,id)`, RESTRICT.
-- CHECK event_type IN (STARTED, COMPLETED, SKIPPED, REOPENED); new_status mengikuti enum C3.
+- CHECK event_type IN (STARTED, COMPLETED, SKIPPED, REOPENED); new_status mengikuti enum C3. Event SKIPPED wajib memiliki `new_status='SKIPPED'` dan tercatat bersamaan dengan pengisian `completed_at` C3.
 - Append-only. Update/delete ditolak pada operasi normal; koreksi adalah event baru. Mutasi status C3 dan insert event C4 wajib satu transaksi.
+- Sesuai kontrak teknis Domain C, SKIPPED bersifat terminal dan tidak dapat diaktifkan ulang. Jika pekerjaan harus dilakukan kembali, buat snapshot tahap baru melalui alur yang sah. COMPLETED hanya dapat dibuka kembali melalui event REOPENED yang berotorisasi; saat reopen, `completed_at` dikosongkan.
 
 ### C5 — tasks
 - Kolom sesuai Data Dictionary, termasuk `task_type`, `task_scope`, empat target nullable eksplisit (`order_id`, `order_item_id`, `order_item_production_stage_id`, `incident_id`), priority/status, due/completion, actor, timestamps.
@@ -246,3 +247,8 @@ DOC-036 `docs/TECHNICAL_FINALIZATION_DECISIONS_A-H.md` dan DEC-107–115 pada De
 - Handover saat order belum PAID hanya boleh dengan payment_override_used=1, reason tidak kosong, dan pelaksana OWNER aktif.
 - C12 hanya menerima item dari handover header COMPLETED.
 - Aggregate handover/storage checks harus dijalankan dalam transaksi write-locked.
+
+
+## Addendum konsistensi SKIPPED/completed_at — 11 Desember 2026
+
+Untuk C3 `order_item_production_stages`, `completed_at` adalah timestamp terminal untuk status COMPLETED maupun SKIPPED. Makna status tetap berbeda: COMPLETED berarti pekerjaan tahap selesai; SKIPPED berarti tahap sengaja dilewati dan tidak dihitung sebagai tahap selesai. PENDING dan IN_PROGRESS tidak boleh memiliki `completed_at`. Perubahan status C3 dan event C4 (termasuk SKIPPED/REOPENED) harus atomik. Ini adalah aturan Domain C dan tidak mengubah DEC-121 yang khusus untuk A7.
