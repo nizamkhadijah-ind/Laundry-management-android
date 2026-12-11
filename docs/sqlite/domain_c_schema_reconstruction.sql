@@ -406,7 +406,6 @@ BEGIN
        CASE WHEN oi.unit_code_snapshot='KG' THEN COALESCE(oi.actual_weight_grams,0) ELSE oi.quantity END
  ) THEN RAISE(ABORT,'handover exceeds ordered item quantity') END;
 END;
-END;
 CREATE TRIGGER trg_c15_incident_item_insert BEFORE INSERT ON rework_jobs
 WHEN NEW.incident_id IS NOT NULL
 BEGIN
