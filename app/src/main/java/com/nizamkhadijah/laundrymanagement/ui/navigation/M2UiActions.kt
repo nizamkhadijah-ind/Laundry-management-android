@@ -1,0 +1,157 @@
+package com.nizamkhadijah.laundrymanagement.ui.navigation
+
+import androidx.compose.runtime.Immutable
+import com.nizamkhadijah.laundrymanagement.domain.model.Customer
+import com.nizamkhadijah.laundrymanagement.domain.model.CustomerFollowUp
+import com.nizamkhadijah.laundrymanagement.domain.model.CustomerFollowUpType
+import com.nizamkhadijah.laundrymanagement.domain.model.CustomerNote
+import com.nizamkhadijah.laundrymanagement.domain.model.CustomerNoteType
+import com.nizamkhadijah.laundrymanagement.domain.model.CustomerPreference
+import com.nizamkhadijah.laundrymanagement.domain.model.CustomerPreferenceValueType
+import com.nizamkhadijah.laundrymanagement.domain.model.CustomerStatusFilter
+import com.nizamkhadijah.laundrymanagement.domain.model.FeeApplicabilityScope
+import com.nizamkhadijah.laundrymanagement.domain.model.FeeApplicationMode
+import com.nizamkhadijah.laundrymanagement.domain.model.FeeCalculationType
+import com.nizamkhadijah.laundrymanagement.domain.model.ServiceAdditionalFee
+import com.nizamkhadijah.laundrymanagement.domain.model.ServiceCategory
+import com.nizamkhadijah.laundrymanagement.domain.model.ServiceItem
+import com.nizamkhadijah.laundrymanagement.domain.model.ServicePricingMode
+import com.nizamkhadijah.laundrymanagement.domain.model.ServiceUnitCode
+import com.nizamkhadijah.laundrymanagement.domain.model.ServiceVariant
+import com.nizamkhadijah.laundrymanagement.domain.model.VariantAdjustmentType
+import com.nizamkhadijah.laundrymanagement.domain.model.VariantPricingMode
+import com.nizamkhadijah.laundrymanagement.domain.model.WeightRoundingMode
+import com.nizamkhadijah.laundrymanagement.ui.viewmodel.CreditLimitMode
+import com.nizamkhadijah.laundrymanagement.ui.viewmodel.CustomerCrmTab
+import com.nizamkhadijah.laundrymanagement.ui.viewmodel.FollowUpDuePreset
+import com.nizamkhadijah.laundrymanagement.ui.viewmodel.ServiceCatalogTab
+
+@Immutable
+data class CustomerUiActions(
+    val onEnsureLoaded: () -> Unit = {},
+    val onRefresh: () -> Unit = {},
+    val onStatusFilterSelect: (CustomerStatusFilter) -> Unit = {},
+    val onLoadMore: () -> Unit = {},
+    val onSelectCustomer: (String) -> Unit = {},
+    val onCloseDetail: () -> Unit = {},
+    val onRetryDetail: () -> Unit = {},
+    val onOpenCreateCustomer: () -> Unit = {},
+    val onOpenEditCustomer: (Customer) -> Unit = {},
+    val onCustomerFormNameChange: (String) -> Unit = {},
+    val onCustomerFormPhoneChange: (String) -> Unit = {},
+    val onCustomerFormAddressChange: (String) -> Unit = {},
+    val onCustomerFormNotesChange: (String) -> Unit = {},
+    val onCustomerFormCreditModeChange: (CreditLimitMode) -> Unit = {},
+    val onCustomerFormCreditAmountChange: (String) -> Unit = {},
+    val onCustomerFormCreditReasonChange: (String) -> Unit = {},
+    val onOpenDuplicateCandidate: (String) -> Unit = {},
+    val onSubmitCustomerForm: () -> Unit = {},
+    val onDismissCustomerForm: () -> Unit = {},
+    val onRequestArchiveOrReactivate: (Customer) -> Unit = {},
+    val onConfirmStatusChange: () -> Unit = {},
+    val onDismissStatusConfirm: () -> Unit = {},
+    val onOpenCreditLimitDialog: (Customer) -> Unit = {},
+    val onCreditLimitModeChange: (CreditLimitMode) -> Unit = {},
+    val onCreditLimitAmountChange: (String) -> Unit = {},
+    val onCreditLimitReasonChange: (String) -> Unit = {},
+    val onSubmitCreditLimit: () -> Unit = {},
+    val onDismissCreditLimit: () -> Unit = {},
+    val onSelectCrmTab: (CustomerCrmTab) -> Unit = {},
+    val onOpenAddNote: (String) -> Unit = {},
+    val onOpenEditNote: (CustomerNote) -> Unit = {},
+    val onNoteTypeChange: (CustomerNoteType) -> Unit = {},
+    val onNoteContentChange: (String) -> Unit = {},
+    val onSubmitNote: () -> Unit = {},
+    val onDismissNote: () -> Unit = {},
+    val onArchiveNote: (CustomerNote) -> Unit = {},
+    val onOpenAddPreference: (String) -> Unit = {},
+    val onOpenEditPreference: (CustomerPreference) -> Unit = {},
+    val onPreferenceKeyChange: (String) -> Unit = {},
+    val onPreferenceTypeChange: (CustomerPreferenceValueType) -> Unit = {},
+    val onPreferenceValueChange: (String) -> Unit = {},
+    val onSubmitPreference: () -> Unit = {},
+    val onDismissPreference: () -> Unit = {},
+    val onDeletePreference: (CustomerPreference) -> Unit = {},
+    val onOpenAddFollowUp: (String) -> Unit = {},
+    val onFollowUpTypeChange: (CustomerFollowUpType) -> Unit = {},
+    val onFollowUpDescriptionChange: (String) -> Unit = {},
+    val onFollowUpDuePresetChange: (FollowUpDuePreset) -> Unit = {},
+    val onFollowUpAssigneeChange: (String?) -> Unit = {},
+    val onSubmitFollowUp: () -> Unit = {},
+    val onDismissFollowUp: () -> Unit = {},
+    val onCompleteFollowUp: (CustomerFollowUp) -> Unit = {},
+    val onCancelFollowUp: (CustomerFollowUp) -> Unit = {},
+    val onDismissFeedback: () -> Unit = {}
+)
+
+@Immutable
+data class ServiceCatalogUiActions(
+    val onOpenCatalog: () -> Unit = {},
+    val onCloseCatalog: () -> Unit = {},
+    val onRefresh: () -> Unit = {},
+    val onSelectTab: (ServiceCatalogTab) -> Unit = {},
+    val onSelectCategoryFilter: (String?) -> Unit = {},
+    val onDismissFeedback: () -> Unit = {},
+    val onOpenAddCategory: () -> Unit = {},
+    val onOpenEditCategory: (ServiceCategory) -> Unit = {},
+    val onCategoryCodeChange: (String) -> Unit = {},
+    val onCategoryNameChange: (String) -> Unit = {},
+    val onCategoryDescriptionChange: (String) -> Unit = {},
+    val onCategorySortOrderChange: (String) -> Unit = {},
+    val onSubmitCategory: () -> Unit = {},
+    val onDismissCategory: () -> Unit = {},
+    val onToggleCategoryStatus: (ServiceCategory) -> Unit = {},
+    val onDeleteCategory: (ServiceCategory) -> Unit = {},
+    val onOpenAddService: () -> Unit = {},
+    val onOpenEditService: (ServiceItem) -> Unit = {},
+    val onServiceCategoryChange: (String) -> Unit = {},
+    val onServiceCodeChange: (String) -> Unit = {},
+    val onServiceNameChange: (String) -> Unit = {},
+    val onServiceUnitChange: (ServiceUnitCode) -> Unit = {},
+    val onServicePricingModeChange: (ServicePricingMode) -> Unit = {},
+    val onServiceBasePriceChange: (String) -> Unit = {},
+    val onServiceDurationChange: (String) -> Unit = {},
+    val onServiceDescriptionChange: (String) -> Unit = {},
+    val onSubmitService: () -> Unit = {},
+    val onDismissService: () -> Unit = {},
+    val onToggleServiceStatus: (ServiceItem) -> Unit = {},
+    val onDeleteService: (ServiceItem) -> Unit = {},
+    val onOpenAddVariant: (ServiceItem) -> Unit = {},
+    val onOpenEditVariant: (ServiceItem, ServiceVariant) -> Unit = { _, _ -> },
+    val onVariantCodeChange: (String) -> Unit = {},
+    val onVariantNameChange: (String) -> Unit = {},
+    val onVariantPricingModeChange: (VariantPricingMode) -> Unit = {},
+    val onVariantFixedPriceChange: (String) -> Unit = {},
+    val onVariantAdjustmentTypeChange: (VariantAdjustmentType) -> Unit = {},
+    val onVariantAdjustmentValueChange: (String) -> Unit = {},
+    val onVariantRoundingModeChange: (WeightRoundingMode) -> Unit = {},
+    val onVariantRoundingIncrementChange: (String) -> Unit = {},
+    val onVariantMinWeightChange: (String) -> Unit = {},
+    val onVariantMinFeeChange: (String) -> Unit = {},
+    val onVariantCutoffTimeChange: (String) -> Unit = {},
+    val onSubmitVariant: () -> Unit = {},
+    val onDismissVariant: () -> Unit = {},
+    val onToggleVariantStatus: (ServiceVariant) -> Unit = {},
+    val onDeleteVariant: (ServiceVariant) -> Unit = {},
+    val onOpenAddFee: () -> Unit = {},
+    val onOpenEditFee: (ServiceAdditionalFee) -> Unit = {},
+    val onFeeScopeChange: (FeeApplicabilityScope) -> Unit = {},
+    val onFeeServiceChange: (String?) -> Unit = {},
+    val onFeeCodeChange: (String) -> Unit = {},
+    val onFeeNameChange: (String) -> Unit = {},
+    val onFeeCalcTypeChange: (FeeCalculationType) -> Unit = {},
+    val onFeeAmountChange: (String) -> Unit = {},
+    val onFeePercentageChange: (String) -> Unit = {},
+    val onFeeModeChange: (FeeApplicationMode) -> Unit = {},
+    val onFeeOptionalChange: (Boolean) -> Unit = {},
+    val onFeeDescriptionChange: (String) -> Unit = {},
+    val onSubmitFee: () -> Unit = {},
+    val onDismissFee: () -> Unit = {},
+    val onToggleFeeStatus: (ServiceAdditionalFee) -> Unit = {},
+    val onDeleteFee: (ServiceAdditionalFee) -> Unit = {},
+    val onSimSelectService: (String) -> Unit = {},
+    val onSimSelectVariant: (String?) -> Unit = {},
+    val onSimWeightChange: (String) -> Unit = {},
+    val onSimQuantityChange: (String) -> Unit = {},
+    val onSimToggleFee: (String) -> Unit = {}
+)

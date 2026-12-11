@@ -10,11 +10,14 @@ import androidx.activity.viewModels
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.nizamkhadijah.laundrymanagement.domain.model.DeviceType
 import com.nizamkhadijah.laundrymanagement.domain.security.MainLooperIdleTimerScheduler
+import com.nizamkhadijah.laundrymanagement.ui.navigation.CustomerUiActions
 import com.nizamkhadijah.laundrymanagement.ui.navigation.LaundryAppShell
 import com.nizamkhadijah.laundrymanagement.ui.navigation.MainDestination
+import com.nizamkhadijah.laundrymanagement.ui.navigation.ServiceCatalogUiActions
 import com.nizamkhadijah.laundrymanagement.ui.screens.ForcePinChangeScreen
 import com.nizamkhadijah.laundrymanagement.ui.screens.PinLoginScreen
 import com.nizamkhadijah.laundrymanagement.ui.screens.SetupScreen
@@ -22,10 +25,12 @@ import com.nizamkhadijah.laundrymanagement.ui.screens.StartupErrorScreen
 import com.nizamkhadijah.laundrymanagement.ui.screens.StartupLoadingScreen
 import com.nizamkhadijah.laundrymanagement.ui.theme.LaundryManagementTheme
 import com.nizamkhadijah.laundrymanagement.ui.viewmodel.AppShellViewModel
+import com.nizamkhadijah.laundrymanagement.ui.viewmodel.CustomerManagementViewModel
 import com.nizamkhadijah.laundrymanagement.ui.viewmodel.EmployeeManagementViewModel
 import com.nizamkhadijah.laundrymanagement.ui.viewmodel.HomeViewModel
 import com.nizamkhadijah.laundrymanagement.ui.viewmodel.OnboardingProgressViewModel
 import com.nizamkhadijah.laundrymanagement.ui.viewmodel.OnboardingViewModel
+import com.nizamkhadijah.laundrymanagement.ui.viewmodel.ServiceCatalogViewModel
 import com.nizamkhadijah.laundrymanagement.ui.viewmodel.StartupUiState
 
 class MainActivity : ComponentActivity() {
@@ -61,6 +66,14 @@ class MainActivity : ComponentActivity() {
         val container = (application as ZamiraWashApplication).appContainer
         OnboardingProgressViewModel.Factory { container.onboardingProgressRepository }
     }
+    private val customerManagementViewModel: CustomerManagementViewModel by viewModels {
+        val container = (application as ZamiraWashApplication).appContainer
+        CustomerManagementViewModel.Factory { container.customerRepository }
+    }
+    private val serviceCatalogViewModel: ServiceCatalogViewModel by viewModels {
+        val container = (application as ZamiraWashApplication).appContainer
+        ServiceCatalogViewModel.Factory { container.serviceCatalogRepository }
+    }
     private val appShellViewModel: AppShellViewModel by viewModels()
     private val homeViewModel: HomeViewModel by viewModels()
 
@@ -75,6 +88,8 @@ class MainActivity : ComponentActivity() {
             val startupState by onboardingViewModel.startupState.collectAsStateWithLifecycle()
             val employeeManagementState by employeeManagementViewModel.uiState.collectAsStateWithLifecycle()
             val onboardingProgressState by onboardingProgressViewModel.uiState.collectAsStateWithLifecycle()
+            val customerManagementState by customerManagementViewModel.uiState.collectAsStateWithLifecycle()
+            val serviceCatalogState by serviceCatalogViewModel.uiState.collectAsStateWithLifecycle()
             val selectedDestination by appShellViewModel.selectedDestination.collectAsStateWithLifecycle()
             val homeUiState by homeViewModel.uiState.collectAsStateWithLifecycle()
             val selectedOrderFilter by appShellViewModel.selectedOrderFilter.collectAsStateWithLifecycle()
@@ -86,6 +101,9 @@ class MainActivity : ComponentActivity() {
             LaunchedEffect(activeSessionUserKey) {
                 employeeManagementViewModel.resetForSessionChange()
                 onboardingProgressViewModel.resetForSessionChange()
+                customerManagementViewModel.resetForSessionChange()
+                serviceCatalogViewModel.resetForSessionChange()
+                appShellViewModel.updateCustomerSearchQuery("")
             }
 
             val isHeroHeaderActive = when (startupState) {
@@ -175,6 +193,138 @@ class MainActivity : ComponentActivity() {
                         )
                     }
                     is StartupUiState.Ready -> {
+                        val customerUiActions = remember(currentStartup.activeUser) {
+                            CustomerUiActions(
+                                onEnsureLoaded = customerManagementViewModel::ensureLoaded,
+                                onRefresh = customerManagementViewModel::refreshCustomers,
+                                onStatusFilterSelect = customerManagementViewModel::onStatusFilterSelected,
+                                onLoadMore = customerManagementViewModel::loadMoreCustomers,
+                                onSelectCustomer = customerManagementViewModel::selectCustomer,
+                                onCloseDetail = customerManagementViewModel::closeCustomerDetail,
+                                onRetryDetail = customerManagementViewModel::retryCustomerDetail,
+                                onOpenCreateCustomer = {
+                                    customerManagementViewModel.openCreateCustomerDialog(currentStartup.activeUser)
+                                },
+                                onOpenEditCustomer = customerManagementViewModel::openEditCustomerDialog,
+                                onCustomerFormNameChange = customerManagementViewModel::onCustomerFormNameChange,
+                                onCustomerFormPhoneChange = customerManagementViewModel::onCustomerFormPhoneChange,
+                                onCustomerFormAddressChange = customerManagementViewModel::onCustomerFormAddressChange,
+                                onCustomerFormNotesChange = customerManagementViewModel::onCustomerFormNotesChange,
+                                onCustomerFormCreditModeChange = customerManagementViewModel::onCustomerFormCreditModeChange,
+                                onCustomerFormCreditAmountChange = customerManagementViewModel::onCustomerFormCreditAmountChange,
+                                onCustomerFormCreditReasonChange = customerManagementViewModel::onCustomerFormCreditReasonChange,
+                                onOpenDuplicateCandidate = customerManagementViewModel::openDuplicateCandidateProfile,
+                                onSubmitCustomerForm = customerManagementViewModel::submitCustomerForm,
+                                onDismissCustomerForm = customerManagementViewModel::dismissCustomerFormDialog,
+                                onRequestArchiveOrReactivate = customerManagementViewModel::requestArchiveOrReactivate,
+                                onConfirmStatusChange = customerManagementViewModel::confirmStatusChange,
+                                onDismissStatusConfirm = customerManagementViewModel::dismissStatusConfirmDialog,
+                                onOpenCreditLimitDialog = customerManagementViewModel::openCreditLimitDialog,
+                                onCreditLimitModeChange = customerManagementViewModel::onCreditLimitModeChange,
+                                onCreditLimitAmountChange = customerManagementViewModel::onCreditLimitAmountChange,
+                                onCreditLimitReasonChange = customerManagementViewModel::onCreditLimitReasonChange,
+                                onSubmitCreditLimit = customerManagementViewModel::submitCreditLimitChange,
+                                onDismissCreditLimit = customerManagementViewModel::dismissCreditLimitDialog,
+                                onSelectCrmTab = customerManagementViewModel::selectCrmTab,
+                                onOpenAddNote = customerManagementViewModel::openAddNoteDialog,
+                                onOpenEditNote = customerManagementViewModel::openEditNoteDialog,
+                                onNoteTypeChange = customerManagementViewModel::onNoteTypeChange,
+                                onNoteContentChange = customerManagementViewModel::onNoteContentChange,
+                                onSubmitNote = customerManagementViewModel::submitNoteForm,
+                                onDismissNote = customerManagementViewModel::dismissNoteDialog,
+                                onArchiveNote = customerManagementViewModel::archiveNote,
+                                onOpenAddPreference = customerManagementViewModel::openAddPreferenceDialog,
+                                onOpenEditPreference = customerManagementViewModel::openEditPreferenceDialog,
+                                onPreferenceKeyChange = customerManagementViewModel::onPreferenceKeyChange,
+                                onPreferenceTypeChange = customerManagementViewModel::onPreferenceTypeChange,
+                                onPreferenceValueChange = customerManagementViewModel::onPreferenceValueChange,
+                                onSubmitPreference = customerManagementViewModel::submitPreferenceForm,
+                                onDismissPreference = customerManagementViewModel::dismissPreferenceDialog,
+                                onDeletePreference = customerManagementViewModel::deletePreference,
+                                onOpenAddFollowUp = customerManagementViewModel::openAddFollowUpDialog,
+                                onFollowUpTypeChange = customerManagementViewModel::onFollowUpTypeChange,
+                                onFollowUpDescriptionChange = customerManagementViewModel::onFollowUpDescriptionChange,
+                                onFollowUpDuePresetChange = customerManagementViewModel::onFollowUpDuePresetChange,
+                                onFollowUpAssigneeChange = customerManagementViewModel::onFollowUpAssigneeChange,
+                                onSubmitFollowUp = customerManagementViewModel::submitFollowUpForm,
+                                onDismissFollowUp = customerManagementViewModel::dismissFollowUpDialog,
+                                onCompleteFollowUp = customerManagementViewModel::completeFollowUp,
+                                onCancelFollowUp = customerManagementViewModel::cancelFollowUp,
+                                onDismissFeedback = customerManagementViewModel::dismissFeedback
+                            )
+                        }
+                        val serviceCatalogUiActions = remember {
+                            ServiceCatalogUiActions(
+                                onOpenCatalog = serviceCatalogViewModel::openCatalog,
+                                onCloseCatalog = serviceCatalogViewModel::closeCatalog,
+                                onRefresh = serviceCatalogViewModel::refreshCatalog,
+                                onSelectTab = serviceCatalogViewModel::selectTab,
+                                onSelectCategoryFilter = serviceCatalogViewModel::selectCategoryFilter,
+                                onDismissFeedback = serviceCatalogViewModel::dismissFeedback,
+                                onOpenAddCategory = serviceCatalogViewModel::openAddCategoryDialog,
+                                onOpenEditCategory = serviceCatalogViewModel::openEditCategoryDialog,
+                                onCategoryCodeChange = serviceCatalogViewModel::onCategoryCodeChange,
+                                onCategoryNameChange = serviceCatalogViewModel::onCategoryNameChange,
+                                onCategoryDescriptionChange = serviceCatalogViewModel::onCategoryDescriptionChange,
+                                onCategorySortOrderChange = serviceCatalogViewModel::onCategorySortOrderChange,
+                                onSubmitCategory = serviceCatalogViewModel::submitCategoryForm,
+                                onDismissCategory = serviceCatalogViewModel::dismissCategoryDialog,
+                                onToggleCategoryStatus = serviceCatalogViewModel::toggleCategoryStatus,
+                                onDeleteCategory = serviceCatalogViewModel::deleteUnusedCategory,
+                                onOpenAddService = serviceCatalogViewModel::openAddServiceDialog,
+                                onOpenEditService = serviceCatalogViewModel::openEditServiceDialog,
+                                onServiceCategoryChange = serviceCatalogViewModel::onServiceCategoryChange,
+                                onServiceCodeChange = serviceCatalogViewModel::onServiceCodeChange,
+                                onServiceNameChange = serviceCatalogViewModel::onServiceNameChange,
+                                onServiceUnitChange = serviceCatalogViewModel::onServiceUnitChange,
+                                onServicePricingModeChange = serviceCatalogViewModel::onServicePricingModeChange,
+                                onServiceBasePriceChange = serviceCatalogViewModel::onServiceBasePriceChange,
+                                onServiceDurationChange = serviceCatalogViewModel::onServiceDurationChange,
+                                onServiceDescriptionChange = serviceCatalogViewModel::onServiceDescriptionChange,
+                                onSubmitService = serviceCatalogViewModel::submitServiceForm,
+                                onDismissService = serviceCatalogViewModel::dismissServiceDialog,
+                                onToggleServiceStatus = serviceCatalogViewModel::toggleServiceStatus,
+                                onDeleteService = serviceCatalogViewModel::deleteUnusedService,
+                                onOpenAddVariant = serviceCatalogViewModel::openAddVariantDialog,
+                                onOpenEditVariant = serviceCatalogViewModel::openEditVariantDialog,
+                                onVariantCodeChange = serviceCatalogViewModel::onVariantCodeChange,
+                                onVariantNameChange = serviceCatalogViewModel::onVariantNameChange,
+                                onVariantPricingModeChange = serviceCatalogViewModel::onVariantPricingModeChange,
+                                onVariantFixedPriceChange = serviceCatalogViewModel::onVariantFixedPriceChange,
+                                onVariantAdjustmentTypeChange = serviceCatalogViewModel::onVariantAdjustmentTypeChange,
+                                onVariantAdjustmentValueChange = serviceCatalogViewModel::onVariantAdjustmentValueChange,
+                                onVariantRoundingModeChange = serviceCatalogViewModel::onVariantRoundingModeChange,
+                                onVariantRoundingIncrementChange = serviceCatalogViewModel::onVariantRoundingIncrementChange,
+                                onVariantMinWeightChange = serviceCatalogViewModel::onVariantMinWeightChange,
+                                onVariantMinFeeChange = serviceCatalogViewModel::onVariantMinFeeChange,
+                                onVariantCutoffTimeChange = serviceCatalogViewModel::onVariantCutoffTimeChange,
+                                onSubmitVariant = serviceCatalogViewModel::submitVariantForm,
+                                onDismissVariant = serviceCatalogViewModel::dismissVariantDialog,
+                                onToggleVariantStatus = serviceCatalogViewModel::toggleVariantStatus,
+                                onDeleteVariant = serviceCatalogViewModel::deleteUnusedVariant,
+                                onOpenAddFee = serviceCatalogViewModel::openAddFeeDialog,
+                                onOpenEditFee = serviceCatalogViewModel::openEditFeeDialog,
+                                onFeeScopeChange = serviceCatalogViewModel::onFeeScopeChange,
+                                onFeeServiceChange = serviceCatalogViewModel::onFeeServiceChange,
+                                onFeeCodeChange = serviceCatalogViewModel::onFeeCodeChange,
+                                onFeeNameChange = serviceCatalogViewModel::onFeeNameChange,
+                                onFeeCalcTypeChange = serviceCatalogViewModel::onFeeCalculationTypeChange,
+                                onFeeAmountChange = serviceCatalogViewModel::onFeeAmountChange,
+                                onFeePercentageChange = serviceCatalogViewModel::onFeePercentageChange,
+                                onFeeModeChange = serviceCatalogViewModel::onFeeApplicationModeChange,
+                                onFeeOptionalChange = serviceCatalogViewModel::onFeeOptionalChange,
+                                onFeeDescriptionChange = serviceCatalogViewModel::onFeeDescriptionChange,
+                                onSubmitFee = serviceCatalogViewModel::submitFeeForm,
+                                onDismissFee = serviceCatalogViewModel::dismissFeeDialog,
+                                onToggleFeeStatus = serviceCatalogViewModel::toggleFeeStatus,
+                                onDeleteFee = serviceCatalogViewModel::deleteUnusedFee,
+                                onSimSelectService = serviceCatalogViewModel::selectSimulatorService,
+                                onSimSelectVariant = serviceCatalogViewModel::selectSimulatorVariant,
+                                onSimWeightChange = serviceCatalogViewModel::onSimulatorWeightKgChange,
+                                onSimQuantityChange = serviceCatalogViewModel::onSimulatorQuantityChange,
+                                onSimToggleFee = serviceCatalogViewModel::toggleSimulatorFee
+                            )
+                        }
                         LaundryAppShell(
                             selectedDestination = selectedDestination,
                             onSelectDestination = appShellViewModel::selectDestination,
@@ -185,7 +335,10 @@ class MainActivity : ComponentActivity() {
                             onSelectOrderFilter = appShellViewModel::selectOrderFilter,
                             onOpenOrdersWithFilter = appShellViewModel::openOrdersWithFilter,
                             customerSearchQuery = customerSearchQuery,
-                            onCustomerSearchQueryChange = appShellViewModel::updateCustomerSearchQuery,
+                            onCustomerSearchQueryChange = { query ->
+                                appShellViewModel.updateCustomerSearchQuery(query)
+                                customerManagementViewModel.onSearchQueryChanged(query)
+                            },
                             activeUser = currentStartup.activeUser,
                             registeredDevice = currentStartup.currentDevice,
                             activeSession = currentStartup.currentSession,
@@ -226,7 +379,11 @@ class MainActivity : ComponentActivity() {
                             onRequestSkipOnboardingStep = onboardingProgressViewModel::requestSkipStep,
                             onConfirmSkipOnboardingStep = onboardingProgressViewModel::confirmSkipStep,
                             onDismissOnboardingSkipDialog = onboardingProgressViewModel::dismissSkipDialog,
-                            onResumeSkippedOnboardingStep = onboardingProgressViewModel::resumeSkippedStep
+                            onResumeSkippedOnboardingStep = onboardingProgressViewModel::resumeSkippedStep,
+                            customerManagementUiState = customerManagementState,
+                            customerUiActions = customerUiActions,
+                            serviceCatalogUiState = serviceCatalogState,
+                            serviceCatalogUiActions = serviceCatalogUiActions
                         )
                     }
                 }

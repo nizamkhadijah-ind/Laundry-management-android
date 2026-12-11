@@ -38,6 +38,9 @@ interface UserDao {
     @Query("SELECT * FROM users WHERE business_id = :businessId AND status = 'ACTIVE' ORDER BY created_at ASC")
     suspend fun getActiveUsersByBusiness(businessId: String): List<UserEntity>
 
+    @Query("SELECT * FROM users WHERE business_id = :businessId AND status = 'ACTIVE' ORDER BY created_at ASC")
+    fun getActiveUsersByBusinessSync(businessId: String): List<UserEntity>
+
     @Query("SELECT * FROM users WHERE business_id = :businessId ORDER BY created_at ASC")
     fun observeUsersByBusiness(businessId: String): Flow<List<UserEntity>>
 
