@@ -22,7 +22,7 @@ Must NOT create B5 `customer_consents`, B14 `order_work_groups`, B15 `order_work
 
 ## 2. Required Room deliverables
 
-1. Thirteen Room Entity classes matching the column matrix in section 3.
+1. Twelve Room Entity classes matching the column matrix in section 3: B1–B4 (4 entities) and B6–B13 (8 entities). B5, B14, and B15 are explicitly excluded from migration v6→v7.
 2. Room schema version 7 export at `app/schemas/com.nizamkhadijah.laundrymanagement.data.local.database.AppDatabase/7.json`.
 3. `MIGRATION_6_7`, registered after `MIGRATION_5_6`; do not edit historical migrations.
 4. DAO interfaces only for actual M2/M3 use cases; do not invent broad CRUD APIs.
