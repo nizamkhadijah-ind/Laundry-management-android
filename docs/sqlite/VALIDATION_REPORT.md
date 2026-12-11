@@ -7,9 +7,9 @@
 ## Bukti eksekusi
 
 GitHub Actions workflow **Reconstructed SQLite schema validation**, run #32:  
-https://github.com/nizamkhadijah-ind/Laundry-management-android/actions/runs/48680217040
+https://github.com/nizamkhadijah-ind/Laundry-management-android/actions/runs/48680304668
 
-Commit yang diuji: `985d93b76ae3ebba1be002348ba82df808542c30`  
+Commit yang diuji: `7e39a371624dbe1a7a5922c5b2e7746b856161d3`  
 SQLite runtime pada runner: `3.46.1`.
 
 ## Hasil
