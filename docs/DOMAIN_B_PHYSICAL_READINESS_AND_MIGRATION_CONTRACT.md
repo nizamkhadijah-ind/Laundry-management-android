@@ -1,4 +1,4 @@
-# Domain B — Physical Readiness and Migration Contract
+# DOC-045 — Domain B Physical Readiness and Migration Contract
 
 **Status:** SPECIFICATION RESOLVED FOR MVP CORE; DDL/Room implementation and TECH-VERIFY remain OPEN.  
 **Scope:** Local Room/SQLite only. This document is normative for Domain B and supersedes any older instruction to create B1–B15 together.
@@ -121,7 +121,7 @@ Required unique indexes are the UNIQUE constraints above. Add these non-unique i
 - B8: service_id/variant_code unique index already supports service lookup; no duplicate index.
 - B9: (business_id,status,applicability_scope,service_id).
 - B10: (business_id,customer_id,created_at DESC,id); (business_id,order_status,created_at DESC,id).
-- B11: (business_id,order_id,id).
+- B11: no additional non-unique index; UNIQUE(business_id,order_id,id) already supports order/item lookup.
 - B12: (business_id,order_id,created_at,id).
 - B13: unique (business_id,order_id,revision_number) already supports order/revision lookup; no duplicate index.
 
