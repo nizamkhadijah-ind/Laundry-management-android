@@ -600,21 +600,48 @@ class AuditLogAndLifecycleIntegrationTest {
             val job = async(Dispatchers.IO) {
                 blockingPermRepo.setPermission(env.business.id, emp.id, PermissionCode.ORDER_CREATE, true)
             }
-            assertTrue(entered.await(3, TimeUnit.SECONDS))
+            val enteredSuccess = entered.await(10, TimeUnit.SECONDS)
+            if (!enteredSuccess) {
+                throw AssertionError(
+                    "Latch entered timed out after 10s in CI. Job active: ${job.isActive}, completed: ${job.isCompleted}, cancelled: ${job.isCancelled}"
+                )
+            }
             release.countDown()
             job.cancelAndJoin()
             assertTrue("Coroutine job must end cancelled", job.isCancelled)
 
-            // Verify cancellation during pre-cancelled coroutine throws CancellationException directly
+            // Verify cancellation during in-flight execution throws CancellationException directly
+            val enteredPre = CountDownLatch(1)
+            val releasePre = CountDownLatch(1)
+            val blockingSettingsRepo = SecuritySettingsRepositoryImpl(
+                database = env.db,
+                sessionStore = env.sessionStore,
+                ioDispatcher = Dispatchers.IO,
+                utcTimeProvider = {
+                    enteredPre.countDown()
+                    releasePre.await(5, TimeUnit.SECONDS)
+                    System.currentTimeMillis()
+                }
+            )
             val preCancelledJob = async(Dispatchers.IO) {
-                env.settingsRepo.updateIdleAutoLock(env.business.id, AutoLockDurationOption.NEVER)
+                blockingSettingsRepo.updateIdleAutoLock(env.business.id, AutoLockDurationOption.NEVER)
+            }
+            val enteredPreSuccess = enteredPre.await(10, TimeUnit.SECONDS)
+            if (!enteredPreSuccess) {
+                throw AssertionError(
+                    "Pre-cancelled latch entered timed out after 10s in CI. Job active: ${preCancelledJob.isActive}, completed: ${preCancelledJob.isCompleted}, cancelled: ${preCancelledJob.isCancelled}"
+                )
             }
             preCancelledJob.cancel()
+            releasePre.countDown()
+
             var caughtCancellation = false
             try {
                 preCancelledJob.await()
             } catch (_: CancellationException) {
                 caughtCancellation = true
+            } catch (e: Exception) {
+                throw AssertionError("Expected CancellationException but caught ${e::class.java.simpleName}: ${e.message}", e)
             }
             assertTrue("CancellationException must propagate rather than turn into StorageError", caughtCancellation)
         }
