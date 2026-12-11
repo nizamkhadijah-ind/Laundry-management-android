@@ -171,3 +171,23 @@ Gunakan matriks lengkap M107-01–M107-20 pada `docs/M1_07_SETTINGS_CONTRACT_AND
 - Uji perangkat fisik: ubah jam sebagai OWNER, tolak EMPLOYEE, force-close saat simpan, restart, dan verifikasi histori.
 
 Status semua skenario di atas: **REQUIRED — NOT YET EXECUTED**. DOC-044 adalah kontrak acceptance, bukan bukti test lulus.
+
+
+## Domain B — acceptance migration v6→v7 (DOC-045 / DEC-126)
+
+**Scope tabel yang diharapkan:** B1–B4 dan B6–B13. Tabel B5/B14/B15 wajib tidak ada pada schema hasil migration. Acceptance berikut belum dijalankan sampai ada bukti CI/instrumentation/perangkat:
+
+- B-MIG-01 fresh v7 vs upgraded v6 schema parity (kolom, affinity, nullability, defaults, PK, UNIQUE, FK, index, trigger).
+- B-MIG-02 preserve seluruh row v6; tidak ada seed pelanggan/order/service dummy.
+- B-TENANT-01 cross-business FK ditolak untuk setiap parent-child B.
+- B-REL-01 variant hanya dapat dipakai oleh service yang sama; B12 item adjustment hanya dapat menunjuk item dari order yang sama.
+- B-CHECK-01 enum, boolean, nilai negatif, pasangan pricing mode/fee amount/basis points, follow-up status/timestamp, unit/weight rules ditolak jika invalid.
+- B-CUSTOMER-01 normalisasi name/phone atomik; no auto-merge; phone nullable.
+- B-ORDER-01 idempotency key + payload hash same retry dedupe; key sama dengan hash berbeda conflict; order tanpa item rollback.
+- B-ATOMIC-01 header/item/adjustment/revision/A6 audit/G3 allocation transaction rollback utuh saat injected failure.
+- B-REV-01 revision append-only; UPDATE/DELETE ditolak; pembayaran historis tidak berubah.
+- B-INDEX-01 EXPLAIN QUERY PLAN untuk customer prefix search, customer order history, order status list, dan child FK lookup.
+- B-RECOVERY-01 force-close pada batas transaksi lalu reopen menghasilkan seluruh transaksi committed atau seluruhnya rollback; tidak ada partial rows.
+- B-SCOPE-01 sqlite_master allowlist membuktikan B5/B14/B15 tidak dibuat.
+
+Semua test berstatus **NOT RUN** sampai hasil test runner dan bukti perangkat dicatat. APK build saja bukan bukti migration acceptance.
