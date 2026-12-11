@@ -889,3 +889,16 @@ BEGIN
      )
  ) THEN RAISE(ABORT,'D8 must match a POSTED D7 source, amount, and direction') END;
 END;
+
+CREATE TRIGGER trg_d22_active_owner_insert BEFORE INSERT ON owner_funding_transactions
+BEGIN
+ SELECT CASE WHEN (SELECT role FROM users WHERE business_id=NEW.business_id AND id=NEW.owner_user_id)<>'OWNER'
+   OR (SELECT status FROM users WHERE business_id=NEW.business_id AND id=NEW.owner_user_id)<>'ACTIVE'
+ THEN RAISE(ABORT,'owner funding requires an ACTIVE OWNER') END;
+END;
+CREATE TRIGGER trg_d22_active_owner_update BEFORE UPDATE OF owner_user_id,business_id ON owner_funding_transactions
+BEGIN
+ SELECT CASE WHEN (SELECT role FROM users WHERE business_id=NEW.business_id AND id=NEW.owner_user_id)<>'OWNER'
+   OR (SELECT status FROM users WHERE business_id=NEW.business_id AND id=NEW.owner_user_id)<>'ACTIVE'
+ THEN RAISE(ABORT,'owner funding requires an ACTIVE OWNER') END;
+END;
