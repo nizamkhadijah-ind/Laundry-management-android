@@ -28,17 +28,21 @@ CREATE TABLE `business_setting_versions` (
   `version_number` INTEGER NOT NULL,
   `setting_value_snapshot` TEXT NOT NULL,
   `effective_from` INTEGER NOT NULL,
-  `effective_until` INTEGER,
   `changed_by_user_id` TEXT,
   `change_reason` TEXT,
   `created_at` INTEGER NOT NULL,
   UNIQUE (`business_id`, `id`)
   ,UNIQUE (business_id,setting_key,version_number)
   ,CHECK (version_number>0)
-  ,CHECK (effective_until IS NULL OR effective_until>effective_from)
   ,FOREIGN KEY (business_id) REFERENCES businesses (id) ON DELETE RESTRICT ON UPDATE NO ACTION
   ,FOREIGN KEY (business_id,changed_by_user_id) REFERENCES users (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
 );
+
+-- G2 is strictly append-only; version end time is derived from the next effective_from.
+CREATE TRIGGER trg_g2_no_update BEFORE UPDATE ON business_setting_versions
+BEGIN SELECT RAISE(ABORT,'business setting versions are append-only'); END;
+CREATE TRIGGER trg_g2_no_delete BEFORE DELETE ON business_setting_versions
+BEGIN SELECT RAISE(ABORT,'business setting versions are append-only'); END;
 
 -- G3: document_number_sequences
 CREATE TABLE `document_number_sequences` (
