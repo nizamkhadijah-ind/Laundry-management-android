@@ -18,6 +18,23 @@ FILES = [
     ("domain_g_schema_reconstruction.sql", 23),
 ]
 EXPECTED_TOTAL = 86
+EXPECTED_TABLES = {
+    "A": {"businesses","users","user_permissions","user_sessions","registered_devices","business_security_settings","audit_logs","onboarding_progress"},
+    "B": {"customers","customer_notes","customer_preferences","customer_follow_ups","customer_consents","service_categories","services","service_variants","service_additional_fees","orders","order_items","order_adjustments","order_revisions","order_work_groups","order_work_group_items"},
+    "C": {"production_workflows","production_stages","order_item_production_stages","production_stage_events","tasks","task_assignees","quality_checks","quality_check_findings","storage_locations","order_item_storage","order_handovers","order_handover_items","incidents","incident_events","rework_jobs"},
+    "D": {"financial_accounts","payment_methods","payment_settlements","payments","payment_order_allocations","payment_deposit_allocations","payment_credit_allocations","financial_transactions","account_transactions","account_adjustments","expense_categories","expenses","expense_payment_allocations","refunds","receivables","receivable_write_offs","customer_deposits","customer_deposit_transactions","customer_deposit_transfers","customer_credits","customer_credit_transfers","owner_funding_transactions","cash_counts","customer_credit_transactions","account_transfers"},
+    "G": {"business_settings","business_setting_versions","document_number_sequences","receipt_templates","receipt_template_versions","receipt_documents","reminder_rules","reminder_instances","reminder_delivery_attempts","notifications","notification_delivery_logs","message_templates","communication_logs","attachments","order_attachments","incident_attachments","payment_attachments","attachment_revisions","backup_jobs","backup_files","restore_jobs","export_jobs","data_export_files"},
+}
+REQUIRED_TRIGGERS = {
+    "trg_audit_logs_actor_active_insert","trg_c12_handover_validate_on_complete",
+    "trg_c15_incident_item_insert","trg_c15_incident_item_update",
+    "trg_d8_matches_posted_d7_insert","trg_d8_matches_posted_d7_update",
+    "trg_d3_no_direct_confirmed_insert","trg_d11_no_direct_confirmed_insert",
+    "trg_d12_no_direct_paid_insert","trg_d8a_no_direct_posted_insert",
+    "trg_d22_no_direct_posted_insert","trg_d22_active_owner_insert",
+    "trg_g21_backup_no_direct_completed","trg_g24_export_no_direct_completed",
+    "trg_g23_restore_initial_state",
+}
 MIN_FK = 190
 MIN_CHECK = 220
 MIN_INDEX = 30
@@ -59,6 +76,37 @@ def assert_parent_candidate_keys(db):
                 raise SystemExit(
                     f"FAIL FK parent key: {child} -> {parent}{parent_cols}; candidates={candidates}"
                 )
+
+
+def assert_expected_inventory(db):
+    expected = set().union(*EXPECTED_TABLES.values())
+    actual = {row[0] for row in db.execute(
+        "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'"
+    )}
+    if actual != expected:
+        raise SystemExit(f"FAIL table inventory: missing={sorted(expected-actual)}, unexpected={sorted(actual-expected)}")
+    print("PASS exact 86-table inventory by domain")
+    for domain, tables in EXPECTED_TABLES.items():
+        if len(tables) != next(n for name, n in FILES if name == {
+            "A":"domain_a_schema_reconstruction.sql","B":"domain_b_schema_reconstruction.sql",
+            "C":"domain_c_schema_reconstruction.sql","D":"domain_d_schema_reconstruction.sql",
+            "G":"domain_g_schema_reconstruction.sql"}[domain]):
+            raise SystemExit(f"FAIL expected inventory count for domain {domain}")
+        for table in tables:
+            count = len(list(db.execute(f'PRAGMA foreign_key_list("{table}")')))
+            if count < 1:
+                raise SystemExit(f"FAIL {domain}.{table}: missing tenant/parent FK")
+    print("PASS every expected table has declared FK(s)")
+    sec = {row[1]: row for row in db.execute('PRAGMA table_info("business_security_settings")')}
+    if sec["business_id"][5] != 1:
+        raise SystemExit("FAIL A11 business_id must be PRIMARY KEY")
+    for col in ("idle_timeout","background_timeout"):
+        if sec[col][4] != "'FIVE_MINUTES'":
+            raise SystemExit(f"FAIL A11 {col} default must be FIVE_MINUTES")
+    missing = REQUIRED_TRIGGERS - {r[0] for r in db.execute("SELECT name FROM sqlite_master WHERE type='trigger'")}
+    if missing:
+        raise SystemExit(f"FAIL required behavioral guard triggers missing: {sorted(missing)}")
+    print("PASS critical cross-row and lifecycle trigger inventory")
 
 def main():
     db = sqlite3.connect(":memory:")
@@ -128,6 +176,7 @@ def main():
     if violations:
         raise SystemExit(f"FAIL foreign_key_check: {violations[:10]}")
     print("PASS PRAGMA foreign_key_check: 0 violations")
+    assert_expected_inventory(db)
 
     db.execute("""INSERT INTO businesses
       (id,business_name,owner_name,business_status,registration_status,business_timezone,created_at,updated_at)
@@ -138,6 +187,18 @@ def main():
     db.execute("""INSERT INTO users
       (id,business_id,display_name,pin_hash,pin_salt,role,status,created_at,must_change_pin)
       VALUES ('user-a','biz-a','Owner','hash','salt','OWNER','ACTIVE',1,0)""")
+
+    db.execute("""INSERT INTO business_security_settings (business_id,updated_at) VALUES ('biz-a',1)""")
+    settings = db.execute("SELECT idle_timeout,background_timeout FROM business_security_settings WHERE business_id='biz-a'").fetchone()
+    if settings != ("FIVE_MINUTES","FIVE_MINUTES"):
+        raise SystemExit(f"FAIL A11 defaults: {settings}")
+    expect_failure("A11 one settings row per business", lambda: db.execute("""INSERT INTO business_security_settings (business_id,updated_at) VALUES ('biz-a',2)"""), "UNIQUE constraint failed")
+    db.execute("""INSERT INTO users (id,business_id,display_name,pin_hash,pin_salt,role,status,created_at,must_change_pin)
+      VALUES ('user-inactive','biz-a','Inactive','hash','salt','EMPLOYEE','INACTIVE',1,0)""")
+    expect_failure("A6 rejects inactive USER actor", lambda: db.execute("""INSERT INTO audit_logs
+      (id,business_id,actor_user_id,actor_type,action,entity_type,entity_id,created_at)
+      VALUES ('audit-x','biz-a','user-inactive','USER','UPDATE','ORDER','order-x',1)"""),
+      "audit log USER actor must be ACTIVE")
 
     expect_failure("A2 rejects invalid role", lambda: db.execute("""INSERT INTO users
       (id,business_id,display_name,pin_hash,pin_salt,role,status,created_at,must_change_pin)
@@ -206,7 +267,7 @@ def main():
       VALUES ('bf-x','biz-a','missing',NULL,'ATTACHMENT','x',1,'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',1,1)"""),
       "CHECK constraint failed")
 
-    print("PASS focused negative tests")
+    print("PASS focused negative tests + A11 defaults/PK + active audit actor")
     db.close()
     print("RESULT: PASS desktop SQLite structural + focused constraint validation")
     print("LIMITATION: no Room migration, Android SQLite-version, concurrency, filesystem, or physical-device validation.")
