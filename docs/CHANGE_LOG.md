@@ -375,3 +375,12 @@ Run push `48569488772` pada commit `56eacca6fa8c45e3cf2439e49f4b2bc38f12fd13` se
 - Schema export v5 sudah dilacak pada commit `57aa1c76fefd5eb590b8f30acc659475e3028534`; CI #144 lulus. DEC-116 tetap menjadi otoritas migration v5→v6.
 - Dokumentasi saja. Tidak ada source aplikasi, Entity/DAO, DDL, migration, schema version, build, atau test yang diubah/dijalankan. M1-05 NOT PASS; Room/Android TECH-VERIFY tetap menunggu implementasi.
 
+
+
+## 11 Desember 2026 — Finalisasi prasyarat M1-07
+
+- Ditambahkan DOC-044 `M1_07_SETTINGS_CONTRACT_AND_ACCEPTANCE.md` berisi allowlist setting M1-07, schema JSON, default, validasi, otorisasi, versioning immutable, atomicity, migration, dan 20 acceptance test.
+- DEC-125 memisahkan Room migration 9→10 (G1/G2, M1-07) dari 10→11 (G3, M1-08). G4/G5 dan tabel G lain tetap mengikuti milestone pemilik fungsinya.
+- Roadmap, spesifikasi fisik Domain G, migration plan, Decision Register, dan Test Strategy disinkronkan.
+- G2 dipastikan benar-benar append-only: effective_until dihitung dari effective_from versi berikutnya; tidak ada UPDATE untuk menutup row lama.
+- Dokumentasi saja. Tidak ada Room Entity/DAO, DDL, migration code, schema export, build, atau test yang dibuat/dijalankan. M1-07 belum PASS/TECH-VERIFIED.
