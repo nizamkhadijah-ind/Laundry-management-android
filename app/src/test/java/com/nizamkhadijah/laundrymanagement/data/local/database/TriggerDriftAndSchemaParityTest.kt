@@ -13,6 +13,7 @@ import kotlinx.coroutines.runBlocking
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -459,7 +460,7 @@ class TriggerDriftAndSchemaParityTest {
                 assertEquals(expectedHash, readIdentityHash(freshSqlite))
                 assertEquals(expectedHash, readIdentityHash(migratedSqlite))
 
-                // Table list parity
+                // Table list and sqlite_master CREATE TABLE SQL parity
                 val expectedTables = setOf(
                     "businesses",
                     "users",
@@ -475,8 +476,23 @@ class TriggerDriftAndSchemaParityTest {
                 assertEquals(expectedTables, freshTables)
                 assertEquals(expectedTables, migratedTables)
 
-                // Column affinity, notnull, default, pk, foreign keys, and indexes parity per table
+                val freshTableSqls = readDomainTableDefinitions(freshSqlite)
+                val migratedTableSqls = readDomainTableDefinitions(migratedSqlite)
+                assertEquals(expectedTables, freshTableSqls.keys)
+                assertEquals(expectedTables, migratedTableSqls.keys)
+
+                // Column affinity, notnull, default, pk, foreign keys, indexes, and sqlite_master table SQL parity per table
                 expectedTables.sorted().forEach { table ->
+                    val freshRawSql = freshTableSqls[table]
+                    val migratedRawSql = migratedTableSqls[table]
+                    assertNotNull("Fresh v6 sqlite_master SQL missing for table `$table`", freshRawSql)
+                    assertNotNull("Migrated v5->v6 sqlite_master SQL missing for table `$table`", migratedRawSql)
+                    assertEquals(
+                        "Table definition SQL parity mismatch in sqlite_master for table `$table`",
+                        normalizeTableSql(freshRawSql!!),
+                        normalizeTableSql(migratedRawSql!!)
+                    )
+
                     val freshSnapshot = captureTableSnapshot(freshSqlite, table)
                     val migratedSnapshot = captureTableSnapshot(migratedSqlite, table)
                     assertEquals("Column parity mismatch on table `$table`", freshSnapshot.columns, migratedSnapshot.columns)
@@ -546,17 +562,149 @@ class TriggerDriftAndSchemaParityTest {
         }
     }
 
+    @Test
+    fun `normalizeTableSql ignores formatting differences while preserving semantic SQL differences`() {
+        val formattedA = """
+            CREATE TABLE IF NOT EXISTS `sample_items` (
+                `id` TEXT NOT NULL,
+                `label` TEXT NOT NULL DEFAULT 'FIVE  MINUTES',
+                PRIMARY KEY(`id`),
+                FOREIGN KEY (`id`) REFERENCES `businesses` (`id`) ON UPDATE NO ACTION ON DELETE RESTRICT
+            );
+        """.trimIndent()
+        val formattedB =
+            "CREATE TABLE `sample_items`(`id` TEXT NOT NULL,`label` TEXT NOT NULL DEFAULT 'FIVE  MINUTES',PRIMARY KEY(`id`),FOREIGN KEY(`id`) REFERENCES `businesses`(`id`) ON UPDATE NO ACTION ON DELETE RESTRICT)"
+        assertEquals(normalizeTableSql(formattedA), normalizeTableSql(formattedB))
+
+        val differentDefault = formattedB.replace("'FIVE  MINUTES'", "'FIVE MINUTES'")
+        val differentNullability = formattedB.replace("`label` TEXT NOT NULL", "`label` TEXT")
+        val differentOnDelete = formattedB.replace("ON DELETE RESTRICT", "ON DELETE CASCADE")
+        assertNotEquals(normalizeTableSql(formattedB), normalizeTableSql(differentDefault))
+        assertNotEquals(normalizeTableSql(formattedB), normalizeTableSql(differentNullability))
+        assertNotEquals(normalizeTableSql(formattedB), normalizeTableSql(differentOnDelete))
+    }
+
     private fun listDomainTables(db: SupportSQLiteDatabase): Set<String> {
         val out = mutableSetOf<String>()
         db.query("SELECT name FROM sqlite_master WHERE type = 'table'").use { c ->
             while (c.moveToNext()) {
                 val name = c.getString(0)
-                if (!name.startsWith("sqlite_") && name != "android_metadata" && name != "room_master_table") {
+                if (isDomainTableName(name)) {
                     out.add(name)
                 }
             }
         }
         return out
+    }
+
+    private fun readDomainTableDefinitions(db: SupportSQLiteDatabase): Map<String, String> {
+        val out = linkedMapOf<String, String>()
+        db.query("SELECT name, sql FROM sqlite_master WHERE type = 'table' ORDER BY name ASC").use { c ->
+            while (c.moveToNext()) {
+                val name = c.getString(0)
+                if (isDomainTableName(name)) {
+                    out[name] = c.getString(1) ?: ""
+                }
+            }
+        }
+        return out
+    }
+
+    private fun isDomainTableName(name: String): Boolean {
+        return !name.startsWith("sqlite_") &&
+            name != "android_metadata" &&
+            name != "room_master_table"
+    }
+
+    private fun normalizeTableSql(sql: String): String {
+        val collapsed = StringBuilder(sql.length)
+        var i = 0
+        var pendingSpace = false
+
+        fun appendQuoted(closingChar: Char) {
+            if (pendingSpace && collapsed.isNotEmpty()) {
+                collapsed.append(' ')
+            }
+            pendingSpace = false
+            collapsed.append(sql[i++]) // opening quote/bracket
+            while (i < sql.length) {
+                val ch = sql[i++]
+                collapsed.append(ch)
+                if (ch == closingChar) {
+                    if (closingChar != ']' && i < sql.length && sql[i] == closingChar) {
+                        collapsed.append(sql[i++])
+                    } else {
+                        break
+                    }
+                }
+            }
+        }
+
+        while (i < sql.length) {
+            val ch = sql[i]
+            when {
+                ch == '\'' || ch == '`' || ch == '"' -> appendQuoted(ch)
+                ch == '[' -> appendQuoted(']')
+                ch.isWhitespace() -> {
+                    pendingSpace = true
+                    i++
+                }
+                else -> {
+                    if (pendingSpace && collapsed.isNotEmpty()) {
+                        collapsed.append(' ')
+                    }
+                    pendingSpace = false
+                    collapsed.append(ch)
+                    i++
+                }
+            }
+        }
+
+        val normalized = StringBuilder(collapsed.length)
+        var j = 0
+        while (j < collapsed.length) {
+            val ch = collapsed[j]
+            if (ch == '\'' || ch == '`' || ch == '"' || ch == '[') {
+                val closingChar = if (ch == '[') ']' else ch
+                normalized.append(collapsed[j++])
+                while (j < collapsed.length) {
+                    val inner = collapsed[j++]
+                    normalized.append(inner)
+                    if (inner == closingChar) {
+                        if (closingChar != ']' && j < collapsed.length && collapsed[j] == closingChar) {
+                            normalized.append(collapsed[j++])
+                        } else {
+                            break
+                        }
+                    }
+                }
+                continue
+            }
+
+            if (ch == ' ' && j + 1 < collapsed.length && collapsed[j + 1] in charArrayOf('(', ')', ',', ';')) {
+                j++
+                continue
+            }
+
+            normalized.append(ch)
+            if (ch == '(' && j + 1 < collapsed.length && collapsed[j + 1] == ' ') {
+                j += 2
+                continue
+            }
+            if (ch == ',' && j + 1 < collapsed.length && collapsed[j + 1] != ' ' && collapsed[j + 1] != ')') {
+                normalized.append(' ')
+            }
+            j++
+        }
+
+        var result = normalized.toString().trim()
+        if (result.endsWith(";")) {
+            result = result.dropLast(1).trimEnd()
+        }
+        if (result.startsWith("CREATE TABLE IF NOT EXISTS ")) {
+            result = "CREATE TABLE " + result.removePrefix("CREATE TABLE IF NOT EXISTS ")
+        }
+        return result
     }
 
     private fun readAllTriggers(db: SupportSQLiteDatabase): Map<String, String> {
