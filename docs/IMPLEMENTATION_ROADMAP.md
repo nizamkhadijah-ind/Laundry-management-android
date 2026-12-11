@@ -409,3 +409,11 @@ Konflik antara roadmap dan LOCAL_DATABASE_MIGRATION_PLAN diselesaikan melalui DO
 - M1-08 hanya G3 dan migration Room 10→11.
 - G4/G5/G6 serta tabel G lainnya tidak ikut migration 9→10 atau 10→11; implementasinya mengikuti milestone nota, reminder, backup, atau export.
 - M1-07 memiliki satu setting key aktif, `business.operating_hours`; tidak membuka generic setting registry tanpa allowlist.
+
+
+## Addendum Domain B — batas migration dan dependency (11 Desember 2026)
+
+- Migration Room v6→v7 membuat B1–B4 dan B6–B13 saja sesuai DEC-126 dan [kontrak fisik Domain B](./DOMAIN_B_PHYSICAL_READINESS_AND_MIGRATION_CONTRACT.md).
+- B5 `customer_consents`, B14 `order_work_groups`, dan B15 `order_work_group_items` tetap MVP Lanjutan; tidak dibuat sebagai placeholder dan belum diberi nomor migration.
+- B10–B13 berada pada schema migration 6→7 bersama tabel M2 secara sengaja agar tidak menggeser migration C/D/G yang sudah dikontrak. Ini bukan izin mengimplementasikan UI/fitur M3 sebelum M2 selesai dan M1-08/G3 PASS.
+- M3 order creation wajib menunggu M1-08/G3 untuk nomor dokumen atomik; schema B10 yang sudah ada tidak boleh dipakai untuk membuat order sebelum dependency tersebut PASS.
