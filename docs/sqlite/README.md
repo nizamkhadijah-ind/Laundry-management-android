@@ -27,8 +27,8 @@ Validator memeriksa inventaris tepat 86 tabel per domain, jumlah FK per tabel te
 
 ## Hasil validator terakhir
 
-- GitHub Actions run #53: **PASS** — [lihat log validator](https://github.com/nizamkhadijah-ind/Laundry-management-android/actions/runs/48680850515).
-- Commit yang diuji: `35ac2b74531baf2a8e3c25eca63b30c285dd18d9`.
+- GitHub Actions run #55: **PASS** — [lihat log validator](https://github.com/nizamkhadijah-ind/Laundry-management-android/actions/runs/48683002656).
+- Commit yang diuji: `3464f319775a1d3991d2e50ceeca2bfe09cfdea0`.
 - Runtime SQLite desktop: **3.46.1**.
 - Tabel: **86** (A 8, B 15, C 15, D 25, G 23).
 - Foreign-key constraints: **201** (395 komponen kolom FK); FK parent key audit PASS; `foreign_key_check`: 0 violation.
