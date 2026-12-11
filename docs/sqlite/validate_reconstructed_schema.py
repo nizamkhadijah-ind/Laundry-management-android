@@ -32,7 +32,7 @@ REQUIRED_TRIGGERS = {
     "trg_d3_no_direct_confirmed_insert","trg_d11_no_direct_confirmed_insert",
     "trg_d12_no_direct_paid_insert","trg_d8a_no_direct_posted_insert",
     "trg_d22_no_direct_posted_insert","trg_d22_active_owner_insert",
-    "trg_d11_expense_total_limit_insert","trg_d11_expense_total_limit_update",
+    "trg_d11_expense_total_limit_insert","trg_d11_expense_total_limit_update","trg_d11_expense_total_not_below_confirmed",
     "trg_g21_backup_state_transition","trg_g24_export_state_transition",
     "trg_g22_attachment_active_update",
     "trg_g21_backup_no_direct_completed","trg_g24_export_no_direct_completed",
@@ -102,6 +102,18 @@ def assert_expected_inventory(db):
             if count < 1:
                 raise SystemExit(f"FAIL {domain}.{table}: missing tenant/parent FK")
     print("PASS every expected table has declared FK(s)")
+    for table in expected:
+        seen_unique = set()
+        for idx in db.execute(f'PRAGMA index_list("{table}")').fetchall():
+            if not idx[2] or idx[4]:  # skip non-unique and partial indexes
+                continue
+            cols = tuple(row[2] for row in sorted(
+                db.execute(f'PRAGMA index_info("{idx[1]}")').fetchall(), key=lambda row: row[0]
+            ))
+            if cols in seen_unique:
+                raise SystemExit(f"FAIL {table}: duplicate UNIQUE index on {cols}")
+            seen_unique.add(cols)
+    print("PASS no duplicate non-partial UNIQUE index signatures")
     sec = {row[1]: row for row in db.execute('PRAGMA table_info("business_security_settings")')}
     if sec["business_id"][5] != 1:
         raise SystemExit("FAIL A11 business_id must be PRIMARY KEY")
