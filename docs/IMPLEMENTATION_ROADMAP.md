@@ -417,3 +417,8 @@ Konflik antara roadmap dan LOCAL_DATABASE_MIGRATION_PLAN diselesaikan melalui DO
 - B5 `customer_consents`, B14 `order_work_groups`, dan B15 `order_work_group_items` tetap MVP Lanjutan; tidak dibuat sebagai placeholder dan belum diberi nomor migration.
 - B10–B13 berada pada schema migration 6→7 bersama tabel M2 secara sengaja agar tidak menggeser migration C/D/G yang sudah dikontrak. Ini bukan izin mengimplementasikan UI/fitur M3 sebelum M2 selesai dan M1-08/G3 PASS.
 - M3 order creation wajib menunggu M1-08/G3 untuk nomor dokumen atomik; schema B10 yang sudah ada tidak boleh dipakai untuk membuat order sebelum dependency tersebut PASS.
+
+
+### Addendum kesiapan Domain B Room
+
+Paket handoff implementasi Room Domain B tersedia pada DOC-046 dan DOC-047. Statusnya READY FOR IMPLEMENTATION AFTER M1-05 PASS, bukan izin menjalankan migration terhadap data pengguna. M2/M3 tetap NOT READY sampai implementasi dan acceptance masing-masing lulus; M3 order creation juga menunggu M1-08/G3 PASS.
