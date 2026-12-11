@@ -117,3 +117,8 @@ DOC-044 dan DEC-125 menyelesaikan konflik urutan milestone:
 ## Addendum Domain B — koreksi scope migration (11 Desember 2026)
 
 Kontrak lama yang menyebut B1–B15 pada 6→7 digantikan oleh DEC-126 dan [Domain B Physical Readiness and Migration Contract](./DOMAIN_B_PHYSICAL_READINESS_AND_MIGRATION_CONTRACT.md). Migration 6→7 hanya membuat B1–B4 dan B6–B13. B5/B14/B15 tetap identitas inventaris, tetapi tidak dibuat sampai milestone pemilik fitur disetujui. M2/M3 tetap staged pada level fitur; B10–B13 berada di schema release v7 secara sengaja untuk menjaga urutan versi C/D/G yang telah dikontrak. Order runtime tetap diblokir sampai M1-08/G3 PASS.
+
+
+## Addendum — Domain B Room handoff (DOC-046/DOC-047)
+
+Pemetaan Entity, composite FK, index, trigger guard, transaksi, dan test handoff Domain B telah dirinci dalam [DOC-046](DOMAIN_B_ROOM_IMPLEMENTATION_HANDOFF.md) dan [DOC-047](DOMAIN_B_SQLITE_DDL_CONTRACT.sql). Keduanya menjadi panduan implementasi untuk DOC-045. Gerbang M1-05 masih PARTIAL / NOT PASS karena acceptance perangkat fisik dan bukti lengkap belum tersedia. Jangan jalankan migration 6→7 pada data pengguna sebelum M1-05 PASS. Setelah implementasi, schema export v7, fresh-v7/upgraded-v7 parity, migration tests, dan TECH-VERIFY wajib lulus. M3 order runtime tetap menunggu M1-08/G3 PASS.
