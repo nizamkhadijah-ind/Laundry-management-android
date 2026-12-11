@@ -191,3 +191,8 @@ Status semua skenario di atas: **REQUIRED — NOT YET EXECUTED**. DOC-044 adalah
 - B-SCOPE-01 sqlite_master allowlist membuktikan B5/B14/B15 tidak dibuat.
 
 Semua test berstatus **NOT RUN** sampai hasil test runner dan bukti perangkat dicatat. APK build saja bukan bukti migration acceptance.
+
+
+### Addendum — Domain B Room implementation handoff (DOC-046/DOC-047)
+
+DOC-046 dan DOC-047 kini menyediakan mapping Room Entity, FK komposit, DDL referensi, trigger guard, index, dan batas transaksi untuk implementer. Ini hanya spesifikasi/handoff; seluruh test Domain B di atas tetap **NOT RUN**. Prasyarat M1-05 masih PARTIAL / NOT PASS sampai uji fisik dan acceptance lengkap terdokumentasi. Jangan menyatakan migration v6→v7 PASS berdasarkan dokumen atau APK build saja.
