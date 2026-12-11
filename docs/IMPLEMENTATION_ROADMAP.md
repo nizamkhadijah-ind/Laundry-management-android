@@ -354,3 +354,13 @@ Audit source menemukan fondasi Room v5 untuk users/devices/sessions, tetapi `aud
 ### Addendum Tahap 3 — penutupan keputusan bisnis MVP (DOC-025)
 
 DEC-092 menetapkan preset Medium sebagai default produksi, tahap yang tersedia dapat diaktifkan/nonaktifkan Owner, dan editor workflow bebas ditunda. DEC-093 menetapkan partial handover nonaktif secara default dan dapat diaktifkan Owner. Snapshot workflow order lama tidak berubah saat konfigurasi diperbarui. Kedua keputusan tidak mengubah schema/DDL atau source aplikasi; implementasi dan acceptance M4 tetap harus dibuktikan pada milestone terkait.
+
+
+## Addendum M1-05 — status setelah pengujian fisik pegawai dan sesi (11 Desember 2026)
+
+Pengguna melaporkan E01–E11 dan S01–S05 lulus. D01–D15 sebelumnya juga telah lulus. Ini menutup acceptance fisik untuk alur employee onboarding/forced PIN change dan switch-user yang diuji, tetapi tidak membuktikan audit DEC-091.
+
+Pemeriksaan source `AppDatabase.kt` pada `main` menunjukkan Room v5 belum mendaftarkan A6 `audit_logs` sebagai Entity/DAO. Karena DEC-091 mewajibkan audit atomik untuk create/edit/deactivate/reset PIN, audit akun masih menjadi gap. M1-02 dinyatakan lulus untuk alur fungsional yang diuji, tetapi audit compliance terkait DEC-091 tetap OPEN sampai M1-05 mengintegrasikannya.
+
+**Langkah aktif berikutnya: M1-05 — A6 `audit_logs`.** Gunakan DOC-041 `M1_05_AUDIT_LOGS_SPECIFICATION.md` sebagai acceptance slice. DEC-116 tetap mengatur migration Room v5→v6 (hardening A1–A5/A11 serta pembuatan A6/A7). Pembuatan schema A7 tidak menyelesaikan fitur M1-06. Schema export v5 telah dilacak pada commit `57aa1c76fefd5eb590b8f30acc659475e3028534`; CI #144 lulus. Tidak ada izin untuk mengubah mapping migration atau memulai Domain B–G sebelum slice A yang relevan lulus.
+
