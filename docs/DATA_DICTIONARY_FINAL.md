@@ -497,7 +497,7 @@ Menyimpan catatan hubungan dan penanganan khusus pelanggan.
 | customer_id        | TEXT    | FK ke customers                    |
 | note_type          | TEXT    | GENERAL, SERVICE, COMPLAINT, OTHER |
 | content            | TEXT    | Wajib                              |
-| created_by_user_id | TEXT    | Nullable                           |
+| created_by_user_id | TEXT    | Wajib untuk catatan baru; FK tenant-aware ke users |
 | created_at         | INTEGER | Wajib                              |
 | updated_at         | INTEGER | Wajib                              |
 | status             | TEXT    | ACTIVE, ARCHIVED                   |
@@ -5199,3 +5199,8 @@ D16/D19 tidak membuat D7/D8. TOP_UP hanya mereferensikan D3 payment yang sudah d
 - G3 sequence: increment dan insert source document satu transaksi; implementasi tidak boleh bergantung pada SQLite RETURNING sebelum versi SQLite minimum perangkat dibuktikan.
 
 Status: keputusan teknis lokal di atas APPROVED-USER (delegated technical recommendation). DDL/Room migration masih harus dibuktikan lewat TECH-VERIFY.
+
+
+## Addendum kontrak fisik Domain B — 11 Desember 2026
+
+Untuk menghilangkan konflik/ketidaklengkapan yang menghalangi implementasi, gunakan [DOMAIN_B_PHYSICAL_READINESS_AND_MIGRATION_CONTRACT.md](./DOMAIN_B_PHYSICAL_READINESS_AND_MIGRATION_CONTRACT.md) sebagai kontrak normatif untuk scope migration 6→7, tenant-aware composite FK, CHECK/UNIQUE, normalisasi, formula integer, indeks, append-only, atomicity, dan acceptance. Koreksi B2: `created_by_user_id` wajib untuk catatan baru; ketentuan nullable historis digantikan karena bertentangan dengan aturan eksplisit bahwa catatan harus memiliki pembuat. B5/B14/B15 tetap terdaftar tetapi ditunda dan tidak masuk migration MVP. Spesifikasi ini belum membuktikan DDL/Room implementation atau TECH-VERIFY PASS.
