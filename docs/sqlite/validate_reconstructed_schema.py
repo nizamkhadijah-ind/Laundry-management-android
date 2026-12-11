@@ -58,7 +58,7 @@ REQUIRED_TRIGGERS = {
     "trg_d22_no_direct_posted_insert","trg_d22_active_owner_insert",
     "trg_d11_expense_total_limit_insert","trg_d11_expense_total_limit_update","trg_d11_expense_total_not_below_confirmed",
     "trg_g21_backup_state_transition","trg_g24_export_state_transition",
-    "trg_g22_attachment_active_update",
+    "trg_g22_attachment_active_update","trg_g2_no_update","trg_g2_no_delete",
     "trg_g21_backup_no_direct_completed","trg_g24_export_no_direct_completed",
     "trg_g23_restore_initial_state",
 }
@@ -228,6 +228,15 @@ def main():
       (id,business_id,display_name,pin_hash,pin_salt,role,status,created_at,must_change_pin)
       VALUES ('user-a','biz-a','Owner','hash','salt','OWNER','ACTIVE',1,0)""")
 
+    db.execute("""INSERT INTO business_settings
+      (id,business_id,setting_key,setting_value,value_type,updated_by_user_id,updated_at)
+      VALUES ('setting-hours','biz-a','business.operating_hours',
+      '{"schema_version":1,"configured":false,"days":{}}','JSON','user-a',1)""")
+    db.execute("""INSERT INTO business_setting_versions
+      (id,business_id,setting_key,version_number,setting_value_snapshot,effective_from,changed_by_user_id,created_at)
+      VALUES ('setting-hours-v1','biz-a','business.operating_hours',1,
+      '{"schema_version":1,"configured":false,"days":{}}',1,'user-a',1)""")
+
     db.execute("""INSERT INTO business_security_settings (business_id,updated_at) VALUES ('biz-a',1)""")
     settings = db.execute("SELECT idle_timeout,background_timeout FROM business_security_settings WHERE business_id='biz-a'").fetchone()
     if settings != ("FIVE_MINUTES","FIVE_MINUTES"):
@@ -239,6 +248,13 @@ def main():
       (id,business_id,actor_user_id,actor_type,action,entity_type,entity_id,created_at)
       VALUES ('audit-x','biz-a','user-inactive','USER','UPDATE','ORDER','order-x',1)"""),
       "audit log USER actor must be ACTIVE")
+
+    expect_failure("G2 rejects UPDATE (append-only)", lambda: db.execute(
+      "UPDATE business_setting_versions SET change_reason='tamper' WHERE id='setting-hours-v1'"),
+      "business setting versions are append-only")
+    expect_failure("G2 rejects DELETE (append-only)", lambda: db.execute(
+      "DELETE FROM business_setting_versions WHERE id='setting-hours-v1'"),
+      "business setting versions are append-only")
 
     expect_failure("A2 rejects invalid role", lambda: db.execute("""INSERT INTO users
       (id,business_id,display_name,pin_hash,pin_salt,role,status,created_at,must_change_pin)
