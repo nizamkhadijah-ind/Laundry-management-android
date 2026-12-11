@@ -310,7 +310,7 @@ Peta berikut mengatur urutan dependency yang sudah dinyatakan pada ERD/Data Dict
 | M1-06 | `onboarding_progress` | Business/onboarding context sesuai definisi final; belum menjadi implementasi saat audit. |
 | M1-07 | `business_settings`, `business_setting_versions` | Business; migration Room 9→10. Setting key dan acceptance sesuai DOC-044. |
 | M1-08 | `document_number_sequences` | Business; migration Room 10→11; wajib siap sebelum nomor order/dokumen yang mengandalkannya diterbitkan. |
-| M2 | Customer/CRM dan katalog | M1 business/user/permission; `customers` sebelum notes/preferences/consents/follow-ups; `service_categories` sebelum `services`; `services` sebelum `service_variants`. |
+| M2 | Customer/CRM dan katalog | M1 business/user/permission; `customers` sebelum notes/preferences/follow-ups; B5 `customer_consents` ditunda sebagai MVP Lanjutan; `service_categories` sebelum `services`; `services` sebelum `service_variants`. |
 | M3 | Orders dan order items | M2 customer dan service/catalog; M1 document-number sequence; `orders` sebelum `order_items`. |
 | M4 | Produksi, QC, incident, storage, handover | M3 orders/order_items; `production_workflows` sebelum `production_stages`; stage master dan order item sebelum snapshot; snapshot sebelum stage events. QC/rework dan handover harus mengikuti order/item yang sama. |
 | M5-A | Pembayaran dasar dan nota | M3 order/customer; settlement/payment/payment method/account contract; receipt template/version sebelum receipt document. |
