@@ -85,6 +85,8 @@ Uji fisik:
 
 Detail key, schema JSON, transaksi, migration, dan 20 acceptance test M1-07 ada di [DOC-044](./M1_07_SETTINGS_CONTRACT_AND_ACCEPTANCE.md).
 
+**Prerequisite:** M1-07 baru boleh dimulai setelah M1-05 (audit A6) dan M1-06 (onboarding A7) dinyatakan PASS sesuai acceptance masing-masing. M1-07 tidak boleh menjadi jalan pintas untuk menutup atau melewati gate tersebut.
+
 ### Klarifikasi dependency M1-02 terhadap M1-04
 
 DOC-023 / DEC-091 menetapkan bahwa M1-02 memakai user_sessions dan registered_devices sebagai dependency teknis minimum untuk validasi session lease, pencabutan sesi saat reset/nonaktif, dan audit actor/device. Penempatan tabel pada M1-04 tetap menunjukkan kepemilikan implementasi penuh lifecycle perangkat, login umum, lock/resume, dan pergantian pengguna. Karena itu:
