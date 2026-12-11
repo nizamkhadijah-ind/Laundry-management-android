@@ -607,9 +607,9 @@ class AuditLogAndLifecycleIntegrationTest {
 
             // Verify cancellation during pre-cancelled coroutine throws CancellationException directly
             val preCancelledJob = async(Dispatchers.IO) {
-                cancel()
                 env.settingsRepo.updateIdleAutoLock(env.business.id, AutoLockDurationOption.NEVER)
             }
+            preCancelledJob.cancel()
             var caughtCancellation = false
             try {
                 preCancelledJob.await()
