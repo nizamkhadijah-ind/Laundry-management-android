@@ -643,7 +643,7 @@ END;
 CREATE TRIGGER trg_d21_completed_pair BEFORE UPDATE OF transfer_status ON account_transfers
 WHEN NEW.transfer_status='COMPLETED'
 BEGIN
- SELECT CASE WHEN (SELECT COUNT(*) FROM financial_transactions WHERE business_id=NEW.business_id AND account_transfer_id=NEW.id AND transaction_type='ACCOUNT_TRANSFER')<>1
+ SELECT CASE WHEN (SELECT COUNT(*) FROM financial_transactions WHERE business_id=NEW.business_id AND account_transfer_id=NEW.id AND transaction_type='ACCOUNT_TRANSFER' AND status='POSTED')<>1
    OR (SELECT COUNT(*) FROM account_transactions at JOIN financial_transactions ft ON ft.business_id=at.business_id AND ft.id=at.financial_transaction_id WHERE ft.business_id=NEW.business_id AND ft.account_transfer_id=NEW.id AND ((at.direction='OUT' AND at.financial_account_id=NEW.from_account_id) OR (at.direction='IN' AND at.financial_account_id=NEW.to_account_id)) AND at.amount=NEW.transfer_amount)<>2
  THEN RAISE(ABORT,'completed account transfer requires one D7 and matching two D8 postings') END;
 END;
@@ -742,7 +742,8 @@ BEGIN
    +NEW.allocated_amount > (SELECT net_received_amount FROM payments WHERE business_id=NEW.business_id AND id=NEW.payment_id)
  THEN RAISE(ABORT,'payment allocations exceed net received amount') END;
  SELECT CASE WHEN (SELECT transaction_type FROM customer_deposit_transactions WHERE business_id=NEW.business_id AND id=NEW.deposit_transaction_id)<>'TOP_UP'
-   OR NEW.allocated_amount>(SELECT amount FROM customer_deposit_transactions WHERE business_id=NEW.business_id AND id=NEW.deposit_transaction_id)
+   OR (SELECT source_payment_id FROM customer_deposit_transactions WHERE business_id=NEW.business_id AND id=NEW.deposit_transaction_id)<>NEW.payment_id
+   OR NEW.allocated_amount<>(SELECT amount FROM customer_deposit_transactions WHERE business_id=NEW.business_id AND id=NEW.deposit_transaction_id)
  THEN RAISE(ABORT,'deposit allocation must target sufficient TOP_UP transaction') END;
 END;
 CREATE TRIGGER trg_d6_allocation_limit_update BEFORE UPDATE OF payment_id,credit_transaction_id,allocated_amount ON payment_credit_allocations
@@ -753,7 +754,8 @@ BEGIN
    +NEW.allocated_amount > (SELECT net_received_amount FROM payments WHERE business_id=NEW.business_id AND id=NEW.payment_id)
  THEN RAISE(ABORT,'payment allocations exceed net received amount') END;
  SELECT CASE WHEN (SELECT transaction_type FROM customer_credit_transactions WHERE business_id=NEW.business_id AND id=NEW.credit_transaction_id)<>'TOP_UP'
-   OR NEW.allocated_amount>(SELECT amount FROM customer_credit_transactions WHERE business_id=NEW.business_id AND id=NEW.credit_transaction_id)
+   OR (SELECT source_payment_id FROM customer_credit_transactions WHERE business_id=NEW.business_id AND id=NEW.credit_transaction_id)<>NEW.payment_id
+   OR NEW.allocated_amount<>(SELECT amount FROM customer_credit_transactions WHERE business_id=NEW.business_id AND id=NEW.credit_transaction_id)
  THEN RAISE(ABORT,'credit allocation must target sufficient TOP_UP transaction') END;
 END;
 CREATE TRIGGER trg_d14_writeoff_limit BEFORE INSERT ON receivable_write_offs
