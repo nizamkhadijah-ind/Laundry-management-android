@@ -542,7 +542,7 @@ BEGIN
       AND NOT (NEW.target_order_id IS NULL AND NEW.target_payment_id IS NULL))
  THEN RAISE(ABORT,'reminder instance target does not match reminder rule target_type') END;
 END;
-CREATE TRIGGER trg_g13_promotional_consent_before_send BEFORE UPDATE OF status ON communication_logs
+CREATE TRIGGER trg_g13_promotional_consent_before_send BEFORE UPDATE OF business_id,customer_id,message_category,status ON communication_logs
 WHEN NEW.status='CONFIRMED_SENT' AND NEW.message_category='PROMOTIONAL'
 BEGIN
  SELECT CASE WHEN NEW.customer_id IS NULL OR COALESCE((SELECT consent_status FROM customer_consents
@@ -596,7 +596,7 @@ CREATE TRIGGER trg_g24_export_state_transition BEFORE UPDATE OF status ON export
 WHEN NOT ((OLD.status='QUEUED' AND NEW.status IN ('RUNNING','FAILED')) OR
           (OLD.status='RUNNING' AND NEW.status IN ('COMPLETED','FAILED')))
 BEGIN SELECT RAISE(ABORT,'invalid export job state transition'); END;
-CREATE TRIGGER trg_g22_attachment_active_update BEFORE UPDATE OF attachment_id,file_category ON backup_files
+CREATE TRIGGER trg_g22_attachment_active_update BEFORE UPDATE OF business_id,attachment_id,file_category ON backup_files
 WHEN NEW.file_category='ATTACHMENT'
 BEGIN
  SELECT CASE WHEN (SELECT status FROM attachments WHERE business_id=NEW.business_id AND id=NEW.attachment_id)<>'ACTIVE'
