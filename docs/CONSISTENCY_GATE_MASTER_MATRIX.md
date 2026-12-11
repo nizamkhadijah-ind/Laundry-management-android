@@ -632,7 +632,7 @@ Snapshot source: `main` HEAD `1fe013adf89b21c565131cbe56b93902e0b04aa9`.
 
 - A7/DEC-121: COMPLETED dan SKIPPED wajib `completed_at`; NOT_STARTED/IN_PROGRESS wajib NULL. Pada SKIPPED, nilai tersebut adalah waktu skip, bukan bukti langkah selesai. Tidak ada `skipped_at`.
 - C3/DEC-123: COMPLETED dan SKIPPED wajib `completed_at` sebagai waktu terminal; PENDING/IN_PROGRESS wajib NULL. SKIPPED tidak dianggap COMPLETED, tidak dihitung untuk handover, dan terminal. C4 mencatat event SKIPPED secara append-only; perubahan C3+C4 atomik.
-- M1-05: source A6, migration v5→v6, trigger, integrasi audit, dan test source sudah ada. Gate **NOT PASS / BLOCKED** karena schema export v6 belum terlacak, run #188 pada HEAD CANCELLED saat unit test, workflow sebelumnya masih cek schema v5, dan uji fisik A6/upgrade belum tersedia. Run #187 SUCCESS pada parent v5 tidak membuktikan HEAD v6.
+- M1-05: source A6, migration v5→v6, trigger, integrasi audit, dan test source sudah ada. CI #189 SUCCESS pada commit `9206c4879c714f7a5c77e942700b650fbe3a9672` untuk unit tests, assembleDebug, Room schema v6 check, dan upload APK/schema artifacts. Schema v6 belum terlacak di Git; parity fresh-vs-upgrade, migration/rollback acceptance, dan uji fisik A6/upgrade belum dibuktikan. #188 CANCELLED; #187 SUCCESS hanya parent v5. Gate tetap **NOT PASS / BLOCKED**.
 - M1-06: DOC-043 selesai sebagai spesifikasi; A7 Entity/DAO dasar sudah ada, tetapi repository/use case/UI progress belum ditemukan. Gate **NOT IMPLEMENTED / NOT PASS**.
 
 Koreksi workflow schema check menjadi versi 6 berada pada branch PR dokumentasi/CI ini. Hasil CI baru hanya boleh dicatat setelah PR run benar-benar selesai; tidak ada status PASS yang diasumsikan dari perubahan workflow.
