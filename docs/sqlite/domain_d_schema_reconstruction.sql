@@ -921,3 +921,20 @@ BEGIN
    (SELECT total_amount FROM expenses WHERE business_id=NEW.business_id AND id=NEW.expense_id)
  THEN RAISE(ABORT,'confirmed expense allocations exceed expense total') END;
 END;
+
+CREATE TRIGGER trg_d7_source_type_update BEFORE UPDATE OF transaction_type,payment_id,expense_payment_allocation_id,refund_id,supplier_payment_id,account_transfer_id,account_adjustment_id,owner_funding_transaction_id,direction ON financial_transactions
+BEGIN
+ SELECT CASE WHEN (NEW.payment_id IS NOT NULL AND NEW.transaction_type<>'PAYMENT')
+   OR (NEW.expense_payment_allocation_id IS NOT NULL AND NEW.transaction_type<>'EXPENSE')
+   OR (NEW.refund_id IS NOT NULL AND NEW.transaction_type<>'REFUND')
+   OR (NEW.account_transfer_id IS NOT NULL AND NEW.transaction_type<>'ACCOUNT_TRANSFER')
+   OR (NEW.account_adjustment_id IS NOT NULL AND NEW.transaction_type<>'ACCOUNT_ADJUSTMENT')
+   OR (NEW.owner_funding_transaction_id IS NOT NULL AND NEW.transaction_type<>'OWNER_FUNDING')
+   OR (NEW.payment_id IS NOT NULL AND NEW.direction<>'IN')
+   OR (NEW.expense_payment_allocation_id IS NOT NULL AND NEW.direction<>'OUT')
+   OR (NEW.refund_id IS NOT NULL AND NEW.direction<>'OUT')
+   OR (NEW.account_transfer_id IS NOT NULL AND NEW.direction<>'TRANSFER')
+   OR (NEW.account_adjustment_id IS NOT NULL AND NEW.direction<>(SELECT direction FROM account_adjustments WHERE business_id=NEW.business_id AND id=NEW.account_adjustment_id))
+   OR (NEW.owner_funding_transaction_id IS NOT NULL AND NEW.direction<>(SELECT CASE WHEN owner_transaction_type IN ('CAPITAL_CONTRIBUTION','OWNER_LOAN_RECEIVED') THEN 'IN' ELSE 'OUT' END FROM owner_funding_transactions WHERE business_id=NEW.business_id AND id=NEW.owner_funding_transaction_id))
+ THEN RAISE(ABORT,'financial transaction type/direction does not match source') END;
+END;
