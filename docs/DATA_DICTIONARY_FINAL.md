@@ -245,14 +245,19 @@ Menyimpan kemajuan pengaturan awal usaha.
 | ------------ | ------- | -------------------------------------------- |
 | id           | TEXT    | PK, UUID                                     |
 | business_id  | TEXT    | FK ke businesses                             |
-| step_code    | TEXT    | Wajib                                        |
+| step_code    | TEXT    | Wajib; kode katalog stabil                  |
 | status       | TEXT    | NOT_STARTED, IN_PROGRESS, COMPLETED, SKIPPED |
-| completed_at | INTEGER | Nullable                                     |
+| completed_at | INTEGER | Nullable; waktu terminal COMPLETED atau SKIPPED |
 | updated_at   | INTEGER | Wajib                                        |
 
 Constraint:
 
-\- UNIQUE `(business_id, step_code)`.
+- UNIQUE `(business_id, step_code)`.
+- COMPLETED dan SKIPPED wajib memiliki `completed_at IS NOT NULL`.
+- NOT_STARTED dan IN_PROGRESS wajib memiliki `completed_at IS NULL`.
+- Untuk SKIPPED, `completed_at` adalah waktu langkah dilewati, bukan bukti langkah selesai dikerjakan; tidak ada kolom `skipped_at`.
+- Melanjutkan langkah SKIPPED mengubahnya ke IN_PROGRESS dan mengosongkan `completed_at` dalam transaksi yang sama.
+- Katalog kode dan kebijakan langkah wajib/opsional ditetapkan pada spesifikasi M1-06; jangan menerima `step_code` bebas dari UI.
 
 Contoh langkah:
 
@@ -270,8 +275,7 @@ Contoh langkah:
 
 * `BACKUP_SETUP`
 
-Pengguna boleh menyimpan progres dan melanjutkan nanti. Pengaturan opsional boleh dilewati.
-
+Pengguna boleh menyimpan progres dan melanjutkan nanti. Pengaturan opsional boleh dilewati; status SKIPPED tetap berbeda dari COMPLETED.
 ### A8. Legacy reference — `business_settings` (no separate physical table)
 
 **Status:** arsip definisi lama, bukan spesifikasi fisik aktif. Gunakan hanya G1 di Domain G; kolom A8 tidak boleh dipakai untuk membuat tabel atau migration.
