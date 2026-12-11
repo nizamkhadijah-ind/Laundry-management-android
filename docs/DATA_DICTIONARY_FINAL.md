@@ -1133,9 +1133,13 @@ Constraint:
 
 * Referensi ke master tahap hanya untuk identitas/asal; nama, kode, urutan, dan aturan tahap yang berlaku pada pesanan tetap disimpan sebagai snapshot.
 
-* Status `COMPLETED` membutuhkan waktu penyelesaian.
+* Status `COMPLETED` dan `SKIPPED` wajib memiliki `completed_at`; untuk SKIPPED kolom tersebut menyimpan waktu skip/terminalisasi, bukan waktu pekerjaan selesai.
 
-* Tahapan wajib tidak boleh dilewati tanpa aturan atau otorisasi yang sah.
+* Status `PENDING` tidak memiliki `started_at` maupun `completed_at`; `IN_PROGRESS` wajib memiliki `started_at` dan belum memiliki `completed_at`.
+
+* Status `SKIPPED` adalah terminal dan tidak dihitung sebagai tahap selesai/siap handover. Tahap wajib tidak boleh dilewati tanpa aturan atau otorisasi yang sah.
+
+* Perubahan status C3 dan penambahan event C4 wajib satu transaksi; event SKIPPED menyimpan transisi tersebut. Reopen yang sah mengosongkan `completed_at` dan dicatat sebagai event REOPENED.
 
 Alasan memakai snapshot: jika pemilik mengubah workflow bulan depan, pesanan lama tetap mengikuti tahapan yang berlaku saat pesanan tersebut dibuat.
 
