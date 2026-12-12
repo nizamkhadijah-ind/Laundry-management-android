@@ -20,7 +20,7 @@ This supersedes only the version ordering in DEC-116/DEC-125 and prior DOC-038 r
 
 ## 2. Migration v7→v8 — G3
 
-Create only G3 `document_number_sequences` with Room-native PK/FK/UNIQUE/indexes and the shared G3 trigger installer specified by M1_08_DOCUMENT_NUMBER_SEQUENCE_CONTRACT.md (DEC-135). Install identical trigger definitions on fresh database creation and migration. No H2, E11–E15, G1/G2, or G4–G25. No seed rows. Fresh-v8 and upgraded-v7 Room schema, indexes, FK, trigger SQL and behavior must match. Never rewrite v1–v7.
+Create only G3 `document_number_sequences` with Room-native PK/FK/UNIQUE/indexes and the shared G3 trigger installer specified by M1_08_DOCUMENT_NUMBER_SEQUENCE_CONTRACT.md (DEC-135). The only SQL column default is `next_number=1`; `padding_length` and `reset_policy` have no SQL defaults, and the ORDER allocator supplies its effective prefix/padding/reset explicitly. The trigger must reject first allocation when any other period row for the same business/document type has a mismatched configuration, even if that row is still unused. Install identical trigger definitions on fresh database creation and migration. No H2, E11–E15, G1/G2, or G4–G25. No seed rows. Fresh-v8 and upgraded-v7 Room schema, indexes, FK, trigger SQL and behavior must match. Never rewrite v1–v7.
 
 ## 3. Migration v8→v9 — H2 entitlement + E11–E15 credit slice
 
