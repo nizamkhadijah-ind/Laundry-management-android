@@ -14,7 +14,7 @@ Schema export Room v5 tetap menjadi baseline historis yang dilacak. Source saat 
 | 5→6 | A1–A5/A11 hardening + A6/A7 | A lengkap |
 | 6→7 | B1–B4 + B6–B13 | Domain B MVP Core; B5/B14/B15 ditunda |
 | 7→8 | G3 saja | M1-08: nomor dokumen atomik |
-| 8→9 | E11–E15 saja | Prasyarat M3: profil/cache aturan/kredit mitra lokal |
+| 8→9 | H2 + E11–E15 | Prasyarat M3: signed order entitlement cache + profil/cache aturan/kredit mitra lokal |
 | 9→10 | C1–C15 | M4: produksi, QC, handover |
 | 10→11 | D1–D19A dan D21–D23 | M5: keuangan lokal inti |
 | 11→12 | G1–G2 saja | M1-07: pengaturan usaha dan histori versi immutable |
@@ -37,15 +37,15 @@ Rincian inventory, trigger, atomicity, dan parity ada di DOC-042.
 
 ## Migration 6→7 — Domain B
 
-Buat hanya B1–B4 dan B6–B13 sesuai `DOMAIN_B_PHYSICAL_READINESS_AND_MIGRATION_CONTRACT.md`. Urutan: B1 → B2/B3/B4; B6 → B7 → B8/B9; B10 → B11 → B12/B13. B10–B13 dibuat pada schema release v7 bersama slice Domain B; implementasi fitur M3 tetap menunggu M2, G3 v8, dan E11–E15 v9 PASS. Jangan membuat B5 `customer_consents`, B14 `order_work_groups`, atau B15 `order_work_group_items`; ketiganya MVP Lanjutan dan tidak boleh dibuat sebagai placeholder. Buat indeks sesuai kontrak Domain B setelah tabel tersedia. Tidak ada dummy data.
+Buat hanya B1–B4 dan B6–B13 sesuai `DOMAIN_B_PHYSICAL_READINESS_AND_MIGRATION_CONTRACT.md`. Urutan: B1 → B2/B3/B4; B6 → B7 → B8/B9; B10 → B11 → B12/B13. B10–B13 dibuat pada schema release v7 bersama slice Domain B; implementasi order runtime M3 menunggu M2 customer/catalog API + automated integration tests, G3 v8, dan H2 + E11–E15 v9 PASS; M2 physical-device acceptance menjadi release gate. Jangan membuat B5 `customer_consents`, B14 `order_work_groups`, atau B15 `order_work_group_items`; ketiganya MVP Lanjutan dan tidak boleh dibuat sebagai placeholder. Buat indeks sesuai kontrak Domain B setelah tabel tersedia. Tidak ada dummy data.
 
 ## Migration 7→8 — M1-08: G3
 
 Buat hanya G3 `document_number_sequences` sesuai `M1_08_DOCUMENT_NUMBER_SEQUENCE_CONTRACT.md` dan DEC-128. Fresh v8/upgraded v7 harus parity. Tidak membuat G1/G2 atau G4–G25. Jangan gunakan SQLite RETURNING.
 
-## Migration 8→9 — M3 prerequisite: E11–E15 credit slice
+## Migration 8→9 — M3 prerequisite: H2 entitlement + E11–E15 credit slice
 
-Buat hanya E11 `perfume_partner_profiles`, E12 LOCAL `partner_program_rules` cache, E13 `partner_credit_lots`, E14 `partner_credit_transactions`, dan E15 `partner_credit_usage_allocations` sesuai Domain E Physical Database Specification dan M3 Physical Database Specification. E14/E15 mengacu ke B10 dengan composite FK tenant-aware. E12 central_rule_id dan E14 central_approval_id tetap opaque server IDs; tidak ada FK lintas database. Jangan membuat E1–E10/E16–E28.
+Buat H2 `license_cache` sesuai DEC-132 bersama E11 `perfume_partner_profiles`, E12 LOCAL `partner_program_rules` cache, E13 `partner_credit_lots`, E14 `partner_credit_transactions`, dan E15 `partner_credit_usage_allocations` sesuai Domain H/E Physical Database Specification dan M3 Physical Database Specification. H2 menyimpan signed entitlement schema v1; order_create.enabled/mode wajib tervalidasi, signature ECDSA P-256/SHA-256 dengan pinned signing_key_id, dan offline validity dibatasi min(valid_until bila ada, last_validated_at+30 hari). E14/E15 mengacu ke B10 dengan composite FK tenant-aware. E12 central_rule_id dan E14 central_approval_id tetap opaque server IDs; tidak ada FK lintas database. Jangan membuat E1–E10/E16–E28.
 
 ## Migration 9→10 — Domain C
 
@@ -57,7 +57,7 @@ Buat D1/D2/D3A terlebih dahulu; kemudian D3; ledger dan header transfer; sumber 
 
 ## Migration 11→12 — M1-07: G1/G2
 
-Buat hanya G1 `business_settings` dan G2 `business_setting_versions`, termasuk index, trigger append-only G2, dan seed default `business.operating_hours` sesuai DOC-044. Satu business existing memperoleh G1 + G2 version 1 dalam transaksi migration yang sama. G3 sudah tersedia sejak v8; jangan dibuat ulang.
+Buat hanya G1 `business_settings` dan G2 `business_setting_versions`, termasuk index, trigger append-only G2, dan seed default `business.operating_hours` sesuai DOC-044. Satu business existing memperoleh G1 + G2 version 1 dalam transaksi migration yang sama. G3 sudah tersedia sejak v8; jangan dibuat ulang. H2 dibuat pada v9 bersama E11–E15.
 
 G4/G5/G6, reminder/notifikasi, template komunikasi, attachments, backup/restore, dan export dialokasikan ke milestone operasional terkait (M5/M6), dengan versi Room baru yang ditetapkan saat scope tersebut siap. G13 promotion_communication_id tetap NULL sampai E26 tersedia; G18/G19 ditunda sampai parent F19/F22 tersedia.
 
@@ -118,14 +118,14 @@ DOC-044 dan DEC-125 menyelesaikan konflik urutan milestone:
 
 ## Addendum Domain B — koreksi scope migration (11 Desember 2026)
 
-Kontrak lama yang menyebut B1–B15 pada 6→7 digantikan oleh DEC-126 dan [Domain B Physical Readiness and Migration Contract](./DOMAIN_B_PHYSICAL_READINESS_AND_MIGRATION_CONTRACT.md). Migration 6→7 hanya membuat B1–B4 dan B6–B13. B5/B14/B15 tetap identitas inventaris, tetapi tidak dibuat sampai milestone pemilik fitur disetujui. M2/M3 tetap staged pada level fitur; B10–B13 berada di schema release v7 secara sengaja untuk menjaga urutan versi C/D/G yang telah dikontrak. Order runtime tetap diblokir sampai M1-08/G3 PASS.
+Kontrak lama yang menyebut B1–B15 pada 6→7 digantikan oleh DEC-126 dan [Domain B Physical Readiness and Migration Contract](./DOMAIN_B_PHYSICAL_READINESS_AND_MIGRATION_CONTRACT.md). Migration 6→7 hanya membuat B1–B4 dan B6–B13. B5/B14/B15 tetap identitas inventaris, tetapi tidak dibuat sampai milestone pemilik fitur disetujui. M2/M3 tetap staged pada level fitur; B10–B13 berada di schema release v7 secara sengaja untuk menjaga urutan versi C/D/G yang telah dikontrak. Order runtime tetap diblokir sampai M1-08/G3 v7→v8 dan H2+E11–E15 v8→v9 automated acceptance PASS.
 
 
 ## Addendum — Domain B Room handoff (DOC-046/DOC-047)
 
-Pemetaan Entity, composite FK, index, trigger guard, transaksi, dan test handoff Domain B telah dirinci dalam [DOC-046](DOMAIN_B_ROOM_IMPLEMENTATION_HANDOFF.md) dan [DOC-047](DOMAIN_B_SQLITE_DDL_CONTRACT.sql). Keduanya menjadi panduan implementasi untuk DOC-045. M1-05 (A6) dan M1-06 (A7) telah PASS. Keduanya bukan blocker untuk implementasi Domain B dan tidak perlu diuji ulang. Migration 6→7 sudah diimplementasikan; schema export v7, fresh-v7/upgraded-v7 parity, migration tests, dan sebagian constraint tests lulus pada CI run #282. Physical-device migration acceptance dan sisa TECH-VERIFY Domain B tetap terbuka. M3 order runtime tetap menunggu M1-08/G3 PASS.
+Pemetaan Entity, composite FK, index, trigger guard, transaksi, dan test handoff Domain B telah dirinci dalam [DOC-046](DOMAIN_B_ROOM_IMPLEMENTATION_HANDOFF.md) dan [DOC-047](DOMAIN_B_SQLITE_DDL_CONTRACT.sql). Keduanya menjadi panduan implementasi untuk DOC-045. M1-05 (A6) dan M1-06 (A7) telah PASS. Keduanya bukan blocker untuk implementasi Domain B dan tidak perlu diuji ulang. Migration 6→7 sudah diimplementasikan; schema export v7, fresh-v7/upgraded-v7 parity, migration tests, dan sebagian constraint tests lulus pada CI run #282. Physical-device migration acceptance dan sisa TECH-VERIFY Domain B tetap terbuka. M3 order runtime menunggu G3 v7→v8 dan H2+E11–E15 v8→v9 automated acceptance PASS.
 
 
 ## Status koreksi milestone M1
 
-M1-05 (A6 `audit_logs`) dan M1-06 (A7 `onboarding_progress`) berstatus **PASS**. Keduanya closed dan tidak menjadi blocker implementasi Domain B. Migration 6→7 sudah diimplementasikan sesuai DOC-045/046/047 dan structural CI lulus pada run #282; status keseluruhan Domain B/M3 tetap belum PASS karena uji fisik dan order runtime masih terbuka.
+M1-05 (A6 `audit_logs`) dan M1-06 (A7 `onboarding_progress`) berstatus **PASS**. Keduanya closed dan tidak menjadi blocker implementasi Domain B. Migration 6→7 sudah diimplementasikan sesuai DOC-045/046/047 dan structural CI lulus pada run #282; status keseluruhan Domain B/M3 tetap belum PASS karena uji fisik dan prerequisite order runtime masih terbuka.
