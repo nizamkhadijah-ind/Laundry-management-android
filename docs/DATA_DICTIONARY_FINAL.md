@@ -1,6 +1,6 @@
 ### Tahap 8 — Kamus Data Final
 
-> **Status ownership dan daftar tabel per 2026-12-10:** baseline 178 identitas fisik (146 LOCAL+32 SERVER; 177 nama berbeda). G memiliki tiga tabel pengaturan; H memiliki 8 LOCAL+30 SERVER; E memiliki 26 LOCAL+2 SERVER; D memiliki `supplier_payments`; F memiliki `inventory_batch_allocations`. E27/E28 telah dipindahkan ke E; H-L07/H-L08 kini memiliki rancangan kolom/PK/unique key yang disetujui, tetapi belum TECH-VERIFIED; H2 dan E11–E15 dipromosikan menjadi MVP Inti terbatas untuk entitlement/order M3 sesuai DEC-132/134. A8–A10 adalah referensi legacy untuk audit variasi field terhadap G1–G3. Definisi, tipe, nullability, PK/FK, index, dan constraints belum TECH-VERIFIED.
+> **Status ownership dan daftar tabel per 2026-12-12:** baseline 178 identitas fisik (146 LOCAL+32 SERVER; 177 nama berbeda). G memiliki tiga tabel pengaturan; H memiliki 8 LOCAL+30 SERVER; E memiliki 26 LOCAL+2 SERVER; D memiliki `supplier_payments`; F memiliki `inventory_batch_allocations`. E27/E28 telah dipindahkan ke E; H-L07/H-L08 kini memiliki rancangan kolom/PK/unique key yang disetujui, tetapi belum TECH-VERIFIED; H2 dan E11–E15 dipromosikan menjadi MVP Inti terbatas untuk entitlement/order M3 sesuai DEC-132/134. A8–A10 adalah referensi legacy untuk audit variasi field terhadap G1–G3. Definisi, tipe, nullability, PK/FK, index, dan constraints belum TECH-VERIFIED.
 
 ### Kelompok A: Identitas Usaha, Pengguna, dan Hak Akses
 
@@ -411,7 +411,7 @@ Ada tiga hal yang harus diperhatikan ketika implementasi nanti:
 
 Kelompok A
 
-10 tabel diperinci
+8 identitas fisik diperinci (A1–A7 dan A11); A8–A10 adalah tiga referensi legacy untuk G1–G3, bukan tabel fisik tambahan.
 
 Spesifikasi kolom, tipe data, relasi, dan aturan utama sudah disusun. Belum menjadi SQL final atau Room Entity.
 
@@ -2221,7 +2221,7 @@ Kelompok D
 Spesifikasi konseptual Domain D telah diperbarui mengikuti keputusan 2026-12-10. Struktur `payment_settlements`, `customer_credit_transfers`, dan `account_adjustments`, tujuh FK sumber `financial_transactions`, serta `customers.credit_limit_amount` telah ditetapkan dan harus dipertahankan. Ini belum merupakan SQL final atau bukti constraint runtime. Verifikasi composite FK tenant-aware, CHECK/UNIQUE/index, alokasi lintas tabel, approval, atomic posting, idempotency, dan migration masih OPEN. R-FIN-07 telah SPECIFICATION-RESOLVED melalui DEC-083/084: kas kecil menggunakan akun `PETTY_CASH`, transfer internal, pengeluaran standar, dan D23 `cash_counts` yang menautkan adjustment; lima jenis transaksi pemilik dicatat melalui D22 `owner_funding_transactions` dan FK sumber ketujuh. Ini keputusan konseptual, bukan bukti DDL/constraint runtime.
 Berikutnya: Kelompok E —
 
-Tidak otomatis. Jumlah tabel database tidak berbanding lurus dengan ukuran file APK. Aplikasi dengan 172 tabel belum tentu lebih besar daripada aplikasi dengan 50 tabel.
+Tidak otomatis. Jumlah tabel database tidak berbanding lurus dengan ukuran file APK. Aplikasi dengan 178 identitas fisik dalam rancangan belum tentu lebih besar daripada aplikasi dengan 50 tabel.
 
 Ada beberapa hal yang perlu dibedakan.
 
@@ -2236,7 +2236,7 @@ Ada beberapa hal yang perlu dibedakan.
 | Library PDF, gambar, printer, dan lainnya | Bisa besar                   |
 | File gambar, font, dan aset bawaan        | Bisa besar                   |
 
-Misalnya, definisi 172 tabel yang hanya berisi struktur dan relasi biasanya jauh lebih ringan daripada satu library pemrosesan PDF atau sekumpulan aset gambar beresolusi tinggi.
+Misalnya, definisi 178 identitas fisik yang hanya berisi struktur dan relasi biasanya jauh lebih ringan daripada satu library pemrosesan PDF atau sekumpulan aset gambar beresolusi tinggi.
 
 ### 2\. Dampak yang lebih penting justru pada performa
 
@@ -4097,7 +4097,7 @@ Kita perlu membedakan tiga hal:
 
 Ada alasan teknis mengapa tabel lanjutan perlu dirancang dari sekarang: kita bisa memeriksa relasi dan mencegah desain MVP Inti menghambat pengembangan berikutnya.
 
-Namun, saya tidak akan menyarankan membuat seluruh 172 tabel sekaligus di database aplikasi. Itu justru menambah beban migrasi, pengujian, dan pemeliharaan tanpa manfaat langsung.
+Namun, saya tidak akan menyarankan membuat seluruh 178 identitas fisik sekaligus di database aplikasi. Itu justru menambah beban migrasi, pengujian, dan pemeliharaan tanpa manfaat langsung.
 
 Jadi, kita bekukan desain ERD induk secara menyeluruh, tetapi implementasi database dilakukan bertahap sesuai prioritas.
 
@@ -4903,7 +4903,7 @@ Database server
 Domain E mempunyai 26 tabel LOCAL dan 2 tabel SERVER (E27–E28).
 
 Sekarang kita memiliki rancangan kamus data untuk delapan kelompok domain. Sebelum membekukan ERD, ada satu pekerjaan yang wajib dilakukan: rekonsiliasi seluruh tabel dan audit konsistensi antar-kelompok.
-Baseline inventaris yang telah direkonsiliasi pada 2026-12-10 adalah 178 identitas fisik (146 LOCAL + 32 SERVER; 177 nama berbeda). `app_update_records` tetap kandidat dan tidak dihitung. Pemeriksaan constraint fisik per tabel tetap menjadi pekerjaan terpisah.
+Baseline inventaris yang telah direkonsiliasi pada 2026-12-12 adalah 178 identitas fisik (146 LOCAL + 32 SERVER; 177 nama berbeda). `app_update_records` tetap kandidat dan tidak dihitung. Pemeriksaan constraint fisik per tabel tetap menjadi pekerjaan terpisah.
 Tahap berikutnya:
 Rekonsiliasi seluruh tabel lokal dan server.
 Periksa ulang FK, UNIQUE, indeks, dan aturan penghapusan.
