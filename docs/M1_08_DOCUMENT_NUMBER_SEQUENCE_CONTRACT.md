@@ -29,9 +29,9 @@ Table: `document_number_sequences`
 | `document_type` | TEXT | NOT NULL; ORDER, RECEIPT, PAYMENT, EXPENSE, OTHER |
 | `period_key` | TEXT | NOT NULL; NEVER uses empty string `''` |
 | `prefix` | TEXT | Nullable; NULL means default prefix ORD for ORDER |
-| `next_number` | INTEGER | NOT NULL; next unused candidate, initial value 1 |
-| `padding_length` | INTEGER | NOT NULL; ORDER default 6; allowed 1–12 |
-| `reset_policy` | TEXT | NOT NULL; NEVER, YEARLY, MONTHLY; ORDER default MONTHLY |
+| `next_number` | INTEGER | NOT NULL DEFAULT 1; next unused candidate, initial value 1 |
+| `padding_length` | INTEGER | NOT NULL; ORDER semantic default 6; allowed 1–12 |
+| `reset_policy` | TEXT | NOT NULL; NEVER, YEARLY, MONTHLY; ORDER semantic default MONTHLY |
 | `updated_at` | INTEGER | NOT NULL; UTC Unix epoch milliseconds |
 
 Required candidate keys / indexes:
@@ -41,7 +41,7 @@ Required candidate keys / indexes:
 - FK `business_id → businesses(id)`, ON DELETE RESTRICT, ON UPDATE NO ACTION.
 - No other table is allowed to reference a sequence row for M3; B10 stores the final order number snapshot.
 
-Room Entity and exported Room schema define table structure, native PK/FK/UNIQUE/indexes and column defaults. G3 cross-field, enum, format, monotonicity, immutability, and cross-period configuration rules MUST be enforced by a shared SQLite trigger installer, in line with DEC-124. The exact same trigger definitions must be installed for fresh database creation and migration v7→v8. Do not treat `CREATE TRIGGER IF NOT EXISTS` as verification of an existing trigger definition.
+Room Entity and exported Room schema define table structure, native PK/FK/UNIQUE/indexes and column defaults. The only SQL column default is `next_number DEFAULT 1`; `padding_length` and `reset_policy` have NO SQL defaults because ORDER defaults are semantic/application defaults, not defaults for every document type. The ORDER allocator MUST explicitly pass `prefix` (NULL for ORD), `padding_length=6`, and `reset_policy='MONTHLY'` unless the owner has configured another supported ORDER format. G3 cross-field, enum, format, monotonicity, immutability, and cross-period configuration rules MUST be enforced by a shared SQLite trigger installer, in line with DEC-124. The exact same trigger definitions must be installed for fresh database creation and migration v7→v8. Do not treat `CREATE TRIGGER IF NOT EXISTS` as verification of an existing trigger definition.
 
 **Required integration with the current codebase:** extend the existing `AppDatabase.kt` `canonicalTriggerSpecs` list using its `ManagedTriggerSpec` pattern. Reuse the existing `installConstraintTriggers(db)` and `verifyManagedTriggersStrict(db)` mechanism; do NOT create a parallel trigger registry or duplicate callback. The existing `constraintCallback.onCreate/onOpen` already invokes the installer for fresh databases and subsequent opens. Migration `MIGRATION_7_8` must invoke the same `installConstraintTriggers(db)` after creating G3 and before the post-migration FK check. Add the three G3 managed specs (`trg_g3_validate_insert`, `trg_g3_validate_update`, `trg_g3_no_delete`) to the canonical list. Their normalized SQL must match the corresponding G3 triggers in `docs/sqlite/domain_g_schema_reconstruction.sql`. Read-only strict verification must detect missing or drifted G3 triggers.
 
@@ -71,7 +71,7 @@ The database MUST reject both:
 - Updating configuration on any row after any period row for that business/document_type has been used.
 - Inserting a new period row whose normalized configuration differs from the already-used configuration.
 
-For ORDER, normalize nullable prefix with `COALESCE(prefix,'ORD')` when comparing configurations, so NULL and explicit ORD are equivalent. Do not compare only the active period row; query all rows for the same business/document_type.
+For ORDER, normalize nullable prefix with `COALESCE(prefix,'ORD')` when comparing configurations, so NULL and explicit ORD are equivalent. Do not compare only the active period row; query all rows for the same business/document_type. When the first allocation increments a row, compare its proposed normalized configuration against EVERY other period row for that business/document_type, including unused rows (`next_number=1`). If any row differs, reject the allocation until the unused configurations are reconciled. This prevents the first period chosen for use from silently establishing a configuration while another unused period row already disagrees.
 
 ## 4. Period and display format
 
@@ -156,6 +156,8 @@ Per DEC-127, current Room v7 migrates directly to v8 for G3 only. Create only G3
 | G3-16 | Insert new period with different frozen configuration | database rejects |
 | G3-17 | Lower/reset/delete sequence or allocate at sentinel | database rejects / allocator exhausted |
 | G3-18 | Fresh v8 vs upgraded v7 | Room schema, FK, indexes, trigger SQL and behavior parity |
+| G3-19 | First allocation while another unused period row has a different normalized configuration | Database rejects allocation until all unused period rows for the business/document type are reconciled |
+| G3-20 | SQL defaults and ORDER semantic defaults | Only `next_number` defaults to 1; allocator explicitly supplies ORDER prefix/padding/reset; non-ORDER types receive no implicit ORDER defaults |
 
 **G3 document readiness:** PASS after DEC-127/128/135/136.  
 **G3 implementation, migration tests, CI, and physical-device acceptance:** OPEN until evidenced.  
