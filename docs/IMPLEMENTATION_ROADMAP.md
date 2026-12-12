@@ -69,7 +69,7 @@ Uji fisik:
 
 ### Kontrak rinci M1-07 dan M1-08 (DOC-044 / DEC-125)
 
-**M1-07 — G1/G2, Room 9→10**
+**M1-07 — G1/G2, Room 11→12 (DEC-127)**
 - Setting key aktif hanya `business.operating_hours` (JSON). Default `{"schema_version":1,"configured":false,"days":{}}` berarti belum dikonfigurasi.
 - Nama/alamat/telepon/timezone usaha tetap milik A1; timezone memakai `businesses.business_timezone`. Security/session tetap A11/A4; workflow produksi C1/C2; template nota G4/G5; nomor dokumen G3 bukan M1-07.
 - Hanya OWNER aktif tenant dapat mengubah. Employee tidak dapat menulis setting.
@@ -78,9 +78,10 @@ Uji fisik:
 - G1 current + G2 history + A6 audit event (bila A6 tersedia) commit atomik.
 - Jam operasional pada M1-07 hanya informasi; tidak memblokir order dan tidak memicu reminder otomatis.
 
-**M1-08 — G3, Room 10→11**
-- Hanya `document_number_sequences`; tidak digabung ke migration M1-07.
-- Alokasi nomor dan insert dokumen sumber harus satu transaksi, monotonik, unik per business/jenis/periode, dan tidak menggunakan nomor yang sudah diterbitkan kembali.
+**M1-08 — G3, Room 7→8 (DEC-127)**
+- Hanya `document_number_sequences`; menjadi migration berikutnya setelah Room v7. Kontrak final ada di [M1_08_DOCUMENT_NUMBER_SEQUENCE_CONTRACT.md](./M1_08_DOCUMENT_NUMBER_SEQUENCE_CONTRACT.md).
+- Counter dimulai dari 1; format ORDER default `ORD-YYYYMM-000001`; timezone bisnis menentukan periode; idempotency check dilakukan sebelum increment.
+- Alokasi nomor dan insert dokumen sumber harus satu transaksi, monotonik, unik per business/jenis/periode, dan tidak menggunakan nomor yang sudah diterbitkan kembali. Detail algoritma, format periode, rollback, retry, dan 14 acceptance cases ada pada kontrak M1-08.
 - G4/G5 dan G6+ tetap mengikuti milestone nota/operasional terkait, bukan dipaksakan masuk M1-07/M1-08.
 
 Detail key, schema JSON, transaksi, migration, dan 20 acceptance test M1-07 ada di [DOC-044](./M1_07_SETTINGS_CONTRACT_AND_ACCEPTANCE.md).
@@ -154,13 +155,16 @@ Uji fisik:
 
 ## M3 — Pesanan dan aturan transaksi
 
+Dokumen normatif M3: [Business Rules & Functional Specification](./M3_BUSINESS_RULES_FUNCTIONAL_SPECIFICATION.md), [Physical Database Specification](./M3_PHYSICAL_DATABASE_SPECIFICATION.md), [Data Dictionary Orders](./M3_DATA_DICTIONARY_ORDERS.md), [Transaction Calculation Contract](./M3_TRANSACTION_CALCULATION_CONTRACT.md), [Test Strategy & Acceptance Matrix](./M3_TEST_STRATEGY_ACCEPTANCE_MATRIX.md), dan [Migration & Compatibility Plan](./M3_MIGRATION_COMPATIBILITY_PLAN.md).
+
 Ruang lingkup:
 - Buat pesanan dengan beberapa baris layanan.
 - Kiloan dan satuan.
 - Berat aktual presisi; berat tagih terpisah bila ada pembulatan kebijakan.
 - Harga/kuantitas/biaya/discount dan snapshot.
-- Nomor pesanan yang unik dan tidak digunakan ulang.
+- Nomor pesanan G3 yang unik dan tidak digunakan ulang.
 - Revisi pesanan dengan alasan dan histori.
+- Konsumsi satu kredit FEFO untuk setiap order berhasil pada mode mitra parfum; mode langganan unlimited tidak mengonsumsi kredit.
 - Idempotensi untuk mencegah pesanan ganda.
 
 Kriteria penerimaan:
@@ -308,10 +312,11 @@ Peta berikut mengatur urutan dependency yang sudah dinyatakan pada ERD/Data Dict
 | M1-04 | `registered_devices`, `user_sessions`, A11 `business_security_settings` | Device dan security settings memerlukan business; session memerlukan user dan registered device. |
 | M1-05 | `audit_logs` | Business context dan actor user sesuai nullable/approval contract; belum menjadi implementasi saat audit. |
 | M1-06 | `onboarding_progress` | Business/onboarding context sesuai definisi final; belum menjadi implementasi saat audit. |
-| M1-07 | `business_settings`, `business_setting_versions` | Business; migration Room 9→10. Setting key dan acceptance sesuai DOC-044. |
-| M1-08 | `document_number_sequences` | Business; migration Room 10→11; wajib siap sebelum nomor order/dokumen yang mengandalkannya diterbitkan. |
+| M1-08 | `document_number_sequences` | Business; migration Room 7→8; wajib PASS sebelum order create. Kontrak M1-08. |
+| M1-07 | `business_settings`, `business_setting_versions` | Business; migration Room 11→12 sesuai DEC-127/DOC-044. |
+| M3 credit slice | E11–E15 | Migration Room 8→9; satu kredit/order, FEFO, ledger+allocation atomik; detail DOC M3. |
 | M2 | Customer/CRM dan katalog | M1 business/user/permission; `customers` sebelum notes/preferences/follow-ups; B5 `customer_consents` ditunda sebagai MVP Lanjutan; `service_categories` sebelum `services`; `services` sebelum `service_variants`. |
-| M3 | Orders dan order items | M2 customer dan service/catalog; M1 document-number sequence; `orders` sebelum `order_items`. |
+| M3 | Orders dan order items | M2 customer/catalog; G3 v8; E11–E15 v9 untuk conditional partner credit; B10 sebelum B11. C/D/G1/G2 bukan dependency M3. |
 | M4 | Produksi, QC, incident, storage, handover | M3 orders/order_items; `production_workflows` sebelum `production_stages`; stage master dan order item sebelum snapshot; snapshot sebelum stage events. QC/rework dan handover harus mengikuti order/item yang sama. |
 | M5-A | Pembayaran dasar dan nota | M3 order/customer; settlement/payment/payment method/account contract; receipt template/version sebelum receipt document. |
 | M5-B | Pembayaran lintas order/customer | M5-A settlement/payment base dan M3 order/customer; seluruh alokasi satu proses harus atomik dan idempotent. |
@@ -339,8 +344,8 @@ Peta berikut mengatur urutan dependency yang sudah dinyatakan pada ERD/Data Dict
 |---|---|
 | M0 | PARTIALLY IMPLEMENTED — fondasi source tersedia; CI unit test/debug build pada HEAD `1a11edd431ae10396f6b906468f9fe864e1753d0` SUCCESS; bukti uji fisik belum tercatat pada repository. |
 | M1 | PARTIALLY IMPLEMENTED — enam entity Room, migration sampai v5, test source, CI unit test/debug build dan schema export v5 tersedia; CI pada HEAD `1a11edd431ae10396f6b906468f9fe864e1753d0` SUCCESS; uji perangkat fisik belum tercatat, serta A6/A7 belum diimplementasikan. Scope M1-02 sudah disahkan melalui DEC-090; ini bukan blocker lagi. |
-| M2 | NOT IMPLEMENTED — belum ada slice entity/DAO/schema/test operasional B pada source tree yang diaudit. |
-| M3 | NOT IMPLEMENTED — belum ada slice entity/DAO/schema/test operasional B untuk orders/order_items. |
+| M2 | PARTIALLY IMPLEMENTED — Room v7 B1–B4/B6–B9, DAO, repository, ViewModel, UI Customers/Service Catalog dan unit/UI test source tersedia; CI run #282 lulus unit tests. Uji fisik M2 belum VERIFIED. |
+| M3 | SCHEMA PRESENT / RUNTIME NOT IMPLEMENTED — B10–B13 ada pada Room v7; hanya OrderReferenceDao read-only dan OrdersScreen empty state. G3 v8 + E11–E15 v9 harus lulus sebelum create-order runtime. |
 | M4 | NOT IMPLEMENTED — belum ada slice entity/DAO/schema/test operasional C. |
 | M5 | NOT IMPLEMENTED — Domain D belum memiliki entity/DAO/schema/test operasional. |
 | M6 | NOT IMPLEMENTED — belum ada implementasi dan test backup/restore lokal pada source tree yang diaudit. |
@@ -404,9 +409,10 @@ Jangan memulai migration Domain B v6→v7 sebelum slice A v5→v6 lulus TECH-VER
 
 ## Addendum M1-07/M1-08 — rekonsiliasi milestone dan migration (11 Desember 2026)
 
-Konflik antara roadmap dan LOCAL_DATABASE_MIGRATION_PLAN diselesaikan melalui DOC-044/DEC-125:
-- M1-07 hanya G1/G2 dan migration Room 9→10.
-- M1-08 hanya G3 dan migration Room 10→11.
+Mapping versi yang pernah disepakati melalui DEC-125 kini superseded untuk nomor migration saja oleh DEC-127:
+- M1-08 hanya G3 dan migration Room 7→8.
+- E11–E15 credit slice migration Room 8→9 sebagai dependency M3.
+- M1-07 hanya G1/G2 dan migration Room 11→12.
 - G4/G5/G6 serta tabel G lainnya tidak ikut migration 9→10 atau 10→11; implementasinya mengikuti milestone nota, reminder, backup, atau export.
 - M1-07 memiliki satu setting key aktif, `business.operating_hours`; tidak membuka generic setting registry tanpa allowlist.
 
@@ -415,15 +421,15 @@ Konflik antara roadmap dan LOCAL_DATABASE_MIGRATION_PLAN diselesaikan melalui DO
 
 - Migration Room v6→v7 membuat B1–B4 dan B6–B13 saja sesuai DEC-126 dan [kontrak fisik Domain B](./DOMAIN_B_PHYSICAL_READINESS_AND_MIGRATION_CONTRACT.md).
 - B5 `customer_consents`, B14 `order_work_groups`, dan B15 `order_work_group_items` tetap MVP Lanjutan; tidak dibuat sebagai placeholder dan belum diberi nomor migration.
-- B10–B13 berada pada schema migration 6→7 bersama tabel M2 secara sengaja agar tidak menggeser migration C/D/G yang sudah dikontrak. Ini bukan izin mengimplementasikan UI/fitur M3 sebelum M2 selesai dan M1-08/G3 PASS.
+- B10–B13 berada pada schema migration 6→7 bersama tabel M2 secara sengaja. DEC-127 menempatkan G3 pada v8 dan E11–E15 pada v9 agar M3 tidak menunggu schema C/D yang bukan dependency order intake. Ini bukan izin mengaktifkan order runtime sebelum M2, G3, dan E11–E15 lulus.
 - M3 order creation wajib menunggu M1-08/G3 untuk nomor dokumen atomik; schema B10 yang sudah ada tidak boleh dipakai untuk membuat order sebelum dependency tersebut PASS.
 
 
 ### Addendum kesiapan Domain B Room
 
-Paket handoff implementasi Room Domain B tersedia pada DOC-046 dan DOC-047. Statusnya READY FOR ROOM IMPLEMENTATION; M1-05 dan M1-06 sudah PASS dan bukan blocker. Migration Domain B tetap memerlukan acceptance v6→v7 tersendiri sebelum release. M2/M3 tetap NOT READY sampai implementasi dan acceptance masing-masing lulus; M3 order creation juga menunggu M1-08/G3 PASS.
+Paket handoff implementasi Room Domain B tersedia pada DOC-046 dan DOC-047. Statusnya READY FOR ROOM IMPLEMENTATION; M1-05 dan M1-06 sudah PASS dan bukan blocker. Migration Domain B tetap memerlukan acceptance v6→v7 tersendiri sebelum release. M2 sudah memiliki implementasi source dan CI test, tetapi uji fisik belum VERIFIED. M3 order runtime menunggu M2 physical acceptance, G3 v8, dan E11–E15 v9 PASS.
 
 
 ## Status correction — 11 December 2026
 
-The latest milestone state supersedes earlier historical addenda in this roadmap: **M1-05 (A6 `audit_logs`) PASS; M1-06 (A7 `onboarding_progress`) PASS.** M1-06 was verified with commit `e72e069`, GitHub Actions #214 PASS, and user-confirmed persistence/resume after closing and reopening the app. Do not repeat these milestone tests or use either as a blocker for Domain B. Next technical implementation slice is Domain B Room migration v6→v7 (B1–B4 and B6–B13), following DOC-045, DOC-046 and DOC-047. Domain B's own migration/Room tests and TECH-VERIFY remain to be executed; M3 order runtime remains separately gated by M1-08/G3 PASS.
+The latest milestone state supersedes earlier historical addenda in this roadmap: **M1-05 (A6 `audit_logs`) PASS; M1-06 (A7 `onboarding_progress`) PASS.** M1-06 was verified with commit `e72e069`, GitHub Actions #214 PASS, and user-confirmed persistence/resume after closing and reopening the app. Do not repeat these milestone tests or use either as a blocker for Domain B. Domain B Room v6→v7 and structural CI are now implemented and passed run #282; physical-device migration acceptance and remaining negative/query-plan tests remain open. M3 order runtime is gated by G3 v7→v8 and E11–E15 v8→v9, per DEC-127.
