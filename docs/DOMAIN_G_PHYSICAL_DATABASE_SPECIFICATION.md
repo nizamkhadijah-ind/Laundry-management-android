@@ -64,7 +64,7 @@ Kolom: id, business_id, setting_key, setting_value, value_type, updated_by_user_
 Kolom fisik: id, business_id, setting_key, version_number, setting_value_snapshot, effective_from, changed_by_user_id?, change_reason?, created_at. UNIQUE(business_id,id), UNIQUE(business_id,setting_key,version_number). FK business A1 dan actor A2 nullable. Tidak wajib FK ke G1: snapshot historis harus tetap bertahan walau current setting berubah atau tidak lagi aktif. CHECK version_number>0. G2 benar-benar append-only: UPDATE dan DELETE ditolak trigger. `effective_until` bukan kolom fisik; rentang akhir versi diturunkan dari `effective_from` versi berikutnya pada business/key yang sama. Perubahan G1 dan insert G2 wajib satu transaksi.
 
 ### G3 document_number_sequences
-Kolom: id, business_id, document_type, period_key, prefix?, next_number, padding_length, reset_policy, updated_at. UNIQUE(business_id,id), UNIQUE(business_id,document_type,period_key). FK business A1. CHECK document_type ORDER/RECEIPT/PAYMENT/EXPENSE/OTHER; period_key NOT NULL (default empty string untuk NEVER); next_number>0; padding_length>=0; reset_policy NEVER/YEARLY/MONTHLY. Sequence allocation menggunakan UPDATE ... RETURNING atau transaction/locking setara; nomor diambil dan dokumen sumber dibuat dalam satu transaksi. Retry tidak boleh mengeluarkan nomor ganda atau memakai nomor yang sudah diterbitkan kembali. Period key harus dihitung dari timezone usaha yang disepakati.
+Kolom: id, business_id, document_type, period_key, prefix?, next_number, padding_length, reset_policy, updated_at. UNIQUE(business_id,id), UNIQUE(business_id,document_type,period_key). FK business A1. CHECK document_type ORDER/RECEIPT/PAYMENT/EXPENSE/OTHER; period_key NOT NULL (default empty string untuk NEVER); next_number>0; padding_length>=0; reset_policy NEVER/YEARLY/MONTHLY. Sequence allocation wajib memakai write-locked SQLite transaction: baca/buat sequence untuk (business_id, document_type, period_key), increment next_number, baca nomor yang dialokasikan, lalu insert dokumen sumber dalam transaksi yang sama. Jangan bergantung pada SQLite UPDATE ... RETURNING sebelum versi minimum Android dibuktikan (DEC-122). Rollback sebelum commit harus membatalkan increment dan insert sumber bersama-sama. Nomor committed tidak pernah digunakan ulang; gap diperbolehkan; nomor tidak boleh ditampilkan sebelum commit (DEC-111). period_key dihitung memakai businesses.business_timezone (A1); format period_key untuk NEVER/YEARLY/MONTHLY dan format gabungan prefix+period+nomor harus ditetapkan eksplisit pada kontrak M1-08 sebelum implementasi.
 
 ### G4 receipt_templates
 Kolom: id, business_id, template_name, document_type, is_default, status, created_at, updated_at. UNIQUE business/id. CHECK document_type ORDER_RECEIPT/PAYMENT_RECEIPT/OTHER; is_default 0/1; status ACTIVE/INACTIVE. Partial UNIQUE (business_id,document_type) WHERE is_default=1 AND status='ACTIVE'. Template lama dinonaktifkan, tidak dihapus bila G5/G6 merujuk.
@@ -135,7 +135,7 @@ Kolom: id, business_id, export_job_id, file_name, file_path, file_size_bytes, ch
 ## 5. Transaksi dan relasi lintas-domain
 
 1. Setting update: G1 current value + G2 version insert atomik; G2 append-only.
-2. Number allocation: G3 increment + source insert (B10/D3/D10/D12/D21 etc.) atomik. Jika source insert rollback, sequence allocation policy harus konsisten dengan larangan nomor reuse; keputusan apakah nomor boleh gap harus dinyatakan eksplisit sebelum implementasi.
+2. Number allocation: G3 increment + source insert (B10/D3/D10/D12/D21 etc.) atomik. DEC-111 menetapkan nomor committed tidak pernah dipakai ulang dan gap diperbolehkan. Rollback sebelum commit membatalkan increment dan insert sumber dalam transaksi yang sama; nomor committed yang kemudian dibatalkan tetap menjadi gap dan tidak boleh dialokasikan ulang.
 3. Receipt: G6 snapshot + G5 version + source B10/D3 FK; document snapshot immutable.
 4. Reminder: G8 creation idempotent per rule/target/repeat cycle; stop when target terminal. G9 attempt tidak membuktikan WhatsApp sent.
 5. Communication: G13 promotional requires B5 marketing consent; E26→G13 link satu arah sesuai DEC-089.
@@ -152,7 +152,8 @@ G1 unique business/setting_key; G2 unique business/setting_key/version; G3 uniqu
 
 | ID | Temuan | Status |
 |---|---|---|
-| G-SEQ-01 | G3 sequence allocation policy gap vs no-reuse must be explicit for rollback | OPEN |
+| G-SEQ-01 | No-reuse, gap, dan atomic allocation policy | RESOLVED AT DECISION LEVEL by DEC-111/DEC-122; implementation/runtime verification OPEN |
+| G-SEQ-02 | Exact period_key encoding for NEVER/YEARLY/MONTHLY and rendered prefix/period/number format | OPEN — must be fixed in M1-08 before implementation |
 | G-DOC-02 | G6 document_type OTHER lacks explicit source mapping; exact-one-source check needs final whitelist | OPEN |
 | G-REM-03 | G8 generic target_entity_type/id must not replace FK for important targets | REQUIREMENT |
 | G-FILE-04 | G14 storage_path semantics, SAF persisted URI, app-private move, missing-file repair and backup behavior need exact implementation contract | OPEN |
