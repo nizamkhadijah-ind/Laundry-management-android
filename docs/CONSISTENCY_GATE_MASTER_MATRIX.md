@@ -623,3 +623,11 @@ DOC-036 dan DEC-107–115 menutup keputusan fisik yang dapat ditetapkan sekarang
 | Domain G | 23 tabel target; SQLite structural validation PASS | Room migration, backup/restore tests; G18/G19 deferred |
 
 Validasi desktop SQLite 3.46.1: 86 tables, 141 indexes, 181 triggers, foreign_key_check=0, selected behavioral smoke tests PASS. Ini hanya bukti awal struktur, bukan Room/Android TECH-VERIFY. Migration, schema export Room v6–v10, CI database tests, dan device tests tetap OPEN. Global schema freeze tetap BLOCKED.
+
+## DEC-139 customer member-number policy reconciliation — 12 Desember 2026
+
+- DEC-010 and DEC-138 are superseded. Active rule: member numbers are optional and manually assigned/changed by active Owner only; staff may create customers without a number and may only read assigned values.
+- Target B1 customer_number is nullable; tenant-scoped uniqueness remains; blank values are invalid; assignment/change is owner-authorized, atomic and audited.
+- Existing Room v7 schema and v1–v7 migrations remain immutable. Dedicated customer schema migration is unallocated and excluded from G3 v7→v8.
+- MVP, Business Rules, Product Spec, Functional Spec A–H, Domain B physical/readiness/handoff, Data Dictionary, ERD, Roadmap and M3/migration boundary were aligned. DDL v7 remains historical baseline with explicit migration boundary.
+- Status: DOCUMENT ALIGNMENT RECORDED; future Domain B customer migration and application implementation NOT IMPLEMENTED / NOT VERIFIED. G3 remains independently READY FOR IMPLEMENTATION under DEC-137.
