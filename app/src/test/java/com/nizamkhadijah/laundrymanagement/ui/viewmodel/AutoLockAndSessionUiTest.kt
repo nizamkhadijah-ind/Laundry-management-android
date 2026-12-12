@@ -8,6 +8,7 @@ import androidx.activity.ComponentActivity
 import androidx.compose.ui.node.RootForTest
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.semantics.SemanticsNode
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.room.Room
@@ -543,9 +544,14 @@ class AutoLockAndSessionUiTest {
             activity.setContentView(composeView)
             Shadows.shadowOf(Looper.getMainLooper()).idle()
             val root = findRootForTest(composeView)!!.semanticsOwner.unmergedRootSemanticsNode
+            val header = findNodeByTag(root, "more_autolock_header")
+            assertNotNull("Expected collapsed Auto-Lock accordion header", header)
+            header!!.config.getOrNull(SemanticsActions.OnClick)?.action?.invoke()
+            Shadows.shadowOf(Looper.getMainLooper()).idle()
+            val expandedRoot = findRootForTest(composeView)!!.semanticsOwner.unmergedRootSemanticsNode
             val tags = mutableSetOf<String>()
-            collectTags(root, tags)
-            val chip5m = findNodeByTag(root, "idle_autolock_option_5m")
+            collectTags(expandedRoot, tags)
+            val chip5m = findNodeByTag(expandedRoot, "idle_autolock_option_5m")
             assertNotNull("Expected idle_autolock_option_5m chip", chip5m)
             assertTrue(chip5m!!.config.getOrNull(SemanticsProperties.Disabled) != null)
             return tags
