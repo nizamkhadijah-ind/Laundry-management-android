@@ -1,6 +1,6 @@
 # Kontrak Migration Database Lokal Room v5–v12
 
-**Status per 2026-12-12:** Room schema v7 dan migration 6→7 sudah ada pada source; CI struktural untuk jalur v1→v7 lulus pada run #282. Berdasarkan DEC-127, migration berikutnya 7→8 (G3), 8→9 (E11–E15), 9→10 (C), 10→11 (D), dan 11→12 (G1/G2). Semua migration v7→v12 masih rencana dan belum diimplementasikan.  
+**Status per 2026-12-12:** Room schema v7 dan migration 6→7 sudah ada pada source; CI struktural untuk jalur v1→v7 lulus pada run #282. Berdasarkan DEC-127/132, migration berikutnya 7→8 (G3), 8→9 (H2 + E11–E15), 9→10 (C), 10→11 (D), dan 11→12 (G1/G2). Semua migration v7→v12 masih rencana dan belum diimplementasikan.  
 **Baseline historis:** Room v5. **Target rencana:** Room v12. Nama file V5_V10 dipertahankan sementara untuk menjaga tautan lama; cakupan kini diperluas sampai v12.
 
 ## Prasyarat yang memblokir
@@ -110,7 +110,7 @@ Poin khusus:
 ## Addendum M1-07/M1-08 — rekonsiliasi versi Room (11 Desember 2026)
 
 DOC-044 dan DEC-125 menyelesaikan konflik urutan milestone:
-- DEC-127 supersedes this historical mapping: M1-08/G3 = 7→8; E11–E15 = 8→9; C = 9→10; D = 10→11; M1-07/G1-G2 = 11→12.
+- DEC-127/132 supersedes this historical mapping: M1-08/G3 = 7→8; H2 + E11–E15 = 8→9; C = 9→10; D = 10→11; M1-07/G1-G2 = 11→12.
 - Tidak ada migration 9→10 yang membuat G3, G4/G5, atau tabel G lain.
 - G4/G5/G6 dan G7–G25 mengikuti milestone pemilik fungsinya; versi Room baru ditetapkan saat milestone tersebut siap.
 - Dengan demikian roadmap milestone, ownership G, dan urutan migration tidak lagi bertentangan.
