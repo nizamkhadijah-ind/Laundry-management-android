@@ -96,7 +96,7 @@ B5/B14/B15 are not part of this migration. No seed rows are required except data
 ### B11 order_items
 - FK (business_id,order_id)→B10; FK (business_id,service_id)→B7; nullable variant must prove it belongs to the same service via composite FK (business_id,service_id,variant_id)→B8 key (business_id,service_id,id).
 - UNIQUE(business_id,id), UNIQUE(business_id,order_id,id). Unit snapshot allowlist KG/PCS/PAIR/ITEM.
-- quantity>0; money fields≥0. For KG, actual_weight_grams and billable_weight_grams are nullable until known, and if present >0; for non-KG units weight fields must be NULL. Never substitute billable weight for actual weight. Snapshots are immutable once order is committed except through an audited revision transaction.
+- quantity>0; money fields≥0. The Room v7 columns actual_weight_grams and billable_weight_grams remain nullable for schema compatibility/future workflows. Under M3 create acceptance (DEC-129), a KG order line MUST have quantity=1 and both actual_weight_grams and calculated billable_weight_grams present and >0 before commit; non-KG units MUST have both weight fields NULL. These M3 create requirements are enforced by the M3 use case and negative tests (not retroactively by changing the v7 table definition). Never substitute billable weight for actual weight. Snapshots are immutable once order is committed except through an audited revision transaction.
 
 ### B12 order_adjustments
 - FK (business_id,order_id)→B10. Nullable item uses composite FK (business_id,order_id,order_item_id)→B11(business_id,order_id,id); never separate independent FKs.
