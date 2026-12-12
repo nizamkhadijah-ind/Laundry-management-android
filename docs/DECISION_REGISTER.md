@@ -295,4 +295,11 @@ DEC-125 mengunci scope M1-07 dan M1-08 agar tidak bertabrakan; tidak mengubah sc
 
 | ID | Keputusan | Status |
 |---|---|---|
-| DEC-130 | Aturan BUSINESS_RULES §9 wajib ditegakkan saat M3 create: mode mitra parfum aktif mengonsumsi tepat satu kredit dari E13 secara FEFO dan mencatat E14 USE + E15 allocation; lot, ledger, allocation, G3, B10–B12 dan A6 audit satu transaksi Room atomik. Mode langganan unlimited tidak mengonsumsi kredit. Mode entitlement yang tidak dapat diverifikasi harus fail-closed. Untuk menghindari menunggu seluruh Domain E, hanya E11–E15 dibuat pada migration v8→v9; E1–E10/E16–E28 tetap di luar scope. Retry idempotent tidak boleh mengonsumsi kredit kedua kali. Offline boleh memakai rule cache E12 dan lot lokal yang masih berlaku; tidak ada network call di dalam transaksi. | APPROVED-USER — delegated technical recommendation, 2026-12-12 |
+| DEC-130 | Aturan BUSINESS_RULES §9 wajib ditegakkan saat M3 create: mode mitra parfum aktif mengonsumsi tepat satu kredit dari E13 secara FEFO dan mencatat E14 USE + E15 allocation; lot, ledger, allocation, G3, B10–B12 dan A6 audit satu transaksi Room atomik. Mode langganan unlimited tidak mengonsumsi kredit. Mode entitlement yang tidak dapat diverifikasi harus fail-closed. Untuk menghindari menunggu seluruh Domain E, hanya E11–E15 dibuat pada migration v8→v9; E1–E10/E16–E28 tetap di luar scope. Retry idempotent tidak boleh mengonsumsi kredit kedua kali. Offline boleh memakai rule cache E12 terakhir yang tersinkron dan masih berada dalam effective interval; lot lokal harus belum kedaluwarsa. Tidak ditetapkan TTL cache arbitrer: revokasi pusat yang belum tersinkron tidak dapat diketahui saat offline dan harus diterapkan setelah sinkronisasi. Tidak ada network call di dalam transaksi. | APPROVED-USER — delegated technical recommendation, 2026-12-12 |
+
+
+## DEC-131 — Idempotensi revisi pesanan menggunakan UUID B13
+
+| ID | Keputusan | Status |
+|---|---|---|
+| DEC-131 | B13 tidak menambah kolom idempotency_key. Setiap operasi revisi membuat UUIDv4 revision_id sekali sebelum transaksi dan mempertahankan ID yang sama untuk seluruh retry. Jika B13.id sudah ada dan snapshot before/after, revision_type, reason, actor dan approval sama, kembalikan revision yang sudah ada tanpa mengubah order lagi. Jika ID sama dengan payload berbeda, konflik. Pemeriksaan ID dilakukan sebelum mengalokasikan revision_number. Current order mutation, B13 append-only row dan A6 audit tetap satu transaksi. | APPROVED-USER — delegated technical recommendation, 2026-12-12 |
