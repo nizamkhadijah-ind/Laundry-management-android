@@ -1,7 +1,7 @@
 # DOC-033 — Spesifikasi Fisik Database Domain G
 
 **Tanggal:** 10 Desember 2026  
-**Status:** G3 PHYSICAL SPECIFICATION READY FOR IMPLEMENTATION (DEC-135/136); G1/G2 and remaining Domain G tables retain their own specification/TECH-VERIFY status.  
+**Status:** G3 PHYSICAL SPECIFICATION LOCKED FOR IMPLEMENTATION (DEC-137); Room migration/runtime verification remains OPEN. G1/G2 and remaining Domain G tables retain their own specification/TECH-VERIFY status.  
 **Cakupan:** 25 tabel LOCAL G1–G25. G1–G3 adalah pemilik kanonis pengaturan dan nomor dokumen; A8–A10 hanya legacy pointer dan bukan tabel fisik.
 
 ## 1. Prinsip dan keputusan yang mengikat
