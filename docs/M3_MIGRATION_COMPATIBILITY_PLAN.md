@@ -2,7 +2,7 @@
 
 **Status:** SPECIFICATION READY; migrations not implemented.  
 **Baseline:** Room v7, existing migration history v1→v7.  
-**Normative:** DEC-127, DEC-130, DEC-132, DEC-133, DOC-038 migration plan, M1-08 G3 contract, DOC-045, Domain E/H physical specifications.
+**Normative:** DEC-127, DEC-130, DEC-132, DEC-133, DEC-134, DOC-038 migration plan, M1-08 G3 contract, DOC-045, Domain E/H physical specifications.
 
 ## 1. Version sequence revised before implementation
 
