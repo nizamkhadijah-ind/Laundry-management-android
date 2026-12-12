@@ -61,6 +61,8 @@
 | M3-043 | E12 rule missing/expired in PARTNER_CREDIT mode | order rejected; no writes |
 | M3-044 | Offline create with valid H2, E12 and unexpired E13 lot | order commits locally; no network call |
 | M3-045 | Approval-required credit reversal requested offline | queue request only; must not alter order-create or credit balance |
+| M3-046 | Order revision attempts to change order_number, business_id, idempotency_key or original payload identity | reject; UUID/order number/idempotency identity remain immutable |
+| M3-047 | Failure after B10/B11/B12 update but before B13/A6 audit insert | entire revision transaction rolls back to before snapshot |
 
 ## 3. Physical-device checklist
 
@@ -76,6 +78,8 @@ On Lenovo Idea Tab TB336FU (Android target):
 - Fill storage near low-space condition; verify clear error and no partial commit.
 - Rotate/recreate activity or background/foreground during save; prevent duplicate submission.
 - Verify order detail still shows original snapshots after catalog changes.
+- Attempt to mutate order_number and idempotency identity during revision; verify rejection and immutable identity.
+- Inject revision failure after current order/item/adjustment mutation but before B13/A6 commit; verify complete rollback.
 - Confirm no payment, production, QC or handover side effects were created by M3.
 
 ## 4. Evidence required per test
