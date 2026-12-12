@@ -11,9 +11,19 @@
 | B12 | order_adjustments | LOCAL | Data Dictionary Final §B12; DOC-045 §4 |
 | B13 | order_revisions | LOCAL | Data Dictionary Final §B13; DOC-045 §4 |
 | G3 | document_number_sequences | LOCAL | Domain G Physical Specification §G3; M1-08 contract |
+| H2 | license_cache | LOCAL | Domain H Physical Specification §H-L02; DEC-132; Data Dictionary Final |
+
 | E11–E15 | Partner credit slice | LOCAL | Domain E Physical Specification §§4, 6; M3 Physical Database Specification |
 
 ## 2. M3 semantic crosswalk
+
+### H2 license_cache (read/verify prerequisite; no order-time mutation)
+- Must be ACTIVE and signature-valid with ECDSA P-256/SHA-256 using pinned signing_key_id.
+- Verify business_id, license_version and canonical signed claims; reject rollback/unknown key.
+- Entitlement snapshot schema v1 requires order_create.enabled=true and order_create.mode=UNLIMITED or PARTNER_CREDIT.
+- Offline expiry is the earlier of valid_until (when present) and last_validated_at + 30 days. Missing last_validated_at or expired window blocks new orders only; data/backup/export remain accessible.
+- H24/H17 are server authority; H2 is a local cache and has no cross-database FK.
+
 
 ### B10 orders
 - `id`: UUIDv4 technical identity; not the display number.
