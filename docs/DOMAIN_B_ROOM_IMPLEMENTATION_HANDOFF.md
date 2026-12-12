@@ -1,15 +1,17 @@
 # DOC-046 — Domain B Room Implementation Handoff
 
-**Status:** READY FOR ROOM IMPLEMENTATION  
+**Status:** SCHEMA IMPLEMENTED IN REPOSITORY; MIGRATION/STRUCTURAL CI PASS; PHYSICAL-DEVICE VERIFICATION NOT VERIFIED; M3 ORDER RUNTIME NOT IMPLEMENTED  
 **Normative inputs:** DOC-045, DEC-126, Data Dictionary Final (B1–B15), ERD Induk Final, migration plan v5–v11.  
 **Scope:** Local Room/SQLite only; migration v6→v7. This handoff does not authorize feature/UI implementation ahead of its milestone.
 
 ## 1. Gate and exact scope
 
-The repository tracks Room schema v6; source declares Room version 6 and registers migrations through 5→6. M1-05 (A6 audit_logs) and M1-06 (A7 onboarding_progress) are confirmed PASS in the current project state. M1-06 physical resume/persistence was confirmed by the user; implementation evidence includes commit e72e069 and GitHub Actions #214 PASS. These milestones are closed; do not repeat their audits or tests as a prerequisite to Domain B. Therefore:
+Repository saat ini melacak Room schema v7; `AppDatabase.kt` mendeklarasikan `version = 7` dan mendaftarkan `MIGRATION_6_7`. Schema export `7.json` memuat 20 entitas: 8 fondasi A dan 12 tabel Domain B (B1–B4, B6–B13). M1-05 (A6) dan M1-06 (A7) tetap PASS dan tidak dibuka ulang.
 
-- Implementation may prepare entities, migration code, schema export and tests on a controlled development database/branch of work.
-- Do not release, run against user data, or mark migration 6→7 PASS until M1-05 is explicitly PASS.
+Bukti CI terbaru yang diperiksa: commit `34ed8f04f3164988521e7e9807964562eb34fd6c`, GitHub Actions run #282 (`48953175862`) berstatus success pada 12 Desember 2026. Job menjalankan `:app:testDebugUnitTest`, `:app:assembleDebug`, dan verifikasi ekspor Room schema v7. `RoomMigrationV1ToV7IntegrationTest` mencakup migrasi v1→v7, schema parity fresh/migrated, pemeriksaan FK/integrity, dan 51 trigger. Bukti ini adalah CI/Robolectric, bukan uji perangkat Android fisik.
+
+- Jangan mengulang pembuatan Entity, migration 6→7, atau schema export yang sudah ada tanpa temuan baru.
+- Lanjutkan audit hanya pada gap teknis yang belum terbukti; M3 order runtime tetap dinonaktifkan sampai M1-08/G3 PASS.
 - Do not change applicationId `com.sumberbarokah.zamira`, namespace `com.nizamkhadijah.laundrymanagement`, or existing schema v1–v6.
 - Do not change the frozen downstream version sequence.
 
