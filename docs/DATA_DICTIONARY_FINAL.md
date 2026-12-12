@@ -449,7 +449,7 @@ Menyimpan profil pelanggan milik satu usaha laundry.
 | ---------------- | ------- | --------------------- |
 | id               | TEXT    | PK, UUID              |
 | business_id      | TEXT    | FK ke businesses      |
-| customer_number  | TEXT    | Wajib, unik per usaha |
+| customer_number  | TEXT    | Nullable; NULL = belum diberi nomor; jika terisi unik per usaha; Owner-only assignment/change (DEC-139) |
 | name             | TEXT    | Wajib                 |
 | normalized_name  | TEXT    | Wajib dipersist; hasil normalisasi name, dipelihara saat name berubah (DEC-094) |
 | phone            | TEXT    | Nullable              |
