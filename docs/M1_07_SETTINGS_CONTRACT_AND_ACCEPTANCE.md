@@ -65,7 +65,7 @@ Tidak ada key lain yang diaktifkan pada M1-07. Secara eksplisit di luar scope: n
 - `business_id` wajib; actor update wajib merupakan user OWNER aktif pada tenant yang sama.
 - Nilai key harus termasuk allowlist M1-07 dan lolos validator domain sebelum ditulis. Jangan mengandalkan validasi UI saja.
 - Default awal di-seed sebagai row G1 pada pembuatan business baru setelah M1-07 tersedia.
-- Untuk business lama pada migration 9→10, seed default hanya bila row belum ada. Seed G1 dan G2 version 1 dalam transaksi migration yang sama; jangan membuat histori palsu untuk nilai yang tidak diketahui.
+- Untuk business lama pada migration 11→12, seed default hanya bila row belum ada. Seed G1 dan G2 version 1 dalam transaksi migration yang sama; jangan membuat histori palsu untuk nilai yang tidak diketahui.
 - Credential, PIN, token, secret, dan data autentikasi dilarang disimpan melalui G1.
 
 ## 4. Kontrak G2 — histori versi immutable
@@ -109,11 +109,11 @@ Constraint:
 
 | Milestone | Room migration | Isi yang diizinkan |
 |---|---|---|
-| Setelah D 8→9 | 9→10 | Hanya G1 + G2, index, trigger, dan seed default `business.operating_hours` |
-| M1-08 | 10→11 | Hanya G3 `document_number_sequences` dan index/constraint-nya |
-| Milestone G berikutnya | 11→12 atau versi selanjutnya yang ditetapkan saat scope siap | G4/G5 dan tabel G lain sesuai milestone terkait; jangan dimasukkan ke M1-07/M1-08 |
+| M1-07 (DEC-127) | 11→12 | Hanya G1 + G2, index, trigger, dan seed default `business.operating_hours` |
+| M1-08 (DEC-127) | 7→8 | Hanya G3 `document_number_sequences` dan index/constraint-nya; menjadi prerequisite nomor order M3 |
+| Milestone G berikutnya | Versi setelah migration yang telah dijadwalkan; ditetapkan saat scope siap | G4/G5 dan tabel G lain sesuai milestone pemiliknya; tidak termasuk M1-07/M1-08 |
 
-Migration 9→10 harus:
+Migration 11→12 harus:
 - Membuat G1/G2 sesuai Room schema export dan kontrak fisik.
 - Seed satu default version 1 per business existing secara idempotent.
 - Tidak mengubah A1.business_timezone, A11, C1/C2, atau receipt configuration.
@@ -126,7 +126,7 @@ Migration 9→10 harus:
 | ID | Skenario | Expected result |
 |---|---|---|
 | M107-01 | Fresh install dan pembuatan business baru | G1 default dan G2 version 1 tersedia; satu kali; tenant benar |
-| M107-02 | Migration business lama 9→10 | Setiap business existing memperoleh default G1/G2 version 1; data A–D tetap |
+| M107-02 | Migration business lama 11→12 | Setiap business existing memperoleh default G1/G2 version 1; data A–D tetap |
 | M107-03 | OWNER mengubah jam operasional valid | G1 current dan satu G2 versi baru commit bersama |
 | M107-04 | Force close sebelum commit selesai | Tidak ada partial write; setelah reopen state lama atau state baru utuh |
 | M107-05 | Force close setelah commit namun sebelum UI menerima hasil | Retry membaca current value; tidak membuat versi duplikat |
@@ -149,8 +149,8 @@ Migration 9→10 harus:
 ## 9. Gerbang M1-07
 
 M1-07 hanya PASS setelah:
-- Room schema v10 export terlacak dan cocok dengan Entity.
-- Migration 9→10 dan fresh install parity lulus.
+- Room schema v12 export terlacak dan cocok dengan Entity.
+- Migration 11→12 dan fresh install parity lulus.
 - Semua M107-01–M107-20 lulus melalui unit/instrumentation test yang relevan.
 - CI sukses pada HEAD final.
 - Uji perangkat fisik: Owner ubah jam, Employee ditolak, force-close saat simpan, restart/offline, histori versi dan data tenant terjaga.
