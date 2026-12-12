@@ -397,7 +397,7 @@ Migrasi dan performa
 
 ### Berikutnya: Bagian 2 — Daftar Tabel Final Database Lokal
 
-Kita akan menggabungkan seluruh tabel lokal dari kelompok A sampai G, menghapus duplikasi nama, memastikan seluruh FK memiliki induk yang benar, lalu memberikan klasifikasi MVP Inti, MVP Lanjutan, dan Roadmap.
+Kita akan menggabungkan seluruh tabel lokal dari kelompok A sampai G, menghapus duplikasi nama, memastikan seluruh FK memiliki induk yang benar, lalu memberikan klasifikasi MVP Inti, MVP Inti terbatas, dan Roadmap.
 
 Setelah daftar lokal selesai, baru kita susun daftar tabel server secara terpisah.
 
@@ -444,7 +444,7 @@ Keputusan final:
 
 ### 2.2. Kelompok B — Pelanggan, layanan, dan pesanan
 
-> **Koreksi klasifikasi 2026-12-10:** `customer_notes`, `customer_preferences`, dan `customer_follow_ups` adalah CRM sederhana yang telah disetujui sebagai MVP Inti. Klasifikasi ini mengikuti keputusan pengguna dan Data Dictionary Final; label MVP Lanjutan pada versi ERD sebelumnya sudah tidak berlaku.
+> **Koreksi klasifikasi 2026-12-10:** `customer_notes`, `customer_preferences`, dan `customer_follow_ups` adalah CRM sederhana yang telah disetujui sebagai MVP Inti. Klasifikasi ini mengikuti keputusan pengguna dan Data Dictionary Final; label MVP Inti terbatas pada versi ERD sebelumnya sudah tidak berlaku.
 
 
 | No. | Nama tabel              | Fungsi                                | Klasifikasi  |
@@ -453,7 +453,7 @@ Keputusan final:
 | 12  | customer_notes          | Catatan hubungan pelanggan            | MVP Inti     |
 | 13  | customer_preferences    | Preferensi pelanggan                  | MVP Inti     |
 | 14  | customer_follow_ups     | Tindak lanjut pelanggan               | MVP Inti     |
-| 15  | customer_consents       | Persetujuan keanggotaan dan pemasaran | MVP Lanjutan |
+| 15  | customer_consents       | Persetujuan keanggotaan dan pemasaran | MVP Inti terbatas |
 | 16  | service_categories      | Kategori layanan                      | MVP Inti     |
 | 17  | services                | Master layanan                        | MVP Inti     |
 | 18  | service_variants        | Varian tarif dan estimasi             | MVP Inti     |
@@ -462,8 +462,8 @@ Keputusan final:
 | 21  | order_items             | Rincian layanan pesanan               | MVP Inti     |
 | 22  | order_adjustments       | Diskon, biaya, dan penyesuaian        | MVP Inti     |
 | 23  | order_revisions         | Histori perubahan pesanan             | MVP Inti     |
-| 24  | order_work_groups       | Kelompok pekerjaan dalam order        | MVP Lanjutan |
-| 25  | order_work_group_items  | Alokasi item ke kelompok kerja        | MVP Lanjutan |
+| 24  | order_work_groups       | Kelompok pekerjaan dalam order        | MVP Inti terbatas |
+| 25  | order_work_group_items  | Alokasi item ke kelompok kerja        | MVP Inti terbatas |
 
 > **Keputusan batas kredit pelanggan — 2026-12-10:** entitas `customers` memuat `credit_limit_amount` (INTEGER Rupiah): `0` berarti tanpa fasilitas kredit, nilai positif adalah batas kredit, dan `NULL` berarti tanpa batas. Perubahan batas wajib tercatat di `audit_logs`; pelampauan ditolak secara default dan hanya dapat dikecualikan melalui persetujuan pemilik yang tercatat.
 
@@ -566,7 +566,7 @@ Catatan: settlement, komponen pembayaran, alokasi pembayaran, deposit, kredit, t
 
 ### 2.5. Kelompok E — Keanggotaan, poin, dan program mitra parfum
 
-> **Koreksi klasifikasi 2026-12-10:** seluruh Domain E (membership/loyalty pelanggan, program mitra parfum, reward, dan promosi) berada pada MVP Lanjutan sesuai DOC-003. Tabel kredit/poin mitra tetap fondasi wajib ketika program mitra diaktifkan, tetapi tidak dipaksakan ke MVP lokal awal.
+> **Koreksi klasifikasi berdasarkan DEC-134 (2026-12-12):** E11–E15 LOCAL dipromosikan menjadi MVP Inti terbatas sebagai fondasi mode PARTNER_CREDIT pada M3. E1–E10 dan E16–E26 LOCAL, E27/E28 SERVER, serta membership/loyalty/poin/reward/penukaran/promosi tetap MVP Lanjutan. Ini bukan persetujuan membangun program mitra penuh.
 
 
 | No. | Nama tabel                            | Fungsi                      | Klasifikasi                            |
