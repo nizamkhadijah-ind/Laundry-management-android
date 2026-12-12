@@ -2,7 +2,7 @@
 
 Audit terakhir: 2026-12-12  
 Branch acuan: `main`  
-Status: **IN PROGRESS — baseline 178 identitas telah direkonsiliasi; enam dokumen M3 dan kontrak M1-08 telah disusun. M3 DOCUMENT READINESS: PASS setelah cross-check enam dokumen M3, M1-08, dan DEC-127–133; M3 order-runtime masih gated oleh G3 v7→v8 dan H2+E11–E15 v8→v9. M2 device acceptance menjadi release gate, bukan blocker coding terisolasi. Tidak ada global schema freeze.**
+Status: **IN PROGRESS — baseline 178 identitas telah direkonsiliasi; enam dokumen M3 dan kontrak M1-08 telah disusun. M3 DOCUMENT READINESS: PASS setelah cross-check enam dokumen M3, M1-08, dan DEC-127–134; M3 order-runtime masih gated oleh G3 v7→v8 dan H2+E11–E15 v8→v9. M2 device acceptance menjadi release gate, bukan blocker coding terisolasi. Tidak ada global schema freeze.**
 
 ## 0. Snapshot verifikasi aktif — 12 Desember 2026
 
@@ -209,7 +209,7 @@ Status PARTIALLY VERIFIED berarti bagian yang disebutkan telah diperiksa terhada
 Master Table Inventory diperbarui dan diverifikasi ulang pada `main`:
 - 178 identitas fisik: 146 LOCAL dan 32 SERVER; 177 nama berbeda; `app_update_records` tetap kandidat di luar baseline.
 - Metadata tahap produk, source of truth, PK yang tercatat, fase implementasi, fase migrasi, sumber dokumen, status persetujuan, status verifikasi, dan catatan kini tersedia pada seluruh baris.
-- Klasifikasi kerja mengikuti DOC-003 dan keputusan pengguna: 81 identitas MVP Inti dan 97 MVP Lanjutan. Ini klasifikasi cakupan produk, bukan instruksi membuat semua tabel sekaligus.
+- Klasifikasi kerja mengikuti DOC-003 dan keputusan pengguna: 87 identitas MVP Inti dan 91 MVP Lanjutan. Ini klasifikasi cakupan produk, bukan instruksi membuat semua tabel sekaligus.
 - Baseline terbaru 178 identitas fisik (146 LOCAL+32 SERVER; 177 nama berbeda); PK rancangan/tercatat bukan bukti PK sudah ditegakkan oleh DDL. H-L07/H-L08 tetap belum TECH-VERIFIED.
 - Ditemukan dan dikoreksi salah referensi DD ID: `central_announcements` adalah H34, sedangkan `announcement_targets` adalah H35.
 - `account_transfers` memiliki perbedaan penamaan/kelengkapan field antara transkrip dan Data Dictionary; tetap PARTIAL.
@@ -313,7 +313,7 @@ Hasil:
 - 28/28 identitas dan ID E1–E28 cocok dengan Data Dictionary; 26 tabel LOCAL cocok dengan ERD kelompok E dan dua tabel SERVER cocok dengan E-S01/E-S02.
 - 27 nama berbeda karena `partner_program_rules` ada sebagai cache LOCAL E12 dan authoritative SERVER E27.
 - `partner_rewards` LOCAL E20 adalah cache; `central_partner_rewards` SERVER E28 authoritative.
-- Semua Domain E diklasifikasikan MVP Lanjutan sesuai DOC-003. Label lama conditional MVP Inti untuk program mitra pada ERD/DD telah diselaraskan.
+- E11–E15 LOCAL adalah MVP Inti terbatas sesuai DEC-134; E1–E10/E16–E26 LOCAL dan E27/E28 SERVER tetap MVP Lanjutan. Loyalty/reward/penukaran/program mitra penuh tidak masuk MVP lokal awal.
 - Grant/aturan/persetujuan pusat tetap divalidasi SERVER; ledger operasional lokal bukan otoritas kebijakan pusat; tidak ada FK lintas database.
 - Field, relasi, index, constraints, dan DDL lokal/server belum TECH-VERIFIED.
 
@@ -468,7 +468,7 @@ Penelusuran ekspor percakapan lama dan repository menemukan audit DDL yang sebel
 
 **Bukti perubahan:** `PROJECT_BASELINE.md` commit `db711adfeff918582b2ec79bbc8f8d11c4cf664f`; Change Log mencatat pembaruan pada 10 Desember 2026.
 
-- Project Baseline kini memakai 172 identitas fisik (140 LOCAL + 32 SERVER), 171 nama berbeda, Domain E 26 LOCAL + 2 SERVER, dan klasifikasi 75 MVP Inti + 97 MVP Lanjutan.
+- Project Baseline kini memakai 172 identitas fisik (140 LOCAL + 32 SERVER), 171 nama berbeda, Domain E 26 LOCAL + 2 SERVER, dan klasifikasi 87 MVP Inti + 91 MVP Lanjutan.
 - Cakupan keuangan DEC-068–071 dinyatakan sebagai MVP komprehensif yang implementasinya dibagi M5-A sampai M5-D; sub-milestone tidak mengurangi scope produk.
 - Application ID `com.sumberbarokah.zamira` dan namespace `com.nizamkhadijah.laundrymanagement` dicatat sesuai DEC-076.
 - Status implementasi baseline diperjelas sebagai parsial; bukan bukti seluruh M0 atau milestone lain lulus.
