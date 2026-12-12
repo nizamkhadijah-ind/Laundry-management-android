@@ -2533,7 +2533,7 @@ Alokasi mengikuti FEFO: poin yang paling dahulu kedaluwarsa digunakan terlebih d
 
 ### E11. `perfume_partner_profiles`
 
-MVP Lanjutan
+MVP Inti terbatas — M3 partner-credit slice (DEC-134)
 
 Menghubungkan identitas usaha laundry dengan program mitra parfum.
 
@@ -2559,7 +2559,7 @@ Constraint:
 
 ### E12. `partner_program_rules`
 
-MVP Lanjutan
+MVP Inti terbatas — M3 partner-credit slice (DEC-134)
 
 Menyimpan salinan aturan program pusat yang berlaku pada mitra.
 
@@ -2588,7 +2588,7 @@ Aturan:
 
 ### E13. `partner_credit_lots`
 
-MVP Lanjutan
+MVP Inti terbatas — M3 partner-credit slice (DEC-134)
 
 Mencatat kredit transaksi yang diberikan berdasarkan pembelian parfum.
 
@@ -2618,7 +2618,7 @@ Aturan:
 
 ### E14. `partner_credit_transactions`
 
-MVP Lanjutan
+MVP Inti terbatas — M3 partner-credit slice (DEC-134)
 
 Ledger mutasi kredit mitra.
 
@@ -2640,7 +2640,7 @@ Satu pesanan yang berhasil disimpan menggunakan satu kredit. Jika pesanan dibata
 
 ### E15. `partner_credit_usage_allocations`
 
-MVP Lanjutan
+MVP Inti terbatas — M3 partner-credit slice (DEC-134)
 
 Menghubungkan penggunaan satu kredit pesanan dengan lot kredit asal.
 
@@ -2943,7 +2943,7 @@ Ada 23 tabel dalam rancangan Kelompok F.
 
 ### F1. `inventory_categories`
 
-MVP Lanjutan
+MVP Inti terbatas — M3 partner-credit slice (DEC-134)
 
 | Kolom         | Tipe    | Ketentuan             |
 | ------------- | ------- | --------------------- |
