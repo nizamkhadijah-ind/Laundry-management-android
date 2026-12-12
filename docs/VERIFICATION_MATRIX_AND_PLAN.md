@@ -754,3 +754,20 @@ Commit merge PR #6 ke `main`: `56eacca6fa8c45e3cf2439e49f4b2bc38f12fd13`. Workfl
 ### Addendum hasil akhir CI run pasca-merge PR #6 — 10 Desember 2026
 
 Run push `48569488772` pada commit `56eacca6fa8c45e3cf2439e49f4b2bc38f12fd13` kini berstatus `completed / success` (pemeriksaan ulang setelah snapshot awal `in_progress`). Ini hanya memperbarui status CI pada commit tersebut; bukti uji fisik dan acceptance milestone tetap terpisah.
+
+
+## 0B. Audit dokumen induk — 12 Desember 2026
+
+**Cakupan:** `PROJECT_BASELINE.md`, `MVP_SCOPE_AND_ACCEPTANCE.md`, `ERD_INDUK_FINAL.md`, `MASTER_TABLE_INVENTORY.md`, `DATA_DICTIONARY_FINAL.md`, `DATABASE_PHYSICAL_SPECIFICATION.md`, `IMPLEMENTATION_ROADMAP.md`, `M1_07_SETTINGS_CONTRACT_AND_ACCEPTANCE.md`, `DECISION_REGISTER.md`, dan `LOCAL_DATABASE_MIGRATION_PLAN_V5_V10.md`.
+
+| Pemeriksaan | Temuan | Tindakan/status |
+|---|---|---|
+| Batas MVP Domain B | ERD memberi label B5/B14/B15 sebagai MVP Inti/terbatas, bertentangan dengan DEC-126, Master Inventory, dan DOC-003 | ERD dikoreksi menjadi MVP Lanjutan; PASS untuk klasifikasi lintas dokumen yang diperiksa |
+| Urutan Room migration | DOC-044 dan beberapa dokumen induk masih memuat urutan DEC-125 yang telah digantikan DEC-127 | Roadmap, DOC-044, Data Dictionary, dan Physical Specification diselaraskan ke v7→v8 G3; v8→v9 H2+E11–E15; v9→v10 C; v10→v11 D; v11→v12 G1/G2 |
+| Baseline klasifikasi | Physical Specification masih menampilkan 80/97 dan menyebut seluruh Domain E MVP Lanjutan | Dikoreksi menjadi 87/91; pengecualian H2 dan E11–E15 dijelaskan sesuai DEC-132/134 |
+| Keputusan terbuka | DOC-003 dan Project Baseline masih mencatat preset workflow sebagai OPEN | Dikoreksi: preset Medium dan konfigurasi tahap Owner sudah diputuskan DEC-092; partial handover DEC-093 |
+| Status teknis | Dokumen spesifikasi berpotensi dibaca sebagai bukti implementasi | Dipertegas bahwa seluruh migration v7→v12 masih rencana; Room v7 adalah baseline saat ini; CI #282 tidak membuktikan uji perangkat fisik |
+
+**Dokumen yang diperbarui:** Project Baseline, ERD Induk Final, MVP Scope & Acceptance, Implementation Roadmap, M1-07 Settings Contract, Database Physical Specification, Data Dictionary Final, dan Change Log. Master Table Inventory serta Decision Register diperiksa dan tidak memerlukan perubahan pada audit ini. DOC-038 (nama file historis V5_V10) telah diperiksa dan sudah memuat urutan v7→v12 yang benar.
+
+**Putusan:** audit konsistensi dokumen induk yang menjadi acuan M3 — **PASS untuk temuan yang tercantum pada tabel**. Ini bukan pernyataan bahwa seluruh dokumen proyek atau seluruh constraint A–H telah diaudit tuntas; audit teknis fisik, Domain H, dan keputusan non-M3 yang masih terbuka tetap berada pada backlog dokumentasi. Tidak ada source aplikasi, DDL, Room Entity/DAO, migration code, build, test, atau GitHub Actions yang diubah/dijalankan.
