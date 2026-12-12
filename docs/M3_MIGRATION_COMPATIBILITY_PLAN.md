@@ -2,7 +2,7 @@
 
 **Status:** SPECIFICATION READY; migrations not implemented.  
 **Baseline:** Room v7, existing migration history v1→v7.  
-**Normative:** DEC-127, DOC-038 migration plan, M1-08 G3 contract, DOC-045, Domain E physical specification.
+**Normative:** DEC-127, DEC-130, DEC-132, DEC-133, DOC-038 migration plan, M1-08 G3 contract, DOC-045, Domain E/H physical specifications.
 
 ## 1. Version sequence revised before implementation
 
@@ -11,7 +11,7 @@ The previous planned order put C and D before G3, forcing M3 to wait for unrelat
 | Room migration | Scope | Owning milestone |
 |---|---|---|
 | v7→v8 | G3 document_number_sequences only | M1-08 |
-| v8→v9 | E11–E15 minimal partner-credit transaction slice | M3 prerequisite |
+| v8→v9 | H2 signed license_cache + E11–E15 minimal partner-credit transaction slice | M3 prerequisite |
 | v9→v10 | Domain C production/QC/handover schema | M4 |
 | v10→v11 | Domain D finance schema | M5 |
 | v11→v12 | G1/G2 business settings and versions | M1-07, if still required |
@@ -22,20 +22,21 @@ This supersedes only the version ordering in DEC-116/DEC-125 and prior DOC-038 r
 
 Create only G3 with constraints/indexes/triggers from M1_08_DOCUMENT_NUMBER_SEQUENCE_CONTRACT.md. No G4–G25, no G1/G2. Fresh-v8 and upgraded-v7 G3 definitions must match.
 
-## 3. Migration v8→v9 — E11–E15 credit slice
+## 3. Migration v8→v9 — H2 entitlement + E11–E15 credit slice
 
-Create only:
+Create only these six LOCAL tables:
+- H2 license_cache (signed order entitlement cache; DEC-132)
 - E11 perfume_partner_profiles
 - E12 partner_program_rules (LOCAL cache)
 - E13 partner_credit_lots
 - E14 partner_credit_transactions
 - E15 partner_credit_usage_allocations
 
-These tables are required because BUSINESS_RULES §9 requires one partner credit per successful order. E14/E15 must reference B10 with tenant-aware FK. E12 central_rule_id and E14 central_approval_id are opaque server identifiers, not cross-database FKs. Do not create E1–E10 or E16–E28 in this migration.
+H2 is required to authorize order_create offline from a signed, versioned entitlement snapshot: ACTIVE license, valid ECDSA P-256/SHA-256 signature and pinned signing_key_id, matching business/license version, order_create.enabled=true, and mode UNLIMITED/PARTNER_CREDIT. Offline validity is bounded by valid_until (if present) and last_validated_at + 30 days. E11–E15 are required because BUSINESS_RULES §9 requires one partner credit per successful order in PARTNER_CREDIT mode. E14/E15 reference B10 with tenant-aware FK. E12 central_rule_id and H2.central_license_id are opaque server identifiers, not cross-database FKs. Do not create E1–E10 or E16–E28 in this migration.
 
 ## 4. M3 transaction compatibility
 
-The single order transaction must atomically include B10–B12, G3, conditional E13–E15, and A6 audit. If partner-credit mode is not active and the business has a valid unlimited entitlement, skip E13–E15. If entitlement mode cannot be resolved safely, fail closed. No remote network request inside the transaction.
+The single order transaction must atomically include B10–B12, G3, H2 entitlement read/validation, conditional E13–E15, and A6 audit. If H2 mode is UNLIMITED, skip E13–E15. If mode is PARTNER_CREDIT, require E11 ACTIVE, E12 CREDIT rule and exactly one FEFO E13 lot; decrement one credit and create one E14 USE + one E15 allocation. If H2/entitlement cannot be verified, fail closed. No remote network request inside the transaction.
 
 ## 5. Preservation and rollback
 
@@ -44,15 +45,15 @@ The single order transaction must atomically include B10–B12, G3, conditional 
 - Foreign keys ON; PRAGMA foreign_key_check returns zero rows.
 - Migration failure rolls back fully.
 - No fallbackToDestructiveMigration.
-- Fresh-v9 and upgraded-v7→v8→v9 must match for the complete G3/E11–E15 slice.
+- Fresh-v9 and upgraded-v7→v8→v9 must match for the complete G3/H2/E11–E15 slice.
 - Do not migrate server PostgreSQL in this local Room plan.
 
 ## 6. Release gates
 
 Before M3 order runtime:
 1. v7→v8 G3 migration and G3 allocation tests PASS.
-2. v8→v9 E11–E15 migration, tenant isolation, FEFO, ledger append-only and atomicity tests PASS.
-3. M2 customer/catalog physical-device acceptance PASS.
+2. v8→v9 H2 + E11–E15 migration, signature/entitlement schema, tenant isolation, FEFO, ledger append-only and atomicity tests PASS.
+3. M2 customer/catalog API/schema and automated integration acceptance PASS before M3 integration; M2 physical-device acceptance is required before M3 release, not before starting M3 coding.
 4. M3 transaction/calculation/idempotency tests pass in CI and on target Android device.
 
 C/D/G1/G2 migrations are not prerequisites for M3 after this approved reorder.
