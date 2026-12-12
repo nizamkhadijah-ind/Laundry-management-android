@@ -581,10 +581,10 @@ Catatan: settlement, komponen pembayaran, alokasi pembayaran, deposit, kredit, t
 | 72 | customer_rewards | Katalog hadiah pelanggan    | MVP Lanjutan                           |
 | 73 | customer_reward_redemptions | Penukaran hadiah pelanggan  | MVP Lanjutan                           |
 | 74 | customer_point_redemption_allocations | Alokasi lot poin pelanggan  | MVP Lanjutan                           |
-| 75 | perfume_partner_profiles | Profil mitra parfum lokal   | MVP Lanjutan |
-| 76 | partner_credit_lots | Lot kredit transaksi mitra  | MVP Lanjutan |
-| 77 | partner_credit_transactions | Ledger kredit mitra         | MVP Lanjutan |
-| 78 | partner_credit_usage_allocations | Alokasi kredit ke pesanan   | MVP Lanjutan |
+| 75 | perfume_partner_profiles | Profil mitra parfum lokal   | MVP Inti terbatas |
+| 76 | partner_credit_lots | Lot kredit transaksi mitra  | MVP Inti terbatas |
+| 77 | partner_credit_transactions | Ledger kredit mitra         | MVP Inti terbatas |
+| 78 | partner_credit_usage_allocations | Alokasi kredit ke pesanan   | MVP Inti terbatas |
 | 79 | partner_point_lots | Lot poin mitra              | MVP Lanjutan |
 | 80 | partner_point_transactions | Ledger poin mitra           | MVP Lanjutan |
 | 81 | partner_credit_exchange_requests | Permintaan penukaran kredit | MVP Lanjutan                           |
@@ -592,7 +592,7 @@ Catatan: settlement, komponen pembayaran, alokasi pembayaran, deposit, kredit, t
 | 83 | partner_rewards | Hadiah mitra                | MVP Lanjutan                           |
 | 84 | partner_reward_redemptions | Penukaran hadiah mitra      | MVP Lanjutan                           |
 | 85 | partner_point_redemption_allocations | Alokasi lot poin mitra      | MVP Lanjutan                           |
-| 86 | partner_program_rules | Cache aturan program mitra  | MVP Lanjutan |
+| 86 | partner_program_rules | Cache aturan program mitra  | MVP Inti terbatas |
 | 87 | promotions | Program promosi laundry     | MVP Lanjutan                           |
 | 88 | promotion_audiences | Sasaran promosi             | MVP Lanjutan                           |
 | 89 | customer_segments | Segmentasi pelanggan        | MVP Lanjutan                           |
