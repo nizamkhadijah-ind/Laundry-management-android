@@ -410,3 +410,11 @@ Run push `48569488772` pada commit `56eacca6fa8c45e3cf2439e49f4b2bc38f12fd13` se
 - ERD Induk: ringkasan lama 143/175/166 diperbarui ke 146 LOCAL + 32 SERVER = 178; Domain A 8 dan Domain D 26; klasifikasi `inventory_stock_batches` dinormalisasi menjadi MVP Lanjutan.
 - Data Dictionary: tanggal baseline diperbarui, jumlah Domain A dibedakan antara 8 identitas fisik dan 3 referensi legacy A8–A10, serta contoh hitungan 172 yang sudah usang diperbarui.
 - Verification Matrix mencatat hasil dan batas audit. Tidak ada keputusan bisnis baru dan tidak ada perubahan kode/DDL/Room migration.
+
+### 12 Desember 2026 — DEC-139: nomor member manual oleh Owner
+
+- Keputusan terbaru membatalkan seluruh nomor member otomatis dan menggantikan DEC-010. Staf dapat membuat pelanggan tanpa nomor; hanya Owner aktif dapat menetapkan/mengubah nomor, unik per business, dengan audit actor/waktu/nilai lama/nilai baru/alasan.
+- Menyelaraskan MVP Scope, Business Rules, Product Specification, Functional Specification A–H, Domain B physical/readiness/Room handoff, Data Dictionary, ERD, Roadmap, dan M3/migration boundary.
+- customer_number menjadi nullable pada target schema. Namun Room v7 dan migration v1–v7 tetap historis/immutable; DDL v7 tidak diubah. Customer schema migration khusus belum diberi nomor versi dan tidak boleh dimasukkan ke G3 v7→v8.
+- DEC-138 yang menyatakan CUS-001 ditunda dan DEC-010 tetap aktif dinyatakan SUPERSEDED. G3 M1-08 tetap terpisah dan dapat diimplementasikan sesuai DEC-137.
+- Perubahan dokumentasi saja; tidak ada kode aplikasi, Entity/DAO, schema export, Room migration, build, test, atau GitHub Actions yang diubah/dijalankan.
