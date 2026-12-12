@@ -52,6 +52,10 @@ Domain E memisahkan tiga sistem ekonomi: poin pelanggan laundry, kredit transaks
 
 E27 mempunyai nama tabel sama dengan E12 tetapi berada pada database berbeda dan merupakan identitas fisik terpisah. E12 tidak boleh diperlakukan sebagai authoritative.
 
+## Addendum M3 — minimum partner-credit slice (DEC-127/DEC-130)
+
+Untuk M3 order intake, hanya E11–E15 yang menjadi prerequisite local Room slice dan dijadwalkan pada migration v8→v9 setelah G3 v7→v8. E11 profile, E12 versioned rule cache, E13 credit lots, E14 append-only usage ledger, dan E15 order allocation wajib konsisten dengan tabel B10 serta diproses dalam satu transaksi order. E1–E10 dan E16–E28 tidak ikut migration M3. E12 central_rule_id dan E14 central_approval_id tetap opaque IDs; tidak ada FK lintas database. Definisi rinci M3 usage, FEFO, idempotency, offline cache, dan acceptance ada pada `M3_PHYSICAL_DATABASE_SPECIFICATION.md` dan `M3_BUSINESS_RULES_FUNCTIONAL_SPECIFICATION.md`.
+
 ## 3. Konvensi fisik umum
 
 - Semua tabel LOCAL tenant-scoped memiliki PK id TEXT UUID dan business_id TEXT NOT NULL; parent candidate key minimum UNIQUE(business_id,id).
