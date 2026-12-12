@@ -1,7 +1,7 @@
 # M3 — Test Strategy & Acceptance Matrix
 
 **Status:** TEST SPECIFICATION READY; test source/execution and physical-device evidence OPEN.  
-**Normative:** DOC-012, DOC-045, M1-08 contract, M3 functional/physical/calculation contracts.
+**Normative:** DOC-012, DOC-045, M1-08 contract, DEC-132/133, M3 functional/physical/calculation contracts.
 
 ## 1. Test layers
 
@@ -50,6 +50,17 @@
 | M3-032 | B13 update/delete | database rejects |
 | M3-033 | Query plan | required indexes used; no table scan on agreed MVP paths |
 | M3-034 | Migration v7→v8→v9 | data preserved; schema and FK checks pass |
+| M3-035 | H2 cache missing or signature invalid/unknown signing_key_id | order rejected; no G3/order/credit/audit writes |
+| M3-036 | H2 business/license_version mismatch or version rollback | order rejected; no writes |
+| M3-037 | Entitlement disabled, missing or unknown mode | order rejected; backup/export remain available |
+| M3-038 | H2 offline validation within 30-day window and before valid_until | order may proceed if other local prerequisites pass |
+| M3-039 | H2 offline window exceeds 30 days or valid_until is earlier and expired | new order rejected; data remains accessible |
+| M3-040 | UNLIMITED entitlement | order succeeds without E13/E14/E15 debit |
+| M3-041 | PARTNER_CREDIT entitlement with multiple eligible lots | exactly one whole credit from first FEFO lot; one E14 and one E15 |
+| M3-042 | No single eligible E13 lot with one whole credit | order rejected; no G3 increment |
+| M3-043 | E12 rule missing/expired in PARTNER_CREDIT mode | order rejected; no writes |
+| M3-044 | Offline create with valid H2, E12 and unexpired E13 lot | order commits locally; no network call |
+| M3-045 | Approval-required credit reversal requested offline | queue request only; must not alter order-create or credit balance |
 
 ## 3. Physical-device checklist
 
@@ -57,7 +68,9 @@ On Lenovo Idea Tab TB336FU (Android target):
 - Fresh install and upgrade from current v7 database fixture.
 - Create 2,5 kg order and count-based order.
 - Multi-item order with variant, fee, discount and override.
-- Disable network and create valid local order in both unlimited and partner-credit mode with current cache.
+- Disable network and create valid local order in both UNLIMITED and PARTNER_CREDIT modes using valid H2 signature/window; partner mode also requires current E12 rule and unexpired E13 lot.
+- Test H2 signature mismatch, unknown key, business/version mismatch, disabled/unknown entitlement and 30-day/valid_until expiry boundaries.
+- Create with two eligible E13 lots; verify exactly one credit is consumed from the first FEFO lot and only one E14/E15 row is created.
 - Repeat Save rapidly; verify one order/number/credit debit.
 - Force-stop while saving; reopen and query by idempotency key.
 - Fill storage near low-space condition; verify clear error and no partial commit.
