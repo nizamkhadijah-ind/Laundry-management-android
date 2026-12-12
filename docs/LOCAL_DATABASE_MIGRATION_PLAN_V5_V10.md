@@ -129,3 +129,7 @@ Pemetaan Entity, composite FK, index, trigger guard, transaksi, dan test handoff
 ## Status koreksi milestone M1
 
 M1-05 (A6 `audit_logs`) dan M1-06 (A7 `onboarding_progress`) berstatus **PASS**. Keduanya closed dan tidak menjadi blocker implementasi Domain B. Migration 6→7 sudah diimplementasikan sesuai DOC-045/046/047 dan structural CI lulus pada run #282; status keseluruhan Domain B/M3 tetap belum PASS karena uji fisik dan prerequisite order runtime masih terbuka.
+
+## Addendum DEC-139 — customer member number migration boundary (12 Desember 2026)
+
+The approved customer-number target is nullable/manual Owner assignment. This requires a dedicated Domain B schema migration, including table rebuild/constraint and trigger review, Room schema export, preservation of existing customer IDs/relationships/order history, and migration tests. Its Room version and insertion slot are intentionally UNALLOCATED pending full migration-plan reconciliation. Do not modify v7 or v1–v7 history; do not include customer-table changes in G3 v7→v8. The currently approved order remains G3 v7→v8, H2+E11–E15 v8→v9, C v9→v10, D v10→v11, G1/G2 v11→v12. G3 can proceed independently.
