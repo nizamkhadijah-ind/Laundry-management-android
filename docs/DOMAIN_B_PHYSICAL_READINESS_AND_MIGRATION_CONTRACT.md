@@ -1,6 +1,6 @@
 # DOC-045 — Domain B Physical Readiness and Migration Contract
 
-**Status:** SPECIFICATION RESOLVED FOR MVP CORE; Room handoff READY (DOC-046/DOC-047); Room implementation and TECH-VERIFY remain OPEN.  
+**Status:** SPECIFICATION RESOLVED; ROOM SCHEMA/MIGRATION IMPLEMENTED; STRUCTURAL CI PASS; FULL DOMAIN B TECH-VERIFY PARTIAL; M3 ORDER RUNTIME NOT IMPLEMENTED.  
 **Scope:** Local Room/SQLite only. This document is normative for Domain B and supersedes any older instruction to create B1–B15 together.
 
 ## 1. Scope decision
@@ -140,8 +140,20 @@ Index names must be deterministic `idx_b_<table>_<purpose>` / `ux_b_<table>_<pur
 
 ## 7. Status
 
-Specification-level blockers addressed by this contract. Remaining implementation gates: exact DDL/Room Entity parity, migration tests, tenant-negative tests, transaction/idempotency/concurrency tests, index-plan checks, CI and physical-device force-close/recovery. Do not label Domain B migration PASS until all evidence exists.
+Specification-level blockers addressed by this contract. Repository evidence as of 2026-12-12: Room v7 export and migration 6→7 are present; CI run #282 (`48953175862`) passed `:app:testDebugUnitTest`, `:app:assembleDebug`, and schema-v7 export verification. `RoomMigrationV1ToV7IntegrationTest` exercises the full v1→v7 chain, fresh/migrated schema parity, FK/integrity checks, 51 trigger definitions, and selected negative mutations. This proves the tested structural slice on CI/Robolectric only.
 
+Remaining gates: physical Android device migration/force-close/reopen verification; full per-constraint negative coverage for B10–B13; query-plan evidence on the Android SQLite version shipped; M3 order creation/calculation/revision/idempotency/concurrency runtime implementation and tests; M1-08/G3 implementation and acceptance. Do not label the entire Domain B/M3 contract PASS based on schema migration CI or APK build.
+
+
+## Current implementation evidence — 2026-12-12
+
+- `AppDatabase.kt` declares Room version 7 and registers `MIGRATION_6_7`.
+- `app/schemas/.../7.json` contains 20 entities, including B10–B13.
+- `DomainBDatabaseContract.kt` owns the canonical Domain B table/index/trigger installation for migration 6→7 and fresh database initialization.
+- `RoomMigrationV1ToV7IntegrationTest.kt` is included in the successful CI unit-test task at run #282.
+- `OrderReferenceDao` is read-only. It protects referenced master data and supports schema checks; it does not create or mutate orders.
+- `OrdersScreen` currently renders the empty-state order list. No order-creation repository/use case or transaction calculation engine was found in the current source tree.
+- M3 order creation remains feature-gated until M1-08/G3 passes. Schema presence is not authorization to activate M3.
 
 ## 8. Room implementation handoff
 
