@@ -1,7 +1,7 @@
-# Kontrak Migration Database Lokal Room v5–v11
+# Kontrak Migration Database Lokal Room v5–v12
 
-**Status per 2026-12-12:** Room schema v7 dan migration 6→7 sudah ada pada source; CI struktural untuk jalur v1→v7 lulus pada run #282. Migration berikutnya 7→8 (C), 8→9 (D), 9→10 (G1/G2), dan 10→11 (G3) masih rencana, belum diimplementasikan.  
-**Baseline historis:** Room v5. **Target rencana:** Room v11. Nama file V5_V10 dipertahankan sementara untuk menjaga tautan lama; cakupan kini diperluas sampai v11.
+**Status per 2026-12-12:** Room schema v7 dan migration 6→7 sudah ada pada source; CI struktural untuk jalur v1→v7 lulus pada run #282. Berdasarkan DEC-127, migration berikutnya 7→8 (G3), 8→9 (E11–E15), 9→10 (C), 10→11 (D), dan 11→12 (G1/G2). Semua migration v7→v12 masih rencana dan belum diimplementasikan.  
+**Baseline historis:** Room v5. **Target rencana:** Room v12. Nama file V5_V10 dipertahankan sementara untuk menjaga tautan lama; cakupan kini diperluas sampai v12.
 
 ## Prasyarat yang memblokir
 
@@ -13,10 +13,11 @@ Schema export Room v5 tetap menjadi baseline historis yang dilacak. Source saat 
 |---|---|---|
 | 5→6 | A1–A5/A11 hardening + A6/A7 | A lengkap |
 | 6→7 | B1–B4 + B6–B13 | Domain B MVP Core; B5/B14/B15 ditunda |
-| 7→8 | C1–C15 | C lengkap |
-| 8→9 | D1–D19A dan D21–D23 | D lokal inti |
-| 9→10 | G1–G2 saja | M1-07: pengaturan usaha dan histori versi immutable |
-| 10→11 | G3 saja | M1-08: nomor dokumen atomik |
+| 7→8 | G3 saja | M1-08: nomor dokumen atomik |
+| 8→9 | E11–E15 saja | Prasyarat M3: profil/cache aturan/kredit mitra lokal |
+| 9→10 | C1–C15 | M4: produksi, QC, handover |
+| 10→11 | D1–D19A dan D21–D23 | M5: keuangan lokal inti |
+| 11→12 | G1–G2 saja | M1-07: pengaturan usaha dan histori versi immutable |
 
 D20, G18, G19, dan FK G13→E26 menunggu parent domain terkait. Jangan membuat placeholder parent.
 
@@ -36,25 +37,27 @@ Rincian inventory, trigger, atomicity, dan parity ada di DOC-042.
 
 ## Migration 6→7 — Domain B
 
-Buat hanya B1–B4 dan B6–B13 sesuai `DOMAIN_B_PHYSICAL_READINESS_AND_MIGRATION_CONTRACT.md`. Urutan: B1 → B2/B3/B4; B6 → B7 → B8/B9; B10 → B11 → B12/B13. B10–B13 dibuat pada schema release yang sama agar tidak menggeser versi Room C/D/G yang telah dikontrak; implementasi fitur M3 tetap menunggu M2 dan M1-08/G3 PASS. Jangan membuat B5 `customer_consents`, B14 `order_work_groups`, atau B15 `order_work_group_items`; ketiganya MVP Lanjutan dan tidak boleh dibuat sebagai placeholder. Buat indeks sesuai kontrak Domain B setelah tabel tersedia. Tidak ada dummy data.
+Buat hanya B1–B4 dan B6–B13 sesuai `DOMAIN_B_PHYSICAL_READINESS_AND_MIGRATION_CONTRACT.md`. Urutan: B1 → B2/B3/B4; B6 → B7 → B8/B9; B10 → B11 → B12/B13. B10–B13 dibuat pada schema release v7 bersama slice Domain B; implementasi fitur M3 tetap menunggu M2, G3 v8, dan E11–E15 v9 PASS. Jangan membuat B5 `customer_consents`, B14 `order_work_groups`, atau B15 `order_work_group_items`; ketiganya MVP Lanjutan dan tidak boleh dibuat sebagai placeholder. Buat indeks sesuai kontrak Domain B setelah tabel tersedia. Tidak ada dummy data.
 
-## Migration 7→8 — Domain C
+## Migration 7→8 — M1-08: G3
+
+Buat hanya G3 `document_number_sequences` sesuai `M1_08_DOCUMENT_NUMBER_SEQUENCE_CONTRACT.md` dan DEC-128. Fresh v8/upgraded v7 harus parity. Tidak membuat G1/G2 atau G4–G25. Jangan gunakan SQLite RETURNING.
+
+## Migration 8→9 — M3 prerequisite: E11–E15 credit slice
+
+Buat hanya E11 `perfume_partner_profiles`, E12 LOCAL `partner_program_rules` cache, E13 `partner_credit_lots`, E14 `partner_credit_transactions`, dan E15 `partner_credit_usage_allocations` sesuai Domain E Physical Database Specification dan M3 Physical Database Specification. E14/E15 mengacu ke B10 dengan composite FK tenant-aware. E12 central_rule_id dan E14 central_approval_id tetap opaque server IDs; tidak ada FK lintas database. Jangan membuat E1–E10/E16–E28.
+
+## Migration 9→10 — Domain C
 
 Buat C1/C2 master workflow sebelum C3 snapshot. Buat C13 incidents sebelum task yang menunjuk incident. Buat C7 sebelum C15 rework yang menunjuk QC. Buat C11 sebelum C12. Workflow default awal dibuat lewat seed transaction per business dengan version_number=1.
 
-## Migration 8→9 — Domain D
+## Migration 10→11 — Domain D
 
-Buat D1/D2/D3A terlebih dahulu; kemudian D3; ledger dan header transfer; sumber posting D11/D12/D8A/D21/D22; D7/D8; lalu alokasi D4/D5/D6, D13/D14, D23. Seluruh parent harus tersedia sebelum migration selesai dan foreign_key_check dijalankan.
+Buat D1/D2/D3A terlebih dahulu; kemudian D3; ledger dan header transfer; sumber posting D11/D12/D8A/D21/D22; D7/D8; lalu alokasi D4/D5/D6, D13/D14, D23. Seluruh parent harus tersedia sebelum migration selesai dan foreign_key_check dijalankan. D5/D6 ke D16/D19 memakai deferred FK. D20 belum dibuat sampai F6 tersedia.
 
-D5/D6 ke D16/D19 memakai deferred FK. D20 belum dibuat sampai F6 tersedia.
+## Migration 11→12 — M1-07: G1/G2
 
-## Migration 9→10 — M1-07: G1/G2
-
-Buat **hanya** G1 `business_settings` dan G2 `business_setting_versions`, termasuk index, trigger append-only G2, dan seed default `business.operating_hours` sesuai DOC-044/DEC-125. Satu business existing memperoleh G1 + G2 version 1 dalam transaksi migration yang sama. Tidak membuat G3 atau tabel G lain.
-
-## Migration 10→11 — M1-08: G3
-
-Buat **hanya** G3 `document_number_sequences` dan constraint/index-nya sesuai DOC-033, DOC-036, DEC-075, DEC-122, serta kontrak nomor dokumen. Sequence tidak boleh menggunakan SQLite RETURNING tanpa bukti minimum SQLite Android; gunakan write-locked transaction dan insert dokumen sumber dalam transaksi yang sama.
+Buat hanya G1 `business_settings` dan G2 `business_setting_versions`, termasuk index, trigger append-only G2, dan seed default `business.operating_hours` sesuai DOC-044. Satu business existing memperoleh G1 + G2 version 1 dalam transaksi migration yang sama. G3 sudah tersedia sejak v8; jangan dibuat ulang.
 
 G4/G5/G6, reminder/notifikasi, template komunikasi, attachments, backup/restore, dan export dialokasikan ke milestone operasional terkait (M5/M6), dengan versi Room baru yang ditetapkan saat scope tersebut siap. G13 promotion_communication_id tetap NULL sampai E26 tersedia; G18/G19 ditunda sampai parent F19/F22 tersedia.
 
@@ -71,7 +74,7 @@ G4/G5/G6, reminder/notifikasi, template komunikasi, attachments, backup/restore,
 ## Acceptance migration
 
 1. Fresh install pada versi Room target yang sedang diuji berhasil.
-2. Fixture v5 berhasil naik berurutan sampai versi target (v11 setelah M1-08).
+2. Fixture v5 berhasil naik berurutan sampai versi target (v12 setelah M1-07).
 3. Semua row v5 tetap ada dan nilainya identik.
 4. Room schema validation lulus di setiap versi.
 5. foreign_keys=1 dan foreign_key_check kosong.
@@ -107,8 +110,7 @@ Poin khusus:
 ## Addendum M1-07/M1-08 — rekonsiliasi versi Room (11 Desember 2026)
 
 DOC-044 dan DEC-125 menyelesaikan konflik urutan milestone:
-- M1-07 = G1 + G2 pada Room migration 9→10.
-- M1-08 = G3 pada Room migration 10→11.
+- DEC-127 supersedes this historical mapping: M1-08/G3 = 7→8; E11–E15 = 8→9; C = 9→10; D = 10→11; M1-07/G1-G2 = 11→12.
 - Tidak ada migration 9→10 yang membuat G3, G4/G5, atau tabel G lain.
 - G4/G5/G6 dan G7–G25 mengikuti milestone pemilik fungsinya; versi Room baru ditetapkan saat milestone tersebut siap.
 - Dengan demikian roadmap milestone, ownership G, dan urutan migration tidak lagi bertentangan.
