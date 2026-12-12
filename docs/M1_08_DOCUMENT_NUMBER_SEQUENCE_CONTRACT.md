@@ -1,6 +1,6 @@
 # M1-08 — G3 Document Number Sequence Contract
 
-**Status:** G3 PHYSICAL SPECIFICATION READY FOR IMPLEMENTATION; Room migration/runtime verification OPEN.  
+**Status:** **LOCKED FOR IMPLEMENTATION (DEC-137)**; Room migration/runtime verification OPEN. Any change to locked schema, keys, defaults, trigger invariants, allocator semantics, or migration scope requires an explicit superseding decision; do not silently diverge.  
 **Scope:** Local Room/SQLite; one table G3 `document_number_sequences`; ORDER is the only enabled allocator required by M3.  
 **Normative decisions:** DEC-075, DEC-101, DEC-111, DEC-122, DEC-127, DEC-128, DEC-135, DEC-136.  
 **Normative references:** DOC-033 Domain G, DOC-045 Domain B, Data Dictionary Final, Domain G Physical Database Specification.
