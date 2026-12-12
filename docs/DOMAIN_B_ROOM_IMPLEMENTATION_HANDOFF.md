@@ -157,3 +157,7 @@ The implementation owner must implement exactly this contract and DOC-045. Any s
 ## Status correction — milestone gates
 
 M1-05 (A6 audit_logs) and M1-06 (A7 onboarding_progress) are PASS. M1-06 evidence includes commit `e72e069`, GitHub Actions #214 PASS, and user-confirmed persistence/resume after closing and reopening the app. Do not re-run or re-open these milestones. Domain B v6→v7 is the next implementation slice; its own tests and TECH-VERIFY remain OPEN until executed.
+
+## Addendum DEC-139 — deferred Room implementation delta (12 Desember 2026)
+
+The table summary and executable rules above describe the existing Room v7 baseline and must not be silently rewritten as if already deployed. The approved target delta is: B1 `customer_number` nullable; multiple NULL values allowed under the existing tenant-scoped unique index; blank strings rejected; staff may create/read but not assign/change; active Owner only may assign/change, with tenant-scoped duplicate validation and atomic audit (actor/time/old/new/reason). No automatic allocator/generator remains for customer member numbers. This requires a dedicated Room schema/migration implementation and tests, planned separately from G3. Preserve current v7 schema and its v6→v7 migration; do not add this change to G3 v7→v8 or claim the target is implemented until migration, fresh-schema parity, legacy-data preservation, authorization and audit tests pass.
