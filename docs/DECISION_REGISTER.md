@@ -271,3 +271,28 @@ DEC-125 mengunci scope M1-07 dan M1-08 agar tidak bertabrakan; tidak mengubah sc
 | ID | Keputusan | Status |
 |---|---|---|
 | DEC-126 | Room migration v6→v7 membuat B1–B4 dan B6–B13 saja. B5 customer_consents, B14 order_work_groups, dan B15 order_work_group_items adalah MVP Lanjutan, tetap tercatat pada inventaris tetapi tidak dibuat sebagai placeholder dan belum diberi nomor migration. B10–B13 disertakan pada schema release v7 bersama tabel M2 secara sengaja agar tidak menggeser urutan migration C/D/G yang telah dikontrak; fitur M3 tetap staged dan order creation menunggu M1-08/G3 PASS. Kontrak fisik normatif ada di DOC-045 DOMAIN_B_PHYSICAL_READINESS_AND_MIGRATION_CONTRACT.md. B2 created_by_user_id wajib untuk catatan baru. Seluruh relasi lintas tenant memakai composite FK; child order_item_id mengikat business_id+order_id+item; invariants, indeks, append-only, idempotency, dan acceptance mengikuti DOC-045. | APPROVED-USER — delegated technical recommendation, 2026-12-11; scope resolution and physical contract |
+
+
+## DEC-127 — Re-sequencing Room migrations to unblock M3
+
+| ID | Keputusan | Status |
+|---|---|---|
+| DEC-127 | Karena repository saat ini berada pada Room v7 dan belum memiliki migration v7→v8 atau setelahnya, urutan migration diubah sebelum implementasi: v7→v8 hanya G3 (M1-08); v8→v9 hanya E11–E15 (slice kredit mitra minimum yang diwajibkan aturan satu order satu kredit); v9→v10 Domain C (M4); v10→v11 Domain D (M5); v11→v12 G1/G2 (M1-07). Ini menggantikan hanya nomor/urutan migration pada DEC-116/DEC-125 dan DOC-038; ownership, definisi tabel, dan business scope tidak berubah. C/D/G1/G2 tidak lagi menjadi prasyarat M3. Riwayat v1–v7 tidak boleh diubah. | APPROVED-USER — delegated technical recommendation, 2026-12-12 |
+
+## DEC-128 — Semantik counter dan format nomor G3
+
+| ID | Keputusan | Status |
+|---|---|---|
+| DEC-128 | G3.next_number berarti kandidat nomor berikutnya yang belum dialokasikan dan dimulai dari 1. Dalam transaksi yang sama, insert-or-ignore sequence row, lakukan UPDATE increment sebagai write pertama, lalu baca next_number−1 sebagai nomor yang dialokasikan. Sumber dokumen harus diinsert dalam transaksi yang sama; tidak menggunakan SQLite RETURNING. ORDER default: prefix ORD, padding_length 6, reset_policy MONTHLY. period_key: NEVER="", YEARLY=YYYY, MONTHLY=YYYY-MM; format tampil ORDER: ORD-YYYYMM-000001, ORD-YYYY-000001, atau ORD-000001. Period dihitung menggunakan businesses.business_timezone. Konfigurasi format dibekukan setelah nomor pertama committed. G3 OTHER tetap disabled sampai source whitelist disetujui. | APPROVED-USER — delegated technical recommendation, 2026-12-12 |
+
+## DEC-129 — Semantik kuantitas dan berat item M3
+
+| ID | Keputusan | Status |
+|---|---|---|
+| DEC-129 | Pada M3, satu B11 KG mewakili satu batch timbang: quantity=1, actual_weight_grams wajib positif saat order disimpan, billable_weight_grams wajib positif hasil kalkulasi snapshot. Beberapa batch terpisah dibuat sebagai baris item terpisah. PCS/PAIR/ITEM memakai quantity bilangan bulat positif dan kedua kolom berat NULL. Input KG menerima maksimal tiga digit desimal (presisi 1 gram), dikonversi exact tanpa Float/Double; input lebih presisi ditolak, bukan dibulatkan diam-diam. Billable weight menerapkan minimum weight lalu rounding mode B8; NEAREST tie dibulatkan ke atas. | APPROVED-USER — delegated technical recommendation, 2026-12-12 |
+
+## DEC-130 — Kredit mitra sebagai bagian atomik pembuatan order M3
+
+| ID | Keputusan | Status |
+|---|---|---|
+| DEC-130 | Aturan BUSINESS_RULES §9 wajib ditegakkan saat M3 create: mode mitra parfum aktif mengonsumsi tepat satu kredit dari E13 secara FEFO dan mencatat E14 USE + E15 allocation; lot, ledger, allocation, G3, B10–B12 dan A6 audit satu transaksi Room atomik. Mode langganan unlimited tidak mengonsumsi kredit. Mode entitlement yang tidak dapat diverifikasi harus fail-closed. Untuk menghindari menunggu seluruh Domain E, hanya E11–E15 dibuat pada migration v8→v9; E1–E10/E16–E28 tetap di luar scope. Retry idempotent tidak boleh mengonsumsi kredit kedua kali. Offline boleh memakai rule cache E12 dan lot lokal yang masih berlaku; tidak ada network call di dalam transaksi. | APPROVED-USER — delegated technical recommendation, 2026-12-12 |
