@@ -118,11 +118,11 @@
 1. Kredit berasal dari pembelian parfum berdasarkan aturan pusat yang berlaku.
 2. Kredit disimpan per lot; tiap lot memiliki tanggal kedaluwarsa 12 bulan sesuai kebijakan yang dibahas.
 3. Konsumsi kredit mengikuti FEFO.
-4. Satu order baru yang berhasil disimpan mengonsumsi tepat satu kredit. Bila perlu, pemakaian dapat dialokasikan ke beberapa lot tetapi total per order tetap satu.
+4. Satu order baru yang berhasil disimpan mengonsumsi tepat satu kredit utuh dari satu lot eligible pertama menurut FEFO; satu order menghasilkan tepat satu E14 USE dan satu E15 allocation (DEC-133). Kredit tidak dibagi lintas lot karena satuan kredit MVP adalah INTEGER utuh.
 5. Pemakaian harus memiliki unique/idempotent reference ke order agar tidak double-consume.
 6. Pengembalian kredit tidak boleh mengedit saldo/lot secara langsung.
 7. Pengembalian memerlukan alasan, permintaan, persetujuan pusat, dan transaksi reversal/credit adjustment tercatat.
-8. Ketika offline, permintaan masuk approval queue lokal dan berstatus pending sampai keputusan pusat diterima.
+8. Permintaan reversal/credit adjustment atau operasi lain yang memerlukan persetujuan pusat dapat masuk approval queue lokal saat offline dan berstatus pending sampai keputusan pusat diterima. Ketentuan ini tidak menunda order create: order offline tetap dapat dibuat jika signed H2 license cache masih valid menurut DEC-132, E12 rule cache berlaku, dan lot E13 lokal belum kedaluwarsa (DEC-130).
 9. Kredit habis hanya mengunci pembuatan order baru; fitur lain dan data tetap dapat diakses selama grace period yang dapat dikonfigurasi (rancangan awal 30 hari).
 10. Setelah grace period, fitur mitra dapat dibatasi; data tetap dapat diekspor dan dibackup.
 11. Kelebihan kredit dapat direncanakan untuk ditukar parfum, namun rasio, batas, serta pencegahan double reward belum final.
@@ -171,6 +171,7 @@
 6. Perubahan nomor telepon pemilik harus diverifikasi.
 7. Pusat adalah sumber kebenaran untuk subscription, entitlement, license, dan approval.
 8. Satu business memiliki lisensi utama; perangkat/staf mengikuti binding dan entitlement pusat.
+9. Untuk pembuatan order, H2 license_cache lokal harus ACTIVE, signature ECDSA P-256/SHA-256 valid menggunakan pinned key yang cocok dengan signing_key_id, business dan license_version cocok, serta last_validated_at tersedia. Snapshot entitlement schema v1 wajib memuat order_create.enabled=true dan order_create.mode UNLIMITED atau PARTNER_CREDIT. Offline validity berakhir pada batas yang lebih dahulu antara valid_until (bila ada) dan last_validated_at + 30 hari. Jika cache hilang, signature tidak valid, versi mundur, fitur disabled/unknown, atau melewati batas, order baru ditolak; data, backup, dan export tetap dapat diakses (DEC-132).
 9. Pengumuman wajib acknowledgement tidak boleh menyebabkan blanket app lock.
 10. Update aplikasi harus memiliki changelog dan migrasi aman.
 
