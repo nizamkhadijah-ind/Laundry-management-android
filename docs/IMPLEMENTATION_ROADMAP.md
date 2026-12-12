@@ -421,7 +421,7 @@ Mapping versi yang pernah disepakati melalui DEC-125 kini superseded untuk nomor
 
 - Migration Room v6→v7 membuat B1–B4 dan B6–B13 saja sesuai DEC-126 dan [kontrak fisik Domain B](./DOMAIN_B_PHYSICAL_READINESS_AND_MIGRATION_CONTRACT.md).
 - B5 `customer_consents`, B14 `order_work_groups`, dan B15 `order_work_group_items` tetap MVP Lanjutan; tidak dibuat sebagai placeholder dan belum diberi nomor migration.
-- B10–B13 berada pada schema migration 6→7 bersama tabel M2 secara sengaja. DEC-127 menempatkan G3 pada v8 dan E11–E15 pada v9 agar M3 tidak menunggu schema C/D yang bukan dependency order intake. Ini bukan izin mengaktifkan order runtime sebelum M2, G3, dan E11–E15 lulus.
+- B10–B13 berada pada schema migration 6→7 bersama tabel M2 secara sengaja. DEC-127 menempatkan G3 pada v8 dan E11–E15 pada v9 agar M3 tidak menunggu schema C/D yang bukan dependency order intake. Ini bukan izin mengaktifkan order runtime sebelum M2 customer/catalog API + automated integration tests, G3 v7→v8, dan H2+E11–E15 v8→v9 lulus. Uji fisik M2 tetap release gate.
 - M3 order creation wajib menunggu M1-08/G3 v7→v8 dan H2+E11–E15 v8→v9 lulus automated acceptance; schema B10 yang sudah ada tidak boleh dipakai untuk create order runtime sebelum seluruh prerequisite itu PASS.
 
 
