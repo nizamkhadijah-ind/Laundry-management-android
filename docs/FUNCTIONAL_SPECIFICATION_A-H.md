@@ -9,7 +9,7 @@ Tenant/business isolation wajib. UUID adalah ID teknis; nomor dokumen adalah ide
 Tujuan: menyiapkan satu usaha dan mengidentifikasi aktor. Alur: setup business → owner → PIN → onboarding complete → dashboard. Jika business ada tetapi owner aktif tidak ada, masuk jalur recovery; jangan membuat business baru otomatis. Setup business+owner atomik; PIN mentah tidak disimpan; DB error harus memiliki retry, bukan dianggap selesai. Kandidat tabel: businesses, users, user_permissions, registered_devices, user_sessions, audit_logs, onboarding_progress. Kandidat DDL historis belum otomatis menjadi Room final.
 
 ## B — Pelanggan, CRM, layanan, pesanan
-Customer: nomor member otomatis per business; nama/telepon bukan unique; telepon nullable; notes/preferences/follow-ups melekat pada profil; preferensi tidak diterapkan tanpa konfirmasi; consent membership/marketing memiliki histori append-only; customer bertransaksi diarsipkan; no auto-merge.
+Customer: nomor member opsional dan ditetapkan manual hanya oleh Owner aktif; staf boleh membuat pelanggan tanpa nomor dan hanya dapat melihat nomor. Owner dapat menetapkan/mengganti nomor, unik dalam business scope, dengan audit actor/waktu/nilai lama/nilai baru/alasan. Tidak ada alokasi atau generator otomatis (DEC-139); nama/telepon bukan unique; telepon nullable; notes/preferences/follow-ups melekat pada profil; preferensi tidak diterapkan tanpa konfirmasi; consent membership/marketing memiliki histori append-only; customer bertransaksi diarsipkan; no auto-merge.
 Catalog: kategori → layanan → varian; unit KG/PCS/PAIR/ITEM; tarif kiloan/satuan/fixed; varian dapat mengatur harga, minimum, rounding berat tagihan, durasi, cutoff; biaya tambahan hanya memakai aturan eksplisit yang dapat diuji.
 Order: satu order banyak item; item menyimpan snapshot nama/kode/unit/varian/harga/formula; actual weight berbeda dari billable weight; koreksi/diskon/fee punya alasan/aktor; perubahan tersimpan membuat revision; idempotency mencegah duplikasi. Work group hanya mengelompokkan pekerjaan, bukan membuat order/kredit baru.
 Relasi dan cakupan identitas notes/preferences/follow-ups/consents/services/fees telah direkonsiliasi pada tingkat spesifikasi melalui CG-05 (Langkah 4 Consistency Gate). Status tersebut bukan TECH-VERIFIED: tipe/kolom fisik, PK/FK, constraint, index, referential action, DDL, dan migration tetap mengikuti CG-06–CG-09 dan harus diverifikasi per domain sebelum implementasi.
@@ -88,7 +88,7 @@ Bagian ini memperjelas alur lintas domain yang telah didukung oleh Business Rule
 
 **Alur pelanggan dan katalog**
 1. Staf mencari pelanggan berdasarkan nomor member, nama, atau telepon; nama/telepon bukan kunci unik.
-2. Jika pelanggan belum ada, staf dapat membuat profil dengan data wajib minimum. Nomor member dialokasikan otomatis dalam business scope.
+2. Jika pelanggan belum ada, staf dapat membuat profil dengan data wajib minimum tanpa nomor member. Nomor hanya dapat ditetapkan atau diubah oleh Owner; staf tidak memiliki hak tulis untuk nomor member.
 3. Profil dapat diperbarui atau diarsipkan. Pelanggan yang memiliki transaksi tidak dihapus; histori transaksi dan relasi tetap tersedia.
 4. Pemilik mengelola kategori, layanan, varian, unit, harga, minimum, pembulatan berat tagihan, durasi/cutoff, dan aturan biaya tambahan. Perubahan master berlaku untuk transaksi baru; transaksi tersimpan menggunakan snapshot.
 
