@@ -811,3 +811,16 @@ Run push `48569488772` pada commit `56eacca6fa8c45e3cf2439e49f4b2bc38f12fd13` ki
 
 **Implementation boundary:** M1-08 Component A (G3 Entity/DAO/trigger installer/allocator/migration/tests) can be implemented independently. M3 Component B (idempotency, H2 entitlement, E11–E15 credit, B10–B12 and A6 atomic order transaction) remains separate. G3 readiness does not mean order creation is ready.
 
+## DEC-139 — customer member-number policy verification (12 Desember 2026)
+
+| Check | Expected/current status |
+|---|---|
+| Decision authority | DEC-010 and DEC-138 superseded by DEC-139; manual Owner assignment is active policy |
+| Customer create | Staff may create customer with customer_number NULL |
+| Assignment/change | Active Owner only; tenant-scoped unique; atomic and audited |
+| Room schema | Current v7 remains unchanged; target nullable schema not implemented |
+| Migration | Dedicated customer migration version/slot unallocated; excluded from G3 v7→v8 |
+| G3 | Independent scope unchanged; M1-08 remains ready for implementation under DEC-137 |
+| Evidence | Documentation alignment only; no code, Room migration, build, automated test, or physical-device acceptance claimed |
+
+Acceptance for the customer-number change remains OPEN until the dedicated migration and Owner/staff authorization, duplicate, audit, legacy-data, fresh-schema parity, and device tests are implemented and evidenced.
