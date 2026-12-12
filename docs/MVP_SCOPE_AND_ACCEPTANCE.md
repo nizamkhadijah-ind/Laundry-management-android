@@ -19,11 +19,11 @@ MVP menyediakan operasional laundry offline-first pada Android. Setiap milestone
 Sinkronisasi penuh, admin pusat, lisensi, program mitra dan multi-device tidak dipaksakan ke MVP lokal awal.
 
 ## 3. Ruang lingkup
-**MVP operasional:** setup satu usaha/perangkat utama; owner/PIN; dashboard data nyata; pelanggan dan nomor member otomatis; CRM terintegrasi (preferensi, catatan penanganan, follow-up); katalog kiloan/satuan; pesanan multi-item; pemeriksaan awal opsional; produksi/QC/serah-terima; modul keuangan komprehensif (metode pembayaran custom, pembayaran campuran/bertahap, alokasi lintas pesanan dan pelanggan, pembayaran pihak ketiga, piutang, deposit, saldo titipan, refund, multi-akun, pengeluaran, transfer dan koreksi ber-audit); nota digital, WhatsApp manual, PDF, printer Bluetooth kompatibel; backup/export.
+**MVP operasional:** setup satu usaha/perangkat utama; owner/PIN; dashboard data nyata; pelanggan dan nomor member otomatis (DEC-010); CRM terintegrasi (preferensi, catatan penanganan, follow-up); katalog kiloan/satuan; pesanan multi-item; pemeriksaan awal opsional; produksi/QC/serah-terima; modul keuangan komprehensif (metode pembayaran custom, pembayaran campuran/bertahap, alokasi lintas pesanan dan pelanggan, pembayaran pihak ketiga, piutang, deposit, saldo titipan, refund, multi-akun, pengeluaran, transfer dan koreksi ber-audit); nota digital, WhatsApp manual, PDF, printer Bluetooth kompatibel; backup/export.
 
 **MVP lanjutan:** loyalty pelanggan, promosi/segmentasi, batch/work group, inventory/purchasing/aset, admin pusat dan program mitra penuh. Pengecualian terbatas: H2 license_cache lokal menjadi MVP Inti terbatas untuk memvalidasi entitlement order UNLIMITED/PARTNER_CREDIT (DEC-132), dan E11–E15 menjadi MVP Inti terbatas untuk konsumsi satu kredit/order pada mode PARTNER_CREDIT (DEC-130/134). Ini tidak mengaktifkan membership/loyalty/reward/penukaran, program mitra penuh, registrasi pusat, panel admin, atau sinkronisasi umum. Kompleksitas modul keuangan MVP dibangun bertahap per sub-milestone; kemampuan pembayaran/piutang/deposit/saldo titipan yang telah disetujui tidak dipindahkan ke roadmap.
 
-**Ditunda:** QR member, WhatsApp API otomatis, barcode/rak, konsumsi chemical otomatis per kg, sync multi-device penuh, aplikasi kafe/restoran. Ekspansi kafe/restoran hanya visi jangka panjang.
+**Ditunda:** QR member, WhatsApp API otomatis, barcode/rak, konsumsi chemical otomatis per kg, sync multi-device penuh, aplikasi kafe/restoran. CUS-001 (pelanggan tanpa nomor member dan nomor member manual oleh Owner) juga ditunda; aturan otomatis DEC-010 tetap berlaku sampai ada keputusan baru pasca-M3 (DEC-138). Ekspansi kafe/restoran hanya visi jangka panjang.
 
 ## 4. Kriteria penerimaan lintas fitur
 | ID | Kondisi | Aksi | Hasil wajib |
@@ -38,7 +38,7 @@ Sinkronisasi penuh, admin pusat, lisensi, program mitra dan multi-device tidak d
 | ACC-08 | Master berubah | Buka transaksi lama | Snapshot historis tidak berubah |
 
 ## 5. Aturan penerimaan domain
-- Customer number otomatis unik per business dan tidak digunakan ulang; telepon boleh kosong; nama/telepon bukan unique key; no auto-merge; customer bertransaksi diarsipkan.
+- Customer number otomatis unik per business dan tidak digunakan ulang; telepon boleh kosong; nama/telepon bukan unique key; no auto-merge; customer bertransaksi diarsipkan. Pembuatan pelanggan tanpa nomor member serta penetapan/perubahan nomor manual oleh Owner (usulan CUS-001) berstatus DEFERRED dan bukan scope M2/M3 aktif; lihat DEC-138.
 - Layanan awal kiloan/satuan; berat aktual terpisah dari berat tagihan; harga/varian/formula disnapshot.
 - Nomor order human-readable terpisah dari UUID, unik, immutable, tidak reuse.
 - Perubahan order tersimpan memerlukan alasan dan revision history.
