@@ -76,7 +76,7 @@
 | X-03 | D16/D19 source-combination belum lengkap untuk seluruh transaction_type | ledger dapat menerima sumber yang salah atau tak terlacak | OPEN |
 | X-04 | D20 vs F11 dan F23 vs D10 berisiko double-post jika ownership/transaction boundary kabur | saldo kas dan biaya ganda | REQUIREMENT |
 | X-05 | F Data Dictionary bagian prioritas lama menyebut F1–F5 MVP Inti, sedangkan inventory audit menyatakan F1–F23 MVP Lanjutan | roadmap/scope mismatch | DOCUMENT CONFLICT |
-| X-06 | G3 sequence no-reuse vs rollback/gap policy belum lengkap | duplicate/reused document number | OPEN |
+| X-06 | G3 no-reuse, gap, dan atomic allocation policy | DEC-111/122 menyelesaikan policy; exact period_key/render format dan runtime TECH-VERIFY tetap OPEN | PARTIALLY RESOLVED |
 | X-07 | G6 document_type OTHER belum punya source whitelist eksplisit | source polymorphism/ambiguous FK | OPEN |
 | X-08 | G14 storage_path belum menetapkan app-private vs persisted SAF URI semantics | file missing/access revoked after move | OPEN |
 | X-09 | G backup/restore policy encryption, key recovery, retention masih DEC-OPEN-08/09 | data loss/security/restore replay | OPEN |
@@ -90,7 +90,7 @@
 
 - DOC-029 sampai DOC-034 adalah spesifikasi fisik kandidat untuk review, bukan keputusan bisnis baru.
 - Rekomendasi candidate key Domain C dan source-combination Domain D belum dianggap disetujui pengguna.
-- DEC-OPEN-04/05/08/09, DEC-058, API/auth/signature H, serta H34/H35/H36 gaps tetap OPEN/DEFERRED.
+- DEC-OPEN-04/05/08/09, DEC-058, API/auth/signature H tetap OPEN/DEFERRED. Persyaratan skema H34/H35/H36 telah direkonsiliasi oleh DEC-114; DDL server tetap deferred dan H22 invoice item snapshot/quantity/tax/discount masih OPEN.
 - Jangan membuat DDL final, Room Entity/DAO, migration, atau global schema freeze sebelum item yang mempengaruhi physical contract ditutup.
 - Jangan menaikkan TECH-VERIFY hanya karena dokumen lengkap.
 
@@ -148,4 +148,4 @@ Catatan residual H SERVER: DOC-036 menutup kebutuhan H34/H35/H36, tetapi H22 inv
 - G13 promotion_communication_id tetap NULL sampai E26.
 - Tidak ada placeholder parent dan tidak ada FK lokal ke tabel SERVER.
 - D21 idempotency_key dan G22 attachment_id adalah tambahan fisik untuk membuktikan idempotency transfer dan kelengkapan backup FULL.
-- Room migration target v5–v10 tetap memerlukan schema export v5 yang otoritatif.
+- Rencana migration lokal Room kini v5–v11; schema export v5 tetap menjadi baseline historis otoritatif dan migration aktual harus diverifikasi berurutan.
