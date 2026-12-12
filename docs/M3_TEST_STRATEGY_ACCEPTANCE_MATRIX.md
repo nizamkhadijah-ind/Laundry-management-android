@@ -1,7 +1,7 @@
 # M3 — Test Strategy & Acceptance Matrix
 
 **Status:** TEST SPECIFICATION READY; test source/execution and physical-device evidence OPEN.  
-**Normative:** DOC-012, DOC-045, M1-08 contract, DEC-132/133, M3 functional/physical/calculation contracts.
+**Normative:** DOC-012, DOC-045, M1-08 contract, DEC-132/133/134, M3 functional/physical/calculation contracts.
 
 ## 1. Test layers
 
