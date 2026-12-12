@@ -2,7 +2,7 @@
 
 **Status:** SPECIFICATION RESOLVED FOR IMPLEMENTATION; Room migration/runtime verification OPEN.  
 **Scope:** Local Room/SQLite; G3 `document_number_sequences`; ORDER is the only enabled document type required by M3.  
-**Normative references:** DEC-075, DEC-101, DEC-111, DEC-122, DEC-127, DEC-128; DOC-033 Domain G; DOC-045 Domain B; Data Dictionary Final.
+**Normative references:** DEC-075, DEC-101, DEC-111, DEC-122, DEC-127, DEC-128, DEC-132, DEC-133; DOC-033 Domain G; DOC-045 Domain B; Data Dictionary Final.
 
 ## 1. Purpose and invariants
 
@@ -62,14 +62,14 @@ The sequence number is left-padded with zeroes to padding_length; it is never tr
 
 The implementation MUST run inside the same Room database transaction as order creation.
 
-1. Validate business, active customer, creator permission, all items, pricing snapshots, adjustment permissions, and credit eligibility before consuming a number.
+1. Validate business, active customer, creator permission, all items, pricing snapshots, adjustment permissions, and H2 signed order entitlement. Require ACTIVE license, valid pinned-key signature, matching business/license version, order_create.enabled=true, known UNLIMITED/PARTNER_CREDIT mode, and unexpired offline window. In PARTNER_CREDIT mode, also validate E11/E12 and one eligible whole E13 credit before consuming a number.
 2. Check `orders` by (business_id,idempotency_key). If found with the same canonical payload SHA-256, return the existing order and number without touching G3. If the hash differs, return an idempotency conflict.
 3. Derive period_key using business timezone and configured reset_policy.
 4. `INSERT OR IGNORE` the G3 row with next_number=1 and the frozen ORDER configuration.
 5. Perform a write first: `UPDATE document_number_sequences SET next_number = next_number + 1, updated_at = ? WHERE business_id = ? AND document_type = 'ORDER' AND period_key = ? AND next_number < 9223372036854775807`.
 6. Require exactly one row changed. If zero, fail safely (overflow, missing row, or unexpected concurrent state); do not fabricate a number.
 7. Read the row in the same transaction. Allocated number = `next_number - 1`. This is the pre-increment candidate; initial next_number=1 therefore allocates 1 while leaving next_number=2.
-8. Format the display number and insert B10/B11/B12 plus E14/E15 credit records when applicable and A6 audit in the same transaction.
+8. Format the display number and insert B10/B11/B12 plus exactly one E14/E15 credit record from one FEFO lot when PARTNER_CREDIT mode applies (DEC-133), and A6 audit in the same transaction. UNLIMITED mode creates no credit debit.
 9. Commit. Only after commit may UI, receipt, or WhatsApp share expose the number.
 
 The write obtains SQLite's writer serialization before the value is read. Use Room `withTransaction`/database transaction and DAO statements; do not issue nested manual BEGIN statements. Do not depend on SQLite `RETURNING`. The transaction must not suspend for network access.
