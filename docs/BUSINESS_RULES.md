@@ -7,7 +7,7 @@
 
 1. Setiap data operasional milik satu business dan wajib terisolasi menggunakan business scope.
 2. Satu business memiliki satu identitas usaha/lisensi utama; pengguna/staf terkait ke business.
-3. Nomor member otomatis adalah identitas pelanggan MVP. QR/member digital ditunda.
+3. Nomor member tidak dibuat otomatis. Pelanggan boleh belum memiliki nomor member; hanya Owner aktif yang boleh menetapkan atau mengubah nomor yang unik dalam business. Staf hanya dapat melihat nomor dan tidak boleh menetapkan/mengubahnya. Penetapan/perubahan diaudit; QR/member digital ditunda. (DEC-139)
 4. Nama dan nomor telepon pelanggan tidak unik; nomor telepon opsional.
 5. Pelanggan tanpa membership tetap boleh bertransaksi.
 6. Tidak ada penggabungan otomatis pelanggan duplikat. Penggabungan harus dikonfirmasi pemilik dan mempertahankan seluruh relasi historis.
