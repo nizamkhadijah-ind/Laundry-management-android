@@ -314,3 +314,7 @@ DOC-036 `docs/TECHNICAL_FINALIZATION_DECISIONS_A-H.md` dan DEC-107–115 pada De
 - B10 key idempotency sama + payload hash sama adalah dedupe; hash berbeda adalah conflict.
 - B10 + minimal satu B11 + B12 + G3 number allocation harus atomik.
 - B14/B15 alokasi KG menggunakan actual_weight_grams; alokasi kumulatif tidak boleh overshoot.
+
+## Addendum DEC-139 — B1 customer_number target delta (12 Desember 2026)
+
+The B1 target changes `customer_number` from NOT NULL to nullable. NULL represents an unnumbered customer; blank strings remain invalid. The existing tenant-scoped UNIQUE(business_id, customer_number) remains and allows multiple NULL values in SQLite. Only an active Owner may assign/change the value; the application layer must enforce Owner + tenant authorization, uniqueness, atomic write and audit metadata. Staff-created customers may remain unnumbered. This target delta does not rewrite the already released Room v7 schema or its DDL/history. It requires a separately planned Room migration after a repository-wide impact review; it is explicitly excluded from G3 v7→v8. No Room version is allocated by this addendum.
