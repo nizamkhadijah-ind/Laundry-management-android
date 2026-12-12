@@ -1,6 +1,6 @@
 # Baseline Proyek — Laundry Management Android
 
-**Status dokumen:** baseline proyek direkonsiliasi dengan Product Specification, Master Table Inventory, Decision Register, Roadmap, Verification Matrix, dan keputusan DEC-127–136 pada 2026-12-12.  
+**Status dokumen:** baseline proyek direkonsiliasi dengan Product Specification, Master Table Inventory, Decision Register, Roadmap, Verification Matrix, dan keputusan DEC-127–134 pada 2026-12-12.  
 **Status implementasi:** parsial; implementasi onboarding/setup usaha dan owner telah tercatat. Status ini bukan pernyataan bahwa seluruh M0 atau milestone berikutnya telah lulus verifikasi.  
 **Repository:** `nizamkhadijah-ind/Laundry-management-android`.  
 **Application ID:** `com.sumberbarokah.zamira` — disetujui melalui DEC-076.  

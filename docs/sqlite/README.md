@@ -33,6 +33,7 @@ Validator memeriksa inventaris tepat 86 tabel per domain, jumlah FK per tabel te
 - Tabel: **86** (A 8, B 15, C 15, D 25, G 23).
 - Foreign-key constraints: **201** (395 komponen kolom FK); FK parent key audit PASS; `foreign_key_check`: 0 violation.
 - CHECK constraints: **283**; explicit indexes: **46**; triggers: **100**.
+- **Catatan:** angka dan run #55 di atas adalah hasil historis sebelum trigger G3 DEC-135 ditambahkan. Jalankan ulang validator setelah perubahan G3; hasil historis tidak membuktikan trigger G3 baru.
 - Behavioral negative tests: A11 single-row/defaults; aktor audit nonaktif; A2/A3/A7; OWNER aktif terakhir; B1 tenant FK; C10 storage capacity terhadap sisa setelah handover; C12 aggregate saat completion; C15 incident-item mismatch + exactly-one-source; C5 target; D8 tanpa D7 POSTED; D7 exactly-one-source; D21 akun sama; G21/G23/G24 direct final-state insert; G14 path; G22 attachment mapping: **PASS**.
 
 PASS ini adalah bukti desktop SQLite dan test fixture terpilih, bukan bukti semua trigger/aturan bisnis telah teruji. DDL tetap rekonstruksi dan belum setara dengan DDL historis yang hilang.

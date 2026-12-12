@@ -61,6 +61,7 @@ REQUIRED_TRIGGERS = {
     "trg_g22_attachment_active_update","trg_g2_no_update","trg_g2_no_delete",
     "trg_g21_backup_no_direct_completed","trg_g24_export_no_direct_completed",
     "trg_g23_restore_initial_state",
+    "trg_g3_validate_insert","trg_g3_validate_update","trg_g3_no_delete",
 }
 MIN_FK = 190
 MIN_CHECK = 220
@@ -224,6 +225,59 @@ def main():
     db.execute("""INSERT INTO businesses
       (id,business_name,owner_name,business_status,registration_status,business_timezone,created_at,updated_at)
       VALUES ('biz-b','Laundry B','Owner B','ACTIVE','LOCAL_ONLY','Asia/Jakarta',1,1)""")
+
+    # G3: strict field validation, configuration freeze across all periods,
+    # immutable identity, monotonic sequence and Long.MAX_VALUE sentinel.
+    db.execute("""INSERT INTO document_number_sequences
+      (id,business_id,document_type,period_key,prefix,next_number,padding_length,reset_policy,updated_at)
+      VALUES ('seq-a','biz-a','ORDER','2026-12',NULL,1,6,'MONTHLY',1)""")
+    db.execute("UPDATE document_number_sequences SET next_number=2,updated_at=2 WHERE id='seq-a'")
+    expect_failure("G3 rejects malformed lowercase prefix", lambda: db.execute("""INSERT INTO document_number_sequences
+      (id,business_id,document_type,period_key,prefix,next_number,padding_length,reset_policy,updated_at)
+      VALUES ('seq-bad-prefix','biz-a','ORDER','2027-01','ord',1,6,'MONTHLY',2)"""),
+      "G3 prefix must be trimmed uppercase ASCII alphanumeric")
+    expect_failure("G3 rejects invalid monthly period", lambda: db.execute("""INSERT INTO document_number_sequences
+      (id,business_id,document_type,period_key,prefix,next_number,padding_length,reset_policy,updated_at)
+      VALUES ('seq-bad-period','biz-a','ORDER','2026-13',NULL,1,6,'MONTHLY',2)"""),
+      "G3 period_key does not match reset_policy")
+    expect_failure("G3 rejects padding outside 1..12", lambda: db.execute("""INSERT INTO document_number_sequences
+      (id,business_id,document_type,period_key,prefix,next_number,padding_length,reset_policy,updated_at)
+      VALUES ('seq-bad-padding','biz-a','ORDER','2027-01',NULL,1,0,'MONTHLY',2)"""),
+      "G3 padding_length must be 1..12")
+    expect_failure("G3 rejects disabled OTHER document type", lambda: db.execute("""INSERT INTO document_number_sequences
+      (id,business_id,document_type,period_key,prefix,next_number,padding_length,reset_policy,updated_at)
+      VALUES ('seq-other','biz-a','OTHER','',NULL,1,6,'NEVER',2)"""),
+      "G3 OTHER is disabled")
+    expect_failure("G3 freezes config update after first allocation", lambda: db.execute(
+      "UPDATE document_number_sequences SET prefix='NEW' WHERE id='seq-a'"),
+      "G3 configuration frozen after first committed allocation")
+    expect_failure("G3 freezes mismatched config on a new period", lambda: db.execute("""INSERT INTO document_number_sequences
+      (id,business_id,document_type,period_key,prefix,next_number,padding_length,reset_policy,updated_at)
+      VALUES ('seq-mismatch','biz-a','ORDER','2027-01','NEW',1,6,'MONTHLY',3)"""),
+      "G3 configuration frozen across periods")
+    # NULL and explicit ORD are semantically equivalent for ORDER.
+    db.execute("""INSERT INTO document_number_sequences
+      (id,business_id,document_type,period_key,prefix,next_number,padding_length,reset_policy,updated_at)
+      VALUES ('seq-next-period','biz-a','ORDER','2027-01','ORD',1,6,'MONTHLY',3)""")
+    expect_failure("G3 sequence identity cannot be changed", lambda: db.execute(
+      "UPDATE document_number_sequences SET period_key='2027-02' WHERE id='seq-a'"),
+      "G3 sequence identity is immutable")
+    expect_failure("G3 next_number cannot decrease/reset", lambda: db.execute(
+      "UPDATE document_number_sequences SET next_number=1 WHERE id='seq-a'"),
+      "G3 next_number must increase monotonically")
+    expect_failure("G3 sequence row cannot be deleted", lambda: db.execute(
+      "DELETE FROM document_number_sequences WHERE id='seq-a'"),
+      "G3 sequence rows cannot be deleted")
+    # The greatest issuable candidate is MAX-1; incrementing it stores MAX as
+    # the exhausted sentinel. A subsequent allocation must fail closed.
+    db.execute("UPDATE document_number_sequences SET next_number=9223372036854775806 WHERE id='seq-a'")
+    db.execute("UPDATE document_number_sequences SET next_number=next_number+1 WHERE id='seq-a'")
+    if db.execute("SELECT next_number FROM document_number_sequences WHERE id='seq-a'").fetchone()[0] != 9223372036854775807:
+        raise SystemExit("FAIL G3 Long.MAX_VALUE sentinel was not stored")
+    expect_failure("G3 cannot increment exhausted sentinel", lambda: db.execute(
+      "UPDATE document_number_sequences SET next_number=next_number+1 WHERE id='seq-a'"),
+      "G3 next_number must be positive signed INTEGER")
+
     db.execute("""INSERT INTO users
       (id,business_id,display_name,pin_hash,pin_salt,role,status,created_at,must_change_pin)
       VALUES ('user-a','biz-a','Owner','hash','salt','OWNER','ACTIVE',1,0)""")
@@ -390,6 +444,7 @@ def main():
       VALUES ('bf-x','biz-a','missing',NULL,'ATTACHMENT','x',1,'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',1,1)"""),
       "CHECK constraint failed")
 
+    print("PASS G3 field validation, cross-period config freeze, identity, monotonicity, delete guard, and overflow sentinel")
     print("PASS focused negative tests + A11 defaults/PK + active audit actor")
     db.close()
     print("RESULT: PASS desktop SQLite structural + focused constraint validation")
