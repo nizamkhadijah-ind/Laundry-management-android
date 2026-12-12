@@ -71,7 +71,7 @@ Explicitly excluded: production stages, QC, incident workflows, handover, paymen
 
 - Creation idempotency key is generated once per user submission and retained across retry. Same key+same canonical payload SHA-256 returns the original order; same key+different hash is conflict.
 - Canonical payload includes business/customer, ordered line identities and inputs, explicit price overrides, adjustment inputs/reasons, and relevant snapshot version identifiers. Normalize JSON deterministically; exclude volatile UI state and generated UUID/order number/timestamps.
-- Revision B13 is append-only. A revision request supplies a stable UUIDv4 revision ID reused on retry; same ID+same before/after/reason returns the existing revision; same ID with different content conflicts. Revision number is allocated atomically as max+1 under the order transaction.
+- Revision B13 is append-only. A revision request supplies a stable UUIDv4 revision ID reused on retry (DEC-131); same ID+same before/after/reason/actor/approval returns the existing revision; same ID with different content conflicts. Check ID before allocating revision_number. Revision number is allocated atomically as max+1 under the order transaction.
 - Every edit/correction writes before/after canonical snapshots, reason, actor, UTC time, optional approver, updated current order/items/adjustments and A6 audit in one transaction.
 - Cancellation is a revision; do not delete B10/B11/B12 or reuse order number. Payment/credit reversal belongs to its own approved ledger process; M3 does not invent financial postings.
 
@@ -83,7 +83,7 @@ Business rules require exactly one partner credit per successfully saved order f
 - In partner mode, require an ACTIVE E11 profile and a valid current E12 CREDIT rule cache; consume exactly one credit FEFO from eligible E13 lots, create one E14 USE ledger row and one E15 allocation, and update lot remaining in the same transaction as B10/B11/B12/G3/A6.
 - E14/E15 unique order references prevent double debit. Same idempotency retry returns the original order and does not debit again.
 - No eligible credit or expired-only lots blocks new order creation. Existing data, backup/export and non-order functions remain accessible.
-- Offline operation may consume already-synced, unexpired local lots and current cached rule. Do not call server inside the SQLite transaction. If required cache/partner state is unavailable or stale, fail closed and show a recoverable sync message.
+- Offline operation may consume already-synced, unexpired local lots and current cached rule. Do not call server inside the SQLite transaction. If E12 cache is missing, has no successful sync timestamp, is outside its effective interval, or a newer revocation is already known, fail closed and show a recoverable sync message. No arbitrary cache TTL is imposed by M3; offline cannot detect a remote revocation that has not yet synchronized. Apply it after reconnect. Entitlement mode must come from the existing authorized license/partner state; unresolved mode fails closed.
 - Credit restoration/reversal requires the separately authorized central approval and append-only E14 reversal/adjustment; never edit balances directly.
 
 ## 9. Failure behavior
