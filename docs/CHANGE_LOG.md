@@ -401,3 +401,12 @@ Run push `48569488772` pada commit `56eacca6fa8c45e3cf2439e49f4b2bc38f12fd13` se
 
 - Project Baseline §4.3 kini menyatakan preset produksi Medium sebagai default, tahap yang disediakan dapat diaktifkan/nonaktifkan Owner, editor workflow bebas di luar MVP, dan partial handover nonaktif secara default sesuai DEC-092/093.
 - Tidak ada perubahan keputusan; hanya menghapus dua pernyataan baseline yang tertinggal dari keputusan yang sudah disetujui.
+
+
+### 12 Desember 2026 — Recheck silang Master Inventory, ERD, dan Data Dictionary
+
+- Consistency Gate identitas 178/178 dari 10 Desember dipertahankan; recheck pasca-DEC-085/132/134 mengonfirmasi 146 LOCAL + 32 SERVER dan 177 nama berbeda.
+- Master Inventory: baris A11 `business_security_settings` diformat ulang agar tetap menjadi bagian tabel Markdown; tidak mengubah identitas.
+- ERD Induk: ringkasan lama 143/175/166 diperbarui ke 146 LOCAL + 32 SERVER = 178; Domain A 8 dan Domain D 26; klasifikasi `inventory_stock_batches` dinormalisasi menjadi MVP Lanjutan.
+- Data Dictionary: tanggal baseline diperbarui, jumlah Domain A dibedakan antara 8 identitas fisik dan 3 referensi legacy A8–A10, serta contoh hitungan 172 yang sudah usang diperbarui.
+- Verification Matrix mencatat hasil dan batas audit. Tidak ada keputusan bisnis baru dan tidak ada perubahan kode/DDL/Room migration.
