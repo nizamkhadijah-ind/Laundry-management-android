@@ -1,6 +1,6 @@
 # Baseline Proyek — Laundry Management Android
 
-**Status dokumen:** baseline proyek direkonsiliasi dengan Product Specification, Master Table Inventory, Decision Register, Roadmap, dan Verification Matrix pada 2026-12-10.  
+**Status dokumen:** baseline proyek direkonsiliasi dengan Product Specification, Master Table Inventory, Decision Register, Roadmap, Verification Matrix, dan keputusan DEC-127–134 pada 2026-12-12.  
 **Status implementasi:** parsial; implementasi onboarding/setup usaha dan owner telah tercatat. Status ini bukan pernyataan bahwa seluruh M0 atau milestone berikutnya telah lulus verifikasi.  
 **Repository:** `nizamkhadijah-ind/Laundry-management-android`.  
 **Application ID:** `com.sumberbarokah.zamira` — disetujui melalui DEC-076.  
@@ -219,7 +219,6 @@ Setiap milestone harus memiliki kriteria penerimaan, pengujian otomatis yang rel
 Hal berikut belum boleh dianggap final:
 - Nama, harga, dan isi paket langganan.
 - Tarif kredit transaksi, konversi poin, batas reward, dan unit economics program parfum.
-- Preset produksi default.
 - Pilihan enkripsi database lokal dan parameter KDF backup.
 - Framework, hosting, autentikasi, dan deployment backend.
 - Kebijakan retensi data.
@@ -227,7 +226,8 @@ Hal berikut belum boleh dianggap final:
 - R-FIN-07: verifikasi teknis D22, kas kecil, approval, FK sumber ketujuh, atomicity/idempotency, reversal, dan rekonstruksi saldo.
 - Verifikasi teknis Domain D: composite FK/ownership, batas alokasi, approval, atomicity, idempotency, CHECK/UNIQUE atau mekanisme setara, DDL, dan migration.
 - Definisi fisik, relasi, PK/FK termasuk composite FK tenant, UNIQUE/CHECK, index, referential action, atomicity, DDL SQLite/Room/PostgreSQL, dan migration untuk domain yang belum TECH-VERIFIED.
-- Keputusan operasional tertentu seperti preset produksi dan aturan ekonomi program mitra tetap harus diselesaikan sebelum fitur terkait dibangun.
+- Aturan ekonomi program mitra (tarif kredit, rasio/konversi poin, batas reward, dan unit economics) tetap terbuka; fitur ekonomi penuh tidak termasuk slice kredit minimum M3.
+- Preset workflow produksi Medium telah diputuskan melalui DEC-092; editor workflow bebas tetap di luar MVP.
 
 Klasifikasi 87 MVP Inti dan 91 MVP Lanjutan telah direkonsiliasi pada inventaris setelah DEC-132/134 mempromosikan H2 dan E11–E15 sebagai prerequisite order/credit terbatas; klasifikasi tersebut bukan urutan implementasi semua tabel. Verifikasi fisik skema dan implementasi tetap pekerjaan terpisah.
 
