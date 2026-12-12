@@ -600,50 +600,41 @@ class AuditLogAndLifecycleIntegrationTest {
             val job = async(Dispatchers.IO) {
                 blockingPermRepo.setPermission(env.business.id, emp.id, PermissionCode.ORDER_CREATE, true)
             }
-            val enteredSuccess = entered.await(10, TimeUnit.SECONDS)
-            if (!enteredSuccess) {
-                throw AssertionError(
-                    "Latch entered timed out after 10s in CI. Job active: ${job.isActive}, completed: ${job.isCompleted}, cancelled: ${job.isCancelled}"
-                )
+            try {
+                val enteredSuccess = entered.await(10, TimeUnit.SECONDS)
+                if (!enteredSuccess) {
+                    throw AssertionError(
+                        "Latch entered timed out after 10s in CI. Job active: ${job.isActive}, completed: ${job.isCompleted}, cancelled: ${job.isCancelled}"
+                    )
+                }
+                job.cancel()
+            } finally {
+                release.countDown()
             }
-            release.countDown()
-            job.cancelAndJoin()
+            job.join()
             assertTrue("Coroutine job must end cancelled", job.isCancelled)
 
-            // Verify cancellation during in-flight execution throws CancellationException directly
-            val enteredPre = CountDownLatch(1)
-            val releasePre = CountDownLatch(1)
-            val blockingSettingsRepo = SecuritySettingsRepositoryImpl(
+            // Verify dependency-thrown CancellationException propagates cleanly without being swallowed as StorageError/DatabaseError
+            val cancellingSettingsRepo = SecuritySettingsRepositoryImpl(
                 database = env.db,
                 sessionStore = env.sessionStore,
                 ioDispatcher = Dispatchers.IO,
                 utcTimeProvider = {
-                    enteredPre.countDown()
-                    releasePre.await(5, TimeUnit.SECONDS)
-                    System.currentTimeMillis()
+                    throw CancellationException("Simulated cancellation from time provider")
                 }
             )
-            val preCancelledJob = async(Dispatchers.IO) {
-                blockingSettingsRepo.updateIdleAutoLock(env.business.id, AutoLockDurationOption.NEVER)
+            val exceptionJob = async(Dispatchers.IO) {
+                cancellingSettingsRepo.updateIdleAutoLock(env.business.id, AutoLockDurationOption.NEVER)
             }
-            val enteredPreSuccess = enteredPre.await(10, TimeUnit.SECONDS)
-            if (!enteredPreSuccess) {
-                throw AssertionError(
-                    "Pre-cancelled latch entered timed out after 10s in CI. Job active: ${preCancelledJob.isActive}, completed: ${preCancelledJob.isCompleted}, cancelled: ${preCancelledJob.isCancelled}"
-                )
-            }
-            preCancelledJob.cancel()
-            releasePre.countDown()
-
-            var caughtCancellation = false
+            var caughtDependencyCancellation = false
             try {
-                preCancelledJob.await()
+                exceptionJob.await()
             } catch (_: CancellationException) {
-                caughtCancellation = true
+                caughtDependencyCancellation = true
             } catch (e: Exception) {
-                throw AssertionError("Expected CancellationException but caught ${e::class.java.simpleName}: ${e.message}", e)
+                throw AssertionError("Expected CancellationException from dependency but caught ${e::class.java.simpleName}: ${e.message}", e)
             }
-            assertTrue("CancellationException must propagate rather than turn into StorageError", caughtCancellation)
+            assertTrue("Dependency CancellationException must propagate rather than turn into StorageError", caughtDependencyCancellation)
         }
     }
 }
