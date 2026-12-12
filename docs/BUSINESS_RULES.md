@@ -28,12 +28,14 @@
 
 1. Berat aktual disimpan terpisah dari berat yang ditagihkan.
 2. Berat aktual tidak dibulatkan otomatis. Minimum berat/biaya dan aturan pembulatan hanya memengaruhi billable quantity.
-3. Kuantitas/berat disimpan dengan presisi integer/unit dasar; konversi input dilakukan eksplisit.
+3. Kuantitas/berat disimpan dengan presisi integer/unit dasar; konversi input dilakukan eksplisit. Semantik operasional M3: satu baris KG adalah satu batch timbang (quantity=1, actual_weight_grams wajib saat simpan); PCS/PAIR/ITEM menggunakan hitungan integer. Input kg maksimal tiga digit desimal untuk presisi 1 gram; detail DEC-129.
 4. Layanan, varian, harga, estimasi, instruksi, biaya tambahan, dan aturan yang dipakai disnapshot pada order item.
 5. Biaya tambahan dapat fixed, per unit, atau persentase dan hanya diterapkan bila kondisi terpenuhi.
 6. Diskon nominal/persentase tunduk pada izin peran, alasan, batas, dan persetujuan pemilik bila diperlukan.
 7. Nominal rupiah disimpan INTEGER. Perhitungan persentase memakai basis points/integer; hindari FLOAT.
 8. Pembulatan item menggunakan standard half-up; total merupakan penjumlahan nilai baris yang telah dibulatkan.
+
+**Kontrak implementasi M3:** aturan order, snapshot, kalkulasi, idempotency, revision, dan conditional partner-credit debit dirinci dalam `M3_BUSINESS_RULES_FUNCTIONAL_SPECIFICATION.md` dan `M3_TRANSACTION_CALCULATION_CONTRACT.md`; dokumen tersebut menjabarkan, bukan menggantikan, aturan kanonis ini.
 
 ## 4. Pengecualian dan pemeriksaan
 
