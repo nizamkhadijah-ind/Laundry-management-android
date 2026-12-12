@@ -365,6 +365,26 @@ class ActiveRoomSqliteDiagnosticsTest {
     }
 
     @Test
+    fun `inspect executes E1 through E4 query plan audits and reports PASS on active database with v7 indexes`() {
+        val container = AppContainer(context)
+        val activeDb = container.database
+
+        val result = ActiveRoomSqliteDiagnostics.inspect { activeDb }
+        assertTrue(result is SqliteInspectionResult.Success)
+        val success = result as SqliteInspectionResult.Success
+
+        assertEquals(4, success.queryPlanAudits.size)
+        success.queryPlanAudits.forEach { audit ->
+            assertEquals("PASS", audit.status)
+            assertNull(audit.reason)
+            assertTrue(audit.planDetails.isNotEmpty())
+        }
+
+        val codes = success.queryPlanAudits.map { it.code }
+        assertEquals(listOf("E1", "E2", "E3", "E4"), codes)
+    }
+
+    @Test
     fun `SqliteDiagnosticsScreenContent renders SUCCESS and FAILED states without crashing`() {
         val successController = Robolectric.buildActivity(ComponentActivity::class.java).setup()
         try {

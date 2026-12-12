@@ -23,6 +23,18 @@ internal enum class SqliteDiagnosticStatus {
     FAILED
 }
 
+internal data class QueryPlanAuditItem(
+    val code: String,
+    val title: String,
+    val indexName: String,
+    val sql: String,
+    val planDetails: List<String>,
+    val selectedIndex: String?,
+    val hasTempBTree: Boolean,
+    val status: String,
+    val reason: String?
+)
+
 internal data class SqliteDiagnosticsUiState(
     val status: SqliteDiagnosticStatus = SqliteDiagnosticStatus.IDLE,
     val sqliteVersion: String? = null,
@@ -30,7 +42,8 @@ internal data class SqliteDiagnosticsUiState(
     val databaseName: String? = null,
     val isConnectionOpen: Boolean? = null,
     val isReadOnlyConnection: Boolean? = null,
-    val checkCount: Int = 0
+    val checkCount: Int = 0,
+    val queryPlanAudits: List<QueryPlanAuditItem> = emptyList()
 )
 
 internal sealed interface SqliteInspectionResult {
@@ -38,14 +51,16 @@ internal sealed interface SqliteInspectionResult {
         val sqliteVersion: String,
         val databaseName: String?,
         val isOpen: Boolean,
-        val isReadOnly: Boolean
+        val isReadOnly: Boolean,
+        val queryPlanAudits: List<QueryPlanAuditItem>
     ) : SqliteInspectionResult
 
     data class Failed(
         val errorMessage: String,
         val databaseName: String? = null,
         val isOpen: Boolean? = null,
-        val isReadOnly: Boolean? = null
+        val isReadOnly: Boolean? = null,
+        val queryPlanAudits: List<QueryPlanAuditItem> = emptyList()
     ) : SqliteInspectionResult
 }
 
@@ -119,6 +134,7 @@ internal object ActiveRoomSqliteDiagnostics {
         }
 
         val isReadOnly = runCatching { db.isReadOnly }.getOrNull()
+        val audits = auditQueryPlans(db)
 
         return try {
             db.query(SQLITE_VERSION_QUERY).use { cursor ->
@@ -127,7 +143,8 @@ internal object ActiveRoomSqliteDiagnostics {
                         errorMessage = "Query SQLite tidak mengembalikan baris.",
                         databaseName = databaseName,
                         isOpen = true,
-                        isReadOnly = isReadOnly
+                        isReadOnly = isReadOnly,
+                        queryPlanAudits = audits
                     )
                 }
 
@@ -138,7 +155,8 @@ internal object ActiveRoomSqliteDiagnostics {
                         errorMessage = "Nilai versi SQLite kosong atau null.",
                         databaseName = databaseName,
                         isOpen = true,
-                        isReadOnly = isReadOnly
+                        isReadOnly = isReadOnly,
+                        queryPlanAudits = audits
                     )
                 }
 
@@ -146,7 +164,8 @@ internal object ActiveRoomSqliteDiagnostics {
                     sqliteVersion = normalizedVersion,
                     databaseName = databaseName,
                     isOpen = true,
-                    isReadOnly = isReadOnly == true
+                    isReadOnly = isReadOnly == true,
+                    queryPlanAudits = audits
                 )
             }
         } catch (t: Throwable) {
@@ -158,8 +177,86 @@ internal object ActiveRoomSqliteDiagnostics {
                 ),
                 databaseName = databaseName,
                 isOpen = isOpen,
-                isReadOnly = isReadOnly
+                isReadOnly = isReadOnly,
+                queryPlanAudits = audits
             )
+        }
+    }
+
+    internal fun auditQueryPlans(db: SupportSQLiteDatabase): List<QueryPlanAuditItem> {
+        val audits = listOf(
+            Triple("E1", "Pencarian Nama Pelanggan", "idx_b_customers_normalized_name"),
+            Triple("E2", "Riwayat Pesanan Pelanggan", "idx_b_orders_customer_created"),
+            Triple("E3", "Daftar Pesanan Berdasarkan Status", "idx_b_orders_status_created"),
+            Triple("E4", "Pencarian Item Berdasarkan Layanan", "idx_b_order_items_service")
+        )
+
+        val queries = mapOf(
+            "E1" to "EXPLAIN QUERY PLAN SELECT id, customer_number, name, normalized_name FROM customers WHERE business_id = 'biz-1' AND normalized_name >= 'ALI' AND normalized_name < 'ALJ' ORDER BY normalized_name ASC, id ASC LIMIT 50;",
+            "E2" to "EXPLAIN QUERY PLAN SELECT id, order_number, order_status, payment_status, grand_total, created_at FROM orders WHERE business_id = 'biz-1' AND customer_id = 'cust-1' ORDER BY created_at DESC, id ASC LIMIT 50;",
+            "E3" to "EXPLAIN QUERY PLAN SELECT id, order_number, customer_id, order_status, payment_status, grand_total, created_at FROM orders WHERE business_id = 'biz-1' AND order_status = 'RECEIVED' ORDER BY created_at DESC, id ASC LIMIT 50;",
+            "E4" to "EXPLAIN QUERY PLAN SELECT id FROM order_items WHERE business_id = 'biz-1' AND service_id = 'serv-1';"
+        )
+
+        return audits.map { (code, title, expectedIndex) ->
+            val sql = queries[code] ?: ""
+            try {
+                val details = mutableListOf<String>()
+                db.query(sql).use { cursor ->
+                    val detailCol = cursor.getColumnIndex("detail")
+                    while (cursor.moveToNext()) {
+                        val detail = if (detailCol >= 0 && !cursor.isNull(detailCol)) {
+                            cursor.getString(detailCol)
+                        } else if (cursor.columnCount > 3) {
+                            cursor.getString(3) ?: ""
+                        } else {
+                            cursor.getString(0) ?: ""
+                        }
+                        details.add(detail)
+                    }
+                }
+
+                val usedIndex = details.any { it.contains(expectedIndex, ignoreCase = true) }
+                val hasTempBTree = details.any { it.contains("TEMP B-TREE", ignoreCase = true) || it.contains("TEMP-BTREE", ignoreCase = true) }
+
+                val status: String
+                val reason: String?
+
+                if (!usedIndex) {
+                    status = "FAIL"
+                    reason = "Indeks '$expectedIndex' tidak digunakan oleh SQLite."
+                } else if ((code == "E2" || code == "E3") && hasTempBTree) {
+                    status = "FAIL"
+                    reason = "Ditemukan temporary B-tree untuk sorting."
+                } else {
+                    status = "PASS"
+                    reason = null
+                }
+
+                QueryPlanAuditItem(
+                    code = code,
+                    title = title,
+                    indexName = expectedIndex,
+                    sql = sql,
+                    planDetails = details,
+                    selectedIndex = if (usedIndex) expectedIndex else null,
+                    hasTempBTree = hasTempBTree,
+                    status = status,
+                    reason = reason
+                )
+            } catch (t: Throwable) {
+                QueryPlanAuditItem(
+                    code = code,
+                    title = title,
+                    indexName = expectedIndex,
+                    sql = sql,
+                    planDetails = emptyList(),
+                    selectedIndex = null,
+                    hasTempBTree = false,
+                    status = "BLOCKED",
+                    reason = "Gagal menjalankan EXPLAIN QUERY PLAN (${t.message ?: t::class.java.simpleName})."
+                )
+            }
         }
     }
 
@@ -228,7 +325,8 @@ internal class SqliteDiagnosticsViewModel(
                         databaseName = result.databaseName,
                         isConnectionOpen = result.isOpen,
                         isReadOnlyConnection = result.isReadOnly,
-                        checkCount = current.checkCount + 1
+                        checkCount = current.checkCount + 1,
+                        queryPlanAudits = result.queryPlanAudits
                     )
 
                     is SqliteInspectionResult.Failed -> current.copy(
@@ -238,7 +336,8 @@ internal class SqliteDiagnosticsViewModel(
                         databaseName = result.databaseName,
                         isConnectionOpen = result.isOpen,
                         isReadOnlyConnection = result.isReadOnly,
-                        checkCount = current.checkCount + 1
+                        checkCount = current.checkCount + 1,
+                        queryPlanAudits = result.queryPlanAudits
                     )
                 }
             }
