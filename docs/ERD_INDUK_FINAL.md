@@ -676,13 +676,13 @@ Koreksi final: `inventory_purchase_payments` wajib masuk daftar karena sebelumny
 
 ### 2.8. Kelompok H — Integrasi lokal Android
 
-> **Koreksi klasifikasi 2026-12-10:** seluruh tabel integrasi lokal H-L01–H-L08 adalah MVP Lanjutan. Outbox, cache lisensi, approval queue, cursor, conflict, dan announcement cache/queue disiapkan untuk integrasi pusat yang tidak dipaksakan ke MVP lokal awal.
+> **Koreksi klasifikasi berdasarkan DEC-132 (2026-12-12):** H-L02 `license_cache` dipromosikan menjadi MVP Inti terbatas khusus entitlement order M3. Tujuh tabel LOCAL H lainnya dan seluruh tabel SERVER H tetap MVP Lanjutan. Promosi ini tidak mengaktifkan registrasi pusat, sinkronisasi umum, panel admin, atau integrasi server penuh.
 
 
 | No. | Nama tabel | Fungsi | Klasifikasi |
 |---:|---|---|---|
 | H-L01 | business_registration_requests | Antrean registrasi usaha offline | MVP Lanjutan |
-| H-L02 | license_cache | Cache lisensi tervalidasi server | MVP Lanjutan |
+| H-L02 | license_cache | Cache lisensi signed untuk entitlement order M3 | MVP Inti terbatas |
 | H-L03 | central_approval_request_queue | Antrean permintaan persetujuan pusat | MVP Lanjutan |
 | H-L04 | sync_operations | Transactional outbox operasi lokal | MVP Lanjutan |
 | H-L05 | sync_cursors | Posisi sinkronisasi | MVP Lanjutan |
