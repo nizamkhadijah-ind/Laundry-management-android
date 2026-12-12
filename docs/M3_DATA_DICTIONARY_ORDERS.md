@@ -14,8 +14,6 @@
 | H2 | license_cache | LOCAL | Domain H Physical Specification §H-L02; DEC-132; Data Dictionary Final |
 | E11–E15 | Partner credit slice | LOCAL | Domain E Physical Specification §§4, 6; DEC-130/134; M3 Physical Database Specification |
 
-| E11–E15 | Partner credit slice | LOCAL | Domain E Physical Specification §§4, 6; DEC-130/134; M3 Physical Database Specification |
-
 ## 2. M3 semantic crosswalk
 
 ### H2 license_cache (read/verify prerequisite; no order-time mutation)
