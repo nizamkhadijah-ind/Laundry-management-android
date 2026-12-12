@@ -400,3 +400,12 @@ BEGIN SELECT RAISE(ABORT, 'B13 append-only'); END;
 CREATE TRIGGER trg_b_order_revisions_no_delete
 BEFORE DELETE ON order_revisions
 BEGIN SELECT RAISE(ABORT, 'B13 append-only'); END;
+
+-- DEC-139 MIGRATION BOUNDARY (12 Dec 2026):
+-- This file remains the executable historical Room v7 / v6->v7 DDL contract.
+-- Do NOT edit the existing NOT NULL customer_number definition/guards here to
+-- simulate the future nullable target; v7 and its migration history are immutable.
+-- A separately approved future Domain B migration must make customer_number
+-- nullable, reject blank strings, retain UNIQUE(business_id, customer_number)
+-- (multiple NULLs allowed), and enforce Owner-only assignment/change plus audit.
+-- That migration is NOT part of G3 v7->v8. See DEC-139 and Domain B addenda.
