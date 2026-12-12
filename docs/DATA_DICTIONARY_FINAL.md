@@ -851,6 +851,8 @@ Constraint:
 
 Keduanya tidak boleh dicampur.
 
+**Semantik M3 (DEC-129):** satu baris KG mewakili satu batch timbang sehingga `quantity=1`, `actual_weight_grams` wajib positif saat order disimpan, dan `billable_weight_grams` wajib positif hasil formula snapshot. Batch timbang terpisah menjadi baris terpisah. Untuk PCS/PAIR/ITEM, `quantity` adalah hitungan integer positif dan kedua kolom berat NULL. Input kg menerima maksimal tiga digit desimal (presisi 1 gram) dan dikonversi exact; input lebih presisi ditolak, bukan dibulatkan diam-diam. Constraint nullable pada schema v7 dipertahankan untuk kompatibilitas; aturan wajib KG ditegakkan oleh M3 use case/trigger acceptance.
+
 ### Arti `unit_price`
 
 * Untuk layanan kiloan: harga per kg dalam rupiah.
