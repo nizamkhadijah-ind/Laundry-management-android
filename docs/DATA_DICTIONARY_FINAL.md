@@ -5186,7 +5186,7 @@ D16/D19 tidak membuat D7/D8. TOP_UP hanya mereferensikan D3 payment yang sudah d
 
 ## Addendum implementasi SQLite lokal A/B/C/D/G — DOC-037 (11 Desember 2026)
 
-- Room target versioning: v5→v6 Domain A, v6→v7 B, v7→v8 C, v8→v9 D, v9→v10 G. Schema export 5.json belum ada; wajib dipulihkan dari source/build Room otoritatif sebelum migration.
+- **Room migration aktif (DEC-127, 12 Desember 2026):** Room v7 adalah baseline saat ini; v7→v8 hanya G3 (M1-08); v8→v9 hanya H2 + E11–E15 (entitlement/kredit minimum M3); v9→v10 Domain C; v10→v11 Domain D; v11→v12 hanya G1/G2 (M1-07). Riwayat v1→v7 tidak boleh diubah. Seluruh migration v7→v12 masih rencana dan belum diimplementasikan. Schema export v5 telah dipulihkan/tracked dan schema v7 telah diverifikasi pada CI #282; uji perangkat fisik tetap terbuka.
 - A7: status SKIPPED diputuskan memiliki completed_at sebagai waktu skip; NOT_STARTED/IN_PROGRESS tidak boleh memiliki completed_at.
 - B1 normalized_name: Unicode NFKC + trim + collapse whitespace + locale-independent lowercase/case-fold; tanda baca dan diakritik dipertahankan. normalized_phone: digit Unicode→ASCII, hapus separator, pertahankan satu + di awal; jangan infer kode negara.
 - B10 idempotency key sama + payload_hash sama berarti dedupe; key sama + hash berbeda berarti conflict.
