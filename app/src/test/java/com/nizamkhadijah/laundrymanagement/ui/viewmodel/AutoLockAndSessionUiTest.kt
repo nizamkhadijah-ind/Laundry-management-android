@@ -544,8 +544,8 @@ class AutoLockAndSessionUiTest {
             activity.setContentView(composeView)
             Shadows.shadowOf(Looper.getMainLooper()).idle()
             val root = findRootForTest(composeView)!!.semanticsOwner.unmergedRootSemanticsNode
-            val header = findNodeByTag(root, "more_autolock_header")
-            assertNotNull("Expected collapsed Auto-Lock accordion header", header)
+            val header = findNodeByTag(root, "more_autolock_card")
+            assertNotNull("Expected collapsed Auto-Lock accordion card", header)
             header!!.config.getOrNull(SemanticsActions.OnClick)?.action?.invoke()
             Shadows.shadowOf(Looper.getMainLooper()).idle()
             val expandedRoot = findRootForTest(composeView)!!.semanticsOwner.unmergedRootSemanticsNode
