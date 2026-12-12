@@ -12,8 +12,9 @@
 | B13 | order_revisions | LOCAL | Data Dictionary Final §B13; DOC-045 §4 |
 | G3 | document_number_sequences | LOCAL | Domain G Physical Specification §G3; M1-08 contract |
 | H2 | license_cache | LOCAL | Domain H Physical Specification §H-L02; DEC-132; Data Dictionary Final |
+| E11–E15 | Partner credit slice | LOCAL | Domain E Physical Specification §§4, 6; DEC-130/134; M3 Physical Database Specification |
 
-| E11–E15 | Partner credit slice | LOCAL | Domain E Physical Specification §§4, 6; M3 Physical Database Specification |
+| E11–E15 | Partner credit slice | LOCAL | Domain E Physical Specification §§4, 6; DEC-130/134; M3 Physical Database Specification |
 
 ## 2. M3 semantic crosswalk
 
