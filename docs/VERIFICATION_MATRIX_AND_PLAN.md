@@ -798,7 +798,8 @@ Run push `48569488772` pada commit `56eacca6fa8c45e3cf2439e49f4b2bc38f12fd13` ki
 |---|---|---|
 | Canonical columns / keys / FK | Room Entity + schema v8; 9 fields; PK, tenant candidate key, unique business/type/period, A1 FK RESTRICT | SPECIFICATION READY; NOT IMPLEMENTED |
 | Validation triggers | Enum/type, prefix, padding, period shape, timezone fail-closed at allocator, updated_at | SPECIFICATION READY; NOT IMPLEMENTED |
-| Config freeze | INSERT new-period mismatch rejected; UPDATE after any used period rejected; NULL/ORD normalized | SPECIFICATION READY; NOT IMPLEMENTED |
+| Config freeze | INSERT new-period mismatch rejected; UPDATE after any used period rejected; first allocation rejects mismatched unused sibling periods; NULL/ORD normalized | SPECIFICATION READY; NOT IMPLEMENTED |
+| SQL defaults | Only `next_number DEFAULT 1`; padding/reset have no SQL defaults; ORDER allocator supplies explicit values | SPECIFICATION READY; NOT IMPLEMENTED |
 | Lifecycle | identity immutable, next_number monotonic, DELETE/reset rejected | SPECIFICATION READY; NOT IMPLEMENTED |
 | Overflow | Long.MAX_VALUE stored sentinel; allocator predicate strictly less than sentinel; maximum issued Long.MAX_VALUE-1 | SPECIFICATION READY; NOT IMPLEMENTED |
 | Migration | Room v7→v8 creates G3 only; no H2/E11–E15; v1–v7 unchanged | SPECIFICATION READY; NOT IMPLEMENTED |
