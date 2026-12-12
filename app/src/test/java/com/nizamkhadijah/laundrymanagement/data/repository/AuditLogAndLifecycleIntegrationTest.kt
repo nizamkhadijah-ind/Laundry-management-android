@@ -591,7 +591,7 @@ class AuditLogAndLifecycleIntegrationTest {
                 ioDispatcher = Dispatchers.IO,
                 utcTimeProvider = {
                     entered.countDown()
-                    release.await(5, TimeUnit.SECONDS)
+                    release.await()
                     System.currentTimeMillis()
                 }
             )
@@ -629,7 +629,8 @@ class AuditLogAndLifecycleIntegrationTest {
             var caughtDependencyCancellation = false
             try {
                 exceptionJob.await()
-            } catch (_: CancellationException) {
+            } catch (e: CancellationException) {
+                assertEquals("Simulated cancellation from time provider", e.message)
                 caughtDependencyCancellation = true
             } catch (e: Exception) {
                 throw AssertionError("Expected CancellationException from dependency but caught ${e::class.java.simpleName}: ${e.message}", e)
