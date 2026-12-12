@@ -1,4 +1,4 @@
-> **Koreksi ownership dan daftar tabel per 2026-12-10:** tiga tabel pengaturan berada di G; delapan tabel integrasi LOCAL berada di H; `supplier_payments` hanya D; `inventory_batch_allocations` F; `partner_program_rules` LOCAL cache+SERVER authoritative dan `central_partner_rewards` SERVER berada di E. Baseline: A=8 LOCAL; E=26 LOCAL+2 SERVER; H=8 LOCAL+30 SERVER; total 178 identitas fisik (146 LOCAL+32 SERVER), 177 nama berbeda. `app_update_records` belum disetujui sebagai tabel fisik dan dikeluarkan dari total. **Daftar relasi, kolom, PK/FK, index, dan constraints tetap belum TECH-VERIFIED.**
+> **Baseline direkonsiliasi per 2026-12-12:** ownership A–H dan 178 identitas fisik (146 LOCAL+32 SERVER; 177 nama berbeda) tetap mengikuti Master Table Inventory. DEC-132/134 menetapkan H2 dan E11–E15 sebagai MVP Inti terbatas khusus entitlement/kredit order M3. B5 `customer_consents`, B14 `order_work_groups`, dan B15 `order_work_group_items` adalah MVP Lanjutan sesuai DEC-126. `app_update_records` belum disetujui dan tidak dihitung. **Daftar relasi, kolom, PK/FK, index, dan constraints tetap belum TECH-VERIFIED.**
 
 ### Tahap 7 — Penyusunan ERD Induk Final
 
