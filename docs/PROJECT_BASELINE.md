@@ -188,7 +188,7 @@ Baseline aktif mengikuti `MASTER_TABLE_INVENTORY.md`, ERD, Data Dictionary, dan 
 Rincian baseline:
 - 178 identitas fisik: 146 LOCAL + 32 SERVER.
 - 177 nama tabel berbeda; satu nama tabel memiliki identitas fisik LOCAL cache dan SERVER authoritative.
-- Klasifikasi produk: 81 MVP Inti + 97 MVP Lanjutan.
+- Klasifikasi produk per DEC-132: 82 MVP Inti (termasuk H2 entitlement terbatas) + 96 MVP Lanjutan.
 - `app_update_records` adalah kandidat yang belum disetujui dan tidak termasuk baseline.
 - `partner_program_rules` memiliki cache LOCAL dan sumber authoritative SERVER; `partner_rewards` juga memiliki cache LOCAL dan sumber authoritative SERVER sesuai inventaris.
 - Tidak ada foreign key lintas database LOCAL–SERVER.
@@ -229,7 +229,7 @@ Hal berikut belum boleh dianggap final:
 - Definisi fisik, relasi, PK/FK termasuk composite FK tenant, UNIQUE/CHECK, index, referential action, atomicity, DDL SQLite/Room/PostgreSQL, dan migration untuk domain yang belum TECH-VERIFIED.
 - Keputusan operasional tertentu seperti preset produksi dan aturan ekonomi program mitra tetap harus diselesaikan sebelum fitur terkait dibangun.
 
-Klasifikasi 80 MVP Inti dan 97 MVP Lanjutan telah direkonsiliasi pada inventaris; klasifikasi tersebut bukan pekerjaan terbuka. Verifikasi fisik skema dan implementasi tetap pekerjaan terpisah.
+Klasifikasi 82 MVP Inti dan 96 MVP Lanjutan telah direkonsiliasi pada inventaris setelah DEC-132 mempromosikan H2 license_cache sebagai prerequisite order entitlement terbatas; klasifikasi tersebut bukan urutan implementasi semua tabel. Verifikasi fisik skema dan implementasi tetap pekerjaan terpisah.
 
 ## 13. Aturan perubahan dokumen
 
