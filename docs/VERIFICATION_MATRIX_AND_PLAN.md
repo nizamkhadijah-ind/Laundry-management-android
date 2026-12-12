@@ -20,7 +20,7 @@ Status: **IN PROGRESS — baseline 178 identitas telah direkonsiliasi; enam doku
 | M3 schema | B10–B13 sudah ada pada schema v7; migration 6→7 dan structural CI #282 lulus; per-constraint negatif dan physical-device migration masih terbuka | PARTIAL |
 | M3 prerequisites | G3 v7→v8 belum dibuat; H2 + E11–E15 v8→v9 belum dibuat; M2 customer/catalog source tersedia, automated integration dan device acceptance harus dibuktikan terpisah | BLOCKED FOR ORDER RUNTIME; CODING CAN START IN STAGES |
 | M3 runtime | OrdersScreen empty state; OrderReferenceDao read-only; belum ada create-order use case/repository/calculation engine | NOT IMPLEMENTED |
-| M3 documentation | Enam dokumen M3 + M1-08 telah direkonsiliasi terhadap DOC-045, Data Dictionary, Business Rules, Domain E/H/G, ERD, Roadmap, dan DEC-127–133; H2 entitlement dan DEC-133 one-lot FEFO sudah dimasukkan | PASS — DOCUMENT READINESS |
+| M3 documentation | Enam dokumen M3 + M1-08 telah direkonsiliasi terhadap DOC-045, Data Dictionary, Business Rules, Domain E/H/G, ERD, Roadmap, dan DEC-127–134; H2 entitlement, DEC-133 one-lot FEFO, dan DEC-134 limited E11–E15 M3 scope sudah dimasukkan | PASS — DOCUMENT READINESS |
 
 **Catatan histori:** bagian yang bertanggal 10 Desember dan menyebut baseline 171/172/175/177, Room v4/v5/v6, atau applicationId lama adalah snapshot historis. Snapshot ini tidak boleh menggantikan bukti aktif di atas. Nilai lama dipertahankan hanya sebagai jejak audit.
 
