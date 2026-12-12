@@ -54,8 +54,8 @@ CREATE TABLE `document_number_sequences` (
   `period_key` TEXT NOT NULL,
   `prefix` TEXT,
   `next_number` INTEGER NOT NULL DEFAULT 1,
-  `padding_length` INTEGER NOT NULL DEFAULT 6,
-  `reset_policy` TEXT NOT NULL DEFAULT 'MONTHLY',
+  `padding_length` INTEGER NOT NULL,
+  `reset_policy` TEXT NOT NULL,
   `updated_at` INTEGER NOT NULL,
   PRIMARY KEY (`id`),
   FOREIGN KEY (`business_id`) REFERENCES businesses (`id`) ON DELETE RESTRICT ON UPDATE NO ACTION
@@ -690,6 +690,16 @@ BEGIN
       SELECT 1 FROM document_number_sequences s
       WHERE s.business_id=OLD.business_id AND s.document_type=OLD.document_type AND s.next_number>1
     ) THEN RAISE(ABORT,'G3 configuration frozen after first committed allocation') END;
+  SELECT CASE WHEN NEW.next_number>OLD.next_number AND EXISTS (
+    SELECT 1 FROM document_number_sequences s
+    WHERE s.business_id=OLD.business_id AND s.document_type=OLD.document_type
+      AND s.id<>OLD.id
+      AND (
+        COALESCE(s.prefix,CASE WHEN s.document_type='ORDER' THEN 'ORD' ELSE '' END)
+          <> COALESCE(NEW.prefix,CASE WHEN NEW.document_type='ORDER' THEN 'ORD' ELSE '' END)
+        OR s.padding_length<>NEW.padding_length OR s.reset_policy<>NEW.reset_policy
+      )
+  ) THEN RAISE(ABORT,'G3 first allocation requires consistent configuration across all periods') END;
   SELECT CASE WHEN NEW.next_number<>OLD.next_number AND
     (OLD.next_number>=9223372036854775807 OR NEW.next_number<=OLD.next_number)
     THEN RAISE(ABORT,'G3 next_number must increase monotonically without overflow') END;
