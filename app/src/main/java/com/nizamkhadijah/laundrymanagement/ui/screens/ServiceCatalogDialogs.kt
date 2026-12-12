@@ -13,13 +13,22 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExposedDropdownMenuBox
+import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MenuAnchorType
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -34,14 +43,10 @@ import com.nizamkhadijah.laundrymanagement.domain.model.FeeCalculationType
 import com.nizamkhadijah.laundrymanagement.domain.model.ServiceItem
 import com.nizamkhadijah.laundrymanagement.domain.model.ServicePricingMode
 import com.nizamkhadijah.laundrymanagement.domain.model.ServiceUnitCode
-import com.nizamkhadijah.laundrymanagement.domain.model.VariantAdjustmentType
-import com.nizamkhadijah.laundrymanagement.domain.model.VariantPricingMode
-import com.nizamkhadijah.laundrymanagement.domain.model.WeightRoundingMode
 import com.nizamkhadijah.laundrymanagement.ui.viewmodel.AdditionalFeeFormDialogState
 import com.nizamkhadijah.laundrymanagement.ui.viewmodel.ServiceFormDialogState
-import com.nizamkhadijah.laundrymanagement.ui.viewmodel.VariantFormDialogState
 
-@OptIn(ExperimentalLayoutApi::class)
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun ServiceFormDialog(
     state: ServiceFormDialogState,
@@ -53,6 +58,7 @@ internal fun ServiceFormDialog(
     onBasePriceChange: (String) -> Unit,
     onDurationChange: (String) -> Unit,
     onDescriptionChange: (String) -> Unit,
+    onOtherNoteChange: (String) -> Unit = {},
     onSubmit: () -> Unit,
     onDismiss: () -> Unit
 ) {
@@ -77,25 +83,29 @@ internal fun ServiceFormDialog(
                     .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                Text(
-                    text = stringResource(R.string.catalog_service_category_label),
-                    style = MaterialTheme.typography.labelLarge
+                CatalogDropdownField(
+                    label = stringResource(R.string.catalog_service_category_label),
+                    selectedLabel = state.selectedFixedCategory.displayName,
+                    options = FixedServiceCategory.entries,
+                    optionLabel = { it.displayName },
+                    optionTestTag = { "catalog_service_category_${it.code.lowercase()}" },
+                    dropdownTestTag = "catalog_service_category_dropdown",
+                    enabled = !state.isSubmitting,
+                    onSelectOption = onCategoryChange
                 )
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    FixedServiceCategory.entries.forEach { fixed ->
-                        FilterChip(
-                            selected = state.selectedFixedCategory == fixed,
-                            onClick = { onCategoryChange(fixed) },
-                            label = { Text(fixed.displayName) },
-                            enabled = !state.isSubmitting,
-                            modifier = Modifier
-                                .minimumInteractiveComponentSize()
-                                .testTag("catalog_service_category_${fixed.code.lowercase()}")
-                        )
-                    }
+
+                if (state.selectedFixedCategory == FixedServiceCategory.LAINNYA) {
+                    OutlinedTextField(
+                        value = state.otherCategoryNote,
+                        onValueChange = onOtherNoteChange,
+                        label = { Text(stringResource(R.string.catalog_service_other_note_label)) },
+                        placeholder = { Text(stringResource(R.string.catalog_service_other_note_placeholder)) },
+                        maxLines = 2,
+                        enabled = !state.isSubmitting,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("catalog_service_other_note_input")
+                    )
                 }
 
                 OutlinedTextField(
@@ -119,47 +129,27 @@ internal fun ServiceFormDialog(
                         .testTag("catalog_service_name_input")
                 )
 
-                Text(
-                    text = stringResource(R.string.catalog_service_unit_label),
-                    style = MaterialTheme.typography.labelLarge
+                CatalogDropdownField(
+                    label = stringResource(R.string.catalog_service_unit_label),
+                    selectedLabel = state.unitCode.labelId,
+                    options = ServiceUnitCode.entries,
+                    optionLabel = { it.labelId },
+                    optionTestTag = { "catalog_service_unit_${it.name.lowercase()}" },
+                    dropdownTestTag = "catalog_service_unit_dropdown",
+                    enabled = !state.isSubmitting,
+                    onSelectOption = onUnitChange
                 )
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    ServiceUnitCode.entries.forEach { unit ->
-                        FilterChip(
-                            selected = state.unitCode == unit,
-                            onClick = { onUnitChange(unit) },
-                            label = { Text(unit.labelId) },
-                            enabled = !state.isSubmitting,
-                            modifier = Modifier
-                                .minimumInteractiveComponentSize()
-                                .testTag("catalog_service_unit_${unit.name.lowercase()}")
-                        )
-                    }
-                }
 
-                Text(
-                    text = stringResource(R.string.catalog_service_pricing_mode_label),
-                    style = MaterialTheme.typography.labelLarge
+                CatalogDropdownField(
+                    label = stringResource(R.string.catalog_service_pricing_mode_label),
+                    selectedLabel = state.pricingMode.labelId,
+                    options = ServicePricingMode.entries,
+                    optionLabel = { it.labelId },
+                    optionTestTag = { "catalog_service_mode_${it.name.lowercase()}" },
+                    dropdownTestTag = "catalog_service_pricing_mode_dropdown",
+                    enabled = !state.isSubmitting,
+                    onSelectOption = onPricingModeChange
                 )
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    ServicePricingMode.entries.forEach { mode ->
-                        FilterChip(
-                            selected = state.pricingMode == mode,
-                            onClick = { onPricingModeChange(mode) },
-                            label = { Text(mode.labelId) },
-                            enabled = !state.isSubmitting,
-                            modifier = Modifier
-                                .minimumInteractiveComponentSize()
-                                .testTag("catalog_service_mode_${mode.name.lowercase()}")
-                        )
-                    }
-                }
 
                 OutlinedTextField(
                     value = state.basePriceInput,
@@ -181,14 +171,18 @@ internal fun ServiceFormDialog(
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     modifier = Modifier.fillMaxWidth()
                 )
-                OutlinedTextField(
-                    value = state.description,
-                    onValueChange = onDescriptionChange,
-                    label = { Text(stringResource(R.string.catalog_desc_label)) },
-                    maxLines = 2,
-                    enabled = !state.isSubmitting,
-                    modifier = Modifier.fillMaxWidth()
-                )
+                if (state.selectedFixedCategory != FixedServiceCategory.LAINNYA) {
+                    OutlinedTextField(
+                        value = state.description,
+                        onValueChange = onDescriptionChange,
+                        label = { Text(stringResource(R.string.catalog_desc_label)) },
+                        maxLines = 2,
+                        enabled = !state.isSubmitting,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("catalog_service_description_input")
+                    )
+                }
 
                 if (!state.error.isNullOrBlank()) {
                     DialogErrorBanner(message = state.error)
@@ -204,7 +198,7 @@ internal fun ServiceFormDialog(
                     .minimumInteractiveComponentSize()
                     .testTag("catalog_service_submit_button")
             ) {
-                Text(stringResource(R.string.customer_form_save))
+                Text(stringResource(R.string.catalog_service_save))
             }
         },
         dismissButton = {
@@ -221,246 +215,62 @@ internal fun ServiceFormDialog(
     )
 }
 
-@OptIn(ExperimentalLayoutApi::class)
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun VariantFormDialog(
-    state: VariantFormDialogState,
-    onCodeChange: (String) -> Unit,
-    onNameChange: (String) -> Unit,
-    onPricingModeChange: (VariantPricingMode) -> Unit,
-    onFixedPriceChange: (String) -> Unit,
-    onAdjustmentTypeChange: (VariantAdjustmentType) -> Unit,
-    onAdjustmentValueChange: (String) -> Unit,
-    onRoundingModeChange: (WeightRoundingMode) -> Unit,
-    onRoundingIncrementChange: (String) -> Unit,
-    onMinWeightChange: (String) -> Unit,
-    onMinFeeChange: (String) -> Unit,
-    onCutoffTimeChange: (String) -> Unit,
-    onSubmit: () -> Unit,
-    onDismiss: () -> Unit
+private fun <T> CatalogDropdownField(
+    label: String,
+    selectedLabel: String,
+    options: List<T>,
+    optionLabel: (T) -> String,
+    optionTestTag: (T) -> String,
+    dropdownTestTag: String,
+    enabled: Boolean,
+    onSelectOption: (T) -> Unit
 ) {
-    if (!state.isVisible) return
+    var expanded by remember { mutableStateOf(false) }
 
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        modifier = Modifier.testTag("catalog_variant_form_dialog"),
-        title = {
-            Text(
-                stringResource(
-                    if (state.editingVariantId == null) R.string.catalog_variant_form_add
-                    else R.string.catalog_variant_form_edit
-                )
-            )
-        },
-        text = {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(max = 460.dp)
-                    .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                Text(
-                    text = state.serviceName,
-                    style = MaterialTheme.typography.titleSmall,
-                    color = MaterialTheme.colorScheme.primary
-                )
-                OutlinedTextField(
-                    value = state.variantCode,
-                    onValueChange = onCodeChange,
-                    label = { Text(stringResource(R.string.catalog_code_label)) },
-                    singleLine = true,
-                    enabled = !state.isSubmitting,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("catalog_variant_code_input")
-                )
-                OutlinedTextField(
-                    value = state.name,
-                    onValueChange = onNameChange,
-                    label = { Text(stringResource(R.string.catalog_name_label)) },
-                    singleLine = true,
-                    enabled = !state.isSubmitting,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("catalog_variant_name_input")
-                )
-
-                Text(
-                    text = stringResource(R.string.catalog_variant_pricing_mode_label),
-                    style = MaterialTheme.typography.labelLarge
-                )
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    FilterChip(
-                        selected = state.pricingMode == VariantPricingMode.FIXED_PRICE,
-                        onClick = { onPricingModeChange(VariantPricingMode.FIXED_PRICE) },
-                        label = { Text(stringResource(R.string.catalog_variant_mode_fixed)) },
-                        enabled = !state.isSubmitting,
-                        modifier = Modifier
-                            .minimumInteractiveComponentSize()
-                            .testTag("catalog_variant_mode_fixed")
-                    )
-                    FilterChip(
-                        selected = state.pricingMode == VariantPricingMode.PRICE_ADJUSTMENT,
-                        onClick = { onPricingModeChange(VariantPricingMode.PRICE_ADJUSTMENT) },
-                        label = { Text(stringResource(R.string.catalog_variant_mode_adjustment)) },
-                        enabled = !state.isSubmitting,
-                        modifier = Modifier
-                            .minimumInteractiveComponentSize()
-                            .testTag("catalog_variant_mode_adjustment")
-                    )
-                }
-
-                if (state.pricingMode == VariantPricingMode.FIXED_PRICE) {
-                    OutlinedTextField(
-                        value = state.fixedPriceInput,
-                        onValueChange = onFixedPriceChange,
-                        label = { Text(stringResource(R.string.catalog_variant_fixed_price_label)) },
-                        singleLine = true,
-                        enabled = !state.isSubmitting,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("catalog_variant_fixed_price_input")
-                    )
-                } else {
-                    Text(
-                        text = stringResource(R.string.catalog_variant_adj_type_label),
-                        style = MaterialTheme.typography.labelLarge
-                    )
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        FilterChip(
-                            selected = state.adjustmentType == VariantAdjustmentType.FIXED_AMOUNT,
-                            onClick = { onAdjustmentTypeChange(VariantAdjustmentType.FIXED_AMOUNT) },
-                            label = { Text(stringResource(R.string.catalog_variant_adj_fixed)) },
-                            enabled = !state.isSubmitting,
-                            modifier = Modifier.minimumInteractiveComponentSize()
-                        )
-                        FilterChip(
-                            selected = state.adjustmentType == VariantAdjustmentType.PERCENTAGE,
-                            onClick = { onAdjustmentTypeChange(VariantAdjustmentType.PERCENTAGE) },
-                            label = { Text(stringResource(R.string.catalog_variant_adj_pct)) },
-                            enabled = !state.isSubmitting,
-                            modifier = Modifier.minimumInteractiveComponentSize()
-                        )
-                    }
-                    OutlinedTextField(
-                        value = state.adjustmentValueInput,
-                        onValueChange = onAdjustmentValueChange,
-                        label = { Text(stringResource(R.string.catalog_variant_adj_value_label)) },
-                        singleLine = true,
-                        enabled = !state.isSubmitting,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("catalog_variant_adj_value_input")
-                    )
-                }
-
-                Text(
-                    text = stringResource(R.string.catalog_variant_rounding_label),
-                    style = MaterialTheme.typography.labelLarge
-                )
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    WeightRoundingMode.entries.forEach { rounding ->
-                        FilterChip(
-                            selected = state.weightRoundingMode == rounding,
-                            onClick = { onRoundingModeChange(rounding) },
-                            label = { Text(weightRoundingLabel(rounding)) },
-                            enabled = !state.isSubmitting,
-                            modifier = Modifier
-                                .minimumInteractiveComponentSize()
-                                .testTag("catalog_variant_rounding_${rounding.name.lowercase()}")
-                        )
-                    }
-                }
-
-                if (state.weightRoundingMode != WeightRoundingMode.NONE) {
-                    OutlinedTextField(
-                        value = state.roundingIncrementInput,
-                        onValueChange = onRoundingIncrementChange,
-                        label = { Text(stringResource(R.string.catalog_variant_rounding_inc_label)) },
-                        singleLine = true,
-                        enabled = !state.isSubmitting,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("catalog_variant_rounding_inc_input")
-                    )
-                }
-
-                OutlinedTextField(
-                    value = state.minWeightInput,
-                    onValueChange = onMinWeightChange,
-                    label = { Text(stringResource(R.string.catalog_variant_min_weight_label)) },
-                    singleLine = true,
-                    enabled = !state.isSubmitting,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("catalog_variant_min_weight_input")
-                )
-
-                OutlinedTextField(
-                    value = state.minFeeInput,
-                    onValueChange = onMinFeeChange,
-                    label = { Text(stringResource(R.string.catalog_variant_min_fee_label)) },
-                    singleLine = true,
-                    enabled = !state.isSubmitting,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("catalog_variant_min_fee_input")
-                )
-
-                OutlinedTextField(
-                    value = state.cutoffTimeInput,
-                    onValueChange = onCutoffTimeChange,
-                    label = { Text(stringResource(R.string.catalog_variant_cutoff_label)) },
-                    placeholder = { Text("14:00") },
-                    singleLine = true,
-                    enabled = !state.isSubmitting,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("catalog_variant_cutoff_input")
-                )
-
-                if (!state.error.isNullOrBlank()) {
-                    DialogErrorBanner(message = state.error)
-                }
+    ExposedDropdownMenuBox(
+        expanded = expanded && enabled,
+        onExpandedChange = {
+            if (enabled) {
+                expanded = !expanded
             }
         },
-        confirmButton = {
-            Button(
-                onClick = onSubmit,
-                enabled = !state.isSubmitting,
-                modifier = Modifier
-                    .heightIn(min = 48.dp)
-                    .minimumInteractiveComponentSize()
-                    .testTag("catalog_variant_submit_button")
-            ) {
-                Text(stringResource(R.string.customer_form_save))
-            }
-        },
-        dismissButton = {
-            TextButton(
-                onClick = onDismiss,
-                enabled = !state.isSubmitting,
-                modifier = Modifier
-                    .heightIn(min = 48.dp)
-                    .minimumInteractiveComponentSize()
-            ) {
-                Text(stringResource(R.string.customer_form_cancel))
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        OutlinedTextField(
+            value = selectedLabel,
+            onValueChange = {},
+            readOnly = true,
+            enabled = enabled,
+            label = { Text(label) },
+            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded && enabled) },
+            colors = ExposedDropdownMenuDefaults.outlinedTextFieldColors(),
+            modifier = Modifier
+                .menuAnchor(MenuAnchorType.PrimaryNotEditable, enabled = enabled)
+                .fillMaxWidth()
+                .minimumInteractiveComponentSize()
+                .testTag(dropdownTestTag)
+        )
+        ExposedDropdownMenu(
+            expanded = expanded && enabled,
+            onDismissRequest = { expanded = false }
+        ) {
+            options.forEach { option ->
+                DropdownMenuItem(
+                    text = { Text(optionLabel(option)) },
+                    onClick = {
+                        expanded = false
+                        onSelectOption(option)
+                    },
+                    contentPadding = ExposedDropdownMenuDefaults.ItemContentPadding,
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .testTag(optionTestTag(option))
+                )
             }
         }
-    )
+    }
 }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -718,11 +528,4 @@ internal fun AdditionalFeeFormDialog(
     )
 }
 
-internal fun weightRoundingLabel(mode: WeightRoundingMode): String {
-    return when (mode) {
-        WeightRoundingMode.NONE -> "Tanpa Pembulatan"
-        WeightRoundingMode.UP -> "Bulatkan Naik"
-        WeightRoundingMode.DOWN -> "Bulatkan Turun"
-        WeightRoundingMode.NEAREST -> "Terdekat"
-    }
-}
+

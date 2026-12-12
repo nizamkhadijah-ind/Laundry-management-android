@@ -1042,6 +1042,7 @@ private fun DestinationContentHost(
                         onServiceBasePriceChange = serviceCatalogUiActions.onServiceBasePriceChange,
                         onServiceDurationChange = serviceCatalogUiActions.onServiceDurationChange,
                         onServiceDescriptionChange = serviceCatalogUiActions.onServiceDescriptionChange,
+                        onServiceOtherNoteChange = serviceCatalogUiActions.onServiceOtherNoteChange,
                         onSubmitService = serviceCatalogUiActions.onSubmitService,
                         onDismissService = serviceCatalogUiActions.onDismissService,
                         onToggleServiceStatus = serviceCatalogUiActions.onToggleServiceStatus,

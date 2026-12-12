@@ -553,12 +553,12 @@
     <!-- M2 Katalog Layanan & Harga (B6-B9) -->
     <string name="more_service_catalog_badge">Aktif</string>
     <string name="catalog_title">Katalog Layanan &amp; Harga</string>
-    <string name="catalog_subtitle">Kelola layanan dasar, varian harga/pembulatan, dan biaya tambahan berdasarkan 6 kategori tetap</string>
+    <string name="catalog_subtitle">Kelola layanan, satuan, mode harga, dan biaya tambahan berdasarkan 6 kategori tetap</string>
     <string name="catalog_back_cd">Kembali ke menu Lainnya</string>
     <string name="catalog_readonly_notice">Mode lihat saja. Hanya akun OWNER atau Karyawan dengan izin Kelola Pengaturan yang dapat mengubah katalog.</string>
     <string name="catalog_loading_title">Memuat Katalog Layanan…</string>
 
-    <string name="catalog_tab_services">Layanan &amp; Varian</string>
+    <string name="catalog_tab_services">Layanan</string>
     <string name="catalog_tab_fees">Biaya Tambahan</string>
     <string name="catalog_tab_simulator">Simulasi Harga</string>
 
@@ -584,10 +584,13 @@
     <string name="catalog_service_form_add">Tambah Layanan Dasar</string>
     <string name="catalog_service_form_edit">Ubah Layanan Dasar</string>
     <string name="catalog_service_category_label">Kategori Layanan *</string>
+    <string name="catalog_service_other_note_label">Keterangan Lainnya</string>
+    <string name="catalog_service_other_note_placeholder">Contoh: Cuci Karpet Mobil</string>
     <string name="catalog_service_unit_label">Satuan</string>
     <string name="catalog_service_pricing_mode_label">Mode Harga</string>
     <string name="catalog_service_base_price_label">Harga Dasar (Rp) *</string>
     <string name="catalog_service_duration_label">Estimasi Durasi (menit, opsional)</string>
+    <string name="catalog_service_save">Simpan Layanan</string>
 
     <string name="catalog_variant_form_add">Tambah Varian Layanan</string>
     <string name="catalog_variant_form_edit">Ubah Varian Layanan</string>

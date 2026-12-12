@@ -53,6 +53,7 @@ data class ServiceFormDialogState(
     val basePriceInput: String = "",
     val durationInput: String = "",
     val description: String = "",
+    val otherCategoryNote: String = "",
     val isSubmitting: Boolean = false,
     val error: String? = null
 )
@@ -262,7 +263,8 @@ class ServiceCatalogViewModel(
                     pricingMode = service.pricingMode,
                     basePriceInput = service.basePrice.toString(),
                     durationInput = service.estimatedDurationMinutes?.toString().orEmpty(),
-                    description = service.description.orEmpty()
+                    description = if (resolvedFixed == FixedServiceCategory.LAINNYA) "" else service.description.orEmpty(),
+                    otherCategoryNote = if (resolvedFixed == FixedServiceCategory.LAINNYA) service.description.orEmpty() else ""
                 )
             )
         }
@@ -353,6 +355,13 @@ class ServiceCatalogViewModel(
         }
     }
 
+    fun onServiceOtherNoteChange(value: String) {
+        _uiState.update { state ->
+            if (state.serviceForm.isSubmitting) return@update state
+            state.copy(serviceForm = state.serviceForm.copy(otherCategoryNote = value, error = null))
+        }
+    }
+
     fun submitServiceForm() {
         val form = _uiState.value.serviceForm
         if (mutationInFlight || form.isSubmitting || !form.isVisible) return
@@ -388,6 +397,12 @@ class ServiceCatalogViewModel(
                 ?: form.selectedFixedCategory.code
         }
 
+        val descriptionToSave = if (form.selectedFixedCategory == FixedServiceCategory.LAINNYA) {
+            form.otherCategoryNote.trim().ifEmpty { null }
+        } else {
+            form.description.trim().ifEmpty { null }
+        }
+
         mutationInFlight = true
         _uiState.update { it.copy(serviceForm = form.copy(isSubmitting = true, error = null)) }
 
@@ -402,7 +417,7 @@ class ServiceCatalogViewModel(
                         pricingMode = form.pricingMode,
                         basePrice = basePrice,
                         estimatedDurationMinutes = duration,
-                        description = form.description.trim().ifEmpty { null }
+                        description = descriptionToSave
                     )
                 } else {
                     serviceCatalogRepository.updateService(
@@ -414,7 +429,7 @@ class ServiceCatalogViewModel(
                         pricingMode = form.pricingMode,
                         basePrice = basePrice,
                         estimatedDurationMinutes = duration,
-                        description = form.description.trim().ifEmpty { null }
+                        description = descriptionToSave
                     )
                 }
                 when (result) {

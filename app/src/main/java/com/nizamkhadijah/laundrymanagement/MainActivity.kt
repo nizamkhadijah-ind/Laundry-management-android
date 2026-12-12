@@ -274,6 +274,7 @@ class MainActivity : ComponentActivity() {
                                 onServiceBasePriceChange = serviceCatalogViewModel::onServiceBasePriceChange,
                                 onServiceDurationChange = serviceCatalogViewModel::onServiceDurationChange,
                                 onServiceDescriptionChange = serviceCatalogViewModel::onServiceDescriptionChange,
+                                onServiceOtherNoteChange = serviceCatalogViewModel::onServiceOtherNoteChange,
                                 onSubmitService = serviceCatalogViewModel::submitServiceForm,
                                 onDismissService = serviceCatalogViewModel::dismissServiceDialog,
                                 onToggleServiceStatus = serviceCatalogViewModel::toggleServiceStatus,

@@ -107,6 +107,7 @@ data class ServiceCatalogUiActions(
     val onServiceBasePriceChange: (String) -> Unit = {},
     val onServiceDurationChange: (String) -> Unit = {},
     val onServiceDescriptionChange: (String) -> Unit = {},
+    val onServiceOtherNoteChange: (String) -> Unit = {},
     val onSubmitService: () -> Unit = {},
     val onDismissService: () -> Unit = {},
     val onToggleServiceStatus: (ServiceItem) -> Unit = {},

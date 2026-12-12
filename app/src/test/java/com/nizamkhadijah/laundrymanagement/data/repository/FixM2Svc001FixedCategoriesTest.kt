@@ -4,9 +4,11 @@ import android.content.Context
 import android.os.Looper
 import android.view.View
 import android.view.ViewGroup
+import android.view.inspector.WindowInspector
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.node.RootForTest
 import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
@@ -48,6 +50,7 @@ import com.nizamkhadijah.laundrymanagement.ui.viewmodel.ServiceCatalogTab
 import com.nizamkhadijah.laundrymanagement.ui.viewmodel.ServiceCatalogUiState
 import com.nizamkhadijah.laundrymanagement.ui.viewmodel.ServiceCatalogViewModel
 import java.io.File
+import java.time.Duration
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.Dispatchers
@@ -71,6 +74,7 @@ import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowChoreographer
 import org.robolectric.shadows.ShadowDialog
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -83,6 +87,8 @@ class FixM2Svc001FixedCategoriesTest {
 
     @Before
     fun setUp() {
+        ShadowChoreographer.setPaused(true)
+        ShadowChoreographer.setFrameDelay(Duration.ofMillis(16))
         Dispatchers.setMain(testDispatcher)
         context = ApplicationProvider.getApplicationContext()
     }
@@ -90,6 +96,7 @@ class FixM2Svc001FixedCategoriesTest {
     @After
     fun tearDown() {
         ShadowDialog.getLatestDialog()?.dismiss()
+        ShadowChoreographer.reset()
         Dispatchers.resetMain()
     }
 
@@ -229,10 +236,15 @@ class FixM2Svc001FixedCategoriesTest {
                 )
             }
 
-            // Open ServiceFormDialog and confirm strictly the 6 fixed category chips exist
+            // Open ServiceFormDialog and expand Category dropdown to confirm strictly the 6 fixed category items exist
             vm.openAddServiceDialog()
-            val dialogTree = inspectServiceFormDialog(meta.ownerUser, vm)
+            val dialogTree = inspectServiceFormDialog(
+                activeUser = meta.ownerUser,
+                vm = vm,
+                expandTag = "catalog_service_category_dropdown"
+            )
             assertTrue(dialogTree.tags.contains("catalog_service_form_dialog"))
+            assertTrue(dialogTree.tags.contains("catalog_service_category_dropdown"))
             FixedServiceCategory.entries.forEach { fixed ->
                 assertTrue(dialogTree.tags.contains("catalog_service_category_${fixed.code.lowercase()}"))
                 assertTrue(dialogTree.texts.contains(fixed.displayName))
@@ -520,6 +532,7 @@ class FixM2Svc001FixedCategoriesTest {
             onServiceBasePriceChange = vm::onServiceBasePriceChange,
             onServiceDurationChange = vm::onServiceDurationChange,
             onServiceDescriptionChange = vm::onServiceDescriptionChange,
+            onServiceOtherNoteChange = vm::onServiceOtherNoteChange,
             onSubmitService = vm::submitServiceForm,
             onDismissService = vm::dismissServiceDialog,
             onToggleServiceStatus = vm::toggleServiceStatus,
@@ -593,7 +606,7 @@ class FixM2Svc001FixedCategoriesTest {
                 }
             }
             activity.setContentView(composeView)
-            Shadows.shadowOf(Looper.getMainLooper()).idle()
+            stepFrames()
             val root = findRootForTest(composeView)!!.semanticsOwner.unmergedRootSemanticsNode
             val tags = mutableSetOf<String>()
             val texts = mutableSetOf<String>()
@@ -608,7 +621,8 @@ class FixM2Svc001FixedCategoriesTest {
 
     private fun inspectServiceFormDialog(
         activeUser: User,
-        vm: ServiceCatalogViewModel
+        vm: ServiceCatalogViewModel,
+        expandTag: String? = null
     ): RenderedTree {
         val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup()
         try {
@@ -634,20 +648,71 @@ class FixM2Svc001FixedCategoriesTest {
                 }
             }
             activity.setContentView(composeView)
-            Shadows.shadowOf(Looper.getMainLooper()).idle()
+            stepFrames()
             val dialog = ShadowDialog.getLatestDialog()
             assertNotNull("Expected service form AlertDialog to be shown", dialog)
             val dialogDecor = dialog!!.window!!.decorView
             val dialogRoot = findRootForTest(dialogDecor)!!.semanticsOwner.unmergedRootSemanticsNode
+            if (expandTag != null) {
+                val dialogTags = mutableSetOf<String>()
+                val dialogTexts = mutableSetOf<String>()
+                collectTagsAndTexts(dialogRoot, dialogTags, dialogTexts)
+                val anchorNode = findNodeByTag(dialogRoot, expandTag)
+                assertNotNull(
+                    "Expected dropdown anchor $expandTag; dialogTags=$dialogTags, dialogTexts=$dialogTexts",
+                    anchorNode
+                )
+                anchorNode!!.config[SemanticsActions.OnClick].action!!.invoke()
+                stepFrames()
+            }
             val tags = mutableSetOf<String>()
             val texts = mutableSetOf<String>()
-            collectTagsAndTexts(dialogRoot, tags, texts)
+            WindowInspector.getGlobalWindowViews().forEach { windowView ->
+                findAllRootsForTest(windowView).forEach { rootForTest ->
+                    collectTagsAndTexts(
+                        rootForTest.semanticsOwner.unmergedRootSemanticsNode,
+                        tags,
+                        texts
+                    )
+                }
+            }
             return RenderedTree(tags, texts)
         } finally {
             ShadowDialog.getLatestDialog()?.dismiss()
             controller.pause().stop().destroy()
             Shadows.shadowOf(Looper.getMainLooper()).idle()
         }
+    }
+
+    private fun stepFrames(count: Int = 5) {
+        val looper = Shadows.shadowOf(Looper.getMainLooper())
+        looper.idle()
+        repeat(count) {
+            looper.idleFor(Duration.ofMillis(16))
+            looper.idle()
+        }
+    }
+
+    private fun findAllRootsForTest(view: View): List<RootForTest> {
+        val roots = mutableListOf<RootForTest>()
+        if (view is RootForTest) {
+            roots.add(view)
+        }
+        if (view is ViewGroup) {
+            for (index in 0 until view.childCount) {
+                roots.addAll(findAllRootsForTest(view.getChildAt(index)))
+            }
+        }
+        return roots
+    }
+
+    private fun findNodeByTag(node: SemanticsNode, tag: String): SemanticsNode? {
+        if (node.config.getOrNull(SemanticsProperties.TestTag) == tag) return node
+        for (child in node.children) {
+            val found = findNodeByTag(child, tag)
+            if (found != null) return found
+        }
+        return null
     }
 
     private fun findRootForTest(view: View): RootForTest? {

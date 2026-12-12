@@ -255,6 +255,7 @@ class M2CustomerAndCatalogUiTest {
             onServiceBasePriceChange = vm::onServiceBasePriceChange,
             onServiceDurationChange = vm::onServiceDurationChange,
             onServiceDescriptionChange = vm::onServiceDescriptionChange,
+            onServiceOtherNoteChange = vm::onServiceOtherNoteChange,
             onSubmitService = vm::submitServiceForm,
             onDismissService = vm::dismissServiceDialog,
             onToggleServiceStatus = vm::toggleServiceStatus,

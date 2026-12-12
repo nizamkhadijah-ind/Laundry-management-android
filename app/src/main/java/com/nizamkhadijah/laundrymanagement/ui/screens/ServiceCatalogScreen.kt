@@ -33,13 +33,11 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -98,27 +96,28 @@ fun ServiceCatalogScreen(
     onServiceBasePriceChange: (String) -> Unit,
     onServiceDurationChange: (String) -> Unit,
     onServiceDescriptionChange: (String) -> Unit,
+    onServiceOtherNoteChange: (String) -> Unit = {},
     onSubmitService: () -> Unit,
     onDismissService: () -> Unit,
     onToggleServiceStatus: (ServiceItem) -> Unit,
     onDeleteService: (ServiceItem) -> Unit,
-    onOpenAddVariant: (ServiceItem) -> Unit,
-    onOpenEditVariant: (ServiceItem, ServiceVariant) -> Unit,
-    onVariantCodeChange: (String) -> Unit,
-    onVariantNameChange: (String) -> Unit,
-    onVariantPricingModeChange: (VariantPricingMode) -> Unit,
-    onVariantFixedPriceChange: (String) -> Unit,
-    onVariantAdjustmentTypeChange: (VariantAdjustmentType) -> Unit,
-    onVariantAdjustmentValueChange: (String) -> Unit,
-    onVariantRoundingModeChange: (WeightRoundingMode) -> Unit,
-    onVariantRoundingIncrementChange: (String) -> Unit,
-    onVariantMinWeightChange: (String) -> Unit,
-    onVariantMinFeeChange: (String) -> Unit,
-    onVariantCutoffTimeChange: (String) -> Unit,
-    onSubmitVariant: () -> Unit,
-    onDismissVariant: () -> Unit,
-    onToggleVariantStatus: (ServiceVariant) -> Unit,
-    onDeleteVariant: (ServiceVariant) -> Unit,
+    @Suppress("UNUSED_PARAMETER") onOpenAddVariant: (ServiceItem) -> Unit = {},
+    @Suppress("UNUSED_PARAMETER") onOpenEditVariant: (ServiceItem, ServiceVariant) -> Unit = { _, _ -> },
+    @Suppress("UNUSED_PARAMETER") onVariantCodeChange: (String) -> Unit = {},
+    @Suppress("UNUSED_PARAMETER") onVariantNameChange: (String) -> Unit = {},
+    @Suppress("UNUSED_PARAMETER") onVariantPricingModeChange: (VariantPricingMode) -> Unit = {},
+    @Suppress("UNUSED_PARAMETER") onVariantFixedPriceChange: (String) -> Unit = {},
+    @Suppress("UNUSED_PARAMETER") onVariantAdjustmentTypeChange: (VariantAdjustmentType) -> Unit = {},
+    @Suppress("UNUSED_PARAMETER") onVariantAdjustmentValueChange: (String) -> Unit = {},
+    @Suppress("UNUSED_PARAMETER") onVariantRoundingModeChange: (WeightRoundingMode) -> Unit = {},
+    @Suppress("UNUSED_PARAMETER") onVariantRoundingIncrementChange: (String) -> Unit = {},
+    @Suppress("UNUSED_PARAMETER") onVariantMinWeightChange: (String) -> Unit = {},
+    @Suppress("UNUSED_PARAMETER") onVariantMinFeeChange: (String) -> Unit = {},
+    @Suppress("UNUSED_PARAMETER") onVariantCutoffTimeChange: (String) -> Unit = {},
+    @Suppress("UNUSED_PARAMETER") onSubmitVariant: () -> Unit = {},
+    @Suppress("UNUSED_PARAMETER") onDismissVariant: () -> Unit = {},
+    @Suppress("UNUSED_PARAMETER") onToggleVariantStatus: (ServiceVariant) -> Unit = {},
+    @Suppress("UNUSED_PARAMETER") onDeleteVariant: (ServiceVariant) -> Unit = {},
     onOpenAddFee: () -> Unit,
     onOpenEditFee: (ServiceAdditionalFee) -> Unit,
     onFeeScopeChange: (FeeApplicabilityScope) -> Unit,
@@ -159,25 +158,9 @@ fun ServiceCatalogScreen(
         onBasePriceChange = onServiceBasePriceChange,
         onDurationChange = onServiceDurationChange,
         onDescriptionChange = onServiceDescriptionChange,
+        onOtherNoteChange = onServiceOtherNoteChange,
         onSubmit = onSubmitService,
         onDismiss = onDismissService
-    )
-
-    VariantFormDialog(
-        state = uiState.variantForm,
-        onCodeChange = onVariantCodeChange,
-        onNameChange = onVariantNameChange,
-        onPricingModeChange = onVariantPricingModeChange,
-        onFixedPriceChange = onVariantFixedPriceChange,
-        onAdjustmentTypeChange = onVariantAdjustmentTypeChange,
-        onAdjustmentValueChange = onVariantAdjustmentValueChange,
-        onRoundingModeChange = onVariantRoundingModeChange,
-        onRoundingIncrementChange = onVariantRoundingIncrementChange,
-        onMinWeightChange = onVariantMinWeightChange,
-        onMinFeeChange = onVariantMinFeeChange,
-        onCutoffTimeChange = onVariantCutoffTimeChange,
-        onSubmit = onSubmitVariant,
-        onDismiss = onDismissVariant
     )
 
     AdditionalFeeFormDialog(
@@ -439,20 +422,14 @@ fun ServiceCatalogScreen(
                         }
                     } else {
                         items(items = filteredServices, key = { "svc_${it.id}" }) { service ->
-                            ServiceWithVariantsCard(
+                            ServiceCatalogCard(
                                 service = service,
                                 categoryName = loadedSnapshot.resolveFixedCategory(service.categoryId).displayName,
-                                variants = loadedSnapshot.variantsByServiceId[service.id].orEmpty(),
                                 canManage = canManage,
                                 isMutating = uiState.mutatingItemId == service.id,
-                                mutatingVariantId = uiState.mutatingItemId,
                                 onEditService = { onOpenEditService(service) },
                                 onToggleServiceStatus = { onToggleServiceStatus(service) },
-                                onDeleteService = { onDeleteService(service) },
-                                onAddVariant = { onOpenAddVariant(service) },
-                                onEditVariant = { variant -> onOpenEditVariant(service, variant) },
-                                onToggleVariantStatus = onToggleVariantStatus,
-                                onDeleteVariant = onDeleteVariant
+                                onDeleteService = { onDeleteService(service) }
                             )
                         }
                     }
@@ -533,20 +510,14 @@ fun ServiceCatalogScreen(
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun ServiceWithVariantsCard(
+private fun ServiceCatalogCard(
     service: ServiceItem,
     categoryName: String,
-    variants: List<ServiceVariant>,
     canManage: Boolean,
     isMutating: Boolean,
-    mutatingVariantId: String?,
     onEditService: () -> Unit,
     onToggleServiceStatus: () -> Unit,
-    onDeleteService: () -> Unit,
-    onAddVariant: () -> Unit,
-    onEditVariant: (ServiceVariant) -> Unit,
-    onToggleVariantStatus: (ServiceVariant) -> Unit,
-    onDeleteVariant: (ServiceVariant) -> Unit
+    onDeleteService: () -> Unit
 ) {
     val isActive = service.status == CatalogStatus.ACTIVE
     Card(
@@ -610,6 +581,14 @@ private fun ServiceWithVariantsCard(
                 )
             }
 
+            if (!service.description.isNullOrBlank()) {
+                Text(
+                    text = "Keterangan: ${service.description}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+
             if (service.estimatedDurationMinutes != null) {
                 Text(
                     text = "Estimasi durasi: ${service.estimatedDurationMinutes} menit",
@@ -623,27 +602,12 @@ private fun ServiceWithVariantsCard(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    FilledTonalButton(
-                        onClick = onAddVariant,
-                        enabled = !isMutating,
-                        shape = LaundryTheme.shapes.button,
-                        modifier = Modifier
-                            .heightIn(min = 48.dp)
-                            .minimumInteractiveComponentSize()
-                            .testTag("catalog_add_variant_${service.id}")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Outlined.Add,
-                            contentDescription = null,
-                            modifier = Modifier.size(16.dp)
-                        )
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text(stringResource(R.string.catalog_add_variant))
-                    }
                     TextButton(
                         onClick = onEditService,
                         enabled = !isMutating,
-                        modifier = Modifier.minimumInteractiveComponentSize()
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .testTag("catalog_service_edit_${service.id}")
                     ) {
                         Icon(
                             imageVector = Icons.Outlined.Edit,
@@ -670,139 +634,6 @@ private fun ServiceWithVariantsCard(
                         modifier = Modifier
                             .minimumInteractiveComponentSize()
                             .testTag("catalog_service_delete_${service.id}")
-                    ) {
-                        Text(stringResource(R.string.catalog_action_delete))
-                    }
-                }
-            }
-
-            if (variants.isNotEmpty()) {
-                HorizontalDivider(color = LaundryTheme.colors.divider)
-                Text(
-                    text = "Varian (${variants.size})",
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                variants.forEach { variant ->
-                    VariantSummaryRow(
-                        variant = variant,
-                        canManage = canManage,
-                        isMutating = mutatingVariantId == variant.id,
-                        onEdit = { onEditVariant(variant) },
-                        onToggleStatus = { onToggleVariantStatus(variant) },
-                        onDelete = { onDeleteVariant(variant) }
-                    )
-                }
-            }
-        }
-    }
-}
-
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun VariantSummaryRow(
-    variant: ServiceVariant,
-    canManage: Boolean,
-    isMutating: Boolean,
-    onEdit: () -> Unit,
-    onToggleStatus: () -> Unit,
-    onDelete: () -> Unit
-) {
-    val isActive = variant.status == CatalogStatus.ACTIVE
-    val priceSummary = when (variant.pricingMode) {
-        VariantPricingMode.FIXED_PRICE ->
-            "Tetap ${M2Formatting.formatRupiah(variant.fixedPrice ?: 0L)}"
-        VariantPricingMode.PRICE_ADJUSTMENT -> {
-            val adjVal = variant.adjustmentValue ?: 0L
-            when (variant.adjustmentType) {
-                VariantAdjustmentType.FIXED_AMOUNT -> M2Formatting.formatSignedRupiah(adjVal)
-                VariantAdjustmentType.PERCENTAGE -> M2Formatting.formatBasisPointsPercent(adjVal)
-                null -> "-"
-            }
-        }
-    }
-    val ruleParts = buildList {
-        if (variant.weightRoundingMode != WeightRoundingMode.NONE && variant.weightRoundingIncrementGrams != null) {
-            add("${weightRoundingLabel(variant.weightRoundingMode)} ${variant.weightRoundingIncrementGrams}g")
-        }
-        if (variant.minimumWeightGrams != null) {
-            add("Min ${ServicePricingCalculator.formatGramsAsKilograms(variant.minimumWeightGrams)}")
-        }
-        if (variant.minimumFee != null) {
-            add("Min ${M2Formatting.formatRupiah(variant.minimumFee)}")
-        }
-        if (!variant.cutoffTime.isNullOrBlank()) {
-            add("Cutoff ${variant.cutoffTime}")
-        }
-    }
-
-    Surface(
-        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f),
-        shape = LaundryTheme.shapes.button,
-        modifier = Modifier
-            .fillMaxWidth()
-            .testTag("catalog_variant_row_${variant.id}")
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(10.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp)
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = "${variant.name} (${variant.variantCode})",
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier.weight(1f)
-                )
-                StatusIndicator(
-                    label = stringResource(
-                        if (isActive) R.string.catalog_status_active else R.string.catalog_status_inactive
-                    ),
-                    tone = if (isActive) StatusTone.SUCCESS else StatusTone.NEUTRAL
-                )
-            }
-            Text(
-                text = priceSummary,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.primary
-            )
-            if (ruleParts.isNotEmpty()) {
-                Text(
-                    text = ruleParts.joinToString(" • "),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-            if (canManage) {
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    TextButton(
-                        onClick = onEdit,
-                        enabled = !isMutating,
-                        modifier = Modifier.minimumInteractiveComponentSize()
-                    ) {
-                        Text(stringResource(R.string.catalog_action_edit))
-                    }
-                    TextButton(
-                        onClick = onToggleStatus,
-                        enabled = !isMutating,
-                        modifier = Modifier.minimumInteractiveComponentSize()
-                    ) {
-                        Text(
-                            stringResource(
-                                if (isActive) R.string.catalog_action_deactivate else R.string.catalog_action_activate
-                            )
-                        )
-                    }
-                    TextButton(
-                        onClick = onDelete,
-                        enabled = !isMutating,
-                        modifier = Modifier.minimumInteractiveComponentSize()
                     ) {
                         Text(stringResource(R.string.catalog_action_delete))
                     }
