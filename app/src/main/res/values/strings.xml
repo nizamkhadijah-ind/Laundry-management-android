@@ -494,6 +494,10 @@
     <string name="customer_notes_empty_desc">Catat masukan layanan, keluhan, atau informasi penting pelanggan.</string>
     <string name="customer_note_edit">Ubah</string>
     <string name="customer_note_archive">Arsipkan</string>
+    <string name="customer_note_delete">Hapus</string>
+    <string name="customer_note_delete_confirm_title">Hapus Catatan Permanen</string>
+    <string name="customer_note_delete_confirm_desc">Tindakan ini akan menghapus catatan pelanggan secara permanen dari database. Lanjutkan?</string>
+    <string name="customer_note_delete_confirm_action">Hapus Permanen</string>
     <string name="customer_note_archived_badge">Diarsipkan</string>
     <string name="customer_note_form_add_title">Tambah Catatan Pelanggan</string>
     <string name="customer_note_form_edit_title">Ubah Catatan Pelanggan</string>

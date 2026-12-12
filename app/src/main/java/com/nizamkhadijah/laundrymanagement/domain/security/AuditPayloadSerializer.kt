@@ -177,6 +177,17 @@ object AuditPayloadSerializer {
         AuditAction.CUSTOMER_NOTE_ARCHIVED to setOf(
             "status"
         ),
+        AuditAction.CUSTOMER_NOTE_DELETED to setOf(
+            "id",
+            "business_id",
+            "customer_id",
+            "note_type",
+            "content",
+            "created_by_user_id",
+            "created_at",
+            "updated_at",
+            "status"
+        ),
         AuditAction.CUSTOMER_PREFERENCE_UPSERTED to setOf(
             "customer_id",
             "preference_key",

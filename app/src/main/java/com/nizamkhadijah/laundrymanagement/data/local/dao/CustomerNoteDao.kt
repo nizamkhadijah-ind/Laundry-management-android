@@ -45,4 +45,12 @@ interface CustomerNoteDao {
 
     @Query("SELECT COUNT(*) FROM customer_notes")
     suspend fun countAll(): Int
+
+    @Query(
+        """
+        DELETE FROM customer_notes
+        WHERE business_id = :businessId AND id = :noteId
+        """
+    )
+    fun deleteByIdSync(businessId: String, noteId: String): Int
 }

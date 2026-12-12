@@ -118,6 +118,9 @@ fun CustomersScreen(
     onSubmitNote: () -> Unit = {},
     onDismissNote: () -> Unit = {},
     onArchiveNote: (CustomerNote) -> Unit = {},
+    onDeleteNote: (CustomerNote) -> Unit = {},
+    onConfirmDeleteNote: () -> Unit = {},
+    onDismissDeleteNote: () -> Unit = {},
     onOpenAddPreference: (String) -> Unit = {},
     onOpenEditPreference: (CustomerPreference) -> Unit = {},
     onPreferenceKeyChange: (String) -> Unit = {},
@@ -176,6 +179,12 @@ fun CustomersScreen(
         onContentChange = onNoteContentChange,
         onSubmit = onSubmitNote,
         onDismiss = onDismissNote
+    )
+
+    CustomerNoteDeleteConfirmDialog(
+        state = uiState.noteDeleteDialog,
+        onConfirm = onConfirmDeleteNote,
+        onDismiss = onDismissDeleteNote
     )
 
     CustomerPreferenceFormDialog(
@@ -249,7 +258,8 @@ fun CustomersScreen(
                             onDeletePreference = onDeletePreference,
                             onAddFollowUp = onOpenAddFollowUp,
                             onCompleteFollowUp = onCompleteFollowUp,
-                            onCancelFollowUp = onCancelFollowUp
+                            onCancelFollowUp = onCancelFollowUp,
+                             onDeleteNote = onDeleteNote
                         )
                     } else {
                         Box(
@@ -286,7 +296,8 @@ fun CustomersScreen(
                     onDeletePreference = onDeletePreference,
                     onAddFollowUp = onOpenAddFollowUp,
                     onCompleteFollowUp = onCompleteFollowUp,
-                    onCancelFollowUp = onCancelFollowUp
+                    onCancelFollowUp = onCancelFollowUp,
+                             onDeleteNote = onDeleteNote
                 )
             } else {
                 CustomerListPane(

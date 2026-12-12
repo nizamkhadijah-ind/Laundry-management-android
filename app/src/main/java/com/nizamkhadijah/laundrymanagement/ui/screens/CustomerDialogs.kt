@@ -19,6 +19,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.WarningAmber
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -53,6 +54,7 @@ import com.nizamkhadijah.laundrymanagement.ui.viewmodel.CreditLimitDialogState
 import com.nizamkhadijah.laundrymanagement.ui.viewmodel.CreditLimitMode
 import com.nizamkhadijah.laundrymanagement.ui.viewmodel.CustomerFollowUpFormState
 import com.nizamkhadijah.laundrymanagement.ui.viewmodel.CustomerFormDialogState
+import com.nizamkhadijah.laundrymanagement.ui.viewmodel.CustomerNoteDeleteConfirmState
 import com.nizamkhadijah.laundrymanagement.ui.viewmodel.CustomerNoteFormState
 import com.nizamkhadijah.laundrymanagement.ui.viewmodel.CustomerPreferenceFormState
 import com.nizamkhadijah.laundrymanagement.ui.viewmodel.CustomerStatusConfirmState
@@ -533,6 +535,54 @@ internal fun CustomerStatusConfirmDialog(
                 modifier = Modifier
                     .heightIn(min = 48.dp)
                     .minimumInteractiveComponentSize()
+            ) {
+                Text(stringResource(R.string.customer_form_cancel))
+            }
+        }
+    )
+}
+
+@Composable
+internal fun CustomerNoteDeleteConfirmDialog(
+    state: CustomerNoteDeleteConfirmState,
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    if (!state.isVisible || state.note == null) return
+
+    AlertDialog(
+        onDismissRequest = { if (!state.isSubmitting) onDismiss() },
+        modifier = Modifier.testTag("customer_note_delete_confirm_dialog"),
+        title = {
+            Text(text = stringResource(R.string.customer_note_delete_confirm_title))
+        },
+        text = {
+            Text(text = stringResource(R.string.customer_note_delete_confirm_desc))
+        },
+        confirmButton = {
+            Button(
+                onClick = onConfirm,
+                enabled = !state.isSubmitting,
+                colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
+                modifier = Modifier
+                    .heightIn(min = 48.dp)
+                    .minimumInteractiveComponentSize()
+                    .testTag("customer_note_delete_confirm_button")
+            ) {
+                Text(
+                    text = stringResource(R.string.customer_note_delete_confirm_action),
+                    color = MaterialTheme.colorScheme.onError
+                )
+            }
+        },
+        dismissButton = {
+            TextButton(
+                onClick = onDismiss,
+                enabled = !state.isSubmitting,
+                modifier = Modifier
+                    .heightIn(min = 48.dp)
+                    .minimumInteractiveComponentSize()
+                    .testTag("customer_note_delete_cancel_button")
             ) {
                 Text(stringResource(R.string.customer_form_cancel))
             }

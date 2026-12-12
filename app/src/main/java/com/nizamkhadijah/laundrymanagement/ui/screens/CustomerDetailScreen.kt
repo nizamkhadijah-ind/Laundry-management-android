@@ -91,6 +91,7 @@ internal fun CustomerDetailPane(
     onAddFollowUp: (String) -> Unit,
     onCompleteFollowUp: (CustomerFollowUp) -> Unit,
     onCancelFollowUp: (CustomerFollowUp) -> Unit,
+    onDeleteNote: (CustomerNote) -> Unit,
     modifier: Modifier = Modifier
 ) {
     if (showBackButton) {
@@ -223,7 +224,8 @@ internal fun CustomerDetailPane(
                             note = note,
                             isMutating = uiState.mutatingNoteId == note.id,
                             onEdit = { onEditNote(note) },
-                            onArchive = { onArchiveNote(note) }
+                            onArchive = { onArchiveNote(note) },
+                            onDelete = { onDeleteNote(note) }
                         )
                     }
                 }
@@ -626,7 +628,8 @@ private fun CustomerNoteCard(
     note: CustomerNote,
     isMutating: Boolean,
     onEdit: () -> Unit,
-    onArchive: () -> Unit
+    onArchive: () -> Unit,
+    onDelete: () -> Unit
 ) {
     val isArchived = note.status == CustomerNoteStatus.ARCHIVED
     Card(
@@ -670,12 +673,12 @@ private fun CustomerNoteCard(
                 color = MaterialTheme.colorScheme.onSurface
             )
 
-            if (!isArchived) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.End,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.End,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                if (!isArchived) {
                     TextButton(
                         onClick = onEdit,
                         enabled = !isMutating,
@@ -694,6 +697,18 @@ private fun CustomerNoteCard(
                     ) {
                         Text(stringResource(R.string.customer_note_archive))
                     }
+                }
+                TextButton(
+                    onClick = onDelete,
+                    enabled = !isMutating,
+                    colors = androidx.compose.material3.ButtonDefaults.textButtonColors(
+                        contentColor = MaterialTheme.colorScheme.error
+                    ),
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .testTag("customer_note_delete_${note.id}")
+                ) {
+                    Text(stringResource(R.string.customer_note_delete))
                 }
             }
         }

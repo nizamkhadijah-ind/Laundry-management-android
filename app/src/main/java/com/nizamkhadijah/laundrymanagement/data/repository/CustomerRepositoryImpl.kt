@@ -1106,6 +1106,96 @@ class CustomerRepositoryImpl(
         }
     }
 
+    override suspend fun deleteNote(noteId: String): CustomerNoteMutationResult {
+        val trimmedNoteId = noteId.trim()
+        if (trimmedNoteId.isEmpty()) return CustomerNoteMutationResult.NotFound
+
+        val lease = sessionStore.acquireMutationLease()
+            ?: return CustomerNoteMutationResult.UnauthenticatedSession
+
+        return try {
+            val session = lease.session
+            if (isInvalidSessionShape(session)) return CustomerNoteMutationResult.InvalidSession
+
+            writeMutex.withLock {
+                withContext(ioDispatcher) {
+                    coroutineContext.ensureActive()
+                    lease.invalidationReasonOrNull()?.let { return@withContext it.toNoteMutationRejection() }
+
+                    try {
+                        val nowUtcMillis = utcTimeProvider()
+                        coroutineContext.ensureActive()
+                        when (
+                            val execution = sessionStore.executeWithVerifiedLease(lease) {
+                                database.runInTransaction(
+                                    Callable {
+                                        val auth = validateAuthorizedCustomerActorSync(session)
+                                        if (auth.rejection != null) {
+                                            return@Callable auth.rejection.toNoteMutationResult()
+                                        }
+                                        val businessId = auth.business!!.id
+                                        val actor = auth.actor!!
+                                        val existing = customerNoteDao.getByIdSync(businessId, trimmedNoteId)
+                                            ?: return@Callable CustomerNoteMutationResult.NotFound
+
+                                        val snapshotBefore = mapOf(
+                                            "id" to existing.id,
+                                            "business_id" to existing.businessId,
+                                            "customer_id" to existing.customerId,
+                                            "note_type" to existing.noteType,
+                                            "content" to existing.content,
+                                            "created_by_user_id" to existing.createdByUserId,
+                                            "created_at" to existing.createdAt,
+                                            "updated_at" to existing.updatedAt,
+                                            "status" to existing.status
+                                        )
+
+                                        auditLogDao.insertSync(
+                                            AuditLogEntity(
+                                                id = uuidGenerator(),
+                                                businessId = businessId,
+                                                actorUserId = actor.id,
+                                                actorType = AuditActorType.USER.name,
+                                                action = AuditAction.CUSTOMER_NOTE_DELETED,
+                                                entityType = AuditEntityType.CUSTOMER_NOTE,
+                                                entityId = existing.id,
+                                                beforeData = AuditPayloadSerializer.serializeForAction(
+                                                    action = AuditAction.CUSTOMER_NOTE_DELETED,
+                                                    fields = snapshotBefore
+                                                ),
+                                                afterData = null,
+                                                reason = null,
+                                                deviceId = resolveValidatedDeviceIdSync(businessId, session),
+                                                correlationId = null,
+                                                createdAt = nowUtcMillis
+                                            )
+                                        )
+
+                                        val deletedCount = customerNoteDao.deleteByIdSync(businessId, trimmedNoteId)
+                                        if (deletedCount != 1) {
+                                            throw IllegalStateException("Gagal menghapus catatan pelanggan (jumlah baris terhapus: $deletedCount).")
+                                        }
+
+                                        CustomerNoteMutationResult.Success(existing.toDomain())
+                                    }
+                                )
+                            }
+                        ) {
+                            is LeaseExecutionResult.Executed -> execution.value
+                            is LeaseExecutionResult.Invalidated -> execution.reason.toNoteMutationRejection()
+                        }
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        CustomerNoteMutationResult.DatabaseError("Gagal menghapus catatan pelanggan.", e)
+                    }
+                }
+            }
+        } finally {
+            lease.close()
+        }
+    }
+
     override suspend fun upsertPreference(
         customerId: String,
         key: String,

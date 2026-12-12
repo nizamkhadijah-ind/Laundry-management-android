@@ -91,6 +91,12 @@ data class CustomerStatusConfirmState(
     val isSubmitting: Boolean = false
 )
 
+data class CustomerNoteDeleteConfirmState(
+    val isVisible: Boolean = false,
+    val note: CustomerNote? = null,
+    val isSubmitting: Boolean = false
+)
+
 data class CustomerNoteFormState(
     val isVisible: Boolean = false,
     val customerId: String = "",
@@ -147,6 +153,7 @@ data class CustomerManagementUiState(
     val creditLimitDialog: CreditLimitDialogState = CreditLimitDialogState(),
     val statusConfirmDialog: CustomerStatusConfirmState = CustomerStatusConfirmState(),
     val noteForm: CustomerNoteFormState = CustomerNoteFormState(),
+    val noteDeleteDialog: CustomerNoteDeleteConfirmState = CustomerNoteDeleteConfirmState(),
     val preferenceForm: CustomerPreferenceFormState = CustomerPreferenceFormState(),
     val followUpForm: CustomerFollowUpFormState = CustomerFollowUpFormState(),
     val feedbackMessage: String? = null,
@@ -985,6 +992,93 @@ class CustomerManagementViewModel(
         }
     }
 
+    fun requestDeleteNote(note: CustomerNote) {
+        if (mutationInFlight || _uiState.value.mutatingNoteId != null) return
+        _uiState.update {
+            it.copy(
+                noteDeleteDialog = CustomerNoteDeleteConfirmState(
+                    isVisible = true,
+                    note = note,
+                    isSubmitting = false
+                )
+            )
+        }
+    }
+
+    fun dismissDeleteNoteDialog() {
+        if (_uiState.value.noteDeleteDialog.isSubmitting) return
+        _uiState.update {
+            it.copy(noteDeleteDialog = CustomerNoteDeleteConfirmState())
+        }
+    }
+
+    fun confirmDeleteNote() {
+        val dialog = _uiState.value.noteDeleteDialog
+        if (!dialog.isVisible || dialog.note == null || dialog.isSubmitting || mutationInFlight) return
+        deleteNoteInternal(dialog.note)
+    }
+
+    fun deleteNote(note: CustomerNote) {
+        if (mutationInFlight || _uiState.value.mutatingNoteId != null) return
+        deleteNoteInternal(note)
+    }
+
+    private fun deleteNoteInternal(note: CustomerNote) {
+        mutationInFlight = true
+        _uiState.update {
+            it.copy(
+                noteDeleteDialog = it.noteDeleteDialog.copy(isSubmitting = true),
+                mutatingNoteId = note.id
+            )
+        }
+        viewModelScope.launch {
+            try {
+                when (val result = customerRepository.deleteNote(note.id)) {
+                    is CustomerNoteMutationResult.Success -> {
+                        _uiState.update {
+                            it.copy(
+                                noteDeleteDialog = CustomerNoteDeleteConfirmState(),
+                                mutatingNoteId = null,
+                                feedbackMessage = "Catatan berhasil dihapus permanen.",
+                                isFeedbackError = false
+                            )
+                        }
+                        loadCustomerDetail(note.customerId)
+                    }
+                    else -> {
+                        val msg = when (result) {
+                            is CustomerNoteMutationResult.InvalidInput -> result.message
+                            is CustomerNoteMutationResult.DatabaseError -> result.message
+                            CustomerNoteMutationResult.PermissionDenied -> "Akses ditolak."
+                            CustomerNoteMutationResult.NotFound -> "Catatan tidak ditemukan."
+                            else -> "Gagal menghapus catatan."
+                        }
+                        _uiState.update {
+                            it.copy(
+                                noteDeleteDialog = CustomerNoteDeleteConfirmState(),
+                                mutatingNoteId = null,
+                                feedbackMessage = msg,
+                                isFeedbackError = true
+                            )
+                        }
+                    }
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _uiState.update {
+                    it.copy(
+                        noteDeleteDialog = CustomerNoteDeleteConfirmState(),
+                        mutatingNoteId = null,
+                        feedbackMessage = e.message ?: "Gagal menghapus catatan.",
+                        isFeedbackError = true
+                    )
+                }
+            } finally {
+                mutationInFlight = false
+            }
+        }
+    }
     fun openAddPreferenceDialog(customerId: String) {
         _uiState.update {
             it.copy(

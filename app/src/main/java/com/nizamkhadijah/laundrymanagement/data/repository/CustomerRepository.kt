@@ -75,6 +75,8 @@ interface CustomerRepository {
 
     suspend fun archiveNote(noteId: String): CustomerNoteMutationResult
 
+    suspend fun deleteNote(noteId: String): CustomerNoteMutationResult
+
     suspend fun upsertPreference(
         customerId: String,
         key: String,
