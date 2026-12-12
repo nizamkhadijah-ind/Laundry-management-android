@@ -4156,36 +4156,35 @@ Aturan:
 
 ### H2. `license_cache`
 
-MVP Lanjutan
+**MVP Inti terbatas — prerequisite entitlement pembuatan order M3 (DEC-132).** Bukan implementasi penuh registrasi, subscription, atau admin pusat.
 
-Menyimpan salinan hak lisensi yang telah diverifikasi server.
+Menyimpan snapshot lisensi dan entitlement yang ditandatangani server. Server H24/H17 tetap authoritative; H2 hanya cache lokal terverifikasi dan tidak memiliki FK lintas database.
 
-| Kolom                         | Tipe    | Ketentuan                           |
-| ----------------------------- | ------- | ----------------------------------- |
-| id                            | TEXT    | PK                                  |
-| business_id                   | TEXT    | Wajib, FK ke businesses             |
-| central_license_id            | TEXT    | Wajib                               |
-| license_status                | TEXT    | ACTIVE, EXPIRED, SUSPENDED, REVOKED |
-| package_code                  | TEXT    | Nullable                            |
-| feature_entitlements_snapshot | TEXT    | JSON                                |
-| license_version               | INTEGER | Wajib                               |
-| issued_at                     | INTEGER | Wajib                               |
-| valid_until                   | INTEGER | Nullable                            |
-| last_validated_at             | INTEGER | Nullable                            |
-| signature_payload             | TEXT    | Wajib                               |
-| signature_algorithm           | TEXT    | Wajib                               |
-| created_at                    | INTEGER | Wajib                               |
-| updated_at                    | INTEGER | Wajib                               |
+| Kolom | Tipe | Ketentuan |
+|---|---|---|
+| id | TEXT | PK UUIDv4 |
+| business_id | TEXT | NOT NULL; FK A1 businesses(id); tenant scope |
+| central_license_id | TEXT | NOT NULL; opaque server ID, bukan FK |
+| license_status | TEXT | NOT NULL; ACTIVE/EXPIRED/SUSPENDED/REVOKED |
+| package_code | TEXT | Nullable snapshot |
+| feature_entitlements_snapshot | TEXT | NOT NULL JSON schema v1; wajib memuat order_create.enabled dan order_create.mode (UNLIMITED/PARTNER_CREDIT) |
+| license_version | INTEGER | NOT NULL; >0; monotonik, versi cache tidak boleh mundur |
+| issued_at | INTEGER | NOT NULL; UTC epoch milliseconds |
+| valid_until | INTEGER | Nullable; UTC epoch milliseconds |
+| last_validated_at | INTEGER | NOT NULL untuk entitlement order; UTC epoch milliseconds |
+| signature_payload | TEXT | NOT NULL; Base64 DER ECDSA signature atas canonical versioned claims |
+| signature_algorithm | TEXT | NOT NULL; ECDSA_P256_SHA256 pada MVP |
+| signing_key_id | TEXT | NOT NULL; menunjuk pinned public key yang disediakan aplikasi |
+| created_at | INTEGER | NOT NULL; UTC epoch milliseconds |
+| updated_at | INTEGER | NOT NULL; UTC epoch milliseconds |
 
 Aturan:
-
-* Hak fitur tidak boleh ditentukan hanya dari data yang dapat diedit pengguna.
-
-* Snapshot harus diverifikasi menggunakan tanda tangan digital server.
-
-* Lisensi yang kedaluwarsa tidak menghapus data usaha.
-
-* Kebijakan penggunaan offline harus memiliki batas validasi dan perilaku yang jelas.
+- Signature diverifikasi sebelum cache dipakai; business, license ID/version, entitlement payload, dan key ID harus cocok. Key rotation memerlukan app release dengan overlap key; dynamic keyset/server deployment di luar scope M3.
+- Untuk order create, license_status harus ACTIVE; order_create.enabled=true; mode harus tepat UNLIMITED atau PARTNER_CREDIT. Hilang/unknown/disabled menolak order.
+- Offline validity berakhir pada batas lebih awal dari valid_until (bila ada) dan last_validated_at + 30 hari. last_validated_at yang tidak ada atau batas terlewati menolak order baru.
+- Cache tidak boleh menambah hak fitur; H24/H17 server tetap sumber kebenaran. Tidak ada FK ke server.
+- Jika lisensi tidak valid/kedaluwarsa, histori dan data usaha tidak dihapus; backup/export tetap dapat diakses.
+- H2 migration Room v8→v9 bersama E11–E15 sebagai slice entitlement minimum M3; DDL server tidak termasuk.
 
 ### H3. `central_approval_request_queue`
 
