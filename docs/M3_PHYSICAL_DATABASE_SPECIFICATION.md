@@ -31,7 +31,7 @@ Required integrity:
 - B10 unique (business_id,id), (business_id,order_number), (business_id,idempotency_key); B11 unique (business_id,id) and (business_id,order_id,id); B13 unique (business_id,order_id,revision_number).
 - B12 item reference uses composite (business_id,order_id,order_item_id) to B11(business_id,order_id,id).
 - RESTRICT historical references; no cascade deletion of order or child history.
-- B13 append-only. B10/B11/B12 mutation only through audited revision transaction.
+- B13 append-only and protected by no-UPDATE/no-DELETE triggers. B10/B11/B12 mutation is permitted only through the internal order-revision repository transaction, which writes before/after snapshots, reason, actor, approval and A6 audit atomically. SQLite v7 triggers validate row shape/amounts but do not prove that an A6 event exists for every B10/B11/B12 update; therefore keep write DAOs internal, expose no direct UI/master-data mutation path, and test rollback if B13/A6 insert fails. This is an application transaction invariant, not a claim that the current schema enforces it by itself.
 - B10 totals reconcile to B11/B12; trigger guards validate shape and nonnegative amounts, while application transaction verifies aggregate invariants.
 - Minimum-one-item is enforced by order-creation use case transaction and acceptance tests; it cannot be proven by a simple row CHECK on B10.
 
