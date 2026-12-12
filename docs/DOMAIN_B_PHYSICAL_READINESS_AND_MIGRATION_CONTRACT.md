@@ -163,3 +163,14 @@ The implementation handoff and SQLite structural DDL/trigger reference are maint
 ## Status correction — M1 prerequisite gates
 
 M1-05 (A6 `audit_logs`) and M1-06 (A7 `onboarding_progress`) are **PASS**. They are closed and must not be reopened or repeated as prerequisites for Domain B. Domain B v6→v7 schema/migration implementation is present under DOC-046 and DOC-047, and the structural CI suite passed at run #282. Physical-device verification and full M3 order runtime remain open.
+
+## Addendum DEC-139 — Customer number ownership and nullability (12 Desember 2026)
+
+This addendum supersedes the earlier B1 clauses that required a non-empty, automatically allocated `customer_number`. Target contract:
+- `customer_number` is nullable. SQL NULL means the customer has not been assigned a member number. Empty/whitespace-only strings are invalid; do not encode “unassigned” as an empty string.
+- Staff may create a customer with `customer_number = NULL`; staff may read an assigned number but cannot assign or change it.
+- Only an active OWNER in the same business may assign or change a number. The number must be unique within that business. Preserve the existing tenant-scoped unique key/index; SQLite UNIQUE permits multiple NULL values.
+- Assignment/change must be authorized in the repository/use-case layer (not UI-only), tenant-scoped, atomic with audit evidence (actor, timestamp, old value, new value, reason). It must not change customer identity or historical order snapshots.
+- Remove all customer-number allocators, prefixes, counters, generators, automatic fallback, and automatic fill behavior. This rule applies only to customer member numbers, never to G3 document/order numbering.
+- Existing Room v7 schema and migration history are immutable. DEC-139 does not authorize changing v7 DDL/schema export or adding customer-table work to G3 v7→v8. A dedicated customer schema/data migration must be designed and assigned a Room version separately; do not assume or implement v12→v13 until the full migration plan and impact audit are approved.
+- Until that dedicated migration is implemented and accepted, do not ship partial runtime behavior that writes NULL against the current NOT NULL schema. G3 remains independently implementable under DEC-137.
