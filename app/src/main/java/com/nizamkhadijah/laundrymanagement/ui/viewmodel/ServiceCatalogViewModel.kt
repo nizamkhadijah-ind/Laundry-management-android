@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.nizamkhadijah.laundrymanagement.data.repository.ServiceCatalogRepository
+import com.nizamkhadijah.laundrymanagement.domain.catalog.FixedServiceCategory
 import com.nizamkhadijah.laundrymanagement.domain.catalog.ServicePricingCalculator
 import com.nizamkhadijah.laundrymanagement.domain.model.CatalogDeleteResult
 import com.nizamkhadijah.laundrymanagement.domain.model.CatalogStatus
@@ -14,8 +15,6 @@ import com.nizamkhadijah.laundrymanagement.domain.model.ServiceAdditionalFee
 import com.nizamkhadijah.laundrymanagement.domain.model.ServiceAdditionalFeeMutationResult
 import com.nizamkhadijah.laundrymanagement.domain.model.ServiceCatalogQueryResult
 import com.nizamkhadijah.laundrymanagement.domain.model.ServiceCatalogSnapshot
-import com.nizamkhadijah.laundrymanagement.domain.model.ServiceCategory
-import com.nizamkhadijah.laundrymanagement.domain.model.ServiceCategoryMutationResult
 import com.nizamkhadijah.laundrymanagement.domain.model.ServiceItem
 import com.nizamkhadijah.laundrymanagement.domain.model.ServiceMutationResult
 import com.nizamkhadijah.laundrymanagement.domain.model.ServicePricingMode
@@ -37,26 +36,16 @@ import kotlinx.coroutines.launch
 
 enum class ServiceCatalogTab {
     SERVICES,
-    CATEGORIES,
     FEES,
     SIMULATOR
 }
 
-data class CategoryFormDialogState(
-    val isVisible: Boolean = false,
-    val editingCategoryId: String? = null,
-    val code: String = "",
-    val name: String = "",
-    val description: String = "",
-    val sortOrderInput: String = "0",
-    val isSubmitting: Boolean = false,
-    val error: String? = null
-)
-
 data class ServiceFormDialogState(
     val isVisible: Boolean = false,
     val editingServiceId: String? = null,
-    val categoryId: String = "",
+    val selectedFixedCategory: FixedServiceCategory = FixedServiceCategory.KILOAN,
+    val initialResolvedCategory: FixedServiceCategory? = null,
+    val preservedLegacyCategoryId: String? = null,
     val serviceCode: String = "",
     val name: String = "",
     val unitCode: ServiceUnitCode = ServiceUnitCode.KG,
@@ -118,14 +107,13 @@ data class PriceSimulatorUiState(
 data class ServiceCatalogUiState(
     val isOpen: Boolean = false,
     val activeTab: ServiceCatalogTab = ServiceCatalogTab.SERVICES,
-    val selectedCategoryFilterId: String? = null,
+    val selectedCategoryFilter: FixedServiceCategory? = null,
     val isLoading: Boolean = false,
     val errorMessage: String? = null,
     val snapshot: ServiceCatalogSnapshot? = null,
     val mutatingItemId: String? = null,
     val feedbackMessage: String? = null,
     val isFeedbackError: Boolean = false,
-    val categoryForm: CategoryFormDialogState = CategoryFormDialogState(),
     val serviceForm: ServiceFormDialogState = ServiceFormDialogState(),
     val variantForm: VariantFormDialogState = VariantFormDialogState(),
     val feeForm: AdditionalFeeFormDialogState = AdditionalFeeFormDialogState(),
@@ -162,7 +150,6 @@ class ServiceCatalogViewModel(
         _uiState.update {
             it.copy(
                 isOpen = false,
-                categoryForm = CategoryFormDialogState(),
                 serviceForm = ServiceFormDialogState(),
                 variantForm = VariantFormDialogState(),
                 feeForm = AdditionalFeeFormDialogState()
@@ -181,8 +168,8 @@ class ServiceCatalogViewModel(
         }
     }
 
-    fun selectCategoryFilter(categoryId: String?) {
-        _uiState.update { it.copy(selectedCategoryFilterId = categoryId) }
+    fun selectCategoryFilter(category: FixedServiceCategory?) {
+        _uiState.update { it.copy(selectedCategoryFilter = category) }
     }
 
     fun dismissFeedback() {
@@ -243,246 +230,32 @@ class ServiceCatalogViewModel(
         }
     }
 
-    // ---- Categories (B6) ----
-
-    fun openAddCategoryDialog() {
-        val nextSortOrder = (_uiState.value.snapshot?.categories?.maxOfOrNull { it.sortOrder } ?: -1) + 1
-        _uiState.update {
-            it.copy(
-                categoryForm = CategoryFormDialogState(
-                    isVisible = true,
-                    sortOrderInput = nextSortOrder.coerceAtLeast(0).toString()
-                )
-            )
-        }
-    }
-
-    fun openEditCategoryDialog(category: ServiceCategory) {
-        _uiState.update {
-            it.copy(
-                categoryForm = CategoryFormDialogState(
-                    isVisible = true,
-                    editingCategoryId = category.id,
-                    code = category.code,
-                    name = category.name,
-                    description = category.description.orEmpty(),
-                    sortOrderInput = category.sortOrder.toString()
-                )
-            )
-        }
-    }
-
-    fun dismissCategoryDialog() {
-        if (_uiState.value.categoryForm.isSubmitting) return
-        _uiState.update { it.copy(categoryForm = CategoryFormDialogState()) }
-    }
-
-    fun onCategoryCodeChange(value: String) {
-        _uiState.update { state ->
-            if (state.categoryForm.isSubmitting) return@update state
-            state.copy(categoryForm = state.categoryForm.copy(code = value, error = null))
-        }
-    }
-
-    fun onCategoryNameChange(value: String) {
-        _uiState.update { state ->
-            if (state.categoryForm.isSubmitting) return@update state
-            state.copy(categoryForm = state.categoryForm.copy(name = value, error = null))
-        }
-    }
-
-    fun onCategoryDescriptionChange(value: String) {
-        _uiState.update { state ->
-            if (state.categoryForm.isSubmitting) return@update state
-            state.copy(categoryForm = state.categoryForm.copy(description = value, error = null))
-        }
-    }
-
-    fun onCategorySortOrderChange(value: String) {
-        val digits = value.filter { it.isDigit() }
-        _uiState.update { state ->
-            if (state.categoryForm.isSubmitting) return@update state
-            state.copy(categoryForm = state.categoryForm.copy(sortOrderInput = digits, error = null))
-        }
-    }
-
-    fun submitCategoryForm() {
-        val form = _uiState.value.categoryForm
-        if (mutationInFlight || form.isSubmitting || !form.isVisible) return
-
-        val sortOrder = form.sortOrderInput.trim().ifEmpty { "0" }.toIntOrNull()
-        if (sortOrder == null || sortOrder < 0) {
-            _uiState.update {
-                it.copy(categoryForm = form.copy(error = "Urutan tampil harus berupa angka ≥ 0."))
-            }
-            return
-        }
-
-        mutationInFlight = true
-        _uiState.update { it.copy(categoryForm = form.copy(isSubmitting = true, error = null)) }
-
-        viewModelScope.launch {
-            try {
-                val result = if (form.editingCategoryId == null) {
-                    serviceCatalogRepository.createCategory(
-                        code = form.code,
-                        name = form.name,
-                        description = form.description.trim().ifEmpty { null },
-                        sortOrder = sortOrder
-                    )
-                } else {
-                    serviceCatalogRepository.updateCategory(
-                        categoryId = form.editingCategoryId,
-                        code = form.code,
-                        name = form.name,
-                        description = form.description.trim().ifEmpty { null },
-                        sortOrder = sortOrder
-                    )
-                }
-                when (result) {
-                    is ServiceCategoryMutationResult.Success -> {
-                        _uiState.update {
-                            it.copy(
-                                categoryForm = CategoryFormDialogState(),
-                                feedbackMessage = "Kategori ${result.category.name} berhasil disimpan.",
-                                isFeedbackError = false
-                            )
-                        }
-                        refreshCatalog()
-                    }
-                    is ServiceCategoryMutationResult.InvalidInput -> {
-                        _uiState.update {
-                            it.copy(categoryForm = form.copy(isSubmitting = false, error = result.message))
-                        }
-                    }
-                    ServiceCategoryMutationResult.DuplicateCode -> {
-                        _uiState.update {
-                            it.copy(
-                                categoryForm = form.copy(
-                                    isSubmitting = false,
-                                    error = "Kode kategori sudah digunakan."
-                                )
-                            )
-                        }
-                    }
-                    ServiceCategoryMutationResult.PermissionDenied -> {
-                        _uiState.update {
-                            it.copy(
-                                categoryForm = form.copy(
-                                    isSubmitting = false,
-                                    error = "Hanya OWNER atau karyawan berizin Kelola Pengaturan yang dapat mengubah katalog."
-                                )
-                            )
-                        }
-                    }
-                    ServiceCategoryMutationResult.NotFound -> {
-                        _uiState.update {
-                            it.copy(
-                                categoryForm = form.copy(
-                                    isSubmitting = false,
-                                    error = "Kategori tidak ditemukan."
-                                )
-                            )
-                        }
-                    }
-                    ServiceCategoryMutationResult.UnauthenticatedSession,
-                    ServiceCategoryMutationResult.InvalidSession -> {
-                        _uiState.update {
-                            it.copy(
-                                categoryForm = form.copy(
-                                    isSubmitting = false,
-                                    error = "Sesi aktif tidak valid."
-                                )
-                            )
-                        }
-                    }
-                    is ServiceCategoryMutationResult.DatabaseError -> {
-                        _uiState.update {
-                            it.copy(categoryForm = form.copy(isSubmitting = false, error = result.message))
-                        }
-                    }
-                }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                _uiState.update {
-                    it.copy(
-                        categoryForm = form.copy(
-                            isSubmitting = false,
-                            error = e.message ?: "Gagal menyimpan kategori."
-                        )
-                    )
-                }
-            } finally {
-                mutationInFlight = false
-            }
-        }
-    }
-
-    fun toggleCategoryStatus(category: ServiceCategory) {
-        if (mutationInFlight || _uiState.value.mutatingItemId != null) return
-        val nextStatus = if (category.status == CatalogStatus.ACTIVE) CatalogStatus.INACTIVE else CatalogStatus.ACTIVE
-        mutationInFlight = true
-        _uiState.update { it.copy(mutatingItemId = category.id) }
-        viewModelScope.launch {
-            try {
-                when (val result = serviceCatalogRepository.setCategoryStatus(category.id, nextStatus)) {
-                    is ServiceCategoryMutationResult.Success -> {
-                        _uiState.update {
-                            it.copy(
-                                mutatingItemId = null,
-                                feedbackMessage = "Status kategori ${result.category.name} diperbarui.",
-                                isFeedbackError = false
-                            )
-                        }
-                        refreshCatalog()
-                    }
-                    else -> {
-                        _uiState.update {
-                            it.copy(
-                                mutatingItemId = null,
-                                feedbackMessage = "Gagal memperbarui status kategori.",
-                                isFeedbackError = true
-                            )
-                        }
-                    }
-                }
-            } finally {
-                mutationInFlight = false
-            }
-        }
-    }
-
-    fun deleteUnusedCategory(category: ServiceCategory) {
-        runCatalogDelete(category.id, "Kategori ${category.name}") {
-            serviceCatalogRepository.deleteUnusedCategory(category.id)
-        }
-    }
-
     // ---- Services (B7) ----
 
     fun openAddServiceDialog() {
-        val categories = _uiState.value.snapshot?.categories.orEmpty()
-        val defaultCategoryId = _uiState.value.selectedCategoryFilterId
-            ?: categories.firstOrNull { it.status == CatalogStatus.ACTIVE }?.id
-            ?: categories.firstOrNull()?.id.orEmpty()
+        val defaultCategory = _uiState.value.selectedCategoryFilter ?: FixedServiceCategory.KILOAN
         _uiState.update {
             it.copy(
                 serviceForm = ServiceFormDialogState(
                     isVisible = true,
-                    categoryId = defaultCategoryId
+                    selectedFixedCategory = defaultCategory
                 )
             )
         }
     }
 
     fun openEditServiceDialog(service: ServiceItem) {
+        val snapshot = _uiState.value.snapshot
+        val resolvedFixed = snapshot?.resolveFixedCategory(service.categoryId) ?: FixedServiceCategory.LAINNYA
+        val isLegacyCustomOrAlias = snapshot?.categoryIdFor(resolvedFixed) != service.categoryId
         _uiState.update {
             it.copy(
                 serviceForm = ServiceFormDialogState(
                     isVisible = true,
                     editingServiceId = service.id,
-                    categoryId = service.categoryId,
+                    selectedFixedCategory = resolvedFixed,
+                    initialResolvedCategory = resolvedFixed,
+                    preservedLegacyCategoryId = if (isLegacyCustomOrAlias) service.categoryId else null,
                     serviceCode = service.serviceCode,
                     name = service.name,
                     unitCode = service.unitCode,
@@ -500,10 +273,15 @@ class ServiceCatalogViewModel(
         _uiState.update { it.copy(serviceForm = ServiceFormDialogState()) }
     }
 
-    fun onServiceCategoryChange(categoryId: String) {
+    fun onServiceCategoryChange(category: FixedServiceCategory) {
         _uiState.update { state ->
             if (state.serviceForm.isSubmitting) return@update state
-            state.copy(serviceForm = state.serviceForm.copy(categoryId = categoryId, error = null))
+            state.copy(
+                serviceForm = state.serviceForm.copy(
+                    selectedFixedCategory = category,
+                    error = null
+                )
+            )
         }
     }
 
@@ -599,6 +377,17 @@ class ServiceCatalogViewModel(
             parsed
         }
 
+        val targetCategoryId = if (
+            form.editingServiceId != null &&
+            form.preservedLegacyCategoryId != null &&
+            form.selectedFixedCategory == form.initialResolvedCategory
+        ) {
+            form.preservedLegacyCategoryId
+        } else {
+            _uiState.value.snapshot?.categoryIdFor(form.selectedFixedCategory)
+                ?: form.selectedFixedCategory.code
+        }
+
         mutationInFlight = true
         _uiState.update { it.copy(serviceForm = form.copy(isSubmitting = true, error = null)) }
 
@@ -606,7 +395,7 @@ class ServiceCatalogViewModel(
             try {
                 val result = if (form.editingServiceId == null) {
                     serviceCatalogRepository.createService(
-                        categoryId = form.categoryId,
+                        categoryId = targetCategoryId,
                         serviceCode = form.serviceCode,
                         name = form.name,
                         unitCode = form.unitCode,
@@ -618,7 +407,7 @@ class ServiceCatalogViewModel(
                 } else {
                     serviceCatalogRepository.updateService(
                         serviceId = form.editingServiceId,
-                        categoryId = form.categoryId,
+                        categoryId = targetCategoryId,
                         serviceCode = form.serviceCode,
                         name = form.name,
                         unitCode = form.unitCode,

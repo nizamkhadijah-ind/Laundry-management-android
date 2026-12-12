@@ -7,7 +7,6 @@ import com.nizamkhadijah.laundrymanagement.domain.model.FeeApplicationMode
 import com.nizamkhadijah.laundrymanagement.domain.model.FeeCalculationType
 import com.nizamkhadijah.laundrymanagement.domain.model.ServiceAdditionalFeeMutationResult
 import com.nizamkhadijah.laundrymanagement.domain.model.ServiceCatalogQueryResult
-import com.nizamkhadijah.laundrymanagement.domain.model.ServiceCategoryMutationResult
 import com.nizamkhadijah.laundrymanagement.domain.model.ServiceMutationResult
 import com.nizamkhadijah.laundrymanagement.domain.model.ServicePricingMode
 import com.nizamkhadijah.laundrymanagement.domain.model.ServiceUnitCode
@@ -19,28 +18,6 @@ import com.nizamkhadijah.laundrymanagement.domain.model.WeightRoundingMode
 interface ServiceCatalogRepository {
 
     suspend fun getCatalogSnapshot(): ServiceCatalogQueryResult
-
-    suspend fun createCategory(
-        code: String,
-        name: String,
-        description: String?,
-        sortOrder: Int = 0
-    ): ServiceCategoryMutationResult
-
-    suspend fun updateCategory(
-        categoryId: String,
-        code: String,
-        name: String,
-        description: String?,
-        sortOrder: Int
-    ): ServiceCategoryMutationResult
-
-    suspend fun setCategoryStatus(
-        categoryId: String,
-        status: CatalogStatus
-    ): ServiceCategoryMutationResult
-
-    suspend fun deleteUnusedCategory(categoryId: String): CatalogDeleteResult
 
     suspend fun createService(
         categoryId: String,

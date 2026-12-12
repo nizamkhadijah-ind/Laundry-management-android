@@ -11,6 +11,10 @@ import com.nizamkhadijah.laundrymanagement.data.local.entity.CustomerPreferenceE
 import com.nizamkhadijah.laundrymanagement.data.local.entity.UserEntity
 import com.nizamkhadijah.laundrymanagement.domain.customer.CustomerNormalizer
 import com.nizamkhadijah.laundrymanagement.domain.customer.CustomerPreferenceValidator
+import com.nizamkhadijah.laundrymanagement.domain.customer.FinishingPreferenceOption
+import com.nizamkhadijah.laundrymanagement.domain.customer.FragrancePreferenceOption
+import com.nizamkhadijah.laundrymanagement.domain.customer.OperationalCustomerPreferences
+import com.nizamkhadijah.laundrymanagement.domain.customer.WashHandlingPreferenceOption
 import com.nizamkhadijah.laundrymanagement.domain.model.AuditAction
 import com.nizamkhadijah.laundrymanagement.domain.model.AuditActorType
 import com.nizamkhadijah.laundrymanagement.domain.model.AuditEntityType
@@ -39,6 +43,7 @@ import com.nizamkhadijah.laundrymanagement.domain.model.CustomerPreferenceValueT
 import com.nizamkhadijah.laundrymanagement.domain.model.CustomerStatus
 import com.nizamkhadijah.laundrymanagement.domain.model.CustomerStatusFilter
 import com.nizamkhadijah.laundrymanagement.domain.model.DuplicateMatchReason
+import com.nizamkhadijah.laundrymanagement.domain.model.OperationalPreferencesSaveResult
 import com.nizamkhadijah.laundrymanagement.domain.model.PendingFollowUpListResult
 import com.nizamkhadijah.laundrymanagement.domain.model.PermissionCode
 import com.nizamkhadijah.laundrymanagement.domain.model.UserRole
@@ -1242,11 +1247,15 @@ class CustomerRepositoryImpl(
                                         customerDao.getByIdSync(businessId, trimmedCustomerId)
                                             ?: return@Callable CustomerPreferenceMutationResult.NotFound
 
-                                        val existing = customerPreferenceDao.getByCustomerAndKeySync(
+                                        val existingList = customerPreferenceDao.listByCustomerSync(
                                             businessId = businessId,
-                                            customerId = trimmedCustomerId,
-                                            preferenceKey = validated.normalizedKey
+                                            customerId = trimmedCustomerId
                                         )
+                                        val existing = existingList.firstOrNull {
+                                            it.preferenceKey == validated.normalizedKey
+                                        } ?: existingList.firstOrNull {
+                                            it.preferenceKey.trim().equals(validated.normalizedKey, ignoreCase = true)
+                                        }
 
                                         val saved = if (existing == null) {
                                             CustomerPreferenceEntity(
@@ -1261,6 +1270,7 @@ class CustomerRepositoryImpl(
                                             ).also { customerPreferenceDao.insertSync(it) }
                                         } else {
                                             existing.copy(
+                                                preferenceKey = validated.normalizedKey,
                                                 preferenceValue = validated.canonicalValue,
                                                 valueType = validated.valueType.name,
                                                 updatedByUserId = actor.id,
@@ -1316,6 +1326,246 @@ class CustomerRepositoryImpl(
                         throw e
                     } catch (e: Exception) {
                         CustomerPreferenceMutationResult.DatabaseError("Gagal menyimpan preferensi pelanggan.", e)
+                    }
+                }
+            }
+        } finally {
+            lease.close()
+        }
+    }
+
+    override suspend fun saveOperationalPreferences(
+        customerId: String,
+        aroma: FragrancePreferenceOption?,
+        washHandlings: Set<WashHandlingPreferenceOption>,
+        finishing: FinishingPreferenceOption?,
+        specialNotes: String
+    ): OperationalPreferencesSaveResult {
+        val trimmedCustomerId = customerId.trim()
+        if (trimmedCustomerId.isEmpty()) return OperationalPreferencesSaveResult.NotFound
+
+        val desiredTargets = linkedMapOf<String, CustomerPreferenceValidator.ValidationResult.Valid?>()
+        val rawTargets = listOf(
+            OperationalCustomerPreferences.KEY_AROMA_PARFUM to aroma?.let {
+                CustomerPreferenceValueType.STRING to it.labelId
+            },
+            OperationalCustomerPreferences.KEY_PENANGANAN_CUCIAN to washHandlings.takeIf { it.isNotEmpty() }?.let {
+                CustomerPreferenceValueType.JSON to OperationalCustomerPreferences.serializeWashHandlings(it)
+            },
+            OperationalCustomerPreferences.KEY_FINISHING to finishing?.let {
+                CustomerPreferenceValueType.STRING to it.labelId
+            },
+            OperationalCustomerPreferences.KEY_CATATAN_KHUSUS to specialNotes.trim().takeIf { it.isNotEmpty() }?.let {
+                CustomerPreferenceValueType.STRING to it
+            }
+        )
+
+        for ((canonicalKey, pair) in rawTargets) {
+            if (pair == null) {
+                desiredTargets[canonicalKey] = null
+            } else {
+                when (val validation = CustomerPreferenceValidator.validateAndCanonicalize(canonicalKey, pair.second, pair.first)) {
+                    is CustomerPreferenceValidator.ValidationResult.Valid -> desiredTargets[canonicalKey] = validation
+                    is CustomerPreferenceValidator.ValidationResult.Invalid -> {
+                        return OperationalPreferencesSaveResult.InvalidInput(validation.message)
+                    }
+                }
+            }
+        }
+
+        val lease = sessionStore.acquireMutationLease()
+            ?: return OperationalPreferencesSaveResult.UnauthenticatedSession
+
+        return try {
+            val session = lease.session
+            if (isInvalidSessionShape(session)) return OperationalPreferencesSaveResult.InvalidSession
+
+            writeMutex.withLock {
+                withContext(ioDispatcher) {
+                    coroutineContext.ensureActive()
+                    lease.invalidationReasonOrNull()?.let { reason ->
+                        return@withContext when (reason) {
+                            SessionInvalidationReason.CLEARED -> OperationalPreferencesSaveResult.UnauthenticatedSession
+                            SessionInvalidationReason.REPLACED -> OperationalPreferencesSaveResult.InvalidSession
+                        }
+                    }
+
+                    try {
+                        val nowUtcMillis = utcTimeProvider()
+                        coroutineContext.ensureActive()
+                        when (
+                            val execution = sessionStore.executeWithVerifiedLease(lease) {
+                                database.runInTransaction(
+                                    Callable {
+                                        val auth = validateAuthorizedCustomerActorSync(session)
+                                        if (auth.rejection != null) {
+                                            return@Callable when (auth.rejection) {
+                                                AuthRejection.INVALID_SESSION -> OperationalPreferencesSaveResult.InvalidSession
+                                                AuthRejection.PERMISSION_DENIED -> OperationalPreferencesSaveResult.PermissionDenied
+                                            }
+                                        }
+                                        val businessId = auth.business!!.id
+                                        val actor = auth.actor!!
+                                        customerDao.getByIdSync(businessId, trimmedCustomerId)
+                                            ?: return@Callable OperationalPreferencesSaveResult.NotFound
+
+                                        val existingRows = customerPreferenceDao.listByCustomerSync(
+                                            businessId = businessId,
+                                            customerId = trimmedCustomerId
+                                        )
+                                        val deviceId = resolveValidatedDeviceIdSync(businessId, session)
+                                        val savedPreferences = mutableListOf<CustomerPreference>()
+
+                                        for ((canonicalKey, validatedTarget) in desiredTargets) {
+                                            val existing = existingRows.firstOrNull {
+                                                it.preferenceKey == canonicalKey
+                                            } ?: existingRows.firstOrNull {
+                                                it.preferenceKey.trim().equals(canonicalKey, ignoreCase = true)
+                                            }
+
+                                            if (validatedTarget != null) {
+                                                if (existing == null) {
+                                                    val created = CustomerPreferenceEntity(
+                                                        id = uuidGenerator(),
+                                                        businessId = businessId,
+                                                        customerId = trimmedCustomerId,
+                                                        preferenceKey = validatedTarget.normalizedKey,
+                                                        preferenceValue = validatedTarget.canonicalValue,
+                                                        valueType = validatedTarget.valueType.name,
+                                                        updatedByUserId = actor.id,
+                                                        updatedAt = nowUtcMillis
+                                                    )
+                                                    customerPreferenceDao.insertSync(created)
+                                                    auditLogDao.insertSync(
+                                                        AuditLogEntity(
+                                                            id = uuidGenerator(),
+                                                            businessId = businessId,
+                                                            actorUserId = actor.id,
+                                                            actorType = AuditActorType.USER.name,
+                                                            action = AuditAction.CUSTOMER_PREFERENCE_UPSERTED,
+                                                            entityType = AuditEntityType.CUSTOMER_PREFERENCE,
+                                                            entityId = created.id,
+                                                            beforeData = null,
+                                                            afterData = AuditPayloadSerializer.serializeForAction(
+                                                                action = AuditAction.CUSTOMER_PREFERENCE_UPSERTED,
+                                                                fields = mapOf(
+                                                                    "customer_id" to created.customerId,
+                                                                    "preference_key" to created.preferenceKey,
+                                                                    "preference_value" to created.preferenceValue,
+                                                                    "value_type" to created.valueType
+                                                                )
+                                                            ),
+                                                            reason = null,
+                                                            deviceId = deviceId,
+                                                            correlationId = null,
+                                                            createdAt = nowUtcMillis
+                                                        )
+                                                    )
+                                                    savedPreferences.add(created.toDomain())
+                                                } else if (
+                                                    existing.preferenceKey == validatedTarget.normalizedKey &&
+                                                    existing.preferenceValue == validatedTarget.canonicalValue &&
+                                                    existing.valueType == validatedTarget.valueType.name
+                                                ) {
+                                                    savedPreferences.add(existing.toDomain())
+                                                } else {
+                                                    val updated = existing.copy(
+                                                        preferenceKey = validatedTarget.normalizedKey,
+                                                        preferenceValue = validatedTarget.canonicalValue,
+                                                        valueType = validatedTarget.valueType.name,
+                                                        updatedByUserId = actor.id,
+                                                        updatedAt = computeNextUpdatedAt(existing.updatedAt, nowUtcMillis)
+                                                    )
+                                                    customerPreferenceDao.updateSync(updated)
+                                                    auditLogDao.insertSync(
+                                                        AuditLogEntity(
+                                                            id = uuidGenerator(),
+                                                            businessId = businessId,
+                                                            actorUserId = actor.id,
+                                                            actorType = AuditActorType.USER.name,
+                                                            action = AuditAction.CUSTOMER_PREFERENCE_UPSERTED,
+                                                            entityType = AuditEntityType.CUSTOMER_PREFERENCE,
+                                                            entityId = updated.id,
+                                                            beforeData = AuditPayloadSerializer.serializeForAction(
+                                                                action = AuditAction.CUSTOMER_PREFERENCE_UPSERTED,
+                                                                fields = mapOf(
+                                                                    "customer_id" to existing.customerId,
+                                                                    "preference_key" to existing.preferenceKey,
+                                                                    "preference_value" to existing.preferenceValue,
+                                                                    "value_type" to existing.valueType
+                                                                )
+                                                            ),
+                                                            afterData = AuditPayloadSerializer.serializeForAction(
+                                                                action = AuditAction.CUSTOMER_PREFERENCE_UPSERTED,
+                                                                fields = mapOf(
+                                                                    "customer_id" to updated.customerId,
+                                                                    "preference_key" to updated.preferenceKey,
+                                                                    "preference_value" to updated.preferenceValue,
+                                                                    "value_type" to updated.valueType
+                                                                )
+                                                            ),
+                                                            reason = null,
+                                                            deviceId = deviceId,
+                                                            correlationId = null,
+                                                            createdAt = nowUtcMillis
+                                                        )
+                                                    )
+                                                    savedPreferences.add(updated.toDomain())
+                                                }
+                                            } else if (existing != null) {
+                                                val existingType = CustomerPreferenceValueType.fromStorageOrNull(existing.valueType)
+                                                val isValidCanonicalOperationalRow = existingType != null &&
+                                                    OperationalCustomerPreferences.isValidOperationalEntryForCanonicalKey(
+                                                        canonicalKey = canonicalKey,
+                                                        valueType = existingType,
+                                                        rawValue = existing.preferenceValue
+                                                    )
+                                                if (isValidCanonicalOperationalRow) {
+                                                    customerPreferenceDao.deleteByIdSync(businessId, existing.id)
+                                                    auditLogDao.insertSync(
+                                                        AuditLogEntity(
+                                                            id = uuidGenerator(),
+                                                            businessId = businessId,
+                                                            actorUserId = actor.id,
+                                                            actorType = AuditActorType.USER.name,
+                                                            action = AuditAction.CUSTOMER_PREFERENCE_DELETED,
+                                                            entityType = AuditEntityType.CUSTOMER_PREFERENCE,
+                                                            entityId = existing.id,
+                                                            beforeData = AuditPayloadSerializer.serializeForAction(
+                                                                action = AuditAction.CUSTOMER_PREFERENCE_DELETED,
+                                                                fields = mapOf(
+                                                                    "customer_id" to existing.customerId,
+                                                                    "preference_key" to existing.preferenceKey,
+                                                                    "preference_value" to existing.preferenceValue,
+                                                                    "value_type" to existing.valueType
+                                                                )
+                                                            ),
+                                                            afterData = null,
+                                                            reason = null,
+                                                            deviceId = deviceId,
+                                                            correlationId = null,
+                                                            createdAt = nowUtcMillis
+                                                        )
+                                                    )
+                                                }
+                                            }
+                                        }
+
+                                        OperationalPreferencesSaveResult.Success(savedPreferences)
+                                    }
+                                )
+                            }
+                        ) {
+                            is LeaseExecutionResult.Executed -> execution.value
+                            is LeaseExecutionResult.Invalidated -> when (execution.reason) {
+                                SessionInvalidationReason.CLEARED -> OperationalPreferencesSaveResult.UnauthenticatedSession
+                                SessionInvalidationReason.REPLACED -> OperationalPreferencesSaveResult.InvalidSession
+                            }
+                        }
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        OperationalPreferencesSaveResult.DatabaseError("Gagal menyimpan preferensi pelanggan.", e)
                     }
                 }
             }

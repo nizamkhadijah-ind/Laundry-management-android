@@ -1,5 +1,7 @@
 package com.nizamkhadijah.laundrymanagement.domain.model
 
+import com.nizamkhadijah.laundrymanagement.domain.catalog.FixedServiceCategory
+
 enum class CatalogStatus {
     ACTIVE,
     INACTIVE;
@@ -220,25 +222,30 @@ data class ServiceCatalogSnapshot(
     val services: List<ServiceItem>,
     val variantsByServiceId: Map<String, List<ServiceVariant>>,
     val additionalFees: List<ServiceAdditionalFee>,
-    val canManageCatalog: Boolean
-)
+    val canManageCatalog: Boolean,
+    val legacyCategoriesById: Map<String, ServiceCategory> = emptyMap()
+) {
+    fun resolveFixedCategory(categoryId: String): FixedServiceCategory {
+        val category = legacyCategoriesById[categoryId]
+            ?: categories.firstOrNull { it.id == categoryId }
+        if (category != null) {
+            return FixedServiceCategory.resolveFromCategory(category.code, category.name)
+        }
+        return FixedServiceCategory.fromCodeOrNull(categoryId) ?: FixedServiceCategory.LAINNYA
+    }
+
+    fun categoryIdFor(fixed: FixedServiceCategory): String? {
+        return categories.firstOrNull {
+            FixedServiceCategory.fromCodeOrNull(it.code) == fixed
+        }?.id
+    }
+}
 
 sealed interface ServiceCatalogQueryResult {
     data class Success(val snapshot: ServiceCatalogSnapshot) : ServiceCatalogQueryResult
     data object UnauthenticatedSession : ServiceCatalogQueryResult
     data object InvalidSession : ServiceCatalogQueryResult
     data class DatabaseError(val message: String, val cause: Throwable? = null) : ServiceCatalogQueryResult
-}
-
-sealed interface ServiceCategoryMutationResult {
-    data class Success(val category: ServiceCategory) : ServiceCategoryMutationResult
-    data class InvalidInput(val message: String) : ServiceCategoryMutationResult
-    data object DuplicateCode : ServiceCategoryMutationResult
-    data object NotFound : ServiceCategoryMutationResult
-    data object UnauthenticatedSession : ServiceCategoryMutationResult
-    data object InvalidSession : ServiceCategoryMutationResult
-    data object PermissionDenied : ServiceCategoryMutationResult
-    data class DatabaseError(val message: String, val cause: Throwable? = null) : ServiceCategoryMutationResult
 }
 
 sealed interface ServiceMutationResult {

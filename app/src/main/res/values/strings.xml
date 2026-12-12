@@ -508,17 +508,24 @@
     <string name="customer_note_content_label">Isi Catatan *</string>
 
     <string name="customer_pref_advisory_notice">Preferensi bersifat informasi/advisori bagi petugas dan tidak otomatis mengubah harga atau alur pesanan.</string>
-    <string name="customer_pref_add">Simpan Preferensi</string>
+    <string name="customer_pref_add">Atur Preferensi</string>
+    <string name="customer_pref_edit">Ubah Preferensi</string>
     <string name="customer_pref_empty_title">Belum Ada Preferensi Pelanggan</string>
-    <string name="customer_pref_empty_desc">Simpan preferensi seperti parfum favorit, lipat khusus, atau larangan pemutih.</string>
-    <string name="customer_pref_form_title">Simpan Preferensi Pelanggan</string>
-    <string name="customer_pref_key_label">Kunci Preferensi *</string>
-    <string name="customer_pref_key_placeholder">Contoh: parfum_favorit</string>
-    <string name="customer_pref_type_label">Tipe Nilai</string>
-    <string name="customer_pref_value_label">Nilai Preferensi *</string>
-    <string name="customer_pref_value_hint_json">Format JSON valid, misal {"level":"lembut"}</string>
-    <string name="customer_pref_value_hint_boolean">Pilih atau ketik true / false</string>
-    <string name="customer_pref_value_hint_integer">Angka bulat, misal 2</string>
+    <string name="customer_pref_empty_desc">Atur aroma parfum, penanganan cucian, finishing, atau catatan khusus pelanggan.</string>
+    <string name="customer_pref_form_title">Preferensi Pelanggan</string>
+    <string name="customer_pref_group_aroma">Aroma parfum</string>
+    <string name="customer_pref_group_wash">Penanganan cucian</string>
+    <string name="customer_pref_group_wash_hint">Pilih satu atau beberapa penanganan yang dibutuhkan</string>
+    <string name="customer_pref_group_finishing">Finishing</string>
+    <string name="customer_pref_group_notes">Catatan khusus</string>
+    <string name="customer_pref_notes_label">Catatan khusus</string>
+    <string name="customer_pref_notes_placeholder">Contoh: Jangan gunakan pemutih atau pelembut berlebih</string>
+    <string name="customer_pref_operational_summary_title">Preferensi Layanan Pelanggan</string>
+    <string name="customer_pref_not_set">Belum dipilih</string>
+    <string name="customer_pref_legacy_section_title">Preferensi Lainnya (Data Lama)</string>
+    <string name="customer_pref_legacy_section_desc">Data lama tetap dipertahankan untuk referensi operasional.</string>
+    <string name="customer_pref_legacy_badge">Data Lama</string>
+    <string name="customer_pref_legacy_invalid_badge">Format Lama</string>
     <string name="customer_pref_delete">Hapus</string>
 
     <string name="customer_followup_add">Buat Tindak Lanjut</string>
@@ -546,17 +553,15 @@
     <!-- M2 Katalog Layanan & Harga (B6-B9) -->
     <string name="more_service_catalog_badge">Aktif</string>
     <string name="catalog_title">Katalog Layanan &amp; Harga</string>
-    <string name="catalog_subtitle">Kelola kategori, layanan dasar, varian harga/pembulatan, dan biaya tambahan</string>
+    <string name="catalog_subtitle">Kelola layanan dasar, varian harga/pembulatan, dan biaya tambahan berdasarkan 6 kategori tetap</string>
     <string name="catalog_back_cd">Kembali ke menu Lainnya</string>
     <string name="catalog_readonly_notice">Mode lihat saja. Hanya akun OWNER atau Karyawan dengan izin Kelola Pengaturan yang dapat mengubah katalog.</string>
     <string name="catalog_loading_title">Memuat Katalog Layanan…</string>
 
     <string name="catalog_tab_services">Layanan &amp; Varian</string>
-    <string name="catalog_tab_categories">Kategori</string>
     <string name="catalog_tab_fees">Biaya Tambahan</string>
     <string name="catalog_tab_simulator">Simulasi Harga</string>
 
-    <string name="catalog_add_category">Tambah Kategori</string>
     <string name="catalog_add_service">Tambah Layanan</string>
     <string name="catalog_add_variant">Tambah Varian</string>
     <string name="catalog_add_fee">Tambah Biaya</string>
@@ -567,20 +572,14 @@
     <string name="catalog_action_deactivate">Nonaktifkan</string>
     <string name="catalog_action_delete">Hapus</string>
 
-    <string name="catalog_categories_empty_title">Belum Ada Kategori Layanan</string>
-    <string name="catalog_categories_empty_desc">Buat kategori seperti Kiloan, Satuan, atau Karpet sebelum menambahkan layanan.</string>
     <string name="catalog_services_empty_title">Belum Ada Layanan Terdaftar</string>
     <string name="catalog_services_empty_desc">Tambahkan layanan dasar beserta satuan, mode harga, dan harga dasar.</string>
     <string name="catalog_fees_empty_title">Belum Ada Biaya Tambahan</string>
     <string name="catalog_fees_empty_desc">Tambahkan biaya pengemasan, antar-jemput, atau noda membandel jika diperlukan.</string>
-    <string name="catalog_need_category_hint">Buat minimal 1 kategori aktif sebelum menambah layanan.</string>
 
-    <string name="catalog_category_form_add">Tambah Kategori Layanan</string>
-    <string name="catalog_category_form_edit">Ubah Kategori Layanan</string>
     <string name="catalog_code_label">Kode Unik *</string>
     <string name="catalog_name_label">Nama *</string>
     <string name="catalog_desc_label">Deskripsi (Opsional)</string>
-    <string name="catalog_sort_order_label">Urutan Tampil (≥ 0)</string>
 
     <string name="catalog_service_form_add">Tambah Layanan Dasar</string>
     <string name="catalog_service_form_edit">Ubah Layanan Dasar</string>

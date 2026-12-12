@@ -19,6 +19,7 @@ import com.nizamkhadijah.laundrymanagement.data.local.entity.RegisteredDeviceEnt
 import com.nizamkhadijah.laundrymanagement.data.local.entity.UserEntity
 import com.nizamkhadijah.laundrymanagement.data.repository.CustomerRepositoryImpl
 import com.nizamkhadijah.laundrymanagement.data.repository.ServiceCatalogRepositoryImpl
+import com.nizamkhadijah.laundrymanagement.domain.catalog.FixedServiceCategory
 import com.nizamkhadijah.laundrymanagement.domain.model.BusinessStatus
 import com.nizamkhadijah.laundrymanagement.domain.model.CustomerNoteType
 import com.nizamkhadijah.laundrymanagement.domain.model.FeeApplicabilityScope
@@ -212,11 +213,14 @@ class M2CustomerAndCatalogUiTest {
             onSubmitNote = vm::submitNoteForm,
             onDismissNote = vm::dismissNoteDialog,
             onArchiveNote = vm::archiveNote,
-            onOpenAddPreference = vm::openAddPreferenceDialog,
-            onOpenEditPreference = vm::openEditPreferenceDialog,
-            onPreferenceKeyChange = vm::onPreferenceKeyChange,
-            onPreferenceTypeChange = vm::onPreferenceTypeChange,
-            onPreferenceValueChange = vm::onPreferenceValueChange,
+            onDeleteNote = vm::requestDeleteNote,
+            onConfirmDeleteNote = vm::confirmDeleteNote,
+            onDismissDeleteNote = vm::dismissDeleteNoteDialog,
+            onOpenOperationalPreferences = vm::openOperationalPreferencesDialog,
+            onSelectAromaPreference = vm::onSelectAromaPreference,
+            onToggleWashHandlingPreference = vm::onToggleWashHandlingPreference,
+            onSelectFinishingPreference = vm::onSelectFinishingPreference,
+            onSpecialNotesPreferenceChange = vm::onSpecialNotesPreferenceChange,
             onSubmitPreference = vm::submitPreferenceForm,
             onDismissPreference = vm::dismissPreferenceDialog,
             onDeletePreference = vm::deletePreference,
@@ -241,16 +245,6 @@ class M2CustomerAndCatalogUiTest {
             onSelectTab = vm::selectTab,
             onSelectCategoryFilter = vm::selectCategoryFilter,
             onDismissFeedback = vm::dismissFeedback,
-            onOpenAddCategory = vm::openAddCategoryDialog,
-            onOpenEditCategory = vm::openEditCategoryDialog,
-            onCategoryCodeChange = vm::onCategoryCodeChange,
-            onCategoryNameChange = vm::onCategoryNameChange,
-            onCategoryDescriptionChange = vm::onCategoryDescriptionChange,
-            onCategorySortOrderChange = vm::onCategorySortOrderChange,
-            onSubmitCategory = vm::submitCategoryForm,
-            onDismissCategory = vm::dismissCategoryDialog,
-            onToggleCategoryStatus = vm::toggleCategoryStatus,
-            onDeleteCategory = vm::deleteUnusedCategory,
             onOpenAddService = vm::openAddServiceDialog,
             onOpenEditService = vm::openEditServiceDialog,
             onServiceCategoryChange = vm::onServiceCategoryChange,
@@ -476,17 +470,13 @@ class M2CustomerAndCatalogUiTest {
                 advanceUntilIdle()
                 assertTrue(catVm.uiState.value.isOpen)
 
-                // Create category -> service -> variant -> fee
-                catVm.openAddCategoryDialog()
-                catVm.onCategoryCodeChange("KIL")
-                catVm.onCategoryNameChange("Laundry Kiloan")
-                catVm.onCategorySortOrderChange("0")
-                catVm.submitCategoryForm()
-                advanceUntilIdle()
+                // 6 fixed categories automatically seeded when opening catalog
+                val categories = catVm.uiState.value.snapshot!!.categories
+                assertEquals(6, categories.size)
+                assertEquals(FixedServiceCategory.entries.map { it.displayName }, categories.map { it.name })
 
-                val category = catVm.uiState.value.snapshot!!.categories.single()
                 catVm.openAddServiceDialog()
-                catVm.onServiceCategoryChange(category.id)
+                catVm.onServiceCategoryChange(FixedServiceCategory.KILOAN)
                 catVm.onServiceCodeChange("CKG")
                 catVm.onServiceNameChange("Cuci Kering Lipat")
                 catVm.onServiceUnitChange(ServiceUnitCode.KG)
@@ -562,6 +552,8 @@ class M2CustomerAndCatalogUiTest {
                 )
                 assertTrue(empTree.tags.contains("catalog_readonly_notice"))
                 assertFalse(empTree.tags.contains("catalog_add_service_button"))
+                assertFalse(empTree.tags.contains("catalog_tab_categories"))
+                assertFalse(empTree.tags.contains("catalog_add_category_button"))
 
                 // Reset on session change
                 catVm.resetForSessionChange()

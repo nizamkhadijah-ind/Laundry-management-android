@@ -25,8 +25,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Calculate
-import androidx.compose.material.icons.outlined.Category
-import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.LocalOffer
 import androidx.compose.material.icons.outlined.Lock
@@ -55,6 +53,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.nizamkhadijah.laundrymanagement.R
+import com.nizamkhadijah.laundrymanagement.domain.catalog.FixedServiceCategory
 import com.nizamkhadijah.laundrymanagement.domain.catalog.ServicePricingCalculator
 import com.nizamkhadijah.laundrymanagement.domain.model.CatalogStatus
 import com.nizamkhadijah.laundrymanagement.domain.model.FeeApplicabilityScope
@@ -62,7 +61,6 @@ import com.nizamkhadijah.laundrymanagement.domain.model.FeeApplicationMode
 import com.nizamkhadijah.laundrymanagement.domain.model.FeeCalculationType
 import com.nizamkhadijah.laundrymanagement.domain.model.ServiceAdditionalFee
 import com.nizamkhadijah.laundrymanagement.domain.model.ServiceCatalogSnapshot
-import com.nizamkhadijah.laundrymanagement.domain.model.ServiceCategory
 import com.nizamkhadijah.laundrymanagement.domain.model.ServiceItem
 import com.nizamkhadijah.laundrymanagement.domain.model.ServicePricingMode
 import com.nizamkhadijah.laundrymanagement.domain.model.ServiceUnitCode
@@ -88,21 +86,11 @@ fun ServiceCatalogScreen(
     onClose: () -> Unit,
     onRefresh: () -> Unit,
     onSelectTab: (ServiceCatalogTab) -> Unit,
-    onSelectCategoryFilter: (String?) -> Unit,
+    onSelectCategoryFilter: (FixedServiceCategory?) -> Unit,
     onDismissFeedback: () -> Unit,
-    onOpenAddCategory: () -> Unit,
-    onOpenEditCategory: (ServiceCategory) -> Unit,
-    onCategoryCodeChange: (String) -> Unit,
-    onCategoryNameChange: (String) -> Unit,
-    onCategoryDescriptionChange: (String) -> Unit,
-    onCategorySortOrderChange: (String) -> Unit,
-    onSubmitCategory: () -> Unit,
-    onDismissCategory: () -> Unit,
-    onToggleCategoryStatus: (ServiceCategory) -> Unit,
-    onDeleteCategory: (ServiceCategory) -> Unit,
     onOpenAddService: () -> Unit,
     onOpenEditService: (ServiceItem) -> Unit,
-    onServiceCategoryChange: (String) -> Unit,
+    onServiceCategoryChange: (FixedServiceCategory) -> Unit,
     onServiceCodeChange: (String) -> Unit,
     onServiceNameChange: (String) -> Unit,
     onServiceUnitChange: (ServiceUnitCode) -> Unit,
@@ -161,19 +149,8 @@ fun ServiceCatalogScreen(
     val snapshot = uiState.snapshot
     val canManage = snapshot?.canManageCatalog == true
 
-    CategoryFormDialog(
-        state = uiState.categoryForm,
-        onCodeChange = onCategoryCodeChange,
-        onNameChange = onCategoryNameChange,
-        onDescriptionChange = onCategoryDescriptionChange,
-        onSortOrderChange = onCategorySortOrderChange,
-        onSubmit = onSubmitCategory,
-        onDismiss = onDismissCategory
-    )
-
     ServiceFormDialog(
         state = uiState.serviceForm,
-        categories = snapshot?.categories.orEmpty(),
         onCategoryChange = onServiceCategoryChange,
         onCodeChange = onServiceCodeChange,
         onNameChange = onServiceNameChange,
@@ -374,16 +351,6 @@ fun ServiceCatalogScreen(
                             .testTag("catalog_tab_services")
                     )
                     FilterChip(
-                        selected = uiState.activeTab == ServiceCatalogTab.CATEGORIES,
-                        onClick = { onSelectTab(ServiceCatalogTab.CATEGORIES) },
-                        label = {
-                            Text("${stringResource(R.string.catalog_tab_categories)} (${loadedSnapshot.categories.size})")
-                        },
-                        modifier = Modifier
-                            .minimumInteractiveComponentSize()
-                            .testTag("catalog_tab_categories")
-                    )
-                    FilterChip(
                         selected = uiState.activeTab == ServiceCatalogTab.FEES,
                         onClick = { onSelectTab(ServiceCatalogTab.FEES) },
                         label = {
@@ -406,73 +373,61 @@ fun ServiceCatalogScreen(
 
             when (uiState.activeTab) {
                 ServiceCatalogTab.SERVICES -> {
-                    if (loadedSnapshot.categories.isNotEmpty()) {
-                        item(key = "catalog_category_filter") {
-                            FlowRow(
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                verticalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
+                    item(key = "catalog_category_filter") {
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            FilterChip(
+                                selected = uiState.selectedCategoryFilter == null,
+                                onClick = { onSelectCategoryFilter(null) },
+                                label = { Text(stringResource(R.string.customers_filter_all)) },
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .testTag("catalog_filter_all")
+                            )
+                            FixedServiceCategory.entries.forEach { fixed ->
                                 FilterChip(
-                                    selected = uiState.selectedCategoryFilterId == null,
-                                    onClick = { onSelectCategoryFilter(null) },
-                                    label = { Text(stringResource(R.string.customers_filter_all)) },
-                                    modifier = Modifier.minimumInteractiveComponentSize()
+                                    selected = uiState.selectedCategoryFilter == fixed,
+                                    onClick = { onSelectCategoryFilter(fixed) },
+                                    label = { Text(fixed.displayName) },
+                                    modifier = Modifier
+                                        .minimumInteractiveComponentSize()
+                                        .testTag("catalog_filter_${fixed.code.lowercase()}")
                                 )
-                                loadedSnapshot.categories.forEach { cat ->
-                                    FilterChip(
-                                        selected = uiState.selectedCategoryFilterId == cat.id,
-                                        onClick = { onSelectCategoryFilter(cat.id) },
-                                        label = { Text(cat.name) },
-                                        modifier = Modifier.minimumInteractiveComponentSize()
-                                    )
-                                }
                             }
                         }
                     }
 
                     if (canManage) {
                         item(key = "catalog_add_service_row") {
-                            if (loadedSnapshot.categories.isEmpty()) {
-                                Surface(
-                                    color = LaundryTheme.colors.warningContainer,
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.End
+                            ) {
+                                Button(
+                                    onClick = onOpenAddService,
                                     shape = LaundryTheme.shapes.button,
-                                    modifier = Modifier.fillMaxWidth()
+                                    modifier = Modifier
+                                        .heightIn(min = 48.dp)
+                                        .minimumInteractiveComponentSize()
+                                        .testTag("catalog_add_service_button")
                                 ) {
-                                    Text(
-                                        text = stringResource(R.string.catalog_need_category_hint),
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = LaundryTheme.colors.onWarningContainer,
-                                        modifier = Modifier.padding(12.dp)
+                                    Icon(
+                                        imageVector = Icons.Outlined.Add,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(18.dp)
                                     )
-                                }
-                            } else {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.End
-                                ) {
-                                    Button(
-                                        onClick = onOpenAddService,
-                                        shape = LaundryTheme.shapes.button,
-                                        modifier = Modifier
-                                            .heightIn(min = 48.dp)
-                                            .minimumInteractiveComponentSize()
-                                            .testTag("catalog_add_service_button")
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Outlined.Add,
-                                            contentDescription = null,
-                                            modifier = Modifier.size(18.dp)
-                                        )
-                                        Spacer(modifier = Modifier.width(6.dp))
-                                        Text(stringResource(R.string.catalog_add_service))
-                                    }
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text(stringResource(R.string.catalog_add_service))
                                 }
                             }
                         }
                     }
 
                     val filteredServices = loadedSnapshot.services.filter { svc ->
-                        uiState.selectedCategoryFilterId == null || svc.categoryId == uiState.selectedCategoryFilterId
+                        uiState.selectedCategoryFilter == null ||
+                            loadedSnapshot.resolveFixedCategory(svc.categoryId) == uiState.selectedCategoryFilter
                     }
                     if (filteredServices.isEmpty()) {
                         item(key = "catalog_services_empty") {
@@ -483,11 +438,10 @@ fun ServiceCatalogScreen(
                             )
                         }
                     } else {
-                        val categoriesById = loadedSnapshot.categories.associateBy { it.id }
                         items(items = filteredServices, key = { "svc_${it.id}" }) { service ->
                             ServiceWithVariantsCard(
                                 service = service,
-                                categoryName = categoriesById[service.categoryId]?.name ?: "-",
+                                categoryName = loadedSnapshot.resolveFixedCategory(service.categoryId).displayName,
                                 variants = loadedSnapshot.variantsByServiceId[service.id].orEmpty(),
                                 canManage = canManage,
                                 isMutating = uiState.mutatingItemId == service.id,
@@ -499,55 +453,6 @@ fun ServiceCatalogScreen(
                                 onEditVariant = { variant -> onOpenEditVariant(service, variant) },
                                 onToggleVariantStatus = onToggleVariantStatus,
                                 onDeleteVariant = onDeleteVariant
-                            )
-                        }
-                    }
-                }
-
-                ServiceCatalogTab.CATEGORIES -> {
-                    if (canManage) {
-                        item(key = "catalog_add_category_row") {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.End
-                            ) {
-                                Button(
-                                    onClick = onOpenAddCategory,
-                                    shape = LaundryTheme.shapes.button,
-                                    modifier = Modifier
-                                        .heightIn(min = 48.dp)
-                                        .minimumInteractiveComponentSize()
-                                        .testTag("catalog_add_category_button")
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Outlined.Add,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(18.dp)
-                                    )
-                                    Spacer(modifier = Modifier.width(6.dp))
-                                    Text(stringResource(R.string.catalog_add_category))
-                                }
-                            }
-                        }
-                    }
-
-                    if (loadedSnapshot.categories.isEmpty()) {
-                        item(key = "catalog_categories_empty") {
-                            EmptyStateCard(
-                                title = stringResource(R.string.catalog_categories_empty_title),
-                                description = stringResource(R.string.catalog_categories_empty_desc),
-                                icon = Icons.Outlined.Category
-                            )
-                        }
-                    } else {
-                        items(items = loadedSnapshot.categories, key = { "cat_${it.id}" }) { category ->
-                            CategoryCard(
-                                category = category,
-                                canManage = canManage,
-                                isMutating = uiState.mutatingItemId == category.id,
-                                onEdit = { onOpenEditCategory(category) },
-                                onToggleStatus = { onToggleCategoryStatus(category) },
-                                onDelete = { onDeleteCategory(category) }
                             )
                         }
                     }
@@ -621,103 +526,6 @@ fun ServiceCatalogScreen(
 
             item(key = "catalog_spacer") {
                 Spacer(modifier = Modifier.height(12.dp))
-            }
-        }
-    }
-}
-
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun CategoryCard(
-    category: ServiceCategory,
-    canManage: Boolean,
-    isMutating: Boolean,
-    onEdit: () -> Unit,
-    onToggleStatus: () -> Unit,
-    onDelete: () -> Unit
-) {
-    val isActive = category.status == CatalogStatus.ACTIVE
-    Card(
-        modifier = Modifier
-            .fillMaxWidth()
-            .testTag("catalog_category_card_${category.id}"),
-        shape = LaundryTheme.shapes.card,
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        border = BorderStroke(1.dp, LaundryTheme.colors.border)
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    StatusIndicator(label = category.code, tone = StatusTone.INFO)
-                    StatusIndicator(label = "Urutan ${category.sortOrder}", tone = StatusTone.NEUTRAL)
-                }
-                StatusIndicator(
-                    label = stringResource(
-                        if (isActive) R.string.catalog_status_active else R.string.catalog_status_inactive
-                    ),
-                    tone = if (isActive) StatusTone.SUCCESS else StatusTone.NEUTRAL
-                )
-            }
-            Text(
-                text = category.name,
-                style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.onSurface
-            )
-            if (!category.description.isNullOrBlank()) {
-                Text(
-                    text = category.description,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-            if (canManage) {
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    TextButton(
-                        onClick = onEdit,
-                        enabled = !isMutating,
-                        modifier = Modifier.minimumInteractiveComponentSize()
-                    ) {
-                        Text(stringResource(R.string.catalog_action_edit))
-                    }
-                    TextButton(
-                        onClick = onToggleStatus,
-                        enabled = !isMutating,
-                        modifier = Modifier.minimumInteractiveComponentSize()
-                    ) {
-                        Text(
-                            stringResource(
-                                if (isActive) R.string.catalog_action_deactivate else R.string.catalog_action_activate
-                            )
-                        )
-                    }
-                    TextButton(
-                        onClick = onDelete,
-                        enabled = !isMutating,
-                        modifier = Modifier
-                            .minimumInteractiveComponentSize()
-                            .testTag("catalog_category_delete_${category.id}")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Outlined.DeleteOutline,
-                            contentDescription = null,
-                            modifier = Modifier.size(16.dp)
-                        )
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text(stringResource(R.string.catalog_action_delete))
-                    }
-                }
             }
         }
     }
@@ -1194,7 +1002,9 @@ private fun PriceSimulatorCard(
                     FilterChip(
                         selected = svc.id == selectedService.id,
                         onClick = { onSelectService(svc.id) },
-                        label = { Text(svc.name) },
+                        label = {
+                            Text("${svc.name} (${snapshot.resolveFixedCategory(svc.categoryId).displayName})")
+                        },
                         modifier = Modifier
                             .minimumInteractiveComponentSize()
                             .testTag("sim_service_${svc.id}")

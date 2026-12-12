@@ -9,6 +9,7 @@ import com.nizamkhadijah.laundrymanagement.data.local.entity.ServiceCategoryEnti
 import com.nizamkhadijah.laundrymanagement.data.local.entity.ServiceEntity
 import com.nizamkhadijah.laundrymanagement.data.local.entity.ServiceVariantEntity
 import com.nizamkhadijah.laundrymanagement.data.local.entity.UserEntity
+import com.nizamkhadijah.laundrymanagement.domain.catalog.FixedServiceCategory
 import com.nizamkhadijah.laundrymanagement.domain.model.AuditAction
 import com.nizamkhadijah.laundrymanagement.domain.model.AuditActorType
 import com.nizamkhadijah.laundrymanagement.domain.model.AuditEntityType
@@ -24,7 +25,6 @@ import com.nizamkhadijah.laundrymanagement.domain.model.ServiceAdditionalFeeMuta
 import com.nizamkhadijah.laundrymanagement.domain.model.ServiceCatalogQueryResult
 import com.nizamkhadijah.laundrymanagement.domain.model.ServiceCatalogSnapshot
 import com.nizamkhadijah.laundrymanagement.domain.model.ServiceCategory
-import com.nizamkhadijah.laundrymanagement.domain.model.ServiceCategoryMutationResult
 import com.nizamkhadijah.laundrymanagement.domain.model.ServiceItem
 import com.nizamkhadijah.laundrymanagement.domain.model.ServiceMutationResult
 import com.nizamkhadijah.laundrymanagement.domain.model.ServicePricingMode
@@ -81,253 +81,78 @@ class ServiceCatalogRepositoryImpl(
             val session = lease.session
             if (isInvalidSessionShape(session)) return ServiceCatalogQueryResult.InvalidSession
 
-            withContext(ioDispatcher) {
-                coroutineContext.ensureActive()
-                try {
-                    when (
-                        val execution = sessionStore.executeWithVerifiedLease(lease) {
-                            database.runInTransaction(
-                                Callable {
-                                    val auth = validateCatalogViewerSync(session)
-                                    if (!auth.isValid) {
-                                        return@Callable ServiceCatalogQueryResult.InvalidSession
-                                    }
-                                    val businessId = auth.business!!.id
-                                    val categories = serviceCategoryDao.listByBusinessSync(businessId, null)
-                                        .map { it.toDomain() }
-                                    val services = serviceDao.listByBusinessSync(businessId, null, null)
-                                        .map { it.toDomain() }
-                                    val variantsMap = linkedMapOf<String, List<ServiceVariant>>()
-                                    services.forEach { svc ->
-                                        variantsMap[svc.id] = serviceVariantDao
-                                            .listByServiceSync(businessId, svc.id, null)
-                                            .map { it.toDomain() }
-                                    }
-                                    val fees = serviceAdditionalFeeDao.listByBusinessSync(
-                                        businessId = businessId,
-                                        statusFilter = null,
-                                        scopeFilter = null,
-                                        serviceId = null
-                                    ).map { it.toDomain() }
-
-                                    ServiceCatalogQueryResult.Success(
-                                        ServiceCatalogSnapshot(
-                                            categories = categories,
-                                            services = services,
-                                            variantsByServiceId = variantsMap,
-                                            additionalFees = fees,
-                                            canManageCatalog = auth.canManageCatalog
+            writeMutex.withLock {
+                withContext(ioDispatcher) {
+                    coroutineContext.ensureActive()
+                    try {
+                        val nowUtcMillis = utcTimeProvider()
+                        coroutineContext.ensureActive()
+                        when (
+                            val execution = sessionStore.executeWithVerifiedLease(lease) {
+                                database.runInTransaction(
+                                    Callable {
+                                        val auth = validateCatalogViewerSync(session)
+                                        if (!auth.isValid) {
+                                            return@Callable ServiceCatalogQueryResult.InvalidSession
+                                        }
+                                        val businessId = auth.business!!.id
+                                        val fixedEntities = ensureFixedCategoriesSeededSync(
+                                            businessId = businessId,
+                                            now = nowUtcMillis
                                         )
-                                    )
-                                }
-                            )
+                                        val allCategories = serviceCategoryDao.listByBusinessSync(businessId, null)
+                                            .map { it.toDomain() }
+                                        val fixedCategories = FixedServiceCategory.entries.map { fixed ->
+                                            fixedEntities.getValue(fixed).toDomain().copy(
+                                                name = fixed.displayName,
+                                                sortOrder = fixed.sortOrder
+                                            )
+                                        }
+                                        val legacyCategoriesById = allCategories.associateBy { it.id }
+                                        val services = serviceDao.listByBusinessSync(businessId, null, null)
+                                            .map { it.toDomain() }
+                                        val variantsMap = linkedMapOf<String, List<ServiceVariant>>()
+                                        services.forEach { svc ->
+                                            variantsMap[svc.id] = serviceVariantDao
+                                                .listByServiceSync(businessId, svc.id, null)
+                                                .map { it.toDomain() }
+                                        }
+                                        val fees = serviceAdditionalFeeDao.listByBusinessSync(
+                                            businessId = businessId,
+                                            statusFilter = null,
+                                            scopeFilter = null,
+                                            serviceId = null
+                                        ).map { it.toDomain() }
+
+                                        ServiceCatalogQueryResult.Success(
+                                            ServiceCatalogSnapshot(
+                                                categories = fixedCategories,
+                                                services = services,
+                                                variantsByServiceId = variantsMap,
+                                                additionalFees = fees,
+                                                canManageCatalog = auth.canManageCatalog,
+                                                legacyCategoriesById = legacyCategoriesById
+                                            )
+                                        )
+                                    }
+                                )
+                            }
+                        ) {
+                            is LeaseExecutionResult.Executed -> execution.value
+                            is LeaseExecutionResult.Invalidated -> when (execution.reason) {
+                                SessionInvalidationReason.CLEARED -> ServiceCatalogQueryResult.UnauthenticatedSession
+                                SessionInvalidationReason.REPLACED -> ServiceCatalogQueryResult.InvalidSession
+                            }
                         }
-                    ) {
-                        is LeaseExecutionResult.Executed -> execution.value
-                        is LeaseExecutionResult.Invalidated -> when (execution.reason) {
-                            SessionInvalidationReason.CLEARED -> ServiceCatalogQueryResult.UnauthenticatedSession
-                            SessionInvalidationReason.REPLACED -> ServiceCatalogQueryResult.InvalidSession
-                        }
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        ServiceCatalogQueryResult.DatabaseError("Gagal memuat katalog layanan.", e)
                     }
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    ServiceCatalogQueryResult.DatabaseError("Gagal memuat katalog layanan.", e)
                 }
             }
         } finally {
             lease.close()
-        }
-    }
-
-    override suspend fun createCategory(
-        code: String,
-        name: String,
-        description: String?,
-        sortOrder: Int
-    ): ServiceCategoryMutationResult {
-        val cleanCode = normalizeCode(code)
-        val cleanName = name.trim()
-        if (cleanCode.isEmpty()) return ServiceCategoryMutationResult.InvalidInput("Kode kategori wajib diisi.")
-        if (cleanName.isEmpty()) return ServiceCategoryMutationResult.InvalidInput("Nama kategori wajib diisi.")
-        if (sortOrder < 0) return ServiceCategoryMutationResult.InvalidInput("Urutan tampil minimal 0.")
-        val cleanDesc = description?.trim()?.takeIf { it.isNotEmpty() }
-
-        return runCatalogWrite(
-            onUnauthenticated = { ServiceCategoryMutationResult.UnauthenticatedSession },
-            onInvalidSession = { ServiceCategoryMutationResult.InvalidSession },
-            onPermissionDenied = { ServiceCategoryMutationResult.PermissionDenied },
-            onDatabaseError = { ServiceCategoryMutationResult.DatabaseError("Gagal menambah kategori layanan.", it) }
-        ) { businessId, actorId, deviceId, now ->
-            if (serviceCategoryDao.getByCodeSync(businessId, cleanCode) != null) {
-                return@runCatalogWrite ServiceCategoryMutationResult.DuplicateCode
-            }
-            val entity = ServiceCategoryEntity(
-                id = uuidGenerator(),
-                businessId = businessId,
-                name = cleanName,
-                code = cleanCode,
-                description = cleanDesc,
-                sortOrder = sortOrder,
-                status = CatalogStatus.ACTIVE.name,
-                createdAt = now,
-                updatedAt = now
-            )
-            serviceCategoryDao.insertSync(entity)
-            insertAuditSync(
-                businessId = businessId,
-                actorId = actorId,
-                deviceId = deviceId,
-                now = now,
-                action = AuditAction.SERVICE_CATEGORY_CREATED,
-                entityType = AuditEntityType.SERVICE_CATEGORY,
-                entityId = entity.id,
-                beforeFields = null,
-                afterFields = mapOf(
-                    "code" to entity.code,
-                    "name" to entity.name,
-                    "description" to entity.description,
-                    "sort_order" to entity.sortOrder,
-                    "status" to entity.status
-                )
-            )
-            ServiceCategoryMutationResult.Success(entity.toDomain())
-        }
-    }
-
-    override suspend fun updateCategory(
-        categoryId: String,
-        code: String,
-        name: String,
-        description: String?,
-        sortOrder: Int
-    ): ServiceCategoryMutationResult {
-        val trimmedId = categoryId.trim()
-        if (trimmedId.isEmpty()) return ServiceCategoryMutationResult.NotFound
-        val cleanCode = normalizeCode(code)
-        val cleanName = name.trim()
-        if (cleanCode.isEmpty()) return ServiceCategoryMutationResult.InvalidInput("Kode kategori wajib diisi.")
-        if (cleanName.isEmpty()) return ServiceCategoryMutationResult.InvalidInput("Nama kategori wajib diisi.")
-        if (sortOrder < 0) return ServiceCategoryMutationResult.InvalidInput("Urutan tampil minimal 0.")
-        val cleanDesc = description?.trim()?.takeIf { it.isNotEmpty() }
-
-        return runCatalogWrite(
-            onUnauthenticated = { ServiceCategoryMutationResult.UnauthenticatedSession },
-            onInvalidSession = { ServiceCategoryMutationResult.InvalidSession },
-            onPermissionDenied = { ServiceCategoryMutationResult.PermissionDenied },
-            onDatabaseError = { ServiceCategoryMutationResult.DatabaseError("Gagal memperbarui kategori layanan.", it) }
-        ) { businessId, actorId, deviceId, now ->
-            val existing = serviceCategoryDao.getByIdSync(businessId, trimmedId)
-                ?: return@runCatalogWrite ServiceCategoryMutationResult.NotFound
-            val codeConflict = serviceCategoryDao.getByCodeSync(businessId, cleanCode)
-            if (codeConflict != null && codeConflict.id != existing.id) {
-                return@runCatalogWrite ServiceCategoryMutationResult.DuplicateCode
-            }
-            val updated = existing.copy(
-                code = cleanCode,
-                name = cleanName,
-                description = cleanDesc,
-                sortOrder = sortOrder,
-                updatedAt = computeNextUpdatedAt(existing.updatedAt, now)
-            )
-            serviceCategoryDao.updateSync(updated)
-            insertAuditSync(
-                businessId = businessId,
-                actorId = actorId,
-                deviceId = deviceId,
-                now = now,
-                action = AuditAction.SERVICE_CATEGORY_UPDATED,
-                entityType = AuditEntityType.SERVICE_CATEGORY,
-                entityId = updated.id,
-                beforeFields = mapOf(
-                    "code" to existing.code,
-                    "name" to existing.name,
-                    "description" to existing.description,
-                    "sort_order" to existing.sortOrder
-                ),
-                afterFields = mapOf(
-                    "code" to updated.code,
-                    "name" to updated.name,
-                    "description" to updated.description,
-                    "sort_order" to updated.sortOrder
-                )
-            )
-            ServiceCategoryMutationResult.Success(updated.toDomain())
-        }
-    }
-
-    override suspend fun setCategoryStatus(
-        categoryId: String,
-        status: CatalogStatus
-    ): ServiceCategoryMutationResult {
-        val trimmedId = categoryId.trim()
-        if (trimmedId.isEmpty()) return ServiceCategoryMutationResult.NotFound
-
-        return runCatalogWrite(
-            onUnauthenticated = { ServiceCategoryMutationResult.UnauthenticatedSession },
-            onInvalidSession = { ServiceCategoryMutationResult.InvalidSession },
-            onPermissionDenied = { ServiceCategoryMutationResult.PermissionDenied },
-            onDatabaseError = { ServiceCategoryMutationResult.DatabaseError("Gagal mengubah status kategori.", it) }
-        ) { businessId, actorId, deviceId, now ->
-            val existing = serviceCategoryDao.getByIdSync(businessId, trimmedId)
-                ?: return@runCatalogWrite ServiceCategoryMutationResult.NotFound
-            if (existing.status == status.name) {
-                return@runCatalogWrite ServiceCategoryMutationResult.Success(existing.toDomain())
-            }
-            val updated = existing.copy(
-                status = status.name,
-                updatedAt = computeNextUpdatedAt(existing.updatedAt, now)
-            )
-            serviceCategoryDao.updateSync(updated)
-            insertAuditSync(
-                businessId = businessId,
-                actorId = actorId,
-                deviceId = deviceId,
-                now = now,
-                action = AuditAction.SERVICE_CATEGORY_STATUS_CHANGED,
-                entityType = AuditEntityType.SERVICE_CATEGORY,
-                entityId = updated.id,
-                beforeFields = mapOf("status" to existing.status),
-                afterFields = mapOf("status" to updated.status)
-            )
-            ServiceCategoryMutationResult.Success(updated.toDomain())
-        }
-    }
-
-    override suspend fun deleteUnusedCategory(categoryId: String): CatalogDeleteResult {
-        val trimmedId = categoryId.trim()
-        if (trimmedId.isEmpty()) return CatalogDeleteResult.NotFound
-
-        return runCatalogWrite(
-            onUnauthenticated = { CatalogDeleteResult.UnauthenticatedSession },
-            onInvalidSession = { CatalogDeleteResult.InvalidSession },
-            onPermissionDenied = { CatalogDeleteResult.PermissionDenied },
-            onDatabaseError = { CatalogDeleteResult.DatabaseError("Gagal menghapus kategori layanan.", it) }
-        ) { businessId, actorId, deviceId, now ->
-            val existing = serviceCategoryDao.getByIdSync(businessId, trimmedId)
-                ?: return@runCatalogWrite CatalogDeleteResult.NotFound
-            if (serviceCategoryDao.countServicesUsingCategorySync(businessId, trimmedId) > 0) {
-                return@runCatalogWrite CatalogDeleteResult.InUseBlocked(
-                    "Kategori sudah memiliki layanan terkait; nonaktifkan kategori alih-alih menghapus."
-                )
-            }
-            serviceCategoryDao.deleteUnusedByIdSync(businessId, trimmedId)
-            insertAuditSync(
-                businessId = businessId,
-                actorId = actorId,
-                deviceId = deviceId,
-                now = now,
-                action = AuditAction.SERVICE_CATEGORY_DELETED,
-                entityType = AuditEntityType.SERVICE_CATEGORY,
-                entityId = existing.id,
-                beforeFields = mapOf(
-                    "code" to existing.code,
-                    "name" to existing.name,
-                    "status" to existing.status
-                ),
-                afterFields = null
-            )
-            CatalogDeleteResult.Deleted
         }
     }
 
@@ -359,7 +184,7 @@ class ServiceCatalogRepositoryImpl(
             onPermissionDenied = { ServiceMutationResult.PermissionDenied },
             onDatabaseError = { ServiceMutationResult.DatabaseError("Gagal menambah layanan baru.", it) }
         ) { businessId, actorId, deviceId, now ->
-            serviceCategoryDao.getByIdSync(businessId, trimmedCategoryId)
+            val resolvedCategoryId = resolveServiceCategoryIdSync(businessId, trimmedCategoryId, now)
                 ?: return@runCatalogWrite ServiceMutationResult.CategoryNotFound
             if (serviceDao.getByCodeSync(businessId, cleanCode) != null) {
                 return@runCatalogWrite ServiceMutationResult.DuplicateCode
@@ -367,7 +192,7 @@ class ServiceCatalogRepositoryImpl(
             val entity = ServiceEntity(
                 id = uuidGenerator(),
                 businessId = businessId,
-                categoryId = trimmedCategoryId,
+                categoryId = resolvedCategoryId,
                 serviceCode = cleanCode,
                 name = cleanName,
                 unitCode = unitCode.name,
@@ -438,14 +263,14 @@ class ServiceCatalogRepositoryImpl(
         ) { businessId, actorId, deviceId, now ->
             val existing = serviceDao.getByIdSync(businessId, trimmedId)
                 ?: return@runCatalogWrite ServiceMutationResult.NotFound
-            serviceCategoryDao.getByIdSync(businessId, trimmedCategoryId)
+            val resolvedCategoryId = resolveServiceCategoryIdSync(businessId, trimmedCategoryId, now)
                 ?: return@runCatalogWrite ServiceMutationResult.CategoryNotFound
             val codeConflict = serviceDao.getByCodeSync(businessId, cleanCode)
             if (codeConflict != null && codeConflict.id != existing.id) {
                 return@runCatalogWrite ServiceMutationResult.DuplicateCode
             }
             val updated = existing.copy(
-                categoryId = trimmedCategoryId,
+                categoryId = resolvedCategoryId,
                 serviceCode = cleanCode,
                 name = cleanName,
                 unitCode = unitCode.name,
@@ -487,6 +312,49 @@ class ServiceCatalogRepositoryImpl(
             )
             ServiceMutationResult.Success(updated.toDomain())
         }
+    }
+
+    private fun ensureFixedCategoriesSeededSync(
+        businessId: String,
+        now: Long
+    ): Map<FixedServiceCategory, ServiceCategoryEntity> {
+        val result = linkedMapOf<FixedServiceCategory, ServiceCategoryEntity>()
+        val existing = serviceCategoryDao.listByBusinessSync(businessId, null)
+        val byCode = existing.associateBy { it.code.trim().uppercase(Locale.ROOT) }
+        FixedServiceCategory.entries.forEach { fixed ->
+            val found = byCode[fixed.code] ?: serviceCategoryDao.getByCodeSync(businessId, fixed.code)
+            if (found != null) {
+                result[fixed] = found
+            } else {
+                val created = ServiceCategoryEntity(
+                    id = uuidGenerator(),
+                    businessId = businessId,
+                    name = fixed.displayName,
+                    code = fixed.code,
+                    description = null,
+                    sortOrder = fixed.sortOrder,
+                    status = CatalogStatus.ACTIVE.name,
+                    createdAt = now,
+                    updatedAt = now
+                )
+                serviceCategoryDao.insertSync(created)
+                result[fixed] = created
+            }
+        }
+        return result
+    }
+
+    private fun resolveServiceCategoryIdSync(
+        businessId: String,
+        rawCategoryIdOrCode: String,
+        now: Long
+    ): String? {
+        val seededMap = ensureFixedCategoriesSeededSync(businessId, now)
+        val canonical = FixedServiceCategory.fromCodeOrNull(rawCategoryIdOrCode)
+        if (canonical != null) {
+            return seededMap[canonical]?.id
+        }
+        return serviceCategoryDao.getByIdSync(businessId, rawCategoryIdOrCode)?.id
     }
 
     override suspend fun setServiceStatus(

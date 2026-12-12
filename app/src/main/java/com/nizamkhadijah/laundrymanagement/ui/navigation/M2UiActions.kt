@@ -1,19 +1,21 @@
 package com.nizamkhadijah.laundrymanagement.ui.navigation
 
 import androidx.compose.runtime.Immutable
+import com.nizamkhadijah.laundrymanagement.domain.customer.FinishingPreferenceOption
+import com.nizamkhadijah.laundrymanagement.domain.customer.FragrancePreferenceOption
+import com.nizamkhadijah.laundrymanagement.domain.customer.WashHandlingPreferenceOption
+import com.nizamkhadijah.laundrymanagement.domain.catalog.FixedServiceCategory
 import com.nizamkhadijah.laundrymanagement.domain.model.Customer
 import com.nizamkhadijah.laundrymanagement.domain.model.CustomerFollowUp
 import com.nizamkhadijah.laundrymanagement.domain.model.CustomerFollowUpType
 import com.nizamkhadijah.laundrymanagement.domain.model.CustomerNote
 import com.nizamkhadijah.laundrymanagement.domain.model.CustomerNoteType
 import com.nizamkhadijah.laundrymanagement.domain.model.CustomerPreference
-import com.nizamkhadijah.laundrymanagement.domain.model.CustomerPreferenceValueType
 import com.nizamkhadijah.laundrymanagement.domain.model.CustomerStatusFilter
 import com.nizamkhadijah.laundrymanagement.domain.model.FeeApplicabilityScope
 import com.nizamkhadijah.laundrymanagement.domain.model.FeeApplicationMode
 import com.nizamkhadijah.laundrymanagement.domain.model.FeeCalculationType
 import com.nizamkhadijah.laundrymanagement.domain.model.ServiceAdditionalFee
-import com.nizamkhadijah.laundrymanagement.domain.model.ServiceCategory
 import com.nizamkhadijah.laundrymanagement.domain.model.ServiceItem
 import com.nizamkhadijah.laundrymanagement.domain.model.ServicePricingMode
 import com.nizamkhadijah.laundrymanagement.domain.model.ServiceUnitCode
@@ -67,11 +69,11 @@ data class CustomerUiActions(
     val onDeleteNote: (CustomerNote) -> Unit = {},
     val onConfirmDeleteNote: () -> Unit = {},
     val onDismissDeleteNote: () -> Unit = {},
-    val onOpenAddPreference: (String) -> Unit = {},
-    val onOpenEditPreference: (CustomerPreference) -> Unit = {},
-    val onPreferenceKeyChange: (String) -> Unit = {},
-    val onPreferenceTypeChange: (CustomerPreferenceValueType) -> Unit = {},
-    val onPreferenceValueChange: (String) -> Unit = {},
+    val onOpenOperationalPreferences: (String) -> Unit = {},
+    val onSelectAromaPreference: (FragrancePreferenceOption) -> Unit = {},
+    val onToggleWashHandlingPreference: (WashHandlingPreferenceOption) -> Unit = {},
+    val onSelectFinishingPreference: (FinishingPreferenceOption) -> Unit = {},
+    val onSpecialNotesPreferenceChange: (String) -> Unit = {},
     val onSubmitPreference: () -> Unit = {},
     val onDismissPreference: () -> Unit = {},
     val onDeletePreference: (CustomerPreference) -> Unit = {},
@@ -93,21 +95,11 @@ data class ServiceCatalogUiActions(
     val onCloseCatalog: () -> Unit = {},
     val onRefresh: () -> Unit = {},
     val onSelectTab: (ServiceCatalogTab) -> Unit = {},
-    val onSelectCategoryFilter: (String?) -> Unit = {},
+    val onSelectCategoryFilter: (FixedServiceCategory?) -> Unit = {},
     val onDismissFeedback: () -> Unit = {},
-    val onOpenAddCategory: () -> Unit = {},
-    val onOpenEditCategory: (ServiceCategory) -> Unit = {},
-    val onCategoryCodeChange: (String) -> Unit = {},
-    val onCategoryNameChange: (String) -> Unit = {},
-    val onCategoryDescriptionChange: (String) -> Unit = {},
-    val onCategorySortOrderChange: (String) -> Unit = {},
-    val onSubmitCategory: () -> Unit = {},
-    val onDismissCategory: () -> Unit = {},
-    val onToggleCategoryStatus: (ServiceCategory) -> Unit = {},
-    val onDeleteCategory: (ServiceCategory) -> Unit = {},
     val onOpenAddService: () -> Unit = {},
     val onOpenEditService: (ServiceItem) -> Unit = {},
-    val onServiceCategoryChange: (String) -> Unit = {},
+    val onServiceCategoryChange: (FixedServiceCategory) -> Unit = {},
     val onServiceCodeChange: (String) -> Unit = {},
     val onServiceNameChange: (String) -> Unit = {},
     val onServiceUnitChange: (ServiceUnitCode) -> Unit = {},

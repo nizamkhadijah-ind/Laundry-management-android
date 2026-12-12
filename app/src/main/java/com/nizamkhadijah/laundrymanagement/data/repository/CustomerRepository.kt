@@ -1,5 +1,8 @@
 package com.nizamkhadijah.laundrymanagement.data.repository
 
+import com.nizamkhadijah.laundrymanagement.domain.customer.FinishingPreferenceOption
+import com.nizamkhadijah.laundrymanagement.domain.customer.FragrancePreferenceOption
+import com.nizamkhadijah.laundrymanagement.domain.customer.WashHandlingPreferenceOption
 import com.nizamkhadijah.laundrymanagement.domain.model.CustomerDetailResult
 import com.nizamkhadijah.laundrymanagement.domain.model.CustomerDuplicateCheckResult
 import com.nizamkhadijah.laundrymanagement.domain.model.CustomerFollowUpMutationResult
@@ -12,6 +15,7 @@ import com.nizamkhadijah.laundrymanagement.domain.model.CustomerPreferenceDelete
 import com.nizamkhadijah.laundrymanagement.domain.model.CustomerPreferenceMutationResult
 import com.nizamkhadijah.laundrymanagement.domain.model.CustomerPreferenceValueType
 import com.nizamkhadijah.laundrymanagement.domain.model.CustomerStatusFilter
+import com.nizamkhadijah.laundrymanagement.domain.model.OperationalPreferencesSaveResult
 import com.nizamkhadijah.laundrymanagement.domain.model.PendingFollowUpListResult
 
 interface CustomerRepository {
@@ -83,6 +87,14 @@ interface CustomerRepository {
         rawValue: String,
         valueType: CustomerPreferenceValueType
     ): CustomerPreferenceMutationResult
+
+    suspend fun saveOperationalPreferences(
+        customerId: String,
+        aroma: FragrancePreferenceOption?,
+        washHandlings: Set<WashHandlingPreferenceOption>,
+        finishing: FinishingPreferenceOption?,
+        specialNotes: String
+    ): OperationalPreferencesSaveResult
 
     suspend fun deletePreference(preferenceId: String): CustomerPreferenceDeleteResult
 

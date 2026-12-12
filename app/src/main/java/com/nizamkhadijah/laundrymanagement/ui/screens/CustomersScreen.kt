@@ -53,13 +53,15 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.nizamkhadijah.laundrymanagement.R
+import com.nizamkhadijah.laundrymanagement.domain.customer.FinishingPreferenceOption
+import com.nizamkhadijah.laundrymanagement.domain.customer.FragrancePreferenceOption
+import com.nizamkhadijah.laundrymanagement.domain.customer.WashHandlingPreferenceOption
 import com.nizamkhadijah.laundrymanagement.domain.model.Customer
 import com.nizamkhadijah.laundrymanagement.domain.model.CustomerFollowUp
 import com.nizamkhadijah.laundrymanagement.domain.model.CustomerFollowUpType
 import com.nizamkhadijah.laundrymanagement.domain.model.CustomerNote
 import com.nizamkhadijah.laundrymanagement.domain.model.CustomerNoteType
 import com.nizamkhadijah.laundrymanagement.domain.model.CustomerPreference
-import com.nizamkhadijah.laundrymanagement.domain.model.CustomerPreferenceValueType
 import com.nizamkhadijah.laundrymanagement.domain.model.CustomerStatus
 import com.nizamkhadijah.laundrymanagement.domain.model.CustomerStatusFilter
 import com.nizamkhadijah.laundrymanagement.domain.model.User
@@ -121,11 +123,11 @@ fun CustomersScreen(
     onDeleteNote: (CustomerNote) -> Unit = {},
     onConfirmDeleteNote: () -> Unit = {},
     onDismissDeleteNote: () -> Unit = {},
-    onOpenAddPreference: (String) -> Unit = {},
-    onOpenEditPreference: (CustomerPreference) -> Unit = {},
-    onPreferenceKeyChange: (String) -> Unit = {},
-    onPreferenceTypeChange: (CustomerPreferenceValueType) -> Unit = {},
-    onPreferenceValueChange: (String) -> Unit = {},
+    onOpenOperationalPreferences: (String) -> Unit = {},
+    onSelectAromaPreference: (FragrancePreferenceOption) -> Unit = {},
+    onToggleWashHandlingPreference: (WashHandlingPreferenceOption) -> Unit = {},
+    onSelectFinishingPreference: (FinishingPreferenceOption) -> Unit = {},
+    onSpecialNotesPreferenceChange: (String) -> Unit = {},
     onSubmitPreference: () -> Unit = {},
     onDismissPreference: () -> Unit = {},
     onDeletePreference: (CustomerPreference) -> Unit = {},
@@ -189,9 +191,10 @@ fun CustomersScreen(
 
     CustomerPreferenceFormDialog(
         state = uiState.preferenceForm,
-        onKeyChange = onPreferenceKeyChange,
-        onTypeChange = onPreferenceTypeChange,
-        onValueChange = onPreferenceValueChange,
+        onSelectAroma = onSelectAromaPreference,
+        onToggleWashHandling = onToggleWashHandlingPreference,
+        onSelectFinishing = onSelectFinishingPreference,
+        onSpecialNotesChange = onSpecialNotesPreferenceChange,
         onSubmit = onSubmitPreference,
         onDismiss = onDismissPreference
     )
@@ -253,8 +256,7 @@ fun CustomersScreen(
                             onAddNote = onOpenAddNote,
                             onEditNote = onOpenEditNote,
                             onArchiveNote = onArchiveNote,
-                            onAddPreference = onOpenAddPreference,
-                            onEditPreference = onOpenEditPreference,
+                            onOpenOperationalPreferences = onOpenOperationalPreferences,
                             onDeletePreference = onDeletePreference,
                             onAddFollowUp = onOpenAddFollowUp,
                             onCompleteFollowUp = onCompleteFollowUp,
@@ -291,8 +293,7 @@ fun CustomersScreen(
                     onAddNote = onOpenAddNote,
                     onEditNote = onOpenEditNote,
                     onArchiveNote = onArchiveNote,
-                    onAddPreference = onOpenAddPreference,
-                    onEditPreference = onOpenEditPreference,
+                    onOpenOperationalPreferences = onOpenOperationalPreferences,
                     onDeletePreference = onDeletePreference,
                     onAddFollowUp = onOpenAddFollowUp,
                     onCompleteFollowUp = onCompleteFollowUp,

@@ -4,6 +4,10 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.nizamkhadijah.laundrymanagement.data.repository.CustomerRepository
+import com.nizamkhadijah.laundrymanagement.domain.customer.FinishingPreferenceOption
+import com.nizamkhadijah.laundrymanagement.domain.customer.FragrancePreferenceOption
+import com.nizamkhadijah.laundrymanagement.domain.customer.OperationalCustomerPreferences
+import com.nizamkhadijah.laundrymanagement.domain.customer.WashHandlingPreferenceOption
 import com.nizamkhadijah.laundrymanagement.domain.model.Customer
 import com.nizamkhadijah.laundrymanagement.domain.model.CustomerDetail
 import com.nizamkhadijah.laundrymanagement.domain.model.CustomerDetailResult
@@ -19,10 +23,9 @@ import com.nizamkhadijah.laundrymanagement.domain.model.CustomerNoteType
 import com.nizamkhadijah.laundrymanagement.domain.model.CustomerPageResult
 import com.nizamkhadijah.laundrymanagement.domain.model.CustomerPreference
 import com.nizamkhadijah.laundrymanagement.domain.model.CustomerPreferenceDeleteResult
-import com.nizamkhadijah.laundrymanagement.domain.model.CustomerPreferenceMutationResult
-import com.nizamkhadijah.laundrymanagement.domain.model.CustomerPreferenceValueType
 import com.nizamkhadijah.laundrymanagement.domain.model.CustomerStatus
 import com.nizamkhadijah.laundrymanagement.domain.model.CustomerStatusFilter
+import com.nizamkhadijah.laundrymanagement.domain.model.OperationalPreferencesSaveResult
 import com.nizamkhadijah.laundrymanagement.domain.model.User
 import com.nizamkhadijah.laundrymanagement.domain.model.UserRole
 import com.nizamkhadijah.laundrymanagement.domain.model.UserStatus
@@ -110,10 +113,11 @@ data class CustomerNoteFormState(
 data class CustomerPreferenceFormState(
     val isVisible: Boolean = false,
     val customerId: String = "",
-    val key: String = "",
-    val isKeyLocked: Boolean = false,
-    val valueType: CustomerPreferenceValueType = CustomerPreferenceValueType.STRING,
-    val rawValue: String = "",
+    val aroma: FragrancePreferenceOption? = null,
+    val washHandlings: Set<WashHandlingPreferenceOption> = emptySet(),
+    val finishing: FinishingPreferenceOption? = null,
+    val specialNotes: String = "",
+    val hasExistingOperationalPreferences: Boolean = false,
     val isSubmitting: Boolean = false,
     val error: String? = null
 )
@@ -1079,28 +1083,23 @@ class CustomerManagementViewModel(
             }
         }
     }
-    fun openAddPreferenceDialog(customerId: String) {
+    fun openOperationalPreferencesDialog(customerId: String) {
+        val currentPrefs = _uiState.value.selectedDetail
+            ?.takeIf { it.customer.id == customerId }
+            ?.preferences
+            .orEmpty()
+        val parsed = OperationalCustomerPreferences.parse(currentPrefs)
         _uiState.update {
             it.copy(
                 preferenceForm = CustomerPreferenceFormState(
                     isVisible = true,
                     customerId = customerId,
-                    isKeyLocked = false
-                )
-            )
-        }
-    }
-
-    fun openEditPreferenceDialog(preference: CustomerPreference) {
-        _uiState.update {
-            it.copy(
-                preferenceForm = CustomerPreferenceFormState(
-                    isVisible = true,
-                    customerId = preference.customerId,
-                    key = preference.preferenceKey,
-                    isKeyLocked = true,
-                    valueType = preference.valueType,
-                    rawValue = preference.preferenceValue
+                    aroma = parsed.aroma,
+                    washHandlings = parsed.washHandlings,
+                    finishing = parsed.finishing,
+                    specialNotes = parsed.specialNotes,
+                    hasExistingOperationalPreferences = parsed.hasAnyCanonicalOperationalRow ||
+                        parsed.hasAnyOperationalPreference
                 )
             )
         }
@@ -1111,52 +1110,54 @@ class CustomerManagementViewModel(
         _uiState.update { it.copy(preferenceForm = CustomerPreferenceFormState()) }
     }
 
-    fun onPreferenceKeyChange(value: String) {
+    fun onSelectAromaPreference(option: FragrancePreferenceOption) {
         _uiState.update { state ->
-            if (state.preferenceForm.isSubmitting || state.preferenceForm.isKeyLocked) return@update state
-            state.copy(preferenceForm = state.preferenceForm.copy(key = value, error = null))
+            if (state.preferenceForm.isSubmitting) return@update state
+            val next = if (state.preferenceForm.aroma == option) null else option
+            state.copy(preferenceForm = state.preferenceForm.copy(aroma = next, error = null))
         }
     }
 
-    fun onPreferenceTypeChange(type: CustomerPreferenceValueType) {
+    fun onToggleWashHandlingPreference(option: WashHandlingPreferenceOption) {
         _uiState.update { state ->
             if (state.preferenceForm.isSubmitting) return@update state
-            val nextValue = if (type == CustomerPreferenceValueType.BOOLEAN &&
-                state.preferenceForm.rawValue.lowercase() !in setOf("true", "false")
-            ) {
-                "true"
-            } else {
-                state.preferenceForm.rawValue
-            }
-            state.copy(
-                preferenceForm = state.preferenceForm.copy(
-                    valueType = type,
-                    rawValue = nextValue,
-                    error = null
-                )
-            )
+            val current = state.preferenceForm.washHandlings
+            val next = if (option in current) current - option else current + option
+            state.copy(preferenceForm = state.preferenceForm.copy(washHandlings = next, error = null))
         }
     }
 
-    fun onPreferenceValueChange(value: String) {
+    fun onSelectFinishingPreference(option: FinishingPreferenceOption) {
         _uiState.update { state ->
             if (state.preferenceForm.isSubmitting) return@update state
-            state.copy(preferenceForm = state.preferenceForm.copy(rawValue = value, error = null))
+            val next = if (state.preferenceForm.finishing == option) null else option
+            state.copy(preferenceForm = state.preferenceForm.copy(finishing = next, error = null))
+        }
+    }
+
+    fun onSpecialNotesPreferenceChange(value: String) {
+        _uiState.update { state ->
+            if (state.preferenceForm.isSubmitting) return@update state
+            state.copy(preferenceForm = state.preferenceForm.copy(specialNotes = value, error = null))
         }
     }
 
     fun submitPreferenceForm() {
         val form = _uiState.value.preferenceForm
         if (mutationInFlight || form.isSubmitting || !form.isVisible) return
-        if (form.key.trim().isEmpty()) {
+
+        val hasSelection = form.aroma != null ||
+            form.washHandlings.isNotEmpty() ||
+            form.finishing != null ||
+            form.specialNotes.trim().isNotEmpty()
+
+        if (!hasSelection && !form.hasExistingOperationalPreferences) {
             _uiState.update {
-                it.copy(preferenceForm = form.copy(error = "Kunci preferensi wajib diisi."))
-            }
-            return
-        }
-        if (form.rawValue.trim().isEmpty()) {
-            _uiState.update {
-                it.copy(preferenceForm = form.copy(error = "Nilai preferensi wajib diisi."))
+                it.copy(
+                    preferenceForm = form.copy(
+                        error = "Pilih minimal satu preferensi atau isi catatan khusus."
+                    )
+                )
             }
             return
         }
@@ -1167,29 +1168,30 @@ class CustomerManagementViewModel(
         viewModelScope.launch {
             try {
                 when (
-                    val result = customerRepository.upsertPreference(
+                    val result = customerRepository.saveOperationalPreferences(
                         customerId = form.customerId,
-                        key = form.key,
-                        rawValue = form.rawValue,
-                        valueType = form.valueType
+                        aroma = form.aroma,
+                        washHandlings = form.washHandlings,
+                        finishing = form.finishing,
+                        specialNotes = form.specialNotes
                     )
                 ) {
-                    is CustomerPreferenceMutationResult.Success -> {
+                    is OperationalPreferencesSaveResult.Success -> {
                         _uiState.update {
                             it.copy(
                                 preferenceForm = CustomerPreferenceFormState(),
-                                feedbackMessage = "Preferensi ${result.preference.preferenceKey} berhasil disimpan.",
+                                feedbackMessage = "Preferensi pelanggan berhasil disimpan.",
                                 isFeedbackError = false
                             )
                         }
                         loadCustomerDetail(form.customerId)
                     }
-                    is CustomerPreferenceMutationResult.InvalidInput -> {
+                    is OperationalPreferencesSaveResult.InvalidInput -> {
                         _uiState.update {
                             it.copy(preferenceForm = form.copy(isSubmitting = false, error = result.message))
                         }
                     }
-                    CustomerPreferenceMutationResult.PermissionDenied -> {
+                    OperationalPreferencesSaveResult.PermissionDenied -> {
                         _uiState.update {
                             it.copy(
                                 preferenceForm = form.copy(
@@ -1199,8 +1201,8 @@ class CustomerManagementViewModel(
                             )
                         }
                     }
-                    CustomerPreferenceMutationResult.UnauthenticatedSession,
-                    CustomerPreferenceMutationResult.InvalidSession -> {
+                    OperationalPreferencesSaveResult.UnauthenticatedSession,
+                    OperationalPreferencesSaveResult.InvalidSession -> {
                         _uiState.update {
                             it.copy(
                                 preferenceForm = form.copy(
@@ -1210,7 +1212,7 @@ class CustomerManagementViewModel(
                             )
                         }
                     }
-                    CustomerPreferenceMutationResult.NotFound -> {
+                    OperationalPreferencesSaveResult.NotFound -> {
                         _uiState.update {
                             it.copy(
                                 preferenceForm = form.copy(
@@ -1220,7 +1222,7 @@ class CustomerManagementViewModel(
                             )
                         }
                     }
-                    is CustomerPreferenceMutationResult.DatabaseError -> {
+                    is OperationalPreferencesSaveResult.DatabaseError -> {
                         _uiState.update {
                             it.copy(preferenceForm = form.copy(isSubmitting = false, error = result.message))
                         }

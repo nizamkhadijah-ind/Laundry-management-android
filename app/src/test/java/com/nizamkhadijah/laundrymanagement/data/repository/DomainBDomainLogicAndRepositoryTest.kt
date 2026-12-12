@@ -38,8 +38,8 @@ import com.nizamkhadijah.laundrymanagement.domain.model.PermissionCode
 import com.nizamkhadijah.laundrymanagement.domain.model.RegistrationStatus
 import com.nizamkhadijah.laundrymanagement.domain.model.ServiceAdditionalFee
 import com.nizamkhadijah.laundrymanagement.domain.model.ServiceAdditionalFeeMutationResult
+import com.nizamkhadijah.laundrymanagement.domain.catalog.FixedServiceCategory
 import com.nizamkhadijah.laundrymanagement.domain.model.ServiceCatalogQueryResult
-import com.nizamkhadijah.laundrymanagement.domain.model.ServiceCategoryMutationResult
 import com.nizamkhadijah.laundrymanagement.domain.model.ServiceItem
 import com.nizamkhadijah.laundrymanagement.domain.model.ServiceMutationResult
 import com.nizamkhadijah.laundrymanagement.domain.model.ServicePricingMode
@@ -487,9 +487,12 @@ class DomainBDomainLogicAndRepositoryTest {
                 sessionStore.markAuthenticated(bizA, ownerA, role = UserRole.OWNER, userSessionId = "sess-own")
                 val repo = ServiceCatalogRepositoryImpl(db, sessionStore, utcTimeProvider = { clock.addAndGet(1000L) })
 
-                val cat = (repo.createCategory("kil", "Cuci Kiloan", "Reguler", 0) as ServiceCategoryMutationResult.Success).category
-                assertEquals("KIL", cat.code)
-                assertEquals(ServiceCategoryMutationResult.DuplicateCode, repo.createCategory("KIL", "Duplikat", null, 1))
+                val initialSnap = (repo.getCatalogSnapshot() as ServiceCatalogQueryResult.Success).snapshot
+                assertEquals(
+                    FixedServiceCategory.entries.map { it.displayName },
+                    initialSnap.categories.map { it.name }
+                )
+                val cat = initialSnap.categories.first { it.code == FixedServiceCategory.KILOAN.code }
 
                 val svc = (repo.createService(cat.id, "ckg", "Cuci Kering", ServiceUnitCode.KG, ServicePricingMode.PER_WEIGHT, 7000L, 1440, null) as ServiceMutationResult.Success).service
                 assertEquals("CKG", svc.serviceCode)
@@ -533,8 +536,7 @@ class DomainBDomainLogicAndRepositoryTest {
                 ) as ServiceAdditionalFeeMutationResult.Success).fee
                 assertEquals(FeeApplicabilityScope.ORDER, fee.applicabilityScope)
 
-                // Category in use by service cannot be deleted; Service in use by variant cannot be deleted
-                assertTrue(repo.deleteUnusedCategory(cat.id) is CatalogDeleteResult.InUseBlocked)
+                // Service in use by variant cannot be deleted
                 assertTrue(repo.deleteUnusedService(svc.id) is CatalogDeleteResult.InUseBlocked)
 
                 // Employee without SETTINGS_MANAGE can READ catalog (canManageCatalog = false), writes are PermissionDenied
@@ -542,7 +544,10 @@ class DomainBDomainLogicAndRepositoryTest {
                 val empSnap = (repo.getCatalogSnapshot() as ServiceCatalogQueryResult.Success).snapshot
                 assertFalse(empSnap.canManageCatalog)
                 assertEquals(1, empSnap.services.size)
-                assertEquals(ServiceCategoryMutationResult.PermissionDenied, repo.createCategory("SAT", "Satuan", null, 1))
+                assertEquals(
+                    ServiceMutationResult.PermissionDenied,
+                    repo.createService(cat.id, "sat", "Satuan", ServiceUnitCode.PCS, ServicePricingMode.PER_UNIT, 5000L, null, null)
+                )
                 assertEquals(CatalogDeleteResult.PermissionDenied, repo.deleteUnusedVariant(variant.id))
 
                 // Grant SETTINGS_MANAGE -> employee can manage catalog

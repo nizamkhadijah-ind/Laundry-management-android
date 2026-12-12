@@ -54,6 +54,9 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.nizamkhadijah.laundrymanagement.R
+import com.nizamkhadijah.laundrymanagement.domain.customer.LegacyPreferenceItem
+import com.nizamkhadijah.laundrymanagement.domain.customer.OperationalCustomerPreferences
+import com.nizamkhadijah.laundrymanagement.domain.customer.ParsedOperationalPreferences
 import com.nizamkhadijah.laundrymanagement.domain.model.Customer
 import com.nizamkhadijah.laundrymanagement.domain.model.CustomerDetail
 import com.nizamkhadijah.laundrymanagement.domain.model.CustomerFollowUp
@@ -85,8 +88,7 @@ internal fun CustomerDetailPane(
     onAddNote: (String) -> Unit,
     onEditNote: (CustomerNote) -> Unit,
     onArchiveNote: (CustomerNote) -> Unit,
-    onAddPreference: (String) -> Unit,
-    onEditPreference: (CustomerPreference) -> Unit,
+    onOpenOperationalPreferences: (String) -> Unit,
     onDeletePreference: (CustomerPreference) -> Unit,
     onAddFollowUp: (String) -> Unit,
     onCompleteFollowUp: (CustomerFollowUp) -> Unit,
@@ -232,6 +234,7 @@ internal fun CustomerDetailPane(
             }
 
             CustomerCrmTab.PREFERENCES -> {
+                val parsedPrefs = OperationalCustomerPreferences.parse(detail.preferences)
                 item(key = "pref_advisory_banner") {
                     PreferenceAdvisoryBanner()
                 }
@@ -241,7 +244,7 @@ internal fun CustomerDetailPane(
                         horizontalArrangement = Arrangement.End
                     ) {
                         Button(
-                            onClick = { onAddPreference(customer.id) },
+                            onClick = { onOpenOperationalPreferences(customer.id) },
                             shape = LaundryTheme.shapes.button,
                             modifier = Modifier
                                 .heightIn(min = 48.dp)
@@ -254,11 +257,19 @@ internal fun CustomerDetailPane(
                                 modifier = Modifier.size(18.dp)
                             )
                             Spacer(modifier = Modifier.width(6.dp))
-                            Text(stringResource(R.string.customer_pref_add))
+                            Text(
+                                stringResource(
+                                    if (parsedPrefs.hasAnyOperationalPreference) {
+                                        R.string.customer_pref_edit
+                                    } else {
+                                        R.string.customer_pref_add
+                                    }
+                                )
+                            )
                         }
                     }
                 }
-                if (detail.preferences.isEmpty()) {
+                if (!parsedPrefs.hasAnyOperationalPreference && parsedPrefs.legacyOtherPreferences.isEmpty()) {
                     item(key = "prefs_empty") {
                         EmptyStateCard(
                             title = stringResource(R.string.customer_pref_empty_title),
@@ -266,13 +277,45 @@ internal fun CustomerDetailPane(
                         )
                     }
                 } else {
-                    items(items = detail.preferences, key = { "pref_${it.id}" }) { pref ->
-                        CustomerPreferenceCard(
-                            preference = pref,
-                            isMutating = uiState.mutatingPreferenceId == pref.id,
-                            onEdit = { onEditPreference(pref) },
-                            onDelete = { onDeletePreference(pref) }
-                        )
+                    if (parsedPrefs.hasAnyOperationalPreference) {
+                        item(key = "prefs_operational_summary") {
+                            OperationalPreferencesSummaryCard(
+                                parsed = parsedPrefs,
+                                onEdit = { onOpenOperationalPreferences(customer.id) }
+                            )
+                        }
+                    }
+                    if (parsedPrefs.legacyOtherPreferences.isNotEmpty()) {
+                        item(key = "prefs_legacy_header") {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(top = 4.dp)
+                                    .testTag("customer_legacy_preferences_section"),
+                                verticalArrangement = Arrangement.spacedBy(2.dp)
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.customer_pref_legacy_section_title),
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                Text(
+                                    text = stringResource(R.string.customer_pref_legacy_section_desc),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                        items(
+                            items = parsedPrefs.legacyOtherPreferences,
+                            key = { "pref_${it.preference.id}" }
+                        ) { legacyItem ->
+                            LegacyPreferenceCard(
+                                item = legacyItem,
+                                isMutating = uiState.mutatingPreferenceId == legacyItem.preference.id,
+                                onDelete = { onDeletePreference(legacyItem.preference) }
+                            )
+                        }
                     }
                 }
             }
@@ -745,12 +788,94 @@ private fun PreferenceAdvisoryBanner() {
 }
 
 @Composable
-private fun CustomerPreferenceCard(
-    preference: CustomerPreference,
+private fun OperationalPreferencesSummaryCard(
+    parsed: ParsedOperationalPreferences,
+    onEdit: () -> Unit
+) {
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("customer_operational_preferences_card"),
+        shape = LaundryTheme.shapes.card,
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        border = BorderStroke(1.dp, LaundryTheme.colors.border)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = stringResource(R.string.customer_pref_operational_summary_title),
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                TextButton(
+                    onClick = onEdit,
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .testTag("customer_pref_edit_operational")
+                ) {
+                    Text(stringResource(R.string.customer_note_edit))
+                }
+            }
+
+            OperationalPreferenceRow(
+                label = stringResource(R.string.customer_pref_group_aroma),
+                value = parsed.aroma?.labelId ?: stringResource(R.string.customer_pref_not_set)
+            )
+            OperationalPreferenceRow(
+                label = stringResource(R.string.customer_pref_group_wash),
+                value = if (parsed.washHandlings.isEmpty()) {
+                    stringResource(R.string.customer_pref_not_set)
+                } else {
+                    parsed.washHandlings.joinToString(", ") { it.labelId }
+                }
+            )
+            OperationalPreferenceRow(
+                label = stringResource(R.string.customer_pref_group_finishing),
+                value = parsed.finishing?.labelId ?: stringResource(R.string.customer_pref_not_set)
+            )
+            OperationalPreferenceRow(
+                label = stringResource(R.string.customer_pref_group_notes),
+                value = parsed.specialNotes.ifBlank { stringResource(R.string.customer_pref_not_set) }
+            )
+        }
+    }
+}
+
+@Composable
+private fun OperationalPreferenceRow(
+    label: String,
+    value: String
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        Text(
+            text = value,
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurface
+        )
+    }
+}
+
+@Composable
+private fun LegacyPreferenceCard(
+    item: LegacyPreferenceItem,
     isMutating: Boolean,
-    onEdit: () -> Unit,
     onDelete: () -> Unit
 ) {
+    val preference = item.preference
     Card(
         modifier = Modifier
             .fillMaxWidth()
@@ -773,30 +898,31 @@ private fun CustomerPreferenceCard(
                 Text(
                     text = preference.preferenceKey,
                     style = MaterialTheme.typography.titleSmall,
-                    color = MaterialTheme.colorScheme.onSurface
+                    color = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.weight(1f)
                 )
-                StatusIndicator(label = preference.valueType.name, tone = StatusTone.NEUTRAL)
+                StatusIndicator(
+                    label = stringResource(
+                        if (item.isInvalidLegacy) {
+                            R.string.customer_pref_legacy_invalid_badge
+                        } else {
+                            R.string.customer_pref_legacy_badge
+                        }
+                    ),
+                    tone = if (item.isInvalidLegacy) StatusTone.WARNING else StatusTone.NEUTRAL
+                )
             }
 
             Text(
-                text = preference.preferenceValue,
+                text = item.displayValue,
                 style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.primary
+                color = MaterialTheme.colorScheme.onSurfaceVariant
             )
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.End
             ) {
-                TextButton(
-                    onClick = onEdit,
-                    enabled = !isMutating,
-                    modifier = Modifier
-                        .minimumInteractiveComponentSize()
-                        .testTag("customer_pref_edit_${preference.id}")
-                ) {
-                    Text(stringResource(R.string.customer_note_edit))
-                }
                 TextButton(
                     onClick = onDelete,
                     enabled = !isMutating,

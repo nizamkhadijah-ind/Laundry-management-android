@@ -27,10 +27,10 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.nizamkhadijah.laundrymanagement.R
+import com.nizamkhadijah.laundrymanagement.domain.catalog.FixedServiceCategory
 import com.nizamkhadijah.laundrymanagement.domain.model.FeeApplicabilityScope
 import com.nizamkhadijah.laundrymanagement.domain.model.FeeApplicationMode
 import com.nizamkhadijah.laundrymanagement.domain.model.FeeCalculationType
-import com.nizamkhadijah.laundrymanagement.domain.model.ServiceCategory
 import com.nizamkhadijah.laundrymanagement.domain.model.ServiceItem
 import com.nizamkhadijah.laundrymanagement.domain.model.ServicePricingMode
 import com.nizamkhadijah.laundrymanagement.domain.model.ServiceUnitCode
@@ -38,116 +38,14 @@ import com.nizamkhadijah.laundrymanagement.domain.model.VariantAdjustmentType
 import com.nizamkhadijah.laundrymanagement.domain.model.VariantPricingMode
 import com.nizamkhadijah.laundrymanagement.domain.model.WeightRoundingMode
 import com.nizamkhadijah.laundrymanagement.ui.viewmodel.AdditionalFeeFormDialogState
-import com.nizamkhadijah.laundrymanagement.ui.viewmodel.CategoryFormDialogState
 import com.nizamkhadijah.laundrymanagement.ui.viewmodel.ServiceFormDialogState
 import com.nizamkhadijah.laundrymanagement.ui.viewmodel.VariantFormDialogState
-
-@Composable
-internal fun CategoryFormDialog(
-    state: CategoryFormDialogState,
-    onCodeChange: (String) -> Unit,
-    onNameChange: (String) -> Unit,
-    onDescriptionChange: (String) -> Unit,
-    onSortOrderChange: (String) -> Unit,
-    onSubmit: () -> Unit,
-    onDismiss: () -> Unit
-) {
-    if (!state.isVisible) return
-
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        modifier = Modifier.testTag("catalog_category_form_dialog"),
-        title = {
-            Text(
-                stringResource(
-                    if (state.editingCategoryId == null) R.string.catalog_category_form_add
-                    else R.string.catalog_category_form_edit
-                )
-            )
-        },
-        text = {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                OutlinedTextField(
-                    value = state.code,
-                    onValueChange = onCodeChange,
-                    label = { Text(stringResource(R.string.catalog_code_label)) },
-                    singleLine = true,
-                    enabled = !state.isSubmitting,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("catalog_category_code_input")
-                )
-                OutlinedTextField(
-                    value = state.name,
-                    onValueChange = onNameChange,
-                    label = { Text(stringResource(R.string.catalog_name_label)) },
-                    singleLine = true,
-                    enabled = !state.isSubmitting,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("catalog_category_name_input")
-                )
-                OutlinedTextField(
-                    value = state.sortOrderInput,
-                    onValueChange = onSortOrderChange,
-                    label = { Text(stringResource(R.string.catalog_sort_order_label)) },
-                    singleLine = true,
-                    enabled = !state.isSubmitting,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("catalog_category_sort_input")
-                )
-                OutlinedTextField(
-                    value = state.description,
-                    onValueChange = onDescriptionChange,
-                    label = { Text(stringResource(R.string.catalog_desc_label)) },
-                    maxLines = 2,
-                    enabled = !state.isSubmitting,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                if (!state.error.isNullOrBlank()) {
-                    DialogErrorBanner(message = state.error)
-                }
-            }
-        },
-        confirmButton = {
-            Button(
-                onClick = onSubmit,
-                enabled = !state.isSubmitting,
-                modifier = Modifier
-                    .heightIn(min = 48.dp)
-                    .minimumInteractiveComponentSize()
-                    .testTag("catalog_category_submit_button")
-            ) {
-                Text(stringResource(R.string.customer_form_save))
-            }
-        },
-        dismissButton = {
-            TextButton(
-                onClick = onDismiss,
-                enabled = !state.isSubmitting,
-                modifier = Modifier
-                    .heightIn(min = 48.dp)
-                    .minimumInteractiveComponentSize()
-            ) {
-                Text(stringResource(R.string.customer_form_cancel))
-            }
-        }
-    )
-}
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun ServiceFormDialog(
     state: ServiceFormDialogState,
-    categories: List<ServiceCategory>,
-    onCategoryChange: (String) -> Unit,
+    onCategoryChange: (FixedServiceCategory) -> Unit,
     onCodeChange: (String) -> Unit,
     onNameChange: (String) -> Unit,
     onUnitChange: (ServiceUnitCode) -> Unit,
@@ -187,13 +85,15 @@ internal fun ServiceFormDialog(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    categories.forEach { cat ->
+                    FixedServiceCategory.entries.forEach { fixed ->
                         FilterChip(
-                            selected = state.categoryId == cat.id,
-                            onClick = { onCategoryChange(cat.id) },
-                            label = { Text(cat.name) },
+                            selected = state.selectedFixedCategory == fixed,
+                            onClick = { onCategoryChange(fixed) },
+                            label = { Text(fixed.displayName) },
                             enabled = !state.isSubmitting,
-                            modifier = Modifier.minimumInteractiveComponentSize()
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .testTag("catalog_service_category_${fixed.code.lowercase()}")
                         )
                     }
                 }

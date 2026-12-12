@@ -16,6 +16,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.WarningAmber
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -42,11 +43,13 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.nizamkhadijah.laundrymanagement.R
+import com.nizamkhadijah.laundrymanagement.domain.customer.FinishingPreferenceOption
+import com.nizamkhadijah.laundrymanagement.domain.customer.FragrancePreferenceOption
+import com.nizamkhadijah.laundrymanagement.domain.customer.WashHandlingPreferenceOption
 import com.nizamkhadijah.laundrymanagement.domain.model.CustomerAssignableStaff
 import com.nizamkhadijah.laundrymanagement.domain.model.CustomerDuplicateCandidate
 import com.nizamkhadijah.laundrymanagement.domain.model.CustomerFollowUpType
 import com.nizamkhadijah.laundrymanagement.domain.model.CustomerNoteType
-import com.nizamkhadijah.laundrymanagement.domain.model.CustomerPreferenceValueType
 import com.nizamkhadijah.laundrymanagement.domain.model.CustomerStatus
 import com.nizamkhadijah.laundrymanagement.domain.model.DuplicateMatchReason
 import com.nizamkhadijah.laundrymanagement.ui.theme.LaundryTheme
@@ -683,103 +686,133 @@ internal fun CustomerNoteFormDialog(
 @Composable
 internal fun CustomerPreferenceFormDialog(
     state: CustomerPreferenceFormState,
-    onKeyChange: (String) -> Unit,
-    onTypeChange: (CustomerPreferenceValueType) -> Unit,
-    onValueChange: (String) -> Unit,
+    onSelectAroma: (FragrancePreferenceOption) -> Unit,
+    onToggleWashHandling: (WashHandlingPreferenceOption) -> Unit,
+    onSelectFinishing: (FinishingPreferenceOption) -> Unit,
+    onSpecialNotesChange: (String) -> Unit,
     onSubmit: () -> Unit,
     onDismiss: () -> Unit
 ) {
     if (!state.isVisible) return
 
     AlertDialog(
-        onDismissRequest = onDismiss,
+        onDismissRequest = { if (!state.isSubmitting) onDismiss() },
         modifier = Modifier.testTag("preference_form_dialog"),
         title = { Text(stringResource(R.string.customer_pref_form_title)) },
         text = {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .heightIn(max = 480.dp)
                     .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+                verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
-                OutlinedTextField(
-                    value = state.key,
-                    onValueChange = onKeyChange,
-                    label = { Text(stringResource(R.string.customer_pref_key_label)) },
-                    placeholder = { Text(stringResource(R.string.customer_pref_key_placeholder)) },
-                    singleLine = true,
-                    enabled = !state.isSubmitting && !state.isKeyLocked,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("preference_form_key_input")
-                )
-
-                Text(
-                    text = stringResource(R.string.customer_pref_type_label),
-                    style = MaterialTheme.typography.labelLarge
-                )
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    CustomerPreferenceValueType.entries.forEach { valueType ->
-                        FilterChip(
-                            selected = state.valueType == valueType,
-                            onClick = { onTypeChange(valueType) },
-                            label = { Text(valueType.name) },
-                            enabled = !state.isSubmitting,
-                            modifier = Modifier
-                                .minimumInteractiveComponentSize()
-                                .testTag("preference_type_${valueType.name.lowercase()}")
-                        )
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(
+                        text = stringResource(R.string.customer_pref_group_aroma),
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        FragrancePreferenceOption.entries.forEach { option ->
+                            FilterChip(
+                                selected = state.aroma == option,
+                                onClick = { onSelectAroma(option) },
+                                label = { Text(option.labelId) },
+                                enabled = !state.isSubmitting,
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .testTag("pref_aroma_${option.name.lowercase()}")
+                            )
+                        }
                     }
                 }
 
-                if (state.valueType == CustomerPreferenceValueType.BOOLEAN) {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(
+                        text = stringResource(R.string.customer_pref_group_wash),
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Text(
+                        text = stringResource(R.string.customer_pref_group_wash_hint),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                     FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        FilterChip(
-                            selected = state.rawValue.equals("true", ignoreCase = true),
-                            onClick = { onValueChange("true") },
-                            label = { Text("true (Ya)") },
-                            enabled = !state.isSubmitting,
-                            modifier = Modifier.minimumInteractiveComponentSize()
-                        )
-                        FilterChip(
-                            selected = state.rawValue.equals("false", ignoreCase = true),
-                            onClick = { onValueChange("false") },
-                            label = { Text("false (Tidak)") },
-                            enabled = !state.isSubmitting,
-                            modifier = Modifier.minimumInteractiveComponentSize()
-                        )
+                        WashHandlingPreferenceOption.entries.forEach { option ->
+                            val isSelected = option in state.washHandlings
+                            FilterChip(
+                                selected = isSelected,
+                                onClick = { onToggleWashHandling(option) },
+                                leadingIcon = if (isSelected) {
+                                    {
+                                        Icon(
+                                            imageVector = Icons.Outlined.Check,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                    }
+                                } else {
+                                    null
+                                },
+                                label = { Text(option.labelId) },
+                                enabled = !state.isSubmitting,
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .testTag("pref_wash_${option.name.lowercase()}")
+                            )
+                        }
                     }
-                } else {
-                    val hint = when (state.valueType) {
-                        CustomerPreferenceValueType.INTEGER -> stringResource(R.string.customer_pref_value_hint_integer)
-                        CustomerPreferenceValueType.JSON -> stringResource(R.string.customer_pref_value_hint_json)
-                        CustomerPreferenceValueType.BOOLEAN -> stringResource(R.string.customer_pref_value_hint_boolean)
-                        CustomerPreferenceValueType.STRING -> ""
+                }
+
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(
+                        text = stringResource(R.string.customer_pref_group_finishing),
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        FinishingPreferenceOption.entries.forEach { option ->
+                            FilterChip(
+                                selected = state.finishing == option,
+                                onClick = { onSelectFinishing(option) },
+                                label = { Text(option.labelId) },
+                                enabled = !state.isSubmitting,
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .testTag("pref_finishing_${option.name.lowercase()}")
+                            )
+                        }
                     }
+                }
+
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(
+                        text = stringResource(R.string.customer_pref_group_notes),
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
                     OutlinedTextField(
-                        value = state.rawValue,
-                        onValueChange = onValueChange,
-                        label = { Text(stringResource(R.string.customer_pref_value_label)) },
-                        placeholder = if (hint.isNotEmpty()) {
-                            { Text(hint) }
-                        } else null,
+                        value = state.specialNotes,
+                        onValueChange = onSpecialNotesChange,
+                        label = { Text(stringResource(R.string.customer_pref_notes_label)) },
+                        placeholder = { Text(stringResource(R.string.customer_pref_notes_placeholder)) },
+                        minLines = 2,
                         maxLines = 4,
                         enabled = !state.isSubmitting,
-                        keyboardOptions = KeyboardOptions(
-                            keyboardType = if (state.valueType == CustomerPreferenceValueType.INTEGER) {
-                                KeyboardType.Number
-                            } else {
-                                KeyboardType.Text
-                            }
-                        ),
                         modifier = Modifier
                             .fillMaxWidth()
-                            .testTag("preference_form_value_input")
+                            .testTag("preference_form_notes_input")
                     )
                 }
 
@@ -797,7 +830,17 @@ internal fun CustomerPreferenceFormDialog(
                     .minimumInteractiveComponentSize()
                     .testTag("preference_form_submit_button")
             ) {
-                Text(stringResource(R.string.customer_form_save))
+                if (state.isSubmitting) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(16.dp),
+                        strokeWidth = 2.dp,
+                        color = MaterialTheme.colorScheme.onPrimary
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(stringResource(R.string.customer_form_saving))
+                } else {
+                    Text(stringResource(R.string.customer_form_save))
+                }
             }
         },
         dismissButton = {
@@ -807,6 +850,7 @@ internal fun CustomerPreferenceFormDialog(
                 modifier = Modifier
                     .heightIn(min = 48.dp)
                     .minimumInteractiveComponentSize()
+                    .testTag("preference_form_cancel_button")
             ) {
                 Text(stringResource(R.string.customer_form_cancel))
             }

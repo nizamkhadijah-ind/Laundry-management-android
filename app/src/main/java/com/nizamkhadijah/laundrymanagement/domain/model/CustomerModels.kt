@@ -267,6 +267,16 @@ sealed interface CustomerPreferenceDeleteResult {
     data class DatabaseError(val message: String, val cause: Throwable? = null) : CustomerPreferenceDeleteResult
 }
 
+sealed interface OperationalPreferencesSaveResult {
+    data class Success(val savedPreferences: List<CustomerPreference>) : OperationalPreferencesSaveResult
+    data class InvalidInput(val message: String) : OperationalPreferencesSaveResult
+    data object NotFound : OperationalPreferencesSaveResult
+    data object UnauthenticatedSession : OperationalPreferencesSaveResult
+    data object InvalidSession : OperationalPreferencesSaveResult
+    data object PermissionDenied : OperationalPreferencesSaveResult
+    data class DatabaseError(val message: String, val cause: Throwable? = null) : OperationalPreferencesSaveResult
+}
+
 sealed interface CustomerFollowUpMutationResult {
     data class Success(val followUp: CustomerFollowUp) : CustomerFollowUpMutationResult
     data class InvalidInput(val message: String) : CustomerFollowUpMutationResult
