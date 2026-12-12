@@ -21,7 +21,7 @@ Sinkronisasi penuh, admin pusat, lisensi, program mitra dan multi-device tidak d
 ## 3. Ruang lingkup
 **MVP operasional:** setup satu usaha/perangkat utama; owner/PIN; dashboard data nyata; pelanggan dan nomor member otomatis; CRM terintegrasi (preferensi, catatan penanganan, follow-up); katalog kiloan/satuan; pesanan multi-item; pemeriksaan awal opsional; produksi/QC/serah-terima; modul keuangan komprehensif (metode pembayaran custom, pembayaran campuran/bertahap, alokasi lintas pesanan dan pelanggan, pembayaran pihak ketiga, piutang, deposit, saldo titipan, refund, multi-akun, pengeluaran, transfer dan koreksi ber-audit); nota digital, WhatsApp manual, PDF, printer Bluetooth kompatibel; backup/export.
 
-**MVP lanjutan:** loyalty pelanggan, promosi/segmentasi, batch/work group, inventory/purchasing/aset, admin pusat dan program mitra. Kompleksitas modul keuangan MVP dibangun bertahap per sub-milestone; kemampuan pembayaran/piutang/deposit/saldo titipan yang telah disetujui tidak dipindahkan ke roadmap.
+**MVP lanjutan:** loyalty pelanggan, promosi/segmentasi, batch/work group, inventory/purchasing/aset, admin pusat dan program mitra penuh. Pengecualian terbatas: H2 license_cache lokal menjadi MVP Inti terbatas hanya untuk memvalidasi entitlement order UNLIMITED/PARTNER_CREDIT (DEC-132); ini tidak mengaktifkan program mitra penuh, registrasi pusat, panel admin, atau sinkronisasi umum. Kompleksitas modul keuangan MVP dibangun bertahap per sub-milestone; kemampuan pembayaran/piutang/deposit/saldo titipan yang telah disetujui tidak dipindahkan ke roadmap.
 
 **Ditunda:** QR member, WhatsApp API otomatis, barcode/rak, konsumsi chemical otomatis per kg, sync multi-device penuh, aplikasi kafe/restoran. Ekspansi kafe/restoran hanya visi jangka panjang.
 
