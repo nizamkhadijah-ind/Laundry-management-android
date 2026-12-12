@@ -56,4 +56,4 @@ Before M3 order runtime:
 3. M2 customer/catalog API/schema and automated integration acceptance PASS before M3 integration; M2 physical-device acceptance is required before M3 release, not before starting M3 coding.
 4. M3 transaction/calculation/idempotency tests pass in CI and on target Android device.
 
-C/D/G1/G2 migrations are not prerequisites for M3 after this approved reorder. CUS-001 is deferred under DEC-138 and does not authorize a customer-table rebuild, nullable `customer_number`, a new Room version, or any additional migration. The current automatic member-number contract remains unchanged.
+C/D/G1/G2 migrations are not prerequisites for M3 after this approved reorder. Customer member-number changes under DEC-139 require a separately designed migration and are excluded from the G3 v7→v8 and H2/E11–E15 v8→v9 prerequisite slices. Do not change this migration order or add customer-table work to G3.
