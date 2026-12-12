@@ -59,4 +59,12 @@ Sinkronisasi penuh, admin pusat, lisensi, program mitra dan multi-device tidak d
 Bukti minimal: commit/diff yang dapat diperiksa; hasil build/test aktual bila relevan; migration/database test; uji perangkat fisik; catatan versi APK/commit, langkah, hasil dan defect. Laporan AI Studio bukan bukti. CI hanya dinyatakan lulus jika workflow benar-benar dijalankan.
 
 ## 7. Hal terbuka
-Acceptance rinci per layar/transisi; desain fisik alokasi pembayaran lintas pelanggan; identitas terstruktur untuk pembayar yang merupakan pelanggan terdaftar; mekanisme transfer saldo titipan (customer credit) antar pelanggan; tabel/ledger koreksi akun; default workflow produksi; tarif paket dan rasio kredit/poin mitra; biaya penyimpanan; klasifikasi tabel Domain E/F/H; kontrak sync. Jangan mengubah rekomendasi menjadi keputusan final tanpa persetujuan.
+- Acceptance rinci per layar/transisi dan bukti penerimaan fisik per milestone.
+- Detail implementasi fisik dan TECH-VERIFY untuk alokasi pembayaran lintas pesanan/pelanggan, payer pihak ketiga, transfer deposit/customer credit, account adjustment, approval, atomicity, idempotency, composite FK, CHECK/UNIQUE, index, dan migration Domain D; keputusan desain utamanya telah ditetapkan DEC-079–084.
+- Tarif paket, rasio/konversi kredit dan poin mitra, batas reward, serta unit economics program parfum; tidak menjadi blocker untuk slice minimum kredit order M3.
+- Biaya penyimpanan, pilihan enkripsi database/backup dan parameter KDF, retensi data, serta detail backend/auth/deployment.
+- Metode valuasi persediaan dan kontrak sinkronisasi penuh.
+- Detail fisik/constraint/DDL/migration Domain E/F/H yang belum TECH-VERIFIED; klasifikasi dan ownership tabel bukan lagi keputusan terbuka.
+- Uji perangkat fisik untuk acceptance M2/M3 dan milestone berikutnya.
+
+**Sudah diputuskan dan tidak boleh kembali dicatat sebagai OPEN:** preset workflow Medium dan pengaturan tahap oleh Owner (DEC-092); partial handover nonaktif secara default dan dapat diaktifkan Owner (DEC-093); batas customer credit, settlement, transfer saldo, account adjustment, credit limit, dan kas kecil pada tingkat spesifikasi (DEC-079–084); serta klasifikasi terbatas H2 dan E11–E15 untuk entitlement/kredit M3 (DEC-132–134).
