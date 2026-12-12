@@ -30,8 +30,8 @@ Status: **IN PROGRESS — baseline 178 identitas telah direkonsiliasi; enam doku
 
 | ID | Blocker | Dampak | Keputusan/tindakan | Status |
 |---|---|---|---|---|
-| M3-B01 | G3 belum ada pada Room v7; kontrak period/format/counter sebelumnya OPEN | Order tidak dapat diberi nomor aman | DOC M1-08 dibuat; DEC-128 menetapkan counter=1, timezone bisnis, format; migration digeser ke v7→v8 via DEC-127 | SPEC PASS; code OPEN |
-| M3-B02 | Urutan lama menempatkan C/D sebelum G3 sehingga M3 menunggu schema yang tidak dipakai order intake | Ketergantungan tidak proporsional | DEC-127 re-sequence v7→v8 G3, v8→v9 E11–E15, C/D/G1-G2 setelahnya | DECIDED; migration OPEN |
+| M3-B01 | G3 belum ada pada Room v7; kontrak period/format/counter telah ditetapkan DEC-128 | Order tidak dapat diberi nomor aman | DEC-128 menetapkan counter=1, timezone bisnis, period/display format; migration v7→v8 via DEC-127 | SPEC PASS; migration/code OPEN |
+| M3-B02 | Urutan lama menempatkan C/D sebelum G3 sehingga M3 menunggu schema yang tidak dipakai order intake | Ketergantungan tidak proporsional | DEC-127/132 re-sequence v7→v8 G3, v8→v9 H2+E11–E15, C/D/G1-G2 setelahnya | DECIDED; migration OPEN |
 | M3-B03 | E11–E15 belum ada di Room dan aturan alokasi satu kredit sebelumnya membuka kemungkinan split lot | Partner order dapat debit ganda/tidak deterministik | DEC-130 + DEC-133: satu whole credit dari satu lot FEFO; H2 + E11–E15 menjadi v8→v9 slice | SPEC PASS; migration/code OPEN |
 | M3-B04 | Makna B11.quantity untuk KG ambigu dibanding actual_weight_grams/billable_weight_grams | Data ambigu dan formula tidak deterministik | DEC-129: KG quantity=1 per batch; berat aktual wajib saat save; presisi 1 gram | SPEC PASS |
 | M3-B05 | Formula biaya/rounding/snapshot belum terkonsolidasi sebagai kontrak implementasi | Total bisa berbeda antar UI/repository | M3_TRANSACTION_CALCULATION_CONTRACT.md dengan integer arithmetic dan golden tests | SPEC PASS; test source OPEN |
