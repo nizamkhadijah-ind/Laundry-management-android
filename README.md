@@ -25,6 +25,16 @@ Repository berisi implementasi Android awal (termasuk fondasi onboarding/setup) 
 - [MVP Scope & Acceptance Criteria](docs/MVP_SCOPE_AND_ACCEPTANCE.md)
 - [Functional Specification A–H](docs/FUNCTIONAL_SPECIFICATION_A-H.md)
 
+### M1-08 dan M3 — kontrak implementasi
+
+- [M1-08 G3 Document Number Sequence Contract](docs/M1_08_DOCUMENT_NUMBER_SEQUENCE_CONTRACT.md) — nomor order, counter, periode, timezone, atomicity, retry dan acceptance.
+- [M3 Business Rules & Functional Specification](docs/M3_BUSINESS_RULES_FUNCTIONAL_SPECIFICATION.md)
+- [M3 Physical Database Specification](docs/M3_PHYSICAL_DATABASE_SPECIFICATION.md)
+- [M3 Data Dictionary — Orders](docs/M3_DATA_DICTIONARY_ORDERS.md)
+- [M3 Transaction Calculation Contract](docs/M3_TRANSACTION_CALCULATION_CONTRACT.md)
+- [M3 Test Strategy & Acceptance Matrix](docs/M3_TEST_STRATEGY_ACCEPTANCE_MATRIX.md)
+- [M3 Migration & Compatibility Plan](docs/M3_MIGRATION_COMPATIBILITY_PLAN.md)
+
 ### Database dan arsitektur
 - [Database Inventory](docs/DATABASE_INVENTORY.md)
 - [ERD Induk](docs/ERD_INDUK_FINAL.md)
