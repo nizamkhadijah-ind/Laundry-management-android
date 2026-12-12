@@ -384,7 +384,7 @@ Jumlah fisik Domain A adalah **8 tabel LOCAL**: A1–A7 dan A11. A8–A10 adalah
 
 ## 12. Keputusan teknis finalisasi — DOC-036 (11 Desember 2026)
 
-DOC-036 `TECHNICAL_FINALIZATION_DECISIONS_A-H.md` adalah otoritas addendum terbaru untuk penyelesaian desain fisik. DEC-107–115 menyelesaikan rekomendasi candidate key Domain C, source mapping D16/D19, redemption lifecycle E, stocktake watermark F, G3/G6/G14, serta kontrak H LOCAL dan kebutuhan H34–H36.
+DOC-036 `TECHNICAL_FINALIZATION_DECISIONS_A-H.md` adalah otoritas addendum terbaru untuk penyelesaian desain fisik. DEC-107–115 menyelesaikan rekomendasi candidate key Domain C, source mapping D16/D19, redemption lifecycle E, stocktake watermark F, G3/G6/G14, serta kontrak H LOCAL dan kebutuhan H34–H36. DEC-132 selanjutnya menyelesaikan kebijakan H2 signed entitlement cache khusus order M3; DDL/migration dan uji signature masih OPEN.
 
 Audit ini tetap membedakan SOURCE-RECOVERED, SPECIFICATION-RESOLVED, dan TECH-VERIFIED. Keputusan desain yang telah ditutup tidak membuktikan bahwa constraint telah dibuat di SQLite/Room/PostgreSQL. DDL, migration, schema export, tenant-negative, concurrency, atomicity, idempotency, ledger reconstruction, dan uji perangkat tetap wajib sebelum TECH-VERIFY PASS.
 
