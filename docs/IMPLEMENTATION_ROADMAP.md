@@ -67,7 +67,7 @@ Uji fisik:
 | M1-07 | `business_settings`, `business_setting_versions` | Pengaturan terstruktur per key dan versi historis immutable; perubahan konfigurasi tidak menimpa histori. |
 | M1-08 | `document_number_sequences` | Alokasi nomor dokumen yang atomik, unik per usaha/jenis/periode, dan tidak menggunakan ulang nomor yang sudah diterbitkan. |
 
-### Kontrak rinci M1-07 dan M1-08 (DOC-044 / DEC-125)
+### Kontrak rinci M1-07 dan M1-08 (DOC-044 / DEC-127)
 
 **M1-07 — G1/G2, Room 11→12 (DEC-127)**
 - Setting key aktif hanya `business.operating_hours` (JSON). Default `{"schema_version":1,"configured":false,"days":{}}` berarti belum dikonfigurasi.
@@ -413,7 +413,7 @@ Mapping versi yang pernah disepakati melalui DEC-125 kini superseded untuk nomor
 - M1-08 hanya G3 dan migration Room 7→8.
 - E11–E15 credit slice migration Room 8→9 sebagai dependency M3.
 - M1-07 hanya G1/G2 dan migration Room 11→12.
-- G4/G5/G6 serta tabel G lainnya tidak ikut migration 9→10 atau 10→11; implementasinya mengikuti milestone nota, reminder, backup, atau export.
+- G4/G5/G6 serta tabel G lainnya tidak termasuk migration M1-07 (v11→v12) atau M1-08 (v7→v8); migration tabel tersebut ditetapkan pada milestone pemiliknya setelah kontrak dan dependency siap.
 - M1-07 memiliki satu setting key aktif, `business.operating_hours`; tidak membuka generic setting registry tanpa allowlist.
 
 
