@@ -1,7 +1,7 @@
 # M3 — Business Rules & Functional Specification
 
 **Status:** READY FOR IMPLEMENTATION after prerequisite schema gates M1-08/G3 and M3 credit slice (E11–E15) pass.  
-**Normative sources:** BUSINESS_RULES.md §§2–4, 9; PRODUCT_SPECIFICATION.md; IMPLEMENTATION_ROADMAP.md; DOC-045; DEC-093, DEC-098–101, DEC-127–133; M1-08 G3 contract; H2 license cache contract.
+**Normative sources:** BUSINESS_RULES.md §§2–4, 9; PRODUCT_SPECIFICATION.md; IMPLEMENTATION_ROADMAP.md; DOC-045; DEC-093, DEC-098–101, DEC-127–134; M1-08 G3 contract; H2 license cache contract.
 
 ## 1. Scope
 
