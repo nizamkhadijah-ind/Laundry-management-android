@@ -314,9 +314,9 @@ Peta berikut mengatur urutan dependency yang sudah dinyatakan pada ERD/Data Dict
 | M1-06 | `onboarding_progress` | Business/onboarding context sesuai definisi final; belum menjadi implementasi saat audit. |
 | M1-08 | `document_number_sequences` | Business; migration Room 7→8; wajib PASS sebelum order create. Kontrak M1-08. |
 | M1-07 | `business_settings`, `business_setting_versions` | Business; migration Room 11→12 sesuai DEC-127/DOC-044. |
-| M3 credit slice | E11–E15 | Migration Room 8→9; satu kredit/order, FEFO, ledger+allocation atomik; detail DOC M3. |
+| M3 entitlement/credit slice | H2 + E11–E15 | Migration Room 8→9; H2 signed entitlement cache (DEC-132) plus one whole FEFO credit/order and atomic E14/E15 ledger/allocation (DEC-130/133). |
 | M2 | Customer/CRM dan katalog | M1 business/user/permission; `customers` sebelum notes/preferences/follow-ups; B5 `customer_consents` ditunda sebagai MVP Lanjutan; `service_categories` sebelum `services`; `services` sebelum `service_variants`. |
-| M3 | Orders dan order items | M2 customer/catalog; G3 v8; E11–E15 v9 untuk conditional partner credit; B10 sebelum B11. C/D/G1/G2 bukan dependency M3. |
+| M3 | Orders dan order items | M2 customer/catalog source API + automated integration tests; G3 v8; H2 + E11–E15 v9 (DEC-132) for entitlement/conditional partner credit; B10 before B11. C/D/G1/G2 are not M3 dependencies. M2 physical-device acceptance is a release gate, not a blocker for isolated M3 coding. |
 | M4 | Produksi, QC, incident, storage, handover | M3 orders/order_items; `production_workflows` sebelum `production_stages`; stage master dan order item sebelum snapshot; snapshot sebelum stage events. QC/rework dan handover harus mengikuti order/item yang sama. |
 | M5-A | Pembayaran dasar dan nota | M3 order/customer; settlement/payment/payment method/account contract; receipt template/version sebelum receipt document. |
 | M5-B | Pembayaran lintas order/customer | M5-A settlement/payment base dan M3 order/customer; seluruh alokasi satu proses harus atomik dan idempotent. |
@@ -345,7 +345,7 @@ Peta berikut mengatur urutan dependency yang sudah dinyatakan pada ERD/Data Dict
 | M0 | PARTIALLY IMPLEMENTED — fondasi source tersedia; CI unit test/debug build pada HEAD `1a11edd431ae10396f6b906468f9fe864e1753d0` SUCCESS; bukti uji fisik belum tercatat pada repository. |
 | M1 | PARTIALLY IMPLEMENTED — enam entity Room, migration sampai v5, test source, CI unit test/debug build dan schema export v5 tersedia; CI pada HEAD `1a11edd431ae10396f6b906468f9fe864e1753d0` SUCCESS; uji perangkat fisik belum tercatat, serta A6/A7 belum diimplementasikan. Scope M1-02 sudah disahkan melalui DEC-090; ini bukan blocker lagi. |
 | M2 | PARTIALLY IMPLEMENTED — Room v7 B1–B4/B6–B9, DAO, repository, ViewModel, UI Customers/Service Catalog dan unit/UI test source tersedia; CI run #282 lulus unit tests. Uji fisik M2 belum VERIFIED. |
-| M3 | SCHEMA PRESENT / RUNTIME NOT IMPLEMENTED — B10–B13 ada pada Room v7; hanya OrderReferenceDao read-only dan OrdersScreen empty state. G3 v8 + E11–E15 v9 harus lulus sebelum create-order runtime. |
+| M3 | SCHEMA PRESENT / RUNTIME NOT IMPLEMENTED — B10–B13 ada pada Room v7; hanya OrderReferenceDao read-only dan OrdersScreen empty state. G3 v8 + H2/E11–E15 v9 must pass automated migration/schema/negative acceptance before create-order runtime. |
 | M4 | NOT IMPLEMENTED — belum ada slice entity/DAO/schema/test operasional C. |
 | M5 | NOT IMPLEMENTED — Domain D belum memiliki entity/DAO/schema/test operasional. |
 | M6 | NOT IMPLEMENTED — belum ada implementasi dan test backup/restore lokal pada source tree yang diaudit. |
@@ -422,12 +422,12 @@ Mapping versi yang pernah disepakati melalui DEC-125 kini superseded untuk nomor
 - Migration Room v6→v7 membuat B1–B4 dan B6–B13 saja sesuai DEC-126 dan [kontrak fisik Domain B](./DOMAIN_B_PHYSICAL_READINESS_AND_MIGRATION_CONTRACT.md).
 - B5 `customer_consents`, B14 `order_work_groups`, dan B15 `order_work_group_items` tetap MVP Lanjutan; tidak dibuat sebagai placeholder dan belum diberi nomor migration.
 - B10–B13 berada pada schema migration 6→7 bersama tabel M2 secara sengaja. DEC-127 menempatkan G3 pada v8 dan E11–E15 pada v9 agar M3 tidak menunggu schema C/D yang bukan dependency order intake. Ini bukan izin mengaktifkan order runtime sebelum M2, G3, dan E11–E15 lulus.
-- M3 order creation wajib menunggu M1-08/G3 untuk nomor dokumen atomik; schema B10 yang sudah ada tidak boleh dipakai untuk membuat order sebelum dependency tersebut PASS.
+- M3 order creation wajib menunggu M1-08/G3 v7→v8 dan H2+E11–E15 v8→v9 lulus automated acceptance; schema B10 yang sudah ada tidak boleh dipakai untuk create order runtime sebelum seluruh prerequisite itu PASS.
 
 
 ### Addendum kesiapan Domain B Room
 
-Paket handoff implementasi Room Domain B tersedia pada DOC-046 dan DOC-047. Statusnya READY FOR ROOM IMPLEMENTATION; M1-05 dan M1-06 sudah PASS dan bukan blocker. Migration Domain B tetap memerlukan acceptance v6→v7 tersendiri sebelum release. M2 sudah memiliki implementasi source dan CI test, tetapi uji fisik belum VERIFIED. M3 order runtime menunggu M2 physical acceptance, G3 v8, dan E11–E15 v9 PASS.
+Paket handoff implementasi Room Domain B tersedia pada DOC-046 dan DOC-047. Statusnya READY FOR ROOM IMPLEMENTATION; M1-05 dan M1-06 sudah PASS dan bukan blocker. Migration Domain B tetap memerlukan acceptance v6→v7 tersendiri sebelum release. M2 sudah memiliki implementasi source dan CI test, tetapi uji fisik belum VERIFIED. M3 isolated coding may start with pure calculation tests and prerequisite migration work; order-create runtime waits for G3 v8 and H2/E11–E15 v9 automated acceptance plus M2 customer/catalog API integration tests. M2 physical-device acceptance is required before M3 release, not before coding.
 
 
 ## Status correction — 11 December 2026
