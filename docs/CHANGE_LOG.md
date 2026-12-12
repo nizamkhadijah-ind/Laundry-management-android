@@ -386,3 +386,12 @@ Run push `48569488772` pada commit `56eacca6fa8c45e3cf2439e49f4b2bc38f12fd13` se
 - Dokumentasi saja. Tidak ada Room Entity/DAO, DDL, migration code, schema export, build, atau test yang dibuat/dijalankan. M1-07 belum PASS/TECH-VERIFIED.
 
 | 12 Des 2026 | DEC-132/133/134 dan finalisasi kesiapan dokumen M3: H2 license_cache dan E11–E15 LOCAL dipromosikan sebagai MVP Inti terbatas untuk entitlement/partner-credit order; ECDSA P-256/SHA-256, pinned signing_key_id, entitlement schema v1, offline window 30 hari; satu kredit partner M3 diambil dari satu lot FEFO; approval queue offline dibatasi pada reversal/operasi yang memerlukan approval. ERD, Master Inventory (87 Core/91 Lanjutan), Data Dictionary, Domain H, Business Rules, M1-08, enam dokumen M3, Roadmap, dan Verification Matrix diselaraskan. | Spesifikasi dokumentasi saja; tidak ada kode, Entity, DAO, Room migration, atau GitHub Actions yang diubah/dijalankan. M3 DOCUMENT READINESS PASS; order-runtime tetap menunggu prerequisite migrations dan automated acceptance. | Commit dokumentasi 12 Des 2026; documentation commits recorded directly on main; verify final branch HEAD from GitHub commit history | PASS — file di-fetch ulang; runtime belum diimplementasikan |
+
+
+## 12 Desember 2026 — Audit dokumen induk dan rekonsiliasi keputusan DEC-127–134
+
+- Baseline Proyek diperbarui ke snapshot 12 Desember; preset workflow Medium dipindahkan dari daftar keputusan terbuka ke keputusan terselesaikan (DEC-092), sementara parameter ekonomi mitra penuh tetap terbuka.
+- ERD Induk Domain B diselaraskan: B5 `customer_consents`, B14 `order_work_groups`, dan B15 `order_work_group_items` diklasifikasikan MVP Lanjutan sesuai DOC-003, Master Inventory, dan DEC-126.
+- DOC-003 bagian hal terbuka diperbarui untuk memisahkan keputusan desain yang telah ditutup dari verifikasi fisik/implementasi yang masih terbuka.
+- Roadmap dan DOC-044 M1-07 diperbaiki agar migration mengikuti DEC-127: M1-08/G3 v7→v8; H2+E11–E15 v8→v9; Domain C v9→v10; Domain D v10→v11; M1-07/G1–G2 v11→v12. Referensi urutan lama DEC-125 dinyatakan superseded.
+- Dokumentasi saja; tidak ada source aplikasi, DDL, Entity/DAO, Room migration code, build, test, atau GitHub Actions yang diubah/dijalankan. Status TECH-VERIFY dan acceptance fisik tetap terpisah.
