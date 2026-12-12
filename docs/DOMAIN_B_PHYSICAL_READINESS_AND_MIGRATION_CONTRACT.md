@@ -7,8 +7,8 @@
 
 Room migration **v6→v7 creates B1–B4 and B6–B13 only**. This is one physical schema release for Domain B MVP Core. Product delivery remains staged:
 - M2 uses customer/CRM and service catalogue tables B1–B4 and B6–B9.
-- M3 uses order tables B10–B13, but order creation is not enabled until M1-08/G3 document numbering is PASS.
-- Creating M3 tables in the same schema migration is deliberate: it avoids inserting a new Room version into the already frozen downstream v7→v8 C, v8→v9 D, v9→v10 G1/G2 and v10→v11 G3 sequence. Physical presence does not authorize early UI/business-feature implementation.
+- M3 uses order tables B10–B13. Order creation is enabled only after M1-08/G3 (v7→v8) and E11–E15 partner-credit slice (v8→v9) pass their migration and runtime acceptance.
+- Creating M3 tables in schema v7 is deliberate. DEC-127 revises only future version ordering: v7→v8 G3; v8→v9 E11–E15 credit slice; C, D and G1/G2 move to later versions. Physical presence does not authorize order runtime before G3 and credit-slice gates pass.
 
 Explicitly excluded from v6→v7:
 - B5 `customer_consents`: MVP Lanjutan; no approved MVP dependency requiring it. Membership/customer profile remains usable without this event ledger.
@@ -91,7 +91,7 @@ B5/B14/B15 are not part of this migration. No seed rows are required except data
 - UNIQUE(business_id,id), UNIQUE(business_id,order_number), UNIQUE(business_id,idempotency_key); composite FK to B1 and tenant-aware creator user.
 - order_status allowlist RECEIVED/IN_PROGRESS/READY_FOR_HANDOVER/PARTIALLY_HANDED_OVER/HANDED_OVER/CANCELLED. payment_status UNPAID/PARTIAL/PAID and is not inferred from operational status.
 - All money fields ≥0; subtotal-discount_total+additional_fee_total=grand_total, checked in transaction against B11/B12 rows. PARTIALLY_HANDED_OVER requires the DEC-093 feature setting enabled. Terminal state cannot reopen without a revision/correction path.
-- payload_hash is lowercase/uppercase canonical SHA-256 hex (64 hex chars). Same idempotency key + same hash returns the original result; same key + different hash is a conflict. Header, at least one B11 item, G3 number allocation and A6 audit are one transaction. This feature transaction is gated on M1-08/G3 PASS; v6→v7 only creates schema and does not call G3.
+- payload_hash is lowercase/uppercase canonical SHA-256 hex (64 hex chars). Same idempotency key + same hash returns the original result; same key + different hash is a conflict. Header, at least one B11 item, G3 number allocation, conditional E13–E15 partner-credit debit and A6 audit are one transaction. This feature transaction is gated on DEC-127 migrations v7→v8 and v8→v9 passing; v6→v7 only creates B schema and does not call G3.
 
 ### B11 order_items
 - FK (business_id,order_id)→B10; FK (business_id,service_id)→B7; nullable variant must prove it belongs to the same service via composite FK (business_id,service_id,variant_id)→B8 key (business_id,service_id,id).
@@ -142,7 +142,7 @@ Index names must be deterministic `idx_b_<table>_<purpose>` / `ux_b_<table>_<pur
 
 Specification-level blockers addressed by this contract. Repository evidence as of 2026-12-12: Room v7 export and migration 6→7 are present; CI run #282 (`48953175862`) passed `:app:testDebugUnitTest`, `:app:assembleDebug`, and schema-v7 export verification. `RoomMigrationV1ToV7IntegrationTest` exercises the full v1→v7 chain, fresh/migrated schema parity, FK/integrity checks, 51 trigger definitions, and selected negative mutations. This proves the tested structural slice on CI/Robolectric only.
 
-Remaining gates: physical Android device migration/force-close/reopen verification; full per-constraint negative coverage for B10–B13; query-plan evidence on the Android SQLite version shipped; M3 order creation/calculation/revision/idempotency/concurrency runtime implementation and tests; M1-08/G3 implementation and acceptance. Do not label the entire Domain B/M3 contract PASS based on schema migration CI or APK build.
+Remaining gates: physical Android device migration/force-close/reopen verification; full per-constraint negative coverage for B10–B13; query-plan evidence on the Android SQLite version shipped; M1-08/G3 and E11–E15 migrations; M3 order creation/calculation/revision/idempotency/concurrency runtime implementation and tests. Do not label the entire Domain B/M3 contract PASS based on schema migration CI or APK build.
 
 
 ## Current implementation evidence — 2026-12-12
@@ -153,11 +153,11 @@ Remaining gates: physical Android device migration/force-close/reopen verificati
 - `RoomMigrationV1ToV7IntegrationTest.kt` is included in the successful CI unit-test task at run #282.
 - `OrderReferenceDao` is read-only. It protects referenced master data and supports schema checks; it does not create or mutate orders.
 - `OrdersScreen` currently renders the empty-state order list. No order-creation repository/use case or transaction calculation engine was found in the current source tree.
-- M3 order creation remains feature-gated until M1-08/G3 passes. Schema presence is not authorization to activate M3.
+- M3 order creation remains feature-gated until M1-08/G3 and E11–E15 credit-slice migrations pass. Schema presence is not authorization to activate M3.
 
 ## 8. Room implementation handoff
 
-The implementation handoff and SQLite structural DDL/trigger reference are maintained in [DOC-046 — Domain B Room Implementation Handoff](DOMAIN_B_ROOM_IMPLEMENTATION_HANDOFF.md) and [DOC-047 — Domain B SQLite DDL Contract](DOMAIN_B_SQLITE_DDL_CONTRACT.sql). They refine the implementation mapping without changing this normative contract. M1-05 (A6) and M1-06 (A7) are PASS; neither requires re-testing as a prerequisite for Domain B. Domain B migration v6→v7 is implemented and its structural CI suite passed at run #282; physical-device verification and complete M3 runtime acceptance remain open. M3 order runtime separately waits for M1-08/G3 PASS.
+The implementation handoff and SQLite structural DDL/trigger reference are maintained in [DOC-046 — Domain B Room Implementation Handoff](DOMAIN_B_ROOM_IMPLEMENTATION_HANDOFF.md) and [DOC-047 — Domain B SQLite DDL Contract](DOMAIN_B_SQLITE_DDL_CONTRACT.sql). They refine the implementation mapping without changing this normative contract. M1-05 (A6) and M1-06 (A7) are PASS; neither requires re-testing as a prerequisite for Domain B. Domain B migration v6→v7 is implemented and its structural CI suite passed at run #282; physical-device verification and complete M3 runtime acceptance remain open. M3 order runtime separately waits for M1-08/G3 and E11–E15 credit-slice PASS.
 
 
 ## Status correction — M1 prerequisite gates
