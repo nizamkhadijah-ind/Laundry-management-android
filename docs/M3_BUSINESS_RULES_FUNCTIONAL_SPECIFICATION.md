@@ -1,6 +1,6 @@
 # M3 — Business Rules & Functional Specification
 
-**Status:** READY FOR IMPLEMENTATION after prerequisite schema gates M1-08/G3 and M3 credit slice (E11–E15) pass.  
+**Status:** SPECIFICATION READY. Pure calculation work may start; order-create runtime integration requires M1-08/G3 v7→v8, H2+E11–E15 v8→v9, and M2 customer/catalog automated integration gates to pass.  
 **Normative sources:** BUSINESS_RULES.md §§2–4, 9; PRODUCT_SPECIFICATION.md; IMPLEMENTATION_ROADMAP.md; DOC-045; DEC-093, DEC-098–101, DEC-127–134; M1-08 G3 contract; H2 license cache contract.
 
 ## 1. Scope
