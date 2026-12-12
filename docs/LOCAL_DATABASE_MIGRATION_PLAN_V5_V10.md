@@ -1,11 +1,11 @@
 # Kontrak Migration Database Lokal Room v5–v11
 
-**Status:** Migration Room v5→v6 sudah ada pada source; gate M1-05 telah dinyatakan PASS; tidak perlu mengulang gate tersebut. Migration setelah v6 adalah rencana bertahap, bukan implementasi.  
+**Status per 2026-12-12:** Room schema v7 dan migration 6→7 sudah ada pada source; CI struktural untuk jalur v1→v7 lulus pada run #282. Migration berikutnya 7→8 (C), 8→9 (D), 9→10 (G1/G2), dan 10→11 (G3) masih rencana, belum diimplementasikan.  
 **Baseline historis:** Room v5. **Target rencana:** Room v11. Nama file V5_V10 dipertahankan sementara untuk menjaga tautan lama; cakupan kini diperluas sampai v11.
 
 ## Prasyarat yang memblokir
 
-Schema export Room v5 telah dilacak di `app/schemas/com.nizamkhadijah.laundrymanagement.data.local.database.AppDatabase/5.json` pada commit `57aa1c76fefd5eb590b8f30acc659475e3028534`; GitHub Actions #144 lulus. Source Room v6 dan migration 5→6 sudah ada, tetapi M1-05 telah PASS. Jangan mengulang gate acceptance M1-05 sebagai syarat Domain B. Jangan menyusun ulang schema versi lama dari ingatan atau Data Dictionary.
+Schema export Room v5 tetap menjadi baseline historis yang dilacak. Source saat ini menggunakan Room v7; migration 6→7 dan schema export v7 tersedia. CI run #282 (`48953175862`) pada commit kode `34ed8f04f3164988521e7e9807964562eb34fd6c` lulus untuk `:app:testDebugUnitTest`, `:app:assembleDebug`, dan verifikasi schema v7. Ini bukan bukti uji perangkat fisik. M1-05/M1-06 tetap PASS dan tidak perlu dibuka ulang. Jangan menyusun ulang schema versi lama dari ingatan atau Data Dictionary.
 
 ## Rangkaian versi
 
@@ -121,9 +121,9 @@ Kontrak lama yang menyebut B1–B15 pada 6→7 digantikan oleh DEC-126 dan [Doma
 
 ## Addendum — Domain B Room handoff (DOC-046/DOC-047)
 
-Pemetaan Entity, composite FK, index, trigger guard, transaksi, dan test handoff Domain B telah dirinci dalam [DOC-046](DOMAIN_B_ROOM_IMPLEMENTATION_HANDOFF.md) dan [DOC-047](DOMAIN_B_SQLITE_DDL_CONTRACT.sql). Keduanya menjadi panduan implementasi untuk DOC-045. M1-05 (A6) dan M1-06 (A7) telah PASS. Keduanya bukan blocker untuk implementasi Domain B dan tidak perlu diuji ulang. Implementasi migration 6→7 dapat dimulai; sebelum release, migration v6→v7 wajib lulus acceptance Domain B sendiri. Setelah implementasi, schema export v7, fresh-v7/upgraded-v7 parity, migration tests, dan TECH-VERIFY wajib lulus. M3 order runtime tetap menunggu M1-08/G3 PASS.
+Pemetaan Entity, composite FK, index, trigger guard, transaksi, dan test handoff Domain B telah dirinci dalam [DOC-046](DOMAIN_B_ROOM_IMPLEMENTATION_HANDOFF.md) dan [DOC-047](DOMAIN_B_SQLITE_DDL_CONTRACT.sql). Keduanya menjadi panduan implementasi untuk DOC-045. M1-05 (A6) dan M1-06 (A7) telah PASS. Keduanya bukan blocker untuk implementasi Domain B dan tidak perlu diuji ulang. Migration 6→7 sudah diimplementasikan; schema export v7, fresh-v7/upgraded-v7 parity, migration tests, dan sebagian constraint tests lulus pada CI run #282. Physical-device migration acceptance dan sisa TECH-VERIFY Domain B tetap terbuka. M3 order runtime tetap menunggu M1-08/G3 PASS.
 
 
 ## Status koreksi milestone M1
 
-M1-05 (A6 `audit_logs`) dan M1-06 (A7 `onboarding_progress`) berstatus **PASS**. Keduanya closed dan tidak menjadi blocker implementasi Domain B. Migration 6→7 siap diimplementasikan sesuai DOC-045/046/047; status PASS untuk migration Domain B hanya diberikan setelah acceptance v6→v7 tersendiri lulus.
+M1-05 (A6 `audit_logs`) dan M1-06 (A7 `onboarding_progress`) berstatus **PASS**. Keduanya closed dan tidak menjadi blocker implementasi Domain B. Migration 6→7 sudah diimplementasikan sesuai DOC-045/046/047 dan structural CI lulus pada run #282; status keseluruhan Domain B/M3 tetap belum PASS karena uji fisik dan order runtime masih terbuka.
