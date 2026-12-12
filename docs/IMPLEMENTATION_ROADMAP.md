@@ -134,7 +134,7 @@ M1-02 telah dipilih sebagai slice audit aktif pada Tahap 2. Audit source Tahap 3
 ## M2 — Pelanggan, CRM dasar, dan katalog layanan
 
 Ruang lingkup:
-- Profil pelanggan dan nomor member otomatis.
+- Profil pelanggan; nomor member opsional yang ditetapkan manual oleh Owner sesuai DEC-139.
 - Nama/nomor telepon tidak diperlakukan sebagai unique key.
 - Catatan, preferensi, tindak lanjut, dan persetujuan komunikasi.
 - Kategori layanan, layanan, varian, biaya tambahan.
@@ -435,3 +435,7 @@ Paket handoff implementasi Room Domain B tersedia pada DOC-046 dan DOC-047. Stat
 ## Status correction — 11 December 2026
 
 The latest milestone state supersedes earlier historical addenda in this roadmap: **M1-05 (A6 `audit_logs`) PASS; M1-06 (A7 `onboarding_progress`) PASS.** M1-06 was verified with commit `e72e069`, GitHub Actions #214 PASS, and user-confirmed persistence/resume after closing and reopening the app. Do not repeat these milestone tests or use either as a blocker for Domain B. Domain B Room v6→v7 and structural CI are now implemented and passed run #282; physical-device migration acceptance and remaining negative/query-plan tests remain open. M3 order runtime is gated by G3 v7→v8 and H2 + E11–E15 v8→v9, per DEC-127/132.
+
+### Addendum DEC-139 — customer member number
+
+Customer member numbers are no longer auto-generated. Staff may create customers without a number; only an active Owner may assign/change a tenant-unique number with audited authorization. The required nullable B1 schema change is a separate Domain B migration task whose Room version/slot is not yet allocated. It must not be folded into G3 v7→v8 or delay the isolated G3 Component A implementation. Existing v7 schema and v1–v7 migration history remain immutable.
