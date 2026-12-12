@@ -74,10 +74,10 @@ Lisensi aplikasi, kredit transaksi, dan poin loyalitas adalah tiga hak/saldo yan
 - Penyimpanan pesanan dan konsumsi kredit mitra harus idempotent; retry/double tap tidak boleh membuat pesanan atau konsumsi kredit ganda.
 
 ### 4.3 Produksi, QC, dan serah terima
-- Alur produksi menggunakan preset bertahap; preset default belum dikunci.
+- Preset produksi default adalah Medium; Owner dapat mengaktifkan/menonaktifkan tahap yang disediakan. Editor workflow bebas tidak termasuk MVP (DEC-092).
 - Perubahan alur berlaku untuk pesanan baru; pesanan lama mempertahankan snapshot alurnya.
 - Perubahan tahap, aktor, waktu, QC, dan pengerjaan ulang harus dapat ditelusuri.
-- Pengambilan sebagian dapat diaktifkan melalui kebijakan usaha.
+- Partial handover nonaktif secara default; Owner dapat mengaktifkannya sesuai kebijakan usaha (DEC-093).
 - Pesanan belum dianggap selesai sampai seluruh barang diserahkan.
 - Poin loyalitas pelanggan/mitra hanya diberikan satu kali setelah seluruh pesanan diserahkan.
 - Insiden tidak otomatis mengubah pesanan atau transaksi keuangan; keputusan kompensasi/refund dilakukan terpisah dan tercatat.
