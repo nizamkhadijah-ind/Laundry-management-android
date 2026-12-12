@@ -58,10 +58,13 @@ CREATE TABLE `document_number_sequences` (
   `reset_policy` TEXT NOT NULL DEFAULT 'MONTHLY',
   `updated_at` INTEGER NOT NULL,
   PRIMARY KEY (`id`),
-  UNIQUE (`business_id`, `id`),
-  UNIQUE (`business_id`, `document_type`, `period_key`),
   FOREIGN KEY (`business_id`) REFERENCES businesses (`id`) ON DELETE RESTRICT ON UPDATE NO ACTION
 );
+
+CREATE UNIQUE INDEX `ux_g3_sequences_business_id_id`
+  ON `document_number_sequences` (`business_id`, `id`);
+CREATE UNIQUE INDEX `ux_g3_sequences_business_type_period`
+  ON `document_number_sequences` (`business_id`, `document_type`, `period_key`);
 
 -- G4: receipt_templates
 CREATE TABLE `receipt_templates` (

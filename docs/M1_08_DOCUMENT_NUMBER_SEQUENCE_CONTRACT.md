@@ -36,8 +36,8 @@ Table: `document_number_sequences`
 
 Required candidate keys / indexes:
 - PRIMARY KEY `(id)`.
-- UNIQUE `(business_id,id)` for tenant-aware references.
-- UNIQUE `(business_id,document_type,period_key)`.
+- UNIQUE index `ux_g3_sequences_business_id_id` on `(business_id,id)` for tenant-aware candidate-key references.
+- UNIQUE index `ux_g3_sequences_business_type_period` on `(business_id,document_type,period_key)`.
 - FK `business_id → businesses(id)`, ON DELETE RESTRICT, ON UPDATE NO ACTION.
 - No other table is allowed to reference a sequence row for M3; B10 stores the final order number snapshot.
 
