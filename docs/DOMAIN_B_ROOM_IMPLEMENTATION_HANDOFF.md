@@ -12,7 +12,7 @@ Bukti CI terbaru yang diperiksa: commit `34ed8f04f3164988521e7e9807964562eb34fd6
 
 - Jangan mengulang pembuatan Entity, migration 6→7, atau schema export yang sudah ada tanpa temuan baru.
 - Lanjutkan audit hanya pada gap teknis yang belum terbukti; M3 order runtime tetap dinonaktifkan sampai M1-08/G3 PASS.
-- Do not change applicationId `com.sumberbarokah.zamira`, namespace `com.nizamkhadijah.laundrymanagement`, or existing schema v1–v6.
+- Do not change applicationId `com.sumberbarokah.zamira`, namespace `com.nizamkhadijah.laundrymanagement`, or existing migrations/schema history v1–v7.
 - Do not change the frozen downstream version sequence.
 
 Migration 6→7 creates exactly:
