@@ -19,7 +19,7 @@ APPROVED-USER = persetujuan eksplisit pengguna; APPROVED-BASELINE = termuat seba
 ## Pelanggan dan layanan
 | ID | Keputusan | Status |
 |---|---|---|
-| DEC-010 | Nomor member otomatis menjadi identitas pelanggan MVP | APPROVED-USER |
+| DEC-010 | Nomor member otomatis menjadi identitas pelanggan MVP | SUPERSEDED by DEC-139 (12 Desember 2026) |
 | DEC-011 | QR/member digital ditunda | APPROVED-USER |
 | DEC-012 | CRM sederhana terintegrasi: preferensi, catatan khusus, follow-up | APPROVED-USER |
 | DEC-013 | Preferensi tidak diterapkan otomatis tanpa konfirmasi staf | APPROVED-BASELINE |
@@ -348,4 +348,10 @@ DEC-125 tetap mengunci scope bisnis M1-07 (G1/G2) dan M1-08 (G3), tetapi nomor m
 
 | ID | Keputusan | Status | Sumber |
 |---|---|---|---|
-| DEC-138 | Usulan CUS-001 untuk mengizinkan pembuatan pelanggan tanpa nomor member serta penetapan/perubahan nomor member secara manual oleh Owner ditunda dan tidak termasuk scope implementasi aktif. DEC-010 tetap berlaku: nomor member otomatis menjadi identitas pelanggan MVP; kontrak Domain B yang mewajibkan `customers.customer_number` tetap NOT NULL, non-empty, tenant-scoped unique, dan otomatis dialokasikan tidak berubah. CUS-001 bukan prasyarat M3 dan tidak boleh mengubah M2/M3 acceptance, schema Room, Entity/DAO/repository/UI, atau migration yang telah direncanakan. Evaluasi ulang hanya boleh dilakukan setelah M3 selesai dan diterima, melalui keputusan bisnis baru serta audit dampak schema, data lama, constraint, kode, dan migration roadmap. DEC-138 tidak menyetujui atau menetapkan nomor migration baru (termasuk v12→v13). Histori usulan CUS-001 dipertahankan dengan status DEFERRED — NOT IN ACTIVE IMPLEMENTATION SCOPE. | APPROVED-USER — penundaan eksplisit pengguna, 2026-12-12 | Percakapan proyek Zamira Wash, 12 Desember 2026 |
+| DEC-138 | Usulan penundaan CUS-001 yang menyatakan nomor member otomatis tetap berlaku | SUPERSEDED by DEC-139; tidak lagi menjadi keputusan aktif. | Percakapan proyek Zamira Wash, 12 Desember 2026 |
+
+## DEC-139 — Nomor member ditetapkan manual oleh Owner
+
+| ID | Keputusan | Status | Sumber |
+|---|---|---|---|
+| DEC-139 | Seluruh alokasi/pembuatan nomor member pelanggan secara otomatis dibatalkan dan dilarang. Pelanggan boleh dibuat oleh staf tanpa nomor member; `customer_number` bersifat nullable dan NULL berarti pelanggan belum diberi nomor. Hanya OWNER aktif pada business/tenant yang berwenang menetapkan nomor member dan mengubah/mengganti nomor yang telah ada; staf/employee hanya dapat melihat nomor dan tidak boleh menetapkan atau mengubahnya. Nomor yang ditetapkan Owner harus unik dalam business scope; validasi duplikasi dan penyimpanan harus atomik serta tenant-scoped. Penetapan/perubahan wajib mencatat actor, waktu, nilai lama/nilai baru, dan alasan melalui mekanisme audit yang tersedia; perubahan tidak boleh mengubah identitas customer atau histori order. Tidak boleh ada allocator, prefix, counter, generator, fallback, atau auto-fill nomor member. DEC-139 menggantikan DEC-010 dan membatalkan ketentuan nomor otomatis di dokumen produk/fungsional/fisik. Implementasi schema dan data memerlukan audit dampak serta migration Room khusus yang direncanakan secara terpisah; DEC-139 tidak memasukkan perubahan customer ke migration G3 v7→v8 dan tidak menetapkan nomor migration baru. Urutan G3 v7→v8, H2+E11–E15 v8→v9, C v9→v10, D v10→v11, dan G1/G2 v11→v12 tetap tidak berubah. | APPROVED-USER — persetujuan eksplisit pengguna, 2026-12-12 | Percakapan proyek Zamira Wash, 12 Desember 2026 |
