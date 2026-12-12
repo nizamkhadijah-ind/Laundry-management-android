@@ -395,3 +395,9 @@ Run push `48569488772` pada commit `56eacca6fa8c45e3cf2439e49f4b2bc38f12fd13` se
 - DOC-003 bagian hal terbuka diperbarui untuk memisahkan keputusan desain yang telah ditutup dari verifikasi fisik/implementasi yang masih terbuka.
 - Roadmap dan DOC-044 M1-07 diperbaiki agar migration mengikuti DEC-127: M1-08/G3 v7→v8; H2+E11–E15 v8→v9; Domain C v9→v10; Domain D v10→v11; M1-07/G1–G2 v11→v12. Referensi urutan lama DEC-125 dinyatakan superseded.
 - Dokumentasi saja; tidak ada source aplikasi, DDL, Entity/DAO, Room migration code, build, test, atau GitHub Actions yang diubah/dijalankan. Status TECH-VERIFY dan acceptance fisik tetap terpisah.
+
+
+### Koreksi lanjutan audit dokumen induk — 12 Desember 2026
+
+- Project Baseline §4.3 kini menyatakan preset produksi Medium sebagai default, tahap yang disediakan dapat diaktifkan/nonaktifkan Owner, editor workflow bebas di luar MVP, dan partial handover nonaktif secara default sesuai DEC-092/093.
+- Tidak ada perubahan keputusan; hanya menghapus dua pernyataan baseline yang tertinggal dari keputusan yang sudah disetujui.
