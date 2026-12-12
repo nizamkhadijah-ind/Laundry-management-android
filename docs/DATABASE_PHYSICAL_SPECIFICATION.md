@@ -164,7 +164,7 @@ CHECK SQL saja tidak cukup untuk aturan lintas baris atau agregat. Aturan terseb
 - Tabel/aturan konversi unit.
 - Relasi maintenance cost ke expense.
 - Retensi data dan parameter backup encryption/KDF.
-- Klasifikasi MVP per tabel di luar Domain D masih harus dijaga konsisten dengan Master Table Inventory dan keputusan scope; baseline inventaris saat ini 80 MVP Inti dan 97 MVP Lanjutan.
+- Klasifikasi MVP per tabel mengikuti Master Table Inventory dan DOC-003; baseline aktif 87 MVP Inti + 91 MVP Lanjutan. Pengecualian M3: H2 `license_cache` dan E11–E15 LOCAL adalah MVP Inti terbatas berdasarkan DEC-132/134. Angka ini klasifikasi produk, bukan hitungan tabel yang sudah diimplementasikan.
 
 ## 11. Checklist sebelum tabel boleh diimplementasikan
 
@@ -260,7 +260,7 @@ Domain D memiliki 26 identitas LOCAL (25 MVP Inti + D20 MVP Lanjutan), dirinci p
 
 ## 13. Spesifikasi fisik Domain E — DOC-031
 
-Domain E memiliki 26 LOCAL + 2 SERVER. DOC-031 `DOMAIN_E_PHYSICAL_DATABASE_SPECIFICATION.md` menetapkan E12/E20 sebagai cache dan E27/E28 sebagai authoritative server; poin pelanggan, poin mitra, dan kredit transaksi mitra tetap terpisah. Semua fitur E MVP Lanjutan.
+Domain E memiliki 26 LOCAL + 2 SERVER. DOC-031 `DOMAIN_E_PHYSICAL_DATABASE_SPECIFICATION.md` menetapkan E12/E20 sebagai cache dan E27/E28 sebagai authoritative server; poin pelanggan, poin mitra, dan kredit transaksi mitra tetap terpisah. E11–E15 LOCAL adalah MVP Inti terbatas khusus konsumsi satu kredit/order pada M3 (DEC-130/133/134); E1–E10, E16–E26 LOCAL, dan E27/E28 SERVER tetap MVP Lanjutan. Slice ini tidak mengaktifkan loyalty, reward, redemption, atau program mitra penuh.
 
 ## 14. Spesifikasi fisik Domain F — DOC-032
 
@@ -291,8 +291,8 @@ Catatan H SERVER: H34/H35/H36 requirements telah diperinci pada DOC-036, tetapi 
 ## 19. Implementasi database lokal A/B/C/D/G — DOC-037–040
 
 - DOC-037 LOCAL_DATABASE_IMPLEMENTATION_A_B_C_D_G.md: target 86 tabel lokal, constraint, transaksi, dan dependency boundaries.
-- DOC-038 LOCAL_DATABASE_MIGRATION_PLAN_V5_V10.md: urutan migration Room v5→v10 dan prasyarat schema export v5.
+- DOC-038 `LOCAL_DATABASE_MIGRATION_PLAN_V5_V10.md` (nama file historis; isi diperluas sampai v12): urutan aktif berdasarkan DEC-127 adalah v7→v8 G3, v8→v9 H2+E11–E15, v9→v10 C, v10→v11 D, dan v11→v12 G1/G2. Room v7 adalah schema saat ini; v7→v12 belum diimplementasikan.
 - DOC-039 LOCAL_DATABASE_CONSTRAINT_TEST_MATRIX_A_B_C_D_G.md: positive/negative, tenant, ledger, concurrency, dan device test matrix.
 - DOC-040 SQLITE_SCHEMA_VALIDATION_REPORT_A_B_C_D_G.md: validasi SQLite desktop awal (86 tables, 141 indexes, 181 triggers, FK check 0).
 
-Status: **STRUCTURAL VALIDATION PASS, ROOM/ANDROID TECH-VERIFY OPEN.** D20, G18/G19, dan G13→E26 deferred karena parent belum tersedia. Migration Room belum dibuat; tidak ada global schema freeze.
+Status: **STRUCTURAL VALIDATION PASS, ROOM/ANDROID TECH-VERIFY OPEN.** Validasi SQLite desktop adalah bukti struktur DDL kandidat, bukan Room migration. Room v7 adalah baseline implementasi saat ini; migration v7→v12 sesuai DEC-127 masih rencana. D20, G18/G19, dan G13→E26 deferred karena parent belum tersedia. Tidak ada global schema freeze.
