@@ -73,7 +73,7 @@ Kartu membuka daftar yang sudah difilter. Tampilan disesuaikan dengan hak pemili
 
 ## 6. Pelanggan dan CRM
 
-- Nomor member otomatis menjadi identitas pelanggan MVP.
+- Nomor member opsional dan ditetapkan manual hanya oleh Owner aktif; tidak ada generator otomatis. Staf dapat membuat pelanggan tanpa nomor dan hanya melihat nomor yang telah ditetapkan. Penetapan/perubahan harus unik per business dan diaudit (DEC-139).
 - QR Code dan kartu/member digital ditunda ke roadmap.
 - Nama dan nomor telepon bukan identitas unik; telepon boleh kosong.
 - Pelanggan nonmember tetap dapat bertransaksi.
