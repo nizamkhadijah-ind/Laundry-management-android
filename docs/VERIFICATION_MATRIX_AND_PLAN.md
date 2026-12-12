@@ -2,7 +2,7 @@
 
 Audit terakhir: 2026-12-12  
 Branch acuan: `main`  
-Status: **IN PROGRESS — baseline 178 identitas telah direkonsiliasi; enam dokumen M3 dan kontrak M1-08 telah disusun. M3 DOCUMENT READINESS: PASS untuk kelengkapan/konsistensi spesifikasi; implementasi M3 tetap gated oleh migration G3/E11–E15 dan uji fisik M2. Tidak ada global schema freeze.**
+Status: **IN PROGRESS — baseline 178 identitas telah direkonsiliasi; enam dokumen M3 dan kontrak M1-08 telah disusun. M3 DOCUMENT READINESS: PASS setelah cross-check enam dokumen M3, M1-08, dan DEC-127–133; M3 order-runtime masih gated oleh G3 v7→v8 dan H2+E11–E15 v8→v9. M2 device acceptance menjadi release gate, bukan blocker coding terisolasi. Tidak ada global schema freeze.**
 
 ## 0. Snapshot verifikasi aktif — 12 Desember 2026
 
@@ -16,11 +16,11 @@ Status: **IN PROGRESS — baseline 178 identitas telah direkonsiliasi; enam doku
 | Room aktual | Version 7; schema export berisi 20 entitas, termasuk B10–B13 | PASS untuk bukti schema |
 | Migration Domain B | `MIGRATION_6_7` dan `DomainBDatabaseContract` tersedia; test suite migrasi v1→v7 dan schema parity ada | PASS pada cakupan CI/Robolectric yang dijalankan |
 | CI terkini | Run #282 / `48953175862` success pada commit kode di atas; unit tests, Debug APK, dan verifikasi schema v7 berhasil | PASS untuk run tersebut; bukan bukti uji perangkat fisik |
-| M1-08/G3 | G3 contract M1_08_DOCUMENT_NUMBER_SEQUENCE_CONTRACT.md lengkap; DEC-127/128 menetapkan migration 7→8, counter, period_key, format, retry dan rollback; G3 belum ada pada schema v7/source | SPEC READY / IMPLEMENTATION NOT VERIFIED |
+| M1-08/G3 | Kontrak G3 lengkap; DEC-127/128 menetapkan migration 7→8, counter, period_key, format, retry dan rollback; G3 belum ada pada schema v7/source | SPEC PASS / MIGRATION NOT IMPLEMENTED |
 | M3 schema | B10–B13 sudah ada pada schema v7; migration 6→7 dan structural CI #282 lulus; per-constraint negatif dan physical-device migration masih terbuka | PARTIAL |
-| M3 prerequisites | G3 v8 dan E11–E15 v9 (credit slice) belum diimplementasikan; M2 source tersedia namun uji fisik belum VERIFIED | BLOCKED |
+| M3 prerequisites | G3 v7→v8 belum dibuat; H2 + E11–E15 v8→v9 belum dibuat; M2 customer/catalog source tersedia, automated integration dan device acceptance harus dibuktikan terpisah | BLOCKED FOR ORDER RUNTIME; CODING CAN START IN STAGES |
 | M3 runtime | OrdersScreen empty state; OrderReferenceDao read-only; belum ada create-order use case/repository/calculation engine | NOT IMPLEMENTED |
-| M3 documentation | Enam dokumen M3 dibuat dan cross-referenced ke DOC-045, Data Dictionary, Business Rules, G3, dan DEC-127–130 | SPEC READY / CROSS-AUDIT OPEN |
+| M3 documentation | Enam dokumen M3 + M1-08 telah direkonsiliasi terhadap DOC-045, Data Dictionary, Business Rules, Domain E/H/G, ERD, Roadmap, dan DEC-127–133; H2 entitlement dan DEC-133 one-lot FEFO sudah dimasukkan | PASS — DOCUMENT READINESS |
 
 **Catatan histori:** bagian yang bertanggal 10 Desember dan menyebut baseline 171/172/175/177, Room v4/v5/v6, atau applicationId lama adalah snapshot historis. Snapshot ini tidak boleh menggantikan bukti aktif di atas. Nilai lama dipertahankan hanya sebagai jejak audit.
 
@@ -32,13 +32,14 @@ Status: **IN PROGRESS — baseline 178 identitas telah direkonsiliasi; enam doku
 |---|---|---|---|---|
 | M3-B01 | G3 belum ada pada Room v7; kontrak period/format/counter sebelumnya OPEN | Order tidak dapat diberi nomor aman | DOC M1-08 dibuat; DEC-128 menetapkan counter=1, timezone bisnis, format; migration digeser ke v7→v8 via DEC-127 | SPEC PASS; code OPEN |
 | M3-B02 | Urutan lama menempatkan C/D sebelum G3 sehingga M3 menunggu schema yang tidak dipakai order intake | Ketergantungan tidak proporsional | DEC-127 re-sequence v7→v8 G3, v8→v9 E11–E15, C/D/G1-G2 setelahnya | DECIDED; migration OPEN |
-| M3-B03 | BUSINESS_RULES §9 mewajibkan 1 kredit/partner order, tetapi E11–E15 belum ada di Room | Order partner dapat lolos tanpa debit atau debit ganda | DEC-130; E11–E15 dijadikan prerequisite slice migration v8→v9 | SPEC PASS; code OPEN |
+| M3-B03 | E11–E15 belum ada di Room dan aturan alokasi satu kredit sebelumnya membuka kemungkinan split lot | Partner order dapat debit ganda/tidak deterministik | DEC-130 + DEC-133: satu whole credit dari satu lot FEFO; H2 + E11–E15 menjadi v8→v9 slice | SPEC PASS; migration/code OPEN |
 | M3-B04 | Makna B11.quantity untuk KG ambigu dibanding actual_weight_grams/billable_weight_grams | Data ambigu dan formula tidak deterministik | DEC-129: KG quantity=1 per batch; berat aktual wajib saat save; presisi 1 gram | SPEC PASS |
 | M3-B05 | Formula biaya/rounding/snapshot belum terkonsolidasi sebagai kontrak implementasi | Total bisa berbeda antar UI/repository | M3_TRANSACTION_CALCULATION_CONTRACT.md dengan integer arithmetic dan golden tests | SPEC PASS; test source OPEN |
-| M3-B06 | Revision retry tidak punya operation field terpisah | Retry dapat membuat revision ganda | Rekomendasi stable B13 UUID idempotency perlu dipastikan di audit final; gunakan same UUID and payload compare | SPEC DEFINED; DB/DAO tests OPEN |
+| M3-B06 | Revision retry tidak punya operation field terpisah | Retry dapat membuat revision ganda | DEC-131 menetapkan B13.id UUIDv4 stabil + payload comparison sebelum revision_number dialokasikan | SPEC PASS; DB/DAO tests OPEN |
 | M3-B07 | M2 source ada tetapi status roadmap lama menyebut NOT IMPLEMENTED | Dependency status salah | Roadmap diperbarui: M2 PARTIAL source/CI; physical acceptance NOT VERIFIED | DOC UPDATED |
 | M3-B08 | B10–B13 hanya structural CI, belum seluruh negative constraints/query plans/device tests | Schema ada bukan berarti transaksi aman | Test matrix M3 dan DOC-045 gate dipisah dari schema PASS | OPEN |
 | M3-B09 | Physical tablet acceptance belum ada | Offline/force-close/double tap belum dibuktikan | Test matrix memuat skenario perangkat target | OPEN |
+| M3-B10 | H2 license_cache sebelumnya diklasifikasikan Lanjutan dan offline/signature policy belum final | M3 tidak dapat menentukan entitlement UNLIMITED/PARTNER_CREDIT secara aman saat offline | DEC-132: H2 MVP Inti terbatas, ECDSA P-256/SHA-256, pinned signing_key_id, entitlement schema v1, offline window 30 hari; H2 ikut migration v8→v9 | SPEC PASS; migration/crypto tests OPEN |
 
 ### Dokumen M3
 
@@ -49,11 +50,13 @@ Status: **IN PROGRESS — baseline 178 identitas telah direkonsiliasi; enam doku
 5. `M3_TEST_STRATEGY_ACCEPTANCE_MATRIX.md`
 6. `M3_MIGRATION_COMPATIBILITY_PLAN.md`
 
-Kontrak prasyarat: `M1_08_DOCUMENT_NUMBER_SEQUENCE_CONTRACT.md`. Keputusan migration dan aturan M3: DEC-127–DEC-131.
+Kontrak prasyarat: `M1_08_DOCUMENT_NUMBER_SEQUENCE_CONTRACT.md`. Keputusan migration/aturan M3: DEC-127–DEC-133, termasuk H2 signed entitlement cache (DEC-132) dan one-lot FEFO (DEC-133).
 
 ### Putusan
 
-M3 DOCUMENT READINESS: PASS. Six M3 deliverables and the M1-08 contract were cross-checked against DEC-127–131, DOC-045, Domain E/G specifications, Business Rules, Data Dictionary, ERD and Roadmap. Migration sequence is consistent: v7→v8 G3; v8→v9 E11–E15; later C/D/G1-G2. This PASS certifies documentation readiness only. M3 runtime implementation remains BLOCKED until G3 and E11–E15 migrations/schema acceptance pass and M2 physical-device acceptance is recorded.
+M3 DOCUMENT READINESS: PASS — dokumentasi enam deliverable M3 dan M1-08 telah diselaraskan dengan DEC-127–133, DOC-045, Domain E/H/G, Business Rules, Data Dictionary, ERD dan Roadmap. Migration sequence normatif: v7→v8 G3; v8→v9 H2 + E11–E15; v9→v10 Domain C; v10→v11 Domain D; v11→v12 G1/G2. PASS ini hanya menyatakan kesiapan dokumen.
+
+M3 IMPLEMENTATION ENTRY: STAGED. Pure calculation engine/unit tests dan pekerjaan migration prasyarat dapat dimulai. Order-create runtime belum boleh diaktifkan sampai migration G3 v7→v8 dan H2+E11–E15 v8→v9, automated schema/negative/atomicity tests, serta M2 customer/catalog automated integration tests lulus. M2 physical-device acceptance dan seluruh M3 physical scenarios adalah release gates, bukan blocker untuk coding terisolasi. Tidak ada global schema freeze.
 
 ## 1. Tujuan dan batas
 
