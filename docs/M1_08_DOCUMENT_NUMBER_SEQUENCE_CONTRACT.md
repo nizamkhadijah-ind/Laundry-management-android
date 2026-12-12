@@ -1,53 +1,83 @@
 # M1-08 — G3 Document Number Sequence Contract
 
-**Status:** SPECIFICATION RESOLVED FOR IMPLEMENTATION; Room migration/runtime verification OPEN.  
-**Scope:** Local Room/SQLite; G3 `document_number_sequences`; ORDER is the only enabled document type required by M3.  
-**Normative references:** DEC-075, DEC-101, DEC-111, DEC-122, DEC-127, DEC-128, DEC-132, DEC-133; DOC-033 Domain G; DOC-045 Domain B; Data Dictionary Final.
+**Status:** G3 PHYSICAL SPECIFICATION READY FOR IMPLEMENTATION; Room migration/runtime verification OPEN.  
+**Scope:** Local Room/SQLite; one table G3 `document_number_sequences`; ORDER is the only enabled allocator required by M3.  
+**Normative decisions:** DEC-075, DEC-101, DEC-111, DEC-122, DEC-127, DEC-128, DEC-135, DEC-136.  
+**Normative references:** DOC-033 Domain G, DOC-045 Domain B, Data Dictionary Final, Domain G Physical Database Specification.
 
 ## 1. Purpose and invariants
 
-G3 allocates human-readable document numbers. UUIDv4 remains the immutable technical identity. For M3, each successfully committed order receives exactly one unique order number scoped to a business.
+G3 allocates human-readable document numbers. UUIDv4 remains the immutable technical identity. Each committed source document receives one unique number scoped to a business, document type, and period.
 
-- Unique: `orders.order_number` is UNIQUE per business.
-- Monotonic: allocated sequence values strictly increase within the same (business, document type, period).
-- No reuse: a number belonging to a committed order is never reallocated, including after cancellation.
-- Gaps are permitted. A failed transaction before commit rolls back both sequence increment and source insert; a later cancellation of a committed order leaves a permanent gap.
-- Allocation, order header/items/adjustments, applicable credit consumption, and required audit event are one local database transaction.
-- Do not display/share a number until the transaction commits.
+- Unique key: `(business_id, document_type, period_key)` identifies one sequence row.
+- Monotonic: sequence values strictly increase; a committed number is never reused.
+- Gaps are permitted. A transaction that fails before commit rolls back the sequence increment and source insert together.
+- A committed document that is later cancelled retains its number permanently.
+- Sequence allocation and insertion of the source document MUST share one Room database transaction.
+- A number MUST NOT be displayed, printed, or shared before commit.
 - No FK crosses SQLite and PostgreSQL.
+- G3 migration v7→v8 is independent of H2 and E11–E15.
 
-## 2. Canonical G3 fields
+## 2. Canonical physical table
 
-| Field | Contract |
-|---|---|
-| id | TEXT UUIDv4 PK |
-| business_id | TEXT NOT NULL; FK A1 businesses(id), RESTRICT |
-| document_type | ORDER, RECEIPT, PAYMENT, EXPENSE, OTHER |
-| period_key | TEXT NOT NULL; NEVER uses empty string |
-| prefix | nullable TEXT; ORDER default is `ORD` |
-| next_number | INTEGER NOT NULL; next unused sequence value; starts at 1 |
-| padding_length | INTEGER NOT NULL; ORDER default 6; allowed 1–12 |
-| reset_policy | NEVER, YEARLY, MONTHLY; ORDER default MONTHLY |
-| updated_at | UTC epoch milliseconds |
+Table: `document_number_sequences`
 
-Constraints:
-- UNIQUE(business_id,id).
-- UNIQUE(business_id,document_type,period_key).
-- CHECK next_number >= 1 and next_number < 9223372036854775807 before increment.
-- CHECK padding_length BETWEEN 1 AND 12.
-- CHECK reset_policy in the allowlist.
-- CHECK document_type in the allowlist.
-- Prefix, when present, is trimmed uppercase ASCII A–Z/0–9, length 1–10. For ORDER, NULL means `ORD`.
-- ORDER configuration (prefix, padding_length, reset_policy) is frozen after the first number has been committed. Do not silently reset or mutate a sequence. Any future format change requires an explicit versioned decision and collision analysis.
-- `OTHER` remains disabled until a source whitelist and source FK contract are approved (DEC-111).
+| Field | SQLite type | Nullability / rule |
+|---|---|---|
+| `id` | TEXT | NOT NULL, UUIDv4, PK |
+| `business_id` | TEXT | NOT NULL, FK A1 `businesses(id)`, ON DELETE RESTRICT |
+| `document_type` | TEXT | NOT NULL; ORDER, RECEIPT, PAYMENT, EXPENSE, OTHER |
+| `period_key` | TEXT | NOT NULL; NEVER uses empty string `''` |
+| `prefix` | TEXT | Nullable; NULL means default prefix ORD for ORDER |
+| `next_number` | INTEGER | NOT NULL; next unused candidate, initial value 1 |
+| `padding_length` | INTEGER | NOT NULL; ORDER default 6; allowed 1–12 |
+| `reset_policy` | TEXT | NOT NULL; NEVER, YEARLY, MONTHLY; ORDER default MONTHLY |
+| `updated_at` | INTEGER | NOT NULL; UTC Unix epoch milliseconds |
 
-## 3. Period key and display format
+Required candidate keys / indexes:
+- PRIMARY KEY `(id)`.
+- UNIQUE `(business_id,id)` for tenant-aware references.
+- UNIQUE `(business_id,document_type,period_key)`.
+- FK `business_id → businesses(id)`, ON DELETE RESTRICT, ON UPDATE NO ACTION.
+- No other table is allowed to reference a sequence row for M3; B10 stores the final order number snapshot.
 
-Period is calculated from the order creation instant converted using `businesses.business_timezone` (A1), never the device timezone.
+Room Entity and exported Room schema define table structure, native PK/FK/UNIQUE/indexes and column defaults. G3 cross-field, enum, format, monotonicity, immutability, and cross-period configuration rules MUST be enforced by a shared SQLite trigger installer, in line with DEC-124. The exact same trigger definitions must be installed for fresh database creation and migration v7→v8. Do not treat `CREATE TRIGGER IF NOT EXISTS` as verification of an existing trigger definition.
+
+## 3. Database-enforced validation and lifecycle
+
+The trigger installer MUST enforce all of the following on INSERT and relevant UPDATE operations:
+
+1. `document_type` is in the allowlist ORDER/RECEIPT/PAYMENT/EXPENSE/OTHER. OTHER remains disabled for allocation and row creation until its source whitelist/FK contract is approved.
+2. `reset_policy` is NEVER/YEARLY/MONTHLY.
+3. `next_number` is a signed 64-bit SQLite INTEGER in the inclusive range 1..`9223372036854775807`.
+4. `padding_length` is an INTEGER in the range 1..12.
+5. A non-NULL `prefix` is 1–10 ASCII uppercase alphanumeric characters only (A–Z, 0–9), already trimmed. For ORDER, NULL and ORD are semantically equivalent.
+6. `period_key` must match reset policy exactly:
+   - NEVER: empty string `''`.
+   - YEARLY: exactly four ASCII digits, YYYY.
+   - MONTHLY: exactly seven characters YYYY-MM, with digits in the year/month positions and a hyphen at position 5. Month must be 01–12.
+7. `updated_at` is a non-negative INTEGER.
+8. Sequence identity columns `id`, `business_id`, `document_type`, and `period_key` are immutable after INSERT.
+9. `next_number` may only move strictly forward; it may never stay equal, decrease, or wrap. The application allocator advances it by exactly one.
+10. A sequence row may never be deleted. Do not reset or recycle rows to restart numbering.
+
+### 3.1 Configuration freeze across periods
+
+The configuration tuple is `(prefix, padding_length, reset_policy)`. Before the first committed allocation, an unused configuration may be corrected. After any row for the same `business_id + document_type` has been used (`next_number > 1`), the tuple is frozen across ALL period rows.
+
+The database MUST reject both:
+- Updating configuration on any row after any period row for that business/document_type has been used.
+- Inserting a new period row whose normalized configuration differs from the already-used configuration.
+
+For ORDER, normalize nullable prefix with `COALESCE(prefix,'ORD')` when comparing configurations, so NULL and explicit ORD are equivalent. Do not compare only the active period row; query all rows for the same business/document_type.
+
+## 4. Period and display format
+
+Period is derived from the source document creation instant converted using `businesses.business_timezone`, never the device timezone.
 
 | reset_policy | period_key | Display period segment |
 |---|---|---|
-| NEVER | empty string `""` | omitted |
+| NEVER | `''` | omitted |
 | YEARLY | `YYYY` | `YYYY` |
 | MONTHLY | `YYYY-MM` | `YYYYMM` |
 
@@ -56,55 +86,75 @@ ORDER display:
 - YEARLY: `ORD-YYYY-000001`.
 - NEVER: `ORD-000001`.
 
-The sequence number is left-padded with zeroes to padding_length; it is never truncated. If the number exceeds the configured width, expand naturally (do not wrap or reset). A timezone missing/invalid at runtime is a hard validation error; do not fall back to device timezone.
+Left-pad to `padding_length`; never truncate. If the sequence exceeds the configured width, expand naturally. Missing/invalid business timezone is a hard error; never fall back to device timezone. The period must be derived from the order's persisted creation instant, not a later UI clock read.
 
-## 4. Atomic allocation algorithm (no SQLite RETURNING)
+## 5. Overflow and atomic allocation
 
-The implementation MUST run inside the same Room database transaction as order creation.
+SQLite INTEGER is signed 64-bit. `9223372036854775807` (`Long.MAX_VALUE`) is an allowed stored exhausted sentinel, but MUST NEVER be allocated as a document number.
 
-1. Validate business, active customer, creator permission, all items, pricing snapshots, adjustment permissions, and H2 signed order entitlement. Require ACTIVE license, valid pinned-key signature, matching business/license version, order_create.enabled=true, known UNLIMITED/PARTNER_CREDIT mode, and unexpired offline window. In PARTNER_CREDIT mode, also validate E11/E12 and one eligible whole E13 credit before consuming a number.
-2. Check `orders` by (business_id,idempotency_key). If found with the same canonical payload SHA-256, return the existing order and number without touching G3. If the hash differs, return an idempotency conflict.
-3. Derive period_key using business timezone and configured reset_policy.
-4. `INSERT OR IGNORE` the G3 row with next_number=1 and the frozen ORDER configuration.
-5. Perform a write first: `UPDATE document_number_sequences SET next_number = next_number + 1, updated_at = ? WHERE business_id = ? AND document_type = 'ORDER' AND period_key = ? AND next_number < 9223372036854775807`.
-6. Require exactly one row changed. If zero, fail safely (overflow, missing row, or unexpected concurrent state); do not fabricate a number.
-7. Read the row in the same transaction. Allocated number = `next_number - 1`. This is the pre-increment candidate; initial next_number=1 therefore allocates 1 while leaving next_number=2.
-8. Format the display number and insert B10/B11/B12 plus exactly one E14/E15 credit record from one FEFO lot when PARTNER_CREDIT mode applies (DEC-133), and A6 audit in the same transaction. UNLIMITED mode creates no credit debit.
-9. Commit. Only after commit may UI, receipt, or WhatsApp share expose the number.
+- Table/trigger validation permits `next_number` through and including `Long.MAX_VALUE`.
+- The allocator UPDATE predicate MUST be `next_number < 9223372036854775807`.
+- The allocator increments first, then reads `next_number - 1`.
+- Therefore the largest allocatable value is `Long.MAX_VALUE - 1`. Once `next_number` equals `Long.MAX_VALUE`, the sequence is exhausted and the allocator must fail closed.
+- Never allow integer overflow, REAL coercion, negative values, wraparound, reset, or reuse.
 
-The write obtains SQLite's writer serialization before the value is read. Use Room `withTransaction`/database transaction and DAO statements; do not issue nested manual BEGIN statements. Do not depend on SQLite `RETURNING`. The transaction must not suspend for network access.
+The G3 allocator MUST run inside a caller-owned Room transaction. It MUST NOT open a nested manual BEGIN or commit independently. Use a write-first update; do not depend on SQLite RETURNING.
 
-## 5. Retry, rollback, and concurrency
+1. Lazily create the period row with `next_number=1` and the frozen configuration using `INSERT OR IGNORE`.
+2. Execute the guarded UPDATE: increment by one and update `updated_at`, scoped by business/document_type/period_key, with predicate `next_number < Long.MAX_VALUE`.
+3. Require exactly one affected row. Zero rows means exhausted/missing/unexpected state; abort.
+4. Read the row in the same transaction. Allocated candidate is `next_number - 1`.
+5. Format the number and return it to the caller. The caller MUST insert the source document before committing the same transaction.
 
-- Same idempotency key + same canonical payload hash: return original order; no second sequence increment and no second credit debit.
-- Same key + different hash: conflict; no writes.
-- Failure after G3 increment but before commit: transaction rollback restores the prior sequence value and removes all order/credit/audit writes.
-- Force-close before commit: after reopen, either all writes exist or none.
-- Committed order later cancelled: preserve number and order history; no sequence rollback.
-- Two concurrent requests: SQLite writer serialization plus unique constraints permits one committed order for the same idempotency key. On unique conflict, reload and compare hash.
-- Never retry a transaction by generating a new idempotency key automatically.
+No network await is allowed inside the transaction. Do not silently generate a new idempotency key on retry.
 
-## 6. Migration and release gate
+## 6. Responsibility boundary: M1-08 vs M3
 
-Per DEC-127, current Room v7 migrates directly to v8 for G3 only. Do not change applicationId, namespace, existing migrations v1–v7, or create G4–G25. Fresh-v8 and upgraded-v7 schema must match for G3. Migration must preserve all existing v7 rows.
+### Component A — M1-08 G3 database (this implementation slice)
 
-## 7. Acceptance matrix
+Includes only G3 Entity/DAO, shared trigger installer for fresh creation and migration, Room migration v7→v8, schema export v8, transaction-scoped allocator primitive, and G3 schema/trigger/allocator/migration/rollback/concurrency/parity tests.
+
+Explicitly EXCLUDES H2 `license_cache`, E11–E15 partner-credit tables/debit logic, B10–B12 order creation/use case/pricing/UI, M3 entitlement/credit orchestration, G1/G2, G4–G25, Domain C/D, and server/PostgreSQL changes.
+
+### Component B — M3 order transaction integration (separate slice)
+
+The order repository/use case owns one transaction containing idempotency, entitlement, optional partner-credit consumption, G3 allocation, B10–B12 writes, and A6 audit. It calls the G3 allocator inside that transaction and inserts the order source before commit.
+
+For a new order request, validate current actor/session, tenant, and create permission first. Then compute/verify the canonical payload hash and check `(business_id,idempotency_key)` BEFORE entitlement expiry or credit availability checks:
+- Existing key + same hash: return the existing order/number, subject to current authorization to access that order; do not touch G3, entitlement debit, or credit.
+- Existing key + different hash: conflict; no writes.
+- New key: validate H2 entitlement and, if PARTNER_CREDIT, validate/consume exactly one eligible whole E13 credit according to DEC-133; then allocate G3 and insert order/credit/audit records atomically.
+- Any failure before commit rolls back G3 and all other writes.
+
+This ordering allows a legitimate retry of an already committed order after the license expires or partner credit is exhausted, without bypassing current actor authorization.
+
+## 7. Migration v7→v8
+
+Per DEC-127, current Room v7 migrates directly to v8 for G3 only. Create only G3, native indexes/FK, and G3 triggers. No H2, E11–E15, G1/G2, G4–G25, Domain C/D, seed rows, or fake business data. Do not change applicationId `com.sumberbarokah.zamira` or namespace `com.nizamkhadijah.laundrymanagement`. Never rewrite migrations v1–v7. Fresh-v8 and upgraded-v7 schema/trigger behavior must be equivalent. Preserve all existing v7 rows; migration must be atomic and non-destructive. Keep `fallbackToDestructiveMigration` disabled.
+
+## 8. Acceptance matrix
 
 | ID | Scenario | Expected |
 |---|---|---|
-| G3-01 | First order in monthly period | `ORD-YYYYMM-000001` |
-| G3-02 | Second order same period | sequence 000002 |
-| G3-03 | Month boundary in business timezone | new period key, number 000001 |
-| G3-04 | Yearly/NEVER policy | exact period/display format above |
-| G3-05 | Same key + same payload retry | original order/number; no increment |
-| G3-06 | Same key + different payload | conflict; no increment |
-| G3-07 | Fail after sequence update before order insert | all writes rollback |
-| G3-08 | Force-close during save | all-or-none after reopen |
-| G3-09 | Concurrent identical requests | exactly one order and one number |
-| G3-10 | Cancel committed order | number remains unavailable |
-| G3-11 | Business timezone differs from device timezone | period follows business timezone |
-| G3-12 | Invalid timezone / overflow / malformed prefix | fail closed; no order |
-| G3-13 | Cross-business lookup or allocation | impossible through tenant-scoped keys/FK |
-| G3-14 | Fresh v8 vs upgraded v7 | schema/index/FK parity |
+| G3-01 | First ORDER in MONTHLY period | ORD-YYYYMM-000001 |
+| G3-02 | Second ORDER in same period | sequence 000002 |
+| G3-03 | Month boundary in business timezone | new period, sequence 000001 |
+| G3-04 | YEARLY and NEVER formats | exact period/display format |
+| G3-05 | Same idempotency key + same payload retry | original order/number; no increment (Component B) |
+| G3-06 | Same key + different payload | conflict; no writes (Component B) |
+| G3-07 | Failure after increment before source insert | transaction rollback restores sequence |
+| G3-08 | Force-close before commit | after reopen all writes exist or none |
+| G3-09 | Concurrent allocations | no duplicate number; strictly increasing |
+| G3-10 | Cancel committed source document | number remains unavailable |
+| G3-11 | Device timezone differs from business timezone | business timezone determines period |
+| G3-12 | Missing/invalid timezone | hard error; no allocation |
+| G3-13 | Malformed prefix / padding / reset policy / period key | database rejects |
+| G3-14 | Prefix NULL vs explicit ORD for ORDER | treated as equivalent configuration |
+| G3-15 | Change configuration after first allocation | database rejects across all periods |
+| G3-16 | Insert new period with different frozen configuration | database rejects |
+| G3-17 | Lower/reset/delete sequence or allocate at sentinel | database rejects / allocator exhausted |
+| G3-18 | Fresh v8 vs upgraded v7 | Room schema, FK, indexes, trigger SQL and behavior parity |
 
-**Status:** documentation contract PASS after DEC-127/128; implementation, migration tests, CI, and physical-device acceptance remain OPEN.
+**G3 document readiness:** PASS after DEC-127/128/135/136.  
+**G3 implementation, migration tests, CI, and physical-device acceptance:** OPEN until evidenced.  
+**M3 order transaction integration:** separate implementation slice; not implied by G3 PASS.
