@@ -792,7 +792,9 @@ Run push `48569488772` pada commit `56eacca6fa8c45e3cf2439e49f4b2bc38f12fd13` ki
 
 ## 0D. G3 implementation readiness — 12 Desember 2026
 
-**Normative source:** DEC-127, DEC-128, DEC-135, DEC-136; `M1_08_DOCUMENT_NUMBER_SEQUENCE_CONTRACT.md`.
+**Normative source:** DEC-127, DEC-128, DEC-135, DEC-136, DEC-137; `M1_08_DOCUMENT_NUMBER_SEQUENCE_CONTRACT.md`.
+
+**Specification lock:** G3/M1-08 Component A physical contract is LOCKED FOR IMPLEMENTATION by DEC-137. Implementation may proceed only against that contract. A mismatch or newly discovered technical conflict is a stop-and-escalate condition; do not silently alter the schema/contract. The lock does not cover M3 Component B or constitute implementation/test/device acceptance.
 
 | Gate | Expected evidence | Current status |
 |---|---|---|
