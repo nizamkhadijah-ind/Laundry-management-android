@@ -10,7 +10,7 @@
 3. Migration tests: fresh schema and upgrade chain v7→v8→v9; preserve all v7 rows; exact schema parity.
 4. Concurrency/idempotency tests: same key/same payload, same key/different payload, simultaneous identical submissions, repeated revision ID.
 5. Failure injection: fail after sequence update, header, item, adjustment, credit lot update, ledger, allocation, and audit; every case must rollback all writes.
-6. Physical Android test on target tablet: offline, force-close, restart, repeated taps, storage pressure and app backgrounding.
+6. Physical Android test on target tablet (4 GB RAM class): offline, force-close, restart, repeated taps, storage pressure and app backgrounding.
 
 ## 2. Acceptance matrix
 
@@ -63,6 +63,7 @@
 | M3-045 | Approval-required credit reversal requested offline | queue request only; must not alter order-create or credit balance |
 | M3-046 | Order revision attempts to change order_number, business_id, idempotency_key or original payload identity | reject; UUID/order number/idempotency identity remain immutable |
 | M3-047 | Failure after B10/B11/B12 update but before B13/A6 audit insert | entire revision transaction rolls back to before snapshot |
+| M3-048 | Order use case reads customer/service/variant/fee through M2 repositories | only ACTIVE records from same business accepted; snapshots remain stable after master edits; cross-business/inactive references rejected |
 
 ## 3. Physical-device checklist
 
