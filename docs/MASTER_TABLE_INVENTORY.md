@@ -224,7 +224,7 @@
 
 | 178 | `business_security_settings` | A | LOCAL | Ya | A11 | MVP Inti | LOCAL authoritative untuk kebijakan keamanan usaha | business_id TEXT PK/FK → businesses(id) | Sudah ada pada Room v4; fase roadmap spesifik belum ditetapkan | Sudah ada pada Room v4; tidak ada migration baru dalam keputusan ini | Definisi A11 pada Data Dictionary Final; empat kolom tercatat (`business_id`, `idle_timeout`, `background_timeout`, `updated_at`). | PK sekaligus FK ke businesses; ON DELETE RESTRICT; nilai timeout dibatasi enum yang tercantum pada DD; validasi DDL/runtime belum dijalankan. | Room v4 (`BusinessSecuritySettingsEntity`, DAO, repository) dan Data Dictionary Final A11; persetujuan identitas DEC-085 | APPROVED-USER | PARTIAL — identitas, owner, DB, DD ID, tahap produk, dan keberadaan Room cocok; detail fisik belum TECH-VERIFIED. | ID A11 dipilih untuk menghindari benturan A8–A10 legacy Domain G. |
 
-## Ringkasan metadata inventaris — 2026-12-10
+## Ringkasan metadata inventaris — 2026-12-12
 
 | Ukuran | Hasil |
 |---|---:|
@@ -243,7 +243,7 @@ Klasifikasi ini adalah cakupan produk, bukan urutan pembuatan seluruh tabel. H2 
 
 ### 4.1 Status kecocokan ERD dan Data Dictionary
 
-Setelah rekonsiliasi daftar, penambahan D22/D23 Domain D, dan pengesahan A11 Domain A, seluruh 178 identitas fisik pada ERD aktif memiliki pasangan definisi atau placeholder teridentifikasi pada Data Dictionary. Jumlah ini menghitung pasangan `database + table_name`, bukan sekadar nama.
+**Recheck 2026-12-12: PASS pada identitas.** Seluruh 178 identitas fisik (kunci `database + table_name`) pada Master Inventory cocok dengan daftar tabel ERD dan mempunyai rujukan nama/ID pada Data Dictionary. A11 `business_security_settings` sempat berada di luar blok tabel Markdown akibat satu baris kosong; formatnya kini diperbaiki tanpa mengubah identitas atau hitungan. Pemeriksaan ini tidak mengulang audit kolom, relasi, constraint, dan DDL.
 
 ### 4.2 Kandidat yang tidak dihitung
 
@@ -599,3 +599,13 @@ DOC-045/DEC-126 menetapkan migration Room v6→v7 hanya untuk B1–B4 dan B6–B
 ### Addendum Domain B Room handoff
 
 Implementasi Room Domain B wajib mengikuti DOC-045 (kontrak normatif), DOC-046 (handoff Entity/DAO/migration/test), dan DOC-047 (DDL/index/trigger). Scope migration 6→7 tetap B1–B4 dan B6–B13; B5/B14/B15 ditunda dan tidak dibuat.
+
+
+## 19. Recheck silang identitas dan klasifikasi — 12 Desember 2026
+
+- Master Inventory memuat 178 identitas fisik: 146 LOCAL + 32 SERVER, 177 nama berbeda; `partner_program_rules` LOCAL E12 dan SERVER E27 adalah dua identitas yang sah.
+- Delapan domain: A=8 LOCAL; B=15; C=15; D=26; E=26 LOCAL+2 SERVER; F=23; G=25; H=8 LOCAL+30 SERVER.
+- Klasifikasi produk: 81 MVP Inti + 6 MVP Inti terbatas = 87 MVP Inti; 91 MVP Lanjutan. Kandidat `app_update_records` tetap di luar baseline.
+- Seluruh 178 identitas pada inventory ditemukan di ERD; seluruh nama tabel inventory juga ditemukan pada Data Dictionary. A8–A10 adalah legacy references untuk G1–G3, bukan identitas fisik tambahan.
+- Scope khusus M3 cocok: H2 dan E11–E15 LOCAL MVP Inti terbatas; E27/E28 SERVER tetap MVP Lanjutan. `inventory_stock_batches` dinormalisasi pada ERD menjadi MVP Lanjutan (ketentuan FEFO adalah kondisi penggunaan, bukan klasifikasi produk tersendiri).
+- Recheck ini adalah audit identitas, ownership, database boundary, dan klasifikasi; bukan audit ulang definisi kolom/relasi/constraint atau bukti TECH-VERIFY.
