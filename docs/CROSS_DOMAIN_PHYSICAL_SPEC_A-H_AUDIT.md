@@ -90,7 +90,7 @@
 
 - DOC-029 sampai DOC-034 adalah spesifikasi fisik kandidat untuk review, bukan keputusan bisnis baru.
 - Rekomendasi candidate key Domain C dan source-combination Domain D belum dianggap disetujui pengguna.
-- DEC-OPEN-04/05/08/09, DEC-058, API/auth/signature H tetap OPEN/DEFERRED. Persyaratan skema H34/H35/H36 telah direkonsiliasi oleh DEC-114; DDL server tetap deferred dan H22 invoice item snapshot/quantity/tax/discount masih OPEN.
+- DEC-OPEN-04/05/08/09, DEC-058, full API/auth/signature deployment H tetap OPEN/DEFERRED. H2 order-entitlement slice is resolved for M3 by DEC-132 (not a full Domain H release). Persyaratan skema H34/H35/H36 telah direkonsiliasi oleh DEC-114; DDL server tetap deferred dan H22 invoice item snapshot/quantity/tax/discount masih OPEN.
 - Jangan membuat DDL final, Room Entity/DAO, migration, atau global schema freeze sebelum item yang mempengaruhi physical contract ditutup.
 - Jangan menaikkan TECH-VERIFY hanya karena dokumen lengkap.
 
