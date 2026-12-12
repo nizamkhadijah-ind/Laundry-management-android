@@ -1,0 +1,71 @@
+# M3 — Data Dictionary: Orders
+
+**Status:** READY FOR IMPLEMENTATION as a milestone-specific crosswalk. Canonical definitions remain in Data Dictionary Final; this file does not redefine or replace them.
+
+## 1. Canonical tables
+
+| Domain ID | Table | Database | Canonical definition |
+|---|---|---|---|
+| B10 | orders | LOCAL | Data Dictionary Final §B10; DOC-045 §4 |
+| B11 | order_items | LOCAL | Data Dictionary Final §B11; DOC-045 §4 |
+| B12 | order_adjustments | LOCAL | Data Dictionary Final §B12; DOC-045 §4 |
+| B13 | order_revisions | LOCAL | Data Dictionary Final §B13; DOC-045 §4 |
+| G3 | document_number_sequences | LOCAL | Domain G Physical Specification §G3; M1-08 contract |
+| E11–E15 | Partner credit slice | LOCAL | Domain E Physical Specification §§4, 6; M3 Physical Database Specification |
+
+## 2. M3 semantic crosswalk
+
+### B10 orders
+- `id`: UUIDv4 technical identity; not the display number.
+- `order_number`: immutable G3 number, unique within business.
+- `idempotency_key`: stable per submission/retry; never regenerate on network/process retry.
+- `payload_hash`: SHA-256 of canonical request data; same key/hash deduplicates, same key/different hash conflicts.
+- `order_status`: starts RECEIVED. Production state transitions are M4.
+- `payment_status`: starts UNPAID. M5 owns payment status updates.
+- `subtotal`, `discount_total`, `additional_fee_total`, `grand_total`: INTEGER Rupiah; exact reconciliation is mandatory.
+- `customer_id`, `created_by_user_id`: tenant-aware FK; customer must be active for a new order.
+
+### B11 order_items
+- `quantity`: KG line is exactly 1 weighed batch; PCS/PAIR/ITEM is positive integer count.
+- `actual_weight_grams`: required positive integer for KG at M3 create; NULL for non-KG.
+- `billable_weight_grams`: positive integer calculated from snapshotted minimum/rounding policy for KG; NULL for non-KG.
+- `unit_price`: effective price snapshot in Rupiah per kg (KG) or per count unit (PCS/PAIR/ITEM); FIXED uses flat line amount.
+- `base_price_snapshot`, `pricing_formula_snapshot`: immutable JSON snapshot with schema_version, source service/variant IDs, unit, effective price, pricing mode, minimum weight/fee, rounding mode/increment, fee bases and formula version.
+- `line_subtotal`: base service amount before B12 adjustments.
+- `line_discount` and `line_additional_fee`: sums of item-level B12 DEDUCT and ADD amounts respectively.
+- `line_total`: line_subtotal − line_discount + line_additional_fee.
+
+### B12 order_adjustments
+- `order_item_id=NULL`: order-level adjustment; otherwise must refer to an item in the same order via composite FK.
+- `calculation_value`: Rupiah for FIXED; basis points for PERCENTAGE.
+- `calculation_base_amount_snapshot`: exact eligible base used for percentage.
+- `calculated_amount`: final whole-Rupiah amount after half-up rounding.
+- DISCOUNT always DEDUCT; ADDITIONAL_FEE always ADD; PRICE_CORRECTION must specify ADD/DEDUCT and nonempty reason.
+- Fee template ID and code/name/type/value/base snapshots preserve historical meaning after master changes.
+
+### B13 order_revisions
+- `revision_number`: starts at 1; increments atomically per order.
+- `before_snapshot` / `after_snapshot`: canonical JSON object with schema_version.
+- `id`: stable UUIDv4 reused for retry; duplicate ID with same content returns original revision, different content conflicts.
+- Append-only; current B10/B11/B12 state is changed in the same transaction as revision + A6 audit.
+
+## 3. Snapshot requirements
+
+At order creation snapshot at least:
+- service ID, service code/name, unit, pricing mode and base price;
+- variant ID/code/name and price effect;
+- actual and billable weight or quantity;
+- effective unit price, minimum weight/fee, rounding mode/increment;
+- additional fee IDs and all calculation fields/bases;
+- discount/price override input, reason, actor and approval when applicable;
+- calculation contract version and deterministic canonical serialization.
+
+Changing B6–B9 master data later must not change any saved order or its displayed historical total.
+
+## 4. Data validation summary
+
+Reject: empty order, inactive/cross-business customer/service/variant, invalid unit/variant pairing, KG without valid weight, non-KG with weight fields, zero/negative quantity, negative price/fee/discount, discount exceeding eligible base, inconsistent adjustment direction, missing reason/approval, overflow, malformed snapshots, duplicate/conflicting idempotency key, and inconsistent totals.
+
+## 5. Authority
+
+This file is a crosswalk for M3 only. If a field-level definition differs, resolve the canonical Data Dictionary and DOC-045 first; do not silently edit the schema from this summary.
