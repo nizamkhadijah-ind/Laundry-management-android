@@ -453,7 +453,7 @@ Keputusan final:
 | 12  | customer_notes          | Catatan hubungan pelanggan            | MVP Inti     |
 | 13  | customer_preferences    | Preferensi pelanggan                  | MVP Inti     |
 | 14  | customer_follow_ups     | Tindak lanjut pelanggan               | MVP Inti     |
-| 15  | customer_consents       | Persetujuan keanggotaan dan pemasaran | MVP Inti terbatas |
+| 15  | customer_consents       | Persetujuan keanggotaan dan pemasaran | MVP Lanjutan |
 | 16  | service_categories      | Kategori layanan                      | MVP Inti     |
 | 17  | services                | Master layanan                        | MVP Inti     |
 | 18  | service_variants        | Varian tarif dan estimasi             | MVP Inti     |
@@ -462,8 +462,8 @@ Keputusan final:
 | 21  | order_items             | Rincian layanan pesanan               | MVP Inti     |
 | 22  | order_adjustments       | Diskon, biaya, dan penyesuaian        | MVP Inti     |
 | 23  | order_revisions         | Histori perubahan pesanan             | MVP Inti     |
-| 24  | order_work_groups       | Kelompok pekerjaan dalam order        | MVP Inti terbatas |
-| 25  | order_work_group_items  | Alokasi item ke kelompok kerja        | MVP Inti terbatas |
+| 24  | order_work_groups       | Kelompok pekerjaan dalam order        | MVP Lanjutan |
+| 25  | order_work_group_items  | Alokasi item ke kelompok kerja        | MVP Lanjutan |
 
 > **Keputusan batas kredit pelanggan — 2026-12-10:** entitas `customers` memuat `credit_limit_amount` (INTEGER Rupiah): `0` berarti tanpa fasilitas kredit, nilai positif adalah batas kredit, dan `NULL` berarti tanpa batas. Perubahan batas wajib tercatat di `audit_logs`; pelampauan ditolak secara default dan hanya dapat dikecualikan melalui persetujuan pemilik yang tercatat.
 
