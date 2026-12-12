@@ -303,7 +303,7 @@ Indeks dibuat berdasarkan kebutuhan pencarian dan relasi, bukan sebanyak mungkin
 | Kebutuhan                  | Indeks                                           |
 | -------------------------- | ------------------------------------------------ |
 | Pencarian pelanggan        | (business_id, normalized_name)                   |
-| Pencarian nomor pelanggan  | (business_id, customer_number) UNIQUE            |
+| Nomor member pelanggan     | (business_id, customer_number) UNIQUE; nullable; Owner-assigned only |
 | Pencarian nomor pesanan    | (business_id, order_number) UNIQUE               |
 | Histori pesanan pelanggan  | (business_id, customer_id, created_at)           |
 | Pesanan berdasarkan status | (business_id, order_status, created_at)          |
@@ -2378,7 +2378,7 @@ Berikut aturan unik yang wajib diterapkan.
 | Tabel                            | Kolom unik                                                            | Tujuan                              |
 | -------------------------------- | --------------------------------------------------------------------- | ----------------------------------- |
 | users                            | (business_id, id)                                                     | Identitas pengguna dalam usaha      |
-| customers                        | (business_id, customer_number)                                        | Nomor pelanggan tidak berulang      |
+| customers                        | (business_id, customer_number)                                        | Nomor member manual Owner-only; nullable; tidak berulang per business |
 | orders                           | (business_id, order_number)                                           | Nomor pesanan tidak berulang        |
 | orders                           | (business_id, idempotency_key)                                        | Mencegah pesanan ganda              |
 | order_revisions                  | (business_id, order_id, revision_number)                              | Urutan revisi konsisten             |
