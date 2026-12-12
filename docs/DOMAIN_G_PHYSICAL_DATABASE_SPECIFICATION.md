@@ -1,7 +1,7 @@
 # DOC-033 — Spesifikasi Fisik Database Domain G
 
 **Tanggal:** 10 Desember 2026  
-**Status:** SPECIFICATION-RESOLVED FOR REVIEW untuk ownership G1–G3 dan prinsip snapshot; field-level physical contract kandidat; TECH-VERIFY OPEN.  
+**Status:** G3 PHYSICAL SPECIFICATION READY FOR IMPLEMENTATION (DEC-135/136); G1/G2 and remaining Domain G tables retain their own specification/TECH-VERIFY status.  
 **Cakupan:** 25 tabel LOCAL G1–G25. G1–G3 adalah pemilik kanonis pengaturan dan nomor dokumen; A8–A10 hanya legacy pointer dan bukan tabel fisik.
 
 ## 1. Prinsip dan keputusan yang mengikat
@@ -63,8 +63,17 @@ Kolom: id, business_id, setting_key, setting_value, value_type, updated_by_user_
 ### G2 business_setting_versions
 Kolom fisik: id, business_id, setting_key, version_number, setting_value_snapshot, effective_from, changed_by_user_id?, change_reason?, created_at. UNIQUE(business_id,id), UNIQUE(business_id,setting_key,version_number). FK business A1 dan actor A2 nullable. Tidak wajib FK ke G1: snapshot historis harus tetap bertahan walau current setting berubah atau tidak lagi aktif. CHECK version_number>0. G2 benar-benar append-only: UPDATE dan DELETE ditolak trigger. `effective_until` bukan kolom fisik; rentang akhir versi diturunkan dari `effective_from` versi berikutnya pada business/key yang sama. Perubahan G1 dan insert G2 wajib satu transaksi.
 
-### G3 document_number_sequences
-Kolom: id, business_id, document_type, period_key, prefix?, next_number, padding_length, reset_policy, updated_at. UNIQUE(business_id,id), UNIQUE(business_id,document_type,period_key). FK business A1. CHECK document_type ORDER/RECEIPT/PAYMENT/EXPENSE/OTHER; period_key NOT NULL (empty string untuk NEVER); next_number>=1; padding_length 1–12; reset_policy NEVER/YEARLY/MONTHLY. G3.next_number berarti kandidat berikutnya yang belum dialokasikan, dimulai 1. Dalam satu transaksi Room: INSERT OR IGNORE row next_number=1; UPDATE increment sebagai write pertama; baca next_number−1 sebagai nomor yang dialokasikan; insert dokumen sumber sebelum commit. Jangan bergantung pada SQLite RETURNING (DEC-122/128). ORDER default prefix ORD, padding 6, MONTHLY. Period memakai businesses.business_timezone: NEVER="", YEARLY=YYYY, MONTHLY=YYYY-MM. Display: ORD-YYYYMM-000001, ORD-YYYY-000001, atau ORD-000001. Prefix 1–10 karakter A–Z/0–9; padding 1–12; konfigurasi dibekukan setelah nomor pertama committed. Rollback membatalkan increment dan sumber; nomor committed tidak pernah digunakan ulang, gap diperbolehkan, nomor tidak ditampilkan sebelum commit. OTHER tetap disabled sampai source whitelist disetujui (DEC-111/128). Detail algoritma dan acceptance ada di M1_08_DOCUMENT_NUMBER_SEQUENCE_CONTRACT.md.
+### G3 document_number_sequences — physical contract resolved (DEC-075/111/122/127/128/135/136)
+
+Kolom fisik: `id TEXT PK UUIDv4`, `business_id TEXT NOT NULL`, `document_type TEXT NOT NULL`, `period_key TEXT NOT NULL`, `prefix TEXT NULL`, `next_number INTEGER NOT NULL`, `padding_length INTEGER NOT NULL`, `reset_policy TEXT NOT NULL`, `updated_at INTEGER NOT NULL`. Candidate keys: UNIQUE(business_id,id) dan UNIQUE(business_id,document_type,period_key). FK business A1 dengan ON DELETE RESTRICT.
+
+ORDER default: prefix NULL (secara semantik ORD), padding 6, reset MONTHLY. Prefix non-NULL wajib 1–10 karakter ASCII uppercase A–Z/0–9 tanpa whitespace. Padding 1–12. Period key wajib konsisten: NEVER='', YEARLY=YYYY, MONTHLY=YYYY-MM (bulan 01–12). Periode ditentukan dari instant transaksi dengan `businesses.business_timezone`, bukan timezone perangkat.
+
+`next_number` adalah kandidat berikutnya, mulai 1. Nilai tersimpan boleh sampai Long.MAX_VALUE sebagai sentinel exhausted; allocator hanya meng-update ketika `next_number < Long.MAX_VALUE`, lalu mengalokasikan `next_number - 1`. Nomor terbesar yang dapat diterbitkan adalah Long.MAX_VALUE-1. Alokasi increment + insert source document harus satu transaksi; nomor committed tidak pernah dipakai ulang, gap diperbolehkan, dan nomor tidak ditampilkan sebelum commit. Tidak menggunakan SQLite RETURNING.
+
+Trigger installer bersama (fresh DB dan migration) wajib menegakkan allowlist, validasi prefix/padding/period/time/type, identity immutable, next_number strictly increasing, larangan DELETE, dan config freeze lintas seluruh periode setelah satu nomor committed. Konfigurasi `(prefix,padding_length,reset_policy)` tidak boleh berubah; untuk ORDER NULL dan ORD ekuivalen. OTHER dinonaktifkan sampai whitelist sumber dan FK disetujui.
+
+Migration v7→v8 membuat G3 saja; tidak bergantung pada H2/E11–E15. M1-08 Component A adalah G3 database/allocator; integrasi idempotency-entitlement-credit-order adalah Component B di M3. Kontrak rinci, trigger semantics, overflow, migration, dan acceptance ada di [M1-08 Document Number Sequence Contract](./M1_08_DOCUMENT_NUMBER_SEQUENCE_CONTRACT.md).
 
 ### G4 receipt_templates
 Kolom: id, business_id, template_name, document_type, is_default, status, created_at, updated_at. UNIQUE business/id. CHECK document_type ORDER_RECEIPT/PAYMENT_RECEIPT/OTHER; is_default 0/1; status ACTIVE/INACTIVE. Partial UNIQUE (business_id,document_type) WHERE is_default=1 AND status='ACTIVE'. Template lama dinonaktifkan, tidak dihapus bila G5/G6 merujuk.

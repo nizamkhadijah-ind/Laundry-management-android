@@ -2303,6 +2303,8 @@ Berikut constraint yang harus masuk spesifikasi final:
 | partner_credit_usage_allocations     | Total konsumsi kredit tidak melebihi kredit tersedia                   |
 | partner_point_redemption_allocations | Total penggunaan poin tidak melebihi poin yang dimiliki                |
 | document_number_sequences            | Kombinasi usaha, jenis dokumen, dan periode harus unik                 |
+
+**Invariant fisik G3 (DEC-135/136):** `next_number` adalah kandidat berikutnya mulai 1; Long.MAX_VALUE hanya sentinel exhausted dan tidak pernah dialokasikan (maksimum nomor terbit Long.MAX_VALUE-1). Konfigurasi prefix/padding/reset dibekukan lintas seluruh periode setelah alokasi pertama committed; ORDER NULL prefix ekuivalen dengan ORD. Identity sequence immutable, next_number tidak boleh turun, dan row tidak boleh dihapus/reset. Periode ditentukan oleh `businesses.business_timezone`. Migration v7→v8 hanya G3; lihat kontrak M1-08.
 | sync_operations                      | Operasi yang sama tidak boleh diterapkan dua kali                      |
 | central_approval_decisions           | Satu permintaan tidak boleh menerima keputusan ganda yang bertentangan |
 

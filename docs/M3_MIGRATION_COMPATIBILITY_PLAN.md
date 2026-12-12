@@ -2,7 +2,7 @@
 
 **Status:** SPECIFICATION READY; migrations not implemented.  
 **Baseline:** Room v7, existing migration history v1→v7.  
-**Normative:** DEC-127, DEC-130, DEC-132, DEC-133, DEC-134, DOC-038 migration plan, M1-08 G3 contract, DOC-045, Domain E/H physical specifications.
+**Normative:** DEC-127, DEC-130, DEC-132, DEC-133, DEC-134, DEC-135, DEC-136, DOC-038 migration plan, M1-08 G3 contract, DOC-045, Domain E/H physical specifications.
 
 ## 1. Version sequence revised before implementation
 
@@ -20,7 +20,7 @@ This supersedes only the version ordering in DEC-116/DEC-125 and prior DOC-038 r
 
 ## 2. Migration v7→v8 — G3
 
-Create only G3 with constraints/indexes/triggers from M1_08_DOCUMENT_NUMBER_SEQUENCE_CONTRACT.md. No G4–G25, no G1/G2. Fresh-v8 and upgraded-v7 G3 definitions must match.
+Create only G3 `document_number_sequences` with Room-native PK/FK/UNIQUE/indexes and the shared G3 trigger installer specified by M1_08_DOCUMENT_NUMBER_SEQUENCE_CONTRACT.md (DEC-135). Install identical trigger definitions on fresh database creation and migration. No H2, E11–E15, G1/G2, or G4–G25. No seed rows. Fresh-v8 and upgraded-v7 Room schema, indexes, FK, trigger SQL and behavior must match. Never rewrite v1–v7.
 
 ## 3. Migration v8→v9 — H2 entitlement + E11–E15 credit slice
 
@@ -36,7 +36,7 @@ H2 is required to authorize order_create offline from a signed, versioned entitl
 
 ## 4. M3 transaction compatibility
 
-The single order transaction must atomically include B10–B12, G3, H2 entitlement read/validation, conditional E13–E15, and A6 audit. If H2 mode is UNLIMITED, skip E13–E15. If mode is PARTNER_CREDIT, require E11 ACTIVE, E12 CREDIT rule and exactly one FEFO E13 lot; decrement one credit and create one E14 USE + one E15 allocation. If H2/entitlement cannot be verified, fail closed. No remote network request inside the transaction.
+The single new-order transaction must atomically include B10–B12, G3 allocation, H2 entitlement read/validation, conditional E13–E15, and A6 audit. Validate current actor/session, tenant, and create permission first; then check idempotency key + canonical payload hash BEFORE entitlement expiry and credit availability. Same key+same hash returns the existing order subject to current access authorization; same key+different hash conflicts. Only a new key proceeds to H2 and credit checks. If H2 mode is UNLIMITED, skip E13–E15. If mode is PARTNER_CREDIT, require E11 ACTIVE, E12 CREDIT rule and exactly one FEFO E13 lot; decrement one credit and create one E14 USE + one E15 allocation. If H2/entitlement cannot be verified for a new request, fail closed. No remote network request inside the transaction. The G3 allocator is called inside this transaction; it must never commit independently.
 
 ## 5. Preservation and rollback
 
