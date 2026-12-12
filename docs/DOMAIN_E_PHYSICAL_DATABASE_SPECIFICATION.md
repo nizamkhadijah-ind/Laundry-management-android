@@ -2,7 +2,7 @@
 
 **Tanggal:** 10 Desember 2026  
 **Status:** SPECIFICATION-RESOLVED FOR REVIEW (ownership/boundary); field-level constraints kandidat; TECH-VERIFY OPEN.  
-**Cakupan:** 26 tabel LOCAL E1–E26 dan 2 tabel SERVER E27–E28. Semua fitur Domain E adalah MVP Lanjutan.
+**Cakupan:** 26 tabel LOCAL E1–E26 dan 2 tabel SERVER E27–E28. E11–E15 LOCAL adalah MVP Inti terbatas khusus mode PARTNER_CREDIT M3 sesuai DEC-130/134; E1–E10, E16–E26 LOCAL dan E27/E28 SERVER tetap MVP Lanjutan.
 
 ## 1. Prinsip dan batas database
 
