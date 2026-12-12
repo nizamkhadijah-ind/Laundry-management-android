@@ -190,5 +190,5 @@ DOC-036 `docs/TECHNICAL_FINALIZATION_DECISIONS_A-H.md` dan DEC-107–115 pada De
 - Nilai identik setelah canonicalization adalah no-op tanpa versi baru.
 - Perubahan efektif mengubah G1 dan menambah G2 versi berikutnya atomik; A6 audit event berada pada transaksi yang sama sesuai dependency M1-05.
 - G2 tidak pernah di-update untuk menutup versi lama. `effective_until` dihitung dari versi berikutnya; seluruh histori tetap immutable.
-- M1-07 menggunakan migration 9→10. G3 dipisahkan ke M1-08 migration 10→11.
+- Catatan histori 11 Desember 2026 (nomor migration superseded oleh DEC-127): M1-08/G3 menggunakan migration 7→8; M1-07/G1-G2 menggunakan migration 11→12.
 - Acceptance M107-01–M107-20 didefinisikan di DOC-044; seluruhnya masih harus diuji. M1-07 belum TECH-VERIFIED.
