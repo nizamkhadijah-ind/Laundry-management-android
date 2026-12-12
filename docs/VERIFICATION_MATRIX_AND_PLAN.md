@@ -771,3 +771,20 @@ Run push `48569488772` pada commit `56eacca6fa8c45e3cf2439e49f4b2bc38f12fd13` ki
 **Dokumen yang diperbarui:** Project Baseline, ERD Induk Final, MVP Scope & Acceptance, Implementation Roadmap, M1-07 Settings Contract, Database Physical Specification, Data Dictionary Final, dan Change Log. Master Table Inventory serta Decision Register diperiksa dan tidak memerlukan perubahan pada audit ini. DOC-038 (nama file historis V5_V10) telah diperiksa dan sudah memuat urutan v7→v12 yang benar.
 
 **Putusan:** audit konsistensi dokumen induk yang menjadi acuan M3 — **PASS untuk temuan yang tercantum pada tabel**. Ini bukan pernyataan bahwa seluruh dokumen proyek atau seluruh constraint A–H telah diaudit tuntas; audit teknis fisik, Domain H, dan keputusan non-M3 yang masih terbuka tetap berada pada backlog dokumentasi. Tidak ada source aplikasi, DDL, Room Entity/DAO, migration code, build, test, atau GitHub Actions yang diubah/dijalankan.
+
+
+## 0C. Recheck silang Master Inventory ↔ ERD ↔ Data Dictionary — 12 Desember 2026
+
+**Tujuan:** memverifikasi drift setelah keputusan A11 (DEC-085), Domain D (D22/D23), dan scope M3 (DEC-132/134), tanpa mengulang audit field/relasi ERD–Dictionary yang telah dilakukan pada Consistency Gate Langkah 3 tanggal 10 Desember.
+
+| Pemeriksaan | Hasil | Catatan |
+|---|---|---|
+| Identitas fisik | PASS — 178 | 146 LOCAL + 32 SERVER; 177 nama berbeda karena `partner_program_rules` hadir sebagai cache LOCAL E12 dan authoritative SERVER E27 |
+| Ownership/domain | PASS | A=8, B=15, C=15, D=26, E=26 LOCAL+2 SERVER, F=23, G=25, H=8 LOCAL+30 SERVER |
+| Kandidat deferred | PASS | `app_update_records` tetap dikecualikan dan tidak dihitung |
+| M3 classification | PASS | H2 + E11–E15 LOCAL adalah MVP Inti terbatas; E27/E28 SERVER tetap MVP Lanjutan |
+| ERD summary counts | CORRECTED | Angka lama 143/175/166 dan A=7/D=24 diperbarui menjadi 146/178 dan A=8/D=26 |
+| Inventory Markdown structure | CORRECTED | Baris A11 `business_security_settings` dimasukkan kembali ke tabel inventory yang terputus oleh baris kosong |
+| Data Dictionary summary | CORRECTED | Tanggal baseline dan hitungan Domain A/legacy pointers diselaraskan; contoh angka 172 yang sudah usang diperbarui |
+
+**Batas audit:** seluruh nama tabel inventory ditemukan di ERD dan Data Dictionary; seluruh identitas inventory memiliki rujukan ID DD. Pemeriksaan ini tidak menyatakan seluruh 178 definisi kolom/relasi/constraint telah diverifikasi ulang. Domain H, D/F, E, dan migration tetap mempunyai item TECH-VERIFY tersendiri. Tidak ada keputusan bisnis baru.
