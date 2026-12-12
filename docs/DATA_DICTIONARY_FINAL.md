@@ -3558,31 +3558,29 @@ Constraint:
 
 MVP Inti
 
-Mengatur nomor otomatis dokumen usaha secara monotonik dan atomik.
+Mengatur nomor otomatis dokumen usaha.
 
-| Kolom | Tipe | Ketentuan |
-|---|---|---|
-| id | TEXT | PK UUIDv4 |
-| business_id | TEXT | NOT NULL; FK businesses(id), ON DELETE RESTRICT |
-| document_type | TEXT | NOT NULL; ORDER/RECEIPT/PAYMENT/EXPENSE/OTHER; OTHER disabled |
-| period_key | TEXT | NOT NULL; NEVER='', YEARLY=YYYY, MONTHLY=YYYY-MM |
-| prefix | TEXT | Nullable; ORDER NULL secara semantik berarti ORD |
-| next_number | INTEGER | NOT NULL; kandidat berikutnya, awal 1; rentang 1..Long.MAX_VALUE |
-| padding_length | INTEGER | NOT NULL; default ORDER 6; 1–12 |
-| reset_policy | TEXT | NOT NULL; default ORDER MONTHLY; NEVER/YEARLY/MONTHLY |
-| updated_at | INTEGER | NOT NULL; UTC epoch milliseconds |
+| Kolom          | Tipe    | Ketentuan                               |
+| -------------- | ------- | --------------------------------------- |
+| id             | TEXT    | PK                                      |
+| business_id    | TEXT    | Wajib, FK ke businesses                |
+| document_type  | TEXT    | ORDER, RECEIPT, PAYMENT, EXPENSE, OTHER |
+| period_key     | TEXT    | Wajib, default ''                       |
+| prefix         | TEXT    | Nullable                                |
+| next_number    | INTEGER | Wajib                                   |
+| padding_length | INTEGER | Wajib                                   |
+| reset_policy   | TEXT    | NEVER, YEARLY, MONTHLY                  |
+| updated_at     | INTEGER | Wajib                                   |
 
-Constraint dan perilaku normatif:
-- PK(id), UNIQUE(business_id,id), UNIQUE(business_id,document_type,period_key), FK tenant ke A1 RESTRICT.
-- Prefix non-NULL wajib 1–10 karakter ASCII uppercase A–Z/0–9 tanpa spasi.
-- period_key harus sesuai reset_policy; bulan MONTHLY 01–12.
-- Long.MAX_VALUE boleh tersimpan sebagai sentinel exhausted tetapi tidak boleh dialokasikan. Allocator hanya increment jika next_number<Long.MAX_VALUE; nomor hasil = nilai setelah increment dikurangi satu. Nomor terbesar yang dapat diterbitkan adalah Long.MAX_VALUE-1.
-- Konfigurasi (prefix,padding_length,reset_policy) dibekukan setelah nomor pertama committed, berlaku lintas semua period_key untuk business_id+document_type. ORDER NULL dan ORD ekuivalen.
-- next_number hanya boleh meningkat; row tidak boleh dihapus/reset; identity (id,business_id,document_type,period_key) immutable.
-- Periode memakai businesses.business_timezone, bukan timezone perangkat.
-- Increment dan insert dokumen sumber wajib satu transaksi Room; rollback mengembalikan sequence; committed number tidak pernah dipakai ulang; gap diperbolehkan.
-- Trigger installer yang sama wajib berjalan pada fresh DB dan migration. Migration v7→v8 hanya G3, tidak membuat H2/E11–E15.
-- Detail DDL/trigger/allocator/migration/acceptance normatif: [M1-08 Document Number Sequence Contract](./M1_08_DOCUMENT_NUMBER_SEQUENCE_CONTRACT.md), DEC-127/128/135/136.
+Constraint:
+
+* Kombinasi usaha, jenis dokumen, dan periode harus unik.
+
+* `period_key` tidak boleh NULL agar constraint unik konsisten di SQLite.
+
+* Pengambilan nomor harus atomik.
+
+* Nomor yang sudah diterbitkan tidak boleh digunakan ulang, termasuk untuk pesanan yang dibatalkan.
 
 ### G2. Nota dan dokumen transaksi
 

@@ -78,10 +78,12 @@ Uji fisik:
 - G1 current + G2 history + A6 audit event (bila A6 tersedia) commit atomik.
 - Jam operasional pada M1-07 hanya informasi; tidak memblokir order dan tidak memicu reminder otomatis.
 
-**M1-08 — G3, Room 7→8 (DEC-127)**
-- Hanya `document_number_sequences`; menjadi migration berikutnya setelah Room v7. Kontrak final ada di [M1_08_DOCUMENT_NUMBER_SEQUENCE_CONTRACT.md](./M1_08_DOCUMENT_NUMBER_SEQUENCE_CONTRACT.md).
-- Counter dimulai dari 1; format ORDER default `ORD-YYYYMM-000001`; timezone bisnis menentukan periode; idempotency check dilakukan sebelum increment.
-- Alokasi nomor dan insert dokumen sumber harus satu transaksi, monotonik, unik per business/jenis/periode, dan tidak menggunakan nomor yang sudah diterbitkan kembali. Detail algoritma, format periode, rollback, retry, dan 14 acceptance cases ada pada kontrak M1-08.
+**M1-08 — G3, Room 7→8 (DEC-127/128/135/136)**
+- Component A hanya G3: `document_number_sequences`, Room Entity/DAO, shared trigger installer, allocator primitive dalam caller-owned transaction, migration v7→v8, schema export v8, dan automated G3 tests.
+- G3 trigger menegakkan prefix/padding/period/type, config freeze lintas periode, identity immutable, monotonic counter, larangan delete/reset, dan overflow sentinel. Long.MAX_VALUE adalah sentinel exhausted; nomor maksimum yang diterbitkan Long.MAX_VALUE-1.
+- Migration v7→v8 G3-only; tidak membuat H2/E11–E15. Fresh-v8 dan upgraded-v7 wajib parity. Riwayat migration v1–v7 tidak boleh diubah.
+- Component B (idempotency, entitlement, partner credit, order inserts, audit) berada pada transaksi order M3 yang terpisah. Untuk retry, cek idempotency setelah otorisasi actor/session/tenant/permission tetapi sebelum entitlement/credit checks.
+- Alokasi G3 dan insert source document wajib satu transaksi; detail schema, trigger, allocator, overflow, rollback, concurrency dan 18 acceptance cases ada di [M1-08 Document Number Sequence Contract](./M1_08_DOCUMENT_NUMBER_SEQUENCE_CONTRACT.md).
 - G4/G5 dan G6+ tetap mengikuti milestone nota/operasional terkait, bukan dipaksakan masuk M1-07/M1-08.
 
 Detail key, schema JSON, transaksi, migration, dan 20 acceptance test M1-07 ada di [DOC-044](./M1_07_SETTINGS_CONTRACT_AND_ACCEPTANCE.md).

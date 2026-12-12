@@ -45,22 +45,22 @@ CREATE TRIGGER trg_g2_no_delete BEFORE DELETE ON business_setting_versions
 BEGIN SELECT RAISE(ABORT,'business setting versions are append-only'); END;
 
 -- G3: document_number_sequences
--- Room Entity/schema export owns columns, native PK/FK/UNIQUE/indexes.
--- Cross-field, lifecycle, and cross-period invariants are installed by the G3 trigger installer.
 CREATE TABLE `document_number_sequences` (
-  `id` TEXT NOT NULL,
+  `id` TEXT PRIMARY KEY,
   `business_id` TEXT NOT NULL,
   `document_type` TEXT NOT NULL,
   `period_key` TEXT NOT NULL,
   `prefix` TEXT,
-  `next_number` INTEGER NOT NULL DEFAULT 1,
-  `padding_length` INTEGER NOT NULL DEFAULT 6,
-  `reset_policy` TEXT NOT NULL DEFAULT 'MONTHLY',
+  `next_number` INTEGER NOT NULL,
+  `padding_length` INTEGER NOT NULL,
+  `reset_policy` TEXT NOT NULL,
   `updated_at` INTEGER NOT NULL,
-  PRIMARY KEY (`id`),
-  UNIQUE (`business_id`, `id`),
-  UNIQUE (`business_id`, `document_type`, `period_key`),
-  FOREIGN KEY (`business_id`) REFERENCES businesses (`id`) ON DELETE RESTRICT ON UPDATE NO ACTION
+  UNIQUE (`business_id`, `id`)
+  ,UNIQUE (business_id,document_type,period_key)
+  ,CHECK (document_type IN ('ORDER','RECEIPT','PAYMENT','EXPENSE','OTHER'))
+  ,CHECK (next_number>0 AND padding_length>=0)
+  ,CHECK (reset_policy IN ('NEVER','YEARLY','MONTHLY'))
+  ,FOREIGN KEY (business_id) REFERENCES businesses (id) ON DELETE RESTRICT ON UPDATE NO ACTION
 );
 
 -- G4: receipt_templates
@@ -606,91 +606,3 @@ BEGIN
  SELECT CASE WHEN (SELECT status FROM attachments WHERE business_id=NEW.business_id AND id=NEW.attachment_id)<>'ACTIVE'
  THEN RAISE(ABORT,'backup attachment must reference ACTIVE attachment') END;
 END;
-
-
--- G3 trigger contract (DEC-135/136). Install the same statements on fresh DB and v7->v8.
--- Do not use IF NOT EXISTS as a substitute for verifying the installed trigger SQL.
-CREATE TRIGGER trg_g3_validate_insert BEFORE INSERT ON document_number_sequences
-BEGIN
-  SELECT CASE WHEN NEW.document_type NOT IN ('ORDER','RECEIPT','PAYMENT','EXPENSE','OTHER')
-    THEN RAISE(ABORT,'G3 invalid document_type') END;
-  SELECT CASE WHEN NEW.document_type='OTHER'
-    THEN RAISE(ABORT,'G3 OTHER is disabled until source whitelist approval') END;
-  SELECT CASE WHEN NEW.reset_policy NOT IN ('NEVER','YEARLY','MONTHLY')
-    THEN RAISE(ABORT,'G3 invalid reset_policy') END;
-  SELECT CASE WHEN typeof(NEW.next_number)<>'integer' OR NEW.next_number<1
-    THEN RAISE(ABORT,'G3 next_number must be positive signed INTEGER') END;
-  SELECT CASE WHEN typeof(NEW.padding_length)<>'integer' OR NEW.padding_length NOT BETWEEN 1 AND 12
-    THEN RAISE(ABORT,'G3 padding_length must be 1..12') END;
-  SELECT CASE WHEN NEW.prefix IS NOT NULL AND
-    (length(NEW.prefix) NOT BETWEEN 1 AND 10 OR NEW.prefix<>trim(NEW.prefix) OR NEW.prefix GLOB '*[^A-Z0-9]*')
-    THEN RAISE(ABORT,'G3 prefix must be trimmed uppercase ASCII alphanumeric, length 1..10') END;
-  SELECT CASE WHEN NOT (
-    (NEW.reset_policy='NEVER' AND NEW.period_key='') OR
-    (NEW.reset_policy='YEARLY' AND length(NEW.period_key)=4 AND NEW.period_key GLOB '[0-9][0-9][0-9][0-9]' AND CAST(NEW.period_key AS INTEGER) BETWEEN 1 AND 9999) OR
-    (NEW.reset_policy='MONTHLY' AND length(NEW.period_key)=7
-      AND substr(NEW.period_key,1,4) GLOB '[0-9][0-9][0-9][0-9]'
-      AND CAST(substr(NEW.period_key,1,4) AS INTEGER) BETWEEN 1 AND 9999
-      AND substr(NEW.period_key,5,1)='-'
-      AND substr(NEW.period_key,6,2) GLOB '[0-9][0-9]'
-      AND CAST(substr(NEW.period_key,6,2) AS INTEGER) BETWEEN 1 AND 12)
-  ) THEN RAISE(ABORT,'G3 period_key does not match reset_policy') END;
-  SELECT CASE WHEN typeof(NEW.updated_at)<>'integer' OR NEW.updated_at<0
-    THEN RAISE(ABORT,'G3 updated_at must be non-negative INTEGER') END;
-  SELECT CASE WHEN EXISTS (
-    SELECT 1 FROM document_number_sequences s
-    WHERE s.business_id=NEW.business_id AND s.document_type=NEW.document_type
-      AND s.next_number>1
-      AND (
-        COALESCE(s.prefix,CASE WHEN s.document_type='ORDER' THEN 'ORD' ELSE '' END)
-          <> COALESCE(NEW.prefix,CASE WHEN NEW.document_type='ORDER' THEN 'ORD' ELSE '' END)
-        OR s.padding_length<>NEW.padding_length OR s.reset_policy<>NEW.reset_policy
-      )
-  ) THEN RAISE(ABORT,'G3 configuration frozen across periods') END;
-END;
-
-CREATE TRIGGER trg_g3_validate_update BEFORE UPDATE ON document_number_sequences
-BEGIN
-  SELECT CASE WHEN NEW.id<>OLD.id OR NEW.business_id<>OLD.business_id
-    OR NEW.document_type<>OLD.document_type OR NEW.period_key<>OLD.period_key
-    THEN RAISE(ABORT,'G3 sequence identity is immutable') END;
-  SELECT CASE WHEN NEW.document_type NOT IN ('ORDER','RECEIPT','PAYMENT','EXPENSE','OTHER')
-    THEN RAISE(ABORT,'G3 invalid document_type') END;
-  SELECT CASE WHEN NEW.document_type='OTHER'
-    THEN RAISE(ABORT,'G3 OTHER is disabled until source whitelist approval') END;
-  SELECT CASE WHEN NEW.reset_policy NOT IN ('NEVER','YEARLY','MONTHLY')
-    THEN RAISE(ABORT,'G3 invalid reset_policy') END;
-  SELECT CASE WHEN typeof(NEW.next_number)<>'integer' OR NEW.next_number<1
-    THEN RAISE(ABORT,'G3 next_number must be positive signed INTEGER') END;
-  SELECT CASE WHEN typeof(NEW.padding_length)<>'integer' OR NEW.padding_length NOT BETWEEN 1 AND 12
-    THEN RAISE(ABORT,'G3 padding_length must be 1..12') END;
-  SELECT CASE WHEN NEW.prefix IS NOT NULL AND
-    (length(NEW.prefix) NOT BETWEEN 1 AND 10 OR NEW.prefix<>trim(NEW.prefix) OR NEW.prefix GLOB '*[^A-Z0-9]*')
-    THEN RAISE(ABORT,'G3 prefix must be trimmed uppercase ASCII alphanumeric, length 1..10') END;
-  SELECT CASE WHEN NOT (
-    (NEW.reset_policy='NEVER' AND NEW.period_key='') OR
-    (NEW.reset_policy='YEARLY' AND length(NEW.period_key)=4 AND NEW.period_key GLOB '[0-9][0-9][0-9][0-9]' AND CAST(NEW.period_key AS INTEGER) BETWEEN 1 AND 9999) OR
-    (NEW.reset_policy='MONTHLY' AND length(NEW.period_key)=7
-      AND substr(NEW.period_key,1,4) GLOB '[0-9][0-9][0-9][0-9]'
-      AND CAST(substr(NEW.period_key,1,4) AS INTEGER) BETWEEN 1 AND 9999
-      AND substr(NEW.period_key,5,1)='-'
-      AND substr(NEW.period_key,6,2) GLOB '[0-9][0-9]'
-      AND CAST(substr(NEW.period_key,6,2) AS INTEGER) BETWEEN 1 AND 12)
-  ) THEN RAISE(ABORT,'G3 period_key does not match reset_policy') END;
-  SELECT CASE WHEN typeof(NEW.updated_at)<>'integer' OR NEW.updated_at<0
-    THEN RAISE(ABORT,'G3 updated_at must be non-negative INTEGER') END;
-  SELECT CASE WHEN (
-      COALESCE(NEW.prefix,CASE WHEN NEW.document_type='ORDER' THEN 'ORD' ELSE '' END)
-        IS NOT COALESCE(OLD.prefix,CASE WHEN OLD.document_type='ORDER' THEN 'ORD' ELSE '' END)
-      OR NEW.padding_length<>OLD.padding_length OR NEW.reset_policy<>OLD.reset_policy
-    ) AND EXISTS (
-      SELECT 1 FROM document_number_sequences s
-      WHERE s.business_id=OLD.business_id AND s.document_type=OLD.document_type AND s.next_number>1
-    ) THEN RAISE(ABORT,'G3 configuration frozen after first committed allocation') END;
-  SELECT CASE WHEN NEW.next_number<>OLD.next_number AND
-    (OLD.next_number>=9223372036854775807 OR NEW.next_number<=OLD.next_number)
-    THEN RAISE(ABORT,'G3 next_number must increase monotonically without overflow') END;
-END;
-
-CREATE TRIGGER trg_g3_no_delete BEFORE DELETE ON document_number_sequences
-BEGIN SELECT RAISE(ABORT,'G3 sequence rows cannot be deleted or reset'); END;

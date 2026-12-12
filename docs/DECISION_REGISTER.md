@@ -324,3 +324,16 @@ DEC-125 tetap mengunci scope bisnis M1-07 (G1/G2) dan M1-08 (G3), tetapi nomor m
 | ID | Keputusan | Status |
 |---|---|---|
 | DEC-134 | Lima tabel LOCAL E11–E15 (perfume_partner_profiles, partner_program_rules cache, partner_credit_lots, partner_credit_transactions, partner_credit_usage_allocations) dipromosikan dari MVP Lanjutan menjadi MVP Inti terbatas khusus mode PARTNER_CREDIT pada M3. Alasannya: DEC-130 mewajibkan tepat satu kredit dikonsumsi pada setiap order partner yang berhasil disimpan; tanpa slice ini M3 tidak memenuhi aturan bisnis untuk mitra. Scope hanya entitlement/profile minimal, cache aturan CREDIT, lot kredit, ledger USE, dan alokasi satu kredit/order. E1–E10, E16–E26 LOCAL, E27/E28 SERVER, loyalty pelanggan, poin/reward, penukaran kredit, promosi, dan program mitra penuh tetap MVP Lanjutan. Tidak ada perubahan ownership/database boundary atau FK lintas database. | APPROVED-USER — delegated technical recommendation, 2026-12-12 |
+
+
+## DEC-135 — G3 overflow sentinel and database-enforced lifecycle/configuration invariants
+
+| ID | Keputusan | Status |
+|---|---|---|
+| DEC-135 | G3 `next_number` menggunakan signed 64-bit INTEGER. `Long.MAX_VALUE` boleh tersimpan sebagai sentinel exhausted tetapi tidak pernah dialokasikan; allocator hanya UPDATE ketika nilai lama lebih kecil dari sentinel dan mengalokasikan nilai setelah increment dikurangi satu. Nomor maksimum yang dapat diterbitkan adalah `Long.MAX_VALUE-1`. Validasi database wajib menegakkan allowlist, prefix ASCII uppercase alphanumeric 1–10, padding 1–12, period_key sesuai reset_policy (termasuk bulan 01–12), timestamp INTEGER non-negatif, identity immutable, next_number strictly monotonic, larangan DELETE/reset, serta freeze konfigurasi prefix/padding/reset lintas seluruh periode setelah satu alokasi committed. Untuk ORDER, NULL dan ORD ekuivalen. Trigger installer yang sama digunakan pada fresh DB dan migration v7→v8; Room schema tetap otoritas struktur tabel/native keys. | APPROVED-USER — persetujuan eksplisit pengguna, 2026-12-12 |
+
+## DEC-136 — Pemisahan komponen M1-08 dan urutan retry M3
+
+| ID | Keputusan | Status |
+|---|---|---|
+| DEC-136 | M1-08 Component A hanya mencakup G3 Entity/DAO, shared trigger installer, allocator primitive dalam caller-owned transaction, migration v7→v8 G3-only, schema export v8, dan automated G3 tests. Component B adalah integrasi transaksi order M3 dan tetap terpisah: validasi actor/session/tenant/permission, idempotency key+canonical hash, H2 entitlement, conditional E11–E15, G3 allocation, B10–B12, dan A6 audit. Untuk request order, setelah actor/session/tenant/permission valid, lookup idempotency dilakukan sebelum entitlement expiry dan credit availability. Key sama+hash sama mengembalikan order lama hanya jika actor masih berhak mengaksesnya; key sama+hash berbeda konflik; hanya request baru menjalankan entitlement/credit check. | APPROVED-USER — persetujuan eksplisit pengguna, 2026-12-12 |

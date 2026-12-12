@@ -1,7 +1,7 @@
 # Rekonstruksi DDL SQLite — Domain A/B/C/D/G
 
 **Status: RECONSTRUCTED CONSTRAINT BASELINE — DESKTOP SQLITE VALIDATION PASS; FULL TECH-VERIFY OPEN.**  
-Sumber: Data Dictionary, spesifikasi fisik domain, ERD, DEC-116–128/DEC-135–136, dan dokumen kontrak per domain.
+Sumber: Data Dictionary, spesifikasi fisik domain, ERD, dan DEC-116–122/DOC-037.
 
 ## Cakupan
 - A: 8 tabel
@@ -23,7 +23,7 @@ python3 docs/sqlite/validate_reconstructed_schema.py
 ```
 Validator memeriksa inventaris tepat 86 tabel per domain, jumlah FK per tabel terhadap manifest eksplisit, FK parent PK/UNIQUE, `PRAGMA foreign_key_check`, duplikasi UNIQUE index, critical trigger inventory, A11 defaults/PK, aktor audit aktif, C10/C12/C15, D8, dan bypass status G21/G23/G24. Uji DDL masih focused; trigger D5/D6, seluruh jalur D7/D8, ledger, reversal, concurrency, dan filesystem belum seluruhnya dieksekusi sebagai fixture.
 
-**Room baseline aktif: v7.** `AppDatabase.kt` menetapkan version=7 dan schema export `app/schemas/com.nizamkhadijah.laundrymanagement.data.local.database.AppDatabase/7.json` menyatakan version=7. Migration v7→v8 G3 belum diimplementasikan. File rekonstruksi SQL ini bukan Room schema, bukan migration source, dan bukan bukti G3 telah tersedia pada aplikasi. G3 hanya menjadi siap implementasi setelah kontrak M1-08 dan DEC-135/136; verifikasi Android/Room tetap wajib setelah implementasi. Desktop validator juga belum membuktikan kecocokan Entity/DDL target, SQLite Android minimum, konkurensi/locking, agregat ledger, backup/restore filesystem, atau uji perangkat fisik.
+**Room schema v5 telah dipulihkan dan diverifikasi.** File `app/schemas/com.nizamkhadijah.laundrymanagement.data.local.database.AppDatabase/5.json` tercatat pada commit `57aa1c76fefd5eb590b8f30acc659475e3028534`; berisi Room version 5 dan enam entitas A1–A5/A11. `AppDatabase.kt` juga menetapkan version=5. Lihat [commit pemulihan schema](https://github.com/nizamkhadijah-ind/Laundry-management-android/commit/57aa1c76fefd5eb590b8f30acc659475e3028534) dan [CI run #144](https://github.com/nizamkhadijah-ind/Laundry-management-android/actions/runs/48676945443). Migration v5→v10 belum ditulis atau diuji. Desktop validator juga belum membuktikan kecocokan Entity/DDL target, SQLite Android minimum, konkurensi/locking, agregat ledger, backup/restore filesystem, atau uji perangkat fisik.
 
 ## Hasil validator terakhir
 

@@ -2,7 +2,7 @@
 
 Audit terakhir: 2026-12-12  
 Branch acuan: `main`  
-Status: **IN PROGRESS — baseline 178 identitas (146 LOCAL+32 SERVER) dan klasifikasi 87 MVP Inti/91 MVP Lanjutan telah direkonsiliasi; enam dokumen M3 dan kontrak M1-08 telah disusun. M3 DOCUMENT READINESS: PASS setelah cross-check enam dokumen M3, M1-08, dan DEC-127–134; M3 order-runtime masih gated oleh G3 v7→v8 dan H2+E11–E15 v8→v9. M2 device acceptance menjadi release gate, bukan blocker coding terisolasi. Tidak ada global schema freeze.**
+Status: **IN PROGRESS — baseline 178 identitas (146 LOCAL+32 SERVER) dan klasifikasi 87 MVP Inti/91 MVP Lanjutan telah direkonsiliasi; enam dokumen M3 dan kontrak M1-08 telah disusun. M3 DOCUMENT READINESS: PASS setelah cross-check enam dokumen M3, M1-08, dan DEC-127–136; M3 order-runtime masih gated oleh G3 v7→v8 dan H2+E11–E15 v8→v9. M2 device acceptance menjadi release gate, bukan blocker coding terisolasi. Tidak ada global schema freeze.**
 
 ## 0. Snapshot verifikasi aktif — 12 Desember 2026
 
@@ -16,11 +16,11 @@ Status: **IN PROGRESS — baseline 178 identitas (146 LOCAL+32 SERVER) dan klasi
 | Room aktual | Version 7; schema export berisi 20 entitas, termasuk B10–B13 | PASS untuk bukti schema |
 | Migration Domain B | `MIGRATION_6_7` dan `DomainBDatabaseContract` tersedia; test suite migrasi v1→v7 dan schema parity ada | PASS pada cakupan CI/Robolectric yang dijalankan |
 | CI terkini | Run #282 / `48953175862` success pada commit kode di atas; unit tests, Debug APK, dan verifikasi schema v7 berhasil | PASS untuk run tersebut; bukan bukti uji perangkat fisik |
-| M1-08/G3 | Kontrak G3 lengkap; DEC-127/128 menetapkan migration 7→8, counter, period_key, format, retry dan rollback; G3 belum ada pada schema v7/source | SPEC PASS / MIGRATION NOT IMPLEMENTED |
+| M1-08/G3 | DEC-127/128/135/136 menetapkan schema G3, overflow sentinel, config freeze lintas periode, shared triggers, v7→v8 G3-only, dan batas Component A/B; G3 belum ada pada schema v7/source | SPECIFICATION READY / MIGRATION NOT IMPLEMENTED |
 | M3 schema | B10–B13 sudah ada pada schema v7; migration 6→7 dan structural CI #282 lulus; per-constraint negatif dan physical-device migration masih terbuka | PARTIAL |
-| M3 prerequisites | G3 v7→v8 belum dibuat; H2 + E11–E15 v8→v9 belum dibuat; M2 customer/catalog source tersedia, automated integration dan device acceptance harus dibuktikan terpisah | BLOCKED FOR ORDER RUNTIME; CODING CAN START IN STAGES |
+| M3 prerequisites | G3 v7→v8 belum dibuat; H2 + E11–E15 v8→v9 belum dibuat; M2 customer/catalog source tersedia, automated integration dan device acceptance harus dibuktikan terpisah | ORDER RUNTIME BLOCKED; G3 COMPONENT A MAY START |
 | M3 runtime | OrdersScreen empty state; OrderReferenceDao read-only; belum ada create-order use case/repository/calculation engine | NOT IMPLEMENTED |
-| M3 documentation | Enam dokumen M3 + M1-08 telah direkonsiliasi terhadap DOC-045, Data Dictionary, Business Rules, Domain E/H/G, ERD, Roadmap, dan DEC-127–134; H2 entitlement, DEC-133 one-lot FEFO, dan DEC-134 limited E11–E15 M3 scope sudah dimasukkan | PASS — DOCUMENT READINESS |
+| M3 documentation | Enam dokumen M3 + M1-08 telah direkonsiliasi terhadap DOC-045, Data Dictionary, Business Rules, Domain E/H/G, ERD, Roadmap, dan DEC-127–136; H2 entitlement, DEC-133 one-lot FEFO, dan DEC-134 limited E11–E15 M3 scope sudah dimasukkan | PASS — DOCUMENT READINESS |
 
 **Catatan histori:** bagian yang bertanggal 10 Desember dan menyebut baseline 171/172/175/177, Room v4/v5/v6, atau applicationId lama adalah snapshot historis. Snapshot ini tidak boleh menggantikan bukti aktif di atas. Nilai lama dipertahankan hanya sebagai jejak audit.
 
@@ -55,7 +55,7 @@ Kontrak prasyarat: `M1_08_DOCUMENT_NUMBER_SEQUENCE_CONTRACT.md`. Keputusan migra
 
 ### Putusan
 
-M3 DOCUMENT READINESS: PASS — dokumentasi enam deliverable M3 dan M1-08 telah diselaraskan dengan DEC-127–134, DOC-045, Domain E/H/G, Business Rules, Data Dictionary, ERD dan Roadmap. Migration sequence normatif: v7→v8 G3; v8→v9 H2 + E11–E15; v9→v10 Domain C; v10→v11 Domain D; v11→v12 G1/G2. PASS ini hanya menyatakan kesiapan dokumen.
+M3 DOCUMENT READINESS: PASS — dokumentasi enam deliverable M3 dan M1-08 telah diselaraskan dengan DEC-127–136, DOC-045, Domain E/H/G, Business Rules, Data Dictionary, ERD dan Roadmap. Migration sequence normatif: v7→v8 G3; v8→v9 H2 + E11–E15; v9→v10 Domain C; v10→v11 Domain D; v11→v12 G1/G2. PASS ini hanya menyatakan kesiapan dokumen.
 
 M3 IMPLEMENTATION ENTRY: STAGED. Pure calculation engine/unit tests dan pekerjaan migration prasyarat dapat dimulai. Order-create runtime belum boleh diaktifkan sampai migration G3 v7→v8 dan H2+E11–E15 v8→v9, automated schema/negative/atomicity tests, serta M2 customer/catalog automated integration tests lulus. M2 physical-device acceptance dan seluruh M3 physical scenarios adalah release gates, bukan blocker untuk coding terisolasi. Tidak ada global schema freeze.
 
@@ -788,3 +788,23 @@ Run push `48569488772` pada commit `56eacca6fa8c45e3cf2439e49f4b2bc38f12fd13` ki
 | Data Dictionary summary | CORRECTED | Tanggal baseline dan hitungan Domain A/legacy pointers diselaraskan; contoh angka 172 yang sudah usang diperbarui |
 
 **Batas audit:** seluruh nama tabel inventory ditemukan di ERD dan Data Dictionary; seluruh identitas inventory memiliki rujukan ID DD. Pemeriksaan ini tidak menyatakan seluruh 178 definisi kolom/relasi/constraint telah diverifikasi ulang. Domain H, D/F, E, dan migration tetap mempunyai item TECH-VERIFY tersendiri. Tidak ada keputusan bisnis baru.
+
+
+## 0D. G3 implementation readiness — 12 Desember 2026
+
+**Normative source:** DEC-127, DEC-128, DEC-135, DEC-136; `M1_08_DOCUMENT_NUMBER_SEQUENCE_CONTRACT.md`.
+
+| Gate | Expected evidence | Current status |
+|---|---|---|
+| Canonical columns / keys / FK | Room Entity + schema v8; 9 fields; PK, tenant candidate key, unique business/type/period, A1 FK RESTRICT | SPECIFICATION READY; NOT IMPLEMENTED |
+| Validation triggers | Enum/type, prefix, padding, period shape, timezone fail-closed at allocator, updated_at | SPECIFICATION READY; NOT IMPLEMENTED |
+| Config freeze | INSERT new-period mismatch rejected; UPDATE after any used period rejected; NULL/ORD normalized | SPECIFICATION READY; NOT IMPLEMENTED |
+| Lifecycle | identity immutable, next_number monotonic, DELETE/reset rejected | SPECIFICATION READY; NOT IMPLEMENTED |
+| Overflow | Long.MAX_VALUE stored sentinel; allocator predicate strictly less than sentinel; maximum issued Long.MAX_VALUE-1 | SPECIFICATION READY; NOT IMPLEMENTED |
+| Migration | Room v7→v8 creates G3 only; no H2/E11–E15; v1–v7 unchanged | SPECIFICATION READY; NOT IMPLEMENTED |
+| Fresh/migrated parity | Same Room structure, FK, indexes, trigger SQL and behavior | NOT RUN |
+| Automated tests / CI | positive/negative constraints, allocation, rollback, concurrency, migration, parity | NOT RUN |
+| Physical tablet | install/upgrade, allocate, force-close, reopen, no duplicates/data loss | NOT RUN |
+
+**Implementation boundary:** M1-08 Component A (G3 Entity/DAO/trigger installer/allocator/migration/tests) can be implemented independently. M3 Component B (idempotency, H2 entitlement, E11–E15 credit, B10–B12 and A6 atomic order transaction) remains separate. G3 readiness does not mean order creation is ready.
+
