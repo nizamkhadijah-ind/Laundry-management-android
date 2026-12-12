@@ -303,3 +303,10 @@ DEC-125 tetap mengunci scope bisnis M1-07 (G1/G2) dan M1-08 (G3), tetapi nomor m
 | ID | Keputusan | Status |
 |---|---|---|
 | DEC-131 | B13 tidak menambah kolom idempotency_key. Setiap operasi revisi membuat UUIDv4 revision_id sekali sebelum transaksi dan mempertahankan ID yang sama untuk seluruh retry. Jika B13.id sudah ada dan snapshot before/after, revision_type, reason, actor dan approval sama, kembalikan revision yang sudah ada tanpa mengubah order lagi. Jika ID sama dengan payload berbeda, konflik. Pemeriksaan ID dilakukan sebelum mengalokasikan revision_number. Current order mutation, B13 append-only row dan A6 audit tetap satu transaksi. | APPROVED-USER — delegated technical recommendation, 2026-12-12 |
+
+
+## DEC-132 — H2 license cache sebagai prerequisite entitlement M3
+
+| ID | Keputusan | Status |
+|---|---|---|
+| DEC-132 | H2 `license_cache` LOCAL dipromosikan dari MVP Lanjutan menjadi MVP Inti terbatas sebagai prerequisite M3, karena M3 wajib membedakan entitlement order unlimited dan partner-credit serta tetap aman saat offline. H2 dibuat bersama E11–E15 pada migration v8→v9. `feature_entitlements_snapshot` schema v1 wajib memuat `order_create.enabled` dan `order_create.mode` = UNLIMITED/PARTNER_CREDIT; nilai hilang/unknown/disabled menolak order. License cache harus ACTIVE, signature valid, business/version cocok, dan last_validated_at tersedia. Offline validity = minimum dari valid_until (bila ada) dan last_validated_at + 30 hari; tanpa validasi sukses atau melewati window, order baru diblokir tetapi data/backup/export tetap dapat diakses. Signature MVP memakai ECDSA P-256/SHA-256; `signature_payload` menyimpan Base64 DER signature atas canonical versioned claims, `signing_key_id` mengidentifikasi public key pinned yang disediakan aplikasi. Key rotation memerlukan app release dengan overlap key; dynamic keyset/server deployment tetap di luar scope M3. H2 server authority tetap pada H24/H17; tidak ada FK lintas database. | APPROVED-USER — delegated technical recommendation, 2026-12-12 |
