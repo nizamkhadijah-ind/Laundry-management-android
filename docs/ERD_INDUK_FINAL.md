@@ -633,7 +633,7 @@ Pemisahan penting:
 | 104 | stocktake_items | Detail penghitungan fisik           | MVP Lanjutan              |
 | 105 | inventory_adjustments | Header penyesuaian stok             | MVP Lanjutan              |
 | 106 | inventory_adjustment_items | Detail penyesuaian stok             | MVP Lanjutan              |
-| 107 | inventory_stock_batches | Batch dan kedaluwarsa               | MVP Lanjutan sebelum FEFO |
+| 107 | inventory_stock_batches | Batch dan kedaluwarsa               | MVP Lanjutan |
 | 108 | asset_categories | Kategori aset                       | MVP Lanjutan              |
 | 109 | business_assets | Master aset usaha                   | MVP Lanjutan              |
 | 110 | asset_incidents | Insiden aset                        | MVP Lanjutan              |
@@ -700,21 +700,21 @@ Koreksi final: `inventory_purchase_payments` wajib masuk daftar karena sebelumny
 
 ### 2.9. Ringkasan inventaris database lokal
 
-### 143 tabel
+### 146 tabel
 
 Jumlah inventaris database lokal yang telah didukung daftar ERD dan Data Dictionary setelah mengecualikan kandidat `app_update_records` yang belum mempunyai sumber persetujuan pengguna. Baris H-L01 sampai H-L08 adalah tabel lokal; tabel server tidak dihitung di subtotal ini.
 
 | Kelompok | Jumlah LOCAL |
 |---|---:|
-| A — Identitas dan akses | 7 |
+| A — Identitas dan akses | 8 |
 | B — Pelanggan dan pesanan | 15 |
 | C — Produksi dan serah terima | 15 |
-| D — Keuangan | 24 |
+| D — Keuangan | 26 |
 | E — Loyalitas dan mitra | 26 |
 | F — Persediaan dan aset | 23 |
 | G — Pengaturan dan dokumen | 25 |
 | H — Integrasi lokal | 8 |
-| **Total LOCAL** | **143** |
+| **Total LOCAL** | **146** |
 
 Catatan audit: jumlah di atas adalah inventaris tabel rancangan, bukan jumlah tabel yang harus langsung dibuat dalam Room. Ada tabel yang hanya diperlukan ketika fitur lanjutan diaktifkan.
 
@@ -1138,11 +1138,11 @@ Inventaris database lokal
 
 Inventaris database server
 
-31 tabel
+32 tabel
 
 Total inventaris
 
-### 166 tabel
+### 178 tabel
 
 Jumlah ini masih merupakan inventaris rancangan. Belum seluruhnya menjadi skema SQL atau Room Entity.
 
@@ -1176,9 +1176,9 @@ Rinciannya setelah menghapus duplikasi `supplier_payments` dan memasukkan tabel 
 
 | Database      | Jumlah final inventaris |
 | ------------- | ----------------------- |
-| Android lokal | 143                     |
+| Android lokal | 146                     |
 | Server pusat  | 32                      |
-| Total         | 175                     |
+| Total         | 178                     |
 
 Koreksi pengelompokan:
 
@@ -1192,7 +1192,7 @@ Koreksi pengelompokan:
 
 * Dua tabel server program mitra (`partner_program_rules`, `central_partner_rewards`) dimiliki Domain E, bukan H.
 
-Angka 170 ini adalah jumlah inventaris rancangan, bukan jumlah tabel yang wajib dibuat pada MVP.
+Angka 178 ini adalah jumlah identitas fisik dalam inventaris rancangan, bukan jumlah tabel yang wajib dibuat pada MVP.
 
 ### 4.2. Audit duplikasi dan kepemilikan tabel
 
@@ -2676,11 +2676,11 @@ Saya akan membedakan dua hal:
 
 * ERD Implementasi MVP: bagian dari ERD Induk yang benar-benar dibuat pada tahap awal.
 
-Dengan begitu, kita tidak perlu membangun 175 tabel sekaligus.
+Dengan begitu, kita tidak perlu membangun 178 tabel sekaligus.
 
 ### 8.1. Inventaris tabel terkonsolidasi
 
-### 143
+### 146
 
 Database Android
 
@@ -2692,23 +2692,23 @@ Database server
 
 Identitas pusat, lisensi, program, dan sinkronisasi
 
-### 175 identitas fisik
+### 178 identitas fisik
 
-Total rancangan setelah penambahan lima entitas Domain D yang disetujui (145 LOCAL + 32 SERVER; 176 nama berbeda).
+Total rancangan aktif setelah pengesahan A11 dan penambahan D22/D23 (146 LOCAL + 32 SERVER; 177 nama berbeda).
 
 Rincian inventaris lokal:
 
 | Domain                         | Jumlah |
 | ------------------------------ | ------ |
-| A. Identitas dan akses         | 7      |
+| A. Identitas dan akses         | 8      |
 | B. Pelanggan, layanan, pesanan | 15     |
 | C. Produksi dan penyerahan     | 15     |
-| D. Keuangan                    | 24     |
+| D. Keuangan                    | 26     |
 | E. Loyalitas dan mitra         | 26     |
 | F. Persediaan dan aset         | 23     |
 | G. Pengaturan, dokumen, backup | 25     |
 | H. Integrasi lokal             | 8      |
-| Total lokal                    | 143    |
+| Total lokal                    | 146    |
 
 Rincian server:
 
