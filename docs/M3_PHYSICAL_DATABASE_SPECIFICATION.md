@@ -2,11 +2,11 @@
 
 **Status:** SPECIFICATION RESOLVED FOR IMPLEMENTATION; Room migration and runtime TECH-VERIFY OPEN.  
 **Database:** Local SQLite/Room only. No cross-database foreign keys.  
-**Normative:** DOC-045, DOC-033, Domain E Physical Database Specification, Data Dictionary Final, ERD Induk Final, DEC-098–101, DEC-104, DEC-127–130.
+**Normative:** DOC-045, DOC-033, Domain E Physical Database Specification, Data Dictionary Final, ERD Induk Final, DEC-098–101, DEC-104, DEC-127–133.
 
 ## 1. Schema scope
 
-M3 reuses existing Room v7 tables B10–B13; do not recreate them. Required new prerequisite tables are G3 and the minimum partner-credit slice E11–E15. E1–E10, E16–E28, G4–G25, and all server tables remain outside this migration unless separately approved.
+M3 reuses existing Room v7 tables B10–B13; do not recreate them. Required new prerequisite tables are G3, H2 license_cache, and the minimum partner-credit slice E11–E15. E1–E10, E16–E28, G4–G25, and all server tables remain outside this migration unless separately approved.
 
 | Table | Role | State |
 |---|---|---|
@@ -15,6 +15,7 @@ M3 reuses existing Room v7 tables B10–B13; do not recreate them. Required new 
 | B12 order_adjustments | Item/order adjustments | Room v7 |
 | B13 order_revisions | Append-only revision history | Room v7 |
 | G3 document_number_sequences | Atomic display-number sequence | Planned v8 |
+| H2 license_cache | Signed local order entitlement cache | Planned v9 |
 | E11 perfume_partner_profiles | Partner mode and status | Planned v9 |
 | E12 partner_program_rules LOCAL cache | Versioned local CREDIT rule cache | Planned v9 |
 | E13 partner_credit_lots | Grant lots and remaining credits | Planned v9 |
@@ -34,22 +35,24 @@ Required integrity:
 - B10 totals reconcile to B11/B12; trigger guards validate shape and nonnegative amounts, while application transaction verifies aggregate invariants.
 - Minimum-one-item is enforced by order-creation use case transaction and acceptance tests; it cannot be proven by a simple row CHECK on B10.
 
-## 3. G3 and E11–E15 physical requirements
+## 3. G3, H2 and E11–E15 physical requirements
 
-G3 exact field, constraints, period format, allocation and acceptance are defined in M1_08_DOCUMENT_NUMBER_SEQUENCE_CONTRACT.md. E11–E15 field definitions and invariants remain canonical in DOMAIN_E_PHYSICAL_DATABASE_SPECIFICATION.md. This document narrows their M3 usage:
+G3 exact field, constraints, period format, allocation and acceptance are defined in M1_08_DOCUMENT_NUMBER_SEQUENCE_CONTRACT.md. H2 is defined canonically in DOMAIN_H_PHYSICAL_DATABASE_SPECIFICATION.md and Data Dictionary Final under DEC-132. E11–E15 field definitions and invariants remain canonical in DOMAIN_E_PHYSICAL_DATABASE_SPECIFICATION.md. This document narrows their M3 usage:
 
+- H2 must be ACTIVE, signature-valid (ECDSA P-256/SHA-256), pinned signing_key_id recognized, business/license version consistent, and last_validated_at present. Snapshot schema v1 must contain order_create.enabled=true and mode exactly UNLIMITED or PARTNER_CREDIT. Offline validity is bounded by min(valid_until when present, last_validated_at + 30 days); invalid/missing/disabled/unknown entitlement fails closed. H24/H17 remain server-authoritative; no cross-database FK.
 - E11 one ACTIVE partner profile maximum per business.
 - E12 cache must identify central_rule_id, rule_version, rule_type=CREDIT, effective interval, and sync freshness; no cross-database FK.
 - E13 grant_reference_id unique per business; credits_granted>0; credits_remaining between 0 and granted; expiry > grant; lot state reconciles to balance.
 - E14 transaction type USE, direction OUT, credits=1, source_order_id unique per business for USE; append-only.
-- E15 one allocation per order in MVP, credits_used=1; FK to E14, E13 and B10 tenant-aware; unique business/order.
-- FEFO order: expires_at ASC, then granted_at ASC, then id ASC. Only ACTIVE, unexpired lots with remaining>0 qualify. Use one lot for one credit in MVP; if no single lot has one available credit, fail safely. Multi-lot fractional allocation is not applicable to one integer credit.
+- E15 exactly one allocation per partner-credit order, credits_used=1; FK to E14, E13 and B10 tenant-aware; unique business/order.
+- FEFO order: expires_at ASC, then granted_at ASC, then id ASC. Only ACTIVE, unexpired lots with remaining>=1 qualify. Consume one whole credit from the first eligible lot and create one E14 USE + one E15 allocation (DEC-133); no multi-lot split.
 - E14/E15 and E13 remaining update commit atomically with order. Reversal is not a direct balance edit.
 
 ## 4. Required indexes
 
 Keep existing Room v7 B10–B13 indexes. New indexes must be declared in Entity/schema export and validated against DAO query plans:
 - G3 unique (business_id,document_type,period_key); unique (business_id,id).
+- H2 unique (business_id,id), (business_id,central_license_id); no index or FK to server IDs.
 - E11 unique (business_id,id), (business_id,partner_code), partial unique active profile by business.
 - E12 unique (business_id,id), (business_id,central_rule_id,rule_version), lookup by rule_type/effective interval.
 - E13 unique (business_id,id), (business_id,grant_reference_id), FEFO lookup (business_id,status,expires_at,granted_at,id).
@@ -63,18 +66,19 @@ Do not add broad indexes without query evidence. Validate EXPLAIN QUERY PLAN for
 One Room transaction includes:
 1. Idempotency lookup.
 2. Validate customer/service/variant/price/adjustment snapshots and user permission.
-3. Validate partner/license mode and eligible credit if partner mode.
-4. Allocate G3 number.
-5. Insert B10 header.
-6. Insert one or more B11 items and B12 adjustments.
-7. If partner mode: update E13 lot remaining, insert E14 USE and E15 allocation.
-8. Insert A6 audit event.
-9. Verify totals and transaction invariants, then commit.
+3. Read and validate H2 signed license/entitlement snapshot inside the transaction; require ACTIVE, valid signature/key/business/version, enabled order_create mode and unexpired offline window.
+4. If PARTNER_CREDIT, validate E11/E12 and one eligible E13 lot; if UNLIMITED, skip E13–E15.
+5. Allocate G3 number.
+6. Insert B10 header.
+7. Insert one or more B11 items and B12 adjustments.
+8. If partner mode: decrement exactly one E13 lot and insert one E14 USE + one E15 allocation.
+9. Insert A6 audit event.
+10. Verify totals and transaction invariants, then commit.
 
 No network calls, file I/O, printing, WhatsApp, or coroutine suspension awaiting remote work inside this transaction. G3, order, credit and audit are all-or-nothing. Same-key retry does not repeat any side effect.
 
 ## 6. Migration compatibility
 
-Per DEC-127, v7→v8 creates G3 only; v8→v9 creates E11–E15 only. Both migrations preserve existing rows and use the canonical installer on fresh creation and migration. Do not modify applicationId, namespace, or migrations v1–v7. C and D schemas are moved to later version slots and do not block M3.
+Per DEC-127/132, v7→v8 creates G3 only; v8→v9 creates H2 + E11–E15. Both migrations preserve existing rows and use the canonical installer on fresh creation and migration. Do not modify applicationId, namespace, or migrations v1–v7. C and D schemas are moved to later version slots and do not block M3.
 
 Acceptance requires fresh/upgraded schema parity, FK checks, tenant-negative tests, partial-index/trigger parity, append-only tests, FEFO atomicity, rollback, idempotency and Android SQLite query-plan tests.
