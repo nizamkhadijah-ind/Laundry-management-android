@@ -43,6 +43,8 @@ Required candidate keys / indexes:
 
 Room Entity and exported Room schema define table structure, native PK/FK/UNIQUE/indexes and column defaults. G3 cross-field, enum, format, monotonicity, immutability, and cross-period configuration rules MUST be enforced by a shared SQLite trigger installer, in line with DEC-124. The exact same trigger definitions must be installed for fresh database creation and migration v7→v8. Do not treat `CREATE TRIGGER IF NOT EXISTS` as verification of an existing trigger definition.
 
+**Required integration with the current codebase:** extend the existing `AppDatabase.kt` `canonicalTriggerSpecs` list using its `ManagedTriggerSpec` pattern. Reuse the existing `installConstraintTriggers(db)` and `verifyManagedTriggersStrict(db)` mechanism; do NOT create a parallel trigger registry or duplicate callback. The existing `constraintCallback.onCreate/onOpen` already invokes the installer for fresh databases and subsequent opens. Migration `MIGRATION_7_8` must invoke the same `installConstraintTriggers(db)` after creating G3 and before the post-migration FK check. Add the three G3 managed specs (`trg_g3_validate_insert`, `trg_g3_validate_update`, `trg_g3_no_delete`) to the canonical list. Their normalized SQL must match the corresponding G3 triggers in `docs/sqlite/domain_g_schema_reconstruction.sql`. Read-only strict verification must detect missing or drifted G3 triggers.
+
 ## 3. Database-enforced validation and lifecycle
 
 The trigger installer MUST enforce all of the following on INSERT and relevant UPDATE operations:
