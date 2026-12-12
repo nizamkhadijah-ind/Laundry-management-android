@@ -317,3 +317,10 @@ DEC-125 tetap mengunci scope bisnis M1-07 (G1/G2) dan M1-08 (G3), tetapi nomor m
 | ID | Keputusan | Status |
 |---|---|---|
 | DEC-133 | E13 menyimpan `credits_granted` dan `credits_remaining` sebagai INTEGER unit kredit utuh. Karena satu order M3 mengonsumsi tepat satu kredit utuh, alokasi M3 memilih tepat satu lot eligible pertama menurut FEFO (expires_at ASC, granted_at ASC, id ASC), mengurangi lot itu satu unit, mencatat tepat satu E14 USE dan satu E15 allocation. Tidak membagi satu kredit ke beberapa lot. Jika tidak ada satu lot eligible dengan credits_remaining >= 1, order ditolak tanpa mengonsumsi nomor G3. Multi-lot allocation hanya boleh diperkenalkan melalui keputusan versi baru jika unit kredit pecahan kelak disetujui. Approval queue offline pada BUSINESS_RULES §9.8 berlaku untuk permintaan reversal/adjustment atau operasi yang memang memerlukan persetujuan pusat; bukan untuk order create offline yang memenuhi DEC-130/132. | APPROVED-USER — delegated technical recommendation, 2026-12-12 |
+
+
+## DEC-134 — Klasifikasi terbatas E11–E15 sebagai fondasi order M3
+
+| ID | Keputusan | Status |
+|---|---|---|
+| DEC-134 | Lima tabel LOCAL E11–E15 (perfume_partner_profiles, partner_program_rules cache, partner_credit_lots, partner_credit_transactions, partner_credit_usage_allocations) dipromosikan dari MVP Lanjutan menjadi MVP Inti terbatas khusus mode PARTNER_CREDIT pada M3. Alasannya: DEC-130 mewajibkan tepat satu kredit dikonsumsi pada setiap order partner yang berhasil disimpan; tanpa slice ini M3 tidak memenuhi aturan bisnis untuk mitra. Scope hanya entitlement/profile minimal, cache aturan CREDIT, lot kredit, ledger USE, dan alokasi satu kredit/order. E1–E10, E16–E26 LOCAL, E27/E28 SERVER, loyalty pelanggan, poin/reward, penukaran kredit, promosi, dan program mitra penuh tetap MVP Lanjutan. Tidak ada perubahan ownership/database boundary atau FK lintas database. | APPROVED-USER — delegated technical recommendation, 2026-12-12 |
