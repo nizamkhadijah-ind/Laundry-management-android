@@ -79,6 +79,6 @@ No network calls, file I/O, printing, WhatsApp, or coroutine suspension awaiting
 
 ## 6. Migration compatibility
 
-Per DEC-127/132, v7→v8 creates G3 only; v8→v9 creates H2 + E11–E15. Both migrations preserve existing rows and use the canonical installer on fresh creation and migration. Do not modify applicationId, namespace, or migrations v1–v7. C and D schemas are moved to later version slots and do not block M3.
+Per DEC-127/132/134, v7→v8 creates G3 only; v8→v9 creates H2 + E11–E15 (limited M3 Core slices). Both migrations preserve existing rows and use the canonical installer on fresh creation and migration. Do not modify applicationId, namespace, or migrations v1–v7. C and D schemas are moved to later version slots and do not block M3.
 
 Acceptance requires fresh/upgraded schema parity, FK checks, tenant-negative tests, partial-index/trigger parity, append-only tests, FEFO atomicity, rollback, idempotency and Android SQLite query-plan tests.
