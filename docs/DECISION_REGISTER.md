@@ -241,7 +241,7 @@ Status: **APPROVED-USER — delegated technical recommendation**. Keputusan ini 
 
 | ID | Keputusan | Status |
 |---|---|---|
-| DEC-116 | Keputusan awal menetapkan Room schema bertahap v5→v6 A, v6→v7 B, v7→v8 C, v8→v9 D, v9→v10 G; A6/A7 dibuat baru dan schema export 5.json harus otoritatif. Klausul rebuild A1–A5/A11 digantikan DEC-124; pemisahan G1/G2 dan G3 menjadi migration 9→10 serta 10→11 ditetapkan DEC-125. | APPROVED-USER — delegated; physical rebuild clause SUPERSEDED by DEC-124; G migration scope refined by DEC-125 |
+| DEC-116 | Keputusan awal menetapkan Room schema bertahap v5→v6 A, v6→v7 B, v7→v8 C, v8→v9 D, v9→v10 G; A6/A7 dibuat baru dan schema export 5.json harus otoritatif. Klausul rebuild A1–A5/A11 digantikan DEC-124; pemisahan G1/G2 dan G3 menjadi migration 9→10 serta 10→11 ditetapkan DEC-125. | APPROVED-USER — delegated; physical rebuild clause SUPERSEDED by DEC-124; G migration scope initially refined by DEC-125; version order superseded by DEC-127 |
 | DEC-117 | D20 menunggu F6; G18 menunggu F19; G19 menunggu F22; G13 promotion_communication_id tetap NULL sampai E26. D7 supplier_payment_id reserved dan source posting diblokir sampai D20/F6 tersedia. Tidak boleh membuat placeholder parent. | APPROVED-USER — delegated |
 | DEC-118 | D21 account_transfers wajib memiliki idempotency_key NOT NULL + UNIQUE(business_id,idempotency_key) agar retry tidak membuat dua transfer. | APPROVED-USER — delegated |
 | DEC-119 | G22 backup_files ditambah attachment_id nullable + composite FK ke G14. Baris ATTACHMENT wajib mengisi attachment_id; kategori lain NULL. Backup FULL wajib mencakup semua attachment ACTIVE dan gagal bila ada attachment MISSING. | APPROVED-USER — delegated |
@@ -263,7 +263,7 @@ Status: **APPROVED-USER — delegated technical recommendation**. Keputusan ini 
 |---|---|---|
 | DEC-125 | M1-07 hanya membuat G1 `business_settings` dan G2 `business_setting_versions` pada Room migration 9→10. M1-08 membuat G3 `document_number_sequences` terpisah pada migration 10→11. G4/G5 dan G6–G25 mengikuti milestone pemiliknya, bukan migration M1-07. Setting key aktif M1-07 hanya `business.operating_hours` (JSON, default unconfigured). Hanya OWNER aktif tenant dapat mengubah. Nilai canonical yang sama adalah no-op. Perubahan efektif mengubah G1 + append G2 + A6 audit atomik. G2 tidak dapat di-update/delete; akhir masa versi dihitung dari effective_from versi berikutnya, bukan menyimpan effective_until. Jam operasional hanya informasi pada M1-07, tidak memblokir order atau mengirim reminder. | APPROVED-USER — delegated technical recommendation, 2026-12-11; detail DOC-044 | 
 
-DEC-125 mengunci scope M1-07 dan M1-08 agar tidak bertabrakan; tidak mengubah scope bisnis di luar setting jam operasional dan tidak mengotorisasi implementasi sebelum prerequisite milestone sebelumnya lulus.
+DEC-125 tetap mengunci scope bisnis M1-07 (G1/G2) dan M1-08 (G3), tetapi nomor migration 9→10/10→11 yang tertulis pada keputusan ini telah SUPERSEDED oleh DEC-127. Scope G1/G2 dan G3 tidak berubah; urutan baru v7→v8 G3 dan v11→v12 G1/G2. DEC-125 tidak mengotorisasi implementasi sebelum prerequisite acceptance lulus.
 
 
 ## DEC-126 — Scope dan kontrak fisik migration Domain B
