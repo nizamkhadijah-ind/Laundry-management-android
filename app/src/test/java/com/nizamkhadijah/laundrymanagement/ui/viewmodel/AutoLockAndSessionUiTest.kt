@@ -79,6 +79,7 @@ class AutoLockAndSessionUiTest {
 
     @After
     fun tearDown() {
+        Shadows.shadowOf(Looper.getMainLooper()).idle()
         Dispatchers.resetMain()
     }
 
@@ -505,6 +506,7 @@ class AutoLockAndSessionUiTest {
             return RenderedTree(tags = tags, texts = texts)
         } finally {
             controller.pause().stop().destroy()
+            Shadows.shadowOf(Looper.getMainLooper()).idle()
         }
     }
 
@@ -546,7 +548,10 @@ class AutoLockAndSessionUiTest {
             val root = findRootForTest(composeView)!!.semanticsOwner.unmergedRootSemanticsNode
             val header = findNodeByTag(root, "more_autolock_card")
             assertNotNull("Expected collapsed Auto-Lock accordion card", header)
-            header!!.config.getOrNull(SemanticsActions.OnClick)?.action?.invoke()
+            val onClickAction = header!!.config.getOrNull(SemanticsActions.OnClick)?.action
+            assertNotNull("Expected clickable Auto-Lock accordion card", onClickAction)
+            onClickAction!!.invoke()
+            Shadows.shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(100))
             Shadows.shadowOf(Looper.getMainLooper()).idle()
             val expandedRoot = findRootForTest(composeView)!!.semanticsOwner.unmergedRootSemanticsNode
             val tags = mutableSetOf<String>()
@@ -557,6 +562,7 @@ class AutoLockAndSessionUiTest {
             return tags
         } finally {
             controller.pause().stop().destroy()
+            Shadows.shadowOf(Looper.getMainLooper()).idle()
         }
     }
 

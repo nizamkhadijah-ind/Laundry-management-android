@@ -69,6 +69,7 @@ class ActiveRoomSqliteDiagnosticsTest {
 
     @After
     fun tearDown() {
+        Shadows.shadowOf(Looper.getMainLooper()).idle()
         AppDatabase.resetInstanceForTesting()
         deleteDefaultDbFiles()
         Dispatchers.resetMain()
@@ -455,6 +456,7 @@ class ActiveRoomSqliteDiagnosticsTest {
             assertEquals(1, rerunCount)
         } finally {
             controller.pause().stop().destroy()
+            Shadows.shadowOf(Looper.getMainLooper()).idle()
         }
     }
 

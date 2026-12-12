@@ -7,6 +7,7 @@ import android.view.ViewGroup
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.node.RootForTest
 import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
@@ -99,6 +100,7 @@ class EmployeeRegistrationAndPinChangeTest {
 
     @After
     fun tearDown() {
+        Shadows.shadowOf(Looper.getMainLooper()).idle()
         Dispatchers.resetMain()
     }
 
@@ -809,7 +811,14 @@ class EmployeeRegistrationAndPinChangeTest {
                 businessName = business.businessName
             )
             assertFalse(empMoreTags.contains("more_manage_employees_button"))
-            assertTrue(empMoreTags.contains("more_autolock_owner_only_notice"))
+            assertTrue(empMoreTags.contains("more_autolock_card"))
+            val empExpandedMoreTags = renderMoreScreenTags(
+                activeUser = employeeDomain,
+                businessName = business.businessName,
+                expandAutoLock = true
+            )
+            assertFalse(empExpandedMoreTags.contains("more_manage_employees_button"))
+            assertTrue(empExpandedMoreTags.contains("more_autolock_owner_only_notice"))
 
             val blockedMgmt = renderEmployeeMgmtTagsAndTexts(employeeDomain, EmployeeManagementUiState(isOpen = true))
             assertTrue(blockedMgmt.tags.contains("employee_mgmt_blocked"))
@@ -867,12 +876,14 @@ class EmployeeRegistrationAndPinChangeTest {
             return tags
         } finally {
             controller.pause().stop().destroy()
+            Shadows.shadowOf(Looper.getMainLooper()).idle()
         }
     }
 
     private fun renderMoreScreenTags(
         activeUser: User,
-        businessName: String
+        businessName: String,
+        expandAutoLock: Boolean = false
     ): Set<String> {
         val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup()
         try {
@@ -895,13 +906,24 @@ class EmployeeRegistrationAndPinChangeTest {
             }
             activity.setContentView(composeView)
             Shadows.shadowOf(Looper.getMainLooper()).idle()
-            val root = findRootForTest(composeView)!!.semanticsOwner.unmergedRootSemanticsNode
+            var root = findRootForTest(composeView)!!.semanticsOwner.unmergedRootSemanticsNode
+            if (expandAutoLock) {
+                val autoLockCard = findNodeByTag(root, "more_autolock_card")
+                assertNotNull("Expected collapsed Auto-Lock accordion card", autoLockCard)
+                val onClickAction = autoLockCard!!.config.getOrNull(SemanticsActions.OnClick)?.action
+                assertNotNull("Expected clickable Auto-Lock accordion card", onClickAction)
+                onClickAction!!.invoke()
+                Shadows.shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(100))
+                Shadows.shadowOf(Looper.getMainLooper()).idle()
+                root = findRootForTest(composeView)!!.semanticsOwner.unmergedRootSemanticsNode
+            }
             val tags = mutableSetOf<String>()
             val texts = mutableSetOf<String>()
             collectTagsAndTexts(root, tags, texts)
             return tags
         } finally {
             controller.pause().stop().destroy()
+            Shadows.shadowOf(Looper.getMainLooper()).idle()
         }
     }
 
@@ -936,6 +958,7 @@ class EmployeeRegistrationAndPinChangeTest {
             return RenderedTree(tags = tags, texts = texts)
         } finally {
             controller.pause().stop().destroy()
+            Shadows.shadowOf(Looper.getMainLooper()).idle()
         }
     }
 
@@ -960,5 +983,14 @@ class EmployeeRegistrationAndPinChangeTest {
             textsOut.add(annotated.text)
         }
         node.children.forEach { child -> collectTagsAndTexts(child, tagsOut, textsOut) }
+    }
+
+    private fun findNodeByTag(node: SemanticsNode, tag: String): SemanticsNode? {
+        if (node.config.getOrNull(SemanticsProperties.TestTag) == tag) return node
+        for (child in node.children) {
+            val found = findNodeByTag(child, tag)
+            if (found != null) return found
+        }
+        return null
     }
 }
