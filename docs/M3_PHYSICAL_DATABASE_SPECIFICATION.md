@@ -2,7 +2,7 @@
 
 **Status:** SPECIFICATION RESOLVED FOR IMPLEMENTATION; Room migration and runtime TECH-VERIFY OPEN.  
 **Database:** Local SQLite/Room only. No cross-database foreign keys.  
-**Normative:** DOC-045, DOC-033, Domain E Physical Database Specification, Data Dictionary Final, ERD Induk Final, DEC-098–101, DEC-104, DEC-127–133.
+**Normative:** DOC-045, DOC-033, Domain E Physical Database Specification, Data Dictionary Final, ERD Induk Final, DEC-098–101, DEC-104, DEC-127–134.
 
 ## 1. Schema scope
 
