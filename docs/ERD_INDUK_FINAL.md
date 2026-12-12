@@ -1168,7 +1168,7 @@ Setelah audit itu selesai, kita tetapkan daftar tabel final dan mulai menyusun d
 
 ### Bagian 4: Audit Total Tabel Lokal dan Server
 
-Sebelum mengunci ERD, saya perlu mengoreksi satu kesalahan hitung pada bagian sebelumnya. Jumlah 166 tabel yang saya tulis belum memasukkan seluruh tabel integrasi lokal.
+Catatan historis: jumlah 166 tabel pada draf sebelumnya belum memasukkan seluruh tabel integrasi lokal. Angka tersebut telah disupersede oleh baseline final 178 identitas fisik (146 LOCAL + 32 SERVER) yang dirinci pada Bagian 8.1.
 
 ### 4.1. Koreksi jumlah inventaris
 
