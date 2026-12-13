@@ -5,15 +5,29 @@ import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import com.nizamkhadijah.laundrymanagement.data.local.entity.PartnerProgramRuleEntity
+import com.nizamkhadijah.laundrymanagement.domain.partner.PartnerProgramRuleConfigValidator
 
 @Dao
-interface PartnerProgramRuleDao {
+abstract class PartnerProgramRuleDao {
+
+    /**
+     * Guarded entry point for inserting E12 `partner_program_rules` rows.
+     *
+     * Runs strict `rule_config` JSON object validation via [PartnerProgramRuleConfigValidator]
+     * BEFORE Room starts the database write transaction in [insertRawSync]. Because [insertRawSync]
+     * is `protected`, no application caller, sync path, or test helper can bypass validation via an
+     * unguarded generated `@Insert`.
+     */
+    open fun insertSync(entity: PartnerProgramRuleEntity) {
+        PartnerProgramRuleConfigValidator.requireValidRuleConfigObject(entity.ruleConfig)
+        insertRawSync(entity)
+    }
 
     @Insert(onConflict = OnConflictStrategy.ABORT)
-    fun insertSync(entity: PartnerProgramRuleEntity)
+    protected abstract fun insertRawSync(entity: PartnerProgramRuleEntity)
 
     @Query("SELECT * FROM partner_program_rules WHERE id = :id LIMIT 1")
-    fun getByIdSync(id: String): PartnerProgramRuleEntity?
+    abstract fun getByIdSync(id: String): PartnerProgramRuleEntity?
 
     @Query(
         """
@@ -24,7 +38,7 @@ interface PartnerProgramRuleDao {
         LIMIT 1
         """
     )
-    fun getLatestByCentralRuleSync(
+    abstract fun getLatestByCentralRuleSync(
         businessId: String,
         centralRuleId: String
     ): PartnerProgramRuleEntity?
@@ -39,7 +53,7 @@ interface PartnerProgramRuleDao {
         ORDER BY id ASC
         """
     )
-    fun listEffectiveRulesAtSync(
+    abstract fun listEffectiveRulesAtSync(
         businessId: String,
         ruleType: String,
         atUtcMillis: Long
@@ -54,7 +68,7 @@ interface PartnerProgramRuleDao {
           AND id = :id
         """
     )
-    fun updateEffectiveUntilSync(
+    abstract fun updateEffectiveUntilSync(
         businessId: String,
         id: String,
         effectiveUntil: Long?,
@@ -62,8 +76,8 @@ interface PartnerProgramRuleDao {
     ): Int
 
     @Query("SELECT COUNT(*) FROM partner_program_rules")
-    suspend fun countAll(): Int
+    abstract suspend fun countAll(): Int
 
     @Query("SELECT COUNT(*) FROM partner_program_rules WHERE business_id = :businessId")
-    fun countByBusinessSync(businessId: String): Int
+    abstract fun countByBusinessSync(businessId: String): Int
 }

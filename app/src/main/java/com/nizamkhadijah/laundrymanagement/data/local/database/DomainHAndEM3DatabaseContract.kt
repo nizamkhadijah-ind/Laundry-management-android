@@ -147,6 +147,15 @@ internal object DomainHAndEM3DatabaseContract {
                 END
             """.trimIndent()
         ),
+        /*
+         * Integrity boundary (API 26-33 SQLite compatibility):
+         * System SQLite on Android API 26-33 cannot be assumed to include the SQLite JSON1 extension
+         * (`json_valid`, `json_type`). Therefore, `trg_e12_program_rules_validate_insert` only enforces
+         * structural object delimiters (`{...}`) and non-blank text compatible with legacy SQLite.
+         * It does NOT guarantee full RFC 8259 syntax validity against raw SQL inserts bypassing the
+         * application layer; strict JSON object validation is enforced by
+         * `PartnerProgramRuleConfigValidator` and `PartnerProgramRuleDao.insertSync` before any DB write.
+         */
         ManagedTriggerSpec(
             name = "trg_e12_program_rules_validate_insert",
             tableName = "partner_program_rules",
@@ -160,10 +169,10 @@ internal object DomainHAndEM3DatabaseContract {
                     THEN RAISE(ABORT, 'E12 rule_version must be positive INTEGER') END;
                   SELECT CASE WHEN NEW.`rule_type` NOT IN ('CREDIT', 'POINT', 'EXCHANGE', 'REWARD')
                     THEN RAISE(ABORT, 'E12 invalid rule_type') END;
-                  SELECT CASE WHEN length(trim(NEW.`rule_config`)) = 0
-                    OR json_valid(NEW.`rule_config`) <> 1
-                    OR json_type(NEW.`rule_config`) <> 'object'
-                    THEN RAISE(ABORT, 'E12 rule_config must be a valid JSON object') END;
+                  SELECT CASE WHEN length(trim(NEW.`rule_config`, char(9, 10, 13, 32))) < 2
+                    OR substr(trim(NEW.`rule_config`, char(9, 10, 13, 32)), 1, 1) <> '{'
+                    OR substr(trim(NEW.`rule_config`, char(9, 10, 13, 32)), length(trim(NEW.`rule_config`, char(9, 10, 13, 32))), 1) <> '}'
+                    THEN RAISE(ABORT, 'E12 rule_config must be non-blank and delimited as a JSON object') END;
                   SELECT CASE WHEN typeof(NEW.`effective_from`) <> 'integer' OR NEW.`effective_from` < 0
                     OR (NEW.`effective_until` IS NOT NULL AND (typeof(NEW.`effective_until`) <> 'integer' OR NEW.`effective_until` <= NEW.`effective_from`))
                     OR (NEW.`synced_at` IS NOT NULL AND (typeof(NEW.`synced_at`) <> 'integer' OR NEW.`synced_at` < 0))

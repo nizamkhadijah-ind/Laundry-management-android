@@ -852,7 +852,7 @@ class M3B1MigrationAndSchemaContractTest {
                 )
             )
         }
-        assertConstraintRejected("E12 non-JSON rule_config") {
+        assertValidationRejected("E12 non-JSON rule_config via DAO") {
             dao.insertSync(
                 r1.copy(
                     id = UUID.randomUUID().toString(),
@@ -865,7 +865,7 @@ class M3B1MigrationAndSchemaContractTest {
                 )
             )
         }
-        assertConstraintRejected("E12 malformed JSON wrapped in braces") {
+        assertValidationRejected("E12 malformed JSON wrapped in braces via DAO") {
             dao.insertSync(
                 r1.copy(
                     id = UUID.randomUUID().toString(),
@@ -875,6 +875,17 @@ class M3B1MigrationAndSchemaContractTest {
                     effectiveFrom = 5_000L,
                     effectiveUntil = null
                 )
+            )
+        }
+        assertConstraintRejected("E12 SQLite trigger rejects non-object rule_config") {
+            db.execSQL(
+                """
+                INSERT INTO partner_program_rules (
+                    id, business_id, central_rule_id, rule_version, rule_type,
+                    rule_config, effective_from, effective_until, synced_at, created_at
+                ) VALUES (?, ?, 'rule-bad-sql-trigger', 1, 'CREDIT', 'plain', 5000, NULL, NULL, 1000)
+                """.trimIndent(),
+                arrayOf<Any>(UUID.randomUUID().toString(), f.bizA)
             )
         }
         assertConstraintRejected("E12 immutable rule_config") {
@@ -908,7 +919,7 @@ class M3B1MigrationAndSchemaContractTest {
             migratedSqlite.setForeignKeyConstraintsEnabled(true)
 
             try {
-                // Trigger parity specifically for E12 triggers on fresh vs migrated DB
+                // Trigger parity specifically for E12 triggers on fresh vs migrated DB, and verify zero SQLite JSON1 calls
                 val freshTriggers = readTriggers(freshSqlite).filterKeys { it.startsWith("trg_e12_") }
                 val migratedTriggers = readTriggers(migratedSqlite).filterKeys { it.startsWith("trg_e12_") }
                 assertEquals(
@@ -916,6 +927,12 @@ class M3B1MigrationAndSchemaContractTest {
                     freshTriggers.keys
                 )
                 assertEquals(freshTriggers, migratedTriggers)
+                freshTriggers.values.forEach { (_, triggerSql) ->
+                    val lower = triggerSql.lowercase()
+                    assertFalse("E12 trigger must not depend on json_valid: $triggerSql", lower.contains("json_valid"))
+                    assertFalse("E12 trigger must not depend on json_type: $triggerSql", lower.contains("json_type"))
+                    assertFalse("E12 trigger must not depend on JSON1 functions: $triggerSql", lower.contains("json_"))
+                }
 
                 val migratedBizA = migratedSqlite.query("SELECT id FROM businesses WHERE business_name = 'Zamira Tenant A'").use { c ->
                     assertTrue(c.moveToFirst()); c.getString(0)
@@ -996,11 +1013,13 @@ class M3B1MigrationAndSchemaContractTest {
                     // Re-closing back to [1000, 2000) succeeds (adjacent to v2)
                     assertEquals(1, dao.updateEffectiveUntilSync(bizA, v1Id, 2_000L, 2_700L))
 
-                    // B. Strict SQLite JSON object validation
+                    // B. Strict application-layer JSON object validation via DAO (before DB write) + legacy-SQLite trigger structural checks
+                    val countBeforeBadJson = dao.countByBusinessSync(bizA)
                     listOf(
                         "empty" to "",
                         "whitespace" to "   ",
                         "malformed braces" to "{bad:json}",
+                        "not json" to "{not_json}",
                         "trailing comma" to """{"a":1,}""",
                         "single quotes" to "{'a':1}",
                         "trailing garbage" to """{"a":1} extra""",
@@ -1009,9 +1028,10 @@ class M3B1MigrationAndSchemaContractTest {
                         "scalar string" to "\"hello\"",
                         "scalar number" to "123",
                         "scalar boolean" to "true",
+                        "scalar false" to "false",
                         "scalar null" to "null"
                     ).forEach { (label, badJson) ->
-                        assertConstraintRejected("E12 invalid JSON [$label]") {
+                        assertValidationRejected("E12 DAO rejects invalid JSON [$label]") {
                             dao.insertSync(
                                 v1.copy(
                                     id = UUID.randomUUID().toString(),
@@ -1021,6 +1041,33 @@ class M3B1MigrationAndSchemaContractTest {
                                     effectiveFrom = 10_000L,
                                     effectiveUntil = null
                                 )
+                            )
+                        }
+                    }
+                    assertEquals(countBeforeBadJson, dao.countByBusinessSync(bizA))
+
+                    listOf(
+                        "empty" to "",
+                        "whitespace" to "   ",
+                        "whitespace tabs/newlines" to " \n\t\r ",
+                        "single brace" to "{",
+                        "unclosed" to "{bad",
+                        "array empty" to "[]",
+                        "array values" to """[1, 2, "x"]""",
+                        "scalar string" to "\"hello\"",
+                        "scalar number" to "123",
+                        "scalar boolean" to "true",
+                        "scalar null" to "null"
+                    ).forEach { (label, badShape) ->
+                        assertConstraintRejected("E12 SQLite trigger rejects non-object shape [$label]") {
+                            db.execSQL(
+                                """
+                                INSERT INTO partner_program_rules (
+                                    id, business_id, central_rule_id, rule_version, rule_type,
+                                    rule_config, effective_from, effective_until, synced_at, created_at
+                                ) VALUES (?, ?, ?, 1, 'CREDIT', ?, 10000, NULL, NULL, 10000)
+                                """.trimIndent(),
+                                arrayOf<Any>(UUID.randomUUID().toString(), bizA, "sql-shape-$label", badShape)
                             )
                         }
                     }
@@ -1351,6 +1398,16 @@ class M3B1MigrationAndSchemaContractTest {
             rejected = true
         }
         assertTrue("Expected SQLiteConstraintException for [$label]", rejected)
+    }
+
+    private inline fun assertValidationRejected(label: String, block: () -> Unit) {
+        var rejected = false
+        try {
+            block()
+        } catch (_: IllegalArgumentException) {
+            rejected = true
+        }
+        assertTrue("Expected IllegalArgumentException for [$label]", rejected)
     }
 
     private fun queryCount(db: SupportSQLiteDatabase, table: String): Int {
