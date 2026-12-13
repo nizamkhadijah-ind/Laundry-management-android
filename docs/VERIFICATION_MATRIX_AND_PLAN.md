@@ -3,11 +3,11 @@
 Audit terakhir: 2026-12-13  
 Branch acuan: `main`  
 Baseline Room aktif: **v8** (G3 v7→v8 telah diimplementasikan).  
-Status: **IN PROGRESS — baseline 178 identitas (146 LOCAL+32 SERVER) dan klasifikasi 87 MVP Inti/91 MVP Lanjutan telah direkonsiliasi. Audit silang enam dokumen M3 pada 13 Desember 2026 menutup ketidaksinkronan referensi DEC-140–145, definisi grant E13, aturan E11/E12, relasi E14/E15, indeks FEFO/E15, serta matriks uji negatif/atomicity. M3 DOCUMENT READINESS: PASS untuk konsistensi spesifikasi dokumen; ini bukan bukti implementasi atau acceptance. G3 v7→v8 kini memiliki implementasi, schema v8, test source, dan bukti CI sukses pada main. M3 order-runtime tetap gated oleh H2+E11–E15 v8→v9 dan M2 automated integration; M2 device acceptance tetap release gate. Tidak ada global schema freeze.**
+Status: **IN PROGRESS — baseline 178 identitas (146 LOCAL+32 SERVER) dan klasifikasi 87 MVP Inti/91 MVP Lanjutan telah direkonsiliasi. Audit silang enam dokumen M3 pada 13 Desember 2026 menutup ketidaksinkronan referensi DEC-140–145, definisi grant E13, aturan E11/E12, relasi E14/E15, indeks FEFO/E15, serta matriks uji negatif/atomicity. M3 DOCUMENT READINESS: PASS untuk konsistensi spesifikasi dokumen; ini bukan bukti implementasi atau acceptance. G3 v7→v8 kini memiliki implementasi, schema v8, test source, dan bukti CI sukses pada main. M3 order-runtime tetap gated oleh H2+E11–E15 v8→v9 dan M2 automated integration; G3 physical-device acceptance dan M2 device acceptance tetap release gates. Tidak ada global schema freeze.**
 
 ## 0. Snapshot verifikasi aktif — 13 Desember 2026
 
-**Sumber bukti repository:** branch `main`; kode aplikasi terakhir yang diuji CI pada commit `34ed8f04f3164988521e7e9807964562eb34fd6c`. Perubahan dokumentasi lanjutan dicatat melalui commit khusus pada masing-masing file.
+**Sumber bukti repository:** branch `main`; CI run `49057886962` menguji HEAD `6a106cd78bb2b1f51697a46783e9bb38614c60d6` (yang sudah memuat commit implementasi G3 `52bf8ff001068a98e6efbc7e8a1dc82c83eb0b94`). Perubahan dokumentasi lanjutan dicatat melalui commit khusus pada masing-masing file; commit dokumentasi tidak mengubah source aplikasi.
 
 | Area | Bukti terkini | Status |
 |---|---|---|
@@ -18,7 +18,7 @@ Status: **IN PROGRESS — baseline 178 identitas (146 LOCAL+32 SERVER) dan klasi
 | Migration Domain B | `MIGRATION_6_7` dan `DomainBDatabaseContract` tersedia; test suite migrasi v1→v7 dan schema parity ada | PASS pada cakupan CI/Robolectric yang dijalankan |
 | CI terkini | Run `49057886962` success pada HEAD `6a106cd78bb2b1f51697a46783e9bb38614c60d6`; `:app:testDebugUnitTest` dan `:app:assembleDebug` berhasil | PASS untuk run tersebut; bukan bukti uji perangkat fisik. Catatan: workflow masih memiliki langkah bernama verifikasi schema v7; pemeriksaan eksplisit schema export v8 perlu diselaraskan terpisah. |
 | M1-08/G3 | Implementasi G3 v7→v8 tersedia: Entity/DAO/allocator, MIGRATION_7_8, schema export v8, tiga managed trigger, dan migration/trigger/allocator test source | IMPLEMENTED; automated test/build evidence PASS on current main CI; physical-device acceptance OPEN |
-| M3 schema | B10–B13 sudah ada pada schema v7; migration 6→7 dan structural CI #282 lulus; per-constraint negatif dan physical-device migration masih terbuka | PARTIAL |
+| M3 schema | B10–B13 berasal dari schema v7 dan dipertahankan pada Room v8; migration 6→7 serta schema G3 v7→v8 sudah tersedia. Constraint negatif khusus M3, migration H2/E11–E15 v8→v9, dan physical-device acceptance masih terbuka | PARTIAL |
 | M3 prerequisites | G3 v7→v8 sudah tersedia pada Room v8; H2 + E11–E15 v8→v9 belum dibuat; M2 customer/catalog source tersedia, automated integration dan device acceptance harus dibuktikan terpisah | ORDER RUNTIME BLOCKED oleh H2/E11–E15 dan M2 automated integration; G3 Component A selesai |
 | M3 runtime | OrdersScreen empty state; OrderReferenceDao read-only; belum ada create-order use case/repository/calculation engine | NOT IMPLEMENTED |
 | M3 documentation | Enam dokumen M3 + M1-08 telah diaudit silang terhadap DOC-045, Data Dictionary, Business Rules, Domain E/H/G, ERD, Roadmap, dan DEC-127–145; H2 signed entitlement, E13 signed grant, E12 effective rule, one-credit/one-lot FEFO, E14/E15 matching + pre-commit cardinality, migration order, dan test coverage direkonsiliasi | PASS — DOCUMENT CONSISTENCY ONLY; implementation/TECH-VERIFY OPEN |
@@ -58,9 +58,9 @@ Kontrak prasyarat: `M1_08_DOCUMENT_NUMBER_SEQUENCE_CONTRACT.md`. Keputusan migra
 
 ### Putusan
 
-M3 DOCUMENT READINESS: PASS — dokumentasi enam deliverable M3 dan M1-08 telah diselaraskan dengan DEC-127–136, DOC-045, Domain E/H/G, Business Rules, Data Dictionary, ERD dan Roadmap. Migration sequence normatif: v7→v8 G3; v8→v9 H2 + E11–E15; v9→v10 Domain C; v10→v11 Domain D; v11→v12 G1/G2. PASS ini hanya menyatakan kesiapan dokumen.
+M3 DOCUMENT READINESS: PASS — dokumentasi enam deliverable M3 dan M1-08 telah diselaraskan dengan DEC-127–145, DOC-045, Domain E/H/G, Business Rules, Data Dictionary, ERD dan Roadmap. Migration sequence normatif: v7→v8 G3; v8→v9 H2 + E11–E15; v9→v10 Domain C; v10→v11 Domain D; v11→v12 G1/G2. PASS ini hanya menyatakan kesiapan dokumen.
 
-M3 IMPLEMENTATION ENTRY: STAGED. Pure calculation engine/unit tests dan pekerjaan migration prasyarat dapat dimulai. Order-create runtime belum boleh diaktifkan sampai migration G3 v7→v8 dan H2+E11–E15 v8→v9, automated schema/negative/atomicity tests, serta M2 customer/catalog automated integration tests lulus. M2 physical-device acceptance dan seluruh M3 physical scenarios adalah release gates, bukan blocker untuk coding terisolasi. Tidak ada global schema freeze.
+M3 IMPLEMENTATION ENTRY: STAGED. Pure calculation engine/unit tests dan implementasi H2+E11–E15 v8→v9 dapat dimulai. G3 v7→v8 sudah diimplementasikan dan automated test/build evidence lulus pada current-main CI; G3 physical-device acceptance tetap release gate. Order-create runtime belum boleh diaktifkan sampai H2+E11–E15 v8→v9, automated schema/negative/atomicity tests, serta M2 customer/catalog automated integration tests lulus. M2 physical-device acceptance dan seluruh M3 physical scenarios adalah release gates, bukan blocker untuk coding terisolasi. Tidak ada global schema freeze.
 
 ## 1. Tujuan dan batas
 
@@ -816,16 +816,16 @@ Catatan: snapshot readiness 12 Desember yang lebih lama telah superseded oleh bu
 
 **Implementation boundary:** M1-08 Component A (G3 Entity/DAO/trigger installer/allocator/migration/tests) is implemented. Remaining G3 acceptance is physical-device verification. M3 Component B (idempotency, H2 entitlement, E11–E15 credit, B10–B12 and A6 atomic order transaction) remains a separate implementation slice. G3 completion does not mean order creation is ready.
 
-## DEC-139 — customer member-number policy verification (12 Desember 2026)
+## DEC-139 — customer member-number policy verification (snapshot 12 Desember 2026; diperbarui ke baseline Room v8)
 
 | Check | Expected/current status |
 |---|---|
 | Decision authority | DEC-010 and DEC-138 superseded by DEC-139; manual Owner assignment is active policy |
 | Customer create | Staff may create customer with customer_number NULL |
 | Assignment/change | Active Owner only; tenant-scoped unique; atomic and audited |
-| Room schema | Current v7 remains unchanged; target nullable schema not implemented |
+| Room schema | Current Room v8 remains unchanged for DEC-139; target nullable schema not implemented |
 | Migration | Dedicated customer migration version/slot unallocated; excluded from G3 v7→v8 |
-| G3 | Independent scope unchanged; M1-08 remains ready for implementation under DEC-137 |
+| G3 | Independent scope unchanged; M1-08 G3 implementation v7→v8 is completed under DEC-137 |
 | Evidence | Documentation alignment only; no code, Room migration, build, automated test, or physical-device acceptance claimed |
 
 Acceptance for the customer-number change remains OPEN until the dedicated migration and Owner/staff authorization, duplicate, audit, legacy-data, fresh-schema parity, and device tests are implemented and evidenced.
