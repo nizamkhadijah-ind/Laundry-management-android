@@ -1,7 +1,7 @@
 # M3 — Transaction Calculation Contract
 
 **Status:** SPECIFICATION RESOLVED FOR IMPLEMENTATION.  
-**Normative:** BUSINESS_RULES.md §§2–4; Data Dictionary Final B7–B12; DOC-045 §§4–6; DEC-098–101, DEC-099, DEC-130; M3 Business Rules & Functional Specification.
+**Normative:** BUSINESS_RULES.md §§2–4; Data Dictionary Final B7–B12; DOC-045 §§4–6; DEC-098–101, DEC-099, DEC-130, DEC-143–145; M3 Business Rules & Functional Specification.
 
 ## 1. Numeric rules
 
