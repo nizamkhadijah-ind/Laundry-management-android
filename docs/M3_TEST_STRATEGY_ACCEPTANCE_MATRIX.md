@@ -1,7 +1,7 @@
 # M3 — Test Strategy & Acceptance Matrix
 
 **Status:** TEST SPECIFICATION READY; test source/execution and physical-device evidence OPEN.  
-**Normative:** DOC-012, DOC-045, M1-08 contract, DEC-132/133/134, M3 functional/physical/calculation contracts.
+**Normative:** DOC-012, DOC-045, M1-08 contract, DEC-132–145, M3 functional/physical/calculation contracts.
 
 ## 1. Test layers
 
@@ -65,6 +65,21 @@
 | M3-047 | Failure after B10/B11/B12 update but before B13/A6 audit insert | entire revision transaction rolls back to before snapshot |
 | M3-048 | Order use case reads customer/service/variant/fee through M2 repositories | only ACTIVE records from same business accepted; snapshots remain stable after master edits; cross-business/inactive references rejected |
 
+| M3-049 | E11 invalid lifecycle transition, direct local activation, or invalid timestamp combination | reject; no active-profile state corruption |
+| M3-050 | E12 overlapping effective windows, version rollback, zero or multiple effective CREDIT rules | reject/cache conflict; order fails closed |
+| M3-051 | E13 invalid signature, unknown grant key, JCS claim/column mismatch, or malformed claims | grant rejected; no lot/credit accepted |
+| M3-052 | Duplicate E13 grant with identical reference and claims | idempotent no-op; one lot only |
+| M3-053 | Same E13 grant_reference_id with different claims | conflict; existing lot unchanged |
+| M3-054 | E13 12-calendar-month expiry at month-end/leap-year boundary | exact UTC clamp result; expired lot excluded |
+| M3-055 | FEFO tie on expires_at and granted_at | deterministic id ASC tie-break; one lot debited |
+| M3-056 | E14 M3 write with type other than USE, direction other than OUT, credits other than 1, or missing lot/order | database/use case rejects |
+| M3-057 | Duplicate E14 USE for same business/order; attempt UPDATE/DELETE | unique constraint/trigger rejects |
+| M3-058 | E15 references mismatched business, partner, lot, order, or E14 transaction | composite FK/trigger rejects |
+| M3-059 | E14 USE without exactly one E15 before transaction commit | repository pre-commit invariant rejects and rolls back |
+| M3-060 | Attempt second E15 for same order or E14 transaction | unique constraint rejects |
+| M3-061 | Two concurrent orders compete for final eligible credit | exactly one commits; other rolls back without consuming G3 number |
+| M3-062 | Failure injection after E13 debit, E14 insert, E15 insert, and A6 insert | all order/sequence/credit/ledger/allocation/audit writes roll back |
+
 ## 3. Physical-device checklist
 
 On Lenovo Idea Tab TB336FU (Android target):
@@ -73,7 +88,7 @@ On Lenovo Idea Tab TB336FU (Android target):
 - Multi-item order with variant, fee, discount and override.
 - Disable network and create valid local order in both UNLIMITED and PARTNER_CREDIT modes using valid H2 signature/window; partner mode also requires current E12 rule and unexpired E13 lot.
 - Test H2 signature mismatch, unknown key, business/version mismatch, disabled/unknown entitlement and 30-day/valid_until expiry boundaries.
-- Create with two eligible E13 lots; verify exactly one credit is consumed from the first FEFO lot and only one E14/E15 row is created.
+- Create with two eligible E13 lots; verify exactly one credit is consumed from the first FEFO lot and only one E14/E15 row is created. Use a deterministic test grant signed by a dedicated fixture key; never embed a production private key in app/test source.
 - Repeat Save rapidly; verify one order/number/credit debit.
 - Force-stop while saving; reopen and query by idempotency key.
 - Fill storage near low-space condition; verify clear error and no partial commit.
