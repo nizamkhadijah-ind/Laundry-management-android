@@ -91,7 +91,11 @@ jobs:
               raise SystemExit(f"AppDatabase source does not exist: {database_source}")
 
           source = database_source.read_text(encoding="utf-8")
-          match = re.search(r"@Database\\([\\s\\S]*?\\bversion\\s*=\\s*(\\d+)", source)
+          if "@Database(" not in source:
+              raise SystemExit(f"Room @Database annotation not found in {database_source}")
+
+          annotation = source.split("@Database(", 1)[1].split(")", 1)[0]
+          match = re.search("version *= *([0-9]+)", annotation)
           if not match:
               raise SystemExit(
                   f"Could not determine Room @Database version from {database_source}"
