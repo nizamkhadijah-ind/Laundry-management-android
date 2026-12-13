@@ -3029,8 +3029,8 @@ erDiagram
 
 ### 3. Batas cakupan dan status
 
-- B10–B13 adalah tabel Room v7 yang digunakan kembali; tidak dibuat ulang oleh migration M3.
-- G3 dibuat pada migration v7→v8. H2 dan E11–E15 dibuat pada migration v8→v9 sesuai DEC-127.
+- B10–B13 berasal dari schema Room v7 dan tetap digunakan pada baseline Room v8; tabel beserta kontraknya tidak dibuat ulang atau diubah oleh migration M3.
+- G3 telah dibuat pada migration v7→v8 (sudah diimplementasikan). H2 dan E11–E15 menjadi cakupan migration v8→v9 sesuai DEC-127.
 - E11–E15 hanya slice kredit mitra untuk M3. Poin, exchange, reward, dan reversal operasional tidak diaktifkan oleh addendum ini.
 - Tidak ada FK lintas database, termasuk ke central_rule_id, central_license_id, grant_reference_id, grant_signing_key_id, atau central_approval_id.
 - Diagram ini adalah kontrak relasi konseptual/tenant-aware untuk penyusunan implementasi; bukan bukti bahwa Room Entity, SQL triggers, migration, atau runtime telah dibuat atau lulus TECH-VERIFY.
