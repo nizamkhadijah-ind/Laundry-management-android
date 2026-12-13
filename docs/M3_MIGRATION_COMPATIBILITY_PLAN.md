@@ -1,12 +1,12 @@
 # M3 — Migration & Compatibility Plan
 
-**Status:** SPECIFICATION READY; migrations not implemented.  
-**Baseline:** Room v7, existing migration history v1→v7.  
+**Status:** SPECIFICATION READY; G3 v7→v8 IMPLEMENTED; M3 v8→v9 NOT IMPLEMENTED.  
+**Baseline:** Room v8; existing migration history v1→v8, including G3 v7→v8.  
 **Normative:** DEC-127, DEC-130, DEC-132–145, DOC-038 migration plan, M1-08 G3 contract, DOC-045, Domain E/H physical specifications.
 
-## 1. Version sequence revised before implementation
+## 1. Version sequence and current baseline
 
-The previous planned order put C and D before G3, forcing M3 to wait for unrelated production and finance schema. No migration v7→v8 or later has been implemented. To keep milestone dependencies aligned and avoid inserting migrations after release, use:
+The previous planned order put C and D before G3, forcing M3 to wait for unrelated production and finance schema. G3 migration v7→v8 is now present in the repository and Room v8 is the current baseline. M3 must continue from v8; do not recreate or modify the completed G3 migration. To keep milestone dependencies aligned, use:
 
 | Room migration | Scope | Owning milestone |
 |---|---|---|
@@ -16,15 +16,17 @@ The previous planned order put C and D before G3, forcing M3 to wait for unrelat
 | v10→v11 | Domain D finance schema | M5 |
 | v11→v12 | G1/G2 business settings and versions | M1-07, if still required |
 
-This supersedes only the version ordering in DEC-116/DEC-125 and prior DOC-038 roadmap/migration references. It does not change table ownership, table fields, milestone business scope, or the M1-07/M1-08 functional contracts. The reorder is safe only because current repository is Room v7 and no v7→v8 or later migration has been committed. Never rewrite v1–v7 history.
+This supersedes only the version ordering in DEC-116/DEC-125 and prior DOC-038 roadmap/migration references. It does not change table ownership, table fields, milestone business scope, or the M1-07/M1-08 functional contracts. The v7→v8 migration is already committed and forms part of the current Room v8 baseline. Never rewrite v1–v8 history.
 
-## 2. Migration v7→v8 — G3
+## 2. Migration v7→v8 — G3 (COMPLETED; historical contract)
 
-Create only G3 `document_number_sequences` with Room-native PK/FK/UNIQUE/indexes and the shared G3 trigger installer specified by M1_08_DOCUMENT_NUMBER_SEQUENCE_CONTRACT.md (DEC-135). The only SQL column default is `next_number=1`; `padding_length` and `reset_policy` have no SQL defaults, and the ORDER allocator supplies its effective prefix/padding/reset explicitly. The trigger must reject first allocation when any other period row for the same business/document type has a mismatched configuration, even if that row is still unused. Install identical trigger definitions on fresh database creation and migration. No H2, E11–E15, G1/G2, or G4–G25. No seed rows. Fresh-v8 and upgraded-v7 Room schema, indexes, FK, trigger SQL and behavior must match. Never rewrite v1–v7.
+G3 is implemented in commit `52bf8ff001068a98e6efbc7e8a1dc82c83eb0b94` and is part of the current Room v8 baseline. The repository contains `MIGRATION_7_8`, G3 Entity/DAO/allocator, Room schema export v8, and migration/trigger/allocator test sources. The current `main` CI run `49057886962` completed successfully and includes `:app:testDebugUnitTest` and `:app:assembleDebug`. This confirms automated test/build evidence for the current main snapshot; it does not constitute physical-device acceptance. The G3 SQL reconstruction and locked contract remain unchanged.
 
-## 3. Migration v8→v9 — H2 entitlement + E11–E15 credit slice
+The completed migration creates only G3 `document_number_sequences` with Room-native PK/FK/UNIQUE/indexes and the shared G3 trigger installer specified by M1_08_DOCUMENT_NUMBER_SEQUENCE_CONTRACT.md (DEC-135). The only SQL column default is `next_number=1`; `padding_length` and `reset_policy` have no SQL defaults, and the ORDER allocator supplies its effective prefix/padding/reset explicitly. The trigger must reject first allocation when any other period row for the same business/document type has a mismatched configuration, even if that row is still unused. Install identical trigger definitions on fresh database creation and migration. No H2, E11–E15, G1/G2, or G4–G25. No seed rows. Fresh-v8 and upgraded-v7 Room schema, indexes, FK, trigger SQL and behavior must match. Never rewrite v1–v7.
 
-Create only these six LOCAL tables:
+## 3. Migration v8→v9 — H2 entitlement + E11–E15 credit slice (M3 scope)
+
+Starting from the current Room v8 baseline, add only these six LOCAL tables:
 - H2 license_cache (signed order entitlement cache; DEC-132)
 - E11 perfume_partner_profiles
 - E12 partner_program_rules (LOCAL cache)
@@ -40,7 +42,7 @@ The single new-order transaction must atomically include B10–B12, G3 allocatio
 
 ## 5. Preservation and rollback
 
-- Preserve all existing v7 rows byte-for-byte.
+- Preserve all existing Room v8 rows and G3 sequence state; do not recreate, reset, or rewrite G3.
 - No synthetic customers, orders, service rows, partner profiles, credit lots, or fake central rules.
 - Foreign keys ON; PRAGMA foreign_key_check returns zero rows.
 - Migration failure rolls back fully.
@@ -51,8 +53,8 @@ The single new-order transaction must atomically include B10–B12, G3 allocatio
 ## 6. Release gates
 
 Before M3 order runtime:
-1. v7→v8 G3 migration and G3 allocation tests PASS.
-2. v8→v9 H2 + E11–E15 migration, signature/entitlement schema, tenant isolation, FEFO, ledger append-only and atomicity tests PASS.
+1. G3 v7→v8 implementation and automated tests have repository/CI evidence; physical-device acceptance remains a separate release check.
+2. v8→v9 H2 + E11–E15 migration, signature/entitlement schema, tenant isolation, FEFO, ledger append-only and atomicity tests must PASS before M3 order runtime.
 3. M2 customer/catalog API/schema and automated integration acceptance PASS before M3 integration; M2 physical-device acceptance is required before M3 release, not before starting M3 coding.
 4. M3 transaction/calculation/idempotency tests pass in CI and on target Android device.
 
