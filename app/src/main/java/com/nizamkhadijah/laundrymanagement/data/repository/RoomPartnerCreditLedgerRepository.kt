@@ -49,7 +49,9 @@ sealed interface E14E15CreditLedgerDaoWriteAccess
  * E15 `partner_credit_usage_allocations` (DEC-145).
  *
  * All `*InActiveTx` operations run strictly inside an active caller-owned Room transaction
- * (for M3-B6 atomic order composition) and never initiate nested transactions of their own.
+ * (for M3-B6 atomic order composition) and never initiate nested or independent transactions.
+ * Callers MUST convert any [E14E15LedgerResult.Rejected] result into an exception / transaction
+ * rollback (e.g., via [E14E15LedgerResult.getOrThrow]) and never commit after a `Rejected` stage.
  */
 class RoomPartnerCreditLedgerRepository(
     private val database: AppDatabase,
@@ -288,14 +290,6 @@ class RoomPartnerCreditLedgerRepository(
                 )
             }
         }
-        if (lotDomain.status == PartnerCreditLotStatus.EXPIRED) {
-            return E14E15LedgerResult.Rejected(
-                E14E15LedgerFailure.CreditLotIneligible(
-                    lotId = lotDomain.id,
-                    underlyingFailure = E13CreditLotFailure.LotStatusIneligible(lotDomain.id, lotDomain.status)
-                )
-            )
-        }
 
         val txEntity = txDao.getByIdInBusinessSync(request.businessId, request.creditTransactionId)
             ?: return E14E15LedgerResult.Rejected(
@@ -355,6 +349,17 @@ class RoomPartnerCreditLedgerRepository(
                     reason = "E14 order '${request.orderId}' cardinality anomaly (count=${txsForOrder.size})."
                 )
             )
+        }
+        when (val eligibility = eligibilityEvaluator.evaluateEligibility(lotDomain, txDomain.createdAt)) {
+            is E13CreditLotResult.Verified -> Unit
+            is E13CreditLotResult.Rejected -> {
+                return E14E15LedgerResult.Rejected(
+                    E14E15LedgerFailure.CreditLotIneligible(
+                        lotId = lotDomain.id,
+                        underlyingFailure = eligibility.failure
+                    )
+                )
+            }
         }
 
         val existingById = allocDao.getByIdInBusinessSync(request.businessId, request.allocationId)
@@ -422,19 +427,6 @@ class RoomPartnerCreditLedgerRepository(
                 E14E15LedgerFailure.AllocationIdConflict(
                     businessId = request.businessId,
                     allocationId = request.allocationId
-                )
-            )
-        }
-
-        if (lotDomain.expiresAt <= txDomain.createdAt) {
-            return E14E15LedgerResult.Rejected(
-                E14E15LedgerFailure.CreditLotIneligible(
-                    lotId = lotDomain.id,
-                    underlyingFailure = E13CreditLotFailure.LotExpired(
-                        lotId = lotDomain.id,
-                        expiresAt = lotDomain.expiresAt,
-                        evaluatedAtUtcMillis = txDomain.createdAt
-                    )
                 )
             )
         }
@@ -586,13 +578,12 @@ class RoomPartnerCreditLedgerRepository(
             }
 
             return when (
-                val verifiedPair = verifyPreCommitCardinalityInternal(
+                val verifiedPair = verifyIdempotentPairInternal(
                     businessId = validatedUse.businessId,
                     orderId = validatedUse.sourceOrderId,
                     expectedTransactionId = validatedUse.transactionId,
                     expectedCreditLotId = validatedUse.creditLotId,
-                    expectedPartnerProfileId = validatedUse.partnerProfileId,
-                    preloadedLot = null
+                    expectedPartnerProfileId = validatedUse.partnerProfileId
                 )
             ) {
                 is E14E15LedgerResult.Verified ->
@@ -866,6 +857,124 @@ class RoomPartnerCreditLedgerRepository(
         expectedPartnerProfileId: String?,
         preloadedLot: Pair<PartnerCreditLotEntity, PartnerCreditLot>?
     ): E14E15LedgerResult<PartnerCreditUseAndAllocationPair> {
+        val (pair, lotDomain) = when (
+            val structural = verifyPairStructuralAndLotIntegrityInternal(
+                businessId = businessId,
+                orderId = orderId,
+                expectedTransactionId = expectedTransactionId,
+                expectedCreditLotId = expectedCreditLotId,
+                expectedPartnerProfileId = expectedPartnerProfileId,
+                preloadedLot = preloadedLot
+            )
+        ) {
+            is E14E15LedgerResult.Verified -> structural.value
+            is E14E15LedgerResult.Rejected -> return structural
+        }
+
+        when (val eligibility = eligibilityEvaluator.evaluateEligibility(lotDomain, pair.transaction.createdAt)) {
+            is E13CreditLotResult.Verified -> Unit
+            is E13CreditLotResult.Rejected -> {
+                return E14E15LedgerResult.Rejected(
+                    E14E15LedgerFailure.CreditLotIneligible(
+                        lotId = lotDomain.id,
+                        underlyingFailure = eligibility.failure
+                    )
+                )
+            }
+        }
+
+        val totalAllocatedForLot = allocDao.sumAllocatedCreditsForLotSync(businessId, lotDomain.id)
+        if (totalAllocatedForLot > lotDomain.creditsGranted) {
+            return E14E15LedgerResult.Rejected(
+                E14E15LedgerFailure.LotCapacityExceeded(
+                    lotId = lotDomain.id,
+                    creditsGranted = lotDomain.creditsGranted,
+                    currentlyAllocated = totalAllocatedForLot,
+                    requestedCredits = 0L
+                )
+            )
+        }
+
+        return E14E15LedgerResult.Verified(pair)
+    }
+
+    private fun verifyIdempotentPairInternal(
+        businessId: String,
+        orderId: String,
+        expectedTransactionId: String,
+        expectedCreditLotId: String,
+        expectedPartnerProfileId: String
+    ): E14E15LedgerResult<PartnerCreditUseAndAllocationPair> {
+        val (pair, lotDomain) = when (
+            val structural = verifyPairStructuralAndLotIntegrityInternal(
+                businessId = businessId,
+                orderId = orderId,
+                expectedTransactionId = expectedTransactionId,
+                expectedCreditLotId = expectedCreditLotId,
+                expectedPartnerProfileId = expectedPartnerProfileId,
+                preloadedLot = null
+            )
+        ) {
+            is E14E15LedgerResult.Verified -> structural.value
+            is E14E15LedgerResult.Rejected -> return structural
+        }
+
+        when (val eligibility = eligibilityEvaluator.evaluateEligibility(lotDomain, pair.transaction.createdAt)) {
+            is E13CreditLotResult.Verified -> Unit
+            is E13CreditLotResult.Rejected -> {
+                val failure = eligibility.failure
+                if (failure is E13CreditLotFailure.LotDepleted &&
+                    lotDomain.status == PartnerCreditLotStatus.DEPLETED
+                ) {
+                    // An idempotent replay of an already-committed order may legitimately find the
+                    // lot DEPLETED because the original commit consumed its last remaining credit.
+                    // Still reject if the lot was already expired at the stored transaction time.
+                    if (lotDomain.expiresAt <= pair.transaction.createdAt) {
+                        return E14E15LedgerResult.Rejected(
+                            E14E15LedgerFailure.CreditLotIneligible(
+                                lotId = lotDomain.id,
+                                underlyingFailure = E13CreditLotFailure.LotExpired(
+                                    lotId = lotDomain.id,
+                                    expiresAt = lotDomain.expiresAt,
+                                    evaluatedAtUtcMillis = pair.transaction.createdAt
+                                )
+                            )
+                        )
+                    }
+                } else {
+                    return E14E15LedgerResult.Rejected(
+                        E14E15LedgerFailure.CreditLotIneligible(
+                            lotId = lotDomain.id,
+                            underlyingFailure = failure
+                        )
+                    )
+                }
+            }
+        }
+
+        val totalAllocatedForLot = allocDao.sumAllocatedCreditsForLotSync(businessId, lotDomain.id)
+        if (totalAllocatedForLot > lotDomain.creditsGranted) {
+            return E14E15LedgerResult.Rejected(
+                E14E15LedgerFailure.LotCapacityExceeded(
+                    lotId = lotDomain.id,
+                    creditsGranted = lotDomain.creditsGranted,
+                    currentlyAllocated = totalAllocatedForLot,
+                    requestedCredits = 0L
+                )
+            )
+        }
+
+        return E14E15LedgerResult.Verified(pair)
+    }
+
+    private fun verifyPairStructuralAndLotIntegrityInternal(
+        businessId: String,
+        orderId: String,
+        expectedTransactionId: String?,
+        expectedCreditLotId: String?,
+        expectedPartnerProfileId: String?,
+        preloadedLot: Pair<PartnerCreditLotEntity, PartnerCreditLot>?
+    ): E14E15LedgerResult<Pair<PartnerCreditUseAndAllocationPair, PartnerCreditLot>> {
         if (businessId.isBlank()) {
             return E14E15LedgerResult.Rejected(
                 E14E15LedgerFailure.InvalidInput("business_id", "business_id must not be blank.")
@@ -1063,28 +1172,8 @@ class RoomPartnerCreditLedgerRepository(
                 )
             )
         }
-        if (lotDomain.status == PartnerCreditLotStatus.EXPIRED) {
-            return E14E15LedgerResult.Rejected(
-                E14E15LedgerFailure.CreditLotIneligible(
-                    lotId = lotDomain.id,
-                    underlyingFailure = E13CreditLotFailure.LotStatusIneligible(lotDomain.id, lotDomain.status)
-                )
-            )
-        }
 
-        val totalAllocatedForLot = allocDao.sumAllocatedCreditsForLotSync(businessId, lotDomain.id)
-        if (totalAllocatedForLot > lotDomain.creditsGranted) {
-            return E14E15LedgerResult.Rejected(
-                E14E15LedgerFailure.LotCapacityExceeded(
-                    lotId = lotDomain.id,
-                    creditsGranted = lotDomain.creditsGranted,
-                    currentlyAllocated = totalAllocatedForLot,
-                    requestedCredits = 0L
-                )
-            )
-        }
-
-        return E14E15LedgerResult.Verified(PartnerCreditUseAndAllocationPair(txDomain, allocDomain))
+        return E14E15LedgerResult.Verified(PartnerCreditUseAndAllocationPair(txDomain, allocDomain) to lotDomain)
     }
 
     private fun verifyBusinessPartnerOrderAndLot(
