@@ -138,7 +138,7 @@ interface H2LicensePersistenceBoundary {
     fun readLatestForVerification(
         businessId: String,
         centralLicenseId: String? = null
-    ): LicenseCacheEntity?
+    ): H2VerificationResult<LicenseCacheEntity>
 }
 
 /**
@@ -207,14 +207,23 @@ class DefaultH2LicenseVerificationService(
                 )
             )
         }
-        val row = persistenceBoundary.readLatestForVerification(
-            businessId = businessId,
-            centralLicenseId = centralLicenseId
-        ) ?: return H2VerificationResult.Rejected(
-            H2VerificationFailure.LicenseCacheMissing(
-                "No cached H2 license found for business '$businessId'."
+        if (centralLicenseId != null && centralLicenseId.isBlank()) {
+            return H2VerificationResult.Rejected(
+                H2VerificationFailure.InvalidFieldValue(
+                    field = "central_license_id",
+                    reason = "central_license_id must not be blank when provided."
+                )
             )
-        )
+        }
+        val row = when (
+            val lookup = persistenceBoundary.readLatestForVerification(
+                businessId = businessId,
+                centralLicenseId = centralLicenseId
+            )
+        ) {
+            is H2VerificationResult.Verified -> lookup.value
+            is H2VerificationResult.Rejected -> return lookup
+        }
 
         return verifyRowWithoutPersistence(
             row = row,

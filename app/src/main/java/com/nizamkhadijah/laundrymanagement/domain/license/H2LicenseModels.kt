@@ -46,6 +46,17 @@ data class H2OrderCreateEntitlement(
     val mode: H2OrderCreateMode
 )
 
+/**
+ * Parsed `feature_entitlements_snapshot` (H-L02 JSON schema v1).
+ *
+ * Contract note (H-L02 / DEC-140 reconciliation): H-L02 specifies that
+ * `feature_entitlements_snapshot` uses JSON schema v1 and requires `order_create.enabled` (boolean)
+ * and `order_create.mode` (`UNLIMITED` or `PARTNER_CREDIT`), without explicitly mandating an
+ * internal `"schema_version"` JSON field inside the snapshot object. Therefore [schemaVersion] is
+ * preserved as optional (`null` when omitted, or `1` when explicitly present) to remain backward
+ * compatible with both forms and preserve exact JCS canonical equivalence until a server contract
+ * decision freezes the internal field.
+ */
 data class H2FeatureEntitlementsSnapshot(
     val schemaVersion: Int?,
     val orderCreate: H2OrderCreateEntitlement,
@@ -150,6 +161,13 @@ sealed interface H2VerificationFailure {
 
     // Monotonic version & persistence
     data class LicenseCacheMissing(override val reason: String) : H2VerificationFailure
+    data class AmbiguousLicenseIdentity(
+        val businessId: String,
+        val identityCount: Int,
+        override val reason: String =
+            "Multiple cached license identities ($identityCount) exist for business '$businessId'; explicit central_license_id is required."
+    ) : H2VerificationFailure
+
     data class VersionRollback(
         val incomingVersion: Long,
         val storedVersion: Long,

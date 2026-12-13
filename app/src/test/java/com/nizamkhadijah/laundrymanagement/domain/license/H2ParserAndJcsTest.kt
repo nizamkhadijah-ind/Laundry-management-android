@@ -90,6 +90,9 @@ class H2ParserAndJcsTest {
         val unknownRoot = """{"schema_version":1,"business_id":"b","central_license_id":"c","license_status":"ACTIVE","package_code":null,"license_version":1,"issued_at":1,"valid_until":null,"last_validated_at":1,"signature_payload":"evil","feature_entitlements_snapshot":{"order_create":{"enabled":true,"mode":"UNLIMITED"}}}"""
         assertTrue((parser.parseClaims(unknownRoot) as H2VerificationResult.Rejected).failure is H2VerificationFailure.UnknownField)
 
+        val missingRootSchemaVersion = """{"business_id":"b","central_license_id":"c","license_status":"ACTIVE","package_code":null,"license_version":1,"issued_at":1,"valid_until":null,"last_validated_at":1,"feature_entitlements_snapshot":{"order_create":{"enabled":true,"mode":"UNLIMITED"}}}"""
+        assertTrue((parser.parseClaims(missingRootSchemaVersion) as H2VerificationResult.Rejected).failure is H2VerificationFailure.MissingRequiredField)
+
         val missingPackageNullKey = """{"schema_version":1,"business_id":"b","central_license_id":"c","license_status":"ACTIVE","license_version":1,"issued_at":1,"valid_until":null,"last_validated_at":1,"feature_entitlements_snapshot":{"order_create":{"enabled":true,"mode":"UNLIMITED"}}}"""
         assertTrue((parser.parseClaims(missingPackageNullKey) as H2VerificationResult.Rejected).failure is H2VerificationFailure.MissingRequiredField)
 
@@ -99,10 +102,20 @@ class H2ParserAndJcsTest {
         val missingOrderCreate = H2TestSigningFixture.buildClaimsJson(snapshotJson = """{"schema_version":1}""")
         assertTrue((parser.parseClaims(missingOrderCreate) as H2VerificationResult.Rejected).failure is H2VerificationFailure.MissingRequiredField)
 
-        val prohibitedPoint = H2TestSigningFixture.buildClaimsJson(
-            snapshotJson = """{"order_create":{"enabled":true,"mode":"UNLIMITED"},"point":{"enabled":true}}"""
+        val missingOrderCreateNoSnapVer = H2TestSigningFixture.buildClaimsJson(snapshotJson = """{}""")
+        assertTrue((parser.parseClaims(missingOrderCreateNoSnapVer) as H2VerificationResult.Rejected).failure is H2VerificationFailure.MissingRequiredField)
+
+        val unknownSnapshotField = H2TestSigningFixture.buildClaimsJson(
+            snapshotJson = """{"order_create":{"enabled":true,"mode":"UNLIMITED"},"extra_flag":true}"""
         )
-        assertTrue((parser.parseClaims(prohibitedPoint) as H2VerificationResult.Rejected).failure is H2VerificationFailure.ProhibitedFeatureEnabled)
+        assertTrue((parser.parseClaims(unknownSnapshotField) as H2VerificationResult.Rejected).failure is H2VerificationFailure.UnknownField)
+
+        listOf("point", "exchange", "reward").forEach { prohibited ->
+            val prohibitedSnap = H2TestSigningFixture.buildClaimsJson(
+                snapshotJson = """{"order_create":{"enabled":true,"mode":"UNLIMITED"},"$prohibited":{"enabled":true}}"""
+            )
+            assertTrue((parser.parseClaims(prohibitedSnap) as H2VerificationResult.Rejected).failure is H2VerificationFailure.ProhibitedFeatureEnabled)
+        }
     }
 
     @Test
@@ -115,11 +128,19 @@ class H2ParserAndJcsTest {
         val floatVersion = """{"schema_version":1,"business_id":"b","central_license_id":"c","license_status":"ACTIVE","package_code":null,"license_version":1.0,"issued_at":1,"valid_until":null,"last_validated_at":1,"feature_entitlements_snapshot":{"order_create":{"enabled":true,"mode":"UNLIMITED"}}}"""
         assertTrue((parser.parseClaims(floatVersion) as H2VerificationResult.Rejected).failure is H2VerificationFailure.InvalidFieldType)
 
-        // String instead of boolean for order_create.enabled
-        val stringEnabled = H2TestSigningFixture.buildClaimsJson(
-            snapshotJson = """{"order_create":{"enabled":"true","mode":"UNLIMITED"}}"""
+        // Non-boolean for order_create.enabled (string, number, null)
+        listOf("\"true\"", "1", "null").forEach { badEnabled ->
+            val badEnabledJson = H2TestSigningFixture.buildClaimsJson(
+                snapshotJson = """{"order_create":{"enabled":$badEnabled,"mode":"UNLIMITED"}}"""
+            )
+            assertTrue((parser.parseClaims(badEnabledJson) as H2VerificationResult.Rejected).failure is H2VerificationFailure.InvalidFieldType)
+        }
+
+        // Unknown / invalid mode in snapshot
+        val unknownMode = H2TestSigningFixture.buildClaimsJson(
+            snapshotJson = """{"order_create":{"enabled":true,"mode":"ENTERPRISE_BETA"}}"""
         )
-        assertTrue((parser.parseClaims(stringEnabled) as H2VerificationResult.Rejected).failure is H2VerificationFailure.InvalidFieldType)
+        assertTrue((parser.parseClaims(unknownMode) as H2VerificationResult.Rejected).failure is H2VerificationFailure.UnknownOrderCreateMode)
 
         // String instead of object for feature_entitlements_snapshot
         val stringSnapshot = """{"schema_version":1,"business_id":"b","central_license_id":"c","license_status":"ACTIVE","package_code":null,"license_version":1,"issued_at":1,"valid_until":null,"last_validated_at":1,"feature_entitlements_snapshot":"{\"order_create\":{\"enabled\":true,\"mode\":\"UNLIMITED\"}}"}"""
@@ -151,6 +172,12 @@ class H2ParserAndJcsTest {
 
         val v0 = H2TestSigningFixture.buildClaimsJson(schemaVersion = 0)
         assertTrue((parser.parseClaims(v0) as H2VerificationResult.Rejected).failure is H2VerificationFailure.UnsupportedSchemaVersion)
+
+        val strV1 = """{"schema_version":"1","business_id":"b","central_license_id":"c","license_status":"ACTIVE","package_code":null,"license_version":1,"issued_at":1,"valid_until":null,"last_validated_at":1,"feature_entitlements_snapshot":{"order_create":{"enabled":true,"mode":"UNLIMITED"}}}"""
+        assertTrue((parser.parseClaims(strV1) as H2VerificationResult.Rejected).failure is H2VerificationFailure.InvalidFieldType)
+
+        val nullV1 = """{"schema_version":null,"business_id":"b","central_license_id":"c","license_status":"ACTIVE","package_code":null,"license_version":1,"issued_at":1,"valid_until":null,"last_validated_at":1,"feature_entitlements_snapshot":{"order_create":{"enabled":true,"mode":"UNLIMITED"}}}"""
+        assertTrue((parser.parseClaims(nullV1) as H2VerificationResult.Rejected).failure is H2VerificationFailure.InvalidFieldType)
 
         val snapV2 = H2TestSigningFixture.buildClaimsJson(
             snapshotJson = """{"schema_version":2,"order_create":{"enabled":true,"mode":"UNLIMITED"}}"""
@@ -198,5 +225,16 @@ class H2ParserAndJcsTest {
             "{\"-0\":0,\"a\":4,\"b\":3,\"negZero\":0,\"\ud83d\ude00\":2,\"\uffff\":1}",
             keySortActual
         )
+
+        // Equivalent entitlement snapshots canonicalize deterministically without altering meaning
+        val snapA = """{ "order_create": { "mode": "PARTNER_CREDIT", "enabled": true } }"""
+        val snapB = """{"order_create":{"enabled":true,"mode":"PARTNER_CREDIT"}}"""
+        val parsedSnapA = (parser.parseEntitlementSnapshot(snapA) as H2VerificationResult.Verified).value
+        val parsedSnapB = (parser.parseEntitlementSnapshot(snapB) as H2VerificationResult.Verified).value
+        assertEquals(parsedSnapA.canonicalJson, parsedSnapB.canonicalJson)
+        assertEquals("""{"order_create":{"enabled":true,"mode":"PARTNER_CREDIT"}}""", parsedSnapA.canonicalJson)
+        assertEquals(null, parsedSnapA.schemaVersion)
+        assertEquals(H2OrderCreateMode.PARTNER_CREDIT, parsedSnapA.orderCreate.mode)
+        assertTrue(parsedSnapA.orderCreate.enabled)
     }
 }

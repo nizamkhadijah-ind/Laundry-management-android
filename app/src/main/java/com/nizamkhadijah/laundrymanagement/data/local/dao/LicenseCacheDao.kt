@@ -88,10 +88,10 @@ abstract class LicenseCacheDao {
                 )
             }
 
-            if (updatedAtMillis < existing.createdAt) {
+            if (updatedAtMillis < existing.updatedAt) {
                 return H2VerificationResult.Rejected(
                     H2VerificationFailure.ClockRollbackDetected(
-                        "Update timestamp ($updatedAtMillis) precedes cached row created_at (${existing.createdAt})."
+                        "Update timestamp ($updatedAtMillis) precedes cached row updated_at (${existing.updatedAt})."
                     )
                 )
             }
@@ -112,10 +112,10 @@ abstract class LicenseCacheDao {
             return H2VerificationResult.Verified(refreshed)
         }
 
-        if (updatedAtMillis < existing.createdAt) {
+        if (updatedAtMillis < existing.updatedAt) {
             return H2VerificationResult.Rejected(
                 H2VerificationFailure.ClockRollbackDetected(
-                    "Update timestamp ($updatedAtMillis) precedes cached row created_at (${existing.createdAt})."
+                    "Update timestamp ($updatedAtMillis) precedes cached row updated_at (${existing.updatedAt})."
                 )
             )
         }
@@ -162,12 +162,16 @@ abstract class LicenseCacheDao {
         """
         SELECT * FROM license_cache
         WHERE business_id = :businessId
-        ORDER BY license_version DESC, updated_at DESC, id ASC
-        LIMIT 1
+        ORDER BY id ASC
         """
     )
-    abstract fun getLatestByBusinessSync(businessId: String): LicenseCacheEntity?
+    abstract fun getAllByBusinessSync(businessId: String): List<LicenseCacheEntity>
 
+    /**
+     * Legacy read query retained only for existing schema/trigger contract tests; H2 verification
+     * reads must NEVER filter by ACTIVE or order across `central_license_id` identities and must use
+     * `H2LicenseVerificationService.getVerifiedEntitlement`.
+     */
     @Query(
         """
         SELECT * FROM license_cache

@@ -376,9 +376,19 @@ class H2PersistenceConcurrencyAndApiCompatTest {
                     t2
                 )
             )
-            val latestResult = service.getVerifiedEntitlement(bizId)
-            assertTrue(latestResult is H2VerificationResult.Rejected)
-            assertNotNull((latestResult as H2VerificationResult.Rejected).failure)
+            // Two identities now exist for bizId (`cl-100` and `cl-revoked`):
+            // - Omitting centralLicenseId fails closed as AmbiguousLicenseIdentity
+            // - Explicitly requesting `cl-revoked` fails closed as LicenseStatusNotActive (never falls back)
+            val ambiguousResult = service.getVerifiedEntitlement(bizId)
+            assertTrue(
+                (ambiguousResult as H2VerificationResult.Rejected).failure
+                    is H2VerificationFailure.AmbiguousLicenseIdentity
+            )
+            val explicitRevokedResult = service.getVerifiedEntitlement(bizId, centralLicenseId = "cl-revoked")
+            assertTrue(
+                (explicitRevokedResult as H2VerificationResult.Rejected).failure
+                    is H2VerificationFailure.LicenseStatusNotActive
+            )
 
             // 8. Verified read respects offline 30-day boundary on fresh valid row
             val biz2 = "biz2-${UUID.randomUUID()}"
@@ -393,7 +403,7 @@ class H2PersistenceConcurrencyAndApiCompatTest {
                 issuedAt = tGraceStart,
                 validUntil = tGraceStart + 90L * 24 * 60 * 60 * 1000L,
                 lastValidatedAt = tGraceStart,
-                snapshotJson = """{"schema_version":1,"order_create":{"enabled":true,"mode":"UNLIMITED"}}"""
+                snapshotJson = """{"order_create":{"enabled":true,"mode":"UNLIMITED"}}"""
             )
             assertTrue(
                 service.verifyAndPersist(
@@ -414,6 +424,394 @@ class H2PersistenceConcurrencyAndApiCompatTest {
                 (service.getVerifiedEntitlement(biz2) as H2VerificationResult.Rejected).failure
                     is H2VerificationFailure.OfflineValidationWindowExpired
             )
+        } finally {
+            db.close()
+            deleteDbFiles(context, dbName)
+        }
+    }
+
+    @Test
+    fun `P1-A multi-identity selection fails closed without comparing versions or falling back to ACTIVE`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val dbName = isolatedDbName("h2_p1a_identity")
+        val db = Room.databaseBuilder(context, AppDatabase::class.java, dbName)
+            .addCallback(AppDatabase.constraintCallback)
+            .allowMainThreadQueries()
+            .build()
+
+        try {
+            val sqlite = db.openHelper.writableDatabase
+            sqlite.setForeignKeyConstraintsEnabled(true)
+
+            val keyPair = H2TestSigningFixture.generateP256KeyPair()
+            val keyId = "pin-key-p1a"
+            val t0 = 1_700_000_000_000L
+            val clock = AtomicLong(t0)
+            val boundary = com.nizamkhadijah.laundrymanagement.data.repository.RoomH2LicensePersistenceBoundary(db, jcs)
+            val service = H2TestSigningFixture.createVerificationService(
+                database = db,
+                pinnedKeys = mapOf(keyId to keyPair),
+                clockMillis = { clock.get() }
+            )
+
+            // 1. Empty cache -> LicenseCacheMissing
+            val emptyBiz = "biz-empty-${UUID.randomUUID()}"
+            seedBusiness(sqlite, emptyBiz)
+            assertTrue(
+                (service.getVerifiedEntitlement(emptyBiz) as H2VerificationResult.Rejected).failure
+                    is H2VerificationFailure.LicenseCacheMissing
+            )
+            assertTrue(
+                (service.getVerifiedEntitlement(emptyBiz, centralLicenseId = "cl-none") as H2VerificationResult.Rejected).failure
+                    is H2VerificationFailure.LicenseCacheMissing
+            )
+
+            // 2. Single identity with single row -> succeeds without centralLicenseId
+            val singleBiz = "biz-single-${UUID.randomUUID()}"
+            seedBusiness(sqlite, singleBiz)
+            val singleClaims = H2TestSigningFixture.buildClaimsJson(
+                businessId = singleBiz,
+                centralLicenseId = "cl-single",
+                licenseVersion = 1L,
+                issuedAt = t0,
+                validUntil = null,
+                lastValidatedAt = t0,
+                snapshotJson = """{"order_create":{"enabled":true,"mode":"UNLIMITED"}}"""
+            )
+            assertTrue(
+                service.verifyAndPersist(
+                    H2LicenseWriteRequest(
+                        businessId = singleBiz,
+                        centralLicenseId = "cl-single",
+                        rawClaimsJson = singleClaims,
+                        signaturePayload = H2TestSigningFixture.signRawJson(jcs, keyPair.private, singleClaims),
+                        signatureAlgorithm = "ECDSA_P256_SHA256",
+                        signingKeyId = keyId
+                    )
+                ) is H2VerificationResult.Verified
+            )
+            val singleVerified = service.getVerifiedEntitlement(singleBiz)
+            assertTrue(singleVerified is H2VerificationResult.Verified)
+            assertEquals("cl-single", (singleVerified as H2VerificationResult.Verified).value.centralLicenseId)
+
+            // 3. Single REVOKED/SUSPENDED/EXPIRED identity -> fails closed (never LicenseCacheMissing)
+            listOf("REVOKED", "SUSPENDED", "EXPIRED").forEach { badStatus ->
+                val badBiz = "biz-$badStatus-${UUID.randomUUID()}"
+                seedBusiness(sqlite, badBiz)
+                val badClaims = H2TestSigningFixture.buildClaimsJson(
+                    businessId = badBiz,
+                    centralLicenseId = "cl-$badStatus",
+                    licenseStatus = badStatus,
+                    licenseVersion = 2L,
+                    issuedAt = t0,
+                    validUntil = t0 + 10_000_000L,
+                    lastValidatedAt = t0,
+                    snapshotJson = """{"order_create":{"enabled":true,"mode":"PARTNER_CREDIT"}}"""
+                )
+                val badSig = H2TestSigningFixture.signRawJson(jcs, keyPair.private, badClaims)
+                sqlite.execSQL(
+                    """
+                    INSERT INTO license_cache (
+                        id, business_id, central_license_id, license_status, package_code,
+                        feature_entitlements_snapshot, license_version, issued_at, valid_until,
+                        last_validated_at, signature_payload, signature_algorithm, signing_key_id,
+                        created_at, updated_at
+                    ) VALUES (?, ?, ?, ?, 'PARTNER_PRO', ?, 2, ?, ?, ?, ?, 'ECDSA_P256_SHA256', ?, ?, ?)
+                    """.trimIndent(),
+                    arrayOf<Any>(
+                        UUID.randomUUID().toString(),
+                        badBiz,
+                        "cl-$badStatus",
+                        badStatus,
+                        """{"order_create":{"enabled":true,"mode":"PARTNER_CREDIT"}}""",
+                        t0,
+                        t0 + 10_000_000L,
+                        t0,
+                        badSig,
+                        keyId,
+                        t0,
+                        t0
+                    )
+                )
+                val res = service.getVerifiedEntitlement(badBiz)
+                assertTrue((res as H2VerificationResult.Rejected).failure is H2VerificationFailure.LicenseStatusNotActive)
+            }
+
+            // 4. Same business with two different central_license_ids and different versions:
+            //    - High-version ACTIVE (`cl-old-v10`) + lower-version REVOKED (`cl-new-v1`)
+            //    - Omitting centralLicenseId rejects as AmbiguousLicenseIdentity (does NOT pick v10 or ACTIVE)
+            //    - Explicit `cl-new-v1` rejects as LicenseStatusNotActive (does NOT fall back to `cl-old-v10`)
+            //    - Explicit `cl-old-v10` inspects only `cl-old-v10`
+            val multiBiz = "biz-multi-${UUID.randomUUID()}"
+            seedBusiness(sqlite, multiBiz)
+
+            val highActiveClaims = H2TestSigningFixture.buildClaimsJson(
+                businessId = multiBiz,
+                centralLicenseId = "cl-old-v10",
+                licenseStatus = "ACTIVE",
+                licenseVersion = 10L,
+                issuedAt = t0,
+                validUntil = null,
+                lastValidatedAt = t0,
+                snapshotJson = """{"order_create":{"enabled":true,"mode":"UNLIMITED"}}"""
+            )
+            assertTrue(
+                service.verifyAndPersist(
+                    H2LicenseWriteRequest(
+                        businessId = multiBiz,
+                        centralLicenseId = "cl-old-v10",
+                        rawClaimsJson = highActiveClaims,
+                        signaturePayload = H2TestSigningFixture.signRawJson(jcs, keyPair.private, highActiveClaims),
+                        signatureAlgorithm = "ECDSA_P256_SHA256",
+                        signingKeyId = keyId
+                    )
+                ) is H2VerificationResult.Verified
+            )
+
+            val lowRevokedClaims = H2TestSigningFixture.buildClaimsJson(
+                businessId = multiBiz,
+                centralLicenseId = "cl-new-v1",
+                licenseStatus = "REVOKED",
+                licenseVersion = 1L,
+                issuedAt = t0,
+                validUntil = t0 + 50_000_000L,
+                lastValidatedAt = t0,
+                snapshotJson = """{"order_create":{"enabled":true,"mode":"PARTNER_CREDIT"}}"""
+            )
+            val lowRevokedSig = H2TestSigningFixture.signRawJson(jcs, keyPair.private, lowRevokedClaims)
+            sqlite.execSQL(
+                """
+                INSERT INTO license_cache (
+                    id, business_id, central_license_id, license_status, package_code,
+                    feature_entitlements_snapshot, license_version, issued_at, valid_until,
+                    last_validated_at, signature_payload, signature_algorithm, signing_key_id,
+                    created_at, updated_at
+                ) VALUES (?, ?, 'cl-new-v1', 'REVOKED', 'PARTNER_PRO', ?, 1, ?, ?, ?, ?, 'ECDSA_P256_SHA256', ?, ?, ?)
+                """.trimIndent(),
+                arrayOf<Any>(
+                    UUID.randomUUID().toString(),
+                    multiBiz,
+                    """{"order_create":{"enabled":true,"mode":"PARTNER_CREDIT"}}""",
+                    t0,
+                    t0 + 50_000_000L,
+                    t0,
+                    lowRevokedSig,
+                    keyId,
+                    t0 + 5_000L,
+                    t0 + 5_000L
+                )
+            )
+
+            val omittedLookup = boundary.readLatestForVerification(multiBiz, null)
+            assertTrue(
+                (omittedLookup as H2VerificationResult.Rejected).failure
+                    is H2VerificationFailure.AmbiguousLicenseIdentity
+            )
+
+            val omittedEntitlement = service.getVerifiedEntitlement(multiBiz)
+            assertTrue(
+                (omittedEntitlement as H2VerificationResult.Rejected).failure
+                    is H2VerificationFailure.AmbiguousLicenseIdentity
+            )
+
+            val explicitRevoked = service.getVerifiedEntitlement(multiBiz, centralLicenseId = "cl-new-v1")
+            assertTrue(
+                (explicitRevoked as H2VerificationResult.Rejected).failure
+                    is H2VerificationFailure.LicenseStatusNotActive
+            )
+
+            val explicitActive = service.getVerifiedEntitlement(multiBiz, centralLicenseId = "cl-old-v10")
+            assertTrue(explicitActive is H2VerificationResult.Verified)
+            assertEquals("cl-old-v10", (explicitActive as H2VerificationResult.Verified).value.centralLicenseId)
+            assertEquals(10L, explicitActive.value.licenseVersion)
+        } finally {
+            db.close()
+            deleteDbFiles(context, dbName)
+        }
+    }
+
+    @Test
+    fun `P1-B updated_at must be monotonic against prior updated_at on same-version and upgrades`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val dbName = isolatedDbName("h2_p1b_updated_at")
+        val db = Room.databaseBuilder(context, AppDatabase::class.java, dbName)
+            .addCallback(AppDatabase.constraintCallback)
+            .allowMainThreadQueries()
+            .build()
+
+        try {
+            val sqlite = db.openHelper.writableDatabase
+            sqlite.setForeignKeyConstraintsEnabled(true)
+            val bizId = "biz-p1b-${UUID.randomUUID()}"
+            seedBusiness(sqlite, bizId)
+
+            val keyPair = H2TestSigningFixture.generateP256KeyPair()
+            val keyId = "pin-key-p1b"
+            val clock = AtomicLong(1_000L)
+            val service = H2TestSigningFixture.createVerificationService(
+                database = db,
+                pinnedKeys = mapOf(keyId to keyPair),
+                clockMillis = { clock.get() }
+            )
+
+            // Seed row at created_at = 1000, then refresh at updated_at = 3000 with last_validated_at = 1500
+            val initialClaims = H2TestSigningFixture.buildClaimsJson(
+                businessId = bizId,
+                centralLicenseId = "cl-mono",
+                packageCode = "BASIC",
+                licenseVersion = 1L,
+                issuedAt = 1_000L,
+                validUntil = null,
+                lastValidatedAt = 1_000L,
+                snapshotJson = """{"order_create":{"enabled":true,"mode":"UNLIMITED"}}"""
+            )
+            assertTrue(
+                service.verifyAndPersist(
+                    H2LicenseWriteRequest(
+                        businessId = bizId,
+                        centralLicenseId = "cl-mono",
+                        rawClaimsJson = initialClaims,
+                        signaturePayload = H2TestSigningFixture.signRawJson(jcs, keyPair.private, initialClaims),
+                        signatureAlgorithm = "ECDSA_P256_SHA256",
+                        signingKeyId = keyId
+                    )
+                ) is H2VerificationResult.Verified
+            )
+
+            clock.set(3_000L)
+            val refreshAt3000 = H2TestSigningFixture.buildClaimsJson(
+                businessId = bizId,
+                centralLicenseId = "cl-mono",
+                packageCode = "BASIC",
+                licenseVersion = 1L,
+                issuedAt = 1_000L,
+                validUntil = null,
+                lastValidatedAt = 1_500L,
+                snapshotJson = """{"order_create":{"enabled":true,"mode":"UNLIMITED"}}"""
+            )
+            assertTrue(
+                service.verifyAndPersist(
+                    H2LicenseWriteRequest(
+                        businessId = bizId,
+                        centralLicenseId = "cl-mono",
+                        rawClaimsJson = refreshAt3000,
+                        signaturePayload = H2TestSigningFixture.signRawJson(jcs, keyPair.private, refreshAt3000),
+                        signatureAlgorithm = "ECDSA_P256_SHA256",
+                        signingKeyId = keyId
+                    )
+                ) is H2VerificationResult.Verified
+            )
+
+            val baselineRow = db.licenseCacheDao().getByCentralLicenseIdSync(bizId, "cl-mono")!!
+            assertEquals(1_000L, baselineRow.createdAt)
+            assertEquals(3_000L, baselineRow.updatedAt)
+            assertEquals(1_500L, baselineRow.lastValidatedAt)
+
+            // 1. created_at=1000, updated_at=3000, incoming updatedAt=2000 on same-version refresh -> REJECTED
+            clock.set(2_000L)
+            val backwardSameVersion = H2TestSigningFixture.buildClaimsJson(
+                businessId = bizId,
+                centralLicenseId = "cl-mono",
+                packageCode = "BASIC",
+                licenseVersion = 1L,
+                issuedAt = 1_000L,
+                validUntil = null,
+                lastValidatedAt = 1_600L,
+                snapshotJson = """{"order_create":{"enabled":true,"mode":"UNLIMITED"}}"""
+            )
+            val resBackwardSame = service.verifyAndPersist(
+                H2LicenseWriteRequest(
+                    businessId = bizId,
+                    centralLicenseId = "cl-mono",
+                    rawClaimsJson = backwardSameVersion,
+                    signaturePayload = H2TestSigningFixture.signRawJson(jcs, keyPair.private, backwardSameVersion),
+                    signatureAlgorithm = "ECDSA_P256_SHA256",
+                    signingKeyId = keyId
+                )
+            )
+            assertTrue((resBackwardSame as H2VerificationResult.Rejected).failure is H2VerificationFailure.ClockRollbackDetected)
+            assertEquals(baselineRow, db.licenseCacheDao().getByCentralLicenseIdSync(bizId, "cl-mono"))
+
+            // 2. created_at=1000, updated_at=3000, incoming updatedAt=2000 on higher-version upgrade -> REJECTED
+            val backwardUpgrade = H2TestSigningFixture.buildClaimsJson(
+                businessId = bizId,
+                centralLicenseId = "cl-mono",
+                packageCode = "PARTNER_PRO",
+                licenseVersion = 2L,
+                issuedAt = 1_000L,
+                validUntil = null,
+                lastValidatedAt = 1_700L,
+                snapshotJson = """{"order_create":{"enabled":true,"mode":"PARTNER_CREDIT"}}"""
+            )
+            val resBackwardUpgrade = service.verifyAndPersist(
+                H2LicenseWriteRequest(
+                    businessId = bizId,
+                    centralLicenseId = "cl-mono",
+                    rawClaimsJson = backwardUpgrade,
+                    signaturePayload = H2TestSigningFixture.signRawJson(jcs, keyPair.private, backwardUpgrade),
+                    signatureAlgorithm = "ECDSA_P256_SHA256",
+                    signingKeyId = keyId
+                )
+            )
+            assertTrue((resBackwardUpgrade as H2VerificationResult.Rejected).failure is H2VerificationFailure.ClockRollbackDetected)
+            assertEquals(baselineRow, db.licenseCacheDao().getByCentralLicenseIdSync(bizId, "cl-mono"))
+
+            // 3. Equal timestamp updatedAt=3000 (created_at=1000, updated_at=3000) -> NOT rejected for equal timestamp
+            clock.set(3_000L)
+            val equalTimestampRefresh = H2TestSigningFixture.buildClaimsJson(
+                businessId = bizId,
+                centralLicenseId = "cl-mono",
+                packageCode = "BASIC",
+                licenseVersion = 1L,
+                issuedAt = 1_000L,
+                validUntil = null,
+                lastValidatedAt = 1_800L,
+                snapshotJson = """{"order_create":{"enabled":true,"mode":"UNLIMITED"}}"""
+            )
+            val resEqualRefresh = service.verifyAndPersist(
+                H2LicenseWriteRequest(
+                    businessId = bizId,
+                    centralLicenseId = "cl-mono",
+                    rawClaimsJson = equalTimestampRefresh,
+                    signaturePayload = H2TestSigningFixture.signRawJson(jcs, keyPair.private, equalTimestampRefresh),
+                    signatureAlgorithm = "ECDSA_P256_SHA256",
+                    signingKeyId = keyId
+                )
+            )
+            assertTrue(resEqualRefresh is H2VerificationResult.Verified)
+            val afterEqualRow = db.licenseCacheDao().getByCentralLicenseIdSync(bizId, "cl-mono")!!
+            assertEquals(1_800L, afterEqualRow.lastValidatedAt)
+            assertEquals(3_000L, afterEqualRow.updatedAt)
+            assertEquals(1_000L, afterEqualRow.createdAt)
+
+            // 4. Forward timestamp updatedAt=4000 on valid upgrade -> ACCEPTED
+            clock.set(4_000L)
+            val forwardUpgrade = H2TestSigningFixture.buildClaimsJson(
+                businessId = bizId,
+                centralLicenseId = "cl-mono",
+                packageCode = "PARTNER_PRO",
+                licenseVersion = 2L,
+                issuedAt = 1_000L,
+                validUntil = null,
+                lastValidatedAt = 4_000L,
+                snapshotJson = """{"order_create":{"enabled":true,"mode":"PARTNER_CREDIT"}}"""
+            )
+            val resForward = service.verifyAndPersist(
+                H2LicenseWriteRequest(
+                    businessId = bizId,
+                    centralLicenseId = "cl-mono",
+                    rawClaimsJson = forwardUpgrade,
+                    signaturePayload = H2TestSigningFixture.signRawJson(jcs, keyPair.private, forwardUpgrade),
+                    signatureAlgorithm = "ECDSA_P256_SHA256",
+                    signingKeyId = keyId
+                )
+            )
+            assertTrue(resForward is H2VerificationResult.Verified)
+            val upgradedRow = db.licenseCacheDao().getByCentralLicenseIdSync(bizId, "cl-mono")!!
+            assertEquals(2L, upgradedRow.licenseVersion)
+            assertEquals(4_000L, upgradedRow.updatedAt)
+            assertEquals(1_000L, upgradedRow.createdAt)
+            assertEquals(H2OrderCreateMode.PARTNER_CREDIT, (service.getVerifiedEntitlement(bizId) as H2VerificationResult.Verified).value.orderCreateMode)
         } finally {
             db.close()
             deleteDbFiles(context, dbName)

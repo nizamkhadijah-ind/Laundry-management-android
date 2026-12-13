@@ -49,11 +49,39 @@ class RoomH2LicensePersistenceBoundary(
     override fun readLatestForVerification(
         businessId: String,
         centralLicenseId: String?
-    ): LicenseCacheEntity? {
-        return if (centralLicenseId != null) {
-            licenseCacheDao.getByCentralLicenseIdSync(businessId, centralLicenseId)
-        } else {
-            licenseCacheDao.getLatestByBusinessSync(businessId)
+    ): H2VerificationResult<LicenseCacheEntity> {
+        if (centralLicenseId != null) {
+            if (centralLicenseId.isBlank()) {
+                return H2VerificationResult.Rejected(
+                    H2VerificationFailure.InvalidFieldValue(
+                        field = "central_license_id",
+                        reason = "central_license_id must not be blank when provided."
+                    )
+                )
+            }
+            val row = licenseCacheDao.getByCentralLicenseIdSync(businessId, centralLicenseId)
+                ?: return H2VerificationResult.Rejected(
+                    H2VerificationFailure.LicenseCacheMissing(
+                        "No cached H2 license found for business '$businessId' and central_license_id '$centralLicenseId'."
+                    )
+                )
+            return H2VerificationResult.Verified(row)
+        }
+
+        val rows = licenseCacheDao.getAllByBusinessSync(businessId)
+        return when (rows.size) {
+            0 -> H2VerificationResult.Rejected(
+                H2VerificationFailure.LicenseCacheMissing(
+                    "No cached H2 license found for business '$businessId'."
+                )
+            )
+            1 -> H2VerificationResult.Verified(rows[0])
+            else -> H2VerificationResult.Rejected(
+                H2VerificationFailure.AmbiguousLicenseIdentity(
+                    businessId = businessId,
+                    identityCount = rows.size
+                )
+            )
         }
     }
 }
