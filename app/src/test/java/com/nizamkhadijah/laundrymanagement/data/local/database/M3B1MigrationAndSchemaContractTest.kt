@@ -16,6 +16,7 @@ import com.nizamkhadijah.laundrymanagement.data.local.entity.PartnerCreditUsageA
 import com.nizamkhadijah.laundrymanagement.data.local.entity.PartnerProgramRuleEntity
 import com.nizamkhadijah.laundrymanagement.data.local.entity.PerfumePartnerProfileEntity
 import com.nizamkhadijah.laundrymanagement.domain.partner.E13TestSigningFixture
+import com.nizamkhadijah.laundrymanagement.domain.partner.E14E15TestSqlFixture
 import com.nizamkhadijah.laundrymanagement.data.repository.RoomPartnerProgramRuleRepository
 import com.nizamkhadijah.laundrymanagement.domain.license.Rfc8785JcsCanonicalizer
 import com.nizamkhadijah.laundrymanagement.domain.partner.PartnerProgramRuleConfigValidator
@@ -1352,9 +1353,11 @@ class M3B1MigrationAndSchemaContractTest {
             centralApprovalId = null,
             createdAt = 2_000L
         )
-        txDao.insertSync(tx1)
+        E14E15TestSqlFixture.insertCreditTransactionSql(db, tx1)
+        assertEquals(tx1Id, txDao.getByIdInBusinessSync(f.bizA, tx1Id)!!.id)
         val alloc1Id = UUID.randomUUID().toString()
-        allocDao.insertSync(
+        E14E15TestSqlFixture.insertCreditUsageAllocationSql(
+            db,
             PartnerCreditUsageAllocationEntity(
                 id = alloc1Id,
                 businessId = f.bizA,
@@ -1365,14 +1368,19 @@ class M3B1MigrationAndSchemaContractTest {
                 createdAt = 2_000L
             )
         )
+        assertEquals(alloc1Id, allocDao.getByIdInBusinessSync(f.bizA, alloc1Id)!!.id)
         assertEquals(1, lotDao.consumeOneCreditSync(f.bizA, lotEarlierId, activeProfileA.id, 2_000L))
         assertEquals(1L, lotDao.getByIdSync(lotEarlierId)!!.creditsRemaining)
         assertEquals("ACTIVE", lotDao.getByIdSync(lotEarlierId)!!.status)
 
         // Second credit from lotA1 -> depletes lotA1 automatically
         val tx2Id = UUID.randomUUID().toString()
-        txDao.insertSync(tx1.copy(id = tx2Id, sourceOrderId = f.orderA2, createdAt = 2_100L))
-        allocDao.insertSync(
+        E14E15TestSqlFixture.insertCreditTransactionSql(
+            db,
+            tx1.copy(id = tx2Id, sourceOrderId = f.orderA2, createdAt = 2_100L)
+        )
+        E14E15TestSqlFixture.insertCreditUsageAllocationSql(
+            db,
             PartnerCreditUsageAllocationEntity(
                 id = UUID.randomUUID().toString(),
                 businessId = f.bizA,
@@ -1400,19 +1408,19 @@ class M3B1MigrationAndSchemaContractTest {
 
         // E14 negative checks
         assertConstraintRejected("E14 duplicate USE for same source_order_id rejected") {
-            txDao.insertSync(tx1.copy(id = UUID.randomUUID().toString(), creditLotId = lotLaterId))
+            E14E15TestSqlFixture.insertCreditTransactionSql(db, tx1.copy(id = UUID.randomUUID().toString(), creditLotId = lotLaterId))
         }
         assertConstraintRejected("E14 transaction_type GRANT rejected in M3-B1") {
-            txDao.insertSync(tx1.copy(id = UUID.randomUUID().toString(), transactionType = "GRANT", direction = "IN", sourceOrderId = null))
+            E14E15TestSqlFixture.insertCreditTransactionSql(db, tx1.copy(id = UUID.randomUUID().toString(), transactionType = "GRANT", direction = "IN", sourceOrderId = null))
         }
         assertConstraintRejected("E14 credits != 1 rejected") {
-            txDao.insertSync(tx1.copy(id = UUID.randomUUID().toString(), creditLotId = lotLaterId, sourceOrderId = f.orderA3, credits = 2L))
+            E14E15TestSqlFixture.insertCreditTransactionSql(db, tx1.copy(id = UUID.randomUUID().toString(), creditLotId = lotLaterId, sourceOrderId = f.orderA3, credits = 2L))
         }
         assertConstraintRejected("E14 EXPIRED lot rejected") {
-            txDao.insertSync(tx1.copy(id = UUID.randomUUID().toString(), creditLotId = lotExpiredId, sourceOrderId = f.orderA3))
+            E14E15TestSqlFixture.insertCreditTransactionSql(db, tx1.copy(id = UUID.randomUUID().toString(), creditLotId = lotExpiredId, sourceOrderId = f.orderA3))
         }
         assertConstraintRejected("E14 cross-business source_order_id rejected") {
-            txDao.insertSync(tx1.copy(id = UUID.randomUUID().toString(), creditLotId = lotLaterId, sourceOrderId = f.orderB1))
+            E14E15TestSqlFixture.insertCreditTransactionSql(db, tx1.copy(id = UUID.randomUUID().toString(), creditLotId = lotLaterId, sourceOrderId = f.orderB1))
         }
         assertConstraintRejected("E14 append-only UPDATE blocked") {
             db.execSQL("UPDATE partner_credit_transactions SET credits = 2 WHERE id = ?", arrayOf(tx1Id))
@@ -1423,9 +1431,10 @@ class M3B1MigrationAndSchemaContractTest {
 
         // E15 negative checks: over-allocation > credits_granted rejected, mismatched tx/order/lot rejected, append-only
         val tx3Id = UUID.randomUUID().toString()
-        txDao.insertSync(tx1.copy(id = tx3Id, creditLotId = lotLaterId, sourceOrderId = f.orderA3, createdAt = 2_200L))
+        E14E15TestSqlFixture.insertCreditTransactionSql(db, tx1.copy(id = tx3Id, creditLotId = lotLaterId, sourceOrderId = f.orderA3, createdAt = 2_200L))
         assertConstraintRejected("E15 over-allocating depleted lotA1 beyond credits_granted=2 rejected") {
-            allocDao.insertSync(
+            E14E15TestSqlFixture.insertCreditUsageAllocationSql(
+                db,
                 PartnerCreditUsageAllocationEntity(
                     id = UUID.randomUUID().toString(),
                     businessId = f.bizA,
@@ -1438,7 +1447,8 @@ class M3B1MigrationAndSchemaContractTest {
             )
         }
         assertConstraintRejected("E15 duplicate order_id allocation rejected") {
-            allocDao.insertSync(
+            E14E15TestSqlFixture.insertCreditUsageAllocationSql(
+                db,
                 PartnerCreditUsageAllocationEntity(
                     id = UUID.randomUUID().toString(),
                     businessId = f.bizA,
@@ -1451,7 +1461,8 @@ class M3B1MigrationAndSchemaContractTest {
             )
         }
         assertConstraintRejected("E15 duplicate credit_transaction_id allocation rejected") {
-            allocDao.insertSync(
+            E14E15TestSqlFixture.insertCreditUsageAllocationSql(
+                db,
                 PartnerCreditUsageAllocationEntity(
                     id = UUID.randomUUID().toString(),
                     businessId = f.bizA,
@@ -1464,7 +1475,8 @@ class M3B1MigrationAndSchemaContractTest {
             )
         }
         assertConstraintRejected("E15 credits_used != 1 rejected") {
-            allocDao.insertSync(
+            E14E15TestSqlFixture.insertCreditUsageAllocationSql(
+                db,
                 PartnerCreditUsageAllocationEntity(
                     id = UUID.randomUUID().toString(),
                     businessId = f.bizA,
@@ -1477,7 +1489,8 @@ class M3B1MigrationAndSchemaContractTest {
             )
         }
         // Valid allocation on tx3 + lotLaterId succeeds
-        allocDao.insertSync(
+        E14E15TestSqlFixture.insertCreditUsageAllocationSql(
+            db,
             PartnerCreditUsageAllocationEntity(
                 id = UUID.randomUUID().toString(),
                 businessId = f.bizA,

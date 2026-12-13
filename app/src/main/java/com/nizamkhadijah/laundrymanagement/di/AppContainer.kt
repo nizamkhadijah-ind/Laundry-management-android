@@ -29,6 +29,7 @@ import com.nizamkhadijah.laundrymanagement.data.repository.UserRepositoryImpl
 import com.nizamkhadijah.laundrymanagement.data.repository.UserSessionRepository
 import com.nizamkhadijah.laundrymanagement.data.repository.UserSessionRepositoryImpl
 import com.nizamkhadijah.laundrymanagement.data.repository.RoomH2LicensePersistenceBoundary
+import com.nizamkhadijah.laundrymanagement.data.repository.RoomPartnerCreditLedgerRepository
 import com.nizamkhadijah.laundrymanagement.data.repository.RoomPartnerCreditLotRepository
 import com.nizamkhadijah.laundrymanagement.data.repository.RoomPartnerProgramRuleRepository
 import com.nizamkhadijah.laundrymanagement.data.repository.RoomPerfumePartnerProfileRepository
@@ -48,6 +49,7 @@ import com.nizamkhadijah.laundrymanagement.domain.partner.AppPartnerGrantPinnedP
 import com.nizamkhadijah.laundrymanagement.domain.partner.EcdsaPartnerCreditGrantVerifier
 import com.nizamkhadijah.laundrymanagement.domain.partner.EcdsaPartnerProfileSyncAuthenticator
 import com.nizamkhadijah.laundrymanagement.domain.partner.PartnerCreditGrantVerifier
+import com.nizamkhadijah.laundrymanagement.domain.partner.PartnerCreditLedgerRepository
 import com.nizamkhadijah.laundrymanagement.domain.partner.PartnerCreditLotRepository
 import com.nizamkhadijah.laundrymanagement.domain.partner.PartnerCreditRuleBusinessValidator
 import com.nizamkhadijah.laundrymanagement.domain.partner.PartnerGrantPinnedPublicKeyRegistry
@@ -250,6 +252,13 @@ class AppContainer(context: Context) {
             jcsCanonicalizer = h2JcsCanonicalizer,
             grantVerifier = partnerCreditGrantVerifier,
             clock = SystemPartnerClock
+        )
+    }
+
+    val partnerCreditLedgerRepository: PartnerCreditLedgerRepository by lazy {
+        RoomPartnerCreditLedgerRepository(
+            database = database,
+            grantVerifier = partnerCreditGrantVerifier
         )
     }
 

@@ -11,6 +11,9 @@ import androidx.room.Query
 @Dao
 interface OrderReferenceDao {
 
+    @Query("SELECT EXISTS(SELECT 1 FROM orders WHERE business_id = :businessId AND id = :orderId)")
+    fun orderExistsInBusinessSync(businessId: String, orderId: String): Boolean
+
     @Query("SELECT COUNT(*) FROM orders WHERE business_id = :businessId AND customer_id = :customerId")
     fun countOrdersForCustomerSync(businessId: String, customerId: String): Int
 
