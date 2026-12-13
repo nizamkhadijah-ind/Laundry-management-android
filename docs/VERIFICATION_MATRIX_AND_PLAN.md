@@ -759,7 +759,9 @@ Commit merge PR #6 ke `main`: `56eacca6fa8c45e3cf2439e49f4b2bc38f12fd13`. Workfl
 Run push `48569488772` pada commit `56eacca6fa8c45e3cf2439e49f4b2bc38f12fd13` kini berstatus `completed / success` (pemeriksaan ulang setelah snapshot awal `in_progress`). Ini hanya memperbarui status CI pada commit tersebut; bukti uji fisik dan acceptance milestone tetap terpisah.
 
 
-## 0B. Audit dokumen induk — 12 Desember 2026
+## 0B. Audit dokumen induk — snapshot historis 12 Desember 2026
+
+Catatan teknis pada tabel ini merekam baseline saat audit 12 Desember. Pernyataan Room v7 dan seluruh migrasi masih rencana telah superseded oleh implementasi G3 dan baseline Room v8 yang dicatat pada snapshot aktif serta bagian 0D.
 
 **Cakupan:** `PROJECT_BASELINE.md`, `MVP_SCOPE_AND_ACCEPTANCE.md`, `ERD_INDUK_FINAL.md`, `MASTER_TABLE_INVENTORY.md`, `DATA_DICTIONARY_FINAL.md`, `DATABASE_PHYSICAL_SPECIFICATION.md`, `IMPLEMENTATION_ROADMAP.md`, `M1_07_SETTINGS_CONTRACT_AND_ACCEPTANCE.md`, `DECISION_REGISTER.md`, dan `LOCAL_DATABASE_MIGRATION_PLAN_V5_V10.md`.
 
@@ -809,7 +811,7 @@ Catatan: snapshot readiness 12 Desember yang lebih lama telah superseded oleh bu
 | SQL defaults | Only `next_number DEFAULT 1`; padding/reset have no SQL defaults; ORDER allocator supplies explicit values | IMPLEMENTED; schema/entity evidence present |
 | Lifecycle | identity immutable, next_number monotonic, DELETE/reset rejected | IMPLEMENTED; automated trigger test source present |
 | Overflow | Long.MAX_VALUE stored sentinel; allocator predicate strictly less than sentinel; maximum issued Long.MAX_VALUE-1 | IMPLEMENTED in allocator/contract |
-| Migration | Room v7→v8 creates G3 only; v1–v7 unchanged | IMPLEMENTED; MIGRATION_7_8 and migration test source present |
+| Migration | Room v7→v8 created G3 only; v1–v8 unchanged | IMPLEMENTED; MIGRATION_7_8 and migration test source present |
 | Fresh/migrated parity | Migration test compares upgraded v7→v8 against fresh v8 schema, including schema parity | Test source present; included in successful current main unit-test run |
 | Automated tests / CI | Migration rollback, trigger drift/repair, trigger constraints, allocator behavior; CI run `49057886962` passed `:app:testDebugUnitTest` and `:app:assembleDebug` | PASS for current main CI run |
 | Physical tablet | Install/upgrade, allocate, force-close, reopen, no duplicates/data loss | OPEN — release acceptance not evidenced |
