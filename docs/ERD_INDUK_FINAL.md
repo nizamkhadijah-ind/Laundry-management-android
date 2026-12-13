@@ -2981,3 +2981,57 @@ Addendum ini menjelaskan constraint fisik; tidak mengubah kardinalitas konseptua
 ## Addendum Domain B — status scope fisik (11 Desember 2026)
 
 Identitas B1–B15 tetap dipertahankan pada ERD. Scope Room migration 6→7 hanya B1–B4 dan B6–B13. B5/B14/B15 adalah MVP Lanjutan dan tidak termasuk migration MVP. B10–B13 dibuat pada schema release yang sama dengan B1–B9 untuk mempertahankan urutan versi Room downstream; implementasi fitur M3 tetap bergantung pada M2 dan M1-08/G3 PASS. Detail constraint, relasi komposit, indeks, dan acceptance normatif berada di [kontrak fisik Domain B](./DOMAIN_B_PHYSICAL_READINESS_AND_MIGRATION_CONTRACT.md).
+
+
+---
+
+## Addendum ERD operasional M3 — relasi B10–B13, G3, H2, E11–E15 (DEC-140–145)
+
+Addendum ini melengkapi peta konseptual ERD dengan relasi minimum yang benar-benar dipakai saat pembuatan order M3. Ia tidak mengubah inventaris tabel global atau mengesahkan DDL yang belum TECH-VERIFIED.
+
+### 1. ERD relasi lokal M3
+
+```mermaid
+erDiagram
+    BUSINESSES ||--o{ ORDERS : owns
+    CUSTOMERS ||--o{ ORDERS : places
+    USERS ||--o{ ORDERS : creates
+    ORDERS ||--|{ ORDER_ITEMS : contains
+    ORDERS ||--o{ ORDER_ADJUSTMENTS : adjusts
+    ORDERS ||--o{ ORDER_REVISIONS : revises
+
+    BUSINESSES ||--o{ DOCUMENT_NUMBER_SEQUENCES : sequences
+    BUSINESSES ||--o{ LICENSE_CACHE : caches_entitlement
+    BUSINESSES ||--o{ PERFUME_PARTNER_PROFILES : has
+    BUSINESSES ||--o{ PARTNER_PROGRAM_RULES : caches_rules
+
+    PERFUME_PARTNER_PROFILES ||--o{ PARTNER_CREDIT_LOTS : receives_grants
+    PERFUME_PARTNER_PROFILES ||--o{ PARTNER_CREDIT_TRANSACTIONS : ledger
+    PARTNER_CREDIT_LOTS ||--o{ PARTNER_CREDIT_TRANSACTIONS : consumed_by
+    ORDERS ||--o{ PARTNER_CREDIT_TRANSACTIONS : source_order
+    PARTNER_CREDIT_TRANSACTIONS ||--o| PARTNER_CREDIT_USAGE_ALLOCATIONS : has_allocation
+    PARTNER_CREDIT_LOTS ||--o{ PARTNER_CREDIT_USAGE_ALLOCATIONS : allocated_from
+    ORDERS ||--o| PARTNER_CREDIT_USAGE_ALLOCATIONS : consumes_for
+```
+
+### 2. Makna relasi dan batas FK
+
+- Seluruh relasi di atas berada dalam database lokal SQLite/Room dan harus memakai tenant-aware composite FK yang menyertakan business_id, kecuali hubungan yang secara eksplisit hanya merupakan prasyarat/pemetaan logis.
+- G3 `document_number_sequences` berelasi dengan business untuk mengalokasikan nomor. G3 tidak memiliki FK ke B10; `order_number` adalah nilai hasil alokasi yang disalin ke B10. Increment sequence dan insert order harus satu transaksi.
+- H2 `license_cache` adalah prasyarat entitlement untuk mengizinkan pembuatan order. H2 tidak mempunyai FK ke B10 dan tidak menyimpan relasi satu-banding-satu dengan order. H24/H17 tetap otoritas server; tidak ada FK lintas database.
+- E12 `partner_program_rules` adalah cache aturan efektif per business. E12 memengaruhi keputusan apakah mode PARTNER_CREDIT dapat digunakan, tetapi tidak mempunyai FK langsung ke B10 atau E13. Pada saat order harus ditemukan tepat satu rule CREDIT yang tervalidasi dan efektif.
+- Dalam mode UNLIMITED, pembuatan order tidak membuat baris E14/E15 dan tidak mendebit E13.
+- Dalam mode PARTNER_CREDIT, satu B10 order mengonsumsi tepat satu kredit dari satu E13 lot melalui tepat satu E14 USE dan tepat satu E15 allocation. Partial UNIQUE pada E14 dan UNIQUE pada E15 membatasi satu pemakaian per order.
+- E14.partner_profile_id harus sama dengan E13.partner_profile_id; E14.credit_lot_id, E14.source_order_id, E15.credit_lot_id, dan E15.order_id harus saling cocok serta berada dalam business yang sama.
+- E13 grant dibuktikan oleh payload dan signature server; E14 GRANT tidak dibuat pada slice M3.
+- E15 wajib berpasangan tepat satu dengan E14 USE sebelum transaksi commit. Trigger memvalidasi kecocokan pasangan ketika E15 dibuat; pemeriksaan akhir cardinality dilakukan oleh repository/use case di dalam transaksi Room yang sama. Ini bukan deferred FK atau deferred trigger.
+- Relasi A6 audit ke aksi pembuatan order merupakan relasi audit/aktor yang dikendalikan transaksi; jangan membuat FK generik ke tabel audit tanpa mengikuti kontrak A6.
+
+### 3. Batas cakupan dan status
+
+- B10–B13 adalah tabel Room v7 yang digunakan kembali; tidak dibuat ulang oleh migration M3.
+- G3 dibuat pada migration v7→v8. H2 dan E11–E15 dibuat pada migration v8→v9 sesuai DEC-127.
+- E11–E15 hanya slice kredit mitra untuk M3. Poin, exchange, reward, dan reversal operasional tidak diaktifkan oleh addendum ini.
+- Tidak ada FK lintas database, termasuk ke central_rule_id, central_license_id, grant_reference_id, grant_signing_key_id, atau central_approval_id.
+- Diagram ini adalah kontrak relasi konseptual/tenant-aware untuk penyusunan implementasi; bukan bukti bahwa Room Entity, SQL triggers, migration, atau runtime telah dibuat atau lulus TECH-VERIFY.
+
