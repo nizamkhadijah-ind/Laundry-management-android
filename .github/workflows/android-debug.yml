@@ -71,46 +71,72 @@ jobs:
       - name: Build Debug APK and export Room schemas
         run: ./gradlew --no-daemon :app:assembleDebug
 
-      - name: Verify Room schema version 7 export
+      - name: Verify current Room schema v8 export
         shell: bash
         run: |
           python3 - <<'PY'
           import json
+          import re
           from pathlib import Path
 
-          expected_path = Path(
-              "app/schemas/com.nizamkhadijah.laundrymanagement.data.local.database.AppDatabase/7.json"
+          expected_version = 8
+          database_source = Path(
+              "app/src/main/java/com/nizamkhadijah/laundrymanagement/data/local/database/AppDatabase.kt"
+          )
+          schema_path = Path(
+              "app/schemas/com.nizamkhadijah.laundrymanagement.data.local.database.AppDatabase/8.json"
           )
 
-          if not expected_path.is_file():
+          if not database_source.is_file():
+              raise SystemExit(f"AppDatabase source does not exist: {database_source}")
+
+          source = database_source.read_text(encoding="utf-8")
+          match = re.search(r"@Database\\([\\s\\S]*?\\bversion\\s*=\\s*(\\d+)", source)
+          if not match:
               raise SystemExit(
-                  f"Expected Room schema version 7 file does not exist: {expected_path}"
+                  f"Could not determine Room @Database version from {database_source}"
+              )
+
+          source_version = int(match.group(1))
+          if source_version != expected_version:
+              raise SystemExit(
+                  f"Expected AppDatabase Room version {expected_version}, "
+                  f"found {source_version} in {database_source}"
+              )
+
+          if not schema_path.is_file():
+              raise SystemExit(
+                  f"Expected Room schema version {expected_version} file does not exist: {schema_path}"
               )
 
           try:
-              data = json.loads(expected_path.read_text(encoding="utf-8"))
+              data = json.loads(schema_path.read_text(encoding="utf-8"))
           except OSError as exc:
               raise SystemExit(
-                  f"Failed to read Room schema version 7 file {expected_path}: {exc}"
+                  f"Failed to read Room schema file {schema_path}: {exc}"
               ) from exc
           except json.JSONDecodeError as exc:
               raise SystemExit(
-                  f"Invalid JSON in Room schema version 7 file {expected_path}: {exc}"
+                  f"Invalid JSON in Room schema file {schema_path}: {exc}"
               ) from exc
 
           if not isinstance(data, dict) or not isinstance(data.get("database"), dict):
               raise SystemExit(
-                  f"Malformed Room schema JSON in {expected_path}: missing 'database' object"
+                  f"Malformed Room schema JSON in {schema_path}: missing 'database' object"
               )
 
-          version = data["database"].get("version")
-          if type(version) is not int or version != 7:
+          schema_version = data["database"].get("version")
+          if type(schema_version) is not int or schema_version != expected_version:
               raise SystemExit(
-                  f"Expected database.version to be integer 7 in {expected_path}, "
-                  f"found {version!r} ({type(version).__name__})"
+                  f"Expected database.version to be integer {expected_version} in {schema_path}, "
+                  f"found {schema_version!r} ({type(schema_version).__name__})"
               )
 
-          print(f"Room schema v7 export verified: {expected_path} (database.version={version})")
+          print(
+              f"Room schema v{expected_version} export verified: "
+              f"{schema_path} (AppDatabase.version={source_version}, "
+              f"database.version={schema_version})"
+          )
           PY
 
       - name: Upload Debug APK
