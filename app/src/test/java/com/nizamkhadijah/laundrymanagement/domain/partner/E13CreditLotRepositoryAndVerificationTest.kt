@@ -1113,4 +1113,448 @@ class E13CreditLotRepositoryAndVerificationTest {
             h.db.close()
         }
     }
+
+    private fun assertAllSixReadApisReject(
+        h: Harness,
+        lotId: String,
+        grantReferenceId: String,
+        partnerProfileId: String,
+        evalTime: Long,
+        expectedFailureCheck: (E13CreditLotFailure) -> Boolean
+    ) {
+        val byId = h.repo.getLotById(h.businessId, lotId)
+        assertTrue("getLotById must reject invalid persisted grant, got $byId", byId is E13CreditLotResult.Rejected)
+        assertTrue(expectedFailureCheck((byId as E13CreditLotResult.Rejected).failure))
+
+        val byRef = h.repo.getLotByGrantReference(h.businessId, grantReferenceId)
+        assertTrue("getLotByGrantReference must reject invalid persisted grant, got $byRef", byRef is E13CreditLotResult.Rejected)
+        assertTrue(expectedFailureCheck((byRef as E13CreditLotResult.Rejected).failure))
+
+        val eval = h.repo.evaluateLotEligibility(h.businessId, lotId, evalTime)
+        assertTrue("evaluateLotEligibility must reject invalid persisted grant, got $eval", eval is E13CreditLotResult.Rejected)
+        assertTrue(expectedFailureCheck((eval as E13CreditLotResult.Rejected).failure))
+
+        val fefo = h.repo.selectNextEligibleFefoLot(h.businessId, partnerProfileId, evalTime)
+        assertTrue("selectNextEligibleFefoLot must reject invalid persisted grant, got $fefo", fefo is E13CreditLotResult.Rejected)
+        assertTrue(expectedFailureCheck((fefo as E13CreditLotResult.Rejected).failure))
+
+        val listPartner = h.repo.listLotsForPartner(h.businessId, partnerProfileId)
+        assertTrue("listLotsForPartner must reject invalid persisted grant, got $listPartner", listPartner is E13CreditLotResult.Rejected)
+        assertTrue(expectedFailureCheck((listPartner as E13CreditLotResult.Rejected).failure))
+
+        val listBusiness = h.repo.listLotsForBusiness(h.businessId)
+        assertTrue("listLotsForBusiness must reject invalid persisted grant, got $listBusiness", listBusiness is E13CreditLotResult.Rejected)
+        assertTrue(expectedFailureCheck((listBusiness as E13CreditLotResult.Rejected).failure))
+    }
+
+    @Test
+    fun `test 21 audit remediation persisted payload modified with matching columns still rejected by signature verification`() {
+        val h = createHarness()
+        try {
+            val grantedAt = E13TestSigningFixture.utcMillis(2025, 3, 15, 10, 0, 0)
+            val expiresAt = E13TestSigningFixture.expectedExpiryUtcMillis(grantedAt)
+            val originalEnv = buildValidSignedEnvelope(
+                h = h,
+                grantReferenceId = "grant-tamper-col-sync",
+                creditsGranted = 10L,
+                grantedAt = grantedAt,
+                expiresAt = expiresAt,
+                rowIdForInsert = "lot-tamper-col-sync"
+            )
+
+            // Craft a persisted row whose payload claims AND table columns were BOTH altered to 999 credits,
+            // while keeping the original ECDSA signature generated for 10 credits.
+            val tamperedPayload = E13TestSigningFixture.buildE13GrantClaimsJson(
+                grantReferenceId = "grant-tamper-col-sync",
+                businessId = h.businessId,
+                partnerProfileId = h.partnerProfileId,
+                creditsGranted = 999L,
+                grantedAt = grantedAt,
+                expiresAt = expiresAt
+            )
+            val tamperedEntity = PartnerCreditLotEntity(
+                id = "lot-tamper-col-sync",
+                businessId = h.businessId,
+                partnerProfileId = h.partnerProfileId,
+                grantReferenceId = "grant-tamper-col-sync",
+                grantPayloadJson = jcs.canonicalizeToString(tamperedPayload).let {
+                    (it as com.nizamkhadijah.laundrymanagement.domain.license.H2VerificationResult.Verified).value
+                },
+                grantSignature = originalEnv.grantSignature,
+                grantSigningKeyId = h.keyId,
+                creditsGranted = 999L,
+                creditsRemaining = 999L,
+                grantedAt = grantedAt,
+                expiresAt = expiresAt,
+                status = PartnerCreditLotStatus.ACTIVE.name
+            )
+            E13TestSigningFixture.insertCreditLotSql(h.db.openHelper.writableDatabase, tamperedEntity)
+
+            val directVerify = h.grantVerifier.verifyPersistedGrant(tamperedEntity)
+            assertTrue(directVerify is E13CreditLotResult.Rejected)
+            assertTrue((directVerify as E13CreditLotResult.Rejected).failure is E13CreditLotFailure.InvalidGrantSignature)
+
+            assertAllSixReadApisReject(
+                h = h,
+                lotId = tamperedEntity.id,
+                grantReferenceId = tamperedEntity.grantReferenceId,
+                partnerProfileId = h.partnerProfileId,
+                evalTime = grantedAt + 1_000L
+            ) { it is E13CreditLotFailure.InvalidGrantSignature }
+        } finally {
+            h.db.close()
+        }
+    }
+
+    @Test
+    fun `test 22 audit remediation persisted signature modified is rejected`() {
+        val h = createHarness()
+        try {
+            val grantedAt = E13TestSigningFixture.utcMillis(2025, 3, 15, 10, 0, 0)
+            val expiresAt = E13TestSigningFixture.expectedExpiryUtcMillis(grantedAt)
+            val validEnv = buildValidSignedEnvelope(
+                h = h,
+                grantReferenceId = "grant-bad-stored-sig",
+                creditsGranted = 8L,
+                grantedAt = grantedAt,
+                expiresAt = expiresAt,
+                rowIdForInsert = "lot-bad-stored-sig"
+            )
+            val sigBytes = Base64.getDecoder().decode(validEnv.grantSignature)
+            sigBytes[sigBytes.lastIndex] = (sigBytes.last().toInt() xor 0xFF).toByte()
+            val corruptedSig = Base64.getEncoder().encodeToString(sigBytes)
+
+            val entity = PartnerCreditLotEntity(
+                id = "lot-bad-stored-sig",
+                businessId = h.businessId,
+                partnerProfileId = h.partnerProfileId,
+                grantReferenceId = "grant-bad-stored-sig",
+                grantPayloadJson = validEnv.rawGrantPayloadJson,
+                grantSignature = corruptedSig,
+                grantSigningKeyId = h.keyId,
+                creditsGranted = 8L,
+                creditsRemaining = 8L,
+                grantedAt = grantedAt,
+                expiresAt = expiresAt,
+                status = PartnerCreditLotStatus.ACTIVE.name
+            )
+            E13TestSigningFixture.insertCreditLotSql(h.db.openHelper.writableDatabase, entity)
+
+            val directVerify = h.grantVerifier.verifyPersistedGrant(entity)
+            assertTrue(directVerify is E13CreditLotResult.Rejected)
+            assertTrue(
+                (directVerify as E13CreditLotResult.Rejected).failure is E13CreditLotFailure.InvalidGrantSignature ||
+                    directVerify.failure is E13CreditLotFailure.MalformedGrantSignature
+            )
+
+            assertAllSixReadApisReject(
+                h = h,
+                lotId = entity.id,
+                grantReferenceId = entity.grantReferenceId,
+                partnerProfileId = h.partnerProfileId,
+                evalTime = grantedAt + 1_000L
+            ) {
+                it is E13CreditLotFailure.InvalidGrantSignature ||
+                    it is E13CreditLotFailure.MalformedGrantSignature
+            }
+
+            // Even retrying the identical grant must fail closed rather than returning IdempotentNoOp for a tampered stored row
+            val retryRes = h.repo.ingestSignedGrant(validEnv)
+            assertTrue(retryRes is E13CreditLotResult.Rejected)
+        } finally {
+            h.db.close()
+        }
+    }
+
+    @Test
+    fun `test 23 audit remediation persisted unknown signing key id is rejected`() {
+        val h = createHarness()
+        try {
+            val grantedAt = E13TestSigningFixture.utcMillis(2025, 3, 15, 10, 0, 0)
+            val expiresAt = E13TestSigningFixture.expectedExpiryUtcMillis(grantedAt)
+            val validEnv = buildValidSignedEnvelope(
+                h = h,
+                grantReferenceId = "grant-unknown-stored-key",
+                creditsGranted = 6L,
+                grantedAt = grantedAt,
+                expiresAt = expiresAt,
+                rowIdForInsert = "lot-unknown-stored-key"
+            )
+            val entity = PartnerCreditLotEntity(
+                id = "lot-unknown-stored-key",
+                businessId = h.businessId,
+                partnerProfileId = h.partnerProfileId,
+                grantReferenceId = "grant-unknown-stored-key",
+                grantPayloadJson = validEnv.rawGrantPayloadJson,
+                grantSignature = validEnv.grantSignature,
+                grantSigningKeyId = "untrusted-or-rotated-unknown-key",
+                creditsGranted = 6L,
+                creditsRemaining = 6L,
+                grantedAt = grantedAt,
+                expiresAt = expiresAt,
+                status = PartnerCreditLotStatus.ACTIVE.name
+            )
+            E13TestSigningFixture.insertCreditLotSql(h.db.openHelper.writableDatabase, entity)
+
+            val directVerify = h.grantVerifier.verifyPersistedGrant(entity)
+            assertTrue(directVerify is E13CreditLotResult.Rejected)
+            assertTrue((directVerify as E13CreditLotResult.Rejected).failure is E13CreditLotFailure.UnknownGrantSigningKey)
+
+            assertAllSixReadApisReject(
+                h = h,
+                lotId = entity.id,
+                grantReferenceId = entity.grantReferenceId,
+                partnerProfileId = h.partnerProfileId,
+                evalTime = grantedAt + 1_000L
+            ) { it is E13CreditLotFailure.UnknownGrantSigningKey }
+        } finally {
+            h.db.close()
+        }
+    }
+
+    @Test
+    fun `test 24 audit remediation persisted valid payload and valid signature are accepted across verifier and all read APIs`() {
+        val h = createHarness()
+        try {
+            val grantedAt = E13TestSigningFixture.utcMillis(2025, 3, 15, 10, 0, 0)
+            val env = buildValidSignedEnvelope(
+                h = h,
+                grantReferenceId = "grant-valid-read-all",
+                creditsGranted = 15L,
+                grantedAt = grantedAt,
+                rowIdForInsert = "lot-valid-read-all"
+            )
+            val persisted = ((h.repo.ingestSignedGrant(env) as E13CreditLotResult.Verified).value
+                as E13GrantIngestionOutcome.Persisted).lot
+
+            val entity = h.db.partnerCreditLotDao().getByIdSync(persisted.id)!!
+            assertTrue(h.grantVerifier.verifyPersistedGrant(entity) is E13CreditLotResult.Verified)
+
+            assertEquals(persisted, (h.repo.getLotById(h.businessId, persisted.id) as E13CreditLotResult.Verified).value)
+            assertEquals(
+                persisted,
+                (h.repo.getLotByGrantReference(h.businessId, persisted.grantReferenceId) as E13CreditLotResult.Verified).value
+            )
+            assertEquals(
+                persisted,
+                (h.repo.evaluateLotEligibility(h.businessId, persisted.id, grantedAt + 1_000L) as E13CreditLotResult.Verified).value
+            )
+            assertEquals(
+                persisted,
+                (h.repo.selectNextEligibleFefoLot(h.businessId, h.partnerProfileId, grantedAt + 1_000L) as E13CreditLotResult.Verified).value
+            )
+            assertEquals(
+                listOf(persisted),
+                (h.repo.listLotsForPartner(h.businessId, h.partnerProfileId) as E13CreditLotResult.Verified).value
+            )
+            assertEquals(
+                listOf(persisted),
+                (h.repo.listLotsForBusiness(h.businessId) as E13CreditLotResult.Verified).value
+            )
+        } finally {
+            h.db.close()
+        }
+    }
+
+    @Test
+    fun `test 25 audit remediation all read APIs reject invalid persisted grant including list APIs when valid lots coexist`() {
+        val h = createHarness()
+        try {
+            val grantedValid = E13TestSigningFixture.utcMillis(2025, 4, 1, 9, 0, 0)
+            val validLot = ((h.repo.ingestSignedGrant(
+                buildValidSignedEnvelope(
+                    h = h,
+                    grantReferenceId = "grant-valid-sibling",
+                    partnerProfileId = h.partnerProfileId,
+                    creditsGranted = 5L,
+                    grantedAt = grantedValid,
+                    rowIdForInsert = "lot-valid-sibling"
+                )
+            ) as E13CreditLotResult.Verified).value as E13GrantIngestionOutcome.Persisted).lot
+
+            // Insert a second lot for partner B whose payload has wrong purpose (E11 instead of E13),
+            // even though it was signed with the known key and matches every column.
+            val grantedBad = E13TestSigningFixture.utcMillis(2025, 2, 1, 9, 0, 0)
+            val expiresBad = E13TestSigningFixture.expectedExpiryUtcMillis(grantedBad)
+            val wrongPurposeJson = E13TestSigningFixture.buildE13GrantClaimsJson(
+                purpose = EcdsaPartnerProfileSyncAuthenticator.PURPOSE_E11_PARTNER_SYNC_V1,
+                grantReferenceId = "grant-wrong-purpose-persisted",
+                businessId = h.businessId,
+                partnerProfileId = h.secondPartnerProfileId,
+                creditsGranted = 4L,
+                grantedAt = grantedBad,
+                expiresAt = expiresBad
+            )
+            val wrongPurposeEnv = E13TestSigningFixture.buildSignedGrantEnvelope(
+                expectedBusinessId = h.businessId,
+                expectedPartnerProfileId = h.secondPartnerProfileId,
+                rawGrantPayloadJson = wrongPurposeJson,
+                keyId = h.keyId,
+                keyPair = h.keyPair
+            )
+            val badEntity = PartnerCreditLotEntity(
+                id = "lot-wrong-purpose-persisted",
+                businessId = h.businessId,
+                partnerProfileId = h.secondPartnerProfileId,
+                grantReferenceId = "grant-wrong-purpose-persisted",
+                grantPayloadJson = wrongPurposeJson,
+                grantSignature = wrongPurposeEnv.grantSignature,
+                grantSigningKeyId = h.keyId,
+                creditsGranted = 4L,
+                creditsRemaining = 4L,
+                grantedAt = grantedBad,
+                expiresAt = expiresBad,
+                status = PartnerCreditLotStatus.ACTIVE.name
+            )
+            E13TestSigningFixture.insertCreditLotSql(h.db.openHelper.writableDatabase, badEntity)
+
+            assertAllSixReadApisReject(
+                h = h,
+                lotId = badEntity.id,
+                grantReferenceId = badEntity.grantReferenceId,
+                partnerProfileId = h.secondPartnerProfileId,
+                evalTime = grantedValid + 1_000L
+            ) { it is E13CreditLotFailure.InvalidGrantPurpose }
+
+            // Partner A reads still work cleanly when Partner A has no corrupted lots
+            assertEquals(
+                listOf(validLot),
+                (h.repo.listLotsForPartner(h.businessId, h.partnerProfileId) as E13CreditLotResult.Verified).value
+            )
+        } finally {
+            h.db.close()
+        }
+    }
+
+    @Test
+    fun `test 26 audit remediation FEFO fails closed when earliest candidate is invalid and never falls through to next lot`() {
+        val h = createHarness()
+        try {
+            // Later valid lot (expires later -> 2026-06-01)
+            val laterGrant = E13TestSigningFixture.utcMillis(2025, 6, 1, 9, 0, 0)
+            h.repo.ingestSignedGrant(
+                buildValidSignedEnvelope(
+                    h = h,
+                    grantReferenceId = "grant-fefo-valid-later",
+                    creditsGranted = 10L,
+                    grantedAt = laterGrant,
+                    rowIdForInsert = "lot-fefo-valid-later"
+                )
+            )
+
+            // Earlier corrupted candidate (expires earlier -> 2026-02-01), with altered signature
+            val earlierGrant = E13TestSigningFixture.utcMillis(2025, 2, 1, 9, 0, 0)
+            val earlierExpiry = E13TestSigningFixture.expectedExpiryUtcMillis(earlierGrant)
+            val earlierEnv = buildValidSignedEnvelope(
+                h = h,
+                grantReferenceId = "grant-fefo-corrupt-earliest",
+                creditsGranted = 5L,
+                grantedAt = earlierGrant,
+                expiresAt = earlierExpiry,
+                rowIdForInsert = "lot-fefo-corrupt-earliest"
+            )
+            val sigBytes = Base64.getDecoder().decode(earlierEnv.grantSignature)
+            sigBytes[sigBytes.lastIndex] = (sigBytes.last().toInt() xor 0xFF).toByte()
+            val corruptedEarliest = PartnerCreditLotEntity(
+                id = "lot-fefo-corrupt-earliest",
+                businessId = h.businessId,
+                partnerProfileId = h.partnerProfileId,
+                grantReferenceId = "grant-fefo-corrupt-earliest",
+                grantPayloadJson = earlierEnv.rawGrantPayloadJson,
+                grantSignature = Base64.getEncoder().encodeToString(sigBytes),
+                grantSigningKeyId = h.keyId,
+                creditsGranted = 5L,
+                creditsRemaining = 5L,
+                grantedAt = earlierGrant,
+                expiresAt = earlierExpiry,
+                status = PartnerCreditLotStatus.ACTIVE.name
+            )
+            E13TestSigningFixture.insertCreditLotSql(h.db.openHelper.writableDatabase, corruptedEarliest)
+
+            // FEFO candidate #1 is corruptedEarliest -> MUST fail closed and NEVER select lot-fefo-valid-later
+            val fefoResult = h.repo.selectNextEligibleFefoLot(
+                businessId = h.businessId,
+                partnerProfileId = h.partnerProfileId,
+                atUtcMillis = laterGrant + 1_000L
+            )
+            assertTrue("Expected FEFO fail-closed Rejected, got $fefoResult", fefoResult is E13CreditLotResult.Rejected)
+            val failure = (fefoResult as E13CreditLotResult.Rejected).failure
+            assertTrue(
+                "Expected signature failure from corrupted FEFO candidate, got $failure",
+                failure is E13CreditLotFailure.InvalidGrantSignature ||
+                    failure is E13CreditLotFailure.MalformedGrantSignature
+            )
+        } finally {
+            h.db.close()
+        }
+    }
+
+    @Test
+    fun `test 27 audit remediation existing idempotency works across repeated grant ingestion`() {
+        val h = createHarness()
+        try {
+            val env = buildValidSignedEnvelope(
+                h = h,
+                grantReferenceId = "grant-remediation-idempotent",
+                creditsGranted = 14L,
+                rowIdForInsert = "lot-remediation-idempotent"
+            )
+            val first = (h.repo.ingestSignedGrant(env) as E13CreditLotResult.Verified).value
+            assertTrue(first is E13GrantIngestionOutcome.Persisted)
+
+            val second = (h.repo.ingestSignedGrant(env.copy(rowIdForInsert = "lot-should-ignore"))
+                as E13CreditLotResult.Verified).value
+            assertTrue(second is E13GrantIngestionOutcome.IdempotentNoOp)
+            assertEquals(first.lot, second.lot)
+            assertEquals(1, runBlocking { h.db.partnerCreditLotDao().countAll() })
+        } finally {
+            h.db.close()
+        }
+    }
+
+    @Test
+    fun `test 28 audit remediation consumed credits_remaining and DEPLETED status are preserved when identical grant is re-ingested`() {
+        val h = createHarness()
+        try {
+            val grantedAt = E13TestSigningFixture.utcMillis(2025, 3, 15, 10, 0, 0)
+            val env = buildValidSignedEnvelope(
+                h = h,
+                grantReferenceId = "grant-preserve-consumed",
+                creditsGranted = 10L,
+                grantedAt = grantedAt,
+                rowIdForInsert = "lot-preserve-consumed"
+            )
+            val initial = ((h.repo.ingestSignedGrant(env) as E13CreditLotResult.Verified).value
+                as E13GrantIngestionOutcome.Persisted).lot
+            assertEquals(10L, initial.creditsRemaining)
+
+            // Partial consumption (10 -> 3 remaining, still ACTIVE)
+            h.db.openHelper.writableDatabase.execSQL(
+                "UPDATE partner_credit_lots SET credits_remaining = 3 WHERE id = ?",
+                arrayOf(initial.id)
+            )
+            val retryPartial = (h.repo.ingestSignedGrant(env) as E13CreditLotResult.Verified).value
+            assertTrue(retryPartial is E13GrantIngestionOutcome.IdempotentNoOp)
+            assertEquals(10L, retryPartial.lot.creditsGranted)
+            assertEquals(3L, retryPartial.lot.creditsRemaining)
+            assertEquals(PartnerCreditLotStatus.ACTIVE, retryPartial.lot.status)
+
+            // Full depletion (3 -> 0 remaining, DEPLETED)
+            h.db.openHelper.writableDatabase.execSQL(
+                "UPDATE partner_credit_lots SET credits_remaining = 0, status = 'DEPLETED' WHERE id = ?",
+                arrayOf(initial.id)
+            )
+            val retryDepleted = (h.repo.ingestSignedGrant(env) as E13CreditLotResult.Verified).value
+            assertTrue(retryDepleted is E13GrantIngestionOutcome.IdempotentNoOp)
+            assertEquals(10L, retryDepleted.lot.creditsGranted)
+            assertEquals(0L, retryDepleted.lot.creditsRemaining)
+            assertEquals(PartnerCreditLotStatus.DEPLETED, retryDepleted.lot.status)
+
+            val reloaded = (h.repo.getLotById(h.businessId, initial.id) as E13CreditLotResult.Verified).value!!
+            assertEquals(0L, reloaded.creditsRemaining)
+            assertEquals(PartnerCreditLotStatus.DEPLETED, reloaded.status)
+        } finally {
+            h.db.close()
+        }
+    }
 }

@@ -203,51 +203,53 @@ sealed interface VerifiedPartnerCreditGrant {
             )
         }
 
-        internal fun parseAndValidateEntityClaimsBinding(
+        internal fun verifyPersistedEntityGrant(
             entity: PartnerCreditLotEntity,
             jcsCanonicalizer: H2JcsCanonicalizer,
+            keyRegistry: PartnerGrantPinnedPublicKeyRegistry,
             expiryCalculator: PartnerCreditExpiryCalculator
-        ): E13CreditLotResult<PartnerCreditGrantClaims> {
-            val jcsCheck = jcsCanonicalizer.canonicalizeToString(entity.grantPayloadJson)
-            if (jcsCheck is H2VerificationResult.Rejected) {
-                return E13CreditLotResult.Rejected(mapJcsFailure(jcsCheck.failure))
+        ): E13CreditLotResult<VerifiedPartnerCreditGrant> {
+            if (entity.id.isBlank() ||
+                entity.businessId.isBlank() ||
+                entity.partnerProfileId.isBlank() ||
+                entity.grantReferenceId.isBlank()
+            ) {
+                return E13CreditLotResult.Rejected(
+                    E13CreditLotFailure.CorruptedLotRecord(
+                        lotId = entity.id,
+                        reason = "Persisted lot '${entity.id}' is missing required identity columns."
+                    )
+                )
             }
-            val claims = when (val parsed = parseStrictGrantClaims(entity.grantPayloadJson)) {
-                is E13CreditLotResult.Verified -> parsed.value
-                is E13CreditLotResult.Rejected -> return parsed
+            if (entity.grantSignature.isBlank()) {
+                return E13CreditLotResult.Rejected(
+                    E13CreditLotFailure.MalformedGrantSignature(
+                        "Persisted lot '${entity.id}' has blank grant_signature."
+                    )
+                )
             }
-            val mismatch = validateClaimsAgainstColumns(
-                claims = claims,
-                expected = E13ExpectedLotColumns(
-                    businessId = entity.businessId,
-                    partnerProfileId = entity.partnerProfileId,
-                    grantReferenceId = entity.grantReferenceId,
-                    creditsGranted = entity.creditsGranted,
-                    grantedAt = entity.grantedAt,
-                    expiresAt = entity.expiresAt
+            return verifyAndCreate(
+                jcsCanonicalizer = jcsCanonicalizer,
+                keyRegistry = keyRegistry,
+                expiryCalculator = expiryCalculator,
+                envelope = SignedPartnerCreditGrantEnvelope(
+                    expectedBusinessId = entity.businessId,
+                    expectedPartnerProfileId = entity.partnerProfileId,
+                    rawGrantPayloadJson = entity.grantPayloadJson,
+                    grantSignature = entity.grantSignature,
+                    signatureAlgorithm = E13CreditLotContract.SIGNATURE_ALGORITHM_ECDSA_P256_SHA256,
+                    grantSigningKeyId = entity.grantSigningKeyId,
+                    expectedColumns = E13ExpectedLotColumns(
+                        businessId = entity.businessId,
+                        partnerProfileId = entity.partnerProfileId,
+                        grantReferenceId = entity.grantReferenceId,
+                        creditsGranted = entity.creditsGranted,
+                        grantedAt = entity.grantedAt,
+                        expiresAt = entity.expiresAt
+                    ),
+                    rowIdForInsert = null
                 )
             )
-            if (mismatch != null) {
-                return E13CreditLotResult.Rejected(
-                    E13CreditLotFailure.CorruptedLotRecord(
-                        lotId = entity.id,
-                        reason = "Persisted lot '${entity.id}' violates claim-to-column binding: ${mismatch.reason}"
-                    )
-                )
-            }
-            val expectedExpiry = when (val exp = expiryCalculator.calculateExpiryUtcMillis(claims.grantedAt)) {
-                is E13CreditLotResult.Verified -> exp.value
-                is E13CreditLotResult.Rejected -> return exp
-            }
-            if (claims.expiresAt != expectedExpiry) {
-                return E13CreditLotResult.Rejected(
-                    E13CreditLotFailure.CorruptedLotRecord(
-                        lotId = entity.id,
-                        reason = "Persisted lot '${entity.id}' expires_at (${claims.expiresAt}) violates 12-month UTC contract ($expectedExpiry)."
-                    )
-                )
-            }
-            return E13CreditLotResult.Verified(claims)
         }
 
         private fun validateClaimsAgainstColumns(
@@ -618,7 +620,7 @@ sealed interface VerifiedPartnerCreditGrant {
 interface PartnerCreditGrantVerifier {
     fun verifySignedGrant(envelope: SignedPartnerCreditGrantEnvelope): E13CreditLotResult<VerifiedPartnerCreditGrant>
 
-    fun verifyEntityClaimsBinding(entity: PartnerCreditLotEntity): E13CreditLotResult<PartnerCreditGrantClaims>
+    fun verifyPersistedGrant(entity: PartnerCreditLotEntity): E13CreditLotResult<VerifiedPartnerCreditGrant>
 }
 
 class EcdsaPartnerCreditGrantVerifier(
@@ -638,12 +640,13 @@ class EcdsaPartnerCreditGrantVerifier(
         )
     }
 
-    override fun verifyEntityClaimsBinding(
+    override fun verifyPersistedGrant(
         entity: PartnerCreditLotEntity
-    ): E13CreditLotResult<PartnerCreditGrantClaims> {
-        return VerifiedPartnerCreditGrant.parseAndValidateEntityClaimsBinding(
+    ): E13CreditLotResult<VerifiedPartnerCreditGrant> {
+        return VerifiedPartnerCreditGrant.verifyPersistedEntityGrant(
             entity = entity,
             jcsCanonicalizer = jcsCanonicalizer,
+            keyRegistry = keyRegistry,
             expiryCalculator = expiryCalculator
         )
     }

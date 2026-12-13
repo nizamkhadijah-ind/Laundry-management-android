@@ -4,6 +4,7 @@ import android.database.sqlite.SQLiteConstraintException
 import android.database.sqlite.SQLiteException
 import com.nizamkhadijah.laundrymanagement.data.local.dao.RepositoryOnlyCreditLotDaoWrite
 import com.nizamkhadijah.laundrymanagement.data.local.database.AppDatabase
+import com.nizamkhadijah.laundrymanagement.data.local.entity.PartnerCreditLotEntity
 import com.nizamkhadijah.laundrymanagement.domain.license.H2JcsCanonicalizer
 import com.nizamkhadijah.laundrymanagement.domain.partner.DefaultPartnerCreditLotEligibilityEvaluator
 import com.nizamkhadijah.laundrymanagement.domain.partner.E13CreditLotFailure
@@ -93,7 +94,8 @@ class RoomPartnerCreditLotRepository(
                         access = RepoWriteAccess,
                         verified = verified,
                         candidateLotId = candidateLotId,
-                        jcsCanonicalizer = jcsCanonicalizer
+                        jcsCanonicalizer = jcsCanonicalizer,
+                        grantVerifier = grantVerifier
                     )
                 }
             } catch (e: SQLiteConstraintException) {
@@ -140,18 +142,11 @@ class RoomPartnerCreditLotRepository(
             ?: return E13CreditLotResult.Rejected(
                 E13CreditLotFailure.LotNotFound(businessId = businessId, lotId = lotId)
             )
-        val domain = entity.toDomainOrNull()
-            ?: return E13CreditLotResult.Rejected(
-                E13CreditLotFailure.CorruptedLotRecord(
-                    lotId = entity.id,
-                    reason = "Stored E13 lot '${entity.id}' violates physical invariants."
-                )
-            )
-        val claimsCheck = grantVerifier.verifyEntityClaimsBinding(entity)
-        if (claimsCheck is E13CreditLotResult.Rejected) {
-            return claimsCheck
+        val validatedLot = when (val validation = validatePersistedLot(entity)) {
+            is E13CreditLotResult.Verified -> validation.value
+            is E13CreditLotResult.Rejected -> return validation
         }
-        return eligibilityEvaluator.evaluateEligibility(domain, atUtcMillis)
+        return eligibilityEvaluator.evaluateEligibility(validatedLot, atUtcMillis)
     }
 
     override fun selectNextEligibleFefoLot(
@@ -198,18 +193,13 @@ class RoomPartnerCreditLotRepository(
             )
         )
 
-        val domain = candidate.toDomainOrNull()
-            ?: return E13CreditLotResult.Rejected(
-                E13CreditLotFailure.CorruptedLotRecord(
-                    lotId = candidate.id,
-                    reason = "Selected E13 FEFO lot '${candidate.id}' violates physical invariants."
-                )
-            )
-        val claimsCheck = grantVerifier.verifyEntityClaimsBinding(candidate)
-        if (claimsCheck is E13CreditLotResult.Rejected) {
-            return claimsCheck
+        // Fail-closed: if the selected FEFO candidate fails persisted grant integrity verification,
+        // reject immediately and never skip forward to a subsequent lot.
+        val validatedLot = when (val validation = validatePersistedLot(candidate)) {
+            is E13CreditLotResult.Verified -> validation.value
+            is E13CreditLotResult.Rejected -> return validation
         }
-        return eligibilityEvaluator.evaluateEligibility(domain, atUtcMillis)
+        return eligibilityEvaluator.evaluateEligibility(validatedLot, atUtcMillis)
     }
 
     override fun getLotById(
@@ -228,18 +218,7 @@ class RoomPartnerCreditLotRepository(
         }
         val entity = creditLotDao.getByIdInBusinessSync(businessId, lotId)
             ?: return E13CreditLotResult.Verified(null)
-        val domain = entity.toDomainOrNull()
-            ?: return E13CreditLotResult.Rejected(
-                E13CreditLotFailure.CorruptedLotRecord(
-                    lotId = entity.id,
-                    reason = "Stored E13 lot '${entity.id}' violates physical invariants."
-                )
-            )
-        val claimsCheck = grantVerifier.verifyEntityClaimsBinding(entity)
-        if (claimsCheck is E13CreditLotResult.Rejected) {
-            return claimsCheck
-        }
-        return E13CreditLotResult.Verified(domain)
+        return validatePersistedLot(entity)
     }
 
     override fun getLotByGrantReference(
@@ -258,18 +237,7 @@ class RoomPartnerCreditLotRepository(
         }
         val entity = creditLotDao.getByGrantReferenceSync(businessId, grantReferenceId)
             ?: return E13CreditLotResult.Verified(null)
-        val domain = entity.toDomainOrNull()
-            ?: return E13CreditLotResult.Rejected(
-                E13CreditLotFailure.CorruptedLotRecord(
-                    lotId = entity.id,
-                    reason = "Stored E13 lot '${entity.id}' violates physical invariants."
-                )
-            )
-        val claimsCheck = grantVerifier.verifyEntityClaimsBinding(entity)
-        if (claimsCheck is E13CreditLotResult.Rejected) {
-            return claimsCheck
-        }
-        return E13CreditLotResult.Verified(domain)
+        return validatePersistedLot(entity)
     }
 
     override fun listLotsForPartner(
@@ -286,19 +254,7 @@ class RoomPartnerCreditLotRepository(
                 E13CreditLotFailure.InvalidInput("partner_profile_id", "partner_profile_id must not be blank.")
             )
         }
-        val entities = creditLotDao.listByPartnerSync(businessId, partnerProfileId)
-        val mapped = ArrayList<PartnerCreditLot>(entities.size)
-        for (entity in entities) {
-            val domain = entity.toDomainOrNull()
-                ?: return E13CreditLotResult.Rejected(
-                    E13CreditLotFailure.CorruptedLotRecord(
-                        lotId = entity.id,
-                        reason = "Stored E13 lot '${entity.id}' violates physical invariants."
-                    )
-                )
-            mapped.add(domain)
-        }
-        return E13CreditLotResult.Verified(mapped)
+        return validateAndMapLotList(creditLotDao.listByPartnerSync(businessId, partnerProfileId))
     }
 
     override fun listLotsForBusiness(
@@ -309,19 +265,37 @@ class RoomPartnerCreditLotRepository(
                 E13CreditLotFailure.InvalidInput("business_id", "business_id must not be blank.")
             )
         }
-        val entities = creditLotDao.listByBusinessSync(businessId)
+        return validateAndMapLotList(creditLotDao.listByBusinessSync(businessId))
+    }
+
+    private fun validateAndMapLotList(
+        entities: List<PartnerCreditLotEntity>
+    ): E13CreditLotResult<List<PartnerCreditLot>> {
         val mapped = ArrayList<PartnerCreditLot>(entities.size)
         for (entity in entities) {
-            val domain = entity.toDomainOrNull()
-                ?: return E13CreditLotResult.Rejected(
-                    E13CreditLotFailure.CorruptedLotRecord(
-                        lotId = entity.id,
-                        reason = "Stored E13 lot '${entity.id}' violates physical invariants."
-                    )
-                )
-            mapped.add(domain)
+            when (val validation = validatePersistedLot(entity)) {
+                is E13CreditLotResult.Verified -> mapped.add(validation.value)
+                is E13CreditLotResult.Rejected -> return validation
+            }
         }
         return E13CreditLotResult.Verified(mapped)
+    }
+
+    private fun validatePersistedLot(
+        entity: PartnerCreditLotEntity
+    ): E13CreditLotResult<PartnerCreditLot> {
+        val domain = entity.toDomainOrNull()
+            ?: return E13CreditLotResult.Rejected(
+                E13CreditLotFailure.CorruptedLotRecord(
+                    lotId = entity.id,
+                    reason = "Stored E13 lot '${entity.id}' violates physical invariants."
+                )
+            )
+        val grantCheck = grantVerifier.verifyPersistedGrant(entity)
+        if (grantCheck is E13CreditLotResult.Rejected) {
+            return grantCheck
+        }
+        return E13CreditLotResult.Verified(domain)
     }
 
     companion object {

@@ -13,6 +13,7 @@ import com.nizamkhadijah.laundrymanagement.domain.license.H2VerificationResult
 import com.nizamkhadijah.laundrymanagement.domain.partner.E13CreditLotFailure
 import com.nizamkhadijah.laundrymanagement.domain.partner.E13CreditLotResult
 import com.nizamkhadijah.laundrymanagement.domain.partner.E13GrantIngestionOutcome
+import com.nizamkhadijah.laundrymanagement.domain.partner.PartnerCreditGrantVerifier
 import com.nizamkhadijah.laundrymanagement.domain.partner.PartnerCreditLotStatus
 import com.nizamkhadijah.laundrymanagement.domain.partner.VerifiedPartnerCreditGrant
 import com.nizamkhadijah.laundrymanagement.domain.partner.toDomainOrNull
@@ -35,7 +36,8 @@ abstract class PartnerCreditLotDao {
     protected open fun executeIngestVerifiedGrantRawSync(
         verified: VerifiedPartnerCreditGrant,
         candidateLotId: String,
-        jcsCanonicalizer: H2JcsCanonicalizer
+        jcsCanonicalizer: H2JcsCanonicalizer,
+        grantVerifier: PartnerCreditGrantVerifier
     ): E13CreditLotResult<E13GrantIngestionOutcome> {
         val existing = getByGrantReferenceSync(verified.businessId, verified.grantReferenceId)
         if (existing != null) {
@@ -69,6 +71,11 @@ abstract class PartnerCreditLotDao {
                         grantReferenceId = verified.grantReferenceId
                     )
                 )
+            }
+
+            val existingIntegrity = grantVerifier.verifyPersistedGrant(existing)
+            if (existingIntegrity is E13CreditLotResult.Rejected) {
+                return existingIntegrity
             }
 
             val existingDomain = existing.toDomainOrNull()
@@ -120,7 +127,8 @@ abstract class PartnerCreditLotDao {
         access: E13CreditLotDaoWriteAccess,
         verified: VerifiedPartnerCreditGrant,
         candidateLotId: String,
-        jcsCanonicalizer: H2JcsCanonicalizer
+        jcsCanonicalizer: H2JcsCanonicalizer,
+        grantVerifier: PartnerCreditGrantVerifier
     ): E13CreditLotResult<E13GrantIngestionOutcome> {
         check(RoomPartnerCreditLotRepository.isAuthorizedWriteAccess(access)) {
             "Unauthorized direct call to PartnerCreditLotDao.persistVerifiedGrantSync."
@@ -136,7 +144,8 @@ abstract class PartnerCreditLotDao {
         return executeIngestVerifiedGrantRawSync(
             verified = verified,
             candidateLotId = candidateLotId,
-            jcsCanonicalizer = jcsCanonicalizer
+            jcsCanonicalizer = jcsCanonicalizer,
+            grantVerifier = grantVerifier
         )
     }
 
