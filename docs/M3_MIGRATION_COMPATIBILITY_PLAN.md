@@ -2,7 +2,7 @@
 
 **Status:** SPECIFICATION READY; migrations not implemented.  
 **Baseline:** Room v7, existing migration history v1→v7.  
-**Normative:** DEC-127, DEC-130, DEC-132, DEC-133, DEC-134, DEC-135, DEC-136, DOC-038 migration plan, M1-08 G3 contract, DOC-045, Domain E/H physical specifications.
+**Normative:** DEC-127, DEC-130, DEC-132–145, DOC-038 migration plan, M1-08 G3 contract, DOC-045, Domain E/H physical specifications.
 
 ## 1. Version sequence revised before implementation
 
@@ -36,7 +36,7 @@ H2 is required to authorize order_create offline from a signed, versioned entitl
 
 ## 4. M3 transaction compatibility
 
-The single new-order transaction must atomically include B10–B12, G3 allocation, H2 entitlement read/validation, conditional E13–E15, and A6 audit. Validate current actor/session, tenant, and create permission first; then check idempotency key + canonical payload hash BEFORE entitlement expiry and credit availability. Same key+same hash returns the existing order subject to current access authorization; same key+different hash conflicts. Only a new key proceeds to H2 and credit checks. If H2 mode is UNLIMITED, skip E13–E15. If mode is PARTNER_CREDIT, require E11 ACTIVE, E12 CREDIT rule and exactly one FEFO E13 lot; decrement one credit and create one E14 USE + one E15 allocation. If H2/entitlement cannot be verified for a new request, fail closed. No remote network request inside the transaction. The G3 allocator is called inside this transaction; it must never commit independently.
+The single new-order transaction must atomically include B10–B12, G3 allocation, H2 entitlement read/validation, conditional E13–E15, and A6 audit. Validate current actor/session, tenant, and create permission first; then check idempotency key + canonical payload hash BEFORE entitlement expiry and credit availability. Same key+same hash returns the existing order subject to current access authorization; same key+different hash conflicts. Only a new key proceeds to H2 and credit checks. If H2 mode is UNLIMITED, skip E13–E15. If mode is PARTNER_CREDIT, require E11 ACTIVE, exactly one effective validated E12 CREDIT rule, then select the first eligible E13 lot by FEFO (multiple eligible lots are allowed); decrement one credit and create one E14 USE + one E15 allocation. If H2/entitlement cannot be verified for a new request, fail closed. No remote network request inside the transaction. The G3 allocator is called inside this transaction; it must never commit independently.
 
 ## 5. Preservation and rollback
 
