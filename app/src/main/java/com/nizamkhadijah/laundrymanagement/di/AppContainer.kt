@@ -28,6 +28,7 @@ import com.nizamkhadijah.laundrymanagement.data.repository.UserRepository
 import com.nizamkhadijah.laundrymanagement.data.repository.UserRepositoryImpl
 import com.nizamkhadijah.laundrymanagement.data.repository.UserSessionRepository
 import com.nizamkhadijah.laundrymanagement.data.repository.UserSessionRepositoryImpl
+import com.nizamkhadijah.laundrymanagement.data.repository.OrderCreationRepositoryImpl
 import com.nizamkhadijah.laundrymanagement.data.repository.RoomH2LicensePersistenceBoundary
 import com.nizamkhadijah.laundrymanagement.data.repository.RoomPartnerCreditLedgerRepository
 import com.nizamkhadijah.laundrymanagement.data.repository.RoomPartnerCreditLotRepository
@@ -45,6 +46,9 @@ import com.nizamkhadijah.laundrymanagement.domain.license.Rfc8785JcsCanonicalize
 import com.nizamkhadijah.laundrymanagement.domain.license.StrictJsonH2ClaimsParser
 import com.nizamkhadijah.laundrymanagement.domain.license.SystemH2Clock
 import com.nizamkhadijah.laundrymanagement.domain.numbering.DocumentNumberSequenceAllocator
+import com.nizamkhadijah.laundrymanagement.domain.order.OrderCanonicalPayloadHasher
+import com.nizamkhadijah.laundrymanagement.domain.order.OrderCreationCalculator
+import com.nizamkhadijah.laundrymanagement.domain.order.OrderCreationRepository
 import com.nizamkhadijah.laundrymanagement.domain.partner.AppPartnerGrantPinnedPublicKeyRegistry
 import com.nizamkhadijah.laundrymanagement.domain.partner.EcdsaPartnerCreditGrantVerifier
 import com.nizamkhadijah.laundrymanagement.domain.partner.EcdsaPartnerProfileSyncAuthenticator
@@ -259,6 +263,26 @@ class AppContainer(context: Context) {
         RoomPartnerCreditLedgerRepository(
             database = database,
             grantVerifier = partnerCreditGrantVerifier
+        )
+    }
+
+    val orderCreationCalculator: OrderCreationCalculator by lazy {
+        OrderCreationCalculator(
+            payloadHasher = OrderCanonicalPayloadHasher(jcsCanonicalizer = h2JcsCanonicalizer),
+            jcsCanonicalizer = h2JcsCanonicalizer
+        )
+    }
+
+    val orderCreationRepository: OrderCreationRepository by lazy {
+        OrderCreationRepositoryImpl(
+            database = database,
+            sessionStore = processAuthSessionStore,
+            documentNumberSequenceAllocator = documentNumberSequenceAllocator,
+            h2LicenseVerificationService = h2LicenseVerificationService,
+            perfumePartnerProfileRepository = perfumePartnerProfileRepository,
+            partnerProgramRuleRepository = partnerProgramRuleRepository,
+            partnerCreditLotRepository = partnerCreditLotRepository,
+            calculator = orderCreationCalculator
         )
     }
 

@@ -63,6 +63,7 @@ object AuditAction {
     const val SERVICE_ADDITIONAL_FEE_UPDATED = "SERVICE_ADDITIONAL_FEE_UPDATED"
     const val SERVICE_ADDITIONAL_FEE_STATUS_CHANGED = "SERVICE_ADDITIONAL_FEE_STATUS_CHANGED"
     const val SERVICE_ADDITIONAL_FEE_DELETED = "SERVICE_ADDITIONAL_FEE_DELETED"
+    const val ORDER_CREATED = "ORDER_CREATED"
 }
 
 object AuditEntityType {
@@ -80,6 +81,7 @@ object AuditEntityType {
     const val SERVICE = "SERVICE"
     const val SERVICE_VARIANT = "SERVICE_VARIANT"
     const val SERVICE_ADDITIONAL_FEE = "SERVICE_ADDITIONAL_FEE"
+    const val ORDER = "ORDER"
 }
 
 data class AuditLog(

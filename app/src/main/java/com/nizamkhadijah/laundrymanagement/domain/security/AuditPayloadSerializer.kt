@@ -340,6 +340,23 @@ object AuditPayloadSerializer {
             "name",
             "applicability_scope",
             "status"
+        ),
+        AuditAction.ORDER_CREATED to setOf(
+            "order_id",
+            "order_number",
+            "customer_id",
+            "order_status",
+            "payment_status",
+            "subtotal",
+            "discount_total",
+            "additional_fee_total",
+            "grand_total",
+            "item_count",
+            "adjustment_count",
+            "entitlement_mode",
+            "idempotency_key",
+            "payload_hash",
+            "estimated_completion_at"
         )
     )
 

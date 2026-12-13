@@ -16,6 +16,7 @@ import com.nizamkhadijah.laundrymanagement.data.local.dao.CustomerPreferenceDao
 import com.nizamkhadijah.laundrymanagement.data.local.dao.DocumentNumberSequenceDao
 import com.nizamkhadijah.laundrymanagement.data.local.dao.LicenseCacheDao
 import com.nizamkhadijah.laundrymanagement.data.local.dao.OnboardingProgressDao
+import com.nizamkhadijah.laundrymanagement.data.local.dao.OrderDao
 import com.nizamkhadijah.laundrymanagement.data.local.dao.OrderReferenceDao
 import com.nizamkhadijah.laundrymanagement.data.local.dao.PartnerCreditLotDao
 import com.nizamkhadijah.laundrymanagement.data.local.dao.PartnerCreditTransactionDao
@@ -126,6 +127,8 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun serviceAdditionalFeeDao(): ServiceAdditionalFeeDao
 
     abstract fun orderReferenceDao(): OrderReferenceDao
+
+    abstract fun orderDao(): OrderDao
 
     abstract fun documentNumberSequenceDao(): DocumentNumberSequenceDao
 
