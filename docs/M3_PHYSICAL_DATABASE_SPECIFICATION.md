@@ -1,20 +1,20 @@
 # M3 — Physical Database Specification
 
-**Status:** SPECIFICATION RESOLVED FOR IMPLEMENTATION; Room migration and runtime TECH-VERIFY OPEN.  
+**Status:** SPECIFICATION RESOLVED FOR IMPLEMENTATION; G3 v7→v8 IMPLEMENTED; H2 + E11–E15 v8→v9 and M3 runtime TECH-VERIFY OPEN.  
 **Database:** Local SQLite/Room only. No cross-database foreign keys.  
 **Normative:** DOC-045, DOC-033, Domain E Physical Database Specification, Data Dictionary Final, ERD Induk Final, DEC-098–101, DEC-104, DEC-127–145.
 
 ## 1. Schema scope
 
-M3 reuses existing Room v7 tables B10–B13; do not recreate them. Required new prerequisite tables are G3, H2 license_cache, and the minimum partner-credit slice E11–E15. E1–E10, E16–E28, G4–G25, and all server tables remain outside this migration unless separately approved.
+M3 reuses existing B10–B13 tables carried forward unchanged from Room v7 into the current Room v8 baseline; do not recreate them. G3 was added by the completed v7→v8 migration. The only new tables in the M3 v8→v9 migration are H2 license_cache and the minimum partner-credit slice E11–E15. E1–E10, E16–E28, G4–G25, and all server tables remain outside this migration unless separately approved.
 
 | Table | Role | State |
 |---|---|---|
-| B10 orders | Current order header | Room v7 |
-| B11 order_items | Service lines and immutable snapshots | Room v7 |
-| B12 order_adjustments | Item/order adjustments | Room v7 |
-| B13 order_revisions | Append-only revision history | Room v7 |
-| G3 document_number_sequences | Atomic display-number sequence | Planned v8 |
+| B10 orders | Current order header; retained from v7 | Existing in Room v8 |
+| B11 order_items | Service lines and immutable snapshots; retained from v7 | Existing in Room v8 |
+| B12 order_adjustments | Item/order adjustments; retained from v7 | Existing in Room v8 |
+| B13 order_revisions | Append-only revision history; retained from v7 | Existing in Room v8 |
+| G3 document_number_sequences | Atomic display-number sequence | Implemented in Room v8 (v7→v8) |
 | H2 license_cache | Signed local order entitlement cache | Planned v9 |
 | E11 perfume_partner_profiles | Partner mode and status | Planned v9 |
 | E12 partner_program_rules LOCAL cache | Versioned local CREDIT rule cache | Planned v9 |
@@ -24,7 +24,7 @@ M3 reuses existing Room v7 tables B10–B13; do not recreate them. Required new 
 
 ## 2. Existing B10–B13 physical contract
 
-Use exact field/affinity/PK/FK/index definitions from Room schema v7, Entity classes, DOC-045 and Data Dictionary Final. Do not rename columns or change Room v7 in this milestone.
+Use exact field/affinity/PK/FK/index definitions from current Room schema v8, Entity classes, DOC-045 and Data Dictionary Final. B10–B13 were introduced before v8 and are reused unchanged; do not rename columns or change their locked contract in this milestone.
 
 Required integrity:
 - Every business-owned row includes business_id and tenant-aware composite FKs.
@@ -50,7 +50,7 @@ G3 exact field, constraints, period format, allocation and acceptance are define
 
 ## 4. Required indexes
 
-Keep existing Room v7 B10–B13 indexes. New indexes must be declared in Entity/schema export and validated against DAO query plans:
+Keep existing Room v8 B10–B13 indexes unchanged. New indexes must be declared in Entity/schema export and validated against DAO query plans:
 - G3 unique (business_id,document_type,period_key); unique (business_id,id).
 - H2 unique (business_id,id), (business_id,central_license_id); no index or FK to server IDs.
 - E11 unique (business_id,id), (business_id,partner_code), partial unique active profile by business.
