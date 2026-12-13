@@ -12,7 +12,7 @@
 | B13 | order_revisions | LOCAL | Data Dictionary Final §B13; DOC-045 §4 |
 | G3 | document_number_sequences | LOCAL | Domain G Physical Specification §G3; M1-08 contract |
 | H2 | license_cache | LOCAL | Domain H Physical Specification §H-L02; DEC-132; Data Dictionary Final |
-| E11–E15 | Partner credit slice | LOCAL | Domain E Physical Specification §§4, 6; DEC-130/134; M3 Physical Database Specification |
+| E11–E15 | Partner credit slice | LOCAL | Domain E Physical Specification §§4, 6; DEC-140–145; M3 Physical Database Specification |
 
 ## 2. M3 semantic crosswalk
 
@@ -57,6 +57,16 @@
 - `before_snapshot` / `after_snapshot`: canonical JSON object with schema_version.
 - `id`: stable UUIDv4 reused for retry; duplicate ID with same content returns original revision, different content conflicts.
 - Append-only; current B10/B11/B12 state is changed in the same transaction as revision + A6 audit.
+
+### E11–E15 partner-credit slice (M3 only)
+
+- E11 profile lifecycle is server-authorized; enforce one ACTIVE profile per business, immutable business_id/partner_code, and the DEC-141 transition/timestamp invariants.
+- E12 is a local cache, not rule authority. Only validated CREDIT rules are usable in M3; rule versions are monotonic, effective windows for one central_rule_id cannot overlap, and exactly one effective rule must exist at order time (DEC-142).
+- E13 grants are server-signed and immutable. Require grant_payload_json, grant_signature (Base64 DER ECDSA P-256/SHA-256), and grant_signing_key_id; verify RFC 8785 JCS claims and exact column binding. Identical grant retry is idempotent; same reference with different claims conflicts (DEC-143).
+- E13 expires 12 calendar months after granted_at in UTC, clamping to the last day of the target month when needed. Eligible lots use FEFO: expires_at ASC, granted_at ASC, id ASC.
+- E14 M3 supports only USE/OUT/credits=1 with one order, one lot, and one partner profile. Grant is represented by the signed E13 lot, not an E14 GRANT row (DEC-144).
+- E15 must match E14, E13, and B10 on business, partner profile, lot, and order; credits_used=1. Every E14 USE must have exactly one E15 allocation before commit. Since SQLite has no general deferred assertion, the repository/use case performs a final cardinality check inside the same Room transaction; triggers validate pair consistency on E15 insertion (DEC-145).
+- Credit debit, E14/E15 writes, B10–B12 order rows, G3 sequence allocation, and A6 audit are one atomic transaction. No network operation occurs inside it.
 
 ## 3. Snapshot requirements
 
