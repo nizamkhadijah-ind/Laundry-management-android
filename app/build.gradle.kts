@@ -104,6 +104,7 @@ dependencies {
     ksp(libs.androidx.room.compiler)
 
     implementation(libs.androidx.datastore.preferences)
+    implementation(libs.erdtman.jcs)
 
     debugImplementation(libs.androidx.compose.ui.tooling)
 

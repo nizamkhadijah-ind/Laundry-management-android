@@ -592,59 +592,156 @@ class M3B1MigrationAndSchemaContractTest {
 
     private suspend fun assertH2Matrix(roomDb: AppDatabase, db: SupportSQLiteDatabase, f: TenantSeed) {
         val licDao = roomDb.licenseCacheDao()
-        val licId1 = UUID.randomUUID().toString()
-        val validLic = LicenseCacheEntity(
-            id = licId1,
-            businessId = f.bizA,
-            centralLicenseId = "cl-a-1",
-            licenseStatus = "ACTIVE",
-            packageCode = "PRO",
-            featureEntitlementsSnapshot = """{"partner":true}""",
-            licenseVersion = 1L,
-            issuedAt = 1_000L,
-            validUntil = 5_000L,
-            lastValidatedAt = 1_100L,
-            signaturePayload = "sig-payload-base64",
-            signatureAlgorithm = "ECDSA_P256_SHA256",
-            signingKeyId = "key-2026-01",
-            createdAt = 1_000L,
-            updatedAt = 1_100L
+        val keyPairGen = java.security.KeyPairGenerator.getInstance("EC").apply {
+            initialize(java.security.spec.ECGenParameterSpec("secp256r1"))
+        }
+        val keyPair = keyPairGen.generateKeyPair()
+        val keyId = "test-key-m3b1"
+        val jcs = com.nizamkhadijah.laundrymanagement.domain.license.Rfc8785JcsCanonicalizer()
+        val parser = com.nizamkhadijah.laundrymanagement.domain.license.StrictJsonH2ClaimsParser(jcs)
+        val registry = com.nizamkhadijah.laundrymanagement.domain.license.AppPinnedPublicKeyRegistry(
+            listOf(
+                com.nizamkhadijah.laundrymanagement.domain.license.P256PublicKeyValidator.validatePublicKey(
+                    keyId,
+                    keyPair.public
+                )
+            )
         )
-        licDao.insertSync(validLic)
+        var clockNow = 1_100L
+        val service = com.nizamkhadijah.laundrymanagement.domain.license.DefaultH2LicenseVerificationService(
+            strictClaimsParser = parser,
+            jcsCanonicalizer = jcs,
+            signatureVerifier = com.nizamkhadijah.laundrymanagement.domain.license.EcdsaP256Sha256SignatureVerifier(registry),
+            claimsValidator = com.nizamkhadijah.laundrymanagement.domain.license.DefaultH2ClaimsValidator(parser),
+            offlineValidityEvaluator = com.nizamkhadijah.laundrymanagement.domain.license.DefaultH2OfflineValidityEvaluator(),
+            persistenceBoundary = com.nizamkhadijah.laundrymanagement.data.repository.RoomH2LicensePersistenceBoundary(roomDb, jcs),
+            clock = com.nizamkhadijah.laundrymanagement.domain.license.H2Clock { clockNow }
+        )
+
+        fun signClaims(claimsJson: String): String {
+            val canonical = (jcs.canonicalize(claimsJson) as com.nizamkhadijah.laundrymanagement.domain.license.H2VerificationResult.Verified).value
+            val sig = java.security.Signature.getInstance("SHA256withECDSA").apply {
+                initSign(keyPair.private)
+                update(canonical)
+            }.sign()
+            return java.util.Base64.getEncoder().encodeToString(sig)
+        }
+
+        val licId1 = UUID.randomUUID().toString()
+        val claimsV1 = """{"schema_version":1,"business_id":"${f.bizA}","central_license_id":"cl-a-1","license_status":"ACTIVE","package_code":"PRO","license_version":1,"issued_at":1000,"valid_until":5000,"last_validated_at":1100,"feature_entitlements_snapshot":{"schema_version":1,"order_create":{"enabled":true,"mode":"UNLIMITED"}}}"""
+        val v1Result = service.verifyAndPersist(
+            com.nizamkhadijah.laundrymanagement.domain.license.H2LicenseWriteRequest(
+                businessId = f.bizA,
+                centralLicenseId = "cl-a-1",
+                rawClaimsJson = claimsV1,
+                signaturePayload = signClaims(claimsV1),
+                signatureAlgorithm = "ECDSA_P256_SHA256",
+                signingKeyId = keyId,
+                rowIdForInsert = licId1
+            )
+        )
+        assertTrue(v1Result is com.nizamkhadijah.laundrymanagement.domain.license.H2VerificationResult.Verified)
         assertNotNull(licDao.getByCentralLicenseIdSync(f.bizA, "cl-a-1"))
         assertNotNull(licDao.getActiveLatestByBusinessSync(f.bizA))
 
-        // Positive monotonic update
-        assertEquals(1, licDao.updateSync(validLic.copy(licenseVersion = 2L, licenseStatus = "EXPIRED", updatedAt = 6_000L)))
+        // Positive monotonic update via verification service
+        clockNow = 2_000L
+        val claimsV2 = """{"schema_version":1,"business_id":"${f.bizA}","central_license_id":"cl-a-1","license_status":"ACTIVE","package_code":"PRO","license_version":2,"issued_at":1000,"valid_until":5000,"last_validated_at":2000,"feature_entitlements_snapshot":{"schema_version":1,"order_create":{"enabled":true,"mode":"PARTNER_CREDIT"}}}"""
+        val v2Result = service.verifyAndPersist(
+            com.nizamkhadijah.laundrymanagement.domain.license.H2LicenseWriteRequest(
+                businessId = f.bizA,
+                centralLicenseId = "cl-a-1",
+                rawClaimsJson = claimsV2,
+                signaturePayload = signClaims(claimsV2),
+                signatureAlgorithm = "ECDSA_P256_SHA256",
+                signingKeyId = keyId
+            )
+        )
+        assertTrue(v2Result is com.nizamkhadijah.laundrymanagement.domain.license.H2VerificationResult.Verified)
         assertEquals(2L, licDao.getByIdSync(licId1)!!.licenseVersion)
 
-        // Same central_license_id allowed in different business; duplicate in same business rejected
-        licDao.insertSync(validLic.copy(id = UUID.randomUUID().toString(), businessId = f.bizB))
-        assertConstraintRejected("H2 duplicate central_license_id in same business") {
-            licDao.insertSync(validLic.copy(id = UUID.randomUUID().toString()))
+        // Same central_license_id allowed in different business; duplicate in same business rejected by SQLite unique index
+        clockNow = 1_100L
+        val claimsBizB = """{"schema_version":1,"business_id":"${f.bizB}","central_license_id":"cl-a-1","license_status":"ACTIVE","package_code":"PRO","license_version":1,"issued_at":1000,"valid_until":5000,"last_validated_at":1100,"feature_entitlements_snapshot":{"schema_version":1,"order_create":{"enabled":true,"mode":"UNLIMITED"}}}"""
+        val bizBResult = service.verifyAndPersist(
+            com.nizamkhadijah.laundrymanagement.domain.license.H2LicenseWriteRequest(
+                businessId = f.bizB,
+                centralLicenseId = "cl-a-1",
+                rawClaimsJson = claimsBizB,
+                signaturePayload = signClaims(claimsBizB),
+                signatureAlgorithm = "ECDSA_P256_SHA256",
+                signingKeyId = keyId
+            )
+        )
+        assertTrue(bizBResult is com.nizamkhadijah.laundrymanagement.domain.license.H2VerificationResult.Verified)
+
+        fun insertRawSql(
+            id: String = UUID.randomUUID().toString(),
+            businessId: String = f.bizA,
+            centralLicenseId: String = "cl-a-1",
+            licenseStatus: String = "ACTIVE",
+            packageCode: String? = "PRO",
+            snapshot: String = """{"order_create":{"enabled":true,"mode":"UNLIMITED"}}""",
+            licenseVersion: Long = 1L,
+            issuedAt: Long = 1_000L,
+            validUntil: Long? = 5_000L,
+            lastValidatedAt: Long = 1_100L,
+            signaturePayload: String = "sig-payload-base64",
+            signatureAlgorithm: String = "ECDSA_P256_SHA256",
+            signingKeyId: String = keyId
+        ) {
+            db.execSQL(
+                """
+                INSERT INTO license_cache (
+                    id, business_id, central_license_id, license_status, package_code,
+                    feature_entitlements_snapshot, license_version, issued_at, valid_until,
+                    last_validated_at, signature_payload, signature_algorithm, signing_key_id,
+                    created_at, updated_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1000, 1100)
+                """.trimIndent(),
+                arrayOf<Any?>(
+                    id,
+                    businessId,
+                    centralLicenseId,
+                    licenseStatus,
+                    packageCode,
+                    snapshot,
+                    licenseVersion,
+                    issuedAt,
+                    validUntil,
+                    lastValidatedAt,
+                    signaturePayload,
+                    signatureAlgorithm,
+                    signingKeyId
+                )
+            )
         }
 
-        // Reject invalid status, version <= 0, version rollback, bad algorithm, invalid timestamps, blank fields, bad JSON
+        assertConstraintRejected("H2 duplicate central_license_id in same business") {
+            insertRawSql(centralLicenseId = "cl-a-1")
+        }
+
+        // Reject invalid status, version <= 0, version rollback, bad algorithm, invalid timestamps, blank fields, bad JSON at SQLite trigger level
         assertConstraintRejected("H2 invalid license_status") {
-            licDao.insertSync(validLic.copy(id = UUID.randomUUID().toString(), centralLicenseId = "cl-bad-1", licenseStatus = "TRIAL"))
+            insertRawSql(centralLicenseId = "cl-bad-1", licenseStatus = "TRIAL")
         }
         assertConstraintRejected("H2 version <= 0") {
-            licDao.insertSync(validLic.copy(id = UUID.randomUUID().toString(), centralLicenseId = "cl-bad-2", licenseVersion = 0L))
+            insertRawSql(centralLicenseId = "cl-bad-2", licenseVersion = 0L)
         }
         assertConstraintRejected("H2 version rollback 2 -> 1") {
-            licDao.updateSync(validLic.copy(licenseVersion = 1L, updatedAt = 7_000L))
+            db.execSQL("UPDATE license_cache SET license_version = 1, updated_at = 7000 WHERE id = ?", arrayOf(licId1))
         }
         assertConstraintRejected("H2 wrong signature_algorithm") {
-            licDao.insertSync(validLic.copy(id = UUID.randomUUID().toString(), centralLicenseId = "cl-bad-3", signatureAlgorithm = "HS256"))
+            insertRawSql(centralLicenseId = "cl-bad-3", signatureAlgorithm = "HS256")
         }
         assertConstraintRejected("H2 valid_until <= issued_at") {
-            licDao.insertSync(validLic.copy(id = UUID.randomUUID().toString(), centralLicenseId = "cl-bad-4", validUntil = 1_000L))
+            insertRawSql(centralLicenseId = "cl-bad-4", validUntil = 1_000L)
         }
         assertConstraintRejected("H2 blank signing_key_id") {
-            licDao.insertSync(validLic.copy(id = UUID.randomUUID().toString(), centralLicenseId = "cl-bad-5", signingKeyId = "  "))
+            insertRawSql(centralLicenseId = "cl-bad-5", signingKeyId = "  ")
         }
         assertConstraintRejected("H2 non-object JSON snapshot") {
-            licDao.insertSync(validLic.copy(id = UUID.randomUUID().toString(), centralLicenseId = "cl-bad-6", featureEntitlementsSnapshot = "[]"))
+            insertRawSql(centralLicenseId = "cl-bad-6", snapshot = "[]")
         }
         assertConstraintRejected("H2 immutable central_license_id") {
             db.execSQL("UPDATE license_cache SET central_license_id = 'cl-other' WHERE id = ?", arrayOf(licId1))

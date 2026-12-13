@@ -28,6 +28,18 @@ import com.nizamkhadijah.laundrymanagement.data.repository.UserRepository
 import com.nizamkhadijah.laundrymanagement.data.repository.UserRepositoryImpl
 import com.nizamkhadijah.laundrymanagement.data.repository.UserSessionRepository
 import com.nizamkhadijah.laundrymanagement.data.repository.UserSessionRepositoryImpl
+import com.nizamkhadijah.laundrymanagement.data.repository.RoomH2LicensePersistenceBoundary
+import com.nizamkhadijah.laundrymanagement.domain.license.AppPinnedPublicKeyRegistry
+import com.nizamkhadijah.laundrymanagement.domain.license.DefaultH2ClaimsValidator
+import com.nizamkhadijah.laundrymanagement.domain.license.DefaultH2LicenseVerificationService
+import com.nizamkhadijah.laundrymanagement.domain.license.DefaultH2OfflineValidityEvaluator
+import com.nizamkhadijah.laundrymanagement.domain.license.EcdsaP256Sha256SignatureVerifier
+import com.nizamkhadijah.laundrymanagement.domain.license.H2JcsCanonicalizer
+import com.nizamkhadijah.laundrymanagement.domain.license.H2LicenseVerificationService
+import com.nizamkhadijah.laundrymanagement.domain.license.H2PinnedPublicKeyRegistry
+import com.nizamkhadijah.laundrymanagement.domain.license.Rfc8785JcsCanonicalizer
+import com.nizamkhadijah.laundrymanagement.domain.license.StrictJsonH2ClaimsParser
+import com.nizamkhadijah.laundrymanagement.domain.license.SystemH2Clock
 import com.nizamkhadijah.laundrymanagement.domain.numbering.DocumentNumberSequenceAllocator
 import com.nizamkhadijah.laundrymanagement.domain.security.AppLockCoordinator
 import com.nizamkhadijah.laundrymanagement.domain.security.DataStoreInstallationIdentityStore
@@ -143,6 +155,30 @@ class AppContainer(context: Context) {
 
     val documentNumberSequenceAllocator: DocumentNumberSequenceAllocator by lazy {
         DocumentNumberSequenceAllocator(database = database)
+    }
+
+    val h2JcsCanonicalizer: H2JcsCanonicalizer by lazy {
+        Rfc8785JcsCanonicalizer()
+    }
+
+    val h2PinnedPublicKeyRegistry: H2PinnedPublicKeyRegistry by lazy {
+        AppPinnedPublicKeyRegistry()
+    }
+
+    val h2LicenseVerificationService: H2LicenseVerificationService by lazy {
+        val parser = StrictJsonH2ClaimsParser(jcsCanonicalizer = h2JcsCanonicalizer)
+        DefaultH2LicenseVerificationService(
+            strictClaimsParser = parser,
+            jcsCanonicalizer = h2JcsCanonicalizer,
+            signatureVerifier = EcdsaP256Sha256SignatureVerifier(h2PinnedPublicKeyRegistry),
+            claimsValidator = DefaultH2ClaimsValidator(strictClaimsParser = parser),
+            offlineValidityEvaluator = DefaultH2OfflineValidityEvaluator(),
+            persistenceBoundary = RoomH2LicensePersistenceBoundary(
+                database = database,
+                jcsCanonicalizer = h2JcsCanonicalizer
+            ),
+            clock = SystemH2Clock
+        )
     }
 
     companion object {
