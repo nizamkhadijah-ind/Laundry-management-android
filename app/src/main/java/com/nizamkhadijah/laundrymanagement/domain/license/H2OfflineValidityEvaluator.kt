@@ -4,6 +4,16 @@ package com.nizamkhadijah.laundrymanagement.domain.license
  * Narrow interface for deterministic H2 offline validity and time-anomaly evaluation (DEC-140).
  */
 interface H2OfflineValidityEvaluator {
+    /**
+     * Validates timestamp invariants and detectable clock rollbacks prior to persisting an
+     * authentic cache update (including REVOKED/SUSPENDED/EXPIRED updates and updates arriving
+     * after `valid_until` or the 30-day offline window).
+     */
+    fun validatePersistenceClockBounds(
+        claims: H2LicenseClaims,
+        nowUtcMillis: Long
+    ): H2VerificationResult<Unit>
+
     fun evaluate(
         claims: H2LicenseClaims,
         nowUtcMillis: Long,
@@ -28,28 +38,10 @@ interface H2OfflineValidityEvaluator {
  */
 class DefaultH2OfflineValidityEvaluator : H2OfflineValidityEvaluator {
 
-    override fun evaluate(
+    override fun validatePersistenceClockBounds(
         claims: H2LicenseClaims,
-        nowUtcMillis: Long,
-        cachedRowUpdatedAtMillis: Long?
-    ): H2VerificationResult<VerifiedOrderEntitlement> {
-        if (claims.licenseStatus != H2LicenseStatus.ACTIVE) {
-            return H2VerificationResult.Rejected(
-                H2VerificationFailure.LicenseStatusNotActive(
-                    status = claims.licenseStatus,
-                    reason = "License status is ${claims.licenseStatus.name}; ACTIVE is required."
-                )
-            )
-        }
-
-        if (!claims.featureEntitlementsSnapshot.orderCreate.enabled) {
-            return H2VerificationResult.Rejected(
-                H2VerificationFailure.OrderCreateDisabled(
-                    "order_create.enabled must be true."
-                )
-            )
-        }
-
+        nowUtcMillis: Long
+    ): H2VerificationResult<Unit> {
         if (claims.licenseVersion <= 0L) {
             return H2VerificationResult.Rejected(
                 H2VerificationFailure.InvalidLicenseVersion(
@@ -104,6 +96,36 @@ class DefaultH2OfflineValidityEvaluator : H2OfflineValidityEvaluator {
                     "Device clock ($nowUtcMillis) precedes signed last_validated_at (${claims.lastValidatedAt})."
                 )
             )
+        }
+
+        return H2VerificationResult.Verified(Unit)
+    }
+
+    override fun evaluate(
+        claims: H2LicenseClaims,
+        nowUtcMillis: Long,
+        cachedRowUpdatedAtMillis: Long?
+    ): H2VerificationResult<VerifiedOrderEntitlement> {
+        if (claims.licenseStatus != H2LicenseStatus.ACTIVE) {
+            return H2VerificationResult.Rejected(
+                H2VerificationFailure.LicenseStatusNotActive(
+                    status = claims.licenseStatus,
+                    reason = "License status is ${claims.licenseStatus.name}; ACTIVE is required."
+                )
+            )
+        }
+
+        if (!claims.featureEntitlementsSnapshot.orderCreate.enabled) {
+            return H2VerificationResult.Rejected(
+                H2VerificationFailure.OrderCreateDisabled(
+                    "order_create.enabled must be true."
+                )
+            )
+        }
+
+        val clockBounds = validatePersistenceClockBounds(claims, nowUtcMillis)
+        if (clockBounds is H2VerificationResult.Rejected) {
+            return clockBounds
         }
 
         if (cachedRowUpdatedAtMillis != null && nowUtcMillis < cachedRowUpdatedAtMillis) {

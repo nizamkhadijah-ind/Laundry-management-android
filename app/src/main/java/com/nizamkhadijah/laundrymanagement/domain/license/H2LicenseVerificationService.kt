@@ -73,7 +73,7 @@ sealed interface VerifiedLicenseWrite {
                 return sigResult
             }
 
-            val bindingResult = claimsValidator.validateClaimsBinding(
+            val bindingResult = claimsValidator.validateClaimsForPersistence(
                 claims = claims,
                 expectation = H2ClaimsBindingExpectation(
                     businessId = request.businessId,
@@ -85,13 +85,12 @@ sealed interface VerifiedLicenseWrite {
                 return bindingResult
             }
 
-            val validityResult = offlineValidityEvaluator.evaluate(
+            val clockBoundsResult = offlineValidityEvaluator.validatePersistenceClockBounds(
                 claims = claims,
-                nowUtcMillis = nowUtcMillis,
-                cachedRowUpdatedAtMillis = null
+                nowUtcMillis = nowUtcMillis
             )
-            if (validityResult is H2VerificationResult.Rejected) {
-                return validityResult
+            if (clockBoundsResult is H2VerificationResult.Rejected) {
+                return clockBoundsResult
             }
 
             val canonicalClaimsJson = String(canonicalClaimsBytes, StandardCharsets.UTF_8)

@@ -167,22 +167,6 @@ abstract class LicenseCacheDao {
     )
     abstract fun getAllByBusinessSync(businessId: String): List<LicenseCacheEntity>
 
-    /**
-     * Legacy read query retained only for existing schema/trigger contract tests; H2 verification
-     * reads must NEVER filter by ACTIVE or order across `central_license_id` identities and must use
-     * `H2LicenseVerificationService.getVerifiedEntitlement`.
-     */
-    @Query(
-        """
-        SELECT * FROM license_cache
-        WHERE business_id = :businessId
-          AND license_status = 'ACTIVE'
-        ORDER BY license_version DESC, updated_at DESC, id ASC
-        LIMIT 1
-        """
-    )
-    abstract fun getActiveLatestByBusinessSync(businessId: String): LicenseCacheEntity?
-
     @Query("SELECT COUNT(*) FROM license_cache")
     abstract suspend fun countAll(): Int
 

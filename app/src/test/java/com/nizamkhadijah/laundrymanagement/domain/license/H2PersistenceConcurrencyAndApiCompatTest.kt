@@ -71,6 +71,14 @@ class H2PersistenceConcurrencyAndApiCompatTest {
         val publicMethodNames = daoClass.methods.map { it.name }.toSet()
         assertFalse("insertSync must not exist as public method", publicMethodNames.contains("insertSync"))
         assertFalse("updateSync must not exist as public method", publicMethodNames.contains("updateSync"))
+        assertFalse(
+            "getActiveLatestByBusinessSync legacy query must be removed",
+            daoClass.declaredMethods.any { it.name == "getActiveLatestByBusinessSync" }
+        )
+        assertFalse(
+            "getLatestByBusinessSync cross-identity query must be removed",
+            daoClass.declaredMethods.any { it.name == "getLatestByBusinessSync" }
+        )
 
         val insertRaw = daoClass.declaredMethods.first { it.name == "insertRawSync" }
         val updateRaw = daoClass.declaredMethods.first { it.name == "updateRawSync" }
@@ -812,6 +820,248 @@ class H2PersistenceConcurrencyAndApiCompatTest {
             assertEquals(4_000L, upgradedRow.updatedAt)
             assertEquals(1_000L, upgradedRow.createdAt)
             assertEquals(H2OrderCreateMode.PARTNER_CREDIT, (service.getVerifiedEntitlement(bizId) as H2VerificationResult.Verified).value.orderCreateMode)
+        } finally {
+            db.close()
+            deleteDbFiles(context, dbName)
+        }
+    }
+
+    @Test
+    fun `FIX-M3-B2-03 authenticated non-ACTIVE status updates persist while entitlements remain fail-closed`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val dbName = isolatedDbName("h2_non_active_persist")
+        val db = Room.databaseBuilder(context, AppDatabase::class.java, dbName)
+            .addCallback(AppDatabase.constraintCallback)
+            .allowMainThreadQueries()
+            .build()
+
+        try {
+            val sqlite = db.openHelper.writableDatabase
+            sqlite.setForeignKeyConstraintsEnabled(true)
+
+            val keyPair = H2TestSigningFixture.generateP256KeyPair()
+            val rogueKeyPair = H2TestSigningFixture.generateP256KeyPair()
+            val keyId = "pin-key-b2-03"
+            val t0 = 1_700_000_000_000L
+            val clock = AtomicLong(t0)
+            val service = H2TestSigningFixture.createVerificationService(
+                database = db,
+                pinnedKeys = mapOf(keyId to keyPair),
+                clockMillis = { clock.get() }
+            )
+            val dao = db.licenseCacheDao()
+
+            fun persistSigned(
+                businessId: String,
+                centralLicenseId: String,
+                status: String,
+                version: Long,
+                issuedAt: Long = t0,
+                validUntil: Long? = t0 + 60L * 24 * 60 * 60 * 1000L,
+                lastValidatedAt: Long = clock.get(),
+                snapshotJson: String = """{"order_create":{"enabled":true,"mode":"UNLIMITED"}}""",
+                signingKey: java.security.PrivateKey = keyPair.private,
+                signingKeyIdentifier: String = keyId
+            ): H2VerificationResult<com.nizamkhadijah.laundrymanagement.data.local.entity.LicenseCacheEntity> {
+                val claims = H2TestSigningFixture.buildClaimsJson(
+                    businessId = businessId,
+                    centralLicenseId = centralLicenseId,
+                    licenseStatus = status,
+                    packageCode = "PRO",
+                    licenseVersion = version,
+                    issuedAt = issuedAt,
+                    validUntil = validUntil,
+                    lastValidatedAt = lastValidatedAt,
+                    snapshotJson = snapshotJson
+                )
+                return service.verifyAndPersist(
+                    H2LicenseWriteRequest(
+                        businessId = businessId,
+                        centralLicenseId = centralLicenseId,
+                        rawClaimsJson = claims,
+                        signaturePayload = H2TestSigningFixture.signRawJson(jcs, signingKey, claims),
+                        signatureAlgorithm = "ECDSA_P256_SHA256",
+                        signingKeyId = signingKeyIdentifier
+                    )
+                )
+            }
+
+            // Test A — ACTIVE v10 -> REVOKED v11 (including arrival after >30 days offline)
+            val bizA = "biz-a-${UUID.randomUUID()}"
+            seedBusiness(sqlite, bizA)
+            assertTrue(persistSigned(bizA, "cl-a", "ACTIVE", 10L) is H2VerificationResult.Verified)
+            val activeA = service.getVerifiedEntitlement(bizA, "cl-a")
+            assertTrue(activeA is H2VerificationResult.Verified)
+            assertEquals(10L, (activeA as H2VerificationResult.Verified).value.licenseVersion)
+
+            clock.set(t0 + H2LicenseContract.OFFLINE_VALIDATION_WINDOW_MILLIS + 5_000L)
+            val revokeARes = persistSigned(
+                businessId = bizA,
+                centralLicenseId = "cl-a",
+                status = "REVOKED",
+                version = 11L,
+                lastValidatedAt = clock.get()
+            )
+            assertTrue(revokeARes is H2VerificationResult.Verified)
+            val rowA = dao.getByCentralLicenseIdSync(bizA, "cl-a")!!
+            assertEquals(11L, rowA.licenseVersion)
+            assertEquals("REVOKED", rowA.licenseStatus)
+            val entA = service.getVerifiedEntitlement(bizA, "cl-a")
+            assertTrue((entA as H2VerificationResult.Rejected).failure is H2VerificationFailure.LicenseStatusNotActive)
+            assertEquals(
+                H2LicenseStatus.REVOKED,
+                (entA.failure as H2VerificationFailure.LicenseStatusNotActive).status
+            )
+            // Single row without centralLicenseId also fails closed (no fallback to v10 ACTIVE)
+            assertTrue(
+                (service.getVerifiedEntitlement(bizA) as H2VerificationResult.Rejected).failure
+                    is H2VerificationFailure.LicenseStatusNotActive
+            )
+
+            // Test B — ACTIVE v10 -> SUSPENDED v11
+            clock.set(t0)
+            val bizB = "biz-b-${UUID.randomUUID()}"
+            seedBusiness(sqlite, bizB)
+            assertTrue(persistSigned(bizB, "cl-b", "ACTIVE", 10L) is H2VerificationResult.Verified)
+            assertTrue(service.getVerifiedEntitlement(bizB, "cl-b") is H2VerificationResult.Verified)
+
+            clock.set(t0 + 10_000L)
+            assertTrue(persistSigned(bizB, "cl-b", "SUSPENDED", 11L) is H2VerificationResult.Verified)
+            val rowB = dao.getByCentralLicenseIdSync(bizB, "cl-b")!!
+            assertEquals(11L, rowB.licenseVersion)
+            assertEquals("SUSPENDED", rowB.licenseStatus)
+            val entB = service.getVerifiedEntitlement(bizB, "cl-b")
+            assertTrue((entB as H2VerificationResult.Rejected).failure is H2VerificationFailure.LicenseStatusNotActive)
+            assertEquals(
+                H2LicenseStatus.SUSPENDED,
+                (entB.failure as H2VerificationFailure.LicenseStatusNotActive).status
+            )
+
+            // Test C — ACTIVE v10 -> EXPIRED v11 (even when valid_until is already in the past)
+            clock.set(t0)
+            val bizC = "biz-c-${UUID.randomUUID()}"
+            seedBusiness(sqlite, bizC)
+            val validUntilC = t0 + 10_000L
+            assertTrue(
+                persistSigned(
+                    businessId = bizC,
+                    centralLicenseId = "cl-c",
+                    status = "ACTIVE",
+                    version = 10L,
+                    validUntil = validUntilC
+                ) is H2VerificationResult.Verified
+            )
+            assertTrue(service.getVerifiedEntitlement(bizC, "cl-c") is H2VerificationResult.Verified)
+
+            clock.set(t0 + 25_000L)
+            assertTrue(
+                persistSigned(
+                    businessId = bizC,
+                    centralLicenseId = "cl-c",
+                    status = "EXPIRED",
+                    version = 11L,
+                    validUntil = validUntilC,
+                    lastValidatedAt = clock.get()
+                ) is H2VerificationResult.Verified
+            )
+            val rowC = dao.getByCentralLicenseIdSync(bizC, "cl-c")!!
+            assertEquals(11L, rowC.licenseVersion)
+            assertEquals("EXPIRED", rowC.licenseStatus)
+            val entC = service.getVerifiedEntitlement(bizC, "cl-c")
+            assertTrue((entC as H2VerificationResult.Rejected).failure is H2VerificationFailure.LicenseStatusNotActive)
+            assertEquals(
+                H2LicenseStatus.EXPIRED,
+                (entC.failure as H2VerificationFailure.LicenseStatusNotActive).status
+            )
+
+            // Test D — Invalid signature / unknown key on REVOKED v11 never overwrites ACTIVE v10
+            clock.set(t0)
+            val bizD = "biz-d-${UUID.randomUUID()}"
+            seedBusiness(sqlite, bizD)
+            assertTrue(persistSigned(bizD, "cl-d", "ACTIVE", 10L) is H2VerificationResult.Verified)
+            val beforeInvalidSig = dao.getByCentralLicenseIdSync(bizD, "cl-d")!!
+
+            clock.set(t0 + 5_000L)
+            val invalidSigRevoke = persistSigned(
+                businessId = bizD,
+                centralLicenseId = "cl-d",
+                status = "REVOKED",
+                version = 11L,
+                signingKey = rogueKeyPair.private
+            )
+            assertTrue(
+                (invalidSigRevoke as H2VerificationResult.Rejected).failure
+                    is H2VerificationFailure.InvalidSignature
+            )
+            val unknownKeyRevoke = persistSigned(
+                businessId = bizD,
+                centralLicenseId = "cl-d",
+                status = "REVOKED",
+                version = 11L,
+                signingKey = rogueKeyPair.private,
+                signingKeyIdentifier = "unknown-key"
+            )
+            assertTrue(
+                (unknownKeyRevoke as H2VerificationResult.Rejected).failure
+                    is H2VerificationFailure.UnknownSigningKey
+            )
+            assertEquals(beforeInvalidSig, dao.getByCentralLicenseIdSync(bizD, "cl-d"))
+            assertTrue(service.getVerifiedEntitlement(bizD, "cl-d") is H2VerificationResult.Verified)
+
+            // Test E — Version rollback (ACTIVE v10 -> REVOKED v9) rejected cleanly
+            val rollbackRevoke = persistSigned(bizD, "cl-d", "REVOKED", 9L)
+            assertTrue(
+                (rollbackRevoke as H2VerificationResult.Rejected).failure
+                    is H2VerificationFailure.VersionRollback
+            )
+            assertEquals(beforeInvalidSig, dao.getByCentralLicenseIdSync(bizD, "cl-d"))
+            assertTrue(service.getVerifiedEntitlement(bizD, "cl-d") is H2VerificationResult.Verified)
+
+            // Test F — Same-version status mutation (ACTIVE v10 -> REVOKED v10) rejected;
+            // same-version refresh of REVOKED v11 updating only last_validated_at succeeds while staying denied
+            val sameVerMutation = persistSigned(bizD, "cl-d", "REVOKED", 10L)
+            assertTrue(
+                (sameVerMutation as H2VerificationResult.Rejected).failure
+                    is H2VerificationFailure.SameVersionPayloadMutation
+            )
+            assertEquals(beforeInvalidSig, dao.getByCentralLicenseIdSync(bizD, "cl-d"))
+
+            clock.set(t0 + 10_000L)
+            assertTrue(persistSigned(bizD, "cl-d", "REVOKED", 11L) is H2VerificationResult.Verified)
+            clock.set(t0 + 15_000L)
+            assertTrue(persistSigned(bizD, "cl-d", "REVOKED", 11L) is H2VerificationResult.Verified)
+            assertEquals(t0 + 15_000L, dao.getByCentralLicenseIdSync(bizD, "cl-d")!!.lastValidatedAt)
+            assertTrue(
+                (service.getVerifiedEntitlement(bizD, "cl-d") as H2VerificationResult.Rejected).failure
+                    is H2VerificationFailure.LicenseStatusNotActive
+            )
+
+            // Test G — Identity isolation: revoking cl-iso-1 leaves cl-iso-2 ACTIVE untouched
+            clock.set(t0)
+            val bizG = "biz-g-${UUID.randomUUID()}"
+            seedBusiness(sqlite, bizG)
+            assertTrue(persistSigned(bizG, "cl-iso-1", "ACTIVE", 10L) is H2VerificationResult.Verified)
+            assertTrue(persistSigned(bizG, "cl-iso-2", "ACTIVE", 5L) is H2VerificationResult.Verified)
+
+            clock.set(t0 + 10_000L)
+            assertTrue(persistSigned(bizG, "cl-iso-1", "REVOKED", 11L) is H2VerificationResult.Verified)
+
+            assertEquals("REVOKED", dao.getByCentralLicenseIdSync(bizG, "cl-iso-1")!!.licenseStatus)
+            assertEquals(11L, dao.getByCentralLicenseIdSync(bizG, "cl-iso-1")!!.licenseVersion)
+            assertEquals("ACTIVE", dao.getByCentralLicenseIdSync(bizG, "cl-iso-2")!!.licenseStatus)
+            assertEquals(5L, dao.getByCentralLicenseIdSync(bizG, "cl-iso-2")!!.licenseVersion)
+
+            assertTrue(
+                (service.getVerifiedEntitlement(bizG, "cl-iso-1") as H2VerificationResult.Rejected).failure
+                    is H2VerificationFailure.LicenseStatusNotActive
+            )
+            val iso2Ent = service.getVerifiedEntitlement(bizG, "cl-iso-2")
+            assertTrue(iso2Ent is H2VerificationResult.Verified)
+            assertEquals(5L, (iso2Ent as H2VerificationResult.Verified).value.licenseVersion)
+            assertTrue(
+                (service.getVerifiedEntitlement(bizG) as H2VerificationResult.Rejected).failure
+                    is H2VerificationFailure.AmbiguousLicenseIdentity
+            )
         } finally {
             db.close()
             deleteDbFiles(context, dbName)

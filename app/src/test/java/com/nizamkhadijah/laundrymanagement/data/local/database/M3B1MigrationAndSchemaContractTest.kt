@@ -642,7 +642,10 @@ class M3B1MigrationAndSchemaContractTest {
         )
         assertTrue(v1Result is com.nizamkhadijah.laundrymanagement.domain.license.H2VerificationResult.Verified)
         assertNotNull(licDao.getByCentralLicenseIdSync(f.bizA, "cl-a-1"))
-        assertNotNull(licDao.getActiveLatestByBusinessSync(f.bizA))
+        assertTrue(
+            service.getVerifiedEntitlement(f.bizA, "cl-a-1")
+                is com.nizamkhadijah.laundrymanagement.domain.license.H2VerificationResult.Verified
+        )
 
         // Positive monotonic update via verification service
         clockNow = 2_000L

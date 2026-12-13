@@ -5,6 +5,19 @@ package com.nizamkhadijah.laundrymanagement.domain.license
  * and M3 entitlement requirements (DEC-140, H-L02).
  */
 interface H2ClaimsValidator {
+    /**
+     * Validates structural invariants, business/license identity binding, and optional persisted row
+     * consistency for cache storage without requiring operational `ACTIVE` status.
+     */
+    fun validateClaimsForPersistence(
+        claims: H2LicenseClaims,
+        expectation: H2ClaimsBindingExpectation
+    ): H2VerificationResult<Unit>
+
+    /**
+     * Full operational claims binding check: runs [validateClaimsForPersistence] and additionally
+     * requires `license_status == ACTIVE` and `order_create.enabled == true`.
+     */
     fun validateClaimsBinding(
         claims: H2LicenseClaims,
         expectation: H2ClaimsBindingExpectation
@@ -15,7 +28,7 @@ class DefaultH2ClaimsValidator(
     private val strictClaimsParser: H2StrictClaimsParser
 ) : H2ClaimsValidator {
 
-    override fun validateClaimsBinding(
+    override fun validateClaimsForPersistence(
         claims: H2LicenseClaims,
         expectation: H2ClaimsBindingExpectation
     ): H2VerificationResult<Unit> {
@@ -138,6 +151,18 @@ class DefaultH2ClaimsValidator(
                     )
                 )
             }
+        }
+
+        return H2VerificationResult.Verified(Unit)
+    }
+
+    override fun validateClaimsBinding(
+        claims: H2LicenseClaims,
+        expectation: H2ClaimsBindingExpectation
+    ): H2VerificationResult<Unit> {
+        val persistenceCheck = validateClaimsForPersistence(claims, expectation)
+        if (persistenceCheck is H2VerificationResult.Rejected) {
+            return persistenceCheck
         }
 
         if (claims.licenseStatus != H2LicenseStatus.ACTIVE) {
