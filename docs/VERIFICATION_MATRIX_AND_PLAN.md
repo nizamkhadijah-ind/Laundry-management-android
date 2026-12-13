@@ -771,7 +771,7 @@ Catatan teknis pada tabel ini merekam baseline saat audit 12 Desember. Pernyataa
 | Urutan Room migration | DOC-044 dan beberapa dokumen induk masih memuat urutan DEC-125 yang telah digantikan DEC-127 | Roadmap, DOC-044, Data Dictionary, dan Physical Specification diselaraskan ke v7→v8 G3; v8→v9 H2+E11–E15; v9→v10 C; v10→v11 D; v11→v12 G1/G2 |
 | Baseline klasifikasi | Physical Specification masih menampilkan 80/97 dan menyebut seluruh Domain E MVP Lanjutan | Dikoreksi menjadi 87/91; pengecualian H2 dan E11–E15 dijelaskan sesuai DEC-132/134 |
 | Keputusan terbuka | DOC-003 dan Project Baseline masih mencatat preset workflow sebagai OPEN | Dikoreksi: preset Medium dan konfigurasi tahap Owner sudah diputuskan DEC-092; partial handover DEC-093 |
-| Status teknis | Dokumen spesifikasi berpotensi dibaca sebagai bukti implementasi | Dipertegas bahwa seluruh migration v7→v12 masih rencana; Room v7 adalah baseline saat ini; CI #282 tidak membuktikan uji perangkat fisik |
+| Status teknis | Dokumen spesifikasi berpotensi dibaca sebagai bukti implementasi | Dipertegas bahwa seluruh migration v7→v12 masih rencana; Room v7 adalah baseline pada snapshot audit 12 Desember; CI #282 tidak membuktikan uji perangkat fisik |
 
 **Dokumen yang diperbarui:** Project Baseline, ERD Induk Final, MVP Scope & Acceptance, Implementation Roadmap, M1-07 Settings Contract, Database Physical Specification, Data Dictionary Final, dan Change Log. Master Table Inventory serta Decision Register diperiksa dan tidak memerlukan perubahan pada audit ini. DOC-038 (nama file historis V5_V10) telah diperiksa dan sudah memuat urutan v7→v12 yang benar.
 
