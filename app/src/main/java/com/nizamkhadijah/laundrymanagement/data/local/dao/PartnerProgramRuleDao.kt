@@ -33,6 +33,41 @@ abstract class PartnerProgramRuleDao {
         """
         SELECT * FROM partner_program_rules
         WHERE business_id = :businessId
+          AND id = :id
+        LIMIT 1
+        """
+    )
+    abstract fun getByIdInBusinessSync(
+        businessId: String,
+        id: String
+    ): PartnerProgramRuleEntity?
+
+    @Query(
+        """
+        SELECT * FROM partner_program_rules
+        WHERE business_id = :businessId
+        ORDER BY central_rule_id ASC, rule_version ASC, id ASC
+        """
+    )
+    abstract fun listByBusinessSync(businessId: String): List<PartnerProgramRuleEntity>
+
+    @Query(
+        """
+        SELECT * FROM partner_program_rules
+        WHERE business_id = :businessId
+          AND central_rule_id = :centralRuleId
+        ORDER BY rule_version ASC, id ASC
+        """
+    )
+    abstract fun listByCentralRuleSync(
+        businessId: String,
+        centralRuleId: String
+    ): List<PartnerProgramRuleEntity>
+
+    @Query(
+        """
+        SELECT * FROM partner_program_rules
+        WHERE business_id = :businessId
           AND central_rule_id = :centralRuleId
         ORDER BY rule_version DESC
         LIMIT 1
@@ -54,6 +89,40 @@ abstract class PartnerProgramRuleDao {
         """
     )
     abstract fun listEffectiveRulesAtSync(
+        businessId: String,
+        ruleType: String,
+        atUtcMillis: Long
+    ): List<PartnerProgramRuleEntity>
+
+    @Query(
+        """
+        SELECT * FROM partner_program_rules
+        WHERE business_id = :businessId
+          AND rule_type = :ruleType
+          AND synced_at IS NOT NULL
+          AND effective_from <= :atUtcMillis
+          AND (effective_until IS NULL OR effective_until > :atUtcMillis)
+        ORDER BY id ASC
+        """
+    )
+    abstract fun listSyncedEffectiveRulesAtSync(
+        businessId: String,
+        ruleType: String,
+        atUtcMillis: Long
+    ): List<PartnerProgramRuleEntity>
+
+    @Query(
+        """
+        SELECT * FROM partner_program_rules
+        WHERE business_id = :businessId
+          AND rule_type = :ruleType
+          AND synced_at IS NULL
+          AND effective_from <= :atUtcMillis
+          AND (effective_until IS NULL OR effective_until > :atUtcMillis)
+        ORDER BY id ASC
+        """
+    )
+    abstract fun listUnsyncedEffectiveRulesAtSync(
         businessId: String,
         ruleType: String,
         atUtcMillis: Long

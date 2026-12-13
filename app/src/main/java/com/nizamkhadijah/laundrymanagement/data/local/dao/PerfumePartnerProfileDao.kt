@@ -23,11 +23,34 @@ interface PerfumePartnerProfileDao {
         """
         SELECT * FROM perfume_partner_profiles
         WHERE business_id = :businessId
+          AND id = :id
+        LIMIT 1
+        """
+    )
+    fun getByIdInBusinessSync(
+        businessId: String,
+        id: String
+    ): PerfumePartnerProfileEntity?
+
+    @Query(
+        """
+        SELECT * FROM perfume_partner_profiles
+        WHERE business_id = :businessId
           AND partner_status = 'ACTIVE'
         LIMIT 1
         """
     )
     fun getActiveByBusinessSync(businessId: String): PerfumePartnerProfileEntity?
+
+    @Query(
+        """
+        SELECT * FROM perfume_partner_profiles
+        WHERE business_id = :businessId
+          AND partner_status = 'ACTIVE'
+        ORDER BY created_at ASC, id ASC
+        """
+    )
+    fun listActiveByBusinessSync(businessId: String): List<PerfumePartnerProfileEntity>
 
     @Query(
         """
@@ -41,6 +64,15 @@ interface PerfumePartnerProfileDao {
         businessId: String,
         partnerCode: String
     ): PerfumePartnerProfileEntity?
+
+    @Query(
+        """
+        SELECT * FROM perfume_partner_profiles
+        WHERE business_id = :businessId
+        ORDER BY created_at ASC, id ASC
+        """
+    )
+    fun listByBusinessSync(businessId: String): List<PerfumePartnerProfileEntity>
 
     @Query("SELECT COUNT(*) FROM perfume_partner_profiles")
     suspend fun countAll(): Int

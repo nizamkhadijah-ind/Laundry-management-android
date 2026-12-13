@@ -1,0 +1,725 @@
+package com.nizamkhadijah.laundrymanagement.data.repository
+
+import android.database.sqlite.SQLiteConstraintException
+import android.database.sqlite.SQLiteException
+import com.nizamkhadijah.laundrymanagement.data.local.database.AppDatabase
+import com.nizamkhadijah.laundrymanagement.data.local.entity.PerfumePartnerProfileEntity
+import com.nizamkhadijah.laundrymanagement.domain.partner.AuthenticatedPartnerActivationRequest
+import com.nizamkhadijah.laundrymanagement.domain.partner.CreatePendingPartnerProfileRequest
+import com.nizamkhadijah.laundrymanagement.domain.partner.PartnerClock
+import com.nizamkhadijah.laundrymanagement.domain.partner.PartnerProfileFailure
+import com.nizamkhadijah.laundrymanagement.domain.partner.PartnerProfileResult
+import com.nizamkhadijah.laundrymanagement.domain.partner.PartnerProfileStatus
+import com.nizamkhadijah.laundrymanagement.domain.partner.PartnerProfileSyncAuthenticator
+import com.nizamkhadijah.laundrymanagement.domain.partner.PerfumePartnerProfile
+import com.nizamkhadijah.laundrymanagement.domain.partner.PerfumePartnerProfileRepository
+import com.nizamkhadijah.laundrymanagement.domain.partner.RejoinPartnerProfileRequest
+import com.nizamkhadijah.laundrymanagement.domain.partner.SystemPartnerClock
+import com.nizamkhadijah.laundrymanagement.domain.partner.VerifiedPartnerActivation
+import com.nizamkhadijah.laundrymanagement.domain.partner.toDomainOrNull
+import java.util.UUID
+
+/**
+ * Room-backed repository enforcing E11 `perfume_partner_profiles` contracts (DEC-141).
+ */
+class RoomPerfumePartnerProfileRepository(
+    private val database: AppDatabase,
+    private val syncAuthenticator: PartnerProfileSyncAuthenticator,
+    private val clock: PartnerClock = SystemPartnerClock,
+    private val uuidGenerator: () -> String = { UUID.randomUUID().toString() }
+) : PerfumePartnerProfileRepository {
+
+    private val writeLock = Any()
+    private val businessDao = database.businessDao()
+    private val profileDao = database.perfumePartnerProfileDao()
+
+    override fun createPendingProfile(
+        request: CreatePendingPartnerProfileRequest
+    ): PartnerProfileResult<PerfumePartnerProfile> {
+        val businessId = request.businessId
+        val partnerCode = request.partnerCode.trim()
+        if (businessId.isBlank()) {
+            return PartnerProfileResult.Rejected(
+                PartnerProfileFailure.InvalidInput("business_id", "business_id must not be blank.")
+            )
+        }
+        if (partnerCode.isBlank()) {
+            return PartnerProfileResult.Rejected(
+                PartnerProfileFailure.InvalidInput("partner_code", "partner_code must not be blank.")
+            )
+        }
+        if (request.rowIdForInsert != null && request.rowIdForInsert.isBlank()) {
+            return PartnerProfileResult.Rejected(
+                PartnerProfileFailure.InvalidInput("id", "Profile id must not be blank when provided.")
+            )
+        }
+        val nowUtcMillis = clock.nowUtcMillis()
+        if (nowUtcMillis < 0L) {
+            return PartnerProfileResult.Rejected(
+                PartnerProfileFailure.InvalidTimestampInvariant("Current UTC time must be non-negative.")
+            )
+        }
+        val joinedAt = request.joinedAtUtcMillis ?: nowUtcMillis
+        if (joinedAt < 0L) {
+            return PartnerProfileResult.Rejected(
+                PartnerProfileFailure.InvalidTimestampInvariant("joined_at must be non-negative.")
+            )
+        }
+
+        val candidateId = request.rowIdForInsert ?: uuidGenerator()
+        if (candidateId.isBlank()) {
+            return PartnerProfileResult.Rejected(
+                PartnerProfileFailure.InvalidInput("id", "Generated profile id must not be blank.")
+            )
+        }
+
+        return synchronized(writeLock) {
+            executeWriteTransaction(businessId = businessId, partnerCode = partnerCode) {
+                if (businessDao.getBusinessByIdSync(businessId) == null) {
+                    return@executeWriteTransaction PartnerProfileResult.Rejected(
+                        PartnerProfileFailure.BusinessNotFound(businessId)
+                    )
+                }
+                if (profileDao.getByPartnerCodeSync(businessId, partnerCode) != null) {
+                    return@executeWriteTransaction PartnerProfileResult.Rejected(
+                        PartnerProfileFailure.DuplicatePartnerCode(businessId, partnerCode)
+                    )
+                }
+                if (profileDao.getByIdSync(candidateId) != null) {
+                    return@executeWriteTransaction PartnerProfileResult.Rejected(
+                        PartnerProfileFailure.PersistenceRejected("Profile id '$candidateId' already exists.")
+                    )
+                }
+
+                val entity = PerfumePartnerProfileEntity(
+                    id = candidateId,
+                    businessId = businessId,
+                    partnerCode = partnerCode,
+                    partnerStatus = PartnerProfileStatus.PENDING.name,
+                    joinedAt = joinedAt,
+                    activatedAt = null,
+                    terminatedAt = null,
+                    createdAt = nowUtcMillis,
+                    updatedAt = nowUtcMillis
+                )
+                profileDao.insertSync(entity)
+                PartnerProfileResult.Verified(entity.toDomainOrNull()!!)
+            }
+        }
+    }
+
+    override fun attemptLocalActivation(
+        businessId: String,
+        profileId: String
+    ): PartnerProfileResult<PerfumePartnerProfile> {
+        return PartnerProfileResult.Rejected(
+            PartnerProfileFailure.UnauthorizedActivation(
+                "Local or UI activation to ACTIVE is prohibited by DEC-141; authenticated central server sync is required."
+            )
+        )
+    }
+
+    override fun activateProfileFromServerSync(
+        request: AuthenticatedPartnerActivationRequest
+    ): PartnerProfileResult<PerfumePartnerProfile> {
+        val nowUtcMillis = clock.nowUtcMillis()
+        val verifiedActivation = when (val auth = syncAuthenticator.verifyActivationSync(request, nowUtcMillis)) {
+            is PartnerProfileResult.Verified -> auth.value
+            is PartnerProfileResult.Rejected -> return auth
+        }
+        return persistAuthenticatedActivation(verifiedActivation, request, nowUtcMillis)
+    }
+
+    private fun persistAuthenticatedActivation(
+        verifiedActivation: VerifiedPartnerActivation,
+        request: AuthenticatedPartnerActivationRequest,
+        nowUtcMillis: Long
+    ): PartnerProfileResult<PerfumePartnerProfile> {
+        val businessId = verifiedActivation.businessId
+        val partnerCode = verifiedActivation.partnerCode
+
+        if (request.profileId != null && request.profileId.isBlank()) {
+            return PartnerProfileResult.Rejected(
+                PartnerProfileFailure.InvalidInput("id", "profileId must not be blank when provided.")
+            )
+        }
+        if (request.joinedAtUtcMillis != null && request.joinedAtUtcMillis < 0L) {
+            return PartnerProfileResult.Rejected(
+                PartnerProfileFailure.InvalidTimestampInvariant("joined_at must be non-negative.")
+            )
+        }
+
+        return synchronized(writeLock) {
+            executeWriteTransaction(businessId = businessId, partnerCode = partnerCode) {
+                if (businessDao.getBusinessByIdSync(businessId) == null) {
+                    return@executeWriteTransaction PartnerProfileResult.Rejected(
+                        PartnerProfileFailure.BusinessNotFound(businessId)
+                    )
+                }
+
+                val existingById = request.profileId?.let { profileDao.getByIdInBusinessSync(businessId, it) }
+                if (request.profileId != null && existingById == null) {
+                    // If id belongs to another business, fail closed without leaking cross-tenant state.
+                    if (profileDao.getByIdSync(request.profileId) != null) {
+                        return@executeWriteTransaction PartnerProfileResult.Rejected(
+                            PartnerProfileFailure.ProfileNotFound(
+                                businessId = businessId,
+                                reason = "Partner profile '${request.profileId}' not found for business '$businessId'."
+                            )
+                        )
+                    }
+                }
+
+                val existingByCode = profileDao.getByPartnerCodeSync(businessId, partnerCode)
+
+                if (existingById != null && existingById.partnerCode != partnerCode) {
+                    return@executeWriteTransaction PartnerProfileResult.Rejected(
+                        PartnerProfileFailure.ImmutableIdentityViolation(
+                            field = "partner_code",
+                            reason = "partner_code is immutable: stored='${existingById.partnerCode}', incoming='$partnerCode'."
+                        )
+                    )
+                }
+                if (existingById == null && request.profileId != null && existingByCode != null) {
+                    return@executeWriteTransaction PartnerProfileResult.Rejected(
+                        PartnerProfileFailure.ImmutableIdentityViolation(
+                            field = "id",
+                            reason = "partner_code '$partnerCode' is already bound to profile '${existingByCode.id}'."
+                        )
+                    )
+                }
+
+                val existing = existingById ?: existingByCode
+                if (existing != null) {
+                    val currentStatus = PartnerProfileStatus.fromWireValueOrNull(existing.partnerStatus)
+                        ?: return@executeWriteTransaction PartnerProfileResult.Rejected(
+                            PartnerProfileFailure.InvalidStatus(
+                                existing.partnerStatus,
+                                "Corrupted stored partner_status '${existing.partnerStatus}'."
+                            )
+                        )
+                    if (currentStatus == PartnerProfileStatus.TERMINATED) {
+                        return@executeWriteTransaction PartnerProfileResult.Rejected(
+                            PartnerProfileFailure.TerminatedProfileImmutable(existing.id)
+                        )
+                    }
+
+                    val otherActive = profileDao.listActiveByBusinessSync(businessId)
+                        .firstOrNull { it.id != existing.id }
+                    if (otherActive != null) {
+                        return@executeWriteTransaction PartnerProfileResult.Rejected(
+                            PartnerProfileFailure.ActiveProfileAlreadyExists(businessId, otherActive.id)
+                        )
+                    }
+
+                    if (nowUtcMillis < existing.updatedAt) {
+                        return@executeWriteTransaction PartnerProfileResult.Rejected(
+                            PartnerProfileFailure.InvalidTimestampInvariant(
+                                "Current timestamp ($nowUtcMillis) precedes existing updated_at (${existing.updatedAt})."
+                            )
+                        )
+                    }
+
+                    val effectiveJoinedAt = existing.joinedAt ?: request.joinedAtUtcMillis
+                    if (effectiveJoinedAt != null && nowUtcMillis < effectiveJoinedAt) {
+                        return@executeWriteTransaction PartnerProfileResult.Rejected(
+                            PartnerProfileFailure.InvalidTimestampInvariant(
+                                "Activation timestamp ($nowUtcMillis) cannot precede joined_at ($effectiveJoinedAt)."
+                            )
+                        )
+                    }
+
+                    val effectiveActivatedAt = existing.activatedAt ?: nowUtcMillis
+                    if (effectiveJoinedAt != null && effectiveActivatedAt < effectiveJoinedAt) {
+                        return@executeWriteTransaction PartnerProfileResult.Rejected(
+                            PartnerProfileFailure.InvalidTimestampInvariant(
+                                "activated_at ($effectiveActivatedAt) cannot precede joined_at ($effectiveJoinedAt)."
+                            )
+                        )
+                    }
+
+                    if (currentStatus == PartnerProfileStatus.ACTIVE) {
+                        return@executeWriteTransaction PartnerProfileResult.Verified(existing.toDomainOrNull()!!)
+                    }
+
+                    val updated = existing.copy(
+                        partnerStatus = PartnerProfileStatus.ACTIVE.name,
+                        joinedAt = effectiveJoinedAt,
+                        activatedAt = effectiveActivatedAt,
+                        terminatedAt = null,
+                        updatedAt = nowUtcMillis
+                    )
+                    val rows = profileDao.updateSync(updated)
+                    if (rows != 1) {
+                        return@executeWriteTransaction PartnerProfileResult.Rejected(
+                            PartnerProfileFailure.PersistenceRejected("Expected 1 updated row, got $rows.")
+                        )
+                    }
+                    return@executeWriteTransaction PartnerProfileResult.Verified(updated.toDomainOrNull()!!)
+                }
+
+                // New profile created directly in ACTIVE via authenticated server sync
+                val existingActive = profileDao.listActiveByBusinessSync(businessId).firstOrNull()
+                if (existingActive != null) {
+                    return@executeWriteTransaction PartnerProfileResult.Rejected(
+                        PartnerProfileFailure.ActiveProfileAlreadyExists(businessId, existingActive.id)
+                    )
+                }
+
+                val effectiveJoinedAt = request.joinedAtUtcMillis ?: nowUtcMillis
+                if (nowUtcMillis < effectiveJoinedAt) {
+                    return@executeWriteTransaction PartnerProfileResult.Rejected(
+                        PartnerProfileFailure.InvalidTimestampInvariant(
+                            "Activation timestamp ($nowUtcMillis) cannot precede joined_at ($effectiveJoinedAt)."
+                        )
+                    )
+                }
+
+                val newId = request.profileId ?: uuidGenerator()
+                if (newId.isBlank()) {
+                    return@executeWriteTransaction PartnerProfileResult.Rejected(
+                        PartnerProfileFailure.InvalidInput("id", "Generated profile id must not be blank.")
+                    )
+                }
+                val newEntity = PerfumePartnerProfileEntity(
+                    id = newId,
+                    businessId = businessId,
+                    partnerCode = partnerCode,
+                    partnerStatus = PartnerProfileStatus.ACTIVE.name,
+                    joinedAt = effectiveJoinedAt,
+                    activatedAt = nowUtcMillis,
+                    terminatedAt = null,
+                    createdAt = nowUtcMillis,
+                    updatedAt = nowUtcMillis
+                )
+                profileDao.insertSync(newEntity)
+                PartnerProfileResult.Verified(newEntity.toDomainOrNull()!!)
+            }
+        }
+    }
+
+    override fun suspendProfile(
+        businessId: String,
+        profileId: String
+    ): PartnerProfileResult<PerfumePartnerProfile> {
+        if (businessId.isBlank()) {
+            return PartnerProfileResult.Rejected(
+                PartnerProfileFailure.InvalidInput("business_id", "business_id must not be blank.")
+            )
+        }
+        if (profileId.isBlank()) {
+            return PartnerProfileResult.Rejected(
+                PartnerProfileFailure.InvalidInput("id", "profile_id must not be blank.")
+            )
+        }
+        val nowUtcMillis = clock.nowUtcMillis()
+        if (nowUtcMillis < 0L) {
+            return PartnerProfileResult.Rejected(
+                PartnerProfileFailure.InvalidTimestampInvariant("Current UTC time must be non-negative.")
+            )
+        }
+
+        return synchronized(writeLock) {
+            executeWriteTransaction(businessId = businessId) {
+                val existing = profileDao.getByIdInBusinessSync(businessId, profileId)
+                    ?: return@executeWriteTransaction PartnerProfileResult.Rejected(
+                        PartnerProfileFailure.ProfileNotFound(
+                            businessId = businessId,
+                            reason = "Partner profile '$profileId' not found for business '$businessId'."
+                        )
+                    )
+
+                val currentStatus = PartnerProfileStatus.fromWireValueOrNull(existing.partnerStatus)
+                    ?: return@executeWriteTransaction PartnerProfileResult.Rejected(
+                        PartnerProfileFailure.InvalidStatus(
+                            existing.partnerStatus,
+                            "Corrupted stored partner_status '${existing.partnerStatus}'."
+                        )
+                    )
+
+                if (currentStatus == PartnerProfileStatus.TERMINATED) {
+                    return@executeWriteTransaction PartnerProfileResult.Rejected(
+                        PartnerProfileFailure.TerminatedProfileImmutable(existing.id)
+                    )
+                }
+                if (!currentStatus.canTransitionTo(PartnerProfileStatus.SUSPENDED)) {
+                    return@executeWriteTransaction PartnerProfileResult.Rejected(
+                        PartnerProfileFailure.ForbiddenStatusTransition(currentStatus, PartnerProfileStatus.SUSPENDED)
+                    )
+                }
+                if (existing.activatedAt == null || existing.terminatedAt != null) {
+                    return@executeWriteTransaction PartnerProfileResult.Rejected(
+                        PartnerProfileFailure.InvalidTimestampInvariant(
+                            "Existing ACTIVE profile must carry activated_at and null terminated_at before suspension."
+                        )
+                    )
+                }
+                if (nowUtcMillis < existing.updatedAt || nowUtcMillis < existing.activatedAt) {
+                    return@executeWriteTransaction PartnerProfileResult.Rejected(
+                        PartnerProfileFailure.InvalidTimestampInvariant(
+                            "Suspension timestamp ($nowUtcMillis) precedes stored profile history."
+                        )
+                    )
+                }
+
+                val updated = existing.copy(
+                    partnerStatus = PartnerProfileStatus.SUSPENDED.name,
+                    updatedAt = nowUtcMillis
+                )
+                val rows = profileDao.updateSync(updated)
+                if (rows != 1) {
+                    return@executeWriteTransaction PartnerProfileResult.Rejected(
+                        PartnerProfileFailure.PersistenceRejected("Expected 1 updated row, got $rows.")
+                    )
+                }
+                PartnerProfileResult.Verified(updated.toDomainOrNull()!!)
+            }
+        }
+    }
+
+    override fun terminateProfile(
+        businessId: String,
+        profileId: String
+    ): PartnerProfileResult<PerfumePartnerProfile> {
+        if (businessId.isBlank()) {
+            return PartnerProfileResult.Rejected(
+                PartnerProfileFailure.InvalidInput("business_id", "business_id must not be blank.")
+            )
+        }
+        if (profileId.isBlank()) {
+            return PartnerProfileResult.Rejected(
+                PartnerProfileFailure.InvalidInput("id", "profile_id must not be blank.")
+            )
+        }
+        val nowUtcMillis = clock.nowUtcMillis()
+        if (nowUtcMillis < 0L) {
+            return PartnerProfileResult.Rejected(
+                PartnerProfileFailure.InvalidTimestampInvariant("Current UTC time must be non-negative.")
+            )
+        }
+
+        return synchronized(writeLock) {
+            executeWriteTransaction(businessId = businessId) {
+                val existing = profileDao.getByIdInBusinessSync(businessId, profileId)
+                    ?: return@executeWriteTransaction PartnerProfileResult.Rejected(
+                        PartnerProfileFailure.ProfileNotFound(
+                            businessId = businessId,
+                            reason = "Partner profile '$profileId' not found for business '$businessId'."
+                        )
+                    )
+
+                val currentStatus = PartnerProfileStatus.fromWireValueOrNull(existing.partnerStatus)
+                    ?: return@executeWriteTransaction PartnerProfileResult.Rejected(
+                        PartnerProfileFailure.InvalidStatus(
+                            existing.partnerStatus,
+                            "Corrupted stored partner_status '${existing.partnerStatus}'."
+                        )
+                    )
+
+                if (currentStatus == PartnerProfileStatus.TERMINATED) {
+                    return@executeWriteTransaction PartnerProfileResult.Rejected(
+                        PartnerProfileFailure.TerminatedProfileImmutable(existing.id)
+                    )
+                }
+                if (!currentStatus.canTransitionTo(PartnerProfileStatus.TERMINATED)) {
+                    return@executeWriteTransaction PartnerProfileResult.Rejected(
+                        PartnerProfileFailure.ForbiddenStatusTransition(currentStatus, PartnerProfileStatus.TERMINATED)
+                    )
+                }
+                if (nowUtcMillis < existing.updatedAt ||
+                    (existing.joinedAt != null && nowUtcMillis < existing.joinedAt) ||
+                    (existing.activatedAt != null && nowUtcMillis < existing.activatedAt)
+                ) {
+                    return@executeWriteTransaction PartnerProfileResult.Rejected(
+                        PartnerProfileFailure.InvalidTimestampInvariant(
+                            "Termination timestamp ($nowUtcMillis) precedes stored profile timestamps."
+                        )
+                    )
+                }
+
+                // Preserve joinedAt and prior activatedAt (never erase valid history, never fabricate if null).
+                val updated = existing.copy(
+                    partnerStatus = PartnerProfileStatus.TERMINATED.name,
+                    terminatedAt = nowUtcMillis,
+                    updatedAt = nowUtcMillis
+                )
+                val rows = profileDao.updateSync(updated)
+                if (rows != 1) {
+                    return@executeWriteTransaction PartnerProfileResult.Rejected(
+                        PartnerProfileFailure.PersistenceRejected("Expected 1 updated row, got $rows.")
+                    )
+                }
+                PartnerProfileResult.Verified(updated.toDomainOrNull()!!)
+            }
+        }
+    }
+
+    override fun rejoinAsNewProfile(
+        request: RejoinPartnerProfileRequest
+    ): PartnerProfileResult<PerfumePartnerProfile> {
+        val businessId = request.businessId
+        val newPartnerCode = request.newPartnerCode.trim()
+        if (businessId.isBlank()) {
+            return PartnerProfileResult.Rejected(
+                PartnerProfileFailure.InvalidInput("business_id", "business_id must not be blank.")
+            )
+        }
+        if (request.previousTerminatedProfileId.isBlank()) {
+            return PartnerProfileResult.Rejected(
+                PartnerProfileFailure.InvalidInput(
+                    "previous_terminated_profile_id",
+                    "previousTerminatedProfileId must not be blank."
+                )
+            )
+        }
+        if (newPartnerCode.isBlank()) {
+            return PartnerProfileResult.Rejected(
+                PartnerProfileFailure.InvalidInput("partner_code", "newPartnerCode must not be blank.")
+            )
+        }
+        if (request.rowIdForInsert != null && request.rowIdForInsert.isBlank()) {
+            return PartnerProfileResult.Rejected(
+                PartnerProfileFailure.InvalidInput("id", "Profile id must not be blank when provided.")
+            )
+        }
+        val nowUtcMillis = clock.nowUtcMillis()
+        if (nowUtcMillis < 0L) {
+            return PartnerProfileResult.Rejected(
+                PartnerProfileFailure.InvalidTimestampInvariant("Current UTC time must be non-negative.")
+            )
+        }
+        val joinedAt = request.joinedAtUtcMillis ?: nowUtcMillis
+        if (joinedAt < 0L) {
+            return PartnerProfileResult.Rejected(
+                PartnerProfileFailure.InvalidTimestampInvariant("joined_at must be non-negative.")
+            )
+        }
+
+        val newProfileId = request.rowIdForInsert ?: uuidGenerator()
+        if (newProfileId.isBlank() || newProfileId == request.previousTerminatedProfileId) {
+            return PartnerProfileResult.Rejected(
+                PartnerProfileFailure.TerminatedProfileImmutable(
+                    profileId = request.previousTerminatedProfileId,
+                    reason = "Rejoin must create a new profile id distinct from TERMINATED profile '${request.previousTerminatedProfileId}'."
+                )
+            )
+        }
+
+        return synchronized(writeLock) {
+            executeWriteTransaction(businessId = businessId, partnerCode = newPartnerCode) {
+                if (businessDao.getBusinessByIdSync(businessId) == null) {
+                    return@executeWriteTransaction PartnerProfileResult.Rejected(
+                        PartnerProfileFailure.BusinessNotFound(businessId)
+                    )
+                }
+                val previous = profileDao.getByIdInBusinessSync(businessId, request.previousTerminatedProfileId)
+                    ?: return@executeWriteTransaction PartnerProfileResult.Rejected(
+                        PartnerProfileFailure.ProfileNotFound(
+                            businessId = businessId,
+                            reason = "Previous profile '${request.previousTerminatedProfileId}' not found for business '$businessId'."
+                        )
+                    )
+                if (previous.partnerStatus != PartnerProfileStatus.TERMINATED.name) {
+                    return@executeWriteTransaction PartnerProfileResult.Rejected(
+                        PartnerProfileFailure.ForbiddenStatusTransition(
+                            fromStatus = PartnerProfileStatus.fromWireValueOrNull(previous.partnerStatus)
+                                ?: PartnerProfileStatus.PENDING,
+                            toStatus = PartnerProfileStatus.PENDING,
+                            reason = "Rejoin requires previous profile '${previous.id}' to be TERMINATED (actual=${previous.partnerStatus})."
+                        )
+                    )
+                }
+                if (profileDao.getByPartnerCodeSync(businessId, newPartnerCode) != null) {
+                    return@executeWriteTransaction PartnerProfileResult.Rejected(
+                        PartnerProfileFailure.DuplicatePartnerCode(businessId, newPartnerCode)
+                    )
+                }
+                if (profileDao.getByIdSync(newProfileId) != null) {
+                    return@executeWriteTransaction PartnerProfileResult.Rejected(
+                        PartnerProfileFailure.PersistenceRejected("Profile id '$newProfileId' already exists.")
+                    )
+                }
+
+                // Rejoin creates a fresh PENDING profile; activation to ACTIVE still requires authenticated server sync.
+                val newEntity = PerfumePartnerProfileEntity(
+                    id = newProfileId,
+                    businessId = businessId,
+                    partnerCode = newPartnerCode,
+                    partnerStatus = PartnerProfileStatus.PENDING.name,
+                    joinedAt = joinedAt,
+                    activatedAt = null,
+                    terminatedAt = null,
+                    createdAt = nowUtcMillis,
+                    updatedAt = nowUtcMillis
+                )
+                profileDao.insertSync(newEntity)
+                PartnerProfileResult.Verified(newEntity.toDomainOrNull()!!)
+            }
+        }
+    }
+
+    override fun getActiveProfile(businessId: String): PartnerProfileResult<PerfumePartnerProfile?> {
+        if (businessId.isBlank()) {
+            return PartnerProfileResult.Rejected(
+                PartnerProfileFailure.InvalidInput("business_id", "business_id must not be blank.")
+            )
+        }
+        return try {
+            val activeList = profileDao.listActiveByBusinessSync(businessId)
+            if (activeList.size > 1) {
+                return PartnerProfileResult.Rejected(
+                    PartnerProfileFailure.ActiveProfileAlreadyExists(
+                        businessId = businessId,
+                        existingActiveProfileId = activeList.first().id,
+                        reason = "Invariant violation: ${activeList.size} ACTIVE partner profiles found for business '$businessId'."
+                    )
+                )
+            }
+            val single = activeList.firstOrNull()
+                ?: return PartnerProfileResult.Verified(null)
+            val domain = single.toDomainOrNull()
+                ?: return PartnerProfileResult.Rejected(
+                    PartnerProfileFailure.InvalidStatus(
+                        single.partnerStatus,
+                        "Corrupted stored partner_status '${single.partnerStatus}'."
+                    )
+                )
+            PartnerProfileResult.Verified(domain)
+        } catch (e: SQLiteException) {
+            PartnerProfileResult.Rejected(
+                PartnerProfileFailure.PersistenceRejected("SQLite read failed: ${e.message ?: "error"}")
+            )
+        }
+    }
+
+    override fun getProfileById(
+        businessId: String,
+        profileId: String
+    ): PartnerProfileResult<PerfumePartnerProfile?> {
+        if (businessId.isBlank()) {
+            return PartnerProfileResult.Rejected(
+                PartnerProfileFailure.InvalidInput("business_id", "business_id must not be blank.")
+            )
+        }
+        if (profileId.isBlank()) {
+            return PartnerProfileResult.Rejected(
+                PartnerProfileFailure.InvalidInput("id", "profile_id must not be blank.")
+            )
+        }
+        return try {
+            val row = profileDao.getByIdInBusinessSync(businessId, profileId)
+                ?: return PartnerProfileResult.Verified(null)
+            val domain = row.toDomainOrNull()
+                ?: return PartnerProfileResult.Rejected(
+                    PartnerProfileFailure.InvalidStatus(
+                        row.partnerStatus,
+                        "Corrupted stored partner_status '${row.partnerStatus}'."
+                    )
+                )
+            PartnerProfileResult.Verified(domain)
+        } catch (e: SQLiteException) {
+            PartnerProfileResult.Rejected(
+                PartnerProfileFailure.PersistenceRejected("SQLite read failed: ${e.message ?: "error"}")
+            )
+        }
+    }
+
+    override fun getProfileByPartnerCode(
+        businessId: String,
+        partnerCode: String
+    ): PartnerProfileResult<PerfumePartnerProfile?> {
+        if (businessId.isBlank()) {
+            return PartnerProfileResult.Rejected(
+                PartnerProfileFailure.InvalidInput("business_id", "business_id must not be blank.")
+            )
+        }
+        val normalizedCode = partnerCode.trim()
+        if (normalizedCode.isBlank()) {
+            return PartnerProfileResult.Rejected(
+                PartnerProfileFailure.InvalidInput("partner_code", "partner_code must not be blank.")
+            )
+        }
+        return try {
+            val row = profileDao.getByPartnerCodeSync(businessId, normalizedCode)
+                ?: return PartnerProfileResult.Verified(null)
+            val domain = row.toDomainOrNull()
+                ?: return PartnerProfileResult.Rejected(
+                    PartnerProfileFailure.InvalidStatus(
+                        row.partnerStatus,
+                        "Corrupted stored partner_status '${row.partnerStatus}'."
+                    )
+                )
+            PartnerProfileResult.Verified(domain)
+        } catch (e: SQLiteException) {
+            PartnerProfileResult.Rejected(
+                PartnerProfileFailure.PersistenceRejected("SQLite read failed: ${e.message ?: "error"}")
+            )
+        }
+    }
+
+    override fun listProfiles(businessId: String): PartnerProfileResult<List<PerfumePartnerProfile>> {
+        if (businessId.isBlank()) {
+            return PartnerProfileResult.Rejected(
+                PartnerProfileFailure.InvalidInput("business_id", "business_id must not be blank.")
+            )
+        }
+        return try {
+            val rows = profileDao.listByBusinessSync(businessId)
+            val mapped = mutableListOf<PerfumePartnerProfile>()
+            for (row in rows) {
+                val domain = row.toDomainOrNull()
+                    ?: return PartnerProfileResult.Rejected(
+                        PartnerProfileFailure.InvalidStatus(
+                            row.partnerStatus,
+                            "Corrupted stored partner_status '${row.partnerStatus}'."
+                        )
+                    )
+                mapped.add(domain)
+            }
+            PartnerProfileResult.Verified(mapped)
+        } catch (e: SQLiteException) {
+            PartnerProfileResult.Rejected(
+                PartnerProfileFailure.PersistenceRejected("SQLite read failed: ${e.message ?: "error"}")
+            )
+        }
+    }
+
+    private fun <T> executeWriteTransaction(
+        businessId: String,
+        partnerCode: String? = null,
+        block: () -> PartnerProfileResult<T>
+    ): PartnerProfileResult<T> {
+        return try {
+            database.runInTransaction<PartnerProfileResult<T>> {
+                block()
+            }
+        } catch (e: SQLiteConstraintException) {
+            val msg = e.message.orEmpty()
+            val failure = when {
+                msg.contains("ux_e11_partner_profiles_active_business") ->
+                    PartnerProfileFailure.ActiveProfileAlreadyExists(
+                        businessId = businessId,
+                        existingActiveProfileId = null,
+                        reason = "SQLite unique active partner constraint rejected concurrent ACTIVE profile."
+                    )
+                msg.contains("ux_e11_partner_profiles_business_partner_code") ->
+                    PartnerProfileFailure.DuplicatePartnerCode(
+                        businessId = businessId,
+                        partnerCode = partnerCode.orEmpty(),
+                        reason = "SQLite unique partner_code constraint rejected duplicate partner_code."
+                    )
+                else ->
+                    PartnerProfileFailure.PersistenceRejected(
+                        "SQLite constraint rejected E11 write: ${e.message ?: "constraint violation"}"
+                    )
+            }
+            PartnerProfileResult.Rejected(failure)
+        } catch (e: SQLiteException) {
+            PartnerProfileResult.Rejected(
+                PartnerProfileFailure.PersistenceRejected(
+                    "SQLite rejected E11 write: ${e.message ?: "database error"}"
+                )
+            )
+        }
+    }
+}

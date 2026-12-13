@@ -30,6 +30,9 @@ object PartnerProgramRuleConfigValidator {
         if (rawRuleConfig.isBlank()) {
             return ValidationResult.Invalid("rule_config tidak boleh kosong atau hanya berisi whitespace.")
         }
+        if (rawRuleConfig[0] == '\uFEFF') {
+            return ValidationResult.Invalid("rule_config tidak boleh diawali UTF-8 BOM.")
+        }
 
         return try {
             JsonReader(StringReader(rawRuleConfig)).use { reader ->
@@ -68,8 +71,12 @@ object PartnerProgramRuleConfigValidator {
             "Kedalaman nesting JSON melebihi batas $MAX_NESTING_DEPTH."
         }
         reader.beginObject()
+        val seenKeys = HashSet<String>()
         while (reader.hasNext()) {
-            reader.nextName()
+            val name = reader.nextName()
+            if (!seenKeys.add(name)) {
+                throw IllegalArgumentException("rule_config mengandung key JSON duplikat: '$name'.")
+            }
             consumeValue(reader, depth + 1)
         }
         reader.endObject()
