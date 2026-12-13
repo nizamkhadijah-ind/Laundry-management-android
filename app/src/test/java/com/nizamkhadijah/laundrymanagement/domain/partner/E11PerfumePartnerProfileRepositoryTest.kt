@@ -841,4 +841,118 @@ class E11PerfumePartnerProfileRepositoryTest {
         assertTrue((futureProof as PartnerProfileResult.Rejected).failure is PartnerProfileFailure.InvalidTimestampInvariant)
         assertEquals(PartnerProfileStatus.PENDING, (repository.getProfileById(bizA, created.id) as PartnerProfileResult.Verified).value!!.partnerStatus)
     }
+
+    @Test
+    fun `22 negative clock or joined_at timestamps fail closed across E11 repository write entrypoints`() {
+        val negativeJoined = repository.createPendingProfile(
+            CreatePendingPartnerProfileRequest(
+                businessId = bizA,
+                partnerCode = "P-22-NEG-JOINED",
+                joinedAtUtcMillis = -1L
+            )
+        )
+        assertTrue((negativeJoined as PartnerProfileResult.Rejected).failure is PartnerProfileFailure.InvalidTimestampInvariant)
+
+        clockMillis.set(-10L)
+        val negativeClockPending = repository.createPendingProfile(
+            CreatePendingPartnerProfileRequest(
+                businessId = bizA,
+                partnerCode = "P-22-NEG-CLOCK"
+            )
+        )
+        assertTrue((negativeClockPending as PartnerProfileResult.Rejected).failure is PartnerProfileFailure.InvalidTimestampInvariant)
+
+        val negativeClockSuspend = repository.suspendProfile(bizA, "any-id")
+        assertTrue((negativeClockSuspend as PartnerProfileResult.Rejected).failure is PartnerProfileFailure.InvalidTimestampInvariant)
+
+        val negativeClockTerminate = repository.terminateProfile(bizA, "any-id")
+        assertTrue((negativeClockTerminate as PartnerProfileResult.Rejected).failure is PartnerProfileFailure.InvalidTimestampInvariant)
+
+        val negativeClockRejoin = repository.rejoinAsNewProfile(
+            RejoinPartnerProfileRequest(
+                businessId = bizA,
+                previousTerminatedProfileId = "prev-id",
+                newPartnerCode = "P-22-REJOIN"
+            )
+        )
+        assertTrue((negativeClockRejoin as PartnerProfileResult.Rejected).failure is PartnerProfileFailure.InvalidTimestampInvariant)
+    }
+
+    @Test
+    fun `23 backdated suspend or terminate before created_at joined_at activated_at or updated_at is rejected and terminated_at equals updated_at`() {
+        val tCreate = clockMillis.get()
+        // joined_at slightly ahead of created_at to specifically guard joined_at bound on suspend/terminate
+        val tJoined = tCreate + 500L
+        val pending = (repository.createPendingProfile(
+            CreatePendingPartnerProfileRequest(
+                businessId = bizA,
+                partnerCode = "P-23",
+                joinedAtUtcMillis = tJoined
+            )
+        ) as PartnerProfileResult.Verified).value
+
+        // Backdated terminate before created_at and joined_at must fail without modifying DB
+        clockMillis.set(tCreate - 1L)
+        assertTrue(
+            (repository.terminateProfile(bizA, pending.id) as PartnerProfileResult.Rejected)
+                .failure is PartnerProfileFailure.InvalidTimestampInvariant
+        )
+        clockMillis.set(tJoined - 1L)
+        assertTrue(
+            (repository.terminateProfile(bizA, pending.id) as PartnerProfileResult.Rejected)
+                .failure is PartnerProfileFailure.InvalidTimestampInvariant
+        )
+
+        // Activate at tActivate > tJoined
+        val tActivate = tCreate + 2_000L
+        clockMillis.set(tActivate)
+        assertTrue(
+            repository.activateProfileFromServerSync(
+                signedActivationRequest(
+                    businessId = bizA,
+                    partnerCode = "P-23",
+                    profileId = pending.id,
+                    syncId = "sync-23",
+                    issuedAt = tActivate
+                )
+            ) is PartnerProfileResult.Verified
+        )
+
+        // Backdated suspend before created_at / joined_at / activated_at fails
+        clockMillis.set(tActivate - 1L)
+        assertTrue(
+            (repository.suspendProfile(bizA, pending.id) as PartnerProfileResult.Rejected)
+                .failure is PartnerProfileFailure.InvalidTimestampInvariant
+        )
+        assertEquals(
+            PartnerProfileStatus.ACTIVE,
+            (repository.getProfileById(bizA, pending.id) as PartnerProfileResult.Verified).value!!.partnerStatus
+        )
+
+        // Valid suspend preserves activatedAt and keeps terminatedAt == null
+        val tSuspend = tActivate + 1_000L
+        clockMillis.set(tSuspend)
+        val suspended = (repository.suspendProfile(bizA, pending.id) as PartnerProfileResult.Verified).value
+        assertEquals(PartnerProfileStatus.SUSPENDED, suspended.partnerStatus)
+        assertEquals(tActivate, suspended.activatedAt)
+        assertNull(suspended.terminatedAt)
+        assertEquals(tSuspend, suspended.updatedAt)
+
+        // Backdated terminate before suspension updated_at fails
+        clockMillis.set(tSuspend - 1L)
+        assertTrue(
+            (repository.terminateProfile(bizA, pending.id) as PartnerProfileResult.Rejected)
+                .failure is PartnerProfileFailure.InvalidTimestampInvariant
+        )
+
+        // Valid terminate sets terminatedAt == updatedAt >= all history timestamps
+        val tTerminate = tSuspend + 1_000L
+        clockMillis.set(tTerminate)
+        val terminated = (repository.terminateProfile(bizA, pending.id) as PartnerProfileResult.Verified).value
+        assertEquals(PartnerProfileStatus.TERMINATED, terminated.partnerStatus)
+        assertEquals(tJoined, terminated.joinedAt)
+        assertEquals(tActivate, terminated.activatedAt)
+        assertEquals(tTerminate, terminated.terminatedAt)
+        assertEquals(tTerminate, terminated.updatedAt)
+    }
 }

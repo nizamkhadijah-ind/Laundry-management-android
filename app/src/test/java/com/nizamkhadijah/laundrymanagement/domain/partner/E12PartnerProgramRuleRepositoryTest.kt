@@ -618,33 +618,40 @@ class E12PartnerProgramRuleRepositoryTest {
     }
 
     @Test
-    fun `24 PartnerProgramRuleDao removes compatibility write bridges and refuses synced_at from ordinary callers`() {
+    @OptIn(com.nizamkhadijah.laundrymanagement.data.local.dao.RepositoryOnlyPartnerDaoWrite::class)
+    fun `24 PartnerProgramRuleDao gates all write methods behind RepositoryOnlyPartnerDaoWrite and JVM-sealed witness`() {
         val daoClass = com.nizamkhadijah.laundrymanagement.data.local.dao.PartnerProgramRuleDao::class.java
         val methodBaseNames = daoClass.declaredMethods.map { it.name.substringBefore('$') }.toSet()
         assertFalse(methodBaseNames.contains("insertSync"))
         assertFalse(methodBaseNames.contains("updateEffectiveUntilSync"))
         assertFalse(methodBaseNames.contains("updateSync"))
 
-        var rejected = false
+        val accessInterface = com.nizamkhadijah.laundrymanagement.data.repository.E12PartnerRuleDaoWriteAccess::class.java
+        assertTrue(accessInterface.isInterface)
+        assertTrue(accessInterface.isSealed)
+        assertEquals(
+            setOf("${RoomPartnerProgramRuleRepository::class.java.name}\$RepoWriteAccess"),
+            accessInterface.permittedSubclasses?.map { it.name }?.toSet()
+        )
+        assertEquals(
+            accessInterface,
+            daoClass.declaredMethods.first { it.name.substringBefore('$') == "stageUnverifiedRuleSync" }.parameterTypes.firstOrNull()
+        )
+        assertEquals(
+            accessInterface,
+            daoClass.declaredMethods.first { it.name.substringBefore('$') == "persistVerifiedCentralRuleSync" }.parameterTypes.firstOrNull()
+        )
+
+        var proxyRejected = false
         try {
-            db.partnerProgramRuleDao().stageUnverifiedRuleSync(
-                PartnerProgramRuleEntity(
-                    id = "direct-dao-sync-attempt",
-                    businessId = bizA,
-                    centralRuleId = "direct-central",
-                    ruleVersion = 1L,
-                    ruleType = "CREDIT",
-                    ruleConfig = """{"schema_version":1}""",
-                    effectiveFrom = 1_000L,
-                    effectiveUntil = 5_000L,
-                    syncedAt = 1_000L,
-                    createdAt = 1_000L
-                )
-            )
+            java.lang.reflect.Proxy.newProxyInstance(
+                accessInterface.classLoader,
+                arrayOf(accessInterface)
+            ) { _, _, _ -> null }
         } catch (_: IllegalArgumentException) {
-            rejected = true
+            proxyRejected = true
         }
-        assertTrue("Direct DAO staging must reject non-null syncedAt", rejected)
+        assertTrue("JVM must reject dynamic Proxy forgery against sealed E12PartnerRuleDaoWriteAccess", proxyRejected)
         assertEquals(0, db.partnerProgramRuleDao().countByBusinessSync(bizA))
     }
 }

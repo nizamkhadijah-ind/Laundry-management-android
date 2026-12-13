@@ -6,6 +6,8 @@ import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Transaction
 import com.nizamkhadijah.laundrymanagement.data.local.entity.PartnerProgramRuleEntity
+import com.nizamkhadijah.laundrymanagement.data.repository.E12PartnerRuleDaoWriteAccess
+import com.nizamkhadijah.laundrymanagement.data.repository.RoomPartnerProgramRuleRepository
 import com.nizamkhadijah.laundrymanagement.domain.license.H2JcsCanonicalizer
 import com.nizamkhadijah.laundrymanagement.domain.license.H2VerificationResult
 import com.nizamkhadijah.laundrymanagement.domain.partner.PartnerProgramRuleConfigValidator
@@ -19,13 +21,12 @@ import com.nizamkhadijah.laundrymanagement.domain.partner.toDomainOrNull
 /**
  * Write-protected Room DAO for E12 `partner_program_rules`.
  *
- * Raw `@Insert` ([insertRawSync]) and `@Query("UPDATE ...")` ([updateEffectiveUntilAndSyncedAtRawSync])
- * are `protected abstract`, and no raw compatibility bridges exist. Application writes must flow
- * through `RoomPartnerProgramRuleRepository`:
- * - [stageUnverifiedRuleSync] enforces `synced_at == null`, positive version, valid type/interval,
- *   and strict `rule_config` validation.
- * - [persistVerifiedCentralRuleSync] requires an unforgeable [VerifiedPartnerProgramRuleSync] token
- *   to write or promote `synced_at != null` rows atomically inside a transaction.
+ * Raw `@Insert` ([insertRawSync]), `@Query("UPDATE ...")` ([updateEffectiveUntilAndSyncedAtRawSync]),
+ * and internal `@Transaction` execution primitives are `protected` so external callers cannot
+ * invoke them or bypass trust boundaries. All production write entrypoints require BOTH:
+ * 1. Explicit `@OptIn(RepositoryOnlyPartnerDaoWrite::class)` (compile error otherwise), and
+ * 2. The package-sealed [E12PartnerRuleDaoWriteAccess] witness owned privately by
+ *    [RoomPartnerProgramRuleRepository] (verified at runtime by object identity `===`).
  */
 @Dao
 abstract class PartnerProgramRuleDao {
@@ -40,6 +41,7 @@ abstract class PartnerProgramRuleDao {
             synced_at = :syncedAt
         WHERE business_id = :businessId
           AND id = :id
+          AND synced_at IS NULL
         """
     )
     protected abstract fun updateEffectiveUntilAndSyncedAtRawSync(
@@ -49,28 +51,13 @@ abstract class PartnerProgramRuleDao {
         syncedAt: Long?
     ): Int
 
-    internal open fun stageUnverifiedRuleSync(entity: PartnerProgramRuleEntity) {
-        require(entity.syncedAt == null) {
-            "Local/unverified E12 rule staging requires synced_at = NULL."
-        }
-        require(entity.id.isNotBlank()) { "Staged E12 rule id must not be blank." }
-        require(entity.businessId.isNotBlank()) { "Staged E12 rule business_id must not be blank." }
-        require(entity.centralRuleId.isNotBlank()) { "Staged E12 rule central_rule_id must not be blank." }
-        require(entity.ruleVersion > 0L) { "Staged E12 rule_version must be positive." }
-        require(PartnerRuleType.fromWireValueOrNull(entity.ruleType) != null) {
-            "Staged E12 rule_type '${entity.ruleType}' is invalid."
-        }
-        require(entity.effectiveFrom >= 0L) { "Staged E12 effective_from must be non-negative." }
-        require(entity.effectiveUntil == null || entity.effectiveUntil > entity.effectiveFrom) {
-            "Staged E12 effective_until must exceed effective_from."
-        }
-        require(entity.createdAt >= 0L) { "Staged E12 created_at must be non-negative." }
-        PartnerProgramRuleConfigValidator.requireValidRuleConfigObject(entity.ruleConfig)
+    @Transaction
+    protected open fun executeStageUnverifiedRuleRawSync(entity: PartnerProgramRuleEntity) {
         insertRawSync(entity)
     }
 
     @Transaction
-    internal open fun persistVerifiedCentralRuleSync(
+    protected open fun executeVerifiedCentralRuleSyncRawSync(
         verified: VerifiedPartnerProgramRuleSync,
         createdAtUtcMillis: Long,
         jcsCanonicalizer: H2JcsCanonicalizer,
@@ -191,6 +178,56 @@ abstract class PartnerProgramRuleDao {
         insertRawSync(entity)
         return PartnerRuleResult.Verified(
             PartnerRuleSyncOutcome.Persisted(entity.toDomainOrNull(verified.canonicalRuleConfig)!!)
+        )
+    }
+
+    @RepositoryOnlyPartnerDaoWrite
+    @OptIn(RepositoryOnlyPartnerDaoWrite::class)
+    internal fun stageUnverifiedRuleSync(
+        access: E12PartnerRuleDaoWriteAccess,
+        entity: PartnerProgramRuleEntity
+    ) {
+        check(RoomPartnerProgramRuleRepository.isAuthorizedWriteAccess(access)) {
+            "Unauthorized direct call to PartnerProgramRuleDao.stageUnverifiedRuleSync."
+        }
+        require(entity.syncedAt == null) {
+            "Local/unverified E12 rule staging requires synced_at = NULL."
+        }
+        require(entity.id.isNotBlank()) { "Staged E12 rule id must not be blank." }
+        require(entity.businessId.isNotBlank()) { "Staged E12 rule business_id must not be blank." }
+        require(entity.centralRuleId.isNotBlank()) { "Staged E12 rule central_rule_id must not be blank." }
+        require(entity.ruleVersion > 0L) { "Staged E12 rule_version must be positive." }
+        require(PartnerRuleType.fromWireValueOrNull(entity.ruleType) != null) {
+            "Staged E12 rule_type '${entity.ruleType}' is invalid."
+        }
+        require(entity.effectiveFrom >= 0L) { "Staged E12 effective_from must be non-negative." }
+        require(entity.effectiveUntil == null || entity.effectiveUntil > entity.effectiveFrom) {
+            "Staged E12 effective_until must exceed effective_from."
+        }
+        require(entity.createdAt >= 0L) { "Staged E12 created_at must be non-negative." }
+        PartnerProgramRuleConfigValidator.requireValidRuleConfigObject(entity.ruleConfig)
+        executeStageUnverifiedRuleRawSync(entity)
+    }
+
+    @RepositoryOnlyPartnerDaoWrite
+    @OptIn(RepositoryOnlyPartnerDaoWrite::class)
+    internal fun persistVerifiedCentralRuleSync(
+        access: E12PartnerRuleDaoWriteAccess,
+        verified: VerifiedPartnerProgramRuleSync,
+        createdAtUtcMillis: Long,
+        jcsCanonicalizer: H2JcsCanonicalizer,
+        rowIdGenerator: () -> String
+    ): PartnerRuleResult<PartnerRuleSyncOutcome> {
+        check(RoomPartnerProgramRuleRepository.isAuthorizedWriteAccess(access)) {
+            "Unauthorized direct call to PartnerProgramRuleDao.persistVerifiedCentralRuleSync."
+        }
+        require(createdAtUtcMillis >= 0L) { "E12 rule created_at must be non-negative." }
+        require(verified.serverSyncedAtUtcMillis >= 0L) { "E12 rule synced_at must be non-negative." }
+        return executeVerifiedCentralRuleSyncRawSync(
+            verified = verified,
+            createdAtUtcMillis = createdAtUtcMillis,
+            jcsCanonicalizer = jcsCanonicalizer,
+            rowIdGenerator = rowIdGenerator
         )
     }
 

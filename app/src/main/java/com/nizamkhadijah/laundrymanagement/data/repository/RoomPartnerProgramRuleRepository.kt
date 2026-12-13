@@ -2,6 +2,7 @@ package com.nizamkhadijah.laundrymanagement.data.repository
 
 import android.database.sqlite.SQLiteConstraintException
 import android.database.sqlite.SQLiteException
+import com.nizamkhadijah.laundrymanagement.data.local.dao.RepositoryOnlyPartnerDaoWrite
 import com.nizamkhadijah.laundrymanagement.data.local.database.AppDatabase
 import com.nizamkhadijah.laundrymanagement.data.local.entity.PartnerProgramRuleEntity
 import com.nizamkhadijah.laundrymanagement.domain.license.H2JcsCanonicalizer
@@ -25,6 +26,16 @@ import com.nizamkhadijah.laundrymanagement.domain.partner.toDomainOrNull
 import java.util.UUID
 
 /**
+ * Package-sealed write capability token required by `PartnerProgramRuleDao` write entrypoints.
+ *
+ * Cannot be referenced without `@OptIn(RepositoryOnlyPartnerDaoWrite::class)`, cannot be
+ * implemented outside `data.repository` (`sealed interface`), and its sole runtime instance
+ * is `private` inside [RoomPartnerProgramRuleRepository].
+ */
+@RepositoryOnlyPartnerDaoWrite
+sealed interface E12PartnerRuleDaoWriteAccess
+
+/**
  * Room-backed repository enforcing E12 `partner_program_rules` contracts (DEC-142).
  */
 class RoomPartnerProgramRuleRepository(
@@ -38,10 +49,14 @@ class RoomPartnerProgramRuleRepository(
     private val uuidGenerator: () -> String = { UUID.randomUUID().toString() }
 ) : PartnerProgramRuleRepository {
 
+    @OptIn(RepositoryOnlyPartnerDaoWrite::class)
+    private object RepoWriteAccess : E12PartnerRuleDaoWriteAccess
+
     private val writeLock = Any()
     private val businessDao = database.businessDao()
     private val ruleDao = database.partnerProgramRuleDao()
 
+    @OptIn(RepositoryOnlyPartnerDaoWrite::class)
     override fun stageUnverifiedRule(
         draft: UntrustedPartnerProgramRuleDraft
     ): PartnerRuleResult<PartnerProgramRule> {
@@ -195,7 +210,7 @@ class RoomPartnerProgramRuleRepository(
                         syncedAt = null,
                         createdAt = nowUtcMillis
                     )
-                    ruleDao.stageUnverifiedRuleSync(entity)
+                    ruleDao.stageUnverifiedRuleSync(RepoWriteAccess, entity)
                     PartnerRuleResult.Verified(entity.toDomainOrNull(canonicalConfig)!!)
                 }
             } catch (e: SQLiteConstraintException) {
@@ -214,6 +229,7 @@ class RoomPartnerProgramRuleRepository(
         }
     }
 
+    @OptIn(RepositoryOnlyPartnerDaoWrite::class)
     override fun syncCentralRule(
         envelope: CentralPartnerRuleSyncEnvelope
     ): PartnerRuleResult<PartnerRuleSyncOutcome> {
@@ -239,6 +255,7 @@ class RoomPartnerProgramRuleRepository(
                         )
                     }
                     ruleDao.persistVerifiedCentralRuleSync(
+                        access = RepoWriteAccess,
                         verified = verified,
                         createdAtUtcMillis = nowUtcMillis,
                         jcsCanonicalizer = jcsCanonicalizer,
@@ -505,5 +522,11 @@ class RoomPartnerProgramRuleRepository(
         val bStartsBeforeAEnds = aUntil == null || bFrom < aUntil
         val aStartsBeforeBEnds = bUntil == null || aFrom < bUntil
         return bStartsBeforeAEnds && aStartsBeforeBEnds
+    }
+
+    companion object {
+        @OptIn(RepositoryOnlyPartnerDaoWrite::class)
+        internal fun isAuthorizedWriteAccess(access: E12PartnerRuleDaoWriteAccess): Boolean =
+            access === RepoWriteAccess
     }
 }

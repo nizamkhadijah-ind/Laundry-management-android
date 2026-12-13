@@ -4,6 +4,7 @@ import android.database.sqlite.SQLiteConstraintException
 import android.database.sqlite.SQLiteException
 import android.util.JsonReader
 import android.util.JsonToken
+import com.nizamkhadijah.laundrymanagement.data.local.dao.RepositoryOnlyPartnerDaoWrite
 import com.nizamkhadijah.laundrymanagement.data.local.database.AppDatabase
 import com.nizamkhadijah.laundrymanagement.data.local.entity.AuditLogEntity
 import com.nizamkhadijah.laundrymanagement.data.local.entity.PerfumePartnerProfileEntity
@@ -27,6 +28,16 @@ import java.util.UUID
 import org.json.JSONObject
 
 /**
+ * Package-sealed write capability token required by `PerfumePartnerProfileDao` write entrypoints.
+ *
+ * Cannot be referenced without `@OptIn(RepositoryOnlyPartnerDaoWrite::class)`, cannot be
+ * implemented outside `data.repository` (`sealed interface`), and its sole runtime instance
+ * is `private` inside [RoomPerfumePartnerProfileRepository].
+ */
+@RepositoryOnlyPartnerDaoWrite
+sealed interface E11PartnerProfileDaoWriteAccess
+
+/**
  * Room-backed repository enforcing E11 `perfume_partner_profiles` contracts (DEC-141),
  * including atomic SQLite `sync_id` and `issued_at` anti-replay checks recorded inside
  * append-only A6 `audit_logs` within the same database transaction.
@@ -38,11 +49,15 @@ class RoomPerfumePartnerProfileRepository(
     private val uuidGenerator: () -> String = { UUID.randomUUID().toString() }
 ) : PerfumePartnerProfileRepository {
 
+    @OptIn(RepositoryOnlyPartnerDaoWrite::class)
+    private object RepoWriteAccess : E11PartnerProfileDaoWriteAccess
+
     private val writeLock = Any()
     private val businessDao = database.businessDao()
     private val profileDao = database.perfumePartnerProfileDao()
     private val auditLogDao = database.auditLogDao()
 
+    @OptIn(RepositoryOnlyPartnerDaoWrite::class)
     override fun createPendingProfile(
         request: CreatePendingPartnerProfileRequest
     ): PartnerProfileResult<PerfumePartnerProfile> {
@@ -112,7 +127,7 @@ class RoomPerfumePartnerProfileRepository(
                     createdAt = nowUtcMillis,
                     updatedAt = nowUtcMillis
                 )
-                profileDao.persistNewPendingProfileSync(entity)
+                profileDao.persistNewPendingProfileSync(RepoWriteAccess, entity)
                 PartnerProfileResult.Verified(entity.toDomainOrNull()!!)
             }
         }
@@ -140,6 +155,7 @@ class RoomPerfumePartnerProfileRepository(
         return persistAuthenticatedActivation(verifiedActivation, request, nowUtcMillis)
     }
 
+    @OptIn(RepositoryOnlyPartnerDaoWrite::class)
     private fun persistAuthenticatedActivation(
         verifiedActivation: VerifiedPartnerActivation,
         request: AuthenticatedPartnerActivationRequest,
@@ -261,10 +277,26 @@ class RoomPerfumePartnerProfileRepository(
                         )
                     }
 
-                    if (nowUtcMillis < existing.updatedAt) {
+                    if (existing.createdAt < 0L || existing.updatedAt < existing.createdAt) {
                         return@executeWriteTransaction PartnerProfileResult.Rejected(
                             PartnerProfileFailure.InvalidTimestampInvariant(
-                                "Current timestamp ($nowUtcMillis) precedes existing updated_at (${existing.updatedAt})."
+                                "Stored partner profile '${existing.id}' has invalid created_at/updated_at timestamps."
+                            )
+                        )
+                    }
+                    if ((existing.joinedAt != null && existing.joinedAt < 0L) ||
+                        (existing.activatedAt != null && existing.activatedAt < 0L)
+                    ) {
+                        return@executeWriteTransaction PartnerProfileResult.Rejected(
+                            PartnerProfileFailure.InvalidTimestampInvariant(
+                                "Stored partner profile '${existing.id}' has negative history timestamps."
+                            )
+                        )
+                    }
+                    if (nowUtcMillis < existing.createdAt || nowUtcMillis < existing.updatedAt) {
+                        return@executeWriteTransaction PartnerProfileResult.Rejected(
+                            PartnerProfileFailure.InvalidTimestampInvariant(
+                                "Current timestamp ($nowUtcMillis) precedes existing created_at/updated_at."
                             )
                         )
                     }
@@ -340,6 +372,7 @@ class RoomPerfumePartnerProfileRepository(
                         updatedAt = nowUtcMillis
                     )
                     val rows = profileDao.persistAuthenticatedActivationSync(
+                        access = RepoWriteAccess,
                         verified = verifiedActivation,
                         targetEntity = updated,
                         isInsert = false
@@ -410,6 +443,7 @@ class RoomPerfumePartnerProfileRepository(
                     updatedAt = nowUtcMillis
                 )
                 profileDao.persistAuthenticatedActivationSync(
+                    access = RepoWriteAccess,
                     verified = verifiedActivation,
                     targetEntity = newEntity,
                     isInsert = true
@@ -573,6 +607,7 @@ class RoomPerfumePartnerProfileRepository(
         )
     }
 
+    @OptIn(RepositoryOnlyPartnerDaoWrite::class)
     override fun suspendProfile(
         businessId: String,
         profileId: String
@@ -622,14 +657,32 @@ class RoomPerfumePartnerProfileRepository(
                         PartnerProfileFailure.ForbiddenStatusTransition(currentStatus, PartnerProfileStatus.SUSPENDED)
                     )
                 }
-                if (existing.activatedAt == null || existing.terminatedAt != null) {
+                if (existing.createdAt < 0L || existing.updatedAt < existing.createdAt) {
                     return@executeWriteTransaction PartnerProfileResult.Rejected(
                         PartnerProfileFailure.InvalidTimestampInvariant(
-                            "Existing ACTIVE profile must carry activated_at and null terminated_at before suspension."
+                            "Stored partner profile '${existing.id}' has invalid created_at/updated_at timestamps."
                         )
                     )
                 }
-                if (nowUtcMillis < existing.updatedAt || nowUtcMillis < existing.activatedAt) {
+                if (existing.joinedAt != null && existing.joinedAt < 0L) {
+                    return@executeWriteTransaction PartnerProfileResult.Rejected(
+                        PartnerProfileFailure.InvalidTimestampInvariant(
+                            "Stored partner profile '${existing.id}' has negative joined_at."
+                        )
+                    )
+                }
+                if (existing.activatedAt == null || existing.activatedAt < 0L || existing.terminatedAt != null) {
+                    return@executeWriteTransaction PartnerProfileResult.Rejected(
+                        PartnerProfileFailure.InvalidTimestampInvariant(
+                            "Existing ACTIVE profile must carry non-negative activated_at and null terminated_at before suspension."
+                        )
+                    )
+                }
+                if (nowUtcMillis < existing.createdAt ||
+                    (existing.joinedAt != null && nowUtcMillis < existing.joinedAt) ||
+                    nowUtcMillis < existing.activatedAt ||
+                    nowUtcMillis < existing.updatedAt
+                ) {
                     return@executeWriteTransaction PartnerProfileResult.Rejected(
                         PartnerProfileFailure.InvalidTimestampInvariant(
                             "Suspension timestamp ($nowUtcMillis) precedes stored profile history."
@@ -637,21 +690,19 @@ class RoomPerfumePartnerProfileRepository(
                     )
                 }
 
-                val updated = existing.copy(
-                    partnerStatus = PartnerProfileStatus.SUSPENDED.name,
-                    updatedAt = nowUtcMillis
+                val persisted = profileDao.persistNonActiveTransitionSync(
+                    access = RepoWriteAccess,
+                    businessId = businessId,
+                    profileId = existing.id,
+                    targetStatus = PartnerProfileStatus.SUSPENDED,
+                    transitionTimestampUtcMillis = nowUtcMillis
                 )
-                val rows = profileDao.persistNonActiveTransitionSync(updated)
-                if (rows != 1) {
-                    return@executeWriteTransaction PartnerProfileResult.Rejected(
-                        PartnerProfileFailure.PersistenceRejected("Expected 1 updated row, got $rows.")
-                    )
-                }
-                PartnerProfileResult.Verified(updated.toDomainOrNull()!!)
+                PartnerProfileResult.Verified(persisted.toDomainOrNull()!!)
             }
         }
     }
 
+    @OptIn(RepositoryOnlyPartnerDaoWrite::class)
     override fun terminateProfile(
         businessId: String,
         profileId: String
@@ -701,7 +752,36 @@ class RoomPerfumePartnerProfileRepository(
                         PartnerProfileFailure.ForbiddenStatusTransition(currentStatus, PartnerProfileStatus.TERMINATED)
                     )
                 }
-                if (nowUtcMillis < existing.updatedAt ||
+                if (existing.createdAt < 0L || existing.updatedAt < existing.createdAt) {
+                    return@executeWriteTransaction PartnerProfileResult.Rejected(
+                        PartnerProfileFailure.InvalidTimestampInvariant(
+                            "Stored partner profile '${existing.id}' has invalid created_at/updated_at timestamps."
+                        )
+                    )
+                }
+                if (existing.joinedAt != null && existing.joinedAt < 0L) {
+                    return@executeWriteTransaction PartnerProfileResult.Rejected(
+                        PartnerProfileFailure.InvalidTimestampInvariant(
+                            "Stored partner profile '${existing.id}' has negative joined_at."
+                        )
+                    )
+                }
+                if (existing.activatedAt != null && existing.activatedAt < 0L) {
+                    return@executeWriteTransaction PartnerProfileResult.Rejected(
+                        PartnerProfileFailure.InvalidTimestampInvariant(
+                            "Stored partner profile '${existing.id}' has negative activated_at."
+                        )
+                    )
+                }
+                if (existing.terminatedAt != null) {
+                    return@executeWriteTransaction PartnerProfileResult.Rejected(
+                        PartnerProfileFailure.InvalidTimestampInvariant(
+                            "Non-TERMINATED partner profile '${existing.id}' must have null terminated_at."
+                        )
+                    )
+                }
+                if (nowUtcMillis < existing.createdAt ||
+                    nowUtcMillis < existing.updatedAt ||
                     (existing.joinedAt != null && nowUtcMillis < existing.joinedAt) ||
                     (existing.activatedAt != null && nowUtcMillis < existing.activatedAt)
                 ) {
@@ -712,23 +792,20 @@ class RoomPerfumePartnerProfileRepository(
                     )
                 }
 
-                // Preserve joinedAt and prior activatedAt (never erase valid history, never fabricate if null).
-                val updated = existing.copy(
-                    partnerStatus = PartnerProfileStatus.TERMINATED.name,
-                    terminatedAt = nowUtcMillis,
-                    updatedAt = nowUtcMillis
+                // Preserve joinedAt and prior activatedAt inside DAO transaction (never fabricate if null).
+                val persisted = profileDao.persistNonActiveTransitionSync(
+                    access = RepoWriteAccess,
+                    businessId = businessId,
+                    profileId = existing.id,
+                    targetStatus = PartnerProfileStatus.TERMINATED,
+                    transitionTimestampUtcMillis = nowUtcMillis
                 )
-                val rows = profileDao.persistNonActiveTransitionSync(updated)
-                if (rows != 1) {
-                    return@executeWriteTransaction PartnerProfileResult.Rejected(
-                        PartnerProfileFailure.PersistenceRejected("Expected 1 updated row, got $rows.")
-                    )
-                }
-                PartnerProfileResult.Verified(updated.toDomainOrNull()!!)
+                PartnerProfileResult.Verified(persisted.toDomainOrNull()!!)
             }
         }
     }
 
+    @OptIn(RepositoryOnlyPartnerDaoWrite::class)
     override fun rejoinAsNewProfile(
         request: RejoinPartnerProfileRequest
     ): PartnerProfileResult<PerfumePartnerProfile> {
@@ -827,7 +904,7 @@ class RoomPerfumePartnerProfileRepository(
                     createdAt = nowUtcMillis,
                     updatedAt = nowUtcMillis
                 )
-                profileDao.persistNewPendingProfileSync(newEntity)
+                profileDao.persistNewPendingProfileSync(RepoWriteAccess, newEntity)
                 PartnerProfileResult.Verified(newEntity.toDomainOrNull()!!)
             }
         }
@@ -1103,5 +1180,9 @@ class RoomPerfumePartnerProfileRepository(
         internal const val ENTITY_TYPE_E11_PROFILE = "PERFUME_PARTNER_PROFILE"
         private const val REPLAY_LEDGER_SCHEMA_V1 = 1
         private val EXACT_INT_REGEX = Regex("^(?:0|[1-9]\\d*)$")
+
+        @OptIn(RepositoryOnlyPartnerDaoWrite::class)
+        internal fun isAuthorizedWriteAccess(access: E11PartnerProfileDaoWriteAccess): Boolean =
+            access === RepoWriteAccess
     }
 }
