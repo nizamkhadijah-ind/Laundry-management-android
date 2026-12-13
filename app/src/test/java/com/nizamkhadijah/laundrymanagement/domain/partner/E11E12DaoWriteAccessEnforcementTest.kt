@@ -38,6 +38,7 @@ class E11E12DaoWriteAccessEnforcementTest {
         val interfaces: Set<String>,
         val classAnnotations: Set<String>,
         val classAnnotationEnums: Map<String, Map<String, String>>,
+        val methodAccessFlags: Map<String, List<Int>>,
         val methodAnnotations: Map<String, Set<String>>,
         val referencedClasses: Set<String>,
         val methodRefs: Set<Pair<String, String>>,
@@ -169,14 +170,16 @@ class E11E12DaoWriteAccessEnforcementTest {
                 }
             }
 
-            // Parse methods + their annotations
+            // Parse methods + their access flags and annotations
+            val methodAccessFlags = LinkedHashMap<String, MutableList<Int>>()
             val methodAnnotations = LinkedHashMap<String, MutableSet<String>>()
             val methodsCount = input.readUnsignedShort()
             repeat(methodsCount) {
-                input.readUnsignedShort() // access
+                val accessFlags = input.readUnsignedShort()
                 val nameIdx = input.readUnsignedShort()
                 input.readUnsignedShort() // desc
                 val methodName = utf8[nameIdx].orEmpty()
+                methodAccessFlags.getOrPut(methodName) { ArrayList() }.add(accessFlags)
                 val attrCount = input.readUnsignedShort()
                 val anns = methodAnnotations.getOrPut(methodName) { LinkedHashSet() }
                 repeat(attrCount) {
@@ -232,6 +235,7 @@ class E11E12DaoWriteAccessEnforcementTest {
                 interfaces = interfaces,
                 classAnnotations = classAnnotations,
                 classAnnotationEnums = classAnnotationEnums,
+                methodAccessFlags = methodAccessFlags,
                 methodAnnotations = methodAnnotations,
                 referencedClasses = referencedClasses,
                 methodRefs = methodRefs,
@@ -575,5 +579,246 @@ class E11E12DaoWriteAccessEnforcementTest {
         } finally {
             db.close()
         }
+    }
+
+    private fun verifyDaoPrimitiveWriteVisibility(
+        daoClass: Class<*>,
+        daoBytecode: ParsedClassFile,
+        primitiveWriteMethods: Set<String>
+    ) {
+        val accPublic = 0x0001
+        val accPrivate = 0x0002
+        val accProtected = 0x0004
+        val accSynthetic = 0x1000
+        val daoName = daoClass.simpleName
+
+        for (methodName in primitiveWriteMethods) {
+            val reflectedMatches = daoClass.declaredMethods.filter { method ->
+                !method.isSynthetic &&
+                    !method.isBridge &&
+                    !method.name.contains("\$lambda\$") &&
+                    method.name.substringBefore('$') == methodName
+            }
+            assertTrue(
+                "Missing primitive write method $daoName.$methodName in Java reflection",
+                reflectedMatches.isNotEmpty()
+            )
+            for (method in reflectedMatches) {
+                val mods = method.modifiers
+                assertFalse(
+                    "DAO primitive write $daoName.${method.name} must not be public (modifiers=${Modifier.toString(mods)})",
+                    Modifier.isPublic(mods)
+                )
+                assertFalse(
+                    "DAO primitive write $daoName.${method.name} must not be private (modifiers=${Modifier.toString(mods)})",
+                    Modifier.isPrivate(mods)
+                )
+                assertTrue(
+                    "DAO primitive write $daoName.${method.name} must be protected (modifiers=${Modifier.toString(mods)})",
+                    Modifier.isProtected(mods)
+                )
+            }
+
+            val bytecodeMatches = daoBytecode.methodAccessFlags.entries
+                .filter { (rawName, _) ->
+                    !rawName.contains("\$lambda\$") &&
+                        rawName.substringBefore('$') == methodName
+                }
+                .flatMap { (rawName, flagsList) ->
+                    flagsList
+                        .filter { (it and accSynthetic) == 0 }
+                        .map { flags -> rawName to flags }
+                }
+            assertTrue(
+                "Missing primitive write method $daoName.$methodName in compiled bytecode",
+                bytecodeMatches.isNotEmpty()
+            )
+            for ((rawName, flags) in bytecodeMatches) {
+                assertFalse(
+                    "Compiled bytecode for $daoName.$rawName must not have ACC_PUBLIC (flags=0x${flags.toString(16)})",
+                    (flags and accPublic) != 0
+                )
+                assertFalse(
+                    "Compiled bytecode for $daoName.$rawName must not have ACC_PRIVATE (flags=0x${flags.toString(16)})",
+                    (flags and accPrivate) != 0
+                )
+                assertTrue(
+                    "Compiled bytecode for $daoName.$rawName must have ACC_PROTECTED (flags=0x${flags.toString(16)})",
+                    (flags and accProtected) != 0
+                )
+            }
+        }
+    }
+
+    @Test
+    fun `E11 and E12 DAO primitive write methods and Room Impl overrides are strictly protected in reflection and bytecode`() {
+        val classes = collectProductionClasses()
+        val byName = classes.associateBy { it.thisClassInternalName }
+
+        val e11DaoInternal = "com/nizamkhadijah/laundrymanagement/data/local/dao/PerfumePartnerProfileDao"
+        val e11DaoImplInternal = "${e11DaoInternal}_Impl"
+        val e12DaoInternal = "com/nizamkhadijah/laundrymanagement/data/local/dao/PartnerProgramRuleDao"
+        val e12DaoImplInternal = "${e12DaoInternal}_Impl"
+
+        val e11RawPrimitives = setOf(
+            "insertRawSync",
+            "updateRawSync",
+            "executeInsertPendingRawSync",
+            "executeAuthenticatedActivationRawSync",
+            "executeNonActiveTransitionRawSync"
+        )
+        val e12RawPrimitives = setOf(
+            "insertRawSync",
+            "updateEffectiveUntilAndSyncedAtRawSync",
+            "executeStageUnverifiedRuleRawSync",
+            "executeVerifiedCentralRuleSyncRawSync"
+        )
+
+        val e11DaoClass = PerfumePartnerProfileDao::class.java
+        val e11DaoImplClass = Class.forName(e11DaoImplInternal.replace('/', '.'))
+        val e12DaoClass = PartnerProgramRuleDao::class.java
+        val e12DaoImplClass = Class.forName(e12DaoImplInternal.replace('/', '.'))
+
+        val e11DaoBytecode = byName.getValue(e11DaoInternal)
+        val e11DaoImplBytecode = byName.getValue(e11DaoImplInternal)
+        val e12DaoBytecode = byName.getValue(e12DaoInternal)
+        val e12DaoImplBytecode = byName.getValue(e12DaoImplInternal)
+
+        verifyDaoPrimitiveWriteVisibility(e11DaoClass, e11DaoBytecode, e11RawPrimitives)
+        verifyDaoPrimitiveWriteVisibility(e11DaoImplClass, e11DaoImplBytecode, e11RawPrimitives)
+        verifyDaoPrimitiveWriteVisibility(e12DaoClass, e12DaoBytecode, e12RawPrimitives)
+        verifyDaoPrimitiveWriteVisibility(e12DaoImplClass, e12DaoImplBytecode, e12RawPrimitives)
+
+        // Ensure every Room write/transaction annotation or non-read-only @Query on E11/E12 DAOs
+        // is covered by the protected primitive audit
+        val roomWriteAnnotations = setOf(
+            "Landroidx/room/Insert;",
+            "Landroidx/room/Update;",
+            "Landroidx/room/Delete;",
+            "Landroidx/room/Upsert;",
+            "Landroidx/room/Transaction;"
+        )
+        val e11ReadOnlyQueries = setOf(
+            "getByIdSync",
+            "getByIdInBusinessSync",
+            "getActiveByBusinessSync",
+            "listActiveByBusinessSync",
+            "getByPartnerCodeSync",
+            "listByBusinessSync",
+            "countAll",
+            "countByBusinessSync"
+        )
+        val e12ReadOnlyQueries = setOf(
+            "getByIdSync",
+            "getByIdInBusinessSync",
+            "listByBusinessSync",
+            "listByCentralRuleSync",
+            "getLatestByCentralRuleSync",
+            "listEffectiveRulesAtSync",
+            "listSyncedEffectiveRulesAtSync",
+            "listUnsyncedEffectiveRulesAtSync",
+            "countAll",
+            "countByBusinessSync"
+        )
+        for ((daoName, cf, expectedPrimitives, readOnlyQueries) in listOf(
+            listOf("PerfumePartnerProfileDao", e11DaoBytecode, e11RawPrimitives, e11ReadOnlyQueries),
+            listOf("PartnerProgramRuleDao", e12DaoBytecode, e12RawPrimitives, e12ReadOnlyQueries)
+        ).map {
+            @Suppress("UNCHECKED_CAST")
+            Tuple4(
+                it[0] as String,
+                it[1] as ParsedClassFile,
+                it[2] as Set<String>,
+                it[3] as Set<String>
+            )
+        }) {
+            val annotatedWriteMethods = cf.methodAnnotations
+                .filterValues { anns -> anns.any { it in roomWriteAnnotations } }
+                .keys
+                .map { it.substringBefore('$') }
+                .toSet()
+            assertTrue(
+                "Unaudited @Insert/@Update/@Delete/@Upsert/@Transaction method on $daoName: ${annotatedWriteMethods - expectedPrimitives}",
+                annotatedWriteMethods.all { it in expectedPrimitives }
+            )
+            val queryMethods = cf.methodAnnotations
+                .filterValues { anns -> "Landroidx/room/Query;" in anns }
+                .keys
+                .map { it.substringBefore('$') }
+                .toSet()
+            val unauditedQueryMethods = queryMethods - readOnlyQueries - expectedPrimitives
+            assertTrue(
+                "Unaudited @Query method on $daoName (must be audited read-only or protected primitive): $unauditedQueryMethods",
+                unauditedQueryMethods.isEmpty()
+            )
+        }
+    }
+
+    private data class Tuple4<A, B, C, D>(val a: A, val b: B, val c: C, val d: D)
+
+    @Suppress("unused")
+    private abstract class FixturePartnerDaoForVisibilityRegressionTest {
+        protected fun protectedPrimitiveWrite() {}
+        fun regressedPublicPrimitiveWrite() {}
+        internal fun regressedInternalPrimitiveWrite() {}
+    }
+
+    @Test
+    fun `visibility enforcement detects regression when protected DAO primitive write becomes public or internal`() {
+        val fixtureClass = FixturePartnerDaoForVisibilityRegressionTest::class.java
+        val resourcePath = fixtureClass.name.replace('.', '/') + ".class"
+        val classBytes = fixtureClass.classLoader!!
+            .getResourceAsStream(resourcePath)!!
+            .use { it.readBytes() }
+        val fixtureBytecode = parseClassFile(classBytes)
+
+        // Valid protected primitive passes cleanly
+        verifyDaoPrimitiveWriteVisibility(
+            daoClass = fixtureClass,
+            daoBytecode = fixtureBytecode,
+            primitiveWriteMethods = setOf("protectedPrimitiveWrite")
+        )
+
+        // Regression 1: changing protected -> public is rejected with clear DAO and method name
+        val publicFailure = try {
+            verifyDaoPrimitiveWriteVisibility(
+                daoClass = fixtureClass,
+                daoBytecode = fixtureBytecode,
+                primitiveWriteMethods = setOf("regressedPublicPrimitiveWrite")
+            )
+            null
+        } catch (err: AssertionError) {
+            err
+        }
+        assertTrue(
+            "Expected AssertionError for public regression, got null",
+            publicFailure != null
+        )
+        assertTrue(
+            "Error message must identify DAO and method name, got: ${publicFailure!!.message}",
+            publicFailure.message!!.contains("FixturePartnerDaoForVisibilityRegressionTest") &&
+                publicFailure.message!!.contains("regressedPublicPrimitiveWrite")
+        )
+
+        // Regression 2: changing protected -> Kotlin internal (compiled to JVM public) is rejected
+        val internalFailure = try {
+            verifyDaoPrimitiveWriteVisibility(
+                daoClass = fixtureClass,
+                daoBytecode = fixtureBytecode,
+                primitiveWriteMethods = setOf("regressedInternalPrimitiveWrite")
+            )
+            null
+        } catch (err: AssertionError) {
+            err
+        }
+        assertTrue(
+            "Expected AssertionError for internal regression, got null",
+            internalFailure != null
+        )
+        assertTrue(
+            "Error message must identify DAO and method name, got: ${internalFailure!!.message}",
+            internalFailure.message!!.contains("FixturePartnerDaoForVisibilityRegressionTest") &&
+                internalFailure.message!!.contains("regressedInternalPrimitiveWrite")
+        )
     }
 }
