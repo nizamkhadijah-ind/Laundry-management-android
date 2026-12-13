@@ -44,7 +44,7 @@ G3 exact field, constraints, period format, allocation and acceptance are define
 - E12 cache must identify central_rule_id, rule_version, rule_type=CREDIT, effective interval, and sync freshness; no cross-database FK.
 - E13 grant_reference_id unique per business; credits_granted>0; credits_remaining between 0 and granted; expiry > grant; lot state reconciles to balance.
 - E14 transaction type USE, direction OUT, credits=1, source_order_id unique per business for USE; append-only.
-- E15 exactly one allocation per partner-credit order, credits_used=1; FK to E14, E13 and B10 tenant-aware; unique business/order.
+- E15 exactly one allocation per partner-credit order, credits_used=1; FK to E14, E13 and B10 tenant-aware; unique business/order. Trigger BEFORE INSERT validates that E15 matches its E14 USE, E13 lot, and B10 order. Exactly-one allocation is a pre-commit invariant checked by the order repository/use case inside the same Room transaction; SQLite has no general deferred assertion, so an immediate trigger must not be claimed to enforce the existence of a future E15 row.
 - FEFO order: expires_at ASC, then granted_at ASC, then id ASC. Only ACTIVE, unexpired lots with remaining>=1 qualify. Consume one whole credit from the first eligible lot and create one E14 USE + one E15 allocation (DEC-133); no multi-lot split.
 - E14/E15 and E13 remaining update commit atomically with order. Reversal is not a direct balance edit.
 
