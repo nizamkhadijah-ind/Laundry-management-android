@@ -1,6 +1,6 @@
 # M3 — Business Rules & Functional Specification
 
-**Status:** SPECIFICATION READY. Pure calculation work may start; order-create runtime integration requires M1-08/G3 v7→v8, H2+E11–E15 v8→v9, and M2 customer/catalog automated integration gates to pass.  
+**Status:** SPECIFICATION READY. G3 v7→v8 implementation and automated verification have passed on current `main`; G3 physical-device acceptance remains a release gate. Order-create runtime integration still requires H2+E11–E15 v8→v9 implementation/tests and M2 customer/catalog automated integration gates to pass.  
 **Normative sources:** BUSINESS_RULES.md §§2–4, 9; PRODUCT_SPECIFICATION.md; IMPLEMENTATION_ROADMAP.md; DOC-045; DEC-093, DEC-098–101, DEC-127–145; M1-08 G3 contract; H2 license cache contract.
 
 ## 1. Scope
@@ -99,4 +99,4 @@ In PARTNER_CREDIT mode, consume exactly one whole credit from the first eligible
 
 ## 10. Acceptance exit criteria
 
-Implementation entry is staged: (a) pure calculation engine and its unit/golden tests may be implemented immediately from this frozen contract; (b) G3 migration v7→v8 and H2+E11–E15 migration v8→v9 are prerequisite slices and must pass automated migration/schema/negative tests before order-create runtime is integrated; (c) M2 customer/catalog source APIs and automated integration tests must be available before end-to-end order integration. M2 physical-device acceptance is a release gate, not a reason to block isolated M3 coding. M3 cannot be functionally released until M2 and all M3 physical-device scenarios pass. Customer member numbers follow DEC-139: they are optional and Owner-assigned; this customer schema change is not part of M3 order runtime or its G3 prerequisite.
+Implementation entry is staged: (a) pure calculation engine and its unit/golden tests may be implemented immediately from this frozen contract; (b) G3 migration v7→v8 is implemented and its automated tests pass on current `main` (physical-device acceptance remains a release gate); H2+E11–E15 migration v8→v9 remains a prerequisite slice and must pass automated migration/schema/negative tests before order-create runtime is integrated; (c) M2 customer/catalog source APIs and automated integration tests must be available before end-to-end order integration. M2 physical-device acceptance is a release gate, not a reason to block isolated M3 coding. M3 cannot be functionally released until M2 and all M3 physical-device scenarios pass. Customer member numbers follow DEC-139: they are optional and Owner-assigned; this customer schema change is not part of M3 order runtime or its G3 prerequisite.
