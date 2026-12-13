@@ -2,7 +2,7 @@
 
 **Status:** SPECIFICATION RESOLVED FOR IMPLEMENTATION; Room migration and runtime TECH-VERIFY OPEN.  
 **Database:** Local SQLite/Room only. No cross-database foreign keys.  
-**Normative:** DOC-045, DOC-033, Domain E Physical Database Specification, Data Dictionary Final, ERD Induk Final, DEC-098–101, DEC-104, DEC-127–134.
+**Normative:** DOC-045, DOC-033, Domain E Physical Database Specification, Data Dictionary Final, ERD Induk Final, DEC-098–101, DEC-104, DEC-127–145.
 
 ## 1. Schema scope
 
@@ -42,7 +42,7 @@ G3 exact field, constraints, period format, allocation and acceptance are define
 - H2 must be ACTIVE, signature-valid (ECDSA P-256/SHA-256), pinned signing_key_id recognized, business/license version consistent, and last_validated_at present. Snapshot schema v1 must contain order_create.enabled=true and mode exactly UNLIMITED or PARTNER_CREDIT. Offline validity is bounded by min(valid_until when present, last_validated_at + 30 days); invalid/missing/disabled/unknown entitlement fails closed. H24/H17 remain server-authoritative; no cross-database FK.
 - E11 one ACTIVE partner profile maximum per business.
 - E12 cache must identify central_rule_id, rule_version, rule_type=CREDIT, effective interval, and sync freshness; no cross-database FK.
-- E13 grant_reference_id unique per business; credits_granted>0; credits_remaining between 0 and granted; expiry > grant; lot state reconciles to balance.
+- E13 grant_reference_id unique per business; signed JCS grant claims must match lot columns and pinned grant key; credits_granted>0; credits_remaining between 0 and granted; expires_at is 12 calendar months after granted_at with UTC month-end clamp; lot state reconciles to balance.
 - E14 transaction type USE, direction OUT, credits=1, source_order_id unique per business for USE; append-only.
 - E15 exactly one allocation per partner-credit order, credits_used=1; FK to E14, E13 and B10 tenant-aware; unique business/order. Trigger BEFORE INSERT validates that E15 matches its E14 USE, E13 lot, and B10 order. Exactly-one allocation is a pre-commit invariant checked by the order repository/use case inside the same Room transaction; SQLite has no general deferred assertion, so an immediate trigger must not be claimed to enforce the existence of a future E15 row.
 - FEFO order: expires_at ASC, then granted_at ASC, then id ASC. Only ACTIVE, unexpired lots with remaining>=1 qualify. Consume one whole credit from the first eligible lot and create one E14 USE + one E15 allocation (DEC-133); no multi-lot split.
@@ -55,9 +55,9 @@ Keep existing Room v7 B10–B13 indexes. New indexes must be declared in Entity/
 - H2 unique (business_id,id), (business_id,central_license_id); no index or FK to server IDs.
 - E11 unique (business_id,id), (business_id,partner_code), partial unique active profile by business.
 - E12 unique (business_id,id), (business_id,central_rule_id,rule_version), lookup by rule_type/effective interval.
-- E13 unique (business_id,id), (business_id,grant_reference_id), FEFO lookup (business_id,status,expires_at,granted_at,id).
+- E13 unique (business_id,id), (business_id,grant_reference_id), FEFO lookup (business_id,partner_profile_id,status,expires_at,granted_at,id), matching E13 eligible-lot filtering and deterministic FEFO order.
 - E14 unique (business_id,id), partial unique (business_id,source_order_id) WHERE transaction_type='USE'; append-only triggers.
-- E15 unique (business_id,id), unique (business_id,order_id); tenant-aware FKs to E14/E13/B10.
+- E15 unique (business_id,id), unique (business_id,order_id), and unique (business_id,credit_transaction_id); tenant-aware FKs to E14/E13/B10.
 
 Do not add broad indexes without query evidence. Validate EXPLAIN QUERY PLAN for G3 allocation, eligible FEFO lot lookup, order list, order detail, and revision history.
 
