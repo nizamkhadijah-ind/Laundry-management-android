@@ -1,10 +1,10 @@
 # Verification Matrix & Plan — Zamira Wash
 
-Audit terakhir: 2026-12-12  
+Audit terakhir: 2026-12-13  
 Branch acuan: `main`  
-Status: **IN PROGRESS — baseline 178 identitas (146 LOCAL+32 SERVER) dan klasifikasi 87 MVP Inti/91 MVP Lanjutan telah direkonsiliasi; enam dokumen M3 dan kontrak M1-08 telah disusun. M3 DOCUMENT READINESS: PASS setelah cross-check enam dokumen M3, M1-08, dan DEC-127–136; M3 order-runtime masih gated oleh G3 v7→v8 dan H2+E11–E15 v8→v9. M2 device acceptance menjadi release gate, bukan blocker coding terisolasi. Tidak ada global schema freeze.**
+Status: **IN PROGRESS — baseline 178 identitas (146 LOCAL+32 SERVER) dan klasifikasi 87 MVP Inti/91 MVP Lanjutan telah direkonsiliasi. Audit silang enam dokumen M3 pada 13 Desember 2026 menutup ketidaksinkronan referensi DEC-140–145, definisi grant E13, aturan E11/E12, relasi E14/E15, indeks FEFO/E15, serta matriks uji negatif/atomicity. M3 DOCUMENT READINESS: PASS untuk konsistensi spesifikasi dokumen; ini bukan bukti implementasi atau acceptance. M3 order-runtime tetap gated oleh G3 v7→v8, H2+E11–E15 v8→v9, dan M2 automated integration. M2 device acceptance tetap release gate. Tidak ada global schema freeze.**
 
-## 0. Snapshot verifikasi aktif — 12 Desember 2026
+## 0. Snapshot verifikasi aktif — 13 Desember 2026
 
 **Sumber bukti repository:** branch `main`; kode aplikasi terakhir yang diuji CI pada commit `34ed8f04f3164988521e7e9807964562eb34fd6c`. Perubahan dokumentasi lanjutan dicatat melalui commit khusus pada masing-masing file.
 
@@ -20,7 +20,7 @@ Status: **IN PROGRESS — baseline 178 identitas (146 LOCAL+32 SERVER) dan klasi
 | M3 schema | B10–B13 sudah ada pada schema v7; migration 6→7 dan structural CI #282 lulus; per-constraint negatif dan physical-device migration masih terbuka | PARTIAL |
 | M3 prerequisites | G3 v7→v8 belum dibuat; H2 + E11–E15 v8→v9 belum dibuat; M2 customer/catalog source tersedia, automated integration dan device acceptance harus dibuktikan terpisah | ORDER RUNTIME BLOCKED; G3 COMPONENT A MAY START |
 | M3 runtime | OrdersScreen empty state; OrderReferenceDao read-only; belum ada create-order use case/repository/calculation engine | NOT IMPLEMENTED |
-| M3 documentation | Enam dokumen M3 + M1-08 telah direkonsiliasi terhadap DOC-045, Data Dictionary, Business Rules, Domain E/H/G, ERD, Roadmap, dan DEC-127–136; H2 entitlement, DEC-133 one-lot FEFO, dan DEC-134 limited E11–E15 M3 scope sudah dimasukkan | PASS — DOCUMENT READINESS |
+| M3 documentation | Enam dokumen M3 + M1-08 telah diaudit silang terhadap DOC-045, Data Dictionary, Business Rules, Domain E/H/G, ERD, Roadmap, dan DEC-127–145; H2 signed entitlement, E13 signed grant, E12 effective rule, one-credit/one-lot FEFO, E14/E15 matching + pre-commit cardinality, migration order, dan test coverage direkonsiliasi | PASS — DOCUMENT CONSISTENCY ONLY; implementation/TECH-VERIFY OPEN |
 
 **Catatan histori:** bagian yang bertanggal 10 Desember dan menyebut baseline 171/172/175/177, Room v4/v5/v6, atau applicationId lama adalah snapshot historis. Snapshot ini tidak boleh menggantikan bukti aktif di atas. Nilai lama dipertahankan hanya sebagai jejak audit.
 
