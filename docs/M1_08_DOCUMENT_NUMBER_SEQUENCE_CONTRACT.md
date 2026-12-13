@@ -1,11 +1,24 @@
 # M1-08 — G3 Document Number Sequence Contract
 
-**Status:** **LOCKED FOR IMPLEMENTATION (DEC-137)**; Room migration/runtime verification OPEN. Any change to locked schema, keys, defaults, trigger invariants, allocator semantics, or migration scope requires an explicit superseding decision; do not silently diverge.  
+**Status:** **CONTRACT LOCKED (DEC-137); G3 IMPLEMENTATION AND AUTOMATED VERIFICATION PASS; PHYSICAL-DEVICE ACCEPTANCE OPEN.** G3 migration v7→v8 is implemented and is the current Room v8 baseline. Any change to locked schema, keys, defaults, trigger invariants, allocator semantics, or migration scope requires an explicit superseding decision; do not silently diverge.  
 **Scope:** Local Room/SQLite; one table G3 `document_number_sequences`; ORDER is the only enabled allocator required by M3.  
 **Normative decisions:** DEC-075, DEC-101, DEC-111, DEC-122, DEC-127, DEC-128, DEC-135, DEC-136.  
 **Normative references:** DOC-033 Domain G, DOC-045 Domain B, Data Dictionary Final, Domain G Physical Database Specification.
 
 ## 1. Purpose and invariants
+
+### 1.1 Current implementation evidence — 13 December 2026
+
+Repository evidence on `main`:
+- G3 implementation commit: `52bf8ff001068a98e6efbc7e8a1dc82c83eb0b94` (ancestor of current `main`).
+- Current Room baseline: version 8; exported schema `app/schemas/com.nizamkhadijah.laundrymanagement.data.local.database.AppDatabase/8.json`.
+- `MIGRATION_7_8`, G3 Entity/DAO, allocator, and shared managed-trigger installer are present.
+- Migration/trigger test source covers v7→v8 preservation and fresh-v8 parity, migration rollback, trigger drift detection/repair, and trigger invariants. Allocator tests are present.
+- Current `main` CI run `49057886962` completed successfully; `:app:testDebugUnitTest` and `:app:assembleDebug` passed.
+- Physical-device upgrade/allocation/force-close acceptance has not been evidenced and remains OPEN.
+- CI workflow still labels its explicit schema-export check as Room v7. The migration test/schema v8 evidence exists, but the workflow's standalone schema-export check should be updated separately to verify v8; do not misreport that named CI step as a v8 check.
+
+These evidence statements update implementation status only. They do not modify the locked G3 contract or imply M3 Component B is implemented.
 
 G3 allocates human-readable document numbers. UUIDv4 remains the immutable technical identity. Each committed source document receives one unique number scoped to a business, document type, and period.
 
@@ -130,9 +143,9 @@ For a new order request, validate current actor/session, tenant, and create perm
 
 This ordering allows a legitimate retry of an already committed order after the license expires or partner credit is exhausted, without bypassing current actor authorization.
 
-## 7. Migration v7→v8
+## 7. Migration v7→v8 — completed migration contract
 
-Per DEC-127, current Room v7 migrates directly to v8 for G3 only. Create only G3, native indexes/FK, and G3 triggers. No H2, E11–E15, G1/G2, G4–G25, Domain C/D, seed rows, or fake business data. Do not change applicationId `com.sumberbarokah.zamira` or namespace `com.nizamkhadijah.laundrymanagement`. Never rewrite migrations v1–v7. Fresh-v8 and upgraded-v7 schema/trigger behavior must be equivalent. Preserve all existing v7 rows; migration must be atomic and non-destructive. Keep `fallbackToDestructiveMigration` disabled.
+Per DEC-127, Room v7 migrates to v8 for G3 only. This migration is implemented in the repository and Room v8 is the current baseline. The migration creates only G3, native indexes/FK, and G3 triggers. No H2, E11–E15, G1/G2, G4–G25, Domain C/D, seed rows, or fake business data are included. Do not change applicationId `com.sumberbarokah.zamira` or namespace `com.nizamkhadijah.laundrymanagement`. Never rewrite migrations v1–v8. Fresh-v8 and upgraded-v7 schema/trigger behavior must be equivalent. Existing v7 rows are preserved; migration is atomic and non-destructive. Keep `fallbackToDestructiveMigration` disabled.
 
 ## 8. Acceptance matrix
 
@@ -160,5 +173,8 @@ Per DEC-127, current Room v7 migrates directly to v8 for G3 only. Create only G3
 | G3-20 | SQL defaults and ORDER semantic defaults | Only `next_number` defaults to 1; allocator explicitly supplies ORDER prefix/padding/reset; non-ORDER types receive no implicit ORDER defaults |
 
 **G3 document readiness:** PASS after DEC-127/128/135/136.  
-**G3 implementation, migration tests, CI, and physical-device acceptance:** OPEN until evidenced.  
+**G3 implementation:** PASS — Entity/DAO/allocator, managed triggers, and MIGRATION_7_8 are present on `main`.  
+**G3 migration/automated verification:** PASS — migration/trigger/allocator test sources are included in successful current-main CI run `49057886962`; `:app:testDebugUnitTest` and `:app:assembleDebug` passed.  
+**G3 physical-device acceptance:** OPEN — must still verify upgrade from v7 data, allocation, force-close/reopen, and no duplicate/lost numbers on target tablet.  
+**CI workflow maintenance note:** its explicit schema-export validation step still names Room v7; update that check to v8 separately. This does not negate the v8 schema export and migration parity test evidence, but the v8 standalone workflow check is not yet established.  
 **M3 order transaction integration:** separate implementation slice; not implied by G3 PASS.
