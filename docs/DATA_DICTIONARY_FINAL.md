@@ -2533,136 +2533,141 @@ Alokasi mengikuti FEFO: poin yang paling dahulu kedaluwarsa digunakan terlebih d
 
 ### E11. `perfume_partner_profiles`
 
-MVP Inti terbatas — M3 partner-credit slice (DEC-134)
+MVP Inti terbatas — M3 partner-credit slice (DEC-134, DEC-141).
 
-Menghubungkan identitas usaha laundry dengan program mitra parfum.
+Menghubungkan satu business lokal dengan identitas mitra pusat. Identitas usaha tidak dibuat ulang.
 
-| Kolom          | Tipe    | Ketentuan                              |
-| -------------- | ------- | -------------------------------------- |
-| id             | TEXT    | PK                                     |
-| business_id    | TEXT    | FK ke businesses                       |
-| partner_code   | TEXT    | Wajib                                  |
-| partner_status | TEXT    | PENDING, ACTIVE, SUSPENDED, TERMINATED |
-| joined_at      | INTEGER | Nullable                               |
-| activated_at   | INTEGER | Nullable                               |
-| terminated_at  | INTEGER | Nullable                               |
-| created_at     | INTEGER | Wajib                                  |
-| updated_at     | INTEGER | Wajib                                  |
+| Kolom | Tipe | Ketentuan |
+|---|---|---|
+| id | TEXT | PK UUIDv4 |
+| business_id | TEXT | NOT NULL; FK ke A1 businesses ON DELETE RESTRICT |
+| partner_code | TEXT | NOT NULL; kode identitas mitra pusat |
+| partner_status | TEXT | NOT NULL; PENDING, ACTIVE, SUSPENDED, TERMINATED |
+| joined_at | INTEGER | Nullable; UTC Unix milliseconds |
+| activated_at | INTEGER | Nullable; UTC Unix milliseconds |
+| terminated_at | INTEGER | Nullable; UTC Unix milliseconds |
+| created_at | INTEGER | NOT NULL; UTC Unix milliseconds |
+| updated_at | INTEGER | NOT NULL; UTC Unix milliseconds |
 
-Constraint:
-
-* Satu usaha hanya mempunyai satu profil mitra aktif.
-
-* Profil mitra tidak membuat identitas usaha baru.
-
-* Identitas mitra pusat tetap diverifikasi server.
+Constraint dan lifecycle normatif:
+- UNIQUE (business_id,id), UNIQUE (business_id,partner_code), dan partial UNIQUE (business_id) WHERE partner_status='ACTIVE'.
+- business_id dan partner_code immutable.
+- Transisi yang diizinkan: PENDING→ACTIVE atau TERMINATED; ACTIVE→SUSPENDED atau TERMINATED; SUSPENDED→ACTIVE atau TERMINATED. TERMINATED terminal; rejoin membuat profil baru.
+- Aktivasi ACTIVE hanya berasal dari server sync yang terautentikasi dan tervalidasi; UI lokal tidak boleh mengaktifkan profil.
+- Timestamp: PENDING mewajibkan activated_at dan terminated_at NULL; ACTIVE mewajibkan activated_at NOT NULL dan terminated_at NULL; SUSPENDED mewajibkan activated_at NOT NULL dan terminated_at NULL; TERMINATED mewajibkan terminated_at NOT NULL, sedangkan activated_at boleh NULL bila dihentikan saat masih PENDING atau NOT NULL bila sebelumnya aktif.
+- Maksimal satu profil ACTIVE per business. Tidak ada FK lintas database ke identitas mitra pusat.
 
 ### E12. `partner_program_rules`
 
-MVP Inti terbatas — M3 partner-credit slice (DEC-134)
+MVP Inti terbatas — M3 partner-credit slice (DEC-142).
 
-Menyimpan salinan aturan program pusat yang berlaku pada mitra.
+Cache lokal dari aturan program yang sumber kebenarannya berada di server pusat.
 
-| Kolom           | Tipe    | Ketentuan                       |
-| --------------- | ------- | ------------------------------- |
-| id              | TEXT    | PK                              |
-| business_id     | TEXT    | Wajib, FK ke businesses         |
-| central_rule_id | TEXT    | ID aturan pusat                 |
-| rule_version    | INTEGER | Wajib                           |
-| rule_type       | TEXT    | CREDIT, POINT, EXCHANGE, REWARD |
-| rule_config     | TEXT    | JSON                            |
-| effective_from  | INTEGER | Wajib                           |
-| effective_until | INTEGER | Nullable                        |
-| synced_at       | INTEGER | Nullable                        |
-| created_at      | INTEGER | Wajib                           |
+| Kolom | Tipe | Ketentuan |
+|---|---|---|
+| id | TEXT | PK UUIDv4 |
+| business_id | TEXT | NOT NULL; FK ke A1 businesses ON DELETE RESTRICT |
+| central_rule_id | TEXT | NOT NULL; opaque server ID, bukan FK lintas database |
+| rule_version | INTEGER | NOT NULL; >0 dan monotonik per central_rule_id |
+| rule_type | TEXT | NOT NULL; CREDIT, POINT, EXCHANGE, REWARD |
+| rule_config | TEXT | NOT NULL; JSON valid sesuai schema rule_type |
+| effective_from | INTEGER | NOT NULL; UTC Unix milliseconds |
+| effective_until | INTEGER | Nullable; jika ada harus > effective_from |
+| synced_at | INTEGER | Nullable; UTC Unix milliseconds |
+| created_at | INTEGER | NOT NULL; UTC Unix milliseconds |
 
-Aturan:
-
-* Server merupakan sumber aturan resmi.
-
-* Aplikasi menyimpan cache versi aturan untuk penggunaan offline.
-
-* Aturan lama tetap digunakan untuk transaksi yang sudah terbentuk sesuai ketentuan transisinya.
-
-* Perubahan aturan tidak boleh mengubah histori kredit dan poin.
+Constraint dan perilaku normatif:
+- UNIQUE (business_id,id), UNIQUE (business_id,central_rule_id,rule_version); FK hanya ke A1 business.
+- Untuk central_rule_id yang sama, rentang efektif antarversi tidak boleh overlap. Versi lebih rendah tidak boleh menggantikan versi lebih tinggi; konflik ditolak/diisolasi, bukan last-write-wins.
+- M3 hanya boleh menggunakan rule_type=CREDIT. POINT/EXCHANGE/REWARD tetap nonaktif dalam slice ini.
+- Pada waktu order harus ditemukan tepat satu aturan CREDIT yang sudah tersinkron, tervalidasi, dan efektif. Nol atau lebih dari satu kandidat berarti fail-closed.
+- Tidak ada TTL cache arbitrer. Aturan tervalidasi terakhir hanya dapat digunakan selama effective interval-nya.
+- Index lookup: (business_id,rule_type,effective_from,effective_until). Server tetap sumber aturan resmi; perubahan aturan tidak mengubah transaksi historis.
 
 ### E13. `partner_credit_lots`
 
-MVP Inti terbatas — M3 partner-credit slice (DEC-134)
+MVP Inti terbatas — M3 partner-credit slice (DEC-143).
 
-Mencatat kredit transaksi yang diberikan berdasarkan pembelian parfum.
+Satu lot mewakili satu grant kredit resmi yang ditandatangani server.
 
-| Kolom              | Tipe    | Ketentuan                 |
-| ------------------ | ------- | ------------------------- |
-| id                 | TEXT    | PK                        |
-| business_id        | TEXT    | Wajib                     |
-| partner_profile_id | TEXT    | FK                        |
-| grant_reference_id | TEXT    | Referensi pemberian pusat |
-| credits_granted    | INTEGER | Wajib                     |
-| credits_remaining  | INTEGER | Cache                     |
-| granted_at         | INTEGER | Wajib                     |
-| expires_at         | INTEGER | Wajib                     |
-| status             | TEXT    | ACTIVE, EXPIRED, DEPLETED |
+| Kolom | Tipe | Ketentuan |
+|---|---|---|
+| id | TEXT | PK UUIDv4 |
+| business_id | TEXT | NOT NULL |
+| partner_profile_id | TEXT | NOT NULL; FK tenant-aware ke E11 |
+| grant_reference_id | TEXT | NOT NULL; referensi grant pusat |
+| credits_granted | INTEGER | NOT NULL; kredit utuh, >0 |
+| credits_remaining | INTEGER | NOT NULL; 0 sampai credits_granted |
+| granted_at | INTEGER | NOT NULL; UTC Unix milliseconds |
+| expires_at | INTEGER | NOT NULL; UTC Unix milliseconds dan > granted_at |
+| status | TEXT | NOT NULL; ACTIVE, EXPIRED, DEPLETED |
+| grant_payload_json | TEXT | NOT NULL; exact versioned claims JSON yang ditandatangani |
+| grant_signature | TEXT | NOT NULL; Base64 DER ECDSA P-256/SHA-256 |
+| grant_signing_key_id | TEXT | NOT NULL; ID pinned verification key |
 
-Aturan:
-
-* Setiap pemberian kredit mempunyai lot dan tanggal kedaluwarsa sendiri.
-
-* Kredit kedaluwarsa 12 bulan setelah tanggal pemberian lot tersebut.
-
-* Kredit terpakai mengikuti FEFO.
-
-* Kredit yang kedaluwarsa tidak dapat digunakan.
-
-* Tidak ada pengeditan saldo langsung.
+Constraint dan perilaku normatif:
+- UNIQUE (business_id,id), UNIQUE (business_id,grant_reference_id); FK (business_id,partner_profile_id) ke E11 dengan ON DELETE RESTRICT.
+- Tiga kolom grant proof di atas wajib untuk slice M3. Claims minimum: schema_version, grant_reference_id, business_id, partner_profile_id, credits_granted, granted_at, expires_at.
+- Claims memakai RFC 8785 JCS dan signature purpose/context domain-separated dari signature H2. Verifikasi signature, pinned key, dan kecocokan semua claims dengan kolom lot wajib sebelum lot diterima/diaktifkan. Tidak ada grant manual dari UI lokal.
+- Grant identik yang diterima ulang adalah idempotent no-op; grant_reference_id sama dengan payload/claims berbeda ditolak sebagai konflik. Identitas dan nilai grant immutable.
+- CHECK credits_granted>0 dan credits_remaining BETWEEN 0 AND credits_granted. Perubahan remaining hanya dalam transaksi atomik dengan E14 USE, E15 allocation, dan B10 order.
+- Masa berlaku 12 bulan kalender UTC dari granted_at. Pertahankan tanggal yang sama pada bulan target atau clamp ke hari terakhir bulan target jika tanggal tidak tersedia. expires_at wajib > granted_at.
+- Lot eligible hanya bila status ACTIVE, credits_remaining>=1, dan expires_at > waktu order.
+- FEFO deterministik: expires_at ASC, granted_at ASC, id ASC.
+- Index lookup: (business_id,partner_profile_id,expires_at,granted_at,id). Koreksi grant menggunakan reversal/approval, bukan edit saldo/lot.
 
 ### E14. `partner_credit_transactions`
 
-MVP Inti terbatas — M3 partner-credit slice (DEC-134)
+MVP Inti terbatas — M3 partner-credit slice (DEC-144).
 
-Ledger mutasi kredit mitra.
+Ledger append-only untuk mutasi kredit mitra. Grant awal dibuktikan oleh E13 signed lot, bukan baris E14 GRANT.
 
-| Kolom                    | Tipe    | Ketentuan                                       |
-| ------------------------ | ------- | ----------------------------------------------- |
-| id                       | TEXT    | PK                                              |
-| business_id              | TEXT    | Wajib                                           |
-| partner_profile_id       | TEXT    | FK                                              |
-| credit_lot_id            | TEXT    | Nullable, FK                                    |
-| transaction_type         | TEXT    | GRANT, USE, EXPIRE, RESTORE, EXCHANGE, REVERSAL |
-| direction                | TEXT    | IN, OUT                                         |
-| credits                  | INTEGER | Wajib                                           |
-| source_order_id          | TEXT    | Nullable, FK ke orders                         |
-| reference_transaction_id | TEXT    | Nullable, FK self-reference ke partner_credit_transactions |
-| central_approval_id      | TEXT    | Nullable                                        |
-| created_at               | INTEGER | Wajib                                           |
+| Kolom | Tipe | Ketentuan |
+|---|---|---|
+| id | TEXT | PK UUIDv4 |
+| business_id | TEXT | NOT NULL |
+| partner_profile_id | TEXT | NOT NULL; FK tenant-aware ke E11 |
+| credit_lot_id | TEXT | Nullable secara domain; NOT NULL untuk USE; FK tenant-aware ke E13 |
+| transaction_type | TEXT | GRANT, USE, EXPIRE, RESTORE, EXCHANGE, REVERSAL |
+| direction | TEXT | IN atau OUT |
+| credits | INTEGER | NOT NULL; kredit utuh positif |
+| source_order_id | TEXT | Nullable secara domain; NOT NULL untuk USE; FK tenant-aware ke B10 |
+| reference_transaction_id | TEXT | Nullable; self-reference tenant-aware ke E14 |
+| central_approval_id | TEXT | Nullable; opaque server ID, bukan FK lintas database |
+| created_at | INTEGER | NOT NULL; UTC Unix milliseconds |
 
-Satu pesanan yang berhasil disimpan menggunakan satu kredit. Jika pesanan dibatalkan, pengembalian kredit memerlukan alasan dan persetujuan pusat sesuai aturan program.
+Constraint dan perilaku normatif:
+- UNIQUE (business_id,id). Semua relasi lokal tenant-aware dan tidak boleh melintasi business.
+- Slice M3 hanya mengimplementasikan USE: transaction_type='USE', direction='OUT', credits=1, credit_lot_id NOT NULL, source_order_id NOT NULL.
+- USE harus menunjuk E13 lot dan B10 order pada business yang sama serta partner_profile_id yang sama dengan lot. Partial UNIQUE (business_id,source_order_id) WHERE transaction_type='USE' membatasi maksimal satu USE per order.
+- USE normal tidak memerlukan central approval. Jenis mutasi lain tetap tercantum sebagai enum domain, tetapi tidak diimplementasikan dalam slice M3.
+- CHECK credits>0 dan CHECK kondisional USE ditegakkan DB-side.
+- UPDATE/DELETE ditolak trigger. Koreksi/restore/reversal hanya sebagai baris kompensasi baru dengan reference_transaction_id dan approval pusat; saat offline hanya boleh mengantrekan permintaan approval, tidak mengubah saldo.
 
 ### E15. `partner_credit_usage_allocations`
 
-MVP Inti terbatas — M3 partner-credit slice (DEC-134)
+MVP Inti terbatas — M3 partner-credit slice (DEC-145).
 
-Menghubungkan penggunaan satu kredit pesanan dengan lot kredit asal.
+Mengikat satu E14 USE ke satu lot dan satu order.
 
-| Kolom                 | Tipe    | Ketentuan |
-| --------------------- | ------- | --------- |
-| id                    | TEXT    | PK        |
-| business_id           | TEXT    | Wajib     |
-| credit_transaction_id | TEXT    | FK        |
-| credit_lot_id         | TEXT    | FK        |
-| order_id              | TEXT    | FK        |
-| credits_used          | INTEGER | Wajib     |
-| created_at            | INTEGER | Wajib     |
+| Kolom | Tipe | Ketentuan |
+|---|---|---|
+| id | TEXT | PK UUIDv4 |
+| business_id | TEXT | NOT NULL |
+| credit_transaction_id | TEXT | NOT NULL; FK tenant-aware ke E14 |
+| credit_lot_id | TEXT | NOT NULL; FK tenant-aware ke E13 |
+| order_id | TEXT | NOT NULL; FK tenant-aware ke B10 |
+| credits_used | INTEGER | NOT NULL; tepat 1 pada M3 |
+| created_at | INTEGER | NOT NULL; UTC Unix milliseconds |
 
-Constraint:
-
-* Satu order hanya mengonsumsi satu kredit berdasarkan aturan saat ini.
-
-* Alokasi lot harus berasal dari mitra yang sama.
-
-* Alokasi tidak boleh melebihi sisa kredit lot.
-
-* Penyimpanan order dan pemakaian kredit wajib atomik.
+Constraint dan perilaku normatif:
+- UNIQUE (business_id,id), UNIQUE (business_id,order_id), UNIQUE (business_id,credit_transaction_id); semua FK tenant-aware dan ON DELETE RESTRICT.
+- CHECK credits_used=1.
+- Baris E14 yang direferensikan wajib USE/OUT/1, memiliki credit_lot_id dan source_order_id yang sama dengan E15, serta business_id dan partner_profile_id yang cocok dengan E13 lot. B10 order juga wajib berada pada business yang sama.
+- Gunakan composite FK sejauh candidate key memungkinkan. Trigger BEFORE INSERT harus menolak pasangan yang tidak cocok; E15 append-only dan UPDATE/DELETE ditolak.
+- Setiap E14 USE harus memiliki tepat satu E15 yang cocok sebelum transaksi Room di-commit. Karena SQLite tidak menyediakan deferred assertion umum, trigger memvalidasi konsistensi saat insert E15 dan use case/repository wajib melakukan pemeriksaan akhir jumlah allocation dalam transaksi yang sama sebelum commit. Jangan mengklaim trigger immediate dapat membuktikan keberadaan E15 sebelum baris E15 dibuat.
+- Satu order menggunakan tepat satu lot dan satu kredit. Multi-lot allocation tidak termasuk M3.
+- Debit E13, insert E14, insert E15, B10/B11/B12, G3, dan A6 harus satu transaksi atomik; kegagalan di titik mana pun membatalkan semuanya.
 
 ### E16. `partner_point_lots`
 
