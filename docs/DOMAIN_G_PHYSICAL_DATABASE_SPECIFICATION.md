@@ -1,7 +1,7 @@
 # DOC-033 — Spesifikasi Fisik Database Domain G
 
 **Tanggal:** 10 Desember 2026  
-**Status:** G3 PHYSICAL SPECIFICATION LOCKED FOR IMPLEMENTATION (DEC-137); Room migration/runtime verification remains OPEN. G1/G2 and remaining Domain G tables retain their own specification/TECH-VERIFY status.  
+**Status:** G3 PHYSICAL SPECIFICATION LOCKED (DEC-137); implementation and automated verification PASS on current `main`; physical-device acceptance OPEN. G1/G2 and remaining Domain G tables retain their own specification/TECH-VERIFY status.  
 **Cakupan:** 25 tabel LOCAL G1–G25. G1–G3 adalah pemilik kanonis pengaturan dan nomor dokumen; A8–A10 hanya legacy pointer dan bukan tabel fisik.
 
 ## 1. Prinsip dan keputusan yang mengikat
@@ -157,12 +157,12 @@ Kolom: id, business_id, export_job_id, file_name, file_path, file_size_bytes, ch
 
 G1 unique business/setting_key; G2 unique business/setting_key/version; G3 unique business/document_type/period_key; G4 partial default active by document_type; G5 unique template/version; G6 unique document_number and order/payment issued_at; G7 rule_code/status; G8 rule/status/scheduled_at and target FK; G9 reminder_instance/attempted_at; G10 user/read/created_at; G11 notification/status/attempted_at; G12 template_code/category; G13 customer/prepared_at, promotion_communication_id, status; G14 checksum/status/created_at; G15–G19 unique parent/attachment links; G20 attachment/created_at; G21 business/status/created_at; G22 backup_job/category; G23 business/status/created_at; G24 business/status/created_at; G25 export_job/created_at. Verify DAO/query and EXPLAIN QUERY PLAN.
 
-## 7. Open items sebelum DDL
+## 7. Open items dan sisa acceptance Domain G
 
 | ID | Temuan | Status |
 |---|---|---|
-| G-SEQ-01 | No-reuse, gap, dan atomic allocation policy | RESOLVED AT DECISION LEVEL by DEC-111/DEC-122; implementation/runtime verification OPEN |
-| G-SEQ-02 | Exact period_key encoding and rendered format | RESOLVED by DEC-128 and M1_08_DOCUMENT_NUMBER_SEQUENCE_CONTRACT.md; runtime TECH-VERIFY OPEN |
+| G-SEQ-01 | No-reuse, gap, dan atomic allocation policy | IMPLEMENTED; automated allocator/migration/trigger test source included in successful current-main CI; physical-device acceptance OPEN |
+| G-SEQ-02 | Exact period_key encoding and rendered format | IMPLEMENTED in G3 allocator/contract; automated verification PASS on current-main CI; physical-device acceptance OPEN |
 | G-DOC-02 | G6 document_type OTHER lacks explicit source mapping; exact-one-source check needs final whitelist | OPEN |
 | G-REM-03 | G8 generic target_entity_type/id must not replace FK for important targets | REQUIREMENT |
 | G-FILE-04 | G14 storage_path semantics, SAF persisted URI, app-private move, missing-file repair and backup behavior need exact implementation contract | OPEN |
@@ -173,7 +173,7 @@ G1 unique business/setting_key; G2 unique business/setting_key/version; G3 uniqu
 
 Acceptance: settings/version atomicity, sequence concurrency/no duplicate/reuse, historical receipt snapshot, reminder idempotency/terminal stop, consent enforcement, communication semantics, attachment checksum/missing-file, backup completeness/encryption, restore corruption/rollback, export integrity, migration preservation, and Android SAF revoke/move/offline tests.
 
-**Putusan:** ownership G1–G3, G3 period/display format and counter semantics (DEC-128), and snapshot/backup/export principles telah direkonsiliasi. Domain G spesifikasi kandidat tersedia untuk review; DEC-OPEN-08/09 dan beberapa physical contracts masih OPEN. Tidak ada DDL, migration, Room source, build, atau test yang dibuat/dijalankan.
+**Putusan:** ownership G1–G3, G3 period/display format and counter semantics (DEC-128), and snapshot/backup/export principles telah direkonsiliasi. G3 DDL/Room Entity/DAO/allocator/triggers dan migration v7→v8 telah tersedia di repository; automated verification memiliki bukti CI sukses. Physical-device acceptance G3 masih OPEN. DEC-OPEN-08/09 dan beberapa physical contracts Domain G lainnya tetap OPEN. Pernyataan ini tidak mengklaim G1/G2 atau G4–G25 telah diimplementasikan.
 
 ## Addendum finalisasi teknis — DOC-036 (11 Desember 2026)
 
