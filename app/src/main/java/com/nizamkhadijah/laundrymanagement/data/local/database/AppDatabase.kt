@@ -13,6 +13,7 @@ import com.nizamkhadijah.laundrymanagement.data.local.dao.CustomerDao
 import com.nizamkhadijah.laundrymanagement.data.local.dao.CustomerFollowUpDao
 import com.nizamkhadijah.laundrymanagement.data.local.dao.CustomerNoteDao
 import com.nizamkhadijah.laundrymanagement.data.local.dao.CustomerPreferenceDao
+import com.nizamkhadijah.laundrymanagement.data.local.dao.DocumentNumberSequenceDao
 import com.nizamkhadijah.laundrymanagement.data.local.dao.OnboardingProgressDao
 import com.nizamkhadijah.laundrymanagement.data.local.dao.OrderReferenceDao
 import com.nizamkhadijah.laundrymanagement.data.local.dao.RegisteredDeviceDao
@@ -30,6 +31,7 @@ import com.nizamkhadijah.laundrymanagement.data.local.entity.CustomerEntity
 import com.nizamkhadijah.laundrymanagement.data.local.entity.CustomerFollowUpEntity
 import com.nizamkhadijah.laundrymanagement.data.local.entity.CustomerNoteEntity
 import com.nizamkhadijah.laundrymanagement.data.local.entity.CustomerPreferenceEntity
+import com.nizamkhadijah.laundrymanagement.data.local.entity.DocumentNumberSequenceEntity
 import com.nizamkhadijah.laundrymanagement.data.local.entity.OnboardingProgressEntity
 import com.nizamkhadijah.laundrymanagement.data.local.entity.OrderAdjustmentEntity
 import com.nizamkhadijah.laundrymanagement.data.local.entity.OrderEntity
@@ -65,9 +67,10 @@ import com.nizamkhadijah.laundrymanagement.data.local.entity.UserSessionEntity
         OrderEntity::class,
         OrderItemEntity::class,
         OrderAdjustmentEntity::class,
-        OrderRevisionEntity::class
+        OrderRevisionEntity::class,
+        DocumentNumberSequenceEntity::class
     ],
-    version = 7,
+    version = 8,
     exportSchema = true
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -105,6 +108,8 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun serviceAdditionalFeeDao(): ServiceAdditionalFeeDao
 
     abstract fun orderReferenceDao(): OrderReferenceDao
+
+    abstract fun documentNumberSequenceDao(): DocumentNumberSequenceDao
 
     companion object {
         const val DATABASE_NAME = "zamira_wash_local.db"
@@ -334,6 +339,15 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_7_8 = object : Migration(7, 8) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                assertForeignKeyCheckClean(db, "preflight migrasi v7 -> v8")
+                DomainGDatabaseContract.execCreateTablesAndIndexes7To8(db)
+                installConstraintTriggers(db)
+                assertForeignKeyCheckClean(db, "pasca migrasi v7 -> v8")
+            }
+        }
+
         private fun preflightV5DataOrThrow(db: SupportSQLiteDatabase) {
             assertForeignKeyCheckClean(db, "preflight migrasi v5 -> v6")
 
@@ -457,7 +471,7 @@ abstract class AppDatabase : RoomDatabase() {
                     val rowId = cursor.getLong(1)
                     val parent = cursor.getString(2)
                     throw IllegalStateException(
-                        "Migrasi v5 -> v6 mendeteksi pelanggaran foreign key pada $stage: table=$table, rowid=$rowId, parent=$parent"
+                        "Migrasi mendeteksi pelanggaran foreign key pada $stage: table=$table, rowid=$rowId, parent=$parent"
                     )
                 }
             }
@@ -831,7 +845,7 @@ abstract class AppDatabase : RoomDatabase() {
                     END
                 """.trimIndent()
             )
-        ) + DomainBDatabaseContract.canonicalTriggerSpecs
+        ) + DomainBDatabaseContract.canonicalTriggerSpecs + DomainGDatabaseContract.canonicalTriggerSpecs
 
         internal fun canonicalTriggerSpecs(): List<ManagedTriggerSpec> = canonicalTriggerSpecs
 
@@ -1133,7 +1147,8 @@ abstract class AppDatabase : RoomDatabase() {
                         MIGRATION_3_4,
                         MIGRATION_4_5,
                         MIGRATION_5_6,
-                        MIGRATION_6_7
+                        MIGRATION_6_7,
+                        MIGRATION_7_8
                     )
                     .addCallback(constraintCallback)
                     .build()

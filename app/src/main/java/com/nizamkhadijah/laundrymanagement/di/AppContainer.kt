@@ -28,6 +28,7 @@ import com.nizamkhadijah.laundrymanagement.data.repository.UserRepository
 import com.nizamkhadijah.laundrymanagement.data.repository.UserRepositoryImpl
 import com.nizamkhadijah.laundrymanagement.data.repository.UserSessionRepository
 import com.nizamkhadijah.laundrymanagement.data.repository.UserSessionRepositoryImpl
+import com.nizamkhadijah.laundrymanagement.domain.numbering.DocumentNumberSequenceAllocator
 import com.nizamkhadijah.laundrymanagement.domain.security.AppLockCoordinator
 import com.nizamkhadijah.laundrymanagement.domain.security.DataStoreInstallationIdentityStore
 import com.nizamkhadijah.laundrymanagement.domain.security.InstallationIdentityStore
@@ -138,6 +139,10 @@ class AppContainer(context: Context) {
             database = database,
             sessionStore = processAuthSessionStore
         )
+    }
+
+    val documentNumberSequenceAllocator: DocumentNumberSequenceAllocator by lazy {
+        DocumentNumberSequenceAllocator(database = database)
     }
 
     companion object {
