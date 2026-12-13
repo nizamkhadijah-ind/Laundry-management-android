@@ -15,6 +15,7 @@ import com.nizamkhadijah.laundrymanagement.domain.partner.PartnerCreditGrantVeri
 import com.nizamkhadijah.laundrymanagement.domain.partner.PartnerCreditLot
 import com.nizamkhadijah.laundrymanagement.domain.partner.PartnerCreditLotEligibilityEvaluator
 import com.nizamkhadijah.laundrymanagement.domain.partner.PartnerCreditLotRepository
+import com.nizamkhadijah.laundrymanagement.domain.partner.PartnerCreditLotStatus
 import com.nizamkhadijah.laundrymanagement.domain.partner.SignedPartnerCreditGrantEnvelope
 import com.nizamkhadijah.laundrymanagement.domain.partner.SystemPartnerClock
 import com.nizamkhadijah.laundrymanagement.domain.partner.toDomainOrNull
@@ -147,6 +148,146 @@ class RoomPartnerCreditLotRepository(
             is E13CreditLotResult.Rejected -> return validation
         }
         return eligibilityEvaluator.evaluateEligibility(validatedLot, atUtcMillis)
+    }
+
+    @OptIn(RepositoryOnlyCreditLotDaoWrite::class)
+    override fun consumeOneCreditInActiveTx(
+        businessId: String,
+        partnerProfileId: String,
+        lotId: String,
+        atUtcMillis: Long
+    ): E13CreditLotResult<PartnerCreditLot> {
+        if (!database.inTransaction()) {
+            return E13CreditLotResult.Rejected(E13CreditLotFailure.MissingActiveTransaction())
+        }
+        if (businessId.isBlank()) {
+            return E13CreditLotResult.Rejected(
+                E13CreditLotFailure.InvalidInput("business_id", "business_id must not be blank.")
+            )
+        }
+        if (partnerProfileId.isBlank()) {
+            return E13CreditLotResult.Rejected(
+                E13CreditLotFailure.InvalidInput("partner_profile_id", "partner_profile_id must not be blank.")
+            )
+        }
+        if (lotId.isBlank()) {
+            return E13CreditLotResult.Rejected(
+                E13CreditLotFailure.InvalidInput("lot_id", "lot_id must not be blank.")
+            )
+        }
+        if (atUtcMillis < 0L) {
+            return E13CreditLotResult.Rejected(
+                E13CreditLotFailure.InvalidInput(
+                    "atUtcMillis",
+                    "Evaluation UTC timestamp must be non-negative (received $atUtcMillis)."
+                )
+            )
+        }
+        if (businessDao.getBusinessByIdSync(businessId) == null) {
+            return E13CreditLotResult.Rejected(E13CreditLotFailure.BusinessNotFound(businessId))
+        }
+        if (partnerProfileDao.getByIdInBusinessSync(businessId, partnerProfileId) == null) {
+            return E13CreditLotResult.Rejected(
+                E13CreditLotFailure.PartnerProfileNotFound(businessId, partnerProfileId)
+            )
+        }
+
+        val currentEntity = creditLotDao.getByIdInBusinessSync(businessId, lotId)
+            ?: return E13CreditLotResult.Rejected(
+                E13CreditLotFailure.LotNotFound(businessId = businessId, lotId = lotId)
+            )
+        if (currentEntity.partnerProfileId != partnerProfileId) {
+            return E13CreditLotResult.Rejected(
+                E13CreditLotFailure.PartnerMismatch(
+                    lotId = lotId,
+                    expectedPartnerProfileId = partnerProfileId,
+                    actualPartnerProfileId = currentEntity.partnerProfileId
+                )
+            )
+        }
+
+        val validatedLot = when (val validation = validatePersistedLot(currentEntity)) {
+            is E13CreditLotResult.Verified -> validation.value
+            is E13CreditLotResult.Rejected -> return validation
+        }
+        when (val eligibility = eligibilityEvaluator.evaluateEligibility(validatedLot, atUtcMillis)) {
+            is E13CreditLotResult.Verified -> Unit
+            is E13CreditLotResult.Rejected -> return eligibility
+        }
+
+        val updatedRows = try {
+            creditLotDao.consumeOneCreditSync(
+                access = RepoWriteAccess,
+                businessId = businessId,
+                lotId = lotId,
+                partnerProfileId = partnerProfileId,
+                atUtcMillis = atUtcMillis
+            )
+        } catch (e: SQLiteConstraintException) {
+            return E13CreditLotResult.Rejected(
+                E13CreditLotFailure.PersistenceRejected(
+                    "SQLite constraint rejected E13 credit consumption for lot '$lotId': ${e.message ?: "constraint violation"}"
+                )
+            )
+        } catch (e: SQLiteException) {
+            return E13CreditLotResult.Rejected(
+                E13CreditLotFailure.PersistenceRejected(
+                    "SQLite rejected E13 credit consumption for lot '$lotId': ${e.message ?: "database error"}"
+                )
+            )
+        }
+
+        if (updatedRows != 1) {
+            if (updatedRows == 0) {
+                val refreshed = creditLotDao.getByIdInBusinessSync(businessId, lotId)
+                val refreshedDomain = refreshed?.toDomainOrNull()
+                if (refreshedDomain != null) {
+                    when (val reeval = eligibilityEvaluator.evaluateEligibility(refreshedDomain, atUtcMillis)) {
+                        is E13CreditLotResult.Rejected -> return reeval
+                        is E13CreditLotResult.Verified -> {
+                            return E13CreditLotResult.Rejected(
+                                E13CreditLotFailure.LotDepleted(lotId = lotId)
+                            )
+                        }
+                    }
+                }
+                return E13CreditLotResult.Rejected(
+                    E13CreditLotFailure.LotDepleted(lotId = lotId)
+                )
+            }
+            return E13CreditLotResult.Rejected(
+                E13CreditLotFailure.PersistenceRejected(
+                    "E13 credit consumption for lot '$lotId' expected 1 updated row but affected $updatedRows rows."
+                )
+            )
+        }
+
+        val updatedEntity = creditLotDao.getByIdInBusinessSync(businessId, lotId)
+            ?: return E13CreditLotResult.Rejected(
+                E13CreditLotFailure.CorruptedLotRecord(
+                    lotId = lotId,
+                    reason = "Credit lot '$lotId' disappeared immediately after 1-row credit consumption."
+                )
+            )
+        val updatedLot = when (val postCheck = validatePersistedLot(updatedEntity)) {
+            is E13CreditLotResult.Verified -> postCheck.value
+            is E13CreditLotResult.Rejected -> return postCheck
+        }
+        val expectedRemaining = validatedLot.creditsRemaining - 1L
+        val expectedStatus = if (expectedRemaining == 0L) {
+            PartnerCreditLotStatus.DEPLETED
+        } else {
+            PartnerCreditLotStatus.ACTIVE
+        }
+        if (updatedLot.creditsRemaining != expectedRemaining || updatedLot.status != expectedStatus) {
+            return E13CreditLotResult.Rejected(
+                E13CreditLotFailure.CorruptedLotRecord(
+                    lotId = lotId,
+                    reason = "Post-consumption E13 lot '$lotId' state mismatch: expected remaining=$expectedRemaining/status=${expectedStatus.name}, actual remaining=${updatedLot.creditsRemaining}/status=${updatedLot.status.name}."
+                )
+            )
+        }
+        return E13CreditLotResult.Verified(updatedLot)
     }
 
     override fun selectNextEligibleFefoLot(

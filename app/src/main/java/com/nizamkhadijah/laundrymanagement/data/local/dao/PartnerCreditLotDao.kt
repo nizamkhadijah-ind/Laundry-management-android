@@ -21,8 +21,9 @@ import com.nizamkhadijah.laundrymanagement.domain.partner.toDomainOrNull
 /**
  * Room DAO for E13 `partner_credit_lots` (DEC-143).
  *
- * Grant insertion primitives ([insertRawSync], [executeIngestVerifiedGrantRawSync]) are `protected`,
- * and production grant ingestion requires BOTH `@OptIn(RepositoryOnlyCreditLotDaoWrite::class)`
+ * Grant insertion and credit consumption primitives ([insertRawSync],
+ * [executeIngestVerifiedGrantRawSync], [consumeOneCreditRawSync]) are `protected`,
+ * and production writes require BOTH `@OptIn(RepositoryOnlyCreditLotDaoWrite::class)`
  * and the package-sealed [E13CreditLotDaoWriteAccess] witness owned privately by
  * [RoomPartnerCreditLotRepository].
  */
@@ -236,8 +237,9 @@ abstract class PartnerCreditLotDao {
     abstract fun listByBusinessSync(businessId: String): List<PartnerCreditLotEntity>
 
     /**
-     * Atomic M3-B5 credit consumption primitive retained from M3-B1 schema contract.
-     * Not invoked by M3-B4 (grant & FEFO eligibility slice only).
+     * Protected atomic E13 credit consumption primitive retained from M3-B1 schema contract.
+     * Production callers must go through [RoomPartnerCreditLotRepository.consumeOneCreditInActiveTx],
+     * which holds the sole [E13CreditLotDaoWriteAccess] witness for [consumeOneCreditSync].
      */
     @Query(
         """
@@ -252,12 +254,38 @@ abstract class PartnerCreditLotDao {
           AND credits_remaining >= 1
         """
     )
-    abstract fun consumeOneCreditSync(
+    protected abstract fun consumeOneCreditRawSync(
         businessId: String,
         lotId: String,
         partnerProfileId: String,
         atUtcMillis: Long
     ): Int
+
+    @RepositoryOnlyCreditLotDaoWrite
+    @OptIn(RepositoryOnlyCreditLotDaoWrite::class)
+    internal fun consumeOneCreditSync(
+        access: E13CreditLotDaoWriteAccess,
+        businessId: String,
+        lotId: String,
+        partnerProfileId: String,
+        atUtcMillis: Long
+    ): Int {
+        check(RoomPartnerCreditLotRepository.isAuthorizedWriteAccess(access)) {
+            "Unauthorized direct call to PartnerCreditLotDao.consumeOneCreditSync."
+        }
+        require(businessId.isNotBlank()) { "Credit lot business_id must not be blank." }
+        require(lotId.isNotBlank()) { "Credit lot id must not be blank." }
+        require(partnerProfileId.isNotBlank()) { "Credit lot partner_profile_id must not be blank." }
+        require(atUtcMillis >= 0L) {
+            "Evaluation UTC timestamp must be non-negative (received $atUtcMillis)."
+        }
+        return consumeOneCreditRawSync(
+            businessId = businessId,
+            lotId = lotId,
+            partnerProfileId = partnerProfileId,
+            atUtcMillis = atUtcMillis
+        )
+    }
 
     @Query("SELECT COUNT(*) FROM partner_credit_lots")
     abstract suspend fun countAll(): Int

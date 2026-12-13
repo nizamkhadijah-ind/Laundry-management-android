@@ -23,8 +23,8 @@ import org.robolectric.annotation.Config
  * Verifies repository-only write enforcement and tenant-scoped read hardening for E14
  * `PartnerCreditTransactionDao` and E15 `PartnerCreditUsageAllocationDao` via compiled production
  * bytecode constant-pool, interface, and annotation auditing, Java reflection + JVM bytecode
- * `ACC_PROTECTED` checks on primitive writes, sealed witness uniqueness, and zero M3-B6 `E13`
- * `consumeOneCreditSync` calls in `src/main`.
+ * `ACC_PROTECTED` checks on primitive writes, sealed witness uniqueness, and repository-only E13
+ * `consumeOneCreditSync` enforcement in `src/main`.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
@@ -389,6 +389,7 @@ class E14E15DaoWriteAccessEnforcementTest {
         val optInDescriptor = "Lcom/nizamkhadijah/laundrymanagement/data/local/dao/RepositoryOnlyCreditLedgerDaoWrite;"
         val optInInternal = "com/nizamkhadijah/laundrymanagement/data/local/dao/RepositoryOnlyCreditLedgerDaoWrite"
         val e13DaoInternal = "com/nizamkhadijah/laundrymanagement/data/local/dao/PartnerCreditLotDao"
+        val e13RepoInternal = "com/nizamkhadijah/laundrymanagement/data/repository/RoomPartnerCreditLotRepository"
 
         // 1. Sealed capability witness + private RepoWriteAccess + final repository + ERROR @RequiresOptIn
         assertTrue(optInDescriptor in byName.getValue(ledgerAccessInternal).classAnnotations)
@@ -500,9 +501,11 @@ class E14E15DaoWriteAccessEnforcementTest {
             .keys.map { it.substringBefore('$') }.toSet()
         assertTrue("Unaudited @Query on PartnerCreditUsageAllocationDao: ${e15ActualQueries - e15ExpectedQueries}", (e15ActualQueries - e15ExpectedQueries).isEmpty())
 
-        // 6. Zero unauthorized production callers, SQL mutations, or M3-B6 consumeOneCreditSync leakage in src/main
+        // 6. Zero unauthorized production callers, SQL mutations, or direct E13 DAO consumption outside RoomPartnerCreditLotRepository
         for (cf in classes) {
             val name = cf.thisClassInternalName
+            val isE13Dao = name == e13DaoInternal || name.startsWith("${e13DaoInternal}_Impl")
+            val isE13Repo = name == e13RepoInternal || name.startsWith("$e13RepoInternal\$")
             val isE14Dao = name == e14DaoInternal || name.startsWith("${e14DaoInternal}_Impl")
             val isE15Dao = name == e15DaoInternal || name.startsWith("${e15DaoInternal}_Impl")
             val isLedgerRepo = name == ledgerRepoInternal || name.startsWith("$ledgerRepoInternal\$")
@@ -543,11 +546,19 @@ class E14E15DaoWriteAccessEnforcementTest {
                 )
             }
 
-            if (name != e13DaoInternal) {
+            if (!isE13Dao) {
                 assertFalse(
-                    "M3-B5 must not invoke E13 consumeOneCreditSync in src/main ($name)",
+                    "Only PartnerCreditLotDao may invoke protected consumeOneCreditRawSync ($name)",
                     cf.methodRefs.any { (owner, method) ->
-                        owner == e13DaoInternal && method == "consumeOneCreditSync"
+                        owner == e13DaoInternal && method.substringBefore('$') == "consumeOneCreditRawSync"
+                    }
+                )
+            }
+            if (!isE13Dao && !isE13Repo) {
+                assertFalse(
+                    "Only RoomPartnerCreditLotRepository may invoke guarded E13 consumeOneCreditSync in src/main ($name)",
+                    cf.methodRefs.any { (owner, method) ->
+                        owner == e13DaoInternal && method.substringBefore('$') == "consumeOneCreditSync"
                     }
                 )
             }

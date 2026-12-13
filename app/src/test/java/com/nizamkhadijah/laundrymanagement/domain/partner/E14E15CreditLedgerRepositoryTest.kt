@@ -409,8 +409,11 @@ class E14E15CreditLedgerRepositoryTest {
             val lotTampered = ingestSignedLot(h, lotId = "lot-tamp", creditsGranted = 2L)
 
             val writable = h.db.openHelper.writableDatabase
-            // Deplete lotDepleted via E13 trigger-safe SQL
-            assertEquals(1, h.db.partnerCreditLotDao().consumeOneCreditSync(h.bizA, lotDepleted.id, h.partnerA1, lotDepleted.grantedAt + 10L))
+            // Deplete lotDepleted via repository active-tx E13 credit consumption
+            val depletedRes = h.db.runInTransaction(Callable {
+                h.lotRepo.consumeOneCreditInActiveTx(h.bizA, h.partnerA1, lotDepleted.id, lotDepleted.grantedAt + 10L)
+            })
+            assertTrue(depletedRes is E13CreditLotResult.Verified)
             // Mark lotExpired as EXPIRED
             writable.execSQL("UPDATE partner_credit_lots SET status = 'EXPIRED' WHERE id = ?", arrayOf(lotExpired.id))
             // Tamper with grant_signature on lotTampered (E13 lots disallow update on claims/credits, wait: signature trigger? Let's test via SQL insert with bad signature)
@@ -781,7 +784,10 @@ class E14E15CreditLedgerRepositoryTest {
             assertTrue(first is E14E15LedgerResult.Verified && first.value is E14E15PairedOutcome.Recorded)
 
             // Simulate lot1 already depleted by B6 after first commit -> exact same idempotent retry still returns IdempotentNoOp!
-            assertEquals(1, h.db.partnerCreditLotDao().consumeOneCreditSync(h.bizA, lot1.id, h.partnerA1, t))
+            val depletedRes = h.db.runInTransaction(Callable {
+                h.lotRepo.consumeOneCreditInActiveTx(h.bizA, h.partnerA1, lot1.id, t)
+            })
+            assertTrue(depletedRes is E13CreditLotResult.Verified)
             val retry = h.db.runInTransaction(Callable { h.ledgerRepo.recordUseAndAllocationInActiveTx(req) })
             assertTrue("Expected IdempotentNoOp, got $retry", retry is E14E15LedgerResult.Verified && retry.value is E14E15PairedOutcome.IdempotentNoOp)
             assertEquals(1, h.db.partnerCreditTransactionDao().countByBusinessSync(h.bizA))

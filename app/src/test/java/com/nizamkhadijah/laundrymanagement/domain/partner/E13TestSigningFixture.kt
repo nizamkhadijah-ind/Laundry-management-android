@@ -134,4 +134,31 @@ object E13TestSigningFixture {
             )
         )
     }
+
+    fun consumeOneCreditSql(
+        db: SupportSQLiteDatabase,
+        businessId: String,
+        lotId: String,
+        partnerProfileId: String,
+        atUtcMillis: Long
+    ): Int {
+        val stmt = db.compileStatement(
+            """
+            UPDATE partner_credit_lots
+            SET credits_remaining = credits_remaining - 1,
+                status = CASE WHEN credits_remaining - 1 = 0 THEN 'DEPLETED' ELSE status END
+            WHERE business_id = ?
+              AND id = ?
+              AND partner_profile_id = ?
+              AND status = 'ACTIVE'
+              AND expires_at > ?
+              AND credits_remaining >= 1
+            """.trimIndent()
+        )
+        stmt.bindString(1, businessId)
+        stmt.bindString(2, lotId)
+        stmt.bindString(3, partnerProfileId)
+        stmt.bindLong(4, atUtcMillis)
+        return stmt.executeUpdateDelete()
+    }
 }

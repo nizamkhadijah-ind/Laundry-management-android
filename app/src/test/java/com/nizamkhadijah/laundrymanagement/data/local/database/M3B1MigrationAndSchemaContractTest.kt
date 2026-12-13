@@ -1369,7 +1369,12 @@ class M3B1MigrationAndSchemaContractTest {
             )
         )
         assertEquals(alloc1Id, allocDao.getByIdInBusinessSync(f.bizA, alloc1Id)!!.id)
-        assertEquals(1, lotDao.consumeOneCreditSync(f.bizA, lotEarlierId, activeProfileA.id, 2_000L))
+        assertEquals(
+            1,
+            com.nizamkhadijah.laundrymanagement.domain.partner.E13TestSigningFixture.consumeOneCreditSql(
+                db, f.bizA, lotEarlierId, activeProfileA.id, 2_000L
+            )
+        )
         assertEquals(1L, lotDao.getByIdSync(lotEarlierId)!!.creditsRemaining)
         assertEquals("ACTIVE", lotDao.getByIdSync(lotEarlierId)!!.status)
 
@@ -1391,7 +1396,12 @@ class M3B1MigrationAndSchemaContractTest {
                 createdAt = 2_100L
             )
         )
-        assertEquals(1, lotDao.consumeOneCreditSync(f.bizA, lotEarlierId, activeProfileA.id, 2_100L))
+        assertEquals(
+            1,
+            com.nizamkhadijah.laundrymanagement.domain.partner.E13TestSigningFixture.consumeOneCreditSql(
+                db, f.bizA, lotEarlierId, activeProfileA.id, 2_100L
+            )
+        )
         assertEquals(0L, lotDao.getByIdSync(lotEarlierId)!!.creditsRemaining)
         assertEquals("DEPLETED", lotDao.getByIdSync(lotEarlierId)!!.status)
         assertEquals(2L, allocDao.sumAllocatedCreditsForLotSync(f.bizA, lotEarlierId))

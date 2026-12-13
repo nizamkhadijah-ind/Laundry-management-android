@@ -282,6 +282,7 @@ class AppContainer(context: Context) {
             perfumePartnerProfileRepository = perfumePartnerProfileRepository,
             partnerProgramRuleRepository = partnerProgramRuleRepository,
             partnerCreditLotRepository = partnerCreditLotRepository,
+            partnerCreditLedgerRepository = partnerCreditLedgerRepository,
             calculator = orderCreationCalculator
         )
     }

@@ -1557,4 +1557,62 @@ class E13CreditLotRepositoryAndVerificationTest {
             h.db.close()
         }
     }
+
+    @Test
+    fun `test 29 consumeOneCreditInActiveTx enforces active tx, tenant, partner, eligibility, and DEPLETED transition`() {
+        val h = createHarness()
+        try {
+            val grantedAt = E13TestSigningFixture.utcMillis(2025, 3, 15, 10, 0, 0)
+            val env = buildValidSignedEnvelope(
+                h = h,
+                grantReferenceId = "grant-consume-tx-01",
+                creditsGranted = 2L,
+                grantedAt = grantedAt,
+                rowIdForInsert = "lot-consume-tx-01"
+            )
+            val lot = ((h.repo.ingestSignedGrant(env) as E13CreditLotResult.Verified).value
+                as E13GrantIngestionOutcome.Persisted).lot
+            val atUtc = grantedAt + 5_000L
+
+            // 1. Outside active transaction -> MissingActiveTransaction
+            val noTx = h.repo.consumeOneCreditInActiveTx(h.businessId, h.partnerProfileId, lot.id, atUtc)
+            assertTrue(noTx is E13CreditLotResult.Rejected && noTx.failure is E13CreditLotFailure.MissingActiveTransaction)
+
+            // 2. Partner mismatch -> PartnerMismatch
+            val wrongPartner = h.db.runInTransaction(java.util.concurrent.Callable {
+                h.repo.consumeOneCreditInActiveTx(h.businessId, h.secondPartnerProfileId, lot.id, atUtc)
+            })
+            assertTrue(wrongPartner is E13CreditLotResult.Rejected && wrongPartner.failure is E13CreditLotFailure.PartnerMismatch)
+
+            // 3. Expired boundary -> LotExpired
+            val expiredBoundary = h.db.runInTransaction(java.util.concurrent.Callable {
+                h.repo.consumeOneCreditInActiveTx(h.businessId, h.partnerProfileId, lot.id, lot.expiresAt)
+            })
+            assertTrue(expiredBoundary is E13CreditLotResult.Rejected && expiredBoundary.failure is E13CreditLotFailure.LotExpired)
+
+            // 4. First valid credit consumption (2 -> 1, ACTIVE)
+            val first = h.db.runInTransaction(java.util.concurrent.Callable {
+                h.repo.consumeOneCreditInActiveTx(h.businessId, h.partnerProfileId, lot.id, atUtc)
+            })
+            assertTrue(first is E13CreditLotResult.Verified)
+            assertEquals(1L, (first as E13CreditLotResult.Verified).value.creditsRemaining)
+            assertEquals(PartnerCreditLotStatus.ACTIVE, first.value.status)
+
+            // 5. Second valid credit consumption (1 -> 0, DEPLETED)
+            val second = h.db.runInTransaction(java.util.concurrent.Callable {
+                h.repo.consumeOneCreditInActiveTx(h.businessId, h.partnerProfileId, lot.id, atUtc + 1_000L)
+            })
+            assertTrue(second is E13CreditLotResult.Verified)
+            assertEquals(0L, (second as E13CreditLotResult.Verified).value.creditsRemaining)
+            assertEquals(PartnerCreditLotStatus.DEPLETED, second.value.status)
+
+            // 6. Third attempt on depleted lot -> LotDepleted
+            val third = h.db.runInTransaction(java.util.concurrent.Callable {
+                h.repo.consumeOneCreditInActiveTx(h.businessId, h.partnerProfileId, lot.id, atUtc + 2_000L)
+            })
+            assertTrue(third is E13CreditLotResult.Rejected && third.failure is E13CreditLotFailure.LotDepleted)
+        } finally {
+            h.db.close()
+        }
+    }
 }

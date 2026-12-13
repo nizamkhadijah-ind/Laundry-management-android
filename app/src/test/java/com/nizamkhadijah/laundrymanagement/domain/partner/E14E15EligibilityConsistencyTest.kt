@@ -274,7 +274,10 @@ class E14E15EligibilityConsistencyTest {
                 writable,
                 PartnerCreditTransactionEntity("tx-dep", h.bizA, h.partnerA1, lotDepleted.id, "USE", "OUT", 1L, h.orderA2, null, null, tValid)
             )
-            assertEquals(1, h.db.partnerCreditLotDao().consumeOneCreditSync(h.bizA, lotDepleted.id, h.partnerA1, tValid))
+            val depRes = h.db.runInTransaction(Callable {
+                h.lotRepo.consumeOneCreditInActiveTx(h.bizA, h.partnerA1, lotDepleted.id, tValid)
+            })
+            assertTrue(depRes is E13CreditLotResult.Verified)
             val resDepleted = h.db.runInTransaction(Callable {
                 h.ledgerRepo.recordUsageAllocationInActiveTx(
                     RecordPartnerCreditAllocationRequest("alloc-dep", h.bizA, "tx-dep", lotDepleted.id, h.orderA2, createdAtUtcMillis = tValid)
@@ -426,7 +429,10 @@ class E14E15EligibilityConsistencyTest {
                     RecordPartnerCreditUseAndAllocationRequest("tx-p2", "alloc-p2", h.bizA, h.partnerA1, lotDep.id, h.orderA2, createdAtUtcMillis = t)
                 ).getOrThrow()
             })
-            assertEquals(1, h.db.partnerCreditLotDao().consumeOneCreditSync(h.bizA, lotDep.id, h.partnerA1, t))
+            val depRes = h.db.runInTransaction(Callable {
+                h.lotRepo.consumeOneCreditInActiveTx(h.bizA, h.partnerA1, lotDep.id, t)
+            })
+            assertTrue(depRes is E13CreditLotResult.Verified)
 
             val resDep = h.db.runInTransaction(Callable {
                 h.ledgerRepo.verifyPreCommitCardinalityInActiveTx(h.bizA, h.orderA2)
@@ -546,7 +552,10 @@ class E14E15EligibilityConsistencyTest {
             assertTrue(retryActive is E14E15LedgerResult.Verified && retryActive.value is E14E15PairedOutcome.IdempotentNoOp)
 
             // Deplete lot1 (simulating committed credit consumption) -> identical retry still IdempotentNoOp
-            assertEquals(1, h.db.partnerCreditLotDao().consumeOneCreditSync(h.bizA, lot1.id, h.partnerA1, t))
+            val depRes = h.db.runInTransaction(Callable {
+                h.lotRepo.consumeOneCreditInActiveTx(h.bizA, h.partnerA1, lot1.id, t)
+            })
+            assertTrue(depRes is E13CreditLotResult.Verified)
             val retryDepleted = h.db.runInTransaction(Callable { h.ledgerRepo.recordUseAndAllocationInActiveTx(req) })
             assertTrue(retryDepleted is E14E15LedgerResult.Verified && retryDepleted.value is E14E15PairedOutcome.IdempotentNoOp)
 

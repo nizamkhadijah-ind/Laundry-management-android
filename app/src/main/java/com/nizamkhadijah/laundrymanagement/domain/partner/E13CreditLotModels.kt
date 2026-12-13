@@ -248,6 +248,20 @@ sealed interface E13CreditLotFailure {
         override val reason: String =
             "No eligible E13 credit lot available for business '$businessId' and partner '$partnerProfileId' at $evaluatedAtUtcMillis."
     ) : E13CreditLotFailure
+
+    // Active-transaction consumption contract (M3-B6.1)
+    data class MissingActiveTransaction(
+        override val reason: String =
+            "E13 credit consumption requires an active caller Room transaction."
+    ) : E13CreditLotFailure
+
+    data class PartnerMismatch(
+        val lotId: String,
+        val expectedPartnerProfileId: String,
+        val actualPartnerProfileId: String,
+        override val reason: String =
+            "Credit lot '$lotId' belongs to partner '$actualPartnerProfileId', not '$expectedPartnerProfileId'."
+    ) : E13CreditLotFailure
 }
 
 sealed interface E13CreditLotResult<out T> {

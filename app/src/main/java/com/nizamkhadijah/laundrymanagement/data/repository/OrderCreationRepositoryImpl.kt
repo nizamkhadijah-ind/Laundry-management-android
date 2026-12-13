@@ -57,13 +57,20 @@ import com.nizamkhadijah.laundrymanagement.domain.order.PaymentStatus
 import com.nizamkhadijah.laundrymanagement.domain.order.ResolvedOrderItemMaster
 import com.nizamkhadijah.laundrymanagement.domain.partner.E13CreditLotFailure
 import com.nizamkhadijah.laundrymanagement.domain.partner.E13CreditLotResult
+import com.nizamkhadijah.laundrymanagement.domain.partner.E14E15LedgerFailure
+import com.nizamkhadijah.laundrymanagement.domain.partner.E14E15LedgerResult
+import com.nizamkhadijah.laundrymanagement.domain.partner.PartnerCreditLedgerRepository
+import com.nizamkhadijah.laundrymanagement.domain.partner.PartnerCreditLot
 import com.nizamkhadijah.laundrymanagement.domain.partner.PartnerCreditLotRepository
+import com.nizamkhadijah.laundrymanagement.domain.partner.PartnerCreditLotStatus
 import com.nizamkhadijah.laundrymanagement.domain.partner.PartnerProfileFailure
 import com.nizamkhadijah.laundrymanagement.domain.partner.PartnerProfileResult
 import com.nizamkhadijah.laundrymanagement.domain.partner.PartnerRuleFailure
 import com.nizamkhadijah.laundrymanagement.domain.partner.PartnerRuleResult
 import com.nizamkhadijah.laundrymanagement.domain.partner.PartnerProgramRuleRepository
+import com.nizamkhadijah.laundrymanagement.domain.partner.PerfumePartnerProfile
 import com.nizamkhadijah.laundrymanagement.domain.partner.PerfumePartnerProfileRepository
+import com.nizamkhadijah.laundrymanagement.domain.partner.RecordPartnerCreditUseAndAllocationRequest
 import com.nizamkhadijah.laundrymanagement.domain.security.AuditPayloadSerializer
 import com.nizamkhadijah.laundrymanagement.domain.security.AuthenticatedOwnerSession
 import com.nizamkhadijah.laundrymanagement.domain.security.ProcessAuthSessionStore
@@ -92,6 +99,11 @@ internal enum class OrderWriteCheckpoint {
     AFTER_ORDER_INSERT,
     AFTER_ITEMS_INSERT,
     AFTER_ADJUSTMENTS_INSERT,
+    AFTER_E14_E15_RECORDED,
+    AFTER_PRE_COMMIT_CARDINALITY,
+    AFTER_E13_CREDIT_CONSUME,
+    BEFORE_RECONCILIATION,
+    AFTER_RECONCILIATION,
     AFTER_AUDIT_INSERT
 }
 
@@ -100,7 +112,7 @@ internal fun interface OrderWriteFailureInjectionHook {
 }
 
 /**
- * Single atomic B10–B12 order creation orchestrator (M3-B6.1).
+ * Single atomic B10–B12 order creation orchestrator (M3-B6 / M3-B6.1).
  *
  * Executes entirely inside ONE caller-owned `AppDatabase.withTransaction` block:
  * 1. Validates actor, session, tenant isolation, and `ORDER_CREATE` / manual-adjustment permission.
@@ -110,9 +122,10 @@ internal fun interface OrderWriteFailureInjectionHook {
  * 4. Verifies H2 license entitlement synchronously without opening nested transactions.
  * 5. In `UNLIMITED` mode, atomically executes G3 sequence allocation, B10/B11/B12 inserts, and A6 audit.
  * 6. In `PARTNER_CREDIT` mode, validates E11 active profile, E12 operational CREDIT rule, and E13 FEFO
- *    eligible credit lot, then stops fail-closed before mutating G3/B10–B12/E13–E15/A6 because B4/B5
- *    contracts and bytecode enforcement tests (`E13DaoWriteAccessEnforcementTest`,
- *    `E14E15DaoWriteAccessEnforcementTest`) prohibit invoking `consumeOneCreditSync` from `src/main`.
+ *    eligible credit lot BEFORE any mutation; then atomically allocates G3, inserts B10–B12, records
+ *    E14/E15 (`recordUseAndAllocationInActiveTx`), verifies pre-commit E14/E15 cardinality and E13
+ *    eligibility, consumes 1 credit via `PartnerCreditLotRepository.consumeOneCreditInActiveTx`, verifies
+ *    post-debit E13/E15 ledger reconciliation, and records A6 audit inside the same Room transaction.
  */
 class OrderCreationRepositoryImpl internal constructor(
     private val database: AppDatabase,
@@ -122,6 +135,7 @@ class OrderCreationRepositoryImpl internal constructor(
     private val perfumePartnerProfileRepository: PerfumePartnerProfileRepository,
     private val partnerProgramRuleRepository: PartnerProgramRuleRepository,
     private val partnerCreditLotRepository: PartnerCreditLotRepository,
+    private val partnerCreditLedgerRepository: PartnerCreditLedgerRepository,
     private val calculator: OrderCreationCalculator = OrderCreationCalculator(),
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
     private val utcTimeProvider: () -> Long = { System.currentTimeMillis() },
@@ -137,6 +151,7 @@ class OrderCreationRepositoryImpl internal constructor(
         perfumePartnerProfileRepository: PerfumePartnerProfileRepository,
         partnerProgramRuleRepository: PartnerProgramRuleRepository,
         partnerCreditLotRepository: PartnerCreditLotRepository,
+        partnerCreditLedgerRepository: PartnerCreditLedgerRepository,
         calculator: OrderCreationCalculator = OrderCreationCalculator(),
         ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
         utcTimeProvider: () -> Long = { System.currentTimeMillis() },
@@ -149,6 +164,7 @@ class OrderCreationRepositoryImpl internal constructor(
         perfumePartnerProfileRepository = perfumePartnerProfileRepository,
         partnerProgramRuleRepository = partnerProgramRuleRepository,
         partnerCreditLotRepository = partnerCreditLotRepository,
+        partnerCreditLedgerRepository = partnerCreditLedgerRepository,
         calculator = calculator,
         ioDispatcher = ioDispatcher,
         utcTimeProvider = utcTimeProvider,
@@ -176,6 +192,11 @@ class OrderCreationRepositoryImpl internal constructor(
     private class OrderTransactionAbortException(
         val failureResult: OrderCreationResult
     ) : RuntimeException("Order transaction aborted with domain failure")
+
+    private data class PartnerCreditContext(
+        val partnerProfile: PerfumePartnerProfile,
+        val selectedLot: PartnerCreditLot
+    )
 
     @OptIn(RepositoryOnlyOrderDaoWrite::class)
     override suspend fun createOrder(request: OrderCreateRequest): OrderCreationResult {
@@ -512,8 +533,8 @@ class OrderCreationRepositoryImpl internal constructor(
             is H2VerificationResult.Rejected -> return mapH2Failure(h2.failure)
         }
 
-        when (entitlement.orderCreateMode) {
-            H2OrderCreateMode.UNLIMITED -> Unit
+        val partnerCreditContext: PartnerCreditContext? = when (entitlement.orderCreateMode) {
+            H2OrderCreateMode.UNLIMITED -> null
             H2OrderCreateMode.PARTNER_CREDIT -> {
                 // Validate E11 ACTIVE partner profile, E12 operational CREDIT rule, and E13 FEFO lot
                 // BEFORE any mutation.
@@ -536,28 +557,20 @@ class OrderCreationRepositoryImpl internal constructor(
                     is PartnerRuleResult.Rejected -> return mapPartnerRuleFailure(e12.failure)
                 }
 
-                when (
+                val selectedLot = when (
                     val e13 = partnerCreditLotRepository.selectNextEligibleFefoLot(
                         businessId = business.id,
                         partnerProfileId = activeProfile.id,
                         atUtcMillis = nowUtcMillis
                     )
                 ) {
-                    is E13CreditLotResult.Verified -> Unit
+                    is E13CreditLotResult.Verified -> e13.value
                     is E13CreditLotResult.Rejected -> return mapE13Failure(e13.failure, nowUtcMillis)
                 }
 
-                // CONFLICT-STOP BOUNDARY (B4/B5 vs B6.1):
-                // B4 (`PartnerCreditLotRepository`) exposes no credit-consumption API, and BOTH
-                // `E13DaoWriteAccessEnforcementTest` and `E14E15DaoWriteAccessEnforcementTest`
-                // strictly reject any `src/main` reference to `PartnerCreditLotDao.consumeOneCreditSync`
-                // or SQL mutations on `partner_credit_lots`. Writing E14/E15 without decrementing
-                // `partner_credit_lots.credits_remaining` would violate DEC-143/144/145 ledger balance
-                // reconciliation. Therefore PARTNER_CREDIT consumption stops fail-closed cleanly
-                // without incrementing G3 or inserting B10-B12 / E13-E15 / A6 rows.
-                return OrderCreationResult.TransactionFailure(
-                    reason = OrderTransactionFailureReason.E13_CREDIT_CONSUMPTION_CONTRACT_BLOCKED,
-                    message = "Penggunaan kredit mitra belum dapat diselesaikan karena kontrak B4/B5 melarang pembaruan saldo lot kredit dari transaksi pesanan."
+                PartnerCreditContext(
+                    partnerProfile = activeProfile,
+                    selectedLot = selectedLot
                 )
             }
         }
@@ -689,6 +702,15 @@ class OrderCreationRepositoryImpl internal constructor(
             orderDao.insertOrderAdjustmentsSync(RepoWriteAccess, adjustmentEntities)
         }
         failureInjectionHook.onCheckpoint(OrderWriteCheckpoint.AFTER_ADJUSTMENTS_INSERT)
+
+        if (partnerCreditContext != null) {
+            executePartnerCreditUseAndReconcile(
+                businessId = business.id,
+                orderId = orderEntity.id,
+                context = partnerCreditContext,
+                nowUtcMillis = nowUtcMillis
+            )
+        }
 
         val deviceId = resolveValidatedDeviceIdSync(business.id, session)
         val auditPayload = AuditPayloadSerializer.serializeForAction(
@@ -1057,6 +1079,271 @@ class OrderCreationRepositoryImpl internal constructor(
             else -> OrderCreationResult.EntitlementFailure(
                 reason = OrderEntitlementFailureReason.LICENSE_INVALID,
                 message = "Data lot kredit mitra tidak dapat diverifikasi secara kriptografis."
+            )
+        }
+    }
+
+    private fun executePartnerCreditUseAndReconcile(
+        businessId: String,
+        orderId: String,
+        context: PartnerCreditContext,
+        nowUtcMillis: Long
+    ) {
+        val creditTxId = uuidGenerator()
+        val creditAllocId = uuidGenerator()
+        if (creditTxId.isBlank() || creditAllocId.isBlank()) {
+            throw OrderTransactionAbortException(
+                OrderCreationResult.TransactionFailure(
+                    reason = OrderTransactionFailureReason.PERSISTENCE_FAILED,
+                    message = "Gagal menghasilkan identitas transaksi dan alokasi kredit mitra."
+                )
+            )
+        }
+
+        // Step 12: Record E14 USE (OUT, 1) and E15 usage allocation (1 credit) inside active Room tx.
+        when (
+            val ledgerResult = partnerCreditLedgerRepository.recordUseAndAllocationInActiveTx(
+                RecordPartnerCreditUseAndAllocationRequest(
+                    transactionId = creditTxId,
+                    allocationId = creditAllocId,
+                    businessId = businessId,
+                    partnerProfileId = context.partnerProfile.id,
+                    creditLotId = context.selectedLot.id,
+                    sourceOrderId = orderId,
+                    createdAtUtcMillis = nowUtcMillis
+                )
+            )
+        ) {
+            is E14E15LedgerResult.Verified -> Unit
+            is E14E15LedgerResult.Rejected -> {
+                throw OrderTransactionAbortException(
+                    mapLedgerFailure(ledgerResult.failure, nowUtcMillis)
+                )
+            }
+        }
+        failureInjectionHook.onCheckpoint(OrderWriteCheckpoint.AFTER_E14_E15_RECORDED)
+
+        // Step 13: Explicitly verify pre-commit E14/E15 cardinality and E13 eligibility BEFORE debit
+        // changes credits_remaining / lot status to DEPLETED.
+        when (
+            val preCommitResult = partnerCreditLedgerRepository.verifyPreCommitCardinalityInActiveTx(
+                businessId = businessId,
+                orderId = orderId,
+                expectedTransactionId = creditTxId,
+                expectedCreditLotId = context.selectedLot.id,
+                expectedPartnerProfileId = context.partnerProfile.id
+            )
+        ) {
+            is E14E15LedgerResult.Verified -> Unit
+            is E14E15LedgerResult.Rejected -> {
+                throw OrderTransactionAbortException(
+                    mapLedgerFailure(preCommitResult.failure, nowUtcMillis)
+                )
+            }
+        }
+        failureInjectionHook.onCheckpoint(OrderWriteCheckpoint.AFTER_PRE_COMMIT_CARDINALITY)
+
+        // Step 14: Atomically consume 1 credit from E13 through the guarded repository boundary.
+        val consumedLot = when (
+            val consumeResult = partnerCreditLotRepository.consumeOneCreditInActiveTx(
+                businessId = businessId,
+                partnerProfileId = context.partnerProfile.id,
+                lotId = context.selectedLot.id,
+                atUtcMillis = nowUtcMillis
+            )
+        ) {
+            is E13CreditLotResult.Verified -> consumeResult.value
+            is E13CreditLotResult.Rejected -> {
+                throw OrderTransactionAbortException(
+                    mapE13ConsumeFailure(consumeResult.failure, nowUtcMillis)
+                )
+            }
+        }
+        failureInjectionHook.onCheckpoint(OrderWriteCheckpoint.AFTER_E13_CREDIT_CONSUME)
+
+        // Step 15: Post-debit reconciliation check inside the same transaction.
+        failureInjectionHook.onCheckpoint(OrderWriteCheckpoint.BEFORE_RECONCILIATION)
+        verifyPostDebitCreditReconciliation(
+            businessId = businessId,
+            orderId = orderId,
+            partnerProfileId = context.partnerProfile.id,
+            preDebitLot = context.selectedLot,
+            consumedLot = consumedLot,
+            expectedTransactionId = creditTxId,
+            expectedAllocationId = creditAllocId
+        )
+        failureInjectionHook.onCheckpoint(OrderWriteCheckpoint.AFTER_RECONCILIATION)
+    }
+
+    private fun verifyPostDebitCreditReconciliation(
+        businessId: String,
+        orderId: String,
+        partnerProfileId: String,
+        preDebitLot: PartnerCreditLot,
+        consumedLot: PartnerCreditLot,
+        expectedTransactionId: String,
+        expectedAllocationId: String
+    ) {
+        val reloadedLot = when (val lotRes = partnerCreditLotRepository.getLotById(businessId, preDebitLot.id)) {
+            is E13CreditLotResult.Verified -> lotRes.value
+                ?: throw OrderTransactionAbortException(
+                    OrderCreationResult.TransactionFailure(
+                        reason = OrderTransactionFailureReason.CREDIT_RECONCILIATION_FAILED,
+                        message = "Lot kredit '${preDebitLot.id}' tidak ditemukan setelah debit kredit."
+                    )
+                )
+            is E13CreditLotResult.Rejected -> {
+                throw OrderTransactionAbortException(
+                    OrderCreationResult.TransactionFailure(
+                        reason = OrderTransactionFailureReason.CREDIT_RECONCILIATION_FAILED,
+                        message = "Rekonsiliasi integritas lot kredit gagal: ${lotRes.failure.reason}"
+                    )
+                )
+            }
+        }
+
+        val expectedRemaining = preDebitLot.creditsRemaining - 1L
+        val expectedStatus = if (expectedRemaining == 0L) {
+            PartnerCreditLotStatus.DEPLETED
+        } else {
+            PartnerCreditLotStatus.ACTIVE
+        }
+
+        if (reloadedLot.businessId != businessId ||
+            reloadedLot.partnerProfileId != partnerProfileId ||
+            reloadedLot.creditsGranted <= 0L ||
+            reloadedLot.creditsRemaining < 0L ||
+            reloadedLot.creditsRemaining > reloadedLot.creditsGranted ||
+            reloadedLot.creditsRemaining != expectedRemaining ||
+            reloadedLot.status != expectedStatus ||
+            reloadedLot != consumedLot
+        ) {
+            throw OrderTransactionAbortException(
+                OrderCreationResult.TransactionFailure(
+                    reason = OrderTransactionFailureReason.CREDIT_RECONCILIATION_FAILED,
+                    message = "Rekonsiliasi saldo lot kredit E13 tidak konsisten setelah debit kredit."
+                )
+            )
+        }
+
+        val allocatedSum = when (
+            val sumRes = partnerCreditLedgerRepository.sumAllocatedCreditsForLot(businessId, reloadedLot.id)
+        ) {
+            is E14E15LedgerResult.Verified -> sumRes.value
+            is E14E15LedgerResult.Rejected -> {
+                throw OrderTransactionAbortException(
+                    OrderCreationResult.TransactionFailure(
+                        reason = OrderTransactionFailureReason.CREDIT_RECONCILIATION_FAILED,
+                        message = "Gagal menghitung total alokasi kredit E15 untuk rekonsiliasi: ${sumRes.failure.reason}"
+                    )
+                )
+            }
+        }
+
+        if (allocatedSum < 0L || allocatedSum > reloadedLot.creditsGranted) {
+            throw OrderTransactionAbortException(
+                OrderCreationResult.TransactionFailure(
+                    reason = OrderTransactionFailureReason.CREDIT_RECONCILIATION_FAILED,
+                    message = "Total alokasi kredit E15 ($allocatedSum) melebihi kapasitas lot (${reloadedLot.creditsGranted})."
+                )
+            )
+        }
+
+        val usedCreditsFromLot = reloadedLot.creditsGranted - reloadedLot.creditsRemaining
+        if (usedCreditsFromLot != allocatedSum) {
+            throw OrderTransactionAbortException(
+                OrderCreationResult.TransactionFailure(
+                    reason = OrderTransactionFailureReason.CREDIT_RECONCILIATION_FAILED,
+                    message = "Ketidakcocokan rekonsiliasi kredit: terpakai pada E13=$usedCreditsFromLot, total alokasi E15=$allocatedSum."
+                )
+            )
+        }
+
+        val orderTx = when (val txRes = partnerCreditLedgerRepository.getUseTransactionByOrder(businessId, orderId)) {
+            is E14E15LedgerResult.Verified -> txRes.value
+            is E14E15LedgerResult.Rejected -> {
+                throw OrderTransactionAbortException(
+                    OrderCreationResult.TransactionFailure(
+                        reason = OrderTransactionFailureReason.CREDIT_RECONCILIATION_FAILED,
+                        message = "Gagal memverifikasi transaksi E14 pesanan: ${txRes.failure.reason}"
+                    )
+                )
+            }
+        }
+        val orderAlloc = when (val allocRes = partnerCreditLedgerRepository.getAllocationByOrder(businessId, orderId)) {
+            is E14E15LedgerResult.Verified -> allocRes.value
+            is E14E15LedgerResult.Rejected -> {
+                throw OrderTransactionAbortException(
+                    OrderCreationResult.TransactionFailure(
+                        reason = OrderTransactionFailureReason.CREDIT_RECONCILIATION_FAILED,
+                        message = "Gagal memverifikasi alokasi E15 pesanan: ${allocRes.failure.reason}"
+                    )
+                )
+            }
+        }
+        if (orderTx == null ||
+            orderAlloc == null ||
+            orderTx.id != expectedTransactionId ||
+            orderAlloc.id != expectedAllocationId ||
+            orderAlloc.creditTransactionId != orderTx.id ||
+            orderTx.creditLotId != reloadedLot.id ||
+            orderAlloc.creditLotId != reloadedLot.id ||
+            orderTx.credits != 1L ||
+            orderAlloc.creditsUsed != 1L
+        ) {
+            throw OrderTransactionAbortException(
+                OrderCreationResult.TransactionFailure(
+                    reason = OrderTransactionFailureReason.CREDIT_RECONCILIATION_FAILED,
+                    message = "Pasangan E14/E15 pesanan tidak konsisten dengan debit lot E13."
+                )
+            )
+        }
+    }
+
+    private fun mapLedgerFailure(
+        failure: E14E15LedgerFailure,
+        evaluatedAtUtcMillis: Long
+    ): OrderCreationResult {
+        return when (failure) {
+            is E14E15LedgerFailure.CreditLotIneligible -> when (failure.underlyingFailure) {
+                is E13CreditLotFailure.NoEligibleCreditLot,
+                is E13CreditLotFailure.LotExpired,
+                is E13CreditLotFailure.LotDepleted,
+                is E13CreditLotFailure.LotStatusIneligible -> OrderCreationResult.InsufficientCredit(
+                    message = "Kredit mitra parfum tidak mencukupi atau sudah kedaluwarsa.",
+                    evaluatedAtUtcMillis = evaluatedAtUtcMillis
+                )
+                else -> OrderCreationResult.TransactionFailure(
+                    reason = OrderTransactionFailureReason.CREDIT_LEDGER_FAILED,
+                    message = "Gagal memverifikasi kelayakan kredit mitra pada buku besar: ${failure.reason}"
+                )
+            }
+            is E14E15LedgerFailure.LotCapacityExceeded -> OrderCreationResult.InsufficientCredit(
+                message = "Kapasitas alokasi pada lot kredit mitra sudah penuh.",
+                evaluatedAtUtcMillis = evaluatedAtUtcMillis
+            )
+            else -> OrderCreationResult.TransactionFailure(
+                reason = OrderTransactionFailureReason.CREDIT_LEDGER_FAILED,
+                message = "Gagal mencatat penggunaan kredit mitra: ${failure.reason}"
+            )
+        }
+    }
+
+    private fun mapE13ConsumeFailure(
+        failure: E13CreditLotFailure,
+        evaluatedAtUtcMillis: Long
+    ): OrderCreationResult {
+        return when (failure) {
+            is E13CreditLotFailure.NoEligibleCreditLot,
+            is E13CreditLotFailure.LotExpired,
+            is E13CreditLotFailure.LotDepleted,
+            is E13CreditLotFailure.LotStatusIneligible -> OrderCreationResult.InsufficientCredit(
+                message = "Kredit mitra parfum tidak mencukupi atau sudah kedaluwarsa saat debit kredit.",
+                evaluatedAtUtcMillis = evaluatedAtUtcMillis
+            )
+            else -> OrderCreationResult.TransactionFailure(
+                reason = OrderTransactionFailureReason.CREDIT_LEDGER_FAILED,
+                message = "Gagal mengurangi saldo lot kredit E13: ${failure.reason}"
             )
         }
     }

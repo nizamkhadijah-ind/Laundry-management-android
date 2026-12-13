@@ -21,8 +21,8 @@ import org.robolectric.annotation.Config
 /**
  * Verifies repository-only write enforcement for E13 `PartnerCreditLotDao` via compiled production
  * bytecode constant-pool, interface, and annotation auditing, Java reflection + JVM bytecode
- * `ACC_PROTECTED` checks on primitive writes, sealed witness uniqueness, and zero M3-B5 order
- * credit consumption leakage in M3-B4.
+ * `ACC_PROTECTED` checks on primitive writes (`insertRawSync`, `executeIngestVerifiedGrantRawSync`,
+ * `consumeOneCreditRawSync`), sealed witness uniqueness, and repository-only credit consumption.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
@@ -373,7 +373,7 @@ class E13DaoWriteAccessEnforcementTest {
 
     @Test
     @OptIn(RepositoryOnlyCreditLotDaoWrite::class)
-    fun `compiled src-main bytecode proves repository-only E13 DAO grant writes protected primitives and zero M3-B5 consumption calls`() {
+    fun `compiled src-main bytecode proves repository-only E13 DAO grant and credit consumption writes with protected primitives`() {
         val classes = collectProductionClasses()
         assertTrue("Expected comprehensive scan of compiled classes (${classes.size})", classes.size >= 40)
         val byName = classes.associateBy { it.thisClassInternalName }
@@ -384,6 +384,8 @@ class E13DaoWriteAccessEnforcementTest {
         val e13AccessInternal = "com/nizamkhadijah/laundrymanagement/data/repository/E13CreditLotDaoWriteAccess"
         val optInDescriptor = "Lcom/nizamkhadijah/laundrymanagement/data/local/dao/RepositoryOnlyCreditLotDaoWrite;"
         val optInInternal = "com/nizamkhadijah/laundrymanagement/data/local/dao/RepositoryOnlyCreditLotDaoWrite"
+        val orderCreationRepoInternal = "com/nizamkhadijah/laundrymanagement/data/repository/OrderCreationRepositoryImpl"
+        val creditLedgerRepoInternal = "com/nizamkhadijah/laundrymanagement/data/repository/RoomPartnerCreditLedgerRepository"
 
         // 1. Sealed capability witness + private RepoWriteAccess + final repository + ERROR @RequiresOptIn
         assertTrue(optInDescriptor in byName.getValue(e13AccessInternal).classAnnotations)
@@ -402,10 +404,10 @@ class E13DaoWriteAccessEnforcementTest {
         assertTrue("Lkotlin/RequiresOptIn;" in optInCf.classAnnotations)
         assertEquals("ERROR", optInCf.classAnnotationEnums["Lkotlin/RequiresOptIn;"]?.get("level"))
 
-        // 2. Guarded DAO entrypoint carries @RepositoryOnlyCreditLotDaoWrite
+        // 2. Guarded DAO entrypoints carry @RepositoryOnlyCreditLotDaoWrite
         val e13DaoBytecode = byName.getValue(e13DaoInternal)
         val e13DaoImplBytecode = byName.getValue(e13DaoImplInternal)
-        val guardedWriteMethods = setOf("persistVerifiedGrantSync")
+        val guardedWriteMethods = setOf("persistVerifiedGrantSync", "consumeOneCreditSync")
         for (methodBase in guardedWriteMethods) {
             val matched = e13DaoBytecode.methodAnnotations.entries
                 .firstOrNull { (k, _) -> k.substringBefore('$') == methodBase }
@@ -416,25 +418,26 @@ class E13DaoWriteAccessEnforcementTest {
             )
         }
 
-        // 3. E13 primitive writes (`insertRawSync`, `executeIngestVerifiedGrantRawSync`) are strictly `protected`
-        //    in both Kotlin/Java reflection and JVM bytecode (including Room `_Impl`)
-        val e13ProtectedGrantPrimitives = setOf(
+        // 3. E13 primitive writes (`insertRawSync`, `executeIngestVerifiedGrantRawSync`, `consumeOneCreditRawSync`)
+        //    are strictly `protected` in both Kotlin/Java reflection and JVM bytecode (including Room `_Impl`)
+        val e13ProtectedWritePrimitives = setOf(
             "insertRawSync",
-            "executeIngestVerifiedGrantRawSync"
+            "executeIngestVerifiedGrantRawSync",
+            "consumeOneCreditRawSync"
         )
         verifyDaoPrimitiveWriteVisibility(
             daoClass = PartnerCreditLotDao::class.java,
             daoBytecode = e13DaoBytecode,
-            primitiveWriteMethods = e13ProtectedGrantPrimitives
+            primitiveWriteMethods = e13ProtectedWritePrimitives
         )
         verifyDaoPrimitiveWriteVisibility(
             daoClass = Class.forName(e13DaoImplInternal.replace('/', '.')),
             daoBytecode = e13DaoImplBytecode,
-            primitiveWriteMethods = e13ProtectedGrantPrimitives
+            primitiveWriteMethods = e13ProtectedWritePrimitives
         )
 
         // 4. Exhaustive annotation audit on PartnerCreditLotDao: every Room write/@Transaction/@Query
-        //    is accounted for (`consumeOneCreditSync` is tracked explicitly as M3-B1/B5-only with 0 src/main callers)
+        //    is accounted for (`consumeOneCreditRawSync` is protected and tracked explicitly)
         val roomWriteAnnotations = setOf(
             "Landroidx/room/Insert;",
             "Landroidx/room/Update;",
@@ -448,8 +451,8 @@ class E13DaoWriteAccessEnforcementTest {
             .map { it.substringBefore('$') }
             .toSet()
         assertTrue(
-            "Unaudited @Insert/@Update/@Delete/@Upsert/@Transaction method on PartnerCreditLotDao: ${annotatedWriteMethods - e13ProtectedGrantPrimitives}",
-            annotatedWriteMethods.all { it in e13ProtectedGrantPrimitives }
+            "Unaudited @Insert/@Update/@Delete/@Upsert/@Transaction method on PartnerCreditLotDao: ${annotatedWriteMethods - e13ProtectedWritePrimitives}",
+            annotatedWriteMethods.all { it in e13ProtectedWritePrimitives }
         )
 
         val e13ReadOnlyQueries = setOf(
@@ -463,16 +466,18 @@ class E13DaoWriteAccessEnforcementTest {
             "countAll",
             "countByBusinessSync"
         )
-        val e13ReservedM3B5QueryMutations = setOf("consumeOneCreditSync")
+        val e13ProtectedQueryMutations = setOf("consumeOneCreditRawSync")
         val queryMethods = e13DaoBytecode.methodAnnotations
             .filterValues { anns -> "Landroidx/room/Query;" in anns }
             .keys
             .map { it.substringBefore('$') }
             .toSet()
-        val unauditedQueries = queryMethods - e13ReadOnlyQueries - e13ReservedM3B5QueryMutations
+        val unauditedQueries = queryMethods - e13ReadOnlyQueries - e13ProtectedQueryMutations
         assertTrue("Unaudited @Query on PartnerCreditLotDao: $unauditedQueries", unauditedQueries.isEmpty())
 
-        // 5. Zero unauthorized production references, SQL mutations, or M3-B5 credit consumption calls in src/main
+        // 5. Zero unauthorized production references or SQL mutations in src/main:
+        //    only RoomPartnerCreditLotRepository may invoke guarded consumeOneCreditSync / persistVerifiedGrantSync,
+        //    and OrderCreationRepositoryImpl / RoomPartnerCreditLedgerRepository must never touch E13 DAO writes directly.
         for (cf in classes) {
             val name = cf.thisClassInternalName
             val isE13Dao = name == e13DaoInternal || name.startsWith("${e13DaoInternal}_Impl")
@@ -480,17 +485,29 @@ class E13DaoWriteAccessEnforcementTest {
 
             if (!isE13Dao && !isE13Repo && name != e13AccessInternal) {
                 assertFalse(
-                    "Unexpected E13 DAO grant write reference in $name",
+                    "Unexpected E13 DAO write reference in $name",
                     cf.methodRefs.any { (owner, method) ->
                         (owner == e13DaoInternal &&
                             (method.substringBefore('$') in guardedWriteMethods ||
-                                method in e13ProtectedGrantPrimitives)) ||
+                                method.substringBefore('$') in e13ProtectedWritePrimitives)) ||
                             (owner.startsWith(e13RepoInternal) && method.startsWith("isAuthorizedWriteAccess"))
                     }
                 )
                 assertFalse(
                     "Unexpected reference to E13CreditLotDaoWriteAccess in $name",
                     e13AccessInternal in cf.referencedClasses
+                )
+            }
+
+            if (name == orderCreationRepoInternal || name.startsWith("$orderCreationRepoInternal\$") ||
+                name == creditLedgerRepoInternal || name.startsWith("$creditLedgerRepoInternal\$")
+            ) {
+                assertFalse(
+                    "$name must not invoke E13 DAO consumption methods directly",
+                    cf.methodRefs.any { (owner, method) ->
+                        owner == e13DaoInternal &&
+                            method.substringBefore('$') in setOf("consumeOneCreditSync", "consumeOneCreditRawSync")
+                    }
                 )
             }
 
@@ -506,19 +523,18 @@ class E13DaoWriteAccessEnforcementTest {
 
             if (isE13Repo) {
                 assertFalse(
-                    "RoomPartnerCreditLotRepository must not bypass guarded entrypoint via raw primitives",
+                    "RoomPartnerCreditLotRepository must not bypass guarded entrypoints via raw primitives",
                     cf.methodRefs.any { (owner, method) ->
-                        owner == e13DaoInternal && method in e13ProtectedGrantPrimitives
+                        owner == e13DaoInternal && method.substringBefore('$') in e13ProtectedWritePrimitives
                     }
                 )
             }
 
-            // B4 strictly prohibits order-time credit consumption: zero src/main callers for consumeOneCreditSync / E14 / E15 writes
             if (!isE13Dao) {
                 assertFalse(
-                    "M3-B4 must not invoke consumeOneCreditSync in src/main ($name)",
+                    "Only PartnerCreditLotDao may invoke protected consumeOneCreditRawSync ($name)",
                     cf.methodRefs.any { (owner, method) ->
-                        owner == e13DaoInternal && method == "consumeOneCreditSync"
+                        owner == e13DaoInternal && method.substringBefore('$') == "consumeOneCreditRawSync"
                     }
                 )
             }

@@ -312,7 +312,8 @@ enum class OrderEntitlementFailureReason {
 
 enum class OrderTransactionFailureReason {
     G3_ALLOCATION_FAILED,
-    E13_CREDIT_CONSUMPTION_CONTRACT_BLOCKED,
+    CREDIT_LEDGER_FAILED,
+    CREDIT_RECONCILIATION_FAILED,
     INVARIANT_MISMATCH,
     PERSISTENCE_FAILED
 }
