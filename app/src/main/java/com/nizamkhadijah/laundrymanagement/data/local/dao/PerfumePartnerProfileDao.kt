@@ -4,6 +4,7 @@ import androidx.room.Dao
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
+import androidx.room.Transaction
 import androidx.room.Update
 import com.nizamkhadijah.laundrymanagement.data.local.entity.PerfumePartnerProfileEntity
 import com.nizamkhadijah.laundrymanagement.domain.partner.PartnerProfileStatus
@@ -12,11 +13,13 @@ import com.nizamkhadijah.laundrymanagement.domain.partner.VerifiedPartnerActivat
 /**
  * Write-protected Room DAO for E11 `perfume_partner_profiles`.
  *
- * Raw `@Insert` ([insertRawSync]) and `@Update` ([updateRawSync]) are `protected abstract` so no
- * caller or repository can invoke unguarded writes. Application writes must flow through
- * `RoomPerfumePartnerProfileRepository`, which uses [persistNewPendingProfileSync],
- * [persistAuthenticatedActivationSync] (requiring an unforgeable [VerifiedPartnerActivation]),
- * or [persistNonActiveTransitionSync].
+ * Raw `@Insert` ([insertRawSync]) and `@Update` ([updateRawSync]) are `protected abstract` and
+ * no raw `insertSync`/`updateSync` compatibility bridges exist. Application writes must flow
+ * through `RoomPerfumePartnerProfileRepository`:
+ * - [persistNewPendingProfileSync] only accepts new `PENDING` rows with null `activated_at`/`terminated_at`.
+ * - [persistAuthenticatedActivationSync] requires an unforgeable [VerifiedPartnerActivation] token.
+ * - [persistNonActiveTransitionSync] atomically verifies existing state, transition legality,
+ *   immutable identity (`business_id`, `partner_code`, `joined_at`), and timestamp monotonicity.
  */
 @Dao
 abstract class PerfumePartnerProfileDao {
@@ -27,25 +30,21 @@ abstract class PerfumePartnerProfileDao {
     @Update
     protected abstract fun updateRawSync(entity: PerfumePartnerProfileEntity): Int
 
-    @Deprecated(
-        message = "Locked M3-B1 contract test compatibility only; application code must use guarded repository/DAO write methods."
-    )
-    internal open fun insertSync(entity: PerfumePartnerProfileEntity) {
-        insertRawSync(entity)
-    }
-
-    @Deprecated(
-        message = "Locked M3-B1 contract test compatibility only; application code must use guarded repository/DAO write methods."
-    )
-    internal open fun updateSync(entity: PerfumePartnerProfileEntity): Int =
-        updateRawSync(entity)
-
     internal open fun persistNewPendingProfileSync(entity: PerfumePartnerProfileEntity) {
+        require(entity.id.isNotBlank()) { "New partner profile id must not be blank." }
+        require(entity.businessId.isNotBlank()) { "New partner profile business_id must not be blank." }
+        require(entity.partnerCode.isNotBlank()) { "New partner profile partner_code must not be blank." }
         require(entity.partnerStatus == PartnerProfileStatus.PENDING.name) {
             "New local partner profile must start in PENDING status."
         }
         require(entity.activatedAt == null && entity.terminatedAt == null) {
             "New PENDING partner profile must have null activated_at and terminated_at."
+        }
+        require(entity.createdAt >= 0L && entity.updatedAt >= 0L) {
+            "New PENDING partner profile timestamps must be non-negative."
+        }
+        require(entity.joinedAt == null || entity.joinedAt >= 0L) {
+            "New PENDING partner profile joined_at must be non-negative when present."
         }
         insertRawSync(entity)
     }
@@ -55,6 +54,7 @@ abstract class PerfumePartnerProfileDao {
         targetEntity: PerfumePartnerProfileEntity,
         isInsert: Boolean
     ): Int {
+        require(targetEntity.id.isNotBlank()) { "Target partner profile id must not be blank." }
         require(targetEntity.businessId == verified.businessId) {
             "Verified activation business_id mismatch."
         }
@@ -78,12 +78,53 @@ abstract class PerfumePartnerProfileDao {
         }
     }
 
+    @Transaction
     internal open fun persistNonActiveTransitionSync(entity: PerfumePartnerProfileEntity): Int {
+        val targetStatus = PartnerProfileStatus.fromWireValueOrNull(entity.partnerStatus)
         require(
-            entity.partnerStatus == PartnerProfileStatus.SUSPENDED.name ||
-                entity.partnerStatus == PartnerProfileStatus.TERMINATED.name
+            targetStatus == PartnerProfileStatus.SUSPENDED ||
+                targetStatus == PartnerProfileStatus.TERMINATED
         ) {
             "Non-active transition target must be SUSPENDED or TERMINATED."
+        }
+        if (targetStatus == PartnerProfileStatus.SUSPENDED) {
+            require(entity.activatedAt != null && entity.terminatedAt == null) {
+                "SUSPENDED partner profile must preserve activated_at and keep terminated_at null."
+            }
+        } else {
+            require(entity.terminatedAt != null) {
+                "TERMINATED partner profile must carry non-null terminated_at."
+            }
+        }
+        val existing = getByIdInBusinessSync(entity.businessId, entity.id)
+            ?: throw IllegalStateException(
+                "Partner profile '${entity.id}' not found in business '${entity.businessId}'."
+            )
+        val currentStatus = PartnerProfileStatus.fromWireValueOrNull(existing.partnerStatus)
+            ?: throw IllegalStateException("Corrupted stored partner_status '${existing.partnerStatus}'.")
+        require(currentStatus.canTransitionTo(targetStatus)) {
+            "Forbidden E11 lifecycle transition: $currentStatus -> $targetStatus."
+        }
+        require(entity.partnerCode == existing.partnerCode) {
+            "E11 partner_code is immutable."
+        }
+        require(entity.joinedAt == existing.joinedAt) {
+            "E11 joined_at cannot be modified during non-active transition."
+        }
+        require(entity.createdAt == existing.createdAt) {
+            "E11 created_at is immutable."
+        }
+        if (existing.activatedAt != null) {
+            require(entity.activatedAt == existing.activatedAt) {
+                "E11 existing activated_at history must be preserved."
+            }
+        } else {
+            require(entity.activatedAt == null) {
+                "Cannot fabricate activated_at during PENDING -> TERMINATED transition."
+            }
+        }
+        require(entity.updatedAt >= existing.updatedAt) {
+            "Non-active transition updated_at (${entity.updatedAt}) cannot precede existing updated_at (${existing.updatedAt})."
         }
         return updateRawSync(entity)
     }

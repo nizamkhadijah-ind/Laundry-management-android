@@ -12,6 +12,7 @@ import com.nizamkhadijah.laundrymanagement.domain.partner.PartnerProgramRuleConf
 import com.nizamkhadijah.laundrymanagement.domain.partner.PartnerRuleFailure
 import com.nizamkhadijah.laundrymanagement.domain.partner.PartnerRuleResult
 import com.nizamkhadijah.laundrymanagement.domain.partner.PartnerRuleSyncOutcome
+import com.nizamkhadijah.laundrymanagement.domain.partner.PartnerRuleType
 import com.nizamkhadijah.laundrymanagement.domain.partner.VerifiedPartnerProgramRuleSync
 import com.nizamkhadijah.laundrymanagement.domain.partner.toDomainOrNull
 
@@ -19,39 +20,18 @@ import com.nizamkhadijah.laundrymanagement.domain.partner.toDomainOrNull
  * Write-protected Room DAO for E12 `partner_program_rules`.
  *
  * Raw `@Insert` ([insertRawSync]) and `@Query("UPDATE ...")` ([updateEffectiveUntilAndSyncedAtRawSync])
- * are `protected abstract`. Application writes must flow through `RoomPartnerProgramRuleRepository`:
- * - [stageUnverifiedRuleSync] enforces `synced_at == null` and strict `rule_config` validation.
+ * are `protected abstract`, and no raw compatibility bridges exist. Application writes must flow
+ * through `RoomPartnerProgramRuleRepository`:
+ * - [stageUnverifiedRuleSync] enforces `synced_at == null`, positive version, valid type/interval,
+ *   and strict `rule_config` validation.
  * - [persistVerifiedCentralRuleSync] requires an unforgeable [VerifiedPartnerProgramRuleSync] token
  *   to write or promote `synced_at != null` rows atomically inside a transaction.
  */
 @Dao
 abstract class PartnerProgramRuleDao {
 
-    @Deprecated(
-        message = "Locked M3-B1 contract test compatibility only; application code must use stageUnverifiedRuleSync or persistVerifiedCentralRuleSync."
-    )
-    internal open fun insertSync(entity: PartnerProgramRuleEntity) {
-        PartnerProgramRuleConfigValidator.requireValidRuleConfigObject(entity.ruleConfig)
-        insertRawSync(entity)
-    }
-
     @Insert(onConflict = OnConflictStrategy.ABORT)
     protected abstract fun insertRawSync(entity: PartnerProgramRuleEntity)
-
-    @Deprecated(
-        message = "Locked M3-B1 contract test compatibility only; application code must use persistVerifiedCentralRuleSync."
-    )
-    internal open fun updateEffectiveUntilSync(
-        businessId: String,
-        id: String,
-        effectiveUntil: Long?,
-        syncedAt: Long?
-    ): Int = updateEffectiveUntilAndSyncedAtRawSync(
-        businessId = businessId,
-        id = id,
-        effectiveUntil = effectiveUntil,
-        syncedAt = syncedAt
-    )
 
     @Query(
         """
@@ -73,6 +53,18 @@ abstract class PartnerProgramRuleDao {
         require(entity.syncedAt == null) {
             "Local/unverified E12 rule staging requires synced_at = NULL."
         }
+        require(entity.id.isNotBlank()) { "Staged E12 rule id must not be blank." }
+        require(entity.businessId.isNotBlank()) { "Staged E12 rule business_id must not be blank." }
+        require(entity.centralRuleId.isNotBlank()) { "Staged E12 rule central_rule_id must not be blank." }
+        require(entity.ruleVersion > 0L) { "Staged E12 rule_version must be positive." }
+        require(PartnerRuleType.fromWireValueOrNull(entity.ruleType) != null) {
+            "Staged E12 rule_type '${entity.ruleType}' is invalid."
+        }
+        require(entity.effectiveFrom >= 0L) { "Staged E12 effective_from must be non-negative." }
+        require(entity.effectiveUntil == null || entity.effectiveUntil > entity.effectiveFrom) {
+            "Staged E12 effective_until must exceed effective_from."
+        }
+        require(entity.createdAt >= 0L) { "Staged E12 created_at must be non-negative." }
         PartnerProgramRuleConfigValidator.requireValidRuleConfigObject(entity.ruleConfig)
         insertRawSync(entity)
     }

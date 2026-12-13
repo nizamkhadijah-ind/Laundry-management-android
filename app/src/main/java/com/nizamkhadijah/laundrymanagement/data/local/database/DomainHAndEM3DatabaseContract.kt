@@ -154,7 +154,8 @@ internal object DomainHAndEM3DatabaseContract {
          * structural object delimiters (`{...}`) and non-blank text compatible with legacy SQLite.
          * It does NOT guarantee full RFC 8259 syntax validity against raw SQL inserts bypassing the
          * application layer; strict JSON object validation is enforced by
-         * `PartnerProgramRuleConfigValidator` and `PartnerProgramRuleDao.insertSync` before any DB write.
+         * `PartnerProgramRuleConfigValidator` and `PartnerProgramRuleDao.stageUnverifiedRuleSync` /
+         * `PartnerProgramRuleSyncAuthenticator` before any DB write.
          */
         ManagedTriggerSpec(
             name = "trg_e12_program_rules_validate_insert",

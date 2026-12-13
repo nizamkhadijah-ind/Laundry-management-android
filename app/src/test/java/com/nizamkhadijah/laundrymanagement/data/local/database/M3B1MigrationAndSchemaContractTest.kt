@@ -15,6 +15,12 @@ import com.nizamkhadijah.laundrymanagement.data.local.entity.PartnerCreditTransa
 import com.nizamkhadijah.laundrymanagement.data.local.entity.PartnerCreditUsageAllocationEntity
 import com.nizamkhadijah.laundrymanagement.data.local.entity.PartnerProgramRuleEntity
 import com.nizamkhadijah.laundrymanagement.data.local.entity.PerfumePartnerProfileEntity
+import com.nizamkhadijah.laundrymanagement.data.repository.RoomPartnerProgramRuleRepository
+import com.nizamkhadijah.laundrymanagement.domain.license.Rfc8785JcsCanonicalizer
+import com.nizamkhadijah.laundrymanagement.domain.partner.PartnerProgramRuleConfigValidator
+import com.nizamkhadijah.laundrymanagement.domain.partner.PartnerRuleFailure
+import com.nizamkhadijah.laundrymanagement.domain.partner.PartnerRuleResult
+import com.nizamkhadijah.laundrymanagement.domain.partner.UntrustedPartnerProgramRuleDraft
 import com.nizamkhadijah.laundrymanagement.domain.security.PinHasher
 import java.io.File
 import java.util.UUID
@@ -770,8 +776,8 @@ class M3B1MigrationAndSchemaContractTest {
             createdAt = 100L,
             updatedAt = 100L
         )
-        dao.insertSync(pending1)
-        assertEquals(1, dao.updateSync(pending1.copy(partnerStatus = "TERMINATED", terminatedAt = 200L, updatedAt = 200L)))
+        E11E12TestSqlFixture.insertProfileSql(db, pending1)
+        assertEquals(1, E11E12TestSqlFixture.updateProfileSql(db, pending1.copy(partnerStatus = "TERMINATED", terminatedAt = 200L, updatedAt = 200L)))
 
         // TERMINATED cannot transition to ACTIVE or SUSPENDED
         assertConstraintRejected("E11 TERMINATED -> ACTIVE forbidden") {
@@ -794,19 +800,20 @@ class M3B1MigrationAndSchemaContractTest {
             createdAt = 300L,
             updatedAt = 300L
         )
-        dao.insertSync(p2)
+        E11E12TestSqlFixture.insertProfileSql(db, p2)
 
         // PENDING -> SUSPENDED forbidden by DEC-141
         assertConstraintRejected("E11 PENDING -> SUSPENDED forbidden") {
-            dao.updateSync(p2.copy(partnerStatus = "SUSPENDED", activatedAt = 350L, updatedAt = 350L))
+            E11E12TestSqlFixture.updateProfileSql(db, p2.copy(partnerStatus = "SUSPENDED", activatedAt = 350L, updatedAt = 350L))
         }
 
-        assertEquals(1, dao.updateSync(p2.copy(partnerStatus = "ACTIVE", activatedAt = 400L, updatedAt = 400L)))
+        assertEquals(1, E11E12TestSqlFixture.updateProfileSql(db, p2.copy(partnerStatus = "ACTIVE", activatedAt = 400L, updatedAt = 400L)))
         assertNotNull(dao.getActiveByBusinessSync(f.bizA))
 
         // Second ACTIVE profile in same business blocked by partial unique index ux_e11_partner_profiles_active_business
         assertConstraintRejected("E11 second ACTIVE profile for same business rejected") {
-            dao.insertSync(
+            E11E12TestSqlFixture.insertProfileSql(
+                db,
                 PerfumePartnerProfileEntity(
                     id = UUID.randomUUID().toString(),
                     businessId = f.bizA,
@@ -822,7 +829,8 @@ class M3B1MigrationAndSchemaContractTest {
         }
 
         // Tenant B CAN have its own ACTIVE profile (same partner_code also allowed across tenants)
-        dao.insertSync(
+        E11E12TestSqlFixture.insertProfileSql(
+            db,
             PerfumePartnerProfileEntity(
                 id = UUID.randomUUID().toString(),
                 businessId = f.bizB,
@@ -838,7 +846,7 @@ class M3B1MigrationAndSchemaContractTest {
 
         // Duplicate partner_code in same business rejected; immutable partner_code rejected; ACTIVE->PENDING rejected
         assertConstraintRejected("E11 duplicate partner_code in same business") {
-            dao.insertSync(pending1.copy(id = UUID.randomUUID().toString(), partnerCode = "MITRA-A1"))
+            E11E12TestSqlFixture.insertProfileSql(db, pending1.copy(id = UUID.randomUUID().toString(), partnerCode = "MITRA-A1"))
         }
         assertConstraintRejected("E11 immutable partner_code") {
             db.execSQL("UPDATE perfume_partner_profiles SET partner_code = 'MUTATED' WHERE id = ?", arrayOf(activeIdA))
@@ -847,15 +855,15 @@ class M3B1MigrationAndSchemaContractTest {
             db.execSQL("UPDATE perfume_partner_profiles SET partner_status = 'PENDING', activated_at = NULL WHERE id = ?", arrayOf(activeIdA))
         }
         assertConstraintRejected("E11 ACTIVE without activated_at") {
-            dao.insertSync(pending1.copy(id = UUID.randomUUID().toString(), partnerCode = "MITRA-BAD1", partnerStatus = "ACTIVE", activatedAt = null))
+            E11E12TestSqlFixture.insertProfileSql(db, pending1.copy(id = UUID.randomUUID().toString(), partnerCode = "MITRA-BAD1", partnerStatus = "ACTIVE", activatedAt = null))
         }
 
         // Valid cycle ACTIVE -> SUSPENDED -> ACTIVE leaves bizA with ACTIVE profile
-        assertEquals(1, dao.updateSync(p2.copy(partnerStatus = "SUSPENDED", activatedAt = 400L, updatedAt = 500L)))
+        assertEquals(1, E11E12TestSqlFixture.updateProfileSql(db, p2.copy(partnerStatus = "SUSPENDED", activatedAt = 400L, updatedAt = 500L)))
         assertConstraintRejected("E11 SUSPENDED -> PENDING forbidden") {
             db.execSQL("UPDATE perfume_partner_profiles SET partner_status = 'PENDING', activated_at = NULL WHERE id = ?", arrayOf(activeIdA))
         }
-        assertEquals(1, dao.updateSync(p2.copy(partnerStatus = "ACTIVE", activatedAt = 400L, updatedAt = 600L)))
+        assertEquals(1, E11E12TestSqlFixture.updateProfileSql(db, p2.copy(partnerStatus = "ACTIVE", activatedAt = 400L, updatedAt = 600L)))
     }
 
     private suspend fun assertE12Matrix(roomDb: AppDatabase, db: SupportSQLiteDatabase, f: TenantSeed) {
@@ -873,11 +881,12 @@ class M3B1MigrationAndSchemaContractTest {
             syncedAt = 1_000L,
             createdAt = 1_000L
         )
-        dao.insertSync(r1)
+        E11E12TestSqlFixture.insertRuleSql(db, r1)
 
         // Adjacent interval [2000, 3000) for same central_rule_id succeeds; different rule_type overlapping [1500, 2500) succeeds
         val r2Id = UUID.randomUUID().toString()
-        dao.insertSync(
+        E11E12TestSqlFixture.insertRuleSql(
+            db,
             r1.copy(
                 id = r2Id,
                 ruleVersion = 2L,
@@ -885,7 +894,8 @@ class M3B1MigrationAndSchemaContractTest {
                 effectiveUntil = 3_000L
             )
         )
-        dao.insertSync(
+        E11E12TestSqlFixture.insertRuleSql(
+            db,
             r1.copy(
                 id = UUID.randomUUID().toString(),
                 centralRuleId = "rule-point",
@@ -899,7 +909,8 @@ class M3B1MigrationAndSchemaContractTest {
 
         // Overlapping interval for same central_rule_id rejected, version rollback rejected, version <= 0 rejected, effective_until <= effective_from rejected
         assertConstraintRejected("E12 overlapping interval for same central_rule_id") {
-            dao.insertSync(
+            E11E12TestSqlFixture.insertRuleSql(
+                db,
                 r1.copy(
                     id = UUID.randomUUID().toString(),
                     ruleVersion = 3L,
@@ -909,7 +920,8 @@ class M3B1MigrationAndSchemaContractTest {
             )
         }
         assertConstraintRejected("E12 rule_version rollback") {
-            dao.insertSync(
+            E11E12TestSqlFixture.insertRuleSql(
+                db,
                 r1.copy(
                     id = UUID.randomUUID().toString(),
                     ruleVersion = 2L,
@@ -919,7 +931,8 @@ class M3B1MigrationAndSchemaContractTest {
             )
         }
         assertConstraintRejected("E12 rule_version <= 0") {
-            dao.insertSync(
+            E11E12TestSqlFixture.insertRuleSql(
+                db,
                 r1.copy(
                     id = UUID.randomUUID().toString(),
                     centralRuleId = "rule-zero",
@@ -930,7 +943,8 @@ class M3B1MigrationAndSchemaContractTest {
             )
         }
         assertConstraintRejected("E12 effective_until <= effective_from") {
-            dao.insertSync(
+            E11E12TestSqlFixture.insertRuleSql(
+                db,
                 r1.copy(
                     id = UUID.randomUUID().toString(),
                     centralRuleId = "rule-bad-int",
@@ -941,7 +955,8 @@ class M3B1MigrationAndSchemaContractTest {
             )
         }
         assertConstraintRejected("E12 invalid rule_type") {
-            dao.insertSync(
+            E11E12TestSqlFixture.insertRuleSql(
+                db,
                 r1.copy(
                     id = UUID.randomUUID().toString(),
                     centralRuleId = "rule-bad-type",
@@ -952,30 +967,11 @@ class M3B1MigrationAndSchemaContractTest {
                 )
             )
         }
-        assertValidationRejected("E12 non-JSON rule_config via DAO") {
-            dao.insertSync(
-                r1.copy(
-                    id = UUID.randomUUID().toString(),
-                    centralRuleId = "rule-bad-json",
-                    ruleVersion = 1L,
-                    ruleType = "REWARD",
-                    ruleConfig = "plain",
-                    effectiveFrom = 5_000L,
-                    effectiveUntil = null
-                )
-            )
+        assertValidationRejected("E12 non-JSON rule_config via application validator") {
+            PartnerProgramRuleConfigValidator.requireValidRuleConfigObject("plain")
         }
-        assertValidationRejected("E12 malformed JSON wrapped in braces via DAO") {
-            dao.insertSync(
-                r1.copy(
-                    id = UUID.randomUUID().toString(),
-                    centralRuleId = "rule-bad-braces",
-                    ruleVersion = 1L,
-                    ruleConfig = "{not_json}",
-                    effectiveFrom = 5_000L,
-                    effectiveUntil = null
-                )
-            )
+        assertValidationRejected("E12 malformed JSON wrapped in braces via application validator") {
+            PartnerProgramRuleConfigValidator.requireValidRuleConfigObject("{not_json}")
         }
         assertConstraintRejected("E12 SQLite trigger rejects non-object rule_config") {
             db.execSQL(
@@ -1066,7 +1062,7 @@ class M3B1MigrationAndSchemaContractTest {
                         syncedAt = 1_000L,
                         createdAt = 1_000L
                     )
-                    dao.insertSync(v1)
+                    E11E12TestSqlFixture.insertRuleSql(db, v1)
                     val v2 = v1.copy(
                         id = v2Id,
                         ruleVersion = 2L,
@@ -1075,45 +1071,46 @@ class M3B1MigrationAndSchemaContractTest {
                         syncedAt = 2_000L,
                         createdAt = 2_000L
                     )
-                    dao.insertSync(v2)
+                    E11E12TestSqlFixture.insertRuleSql(db, v2)
 
                     // Zero, negative, and lower version rejected
                     assertConstraintRejected("E12 zero rule_version") {
-                        dao.insertSync(v1.copy(id = UUID.randomUUID().toString(), centralRuleId = "central-zero", ruleVersion = 0L, effectiveFrom = 10_000L, effectiveUntil = null))
+                        E11E12TestSqlFixture.insertRuleSql(db, v1.copy(id = UUID.randomUUID().toString(), centralRuleId = "central-zero", ruleVersion = 0L, effectiveFrom = 10_000L, effectiveUntil = null))
                     }
                     assertConstraintRejected("E12 negative rule_version") {
-                        dao.insertSync(v1.copy(id = UUID.randomUUID().toString(), centralRuleId = "central-neg", ruleVersion = -1L, effectiveFrom = 10_000L, effectiveUntil = null))
+                        E11E12TestSqlFixture.insertRuleSql(db, v1.copy(id = UUID.randomUUID().toString(), centralRuleId = "central-neg", ruleVersion = -1L, effectiveFrom = 10_000L, effectiveUntil = null))
                     }
                     assertConstraintRejected("E12 lower version 1 after 2") {
-                        dao.insertSync(v1.copy(id = UUID.randomUUID().toString(), ruleVersion = 1L, effectiveFrom = 3_000L, effectiveUntil = 4_000L))
+                        E11E12TestSqlFixture.insertRuleSql(db, v1.copy(id = UUID.randomUUID().toString(), ruleVersion = 1L, effectiveFrom = 3_000L, effectiveUntil = 4_000L))
                     }
 
                     // Overlap for same central_rule_id rejected (both bounded and open-ended)
                     assertConstraintRejected("E12 overlap same central_rule_id [2500, 4000)") {
-                        dao.insertSync(v1.copy(id = UUID.randomUUID().toString(), ruleVersion = 3L, effectiveFrom = 2_500L, effectiveUntil = 4_000L))
+                        E11E12TestSqlFixture.insertRuleSql(db, v1.copy(id = UUID.randomUUID().toString(), ruleVersion = 3L, effectiveFrom = 2_500L, effectiveUntil = 4_000L))
                     }
                     assertConstraintRejected("E12 overlap same central_rule_id [2500, NULL)") {
-                        dao.insertSync(v1.copy(id = UUID.randomUUID().toString(), ruleVersion = 3L, effectiveFrom = 2_500L, effectiveUntil = null))
+                        E11E12TestSqlFixture.insertRuleSql(db, v1.copy(id = UUID.randomUUID().toString(), ruleVersion = 3L, effectiveFrom = 2_500L, effectiveUntil = null))
                     }
 
                     // Update effective_until checks: extending v1 into v2 [2000, 3000) or to NULL rejected; setting <= effective_from rejected; valid shortening accepted
                     assertConstraintRejected("E12 update effective_until causing overlap on same central_rule_id") {
-                        dao.updateEffectiveUntilSync(bizA, v1Id, 2_500L, 2_500L)
+                        E11E12TestSqlFixture.updateRuleEffectiveUntilSql(db, bizA, v1Id, 2_500L, 2_500L)
                     }
                     assertConstraintRejected("E12 update effective_until to NULL causing overlap on same central_rule_id") {
-                        dao.updateEffectiveUntilSync(bizA, v1Id, null, 2_500L)
+                        E11E12TestSqlFixture.updateRuleEffectiveUntilSql(db, bizA, v1Id, null, 2_500L)
                     }
                     assertConstraintRejected("E12 update effective_until <= effective_from") {
-                        dao.updateEffectiveUntilSync(bizA, v1Id, 1_000L, 2_500L)
+                        E11E12TestSqlFixture.updateRuleEffectiveUntilSql(db, bizA, v1Id, 1_000L, 2_500L)
                     }
-                    assertEquals(1, dao.updateEffectiveUntilSync(bizA, v1Id, 1_800L, 2_600L))
+                    assertEquals(1, E11E12TestSqlFixture.updateRuleEffectiveUntilSql(db, bizA, v1Id, 1_800L, 2_600L))
                     assertEquals(1_800L, dao.getByIdSync(v1Id)!!.effectiveUntil)
                     // Gap [1800, 2000) now yields 0 candidates at t=1800 (half-open interval)
                     assertTrue(dao.listEffectiveRulesAtSync(bizA, "CREDIT", 1_800L).isEmpty())
                     // Re-closing back to [1000, 2000) succeeds (adjacent to v2)
-                    assertEquals(1, dao.updateEffectiveUntilSync(bizA, v1Id, 2_000L, 2_700L))
+                    assertEquals(1, E11E12TestSqlFixture.updateRuleEffectiveUntilSql(db, bizA, v1Id, 2_000L, 2_700L))
 
-                    // B. Strict application-layer JSON object validation via DAO (before DB write) + legacy-SQLite trigger structural checks
+                    // B. Strict application-layer JSON object validation via repository & validator (before DB write) + legacy-SQLite trigger structural checks
+                    val repo = RoomPartnerProgramRuleRepository(roomDb, Rfc8785JcsCanonicalizer())
                     val countBeforeBadJson = dao.countByBusinessSync(bizA)
                     listOf(
                         "empty" to "",
@@ -1131,18 +1128,24 @@ class M3B1MigrationAndSchemaContractTest {
                         "scalar false" to "false",
                         "scalar null" to "null"
                     ).forEach { (label, badJson) ->
-                        assertValidationRejected("E12 DAO rejects invalid JSON [$label]") {
-                            dao.insertSync(
-                                v1.copy(
-                                    id = UUID.randomUUID().toString(),
-                                    centralRuleId = "central-json-$label",
-                                    ruleVersion = 1L,
-                                    ruleConfig = badJson,
-                                    effectiveFrom = 10_000L,
-                                    effectiveUntil = null
-                                )
-                            )
+                        assertValidationRejected("E12 validator rejects invalid JSON [$label]") {
+                            PartnerProgramRuleConfigValidator.requireValidRuleConfigObject(badJson)
                         }
+                        val repoRes = repo.stageUnverifiedRule(
+                            UntrustedPartnerProgramRuleDraft(
+                                businessId = bizA,
+                                centralRuleId = "central-json-$label",
+                                ruleVersion = 1L,
+                                ruleType = "CREDIT",
+                                ruleConfig = badJson,
+                                effectiveFrom = 10_000L,
+                                effectiveUntil = null
+                            )
+                        )
+                        assertTrue(
+                            "Repository must reject invalid JSON [$label]",
+                            repoRes is PartnerRuleResult.Rejected && repoRes.failure is PartnerRuleFailure.InvalidRuleConfigJson
+                        )
                     }
                     assertEquals(countBeforeBadJson, dao.countByBusinessSync(bizA))
 
@@ -1174,7 +1177,8 @@ class M3B1MigrationAndSchemaContractTest {
 
                     // C. Different central_rule_id overlapping on same rule_type='CREDIT' is allowed in DB and surfaces ambiguity (no silent LIMIT 1 selection)
                     val otherCentralId = "e12-b-v1-${UUID.randomUUID()}"
-                    dao.insertSync(
+                    E11E12TestSqlFixture.insertRuleSql(
+                        db,
                         v1.copy(
                             id = otherCentralId,
                             centralRuleId = "central-credit-b",
@@ -1185,7 +1189,8 @@ class M3B1MigrationAndSchemaContractTest {
                         )
                     )
                     // Different business does not pollute bizA
-                    dao.insertSync(
+                    E11E12TestSqlFixture.insertRuleSql(
+                        db,
                         v1.copy(
                             id = UUID.randomUUID().toString(),
                             businessId = bizB,

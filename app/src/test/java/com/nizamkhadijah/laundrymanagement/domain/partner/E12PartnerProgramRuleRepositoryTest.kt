@@ -616,4 +616,35 @@ class E12PartnerProgramRuleRepositoryTest {
             .first { it.name == "verifyStructureAndCreateToken" }
         assertTrue(Modifier.isProtected(authMethod.modifiers))
     }
+
+    @Test
+    fun `24 PartnerProgramRuleDao removes compatibility write bridges and refuses synced_at from ordinary callers`() {
+        val daoClass = com.nizamkhadijah.laundrymanagement.data.local.dao.PartnerProgramRuleDao::class.java
+        val methodBaseNames = daoClass.declaredMethods.map { it.name.substringBefore('$') }.toSet()
+        assertFalse(methodBaseNames.contains("insertSync"))
+        assertFalse(methodBaseNames.contains("updateEffectiveUntilSync"))
+        assertFalse(methodBaseNames.contains("updateSync"))
+
+        var rejected = false
+        try {
+            db.partnerProgramRuleDao().stageUnverifiedRuleSync(
+                PartnerProgramRuleEntity(
+                    id = "direct-dao-sync-attempt",
+                    businessId = bizA,
+                    centralRuleId = "direct-central",
+                    ruleVersion = 1L,
+                    ruleType = "CREDIT",
+                    ruleConfig = """{"schema_version":1}""",
+                    effectiveFrom = 1_000L,
+                    effectiveUntil = 5_000L,
+                    syncedAt = 1_000L,
+                    createdAt = 1_000L
+                )
+            )
+        } catch (_: IllegalArgumentException) {
+            rejected = true
+        }
+        assertTrue("Direct DAO staging must reject non-null syncedAt", rejected)
+        assertEquals(0, db.partnerProgramRuleDao().countByBusinessSync(bizA))
+    }
 }

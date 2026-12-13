@@ -8,9 +8,16 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 import androidx.sqlite.db.SupportSQLiteOpenHelper
 import androidx.sqlite.db.framework.FrameworkSQLiteOpenHelperFactory
 import androidx.test.core.app.ApplicationProvider
+import com.nizamkhadijah.laundrymanagement.data.local.dao.PartnerProgramRuleDao
 import com.nizamkhadijah.laundrymanagement.data.local.entity.PartnerProgramRuleEntity
+import com.nizamkhadijah.laundrymanagement.data.repository.RoomPartnerProgramRuleRepository
+import com.nizamkhadijah.laundrymanagement.domain.license.Rfc8785JcsCanonicalizer
+import com.nizamkhadijah.laundrymanagement.domain.partner.PartnerRuleFailure
+import com.nizamkhadijah.laundrymanagement.domain.partner.PartnerRuleResult
+import com.nizamkhadijah.laundrymanagement.domain.partner.UntrustedPartnerProgramRuleDraft
 import com.nizamkhadijah.laundrymanagement.domain.security.PinHasher
 import java.io.File
+import java.lang.reflect.Modifier
 import java.util.UUID
 import kotlinx.coroutines.runBlocking
 import org.json.JSONObject
@@ -203,13 +210,24 @@ class E12SqliteCompatibilityApiLevelsTest {
                 }.getOrDefault(false)
                 println("E12CompatCheck API=${Build.VERSION.SDK_INT} sqlite_version=$sqliteVersion has_json1=$hasJson1")
 
-                // Verify PartnerProgramRuleDao has no public raw insert bypass and validates before opening DB transaction
-                val insertRawMethod = com.nizamkhadijah.laundrymanagement.data.local.dao.PartnerProgramRuleDao::class.java
-                    .declaredMethods
-                    .first { it.name == "insertRawSync" }
+                // Verify PartnerProgramRuleDao has no raw insert/update compatibility bridges and raw primitives stay protected
+                val daoMethods = PartnerProgramRuleDao::class.java.declaredMethods
+                val insertRawMethod = daoMethods.first { it.name == "insertRawSync" }
+                val updateRawMethod = daoMethods.first { it.name == "updateEffectiveUntilAndSyncedAtRawSync" }
                 assertTrue(
                     "insertRawSync must remain protected so no caller bypasses validator",
-                    java.lang.reflect.Modifier.isProtected(insertRawMethod.modifiers)
+                    Modifier.isProtected(insertRawMethod.modifiers)
+                )
+                assertTrue(
+                    "updateEffectiveUntilAndSyncedAtRawSync must remain protected",
+                    Modifier.isProtected(updateRawMethod.modifiers)
+                )
+                assertTrue(
+                    "Compatibility bridges insertSync/updateEffectiveUntilSync must not exist on PartnerProgramRuleDao",
+                    daoMethods.none {
+                        val base = it.name.substringBefore('$')
+                        base == "insertSync" || base == "updateEffectiveUntilSync" || base == "updateSync"
+                    }
                 )
 
                 val unopenDbName = isolatedDbName("e12_unopened_guard")
@@ -219,26 +237,22 @@ class E12SqliteCompatibilityApiLevelsTest {
                     .build()
                 try {
                     assertFalse(unopenDb.isOpen)
-                    var preTxRejected = false
-                    try {
-                        unopenDb.partnerProgramRuleDao().insertSync(
-                            PartnerProgramRuleEntity(
-                                id = UUID.randomUUID().toString(),
-                                businessId = freshBizA,
-                                centralRuleId = "pre-tx-bad",
-                                ruleVersion = 1L,
-                                ruleType = "CREDIT",
-                                ruleConfig = "{bad:json}",
-                                effectiveFrom = 1_000L,
-                                effectiveUntil = null,
-                                syncedAt = null,
-                                createdAt = 1_000L
-                            )
+                    val unopenedRepo = RoomPartnerProgramRuleRepository(unopenDb, Rfc8785JcsCanonicalizer())
+                    val preTxResult = unopenedRepo.stageUnverifiedRule(
+                        UntrustedPartnerProgramRuleDraft(
+                            businessId = freshBizA,
+                            centralRuleId = "pre-tx-bad",
+                            ruleVersion = 1L,
+                            ruleType = "CREDIT",
+                            ruleConfig = "{bad:json}",
+                            effectiveFrom = 1_000L,
+                            effectiveUntil = null
                         )
-                    } catch (_: IllegalArgumentException) {
-                        preTxRejected = true
-                    }
-                    assertTrue("Invalid JSON must be rejected before starting DB transaction", preTxRejected)
+                    )
+                    assertTrue(
+                        "Invalid JSON must be rejected before starting DB transaction",
+                        preTxResult is PartnerRuleResult.Rejected && preTxResult.failure is PartnerRuleFailure.InvalidRuleConfigJson
+                    )
                     assertFalse("Database must not even be opened when validator rejects invalid JSON", unopenDb.isOpen)
                 } finally {
                     unopenDb.close()
@@ -250,6 +264,7 @@ class E12SqliteCompatibilityApiLevelsTest {
                     Triple(migratedDb, migratedSqlite, migratedBizA)
                 ).forEach { (roomDb, db, bizA) ->
                     val dao = roomDb.partnerProgramRuleDao()
+                    val repo = RoomPartnerProgramRuleRepository(roomDb, Rfc8785JcsCanonicalizer())
 
                     // Valid insert succeeds without JSON1
                     val v1 = PartnerProgramRuleEntity(
@@ -264,7 +279,7 @@ class E12SqliteCompatibilityApiLevelsTest {
                         syncedAt = 1_000L,
                         createdAt = 1_000L
                     )
-                    dao.insertSync(v1)
+                    E11E12TestSqlFixture.insertRuleSql(db, v1)
 
                     // Adjacent interval [2000, 3000) succeeds
                     val v2 = v1.copy(
@@ -273,7 +288,7 @@ class E12SqliteCompatibilityApiLevelsTest {
                         effectiveFrom = 2_000L,
                         effectiveUntil = 3_000L
                     )
-                    dao.insertSync(v2)
+                    E11E12TestSqlFixture.insertRuleSql(db, v2)
 
                     // Overlap on different central_rule_id allowed and preserves ambiguity
                     val otherCentral = v1.copy(
@@ -283,12 +298,13 @@ class E12SqliteCompatibilityApiLevelsTest {
                         effectiveFrom = 2_100L,
                         effectiveUntil = 2_600L
                     )
-                    dao.insertSync(otherCentral)
+                    E11E12TestSqlFixture.insertRuleSql(db, otherCentral)
                     assertEquals(2, dao.listEffectiveRulesAtSync(bizA, "CREDIT", 2_200L).size)
 
                     // Overlap on same central_rule_id rejected by trigger
                     assertConstraintRejected("same central_rule_id overlap") {
-                        dao.insertSync(
+                        E11E12TestSqlFixture.insertRuleSql(
+                            db,
                             v1.copy(
                                 id = UUID.randomUUID().toString(),
                                 ruleVersion = 3L,
@@ -300,7 +316,8 @@ class E12SqliteCompatibilityApiLevelsTest {
 
                     // Monotonic version rollback rejected by trigger
                     assertConstraintRejected("version rollback") {
-                        dao.insertSync(
+                        E11E12TestSqlFixture.insertRuleSql(
+                            db,
                             v1.copy(
                                 id = UUID.randomUUID().toString(),
                                 ruleVersion = 2L,
@@ -310,7 +327,7 @@ class E12SqliteCompatibilityApiLevelsTest {
                         )
                     }
 
-                    // Application/DAO validation rejects malformed JSON before DB write
+                    // Application/repository validation rejects malformed JSON before DB write
                     val countBefore = dao.countByBusinessSync(bizA)
                     listOf(
                         "",
@@ -328,22 +345,21 @@ class E12SqliteCompatibilityApiLevelsTest {
                         "false",
                         "null"
                     ).forEach { badJson ->
-                        var rejected = false
-                        try {
-                            dao.insertSync(
-                                v1.copy(
-                                    id = UUID.randomUUID().toString(),
-                                    centralRuleId = "central-bad-${UUID.randomUUID()}",
-                                    ruleVersion = 1L,
-                                    ruleConfig = badJson,
-                                    effectiveFrom = 5_000L,
-                                    effectiveUntil = null
-                                )
+                        val res = repo.stageUnverifiedRule(
+                            UntrustedPartnerProgramRuleDraft(
+                                businessId = bizA,
+                                centralRuleId = "central-bad-${UUID.randomUUID()}",
+                                ruleVersion = 1L,
+                                ruleType = "CREDIT",
+                                ruleConfig = badJson,
+                                effectiveFrom = 5_000L,
+                                effectiveUntil = null
                             )
-                        } catch (_: IllegalArgumentException) {
-                            rejected = true
-                        }
-                        assertTrue("DAO must reject invalid JSON '$badJson' before DB insert", rejected)
+                        )
+                        assertTrue(
+                            "Repository must reject invalid JSON '$badJson' before DB insert",
+                            res is PartnerRuleResult.Rejected && res.failure is PartnerRuleFailure.InvalidRuleConfigJson
+                        )
                     }
                     assertEquals(countBefore, dao.countByBusinessSync(bizA))
 

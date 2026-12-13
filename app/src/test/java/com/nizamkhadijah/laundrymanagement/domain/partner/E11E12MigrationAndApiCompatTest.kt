@@ -6,6 +6,8 @@ import androidx.test.core.app.ApplicationProvider
 import com.nizamkhadijah.laundrymanagement.data.local.dao.PartnerProgramRuleDao
 import com.nizamkhadijah.laundrymanagement.data.local.dao.PerfumePartnerProfileDao
 import com.nizamkhadijah.laundrymanagement.data.local.database.AppDatabase
+import com.nizamkhadijah.laundrymanagement.data.local.entity.PartnerProgramRuleEntity
+import com.nizamkhadijah.laundrymanagement.data.local.entity.PerfumePartnerProfileEntity
 import com.nizamkhadijah.laundrymanagement.data.repository.RoomPartnerProgramRuleRepository
 import com.nizamkhadijah.laundrymanagement.data.repository.RoomPerfumePartnerProfileRepository
 import com.nizamkhadijah.laundrymanagement.di.AppContainer
@@ -314,32 +316,178 @@ class E11E12MigrationAndApiCompatTest {
     }
 
     @Test
-    fun `DAO raw write methods are protected and verification tokens expose no mint backdoors`() {
-        val e11InsertRaw = PerfumePartnerProfileDao::class.java.declaredMethods.first { it.name == "insertRawSync" }
-        val e11UpdateRaw = PerfumePartnerProfileDao::class.java.declaredMethods.first { it.name == "updateRawSync" }
+    fun `DAO raw write methods are protected, compatibility bridges are absent, and write surface is strictly bounded`() {
+        val e11Methods = PerfumePartnerProfileDao::class.java.declaredMethods
+        val e11InsertRaw = e11Methods.first { it.name == "insertRawSync" }
+        val e11UpdateRaw = e11Methods.first { it.name == "updateRawSync" }
         assertTrue(Modifier.isProtected(e11InsertRaw.modifiers))
         assertTrue(Modifier.isProtected(e11UpdateRaw.modifiers))
 
-        val e12InsertRaw = PartnerProgramRuleDao::class.java.declaredMethods.first { it.name == "insertRawSync" }
-        val e12UpdateRaw = PartnerProgramRuleDao::class.java.declaredMethods.first { it.name == "updateEffectiveUntilAndSyncedAtRawSync" }
+        val e12Methods = PartnerProgramRuleDao::class.java.declaredMethods
+        val e12InsertRaw = e12Methods.first { it.name == "insertRawSync" }
+        val e12UpdateRaw = e12Methods.first { it.name == "updateEffectiveUntilAndSyncedAtRawSync" }
         assertTrue(Modifier.isProtected(e12InsertRaw.modifiers))
         assertTrue(Modifier.isProtected(e12UpdateRaw.modifiers))
 
-        // No public unmangled insertSync/updateSync/updateEffectiveUntilSync methods exist (Kotlin internal compiles with $)
+        // Zero compatibility bridges (even Kotlin internal $-mangled names) remain on either DAO
+        val forbiddenMethodNames = setOf("insertSync", "updateSync", "updateEffectiveUntilSync")
         assertTrue(
-            PerfumePartnerProfileDao::class.java.declaredMethods.none {
-                (it.name == "insertSync" || it.name == "updateSync") && Modifier.isPublic(it.modifiers)
-            }
+            "PerfumePartnerProfileDao must expose no insertSync/updateSync bridge",
+            e11Methods.none { it.name.substringBefore('$') in forbiddenMethodNames }
         )
         assertTrue(
-            PartnerProgramRuleDao::class.java.declaredMethods.none {
-                (it.name == "insertSync" || it.name == "updateEffectiveUntilSync") && Modifier.isPublic(it.modifiers)
+            "PartnerProgramRuleDao must expose no insertSync/updateEffectiveUntilSync/updateSync bridge",
+            e12Methods.none { it.name.substringBefore('$') in forbiddenMethodNames }
+        )
+
+        // Verify the only non-protected E11 write methods are the exact guarded entrypoints
+        val e11NonReadNonProtected = e11Methods
+            .filter { !Modifier.isProtected(it.modifiers) }
+            .map { it.name.substringBefore('$') }
+            .filter { name ->
+                name.startsWith("insert") ||
+                    name.startsWith("update") ||
+                    name.startsWith("persist") ||
+                    name.startsWith("delete") ||
+                    name.startsWith("upsert")
             }
+            .toSet()
+        assertEquals(
+            setOf(
+                "persistNewPendingProfileSync",
+                "persistAuthenticatedActivationSync",
+                "persistNonActiveTransitionSync"
+            ),
+            e11NonReadNonProtected
+        )
+
+        // Verify the only non-protected E12 write methods are the exact guarded entrypoints
+        val e12NonReadNonProtected = e12Methods
+            .filter { !Modifier.isProtected(it.modifiers) }
+            .map { it.name.substringBefore('$') }
+            .filter { name ->
+                name.startsWith("insert") ||
+                    name.startsWith("update") ||
+                    name.startsWith("persist") ||
+                    name.startsWith("stage") ||
+                    name.startsWith("delete") ||
+                    name.startsWith("upsert")
+            }
+            .toSet()
+        assertEquals(
+            setOf("stageUnverifiedRuleSync", "persistVerifiedCentralRuleSync"),
+            e12NonReadNonProtected
         )
 
         // VerifiedPartnerActivation has no raw mint* methods
         val e11TokenMethods = VerifiedPartnerActivation.Companion::class.java.declaredMethods.map { it.name }
         assertFalse(e11TokenMethods.any { it.startsWith("mint") })
+    }
+
+    @Test
+    fun `ordinary callers cannot bypass synced_at or E11 lifecycle invariants via remaining DAO methods`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val db = PartnerTestSigningFixture.openInMemoryDb(context)
+        val now = 1_700_000_000_000L
+        val bizId = "biz-dao-guard"
+        PartnerTestSigningFixture.seedBusiness(db, bizId, now)
+
+        try {
+            val ruleDao = db.partnerProgramRuleDao()
+            val profileDao = db.perfumePartnerProfileDao()
+
+            // E12 stageUnverifiedRuleSync rejects non-null synced_at without writing
+            var rejectedSyncedAt = false
+            try {
+                ruleDao.stageUnverifiedRuleSync(
+                    PartnerProgramRuleEntity(
+                        id = UUID.randomUUID().toString(),
+                        businessId = bizId,
+                        centralRuleId = "forged-sync",
+                        ruleVersion = 1L,
+                        ruleType = "CREDIT",
+                        ruleConfig = """{"schema_version":1}""",
+                        effectiveFrom = 1_000L,
+                        effectiveUntil = 5_000L,
+                        syncedAt = now,
+                        createdAt = now
+                    )
+                )
+            } catch (_: IllegalArgumentException) {
+                rejectedSyncedAt = true
+            }
+            assertTrue("stageUnverifiedRuleSync must reject non-null syncedAt", rejectedSyncedAt)
+            assertEquals(0, ruleDao.countByBusinessSync(bizId))
+
+            // E11 persistNewPendingProfileSync rejects ACTIVE status
+            var rejectedActiveInsert = false
+            try {
+                profileDao.persistNewPendingProfileSync(
+                    PerfumePartnerProfileEntity(
+                        id = UUID.randomUUID().toString(),
+                        businessId = bizId,
+                        partnerCode = "FORGED-ACTIVE",
+                        partnerStatus = "ACTIVE",
+                        joinedAt = now,
+                        activatedAt = now,
+                        terminatedAt = null,
+                        createdAt = now,
+                        updatedAt = now
+                    )
+                )
+            } catch (_: IllegalArgumentException) {
+                rejectedActiveInsert = true
+            }
+            assertTrue("persistNewPendingProfileSync must reject ACTIVE status", rejectedActiveInsert)
+            assertEquals(0, profileDao.countByBusinessSync(bizId))
+
+            // Seed real PENDING profile via repository, then attempt direct persistNonActiveTransitionSync PENDING -> SUSPENDED
+            val profileRepo = RoomPerfumePartnerProfileRepository(
+                database = db,
+                syncAuthenticator = PartnerTestSigningFixture.createAuthenticator(emptyMap(), jcs),
+                clock = PartnerClock { now }
+            )
+            val pending = (profileRepo.createPendingProfile(
+                CreatePendingPartnerProfileRequest(bizId, "GUARD-1")
+            ) as PartnerProfileResult.Verified).value
+
+            val pendingEntity = profileDao.getByIdInBusinessSync(bizId, pending.id)!!
+            var rejectedPendingToSuspended = false
+            try {
+                profileDao.persistNonActiveTransitionSync(
+                    pendingEntity.copy(
+                        partnerStatus = "SUSPENDED",
+                        activatedAt = now,
+                        updatedAt = now + 100L
+                    )
+                )
+            } catch (_: IllegalArgumentException) {
+                rejectedPendingToSuspended = true
+            }
+            assertTrue("persistNonActiveTransitionSync must reject PENDING -> SUSPENDED", rejectedPendingToSuspended)
+            assertEquals("PENDING", profileDao.getByIdInBusinessSync(bizId, pending.id)!!.partnerStatus)
+
+            // Valid PENDING -> TERMINATED works via repository, then TERMINATED -> SUSPENDED via DAO fails
+            assertTrue(profileRepo.terminateProfile(bizId, pending.id) is PartnerProfileResult.Verified)
+            val terminatedEntity = profileDao.getByIdInBusinessSync(bizId, pending.id)!!
+            var rejectedTerminatedUpdate = false
+            try {
+                profileDao.persistNonActiveTransitionSync(
+                    terminatedEntity.copy(
+                        partnerStatus = "SUSPENDED",
+                        activatedAt = now,
+                        terminatedAt = null,
+                        updatedAt = now + 200L
+                    )
+                )
+            } catch (_: IllegalArgumentException) {
+                rejectedTerminatedUpdate = true
+            }
+            assertTrue("persistNonActiveTransitionSync must reject TERMINATED -> SUSPENDED", rejectedTerminatedUpdate)
+            assertEquals("TERMINATED", profileDao.getByIdInBusinessSync(bizId, pending.id)!!.partnerStatus)
+        } finally {
+            db.close()
+        }
     }
 
     @Test
