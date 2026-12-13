@@ -29,6 +29,7 @@ import com.nizamkhadijah.laundrymanagement.data.repository.UserRepositoryImpl
 import com.nizamkhadijah.laundrymanagement.data.repository.UserSessionRepository
 import com.nizamkhadijah.laundrymanagement.data.repository.UserSessionRepositoryImpl
 import com.nizamkhadijah.laundrymanagement.data.repository.RoomH2LicensePersistenceBoundary
+import com.nizamkhadijah.laundrymanagement.data.repository.RoomPartnerCreditLotRepository
 import com.nizamkhadijah.laundrymanagement.data.repository.RoomPartnerProgramRuleRepository
 import com.nizamkhadijah.laundrymanagement.data.repository.RoomPerfumePartnerProfileRepository
 import com.nizamkhadijah.laundrymanagement.domain.license.AppPinnedPublicKeyRegistry
@@ -43,8 +44,13 @@ import com.nizamkhadijah.laundrymanagement.domain.license.Rfc8785JcsCanonicalize
 import com.nizamkhadijah.laundrymanagement.domain.license.StrictJsonH2ClaimsParser
 import com.nizamkhadijah.laundrymanagement.domain.license.SystemH2Clock
 import com.nizamkhadijah.laundrymanagement.domain.numbering.DocumentNumberSequenceAllocator
+import com.nizamkhadijah.laundrymanagement.domain.partner.AppPartnerGrantPinnedPublicKeyRegistry
+import com.nizamkhadijah.laundrymanagement.domain.partner.EcdsaPartnerCreditGrantVerifier
 import com.nizamkhadijah.laundrymanagement.domain.partner.EcdsaPartnerProfileSyncAuthenticator
+import com.nizamkhadijah.laundrymanagement.domain.partner.PartnerCreditGrantVerifier
+import com.nizamkhadijah.laundrymanagement.domain.partner.PartnerCreditLotRepository
 import com.nizamkhadijah.laundrymanagement.domain.partner.PartnerCreditRuleBusinessValidator
+import com.nizamkhadijah.laundrymanagement.domain.partner.PartnerGrantPinnedPublicKeyRegistry
 import com.nizamkhadijah.laundrymanagement.domain.partner.PartnerProgramRuleRepository
 import com.nizamkhadijah.laundrymanagement.domain.partner.PartnerProgramRuleSyncAuthenticator
 import com.nizamkhadijah.laundrymanagement.domain.partner.PartnerProfileSyncAuthenticator
@@ -52,6 +58,7 @@ import com.nizamkhadijah.laundrymanagement.domain.partner.PerfumePartnerProfileR
 import com.nizamkhadijah.laundrymanagement.domain.partner.SystemPartnerClock
 import com.nizamkhadijah.laundrymanagement.domain.partner.UncontractedCreditRuleBusinessValidator
 import com.nizamkhadijah.laundrymanagement.domain.partner.UnprovisionedPartnerProgramRuleSyncAuthenticator
+import com.nizamkhadijah.laundrymanagement.domain.partner.UtcCalendarCreditExpiryCalculator
 import com.nizamkhadijah.laundrymanagement.domain.security.AppLockCoordinator
 import com.nizamkhadijah.laundrymanagement.domain.security.DataStoreInstallationIdentityStore
 import com.nizamkhadijah.laundrymanagement.domain.security.InstallationIdentityStore
@@ -221,6 +228,27 @@ class AppContainer(context: Context) {
             jcsCanonicalizer = h2JcsCanonicalizer,
             centralSyncAuthenticator = partnerProgramRuleSyncAuthenticator,
             creditBusinessValidator = partnerCreditRuleBusinessValidator,
+            clock = SystemPartnerClock
+        )
+    }
+
+    val partnerGrantPinnedPublicKeyRegistry: PartnerGrantPinnedPublicKeyRegistry by lazy {
+        AppPartnerGrantPinnedPublicKeyRegistry()
+    }
+
+    val partnerCreditGrantVerifier: PartnerCreditGrantVerifier by lazy {
+        EcdsaPartnerCreditGrantVerifier(
+            jcsCanonicalizer = h2JcsCanonicalizer,
+            keyRegistry = partnerGrantPinnedPublicKeyRegistry,
+            expiryCalculator = UtcCalendarCreditExpiryCalculator
+        )
+    }
+
+    val partnerCreditLotRepository: PartnerCreditLotRepository by lazy {
+        RoomPartnerCreditLotRepository(
+            database = database,
+            jcsCanonicalizer = h2JcsCanonicalizer,
+            grantVerifier = partnerCreditGrantVerifier,
             clock = SystemPartnerClock
         )
     }

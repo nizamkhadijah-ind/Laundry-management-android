@@ -15,6 +15,7 @@ import com.nizamkhadijah.laundrymanagement.data.local.entity.PartnerCreditTransa
 import com.nizamkhadijah.laundrymanagement.data.local.entity.PartnerCreditUsageAllocationEntity
 import com.nizamkhadijah.laundrymanagement.data.local.entity.PartnerProgramRuleEntity
 import com.nizamkhadijah.laundrymanagement.data.local.entity.PerfumePartnerProfileEntity
+import com.nizamkhadijah.laundrymanagement.domain.partner.E13TestSigningFixture
 import com.nizamkhadijah.laundrymanagement.data.repository.RoomPartnerProgramRuleRepository
 import com.nizamkhadijah.laundrymanagement.domain.license.Rfc8785JcsCanonicalizer
 import com.nizamkhadijah.laundrymanagement.domain.partner.PartnerProgramRuleConfigValidator
@@ -1283,9 +1284,9 @@ class M3B1MigrationAndSchemaContractTest {
             expiresAt = 900L,
             status = "EXPIRED"
         )
-        lotDao.insertSync(lotA2)
-        lotDao.insertSync(lotA1)
-        lotDao.insertSync(lotExpired)
+        E13TestSigningFixture.insertCreditLotSql(db, lotA2)
+        E13TestSigningFixture.insertCreditLotSql(db, lotA1)
+        E13TestSigningFixture.insertCreditLotSql(db, lotExpired)
 
         // FEFO order picks lotEarlierId before lotLaterId and excludes EXPIRED
         val nextFefoLot = lotDao.findNextEligibleFefoLotSync(f.bizA, activeProfileA.id, 2_000L)
@@ -1306,28 +1307,28 @@ class M3B1MigrationAndSchemaContractTest {
 
         // E13 negative invariants
         assertConstraintRejected("E13 cross-business partner_profile_id") {
-            lotDao.insertSync(lotA1.copy(id = UUID.randomUUID().toString(), grantReferenceId = "bad-fk", partnerProfileId = activeProfileB.id))
+            E13TestSigningFixture.insertCreditLotSql(db, lotA1.copy(id = UUID.randomUUID().toString(), grantReferenceId = "bad-fk", partnerProfileId = activeProfileB.id))
         }
         assertConstraintRejected("E13 duplicate grant_reference_id in same business") {
-            lotDao.insertSync(lotA1.copy(id = UUID.randomUUID().toString()))
+            E13TestSigningFixture.insertCreditLotSql(db, lotA1.copy(id = UUID.randomUUID().toString()))
         }
         assertConstraintRejected("E13 credits_granted <= 0") {
-            lotDao.insertSync(lotA1.copy(id = UUID.randomUUID().toString(), grantReferenceId = "bad-cg", creditsGranted = 0L, creditsRemaining = 0L, status = "DEPLETED"))
+            E13TestSigningFixture.insertCreditLotSql(db, lotA1.copy(id = UUID.randomUUID().toString(), grantReferenceId = "bad-cg", creditsGranted = 0L, creditsRemaining = 0L, status = "DEPLETED"))
         }
         assertConstraintRejected("E13 credits_remaining > credits_granted") {
-            lotDao.insertSync(lotA1.copy(id = UUID.randomUUID().toString(), grantReferenceId = "bad-cr", creditsGranted = 2L, creditsRemaining = 3L))
+            E13TestSigningFixture.insertCreditLotSql(db, lotA1.copy(id = UUID.randomUUID().toString(), grantReferenceId = "bad-cr", creditsGranted = 2L, creditsRemaining = 3L))
         }
         assertConstraintRejected("E13 expires_at <= granted_at") {
-            lotDao.insertSync(lotA1.copy(id = UUID.randomUUID().toString(), grantReferenceId = "bad-exp", grantedAt = 2_000L, expiresAt = 2_000L))
+            E13TestSigningFixture.insertCreditLotSql(db, lotA1.copy(id = UUID.randomUUID().toString(), grantReferenceId = "bad-exp", grantedAt = 2_000L, expiresAt = 2_000L))
         }
         assertConstraintRejected("E13 credits_remaining = 0 with ACTIVE status") {
-            lotDao.insertSync(lotA1.copy(id = UUID.randomUUID().toString(), grantReferenceId = "bad-st1", creditsRemaining = 0L, status = "ACTIVE"))
+            E13TestSigningFixture.insertCreditLotSql(db, lotA1.copy(id = UUID.randomUUID().toString(), grantReferenceId = "bad-st1", creditsRemaining = 0L, status = "ACTIVE"))
         }
         assertConstraintRejected("E13 credits_remaining > 0 with DEPLETED status") {
-            lotDao.insertSync(lotA1.copy(id = UUID.randomUUID().toString(), grantReferenceId = "bad-st2", creditsRemaining = 1L, status = "DEPLETED"))
+            E13TestSigningFixture.insertCreditLotSql(db, lotA1.copy(id = UUID.randomUUID().toString(), grantReferenceId = "bad-st2", creditsRemaining = 1L, status = "DEPLETED"))
         }
         assertConstraintRejected("E13 blank grant_signature") {
-            lotDao.insertSync(lotA1.copy(id = UUID.randomUUID().toString(), grantReferenceId = "bad-sig", grantSignature = ""))
+            E13TestSigningFixture.insertCreditLotSql(db, lotA1.copy(id = UUID.randomUUID().toString(), grantReferenceId = "bad-sig", grantSignature = ""))
         }
         assertConstraintRejected("E13 delete forbidden") {
             db.execSQL("DELETE FROM partner_credit_lots WHERE id = ?", arrayOf(lotEarlierId))
