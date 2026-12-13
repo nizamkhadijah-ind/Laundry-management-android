@@ -6,9 +6,11 @@ import com.nizamkhadijah.laundrymanagement.data.local.database.AppDatabase
 import com.nizamkhadijah.laundrymanagement.data.local.entity.PartnerProgramRuleEntity
 import com.nizamkhadijah.laundrymanagement.data.repository.RoomPartnerProgramRuleRepository
 import com.nizamkhadijah.laundrymanagement.domain.license.Rfc8785JcsCanonicalizer
+import java.lang.reflect.Modifier
 import java.util.concurrent.atomic.AtomicLong
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -26,6 +28,7 @@ class E12PartnerProgramRuleRepositoryTest {
     private lateinit var db: AppDatabase
     private lateinit var clockMillis: AtomicLong
     private lateinit var repository: RoomPartnerProgramRuleRepository
+    private lateinit var failClosedRepository: RoomPartnerProgramRuleRepository
     private val jcs = Rfc8785JcsCanonicalizer()
 
     private val bizA = "biz-e12-a"
@@ -43,6 +46,13 @@ class E12PartnerProgramRuleRepositoryTest {
         repository = RoomPartnerProgramRuleRepository(
             database = db,
             jcsCanonicalizer = jcs,
+            centralSyncAuthenticator = PartnerTestSigningFixture.TestCentralPartnerRuleSyncAuthenticator(jcs),
+            creditBusinessValidator = UncontractedCreditRuleBusinessValidator,
+            clock = PartnerClock { clockMillis.get() }
+        )
+        failClosedRepository = RoomPartnerProgramRuleRepository(
+            database = db,
+            jcsCanonicalizer = jcs,
             clock = PartnerClock { clockMillis.get() }
         )
     }
@@ -52,11 +62,35 @@ class E12PartnerProgramRuleRepositoryTest {
         db.close()
     }
 
+    private fun syncCentral(
+        businessId: String,
+        centralRuleId: String,
+        ruleVersion: Long,
+        ruleType: String,
+        ruleConfig: String,
+        effectiveFrom: Long,
+        effectiveUntil: Long? = null,
+        serverSyncedAtUtcMillis: Long? = null
+    ): PartnerRuleResult<PartnerRuleSyncOutcome> {
+        return repository.syncCentralRule(
+            PartnerTestSigningFixture.buildTestE12Envelope(
+                businessId = businessId,
+                centralRuleId = centralRuleId,
+                ruleVersion = ruleVersion,
+                ruleType = ruleType,
+                ruleConfig = ruleConfig,
+                effectiveFrom = effectiveFrom,
+                effectiveUntil = effectiveUntil,
+                serverSyncedAtUtcMillis = serverSyncedAtUtcMillis
+            )
+        )
+    }
+
     @Test
     fun `01 rejects non-positive rule_version 0 and negative`() {
         for (badVersion in listOf(0L, -1L, -99L)) {
-            val res = repository.syncRule(
-                SyncPartnerProgramRuleRequest(
+            val staged = repository.stageUnverifiedRule(
+                UntrustedPartnerProgramRuleDraft(
                     businessId = bizA,
                     centralRuleId = "rule-1",
                     ruleVersion = badVersion,
@@ -66,23 +100,31 @@ class E12PartnerProgramRuleRepositoryTest {
                     effectiveUntil = 2_000L
                 )
             )
-            assertTrue(res is PartnerRuleResult.Rejected)
-            assertTrue((res as PartnerRuleResult.Rejected).failure is PartnerRuleFailure.InvalidRuleVersion)
+            assertTrue((staged as PartnerRuleResult.Rejected).failure is PartnerRuleFailure.InvalidRuleVersion)
+
+            val synced = syncCentral(
+                businessId = bizA,
+                centralRuleId = "rule-1",
+                ruleVersion = badVersion,
+                ruleType = "CREDIT",
+                ruleConfig = """{"schema_version":1}""",
+                effectiveFrom = 1_000L,
+                effectiveUntil = 2_000L
+            )
+            assertTrue((synced as PartnerRuleResult.Rejected).failure is PartnerRuleFailure.InvalidRuleVersion)
         }
     }
 
     @Test
     fun `02 rejects invalid or unknown rule_type`() {
         for (badType in listOf("", "DISCOUNT", "credit", "UNKNOWN")) {
-            val res = repository.syncRule(
-                SyncPartnerProgramRuleRequest(
-                    businessId = bizA,
-                    centralRuleId = "rule-1",
-                    ruleVersion = 1L,
-                    ruleType = badType,
-                    ruleConfig = "{}",
-                    effectiveFrom = 1_000L
-                )
+            val res = syncCentral(
+                businessId = bizA,
+                centralRuleId = "rule-1",
+                ruleVersion = 1L,
+                ruleType = badType,
+                ruleConfig = "{}",
+                effectiveFrom = 1_000L
             )
             assertTrue(res is PartnerRuleResult.Rejected)
             assertTrue((res as PartnerRuleResult.Rejected).failure is PartnerRuleFailure.InvalidRuleType)
@@ -98,16 +140,14 @@ class E12PartnerProgramRuleRepositoryTest {
             0L to 0L
         )
         for ((from, until) in invalidIntervals) {
-            val res = repository.syncRule(
-                SyncPartnerProgramRuleRequest(
-                    businessId = bizA,
-                    centralRuleId = "rule-3",
-                    ruleVersion = 1L,
-                    ruleType = "CREDIT",
-                    ruleConfig = "{}",
-                    effectiveFrom = from,
-                    effectiveUntil = until
-                )
+            val res = syncCentral(
+                businessId = bizA,
+                centralRuleId = "rule-3",
+                ruleVersion = 1L,
+                ruleType = "CREDIT",
+                ruleConfig = "{}",
+                effectiveFrom = from,
+                effectiveUntil = until
             )
             assertTrue("Expected failure for [$from, $until)", res is PartnerRuleResult.Rejected)
             assertTrue((res as PartnerRuleResult.Rejected).failure is PartnerRuleFailure.InvalidEffectiveInterval)
@@ -129,15 +169,13 @@ class E12PartnerProgramRuleRepositoryTest {
             "\uFEFF{\"a\":1}"
         )
         for (rawConfig in badConfigs) {
-            val res = repository.syncRule(
-                SyncPartnerProgramRuleRequest(
-                    businessId = bizA,
-                    centralRuleId = "rule-4",
-                    ruleVersion = 1L,
-                    ruleType = "CREDIT",
-                    ruleConfig = rawConfig,
-                    effectiveFrom = 1_000L
-                )
+            val res = syncCentral(
+                businessId = bizA,
+                centralRuleId = "rule-4",
+                ruleVersion = 1L,
+                ruleType = "CREDIT",
+                ruleConfig = rawConfig,
+                effectiveFrom = 1_000L
             )
             assertTrue("Expected InvalidRuleConfigJson for: $rawConfig", res is PartnerRuleResult.Rejected)
             assertTrue((res as PartnerRuleResult.Rejected).failure is PartnerRuleFailure.InvalidRuleConfigJson)
@@ -146,31 +184,30 @@ class E12PartnerProgramRuleRepositoryTest {
 
     @Test
     fun `05 accepts valid strict JSON rule_config for CREDIT without assuming uncontracted fields`() {
-        val emptyObjRes = repository.syncRule(
-            SyncPartnerProgramRuleRequest(
-                businessId = bizA,
-                centralRuleId = "rule-5a",
-                ruleVersion = 1L,
-                ruleType = "CREDIT",
-                ruleConfig = "{}",
-                effectiveFrom = 1_000L,
-                effectiveUntil = 2_000L
-            )
+        val emptyObjRes = syncCentral(
+            businessId = bizA,
+            centralRuleId = "rule-5a",
+            ruleVersion = 1L,
+            ruleType = "CREDIT",
+            ruleConfig = "{}",
+            effectiveFrom = 1_000L,
+            effectiveUntil = 2_000L
         )
         assertTrue(emptyObjRes is PartnerRuleResult.Verified)
         val persisted = ((emptyObjRes as PartnerRuleResult.Verified).value as PartnerRuleSyncOutcome.Persisted).rule
         assertEquals("{}", persisted.canonicalRuleConfig)
         assertEquals(PartnerRuleType.CREDIT, persisted.ruleType)
+        assertEquals(PartnerRuleBusinessConfigStatus.SYNTAX_ONLY_UNVALIDATED, persisted.businessConfigStatus)
+        assertFalse(persisted.isBusinessSchemaValidated)
+        assertFalse(persisted.isOperationalForCreditExecution)
 
-        val nestedRes = repository.syncRule(
-            SyncPartnerProgramRuleRequest(
-                businessId = bizA,
-                centralRuleId = "rule-5b",
-                ruleVersion = 1L,
-                ruleType = "CREDIT",
-                ruleConfig = """{"b": 2, "a": {"z": true, "m": [1, 2]}}""",
-                effectiveFrom = 1_000L
-            )
+        val nestedRes = syncCentral(
+            businessId = bizA,
+            centralRuleId = "rule-5b",
+            ruleVersion = 1L,
+            ruleType = "CREDIT",
+            ruleConfig = """{"b": 2, "a": {"z": true, "m": [1, 2]}}""",
+            effectiveFrom = 1_000L
         )
         assertTrue(nestedRes is PartnerRuleResult.Verified)
         val canonicalNested = ((nestedRes as PartnerRuleResult.Verified).value as PartnerRuleSyncOutcome.Persisted).rule.canonicalRuleConfig
@@ -179,27 +216,23 @@ class E12PartnerProgramRuleRepositoryTest {
 
     @Test
     fun `06 sync higher rule_version with adjacent non-overlapping half-open intervals succeeds`() {
-        val v1 = repository.syncRule(
-            SyncPartnerProgramRuleRequest(
-                businessId = bizA,
-                centralRuleId = "rule-6",
-                ruleVersion = 1L,
-                ruleType = "CREDIT",
-                ruleConfig = """{"v":1}""",
-                effectiveFrom = 1_000L,
-                effectiveUntil = 2_000L
-            )
+        val v1 = syncCentral(
+            businessId = bizA,
+            centralRuleId = "rule-6",
+            ruleVersion = 1L,
+            ruleType = "CREDIT",
+            ruleConfig = """{"v":1}""",
+            effectiveFrom = 1_000L,
+            effectiveUntil = 2_000L
         )
-        val v2 = repository.syncRule(
-            SyncPartnerProgramRuleRequest(
-                businessId = bizA,
-                centralRuleId = "rule-6",
-                ruleVersion = 2L,
-                ruleType = "CREDIT",
-                ruleConfig = """{"v":2}""",
-                effectiveFrom = 2_000L,
-                effectiveUntil = 3_000L
-            )
+        val v2 = syncCentral(
+            businessId = bizA,
+            centralRuleId = "rule-6",
+            ruleVersion = 2L,
+            ruleType = "CREDIT",
+            ruleConfig = """{"v":2}""",
+            effectiveFrom = 2_000L,
+            effectiveUntil = 3_000L
         )
         assertTrue(v1 is PartnerRuleResult.Verified)
         assertTrue(v2 is PartnerRuleResult.Verified)
@@ -208,28 +241,24 @@ class E12PartnerProgramRuleRepositoryTest {
 
     @Test
     fun `07 rejects lower rule_version rollback without overwriting higher version`() {
-        repository.syncRule(
-            SyncPartnerProgramRuleRequest(
-                businessId = bizA,
-                centralRuleId = "rule-7",
-                ruleVersion = 5L,
-                ruleType = "CREDIT",
-                ruleConfig = """{"v":5}""",
-                effectiveFrom = 5_000L,
-                effectiveUntil = 6_000L
-            )
+        syncCentral(
+            businessId = bizA,
+            centralRuleId = "rule-7",
+            ruleVersion = 5L,
+            ruleType = "CREDIT",
+            ruleConfig = """{"v":5}""",
+            effectiveFrom = 5_000L,
+            effectiveUntil = 6_000L
         )
 
-        val rollback = repository.syncRule(
-            SyncPartnerProgramRuleRequest(
-                businessId = bizA,
-                centralRuleId = "rule-7",
-                ruleVersion = 4L,
-                ruleType = "CREDIT",
-                ruleConfig = """{"v":4}""",
-                effectiveFrom = 1_000L,
-                effectiveUntil = 2_000L
-            )
+        val rollback = syncCentral(
+            businessId = bizA,
+            centralRuleId = "rule-7",
+            ruleVersion = 4L,
+            ruleType = "CREDIT",
+            ruleConfig = """{"v":4}""",
+            effectiveFrom = 1_000L,
+            effectiveUntil = 2_000L
         )
         assertTrue(rollback is PartnerRuleResult.Rejected)
         val failure = (rollback as PartnerRuleResult.Rejected).failure
@@ -240,61 +269,56 @@ class E12PartnerProgramRuleRepositoryTest {
 
     @Test
     fun `08 identical same-version resync even with reordered JSON keys is IdempotentNoOp`() {
-        val first = repository.syncRule(
-            SyncPartnerProgramRuleRequest(
-                businessId = bizA,
-                centralRuleId = "rule-8",
-                ruleVersion = 1L,
-                ruleType = "CREDIT",
-                ruleConfig = """{"b":2,"a":1}""",
-                effectiveFrom = 1_000L,
-                effectiveUntil = 2_000L,
-                syncedAt = 1_500L
-            )
+        val first = syncCentral(
+            businessId = bizA,
+            centralRuleId = "rule-8",
+            ruleVersion = 1L,
+            ruleType = "CREDIT",
+            ruleConfig = """{"b":2,"a":1}""",
+            effectiveFrom = 1_000L,
+            effectiveUntil = 2_000L,
+            serverSyncedAtUtcMillis = 1_500L
         )
         val persisted = ((first as PartnerRuleResult.Verified).value as PartnerRuleSyncOutcome.Persisted).rule
 
-        val resync = repository.syncRule(
-            SyncPartnerProgramRuleRequest(
-                businessId = bizA,
-                centralRuleId = "rule-8",
-                ruleVersion = 1L,
-                ruleType = "CREDIT",
-                ruleConfig = """ { "a" : 1 , "b" : 2 } """,
-                effectiveFrom = 1_000L,
-                effectiveUntil = 2_000L,
-                syncedAt = 9_999L
-            )
+        val resync = syncCentral(
+            businessId = bizA,
+            centralRuleId = "rule-8",
+            ruleVersion = 1L,
+            ruleType = "CREDIT",
+            ruleConfig = """ { "a" : 1 , "b" : 2 } """,
+            effectiveFrom = 1_000L,
+            effectiveUntil = 2_000L,
+            serverSyncedAtUtcMillis = 9_999L
         )
         assertTrue(resync is PartnerRuleResult.Verified)
         val outcome = (resync as PartnerRuleResult.Verified).value
         assertTrue(outcome is PartnerRuleSyncOutcome.IdempotentNoOp)
         assertEquals(persisted.id, (outcome as PartnerRuleSyncOutcome.IdempotentNoOp).existingRule.id)
+        assertEquals(1_500L, outcome.existingRule.syncedAt)
         assertEquals(1, (repository.listRules(bizA) as PartnerRuleResult.Verified).value.size)
     }
 
     @Test
     fun `09 same-version conflict with differing payload is rejected and never overwrites LWW`() {
-        repository.syncRule(
-            SyncPartnerProgramRuleRequest(
-                businessId = bizA,
-                centralRuleId = "rule-9",
-                ruleVersion = 3L,
-                ruleType = "CREDIT",
-                ruleConfig = """{"rate":1}""",
-                effectiveFrom = 1_000L,
-                effectiveUntil = 2_000L
-            )
+        syncCentral(
+            businessId = bizA,
+            centralRuleId = "rule-9",
+            ruleVersion = 3L,
+            ruleType = "CREDIT",
+            ruleConfig = """{"rate":1}""",
+            effectiveFrom = 1_000L,
+            effectiveUntil = 2_000L
         )
 
         val conflicts = listOf(
-            SyncPartnerProgramRuleRequest(bizA, "rule-9", 3L, "CREDIT", """{"rate":2}""", 1_000L, 2_000L),
-            SyncPartnerProgramRuleRequest(bizA, "rule-9", 3L, "CREDIT", """{"rate":1}""", 1_001L, 2_000L),
-            SyncPartnerProgramRuleRequest(bizA, "rule-9", 3L, "CREDIT", """{"rate":1}""", 1_000L, 2_500L),
-            SyncPartnerProgramRuleRequest(bizA, "rule-9", 3L, "POINT", """{"rate":1}""", 1_000L, 2_000L)
+            Triple("CREDIT", """{"rate":2}""", 1_000L to 2_000L),
+            Triple("CREDIT", """{"rate":1}""", 1_001L to 2_000L),
+            Triple("CREDIT", """{"rate":1}""", 1_000L to 2_500L),
+            Triple("POINT", """{"rate":1}""", 1_000L to 2_000L)
         )
-        for (req in conflicts) {
-            val res = repository.syncRule(req)
+        for ((ruleType, config, bounds) in conflicts) {
+            val res = syncCentral(bizA, "rule-9", 3L, ruleType, config, bounds.first, bounds.second)
             assertTrue(res is PartnerRuleResult.Rejected)
             assertTrue((res as PartnerRuleResult.Rejected).failure is PartnerRuleFailure.SameVersionConflict)
         }
@@ -302,70 +326,42 @@ class E12PartnerProgramRuleRepositoryTest {
 
     @Test
     fun `10 overlapping intervals within same central_rule_id are rejected across bounded open and containment cases`() {
-        repository.syncRule(
-            SyncPartnerProgramRuleRequest(
-                businessId = bizA,
-                centralRuleId = "rule-10",
-                ruleVersion = 1L,
-                ruleType = "CREDIT",
-                ruleConfig = """{"v":1}""",
-                effectiveFrom = 1_000L,
-                effectiveUntil = 2_000L
-            )
+        syncCentral(
+            businessId = bizA,
+            centralRuleId = "rule-10",
+            ruleVersion = 1L,
+            ruleType = "CREDIT",
+            ruleConfig = """{"v":1}""",
+            effectiveFrom = 1_000L,
+            effectiveUntil = 2_000L
         )
-        // Partial end overlap [1500, 2500)
-        val overlap1 = repository.syncRule(
-            SyncPartnerProgramRuleRequest(bizA, "rule-10", 2L, "CREDIT", """{"v":2}""", 1_500L, 2_500L)
-        )
+        val overlap1 = syncCentral(bizA, "rule-10", 2L, "CREDIT", """{"v":2}""", 1_500L, 2_500L)
         assertTrue((overlap1 as PartnerRuleResult.Rejected).failure is PartnerRuleFailure.OverlappingEffectiveInterval)
 
-        // Open-ended starting before existing ends [1999, null)
-        val overlap2 = repository.syncRule(
-            SyncPartnerProgramRuleRequest(bizA, "rule-10", 2L, "CREDIT", """{"v":2}""", 1_999L, null)
-        )
+        val overlap2 = syncCentral(bizA, "rule-10", 2L, "CREDIT", """{"v":2}""", 1_999L, null)
         assertTrue((overlap2 as PartnerRuleResult.Rejected).failure is PartnerRuleFailure.OverlappingEffectiveInterval)
 
-        // Superset [500, 3000)
-        val overlap3 = repository.syncRule(
-            SyncPartnerProgramRuleRequest(bizA, "rule-10", 2L, "CREDIT", """{"v":2}""", 500L, 3_000L)
-        )
+        val overlap3 = syncCentral(bizA, "rule-10", 2L, "CREDIT", """{"v":2}""", 500L, 3_000L)
         assertTrue((overlap3 as PartnerRuleResult.Rejected).failure is PartnerRuleFailure.OverlappingEffectiveInterval)
 
-        // Valid open-ended starting right at 2000 [2000, null) succeeds, then later v3 overlapping [5000, 6000) fails
-        assertTrue(
-            repository.syncRule(
-                SyncPartnerProgramRuleRequest(bizA, "rule-10", 2L, "CREDIT", """{"v":2}""", 2_000L, null)
-            ) is PartnerRuleResult.Verified
-        )
-        val overlapOpen = repository.syncRule(
-            SyncPartnerProgramRuleRequest(bizA, "rule-10", 3L, "CREDIT", """{"v":3}""", 5_000L, 6_000L)
-        )
+        assertTrue(syncCentral(bizA, "rule-10", 2L, "CREDIT", """{"v":2}""", 2_000L, null) is PartnerRuleResult.Verified)
+        val overlapOpen = syncCentral(bizA, "rule-10", 3L, "CREDIT", """{"v":3}""", 5_000L, 6_000L)
         assertTrue((overlapOpen as PartnerRuleResult.Rejected).failure is PartnerRuleFailure.OverlappingEffectiveInterval)
     }
 
     @Test
     fun `11 overlapping intervals across different central_rule_ids do not fail sync`() {
-        val r1 = repository.syncRule(
-            SyncPartnerProgramRuleRequest(bizA, "central-A", 1L, "CREDIT", """{"k":"A"}""", 1_000L, 5_000L)
-        )
-        val r2 = repository.syncRule(
-            SyncPartnerProgramRuleRequest(bizA, "central-B", 1L, "CREDIT", """{"k":"B"}""", 2_000L, 6_000L)
-        )
+        val r1 = syncCentral(bizA, "central-A", 1L, "CREDIT", """{"k":"A"}""", 1_000L, 5_000L)
+        val r2 = syncCentral(bizA, "central-B", 1L, "CREDIT", """{"k":"B"}""", 2_000L, 6_000L)
         assertTrue(r1 is PartnerRuleResult.Verified)
         assertTrue(r2 is PartnerRuleResult.Verified)
     }
 
     @Test
     fun `12 selectEffectiveRule rejects POINT EXCHANGE and REWARD for M3 even when valid rows exist`() {
-        repository.syncRule(
-            SyncPartnerProgramRuleRequest(bizA, "pt-1", 1L, "POINT", "{}", 1_000L, 9_000L)
-        )
-        repository.syncRule(
-            SyncPartnerProgramRuleRequest(bizA, "ex-1", 1L, "EXCHANGE", "{}", 1_000L, 9_000L)
-        )
-        repository.syncRule(
-            SyncPartnerProgramRuleRequest(bizA, "rw-1", 1L, "REWARD", "{}", 1_000L, 9_000L)
-        )
+        syncCentral(bizA, "pt-1", 1L, "POINT", "{}", 1_000L, 9_000L)
+        syncCentral(bizA, "ex-1", 1L, "EXCHANGE", "{}", 1_000L, 9_000L)
+        syncCentral(bizA, "rw-1", 1L, "REWARD", "{}", 1_000L, 9_000L)
 
         for (inactiveType in listOf(PartnerRuleType.POINT, PartnerRuleType.EXCHANGE, PartnerRuleType.REWARD)) {
             val res = repository.selectEffectiveRule(bizA, inactiveType, 2_000L)
@@ -376,38 +372,21 @@ class E12PartnerProgramRuleRepositoryTest {
 
     @Test
     fun `13 selectEffectiveCreditRule matches half-open interval start inclusive and open-ended until null`() {
-        val bounded = ((repository.syncRule(
-            SyncPartnerProgramRuleRequest(bizA, "c-13", 1L, "CREDIT", """{"slot":1}""", 1_000L, 2_000L)
-        ) as PartnerRuleResult.Verified).value as PartnerRuleSyncOutcome.Persisted).rule
+        val bounded = ((syncCentral(bizA, "c-13", 1L, "CREDIT", """{"slot":1}""", 1_000L, 2_000L)
+            as PartnerRuleResult.Verified).value as PartnerRuleSyncOutcome.Persisted).rule
 
-        val openEnded = ((repository.syncRule(
-            SyncPartnerProgramRuleRequest(bizA, "c-13", 2L, "CREDIT", """{"slot":2}""", 2_000L, null)
-        ) as PartnerRuleResult.Verified).value as PartnerRuleSyncOutcome.Persisted).rule
+        val openEnded = ((syncCentral(bizA, "c-13", 2L, "CREDIT", """{"slot":2}""", 2_000L, null)
+            as PartnerRuleResult.Verified).value as PartnerRuleSyncOutcome.Persisted).rule
 
-        assertEquals(
-            bounded.id,
-            (repository.selectEffectiveCreditRule(bizA, 1_000L) as PartnerRuleResult.Verified).value.id
-        )
-        assertEquals(
-            bounded.id,
-            (repository.selectEffectiveCreditRule(bizA, 1_999L) as PartnerRuleResult.Verified).value.id
-        )
-        // Exact boundary t == 2000 transitions cleanly from bounded to openEnded
-        assertEquals(
-            openEnded.id,
-            (repository.selectEffectiveCreditRule(bizA, 2_000L) as PartnerRuleResult.Verified).value.id
-        )
-        assertEquals(
-            openEnded.id,
-            (repository.selectEffectiveCreditRule(bizA, 9_999_999L) as PartnerRuleResult.Verified).value.id
-        )
+        assertEquals(bounded.id, (repository.selectEffectiveCreditRule(bizA, 1_000L) as PartnerRuleResult.Verified).value.id)
+        assertEquals(bounded.id, (repository.selectEffectiveCreditRule(bizA, 1_999L) as PartnerRuleResult.Verified).value.id)
+        assertEquals(openEnded.id, (repository.selectEffectiveCreditRule(bizA, 2_000L) as PartnerRuleResult.Verified).value.id)
+        assertEquals(openEnded.id, (repository.selectEffectiveCreditRule(bizA, 9_999_999L) as PartnerRuleResult.Verified).value.id)
     }
 
     @Test
     fun `14 rejects at half-open effective_until end and outside interval`() {
-        repository.syncRule(
-            SyncPartnerProgramRuleRequest(bizA, "c-14", 1L, "CREDIT", "{}", 1_000L, 2_000L)
-        )
+        syncCentral(bizA, "c-14", 1L, "CREDIT", "{}", 1_000L, 2_000L)
 
         val before = repository.selectEffectiveCreditRule(bizA, 999L)
         assertTrue((before as PartnerRuleResult.Rejected).failure is PartnerRuleFailure.NoEffectiveRuleFound)
@@ -418,9 +397,8 @@ class E12PartnerProgramRuleRepositoryTest {
 
     @Test
     fun `15 unsynced rule with synced_at null is ignored and fails closed even if covering timestamp`() {
-        db.partnerProgramRuleDao().insertSync(
-            PartnerProgramRuleEntity(
-                id = "unsynced-rule-15",
+        val staged = (repository.stageUnverifiedRule(
+            UntrustedPartnerProgramRuleDraft(
                 businessId = bizA,
                 centralRuleId = "c-15",
                 ruleVersion = 1L,
@@ -428,10 +406,10 @@ class E12PartnerProgramRuleRepositoryTest {
                 ruleConfig = "{}",
                 effectiveFrom = 1_000L,
                 effectiveUntil = 5_000L,
-                syncedAt = null,
-                createdAt = 900L
+                rowIdForInsert = "unsynced-rule-15"
             )
-        )
+        ) as PartnerRuleResult.Verified).value
+        assertNull(staged.syncedAt)
 
         val res = repository.selectEffectiveCreditRule(bizA, 2_500L)
         assertTrue(res is PartnerRuleResult.Rejected)
@@ -449,25 +427,20 @@ class E12PartnerProgramRuleRepositoryTest {
 
     @Test
     fun `17 fail-closed AmbiguousEffectiveRules when more than one effective CREDIT rule exists regardless of version`() {
-        val rA = ((repository.syncRule(
-            SyncPartnerProgramRuleRequest(bizA, "central-1", 1L, "CREDIT", """{"src":1}""", 1_000L, 5_000L)
-        ) as PartnerRuleResult.Verified).value as PartnerRuleSyncOutcome.Persisted).rule
+        val rA = ((syncCentral(bizA, "central-1", 1L, "CREDIT", """{"src":1}""", 1_000L, 5_000L)
+            as PartnerRuleResult.Verified).value as PartnerRuleSyncOutcome.Persisted).rule
 
-        val rB = ((repository.syncRule(
-            SyncPartnerProgramRuleRequest(bizA, "central-2", 99L, "CREDIT", """{"src":2}""", 2_000L, 4_000L)
-        ) as PartnerRuleResult.Verified).value as PartnerRuleSyncOutcome.Persisted).rule
+        val rB = ((syncCentral(bizA, "central-2", 99L, "CREDIT", """{"src":2}""", 2_000L, 4_000L)
+            as PartnerRuleResult.Verified).value as PartnerRuleSyncOutcome.Persisted).rule
 
-        // Before overlap [1000..1999] -> uniquely resolves rA
         assertEquals(rA.id, (repository.selectEffectiveCreditRule(bizA, 1_500L) as PartnerRuleResult.Verified).value.id)
 
-        // Inside overlap [2000..3999] -> fails closed (never picks highest version or newest)
         val ambiguous = repository.selectEffectiveCreditRule(bizA, 3_000L)
         assertTrue(ambiguous is PartnerRuleResult.Rejected)
         val failure = (ambiguous as PartnerRuleResult.Rejected).failure
         assertTrue(failure is PartnerRuleFailure.AmbiguousEffectiveRules)
         assertEquals(setOf(rA.id, rB.id), (failure as PartnerRuleFailure.AmbiguousEffectiveRules).candidateIds.toSet())
 
-        // After rB ends [4000..4999] -> uniquely resolves rA again
         assertEquals(rA.id, (repository.selectEffectiveCreditRule(bizA, 4_500L) as PartnerRuleResult.Verified).value.id)
     }
 
@@ -475,17 +448,15 @@ class E12PartnerProgramRuleRepositoryTest {
     fun `18 offline synced rule remains effective after long offline duration without arbitrary cache TTL`() {
         val syncTime = 1_700_000_000_000L
         val oneHundredEightyDaysMillis = 180L * 24L * 60L * 60L * 1000L
-        repository.syncRule(
-            SyncPartnerProgramRuleRequest(
-                businessId = bizA,
-                centralRuleId = "c-offline",
-                ruleVersion = 1L,
-                ruleType = "CREDIT",
-                ruleConfig = """{"offline_ok":true}""",
-                effectiveFrom = syncTime,
-                effectiveUntil = syncTime + oneHundredEightyDaysMillis + 1_000_000L,
-                syncedAt = syncTime
-            )
+        syncCentral(
+            businessId = bizA,
+            centralRuleId = "c-offline",
+            ruleVersion = 1L,
+            ruleType = "CREDIT",
+            ruleConfig = """{"offline_ok":true}""",
+            effectiveFrom = syncTime,
+            effectiveUntil = syncTime + oneHundredEightyDaysMillis + 1_000_000L,
+            serverSyncedAtUtcMillis = syncTime
         )
 
         val laterWhileOffline = syncTime + oneHundredEightyDaysMillis
@@ -496,20 +467,17 @@ class E12PartnerProgramRuleRepositoryTest {
 
     @Test
     fun `19 multi-tenant isolation and corrupted stored rule_config detection fail closed`() {
-        val rA = ((repository.syncRule(
-            SyncPartnerProgramRuleRequest(bizA, "shared-central", 1L, "CREDIT", """{"tenant":"A"}""", 1_000L, 5_000L)
-        ) as PartnerRuleResult.Verified).value as PartnerRuleSyncOutcome.Persisted).rule
+        val rA = ((syncCentral(bizA, "shared-central", 1L, "CREDIT", """{"tenant":"A"}""", 1_000L, 5_000L)
+            as PartnerRuleResult.Verified).value as PartnerRuleSyncOutcome.Persisted).rule
 
-        val rB = ((repository.syncRule(
-            SyncPartnerProgramRuleRequest(bizB, "shared-central", 1L, "CREDIT", """{"tenant":"B"}""", 1_000L, 5_000L)
-        ) as PartnerRuleResult.Verified).value as PartnerRuleSyncOutcome.Persisted).rule
+        val rB = ((syncCentral(bizB, "shared-central", 1L, "CREDIT", """{"tenant":"B"}""", 1_000L, 5_000L)
+            as PartnerRuleResult.Verified).value as PartnerRuleSyncOutcome.Persisted).rule
 
         assertNotEquals(rA.id, rB.id)
         assertEquals(rA.id, (repository.selectEffectiveCreditRule(bizA, 2_000L) as PartnerRuleResult.Verified).value.id)
         assertEquals(rB.id, (repository.selectEffectiveCreditRule(bizB, 2_000L) as PartnerRuleResult.Verified).value.id)
         assertNull((repository.getRuleById(bizA, rB.id) as PartnerRuleResult.Verified).value)
 
-        // SQLite immutability trigger blocks direct UPDATE of rule_config
         var triggerBlockedUpdate = false
         try {
             db.openHelper.writableDatabase.execSQL(
@@ -521,7 +489,6 @@ class E12PartnerProgramRuleRepositoryTest {
         }
         assertTrue(triggerBlockedUpdate)
 
-        // Duplicate-key JSON inserted via raw SQL passes SQLite json_valid/json_type but fails strict repository validation fail-closed
         db.openHelper.writableDatabase.execSQL(
             """
             INSERT INTO partner_program_rules (
@@ -536,5 +503,117 @@ class E12PartnerProgramRuleRepositoryTest {
 
         val readCorrupted = repository.getRuleById(bizA, "dup-key-corrupt-row")
         assertTrue((readCorrupted as PartnerRuleResult.Rejected).failure is PartnerRuleFailure.CorruptedCachedRule)
+    }
+
+    @Test
+    fun `20 production fail-closed central sync authenticator blocks untrusted synced_at persistence`() {
+        val envelope = PartnerTestSigningFixture.buildTestE12Envelope(
+            businessId = bizA,
+            centralRuleId = "untrusted-central",
+            ruleVersion = 1L,
+            ruleType = "CREDIT",
+            ruleConfig = """{"schema_version":1}""",
+            effectiveFrom = 1_000L,
+            effectiveUntil = 5_000L
+        )
+        val res = failClosedRepository.syncCentralRule(envelope)
+        assertTrue(res is PartnerRuleResult.Rejected)
+        assertTrue((res as PartnerRuleResult.Rejected).failure is PartnerRuleFailure.UntrustedSyncChannel)
+        assertEquals(0, (failClosedRepository.listRules(bizA) as PartnerRuleResult.Verified).value.size)
+
+        val select = failClosedRepository.selectEffectiveCreditRule(bizA, 2_000L)
+        assertTrue((select as PartnerRuleResult.Rejected).failure is PartnerRuleFailure.NoEffectiveRuleFound)
+    }
+
+    @Test
+    fun `21 untrusted local draft exposes no syncedAt field, always stores synced_at null, and never elevates synced state`() {
+        val draftFieldNames = UntrustedPartnerProgramRuleDraft::class.java.declaredFields.map { it.name }.toSet()
+        assertFalse("Untrusted draft must not expose syncedAt", draftFieldNames.contains("syncedAt"))
+
+        val staged = (failClosedRepository.stageUnverifiedRule(
+            UntrustedPartnerProgramRuleDraft(
+                businessId = bizA,
+                centralRuleId = "local-draft",
+                ruleVersion = 1L,
+                ruleType = "CREDIT",
+                ruleConfig = """{"draft":true}""",
+                effectiveFrom = 1_000L,
+                effectiveUntil = 5_000L
+            )
+        ) as PartnerRuleResult.Verified).value
+        assertNull(staged.syncedAt)
+        assertFalse(staged.isOperationalForCreditExecution)
+
+        // Repeat local stage returns same rule with synced_at still NULL
+        val restaged = (failClosedRepository.stageUnverifiedRule(
+            UntrustedPartnerProgramRuleDraft(
+                businessId = bizA,
+                centralRuleId = "local-draft",
+                ruleVersion = 1L,
+                ruleType = "CREDIT",
+                ruleConfig = """{"draft":true}""",
+                effectiveFrom = 1_000L,
+                effectiveUntil = 5_000L
+            )
+        ) as PartnerRuleResult.Verified).value
+        assertNull(restaged.syncedAt)
+
+        // Fail-closed selection still rejects staged rule; operational selection rejects too
+        val effectiveAttempt = failClosedRepository.selectEffectiveCreditRule(bizA, 2_000L)
+        assertTrue((effectiveAttempt as PartnerRuleResult.Rejected).failure is PartnerRuleFailure.UnsyncedEffectiveRuleFound)
+        val operationalAttempt = failClosedRepository.selectOperationalCreditRule(bizA, 2_000L)
+        assertTrue((operationalAttempt as PartnerRuleResult.Rejected).failure is PartnerRuleFailure.UnsyncedEffectiveRuleFound)
+
+        // Authenticated central sync with matching payload promotes existing staged row to synced_at != NULL
+        val promoted = ((syncCentral(
+            businessId = bizA,
+            centralRuleId = "local-draft",
+            ruleVersion = 1L,
+            ruleType = "CREDIT",
+            ruleConfig = """{"draft":true}""",
+            effectiveFrom = 1_000L,
+            effectiveUntil = 5_000L,
+            serverSyncedAtUtcMillis = 3_333L
+        ) as PartnerRuleResult.Verified).value as PartnerRuleSyncOutcome.Persisted).rule
+        assertEquals(staged.id, promoted.id)
+        assertEquals(3_333L, promoted.syncedAt)
+    }
+
+    @Test
+    fun `22 P2 syntax-valid CREDIT rule is explicitly marked unvalidated and blocked by selectOperationalCreditRule`() {
+        val synced = ((syncCentral(
+            businessId = bizA,
+            centralRuleId = "credit-syntax-only",
+            ruleVersion = 1L,
+            ruleType = "CREDIT",
+            ruleConfig = """{"arbitrary_json":123}""",
+            effectiveFrom = 1_000L,
+            effectiveUntil = 5_000L,
+            serverSyncedAtUtcMillis = 2_000L
+        ) as PartnerRuleResult.Verified).value as PartnerRuleSyncOutcome.Persisted).rule
+
+        val selected = (repository.selectEffectiveCreditRule(bizA, 2_500L) as PartnerRuleResult.Verified).value
+        assertEquals(synced.id, selected.id)
+        assertEquals(PartnerRuleBusinessConfigStatus.SYNTAX_ONLY_UNVALIDATED, selected.businessConfigStatus)
+        assertFalse(selected.isBusinessSchemaValidated)
+        assertFalse(selected.isOperationalForCreditExecution)
+
+        // Operational credit gate fails closed until normative CREDIT business schema is contracted
+        val operational = repository.selectOperationalCreditRule(bizA, 2_500L)
+        assertTrue(operational is PartnerRuleResult.Rejected)
+        val failure = (operational as PartnerRuleResult.Rejected).failure
+        assertTrue(failure is PartnerRuleFailure.CreditBusinessSchemaUncontracted)
+        assertEquals(synced.id, (failure as PartnerRuleFailure.CreditBusinessSchemaUncontracted).ruleId)
+    }
+
+    @Test
+    fun `23 VerifiedPartnerProgramRuleSync cannot be forged outside PartnerProgramRuleSyncAuthenticator subclasses`() {
+        val tokenClass = VerifiedPartnerProgramRuleSync::class.java
+        assertTrue(tokenClass.isInterface)
+        assertEquals(0, tokenClass.declaredClasses.size)
+
+        val authMethod = PartnerProgramRuleSyncAuthenticator::class.java.declaredMethods
+            .first { it.name == "verifyStructureAndCreateToken" }
+        assertTrue(Modifier.isProtected(authMethod.modifiers))
     }
 }

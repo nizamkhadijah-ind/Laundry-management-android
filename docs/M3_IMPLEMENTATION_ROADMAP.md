@@ -187,6 +187,13 @@ H2 verification tests pass. Production key provisioning and server key lifecycle
 
 E11/E12 repository and validation tests pass. Profile activation still requires a validated server sync path.
 
+### Audit remediation notes (2026-12-13)
+
+- **E12 trust boundary:** local staging (`stageUnverifiedRule` -> `synced_at = NULL`) is strictly separated from centrally authenticated sync (`syncCentralRule` -> `PartnerProgramRuleSyncAuthenticator` -> `VerifiedPartnerProgramRuleSync`). `AppContainer` fails closed (`UnprovisionedPartnerProgramRuleSyncAuthenticator` -> `UntrustedSyncChannel`) until the server E12 sync authentication protocol is frozen.
+- **E11 replay protection:** consumed `sync_id`, `issued_at`, and canonical `claims_sha256` are recorded and checked atomically inside `audit_logs` (`action = 'E11_PARTNER_ACTIVATION_SYNC'`) within the activation transaction, blocking `sync_id` replay after `SUSPENDED`/`TERMINATED`, cross-profile `sync_id` reuse, and non-monotonic `issued_at` (`StaleActivationProof`). Freshness TTL window, monotonic `sync_sequence`, and server-clock trust remain open server contract gaps.
+- **E12 `CREDIT` operational schema gate:** strict JSON object validation only yields `SYNTAX_ONLY_UNVALIDATED`; `selectOperationalCreditRule` fails closed via `UncontractedCreditRuleBusinessValidator` (`CreditBusinessSchemaUncontracted`) until `CREDIT` `rule_config` business fields are formally contracted.
+- **DAO access:** raw `@Insert`/`@Update`/`UPDATE` DAO primitives are `protected abstract`; legacy B1 test bridges are `@Deprecated internal open` (with Kotlin `internal` JVM `$app`-mangled visibility noted explicitly); zero `app/src/main` write bypasses exist.
+
 ---
 
 ## M3-B4 — E13 credit lots and grant verification

@@ -4,27 +4,203 @@ import androidx.room.Dao
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
+import androidx.room.Transaction
 import com.nizamkhadijah.laundrymanagement.data.local.entity.PartnerProgramRuleEntity
+import com.nizamkhadijah.laundrymanagement.domain.license.H2JcsCanonicalizer
+import com.nizamkhadijah.laundrymanagement.domain.license.H2VerificationResult
 import com.nizamkhadijah.laundrymanagement.domain.partner.PartnerProgramRuleConfigValidator
+import com.nizamkhadijah.laundrymanagement.domain.partner.PartnerRuleFailure
+import com.nizamkhadijah.laundrymanagement.domain.partner.PartnerRuleResult
+import com.nizamkhadijah.laundrymanagement.domain.partner.PartnerRuleSyncOutcome
+import com.nizamkhadijah.laundrymanagement.domain.partner.VerifiedPartnerProgramRuleSync
+import com.nizamkhadijah.laundrymanagement.domain.partner.toDomainOrNull
 
+/**
+ * Write-protected Room DAO for E12 `partner_program_rules`.
+ *
+ * Raw `@Insert` ([insertRawSync]) and `@Query("UPDATE ...")` ([updateEffectiveUntilAndSyncedAtRawSync])
+ * are `protected abstract`. Application writes must flow through `RoomPartnerProgramRuleRepository`:
+ * - [stageUnverifiedRuleSync] enforces `synced_at == null` and strict `rule_config` validation.
+ * - [persistVerifiedCentralRuleSync] requires an unforgeable [VerifiedPartnerProgramRuleSync] token
+ *   to write or promote `synced_at != null` rows atomically inside a transaction.
+ */
 @Dao
 abstract class PartnerProgramRuleDao {
 
-    /**
-     * Guarded entry point for inserting E12 `partner_program_rules` rows.
-     *
-     * Runs strict `rule_config` JSON object validation via [PartnerProgramRuleConfigValidator]
-     * BEFORE Room starts the database write transaction in [insertRawSync]. Because [insertRawSync]
-     * is `protected`, no application caller, sync path, or test helper can bypass validation via an
-     * unguarded generated `@Insert`.
-     */
-    open fun insertSync(entity: PartnerProgramRuleEntity) {
+    @Deprecated(
+        message = "Locked M3-B1 contract test compatibility only; application code must use stageUnverifiedRuleSync or persistVerifiedCentralRuleSync."
+    )
+    internal open fun insertSync(entity: PartnerProgramRuleEntity) {
         PartnerProgramRuleConfigValidator.requireValidRuleConfigObject(entity.ruleConfig)
         insertRawSync(entity)
     }
 
     @Insert(onConflict = OnConflictStrategy.ABORT)
     protected abstract fun insertRawSync(entity: PartnerProgramRuleEntity)
+
+    @Deprecated(
+        message = "Locked M3-B1 contract test compatibility only; application code must use persistVerifiedCentralRuleSync."
+    )
+    internal open fun updateEffectiveUntilSync(
+        businessId: String,
+        id: String,
+        effectiveUntil: Long?,
+        syncedAt: Long?
+    ): Int = updateEffectiveUntilAndSyncedAtRawSync(
+        businessId = businessId,
+        id = id,
+        effectiveUntil = effectiveUntil,
+        syncedAt = syncedAt
+    )
+
+    @Query(
+        """
+        UPDATE partner_program_rules
+        SET effective_until = :effectiveUntil,
+            synced_at = :syncedAt
+        WHERE business_id = :businessId
+          AND id = :id
+        """
+    )
+    protected abstract fun updateEffectiveUntilAndSyncedAtRawSync(
+        businessId: String,
+        id: String,
+        effectiveUntil: Long?,
+        syncedAt: Long?
+    ): Int
+
+    internal open fun stageUnverifiedRuleSync(entity: PartnerProgramRuleEntity) {
+        require(entity.syncedAt == null) {
+            "Local/unverified E12 rule staging requires synced_at = NULL."
+        }
+        PartnerProgramRuleConfigValidator.requireValidRuleConfigObject(entity.ruleConfig)
+        insertRawSync(entity)
+    }
+
+    @Transaction
+    internal open fun persistVerifiedCentralRuleSync(
+        verified: VerifiedPartnerProgramRuleSync,
+        createdAtUtcMillis: Long,
+        jcsCanonicalizer: H2JcsCanonicalizer,
+        rowIdGenerator: () -> String
+    ): PartnerRuleResult<PartnerRuleSyncOutcome> {
+        val existingRules = listByCentralRuleSync(verified.businessId, verified.centralRuleId)
+        val sameVersionExisting = existingRules.firstOrNull { it.ruleVersion == verified.ruleVersion }
+
+        if (sameVersionExisting != null) {
+            val storedCanonicalConfig = if (
+                PartnerProgramRuleConfigValidator.validate(sameVersionExisting.ruleConfig)
+                    == PartnerProgramRuleConfigValidator.ValidationResult.Valid
+            ) {
+                when (val jcs = jcsCanonicalizer.canonicalizeToString(sameVersionExisting.ruleConfig)) {
+                    is H2VerificationResult.Verified -> jcs.value
+                    is H2VerificationResult.Rejected -> null
+                }
+            } else {
+                null
+            }
+
+            val matchesPayload = storedCanonicalConfig != null &&
+                storedCanonicalConfig == verified.canonicalRuleConfig &&
+                sameVersionExisting.ruleType == verified.ruleType.name &&
+                sameVersionExisting.effectiveFrom == verified.effectiveFrom &&
+                sameVersionExisting.effectiveUntil == verified.effectiveUntil
+
+            if (!matchesPayload) {
+                return PartnerRuleResult.Rejected(
+                    PartnerRuleFailure.SameVersionConflict(
+                        centralRuleId = verified.centralRuleId,
+                        ruleVersion = verified.ruleVersion
+                    )
+                )
+            }
+
+            if (sameVersionExisting.syncedAt != null) {
+                val domain = sameVersionExisting.toDomainOrNull(storedCanonicalConfig!!)
+                    ?: return PartnerRuleResult.Rejected(
+                        PartnerRuleFailure.CorruptedCachedRule(
+                            sameVersionExisting.id,
+                            "Stored rule '${sameVersionExisting.id}' failed domain mapping."
+                        )
+                    )
+                return PartnerRuleResult.Verified(PartnerRuleSyncOutcome.IdempotentNoOp(domain))
+            }
+
+            val updatedRows = updateEffectiveUntilAndSyncedAtRawSync(
+                businessId = verified.businessId,
+                id = sameVersionExisting.id,
+                effectiveUntil = sameVersionExisting.effectiveUntil,
+                syncedAt = verified.serverSyncedAtUtcMillis
+            )
+            if (updatedRows != 1) {
+                return PartnerRuleResult.Rejected(
+                    PartnerRuleFailure.PersistenceRejected(
+                        "Expected 1 updated row when promoting staged rule to synced, got $updatedRows."
+                    )
+                )
+            }
+            val promoted = getByIdInBusinessSync(verified.businessId, sameVersionExisting.id)!!
+            return PartnerRuleResult.Verified(
+                PartnerRuleSyncOutcome.Persisted(promoted.toDomainOrNull(storedCanonicalConfig!!)!!)
+            )
+        }
+
+        val maxStoredVersion = existingRules.maxOfOrNull { it.ruleVersion }
+        if (maxStoredVersion != null && verified.ruleVersion < maxStoredVersion) {
+            return PartnerRuleResult.Rejected(
+                PartnerRuleFailure.VersionRollback(
+                    centralRuleId = verified.centralRuleId,
+                    incomingVersion = verified.ruleVersion,
+                    storedMaxVersion = maxStoredVersion
+                )
+            )
+        }
+
+        val verifiedEffectiveUntil = verified.effectiveUntil
+        val overlappingRule = existingRules.firstOrNull { existing ->
+            val existingEffectiveUntil = existing.effectiveUntil
+            val bStartsBeforeAEnds = existingEffectiveUntil == null || verified.effectiveFrom < existingEffectiveUntil
+            val aStartsBeforeBEnds = verifiedEffectiveUntil == null || existing.effectiveFrom < verifiedEffectiveUntil
+            bStartsBeforeAEnds && aStartsBeforeBEnds
+        }
+        if (overlappingRule != null) {
+            return PartnerRuleResult.Rejected(
+                PartnerRuleFailure.OverlappingEffectiveInterval(
+                    centralRuleId = verified.centralRuleId,
+                    conflictingRuleId = overlappingRule.id
+                )
+            )
+        }
+
+        val rowId = verified.rowIdForInsert ?: rowIdGenerator()
+        if (rowId.isBlank()) {
+            return PartnerRuleResult.Rejected(
+                PartnerRuleFailure.InvalidInput("id", "Generated rule id must not be blank.")
+            )
+        }
+        if (getByIdSync(rowId) != null) {
+            return PartnerRuleResult.Rejected(
+                PartnerRuleFailure.PersistenceRejected("Rule row id '$rowId' already exists.")
+            )
+        }
+
+        val entity = PartnerProgramRuleEntity(
+            id = rowId,
+            businessId = verified.businessId,
+            centralRuleId = verified.centralRuleId,
+            ruleVersion = verified.ruleVersion,
+            ruleType = verified.ruleType.name,
+            ruleConfig = verified.canonicalRuleConfig,
+            effectiveFrom = verified.effectiveFrom,
+            effectiveUntil = verified.effectiveUntil,
+            syncedAt = verified.serverSyncedAtUtcMillis,
+            createdAt = createdAtUtcMillis
+        )
+        insertRawSync(entity)
+        return PartnerRuleResult.Verified(
+            PartnerRuleSyncOutcome.Persisted(entity.toDomainOrNull(verified.canonicalRuleConfig)!!)
+        )
+    }
 
     @Query("SELECT * FROM partner_program_rules WHERE id = :id LIMIT 1")
     abstract fun getByIdSync(id: String): PartnerProgramRuleEntity?
@@ -127,22 +303,6 @@ abstract class PartnerProgramRuleDao {
         ruleType: String,
         atUtcMillis: Long
     ): List<PartnerProgramRuleEntity>
-
-    @Query(
-        """
-        UPDATE partner_program_rules
-        SET effective_until = :effectiveUntil,
-            synced_at = :syncedAt
-        WHERE business_id = :businessId
-          AND id = :id
-        """
-    )
-    abstract fun updateEffectiveUntilSync(
-        businessId: String,
-        id: String,
-        effectiveUntil: Long?,
-        syncedAt: Long?
-    ): Int
 
     @Query("SELECT COUNT(*) FROM partner_program_rules")
     abstract suspend fun countAll(): Int

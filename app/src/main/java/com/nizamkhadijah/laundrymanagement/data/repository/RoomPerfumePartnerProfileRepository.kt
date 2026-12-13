@@ -2,8 +2,12 @@ package com.nizamkhadijah.laundrymanagement.data.repository
 
 import android.database.sqlite.SQLiteConstraintException
 import android.database.sqlite.SQLiteException
+import android.util.JsonReader
+import android.util.JsonToken
 import com.nizamkhadijah.laundrymanagement.data.local.database.AppDatabase
+import com.nizamkhadijah.laundrymanagement.data.local.entity.AuditLogEntity
 import com.nizamkhadijah.laundrymanagement.data.local.entity.PerfumePartnerProfileEntity
+import com.nizamkhadijah.laundrymanagement.domain.license.H2LicenseContract
 import com.nizamkhadijah.laundrymanagement.domain.partner.AuthenticatedPartnerActivationRequest
 import com.nizamkhadijah.laundrymanagement.domain.partner.CreatePendingPartnerProfileRequest
 import com.nizamkhadijah.laundrymanagement.domain.partner.PartnerClock
@@ -17,10 +21,15 @@ import com.nizamkhadijah.laundrymanagement.domain.partner.RejoinPartnerProfileRe
 import com.nizamkhadijah.laundrymanagement.domain.partner.SystemPartnerClock
 import com.nizamkhadijah.laundrymanagement.domain.partner.VerifiedPartnerActivation
 import com.nizamkhadijah.laundrymanagement.domain.partner.toDomainOrNull
+import java.io.IOException
+import java.io.StringReader
 import java.util.UUID
+import org.json.JSONObject
 
 /**
- * Room-backed repository enforcing E11 `perfume_partner_profiles` contracts (DEC-141).
+ * Room-backed repository enforcing E11 `perfume_partner_profiles` contracts (DEC-141),
+ * including atomic SQLite `sync_id` and `issued_at` anti-replay checks recorded inside
+ * append-only A6 `audit_logs` within the same database transaction.
  */
 class RoomPerfumePartnerProfileRepository(
     private val database: AppDatabase,
@@ -32,6 +41,7 @@ class RoomPerfumePartnerProfileRepository(
     private val writeLock = Any()
     private val businessDao = database.businessDao()
     private val profileDao = database.perfumePartnerProfileDao()
+    private val auditLogDao = database.auditLogDao()
 
     override fun createPendingProfile(
         request: CreatePendingPartnerProfileRequest
@@ -102,7 +112,7 @@ class RoomPerfumePartnerProfileRepository(
                     createdAt = nowUtcMillis,
                     updatedAt = nowUtcMillis
                 )
-                profileDao.insertSync(entity)
+                profileDao.persistNewPendingProfileSync(entity)
                 PartnerProfileResult.Verified(entity.toDomainOrNull()!!)
             }
         }
@@ -148,6 +158,18 @@ class RoomPerfumePartnerProfileRepository(
                 PartnerProfileFailure.InvalidTimestampInvariant("joined_at must be non-negative.")
             )
         }
+        if (verifiedActivation.profileId != null &&
+            request.profileId != null &&
+            verifiedActivation.profileId != request.profileId
+        ) {
+            return PartnerProfileResult.Rejected(
+                PartnerProfileFailure.UnauthorizedActivation(
+                    "Signed proof profile_id '${verifiedActivation.profileId}' does not match request profileId '${request.profileId}'."
+                )
+            )
+        }
+
+        val targetProfileId = request.profileId ?: verifiedActivation.profileId
 
         return synchronized(writeLock) {
             executeWriteTransaction(businessId = businessId, partnerCode = partnerCode) {
@@ -157,14 +179,13 @@ class RoomPerfumePartnerProfileRepository(
                     )
                 }
 
-                val existingById = request.profileId?.let { profileDao.getByIdInBusinessSync(businessId, it) }
-                if (request.profileId != null && existingById == null) {
-                    // If id belongs to another business, fail closed without leaking cross-tenant state.
-                    if (profileDao.getByIdSync(request.profileId) != null) {
+                val existingById = targetProfileId?.let { profileDao.getByIdInBusinessSync(businessId, it) }
+                if (targetProfileId != null && existingById == null) {
+                    if (profileDao.getByIdSync(targetProfileId) != null) {
                         return@executeWriteTransaction PartnerProfileResult.Rejected(
                             PartnerProfileFailure.ProfileNotFound(
                                 businessId = businessId,
-                                reason = "Partner profile '${request.profileId}' not found for business '$businessId'."
+                                reason = "Partner profile '$targetProfileId' not found for business '$businessId'."
                             )
                         )
                     }
@@ -180,7 +201,7 @@ class RoomPerfumePartnerProfileRepository(
                         )
                     )
                 }
-                if (existingById == null && request.profileId != null && existingByCode != null) {
+                if (existingById == null && targetProfileId != null && existingByCode != null) {
                     return@executeWriteTransaction PartnerProfileResult.Rejected(
                         PartnerProfileFailure.ImmutableIdentityViolation(
                             field = "id",
@@ -190,6 +211,23 @@ class RoomPerfumePartnerProfileRepository(
                 }
 
                 val existing = existingById ?: existingByCode
+
+                // Atomic anti-replay check on (business_id, sync_id) BEFORE applying any state transition.
+                val consumedForSyncId = auditLogDao.listByCorrelationSync(
+                    businessId = businessId,
+                    action = ACTION_E11_PARTNER_ACTIVATION_SYNC,
+                    entityType = ENTITY_TYPE_E11_PROFILE,
+                    correlationId = verifiedActivation.syncId
+                )
+                if (consumedForSyncId.isNotEmpty()) {
+                    return@executeWriteTransaction handleReplayedSyncId(
+                        consumedForSyncId = consumedForSyncId,
+                        verifiedActivation = verifiedActivation,
+                        existing = existing,
+                        partnerCode = partnerCode
+                    )
+                }
+
                 if (existing != null) {
                     val currentStatus = PartnerProfileStatus.fromWireValueOrNull(existing.partnerStatus)
                         ?: return@executeWriteTransaction PartnerProfileResult.Rejected(
@@ -212,6 +250,17 @@ class RoomPerfumePartnerProfileRepository(
                         )
                     }
 
+                    val effectiveJoinedAt = existing.joinedAt ?: request.joinedAtUtcMillis
+                    if (effectiveJoinedAt != null &&
+                        (nowUtcMillis < effectiveJoinedAt || verifiedActivation.issuedAtUtcMillis < effectiveJoinedAt)
+                    ) {
+                        return@executeWriteTransaction PartnerProfileResult.Rejected(
+                            PartnerProfileFailure.InvalidTimestampInvariant(
+                                "Activation or proof timestamp precedes joined_at ($effectiveJoinedAt)."
+                            )
+                        )
+                    }
+
                     if (nowUtcMillis < existing.updatedAt) {
                         return@executeWriteTransaction PartnerProfileResult.Rejected(
                             PartnerProfileFailure.InvalidTimestampInvariant(
@@ -220,11 +269,43 @@ class RoomPerfumePartnerProfileRepository(
                         )
                     }
 
-                    val effectiveJoinedAt = existing.joinedAt ?: request.joinedAtUtcMillis
-                    if (effectiveJoinedAt != null && nowUtcMillis < effectiveJoinedAt) {
+                    if (verifiedActivation.issuedAtUtcMillis < existing.updatedAt) {
                         return@executeWriteTransaction PartnerProfileResult.Rejected(
-                            PartnerProfileFailure.InvalidTimestampInvariant(
-                                "Activation timestamp ($nowUtcMillis) cannot precede joined_at ($effectiveJoinedAt)."
+                            PartnerProfileFailure.StaleActivationProof(
+                                syncId = verifiedActivation.syncId,
+                                issuedAtUtcMillis = verifiedActivation.issuedAtUtcMillis,
+                                reason = "Activation proof issued_at (${verifiedActivation.issuedAtUtcMillis}) precedes profile updated_at (${existing.updatedAt})."
+                            )
+                        )
+                    }
+                    if (currentStatus == PartnerProfileStatus.SUSPENDED &&
+                        verifiedActivation.issuedAtUtcMillis <= existing.updatedAt
+                    ) {
+                        return@executeWriteTransaction PartnerProfileResult.Rejected(
+                            PartnerProfileFailure.StaleActivationProof(
+                                syncId = verifiedActivation.syncId,
+                                issuedAtUtcMillis = verifiedActivation.issuedAtUtcMillis,
+                                reason = "Reactivation from SUSPENDED requires issued_at (${verifiedActivation.issuedAtUtcMillis}) strictly greater than suspension updated_at (${existing.updatedAt})."
+                            )
+                        )
+                    }
+
+                    val priorLogs = auditLogDao.listByEntitySync(
+                        businessId = businessId,
+                        action = ACTION_E11_PARTNER_ACTIVATION_SYNC,
+                        entityType = ENTITY_TYPE_E11_PROFILE,
+                        entityId = existing.id
+                    )
+                    val maxPriorIssuedAt = when (val parsed = extractMaxIssuedAt(priorLogs)) {
+                        is PartnerProfileResult.Verified -> parsed.value
+                        is PartnerProfileResult.Rejected -> return@executeWriteTransaction parsed
+                    }
+                    if (maxPriorIssuedAt != null && verifiedActivation.issuedAtUtcMillis <= maxPriorIssuedAt) {
+                        return@executeWriteTransaction PartnerProfileResult.Rejected(
+                            PartnerProfileFailure.StaleActivationProof(
+                                syncId = verifiedActivation.syncId,
+                                issuedAtUtcMillis = verifiedActivation.issuedAtUtcMillis,
+                                reason = "Activation proof issued_at (${verifiedActivation.issuedAtUtcMillis}) is not strictly newer than prior consumed issued_at ($maxPriorIssuedAt)."
                             )
                         )
                     }
@@ -239,6 +320,15 @@ class RoomPerfumePartnerProfileRepository(
                     }
 
                     if (currentStatus == PartnerProfileStatus.ACTIVE) {
+                        recordActivationLedgerEntry(
+                            businessId = businessId,
+                            profileId = existing.id,
+                            beforeStatus = currentStatus.name,
+                            resultingStatus = PartnerProfileStatus.ACTIVE.name,
+                            verifiedActivation = verifiedActivation,
+                            createdAtUtcMillis = nowUtcMillis,
+                            idempotentNoOp = true
+                        )
                         return@executeWriteTransaction PartnerProfileResult.Verified(existing.toDomainOrNull()!!)
                     }
 
@@ -249,12 +339,25 @@ class RoomPerfumePartnerProfileRepository(
                         terminatedAt = null,
                         updatedAt = nowUtcMillis
                     )
-                    val rows = profileDao.updateSync(updated)
+                    val rows = profileDao.persistAuthenticatedActivationSync(
+                        verified = verifiedActivation,
+                        targetEntity = updated,
+                        isInsert = false
+                    )
                     if (rows != 1) {
                         return@executeWriteTransaction PartnerProfileResult.Rejected(
                             PartnerProfileFailure.PersistenceRejected("Expected 1 updated row, got $rows.")
                         )
                     }
+                    recordActivationLedgerEntry(
+                        businessId = businessId,
+                        profileId = updated.id,
+                        beforeStatus = currentStatus.name,
+                        resultingStatus = PartnerProfileStatus.ACTIVE.name,
+                        verifiedActivation = verifiedActivation,
+                        createdAtUtcMillis = nowUtcMillis,
+                        idempotentNoOp = false
+                    )
                     return@executeWriteTransaction PartnerProfileResult.Verified(updated.toDomainOrNull()!!)
                 }
 
@@ -267,20 +370,34 @@ class RoomPerfumePartnerProfileRepository(
                 }
 
                 val effectiveJoinedAt = request.joinedAtUtcMillis ?: nowUtcMillis
-                if (nowUtcMillis < effectiveJoinedAt) {
+                if (nowUtcMillis < effectiveJoinedAt || verifiedActivation.issuedAtUtcMillis < effectiveJoinedAt) {
                     return@executeWriteTransaction PartnerProfileResult.Rejected(
                         PartnerProfileFailure.InvalidTimestampInvariant(
-                            "Activation timestamp ($nowUtcMillis) cannot precede joined_at ($effectiveJoinedAt)."
+                            "Activation or proof timestamp precedes joined_at ($effectiveJoinedAt)."
                         )
                     )
                 }
 
-                val newId = request.profileId ?: uuidGenerator()
+                val newId = targetProfileId ?: uuidGenerator()
                 if (newId.isBlank()) {
                     return@executeWriteTransaction PartnerProfileResult.Rejected(
                         PartnerProfileFailure.InvalidInput("id", "Generated profile id must not be blank.")
                     )
                 }
+                val priorLogsForNewId = auditLogDao.listByEntitySync(
+                    businessId = businessId,
+                    action = ACTION_E11_PARTNER_ACTIVATION_SYNC,
+                    entityType = ENTITY_TYPE_E11_PROFILE,
+                    entityId = newId
+                )
+                if (priorLogsForNewId.isNotEmpty()) {
+                    return@executeWriteTransaction PartnerProfileResult.Rejected(
+                        PartnerProfileFailure.CorruptedReplayState(
+                            "Orphan replay ledger entries exist for uncreated profile id '$newId'."
+                        )
+                    )
+                }
+
                 val newEntity = PerfumePartnerProfileEntity(
                     id = newId,
                     businessId = businessId,
@@ -292,10 +409,168 @@ class RoomPerfumePartnerProfileRepository(
                     createdAt = nowUtcMillis,
                     updatedAt = nowUtcMillis
                 )
-                profileDao.insertSync(newEntity)
+                profileDao.persistAuthenticatedActivationSync(
+                    verified = verifiedActivation,
+                    targetEntity = newEntity,
+                    isInsert = true
+                )
+                recordActivationLedgerEntry(
+                    businessId = businessId,
+                    profileId = newEntity.id,
+                    beforeStatus = null,
+                    resultingStatus = PartnerProfileStatus.ACTIVE.name,
+                    verifiedActivation = verifiedActivation,
+                    createdAtUtcMillis = nowUtcMillis,
+                    idempotentNoOp = false
+                )
                 PartnerProfileResult.Verified(newEntity.toDomainOrNull()!!)
             }
         }
+    }
+
+    private fun handleReplayedSyncId(
+        consumedForSyncId: List<AuditLogEntity>,
+        verifiedActivation: VerifiedPartnerActivation,
+        existing: PerfumePartnerProfileEntity?,
+        partnerCode: String
+    ): PartnerProfileResult<PerfumePartnerProfile> {
+        if (consumedForSyncId.size > 1) {
+            return PartnerProfileResult.Rejected(
+                PartnerProfileFailure.CorruptedReplayState(
+                    "Multiple consumed activation entries exist for sync_id '${verifiedActivation.syncId}'."
+                )
+            )
+        }
+        val log = consumedForSyncId.single()
+        val ledger = parseActivationLedgerJson(log.afterData)
+            ?: return PartnerProfileResult.Rejected(
+                PartnerProfileFailure.CorruptedReplayState(
+                    "Corrupted activation replay ledger for sync_id '${verifiedActivation.syncId}'."
+                )
+            )
+
+        if (existing == null ||
+            log.entityId != existing.id ||
+            ledger.syncId != verifiedActivation.syncId ||
+            ledger.partnerCode != partnerCode ||
+            ledger.issuedAt != verifiedActivation.issuedAtUtcMillis ||
+            ledger.claimsSha256 != verifiedActivation.claimsSha256Hex
+        ) {
+            return PartnerProfileResult.Rejected(
+                PartnerProfileFailure.ReplayDetected(
+                    syncId = verifiedActivation.syncId,
+                    reason = "sync_id '${verifiedActivation.syncId}' was already consumed with a different profile or payload."
+                )
+            )
+        }
+
+        val currentStatus = PartnerProfileStatus.fromWireValueOrNull(existing.partnerStatus)
+            ?: return PartnerProfileResult.Rejected(
+                PartnerProfileFailure.InvalidStatus(
+                    existing.partnerStatus,
+                    "Corrupted stored partner_status '${existing.partnerStatus}'."
+                )
+            )
+        if (currentStatus == PartnerProfileStatus.TERMINATED) {
+            return PartnerProfileResult.Rejected(
+                PartnerProfileFailure.TerminatedProfileImmutable(existing.id)
+            )
+        }
+        if (currentStatus != PartnerProfileStatus.ACTIVE) {
+            return PartnerProfileResult.Rejected(
+                PartnerProfileFailure.ReplayDetected(
+                    syncId = verifiedActivation.syncId,
+                    reason = "Replayed sync_id '${verifiedActivation.syncId}' cannot reactivate profile '${existing.id}' in status '${currentStatus.name}'."
+                )
+            )
+        }
+
+        val entityLogs = auditLogDao.listByEntitySync(
+            businessId = verifiedActivation.businessId,
+            action = ACTION_E11_PARTNER_ACTIVATION_SYNC,
+            entityType = ENTITY_TYPE_E11_PROFILE,
+            entityId = existing.id
+        )
+        for (otherLog in entityLogs) {
+            val otherLedger = parseActivationLedgerJson(otherLog.afterData)
+                ?: return PartnerProfileResult.Rejected(
+                    PartnerProfileFailure.CorruptedReplayState(
+                        "Corrupted entity activation history for profile '${existing.id}'."
+                    )
+                )
+            if (otherLedger.syncId != verifiedActivation.syncId &&
+                (otherLedger.issuedAt > ledger.issuedAt || otherLog.createdAt > log.createdAt)
+            ) {
+                return PartnerProfileResult.Rejected(
+                    PartnerProfileFailure.ReplayDetected(
+                        syncId = verifiedActivation.syncId,
+                        reason = "Superseded sync_id '${verifiedActivation.syncId}' cannot be replayed."
+                    )
+                )
+            }
+        }
+
+        // Exact matching proof while profile remains on the same ACTIVE state -> safe idempotent no-op.
+        return PartnerProfileResult.Verified(existing.toDomainOrNull()!!)
+    }
+
+    private fun extractMaxIssuedAt(logs: List<AuditLogEntity>): PartnerProfileResult<Long?> {
+        var maxIssuedAt: Long? = null
+        for (log in logs) {
+            val record = parseActivationLedgerJson(log.afterData)
+                ?: return PartnerProfileResult.Rejected(
+                    PartnerProfileFailure.CorruptedReplayState(
+                        "Corrupted activation replay ledger entry '${log.id}'."
+                    )
+                )
+            if (maxIssuedAt == null || record.issuedAt > maxIssuedAt) {
+                maxIssuedAt = record.issuedAt
+            }
+        }
+        return PartnerProfileResult.Verified(maxIssuedAt)
+    }
+
+    private fun recordActivationLedgerEntry(
+        businessId: String,
+        profileId: String,
+        beforeStatus: String?,
+        resultingStatus: String,
+        verifiedActivation: VerifiedPartnerActivation,
+        createdAtUtcMillis: Long,
+        idempotentNoOp: Boolean
+    ) {
+        val logId = uuidGenerator()
+        require(logId.isNotBlank()) { "Generated audit_log id must not be blank." }
+        val afterJson = JSONObject().apply {
+            put("schema_version", REPLAY_LEDGER_SCHEMA_V1)
+            put("sync_id", verifiedActivation.syncId)
+            put("partner_code", verifiedActivation.partnerCode)
+            put("issued_at", verifiedActivation.issuedAtUtcMillis)
+            put("signing_key_id", verifiedActivation.signingKeyId)
+            put("claims_sha256", verifiedActivation.claimsSha256Hex)
+            put("resulting_status", resultingStatus)
+            put("idempotent_no_op", idempotentNoOp)
+        }.toString()
+        val beforeJson = beforeStatus?.let { status ->
+            JSONObject().put("partner_status", status).toString()
+        }
+        auditLogDao.insertSync(
+            AuditLogEntity(
+                id = logId,
+                businessId = businessId,
+                actorUserId = null,
+                actorType = "SYSTEM",
+                action = ACTION_E11_PARTNER_ACTIVATION_SYNC,
+                entityType = ENTITY_TYPE_E11_PROFILE,
+                entityId = profileId,
+                beforeData = beforeJson,
+                afterData = afterJson,
+                reason = "E11 authenticated server activation sync",
+                deviceId = null,
+                correlationId = verifiedActivation.syncId,
+                createdAt = createdAtUtcMillis
+            )
+        )
     }
 
     override fun suspendProfile(
@@ -366,7 +641,7 @@ class RoomPerfumePartnerProfileRepository(
                     partnerStatus = PartnerProfileStatus.SUSPENDED.name,
                     updatedAt = nowUtcMillis
                 )
-                val rows = profileDao.updateSync(updated)
+                val rows = profileDao.persistNonActiveTransitionSync(updated)
                 if (rows != 1) {
                     return@executeWriteTransaction PartnerProfileResult.Rejected(
                         PartnerProfileFailure.PersistenceRejected("Expected 1 updated row, got $rows.")
@@ -443,7 +718,7 @@ class RoomPerfumePartnerProfileRepository(
                     terminatedAt = nowUtcMillis,
                     updatedAt = nowUtcMillis
                 )
-                val rows = profileDao.updateSync(updated)
+                val rows = profileDao.persistNonActiveTransitionSync(updated)
                 if (rows != 1) {
                     return@executeWriteTransaction PartnerProfileResult.Rejected(
                         PartnerProfileFailure.PersistenceRejected("Expected 1 updated row, got $rows.")
@@ -552,7 +827,7 @@ class RoomPerfumePartnerProfileRepository(
                     createdAt = nowUtcMillis,
                     updatedAt = nowUtcMillis
                 )
-                profileDao.insertSync(newEntity)
+                profileDao.persistNewPendingProfileSync(newEntity)
                 PartnerProfileResult.Verified(newEntity.toDomainOrNull()!!)
             }
         }
@@ -721,5 +996,112 @@ class RoomPerfumePartnerProfileRepository(
                 )
             )
         }
+    }
+
+    private data class ActivationReplayLedgerRecord(
+        val schemaVersion: Int,
+        val syncId: String,
+        val partnerCode: String,
+        val issuedAt: Long,
+        val signingKeyId: String,
+        val claimsSha256: String,
+        val resultingStatus: String,
+        val idempotentNoOp: Boolean
+    )
+
+    private fun parseActivationLedgerJson(rawJson: String?): ActivationReplayLedgerRecord? {
+        if (rawJson.isNullOrBlank()) return null
+        return try {
+            var schemaVersion: Int? = null
+            var syncId: String? = null
+            var partnerCode: String? = null
+            var issuedAt: Long? = null
+            var signingKeyId: String? = null
+            var claimsSha256: String? = null
+            var resultingStatus: String? = null
+            var idempotentNoOp: Boolean? = null
+
+            JsonReader(StringReader(rawJson)).use { reader ->
+                reader.isLenient = false
+                if (reader.peek() != JsonToken.BEGIN_OBJECT) return null
+                reader.beginObject()
+                val seen = HashSet<String>()
+                while (reader.hasNext()) {
+                    val key = reader.nextName()
+                    if (!seen.add(key)) return null
+                    when (key) {
+                        "schema_version" -> {
+                            val v = readExactLong(reader) ?: return null
+                            if (v != REPLAY_LEDGER_SCHEMA_V1.toLong()) return null
+                            schemaVersion = v.toInt()
+                        }
+                        "sync_id" -> syncId = readNonBlankString(reader) ?: return null
+                        "partner_code" -> partnerCode = readNonBlankString(reader) ?: return null
+                        "issued_at" -> {
+                            val v = readExactLong(reader) ?: return null
+                            if (v < 0L || v > H2LicenseContract.MAX_SAFE_JCS_INTEGER) return null
+                            issuedAt = v
+                        }
+                        "signing_key_id" -> signingKeyId = readNonBlankString(reader) ?: return null
+                        "claims_sha256" -> claimsSha256 = readNonBlankString(reader) ?: return null
+                        "resulting_status" -> resultingStatus = readNonBlankString(reader) ?: return null
+                        "idempotent_no_op" -> {
+                            if (reader.peek() != JsonToken.BOOLEAN) return null
+                            idempotentNoOp = reader.nextBoolean()
+                        }
+                        else -> return null
+                    }
+                }
+                reader.endObject()
+                if (reader.peek() != JsonToken.END_DOCUMENT) return null
+            }
+
+            if (schemaVersion == null ||
+                syncId == null ||
+                partnerCode == null ||
+                issuedAt == null ||
+                signingKeyId == null ||
+                claimsSha256 == null ||
+                resultingStatus == null ||
+                idempotentNoOp == null
+            ) {
+                return null
+            }
+
+            ActivationReplayLedgerRecord(
+                schemaVersion = schemaVersion!!,
+                syncId = syncId!!,
+                partnerCode = partnerCode!!,
+                issuedAt = issuedAt!!,
+                signingKeyId = signingKeyId!!,
+                claimsSha256 = claimsSha256!!,
+                resultingStatus = resultingStatus!!,
+                idempotentNoOp = idempotentNoOp!!
+            )
+        } catch (_: IOException) {
+            null
+        } catch (_: IllegalStateException) {
+            null
+        }
+    }
+
+    private fun readNonBlankString(reader: JsonReader): String? {
+        if (reader.peek() != JsonToken.STRING) return null
+        val s = reader.nextString()
+        return if (s.isBlank()) null else s
+    }
+
+    private fun readExactLong(reader: JsonReader): Long? {
+        if (reader.peek() != JsonToken.NUMBER) return null
+        val raw = reader.nextString()
+        if (!EXACT_INT_REGEX.matches(raw)) return null
+        return raw.toLongOrNull()
+    }
+
+    companion object {
+        internal const val ACTION_E11_PARTNER_ACTIVATION_SYNC = "E11_PARTNER_ACTIVATION_SYNC"
+        internal const val ENTITY_TYPE_E11_PROFILE = "PERFUME_PARTNER_PROFILE"
+        private const val REPLAY_LEDGER_SCHEMA_V1 = 1
+        private val EXACT_INT_REGEX = Regex("^(?:0|[1-9]\\d*)$")
     }
 }

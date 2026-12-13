@@ -149,6 +149,21 @@ sealed interface PartnerProfileFailure {
         override val reason: String
     ) : PartnerProfileFailure
 
+    data class ReplayDetected(
+        val syncId: String,
+        override val reason: String
+    ) : PartnerProfileFailure
+
+    data class StaleActivationProof(
+        val syncId: String,
+        val issuedAtUtcMillis: Long,
+        override val reason: String
+    ) : PartnerProfileFailure
+
+    data class CorruptedReplayState(
+        override val reason: String
+    ) : PartnerProfileFailure
+
     data class PersistenceRejected(
         override val reason: String
     ) : PartnerProfileFailure

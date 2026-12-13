@@ -6,16 +6,22 @@ import com.nizamkhadijah.laundrymanagement.data.local.database.AppDatabase
 import com.nizamkhadijah.laundrymanagement.data.local.entity.PartnerProgramRuleEntity
 import com.nizamkhadijah.laundrymanagement.domain.license.H2JcsCanonicalizer
 import com.nizamkhadijah.laundrymanagement.domain.license.H2VerificationResult
+import com.nizamkhadijah.laundrymanagement.domain.partner.CentralPartnerRuleSyncEnvelope
 import com.nizamkhadijah.laundrymanagement.domain.partner.PartnerClock
+import com.nizamkhadijah.laundrymanagement.domain.partner.PartnerCreditRuleBusinessValidator
 import com.nizamkhadijah.laundrymanagement.domain.partner.PartnerProgramRule
 import com.nizamkhadijah.laundrymanagement.domain.partner.PartnerProgramRuleConfigValidator
 import com.nizamkhadijah.laundrymanagement.domain.partner.PartnerProgramRuleRepository
+import com.nizamkhadijah.laundrymanagement.domain.partner.PartnerProgramRuleSyncAuthenticator
 import com.nizamkhadijah.laundrymanagement.domain.partner.PartnerRuleFailure
 import com.nizamkhadijah.laundrymanagement.domain.partner.PartnerRuleResult
 import com.nizamkhadijah.laundrymanagement.domain.partner.PartnerRuleSyncOutcome
 import com.nizamkhadijah.laundrymanagement.domain.partner.PartnerRuleType
-import com.nizamkhadijah.laundrymanagement.domain.partner.SyncPartnerProgramRuleRequest
 import com.nizamkhadijah.laundrymanagement.domain.partner.SystemPartnerClock
+import com.nizamkhadijah.laundrymanagement.domain.partner.UncontractedCreditRuleBusinessValidator
+import com.nizamkhadijah.laundrymanagement.domain.partner.UnprovisionedPartnerProgramRuleSyncAuthenticator
+import com.nizamkhadijah.laundrymanagement.domain.partner.UntrustedPartnerProgramRuleDraft
+import com.nizamkhadijah.laundrymanagement.domain.partner.toDomainOrNull
 import java.util.UUID
 
 /**
@@ -24,6 +30,10 @@ import java.util.UUID
 class RoomPartnerProgramRuleRepository(
     private val database: AppDatabase,
     private val jcsCanonicalizer: H2JcsCanonicalizer,
+    private val centralSyncAuthenticator: PartnerProgramRuleSyncAuthenticator =
+        UnprovisionedPartnerProgramRuleSyncAuthenticator(),
+    private val creditBusinessValidator: PartnerCreditRuleBusinessValidator =
+        UncontractedCreditRuleBusinessValidator,
     private val clock: PartnerClock = SystemPartnerClock,
     private val uuidGenerator: () -> String = { UUID.randomUUID().toString() }
 ) : PartnerProgramRuleRepository {
@@ -32,11 +42,11 @@ class RoomPartnerProgramRuleRepository(
     private val businessDao = database.businessDao()
     private val ruleDao = database.partnerProgramRuleDao()
 
-    override fun syncRule(
-        request: SyncPartnerProgramRuleRequest
-    ): PartnerRuleResult<PartnerRuleSyncOutcome> {
-        val businessId = request.businessId
-        val centralRuleId = request.centralRuleId.trim()
+    override fun stageUnverifiedRule(
+        draft: UntrustedPartnerProgramRuleDraft
+    ): PartnerRuleResult<PartnerProgramRule> {
+        val businessId = draft.businessId
+        val centralRuleId = draft.centralRuleId.trim()
         if (businessId.isBlank()) {
             return PartnerRuleResult.Rejected(
                 PartnerRuleFailure.InvalidInput("business_id", "business_id must not be blank.")
@@ -47,32 +57,32 @@ class RoomPartnerProgramRuleRepository(
                 PartnerRuleFailure.InvalidInput("central_rule_id", "central_rule_id must not be blank.")
             )
         }
-        if (request.rowIdForInsert != null && request.rowIdForInsert.isBlank()) {
+        if (draft.rowIdForInsert != null && draft.rowIdForInsert.isBlank()) {
             return PartnerRuleResult.Rejected(
                 PartnerRuleFailure.InvalidInput("id", "Rule row id must not be blank when provided.")
             )
         }
-        if (request.ruleVersion <= 0L) {
-            return PartnerRuleResult.Rejected(PartnerRuleFailure.InvalidRuleVersion(request.ruleVersion))
+        if (draft.ruleVersion <= 0L) {
+            return PartnerRuleResult.Rejected(PartnerRuleFailure.InvalidRuleVersion(draft.ruleVersion))
         }
-        val parsedRuleType = PartnerRuleType.fromWireValueOrNull(request.ruleType)
-            ?: return PartnerRuleResult.Rejected(PartnerRuleFailure.InvalidRuleType(request.ruleType))
+        val parsedRuleType = PartnerRuleType.fromWireValueOrNull(draft.ruleType)
+            ?: return PartnerRuleResult.Rejected(PartnerRuleFailure.InvalidRuleType(draft.ruleType))
 
-        if (request.effectiveFrom < 0L) {
+        if (draft.effectiveFrom < 0L) {
             return PartnerRuleResult.Rejected(
                 PartnerRuleFailure.InvalidEffectiveInterval(
-                    effectiveFrom = request.effectiveFrom,
-                    effectiveUntil = request.effectiveUntil,
-                    reason = "effective_from must be non-negative (received ${request.effectiveFrom})."
+                    effectiveFrom = draft.effectiveFrom,
+                    effectiveUntil = draft.effectiveUntil,
+                    reason = "effective_from must be non-negative (received ${draft.effectiveFrom})."
                 )
             )
         }
-        if (request.effectiveUntil != null && request.effectiveUntil <= request.effectiveFrom) {
+        if (draft.effectiveUntil != null && draft.effectiveUntil <= draft.effectiveFrom) {
             return PartnerRuleResult.Rejected(
                 PartnerRuleFailure.InvalidEffectiveInterval(
-                    effectiveFrom = request.effectiveFrom,
-                    effectiveUntil = request.effectiveUntil,
-                    reason = "effective_until (${request.effectiveUntil}) must be strictly greater than effective_from (${request.effectiveFrom})."
+                    effectiveFrom = draft.effectiveFrom,
+                    effectiveUntil = draft.effectiveUntil,
+                    reason = "effective_until (${draft.effectiveUntil}) must be strictly greater than effective_from (${draft.effectiveFrom})."
                 )
             )
         }
@@ -83,21 +93,15 @@ class RoomPartnerProgramRuleRepository(
                 PartnerRuleFailure.InvalidTimestamp("clock", "Current UTC time must be non-negative.")
             )
         }
-        val effectiveSyncedAt = request.syncedAt ?: nowUtcMillis
-        if (effectiveSyncedAt < 0L) {
-            return PartnerRuleResult.Rejected(
-                PartnerRuleFailure.InvalidTimestamp("synced_at", "synced_at must be non-negative.")
-            )
-        }
 
-        val canonicalConfig = when (val configValidation = validateAndCanonicalizeConfig(request.ruleConfig)) {
+        val canonicalConfig = when (val configValidation = validateAndCanonicalizeConfig(draft.ruleConfig)) {
             is PartnerRuleResult.Verified -> configValidation.value
             is PartnerRuleResult.Rejected -> return configValidation
         }
 
         return synchronized(writeLock) {
             try {
-                database.runInTransaction<PartnerRuleResult<PartnerRuleSyncOutcome>> {
+                database.runInTransaction<PartnerRuleResult<PartnerProgramRule>> {
                     if (businessDao.getBusinessByIdSync(businessId) == null) {
                         return@runInTransaction PartnerRuleResult.Rejected(
                             PartnerRuleFailure.BusinessNotFound(businessId)
@@ -105,7 +109,7 @@ class RoomPartnerProgramRuleRepository(
                     }
 
                     val existingRules = ruleDao.listByCentralRuleSync(businessId, centralRuleId)
-                    val sameVersionExisting = existingRules.firstOrNull { it.ruleVersion == request.ruleVersion }
+                    val sameVersionExisting = existingRules.firstOrNull { it.ruleVersion == draft.ruleVersion }
 
                     if (sameVersionExisting != null) {
                         val storedCanonicalConfig = when (
@@ -117,58 +121,34 @@ class RoomPartnerProgramRuleRepository(
                         val matchesPayload = storedCanonicalConfig != null &&
                             storedCanonicalConfig == canonicalConfig &&
                             sameVersionExisting.ruleType == parsedRuleType.name &&
-                            sameVersionExisting.effectiveFrom == request.effectiveFrom &&
-                            sameVersionExisting.effectiveUntil == request.effectiveUntil
+                            sameVersionExisting.effectiveFrom == draft.effectiveFrom &&
+                            sameVersionExisting.effectiveUntil == draft.effectiveUntil
 
                         if (!matchesPayload) {
                             return@runInTransaction PartnerRuleResult.Rejected(
                                 PartnerRuleFailure.SameVersionConflict(
                                     centralRuleId = centralRuleId,
-                                    ruleVersion = request.ruleVersion
+                                    ruleVersion = draft.ruleVersion
                                 )
                             )
                         }
 
-                        if (sameVersionExisting.syncedAt != null) {
-                            val domain = sameVersionExisting.toDomainOrNull(storedCanonicalConfig!!)
-                                ?: return@runInTransaction PartnerRuleResult.Rejected(
-                                    PartnerRuleFailure.CorruptedCachedRule(
-                                        sameVersionExisting.id,
-                                        "Stored rule '${sameVersionExisting.id}' failed domain mapping."
-                                    )
-                                )
-                            return@runInTransaction PartnerRuleResult.Verified(
-                                PartnerRuleSyncOutcome.IdempotentNoOp(domain)
-                            )
-                        }
-
-                        // Identical payload previously stored with synced_at = NULL -> promote to synced atomically
-                        val updatedRows = ruleDao.updateEffectiveUntilSync(
-                            businessId = businessId,
-                            id = sameVersionExisting.id,
-                            effectiveUntil = sameVersionExisting.effectiveUntil,
-                            syncedAt = effectiveSyncedAt
-                        )
-                        if (updatedRows != 1) {
-                            return@runInTransaction PartnerRuleResult.Rejected(
-                                PartnerRuleFailure.PersistenceRejected(
-                                    "Expected 1 updated row when marking synced_at, got $updatedRows."
+                        val domain = sameVersionExisting.toDomainOrNull(storedCanonicalConfig!!)
+                            ?: return@runInTransaction PartnerRuleResult.Rejected(
+                                PartnerRuleFailure.CorruptedCachedRule(
+                                    sameVersionExisting.id,
+                                    "Stored rule '${sameVersionExisting.id}' failed domain mapping."
                                 )
                             )
-                        }
-                        val syncedEntity = ruleDao.getByIdInBusinessSync(businessId, sameVersionExisting.id)!!
-                        val domain = syncedEntity.toDomainOrNull(storedCanonicalConfig!!)!!
-                        return@runInTransaction PartnerRuleResult.Verified(
-                            PartnerRuleSyncOutcome.Persisted(domain)
-                        )
+                        return@runInTransaction PartnerRuleResult.Verified(domain)
                     }
 
                     val maxStoredVersion = existingRules.maxOfOrNull { it.ruleVersion }
-                    if (maxStoredVersion != null && request.ruleVersion < maxStoredVersion) {
+                    if (maxStoredVersion != null && draft.ruleVersion < maxStoredVersion) {
                         return@runInTransaction PartnerRuleResult.Rejected(
                             PartnerRuleFailure.VersionRollback(
                                 centralRuleId = centralRuleId,
-                                incomingVersion = request.ruleVersion,
+                                incomingVersion = draft.ruleVersion,
                                 storedMaxVersion = maxStoredVersion
                             )
                         )
@@ -178,8 +158,8 @@ class RoomPartnerProgramRuleRepository(
                         intervalsOverlap(
                             aFrom = existing.effectiveFrom,
                             aUntil = existing.effectiveUntil,
-                            bFrom = request.effectiveFrom,
-                            bUntil = request.effectiveUntil
+                            bFrom = draft.effectiveFrom,
+                            bUntil = draft.effectiveUntil
                         )
                     }
                     if (overlappingRule != null) {
@@ -191,7 +171,7 @@ class RoomPartnerProgramRuleRepository(
                         )
                     }
 
-                    val rowId = request.rowIdForInsert ?: uuidGenerator()
+                    val rowId = draft.rowIdForInsert ?: uuidGenerator()
                     if (rowId.isBlank()) {
                         return@runInTransaction PartnerRuleResult.Rejected(
                             PartnerRuleFailure.InvalidInput("id", "Generated rule id must not be blank.")
@@ -207,17 +187,62 @@ class RoomPartnerProgramRuleRepository(
                         id = rowId,
                         businessId = businessId,
                         centralRuleId = centralRuleId,
-                        ruleVersion = request.ruleVersion,
+                        ruleVersion = draft.ruleVersion,
                         ruleType = parsedRuleType.name,
                         ruleConfig = canonicalConfig,
-                        effectiveFrom = request.effectiveFrom,
-                        effectiveUntil = request.effectiveUntil,
-                        syncedAt = effectiveSyncedAt,
+                        effectiveFrom = draft.effectiveFrom,
+                        effectiveUntil = draft.effectiveUntil,
+                        syncedAt = null,
                         createdAt = nowUtcMillis
                     )
-                    ruleDao.insertSync(entity)
-                    PartnerRuleResult.Verified(
-                        PartnerRuleSyncOutcome.Persisted(entity.toDomainOrNull(canonicalConfig)!!)
+                    ruleDao.stageUnverifiedRuleSync(entity)
+                    PartnerRuleResult.Verified(entity.toDomainOrNull(canonicalConfig)!!)
+                }
+            } catch (e: SQLiteConstraintException) {
+                PartnerRuleResult.Rejected(
+                    PartnerRuleFailure.PersistenceRejected(
+                        "SQLite constraint rejected E12 unverified staging: ${e.message ?: "constraint violation"}"
+                    )
+                )
+            } catch (e: SQLiteException) {
+                PartnerRuleResult.Rejected(
+                    PartnerRuleFailure.PersistenceRejected(
+                        "SQLite rejected E12 unverified staging: ${e.message ?: "database error"}"
+                    )
+                )
+            }
+        }
+    }
+
+    override fun syncCentralRule(
+        envelope: CentralPartnerRuleSyncEnvelope
+    ): PartnerRuleResult<PartnerRuleSyncOutcome> {
+        val nowUtcMillis = clock.nowUtcMillis()
+        if (nowUtcMillis < 0L) {
+            return PartnerRuleResult.Rejected(
+                PartnerRuleFailure.InvalidTimestamp("clock", "Current UTC time must be non-negative.")
+            )
+        }
+        val verified = when (
+            val auth = centralSyncAuthenticator.authenticateCentralSync(envelope, nowUtcMillis)
+        ) {
+            is PartnerRuleResult.Verified -> auth.value
+            is PartnerRuleResult.Rejected -> return auth
+        }
+
+        return synchronized(writeLock) {
+            try {
+                database.runInTransaction<PartnerRuleResult<PartnerRuleSyncOutcome>> {
+                    if (businessDao.getBusinessByIdSync(verified.businessId) == null) {
+                        return@runInTransaction PartnerRuleResult.Rejected(
+                            PartnerRuleFailure.BusinessNotFound(verified.businessId)
+                        )
+                    }
+                    ruleDao.persistVerifiedCentralRuleSync(
+                        verified = verified,
+                        createdAtUtcMillis = nowUtcMillis,
+                        jcsCanonicalizer = jcsCanonicalizer,
+                        rowIdGenerator = uuidGenerator
                     )
                 }
             } catch (e: SQLiteConstraintException) {
@@ -315,6 +340,17 @@ class RoomPartnerProgramRuleRepository(
                 PartnerRuleFailure.PersistenceRejected("SQLite read failed: ${e.message ?: "error"}")
             )
         }
+    }
+
+    override fun selectOperationalCreditRule(
+        businessId: String,
+        atUtcMillis: Long
+    ): PartnerRuleResult<PartnerProgramRule> {
+        val effective = when (val selection = selectEffectiveCreditRule(businessId, atUtcMillis)) {
+            is PartnerRuleResult.Verified -> selection.value
+            is PartnerRuleResult.Rejected -> return selection
+        }
+        return creditBusinessValidator.validateCreditRuleForOperation(effective)
     }
 
     override fun getRuleById(
@@ -469,22 +505,5 @@ class RoomPartnerProgramRuleRepository(
         val bStartsBeforeAEnds = aUntil == null || bFrom < aUntil
         val aStartsBeforeBEnds = bUntil == null || aFrom < bUntil
         return bStartsBeforeAEnds && aStartsBeforeBEnds
-    }
-
-    private fun PartnerProgramRuleEntity.toDomainOrNull(canonicalConfig: String): PartnerProgramRule? {
-        val parsedType = PartnerRuleType.fromWireValueOrNull(ruleType) ?: return null
-        return PartnerProgramRule(
-            id = id,
-            businessId = businessId,
-            centralRuleId = centralRuleId,
-            ruleVersion = ruleVersion,
-            ruleType = parsedType,
-            ruleConfig = ruleConfig,
-            canonicalRuleConfig = canonicalConfig,
-            effectiveFrom = effectiveFrom,
-            effectiveUntil = effectiveUntil,
-            syncedAt = syncedAt,
-            createdAt = createdAt
-        )
     }
 }

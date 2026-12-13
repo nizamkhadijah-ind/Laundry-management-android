@@ -179,4 +179,78 @@ object PartnerTestSigningFixture {
             )
         }
     }
+
+    fun buildTestE12Envelope(
+        businessId: String,
+        centralRuleId: String,
+        ruleVersion: Long,
+        ruleType: String,
+        ruleConfig: String,
+        effectiveFrom: Long,
+        effectiveUntil: Long? = null,
+        serverSyncedAtUtcMillis: Long? = null,
+        rowIdForInsert: String? = null
+    ): CentralPartnerRuleSyncEnvelope {
+        val payload = JSONObject().apply {
+            put("business_id", businessId)
+            put("central_rule_id", centralRuleId)
+            put("rule_version", ruleVersion)
+            put("rule_type", ruleType)
+            put("rule_config", ruleConfig)
+            put("effective_from", effectiveFrom)
+            if (effectiveUntil != null) put("effective_until", effectiveUntil)
+            if (serverSyncedAtUtcMillis != null) put("server_synced_at", serverSyncedAtUtcMillis)
+            if (rowIdForInsert != null) put("row_id", rowIdForInsert)
+        }.toString()
+        return CentralPartnerRuleSyncEnvelope(
+            businessId = businessId,
+            rawSyncPayloadJson = payload,
+            signaturePayload = "test-only-stub-sig",
+            signatureAlgorithm = "TEST_ONLY",
+            signingKeyId = "test-only-key"
+        )
+    }
+
+    /**
+     * Test-only subclass of [PartnerProgramRuleSyncAuthenticator] exercising the `protected`
+     * [verifyStructureAndCreateToken] factory to test downstream `persistVerifiedCentralRuleSync`
+     * invariants in `src/test` without placing any uncontracted sync auth in `src/main`.
+     */
+    class TestCentralPartnerRuleSyncAuthenticator(
+        private val jcs: H2JcsCanonicalizer = Rfc8785JcsCanonicalizer()
+    ) : PartnerProgramRuleSyncAuthenticator() {
+        override fun authenticateCentralSync(
+            envelope: CentralPartnerRuleSyncEnvelope,
+            nowUtcMillis: Long
+        ): PartnerRuleResult<VerifiedPartnerProgramRuleSync> {
+            val obj = JSONObject(envelope.rawSyncPayloadJson)
+            val effectiveUntil = if (obj.has("effective_until") && !obj.isNull("effective_until")) {
+                obj.getLong("effective_until")
+            } else {
+                null
+            }
+            val serverSyncedAt = if (obj.has("server_synced_at") && !obj.isNull("server_synced_at")) {
+                obj.getLong("server_synced_at")
+            } else {
+                nowUtcMillis
+            }
+            val rowIdForInsert = if (obj.has("row_id") && !obj.isNull("row_id")) {
+                obj.getString("row_id")
+            } else {
+                null
+            }
+            return verifyStructureAndCreateToken(
+                jcsCanonicalizer = jcs,
+                businessId = obj.getString("business_id"),
+                centralRuleId = obj.getString("central_rule_id"),
+                ruleVersion = obj.getLong("rule_version"),
+                ruleTypeWire = obj.getString("rule_type"),
+                rawRuleConfig = obj.getString("rule_config"),
+                effectiveFrom = obj.getLong("effective_from"),
+                effectiveUntil = effectiveUntil,
+                serverSyncedAtUtcMillis = serverSyncedAt,
+                rowIdForInsert = rowIdForInsert
+            )
+        }
+    }
 }

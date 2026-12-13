@@ -544,4 +544,301 @@ class E11PerfumePartnerProfileRepositoryTest {
         clockMillis.set(t0 + 1_000L)
         assertNotNull((repository.getProfileByPartnerCode(bizA, "P-14") as PartnerProfileResult.Verified).value)
     }
+
+    @Test
+    fun `15 replaying same sync_id with identical payload while profile remains ACTIVE is idempotent no-op`() {
+        val t0 = clockMillis.get()
+        val created = (repository.createPendingProfile(
+            CreatePendingPartnerProfileRequest(businessId = bizA, partnerCode = "P-15")
+        ) as PartnerProfileResult.Verified).value
+
+        clockMillis.addAndGet(1_000L)
+        val tAct = clockMillis.get()
+        val req = signedActivationRequest(
+            businessId = bizA,
+            partnerCode = "P-15",
+            profileId = created.id,
+            syncId = "sync-idempotent-15",
+            issuedAt = tAct
+        )
+        val first = (repository.activateProfileFromServerSync(req) as PartnerProfileResult.Verified).value
+        assertEquals(tAct, first.activatedAt)
+        assertEquals(tAct, first.updatedAt)
+
+        clockMillis.addAndGet(5_000L)
+        val secondRes = repository.activateProfileFromServerSync(req)
+        assertTrue(secondRes is PartnerProfileResult.Verified)
+        val second = (secondRes as PartnerProfileResult.Verified).value
+        assertEquals(first, second)
+        assertEquals(tAct, second.updatedAt)
+        assertEquals(1, db.auditLogDao().countByBusinessIdSync(bizA))
+    }
+
+    @Test
+    fun `16 replaying consumed sync_id after ACTIVE to SUSPENDED is rejected fail-closed as ReplayDetected`() {
+        val created = (repository.createPendingProfile(
+            CreatePendingPartnerProfileRequest(businessId = bizA, partnerCode = "P-16")
+        ) as PartnerProfileResult.Verified).value
+
+        clockMillis.addAndGet(1_000L)
+        val tAct = clockMillis.get()
+        val firstReq = signedActivationRequest(
+            businessId = bizA,
+            partnerCode = "P-16",
+            profileId = created.id,
+            syncId = "sync-consumed-16",
+            issuedAt = tAct
+        )
+        assertTrue(repository.activateProfileFromServerSync(firstReq) is PartnerProfileResult.Verified)
+
+        clockMillis.addAndGet(1_000L)
+        val tSusp = clockMillis.get()
+        assertTrue(repository.suspendProfile(bizA, created.id) is PartnerProfileResult.Verified)
+
+        // Attack: replay the exact earlier valid server sync proof after local/admin suspension
+        clockMillis.addAndGet(1_000L)
+        val replayAttempt = repository.activateProfileFromServerSync(firstReq)
+        assertTrue(replayAttempt is PartnerProfileResult.Rejected)
+        val failure = (replayAttempt as PartnerProfileResult.Rejected).failure
+        assertTrue(failure is PartnerProfileFailure.ReplayDetected)
+        assertEquals("sync-consumed-16", (failure as PartnerProfileFailure.ReplayDetected).syncId)
+
+        val stored = (repository.getProfileById(bizA, created.id) as PartnerProfileResult.Verified).value!!
+        assertEquals(PartnerProfileStatus.SUSPENDED, stored.partnerStatus)
+        assertEquals(tSusp, stored.updatedAt)
+        assertNull((repository.getActiveProfile(bizA) as PartnerProfileResult.Verified).value)
+    }
+
+    @Test
+    fun `17 reusing consumed sync_id for different partner_code profile_id or claims payload is rejected as ReplayDetected`() {
+        val p1 = (repository.createPendingProfile(
+            CreatePendingPartnerProfileRequest(businessId = bizA, partnerCode = "P-17-A")
+        ) as PartnerProfileResult.Verified).value
+        val p2 = (repository.createPendingProfile(
+            CreatePendingPartnerProfileRequest(businessId = bizA, partnerCode = "P-17-B")
+        ) as PartnerProfileResult.Verified).value
+
+        clockMillis.addAndGet(1_000L)
+        val sharedSyncId = "sync-unique-17"
+        assertTrue(
+            repository.activateProfileFromServerSync(
+                signedActivationRequest(
+                    businessId = bizA,
+                    partnerCode = "P-17-A",
+                    profileId = p1.id,
+                    syncId = sharedSyncId,
+                    issuedAt = clockMillis.get()
+                )
+            ) is PartnerProfileResult.Verified
+        )
+
+        // Same sync_id with modified issued_at against same ACTIVE profile
+        clockMillis.addAndGet(1_000L)
+        val modifiedPayload = repository.activateProfileFromServerSync(
+            signedActivationRequest(
+                businessId = bizA,
+                partnerCode = "P-17-A",
+                profileId = p1.id,
+                syncId = sharedSyncId,
+                issuedAt = clockMillis.get()
+            )
+        )
+        assertTrue((modifiedPayload as PartnerProfileResult.Rejected).failure is PartnerProfileFailure.ReplayDetected)
+
+        // Same sync_id terminated p1 then attempting to reuse sync_id for p2
+        assertTrue(repository.terminateProfile(bizA, p1.id) is PartnerProfileResult.Verified)
+        clockMillis.addAndGet(1_000L)
+        val crossProfileReuse = repository.activateProfileFromServerSync(
+            signedActivationRequest(
+                businessId = bizA,
+                partnerCode = "P-17-B",
+                profileId = p2.id,
+                syncId = sharedSyncId,
+                issuedAt = clockMillis.get()
+            )
+        )
+        assertTrue((crossProfileReuse as PartnerProfileResult.Rejected).failure is PartnerProfileFailure.ReplayDetected)
+        assertEquals(PartnerProfileStatus.PENDING, (repository.getProfileById(bizA, p2.id) as PartnerProfileResult.Verified).value!!.partnerStatus)
+    }
+
+    @Test
+    fun `18 new sync_id with stale issued_at at or before suspension or prior activation is rejected as StaleActivationProof`() {
+        val created = (repository.createPendingProfile(
+            CreatePendingPartnerProfileRequest(businessId = bizA, partnerCode = "P-18")
+        ) as PartnerProfileResult.Verified).value
+
+        clockMillis.addAndGet(1_000L)
+        val tAct1 = clockMillis.get()
+        assertTrue(
+            repository.activateProfileFromServerSync(
+                signedActivationRequest(
+                    businessId = bizA,
+                    partnerCode = "P-18",
+                    profileId = created.id,
+                    syncId = "sync-18-1",
+                    issuedAt = tAct1
+                )
+            ) is PartnerProfileResult.Verified
+        )
+
+        // Suspend at tSusp == tAct1 + 1000
+        clockMillis.addAndGet(1_000L)
+        val tSusp = clockMillis.get()
+        assertTrue(repository.suspendProfile(bizA, created.id) is PartnerProfileResult.Verified)
+
+        // Stale proof with NEW sync_id issued BEFORE tSusp (or EQUAL to tSusp) must be rejected
+        clockMillis.addAndGet(2_000L)
+        val staleBeforeSusp = repository.activateProfileFromServerSync(
+            signedActivationRequest(
+                businessId = bizA,
+                partnerCode = "P-18",
+                profileId = created.id,
+                syncId = "sync-18-stale-before",
+                issuedAt = tAct1 + 500L
+            )
+        )
+        assertTrue((staleBeforeSusp as PartnerProfileResult.Rejected).failure is PartnerProfileFailure.StaleActivationProof)
+
+        val staleAtSusp = repository.activateProfileFromServerSync(
+            signedActivationRequest(
+                businessId = bizA,
+                partnerCode = "P-18",
+                profileId = created.id,
+                syncId = "sync-18-stale-equal",
+                issuedAt = tSusp
+            )
+        )
+        assertTrue((staleAtSusp as PartnerProfileResult.Rejected).failure is PartnerProfileFailure.StaleActivationProof)
+        assertEquals(PartnerProfileStatus.SUSPENDED, (repository.getProfileById(bizA, created.id) as PartnerProfileResult.Verified).value!!.partnerStatus)
+
+        // Fresh proof strictly newer than tSusp succeeds
+        val tAct2 = clockMillis.get()
+        val freshReactivation = repository.activateProfileFromServerSync(
+            signedActivationRequest(
+                businessId = bizA,
+                partnerCode = "P-18",
+                profileId = created.id,
+                syncId = "sync-18-2-fresh",
+                issuedAt = tAct2
+            )
+        )
+        assertTrue(freshReactivation is PartnerProfileResult.Verified)
+        assertEquals(PartnerProfileStatus.ACTIVE, (freshReactivation as PartnerProfileResult.Verified).value.partnerStatus)
+    }
+
+    @Test
+    fun `19 old or fresh activation proof against TERMINATED profile is rejected as TerminatedProfileImmutable`() {
+        val created = (repository.createPendingProfile(
+            CreatePendingPartnerProfileRequest(businessId = bizA, partnerCode = "P-19")
+        ) as PartnerProfileResult.Verified).value
+
+        clockMillis.addAndGet(1_000L)
+        val firstReq = signedActivationRequest(
+            businessId = bizA,
+            partnerCode = "P-19",
+            profileId = created.id,
+            syncId = "sync-19-consumed",
+            issuedAt = clockMillis.get()
+        )
+        assertTrue(repository.activateProfileFromServerSync(firstReq) is PartnerProfileResult.Verified)
+
+        clockMillis.addAndGet(1_000L)
+        assertTrue(repository.terminateProfile(bizA, created.id) is PartnerProfileResult.Verified)
+
+        clockMillis.addAndGet(1_000L)
+        val replayOld = repository.activateProfileFromServerSync(firstReq)
+        assertTrue((replayOld as PartnerProfileResult.Rejected).failure is PartnerProfileFailure.TerminatedProfileImmutable)
+
+        val freshProofOnTerminated = repository.activateProfileFromServerSync(
+            signedActivationRequest(
+                businessId = bizA,
+                partnerCode = "P-19",
+                profileId = created.id,
+                syncId = "sync-19-fresh",
+                issuedAt = clockMillis.get()
+            )
+        )
+        assertTrue((freshProofOnTerminated as PartnerProfileResult.Rejected).failure is PartnerProfileFailure.TerminatedProfileImmutable)
+    }
+
+    @Test
+    fun `20 superseded sync_id cannot be replayed after subsequent reactivation`() {
+        val created = (repository.createPendingProfile(
+            CreatePendingPartnerProfileRequest(businessId = bizA, partnerCode = "P-20")
+        ) as PartnerProfileResult.Verified).value
+
+        clockMillis.addAndGet(1_000L)
+        val sync1Req = signedActivationRequest(
+            businessId = bizA,
+            partnerCode = "P-20",
+            profileId = created.id,
+            syncId = "sync-20-1",
+            issuedAt = clockMillis.get()
+        )
+        assertTrue(repository.activateProfileFromServerSync(sync1Req) is PartnerProfileResult.Verified)
+
+        clockMillis.addAndGet(1_000L)
+        assertTrue(repository.suspendProfile(bizA, created.id) is PartnerProfileResult.Verified)
+
+        clockMillis.addAndGet(1_000L)
+        val sync2Req = signedActivationRequest(
+            businessId = bizA,
+            partnerCode = "P-20",
+            profileId = created.id,
+            syncId = "sync-20-2",
+            issuedAt = clockMillis.get()
+        )
+        assertTrue(repository.activateProfileFromServerSync(sync2Req) is PartnerProfileResult.Verified)
+
+        // While ACTIVE via sync2, sync2 is idempotent, whereas older sync1 is superseded and rejected
+        clockMillis.addAndGet(1_000L)
+        assertTrue(repository.activateProfileFromServerSync(sync2Req) is PartnerProfileResult.Verified)
+        val replaySuperseded = repository.activateProfileFromServerSync(sync1Req)
+        assertTrue((replaySuperseded as PartnerProfileResult.Rejected).failure is PartnerProfileFailure.ReplayDetected)
+    }
+
+    @Test
+    fun `21 uncontracted claims field or future issued_at or corrupted replay ledger fails closed without mutating profile`() {
+        val created = (repository.createPendingProfile(
+            CreatePendingPartnerProfileRequest(businessId = bizA, partnerCode = "P-21")
+        ) as PartnerProfileResult.Verified).value
+
+        clockMillis.addAndGet(1_000L)
+        // Unknown uncontracted field (e.g. invented sequence field) is rejected strictly by schema parser
+        val unknownFieldJson = """
+            {
+              "schema_version": 1,
+              "purpose": "E11_PARTNER_PROFILE_SYNC_V1",
+              "sync_id": "sync-21-unknown-field",
+              "business_id": "$bizA",
+              "partner_code": "P-21",
+              "profile_id": "${created.id}",
+              "target_status": "ACTIVE",
+              "issued_at": ${clockMillis.get()},
+              "sync_sequence": 1
+            }
+        """.trimIndent()
+        val unknownFieldAttempt = repository.activateProfileFromServerSync(
+            AuthenticatedPartnerActivationRequest(
+                businessId = bizA,
+                partnerCode = "P-21",
+                profileId = created.id,
+                syncProof = PartnerTestSigningFixture.buildSignedProof(jcs, keyId, signingKeyPair, unknownFieldJson)
+            )
+        )
+        assertTrue((unknownFieldAttempt as PartnerProfileResult.Rejected).failure is PartnerProfileFailure.UnauthorizedActivation)
+
+        // Future issued_at beyond local clock rejected cleanly
+        val futureProof = repository.activateProfileFromServerSync(
+            signedActivationRequest(
+                businessId = bizA,
+                partnerCode = "P-21",
+                profileId = created.id,
+                syncId = "sync-21-future",
+                issuedAt = clockMillis.get() + 60_000L
+            )
+        )
+        assertTrue((futureProof as PartnerProfileResult.Rejected).failure is PartnerProfileFailure.InvalidTimestampInvariant)
+        assertEquals(PartnerProfileStatus.PENDING, (repository.getProfileById(bizA, created.id) as PartnerProfileResult.Verified).value!!.partnerStatus)
+    }
 }

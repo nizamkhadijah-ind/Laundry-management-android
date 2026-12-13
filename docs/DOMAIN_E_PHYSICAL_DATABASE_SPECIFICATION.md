@@ -224,3 +224,24 @@ Addendum ini mengikat E11–E15 pada slice M3 LOCAL saja; tidak mengubah scope E
 **Batas integrasi pusat:** signature grant dapat diuji menggunakan signed fixtures lokal, tetapi kontrak produksi API/server untuk grant, restore/reversal, revocation, key lifecycle, dan sync belum tersedia. E-CREDIT-03 tetap OPEN untuk integrasi pusat. DEC-127 migration order tidak berubah: v7→v8 G3 saja; v8→v9 H2+E11–E15 saja.
 
 **Status:** E11–E15 local M3 physical specification resolved for implementation design; DDL/Room entities, migration v8→v9, trigger implementation, server grant API, and automated acceptance remain unimplemented/TECH-VERIFY OPEN. No implementation or test is claimed by this documentation update.
+
+## Addendum koreksi audit M3-B3 — E11 & E12 hardening (13 Desember 2026)
+
+Tanpa mengubah skema tabel, kolom, indeks, trigger, migration v1–v9, `AppDatabase.version = 9`, ataupun DEC-140–145, implementasi lokal M3-B3 (E11–E12) menerapkan batas keamanan berikut:
+
+1. **E12 Trust Boundary (`stageUnverifiedRule` vs `syncCentralRule`):**
+   - Pemanggil lokal hanya dapat memanggil `stageUnverifiedRule(UntrustedPartnerProgramRuleDraft)` yang tidak menerima field `syncedAt` dan selalu menyimpan `synced_at = NULL`.
+   - Penulisan atau promosi `synced_at != NULL` hanya diizinkan melalui `syncCentralRule(CentralPartnerRuleSyncEnvelope)` yang memvalidasi envelope lewat `PartnerProgramRuleSyncAuthenticator` dan menerbitkan token `VerifiedPartnerProgramRuleSync` (`sealed interface` dengan implementasi `private` di file yang sama, tanpa `mint*` helper).
+   - `AppContainer` secara default memasang `UnprovisionedPartnerProgramRuleSyncAuthenticator` (fail-closed -> `PartnerRuleFailure.UntrustedSyncChannel`) karena protokol payload/tanda tangan sync pusat E12 belum dibekukan.
+2. **E11 Replay Protection via Ledger Atomik A6 (`audit_logs`):**
+   - Di dalam `synchronized(writeLock)` dan `database.runInTransaction`, `RoomPerfumePartnerProfileRepository.activateProfileFromServerSync` membaca dan menulis ledger `audit_logs` (`actor_type = 'SYSTEM'`, `actor_user_id = NULL`, `action = 'E11_PARTNER_ACTIVATION_SYNC'`, `correlation_id = sync_id`, `after_data` menyimpan `sync_id`, `issued_at`, `claims_sha256`).
+   - Replay `sync_id` yang pernah dikonsumsi ditolak (`ReplayDetected`) bila profil kini `SUSPENDED`/`TERMINATED`, bila `sync_id` sudah pernah dipakai untuk profil/claims berbeda, atau bila sudah disupersede bukti lebih baru; idempotent no-op hanya diizinkan jika state `ACTIVE` hasil `sync_id` tersebut masih bertahan. `issued_at` yang tidak lebih baru (`<= updatedAt` pada `SUSPENDED` atau `<= maxPriorIssuedAt`) ditolak sebagai `StaleActivationProof`.
+   - **Contract gap E11:** kontrak server belum menetapkan jendela freshness TTL `issued_at`, nomor urut monotonik `sync_sequence` dari pusat, ataupun mekanisme anti-clock-rollback perangkat untuk device drift offline.
+3. **E12 `CREDIT` Business-Schema Gate (P2):**
+   - `PartnerProgramRuleConfigValidator` memvalidasi sintaks objek JSON ketat (RFC 8259/8785 via JCS, menolak duplikat key) dan menghasilkan status `PartnerRuleBusinessConfigStatus.SYNTAX_ONLY_UNVALIDATED`.
+   - `selectOperationalCreditRule` menjalankan `PartnerCreditRuleBusinessValidator`; `AppContainer` secara default memasang `UncontractedCreditRuleBusinessValidator` (fail-closed -> `PartnerRuleFailure.CreditBusinessSchemaUncontracted`) tanpa mengarang field bisnis atau default `CREDIT`.
+   - **Contract gap E12:** skema field bisnis wajib `rule_config` untuk `rule_type = 'CREDIT'` dan format autentikasi envelope sync pusat E12 masih menunggu pembekuan kontrak server.
+4. **DAO Access Audit:**
+   - Metode tulis Room mentah pada `PerfumePartnerProfileDao` (`insertRawSync`, `updateRawSync`) dan `PartnerProgramRuleDao` (`insertRawSync`, `updateEffectiveUntilAndSyncedAtRawSync`) berstatus `protected abstract`. Seluruh kode produksi `app/src/main` hanya menulis melalui repository dan metode DAO terproteksi token/validasi.
+   - Metode bridge kompatibilitas B1 (`insertSync`, `updateSync`, `updateEffectiveUntilSync`) ditandai `@Deprecated internal open` khusus untuk test kontrak M3-B1 yang terkunci (`M3B1MigrationAndSchemaContractTest`); secara jujur dicatat bahwa modifier `internal` Kotlin dikompilasi sebagai method `public` dengan mangling `$app` di level bytecode JVM, sehingga enkapsulasi bertumpu pada visibilitas kompilasi modul dan disiplin review.
+

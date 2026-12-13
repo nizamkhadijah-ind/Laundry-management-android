@@ -1,5 +1,7 @@
 package com.nizamkhadijah.laundrymanagement.domain.partner
 
+import com.nizamkhadijah.laundrymanagement.data.local.entity.PartnerProgramRuleEntity
+
 /**
  * Rule types supported in E12 `partner_program_rules` schema.
  *
@@ -21,12 +23,25 @@ enum class PartnerRuleType {
 }
 
 /**
+ * Distinguishes JSON object syntax validation from contracted business-field validation for
+ * E12 `rule_config` (DEC-142).
+ *
+ * Currently only [SYNTAX_ONLY_UNVALIDATED] is emitted because the internal business field schema
+ * of `rule_config` for `CREDIT` has not yet been frozen in normative docs.
+ */
+enum class PartnerRuleBusinessConfigStatus {
+    SYNTAX_ONLY_UNVALIDATED,
+    BUSINESS_VALIDATED
+}
+
+/**
  * Validated E12 `partner_program_rules` domain record.
  *
  * Contract note (DEC-142 / DOMAIN_E_PHYSICAL_DATABASE_SPECIFICATION.md):
  * No internal business field schema for `rule_type = CREDIT` inside `rule_config` is normatively
  * frozen yet; therefore [ruleConfig] / [canonicalRuleConfig] guarantees strict RFC 8259 / RFC 8785
- * JSON object syntax without assuming uncontracted `CREDIT` business fields.
+ * JSON object syntax without assuming uncontracted `CREDIT` business fields. Callers MUST check
+ * [isOperationalForCreditExecution] (or call `selectOperationalCreditRule`) before operational use.
  */
 data class PartnerProgramRule(
     val id: String,
@@ -39,10 +54,46 @@ data class PartnerProgramRule(
     val effectiveFrom: Long,
     val effectiveUntil: Long?,
     val syncedAt: Long?,
-    val createdAt: Long
-)
+    val createdAt: Long,
+    val businessConfigStatus: PartnerRuleBusinessConfigStatus =
+        PartnerRuleBusinessConfigStatus.SYNTAX_ONLY_UNVALIDATED
+) {
+    val isBusinessSchemaValidated: Boolean
+        get() = businessConfigStatus == PartnerRuleBusinessConfigStatus.BUSINESS_VALIDATED
 
-data class SyncPartnerProgramRuleRequest(
+    val isOperationalForCreditExecution: Boolean
+        get() = syncedAt != null && ruleType == PartnerRuleType.CREDIT && isBusinessSchemaValidated
+}
+
+internal fun PartnerProgramRuleEntity.toDomainOrNull(
+    canonicalConfig: String,
+    businessConfigStatus: PartnerRuleBusinessConfigStatus =
+        PartnerRuleBusinessConfigStatus.SYNTAX_ONLY_UNVALIDATED
+): PartnerProgramRule? {
+    val parsedType = PartnerRuleType.fromWireValueOrNull(ruleType) ?: return null
+    return PartnerProgramRule(
+        id = id,
+        businessId = businessId,
+        centralRuleId = centralRuleId,
+        ruleVersion = ruleVersion,
+        ruleType = parsedType,
+        ruleConfig = ruleConfig,
+        canonicalRuleConfig = canonicalConfig,
+        effectiveFrom = effectiveFrom,
+        effectiveUntil = effectiveUntil,
+        syncedAt = syncedAt,
+        createdAt = createdAt,
+        businessConfigStatus = businessConfigStatus
+    )
+}
+
+/**
+ * Local/unverified staging input for E12 rules.
+ *
+ * Intentionally exposes NO `syncedAt` field: rules staged through `stageUnverifiedRule` are
+ * ALWAYS stored with `synced_at = NULL` and can NEVER become operationally selectable.
+ */
+data class UntrustedPartnerProgramRuleDraft(
     val businessId: String,
     val centralRuleId: String,
     val ruleVersion: Long,
@@ -50,8 +101,22 @@ data class SyncPartnerProgramRuleRequest(
     val ruleConfig: String,
     val effectiveFrom: Long,
     val effectiveUntil: Long? = null,
-    val syncedAt: Long? = null,
     val rowIdForInsert: String? = null
+)
+
+/**
+ * Raw central-server sync envelope for E12 `partner_program_rules`.
+ *
+ * Must be authenticated by [PartnerProgramRuleSyncAuthenticator] before any row may be written
+ * with `synced_at != NULL`. While the central E12 payload/signature protocol remains uncontracted,
+ * the default production authenticator fails closed with [PartnerRuleFailure.UntrustedSyncChannel].
+ */
+data class CentralPartnerRuleSyncEnvelope(
+    val businessId: String,
+    val rawSyncPayloadJson: String,
+    val signaturePayload: String,
+    val signatureAlgorithm: String,
+    val signingKeyId: String
 )
 
 sealed interface PartnerRuleSyncOutcome {
@@ -64,6 +129,10 @@ sealed interface PartnerRuleFailure {
 
     data class InvalidInput(
         val field: String,
+        override val reason: String
+    ) : PartnerRuleFailure
+
+    data class UntrustedSyncChannel(
         override val reason: String
     ) : PartnerRuleFailure
 
@@ -85,6 +154,14 @@ sealed interface PartnerRuleFailure {
 
     data class InvalidRuleConfigJson(
         override val reason: String
+    ) : PartnerRuleFailure
+
+    data class CreditBusinessSchemaUncontracted(
+        val ruleId: String,
+        val centralRuleId: String,
+        val ruleVersion: Long,
+        override val reason: String =
+            "Rule '$ruleId' ($centralRuleId v$ruleVersion) passed JSON syntax validation only; CREDIT operational business schema is not yet contracted (DEC-142)."
     ) : PartnerRuleFailure
 
     data class InvalidEffectiveInterval(

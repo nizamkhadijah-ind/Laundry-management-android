@@ -84,6 +84,40 @@ interface AuditLogDao {
     @Query("SELECT COUNT(*) FROM audit_logs")
     suspend fun countAll(): Int
 
+    @Query(
+        """
+        SELECT * FROM audit_logs
+        WHERE business_id = :businessId
+          AND action = :action
+          AND entity_type = :entityType
+          AND correlation_id = :correlationId
+        ORDER BY created_at DESC, id DESC
+        """
+    )
+    fun listByCorrelationSync(
+        businessId: String,
+        action: String,
+        entityType: String,
+        correlationId: String
+    ): List<AuditLogEntity>
+
+    @Query(
+        """
+        SELECT * FROM audit_logs
+        WHERE business_id = :businessId
+          AND action = :action
+          AND entity_type = :entityType
+          AND entity_id = :entityId
+        ORDER BY created_at DESC, id DESC
+        """
+    )
+    fun listByEntitySync(
+        businessId: String,
+        action: String,
+        entityType: String,
+        entityId: String
+    ): List<AuditLogEntity>
+
     companion object {
         const val DEFAULT_QUERY_LIMIT = 100
     }

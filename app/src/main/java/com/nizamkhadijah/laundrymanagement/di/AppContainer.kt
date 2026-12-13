@@ -44,10 +44,14 @@ import com.nizamkhadijah.laundrymanagement.domain.license.StrictJsonH2ClaimsPars
 import com.nizamkhadijah.laundrymanagement.domain.license.SystemH2Clock
 import com.nizamkhadijah.laundrymanagement.domain.numbering.DocumentNumberSequenceAllocator
 import com.nizamkhadijah.laundrymanagement.domain.partner.EcdsaPartnerProfileSyncAuthenticator
+import com.nizamkhadijah.laundrymanagement.domain.partner.PartnerCreditRuleBusinessValidator
 import com.nizamkhadijah.laundrymanagement.domain.partner.PartnerProgramRuleRepository
+import com.nizamkhadijah.laundrymanagement.domain.partner.PartnerProgramRuleSyncAuthenticator
 import com.nizamkhadijah.laundrymanagement.domain.partner.PartnerProfileSyncAuthenticator
 import com.nizamkhadijah.laundrymanagement.domain.partner.PerfumePartnerProfileRepository
 import com.nizamkhadijah.laundrymanagement.domain.partner.SystemPartnerClock
+import com.nizamkhadijah.laundrymanagement.domain.partner.UncontractedCreditRuleBusinessValidator
+import com.nizamkhadijah.laundrymanagement.domain.partner.UnprovisionedPartnerProgramRuleSyncAuthenticator
 import com.nizamkhadijah.laundrymanagement.domain.security.AppLockCoordinator
 import com.nizamkhadijah.laundrymanagement.domain.security.DataStoreInstallationIdentityStore
 import com.nizamkhadijah.laundrymanagement.domain.security.InstallationIdentityStore
@@ -203,10 +207,20 @@ class AppContainer(context: Context) {
         )
     }
 
+    val partnerProgramRuleSyncAuthenticator: PartnerProgramRuleSyncAuthenticator by lazy {
+        UnprovisionedPartnerProgramRuleSyncAuthenticator()
+    }
+
+    val partnerCreditRuleBusinessValidator: PartnerCreditRuleBusinessValidator by lazy {
+        UncontractedCreditRuleBusinessValidator
+    }
+
     val partnerProgramRuleRepository: PartnerProgramRuleRepository by lazy {
         RoomPartnerProgramRuleRepository(
             database = database,
             jcsCanonicalizer = h2JcsCanonicalizer,
+            centralSyncAuthenticator = partnerProgramRuleSyncAuthenticator,
+            creditBusinessValidator = partnerCreditRuleBusinessValidator,
             clock = SystemPartnerClock
         )
     }
