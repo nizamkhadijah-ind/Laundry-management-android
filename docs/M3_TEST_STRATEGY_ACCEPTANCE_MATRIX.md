@@ -7,7 +7,7 @@
 
 1. Pure unit tests: input parsing, weight rounding, variant pricing, fees, discounts, overflow, canonical payload/hash, total reconciliation.
 2. Room DAO/integration tests: tenant FKs, unique keys, CHECK/trigger behavior, order transaction, G3, E13–E15, append-only revisions.
-3. Migration tests: fresh schema and upgrade chain v7→v8→v9; preserve all v7 rows; exact schema parity.
+3. Migration tests: fresh schema and upgrade chain v7→v8→v9; preserve all legacy v7 rows across the full chain and preserve every existing Room v8 row plus G3 sequence state during v8→v9; exact schema parity. G3 v7→v8 automated migration/trigger/allocator tests already have successful current-main CI evidence; M3 v8→v9 tests remain to be implemented and executed.
 4. Concurrency/idempotency tests: same key/same payload, same key/different payload, simultaneous identical submissions, repeated revision ID.
 5. Failure injection: fail after sequence update, header, item, adjustment, credit lot update, ledger, allocation, and audit; every case must rollback all writes.
 6. Physical Android test on target tablet (4 GB RAM class): offline, force-close, restart, repeated taps, storage pressure and app backgrounding.
