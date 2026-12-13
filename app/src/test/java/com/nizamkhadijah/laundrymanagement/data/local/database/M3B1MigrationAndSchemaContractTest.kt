@@ -775,10 +775,11 @@ class M3B1MigrationAndSchemaContractTest {
         )
         dao.insertSync(r1)
 
-        // Adjacent interval [2000, 3000) for same rule_type succeeds; different rule_type overlapping [1000, 2500) succeeds
+        // Adjacent interval [2000, 3000) for same central_rule_id succeeds; different rule_type overlapping [1500, 2500) succeeds
+        val r2Id = UUID.randomUUID().toString()
         dao.insertSync(
             r1.copy(
-                id = UUID.randomUUID().toString(),
+                id = r2Id,
                 ruleVersion = 2L,
                 effectiveFrom = 2_000L,
                 effectiveUntil = 3_000L
@@ -794,10 +795,10 @@ class M3B1MigrationAndSchemaContractTest {
                 effectiveUntil = 2_500L
             )
         )
-        assertNotNull(dao.getEffectiveRuleAtSync(f.bizA, "CREDIT", 1_500L))
+        assertEquals(listOf(r1Id), dao.listEffectiveRulesAtSync(f.bizA, "CREDIT", 1_500L).map { it.id })
 
-        // Overlapping interval rejected, version rollback rejected, version <= 0 rejected, effective_until <= effective_from rejected
-        assertConstraintRejected("E12 overlapping CREDIT interval") {
+        // Overlapping interval for same central_rule_id rejected, version rollback rejected, version <= 0 rejected, effective_until <= effective_from rejected
+        assertConstraintRejected("E12 overlapping interval for same central_rule_id") {
             dao.insertSync(
                 r1.copy(
                     id = UUID.randomUUID().toString(),
@@ -864,8 +865,223 @@ class M3B1MigrationAndSchemaContractTest {
                 )
             )
         }
+        assertConstraintRejected("E12 malformed JSON wrapped in braces") {
+            dao.insertSync(
+                r1.copy(
+                    id = UUID.randomUUID().toString(),
+                    centralRuleId = "rule-bad-braces",
+                    ruleVersion = 1L,
+                    ruleConfig = "{not_json}",
+                    effectiveFrom = 5_000L,
+                    effectiveUntil = null
+                )
+            )
+        }
         assertConstraintRejected("E12 immutable rule_config") {
             db.execSQL("UPDATE partner_program_rules SET rule_config = '{}' WHERE id = ?", arrayOf(r1Id))
+        }
+    }
+
+    @Test
+    fun `FIX-M3-B1-02 E12 enforces central_rule_id interval overlap, SQLite JSON object validation, ambiguity preservation, and fresh-migrated parity`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val freshDbName = isolatedDbName("m3b1_e12_fresh")
+        val migratedDbName = isolatedDbName("m3b1_e12_mig")
+
+        try {
+            val freshDb = Room.databaseBuilder(context, AppDatabase::class.java, freshDbName)
+                .addCallback(AppDatabase.constraintCallback)
+                .allowMainThreadQueries()
+                .build()
+            val freshSqlite = freshDb.openHelper.writableDatabase
+            freshSqlite.setForeignKeyConstraintsEnabled(true)
+            val freshSeed = seedTwoBusinessesWithOrders(freshSqlite)
+
+            createV8DatabaseFromSchema(context, migratedDbName) { db8 ->
+                seedTwoBusinessesWithOrders(db8)
+            }
+            val migratedDb = Room.databaseBuilder(context, AppDatabase::class.java, migratedDbName)
+                .addMigrations(AppDatabase.MIGRATION_8_9)
+                .allowMainThreadQueries()
+                .build()
+            val migratedSqlite = migratedDb.openHelper.writableDatabase
+            migratedSqlite.setForeignKeyConstraintsEnabled(true)
+
+            try {
+                // Trigger parity specifically for E12 triggers on fresh vs migrated DB
+                val freshTriggers = readTriggers(freshSqlite).filterKeys { it.startsWith("trg_e12_") }
+                val migratedTriggers = readTriggers(migratedSqlite).filterKeys { it.startsWith("trg_e12_") }
+                assertEquals(
+                    setOf("trg_e12_program_rules_validate_insert", "trg_e12_program_rules_validate_update"),
+                    freshTriggers.keys
+                )
+                assertEquals(freshTriggers, migratedTriggers)
+
+                val migratedBizA = migratedSqlite.query("SELECT id FROM businesses WHERE business_name = 'Zamira Tenant A'").use { c ->
+                    assertTrue(c.moveToFirst()); c.getString(0)
+                }
+                val migratedBizB = migratedSqlite.query("SELECT id FROM businesses WHERE business_name = 'Zamira Tenant B'").use { c ->
+                    assertTrue(c.moveToFirst()); c.getString(0)
+                }
+
+                listOf(
+                    Triple(freshDb, freshSqlite, freshSeed.bizA to freshSeed.bizB),
+                    Triple(migratedDb, migratedSqlite, migratedBizA to migratedBizB)
+                ).forEach { (roomDb, db, tenants) ->
+                    val (bizA, bizB) = tenants
+                    val dao = roomDb.partnerProgramRuleDao()
+
+                    // Verify 0 candidates initially (fail-closed signal)
+                    assertTrue(dao.listEffectiveRulesAtSync(bizA, "CREDIT", 1_500L).isEmpty())
+
+                    // A. Positive version & adjacent interval [1000, 2000) then [2000, 3000) for centralRuleA
+                    val v1Id = "e12-a-v1-${UUID.randomUUID()}"
+                    val v2Id = "e12-a-v2-${UUID.randomUUID()}"
+                    val v1 = PartnerProgramRuleEntity(
+                        id = v1Id,
+                        businessId = bizA,
+                        centralRuleId = "central-credit-a",
+                        ruleVersion = 1L,
+                        ruleType = "CREDIT",
+                        ruleConfig = """ { "schema_version": 1 } """,
+                        effectiveFrom = 1_000L,
+                        effectiveUntil = 2_000L,
+                        syncedAt = 1_000L,
+                        createdAt = 1_000L
+                    )
+                    dao.insertSync(v1)
+                    val v2 = v1.copy(
+                        id = v2Id,
+                        ruleVersion = 2L,
+                        effectiveFrom = 2_000L,
+                        effectiveUntil = 3_000L,
+                        syncedAt = 2_000L,
+                        createdAt = 2_000L
+                    )
+                    dao.insertSync(v2)
+
+                    // Zero, negative, and lower version rejected
+                    assertConstraintRejected("E12 zero rule_version") {
+                        dao.insertSync(v1.copy(id = UUID.randomUUID().toString(), centralRuleId = "central-zero", ruleVersion = 0L, effectiveFrom = 10_000L, effectiveUntil = null))
+                    }
+                    assertConstraintRejected("E12 negative rule_version") {
+                        dao.insertSync(v1.copy(id = UUID.randomUUID().toString(), centralRuleId = "central-neg", ruleVersion = -1L, effectiveFrom = 10_000L, effectiveUntil = null))
+                    }
+                    assertConstraintRejected("E12 lower version 1 after 2") {
+                        dao.insertSync(v1.copy(id = UUID.randomUUID().toString(), ruleVersion = 1L, effectiveFrom = 3_000L, effectiveUntil = 4_000L))
+                    }
+
+                    // Overlap for same central_rule_id rejected (both bounded and open-ended)
+                    assertConstraintRejected("E12 overlap same central_rule_id [2500, 4000)") {
+                        dao.insertSync(v1.copy(id = UUID.randomUUID().toString(), ruleVersion = 3L, effectiveFrom = 2_500L, effectiveUntil = 4_000L))
+                    }
+                    assertConstraintRejected("E12 overlap same central_rule_id [2500, NULL)") {
+                        dao.insertSync(v1.copy(id = UUID.randomUUID().toString(), ruleVersion = 3L, effectiveFrom = 2_500L, effectiveUntil = null))
+                    }
+
+                    // Update effective_until checks: extending v1 into v2 [2000, 3000) or to NULL rejected; setting <= effective_from rejected; valid shortening accepted
+                    assertConstraintRejected("E12 update effective_until causing overlap on same central_rule_id") {
+                        dao.updateEffectiveUntilSync(bizA, v1Id, 2_500L, 2_500L)
+                    }
+                    assertConstraintRejected("E12 update effective_until to NULL causing overlap on same central_rule_id") {
+                        dao.updateEffectiveUntilSync(bizA, v1Id, null, 2_500L)
+                    }
+                    assertConstraintRejected("E12 update effective_until <= effective_from") {
+                        dao.updateEffectiveUntilSync(bizA, v1Id, 1_000L, 2_500L)
+                    }
+                    assertEquals(1, dao.updateEffectiveUntilSync(bizA, v1Id, 1_800L, 2_600L))
+                    assertEquals(1_800L, dao.getByIdSync(v1Id)!!.effectiveUntil)
+                    // Gap [1800, 2000) now yields 0 candidates at t=1800 (half-open interval)
+                    assertTrue(dao.listEffectiveRulesAtSync(bizA, "CREDIT", 1_800L).isEmpty())
+                    // Re-closing back to [1000, 2000) succeeds (adjacent to v2)
+                    assertEquals(1, dao.updateEffectiveUntilSync(bizA, v1Id, 2_000L, 2_700L))
+
+                    // B. Strict SQLite JSON object validation
+                    listOf(
+                        "empty" to "",
+                        "whitespace" to "   ",
+                        "malformed braces" to "{bad:json}",
+                        "trailing comma" to """{"a":1,}""",
+                        "single quotes" to "{'a':1}",
+                        "trailing garbage" to """{"a":1} extra""",
+                        "array empty" to "[]",
+                        "array values" to """[1, 2, "x"]""",
+                        "scalar string" to "\"hello\"",
+                        "scalar number" to "123",
+                        "scalar boolean" to "true",
+                        "scalar null" to "null"
+                    ).forEach { (label, badJson) ->
+                        assertConstraintRejected("E12 invalid JSON [$label]") {
+                            dao.insertSync(
+                                v1.copy(
+                                    id = UUID.randomUUID().toString(),
+                                    centralRuleId = "central-json-$label",
+                                    ruleVersion = 1L,
+                                    ruleConfig = badJson,
+                                    effectiveFrom = 10_000L,
+                                    effectiveUntil = null
+                                )
+                            )
+                        }
+                    }
+
+                    // C. Different central_rule_id overlapping on same rule_type='CREDIT' is allowed in DB and surfaces ambiguity (no silent LIMIT 1 selection)
+                    val otherCentralId = "e12-b-v1-${UUID.randomUUID()}"
+                    dao.insertSync(
+                        v1.copy(
+                            id = otherCentralId,
+                            centralRuleId = "central-credit-b",
+                            ruleVersion = 5L,
+                            ruleType = "CREDIT",
+                            effectiveFrom = 2_200L,
+                            effectiveUntil = 2_800L
+                        )
+                    )
+                    // Different business does not pollute bizA
+                    dao.insertSync(
+                        v1.copy(
+                            id = UUID.randomUUID().toString(),
+                            businessId = bizB,
+                            centralRuleId = "central-credit-a",
+                            ruleVersion = 1L,
+                            effectiveFrom = 1_000L,
+                            effectiveUntil = null
+                        )
+                    )
+
+                    // t=500 and half-open end t=3000 -> 0 candidates
+                    assertEquals(0, dao.listEffectiveRulesAtSync(bizA, "CREDIT", 500L).size)
+                    assertEquals(0, dao.listEffectiveRulesAtSync(bizA, "CREDIT", 3_000L).size)
+
+                    // t=2000 (start of v2, before central-credit-b) -> exactly 1 candidate
+                    val singleCandidates = dao.listEffectiveRulesAtSync(bizA, "CREDIT", 2_000L)
+                    assertEquals(1, singleCandidates.size)
+                    assertEquals(v2Id, singleCandidates.single().id)
+
+                    // t=2200 -> 2 effective CREDIT candidates returned without silently picking one by version/recency
+                    val ambiguousCandidates = dao.listEffectiveRulesAtSync(bizA, "CREDIT", 2_200L)
+                    assertEquals(2, ambiguousCandidates.size)
+                    assertEquals(setOf(v2Id, otherCentralId), ambiguousCandidates.map { it.id }.toSet())
+
+                    // Verify index idx_e12_program_rules_lookup is used
+                    val rulePlan = buildList {
+                        db.query(
+                            "EXPLAIN QUERY PLAN SELECT * FROM partner_program_rules WHERE business_id = ? AND rule_type = 'CREDIT' AND effective_from <= ? AND (effective_until IS NULL OR effective_until > ?) ORDER BY id ASC",
+                            arrayOf<Any>(bizA, 2_200L, 2_200L)
+                        ).use { c ->
+                            val detailIdx = c.getColumnIndexOrThrow("detail")
+                            while (c.moveToNext()) add(c.getString(detailIdx))
+                        }
+                    }.joinToString(" | ")
+                    assertTrue("E12 lookup query must use idx_e12_program_rules_lookup: $rulePlan", rulePlan.contains("idx_e12_program_rules_lookup"))
+                }
+            } finally {
+                freshDb.close()
+                migratedDb.close()
+            }
+        } finally {
+            deleteDbFiles(context, freshDbName)
+            deleteDbFiles(context, migratedDbName)
         }
     }
 

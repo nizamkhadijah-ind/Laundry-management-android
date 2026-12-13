@@ -161,9 +161,9 @@ internal object DomainHAndEM3DatabaseContract {
                   SELECT CASE WHEN NEW.`rule_type` NOT IN ('CREDIT', 'POINT', 'EXCHANGE', 'REWARD')
                     THEN RAISE(ABORT, 'E12 invalid rule_type') END;
                   SELECT CASE WHEN length(trim(NEW.`rule_config`)) = 0
-                    OR substr(trim(NEW.`rule_config`), 1, 1) <> '{'
-                    OR substr(trim(NEW.`rule_config`), length(trim(NEW.`rule_config`)), 1) <> '}'
-                    THEN RAISE(ABORT, 'E12 rule_config must be a JSON object') END;
+                    OR json_valid(NEW.`rule_config`) <> 1
+                    OR json_type(NEW.`rule_config`) <> 'object'
+                    THEN RAISE(ABORT, 'E12 rule_config must be a valid JSON object') END;
                   SELECT CASE WHEN typeof(NEW.`effective_from`) <> 'integer' OR NEW.`effective_from` < 0
                     OR (NEW.`effective_until` IS NOT NULL AND (typeof(NEW.`effective_until`) <> 'integer' OR NEW.`effective_until` <= NEW.`effective_from`))
                     OR (NEW.`synced_at` IS NOT NULL AND (typeof(NEW.`synced_at`) <> 'integer' OR NEW.`synced_at` < 0))
@@ -178,10 +178,10 @@ internal object DomainHAndEM3DatabaseContract {
                   SELECT CASE WHEN EXISTS (
                     SELECT 1 FROM `partner_program_rules` r
                     WHERE r.`business_id` = NEW.`business_id`
-                      AND r.`rule_type` = NEW.`rule_type`
+                      AND r.`central_rule_id` = NEW.`central_rule_id`
                       AND (r.`effective_until` IS NULL OR NEW.`effective_from` < r.`effective_until`)
                       AND (NEW.`effective_until` IS NULL OR r.`effective_from` < NEW.`effective_until`)
-                  ) THEN RAISE(ABORT, 'E12 overlapping effective interval for business and rule_type') END;
+                  ) THEN RAISE(ABORT, 'E12 overlapping effective interval for business and central_rule_id') END;
                 END
             """.trimIndent()
         ),
@@ -207,11 +207,11 @@ internal object DomainHAndEM3DatabaseContract {
                   SELECT CASE WHEN EXISTS (
                     SELECT 1 FROM `partner_program_rules` r
                     WHERE r.`business_id` = OLD.`business_id`
-                      AND r.`rule_type` = OLD.`rule_type`
+                      AND r.`central_rule_id` = OLD.`central_rule_id`
                       AND r.`id` <> OLD.`id`
                       AND (r.`effective_until` IS NULL OR OLD.`effective_from` < r.`effective_until`)
                       AND (NEW.`effective_until` IS NULL OR r.`effective_from` < NEW.`effective_until`)
-                  ) THEN RAISE(ABORT, 'E12 overlapping effective interval for business and rule_type') END;
+                  ) THEN RAISE(ABORT, 'E12 overlapping effective interval for business and central_rule_id') END;
                 END
             """.trimIndent()
         ),

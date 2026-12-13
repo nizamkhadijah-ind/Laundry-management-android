@@ -36,15 +36,14 @@ interface PartnerProgramRuleDao {
           AND rule_type = :ruleType
           AND effective_from <= :atUtcMillis
           AND (effective_until IS NULL OR effective_until > :atUtcMillis)
-        ORDER BY effective_from DESC, rule_version DESC, id ASC
-        LIMIT 1
+        ORDER BY id ASC
         """
     )
-    fun getEffectiveRuleAtSync(
+    fun listEffectiveRulesAtSync(
         businessId: String,
         ruleType: String,
         atUtcMillis: Long
-    ): PartnerProgramRuleEntity?
+    ): List<PartnerProgramRuleEntity>
 
     @Query(
         """
