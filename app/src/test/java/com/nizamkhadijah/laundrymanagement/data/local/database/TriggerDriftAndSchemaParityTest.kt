@@ -437,7 +437,7 @@ class TriggerDriftAndSchemaParityTest {
 
             createSeededV5Database(context, migratedDbName)
             val migratedDb = Room.databaseBuilder(context, AppDatabase::class.java, migratedDbName)
-                .addMigrations(AppDatabase.MIGRATION_5_6, AppDatabase.MIGRATION_6_7, AppDatabase.MIGRATION_7_8)
+                .addMigrations(AppDatabase.MIGRATION_5_6, AppDatabase.MIGRATION_6_7, AppDatabase.MIGRATION_7_8, AppDatabase.MIGRATION_8_9)
                 .addCallback(AppDatabase.constraintCallback)
                 .build()
 
@@ -445,8 +445,8 @@ class TriggerDriftAndSchemaParityTest {
                 val freshSqlite = freshDb.openHelper.writableDatabase
                 val migratedSqlite = migratedDb.openHelper.writableDatabase
 
-                assertEquals(8, freshSqlite.version)
-                assertEquals(8, migratedSqlite.version)
+                assertEquals(9, freshSqlite.version)
+                assertEquals(9, migratedSqlite.version)
 
                 // A6, A7, and all 12 Domain B tables must be empty (0 rows) after fresh install & after v5 -> v7 migration
                 assertEquals(0, freshDb.auditLogDao().countAll())
@@ -458,13 +458,13 @@ class TriggerDriftAndSchemaParityTest {
                 assertEquals(0, migratedDb.customerDao().countAll())
                 assertEquals(0, migratedDb.serviceCategoryDao().countAll())
 
-                // Identity hash parity with 8.json
-                val expectedHash = readSchemaFile(8).getString("identityHash")
-                assertEquals("ae1e0a2ee040e9bf5afa74d2d25c1a7b", expectedHash)
+                // Identity hash parity with 9.json
+                val expectedHash = readSchemaFile(9).getString("identityHash")
+                assertEquals("0e0ddddb700db707513678d44d421b05", expectedHash)
                 assertEquals(expectedHash, readIdentityHash(freshSqlite))
                 assertEquals(expectedHash, readIdentityHash(migratedSqlite))
 
-                // Table list and sqlite_master CREATE TABLE SQL parity (8 Domain A + 12 Domain B = 20 tables)
+                // Table list and sqlite_master CREATE TABLE SQL parity (27 tables: 8 Domain A + 12 Domain B + 1 G3 + 6 M3-B1 H2/E11-E15)
                 val expectedTables = setOf(
                     "businesses",
                     "users",
@@ -486,7 +486,13 @@ class TriggerDriftAndSchemaParityTest {
                     "order_items",
                     "order_adjustments",
                     "order_revisions",
-                    "document_number_sequences"
+                    "document_number_sequences",
+                    "license_cache",
+                    "perfume_partner_profiles",
+                    "partner_program_rules",
+                    "partner_credit_lots",
+                    "partner_credit_transactions",
+                    "partner_credit_usage_allocations"
                 )
                 val freshTables = listDomainTables(freshSqlite)
                 val migratedTables = listDomainTables(migratedSqlite)
@@ -534,10 +540,10 @@ class TriggerDriftAndSchemaParityTest {
                     assertTrue("Partial index ${spec.name} must contain WHERE predicate", sql!!.contains("WHERE", ignoreCase = true))
                 }
 
-                // Trigger parity across all 54 canonical triggers (24 Domain A + 27 Domain B + 3 Domain G3)
+                // Trigger parity across all 69 canonical triggers (24 Domain A + 27 Domain B + 3 Domain G3 + 15 M3-B1 H2/E11-E15)
                 val freshTriggers = readAllTriggers(freshSqlite).mapValues { AppDatabase.normalizeTriggerSql(it.value) }
                 val migratedTriggers = readAllTriggers(migratedSqlite).mapValues { AppDatabase.normalizeTriggerSql(it.value) }
-                assertEquals(54, AppDatabase.canonicalTriggerSpecs().size)
+                assertEquals(69, AppDatabase.canonicalTriggerSpecs().size)
                 assertEquals(AppDatabase.canonicalTriggerSpecs().size, freshTriggers.size)
                 assertEquals(freshTriggers, migratedTriggers)
 

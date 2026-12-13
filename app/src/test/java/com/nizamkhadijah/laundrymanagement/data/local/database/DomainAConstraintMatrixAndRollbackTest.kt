@@ -106,7 +106,7 @@ class DomainAConstraintMatrixAndRollbackTest {
                 )
             }
             val migratedDb = Room.databaseBuilder(context, AppDatabase::class.java, migratedDbName)
-                .addMigrations(AppDatabase.MIGRATION_5_6, AppDatabase.MIGRATION_6_7, AppDatabase.MIGRATION_7_8)
+                .addMigrations(AppDatabase.MIGRATION_5_6, AppDatabase.MIGRATION_6_7, AppDatabase.MIGRATION_7_8, AppDatabase.MIGRATION_8_9)
                 .addCallback(AppDatabase.constraintCallback)
                 .build()
             try {
@@ -741,7 +741,7 @@ class DomainAConstraintMatrixAndRollbackTest {
             }
 
             val db = Room.databaseBuilder(context, AppDatabase::class.java, dbName)
-                .addMigrations(midFailureMigration, AppDatabase.MIGRATION_6_7, AppDatabase.MIGRATION_7_8)
+                .addMigrations(midFailureMigration, AppDatabase.MIGRATION_6_7, AppDatabase.MIGRATION_7_8, AppDatabase.MIGRATION_8_9)
                 .build()
             var aborted = false
             try {

@@ -110,7 +110,7 @@ class ActiveRoomSqliteDiagnosticsTest {
         assertTrue(success.sqliteVersion.isNotBlank())
         assertEquals(AppDatabase.DATABASE_NAME, success.databaseName)
         assertTrue(success.isOpen)
-        assertEquals(8, expectedUserVersion)
+        assertEquals(9, expectedUserVersion)
         assertSame(activeDb, container.database)
     }
 

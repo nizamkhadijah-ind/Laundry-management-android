@@ -14,8 +14,14 @@ import com.nizamkhadijah.laundrymanagement.data.local.dao.CustomerFollowUpDao
 import com.nizamkhadijah.laundrymanagement.data.local.dao.CustomerNoteDao
 import com.nizamkhadijah.laundrymanagement.data.local.dao.CustomerPreferenceDao
 import com.nizamkhadijah.laundrymanagement.data.local.dao.DocumentNumberSequenceDao
+import com.nizamkhadijah.laundrymanagement.data.local.dao.LicenseCacheDao
 import com.nizamkhadijah.laundrymanagement.data.local.dao.OnboardingProgressDao
 import com.nizamkhadijah.laundrymanagement.data.local.dao.OrderReferenceDao
+import com.nizamkhadijah.laundrymanagement.data.local.dao.PartnerCreditLotDao
+import com.nizamkhadijah.laundrymanagement.data.local.dao.PartnerCreditTransactionDao
+import com.nizamkhadijah.laundrymanagement.data.local.dao.PartnerCreditUsageAllocationDao
+import com.nizamkhadijah.laundrymanagement.data.local.dao.PartnerProgramRuleDao
+import com.nizamkhadijah.laundrymanagement.data.local.dao.PerfumePartnerProfileDao
 import com.nizamkhadijah.laundrymanagement.data.local.dao.RegisteredDeviceDao
 import com.nizamkhadijah.laundrymanagement.data.local.dao.ServiceAdditionalFeeDao
 import com.nizamkhadijah.laundrymanagement.data.local.dao.ServiceCategoryDao
@@ -32,11 +38,17 @@ import com.nizamkhadijah.laundrymanagement.data.local.entity.CustomerFollowUpEnt
 import com.nizamkhadijah.laundrymanagement.data.local.entity.CustomerNoteEntity
 import com.nizamkhadijah.laundrymanagement.data.local.entity.CustomerPreferenceEntity
 import com.nizamkhadijah.laundrymanagement.data.local.entity.DocumentNumberSequenceEntity
+import com.nizamkhadijah.laundrymanagement.data.local.entity.LicenseCacheEntity
 import com.nizamkhadijah.laundrymanagement.data.local.entity.OnboardingProgressEntity
 import com.nizamkhadijah.laundrymanagement.data.local.entity.OrderAdjustmentEntity
 import com.nizamkhadijah.laundrymanagement.data.local.entity.OrderEntity
 import com.nizamkhadijah.laundrymanagement.data.local.entity.OrderItemEntity
 import com.nizamkhadijah.laundrymanagement.data.local.entity.OrderRevisionEntity
+import com.nizamkhadijah.laundrymanagement.data.local.entity.PartnerCreditLotEntity
+import com.nizamkhadijah.laundrymanagement.data.local.entity.PartnerCreditTransactionEntity
+import com.nizamkhadijah.laundrymanagement.data.local.entity.PartnerCreditUsageAllocationEntity
+import com.nizamkhadijah.laundrymanagement.data.local.entity.PartnerProgramRuleEntity
+import com.nizamkhadijah.laundrymanagement.data.local.entity.PerfumePartnerProfileEntity
 import com.nizamkhadijah.laundrymanagement.data.local.entity.RegisteredDeviceEntity
 import com.nizamkhadijah.laundrymanagement.data.local.entity.ServiceAdditionalFeeEntity
 import com.nizamkhadijah.laundrymanagement.data.local.entity.ServiceCategoryEntity
@@ -68,9 +80,15 @@ import com.nizamkhadijah.laundrymanagement.data.local.entity.UserSessionEntity
         OrderItemEntity::class,
         OrderAdjustmentEntity::class,
         OrderRevisionEntity::class,
-        DocumentNumberSequenceEntity::class
+        DocumentNumberSequenceEntity::class,
+        LicenseCacheEntity::class,
+        PerfumePartnerProfileEntity::class,
+        PartnerProgramRuleEntity::class,
+        PartnerCreditLotEntity::class,
+        PartnerCreditTransactionEntity::class,
+        PartnerCreditUsageAllocationEntity::class
     ],
-    version = 8,
+    version = 9,
     exportSchema = true
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -110,6 +128,18 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun orderReferenceDao(): OrderReferenceDao
 
     abstract fun documentNumberSequenceDao(): DocumentNumberSequenceDao
+
+    abstract fun licenseCacheDao(): LicenseCacheDao
+
+    abstract fun perfumePartnerProfileDao(): PerfumePartnerProfileDao
+
+    abstract fun partnerProgramRuleDao(): PartnerProgramRuleDao
+
+    abstract fun partnerCreditLotDao(): PartnerCreditLotDao
+
+    abstract fun partnerCreditTransactionDao(): PartnerCreditTransactionDao
+
+    abstract fun partnerCreditUsageAllocationDao(): PartnerCreditUsageAllocationDao
 
     companion object {
         const val DATABASE_NAME = "zamira_wash_local.db"
@@ -345,6 +375,16 @@ abstract class AppDatabase : RoomDatabase() {
                 DomainGDatabaseContract.execCreateTablesAndIndexes7To8(db)
                 installConstraintTriggers(db)
                 assertForeignKeyCheckClean(db, "pasca migrasi v7 -> v8")
+            }
+        }
+
+        val MIGRATION_8_9 = object : Migration(8, 9) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                assertForeignKeyCheckClean(db, "preflight migrasi v8 -> v9")
+                DomainHAndEM3DatabaseContract.execCreateTablesAndIndexes8To9(db)
+                installCanonicalPartialIndexes(db)
+                installConstraintTriggers(db)
+                assertForeignKeyCheckClean(db, "pasca migrasi v8 -> v9")
             }
         }
 
@@ -845,12 +885,18 @@ abstract class AppDatabase : RoomDatabase() {
                     END
                 """.trimIndent()
             )
-        ) + DomainBDatabaseContract.canonicalTriggerSpecs + DomainGDatabaseContract.canonicalTriggerSpecs
+        ) + DomainBDatabaseContract.canonicalTriggerSpecs +
+            DomainGDatabaseContract.canonicalTriggerSpecs +
+            DomainHAndEM3DatabaseContract.canonicalTriggerSpecs
+
+        private val canonicalPartialIndexSpecs: List<ManagedPartialIndexSpec> =
+            DomainBDatabaseContract.canonicalPartialIndexSpecs +
+                DomainHAndEM3DatabaseContract.canonicalPartialIndexSpecs
 
         internal fun canonicalTriggerSpecs(): List<ManagedTriggerSpec> = canonicalTriggerSpecs
 
         internal fun canonicalPartialIndexSpecs(): List<ManagedPartialIndexSpec> =
-            DomainBDatabaseContract.canonicalPartialIndexSpecs
+            canonicalPartialIndexSpecs
 
         private fun tableExists(db: SupportSQLiteDatabase, tableName: String): Boolean {
             return db.query(
@@ -1037,7 +1083,7 @@ abstract class AppDatabase : RoomDatabase() {
                 return
             }
 
-            val applicableSpecs = DomainBDatabaseContract.canonicalPartialIndexSpecs
+            val applicableSpecs = canonicalPartialIndexSpecs
                 .filter { tableExists(db, it.tableName) }
             if (applicableSpecs.isEmpty()) return
 
@@ -1081,7 +1127,7 @@ abstract class AppDatabase : RoomDatabase() {
         }
 
         internal fun verifyManagedPartialIndexesStrict(db: SupportSQLiteDatabase) {
-            val applicableSpecs = DomainBDatabaseContract.canonicalPartialIndexSpecs
+            val applicableSpecs = canonicalPartialIndexSpecs
                 .filter { tableExists(db, it.tableName) }
             val diagnostics = mutableListOf<String>()
             for (spec in applicableSpecs) {
@@ -1148,7 +1194,8 @@ abstract class AppDatabase : RoomDatabase() {
                         MIGRATION_4_5,
                         MIGRATION_5_6,
                         MIGRATION_6_7,
-                        MIGRATION_7_8
+                        MIGRATION_7_8,
+                        MIGRATION_8_9
                     )
                     .addCallback(constraintCallback)
                     .build()

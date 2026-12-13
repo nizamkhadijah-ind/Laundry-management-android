@@ -195,7 +195,7 @@ class DocumentNumberSequenceMigrationAndTriggerTest {
 
             // Open WITHOUT constraintCallback first to prove MIGRATION_7_8 itself installs G3 triggers
             val migratedDb = Room.databaseBuilder(context, AppDatabase::class.java, migratedDbName)
-                .addMigrations(AppDatabase.MIGRATION_7_8)
+                .addMigrations(AppDatabase.MIGRATION_7_8, AppDatabase.MIGRATION_8_9)
                 .allowMainThreadQueries()
                 .build()
             val freshDb = Room.databaseBuilder(context, AppDatabase::class.java, freshDbName)
@@ -209,8 +209,8 @@ class DocumentNumberSequenceMigrationAndTriggerTest {
                 migratedSqlite.setForeignKeyConstraintsEnabled(true)
                 freshSqlite.setForeignKeyConstraintsEnabled(true)
 
-                assertEquals(8, migratedSqlite.version)
-                assertEquals(8, freshSqlite.version)
+                assertEquals(9, migratedSqlite.version)
+                assertEquals(9, freshSqlite.version)
 
                 // Existing v7 data preserved intact, G3 starts with 0 rows
                 assertEquals("Zamira V7", migratedDb.businessDao().getBusinessByIdSync(bizId)!!.businessName)
@@ -222,10 +222,9 @@ class DocumentNumberSequenceMigrationAndTriggerTest {
                 // Out-of-scope tables must NOT exist
                 val migratedTables = listDomainTables(migratedSqlite)
                 val freshTables = listDomainTables(freshSqlite)
-                assertEquals(21, migratedTables.size)
+                assertEquals(27, migratedTables.size)
                 assertEquals(freshTables, migratedTables)
                 listOf(
-                    "license_cache",
                     "business_settings",
                     "business_setting_versions",
                     "receipt_templates",
@@ -237,7 +236,7 @@ class DocumentNumberSequenceMigrationAndTriggerTest {
                 }
 
                 // Exact Room schema identity hash and G3 DDL/column/FK/index parity
-                val expectedHash = readExportedSchemaJson(8).getString("identityHash")
+                val expectedHash = readExportedSchemaJson(9).getString("identityHash")
                 assertEquals(expectedHash, readIdentityHash(migratedSqlite))
                 assertEquals(expectedHash, readIdentityHash(freshSqlite))
 
@@ -389,7 +388,7 @@ class DocumentNumberSequenceMigrationAndTriggerTest {
             }
 
             val db = Room.databaseBuilder(context, AppDatabase::class.java, dbName)
-                .addMigrations(failingMigration7To8)
+                .addMigrations(failingMigration7To8, AppDatabase.MIGRATION_8_9)
                 .build()
             var aborted = false
             try {

@@ -72,7 +72,13 @@ class RoomMigrationV1ToV7IntegrationTest {
         "order_items",
         "order_adjustments",
         "order_revisions",
-        "document_number_sequences"
+        "document_number_sequences",
+        "license_cache",
+        "perfume_partner_profiles",
+        "partner_program_rules",
+        "partner_credit_lots",
+        "partner_credit_transactions",
+        "partner_credit_usage_allocations"
     )
 
     private val expectedDomainB12Tables = setOf(
@@ -103,7 +109,8 @@ class RoomMigrationV1ToV7IntegrationTest {
         AppDatabase.MIGRATION_4_5,
         AppDatabase.MIGRATION_5_6,
         AppDatabase.MIGRATION_6_7,
-        AppDatabase.MIGRATION_7_8
+        AppDatabase.MIGRATION_7_8,
+        AppDatabase.MIGRATION_8_9
     )
 
     private fun isolatedDbName(prefix: String): String {
@@ -252,9 +259,10 @@ class RoomMigrationV1ToV7IntegrationTest {
             5 to 6,
             6 to 8,
             7 to 20,
-            8 to 21
+            8 to 21,
+            9 to 27
         )
-        for (version in 1..8) {
+        for (version in 1..9) {
             val dbNode = readExportedSchemaJson(version)
             val entities = dbNode.getJSONArray("entities")
             assertEquals("Unexpected entity count in $version.json", expectedTableCounts.getValue(version), entities.length())
@@ -312,12 +320,12 @@ class RoomMigrationV1ToV7IntegrationTest {
                 sqlite.setForeignKeyConstraintsEnabled(true)
 
                 assertEquals(
-                    listOf("1:1->2", "2:2->3", "3:3->4", "4:4->5", "5:5->6", "6:6->7", "7:7->8"),
+                    listOf("1:1->2", "2:2->3", "3:3->4", "4:4->5", "5:5->6", "6:6->7", "7:7->8", "8:8->9"),
                     executedSteps
                 )
-                assertEquals(8, sqlite.version)
-                assertEquals(readExportedSchemaJson(8).getString("identityHash"), readIdentityHash(sqlite))
-                assertSchemaMatchesExportedJson(sqlite, 8)
+                assertEquals(9, sqlite.version)
+                assertEquals(readExportedSchemaJson(9).getString("identityHash"), readIdentityHash(sqlite))
+                assertSchemaMatchesExportedJson(sqlite, 9)
                 assertForeignKeyCheckClean(sqlite, "full v1->v7 migration")
                 assertIntegrityCheckOk(sqlite, "full v1->v7 migration")
                 assertDomainBScopeAndEmptySeedTables(sqlite)
@@ -385,7 +393,7 @@ class RoomMigrationV1ToV7IntegrationTest {
                 .build()
             try {
                 val sqlite = reopenedWithCallback.openHelper.writableDatabase
-                assertEquals(8, sqlite.version)
+                assertEquals(9, sqlite.version)
                 assertCanonicalTriggersAndPartialIndexes(sqlite)
                 assertForeignKeyCheckClean(sqlite, "reopen with constraintCallback")
                 assertIntegrityCheckOk(sqlite, "reopen with constraintCallback")
@@ -552,8 +560,8 @@ class RoomMigrationV1ToV7IntegrationTest {
             try {
                 val db7 = roomDb.openHelper.writableDatabase
                 db7.setForeignKeyConstraintsEnabled(true)
-                assertEquals(8, db7.version)
-                assertSchemaMatchesExportedJson(db7, 8)
+                assertEquals(9, db7.version)
+                assertSchemaMatchesExportedJson(db7, 9)
                 assertDomainBScopeAndEmptySeedTables(db7)
                 assertForeignKeyCheckClean(db7, "staged v1->v7 final")
                 assertIntegrityCheckOk(db7, "staged v1->v7 final")
@@ -889,10 +897,10 @@ class RoomMigrationV1ToV7IntegrationTest {
                 freshSqlite.setForeignKeyConstraintsEnabled(true)
                 migratedSqlite.setForeignKeyConstraintsEnabled(true)
 
-                assertEquals(8, freshSqlite.version)
-                assertEquals(8, migratedSqlite.version)
+                assertEquals(9, freshSqlite.version)
+                assertEquals(9, migratedSqlite.version)
                 assertEquals(readIdentityHash(freshSqlite), readIdentityHash(migratedSqlite))
-                assertEquals(readExportedSchemaJson(8).getString("identityHash"), readIdentityHash(migratedSqlite))
+                assertEquals(readExportedSchemaJson(9).getString("identityHash"), readIdentityHash(migratedSqlite))
 
                 val freshTables = listDomainTables(freshSqlite)
                 val migratedTables = listDomainTables(migratedSqlite)
@@ -932,8 +940,8 @@ class RoomMigrationV1ToV7IntegrationTest {
                 assertEquals(emptySet<String>(), readViews(freshSqlite))
                 assertEquals(emptySet<String>(), readViews(migratedSqlite))
 
-                assertSchemaMatchesExportedJson(freshSqlite, 8)
-                assertSchemaMatchesExportedJson(migratedSqlite, 8)
+                assertSchemaMatchesExportedJson(freshSqlite, 9)
+                assertSchemaMatchesExportedJson(migratedSqlite, 9)
                 assertForeignKeyCheckClean(freshSqlite, "fresh v7")
                 assertForeignKeyCheckClean(migratedSqlite, "migrated v1->v7")
                 assertIntegrityCheckOk(freshSqlite, "fresh v7")
@@ -1052,9 +1060,9 @@ class RoomMigrationV1ToV7IntegrationTest {
         AppDatabase.verifyManagedTriggersStrict(db)
         val actualTriggers = readTriggers(db)
         val expectedSpecs = AppDatabase.canonicalTriggerSpecs()
-        assertEquals(54, expectedSpecs.size)
+        assertEquals(69, expectedSpecs.size)
         assertEquals(
-            "Unexpected or missing triggers compared to canonical 54 triggers",
+            "Unexpected or missing triggers compared to canonical 69 triggers",
             expectedSpecs.map { it.name }.toSet(),
             actualTriggers.keys
         )
