@@ -61,10 +61,10 @@
 3. Kuantitas kumulatif yang diserahkan tidak boleh melebihi kuantitas order.
 4. Order belum selesai/full handed-over sampai seluruh item wajib diserahkan.
 5. Default: pembayaran lunas sebelum handover. Pemilik atau staf yang memiliki izin khusus dapat mengizinkan handover belum lunas; alasan/aktor dicatat.
-6. Poin pelanggan dan poin mitra hanya diberikan setelah seluruh pesanan diserahterimakan.
-7. Poin diberikan satu kali per order berdasarkan nilai eligible dan aturan yang disnapshot.
+6. Pada milestone loyalty Domain E mendatang, poin pelanggan dan poin mitra hanya dapat diberikan setelah seluruh pesanan diserahterimakan.
+7. Jika program tersebut kelak diaktifkan, poin diberikan satu kali per order berdasarkan nilai eligible dan aturan yang disnapshot.
 8. Order batal atau belum full handover tidak memperoleh poin.
-9. Proses pemberian poin harus idempotent agar event handover berulang tidak menggandakan poin.
+9. Proses pemberian poin kelak harus idempotent agar event handover berulang tidak menggandakan poin. Earning dan redemption tidak aktif pada rilis MVP awal sesuai DEC-147.
 
 ## 7. Pembayaran dan penerimaan kas
 
@@ -132,7 +132,7 @@
 1. Loyalty pelanggan laundry terpisah dari loyalty mitra parfum.
 2. Keikutsertaan membership pelanggan bersifat opt-in; persetujuan pemasaran terpisah.
 3. Program, tier, kriteria, reward, masa berlaku, dan aturan perhitungan harus memiliki versi.
-4. Poin pelanggan diperoleh setelah full handover, sekali per order, sesuai eligible value.
+4. Pada milestone loyalty Domain E mendatang, poin pelanggan dapat diperoleh setelah full handover, sekali per order, sesuai eligible value; fitur ini ditunda dari rilis MVP awal oleh DEC-147.
 5. Reward redemption melalui status/approval; poin hanya didebit setelah disetujui.
 6. Penolakan tidak mengurangi poin. Pembatalan setelah debit memerlukan reversal ledger.
 7. Lot poin dan transaksi poin disimpan agar expiry dan sumber poin dapat ditelusuri.
@@ -259,3 +259,8 @@ R-FIN-07 menambahkan `owner_funding_transaction_id` sebagai FK sumber ketujuh pa
 6. Pengaturan workflow dan partial handover berlaku untuk order baru/aksi berikutnya; perubahan pengaturan tidak boleh menulis ulang snapshot atau histori order lama.
 
 Sumber keputusan: DEC-092 dan DEC-093, persetujuan pengguna 10 Desember 2026.
+
+
+## Addendum scope loyalty — DEC-147/148 (14 Desember 2026)
+
+Aturan earning poin pelanggan/mitra dan redemption pada bagian sebelumnya merupakan target kapabilitas jangka panjang. DEC-147 menunda customer/partner earning dan redemption ke milestone Domain E setelah MVP awal; DEC-148 menunda point earning dari credit-to-perfume exchange. Pada rilis MVP awal tidak ada grant poin atau redemption. Domain C hanya menyimpan fakta full handover yang durable; Domain E mendatang harus menetapkan formula, eligibility, expiry, approval, reversal, dan idempotency sebelum mengaktifkan ledger poin.
