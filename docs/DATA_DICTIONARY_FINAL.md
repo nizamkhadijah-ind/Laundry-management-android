@@ -1194,7 +1194,7 @@ Menyimpan tugas operasional yang perlu dikerjakan karyawan. Setiap tugas mempuny
 | ------------------------------- | ------- | ---------------------------------------------------------------- |
 | id                              | TEXT    | PK                                                               |
 | business_id                     | TEXT    | Wajib                                                            |
-| task_code                       | TEXT    | Wajib                                                            |
+| task_code                       | TEXT    | Wajib                                                            |\n| idempotency_key                 | TEXT    | Wajib; unik per business pada C5                                  |\n| payload_hash                    | TEXT    | Wajib; SHA-256 canonical task command tanpa idempotency_key      |
 | title                           | TEXT    | Wajib                                                            |
 | description                     | TEXT    | Nullable                                                         |
 | task_type                       | TEXT    | PRODUCTION, QC, HANDOVER, FOLLOW_UP, OTHER                       |
@@ -1268,14 +1268,14 @@ Mencatat pemeriksaan kualitas pesanan atau rincian layanan.
 | order_item_id      | TEXT    | FK         |
 | attempt_number     | INTEGER | Wajib      |
 | check_status       | TEXT    | PASS, FAIL |
-| checked_by_user_id | TEXT    | Wajib      |
+| checked_by_user_id | TEXT    | Wajib      |\n| idempotency_key   | TEXT    | Wajib; unik per business pada C7          |\n| payload_hash      | TEXT    | Wajib; SHA-256 canonical QC command       |
 | checked_at         | INTEGER | Wajib      |
 | notes              | TEXT    | Nullable   |
 | created_at         | INTEGER | Wajib      |
 
 Constraint:
 
-* UNIQUE `(business_id, order_item_id, attempt_number)`.
+* UNIQUE `(business_id, idempotency_key)`.\n* UNIQUE `(business_id, order_item_id, attempt_number)`.\n* Retry dengan key/hash identik mengembalikan attempt lama; hash berbeda ditolak.
 * Composite FK `(business_id, order_id, order_item_id)` → `order_items(business_id, order_id, id)`.
 
 * Setiap pemeriksaan baru mendapatkan nomor percobaan berikutnya.
@@ -1377,7 +1377,7 @@ Mencatat peristiwa penyerahan barang kepada pelanggan.
 | id                     | TEXT    | PK                   |
 | business_id            | TEXT    | Wajib                |
 | order_id               | TEXT    | FK                   |
-| handover_number        | INTEGER | Wajib                |
+| handover_number        | INTEGER | Wajib                |\n| idempotency_key        | TEXT    | Wajib; unik per business pada C11       |\n| payload_hash           | TEXT    | Wajib; SHA-256 canonical handover command |
 | recipient_name         | TEXT    | Nullable             |
 | recipient_relation     | TEXT    | Nullable             |
 | handover_status        | TEXT    | COMPLETED, CANCELLED |
@@ -1390,7 +1390,7 @@ Mencatat peristiwa penyerahan barang kepada pelanggan.
 
 Constraint:
 
-* UNIQUE `(business_id, order_id, handover_number)`.
+* UNIQUE `(business_id, order_id, handover_number)`.\n* UNIQUE `(business_id, idempotency_key)`.\n* Retry identik mengembalikan handover lama; payload berbeda dengan key sama ditolak.
 
 * Jika pembayaran belum lunas, penyerahan memerlukan izin sesuai kebijakan.
 
@@ -1443,7 +1443,7 @@ Menyimpan laporan kejadian atau masalah yang berkaitan dengan pesanan.
 | business_id         | TEXT    | Wajib                                             |
 | order_id            | TEXT    | FK                                                |
 | order_item_id       | TEXT    | Nullable, FK                                      |
-| incident_number     | TEXT    | Wajib                                             |
+| incident_number     | TEXT    | Wajib                                             |\n| idempotency_key     | TEXT    | Wajib; unik per business pada C13                 |\n| payload_hash        | TEXT    | Wajib; SHA-256 canonical incident command         |
 | incident_type       | TEXT    | DAMAGE, LOST, STAIN, COLOR_BLEED, MISMATCH, OTHER |
 | severity            | TEXT    | LOW, MEDIUM, HIGH                                 |
 | description         | TEXT    | Wajib                                             |
@@ -1459,7 +1459,7 @@ Menyimpan laporan kejadian atau masalah yang berkaitan dengan pesanan.
 Constraint:
 
 * UNIQUE `(business_id, id)` untuk mendukung composite FK tenant-aware dari tabel anak, termasuk `tasks`.
-* UNIQUE `(business_id, incident_number)`.
+* UNIQUE `(business_id, incident_number)`.\n* UNIQUE `(business_id, idempotency_key)`; retry identik tidak membuat incident kedua.
 * `order_item_id` nullable: jika terisi, composite FK `(business_id, order_id, order_item_id)` → `order_items(business_id, order_id, id)` wajib cocok; jika NULL, insiden berlaku untuk seluruh pesanan.
 
 * Satu insiden dapat terkait seluruh pesanan atau satu rincian layanan.
@@ -1516,7 +1516,7 @@ Mencatat pekerjaan ulang akibat kegagalan QC atau insiden.
 | order_id                | TEXT    | FK                                         |
 | order_item_id           | TEXT    | FK                                         |
 | incident_id             | TEXT    | Nullable, FK                               |
-| source_quality_check_id | TEXT    | Nullable, FK                               |
+| source_quality_check_id | TEXT    | Nullable, FK                               |\n| idempotency_key         | TEXT    | Wajib; unik per business pada C15          |\n| payload_hash            | TEXT    | Wajib; SHA-256 canonical rework command    |
 | rework_type             | TEXT    | REWASH, REPROCESS, REPAIR, OTHER           |
 | description             | TEXT    | Wajib                                      |
 | status                  | TEXT    | PENDING, IN_PROGRESS, COMPLETED, CANCELLED |
