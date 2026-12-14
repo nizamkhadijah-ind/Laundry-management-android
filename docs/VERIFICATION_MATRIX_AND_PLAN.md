@@ -857,7 +857,7 @@ CI evidence: [GitHub Actions run #489](https://github.com/nizamkhadijah-ind/Laun
 | Data dictionary finalization | M4_DATA_DICTIONARY_FINALIZATION.md | DOC-049 | SPECIFICATION BASELINE | Exact field/constraint comparison with DD/ERD and parent schema |
 | Physical database finalization | M4_PHYSICAL_DATABASE_FINALIZATION.md | DOC-050 | SPECIFICATION BASELINE | DAO query/index plan, Room DDL/schema export, trigger/runtime verification |
 | Migration and compatibility | M4_MIGRATION_COMPATIBILITY_PLAN.md | DOC-051 | SPECIFICATION READY | Verify actual Room v9 source/schema before coding v9→v10 |
-| Test strategy and acceptance | M4_TEST_STRATEGY_ACCEPTANCE_MATRIX.md | DOC-052 | TEST PLAN READY | Automated execution, CI evidence, physical tablet acceptance |
+| Test strategy and acceptance | M4_TEST_STRATEGY_ACCEPTANCE_MATRIX.md | DOC-052 | TEST PLAN READY | Automated execution of DEC-146 retry/failure cases, CI evidence, physical tablet acceptance |
 
 ### M4 scope lock
 
@@ -876,7 +876,7 @@ CI evidence: [GitHub Actions run #489](https://github.com/nizamkhadijah-ind/Laun
 1. **CLOSED for baseline:** current AppDatabase.kt declares Room v9, registers migrations v1→v9, and has no fallbackToDestructiveMigration; schema export 9.json exists. A2 users, A6 audit_logs, B10 orders and B11 order_items plus required candidate keys were inspected. Evidence: AppDatabase.kt SHA ecb9196eab831f6a9ad4850fbdf9a38aedc60008; schema 9.json SHA 9955280bc43665f659f17bc749f1a1002ba29a3d. This does not verify C child DDL or runtime.
 2. Loyalty scope decision: E6/E7 and E16/E17 are classified MVP Lanjutan, while the product baseline requires loyalty earning for qualifying laundry/partner events. Decide whether to promote the required E tables/rules into MVP Core or defer loyalty explicitly. M4 must not invent point formula or create E ledger tables without that decision.
 3. Domain D open item: formula for B10.payment_status recomputation after refund/charge reversal remains unresolved in Domain D. M4 only consumes the maintained B10 value; no independent C formula.
-4. Physical schema closure: compare every C field, candidate key, composite FK, CHECK and actual A2/B10/B11 parent schema.
+4. Physical schema closure: compare every C field, candidate key, composite FK, CHECK and actual A2/B10/B11 parent schema, including DEC-146 idempotency fields and indexes.
 5. Implementation evidence: no M4 entity, DAO, migration, test execution, CI or tablet acceptance is claimed by these documents.
 
 M4 may begin controlled implementation after blocker 4 (child schema/DAO-level closure) is completed; Room v9 parent baseline blocker 1 is closed. Loyalty functionality must remain disabled/deferred until blocker 2 is decided; the payment gate uses B10 as the current source and must fail closed on inconsistent state. M4 must not be marked TECH-VERIFY PASS until executable evidence exists.
