@@ -6,6 +6,8 @@ Aplikasi manajemen operasional laundry Android dengan pendekatan offline-first.
 
 Repository berisi implementasi Android awal (termasuk fondasi onboarding/setup) sekaligus dokumen produk, aturan bisnis, arsitektur, ERD, dan spesifikasi database. Implementasi berjalan bertahap mengikuti roadmap M0–M6; rancangan seluruh roadmap bukan berarti semua fitur masuk MVP.
 
+**Status implementasi:** M3-B0 sampai M3-B7 telah selesai pada sisi implementasi dan automated CI. M3-B8 (uji penerimaan fisik pada Lenovo Idea Tab TB336FU) masih PENDING; karena itu M3 belum dinyatakan lulus penerimaan/release dan aktivasi produksi tetap diblokir.
+
 ## Prinsip produk dan teknis
 
 - MVP dibangun bertahap dan diuji pada perangkat Android fisik.
