@@ -3,7 +3,7 @@
 **Project:** ZAMIRA WASH — Laundry Management Android  
 **Domain:** C — Production Management  
 **Milestone:** M4  
-**Status:** DRAFT — BUSINESS SCOPE RESOLVED; FIELD-LEVEL PHYSICAL VERIFICATION OPEN  
+**Status:** DRAFT — MEDIUM WORKFLOW RECONCILED; SIMPLE/DETAILED AND LEGACY-ORDER POLICY OPEN; FIELD-LEVEL PHYSICAL VERIFICATION OPEN  
 **Scope:** 13 tabel MVP Inti Domain C. C9/C10 tetap MVP Lanjutan.
 
 ## 1. Domain ownership
@@ -18,9 +18,10 @@ MVP Core tables: C1–C8 and C11–C15. C9 `storage_locations` and C10 `order_it
 
 ## 2. Workflow configuration and snapshot
 
-1. Presets are Simple, Medium, and Detailed. Medium is the default (DEC-092).
-2. Owner may choose a preset and enable/disable available stages. Free-form workflow editor is not MVP.
-3. Stage order is defined by the selected workflow. Required stages cannot be skipped through normal operation.
+1. Medium is the default and only fully specified preset under DEC-092. Its canonical order is Diterima → Penyortiran → Pencucian → Pengeringan → Finishing → QC → Siap diambil → Diserahkan.
+2. Owner may enable/disable available pre-handover stages for new orders. Disabled stages are omitted from that order's snapshot; every included stage is required. Free-form stage creation/reordering is not MVP.
+3. Preset Simple and Detailed composition is not yet specified (DEC-OPEN-19); do not seed or expose these options until their stage sets and required flags are approved. CUSTOM denotes a modified enabled-stage set derived from an approved preset, not a free-form editor.
+4. HANDED_OVER / Diserahkan is a mandatory, system-managed terminal stage. It cannot be disabled, skipped, or manually completed. It is excluded from the pre-handover readiness gate and is advanced only by committed handover quantity, per DEC-150.
 4. When an order is created, the active workflow and stage definitions are snapshotted per order item.
 5. Order creation and snapshot creation are one atomic local transaction. Snapshot failure rolls back order creation.
 6. Snapshot stores workflow identity/version and stage code, name, sequence, and required flag.
@@ -32,9 +33,9 @@ Stage statuses: `PENDING`, `IN_PROGRESS`, `COMPLETED`, `SKIPPED`.
 Allowed normal transitions:
 - PENDING → IN_PROGRESS
 - IN_PROGRESS → COMPLETED
-- Optional PENDING stage → SKIPPED
+- SKIPPED is reserved in the schema for forward compatibility; M4 MVP does not expose stage skipping because every included Medium stage is required.
 - Only COMPLETED may be reopened to IN_PROGRESS as a privileged corrective action requiring reason and a REOPENED event; it must not erase previous events. SKIPPED is terminal and cannot be reactivated; if the work must be repeated, create a separately traceable rework action rather than rewriting the snapshot.
-- Required stages cannot be skipped through ordinary UI actions.
+- No included Medium stage can be skipped in M4 MVP. The system-managed HANDED_OVER stage is never manually transitioned.
 - Updating C3 and appending C4 must happen in the same transaction.
 - Task completion does not automatically complete a production stage; task and stage are separate concepts.
 
@@ -93,7 +94,7 @@ Types: `REWASH`, `REPROCESS`, `REPAIR`, `OTHER`. Statuses: `PENDING`, `IN_PROGRE
 ## 7. Packing and ready for pickup
 
 An order item may be marked ready only when:
-1. All required stages in its immutable snapshot are complete.
+1. All required pre-handover stages in its immutable snapshot are complete. The system-managed HANDED_OVER stage is excluded because it can only complete after actual handover.
 2. No QC FAIL remains without a documented disposition/follow-up.
 3. No active rework remains.
 4. No open incident remains that operationally blocks handover.
@@ -121,7 +122,7 @@ Each handover stores order, handover number, recipient, recipient relationship i
 - When ON by Owner configuration, partial quantity is allowed.
 - Sum of active handovers cannot exceed ordered quantity.
 - Cancelled handovers do not count toward active quantity, but remain in history.
-- Cancellation/reversal must recalculate order status and preserve the original record.
+- Cancellation/reversal must recalculate active quantity, per-item HANDED_OVER stage, and B10 order status in one transaction; preserve original records and append the required C4 REOPENED event if a completed item stage is no longer fully handed over.
 
 ### 8.4 Payment gate
 Normal handover requires B10.payment_status=`PAID` under the current DOC-037 implementation contract. `UNPAID` and `PARTIAL` are both not-PAID states. If not PAID, handover is allowed only when `payment_override_used=1`, `override_reason` is non-empty, and the actor is an active OWNER. Unknown/unavailable payment state fails closed; offline is not proof of payment.
@@ -205,9 +206,9 @@ UI never becomes the source of truth for state transitions. Every action invokes
 
 ## 13. M4 acceptance criteria
 
-- Medium is default; preset selection and stage toggles apply only to new orders.
+- Medium is default with the DEC-092 stage order. Owner stage toggles affect new orders only. Simple/Detailed remain unavailable until DEC-OPEN-19 is resolved.
 - Existing order snapshots remain unchanged after workflow edits.
-- Required stages cannot be skipped through normal action.
+- Every included pre-handover stage is required and cannot be skipped. HANDED_OVER is system-managed and excluded from readiness.
 - Every stage transition has a matching immutable event.
 - Task scope and tenant-aware target relationships are enforced. Task/QC/handover/incident/rework create commands are idempotent per DEC-146.
 - QC is per item, attempts are sequential, and prior results/findings remain.
@@ -229,6 +230,8 @@ Before DOC-048 can be marked FINAL:
 2. DEC-OPEN-16 is DEFERRED by DEC-147: customer/partner loyalty earning and redemption are outside the initial MVP; M4 preserves only the durable full-handover source fact for future Domain E reconciliation.
 3. DEC-OPEN-17 is DEFERRED by DEC-148: credit-to-perfume exchange point earning is outside the initial MVP; its economic and anti-double-counting rules must be decided before the later Domain E loyalty milestone.
 4. DEC-OPEN-18 is CLOSED at specification level by DEC-149. Domain D runtime enforcement, DDL and test evidence remain TECH-VERIFY work; Domain C only consumes B10.payment_status.
+5. DEC-OPEN-19 remains OPEN for Simple/Detailed preset composition. M4 may implement only the fully specified Medium preset and Owner pre-order stage toggles.
+6. DEC-OPEN-20 remains OPEN for orders created before M4 activation; no historical workflow snapshot may be invented.
 
 **Closed in this revision:** (1) Domain B B10 order_status mapping is reconciled against DATA_DICTIONARY_FINAL.md: READY_FOR_HANDOVER, PARTIALLY_HANDED_OVER, HANDED_OVER; payment_status UNPAID/PARTIAL/PAID. (2) Domain A role/permission contract is reconciled: persisted roles remain OWNER/EMPLOYEE; Cashier/Production are employee permission presets; OWNER-only guards cannot be delegated. (3) Domain D payment gate is reconciled: C reads B10.payment_status, whose source is confirmed D3 plus valid D4 allocations; C11 Owner override is operational only and never mutates D ledger. (4) Domain E ownership is reconciled: C persists durable full-handover fact; E alone owns point ledger writes. Point formula and E loyalty activation remain outside M4 and are deferred to the later Domain E milestone under DEC-147; credit-to-perfume exchange earning is deferred under DEC-148. B10 post-refund payment-status semantics are specification-resolved under DEC-149; physical enforcement remains TECH-VERIFY OPEN. Field-by-field physical verification remains open.
 
@@ -258,3 +261,17 @@ B10 status mapping has been checked against `DATA_DICTIONARY_FINAL.md`: use `REA
 - Domain C handover gate uses current B10.payment_status only. D3 PENDING is not paid; D4 confirmed allocation, net of PAID refunds and excluding D3 REVERSED, drives B10 status under DEC-149. Owner override only records an operational exception in C11/A6 and does not settle money.
 - Full handover fact is durable in C11/C12 and B10. E6/E7/E16/E17 grant is owned by E and idempotent per business/order, not per C11 header. M4 does not add E tables. If E tables are absent, future E activation must reconcile historic full handovers; this loyalty capability is deferred beyond the initial MVP under DEC-147.
 - Domain E point calculation, eligibility and activation are deferred beyond the initial MVP by DEC-147/148. This is a resolved release-scope decision, not an unresolved M4 product decision. M4 must not issue point grants; it preserves the full-handover source fact for future Domain E reconciliation.
+
+
+## 16. System-managed handover stage — DEC-150
+
+HANDED_OVER is part of the Medium workflow snapshot but is not a precondition for readiness. It is a post-handover projection of C11/C12 aggregate quantity:
+
+- On the first committed handover for an item, transition PENDING→IN_PROGRESS and append C4 STARTED.
+- When active completed handover quantity reaches the item's ordered quantity (grams for KG, integer count for non-KG), transition IN_PROGRESS→COMPLETED and append C4 COMPLETED.
+- If the first handover already covers the full item, both transitions/events occur in the same transaction.
+- Partial handover leaves the stage IN_PROGRESS; it does not mark the item fully handed over.
+- If cancellation of a completed handover causes active quantity to fall below the full ordered quantity, transition COMPLETED→IN_PROGRESS and append C4 REOPENED with reason. If remaining active handovers still cover the full quantity, keep COMPLETED.
+- C11/C12 remain the quantity source of truth. Update C11/C12, C3/C4, and B10 status atomically. Never infer handover completion from a UI flag or stage alone.
+
+The canonical Medium stage codes are recorded in DEC-150 and DOC-049. The exact Simple/Detailed preset composition and legacy-order migration policy remain explicit blockers, not implementation assumptions.
