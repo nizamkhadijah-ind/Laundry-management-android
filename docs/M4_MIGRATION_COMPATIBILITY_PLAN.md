@@ -42,7 +42,7 @@ Do not seed mutable workflow defaults in a way that conflicts with onboarding or
 
 - All v9 rows in A/B/G/H/E remain logically equivalent after upgrade.
 - Do not UPDATE old orders/order items to fabricate production history.
-- Existing orders at upgrade need a defined snapshot policy. Do not silently generate C3 rows for historical orders by guessing workflow version or pretending production already completed. M4 snapshots apply to orders created after activation unless an explicit migration policy is approved.
+- Existing orders at upgrade need a defined operational policy (DEC-OPEN-20). Do not silently generate C3 rows for historical orders by guessing workflow version or pretending production already completed. M4 snapshots apply to orders created after activation unless an explicit migration policy is approved; this remains a release blocker for any still-open legacy order.
 - New order creation after M4 activation creates B10/B11 and C3 snapshots atomically. Snapshot failure rolls back order creation.
 - Migration requires no network.
 - Fresh v10 and upgraded v9→v10 must have identical schema objects and trigger SQL.
@@ -85,3 +85,10 @@ Repository main was inspected directly:
 - Schema v9 contains A2 users UNIQUE(business_id,id), A6 audit_logs, B10 orders UNIQUE(business_id,id), and B11 order_items UNIQUE(business_id,order_id,id). These parent candidate keys support the planned M4 tenant/order/item composite references.
 
 **Gate result:** Room v9 source baseline and required A2/A6/B10/B11 parent keys are VERIFIED against current main snapshot. This closes the source-baseline prerequisite only. It does not verify M4 child DDL, DAO indexes, migration behavior, runtime foreign-key enforcement, CI, or physical tablet acceptance.
+
+
+## 9. Workflow seed and legacy-order gate — DEC-092/150
+
+The v9→v10 migration must seed one active default Medium workflow per existing business that lacks one, with these ordered C2 stage codes: RECEIVED, SORTING, WASHING, DRYING, FINISHING, QC, READY_FOR_PICKUP, HANDED_OVER. The migration is atomic; failure rolls back both schema and seed rows. New businesses created after v10 use the same eight-stage seed in their onboarding/business-setup transaction. HANDED_OVER is mandatory and system-managed; it is excluded from pre-handover readiness and advances from actual C11/C12 aggregate quantity.
+
+Simple/Detailed preset definitions remain open under DEC-OPEN-19. Historical v9 orders must not receive guessed snapshots; their operational treatment remains DEC-OPEN-20 and must be resolved before production release. This plan does not claim that the migration or seed has been implemented.
