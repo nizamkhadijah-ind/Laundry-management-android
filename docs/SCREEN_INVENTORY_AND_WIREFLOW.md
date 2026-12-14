@@ -163,11 +163,12 @@ Katalog: `SCR-016 → SCR-017 → SCR-018`; biaya tambahan melalui SCR-019.
 
 `SCR-026 → SCR-027 → SCR-028 → (lulus → SCR-030; gagal → SCR-029 → SCR-028 ulang) → SCR-031`.
 
-- Tahap dan tindakan yang tersedia mengikuti workflow snapshot dan permission.
+- Tahap dan tindakan yang tersedia mengikuti workflow snapshot dan permission. Stage HANDED_OVER bersifat read-only/system-managed; tidak ada tombol manual untuk menyelesaikan, skip, atau menonaktifkannya.
+- Gate siap diambil hanya memeriksa pre-handover stages; HANDED_OVER tidak boleh menghalangi handover.
 - QC ulang menambah histori; tidak menimpa hasil QC sebelumnya.
-- Handover menampilkan sisa kuantitas yang belum diserahkan.
+- Handover menampilkan sisa kuantitas yang belum diserahkan. Partial handover mengubah stage HANDED_OVER menjadi IN_PROGRESS; stage menjadi COMPLETED hanya saat agregat aktual mencapai seluruh kuantitas item.
 - Partial handover hanya tampil jika kebijakan sudah disahkan dan diaktifkan.
-- Order dinyatakan selesai setelah seluruh kuantitas wajib diserahkan.
+- Order dinyatakan selesai setelah seluruh kuantitas wajib diserahkan. Pembatalan handover yang mengurangi kuantitas aktif dari penuh harus memperbarui status stage dan B10 sesuai DEC-150.
 
 ### WF-06 — Pembayaran dan nota
 
