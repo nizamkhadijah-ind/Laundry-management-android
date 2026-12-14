@@ -1,6 +1,6 @@
 # M3 — Data Dictionary: Orders
 
-**Status:** READY FOR IMPLEMENTATION as a milestone-specific crosswalk. Canonical definitions remain in Data Dictionary Final; this file does not redefine or replace them.
+**Status:** IMPLEMENTED CROSSWALK for the M3 order slice. Automated implementation/schema verification passed on CI #489 for commit `e0c3cd44d297fabc234befcabfb044b82cae3585`; physical-device acceptance remains PENDING (M3-B8). Canonical definitions remain in Data Dictionary Final; this file does not redefine or replace them.
 
 ## 1. Canonical tables
 
@@ -88,3 +88,8 @@ Reject: empty order, inactive/cross-business customer/service/variant, invalid u
 ## 5. Authority
 
 This file is a crosswalk for M3 only. If a field-level definition differs, resolve the canonical Data Dictionary and DOC-045 first; do not silently edit the schema from this summary.
+
+
+## 6. Implementation status note — 14 December 2026
+
+This crosswalk describes the implemented M3 order slice in Room v9. The implementation and automated CI evidence are recorded at [GitHub Actions run #489](https://github.com/nizamkhadijah-ind/Laundry-management-android/actions/runs/49207097788). This does not prove target-device acceptance; M3-B8 remains PENDING until the physical test is completed and recorded.
