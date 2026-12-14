@@ -1,4 +1,4 @@
-# DOC-038 — M4 Business Rules & Functional Specification
+# DOC-048 — M4 Business Rules & Functional Specification
 
 **Project:** ZAMIRA WASH — Laundry Management Android  
 **Domain:** C — Production Management  
@@ -223,7 +223,7 @@ UI never becomes the source of truth for state transitions. Every action invokes
 
 ## 14. Cross-document closure required
 
-Before DOC-038 can be marked FINAL:
+Before DOC-048 can be marked FINAL:
 1. Map every action to actual Domain A permission codes.
 2. Reconcile payment eligibility/override contract with Domain D and confirm the B10 payment_status source of truth.
 3. Reconcile full-handover loyalty event and idempotency contract with Domain E.
