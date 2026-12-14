@@ -1,13 +1,13 @@
 # M3 Implementation Roadmap — Component B: Order & Credit Integration
 
-Status: **READY FOR IMPLEMENTATION — NOT READY FOR PRODUCTION ACTIVATION**  
+Status: **M3-B0–B7 IMPLEMENTATION COMPLETE; M3-B8 PHYSICAL ACCEPTANCE PENDING; PRODUCTION ACTIVATION BLOCKED**  
 Repository: `nizamkhadijah-ind/Laundry-management-android`  
 Branch: `main`  
 Baseline HEAD at roadmap creation: `1bb099e0d6764f7f9efeb915e92dacb58dfd28b5`  
 Application ID: `com.sumberbarokah.zamira` (**must not change**)  
 Namespace: `com.nizamkhadijah.laundrymanagement` (**must not change**)  
-Room baseline: **version 8**  
-Target migration: **8 → 9**
+Historical starting baseline: **Room v8**  
+Implemented target: **Room v9 (migration 8 → 9)**
 
 This roadmap is an implementation sequence and acceptance checklist. It does not supersede the locked M3 specifications or DEC-140 through DEC-145.
 
@@ -385,25 +385,30 @@ The Android implementation must not fabricate production server behavior for:
 
 Use interfaces and test-only fixtures where appropriate. Clearly mark production adapters as pending until the server contract and service are available.
 
-## 6. Current status at roadmap creation
+## 6. Current implementation status — 14 December 2026
 
-| Area | Status |
-|---|---|
-| G3 Component A | Implemented; reuse, do not reimplement |
-| Room v8 baseline | Verified |
-| B10–B13 order schema | Existing |
-| A6 audit component | Existing |
-| M2 customer/catalog foundation | Existing; integration acceptance pending |
-| H2 and E11–E15 | Not yet implemented |
-| Room migration v8→v9 | Not yet implemented |
-| Atomic order-credit runtime | Not yet implemented |
-| Schema workflow current target | Known stale v7 check; M3-B0 |
-| Production server integration | Pending |
-| M3 production activation | **BLOCKED** |
+**Implementation status:** M3-B0 through M3-B7 are complete. M3-B8 physical acceptance has not yet been performed and remains PENDING. This distinction is intentional: successful automated CI does not replace target-device acceptance.
 
-## 7. First implementation task
+**Evidence for M3-B7:** commit `e0c3cd44d297fabc234befcabfb044b82cae3585` on `main` adds the M2 integration/business validation and automated E2E, concurrency/failure-injection, and v7→v9 migration regression tests. GitHub Actions run #489 (`49207097788`) completed with conclusion `success` on the exact commit. The workflow verified the automated test/build/schema gates. See [CI run #489](https://github.com/nizamkhadijah-ind/Laundry-management-android/actions/runs/49207097788).
 
-Start with **M3-B0 only**.
+| Area | Current status | Evidence / boundary |
+|---|---|---|
+| M3-B0–B6 | IMPLEMENTED; automated gates completed in the M3 sequence | Existing implementation and preceding milestone evidence on `main`; do not reimplement. |
+| M3-B7 | **COMPLETE — AUTOMATED CI PASS** | Commit `e0c3cd44d297fabc234befcabfb044b82cae3585`; CI run #489 success on exact HEAD. |
+| M2 customer/catalog integration used by M3 | IMPLEMENTED AND AUTOMATED-INTEGRATION TESTED | M3-B7 tests exercise existing M2 repositories; physical-device acceptance remains a separate release gate. |
+| Room v9 / H2 + E11–E15 | IMPLEMENTED; schema/migration CI gate PASS | Migration v8→v9 and Room schema v9 are included in the current implementation and CI verification. |
+| Order creation and order-credit orchestration | IMPLEMENTED; automated transaction/regression gates PASS | Runtime code and tests exist; physical-device behavior is not yet accepted. |
+| M3-B8 physical acceptance | **PENDING** | User has not yet run the target-device checklist on Lenovo Idea Tab TB336FU. |
+| Production server integration | PENDING / CONTRACT-DEPENDENT | Signed grant issuance, license provisioning/key lifecycle, restore/reversal, revocation, and authoritative profile/rule synchronization are not fabricated by the Android client. |
+| M3 production activation | **BLOCKED** | Requires physical acceptance, closure of relevant server integration dependencies, and a separate explicit activation decision. |
+
+### M3-B8 — remaining physical acceptance
+
+Run the device checklist in section 3 on Lenovo Idea Tab TB336FU. Record actual result, date, app build/commit, Android version, test IDs, and evidence. Until then, do not mark M3 physical acceptance, release acceptance, or production activation as PASS.
+
+## 7. Historical first implementation task (superseded)
+
+The following instructions describe the initial roadmap state and are retained for audit history. They are superseded by the current status in section 6: M3-B0 through M3-B7 are complete.
 
 Before editing:
 1. Re-check the latest `main` HEAD.
@@ -412,4 +417,4 @@ Before editing:
 4. Verify the diff does not touch app code, migrations, or locked documents.
 5. Do not manually run the workflow.
 
-Do not start M3-B1 until M3-B0's change and its normal CI evidence have been reviewed.
+This historical sequencing note is no longer an active instruction; do not restart M3-B0 or M3-B1.
