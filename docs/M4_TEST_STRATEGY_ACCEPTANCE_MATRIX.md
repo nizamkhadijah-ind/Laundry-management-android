@@ -22,7 +22,7 @@
 | M4-003 | Workflow changed after order save | Existing snapshot unchanged |
 | M4-004 | Start then complete stage | C3 status and matching C4 event commit atomically |
 | M4-005 | Required stage skip | Rejected; no state/event change |
-| M4-006 | Optional stage skip | SKIPPED plus C4 event; required stage skip rejected; SKIPPED terminal |
+| M4-006 | Attempt to skip any included Medium stage | Rejected in M4 MVP; no state/event change; SKIPPED remains reserved |
 | M4-007 | Reopen completed stage | Only COMPLETED→IN_PROGRESS allowed; privileged action + reason + REOPENED event; SKIPPED remains terminal |
 | M4-008 | Task scopes | Exactly matching target columns populated; mismatch rejected |
 | M4-009 | Cross-business task target/assignee | Rejected |
@@ -37,7 +37,7 @@
 | M4-018 | Rework complete/cancel | Completion time required; history retained |
 | M4-019 | Blocking open incident | Packing/ready rejected |
 | M4-020 | Active rework or unresolved QC FAIL | Packing/ready rejected |
-| M4-021 | Required stage incomplete | Packing/ready rejected |
+| M4-021 | Required pre-handover stage incomplete | Packing/ready rejected; HANDED_OVER stage is excluded from readiness gate |
 | M4-022 | Ready confirmation | Authorized actor; readiness does not imply payment |
 | M4-023 | KG handover | C12 quantity equals integer actual_weight_grams |
 | M4-024 | PCS/PAIR/ITEM handover | C12 quantity equals integer B11 quantity |
@@ -49,16 +49,20 @@
 | M4-030 | Payment not PAID, no override | Rejected |
 | M4-031 | Override by Cashier/Production | Rejected |
 | M4-032 | Override by active Owner with reason | Accepted; override and audit persisted |
-| M4-033 | Full handover across all items | Canonical B status HANDED_OVER; durable C11/C12 fact available for E reconciliation; no C-side E ledger write |
-| M4-034 | Partial handover | B partial status per Domain B contract; no points |
+| M4-033 | Full handover across all items | Canonical B status HANDED_OVER; each item HANDED_OVER C3 stage is COMPLETED with C4 event; durable C11/C12 fact available for E; no C-side E ledger write |
+| M4-034 | Partial handover | B partial status per Domain B contract; affected HANDED_OVER C3 stage remains IN_PROGRESS, not COMPLETED; no points |
 | M4-035 | Repeat full-handover processing/reconciliation | C handover state remains consistent; future E consumer must produce at most one grant per business/order using E uniqueness keys |
-| M4-036 | Cancel completed handover | History retained; quantity/status recalculated; if an E grant exists, reversal delegated to E; M4 does not write E ledger |
+| M4-036 | Cancel completed handover | History retained; if active quantity falls below full, HANDED_OVER stage reopens with C4 REOPENED; B10 status recalculated atomically; M4 does not write E ledger |
 | M4-037 | Incident compensation decision | C records operational decision; D ledger unchanged until D posts |
 | M4-038 | Force close during multi-table write | Either all writes commit or none |
 | M4-039 | Offline stage/QC/incident | Local write succeeds without network |
 | M4-040 | M3 regression after v10 | Order/pricing/credit/G3/H2 tests remain green |
 | M4-041 | Fresh v10 vs upgraded v9→v10 | Exact schema object parity |
 | M4-042 | Tablet repeated taps/navigation/memory | No duplicate writes, crash, ANR, unbounded memory |
+| M4-043 | Ready gate with HANDED_OVER still PENDING | Ready/handover is allowed when all pre-handover gates pass; no deadlock |
+| M4-044 | First partial then full handover for one item | PENDING→IN_PROGRESS on first handover; IN_PROGRESS→COMPLETED only when active aggregate reaches full quantity; C4 events atomic |
+| M4-045 | Cancel handover after item was fully handed over | If active aggregate drops below full, COMPLETED→IN_PROGRESS with REOPENED event and reason; if aggregate remains full, stage stays COMPLETED |
+| M4-046 | Manual complete/disable/skip HANDED_OVER stage | Rejected; only handover transaction may advance it |
 
 ## 3. Mandatory negative and integrity tests
 
@@ -105,3 +109,11 @@ Automated acceptance requires unit/DAO/migration/transaction/regression tests pa
 - Kill process after commit but before UI receives success, relaunch, retry same key: return prior result.
 - Retry before original transaction commits: serialized execution produces one result; loser reads committed record after lock.
 - Same command with a new key is a new intentional operation and must still pass current business validations.
+
+
+## 8. Preset and legacy-order tests
+
+- Existing businesses after v9→v10 receive exactly one active Medium workflow and the eight ordered DEC-150 stages; fresh install and migrated database seed results are equivalent.
+- New business setup creates the same Medium seed atomically; repeated setup/retry does not create duplicate default workflows or stages.
+- Simple/Detailed are not selectable or seeded until DEC-OPEN-19 is closed.
+- Legacy v9 orders are not silently assigned C3 snapshots; test the approved DEC-OPEN-20 policy once resolved before production release.
