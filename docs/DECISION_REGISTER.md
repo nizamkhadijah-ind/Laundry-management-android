@@ -416,3 +416,10 @@ Status: **APPROVED-USER — delegated technical recommendation**. Keputusan ini 
 | ID | Keputusan | Status | Sumber |
 |---|---|---|---|
 | DEC-151 | Pembatalan handover adalah aksi korektif yang default hanya boleh dilakukan OWNER aktif; employee hanya bila permission A3 spesifik diberikan. Wajib ada alasan non-empty. Perubahan C11 menjadi CANCELLED, pengecualian C12 dari agregat aktif, rekalkulasi C3 HANDED_OVER/C4 dan B10, serta A6 audit event harus satu transaksi Room atomik. A6 menyimpan actor, waktu, target handover/order, aksi pembatalan, dan alasan; bila stage item harus dibuka kembali, C4 REOPENED juga menyimpan actor dan alasan. C11/C12 asli tidak dihapus atau ditimpa; tidak menambah kolom pembatalan karena audit actor/time/reason berada di A6. Retry setelah status CANCELLED adalah no-op yang mengembalikan hasil sebelumnya dan tidak membuat audit/event duplikat; state transition bersyarat memastikan hanya satu pembatalan berhasil. | APPROVED-BASELINE — technical resolution untuk audit/atomicity; tidak mengubah scope izin yang telah ditetapkan | Audit cancellation handover M4, 14 Desember 2026 |
+
+
+## DEC-152 — Satu baris detail per item dalam satu handover
+
+| ID | Keputusan | Status | Sumber |
+|---|---|---|---|
+| DEC-152 | C12 `order_handover_items` wajib memiliki UNIQUE `(business_id,order_id,handover_id,order_item_id)` agar satu header handover hanya memiliki satu baris agregat untuk setiap order item. Nilai KG disimpan sebagai total gram item pada handover tersebut; non-KG sebagai total integer unit. Jika pengguna mengubah kuantitas sebelum commit, update harus tetap berada dalam transaksi parent sebelum C11 dianggap selesai; setelah commit, detail tidak diedit/hapus terpisah. Retry C11 identik mengembalikan hasil parent dan detail lama; key berbeda untuk handover baru tetap tunduk pada sisa agregat. Constraint ini mencegah detail duplikat tanpa menambah kolom atau tabel. | APPROVED-BASELINE — technical integrity decision; tidak mengubah aturan partial/full handover | Audit uniqueness C12, 14 Desember 2026 |
