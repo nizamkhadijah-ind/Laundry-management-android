@@ -1,10 +1,10 @@
 # DOC-051 — M4 Migration & Compatibility Plan
 
-**Status:** v9→v10 IMPLEMENTED; CI #701 PASS. v10→v11 SPECIFICATION APPROVED; IMPLEMENTATION PENDING  
-**Current baseline:** Room v10 (main commit 95b4f6ff683a6e7123141595cb921adcea7936a2).  
-**Next target:** Room v11 for C16 order_handover_cancellations.  
-**Next migration:** v10→v11 only for C16; v9→v10 remains immutable historical migration.  
-**Normative:** DOC-050, DOC-049, DOC-029, DOC-036, DOC-037, DEC-146–156, Verification Matrix.
+**Status:** SPECIFICATION READY; IMPLEMENTATION NOT STARTED  
+**Current baseline:** Room v9 (Verification Matrix, 2026-12-14).  
+**Target:** Room v10 for Domain C M4 Core.  
+**Migration:** v9→v10 only.  
+**Normative:** DOC-050, DOC-049, DOC-029, DOC-036, DOC-037, DEC-146–152, Verification Matrix.
 
 ## 1. Version contract
 
@@ -13,16 +13,11 @@
 | v1→v7 | Historical schema chain | Preserve exactly |
 | v7→v8 | G3 document number sequence | Implemented; preserve |
 | v8→v9 | H2 + E11–E15 M3 slice | Implemented; preserve |
-| v9→v10 | C1–C8 + C11–C15, Domain C M4 Core | IMPLEMENTED; CI #701 PASS; physical migration acceptance pending |
-| v10→v11 | C16 order_handover_cancellations | Specification approved; not implemented |
-| v11→v12 | Domain D | Planned; follows DEC-155 |
-| v12→v13 | Domain G1/G2 | Planned; follows DEC-155 |
+| v9→v10 | C1–C8 + C11–C15, Domain C M4 Core | Planned; not implemented |
 
-Do not edit or renumber v1→v10 migrations. Do not include C9/C10 or Domain D/G1/G2.
+Do not edit or renumber v1–v9 migrations. Do not include C9/C10 or Domain D/G1/G2.
 
-## 2. Historical pre-implementation evidence gate for v9→v10 (completed)
-
-The following checks record the historical pre-coding baseline; they are not a statement that current main is still Room v9.
+## 2. Pre-implementation evidence gate
 
 Before writing migration code, verify on current main:
 - RoomDatabase version is 9.
@@ -112,15 +107,3 @@ The v9→v10 migration must perform the legacy-order precondition check before c
 Required cases: zero orders; terminal-only orders; one active order for each nonterminal status; mixed terminal and active orders; injected failure after the precondition but during schema creation; reopen with v9 after every rejected/failed upgrade. Any failed case blocks release.
 
 This policy is deliberately conservative to avoid inventing production history. It is a release precondition, not an instruction to delete or archive business orders.
-
-## 7. Current v10 baseline and next migration — DEC-155/156 (15 December 2026)
-
-Room v10 and migration v9→v10 are implemented on main at commit 95b4f6ff683a6e7123141595cb921adcea7936a2. CI run #701 (49397021984) succeeded for build, unit tests, schema v10 guard, and artifact upload. This is automated CI evidence only; migration from a real v9 database on the physical tablet remains pending.
-
-The next schema change is v10→v11 and creates only C16 order_handover_cancellations. Use DEC-156 and the C16 addenda in DOC-049, DOC-050, DOC-029, ERD, and Data Dictionary. Verify composite candidate keys on A2 and C11 against exported schema v10 before implementation. C16 insert and cancellation side effects are one runtime transaction; see DEC-151/156.
-
-DEC-155 changes only the future migration allocation from the older DEC-127 schedule: C16 v10→v11, Domain D v11→v12, Domain G1/G2 v12→v13. Domain D/G contracts remain unchanged. Migration v1→v10 must remain untouched. Do not merge C16 with Domain D.
-
-C16 migration acceptance requires v10 data preservation, no synthetic C16 rows for pre-v11 cancellations, tenant-aware composite FK rejection, append-only enforcement, failure-injection rollback to reopenable v10, and fresh-v11/migrated-v11 schema parity. Physical testing must use a verified copy/backup of a v10 database.
-
-**Status:** v9→v10 IMPLEMENTED / CI PASS / physical acceptance pending. v10→v11 SPECIFICATION APPROVED / NOT IMPLEMENTED. No C16 code, migration, tests, CI, or physical verification is claimed.

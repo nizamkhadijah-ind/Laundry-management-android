@@ -930,6 +930,51 @@ internal object DomainCDatabaseContract {
                   SELECT RAISE(ABORT, 'C15 rework_jobs cannot be deleted');
                 END
             """.trimIndent()
+        ),
+
+        // C16: order_handover_cancellations
+        ManagedTriggerSpec(
+            name = "trg_c16_order_handover_cancellations_validate_insert",
+            tableName = "order_handover_cancellations",
+            createSql = """
+                CREATE TRIGGER `trg_c16_order_handover_cancellations_validate_insert`
+                BEFORE INSERT ON `order_handover_cancellations`
+                BEGIN
+                  SELECT CASE WHEN trim(replace(replace(replace(NEW.`id`, char(9), ' '), char(10), ' '), char(13), ' ')) = ''
+                    OR trim(replace(replace(replace(NEW.`business_id`, char(9), ' '), char(10), ' '), char(13), ' ')) = ''
+                    OR trim(replace(replace(replace(NEW.`handover_id`, char(9), ' '), char(10), ' '), char(13), ' ')) = ''
+                    OR trim(replace(replace(replace(NEW.`idempotency_key`, char(9), ' '), char(10), ' '), char(13), ' ')) = ''
+                    OR trim(replace(replace(replace(NEW.`reason`, char(9), ' '), char(10), ' '), char(13), ' ')) = ''
+                    OR trim(replace(replace(replace(NEW.`cancelled_by_user_id`, char(9), ' '), char(10), ' '), char(13), ' ')) = ''
+                    THEN RAISE(ABORT, 'C16 id, business_id, handover_id, idempotency_key, reason, and cancelled_by_user_id must not be blank') END;
+                  SELECT CASE WHEN length(NEW.`payload_hash`) <> 64 OR NEW.`payload_hash` GLOB '*[^0-9a-f]*'
+                    THEN RAISE(ABORT, 'C16 payload_hash must be 64-char lowercase hex') END;
+                  SELECT CASE WHEN typeof(NEW.`created_at`) <> 'integer' OR NEW.`created_at` < 0
+                    THEN RAISE(ABORT, 'C16 invalid created_at') END;
+                END
+            """.trimIndent()
+        ),
+        ManagedTriggerSpec(
+            name = "trg_c16_order_handover_cancellations_no_update",
+            tableName = "order_handover_cancellations",
+            createSql = """
+                CREATE TRIGGER `trg_c16_order_handover_cancellations_no_update`
+                BEFORE UPDATE ON `order_handover_cancellations`
+                BEGIN
+                  SELECT RAISE(ABORT, 'C16 order_handover_cancellations is append-only');
+                END
+            """.trimIndent()
+        ),
+        ManagedTriggerSpec(
+            name = "trg_c16_order_handover_cancellations_no_delete",
+            tableName = "order_handover_cancellations",
+            createSql = """
+                CREATE TRIGGER `trg_c16_order_handover_cancellations_no_delete`
+                BEFORE DELETE ON `order_handover_cancellations`
+                BEGIN
+                  SELECT RAISE(ABORT, 'C16 order_handover_cancellations is append-only');
+                END
+            """.trimIndent()
         )
     )
 
@@ -1492,5 +1537,39 @@ internal object DomainCDatabaseContract {
                 )
             }
         }
+    }
+
+    fun execCreateTablesAndIndexes10To11(db: SupportSQLiteDatabase) {
+        // C16: order_handover_cancellations (DEC-155 / DEC-156)
+        db.execSQL(
+            """
+            CREATE TABLE `order_handover_cancellations` (
+                `id` TEXT NOT NULL,
+                `business_id` TEXT NOT NULL,
+                `handover_id` TEXT NOT NULL,
+                `idempotency_key` TEXT NOT NULL,
+                `payload_hash` TEXT NOT NULL,
+                `reason` TEXT NOT NULL,
+                `cancelled_by_user_id` TEXT NOT NULL,
+                `created_at` INTEGER NOT NULL,
+                PRIMARY KEY(`id`),
+                FOREIGN KEY(`business_id`) REFERENCES `businesses`(`id`) ON UPDATE NO ACTION ON DELETE RESTRICT,
+                FOREIGN KEY(`business_id`, `handover_id`) REFERENCES `order_handovers`(`business_id`, `id`) ON UPDATE NO ACTION ON DELETE RESTRICT,
+                FOREIGN KEY(`business_id`, `cancelled_by_user_id`) REFERENCES `users`(`business_id`, `id`) ON UPDATE NO ACTION ON DELETE RESTRICT
+            )
+            """.trimIndent()
+        )
+        db.execSQL(
+            "CREATE UNIQUE INDEX `ux_c16_order_handover_cancellations_business_id_id` ON `order_handover_cancellations` (`business_id`, `id`)"
+        )
+        db.execSQL(
+            "CREATE UNIQUE INDEX `ux_c16_order_handover_cancellations_idempotency_key` ON `order_handover_cancellations` (`business_id`, `idempotency_key`)"
+        )
+        db.execSQL(
+            "CREATE UNIQUE INDEX `ux_c16_order_handover_cancellations_handover` ON `order_handover_cancellations` (`business_id`, `handover_id`)"
+        )
+        db.execSQL(
+            "CREATE INDEX `idx_c16_order_handover_cancellations_cancelled_by` ON `order_handover_cancellations` (`business_id`, `cancelled_by_user_id`)"
+        )
     }
 }

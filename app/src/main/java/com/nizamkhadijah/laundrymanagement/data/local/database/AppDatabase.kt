@@ -33,6 +33,7 @@ import com.nizamkhadijah.laundrymanagement.data.local.dao.UserPermissionDao
 import com.nizamkhadijah.laundrymanagement.data.local.dao.UserSessionDao
 import com.nizamkhadijah.laundrymanagement.data.local.dao.IncidentDao
 import com.nizamkhadijah.laundrymanagement.data.local.dao.IncidentEventDao
+import com.nizamkhadijah.laundrymanagement.data.local.dao.OrderHandoverCancellationDao
 import com.nizamkhadijah.laundrymanagement.data.local.dao.OrderHandoverDao
 import com.nizamkhadijah.laundrymanagement.data.local.dao.OrderHandoverItemDao
 import com.nizamkhadijah.laundrymanagement.data.local.dao.OrderItemProductionStageDao
@@ -58,6 +59,7 @@ import com.nizamkhadijah.laundrymanagement.data.local.entity.LicenseCacheEntity
 import com.nizamkhadijah.laundrymanagement.data.local.entity.OnboardingProgressEntity
 import com.nizamkhadijah.laundrymanagement.data.local.entity.OrderAdjustmentEntity
 import com.nizamkhadijah.laundrymanagement.data.local.entity.OrderEntity
+import com.nizamkhadijah.laundrymanagement.data.local.entity.OrderHandoverCancellationEntity
 import com.nizamkhadijah.laundrymanagement.data.local.entity.OrderHandoverEntity
 import com.nizamkhadijah.laundrymanagement.data.local.entity.OrderHandoverItemEntity
 import com.nizamkhadijah.laundrymanagement.data.local.entity.OrderItemEntity
@@ -124,11 +126,12 @@ import com.nizamkhadijah.laundrymanagement.data.local.entity.UserSessionEntity
         QualityCheckFindingEntity::class,
         OrderHandoverEntity::class,
         OrderHandoverItemEntity::class,
+        OrderHandoverCancellationEntity::class,
         IncidentEntity::class,
         IncidentEventEntity::class,
         ReworkJobEntity::class
     ],
-    version = 10,
+    version = 11,
     exportSchema = true
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -193,6 +196,7 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun qualityCheckFindingDao(): QualityCheckFindingDao
     abstract fun orderHandoverDao(): OrderHandoverDao
     abstract fun orderHandoverItemDao(): OrderHandoverItemDao
+    abstract fun orderHandoverCancellationDao(): OrderHandoverCancellationDao
     abstract fun incidentDao(): IncidentDao
     abstract fun incidentEventDao(): IncidentEventDao
     abstract fun reworkJobDao(): ReworkJobDao
@@ -470,6 +474,42 @@ abstract class AppDatabase : RoomDatabase() {
                 DomainCDatabaseContract.seedDefaultMediumWorkflows9To10(db)
 
                 assertForeignKeyCheckClean(db, "pasca migrasi v9 -> v10")
+                if (ownTransaction) {
+                    db.setTransactionSuccessful()
+                }
+            } finally {
+                if (ownTransaction) {
+                    db.endTransaction()
+                }
+            }
+        }
+
+        val MIGRATION_10_11 = object : Migration(10, 11) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                migrate10To11(db = db, midMigrationHook = null)
+            }
+        }
+
+        internal fun migrate10To11(
+            db: SupportSQLiteDatabase,
+            midMigrationHook: ((SupportSQLiteDatabase) -> Unit)? = null
+        ) {
+            if (!db.inTransaction()) {
+                db.setForeignKeyConstraintsEnabled(true)
+            }
+            val ownTransaction = !db.inTransaction()
+            if (ownTransaction) {
+                db.beginTransaction()
+            }
+            try {
+                assertForeignKeyCheckClean(db, "preflight migrasi v10 -> v11")
+
+                DomainCDatabaseContract.execCreateTablesAndIndexes10To11(db)
+                midMigrationHook?.invoke(db)
+                installCanonicalPartialIndexes(db)
+                installConstraintTriggers(db)
+
+                assertForeignKeyCheckClean(db, "pasca migrasi v10 -> v11")
                 if (ownTransaction) {
                     db.setTransactionSuccessful()
                 }
@@ -1317,7 +1357,8 @@ abstract class AppDatabase : RoomDatabase() {
                         MIGRATION_6_7,
                         MIGRATION_7_8,
                         MIGRATION_8_9,
-                        MIGRATION_9_10
+                        MIGRATION_9_10,
+                        MIGRATION_10_11
                     )
                     .addCallback(constraintCallback)
                     .build()

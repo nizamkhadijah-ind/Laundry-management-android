@@ -319,7 +319,7 @@ class M4Migration9To10Test {
                 )
             }
 
-            val migratedDb = Room.databaseBuilder(context, AppDatabase::class.java, dbName)
+            val migratedDb = Room.databaseBuilder(context, HistoricalV10AppDatabase::class.java, dbName)
                 .addMigrations(AppDatabase.MIGRATION_9_10)
                 .allowMainThreadQueries()
                 .build()
@@ -390,7 +390,7 @@ class M4Migration9To10Test {
                 )
             }
 
-            val migratedDb = Room.databaseBuilder(context, AppDatabase::class.java, dbName)
+            val migratedDb = Room.databaseBuilder(context, HistoricalV10AppDatabase::class.java, dbName)
                 .addMigrations(AppDatabase.MIGRATION_9_10)
                 .allowMainThreadQueries()
                 .build()
@@ -460,7 +460,7 @@ class M4Migration9To10Test {
                     )
                 }
 
-                val failingDb = Room.databaseBuilder(context, AppDatabase::class.java, dbName)
+                val failingDb = Room.databaseBuilder(context, HistoricalV10AppDatabase::class.java, dbName)
                     .addMigrations(AppDatabase.MIGRATION_9_10)
                     .allowMainThreadQueries()
                     .build()
@@ -571,7 +571,7 @@ class M4Migration9To10Test {
                 )
             }
 
-            val failingDb = Room.databaseBuilder(context, AppDatabase::class.java, dbName)
+            val failingDb = Room.databaseBuilder(context, HistoricalV10AppDatabase::class.java, dbName)
                 .addMigrations(AppDatabase.MIGRATION_9_10)
                 .allowMainThreadQueries()
                 .build()
@@ -655,7 +655,7 @@ class M4Migration9To10Test {
                     }
                 }
             }
-            val dbMidDdl = Room.databaseBuilder(context, AppDatabase::class.java, midDdlDbName)
+            val dbMidDdl = Room.databaseBuilder(context, HistoricalV10AppDatabase::class.java, midDdlDbName)
                 .addMigrations(midDdlInjectedMigration)
                 .allowMainThreadQueries()
                 .build()
@@ -716,7 +716,7 @@ class M4Migration9To10Test {
                     )
                 }
             }
-            val dbTrg = Room.databaseBuilder(context, AppDatabase::class.java, triggerAbortDbName)
+            val dbTrg = Room.databaseBuilder(context, HistoricalV10AppDatabase::class.java, triggerAbortDbName)
                 .addMigrations(postSeedTriggerFailMigration)
                 .allowMainThreadQueries()
                 .build()
@@ -986,7 +986,7 @@ class M4Migration9To10Test {
                 )
             }
 
-            val migratedDb = Room.databaseBuilder(context, AppDatabase::class.java, dbName)
+            val migratedDb = Room.databaseBuilder(context, HistoricalV10AppDatabase::class.java, dbName)
                 .addMigrations(AppDatabase.MIGRATION_9_10)
                 .allowMainThreadQueries()
                 .build()
@@ -1103,11 +1103,11 @@ class M4Migration9To10Test {
             }
 
             // Open WITHOUT constraintCallback to prove MIGRATION_9_10 itself installs all partial indexes and triggers
-            val migratedDb = Room.databaseBuilder(context, AppDatabase::class.java, migratedDbName)
+            val migratedDb = Room.databaseBuilder(context, HistoricalV10AppDatabase::class.java, migratedDbName)
                 .addMigrations(AppDatabase.MIGRATION_9_10)
                 .allowMainThreadQueries()
                 .build()
-            val freshDb = Room.databaseBuilder(context, AppDatabase::class.java, freshDbName)
+            val freshDb = Room.databaseBuilder(context, HistoricalV10AppDatabase::class.java, freshDbName)
                 .addCallback(AppDatabase.constraintCallback)
                 .allowMainThreadQueries()
                 .build()
@@ -1155,12 +1155,12 @@ class M4Migration9To10Test {
 
                 val migPartials = readPartialIndices(migSql)
                 val freshPartials = readPartialIndices(freshSql)
-                assertEquals(AppDatabase.canonicalPartialIndexSpecs().size, migPartials.size)
+                assertEquals(HistoricalV10AppDatabase.canonicalPartialIndexSpecsV10().size, migPartials.size)
                 assertEquals(freshPartials, migPartials)
 
                 val migTriggers = readTriggers(migSql)
                 val freshTriggers = readTriggers(freshSql)
-                assertEquals(AppDatabase.canonicalTriggerSpecs().size, migTriggers.size)
+                assertEquals(HistoricalV10AppDatabase.canonicalTriggerSpecsV10().size, migTriggers.size)
                 assertEquals(freshTriggers, migTriggers)
 
                 assertEquals(listOf("ok"), readIntegrityCheck(migSql))
@@ -1171,7 +1171,7 @@ class M4Migration9To10Test {
             }
 
             // Reopen migrated DB with AppDatabase.constraintCallback (production config) to verify PRAGMA foreign_keys = 1 & FK enforcement
-            val prodOpenedDb = Room.databaseBuilder(context, AppDatabase::class.java, migratedDbName)
+            val prodOpenedDb = Room.databaseBuilder(context, HistoricalV10AppDatabase::class.java, migratedDbName)
                 .addMigrations(AppDatabase.MIGRATION_9_10)
                 .addCallback(AppDatabase.constraintCallback)
                 .allowMainThreadQueries()

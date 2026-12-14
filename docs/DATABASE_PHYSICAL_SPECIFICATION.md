@@ -1,6 +1,6 @@
 # Physical Database Specification — Laundry Management Android
 
-**Status:** standar fisik global dan keputusan implementasi konseptual untuk baseline historis 178 identitas fisik (146 LOCAL+32 SERVER; 177 nama berbeda); addendum DEC-156 menetapkan rencana 179 identitas setelah C16 pada Master Table Inventory. Spesifikasi per kolom, PK/FK, index, CHECK, referential action, dan migration belum seluruhnya TECH-VERIFIED; `app_update_records` tetap kandidat terpisah dan tidak dihitung.  
+**Status:** standar fisik global dan keputusan implementasi konseptual untuk baseline 178 identitas fisik (146 LOCAL+32 SERVER; 177 nama berbeda) pada Master Table Inventory. Spesifikasi per kolom, PK/FK, index, CHECK, referential action, dan migration belum seluruhnya TECH-VERIFIED; `app_update_records` tetap kandidat terpisah dan tidak dihitung.  
 **Authority:** dibaca bersama `MASTER_TABLE_INVENTORY.md`, `ERD_INDUK_FINAL.md`, `DATA_DICTIONARY_FINAL.md`, dan `BUSINESS_RULES.md`. Jika ada konflik, keputusan pengguna terbaru dan Decision Register menjadi dasar rekonsiliasi. Dokumen ini tidak mengarang definisi kolom yang belum memiliki sumber keputusan.
 
 ## 1. Database boundary
@@ -296,7 +296,3 @@ Catatan H SERVER: H34/H35/H36 requirements telah diperinci pada DOC-036, tetapi 
 - DOC-040 SQLITE_SCHEMA_VALIDATION_REPORT_A_B_C_D_G.md: validasi SQLite desktop awal (86 tables, 141 indexes, 181 triggers, FK check 0).
 
 Status: **STRUCTURAL VALIDATION PASS, ROOM/ANDROID TECH-VERIFY OPEN.** Validasi SQLite desktop adalah bukti struktur DDL kandidat, bukan Room migration. Room v7 adalah baseline implementasi saat ini; migration v7→v12 sesuai DEC-127 masih rencana. D20, G18/G19, dan G13→E26 deferred karena parent belum tersedia. Tidak ada global schema freeze.
-
-## Addendum spesifikasi fisik C16 dan baseline rencana — 15 Desember 2026
-
-DEC-156 menambah C16 order_handover_cancellations pada Domain C/LOCAL. C16 menjadi identitas fisik rencana ke-179 (147 LOCAL + 32 SERVER; 178 nama berbeda), tetapi belum diimplementasikan. Kontrak kolom, CHECK, UNIQUE, composite FK, append-only, dan transaksi mengikuti DEC-156 serta DOC-049. Migration v10→v11 khusus C16; Domain D bergeser ke v11→v12 dan Domain G ke v12→v13 sesuai DEC-155.

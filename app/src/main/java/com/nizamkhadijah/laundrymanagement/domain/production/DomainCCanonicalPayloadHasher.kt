@@ -138,6 +138,21 @@ class DomainCCanonicalPayloadHasher(
         return hashJsonObject(root)
     }
 
+    fun hashHandoverCancellationPayload(
+        businessId: String,
+        handoverId: String,
+        reason: String
+    ): String {
+        val root = JSONObject().apply {
+            put("entity", "C16_ORDER_HANDOVER_CANCELLATION")
+            put("schema_version", SCHEMA_VERSION)
+            put("business_id", businessId)
+            put("handover_id", handoverId)
+            put("reason", reason)
+        }
+        return hashJsonObject(root)
+    }
+
     fun hashIncidentPayload(
         businessId: String,
         orderId: String,

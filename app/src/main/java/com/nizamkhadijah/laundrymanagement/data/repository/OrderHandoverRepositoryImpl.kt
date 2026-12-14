@@ -5,6 +5,7 @@ import com.nizamkhadijah.laundrymanagement.data.local.dao.RepositoryOnlyDomainCD
 import com.nizamkhadijah.laundrymanagement.data.local.dao.RepositoryOnlyDomainCOrderStatusWrite
 import com.nizamkhadijah.laundrymanagement.data.local.database.AppDatabase
 import com.nizamkhadijah.laundrymanagement.data.local.entity.OrderEntity
+import com.nizamkhadijah.laundrymanagement.data.local.entity.OrderHandoverCancellationEntity
 import com.nizamkhadijah.laundrymanagement.data.local.entity.OrderHandoverEntity
 import com.nizamkhadijah.laundrymanagement.data.local.entity.OrderHandoverItemEntity
 import com.nizamkhadijah.laundrymanagement.data.local.entity.OrderItemEntity
@@ -41,20 +42,53 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
+internal enum class HandoverCancelCheckpoint {
+    BEFORE_C16_INSERT,
+    AFTER_C16_INSERT,
+    AFTER_C11_UPDATE,
+    AFTER_ORDER_UPDATE,
+    AFTER_AUDIT_INSERT
+}
+
+internal fun interface HandoverCancelFailureInjectionHook {
+    fun onCheckpoint(checkpoint: HandoverCancelCheckpoint)
+}
+
 @OptIn(RepositoryOnlyDomainCDaoWrite::class, RepositoryOnlyDomainCOrderStatusWrite::class)
-class OrderHandoverRepositoryImpl(
+class OrderHandoverRepositoryImpl internal constructor(
     private val database: AppDatabase,
     private val sessionStore: ProcessAuthSessionStore,
     private val handoverPolicyStore: HandoverPolicyStore,
     private val payloadHasher: DomainCCanonicalPayloadHasher = DomainCCanonicalPayloadHasher(),
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
     private val utcTimeProvider: () -> Long = { System.currentTimeMillis() },
-    private val uuidGenerator: () -> String = { UUID.randomUUID().toString() }
+    private val uuidGenerator: () -> String = { UUID.randomUUID().toString() },
+    private val cancelFailureHook: HandoverCancelFailureInjectionHook = HandoverCancelFailureInjectionHook {}
 ) : OrderHandoverRepository {
+
+    constructor(
+        database: AppDatabase,
+        sessionStore: ProcessAuthSessionStore,
+        handoverPolicyStore: HandoverPolicyStore,
+        payloadHasher: DomainCCanonicalPayloadHasher = DomainCCanonicalPayloadHasher(),
+        ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
+        utcTimeProvider: () -> Long = { System.currentTimeMillis() },
+        uuidGenerator: () -> String = { UUID.randomUUID().toString() }
+    ) : this(
+        database = database,
+        sessionStore = sessionStore,
+        handoverPolicyStore = handoverPolicyStore,
+        payloadHasher = payloadHasher,
+        ioDispatcher = ioDispatcher,
+        utcTimeProvider = utcTimeProvider,
+        uuidGenerator = uuidGenerator,
+        cancelFailureHook = HandoverCancelFailureInjectionHook {}
+    )
 
     private val orderDao = database.orderDao()
     private val handoverDao = database.orderHandoverDao()
     private val handoverItemDao = database.orderHandoverItemDao()
+    private val handoverCancellationDao = database.orderHandoverCancellationDao()
     private val itemStageDao = database.orderItemProductionStageDao()
     private val stageEventDao = database.productionStageEventDao()
     private val writeMutex = Mutex()
@@ -489,8 +523,14 @@ class OrderHandoverRepositoryImpl(
 
     override suspend fun cancelHandover(request: CancelOrderHandoverRequest): OrderHandoverCancelResult {
         val handoverId = request.handoverId.trim()
+        val idempotencyKey = request.idempotencyKey.trim()
         val reason = request.reason.trim()
-        if (handoverId.isEmpty()) return OrderHandoverCancelResult.NotFound
+        if (handoverId.isEmpty()) {
+            return OrderHandoverCancelResult.ValidationFailure("handover_id", "ID serah terima wajib diisi.")
+        }
+        if (idempotencyKey.isEmpty()) {
+            return OrderHandoverCancelResult.ValidationFailure("idempotency_key", "Idempotency key pembatalan serah terima wajib diisi.")
+        }
         if (reason.isEmpty()) {
             return OrderHandoverCancelResult.ValidationFailure("reason", "Alasan pembatalan serah terima wajib diisi.")
         }
@@ -529,6 +569,42 @@ class OrderHandoverRepositoryImpl(
                                         val authorized = auth as DomainCActorAuthResult.Authorized
                                         val businessId = authorized.business.id
 
+                                        val payloadHash = payloadHasher.hashHandoverCancellationPayload(
+                                            businessId = businessId,
+                                            handoverId = handoverId,
+                                            reason = reason
+                                        )
+
+                                        val existingCancellation = handoverCancellationDao.getByIdempotencyKeySync(
+                                            businessId = businessId,
+                                            idempotencyKey = idempotencyKey
+                                        )
+                                        if (existingCancellation != null) {
+                                            return@Callable if (existingCancellation.payloadHash == payloadHash) {
+                                                val replayedHandover = handoverDao.getByIdSync(businessId, existingCancellation.handoverId)
+                                                    ?: return@Callable OrderHandoverCancelResult.NotFound
+                                                val replayedOrder = orderDao.getByIdInBusinessSync(businessId, replayedHandover.orderId)
+                                                    ?: return@Callable OrderHandoverCancelResult.StateConflict(
+                                                        "Pesanan induk serah terima tidak ditemukan."
+                                                    )
+                                                val orderItems = orderDao.listItemsByOrderSync(businessId, replayedOrder.id)
+                                                val items = handoverItemDao.listByHandoverSync(businessId, replayedHandover.id)
+                                                val remaining = computeRemainingList(businessId, replayedOrder, orderItems)
+                                                OrderHandoverCancelResult.IdempotentReplay(
+                                                    cancellationId = existingCancellation.id,
+                                                    handover = replayedHandover.toDomain(items),
+                                                    updatedOrderStatus = OrderStatus.fromStorage(replayedOrder.orderStatus),
+                                                    itemRemaining = remaining
+                                                )
+                                            } else {
+                                                OrderHandoverCancelResult.IdempotencyConflict(
+                                                    existingCancellationId = existingCancellation.id,
+                                                    existingHandoverId = existingCancellation.handoverId,
+                                                    message = "Idempotency key pembatalan serah terima sudah digunakan untuk payload berbeda."
+                                                )
+                                            }
+                                        }
+
                                         val handover = handoverDao.getByIdSync(businessId, handoverId)
                                             ?: return@Callable OrderHandoverCancelResult.NotFound
                                         val order = orderDao.getByIdInBusinessSync(businessId, handover.orderId)
@@ -538,13 +614,10 @@ class OrderHandoverRepositoryImpl(
                                         val orderItems = orderDao.listItemsByOrderSync(businessId, order.id)
 
                                         val currentHandoverStatus = OrderHandoverStatus.fromStorage(handover.handoverStatus)
-                                        if (currentHandoverStatus == OrderHandoverStatus.CANCELLED) {
-                                            val items = handoverItemDao.listByHandoverSync(businessId, handover.id)
-                                            val remaining = computeRemainingList(businessId, order, orderItems)
-                                            return@Callable OrderHandoverCancelResult.Cancelled(
-                                                handover = handover.toDomain(items),
-                                                updatedOrderStatus = OrderStatus.fromStorage(order.orderStatus),
-                                                itemRemaining = remaining
+                                        val existingHandoverCancel = handoverCancellationDao.getByHandoverIdSync(businessId, handover.id)
+                                        if (currentHandoverStatus == OrderHandoverStatus.CANCELLED || existingHandoverCancel != null) {
+                                            return@Callable OrderHandoverCancelResult.StateConflict(
+                                                "Serah terima sudah dibatalkan sebelumnya."
                                             )
                                         }
 
@@ -556,12 +629,30 @@ class OrderHandoverRepositoryImpl(
                                         }
 
                                         val now = utcTimeProvider()
-                                        handoverDao.updateHandoverStatusSync(
+                                        cancelFailureHook.onCheckpoint(HandoverCancelCheckpoint.BEFORE_C16_INSERT)
+                                        val cancellationEntity = OrderHandoverCancellationEntity(
+                                            id = uuidGenerator(),
+                                            businessId = businessId,
+                                            handoverId = handover.id,
+                                            idempotencyKey = idempotencyKey,
+                                            payloadHash = payloadHash,
+                                            reason = reason,
+                                            cancelledByUserId = authorized.actor.id,
+                                            createdAt = now
+                                        )
+                                        handoverCancellationDao.insertSync(OrderHandoverWriteAccess, cancellationEntity)
+                                        cancelFailureHook.onCheckpoint(HandoverCancelCheckpoint.AFTER_C16_INSERT)
+
+                                        val updatedHandoverRows = handoverDao.updateHandoverStatusSync(
                                             access = OrderHandoverWriteAccess,
                                             businessId = businessId,
                                             handoverId = handover.id,
                                             handoverStatus = OrderHandoverStatus.CANCELLED.name
                                         )
+                                        check(updatedHandoverRows == 1) {
+                                            "Gagal memperbarui status handover ke CANCELLED."
+                                        }
+                                        cancelFailureHook.onCheckpoint(HandoverCancelCheckpoint.AFTER_C11_UPDATE)
 
                                         val remaining = computeRemainingList(businessId, order, orderItems)
                                         val remainingByItemId = remaining.associateBy { it.orderItemId }
@@ -627,6 +718,7 @@ class OrderHandoverRepositoryImpl(
                                             handedOverAt = newHandedOverAt,
                                             updatedAt = maxOf(now, order.updatedAt)
                                         )
+                                        cancelFailureHook.onCheckpoint(HandoverCancelCheckpoint.AFTER_ORDER_UPDATE)
 
                                         DomainCRepositorySupport.insertAuditLogSync(
                                             database = database,
@@ -636,18 +728,23 @@ class OrderHandoverRepositoryImpl(
                                             entityType = AuditEntityType.ORDER_HANDOVER,
                                             entityId = handover.id,
                                             afterFields = mapOf(
+                                                "cancellation_id" to cancellationEntity.id,
                                                 "order_id" to order.id,
                                                 "handover_number" to handover.handoverNumber,
                                                 "previous_handover_status" to currentHandoverStatus.name,
                                                 "new_handover_status" to OrderHandoverStatus.CANCELLED.name,
                                                 "previous_order_status" to prevOrderStatus.name,
-                                                "new_order_status" to newOrderStatus.name
+                                                "new_order_status" to newOrderStatus.name,
+                                                "idempotency_key" to idempotencyKey,
+                                                "payload_hash" to payloadHash
                                             ),
                                             reason = reason,
                                             deviceId = authorized.deviceId,
+                                            correlationId = idempotencyKey,
                                             createdAtUtcMillis = now,
                                             uuidGenerator = uuidGenerator
                                         )
+                                        cancelFailureHook.onCheckpoint(HandoverCancelCheckpoint.AFTER_AUDIT_INSERT)
 
                                         val reloadedHandover = handoverDao.getByIdSync(businessId, handover.id)!!
                                         val items = handoverItemDao.listByHandoverSync(businessId, handover.id)

@@ -1,4 +1,4 @@
-> **Baseline direkonsiliasi per 2026-12-12:** ownership A–H dan 178 identitas fisik pada baseline 12 Desember 2026 (146 LOCAL+32 SERVER; 177 nama berbeda) tetap snapshot historis; lihat addendum 15 Desember 2026 untuk baseline rencana pasca-C16. DEC-132/134 menetapkan H2 dan E11–E15 sebagai MVP Inti terbatas khusus entitlement/kredit order M3. B5 `customer_consents`, B14 `order_work_groups`, dan B15 `order_work_group_items` adalah MVP Lanjutan sesuai DEC-126. `app_update_records` belum disetujui dan tidak dihitung. **Daftar relasi, kolom, PK/FK, index, dan constraints tetap belum TECH-VERIFIED.**
+> **Baseline direkonsiliasi per 2026-12-12:** ownership A–H dan 178 identitas fisik (146 LOCAL+32 SERVER; 177 nama berbeda) tetap mengikuti Master Table Inventory. DEC-132/134 menetapkan H2 dan E11–E15 sebagai MVP Inti terbatas khusus entitlement/kredit order M3. B5 `customer_consents`, B14 `order_work_groups`, dan B15 `order_work_group_items` adalah MVP Lanjutan sesuai DEC-126. `app_update_records` belum disetujui dan tidak dihitung. **Daftar relasi, kolom, PK/FK, index, dan constraints tetap belum TECH-VERIFIED.**
 
 ### Tahap 7 — Penyusunan ERD Induk Final
 
@@ -3040,14 +3040,3 @@ erDiagram
 ## Addendum keputusan loyalty — DEC-147/148 (14 Desember 2026)
 
 Semua uraian ERD yang menggambarkan customer/partner point earning setelah full handover atau point earning dari credit-to-perfume exchange harus dibaca sebagai kapabilitas jangka panjang. DEC-147 menunda earning pelanggan/mitra dan redemption ke milestone Domain E setelah MVP; DEC-148 menunda earning dari exchange kredit parfum. M4/Domain C tidak membuat atau mengubah ledger poin. C hanya menyimpan fakta full handover yang durable; Domain E mendatang bertanggung jawab atas policy, rekonsiliasi historis, idempotency, grant, dan reversal.
-
-## Addendum relasi Domain C — C16 (DEC-155/156, 15 Desember 2026)
-
-Tambahkan C16 order_handover_cancellations pada Domain C / LOCAL.
-- A2 users (1) → (N) C16 melalui (business_id,cancelled_by_user_id).
-- C11 order_handovers (1) → (0..1) C16 melalui (business_id,handover_id); UNIQUE pasangan tersebut menegakkan maksimum satu pembatalan berhasil per handover.
-- Business tenant (1) → (N) C16; seluruh FK parent tenant-aware.
-- C16 adalah immutable cancellation record, bukan pengganti C11/C12 dan bukan A6 audit log. C11/C12 tetap fakta handover; A6 tetap audit trail umum.
-- C16 menyimpan idempotency key/hash pembatalan. Jangan menambah kolom pembatalan idempotensi pada C11 dan jangan mengandalkan correlation_id A6 sebagai unique idempotency store.
-
-C16 direncanakan pada Room v11 melalui migration v10→v11. Schema v10 tetap historis dan tidak diubah. Belum ada klaim Entity, FK, trigger, atau migration terimplementasi.

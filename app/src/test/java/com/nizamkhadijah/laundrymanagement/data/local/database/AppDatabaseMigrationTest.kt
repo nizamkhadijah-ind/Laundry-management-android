@@ -976,7 +976,7 @@ class AppDatabaseMigrationTest {
 
             try {
                 val sqliteDb = freshDb.openHelper.writableDatabase
-                assertEquals(10, sqliteDb.version)
+                assertEquals(11, sqliteDb.version)
                 assertSecuritySettingsColumnDefaults(sqliteDb)
 
                 freshDb.businessDao().insert(
@@ -1268,7 +1268,7 @@ class AppDatabaseMigrationTest {
 
             try {
                 val sqliteDb = freshDb.openHelper.writableDatabase
-                assertEquals(10, sqliteDb.version)
+                assertEquals(11, sqliteDb.version)
                 assertUsersMustChangePinDefault(sqliteDb)
 
                 freshDb.businessDao().insert(

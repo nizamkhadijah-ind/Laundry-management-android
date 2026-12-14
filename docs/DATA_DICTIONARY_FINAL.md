@@ -1,6 +1,6 @@
 ### Tahap 8 — Kamus Data Final
 
-> **Status ownership dan daftar tabel per 2026-12-12:** baseline historis 178 identitas fisik (146 LOCAL+32 SERVER; 177 nama berbeda); addendum DEC-156 menambahkan C16 sebagai spesifikasi v11 yang belum diimplementasikan. G memiliki tiga tabel pengaturan; H memiliki 8 LOCAL+30 SERVER; E memiliki 26 LOCAL+2 SERVER; D memiliki `supplier_payments`; F memiliki `inventory_batch_allocations`. E27/E28 telah dipindahkan ke E; H-L07/H-L08 kini memiliki rancangan kolom/PK/unique key yang disetujui, tetapi belum TECH-VERIFIED; H2 dan E11–E15 dipromosikan menjadi MVP Inti terbatas untuk entitlement/order M3 sesuai DEC-132/134. A8–A10 adalah referensi legacy untuk audit variasi field terhadap G1–G3. Definisi, tipe, nullability, PK/FK, index, dan constraints belum TECH-VERIFIED.
+> **Status ownership dan daftar tabel per 2026-12-12:** baseline 178 identitas fisik (146 LOCAL+32 SERVER; 177 nama berbeda). G memiliki tiga tabel pengaturan; H memiliki 8 LOCAL+30 SERVER; E memiliki 26 LOCAL+2 SERVER; D memiliki `supplier_payments`; F memiliki `inventory_batch_allocations`. E27/E28 telah dipindahkan ke E; H-L07/H-L08 kini memiliki rancangan kolom/PK/unique key yang disetujui, tetapi belum TECH-VERIFIED; H2 dan E11–E15 dipromosikan menjadi MVP Inti terbatas untuk entitlement/order M3 sesuai DEC-132/134. A8–A10 adalah referensi legacy untuk audit variasi field terhadap G1–G3. Definisi, tipe, nullability, PK/FK, index, dan constraints belum TECH-VERIFIED.
 
 ### Kelompok A: Identitas Usaha, Pengguna, dan Hak Akses
 
@@ -5237,35 +5237,3 @@ Untuk menghilangkan konflik/ketidaklengkapan yang menghalangi implementasi, guna
 ## Addendum keputusan loyalty — DEC-147/148 (14 Desember 2026)
 
 Uraian earning poin pelanggan/mitra dan redemption pada kelompok E tetap dipertahankan sebagai rancangan kapabilitas jangka panjang. DEC-147 menunda customer/partner earning dan redemption ke milestone Domain E setelah MVP; DEC-148 menunda point earning dari credit-to-perfume exchange. E6/E7/E16/E17 dan tabel loyalty/reward terkait tidak dipromosikan ke MVP Core oleh keputusan ini. M4 hanya menyimpan fakta full handover di C11/C12 dan B10; tidak ada point grant/ledger/redeem pada rilis MVP awal. Formula, eligibility, expiry, reversal, approval, dan idempotency wajib difinalkan sebelum milestone loyalty.
-
-## Addendum C16 — order_handover_cancellations (DEC-156, 15 Desember 2026)
-
-Identitas: C16, Domain C / LOCAL SQLite Room, MVP Inti. C16 adalah koreksi terkontrol setelah schema v10, bukan bagian dari 13 tabel C pada migration v9→v10.
-
-| Kolom | Tipe | Nullability | Kontrak |
-|---|---|---|---|
-| id | TEXT | NOT NULL | UUID primary key; UNIQUE bersama business_id |
-| business_id | TEXT | NOT NULL | Tenant pemilik record |
-| handover_id | TEXT | NOT NULL | Referensi C11 order_handovers |
-| idempotency_key | TEXT | NOT NULL | Key command pembatalan; unik per business |
-| payload_hash | TEXT | NOT NULL | SHA-256 lowercase hex, tepat 64 karakter |
-| reason | TEXT | NOT NULL | Alasan pembatalan; tidak kosong setelah trim |
-| cancelled_by_user_id | TEXT | NOT NULL | Aktor A2 yang melakukan pembatalan |
-| created_at | INTEGER | NOT NULL | UTC Unix milliseconds |
-
-Constraint normatif:
-- PK id; UNIQUE (business_id,id).
-- UNIQUE (business_id,idempotency_key).
-- UNIQUE (business_id,handover_id), karena C11 COMPLETED→CANCELLED bersifat terminal dan hanya satu pembatalan berhasil per handover.
-- Composite FK (business_id,handover_id) → C11 (business_id,id).
-- Composite FK (business_id,cancelled_by_user_id) → A2 (business_id,id).
-- FK RESTRICT. Candidate key parent wajib diverifikasi pada schema v10 sebelum DDL v11; jika tidak tersedia, hentikan implementasi dan selaraskan parent key, jangan melemahkan FK tenant-aware.
-- CHECK payload_hash panjang 64 dan hanya karakter 0-9a-f; CHECK reason/key nonblank setelah trim.
-- Append-only: UPDATE dan DELETE ditolak oleh trigger/guard database.
-- Indeks tambahan hanya berdasarkan query nyata; jangan menduplikasi indeks UNIQUE.
-
-Transaksi pembatalan: validasi tenant, actor aktif, session/permission OWNER/A3, reason, dan payload; hitung hash sesuai DEC-146; cari key; klasifikasikan replay/conflict; pastikan C11 masih COMPLETED; insert C16; ubah C11 menjadi CANCELLED; hitung ulang agregat C12; perbarui C3/C4 dan B10; tulis A6 audit; commit. Semua satu transaksi. Jika race/constraint conflict, baca ulang C16 untuk klasifikasi; jangan mengulang side effect.
-
-Hasil command: IdempotentReplay untuk key/hash sama; IdempotencyConflict untuk key sama/hash berbeda; StateConflict untuk key berbeda ketika handover sudah dibatalkan. Replay tetap harus memvalidasi tenant dan otorisasi pemanggil. Tidak ada C16 untuk transaksi gagal/rollback. A6 tetap audit trail satu kali, bukan idempotency store.
-
-Status: SPECIFICATION APPROVED; NOT IMPLEMENTED; migration v10→v11, Entity/DAO/repository, trigger, tests, CI, schema parity, dan physical verification masih OPEN.

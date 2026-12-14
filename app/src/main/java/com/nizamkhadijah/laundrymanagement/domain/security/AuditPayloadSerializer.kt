@@ -453,12 +453,15 @@ object AuditPayloadSerializer {
             "grand_total"
         ),
         AuditAction.HANDOVER_CANCELLED to setOf(
+            "cancellation_id",
             "order_id",
             "handover_number",
             "previous_handover_status",
             "new_handover_status",
             "previous_order_status",
-            "new_order_status"
+            "new_order_status",
+            "idempotency_key",
+            "payload_hash"
         ),
         AuditAction.INCIDENT_REPORTED to setOf(
             "incident_number",

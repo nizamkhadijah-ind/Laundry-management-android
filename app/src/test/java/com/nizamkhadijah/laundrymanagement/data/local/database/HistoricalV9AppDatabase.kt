@@ -34,6 +34,8 @@ import com.nizamkhadijah.laundrymanagement.data.local.dao.OnboardingProgressDao
 import com.nizamkhadijah.laundrymanagement.data.local.dao.OnboardingProgressDao_Impl
 import com.nizamkhadijah.laundrymanagement.data.local.dao.OrderDao
 import com.nizamkhadijah.laundrymanagement.data.local.dao.OrderDao_Impl
+import com.nizamkhadijah.laundrymanagement.data.local.dao.OrderHandoverCancellationDao
+import com.nizamkhadijah.laundrymanagement.data.local.dao.OrderHandoverCancellationDao_Impl
 import com.nizamkhadijah.laundrymanagement.data.local.dao.OrderHandoverDao
 import com.nizamkhadijah.laundrymanagement.data.local.dao.OrderHandoverDao_Impl
 import com.nizamkhadijah.laundrymanagement.data.local.dao.OrderHandoverItemDao
@@ -165,6 +167,7 @@ class HistoricalV9AppDatabase_Impl : HistoricalV9AppDatabase() {
     private val _qualityCheckFindingDao: Lazy<QualityCheckFindingDao> = lazy { QualityCheckFindingDao_Impl(this) }
     private val _orderHandoverDao: Lazy<OrderHandoverDao> = lazy { OrderHandoverDao_Impl(this) }
     private val _orderHandoverItemDao: Lazy<OrderHandoverItemDao> = lazy { OrderHandoverItemDao_Impl(this) }
+    private val _orderHandoverCancellationDao: Lazy<OrderHandoverCancellationDao> = lazy { OrderHandoverCancellationDao_Impl(this) }
     private val _incidentDao: Lazy<IncidentDao> = lazy { IncidentDao_Impl(this) }
     private val _incidentEventDao: Lazy<IncidentEventDao> = lazy { IncidentEventDao_Impl(this) }
     private val _reworkJobDao: Lazy<ReworkJobDao> = lazy { ReworkJobDao_Impl(this) }
@@ -377,6 +380,7 @@ class HistoricalV9AppDatabase_Impl : HistoricalV9AppDatabase() {
             QualityCheckFindingDao::class to QualityCheckFindingDao_Impl.getRequiredConverters(),
             OrderHandoverDao::class to OrderHandoverDao_Impl.getRequiredConverters(),
             OrderHandoverItemDao::class to OrderHandoverItemDao_Impl.getRequiredConverters(),
+            OrderHandoverCancellationDao::class to OrderHandoverCancellationDao_Impl.getRequiredConverters(),
             IncidentDao::class to IncidentDao_Impl.getRequiredConverters(),
             IncidentEventDao::class to IncidentEventDao_Impl.getRequiredConverters(),
             ReworkJobDao::class to ReworkJobDao_Impl.getRequiredConverters()
@@ -424,6 +428,7 @@ class HistoricalV9AppDatabase_Impl : HistoricalV9AppDatabase() {
     override fun qualityCheckFindingDao(): QualityCheckFindingDao = _qualityCheckFindingDao.value
     override fun orderHandoverDao(): OrderHandoverDao = _orderHandoverDao.value
     override fun orderHandoverItemDao(): OrderHandoverItemDao = _orderHandoverItemDao.value
+    override fun orderHandoverCancellationDao(): OrderHandoverCancellationDao = _orderHandoverCancellationDao.value
     override fun incidentDao(): IncidentDao = _incidentDao.value
     override fun incidentEventDao(): IncidentEventDao = _incidentEventDao.value
     override fun reworkJobDao(): ReworkJobDao = _reworkJobDao.value

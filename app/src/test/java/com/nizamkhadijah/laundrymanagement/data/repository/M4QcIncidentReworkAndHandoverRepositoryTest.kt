@@ -1,9 +1,27 @@
 package com.nizamkhadijah.laundrymanagement.data.repository
 
 import android.database.sqlite.SQLiteException
+import com.nizamkhadijah.laundrymanagement.data.local.entity.BusinessEntity
+import com.nizamkhadijah.laundrymanagement.data.local.entity.CustomerEntity
+import com.nizamkhadijah.laundrymanagement.data.local.entity.RegisteredDeviceEntity
+import com.nizamkhadijah.laundrymanagement.data.local.entity.ServiceCategoryEntity
+import com.nizamkhadijah.laundrymanagement.data.local.entity.ServiceEntity
+import com.nizamkhadijah.laundrymanagement.data.local.entity.UserEntity
+import com.nizamkhadijah.laundrymanagement.data.local.entity.UserSessionEntity
 import com.nizamkhadijah.laundrymanagement.domain.model.AuditAction
 import com.nizamkhadijah.laundrymanagement.domain.model.AuditEntityType
+import com.nizamkhadijah.laundrymanagement.domain.model.CatalogStatus
+import com.nizamkhadijah.laundrymanagement.domain.model.CustomerStatus
 import com.nizamkhadijah.laundrymanagement.domain.model.PermissionCode
+import com.nizamkhadijah.laundrymanagement.domain.model.ServicePricingMode
+import com.nizamkhadijah.laundrymanagement.domain.model.ServiceUnitCode
+import com.nizamkhadijah.laundrymanagement.domain.model.UserRole
+import com.nizamkhadijah.laundrymanagement.domain.model.UserSessionStatus
+import com.nizamkhadijah.laundrymanagement.domain.model.UserStatus
+import com.nizamkhadijah.laundrymanagement.domain.order.OrderCreateItemInput
+import com.nizamkhadijah.laundrymanagement.domain.order.OrderCreateRequest
+import com.nizamkhadijah.laundrymanagement.domain.order.OrderCreationResult
+import com.nizamkhadijah.laundrymanagement.domain.order.OrderItemWeightInput
 import com.nizamkhadijah.laundrymanagement.domain.order.OrderStatus
 import com.nizamkhadijah.laundrymanagement.domain.order.PaymentStatus
 import com.nizamkhadijah.laundrymanagement.domain.production.AcceptQcFindingRequest
@@ -43,6 +61,7 @@ import com.nizamkhadijah.laundrymanagement.domain.production.ReworkCreateResult
 import com.nizamkhadijah.laundrymanagement.domain.production.ReworkMutationResult
 import com.nizamkhadijah.laundrymanagement.domain.production.ReworkStatus
 import com.nizamkhadijah.laundrymanagement.domain.production.ReworkType
+import com.nizamkhadijah.laundrymanagement.domain.production.StageTransitionRequest
 import com.nizamkhadijah.laundrymanagement.domain.production.TransitionIncidentRequest
 import java.io.File
 import java.util.UUID
@@ -52,6 +71,8 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -382,15 +403,16 @@ class M4QcIncidentReworkAndHandoverRepositoryTest {
 
             // M4-036 / M4-045: Cancel ho2 -> requires non-blank reason; reopens HANDED_OVER stages & maps B10 back to PARTIALLY_HANDED_OVER
             assertTrue(
-                h.handoverRepo.cancelHandover(CancelOrderHandoverRequest(ho2.handover.id, " ")) is OrderHandoverCancelResult.ValidationFailure
+                h.handoverRepo.cancelHandover(CancelOrderHandoverRequest(ho2.handover.id, "cancel-ho2-blank", " ")) is OrderHandoverCancelResult.ValidationFailure
             )
             val cancelRes = h.handoverRepo.cancelHandover(
-                CancelOrderHandoverRequest(ho2.handover.id, "Pelanggan salah ambil")
+                CancelOrderHandoverRequest(ho2.handover.id, "cancel-ho2", "Pelanggan salah ambil")
             ) as OrderHandoverCancelResult.Cancelled
             assertEquals(OrderHandoverStatus.CANCELLED, cancelRes.handover.handoverStatus)
             assertEquals(OrderStatus.PARTIALLY_HANDED_OVER, cancelRes.updatedOrderStatus)
-            // C12 detail preserved on cancelled handover
+            // C12 detail preserved on cancelled handover & C16 cancellation persisted
             assertEquals(2, cancelRes.handover.items.size)
+            assertNotNull(h.db.orderHandoverCancellationDao().getByIdempotencyKeySync(h.bizAId, "cancel-ho2"))
 
             val kgHoStageAfterCancel = h.db.orderItemProductionStageDao().getByItemAndCodeSync(h.bizAId, kgItem.id, CanonicalMediumStage.HANDED_OVER_CODE)!!
             assertEquals(OrderItemStageStatus.IN_PROGRESS.name, kgHoStageAfterCancel.status)
@@ -404,7 +426,7 @@ class M4QcIncidentReworkAndHandoverRepositoryTest {
             )
 
             // Cancelling ho1 as well drops active quantity to 0 -> B10 reverts to READY_FOR_HANDOVER
-            val cancelHo1 = h.handoverRepo.cancelHandover(CancelOrderHandoverRequest(ho1.handover.id, "Semua batal")) as OrderHandoverCancelResult.Cancelled
+            val cancelHo1 = h.handoverRepo.cancelHandover(CancelOrderHandoverRequest(ho1.handover.id, "cancel-ho1", "Semua batal")) as OrderHandoverCancelResult.Cancelled
             assertEquals(OrderStatus.READY_FOR_HANDOVER, cancelHo1.updatedOrderStatus)
         }
     }
@@ -461,4 +483,464 @@ class M4QcIncidentReworkAndHandoverRepositoryTest {
             File("${dbFile.absolutePath}-shm").delete()
         }
     }
+
+    @Test
+    fun `C16-repo-01 payload hash excludes idempotencyKey and cancelHandover supports replay, payload conflict, and state conflict without duplicate audit or events`() = runBlocking {
+        M4DomainCTestHarness.openInMemory().use { h ->
+            h.seedStandardTenants()
+            h.workflowRepo.setPartialHandoverEnabled(true)
+            val order = h.createMixedOrder("m4-c16-replay", kgGrams = 2_000L, pcsQty = 2)
+            val kgItem = order.items[0]
+            val pcsItem = order.items[1]
+            h.completeAllPreHandoverStages(order.id)
+            assertTrue(h.qcRepo.confirmPackingReady(order.id) is PackingConfirmationResult.Confirmed)
+            h.setOrderPaymentStatusForTest(order.id, PaymentStatus.PAID)
+
+            val ho1 = (h.handoverRepo.executeHandover(
+                ExecuteOrderHandoverRequest(
+                    orderId = order.id,
+                    idempotencyKey = "c16-exec-1",
+                    items = listOf(HandoverItemInput(kgItem.id, 2_000))
+                )
+            ) as OrderHandoverExecuteResult.Executed).handover
+
+            val ho2 = (h.handoverRepo.executeHandover(
+                ExecuteOrderHandoverRequest(
+                    orderId = order.id,
+                    idempotencyKey = "c16-exec-2",
+                    items = listOf(HandoverItemInput(pcsItem.id, 2))
+                )
+            ) as OrderHandoverExecuteResult.Executed).handover
+
+            // Verify canonical payload hash excludes idempotencyKey
+            val expectedHash = h.payloadHasher.hashHandoverCancellationPayload(
+                businessId = h.bizAId,
+                handoverId = ho2.id,
+                reason = "Salah hitung"
+            )
+            assertEquals(64, expectedHash.length)
+            assertTrue(expectedHash.all { it in '0'..'9' || it in 'a'..'f' })
+
+            // 1. First cancellation succeeds
+            val req = CancelOrderHandoverRequest(
+                handoverId = ho2.id,
+                idempotencyKey = "cancel-key-1",
+                reason = "Salah hitung"
+            )
+            val firstCancel = h.handoverRepo.cancelHandover(req) as OrderHandoverCancelResult.Cancelled
+            assertEquals(OrderHandoverStatus.CANCELLED, firstCancel.handover.handoverStatus)
+            assertEquals(OrderStatus.PARTIALLY_HANDED_OVER, firstCancel.updatedOrderStatus)
+            assertEquals(1, firstCancel.handover.items.size)
+
+            val c16Row = h.db.orderHandoverCancellationDao().getByIdempotencyKeySync(h.bizAId, "cancel-key-1")!!
+            assertEquals(ho2.id, c16Row.handoverId)
+            assertEquals(expectedHash, c16Row.payloadHash)
+            assertEquals("Salah hitung", c16Row.reason)
+            assertEquals(h.ownerAId, c16Row.cancelledByUserId)
+            assertEquals(1, h.db.orderHandoverCancellationDao().countByBusinessSync(h.bizAId))
+
+            val pcsHoStage = h.db.orderItemProductionStageDao()
+                .getByItemAndCodeSync(h.bizAId, pcsItem.id, CanonicalMediumStage.HANDED_OVER_CODE)!!
+            val stageEventsCountAfterFirst = h.db.productionStageEventDao()
+                .listByOrderItemStageSync(h.bizAId, pcsHoStage.id).size
+            assertEquals(
+                listOf(
+                    ProductionStageEventType.STARTED.name,
+                    ProductionStageEventType.COMPLETED.name,
+                    ProductionStageEventType.REOPENED.name
+                ),
+                h.db.productionStageEventDao().listByOrderItemStageSync(h.bizAId, pcsHoStage.id).map { it.eventType }
+            )
+            val auditsAfterFirst = h.db.auditLogDao()
+                .listByEntitySync(h.bizAId, AuditAction.HANDOVER_CANCELLED, AuditEntityType.ORDER_HANDOVER, ho2.id)
+            assertEquals(1, auditsAfterFirst.size)
+            assertEquals("cancel-key-1", auditsAfterFirst.single().correlationId)
+
+            // 2. Exact replay and whitespace-equivalent replay return IdempotentReplay with 0 extra mutations/audits/events
+            val replay1 = h.handoverRepo.cancelHandover(req) as OrderHandoverCancelResult.IdempotentReplay
+            assertEquals(c16Row.id, replay1.cancellationId)
+            assertEquals(OrderHandoverStatus.CANCELLED, replay1.handover.handoverStatus)
+            assertEquals(OrderStatus.PARTIALLY_HANDED_OVER, replay1.updatedOrderStatus)
+
+            val replay2 = h.handoverRepo.cancelHandover(
+                CancelOrderHandoverRequest(
+                    handoverId = "  ${ho2.id}  ",
+                    idempotencyKey = "  cancel-key-1  ",
+                    reason = "  Salah hitung  "
+                )
+            ) as OrderHandoverCancelResult.IdempotentReplay
+            assertEquals(c16Row.id, replay2.cancellationId)
+            assertEquals(1, h.db.orderHandoverCancellationDao().countByBusinessSync(h.bizAId))
+            assertEquals(
+                1,
+                h.db.auditLogDao().listByEntitySync(h.bizAId, AuditAction.HANDOVER_CANCELLED, AuditEntityType.ORDER_HANDOVER, ho2.id).size
+            )
+            assertEquals(
+                stageEventsCountAfterFirst,
+                h.db.productionStageEventDao().listByOrderItemStageSync(h.bizAId, pcsHoStage.id).size
+            )
+
+            // 3. Same key + different reason -> IdempotencyConflict
+            val diffReason = h.handoverRepo.cancelHandover(req.copy(reason = "Alasan berbeda"))
+            assertTrue(diffReason is OrderHandoverCancelResult.IdempotencyConflict)
+            val conflict1 = diffReason as OrderHandoverCancelResult.IdempotencyConflict
+            assertEquals(c16Row.id, conflict1.existingCancellationId)
+            assertEquals(ho2.id, conflict1.existingHandoverId)
+
+            // 4. Same key + different handoverId -> IdempotencyConflict & ho1 remains COMPLETED
+            val diffHandover = h.handoverRepo.cancelHandover(req.copy(handoverId = ho1.id))
+            assertTrue(diffHandover is OrderHandoverCancelResult.IdempotencyConflict)
+            assertEquals(OrderHandoverStatus.COMPLETED.name, h.db.orderHandoverDao().getByIdSync(h.bizAId, ho1.id)!!.handoverStatus)
+
+            // 5. Different key on already-cancelled ho2 -> StateConflict & no duplicate C16/audit
+            val diffKeySameHo = h.handoverRepo.cancelHandover(
+                CancelOrderHandoverRequest(ho2.id, "cancel-key-2", "Salah hitung")
+            )
+            assertTrue(diffKeySameHo is OrderHandoverCancelResult.StateConflict)
+            assertEquals(1, h.db.orderHandoverCancellationDao().countByBusinessSync(h.bizAId))
+            assertEquals(
+                1,
+                h.db.auditLogDao().listByEntitySync(h.bizAId, AuditAction.HANDOVER_CANCELLED, AuditEntityType.ORDER_HANDOVER, ho2.id).size
+            )
+        }
+    }
+
+    @Test
+    fun `C16-repo-02 concurrent cancelHandover with same idempotencyKey produces 1 Cancelled + 1 IdempotentReplay`() = runBlocking {
+        val dbFile = File.createTempFile("m4_conc_cancel_same_", ".db")
+        try {
+            M4DomainCTestHarness.openInMemory(fileDbPath = dbFile.absolutePath).use { h ->
+                h.seedStandardTenants()
+                val order = h.createMixedOrder("m4-conc-c16-same", kgGrams = 2_000L, pcsQty = 1)
+                val kgItem = order.items[0]
+                val pcsItem = order.items[1]
+                h.completeAllPreHandoverStages(order.id)
+                assertTrue(h.qcRepo.confirmPackingReady(order.id) is PackingConfirmationResult.Confirmed)
+                h.setOrderPaymentStatusForTest(order.id, PaymentStatus.PAID)
+
+                val ho = (h.handoverRepo.executeHandover(
+                    ExecuteOrderHandoverRequest(
+                        orderId = order.id,
+                        idempotencyKey = "exec-conc-same",
+                        items = listOf(HandoverItemInput(kgItem.id, 2_000), HandoverItemInput(pcsItem.id, 1))
+                    )
+                ) as OrderHandoverExecuteResult.Executed).handover
+
+                val repo1 = OrderHandoverRepositoryImpl(h.db, h.sessionStore, h.handoverPolicyStore, h.payloadHasher)
+                val repo2 = OrderHandoverRepositoryImpl(h.db, h.sessionStore, h.handoverPolicyStore, h.payloadHasher)
+
+                val req = CancelOrderHandoverRequest(ho.id, "conc-same-key", "Batal serentak")
+                val results = listOf(
+                    async(Dispatchers.Default) { repo1.cancelHandover(req) },
+                    async(Dispatchers.Default) { repo2.cancelHandover(req) }
+                ).awaitAll()
+
+                val cancelled = results.filterIsInstance<OrderHandoverCancelResult.Cancelled>()
+                val replayed = results.filterIsInstance<OrderHandoverCancelResult.IdempotentReplay>()
+                assertEquals("Expected 1 Cancelled + 1 IdempotentReplay, got $results", 1, cancelled.size)
+                assertEquals("Expected 1 Cancelled + 1 IdempotentReplay, got $results", 1, replayed.size)
+                assertEquals(1, h.db.orderHandoverCancellationDao().countByBusinessSync(h.bizAId))
+                assertEquals(OrderHandoverStatus.CANCELLED.name, h.db.orderHandoverDao().getByIdSync(h.bizAId, ho.id)!!.handoverStatus)
+                assertEquals(OrderStatus.READY_FOR_HANDOVER.name, h.db.orderDao().getByIdInBusinessSync(h.bizAId, order.id)!!.orderStatus)
+                assertEquals(
+                    1,
+                    h.db.auditLogDao().listByEntitySync(h.bizAId, AuditAction.HANDOVER_CANCELLED, AuditEntityType.ORDER_HANDOVER, ho.id).size
+                )
+            }
+        } finally {
+            dbFile.delete()
+            File("${dbFile.absolutePath}-wal").delete()
+            File("${dbFile.absolutePath}-shm").delete()
+        }
+    }
+
+    @Test
+    fun `C16-repo-03 concurrent cancelHandover with different idempotencyKeys produces 1 Cancelled + 1 StateConflict`() = runBlocking {
+        val dbFile = File.createTempFile("m4_conc_cancel_diff_", ".db")
+        try {
+            M4DomainCTestHarness.openInMemory(fileDbPath = dbFile.absolutePath).use { h ->
+                h.seedStandardTenants()
+                val order = h.createMixedOrder("m4-conc-c16-diff", kgGrams = 2_000L, pcsQty = 1)
+                val kgItem = order.items[0]
+                val pcsItem = order.items[1]
+                h.completeAllPreHandoverStages(order.id)
+                assertTrue(h.qcRepo.confirmPackingReady(order.id) is PackingConfirmationResult.Confirmed)
+                h.setOrderPaymentStatusForTest(order.id, PaymentStatus.PAID)
+
+                val ho = (h.handoverRepo.executeHandover(
+                    ExecuteOrderHandoverRequest(
+                        orderId = order.id,
+                        idempotencyKey = "exec-conc-diff",
+                        items = listOf(HandoverItemInput(kgItem.id, 2_000), HandoverItemInput(pcsItem.id, 1))
+                    )
+                ) as OrderHandoverExecuteResult.Executed).handover
+
+                val repo1 = OrderHandoverRepositoryImpl(h.db, h.sessionStore, h.handoverPolicyStore, h.payloadHasher)
+                val repo2 = OrderHandoverRepositoryImpl(h.db, h.sessionStore, h.handoverPolicyStore, h.payloadHasher)
+
+                val results = listOf(
+                    async(Dispatchers.Default) {
+                        repo1.cancelHandover(CancelOrderHandoverRequest(ho.id, "conc-key-a", "Batal A"))
+                    },
+                    async(Dispatchers.Default) {
+                        repo2.cancelHandover(CancelOrderHandoverRequest(ho.id, "conc-key-b", "Batal B"))
+                    }
+                ).awaitAll()
+
+                val cancelled = results.filterIsInstance<OrderHandoverCancelResult.Cancelled>()
+                val conflicts = results.filterIsInstance<OrderHandoverCancelResult.StateConflict>()
+                assertEquals("Expected 1 Cancelled + 1 StateConflict, got $results", 1, cancelled.size)
+                assertEquals("Expected 1 Cancelled + 1 StateConflict, got $results", 1, conflicts.size)
+                assertEquals(1, h.db.orderHandoverCancellationDao().countByBusinessSync(h.bizAId))
+                assertEquals(
+                    1,
+                    h.db.auditLogDao().listByEntitySync(h.bizAId, AuditAction.HANDOVER_CANCELLED, AuditEntityType.ORDER_HANDOVER, ho.id).size
+                )
+            }
+        } finally {
+            dbFile.delete()
+            File("${dbFile.absolutePath}-wal").delete()
+            File("${dbFile.absolutePath}-shm").delete()
+        }
+    }
+
+    @Test
+    fun `C16-repo-04 failure at every checkpoint rolls back C16, C11, C3, C4, B10, and A6 atomically and allows subsequent retry`() = runBlocking {
+        for (checkpoint in HandoverCancelCheckpoint.entries) {
+            M4DomainCTestHarness.openInMemory().use { h ->
+                h.seedStandardTenants()
+                val order = h.createMixedOrder("m4-rb-${checkpoint.name.lowercase()}", kgGrams = 1_500L, pcsQty = 1)
+                val kgItem = order.items[0]
+                val pcsItem = order.items[1]
+                h.completeAllPreHandoverStages(order.id)
+                assertTrue(h.qcRepo.confirmPackingReady(order.id) is PackingConfirmationResult.Confirmed)
+                h.setOrderPaymentStatusForTest(order.id, PaymentStatus.PAID)
+
+                val ho = (h.handoverRepo.executeHandover(
+                    ExecuteOrderHandoverRequest(
+                        orderId = order.id,
+                        idempotencyKey = "exec-rb-${checkpoint.name}",
+                        items = listOf(HandoverItemInput(kgItem.id, 1_500), HandoverItemInput(pcsItem.id, 1))
+                    )
+                ) as OrderHandoverExecuteResult.Executed).handover
+
+                val failingRepo = OrderHandoverRepositoryImpl(
+                    database = h.db,
+                    sessionStore = h.sessionStore,
+                    handoverPolicyStore = h.handoverPolicyStore,
+                    payloadHasher = h.payloadHasher,
+                    utcTimeProvider = { h.clockMillis.get() },
+                    cancelFailureHook = HandoverCancelFailureInjectionHook { cp ->
+                        if (cp == checkpoint) {
+                            throw IllegalStateException("Simulated crash at $checkpoint")
+                        }
+                    }
+                )
+
+                val idempotencyKey = "rb-key-${checkpoint.name}"
+                val failResult = failingRepo.cancelHandover(
+                    CancelOrderHandoverRequest(ho.id, idempotencyKey, "Rollback check")
+                )
+                assertTrue("Checkpoint $checkpoint must return DatabaseError, got $failResult", failResult is OrderHandoverCancelResult.DatabaseError)
+
+                // Zero partial mutations committed across C16, C11, C12, C3, C4, B10, A6
+                assertEquals(0, h.db.orderHandoverCancellationDao().countByBusinessSync(h.bizAId))
+                assertNull(h.db.orderHandoverCancellationDao().getByIdempotencyKeySync(h.bizAId, idempotencyKey))
+                assertEquals(OrderHandoverStatus.COMPLETED.name, h.db.orderHandoverDao().getByIdSync(h.bizAId, ho.id)!!.handoverStatus)
+                assertEquals(OrderStatus.HANDED_OVER.name, h.db.orderDao().getByIdInBusinessSync(h.bizAId, order.id)!!.orderStatus)
+                val kgHoStage = h.db.orderItemProductionStageDao()
+                    .getByItemAndCodeSync(h.bizAId, kgItem.id, CanonicalMediumStage.HANDED_OVER_CODE)!!
+                assertEquals(OrderItemStageStatus.COMPLETED.name, kgHoStage.status)
+                assertFalse(
+                    h.db.productionStageEventDao().listByOrderItemStageSync(h.bizAId, kgHoStage.id)
+                        .any { it.eventType == ProductionStageEventType.REOPENED.name }
+                )
+                assertEquals(
+                    0,
+                    h.db.auditLogDao().listByEntitySync(h.bizAId, AuditAction.HANDOVER_CANCELLED, AuditEntityType.ORDER_HANDOVER, ho.id).size
+                )
+
+                // Subsequent retry with SAME idempotencyKey succeeds cleanly
+                val retrySuccess = h.handoverRepo.cancelHandover(
+                    CancelOrderHandoverRequest(ho.id, idempotencyKey, "Rollback check")
+                )
+                assertTrue("Retry after rollback at $checkpoint must succeed, got $retrySuccess", retrySuccess is OrderHandoverCancelResult.Cancelled)
+                assertEquals(1, h.db.orderHandoverCancellationDao().countByBusinessSync(h.bizAId))
+                assertEquals(OrderStatus.READY_FOR_HANDOVER.name, h.db.orderDao().getByIdInBusinessSync(h.bizAId, order.id)!!.orderStatus)
+            }
+        }
+    }
+
+    @Test
+    fun `C16-repo-05 cross-business isolation, validation, authorization, and cancelled-order conflict checks`() = runBlocking {
+        M4DomainCTestHarness.openInMemory().use { h ->
+            h.seedStandardTenants()
+            // Setup minimal Biz B catalog + customer + workflow + handover so Biz B can use the same idempotencyKey
+            val now = h.clockMillis.get()
+            h.db.registeredDeviceDao().let { /* already seeded in seedStandardTenants */ }
+            h.db.customerDao().insertSync(
+                CustomerEntity(
+                    id = "cust-m4-b",
+                    businessId = h.bizBId,
+                    customerNumber = "PEL-B-1",
+                    name = "Budi",
+                    normalizedName = "budi",
+                    phone = "0822222999",
+                    normalizedPhone = "0822222999",
+                    status = CustomerStatus.ACTIVE.name,
+                    createdAt = now,
+                    updatedAt = now
+                )
+            )
+            h.db.serviceCategoryDao().insertSync(
+                ServiceCategoryEntity(
+                    id = "cat-m4-b",
+                    businessId = h.bizBId,
+                    name = "Kiloan",
+                    code = "KILOAN",
+                    status = CatalogStatus.ACTIVE.name,
+                    createdAt = now,
+                    updatedAt = now
+                )
+            )
+            h.db.serviceDao().insertSync(
+                ServiceEntity(
+                    id = "svc-pcs-m4-b",
+                    businessId = h.bizBId,
+                    categoryId = "cat-m4-b",
+                    serviceCode = "JAKET_B",
+                    name = "Jaket B",
+                    unitCode = ServiceUnitCode.PCS.name,
+                    pricingMode = ServicePricingMode.PER_UNIT.name,
+                    basePrice = 15_000L,
+                    status = CatalogStatus.ACTIVE.name,
+                    createdAt = now,
+                    updatedAt = now
+                )
+            )
+            DomainCRepositorySupport.seedDefaultMediumWorkflowForTesting(
+                database = h.db,
+                businessId = h.bizBId,
+                actorUserId = h.ownerBId,
+                nowUtcMillis = now
+            )
+            h.seedH2UnlimitedLicense(h.bizBId)
+
+            val orderA = h.createMixedOrder("m4-iso-a", kgGrams = 1_000L, pcsQty = 1)
+            h.completeAllPreHandoverStages(orderA.id)
+            assertTrue(h.qcRepo.confirmPackingReady(orderA.id) is PackingConfirmationResult.Confirmed)
+            h.setOrderPaymentStatusForTest(orderA.id, PaymentStatus.PAID)
+            val hoA = (h.handoverRepo.executeHandover(
+                ExecuteOrderHandoverRequest(
+                    orderId = orderA.id,
+                    idempotencyKey = "iso-exec-a",
+                    items = listOf(
+                        HandoverItemInput(orderA.items[0].id, 1_000),
+                        HandoverItemInput(orderA.items[1].id, 1)
+                    )
+                )
+            ) as OrderHandoverExecuteResult.Executed).handover
+
+            // Validation failures on blank fields
+            assertTrue(
+                h.handoverRepo.cancelHandover(CancelOrderHandoverRequest("  ", "k1", "Alasan")) is OrderHandoverCancelResult.ValidationFailure
+            )
+            assertTrue(
+                h.handoverRepo.cancelHandover(CancelOrderHandoverRequest(hoA.id, " \t ", "Alasan")) is OrderHandoverCancelResult.ValidationFailure
+            )
+            assertTrue(
+                h.handoverRepo.cancelHandover(CancelOrderHandoverRequest(hoA.id, "k1", " \n ")) is OrderHandoverCancelResult.ValidationFailure
+            )
+
+            // Unauthenticated / invalidated session rejected
+            h.sessionStore.clear()
+            val unauth = h.handoverRepo.cancelHandover(CancelOrderHandoverRequest(hoA.id, "k-unauth", "Alasan"))
+            assertTrue(unauth is OrderHandoverCancelResult.AuthorizationFailure)
+            assertEquals(ProductionAuthFailureReason.UNAUTHENTICATED_SESSION, (unauth as OrderHandoverCancelResult.AuthorizationFailure).reason)
+
+            // Production employee without HANDOVER_CANCEL denied, then allowed once granted
+            h.switchToProductionEmployee()
+            val empDenied = h.handoverRepo.cancelHandover(CancelOrderHandoverRequest(hoA.id, "k-emp", "Alasan"))
+            assertTrue(empDenied is OrderHandoverCancelResult.AuthorizationFailure)
+            assertEquals(ProductionAuthFailureReason.PERMISSION_DENIED, (empDenied as OrderHandoverCancelResult.AuthorizationFailure).reason)
+
+            // Cross-business: Owner B cannot cancel Biz A handover -> NotFound
+            h.switchToOwnerB()
+            val crossBiz = h.handoverRepo.cancelHandover(CancelOrderHandoverRequest(hoA.id, "shared-key-ab", "Lintas tenant"))
+            assertTrue(crossBiz is OrderHandoverCancelResult.NotFound)
+            assertEquals(0, h.db.orderHandoverCancellationDao().countByBusinessSync(h.bizAId))
+            assertEquals(0, h.db.orderHandoverCancellationDao().countByBusinessSync(h.bizBId))
+
+            // Create & execute handover in Biz B
+            val orderBRes = h.createOrderCreationRepo().createOrder(
+                OrderCreateRequest(
+                    businessId = h.bizBId,
+                    customerId = "cust-m4-b",
+                    idempotencyKey = "ord-b-iso",
+                    items = listOf(OrderCreateItemInput(serviceId = "svc-pcs-m4-b", quantity = 1L))
+                )
+            )
+            val orderB = (orderBRes as OrderCreationResult.Created).order
+            val bStages = h.db.orderItemProductionStageDao().listByOrderSync(h.bizBId, orderB.id)
+                .filter { it.stageCodeSnapshot != CanonicalMediumStage.HANDED_OVER_CODE }
+                .sortedBy { it.sequenceNumber }
+            for (stg in bStages) {
+                h.stageRepo.startStage(StageTransitionRequest(stg.id))
+                h.stageRepo.completeStage(StageTransitionRequest(stg.id))
+            }
+            assertTrue(h.qcRepo.confirmPackingReady(orderB.id) is PackingConfirmationResult.Confirmed)
+            h.setOrderPaymentStatusForTest(orderB.id, PaymentStatus.PAID)
+            val hoB = (h.handoverRepo.executeHandover(
+                ExecuteOrderHandoverRequest(
+                    orderId = orderB.id,
+                    idempotencyKey = "iso-exec-b",
+                    items = listOf(HandoverItemInput(orderB.items.single().id, 1))
+                )
+            ) as OrderHandoverExecuteResult.Executed).handover
+
+            // Cancel Biz B with "shared-key-ab"
+            assertTrue(
+                h.handoverRepo.cancelHandover(CancelOrderHandoverRequest(hoB.id, "shared-key-ab", "Batal B")) is OrderHandoverCancelResult.Cancelled
+            )
+
+            // Cancel Biz A with SAME "shared-key-ab" (now granted to productionEmp) -> succeeds independently!
+            h.grantPermission(h.productionEmpId, PermissionCode.HANDOVER_CANCEL, true)
+            h.switchToProductionEmployee()
+            assertTrue(
+                h.handoverRepo.cancelHandover(CancelOrderHandoverRequest(hoA.id, "shared-key-ab", "Batal A")) is OrderHandoverCancelResult.Cancelled
+            )
+            assertEquals(1, h.db.orderHandoverCancellationDao().countByBusinessSync(h.bizAId))
+            assertEquals(1, h.db.orderHandoverCancellationDao().countByBusinessSync(h.bizBId))
+
+            // Nonexistent handover returns NotFound; handover on CANCELLED order returns StateConflict
+            assertTrue(
+                h.handoverRepo.cancelHandover(CancelOrderHandoverRequest("ho-missing", "k-miss", "Alasan")) is OrderHandoverCancelResult.NotFound
+            )
+            h.switchToOwnerA()
+            val cancelledParentOrd = h.createMixedOrder("m4-cancelled-parent", kgGrams = 1_000L, pcsQty = 1)
+            h.completeAllPreHandoverStages(cancelledParentOrd.id)
+            assertTrue(h.qcRepo.confirmPackingReady(cancelledParentOrd.id) is PackingConfirmationResult.Confirmed)
+            h.setOrderPaymentStatusForTest(cancelledParentOrd.id, PaymentStatus.PAID)
+            val hoCancelledOrd = (h.handoverRepo.executeHandover(
+                ExecuteOrderHandoverRequest(
+                    orderId = cancelledParentOrd.id,
+                    idempotencyKey = "exec-parent-cancel",
+                    items = listOf(
+                        HandoverItemInput(cancelledParentOrd.items[0].id, 1_000),
+                        HandoverItemInput(cancelledParentOrd.items[1].id, 1)
+                    )
+                )
+            ) as OrderHandoverExecuteResult.Executed).handover
+            h.db.openHelper.writableDatabase.execSQL(
+                "UPDATE orders SET order_status = 'CANCELLED' WHERE id = ?",
+                arrayOf(cancelledParentOrd.id)
+            )
+            val parentCancelledRes = h.handoverRepo.cancelHandover(
+                CancelOrderHandoverRequest(hoCancelledOrd.id, "k-parent-cancel", "Alasan")
+            )
+            assertTrue(parentCancelledRes is OrderHandoverCancelResult.StateConflict)
+            assertNull(h.db.orderHandoverCancellationDao().getByIdempotencyKeySync(h.bizAId, "k-parent-cancel"))
+        }
+    }
 }
+

@@ -1,8 +1,8 @@
 # DOC-052 — M4 Test Strategy & Acceptance Matrix
 
-**Status:** M4.1–M4.3 automated CI evidence PASS (runs #696/#699/#701); broader M4.4 acceptance NOT STARTED; physical-device acceptance PENDING. C16 v11 tests NOT RUN.  
-**Baseline:** Room v10. **Next schema target:** v11 for C16. Physical target: Lenovo Idea Tab TB336FU (4 GB RAM).  
-**M4 v10 scope:** 13 Domain C Core tables; C9/C10 excluded. C16 is a separate v10→v11 correction with its own acceptance addendum.
+**Status:** TEST PLAN READY; NO M4 TEST EXECUTION CLAIMED  
+**Target:** Room v10 / Lenovo Idea Tab TB336FU (4 GB RAM).  
+**Scope:** 13 Domain C Core tables; C9/C10 excluded.
 
 ## 1. Test layers
 
@@ -145,24 +145,3 @@ Automated acceptance requires unit/DAO/migration/transaction/regression tests pa
 - After rejection, inspect sqlite_master/schema version, reopen with the v9 application, and verify all original rows remain intact.
 - Inject failure during v10 DDL/seed after a valid precondition; assert full rollback and v9 reopenability.
 - Release documentation must explain how the owner completes/cancels active orders on v9, verifies backup, and retries upgrade.
-
-## DEC-155/156 — acceptance C16 dan migration v10→v11
-
-Schema/migration:
-- Upgrade database v10 kosong dan berisi data; hanya C16 dan objek pendukung dibuat.
-- Semua data v10, C11 COMPLETED/CANCELLED, C12, A2, dan A6 tetap identik; migration tidak membuat C16 sintetis untuk histori lama.
-- Fresh v11 dan migrated v11 parity pada Room identity hash, CREATE TABLE SQL, kolom, FK, UNIQUE/CHECK, index, trigger, integrity_check, foreign_key_check.
-- Failure injection setelah DDL, index, trigger harus rollback total dan aplikasi v10 dapat membuka DB lagi.
-- Composite FK C16→C11 dan C16→A2 diuji lintas tenant; cross-business ditolak.
-- UNIQUE business+idempotency_key dan business+handover_id, CHECK hash 64 lowercase hex, reason/key nonblank, append-only UPDATE/DELETE diuji.
-
-Cancellation runtime:
-- Key/hash sama setelah commit/process death menghasilkan IdempotentReplay tanpa menambah C16/C12/C4/A6.
-- Key sama/hash berbeda menghasilkan IdempotencyConflict tanpa side effect.
-- Key berbeda untuk handover CANCELLED menghasilkan StateConflict.
-- Dua request bersamaan untuk handover sama hanya menghasilkan satu cancellation record, satu transisi, satu A6 cancellation audit.
-- Actor tidak aktif/tidak berizin atau tenant salah ditolak bahkan ketika key cocok dengan record yang sudah ada.
-- Failure injection pada insert C16, update C11, recalc C12, update C3/C4, update B10, dan insert A6 membuktikan rollback total.
-- C16 yang berhasil tidak dapat diubah/dihapus; A6 tetap audit trail, bukan idempotency store.
-
-Status acceptance C16: NOT RUN — spesifikasi saja. Migration, automated test, CI, dan physical tablet test belum dilakukan.

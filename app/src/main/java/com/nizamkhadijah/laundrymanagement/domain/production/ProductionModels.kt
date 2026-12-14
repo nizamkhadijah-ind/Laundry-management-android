@@ -570,6 +570,7 @@ data class ExecuteOrderHandoverRequest(
 
 data class CancelOrderHandoverRequest(
     val handoverId: String,
+    val idempotencyKey: String,
     val reason: String
 )
 
@@ -601,6 +602,17 @@ sealed interface OrderHandoverCancelResult {
         val handover: OrderHandoverModel,
         val updatedOrderStatus: OrderStatus,
         val itemRemaining: List<OrderItemHandoverRemaining>
+    ) : OrderHandoverCancelResult
+    data class IdempotentReplay(
+        val cancellationId: String,
+        val handover: OrderHandoverModel,
+        val updatedOrderStatus: OrderStatus,
+        val itemRemaining: List<OrderItemHandoverRemaining>
+    ) : OrderHandoverCancelResult
+    data class IdempotencyConflict(
+        val existingCancellationId: String,
+        val existingHandoverId: String,
+        val message: String
     ) : OrderHandoverCancelResult
     data object NotFound : OrderHandoverCancelResult
     data class ValidationFailure(val field: String?, val message: String) : OrderHandoverCancelResult

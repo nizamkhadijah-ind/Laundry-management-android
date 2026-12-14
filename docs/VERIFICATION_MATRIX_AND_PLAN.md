@@ -1,9 +1,9 @@
 # Verification Matrix & Plan — Zamira Wash
 
-Audit terakhir: 2026-12-15  
+Audit terakhir: 2026-12-14  
 Branch acuan: `main`  
-Baseline Room aktif: **v10** (M4 Domain C C1–C8 dan C11–C15 telah ditambahkan melalui migration v9→v10).  
-Status: **IN PROGRESS — baseline implementasi terdahulu 178 identitas (146 LOCAL+32 SERVER); rencana spesifikasi pasca-C16 179 (147 LOCAL+32 SERVER). Room v10 CI #701 PASS; migrasi fisik v9→v10 pada tablet masih PENDING. C16 v11 telah disetujui pada tingkat spesifikasi, belum diimplementasikan. M3-B0–B7 tetap PASS berdasarkan bukti CI #489 historis. M3-B8 physical acceptance pada Lenovo Idea Tab TB336FU belum dilakukan dan tetap PENDING; physical/release acceptance bukan PASS dan production activation tetap BLOCKED. Status ini tidak menyatakan seluruh domain TECH-VERIFIED dan tidak membekukan seluruh schema.**
+Baseline Room aktif: **v9** (G3 v7→v8 dan M3 H2+E11–E15 v8→v9 telah diimplementasikan).  
+Status: **IN PROGRESS — baseline 178 identitas (146 LOCAL+32 SERVER) dan klasifikasi 87 MVP Inti/91 MVP Lanjutan telah direkonsiliasi. M3 DOCUMENT READINESS: PASS untuk konsistensi spesifikasi. M3-B0–B7 implementation dan automated acceptance PASS berdasarkan CI #489 pada commit `e0c3cd44d297fabc234befcabfb044b82cae3585`; Room aktif v9. M3-B8 physical acceptance pada Lenovo Idea Tab TB336FU belum dilakukan dan tetap PENDING; physical/release acceptance bukan PASS dan production activation tetap BLOCKED. Status ini tidak menyatakan seluruh domain TECH-VERIFIED dan tidak membekukan seluruh schema.**
 
 ## 0. Snapshot verifikasi aktif — 14 Desember 2026
 
@@ -12,11 +12,11 @@ Status: **IN PROGRESS — baseline implementasi terdahulu 178 identitas (146 LOC
 | Area | Bukti terkini | Status |
 |---|---|---|
 | Identitas proyek | `applicationId=com.sumberbarokah.zamira`; `namespace=com.nizamkhadijah.laundrymanagement` pada `app/build.gradle.kts` | PASS |
-| Baseline inventaris | 178 identitas implementasi terdahulu = 146 LOCAL + 32 SERVER; C16 menambah rencana 179 = 147 LOCAL + 32 SERVER; `app_update_records` tetap kandidat di luar baseline | PASS untuk baseline terdahulu; C16 specification-only |
-| Master Table Inventory | 178 identitas terdaftar sebelumnya; C16 dicatat sebagai addendum rencana, belum menjadi schema aktif | PARTIAL keseluruhan; C16 belum TECH-VERIFIED |
-| Room aktual | Version 10; schema v10 memuat Domain C M4; migration v9→v10 dan schema guard diuji pada CI #701 | PASS untuk automated evidence; physical migration acceptance PENDING |
+| Baseline inventaris | 178 identitas fisik = 146 LOCAL + 32 SERVER; 177 nama berbeda; `app_update_records` kandidat di luar baseline | PASS untuk jumlah/identitas; PARTIAL untuk definisi fisik |
+| Master Table Inventory | 178 baris identitas aktif; penomoran diperbaiki menjadi unik 1–178; kandidat tidak memakai nomor identitas | PASS untuk jumlah dan penomoran; PARTIAL keseluruhan |
+| Room aktual | Version 9; schema export v9 memuat G3 serta H2 + E11–E15; CI run #489 memverifikasi schema v9 | PASS untuk automated schema evidence; physical upgrade acceptance PENDING |
 | Migration Domain B | `MIGRATION_6_7` dan `DomainBDatabaseContract` tersedia; test suite migrasi v1→v7 dan schema parity ada | PASS pada cakupan CI/Robolectric yang dijalankan |
-| CI terkini | Run #701 (`49397021984`) success pada commit `95b4f6ff683a6e7123141595cb921adcea7936a2`; unit tests, debug build, Room schema v10 guard dan artifact gates selesai | PASS untuk CI run tersebut; bukan bukti uji perangkat fisik. |
+| CI terkini | Run #489 (`49207097788`) success pada commit `e0c3cd44d297fabc234befcabfb044b82cae3585`; automated tests, debug build, Room schema export/verification dan artifact gates selesai | PASS untuk CI run tersebut; bukan bukti uji perangkat fisik. |
 | M1-08/G3 | Implementasi G3 v7→v8 tersedia: Entity/DAO/allocator, MIGRATION_7_8, schema export v8, tiga managed trigger, dan migration/trigger/allocator test source | IMPLEMENTED; automated test/build evidence PASS on current main CI; physical-device acceptance OPEN |
 | M3 schema | B10–B13 dipertahankan; G3 v7→v8 dan H2 + E11–E15 v8→v9 tersedia pada Room v9. Migration/schema regression dan negative/atomicity coverage termasuk dalam CI #489 | PASS untuk automated schema/migration evidence; device acceptance PENDING |
 | M3 prerequisites | G3 v7→v8 dan H2 + E11–E15 v8→v9 implemented; M2 customer/catalog integration automated tests included in M3-B7 CI | AUTOMATED PREREQUISITES PASS; M2/device acceptance remains a separate release gate |
@@ -924,21 +924,3 @@ Rujukan audit lengkap: `docs/DOMAIN_C_FINAL_PHYSICAL_AUDIT.md`.
 
 **Batas evidensi:** status PASS di atas adalah status penerimaan yang dikonfirmasi pengguna. Pada percakapan ini pengguna menyatakan alur pesanan belum tersedia sehingga checklist uji melalui UI pesanan tidak dapat dijalankan. Karena itu, addendum ini tidak mengklaim bahwa enam skenario telah dieksekusi pada perangkat fisik, tidak menambahkan bukti screenshot/log, dan tidak menggantikan kebutuhan unit test kalkulator serta verifikasi integrasi saat alur pesanan tersedia. Jangan menafsirkan status penerimaan Tahap E ini sebagai bukti bahwa fitur pesanan atau release acceptance telah lulus.
 
-## Addendum snapshot aktif setelah M4 v10 dan keputusan C16 — 15 Desember 2026
-
-Baseline implementasi Room: v10 pada main, commit 95b4f6ff683a6e7123141595cb921adcea7936a2. CI run #701 (49397021984) sukses untuk build/unit tests/schema guard/artifact. Migration v9→v10 telah diimplementasikan dan CI-tested; acceptance migrasi fisik dari database v9 nyata pada tablet masih PENDING.
-
-Baseline inventaris implementasi terdahulu: 178 identitas (146 LOCAL + 32 SERVER; 177 nama berbeda). DEC-156 menambah satu identitas rencana C16 sehingga baseline spesifikasi terencana menjadi 179 (147 LOCAL + 32 SERVER; 178 nama berbeda). C16 belum ada pada schema v10 dan tidak dihitung sebagai tabel terimplementasi.
-
-Urutan migration terkini: v9→v10 Domain C C1–C8/C11–C15 (implemented); v10→v11 C16 (spec approved, not implemented); v11→v12 Domain D (planned); v12→v13 Domain G1/G2 (planned). DEC-155 supersedes only old Domain D/G version allocation in DEC-127.
-
-| Area | Status terkini | Batas evidensi |
-|---|---|---|
-| Room v10 / migration v9→v10 | CI PASS | Physical migration on real v9 database pending |
-| C16 specification / DEC-156 | APPROVED | No Entity/DAO/DDL/migration implementation |
-| Migration v10→v11 | NOT IMPLEMENTED | Requires schema parity, rollback and reopen tests |
-| Cancellation idempotency DEC-151 | BLOCKED pending C16 | M4.2 cannot be marked fully accepted until implementation and tests |
-| Domain D v11→v12 | PLANNED | Version allocation changed; domain contract unchanged |
-| Domain G v12→v13 | PLANNED | Version allocation changed; domain contract unchanged |
-
-Audit lama tetap histori sesuai tanggalnya. Addendum ini snapshot terbaru dan tidak mengubah status PASS/OPEN historis tanpa bukti baru.

@@ -3,7 +3,7 @@
 **Milestone:** M4  
 **Domain:** C — Production, QC, handover, incidents  
 **Status:** FIELD MAPPING RECONCILED AGAINST CANONICAL DATA DICTIONARY; DDL/TECH-VERIFY OPEN  
-**Canonical sources:** DATA_DICTIONARY_FINAL.md (Kelompok C), ERD_INDUK_FINAL.md (Domain C), DOMAIN_C_PHYSICAL_DATABASE_SPECIFICATION.md, DOC-036, DOC-037, DEC-086–088, DEC-107, DEC-146–156.
+**Canonical sources:** DATA_DICTIONARY_FINAL.md (Kelompok C), ERD_INDUK_FINAL.md (Domain C), DOMAIN_C_PHYSICAL_DATABASE_SPECIFICATION.md, DOC-036, DOC-037, DEC-086–088, DEC-107, DEC-146–152.
 
 ## 1. Scope and identity
 
@@ -164,11 +164,3 @@ C12 has one aggregate detail row per order item in each handover header, enforce
 - Existing v9 orders are not assigned C3/C4 snapshots. Migration v9→v10 must abort atomically if any B10 row has order_status other than HANDED_OVER or CANCELLED (DEC-154).
 - This is a migration precondition, not a data rewrite: no B10 order status, historical order item, or transaction is mutated by the gate.
 - M4 acceptance does not pass until the migration test proves rejected upgrades leave the database at a valid, reopenable v9 state.
-
-## 13. Addendum C16 dan idempotensi cancellation — DEC-155/156
-
-C16 order_handover_cancellations ditambahkan setelah schema v10, bukan ke 13 tabel C pada migration v9→v10. Kontrak kolom, key, FK, CHECK, append-only, dan transaksi mengikuti addendum C16 pada DECISION_REGISTER serta DATA_DICTIONARY_FINAL. Idempotency key/hash pembatalan disimpan di C16; jangan menambah field pada C11 atau memodifikasi A6 sebagai storage idempotency.
-
-Hasil command wajib membedakan IdempotentReplay (key/hash sama, tanpa side effect), IdempotencyConflict (key sama/hash berbeda), dan StateConflict (handover telah CANCELLED tetapi key berbeda). Hash mengikuti canonical command payload DEC-146 dan helper yang ada; key dikecualikan dari payload. Replay tetap memvalidasi tenant dan otorisasi actor. Record C16 hanya tercipta untuk transaksi cancellation yang commit. Mutasi C11/C12/C3/C4/B10/A6 dan insert C16 atomik.
-
-Status: kontrak dokumentasi disetujui; belum ada perubahan schema v10 atau implementasi v11.
