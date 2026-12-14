@@ -193,7 +193,7 @@ Ruang lingkup M4 Core:
 - Task/assignment, event tahapan append-only, QC per item dan attempt history, insiden/event, rework.
 - Packing/ready gate dan serah terima penuh.
 - Partial handover OFF secara default; Owner dapat mengaktifkan sesuai DEC-093.
-- Domain C tidak menulis ledger Domain D/E. Full handover menghasilkan fakta durable untuk rekonsiliasi Domain E; partial handover tidak eligible poin. Grant aktual menunggu DEC-OPEN-16 (loyalty tables/rules masih MVP Lanjutan).
+- Domain C tidak menulis ledger Domain D/E. Full handover menghasilkan fakta durable untuk rekonsiliasi Domain E; partial handover tidak eligible poin. Grant aktual ditunda ke milestone Domain E loyalty setelah MVP awal sesuai DEC-147; tabel/rule tetap MVP Lanjutan.
 - C9/C10 (storage location) tetap MVP Lanjutan, bukan M4 Core.
 - Foto/lampiran insiden tidak masuk M4 Core; belum ada kontrak storage, retention, backup, offline dan lifecycle file yang disetujui.
 
@@ -204,7 +204,7 @@ Kriteria penerimaan:
 - Packing menolak required stage belum selesai, QC FAIL yang belum didisposisi, active rework, dan incident yang memblokir.
 - Handover menggunakan gram aktual untuk KG dan integer quantity untuk layanan non-KG; agregat tidak melebihi sisa.
 - Payment override hanya OWNER aktif dengan reason; payment gate tidak menganggap offline sebagai bukti lunas.
-- Full handover mengubah status melalui kontrak Domain B dan menyimpan fakta yang dapat diproses Domain E idempotently; partial tidak eligible poin. M4 tidak mengklaim grant jika E loyalty slice belum diaktifkan.
+- Full handover mengubah status melalui kontrak Domain B dan menyimpan fakta yang dapat diproses Domain E idempotently; partial tidak eligible poin. M4 tidak mengklaim grant; earning poin pelanggan/mitra tidak tersedia pada rilis MVP awal dan menunggu milestone Domain E sesuai DEC-147.
 - C tidak mengubah saldo/ledger D atau E.
 
 Uji fisik:
