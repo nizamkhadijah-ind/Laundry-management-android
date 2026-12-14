@@ -233,3 +233,15 @@ Kunci alokasi: D5 UNIQUE(business_id,deposit_transaction_id) dan D6 UNIQUE(busin
 - D20 supplier_payments ditunda sampai F6 suppliers tersedia. D7 supplier_payment_id reserved dan dinonaktifkan sampai FK parent tersedia.
 - D7 tepat satu source FK; D8 transfer tepat dua posting OUT/IN; D17/D19A customer transfer tepat dua ledger row OUT/IN.
 - D23 cash count hanya PETTY_CASH; variance nonzero harus reason + approval OWNER dan diposting melalui D8A + D7/D8.
+
+
+## 11. Kontrak payment gate untuk Domain C — M4
+
+1. B10 orders.payment_status adalah status baca kanonis bagi proses operasional; Domain D tetap pemilik perhitungan dan pembaruannya. Domain C tidak menghitung ulang pembayaran dari UI, tidak membaca saldo rekening D8, dan tidak menganggap penerimaan D3 yang masih PENDING sebagai pembayaran sah.
+2. Domain D menetapkan B10.payment_status dari alokasi pembayaran order yang sah melalui D4. D3 payment harus CONFIRMED sebelum alokasinya dihitung. D4 tidak membuat posting kas kedua.
+3. Domain C hanya menerima PAID sebagai lunas normal. UNPAID dan PARTIAL sama-sama belum lunas. Nilai hilang, tidak dikenal, atau inkonsisten ditolak (fail-closed).
+4. Status B10 harus diperbarui oleh Domain D secara atomik ketika alokasi pembayaran berubah. Refund/void/reversal yang mengubah kewajiban atau jumlah pembayaran harus direkonsiliasi Domain D ke B10 sebelum handover dapat menggunakan status tersebut; Domain C tidak mengubah D4/D7/D8.
+5. DOC-037 mengizinkan Owner aktif melakukan override khusus handover untuk status selain PAID. Override ini bukan konfirmasi pembayaran, bukan pelunasan, bukan posting kas, bukan penghapusan piutang, dan tidak mengubah B10.payment_status. C11 menyimpan payment_override_used=1, alasan, aktor, dan waktu; A6 audit harus dicatat atomik. Tanpa override valid, handover ditolak.
+6. Owner override tidak mengubah ledger D dan tidak memerlukan mutasi D12 refund. Bila usaha memilih kompensasi/refund, transaksi tersebut tetap harus dilakukan melalui Domain D secara terpisah.
+
+Batas bukti: Physical spec Domain D menyatakan payment_status derived dari alokasi yang sah, tetapi formula perhitungan pasca-refund/charge reversal belum ditutup di dokumen D. M4 tidak boleh menebak formula; ia hanya membaca status B10 yang dikelola D. Formula D pasca-refund tetap OPEN untuk Domain D.
