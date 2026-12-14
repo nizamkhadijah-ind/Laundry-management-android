@@ -1,9 +1,9 @@
-# DOC-040 — M4 Physical Database Finalization
+# DOC-050 — M4 Physical Database Finalization
 
 **Domain:** C / LOCAL SQLite Room  
 **Status:** SPECIFICATION-RESOLVED FOR CORE; DDL AND TECH-VERIFY OPEN  
 **Baseline:** Room v9. Target: Room v10 (M4).  
-**Normative:** DOC-029, DOC-036, DOC-037, DOC-039, DEC-086–088, DEC-107, DEC-092, DEC-093.
+**Normative:** DOC-029, DOC-036, DOC-037, DOC-049, DEC-086–088, DEC-107, DEC-092, DEC-093.
 
 ## 1. Scope
 
@@ -22,7 +22,7 @@ If a parent candidate key or referenced column is missing, stop and document the
 
 ## 3. Binding candidate keys
 
-Apply DOC-039 keys. In particular:
+Apply DOC-049 keys. In particular:
 - C3 UNIQUE(business_id,order_id,order_item_id,id).
 - C7 UNIQUE(business_id,order_id,order_item_id,id).
 - C11 UNIQUE(business_id,order_id,id).
@@ -33,7 +33,7 @@ These are required for same-tenant and same-parent integrity, not optional perfo
 
 ## 4. Required CHECK/UNIQUE and FK enforcement
 
-Implement DOC-039 constraints plus:
+Implement DOC-049 constraints plus:
 - C1 one ACTIVE default workflow per business via partial unique index.
 - C5 task_scope/nullable target exact mapping; no polymorphic target_type/target_id.
 - C6 one active assignment per task/user.
@@ -107,7 +107,7 @@ Before migration code:
 
 ## 9. Definition of done
 
-- DOC-039 and DOC-029 agree on 13 core tables, keys, enums, and source relationships.
+- DOC-049 and DOC-029 agree on 13 core tables, keys, enums, and source relationships.
 - DOC-036/DOC-037 overrides reflected.
 - DAO query/index map exists.
 - DDL/triggers generated and schema exported from Room.
