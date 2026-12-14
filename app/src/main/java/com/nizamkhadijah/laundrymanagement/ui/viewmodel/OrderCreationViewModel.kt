@@ -57,8 +57,10 @@ class OrderCreationViewModel(
     private val customerLoadVersion = AtomicLong(0L)
     private val catalogLoadVersion = AtomicLong(0L)
     private val ordersLoadVersion = AtomicLong(0L)
+    private val submitVersion = AtomicLong(0L)
 
     private var customerSearchJob: Job? = null
+    private var customerLoadJob: Job? = null
     private var catalogLoadJob: Job? = null
     private var ordersLoadJob: Job? = null
     private var submitJob: Job? = null
@@ -69,11 +71,17 @@ class OrderCreationViewModel(
     fun syncSessionContext(activeUser: User?) {
         val nextBiz = activeUser?.businessId?.trim().orEmpty()
         val nextActor = activeUser?.id?.trim().orEmpty()
-        _uiState.update { current ->
-            if (current.activeBusinessId == nextBiz && current.activeActorId == nextActor) {
-                current
-            } else {
-                current.copy(
+        val current = _uiState.value
+        val hasExistingSession = current.activeBusinessId.isNotEmpty() || current.activeActorId.isNotEmpty()
+        val sessionChanged = current.activeBusinessId != nextBiz || current.activeActorId != nextActor
+        if (!sessionChanged) return
+
+        if (hasExistingSession) {
+            resetForSessionChange()
+        }
+        if (nextBiz.isNotEmpty() || nextActor.isNotEmpty()) {
+            _uiState.update {
+                it.copy(
                     activeBusinessId = nextBiz,
                     activeActorId = nextActor
                 )
@@ -145,6 +153,16 @@ class OrderCreationViewModel(
                 }
             } catch (e: CancellationException) {
                 throw e
+            } catch (_: Exception) {
+                if (ordersLoadVersion.get() == version) {
+                    _uiState.update {
+                        it.copy(
+                            isOrdersLoading = false,
+                            hasLoadedOrders = true,
+                            ordersLoadError = "Gagal memuat daftar pesanan. Silakan coba lagi."
+                        )
+                    }
+                }
             }
         }
     }
@@ -211,6 +229,7 @@ class OrderCreationViewModel(
     fun closeCreateOrder() {
         if (submissionInFlight) return
         customerSearchJob?.cancel()
+        customerLoadJob?.cancel()
         catalogLoadJob?.cancel()
         customerLoadVersion.incrementAndGet()
         catalogLoadVersion.incrementAndGet()
@@ -619,6 +638,7 @@ class OrderCreationViewModel(
             return
         }
 
+        val version = submitVersion.incrementAndGet()
         submissionInFlight = true
         _uiState.update {
             it.copy(
@@ -632,7 +652,9 @@ class OrderCreationViewModel(
 
         submitJob = viewModelScope.launch {
             try {
-                when (val result = orderCreationRepository.createOrder(request)) {
+                val result = orderCreationRepository.createOrder(request)
+                if (submitVersion.get() != version) return@launch
+                when (result) {
                     is OrderCreationResult.Created -> {
                         val summary = result.order.toSummaryItem(customer)
                         _uiState.update { current ->
@@ -720,9 +742,26 @@ class OrderCreationViewModel(
                     }
                 }
             } catch (e: CancellationException) {
+                if (submitVersion.get() == version) {
+                    _uiState.update { current ->
+                        if (current.isSubmitting) current.copy(isSubmitting = false) else current
+                    }
+                }
                 throw e
+            } catch (_: Exception) {
+                if (submitVersion.get() == version) {
+                    _uiState.update {
+                        it.copy(
+                            isSubmitting = false,
+                            submitErrorMessage = "Terjadi kendala saat menyimpan pesanan. Data pesanan Anda tetap tersimpan di formulir, silakan coba lagi.",
+                            submissionSuccess = null
+                        )
+                    }
+                }
             } finally {
-                submissionInFlight = false
+                if (submitVersion.get() == version) {
+                    submissionInFlight = false
+                }
             }
         }
     }
@@ -731,7 +770,9 @@ class OrderCreationViewModel(
         customerLoadVersion.incrementAndGet()
         catalogLoadVersion.incrementAndGet()
         ordersLoadVersion.incrementAndGet()
+        submitVersion.incrementAndGet()
         customerSearchJob?.cancel()
+        customerLoadJob?.cancel()
         catalogLoadJob?.cancel()
         ordersLoadJob?.cancel()
         submitJob?.cancel()
@@ -741,6 +782,7 @@ class OrderCreationViewModel(
 
     override fun onCleared() {
         customerSearchJob?.cancel()
+        customerLoadJob?.cancel()
         catalogLoadJob?.cancel()
         ordersLoadJob?.cancel()
         submitJob?.cancel()
@@ -753,6 +795,7 @@ class OrderCreationViewModel(
         val targetPage = if (reset) 0 else currentState.customersPage + 1
         val query = currentState.customerSearchQuery.trim()
         val version = customerLoadVersion.incrementAndGet()
+        customerLoadJob?.cancel()
 
         _uiState.update {
             it.copy(
@@ -763,7 +806,7 @@ class OrderCreationViewModel(
             )
         }
 
-        viewModelScope.launch {
+        customerLoadJob = viewModelScope.launch {
             try {
                 val result = customerRepository.listCustomers(
                     query = query,
@@ -834,6 +877,16 @@ class OrderCreationViewModel(
                 }
             } catch (e: CancellationException) {
                 throw e
+            } catch (_: Exception) {
+                if (customerLoadVersion.get() == version) {
+                    _uiState.update {
+                        it.copy(
+                            isCustomersLoading = false,
+                            isCustomersLoadingMore = false,
+                            customersErrorMessage = "Gagal memuat daftar pelanggan. Silakan coba lagi."
+                        )
+                    }
+                }
             }
         }
     }
@@ -880,6 +933,15 @@ class OrderCreationViewModel(
                 }
             } catch (e: CancellationException) {
                 throw e
+            } catch (_: Exception) {
+                if (catalogLoadVersion.get() == version) {
+                    _uiState.update {
+                        it.copy(
+                            isCatalogLoading = false,
+                            catalogErrorMessage = "Gagal memuat katalog layanan. Silakan coba lagi."
+                        )
+                    }
+                }
             }
         }
     }

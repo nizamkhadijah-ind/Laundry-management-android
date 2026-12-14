@@ -40,6 +40,7 @@ import com.nizamkhadijah.laundrymanagement.domain.license.H2LicenseWriteRequest
 import com.nizamkhadijah.laundrymanagement.domain.license.H2TestSigningFixture
 import com.nizamkhadijah.laundrymanagement.domain.license.H2VerificationResult
 import com.nizamkhadijah.laundrymanagement.domain.license.Rfc8785JcsCanonicalizer
+import com.nizamkhadijah.laundrymanagement.domain.model.BusinessStatus
 import com.nizamkhadijah.laundrymanagement.domain.model.CatalogStatus
 import com.nizamkhadijah.laundrymanagement.domain.model.CustomerStatus
 import com.nizamkhadijah.laundrymanagement.domain.model.DocumentType
@@ -63,6 +64,11 @@ import com.nizamkhadijah.laundrymanagement.domain.order.OrderCreateRequest
 import com.nizamkhadijah.laundrymanagement.domain.order.OrderCreationCalculator
 import com.nizamkhadijah.laundrymanagement.domain.order.OrderCreationRepository
 import com.nizamkhadijah.laundrymanagement.domain.order.OrderCreationResult
+import com.nizamkhadijah.laundrymanagement.domain.order.OrderListResult
+import com.nizamkhadijah.laundrymanagement.domain.order.OrderStatus
+import com.nizamkhadijah.laundrymanagement.domain.order.OrderSummaryItem
+import com.nizamkhadijah.laundrymanagement.domain.order.OrderTransactionFailureReason
+import com.nizamkhadijah.laundrymanagement.domain.order.PaymentStatus
 import com.nizamkhadijah.laundrymanagement.domain.partner.E13TestSigningFixture
 import com.nizamkhadijah.laundrymanagement.domain.partner.PartnerClock
 import com.nizamkhadijah.laundrymanagement.domain.partner.PartnerTestSigningFixture
@@ -72,12 +78,15 @@ import com.nizamkhadijah.laundrymanagement.domain.security.ProcessAuthSessionSto
 import com.nizamkhadijah.laundrymanagement.ui.navigation.LaundryAppShell
 import com.nizamkhadijah.laundrymanagement.ui.navigation.MainDestination
 import com.nizamkhadijah.laundrymanagement.ui.navigation.OrderCreationUiActions
+import com.nizamkhadijah.laundrymanagement.ui.screens.OrdersScreen
 import com.nizamkhadijah.laundrymanagement.ui.theme.LaundryManagementTheme
 import java.security.KeyPair
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.atomic.AtomicReference
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.runBlocking
@@ -1063,6 +1072,554 @@ class OrderCreationViewModelTest {
         val createdId = db.orderDao().listByBusinessSync(bizId, 10, 0).first().id
         withRenderedRoot { root ->
             assertNotNull(findNodeByTag(root, "orders_list_item_$createdId"))
+        }
+    }
+
+    @Test
+    fun `submitOrder handles unexpected general exception safely without losing draft or idempotency key`() = runTest(testDispatcher) {
+        seedH2License(mode = "UNLIMITED", enabled = true)
+        val realRepo = createOrderRepo()
+        val callCount = AtomicInteger(0)
+        val recordedKeys = mutableListOf<String>()
+        val throwOnFirstCallRepo = object : OrderCreationRepository {
+            override suspend fun createOrder(request: OrderCreateRequest): OrderCreationResult {
+                val attempt = callCount.incrementAndGet()
+                recordedKeys.add(request.idempotencyKey)
+                if (attempt == 1) {
+                    throw IllegalStateException("SQLITE_CORRUPT internal_table /data/data/zamira/orders.db")
+                }
+                return realRepo.createOrder(request)
+            }
+        }
+
+        val vm = createViewModel(orderCreationRepo = throwOnFirstCallRepo)
+        vm.openCreateOrder(ownerUser)
+        advanceUntilIdle()
+
+        val customer = vm.uiState.value.customers.first { it.id == custActive1Id }
+        vm.selectCustomer(customer)
+        val lineId = vm.uiState.value.draftItems.first().lineId
+        vm.selectItemService(lineId, svcPcsId)
+        vm.onNotesChange("Catatan penting jangan hilang")
+        val initialKey = vm.uiState.value.draftIdempotencyKey
+
+        vm.submitOrder()
+        advanceUntilIdle()
+
+        val afterError = vm.uiState.value
+        assertFalse(afterError.isSubmitting)
+        assertNull(afterError.submissionSuccess)
+        val errorMsg = afterError.submitErrorMessage
+        assertNotNull(errorMsg)
+        assertFalse(errorMsg!!.contains("SQLITE_CORRUPT", ignoreCase = true))
+        assertFalse(errorMsg.contains("/data/data", ignoreCase = true))
+        assertFalse(errorMsg.contains("IllegalStateException", ignoreCase = true))
+        assertEquals(custActive1Id, afterError.selectedCustomer?.id)
+        assertEquals(svcPcsId, afterError.draftItems.single().serviceId)
+        assertEquals("Catatan penting jangan hilang", afterError.notesInput)
+        assertEquals(initialKey, afterError.draftIdempotencyKey)
+        assertTrue(afterError.canSubmit)
+        // Ensure no automatic retry ran
+        assertEquals(1, callCount.get())
+
+        // User retries manually with the exact same draft & idempotency key
+        vm.submitOrder()
+        advanceUntilIdle()
+
+        val afterRetry = vm.uiState.value
+        assertFalse(afterRetry.isSubmitting)
+        assertNull(afterRetry.submitErrorMessage)
+        assertNotNull(afterRetry.submissionSuccess)
+        assertEquals(2, callCount.get())
+        assertEquals(listOf(initialKey, initialKey), recordedKeys)
+        assertEquals(1, db.orderDao().countByBusinessSync(bizId))
+    }
+
+    @Test
+    fun `submitOrder preserves CancellationException semantics and isolates mid-flight session switches and double submits`() = runTest(testDispatcher) {
+        seedH2License(mode = "UNLIMITED", enabled = true)
+        val realRepo = createOrderRepo()
+
+        // Part 1: Direct CancellationException resets isSubmitting cleanly without error banner
+        val cancelFirstRepo = object : OrderCreationRepository {
+            val attempts = AtomicInteger(0)
+            override suspend fun createOrder(request: OrderCreateRequest): OrderCreationResult {
+                if (attempts.incrementAndGet() == 1) {
+                    throw CancellationException("Coroutine job cancelled externally")
+                }
+                return realRepo.createOrder(request)
+            }
+        }
+        val vmCancel = createViewModel(orderCreationRepo = cancelFirstRepo)
+        vmCancel.openCreateOrder(ownerUser)
+        advanceUntilIdle()
+        vmCancel.selectCustomer(vmCancel.uiState.value.customers.first { it.id == custActive1Id })
+        vmCancel.selectItemService(vmCancel.uiState.value.draftItems.first().lineId, svcPcsId)
+        val keyBeforeCancel = vmCancel.uiState.value.draftIdempotencyKey
+
+        vmCancel.submitOrder()
+        advanceUntilIdle()
+        assertFalse(vmCancel.uiState.value.isSubmitting)
+        assertNull(vmCancel.uiState.value.submitErrorMessage)
+        assertNull(vmCancel.uiState.value.submissionSuccess)
+        assertEquals(keyBeforeCancel, vmCancel.uiState.value.draftIdempotencyKey)
+        assertTrue(vmCancel.uiState.value.canSubmit)
+
+        // Subsequent submit succeeds once (confirming submissionInFlight was released)
+        vmCancel.submitOrder()
+        advanceUntilIdle()
+        assertNotNull(vmCancel.uiState.value.submissionSuccess)
+
+        // Part 2: Suspended in-flight submit guards double-submit AND isolates session switch
+        val firstGate = CompletableDeferred<OrderCreationResult>()
+        val secondGate = CompletableDeferred<OrderCreationResult>()
+        val dispatchCount = AtomicInteger(0)
+        val gatedRepo = object : OrderCreationRepository {
+            override suspend fun createOrder(request: OrderCreateRequest): OrderCreationResult {
+                val idx = dispatchCount.incrementAndGet()
+                return if (idx == 1) {
+                    firstGate.await()
+                } else {
+                    secondGate.await()
+                }
+            }
+        }
+        val vmSwitch = createViewModel(orderCreationRepo = gatedRepo)
+        vmSwitch.syncSessionContext(ownerUser)
+        vmSwitch.openCreateOrder(ownerUser)
+        advanceUntilIdle()
+        vmSwitch.selectCustomer(vmSwitch.uiState.value.customers.first { it.id == custActive1Id })
+        vmSwitch.selectItemService(vmSwitch.uiState.value.draftItems.first().lineId, svcPcsId)
+
+        // Double-submit while first request is suspended -> only 1 repo call dispatched
+        vmSwitch.submitOrder()
+        vmSwitch.submitOrder()
+        assertTrue(vmSwitch.uiState.value.isSubmitting)
+        assertEquals(0, dispatchCount.get())
+        // Run queued coroutine up to suspension at firstGate.await()
+        testDispatcher.scheduler.runCurrent()
+        assertEquals(1, dispatchCount.get())
+
+        // Switch session while first submit is still suspended -> state resets & old submit cancelled
+        vmSwitch.syncSessionContext(employeeUser)
+        assertFalse(vmSwitch.uiState.value.isCreatingOrder)
+        assertFalse(vmSwitch.uiState.value.isSubmitting)
+        assertNull(vmSwitch.uiState.value.submissionSuccess)
+        assertNull(vmSwitch.uiState.value.submitErrorMessage)
+        assertEquals(employeeId, vmSwitch.uiState.value.activeActorId)
+
+        // Start & launch a second submit in the new session, then release firstGate afterward:
+        // Cancelled first job must NOT overwrite new session state or clear submissionInFlight for job #2.
+        runBlocking {
+            db.userPermissionDao().upsertPermissionAtomically(
+                id = "perm-emp-cv-switch",
+                businessId = bizId,
+                userId = employeeId,
+                permissionCode = PermissionCode.CUSTOMER_VIEW.name,
+                isAllowed = 1,
+                nowUtcMillis = baseUtcMillis
+            )
+            db.userPermissionDao().upsertPermissionAtomically(
+                id = "perm-emp-oc-switch",
+                businessId = bizId,
+                userId = employeeId,
+                permissionCode = PermissionCode.ORDER_CREATE.name,
+                isAllowed = 1,
+                nowUtcMillis = baseUtcMillis
+            )
+        }
+        sessionStore.markAuthenticated(bizId, employeeId, UserRole.EMPLOYEE, empSessionId, empDeviceId)
+        vmSwitch.openCreateOrder(employeeUser)
+        advanceUntilIdle()
+        vmSwitch.selectCustomer(vmSwitch.uiState.value.customers.first { it.id == custActive2Id })
+        vmSwitch.selectItemService(vmSwitch.uiState.value.draftItems.first().lineId, svcPcsId)
+        vmSwitch.submitOrder()
+        testDispatcher.scheduler.runCurrent()
+        assertEquals(2, dispatchCount.get())
+        assertTrue(vmSwitch.uiState.value.isSubmitting)
+
+        // Complete old deferred (from cancelled session #1) - new session #2 must stay submitting!
+        firstGate.complete(
+            OrderCreationResult.TransactionFailure(
+                reason = OrderTransactionFailureReason.PERSISTENCE_FAILED,
+                message = "Old session error must not leak"
+            )
+        )
+        testDispatcher.scheduler.runCurrent()
+        assertTrue(vmSwitch.uiState.value.isSubmitting)
+        assertNull(vmSwitch.uiState.value.submitErrorMessage)
+
+        // While job #2 is still in flight, a duplicate click on job #2 is still blocked by submissionInFlight
+        vmSwitch.submitOrder()
+        testDispatcher.scheduler.runCurrent()
+        assertEquals(2, dispatchCount.get())
+
+        // Complete job #2 with real order
+        val empOrderResult = realRepo.createOrder(
+            OrderCreateRequest(
+                businessId = bizId,
+                customerId = custActive2Id,
+                idempotencyKey = vmSwitch.uiState.value.draftIdempotencyKey,
+                items = listOf(com.nizamkhadijah.laundrymanagement.domain.order.OrderCreateItemInput(serviceId = svcPcsId, quantity = 1)),
+                selectedOrderFeeIds = emptyList(),
+                excludedOptionalAutoOrderFeeIds = emptyList(),
+                notes = null
+            )
+        )
+        secondGate.complete(empOrderResult)
+        advanceUntilIdle()
+        assertFalse(vmSwitch.uiState.value.isSubmitting)
+        assertNotNull(vmSwitch.uiState.value.submissionSuccess)
+        assertEquals(custActive2Id, vmSwitch.uiState.value.submissionSuccess!!.order.customerId)
+    }
+
+    @Test
+    fun `OrderReadRepositoryImpl enforces session validation, active user, lock or end state, and tenant isolation`() = runTest(testDispatcher) {
+        // Note: PermissionCode defines 9 approved codes (none for reading orders list).
+        // Therefore OrderReadRepositoryImpl validates business/actor/session/tenant isolation
+        // without inventing an unapproved permission code.
+        seedH2License(mode = "UNLIMITED", enabled = true)
+        val createRepo = createOrderRepo()
+        val readRepo = OrderReadRepositoryImpl(
+            database = db,
+            sessionStore = sessionStore,
+            ioDispatcher = testDispatcher
+        )
+
+        // Seed order in primary bizId
+        val biz1Created = createRepo.createOrder(
+            OrderCreateRequest(
+                businessId = bizId,
+                customerId = custActive1Id,
+                idempotencyKey = "read-audit-biz1-1",
+                items = listOf(com.nizamkhadijah.laundrymanagement.domain.order.OrderCreateItemInput(serviceId = svcPcsId, quantity = 1)),
+                selectedOrderFeeIds = emptyList(),
+                excludedOptionalAutoOrderFeeIds = emptyList(),
+                notes = null
+            )
+        )
+        assertTrue(biz1Created is OrderCreationResult.Created)
+
+        // Seed second tenant biz-b63-2 and create an order there
+        val biz2Id = "biz-b63-2"
+        val owner2Id = "own-b63-2"
+        val sess2Id = "sess-own-b63-2"
+        val dev2Id = "dev-b63-2"
+        val cust2Id = "cust-b63-tenant2"
+        val cat2Id = "cat-b63-tenant2"
+        val svc2Id = "svc-b63-tenant2"
+        val owner2PinHash = pinHasher.hashPin("654321")
+        runBlocking {
+            db.businessDao().insert(
+                BusinessEntity(
+                    id = biz2Id,
+                    centralBusinessId = null,
+                    businessName = "Laundry Tenant 2",
+                    ownerName = "Pemilik 2",
+                    ownerPhone = "0819000002",
+                    businessAddress = null,
+                    businessStatus = "ACTIVE",
+                    registrationStatus = "LOCAL_ONLY",
+                    identityVerifiedAt = null,
+                    createdAt = baseUtcMillis,
+                    updatedAt = baseUtcMillis
+                )
+            )
+            db.userDao().insertSync(
+                UserEntity(
+                    id = owner2Id,
+                    businessId = biz2Id,
+                    displayName = "Pemilik 2",
+                    phone = "0819000002",
+                    pinHash = owner2PinHash.pinHash,
+                    pinSalt = owner2PinHash.pinSalt,
+                    role = UserRole.OWNER.name,
+                    status = UserStatus.ACTIVE.name,
+                    createdAt = baseUtcMillis
+                )
+            )
+            db.registeredDeviceDao().insertSync(
+                RegisteredDeviceEntity(
+                    id = dev2Id,
+                    businessId = biz2Id,
+                    deviceName = "POS Tenant 2",
+                    deviceType = "TABLET",
+                    appInstallationId = "inst-b63-t2",
+                    isPrimary = 1,
+                    status = "ACTIVE",
+                    registeredAt = baseUtcMillis
+                )
+            )
+            db.userSessionDao().insertSync(
+                UserSessionEntity(
+                    id = sess2Id,
+                    businessId = biz2Id,
+                    userId = owner2Id,
+                    deviceId = dev2Id,
+                    status = UserSessionStatus.ACTIVE.name,
+                    startedAt = baseUtcMillis,
+                    lastActivityAt = baseUtcMillis
+                )
+            )
+            db.customerDao().insertSync(
+                CustomerEntity(
+                    id = cust2Id,
+                    businessId = biz2Id,
+                    customerNumber = "PEL-00001",
+                    name = "Pelanggan Tenant 2",
+                    normalizedName = "pelanggan tenant 2",
+                    phone = "08120000999",
+                    normalizedPhone = "08120000999",
+                    address = null,
+                    status = CustomerStatus.ACTIVE.name,
+                    createdAt = baseUtcMillis,
+                    updatedAt = baseUtcMillis
+                )
+            )
+            db.serviceCategoryDao().insertSync(
+                ServiceCategoryEntity(
+                    id = cat2Id,
+                    businessId = biz2Id,
+                    name = "Kiloan T2",
+                    code = "KILOAN_T2",
+                    status = CatalogStatus.ACTIVE.name,
+                    createdAt = baseUtcMillis,
+                    updatedAt = baseUtcMillis
+                )
+            )
+            db.serviceDao().insertSync(
+                ServiceEntity(
+                    id = svc2Id,
+                    businessId = biz2Id,
+                    categoryId = cat2Id,
+                    serviceCode = "T2_PCS",
+                    name = "Layanan T2",
+                    unitCode = ServiceUnitCode.PCS.name,
+                    pricingMode = ServicePricingMode.PER_UNIT.name,
+                    basePrice = 10_000L,
+                    status = CatalogStatus.ACTIVE.name,
+                    createdAt = baseUtcMillis,
+                    updatedAt = baseUtcMillis
+                )
+            )
+        }
+        val h2 = H2TestSigningFixture.createVerificationService(
+            database = db,
+            pinnedKeys = mapOf(h2KeyId to h2KeyPair),
+            clockMillis = { clockMillis.get() }
+        )
+        val claims2 = H2TestSigningFixture.buildClaimsJson(
+            businessId = biz2Id,
+            centralLicenseId = "cl-b63-2",
+            licenseVersion = 1L,
+            issuedAt = baseUtcMillis - 60_000L,
+            validUntil = baseUtcMillis + 30L * 24L * 3600_000L,
+            lastValidatedAt = baseUtcMillis,
+            snapshotJson = """{"schema_version":1,"order_create":{"enabled":true,"mode":"UNLIMITED"}}"""
+        )
+        h2.verifyAndPersist(
+            H2LicenseWriteRequest(
+                businessId = biz2Id,
+                centralLicenseId = "cl-b63-2",
+                rawClaimsJson = claims2,
+                signaturePayload = H2TestSigningFixture.signRawJson(jcs, h2KeyPair.private, claims2),
+                signatureAlgorithm = "ECDSA_P256_SHA256",
+                signingKeyId = h2KeyId
+            )
+        )
+        sessionStore.markAuthenticated(biz2Id, owner2Id, UserRole.OWNER, sess2Id, dev2Id)
+        val biz2Created = createRepo.createOrder(
+            OrderCreateRequest(
+                businessId = biz2Id,
+                customerId = cust2Id,
+                idempotencyKey = "read-audit-biz2-1",
+                items = listOf(com.nizamkhadijah.laundrymanagement.domain.order.OrderCreateItemInput(serviceId = svc2Id, quantity = 1)),
+                selectedOrderFeeIds = emptyList(),
+                excludedOptionalAutoOrderFeeIds = emptyList(),
+                notes = null
+            )
+        )
+        assertTrue(biz2Created is OrderCreationResult.Created)
+
+        // 1. Tenant isolation: Owner 1 only sees bizId orders, never biz2Id
+        sessionStore.markAuthenticated(bizId, ownerId, UserRole.OWNER, ownerSessionId, deviceId)
+        val ownerRead = readRepo.listOrders()
+        assertTrue(ownerRead is OrderListResult.Success)
+        val ownerOrders = (ownerRead as OrderListResult.Success).orders
+        assertEquals(1, ownerOrders.size)
+        assertEquals(bizId, ownerOrders.single().businessId)
+        assertEquals((biz1Created as OrderCreationResult.Created).order.id, ownerOrders.single().id)
+
+        // 2. Unauthenticated session -> UnauthenticatedSession
+        sessionStore.clear()
+        assertEquals(OrderListResult.UnauthenticatedSession, readRepo.listOrders())
+
+        // 3. Cross-tenant actor mismatch -> InvalidSession
+        sessionStore.markAuthenticated(bizId, owner2Id, UserRole.OWNER, ownerSessionId, deviceId)
+        assertEquals(OrderListResult.InvalidSession, readRepo.listOrders())
+
+        // 4. Locked session -> InvalidSession
+        sessionStore.markAuthenticated(bizId, employeeId, UserRole.EMPLOYEE, empSessionId, empDeviceId)
+        assertTrue(readRepo.listOrders() is OrderListResult.Success)
+        assertEquals(1, db.userSessionDao().lockActiveSessionSync(empSessionId, bizId, baseUtcMillis + 100L))
+        assertEquals(OrderListResult.InvalidSession, readRepo.listOrders())
+
+        // 5. Ended session -> InvalidSession
+        assertEquals(1, db.userSessionDao().resumeLockedSessionSync(empSessionId, bizId, baseUtcMillis + 200L))
+        assertTrue(readRepo.listOrders() is OrderListResult.Success)
+        assertEquals(1, db.userSessionDao().endSessionSync(empSessionId, bizId, baseUtcMillis + 300L))
+        assertEquals(OrderListResult.InvalidSession, readRepo.listOrders())
+
+        // 6. Inactive user -> InvalidSession
+        val empSessActive2 = "sess-emp-b63-active2"
+        db.userSessionDao().insertSync(
+            UserSessionEntity(
+                id = empSessActive2,
+                businessId = bizId,
+                userId = employeeId,
+                deviceId = empDeviceId,
+                status = UserSessionStatus.ACTIVE.name,
+                startedAt = baseUtcMillis + 400L,
+                lastActivityAt = baseUtcMillis + 400L
+            )
+        )
+        sessionStore.markAuthenticated(bizId, employeeId, UserRole.EMPLOYEE, empSessActive2, empDeviceId)
+        assertEquals(1, db.userDao().updateEmployeeStatusSync(employeeId, bizId, UserStatus.INACTIVE.name))
+        assertEquals(OrderListResult.InvalidSession, readRepo.listOrders())
+
+        // 7. Inactive business -> InvalidSession
+        sessionStore.markAuthenticated(bizId, ownerId, UserRole.OWNER, ownerSessionId, deviceId)
+        val existingBiz = db.businessDao().getBusinessByIdSync(bizId)!!
+        runBlocking {
+            db.businessDao().update(existingBiz.copy(businessStatus = BusinessStatus.INACTIVE.name))
+        }
+        assertEquals(OrderListResult.InvalidSession, readRepo.listOrders())
+    }
+
+    @Test
+    fun `OrdersScreen hides WAITING_QC chip, falls back WAITING_QC filter to ALL, and keeps other filters working`() {
+        val sampleOrders = listOf(
+            OrderSummaryItem(
+                id = "ord-filter-new",
+                businessId = bizId,
+                customerId = custActive1Id,
+                customerName = "Siti Baru",
+                customerNumber = "PEL-00001",
+                orderNumber = "ORD-202503-000001",
+                orderStatus = OrderStatus.RECEIVED,
+                paymentStatus = PaymentStatus.UNPAID,
+                itemCount = 1,
+                subtotal = 15_000L,
+                discountTotal = 0L,
+                additionalFeeTotal = 0L,
+                grandTotal = 15_000L,
+                notes = null,
+                createdAt = baseUtcMillis
+            ),
+            OrderSummaryItem(
+                id = "ord-filter-proc",
+                businessId = bizId,
+                customerId = custActive1Id,
+                customerName = "Budi Proses",
+                customerNumber = "PEL-00002",
+                orderNumber = "ORD-202503-000002",
+                orderStatus = OrderStatus.IN_PROGRESS,
+                paymentStatus = PaymentStatus.UNPAID,
+                itemCount = 2,
+                subtotal = 30_000L,
+                discountTotal = 0L,
+                additionalFeeTotal = 0L,
+                grandTotal = 30_000L,
+                notes = null,
+                createdAt = baseUtcMillis + 1000L
+            ),
+            OrderSummaryItem(
+                id = "ord-filter-ready",
+                businessId = bizId,
+                customerId = custActive1Id,
+                customerName = "Ani Siap",
+                customerNumber = "PEL-00003",
+                orderNumber = "ORD-202503-000003",
+                orderStatus = OrderStatus.READY_FOR_HANDOVER,
+                paymentStatus = PaymentStatus.PAID,
+                itemCount = 1,
+                subtotal = 20_000L,
+                discountTotal = 0L,
+                additionalFeeTotal = 0L,
+                grandTotal = 20_000L,
+                notes = null,
+                createdAt = baseUtcMillis + 2000L
+            )
+        )
+        val uiState = OrderCreationUiState(
+            hasLoadedOrders = true,
+            ordersList = sampleOrders
+        )
+        val filterCallbackLog = mutableListOf<OrderFilter>()
+
+        fun <T> renderOrders(filter: OrderFilter, block: (SemanticsNode) -> T): T {
+            val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup()
+            try {
+                val activity = controller.get()
+                val composeView = ComposeView(activity)
+                composeView.setContent {
+                    LaundryManagementTheme {
+                        OrdersScreen(
+                            selectedFilter = filter,
+                            onSelectFilter = { filterCallbackLog.add(it) },
+                            activeUser = ownerUser,
+                            orderCreationUiState = uiState,
+                            orderCreationUiActions = OrderCreationUiActions()
+                        )
+                    }
+                }
+                activity.setContentView(composeView)
+                val looper = Shadows.shadowOf(Looper.getMainLooper())
+                looper.idle()
+                repeat(5) {
+                    looper.idleFor(java.time.Duration.ofMillis(16))
+                    looper.idle()
+                }
+                val root = findRootForTest(composeView)!!.semanticsOwner.unmergedRootSemanticsNode
+                return block(root)
+            } finally {
+                controller.pause().stop().destroy()
+                Shadows.shadowOf(Looper.getMainLooper()).idle()
+            }
+        }
+
+        // 1. WAITING_QC filter chip is NOT rendered, other 4 chips ARE rendered
+        // and external WAITING_QC state falls back to ALL (selects ALL chip & renders all orders)
+        renderOrders(OrderFilter.WAITING_QC) { root ->
+            assertNull(findNodeByTag(root, "orders_filter_waiting_qc"))
+            val allChip = findNodeByTag(root, "orders_filter_all")
+            assertNotNull(allChip)
+            assertEquals(true, allChip!!.config.getOrNull(SemanticsProperties.Selected))
+            assertNotNull(findNodeByTag(root, "orders_filter_new"))
+            assertNotNull(findNodeByTag(root, "orders_filter_in_progress"))
+            assertNotNull(findNodeByTag(root, "orders_filter_ready"))
+            assertNotNull(findNodeByTag(root, "orders_list_item_ord-filter-new"))
+            assertNotNull(findNodeByTag(root, "orders_list_item_ord-filter-proc"))
+            assertNotNull(findNodeByTag(root, "orders_list_item_ord-filter-ready"))
+            clickNode(root, "orders_filter_new")
+        }
+        assertTrue(filterCallbackLog.contains(OrderFilter.NEW))
+
+        // 2. Active filters NEW / IN_PROGRESS / READY keep filtering properly
+        renderOrders(OrderFilter.NEW) { root ->
+            assertNotNull(findNodeByTag(root, "orders_list_item_ord-filter-new"))
+            assertNull(findNodeByTag(root, "orders_list_item_ord-filter-proc"))
+            assertNull(findNodeByTag(root, "orders_list_item_ord-filter-ready"))
+        }
+        renderOrders(OrderFilter.IN_PROGRESS) { root ->
+            assertNull(findNodeByTag(root, "orders_list_item_ord-filter-new"))
+            assertNotNull(findNodeByTag(root, "orders_list_item_ord-filter-proc"))
+            assertNull(findNodeByTag(root, "orders_list_item_ord-filter-ready"))
+        }
+        renderOrders(OrderFilter.READY) { root ->
+            assertNull(findNodeByTag(root, "orders_list_item_ord-filter-new"))
+            assertNull(findNodeByTag(root, "orders_list_item_ord-filter-proc"))
+            assertNotNull(findNodeByTag(root, "orders_list_item_ord-filter-ready"))
         }
     }
 

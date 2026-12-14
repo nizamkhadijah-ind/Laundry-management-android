@@ -77,13 +77,28 @@ fun OrdersScreen(
         orderCreationUiActions.onEnsureOrdersLoaded()
     }
 
-    val filteredOrders = remember(orderCreationUiState.ordersList, selectedFilter) {
+    LaunchedEffect(selectedFilter) {
+        if (selectedFilter == OrderFilter.WAITING_QC) {
+            onSelectFilter(OrderFilter.ALL)
+        }
+    }
+
+    val effectiveFilter = if (selectedFilter == OrderFilter.WAITING_QC) {
+        OrderFilter.ALL
+    } else {
+        selectedFilter
+    }
+    val visibleFilters = remember {
+        OrderFilter.entries.filter { it != OrderFilter.WAITING_QC }
+    }
+
+    val filteredOrders = remember(orderCreationUiState.ordersList, effectiveFilter) {
         orderCreationUiState.ordersList.filter { order ->
-            when (selectedFilter) {
-                OrderFilter.ALL -> true
+            when (effectiveFilter) {
+                OrderFilter.ALL,
+                OrderFilter.WAITING_QC -> true
                 OrderFilter.NEW -> order.orderStatus == OrderStatus.RECEIVED
                 OrderFilter.IN_PROGRESS -> order.orderStatus == OrderStatus.IN_PROGRESS
-                OrderFilter.WAITING_QC -> false
                 OrderFilter.READY -> order.orderStatus == OrderStatus.READY_FOR_HANDOVER ||
                     order.orderStatus == OrderStatus.PARTIALLY_HANDED_OVER
             }
@@ -165,9 +180,9 @@ fun OrdersScreen(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    items(OrderFilter.entries, key = { it.name }) { filter ->
+                    items(visibleFilters, key = { it.name }) { filter ->
                         FilterChip(
-                            selected = filter == selectedFilter,
+                            selected = filter == effectiveFilter,
                             onClick = { onSelectFilter(filter) },
                             label = {
                                 Text(
@@ -183,7 +198,7 @@ fun OrdersScreen(
                             ),
                             border = FilterChipDefaults.filterChipBorder(
                                 enabled = true,
-                                selected = filter == selectedFilter,
+                                selected = filter == effectiveFilter,
                                 borderColor = MaterialTheme.colorScheme.outlineVariant
                             ),
                             modifier = Modifier
