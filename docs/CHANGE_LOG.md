@@ -429,3 +429,13 @@ Run push `48569488772` pada commit `56eacca6fa8c45e3cf2439e49f4b2bc38f12fd13` se
 - **M3-B8 uji fisik Lenovo Idea Tab TB336FU belum dilakukan** dan tetap PENDING. Tidak ada klaim PASS untuk physical acceptance atau production release.
 - Production activation tetap BLOCKED sampai physical acceptance, dependensi server yang diperlukan, dan keputusan aktivasi terpisah diselesaikan.
 - Perubahan ini adalah pembaruan status dokumentasi berdasarkan source commit dan CI yang ada; tidak mengubah kode, schema, migration, keputusan bisnis, atau menjalankan workflow baru.
+
+
+### 14 Desember 2026 — Rekonsiliasi dokumen M4 dan scope loyalty
+
+- Menyelaraskan DOC-048–052, DOC-029, Domain C physical specification, ERD, Data Dictionary, Business Rules, Product Specification, MVP Scope, Functional Specification A–H, Master Table Inventory, Verification Matrix, dan README terhadap DEC-146–149.
+- Menegaskan DEC-147/148 sebagai keputusan penundaan loyalty dari rilis MVP awal; M4 hanya menyimpan fakta full handover untuk rekonsiliasi Domain E mendatang. Tidak ada point grant/redemption pada M4.
+- Menegaskan DEC-146 sebagai kontrak idempotency create command C5/C7/C11/C13/C15.
+- Mengoreksi referensi registry M4 menjadi DOC-048–052 dan menghapus tautan README lama DOC-038–042.
+- Status DOC-048 tetap DRAFT sampai field-level physical verification selesai. DOC-049–052 tetap berstatus spesifikasi/rencana; tidak ada implementasi Room, migration v9→v10, test, CI, atau uji fisik yang diklaim dari perubahan dokumentasi ini.
+- Perubahan dokumentasi dilakukan langsung pada `main`; tidak ada kode aplikasi atau migration v1–v9 yang diubah dan tidak ada workflow GitHub Actions yang dipicu.
