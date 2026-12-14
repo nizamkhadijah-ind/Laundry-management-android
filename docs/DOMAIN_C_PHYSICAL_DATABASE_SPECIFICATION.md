@@ -323,3 +323,10 @@ Addendum ini menjadi aturan operasional terbaru bila rincian lama §4 berbeda. D
 
 **Batas bukti:** `docs/sqlite/domain_c_schema_reconstruction.sql` adalah rekonstruksi historis, bukan DDL Room yang dihasilkan dari Entity dan bukan sumber migration. Audit 14 Desember menemukan gap pada artefak tersebut; lihat `DOMAIN_C_FINAL_PHYSICAL_AUDIT.md`. Jangan menyalin artefak itu sebagai Room v10. Kontrak M4 harus diimplementasikan dari DOC-049/DOC-050 dan diverifikasi dengan schema export Room, migration test, serta test runtime.
 
+## Addendum C16 — order_handover_cancellations (DEC-156)
+
+C16 merupakan tabel Domain C / LOCAL untuk menyimpan satu hasil pembatalan handover yang berhasil per C11. Definisi kolom, CHECK, UNIQUE, composite FK, RESTRICT, append-only, replay/conflict, dan transaksi atomik mengikuti addendum C16 pada DECISION_REGISTER dan DATA_DICTIONARY_FINAL. C16 tidak boleh masuk schema v10; implementasinya melalui migration v10→v11.
+
+C16 menautkan tenant+handover ke C11 dan tenant+actor ke A2. Parent candidate keys wajib dibuktikan pada schema v10 sebelum DDL. Jika tidak tersedia, hentikan implementasi dan rancang perubahan parent-key/migration terkontrol; jangan menggunakan FK single-column yang menghilangkan isolasi tenant.
+
+Status: SPECIFICATION APPROVED; migration, Entity/DAO, trigger, repository, tests, schema parity, CI, dan physical verification NOT IMPLEMENTED / OPEN.
