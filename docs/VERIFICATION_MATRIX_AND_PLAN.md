@@ -875,7 +875,7 @@ CI evidence: [GitHub Actions run #489](https://github.com/nizamkhadijah-ind/Laun
 
 1. **CLOSED for baseline:** current AppDatabase.kt declares Room v9, registers migrations v1→v9, and has no fallbackToDestructiveMigration; schema export 9.json exists. A2 users, A6 audit_logs, B10 orders and B11 order_items plus required candidate keys were inspected. Evidence: AppDatabase.kt SHA ecb9196eab831f6a9ad4850fbdf9a38aedc60008; schema 9.json SHA 9955280bc43665f659f17bc749f1a1002ba29a3d. This does not verify C child DDL or runtime.
 2. Loyalty scope: resolved by DEC-147. E6/E7 and E16/E17 remain MVP Lanjutan; customer/partner point earning and redemption are deferred beyond the initial MVP. DEC-026 remains a later product capability. M4 preserves durable full-handover facts for future Domain E reconciliation; formulas and eligibility must be finalized before that milestone.
-3. Domain D open item DEC-OPEN-18: B10.payment_status semantics after refund/reversal and recomputation timing remain unresolved in Domain D. M4 only consumes the maintained B10 value; no independent C formula.
+3. DEC-OPEN-18 is closed by DEC-149 at specification level. Verify D3 CONFIRMED/REVERSED, D4 allocation, D12 REQUESTED/APPROVED/PAID, multi-order refund attribution, atomic B10 recomputation, concurrent updates, and post-HANDED_OVER behavior. Domain C only consumes B10 and never calculates payment_status. Runtime/DDL/physical tests remain TECH-VERIFY OPEN.
 4. Physical schema closure: compare every C field, candidate key, composite FK, CHECK and actual A2/B10/B11 parent schema, including DEC-146 idempotency fields and indexes.
 5. Implementation evidence: no M4 entity, DAO, migration, test execution, CI or tablet acceptance is claimed by these documents.
 
