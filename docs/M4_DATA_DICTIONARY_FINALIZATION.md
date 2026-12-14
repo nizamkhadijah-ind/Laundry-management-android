@@ -132,3 +132,21 @@ DOC-029 indexes are candidates, not automatically final. Before locking DDL, der
 ## 9. Idempotency contract — DEC-146
 
 C5/C7/C11/C13/C15 require idempotency_key and payload_hash with UNIQUE(business_id,idempotency_key) per table. Hash is SHA-256 lowercase hex over canonical command payload excluding the key. Same key+same hash returns the existing record; same key+different hash conflicts. C8/C12 children are committed with their parent transaction. C4/C14 retries rely on conditional state transitions plus atomic event insertion; C6 relies on unique active assignment.
+
+
+## 10. Canonical Medium workflow stage set — DEC-092/150
+
+The default Medium workflow seed contains the following ordered C2 rows. Codes are stable identifiers; labels are snapshotted into C3:
+
+| Sequence | stage_code | Default label | Required | Owner may disable |
+|---:|---|---|---|---|
+| 1 | RECEIVED | Diterima | Yes | Yes |
+| 2 | SORTING | Penyortiran | Yes | Yes |
+| 3 | WASHING | Pencucian | Yes | Yes |
+| 4 | DRYING | Pengeringan | Yes | Yes |
+| 5 | FINISHING | Finishing | Yes | Yes |
+| 6 | QC | QC | Yes | Yes |
+| 7 | READY_FOR_PICKUP | Siap diambil | Yes | Yes |
+| 8 | HANDED_OVER | Diserahkan | Yes | No — system-managed |
+
+HANDED_OVER is always present and required in each new order-item snapshot. It is a post-handover stage and is excluded from pre-handover readiness validation. Its C3 status is driven by committed C11/C12 aggregate quantity and paired C4 events, not manual UI action (DEC-150). Other included stages are all required; Owner toggles enable/disable before order creation. SKIPPED remains a reserved status but is not an M4 MVP action. CUSTOM means a Medium-derived enabled-stage configuration; no stage creation or reordering is allowed. Simple/Detailed definitions remain open under DEC-OPEN-19.
