@@ -279,7 +279,7 @@ Hasil:
 - Klasifikasi akhir 13 MVP Inti dan 2 MVP Lanjutan; fase M4/M4-Lanjutan mengikuti Roadmap.
 - `rework_jobs` diselaraskan menjadi MVP Inti pada ERD dan Data Dictionary karena DOC-003 M4 mencakup rework akibat QC/insiden.
 - `storage_locations` dan `order_item_storage` tetap MVP Lanjutan karena lokasi penyimpanan opsional.
-- Aturan workflow snapshot, QC/rework, handover atomik, insiden tanpa refund otomatis, dan poin setelah full handover dipertahankan dari audit konseptual lama.
+- Aturan workflow snapshot, QC/rework, handover atomik, dan insiden tanpa refund otomatis dipertahankan dari audit konseptual lama. Earning poin setelah full handover adalah kapabilitas fase lanjutan, bukan bagian rilis MVP awal (DEC-147/148).
 - Field/relasi/index tersedia pada dokumen/arsip, tetapi DDL lengkap dan validasi fisik SQLite belum terbukti.
 
 **Status:** identitas dan klasifikasi lulus cross-check; detail fisik tetap PARTIALLY VERIFIED.
@@ -317,7 +317,7 @@ Hasil:
 - 28/28 identitas dan ID E1–E28 cocok dengan Data Dictionary; 26 tabel LOCAL cocok dengan ERD kelompok E dan dua tabel SERVER cocok dengan E-S01/E-S02.
 - 27 nama berbeda karena `partner_program_rules` ada sebagai cache LOCAL E12 dan authoritative SERVER E27.
 - `partner_rewards` LOCAL E20 adalah cache; `central_partner_rewards` SERVER E28 authoritative.
-- E11–E15 LOCAL adalah MVP Inti terbatas sesuai DEC-134; E1–E10/E16–E26 LOCAL dan E27/E28 SERVER tetap MVP Lanjutan. Sesuai DEC-147, earning poin pelanggan/mitra dan redemption tidak masuk rilis MVP awal; Domain C hanya menyediakan fakta full handover untuk rekonsiliasi pada milestone Domain E berikutnya.
+- E11–E15 LOCAL adalah MVP Inti terbatas sesuai DEC-134; E1–E10/E16–E26 LOCAL dan E27/E28 SERVER tetap MVP Lanjutan. Sesuai DEC-147/148, earning poin pelanggan/mitra, poin penukaran kredit parfum, dan redemption tidak masuk rilis MVP awal; Domain C hanya menyediakan fakta full handover untuk rekonsiliasi pada milestone Domain E berikutnya.
 - Grant/aturan/persetujuan pusat tetap divalidasi SERVER; ledger operasional lokal bukan otoritas kebijakan pusat; tidak ada FK lintas database.
 - Field, relasi, index, constraints, dan DDL lokal/server belum TECH-VERIFIED.
 
@@ -869,7 +869,7 @@ CI evidence: [GitHub Actions run #489](https://github.com/nizamkhadijah-ind/Laun
 - Incident photo/attachment schema and UI excluded from M4 Core pending a separately approved storage/retention/backup/offline contract.
 - A2 role remains OWNER/EMPLOYEE; Cashier/Production are A3 permission presets, not role enum values.
 - C reads B10.payment_status maintained by Domain D; Owner override is operational only and never posts D ledger.
-- Full handover is durable C11/C12 + B10 HANDED_OVER fact. E owns any point grant; C never writes E ledger.
+- Full handover is durable C11/C12 + B10 HANDED_OVER fact. E owns any later point grant; C never writes E ledger. Customer/partner earning and credit-to-perfume exchange earning are deferred beyond initial MVP by DEC-147/148.
 
 ### Remaining blockers before implementation/release
 
