@@ -386,7 +386,7 @@ Ownership telah disahkan; kolom, PK/FK, index, constraint, dan relasi belum otom
 - `rework_jobs` adalah MVP Inti karena DOC-003 M4 mencakup rework akibat QC/insiden. Klasifikasi ERD dan Data Dictionary telah diselaraskan.
 - `storage_locations` dan `order_item_storage` tetap MVP Lanjutan karena penyimpanan lokasi bersifat opsional; tidak dinaikkan ke MVP Inti.
 
-**Aturan lintas-domain yang harus dipertahankan:** snapshot workflow tidak berubah saat master diedit; QC dan rework tidak membuat order/kredit baru; total handover tidak melebihi kuantitas order dan diproses atomik; insiden tidak otomatis membuat refund; poin hanya dipicu sekali setelah full handover. Ini adalah hasil audit konseptual lama yang dipertahankan, bukan klaim bahwa constraint DDL telah diuji.
+**Aturan lintas-domain yang harus dipertahankan:** snapshot workflow tidak berubah saat master diedit; QC dan rework tidak membuat order/kredit baru; total handover tidak melebihi kuantitas order dan diproses atomik; insiden tidak otomatis membuat refund. Full handover adalah fakta sumber durable; jika loyalty Domain E diaktifkan pada fase lanjutan, grant dapat diproses paling banyak sekali per business/order. Sesuai DEC-147/148, tidak ada point grant atau redemption pada rilis MVP awal. Ini adalah aturan spesifikasi, bukan klaim bahwa constraint DDL telah diuji.
 
 Tidak ada tabel baru atau migration yang dibuat.
 
@@ -627,7 +627,7 @@ Rekonsiliasi Domain A/B/D/E:
 - B10 order_status dan payment_status dipetakan sesuai Data Dictionary.
 - C membaca B10.payment_status yang dikelola Domain D dari D3 CONFIRMED dan D4 allocation sah. Override Owner pada C11 tidak mengubah ledger D.
 - Full handover tersimpan sebagai fakta C11/C12 + B10 HANDED_OVER. Domain E yang memiliki grant/ledger; E memproses per order secara idempotent.
-- Klasifikasi E6/E7/E16/E17 tetap MVP Lanjutan. Ini bertentangan dengan kebutuhan produk loyalty yang tercatat pada baseline produk; promosi ke MVP Core dan formula poin harus diputuskan terpisah. M4 tidak membuat ledger poin.
+- Klasifikasi E6/E7/E16/E17 tetap MVP Lanjutan dan kini konsisten dengan scope produk melalui DEC-147/148. Earning poin pelanggan/mitra, redemption, dan poin dari penukaran kredit parfum ditunda ke milestone loyalty Domain E setelah MVP awal. M4 tidak membuat ledger poin; formula dan eligibility wajib diputuskan sebelum milestone tersebut.
 
 DEC-146 menambahkan idempotency_key + payload_hash pada C5/C7/C11/C13/C15 agar retry offline/force-close tidak membuat duplikasi; canonical Data Dictionary dan DOC-049/DOC-050 harus mengikuti.
 
