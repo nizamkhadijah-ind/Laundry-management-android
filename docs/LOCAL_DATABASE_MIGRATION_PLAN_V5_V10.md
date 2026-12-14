@@ -5,7 +5,7 @@
 
 ## Prasyarat yang memblokir
 
-Schema export Room v5 tetap menjadi baseline historis yang dilacak. Source saat ini menggunakan Room v7; migration 6→7 dan schema export v7 tersedia. CI run #282 (`48953175862`) pada commit kode `34ed8f04f3164988521e7e9807964562eb34fd6c` lulus untuk `:app:testDebugUnitTest`, `:app:assembleDebug`, dan verifikasi schema v7. Ini bukan bukti uji perangkat fisik. M1-05/M1-06 tetap PASS dan tidak perlu dibuka ulang. Jangan menyusun ulang schema versi lama dari ingatan atau Data Dictionary.
+Schema export Room v5 dan status Room v7 pada paragraf ini adalah bukti historis saat CI #282 (`48953175862`) berjalan pada commit `34ed8f04f3164988521e7e9807964562eb34fd6c`. Pada snapshot aktif 15 Desember 2026, Room telah mencapai v10; lihat rangkaian versi dan Verification Matrix terbaru. Bukti CI #282 bukan bukti uji perangkat fisik. M1-05/M1-06 tetap PASS dan tidak perlu dibuka ulang. Jangan menyusun ulang schema versi lama dari ingatan atau Data Dictionary.
 
 ## Rangkaian versi
 

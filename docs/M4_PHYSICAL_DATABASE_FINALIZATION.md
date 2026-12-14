@@ -3,15 +3,15 @@
 **Domain:** C / LOCAL SQLite Room  
 **Status:** SPECIFICATION-RESOLVED FOR CORE; DDL AND TECH-VERIFY OPEN  
 **Riwayat baseline:** Room v9 sebelum M4. Schema v10 M4 telah diimplementasikan; addendum ini menetapkan perubahan terencana berikutnya ke v11 untuk C16.  
-**Normative:** DOC-029, DOC-036, DOC-037, DOC-049, DEC-086–088, DEC-092, DEC-093, DEC-107, DEC-146–152.
+**Normative:** DOC-029, DOC-036, DOC-037, DOC-049, DEC-086–088, DEC-092, DEC-093, DEC-107, DEC-146–156.
 
 ## 1. Scope
 
-Create only C1–C8 and C11–C15 (13 tables). C9/C10 remain MVP Advanced. Do not alter B10–B13, G3, H2, E11–E15, or migrations v1–v9. Do not create server tables or cross-database FKs.
+Create only C1–C8 and C11–C15 (13 tables). C9/C10 remain MVP Advanced. Do not alter B10–B13, G3, H2, E11–E15, or migrations v1→v10. Do not create server tables or cross-database FKs.
 
-## 2. Parent prerequisites
+## 2. Parent prerequisites for historical migration v9→v10
 
-Before writing Room entities/DDL, verify actual schema v9 exports contain:
+Before the v9→v10 implementation, the parent audit verified that schema v9 exports contained:
 - A1 businesses with exact referenced key.
 - A2 users with UNIQUE(business_id,id).
 - B10 orders with UNIQUE(business_id,id).
