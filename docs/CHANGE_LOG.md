@@ -439,3 +439,11 @@ Run push `48569488772` pada commit `56eacca6fa8c45e3cf2439e49f4b2bc38f12fd13` se
 - Mengoreksi referensi registry M4 menjadi DOC-048–052 dan menghapus tautan README lama DOC-038–042.
 - Status DOC-048 tetap DRAFT sampai field-level physical verification selesai. DOC-049–052 tetap berstatus spesifikasi/rencana; tidak ada implementasi Room, migration v9→v10, test, CI, atau uji fisik yang diklaim dari perubahan dokumentasi ini.
 - Perubahan dokumentasi dilakukan langsung pada `main`; tidak ada kode aplikasi atau migration v1–v9 yang diubah dan tidak ada workflow GitHub Actions yang dipicu.
+
+
+### 14 Desember 2026 — Resolusi workflow/handover M4
+
+- Audit menemukan potensi deadlock karena stage Diserahkan pada workflow Medium dapat dibaca sebagai prasyarat readiness, sementara handover hanya boleh dilakukan setelah readiness.
+- DEC-150 menetapkan HANDED_OVER sebagai stage terminal system-managed, dikecualikan dari readiness dan diproyeksikan dari agregat C11/C12 dengan event C4 atomik; pembatalan yang mengurangi kuantitas penuh memicu REOPENED.
+- Menetapkan urutan stage Medium dan kode stabil sesuai DEC-092/150. Preset Simple/Detailed tetap DEC-OPEN-19; kebijakan order lama pada upgrade M4 tetap DEC-OPEN-20.
+- Menyelaraskan DOC-048–052, DOC-029, Verification Matrix dan Decision Register. Tidak ada kode aplikasi, migration, test, CI, atau uji perangkat yang dijalankan.
