@@ -849,11 +849,11 @@ CI evidence: [GitHub Actions run #489](https://github.com/nizamkhadijah-ind/Laun
 
 ## M4 document readiness — 14 Desember 2026
 
-**Status: M4 DOCUMENT SET AVAILABLE; cross-domain ownership and initial-MVP loyalty scope reconciled; child-schema/DAO verification, Simple/Detailed preset definitions, and legacy-order handling remain OPEN.** DEC-147/148 defer loyalty beyond the initial MVP, DEC-149 resolves payment-status semantics at specification level, and DEC-150 removes the Medium handover-stage deadlock, and DEC-151 closes the reasoned atomic audit contract for handover cancellation. This is document readiness only, not implementation or release acceptance.
+**Status: M4 DOCUMENT SET AVAILABLE; cross-domain ownership and initial-MVP loyalty scope reconciled; child-schema/DAO verification, Simple/Detailed preset definitions, and legacy-order handling remain OPEN.** DEC-147/148 defer loyalty beyond the initial MVP, DEC-149 resolves payment-status semantics at specification level; DEC-150 removes the Medium handover-stage deadlock; DEC-151 defines reasoned atomic A6-audited handover cancellation. This is document readiness only, not implementation or release acceptance.
 
 | Deliverable | Canonical file | Registry ID | Status | Remaining gate |
 |---|---|---|---|---|
-| Business rules and functional contract | M4_BUSINESS_RULES_FUNCTIONAL_SPECIFICATION.md | DOC-048 | DRAFT — Medium reconciled; preset/legacy gaps open | Field-level consistency check against DOC-049/DOC-029, DEC-150, and actual Room v9 parent schema |
+| Business rules and functional contract | M4_BUSINESS_RULES_FUNCTIONAL_SPECIFICATION.md | DOC-048 | DRAFT — Medium reconciled; preset/legacy gaps open | Field-level consistency check against DOC-049/DOC-029, DEC-150/151, and actual Room v9 parent schema |
 | Data dictionary finalization | M4_DATA_DICTIONARY_FINALIZATION.md | DOC-049 | SPECIFICATION BASELINE | Exact field/constraint comparison with DD/ERD and parent schema |
 | Physical database finalization | M4_PHYSICAL_DATABASE_FINALIZATION.md | DOC-050 | SPECIFICATION BASELINE | DAO query/index plan, Room DDL/schema export, trigger/runtime verification |
 | Migration and compatibility | M4_MIGRATION_COMPATIBILITY_PLAN.md | DOC-051 | SPECIFICATION READY | Verify actual Room v9 source/schema before coding v9→v10 |
