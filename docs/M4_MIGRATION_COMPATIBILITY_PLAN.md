@@ -72,3 +72,16 @@ SQLite migration transaction must roll back all v10 schema creation if any table
 - Room v10 is not release PASS. CI and physical tablet acceptance are separate gates.
 
 **Status:** plan complete as migration contract; implementation and migration tests remain OPEN.
+
+
+## 8. Source baseline verification — 14 December 2026
+
+Repository main was inspected directly:
+- AppDatabase.kt blob SHA: ec b9196eab831f6a9ad4850fbdf9a38aedc60008 (remove the display space: ecb9196eab831f6a9ad4850fbdf9a38aedc60008).
+- Room annotation declares version=9 and exportSchema=true.
+- MIGRATION_1_2 through MIGRATION_8_9 are defined and all eight transitions are registered in Room.databaseBuilder.addMigrations(...).
+- No fallbackToDestructiveMigration call exists in AppDatabase.kt.
+- Schema export app/schemas/.../9.json exists; blob SHA 9955280bc43665f659f17bc749f1a1002ba29a3d; its database.version is 9.
+- Schema v9 contains A2 users UNIQUE(business_id,id), A6 audit_logs, B10 orders UNIQUE(business_id,id), and B11 order_items UNIQUE(business_id,order_id,id). These parent candidate keys support the planned M4 tenant/order/item composite references.
+
+**Gate result:** Room v9 source baseline and required A2/A6/B10/B11 parent keys are VERIFIED against current main snapshot. This closes the source-baseline prerequisite only. It does not verify M4 child DDL, DAO indexes, migration behavior, runtime foreign-key enforcement, CI, or physical tablet acceptance.
