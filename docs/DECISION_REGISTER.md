@@ -373,3 +373,10 @@ Status: **APPROVED-USER — delegated technical recommendation**. Keputusan ini 
 
 **Batas keputusan:** DEC-140–145 mengunci kontrak teknis lokal yang diperlukan untuk rekonsiliasi prasyarat M3. Keputusan ini tidak menutup kontrak API pusat untuk grant/reversal/revocation, tidak mengesahkan server DDL/RLS, tidak mengubah urutan migration DEC-127, dan tidak menyatakan migration atau implementasi telah lulus. Urutan tetap v7→v8 G3 saja; v8→v9 H2+E11–E15 saja; v9→v10 C; v10→v11 D; v11→v12 G1/G2.
 
+
+
+## DEC-146 — Idempotensi command Domain C
+
+| ID | Keputusan | Status | Sumber |
+|---|---|---|---|
+| DEC-146 | Operasi create yang dapat di-retry setelah process death/offline—C5 tasks, C7 quality_checks, C11 order_handovers, C13 incidents, dan C15 rework_jobs—wajib menyimpan idempotency_key TEXT NOT NULL dan payload_hash TEXT NOT NULL (SHA-256 lowercase hex atas canonical command payload tanpa idempotency_key), dengan UNIQUE(business_id,idempotency_key) per tabel. Key sama + hash sama mengembalikan record/hasil lama tanpa membuat side effect ulang; key sama + hash berbeda ditolak sebagai conflict. C8 findings dan C12 handover details ikut dalam transaksi payload parent. C4/C14 lifecycle events tidak memerlukan key terpisah karena conditional state transition + event insert atomik membuat retry setelah transisi menjadi no-op; C6 memakai unique active task/user assignment. Key dibuat sekali sebelum command pertama dan dipakai ulang pada seluruh retry. | APPROVED-BASELINE — keputusan teknis untuk mencegah duplikasi command offline/retry; tidak mengubah perilaku bisnis | Audit idempotency M4, 14 Desember 2026 |
