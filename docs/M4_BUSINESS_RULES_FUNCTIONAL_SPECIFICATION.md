@@ -124,16 +124,16 @@ Each handover stores order, handover number, recipient, recipient relationship i
 - Cancellation/reversal must recalculate order status and preserve the original record.
 
 ### 8.4 Payment gate
-Normal handover requires the order payment state to be `PAID` under the current DOC-037 implementation contract. If not PAID, handover is allowed only when `payment_override_used=1`, `override_reason` is non-empty, and the actor is an active OWNER. Unknown/unavailable payment state fails closed; offline is not proof of payment.
+Normal handover requires B10.payment_status=`PAID` under the current DOC-037 implementation contract. `UNPAID` and `PARTIAL` are both not-PAID states. If not PAID, handover is allowed only when `payment_override_used=1`, `override_reason` is non-empty, and the actor is an active OWNER. Unknown/unavailable payment state fails closed; offline is not proof of payment.
 
 Unpaid/partially paid override is Owner-only, requires a reason, and records actor, timestamp, and override flag. Cashier and Production cannot perform this override.
 
 ### 8.5 Order status and loyalty
 - B10 status is updated in the same local transaction as C11/C12 handover records.
 - No handover means no handed-over status.
-- Partial handover maps to the partial status already defined by Domain B.
-- Full completion of all order-item quantities maps to B10's canonical `HANDED_OVER` status.
-- Exact status enum must be reconciled with Domain B; C must not independently define it.
+- Partial handover maps to Domain B B10 order_status `PARTIALLY_HANDED_OVER`.
+- Full completion of all order-item quantities maps to B10 order_status `HANDED_OVER`; a fully processed but not-yet-handed-over order uses B10 `READY_FOR_HANDOVER` according to Domain B lifecycle.
+- B10 canonical order_status values are `RECEIVED`, `IN_PROGRESS`, `READY_FOR_HANDOVER`, `PARTIALLY_HANDED_OVER`, `HANDED_OVER`, `CANCELLED`. C must not independently define or duplicate this enum. B10 payment_status remains separate: `UNPAID`, `PARTIAL`, `PAID`.
 - Partial handover awards no points.
 - Full handover is the single loyalty trigger. Domain E awards points once using an idempotency key tied to the order/full-handover event.
 - C emits the handover fact only; it does not write E ledger.
@@ -244,3 +244,8 @@ The following details override any earlier ambiguous wording in this document:
 - A not-PAID order requires the explicit Owner override contract; a Cashier or Production role cannot override.
 - Candidate keys and composite-FK requirements from DEC-107/DOC-036 and DOC-037 are normative even where older residual text in DOC-029 still labels them recommended.
 - The M4 migration starts from actual Room v9 and targets v10, as verified by the current Verification Matrix; do not use the stale v8 baseline in the older M3 migration document.
+
+
+### Cross-domain reconciliation — Domain B (14 December 2026)
+
+B10 status mapping has been checked against `DATA_DICTIONARY_FINAL.md`: use `READY_FOR_HANDOVER` when ready but not fully handed over; `PARTIALLY_HANDED_OVER` only when DEC-093 enables partial and some eligible quantity remains; `HANDED_OVER` only when all ordered item quantities are handed over. Payment status is independent (`UNPAID`, `PARTIAL`, `PAID`). DOC-037's unpaid override applies to both UNPAID and PARTIAL and remains active-OWNER-only with a non-empty reason.
