@@ -907,3 +907,20 @@ Rujukan audit lengkap: `docs/DOMAIN_C_FINAL_PHYSICAL_AUDIT.md`.
 | Physical tablet | NOT RUN | Belum ada bukti install/fresh/upgrade/operational test M4. |
 
 **Putusan:** spesifikasi fisik M4 Domain C **PASS setelah rekonsiliasi dokumentasi**, tetapi SQL rekonstruksi **tidak boleh disalin** sebagai Room v10. TECH-VERIFY Domain C tetap OPEN sampai Room schema, migration, test, CI, dan uji tablet dibuktikan. Laporan validator historis run #55 bukan bukti untuk HEAD main saat audit ini.
+
+
+## Addendum — Status Milestone 2 Tahap E (Kalkulator Harga) — 14 Desember 2026
+
+**Status Tahap E: PASS — sesuai konfirmasi eksplisit pengguna.**
+
+| Kriteria | Indikator | Status |
+|---|---|---|
+| M2-36 | Perhitungan harga dasar | PASS |
+| M2-37 | Berat minimum | PASS |
+| M2-38 | Pembulatan half-up | PASS |
+| M2-39 | Biaya minimum | PASS |
+| M2-40 | Biaya tambahan | PASS |
+| M2-41 | Overflow dan input tidak valid | PASS |
+
+**Batas evidensi:** status PASS di atas adalah status penerimaan yang dikonfirmasi pengguna. Pada percakapan ini pengguna menyatakan alur pesanan belum tersedia sehingga checklist uji melalui UI pesanan tidak dapat dijalankan. Karena itu, addendum ini tidak mengklaim bahwa enam skenario telah dieksekusi pada perangkat fisik, tidak menambahkan bukti screenshot/log, dan tidak menggantikan kebutuhan unit test kalkulator serta verifikasi integrasi saat alur pesanan tersedia. Jangan menafsirkan status penerimaan Tahap E ini sebagai bukti bahwa fitur pesanan atau release acceptance telah lulus.
+
