@@ -1,0 +1,233 @@
+# DOC-038 — M4 Business Rules & Functional Specification
+
+**Project:** ZAMIRA WASH — Laundry Management Android  
+**Domain:** C — Production Management  
+**Milestone:** M4  
+**Status:** DRAFT — READY FOR CROSS-DOCUMENT RECONCILIATION  
+**Scope:** 13 tabel MVP Inti Domain C. C9/C10 tetap MVP Lanjutan.
+
+## 1. Domain ownership
+
+- **B** owns orders, order items, quantities/weights, and main order status.
+- **C** owns production workflow snapshots, stages/events, tasks/assignments, QC/findings, incidents/events, rework, and handover records.
+- **D** owns payments, receivables, refunds, and financial compensation.
+- **E** owns loyalty/point ledgers.
+- Domain C MUST NOT directly mutate payment, deposit, customer-credit, or point balances/ledgers.
+
+MVP Core tables: C1–C8 and C11–C15. C9 `storage_locations` and C10 `order_item_storage` are MVP Advanced and excluded from M4 Core implementation.
+
+## 2. Workflow configuration and snapshot
+
+1. Presets are Simple, Medium, and Detailed. Medium is the default (DEC-092).
+2. Owner may choose a preset and enable/disable available stages. Free-form workflow editor is not MVP.
+3. Stage order is defined by the selected workflow. Required stages cannot be skipped through normal operation.
+4. When an order is created, the active workflow and stage definitions are snapshotted per order item.
+5. Order creation and snapshot creation are one atomic local transaction. Snapshot failure rolls back order creation.
+6. Snapshot stores workflow identity/version and stage code, name, sequence, and required flag.
+7. Workflow configuration changes affect new orders only. Existing snapshots are immutable; never rewrite their labels/order/required flags from current master data.
+8. A referenced workflow/stage is versioned or deactivated, not destructively edited/deleted.
+
+Stage statuses: `PENDING`, `IN_PROGRESS`, `COMPLETED`, `SKIPPED`.
+
+Allowed normal transitions:
+- PENDING → IN_PROGRESS
+- IN_PROGRESS → COMPLETED
+- Optional PENDING stage → SKIPPED
+- Reopen is a privileged corrective action requiring reason and a new event; it must not erase previous events.
+- Required stages cannot be skipped through ordinary UI actions.
+- Updating C3 and appending C4 must happen in the same transaction.
+- Task completion does not automatically complete a production stage; task and stage are separate concepts.
+
+## 3. Tasks and assignment
+
+Task scopes follow DEC-086: `GENERAL`, `ORDER`, `ORDER_ITEM`, `PRODUCTION_STAGE`, `INCIDENT`. Use explicit nullable target FKs; do not use polymorphic `target_type + target_id`.
+
+Task types: `PRODUCTION`, `QC`, `HANDOVER`, `FOLLOW_UP`, `OTHER`. Priorities: `LOW`, `NORMAL`, `HIGH`, `URGENT`. Statuses: `PENDING`, `IN_PROGRESS`, `COMPLETED`, `CANCELLED`.
+
+Rules:
+1. A task may have one or more assignees according to C6.
+2. The same active task/user assignment cannot be duplicated.
+3. Reassignment closes/deactivates the prior assignment and preserves history.
+4. Inactive employees cannot receive new assignments.
+5. All target references must belong to the same business and satisfy the selected task scope.
+6. User/target mismatch, cross-tenant references, or invalid scope-target combinations are rejected by domain validation and database constraints.
+7. Completing a task does not implicitly mutate QC, stage, incident, or handover status.
+
+## 4. Quality control
+
+1. QC is performed per order item, not only at order-header level.
+2. Each attempt creates a new C7 record; earlier attempts are immutable history.
+3. Result is `PASS` or `FAIL`; store inspector, timestamp, and optional notes.
+4. Findings are recorded in C8 and linked to the exact QC attempt.
+5. Finding types: `STAIN`, `DAMAGE`, `COLOR`, `ODOR`, `OTHER`; severity: `LOW`, `MEDIUM`, `HIGH`; resolution: `OPEN`, `RESOLVED`, `ACCEPTED`.
+6. FAIL requires documented follow-up. A rework may be created with this QC attempt as its source.
+7. A subsequent QC increments attempt number atomically. PASS after FAIL does not erase prior failure/findings.
+8. ACCEPTED requires a documented decision and actor; it is an operational acceptance, not an implicit PASS.
+9. QC/recheck must not create a new order, credit, or loyalty points.
+
+## 5. Incidents
+
+Types: `DAMAGE`, `LOST`, `STAIN`, `COLOR_BLEED`, `MISMATCH`, `OTHER`. Severity: `LOW`, `MEDIUM`, `HIGH`. Status: `OPEN`, `INVESTIGATING`, `RESOLVED`, `CLOSED`.
+
+1. An incident may reference an order or one item in that order. Item/order consistency is mandatory.
+2. Store incident number, type, severity, description, reporter, and timestamps.
+3. Lifecycle changes append C14 events in the same transaction as the C13 status change.
+4. Closing requires a documented resolution summary. Reopening appends a new event; old history remains.
+5. Incident photos/attachments are excluded from M4 Core. Do not add attachment schema/UI until storage, retention, backup, offline, and file lifecycle contracts are approved.
+6. Closing an incident does not mean a refund or compensation has occurred.
+7. Any refund, credit, or financial adjustment is executed by Domain D with its own approval/audit contract. C stores only the operational decision/reference.
+
+## 6. Rework
+
+Types: `REWASH`, `REPROCESS`, `REPAIR`, `OTHER`. Statuses: `PENDING`, `IN_PROGRESS`, `COMPLETED`, `CANCELLED`.
+
+1. Rework stays on the original order and order item; it never creates a new order.
+2. Rework must have at least one source: QC attempt or incident.
+3. If both sources are supplied, both must identify the same business, order, and item. Exactly-one-source rules and candidate FKs are enforced as specified by DOC-029/DOC-037.
+4. Rework is not a new credit-consuming order and earns no new points.
+5. Assignment follows the task/assignee contract.
+6. Completion requires completion timestamp; cancellation preserves history.
+7. Rework completion may require a new QC attempt.
+8. Rework does not silently change price/order total. Commercial compensation or price changes belong to B/D and require their approval/audit rules.
+
+## 7. Packing and ready for pickup
+
+An order item may be marked ready only when:
+1. All required stages in its immutable snapshot are complete.
+2. No QC FAIL remains without a documented disposition/follow-up.
+3. No active rework remains.
+4. No open incident remains that operationally blocks handover.
+5. Physical packing/check is confirmed by an authorized user.
+
+Production completion, ready-for-pickup, payment settlement, and main order status are separate concepts. Ready-for-pickup MUST NOT imply paid-in-full. Domain C must not invent a parallel order-status enum; it uses Domain B's canonical status contract.
+
+## 8. Handover
+
+### 8.1 Header/detail
+Each handover stores order, handover number, recipient, recipient relationship if known, handing-over employee, timestamp, status, and item quantities. Header and details are committed atomically.
+
+### 8.2 Quantity validation
+- Handover is allowed only for ready items.
+- Quantity must be positive and cannot exceed remaining unhanded quantity.
+- KG services validate actual weight in integer grams.
+- Other service units validate integer item quantity.
+- Never compare weight and unit quantity as if they were the same measure.
+- Aggregate active handover validation must execute inside a write-locked transaction; UI-only validation is insufficient.
+
+### 8.3 Full/partial
+- Partial handover is OFF by default (DEC-093).
+- When OFF, a handover must cover all remaining eligible quantity.
+- When ON by Owner configuration, partial quantity is allowed.
+- Sum of active handovers cannot exceed ordered quantity.
+- Cancelled handovers do not count toward active quantity, but remain in history.
+- Cancellation/reversal must recalculate order status and preserve the original record.
+
+### 8.4 Payment gate
+Normal handover validates payment eligibility through Domain D. If payment state is unknown/unavailable, fail closed; offline must not be treated as proof of payment.
+
+Unpaid/partially paid override is Owner-only, requires a reason, and records actor, timestamp, and override flag. Cashier and Production cannot perform this override.
+
+### 8.5 Order status and loyalty
+- B10 status is updated in the same local transaction as C11/C12 handover records.
+- No handover means no handed-over status.
+- Partial handover maps to the partial status already defined by Domain B.
+- Full completion of all order-item quantities maps to B10's canonical `HANDED_OVER` status.
+- Exact status enum must be reconciled with Domain B; C must not independently define it.
+- Partial handover awards no points.
+- Full handover is the single loyalty trigger. Domain E awards points once using an idempotency key tied to the order/full-handover event.
+- C emits the handover fact only; it does not write E ledger.
+- If a handover is cancelled after points were granted, Domain E owns any point reversal.
+
+## 9. Roles and permissions
+
+Default role matrix; Domain A per-user permission model remains the authorization source of truth. Sensitive actions are default-deny.
+
+| Action | Owner | Cashier | Production |
+|---|---|---|---|
+| View production queue | Yes | If permitted | Yes |
+| Start/complete stage | Yes | No by default | Yes |
+| Create/assign production task | Yes | No by default | If permitted |
+| Record QC | Yes | No by default | If permitted |
+| Accept QC finding | Yes | No | No by default |
+| Report incident | Yes | If permitted | Yes |
+| Close incident | Yes | No by default | If permitted |
+| Create/complete rework | Yes | No by default | Yes |
+| Confirm packing | Yes | No by default | Yes |
+| Handover | Yes | Yes | If permitted |
+| Payment override | Yes | No | No |
+| Cancel handover | Yes | No by default | No by default |
+| Configure workflow | Yes | No | No |
+
+Authorization must be enforced in use case/repository/domain boundary, not merely by hiding UI controls. Employee-specific grants may narrow or extend role defaults only through Domain A's approved permission model. Inactive users cannot perform actions.
+
+## 10. Offline, atomicity, idempotency
+
+1. Production operations are persisted locally and must not require internet to save ordinary production history.
+2. Every multi-table operation is atomic; any failed step rolls back the whole operation.
+3. Stage status + event, incident status + event, QC + findings + rework, and handover + order-status update must be transactionally consistent.
+4. Retry/double tap must not create duplicate handovers, events, QC attempts, assignments, or rework.
+5. Aggregate handover checks must be serialized in a write-locked transaction.
+6. Database constraints are authoritative; UI validation is supplemental.
+7. Force-close during a transaction must leave either the pre-transaction state or the fully committed state, never partial records.
+8. Future sync must not silently rewrite committed local history.
+
+## 11. Screen contract
+
+| Screen | Minimum responsibility |
+|---|---|
+| SCR-026 Production Queue | Queue, stage/status filters, priority, assignee |
+| SCR-027 Production Detail | Item, workflow snapshot, stages, tasks, event history |
+| SCR-028 Quality Control | QC result, findings, attempt history/recheck |
+| SCR-029 Rework/Incident | Incident report/investigation, task, rework, history |
+| SCR-030 Packing/Ready | Required-stage/QC/rework/incident gates and ready confirmation |
+| SCR-031 Handover | Recipient, item quantities, payment gate/Owner override, full/partial handling |
+
+UI never becomes the source of truth for state transitions. Every action invokes domain validation and persistence transaction.
+
+## 12. Error behavior
+
+| Condition | Required behavior |
+|---|---|
+| No valid active workflow | Reject order creation; rollback order and snapshots |
+| Required stage incomplete | Reject ready/packing transition |
+| Unresolved QC failure | Reject ready transition |
+| Active rework | Reject ready transition |
+| User lacks permission/inactive | Reject action |
+| Task scope/target mismatch | Reject write |
+| Handover exceeds remaining quantity | Roll back entire handover transaction |
+| Partial is disabled but quantity is partial | Reject handover |
+| Payment state unknown/not eligible | Reject unless valid Owner override |
+| Loyalty trigger repeated | Idempotent no-op; no duplicate grant |
+| Event insert fails | Roll back associated status mutation |
+| Force close | No partial transaction state |
+
+## 13. M4 acceptance criteria
+
+- Medium is default; preset selection and stage toggles apply only to new orders.
+- Existing order snapshots remain unchanged after workflow edits.
+- Required stages cannot be skipped through normal action.
+- Every stage transition has a matching immutable event.
+- Task scope and tenant-aware target relationships are enforced.
+- QC is per item, attempts are sequential, and prior results/findings remain.
+- QC FAIL has traceable disposition/rework.
+- Incident lifecycle is event-backed and auditable.
+- Rework references its QC/incident source and remains on the original order.
+- Packing rejects incomplete required stages, unresolved QC, active rework, and blocking incidents.
+- Handover validates readiness and remaining quantity using the correct unit.
+- Partial handover is rejected when disabled.
+- Payment override is Owner-only, reasoned, and audited.
+- Full handover updates B10 and triggers E exactly once; partial handover triggers no points.
+- C never directly mutates D/E ledgers.
+- Multi-table failures roll back atomically; retries are idempotent.
+
+## 14. Cross-document closure required
+
+Before DOC-038 can be marked FINAL:
+1. Map every action to actual Domain A permission codes.
+2. Reconcile B10 status enum and partial-handover state with Domain B.
+3. Reconcile payment eligibility/override contract with Domain D.
+4. Reconcile full-handover loyalty event and idempotency contract with Domain E.
+5. Reconcile every column, nullability, default, enum, and constraint with Domain C Data Dictionary and DOC-029/DOC-037.
+6. Reconcile every transaction and failure path with M4 physical database and migration specifications.
+
+**No DDL, implementation, migration, or TECH-VERIFY PASS is implied by this business specification.**
