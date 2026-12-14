@@ -608,3 +608,13 @@ Implementasi Room Domain B wajib mengikuti DOC-045 (kontrak normatif), DOC-046 (
 - Seluruh 178 identitas pada inventory ditemukan di ERD; seluruh nama tabel inventory juga ditemukan pada Data Dictionary. A8–A10 adalah legacy references untuk G1–G3, bukan identitas fisik tambahan.
 - Scope khusus M3 cocok: H2 dan E11–E15 LOCAL MVP Inti terbatas; E27/E28 SERVER tetap MVP Lanjutan. `inventory_stock_batches` dinormalisasi pada ERD menjadi MVP Lanjutan (ketentuan FEFO adalah kondisi penggunaan, bukan klasifikasi produk tersendiri).
 - Recheck ini adalah audit identitas, ownership, database boundary, dan klasifikasi; bukan audit ulang definisi kolom/relasi/constraint atau bukti TECH-VERIFY.
+
+
+## Addendum M4 P0-1 — Business Rules & Functional Specification (14 Desember 2026)
+
+- DOC-038 `M4_BUSINESS_RULES_FUNCTIONAL_SPECIFICATION.md` dibuat sebagai dokumen kanonis aturan bisnis/fungsional Domain C.
+- Status DOC-038: **DRAFT — READY FOR CROSS-DOCUMENT RECONCILIATION**; belum FINAL dan bukan bukti implementasi/TECH-VERIFY.
+- Cakupan MVP Inti: C1–C8 dan C11–C15 (13 tabel). C9/C10 tetap MVP Lanjutan dan tidak masuk M4 Core.
+- Kontrak operasional mencakup workflow snapshot, stage transition/event, task/assignment, QC/recheck, incident, rework, packing, full/partial handover, payment override, loyalty trigger, permissions, offline/atomicity/idempotency, dan acceptance criteria.
+- Keputusan tetap mengikat: DEC-092 (Medium default), DEC-093 (partial handover default OFF), DEC-086 (explicit task target FKs). Domain C tidak menulis ledger Domain D/E.
+- P0-1 masih memerlukan rekonsiliasi permission code Domain A, status B10 Domain B, payment gate Domain D, loyalty idempotency Domain E, serta konsistensi Data Dictionary/DOC-029/DOC-037.
