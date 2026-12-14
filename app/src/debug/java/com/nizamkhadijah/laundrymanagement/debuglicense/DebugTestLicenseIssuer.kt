@@ -1,0 +1,313 @@
+package com.nizamkhadijah.laundrymanagement.debuglicense
+
+import android.database.sqlite.SQLiteException
+import com.nizamkhadijah.laundrymanagement.data.local.database.AppDatabase
+import com.nizamkhadijah.laundrymanagement.data.local.entity.BusinessEntity
+import com.nizamkhadijah.laundrymanagement.data.local.entity.LicenseCacheEntity
+import com.nizamkhadijah.laundrymanagement.domain.license.H2ClaimsCanonicalEncoder
+import com.nizamkhadijah.laundrymanagement.domain.license.H2Clock
+import com.nizamkhadijah.laundrymanagement.domain.license.H2JcsCanonicalizer
+import com.nizamkhadijah.laundrymanagement.domain.license.H2LicenseContract
+import com.nizamkhadijah.laundrymanagement.domain.license.H2LicenseStatus
+import com.nizamkhadijah.laundrymanagement.domain.license.H2LicenseVerificationService
+import com.nizamkhadijah.laundrymanagement.domain.license.H2LicenseWriteRequest
+import com.nizamkhadijah.laundrymanagement.domain.license.H2LocalLicenseStatusCategory
+import com.nizamkhadijah.laundrymanagement.domain.license.H2OrderCreateMode
+import com.nizamkhadijah.laundrymanagement.domain.license.H2VerificationFailure
+import com.nizamkhadijah.laundrymanagement.domain.license.H2VerificationResult
+import com.nizamkhadijah.laundrymanagement.domain.license.SystemH2Clock
+import com.nizamkhadijah.laundrymanagement.domain.license.VerifiedOrderEntitlement
+import com.nizamkhadijah.laundrymanagement.domain.model.BusinessStatus
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+
+internal data class DebugTestLicenseSnapshot(
+    val business: BusinessEntity? = null,
+    val statusCategory: H2LocalLicenseStatusCategory = H2LocalLicenseStatusCategory.NOT_AVAILABLE,
+    val verifiedEntitlement: VerifiedOrderEntitlement? = null,
+    val cachedSigningKeyId: String? = null,
+    val cachedLicenseVersion: Long? = null,
+    val cachedValidUntilMillis: Long? = null,
+    val failure: H2VerificationFailure? = null,
+    val activeDebugKeyId: String = "",
+    val keyStorageBackend: DebugKeyStorageBackend = DebugKeyStorageBackend.ANDROID_KEYSTORE
+)
+
+internal sealed interface DebugTestLicenseIssueResult {
+    data class IssuedAndVerified(
+        val business: BusinessEntity,
+        val persisted: LicenseCacheEntity,
+        val verifiedEntitlement: VerifiedOrderEntitlement,
+        val signingKeyId: String,
+        val backend: DebugKeyStorageBackend
+    ) : DebugTestLicenseIssueResult
+
+    data class Rejected(
+        val userSafeReason: String,
+        val failure: H2VerificationFailure? = null
+    ) : DebugTestLicenseIssueResult
+}
+
+/**
+ * Debug-only local H2 test license issuer.
+ *
+ * Enforces every security step without bypassing H2:
+ * 1. Resolves active local business directly from Room `BusinessDao` (never free-text ID input).
+ * 2. Builds canonical H2 claims with `ACTIVE` status, limited expiry, and `UNLIMITED` entitlement.
+ * 3. Canonicalizes via RFC 8785 JCS and signs using [DebugTestLicenseKeyManager].
+ * 4. Persists strictly through [H2LicenseVerificationService.verifyAndPersist].
+ * 5. Re-reads & re-verifies strictly through [H2LicenseVerificationService.getVerifiedEntitlement].
+ * 6. Declares success ONLY when both step 4 and step 5 succeed.
+ */
+internal class DebugTestLicenseIssuer(
+    private val database: AppDatabase,
+    private val h2LicenseVerificationService: H2LicenseVerificationService,
+    private val jcsCanonicalizer: H2JcsCanonicalizer,
+    private val keyManager: DebugTestLicenseKeyManager = DebugTestLicenseKeyManager.shared,
+    private val clock: H2Clock = SystemH2Clock,
+    private val validityDurationMillis: Long = DEFAULT_TEST_LICENSE_VALIDITY_MILLIS,
+    private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO
+) {
+
+    suspend fun inspectCurrentState(targetBusinessId: String? = null): DebugTestLicenseSnapshot =
+        withContext(ioDispatcher) {
+            val keyInfo = keyManager.ensureInitialized()
+            val business = resolveBusinessFromDatabase(targetBusinessId)
+                ?: return@withContext DebugTestLicenseSnapshot(
+                    business = null,
+                    statusCategory = H2LocalLicenseStatusCategory.NOT_AVAILABLE,
+                    activeDebugKeyId = keyInfo.signingKeyId,
+                    keyStorageBackend = keyInfo.backend
+                )
+
+            val cachedRows = try {
+                database.licenseCacheDao().getAllByBusinessSync(business.id)
+            } catch (_: SQLiteException) {
+                emptyList()
+            }
+            val singleCachedRow = cachedRows.singleOrNull()
+
+            when (val verification = h2LicenseVerificationService.getVerifiedEntitlement(business.id)) {
+                is H2VerificationResult.Verified -> {
+                    val ent = verification.value
+                    DebugTestLicenseSnapshot(
+                        business = business,
+                        statusCategory = H2LocalLicenseStatusCategory.VALID,
+                        verifiedEntitlement = ent,
+                        cachedSigningKeyId = singleCachedRow?.signingKeyId,
+                        cachedLicenseVersion = ent.licenseVersion,
+                        cachedValidUntilMillis = ent.validUntil,
+                        failure = null,
+                        activeDebugKeyId = keyInfo.signingKeyId,
+                        keyStorageBackend = keyInfo.backend
+                    )
+                }
+                is H2VerificationResult.Rejected -> {
+                    val failure = verification.failure
+                    DebugTestLicenseSnapshot(
+                        business = business,
+                        statusCategory = mapFailureToCategory(failure),
+                        verifiedEntitlement = null,
+                        cachedSigningKeyId = singleCachedRow?.signingKeyId,
+                        cachedLicenseVersion = singleCachedRow?.licenseVersion,
+                        cachedValidUntilMillis = singleCachedRow?.validUntil,
+                        failure = failure,
+                        activeDebugKeyId = keyInfo.signingKeyId,
+                        keyStorageBackend = keyInfo.backend
+                    )
+                }
+            }
+        }
+
+    suspend fun issueAndVerifyTestLicense(targetBusinessId: String? = null): DebugTestLicenseIssueResult =
+        withContext(ioDispatcher) {
+            val business = resolveBusinessFromDatabase(targetBusinessId)
+                ?: return@withContext DebugTestLicenseIssueResult.Rejected(
+                    userSafeReason = "Profil usaha lokal belum ditemukan di database. Selesaikan setup usaha terlebih dahulu."
+                )
+
+            if (business.businessStatus != BusinessStatus.ACTIVE.name) {
+                return@withContext DebugTestLicenseIssueResult.Rejected(
+                    userSafeReason = "Usaha '${business.businessName}' berstatus ${business.businessStatus}. Hanya usaha ACTIVE yang dapat diberi lisensi uji."
+                )
+            }
+
+            if (validityDurationMillis <= 0L) {
+                return@withContext DebugTestLicenseIssueResult.Rejected(
+                    userSafeReason = "Durasi masa berlaku lisensi uji tidak valid."
+                )
+            }
+
+            val debugCentralLicenseId = buildDebugCentralLicenseId(business.id)
+            val existingRows = try {
+                database.licenseCacheDao().getAllByBusinessSync(business.id)
+            } catch (e: SQLiteException) {
+                return@withContext DebugTestLicenseIssueResult.Rejected(
+                    userSafeReason = "Gagal membaca cache lisensi lokal dari SQLite.",
+                    failure = H2VerificationFailure.PersistenceRejected(e.message ?: "SQLite error")
+                )
+            }
+
+            val nonDebugRow = existingRows.firstOrNull { it.centralLicenseId != debugCentralLicenseId }
+            if (nonDebugRow != null) {
+                return@withContext DebugTestLicenseIssueResult.Rejected(
+                    userSafeReason = "Sudah terdapat cache lisensi dengan identitas lain pada usaha ini; penerbitan lisensi uji dibatalkan demi mencegah konflik identitas."
+                )
+            }
+
+            val existingDebugRow = existingRows.firstOrNull { it.centralLicenseId == debugCentralLicenseId }
+            val nextVersion = (existingDebugRow?.licenseVersion ?: 0L) + 1L
+
+            val nowUtcMillis = clock.nowUtcMillis()
+            val validUntilMillis = try {
+                Math.addExact(nowUtcMillis, validityDurationMillis)
+            } catch (_: ArithmeticException) {
+                return@withContext DebugTestLicenseIssueResult.Rejected(
+                    userSafeReason = "Batas waktu masa berlaku lisensi melebihi kapasitas angka aman."
+                )
+            }
+
+            val keyInfo = keyManager.ensureInitialized()
+            val snapshotJson = H2ClaimsCanonicalEncoder.encodeSnapshotToJson(
+                schemaVersion = H2LicenseContract.CLAIMS_SCHEMA_VERSION_V1,
+                orderCreateEnabled = true,
+                orderCreateMode = H2OrderCreateMode.UNLIMITED.name
+            )
+            val rawClaimsJson = H2ClaimsCanonicalEncoder.encodeClaimsToJson(
+                schemaVersion = H2LicenseContract.CLAIMS_SCHEMA_VERSION_V1,
+                businessId = business.id,
+                centralLicenseId = debugCentralLicenseId,
+                licenseStatus = H2LicenseStatus.ACTIVE.name,
+                packageCode = DEBUG_TEST_PACKAGE_CODE,
+                licenseVersion = nextVersion,
+                issuedAt = nowUtcMillis,
+                validUntil = validUntilMillis,
+                lastValidatedAt = nowUtcMillis,
+                canonicalSnapshotObjectJson = snapshotJson
+            )
+
+            val canonicalBytes = when (val canonicalRes = jcsCanonicalizer.canonicalize(rawClaimsJson)) {
+                is H2VerificationResult.Verified -> canonicalRes.value
+                is H2VerificationResult.Rejected -> {
+                    return@withContext DebugTestLicenseIssueResult.Rejected(
+                        userSafeReason = formatSafeFailureMessage(canonicalRes.failure),
+                        failure = canonicalRes.failure
+                    )
+                }
+            }
+
+            val signatureBase64Der = try {
+                keyManager.signCanonicalClaims(canonicalBytes)
+            } catch (_: Exception) {
+                return@withContext DebugTestLicenseIssueResult.Rejected(
+                    userSafeReason = "Gagal menandatangani klaim lisensi uji menggunakan kunci perangkat Debug."
+                )
+            }
+
+            val writeRequest = H2LicenseWriteRequest(
+                businessId = business.id,
+                centralLicenseId = debugCentralLicenseId,
+                rawClaimsJson = rawClaimsJson,
+                signaturePayload = signatureBase64Der,
+                signatureAlgorithm = H2LicenseContract.SIGNATURE_ALGORITHM_ECDSA_P256_SHA256,
+                signingKeyId = keyInfo.signingKeyId
+            )
+
+            val persisted = when (val writeResult = h2LicenseVerificationService.verifyAndPersist(writeRequest)) {
+                is H2VerificationResult.Verified -> writeResult.value
+                is H2VerificationResult.Rejected -> {
+                    return@withContext DebugTestLicenseIssueResult.Rejected(
+                        userSafeReason = formatSafeFailureMessage(writeResult.failure),
+                        failure = writeResult.failure
+                    )
+                }
+            }
+
+            val verifiedEntitlement = when (
+                val readBackResult = h2LicenseVerificationService.getVerifiedEntitlement(
+                    businessId = business.id,
+                    centralLicenseId = persisted.centralLicenseId
+                )
+            ) {
+                is H2VerificationResult.Verified -> readBackResult.value
+                is H2VerificationResult.Rejected -> {
+                    return@withContext DebugTestLicenseIssueResult.Rejected(
+                        userSafeReason = formatSafeFailureMessage(readBackResult.failure),
+                        failure = readBackResult.failure
+                    )
+                }
+            }
+
+            DebugTestLicenseIssueResult.IssuedAndVerified(
+                business = business,
+                persisted = persisted,
+                verifiedEntitlement = verifiedEntitlement,
+                signingKeyId = keyInfo.signingKeyId,
+                backend = keyInfo.backend
+            )
+        }
+
+    private suspend fun resolveBusinessFromDatabase(targetBusinessId: String?): BusinessEntity? {
+        return try {
+            val normalizedId = targetBusinessId?.trim()?.takeIf { it.isNotEmpty() }
+            if (normalizedId != null) {
+                database.businessDao().getBusinessByIdSync(normalizedId)
+            } else {
+                database.businessDao().getPrimaryBusiness()
+            }
+        } catch (_: SQLiteException) {
+            null
+        }
+    }
+
+    private fun mapFailureToCategory(failure: H2VerificationFailure): H2LocalLicenseStatusCategory {
+        return when (failure) {
+            is H2VerificationFailure.LicenseCacheMissing -> H2LocalLicenseStatusCategory.NOT_AVAILABLE
+            is H2VerificationFailure.LicenseExpiredValidUntil,
+            is H2VerificationFailure.OfflineValidationWindowExpired -> H2LocalLicenseStatusCategory.EXPIRED
+            is H2VerificationFailure.LicenseStatusNotActive -> when (failure.status) {
+                H2LicenseStatus.EXPIRED -> H2LocalLicenseStatusCategory.EXPIRED
+                H2LicenseStatus.REVOKED,
+                H2LicenseStatus.SUSPENDED -> H2LocalLicenseStatusCategory.REVOKED_OR_SUSPENDED
+                H2LicenseStatus.ACTIVE -> H2LocalLicenseStatusCategory.INVALID
+            }
+            else -> H2LocalLicenseStatusCategory.INVALID
+        }
+    }
+
+    companion object {
+        const val DEBUG_TEST_PACKAGE_CODE: String = "DEBUG_TEST_UNLIMITED"
+        const val DEFAULT_TEST_LICENSE_VALIDITY_MILLIS: Long = 14L * 24L * 60L * 60L * 1000L
+
+        fun buildDebugCentralLicenseId(businessId: String): String =
+            "debug-test-license-$businessId"
+
+        fun formatSafeFailureMessage(failure: H2VerificationFailure): String {
+            return when (failure) {
+                is H2VerificationFailure.UnknownSigningKey ->
+                    "Verifikasi ditolak: signing key tidak dikenali oleh verifier aktif."
+                is H2VerificationFailure.InvalidSignature,
+                is H2VerificationFailure.MalformedBase64Signature,
+                is H2VerificationFailure.MalformedDerSignature ->
+                    "Verifikasi ditolak: tanda tangan kriptografis ECDSA P-256 tidak valid."
+                is H2VerificationFailure.BusinessIdMismatch ->
+                    "Verifikasi ditolak: identitas usaha pada klaim lisensi tidak cocok."
+                is H2VerificationFailure.LicenseExpiredValidUntil,
+                is H2VerificationFailure.OfflineValidationWindowExpired ->
+                    "Verifikasi ditolak: masa berlaku atau batas offline 30 hari telah berakhir."
+                is H2VerificationFailure.LicenseStatusNotActive ->
+                    "Verifikasi ditolak: status lisensi ${failure.status.name} tidak aktif."
+                is H2VerificationFailure.ClockRollbackDetected ->
+                    "Verifikasi ditolak: waktu perangkat terdeteksi mundur dari pembaruan terakhir."
+                is H2VerificationFailure.VersionRollback,
+                is H2VerificationFailure.ValidationTimestampRollback,
+                is H2VerificationFailure.SameVersionPayloadMutation ->
+                    "Verifikasi ditolak: aturan monotonik versi/waktu lisensi tidak terpenuhi."
+                is H2VerificationFailure.PersistenceRejected ->
+                    "Gagal menyimpan lisensi terverifikasi ke database lokal."
+                else -> "Verifikasi H2 gagal: validasi klaim atau entitas tidak lolos."
+            }
+        }
+    }
+}

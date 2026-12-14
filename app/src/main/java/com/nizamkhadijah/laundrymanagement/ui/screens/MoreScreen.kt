@@ -62,6 +62,7 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.ui.platform.testTag
+import com.nizamkhadijah.laundrymanagement.debuglicense.DebugH2LicenseFeature
 import com.nizamkhadijah.laundrymanagement.diagnostics.DebugSqliteDiagnosticsFeature
 import com.nizamkhadijah.laundrymanagement.domain.license.H2LocalLicenseStatusCategory
 import com.nizamkhadijah.laundrymanagement.domain.license.H2LocalLicenseStatusSnapshot
@@ -96,6 +97,7 @@ fun MoreScreen(
     onOpenOnboardingProgress: () -> Unit = {},
     onOpenServiceCatalog: () -> Unit = {},
     onOpenSqliteDiagnostics: () -> Unit = {},
+    onOpenDeveloperTools: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val isActiveOwner = activeUser?.role == UserRole.OWNER && activeUser.status == UserStatus.ACTIVE
@@ -157,6 +159,11 @@ fun MoreScreen(
                             if (DebugSqliteDiagnosticsFeature.isAvailable) {
                                 DebugSqliteDiagnosticsFeature.MoreEntryCard(
                                     onClick = onOpenSqliteDiagnostics
+                                )
+                            }
+                            if (DebugH2LicenseFeature.isAvailable) {
+                                DebugH2LicenseFeature.MoreEntryCard(
+                                    onClick = onOpenDeveloperTools
                                 )
                             }
                         }
@@ -247,6 +254,14 @@ fun MoreScreen(
                     item(key = "debug_sqlite_diagnostics") {
                         DebugSqliteDiagnosticsFeature.MoreEntryCard(
                             onClick = onOpenSqliteDiagnostics
+                        )
+                    }
+                }
+
+                if (DebugH2LicenseFeature.isAvailable) {
+                    item(key = "debug_developer_tools") {
+                        DebugH2LicenseFeature.MoreEntryCard(
+                            onClick = onOpenDeveloperTools
                         )
                     }
                 }

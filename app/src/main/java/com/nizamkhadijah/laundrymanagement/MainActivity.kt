@@ -516,6 +516,15 @@ class MainActivity : ComponentActivity() {
                             orderCreationUiActions = orderCreationUiActions,
                             databaseProvider = {
                                 (application as? ZamiraWashApplication)?.appContainer?.database
+                            },
+                            h2LicenseVerificationServiceProvider = {
+                                (application as? ZamiraWashApplication)?.appContainer?.h2LicenseVerificationService
+                            },
+                            h2JcsCanonicalizerProvider = {
+                                (application as? ZamiraWashApplication)?.appContainer?.h2JcsCanonicalizer
+                            },
+                            onLicenseStateChanged = {
+                                licenseStatusViewModel.refresh(currentStartup.business.id)
                             }
                         )
                     }

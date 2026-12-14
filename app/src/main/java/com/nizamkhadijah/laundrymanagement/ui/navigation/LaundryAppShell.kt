@@ -62,7 +62,10 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.nizamkhadijah.laundrymanagement.R
 import com.nizamkhadijah.laundrymanagement.data.local.database.AppDatabase
+import com.nizamkhadijah.laundrymanagement.debuglicense.DebugH2LicenseFeature
 import com.nizamkhadijah.laundrymanagement.diagnostics.DebugSqliteDiagnosticsFeature
+import com.nizamkhadijah.laundrymanagement.domain.license.H2JcsCanonicalizer
+import com.nizamkhadijah.laundrymanagement.domain.license.H2LicenseVerificationService
 import com.nizamkhadijah.laundrymanagement.ui.components.AppTopBar
 import com.nizamkhadijah.laundrymanagement.ui.components.OfflineIndicator
 import com.nizamkhadijah.laundrymanagement.ui.screens.CustomersScreen
@@ -169,11 +172,16 @@ fun LaundryAppShell(
     serviceCatalogUiActions: ServiceCatalogUiActions = ServiceCatalogUiActions(),
     orderCreationUiState: OrderCreationUiState = OrderCreationUiState(),
     orderCreationUiActions: OrderCreationUiActions = OrderCreationUiActions(),
-    databaseProvider: () -> AppDatabase? = { null }
+    databaseProvider: () -> AppDatabase? = { null },
+    h2LicenseVerificationServiceProvider: () -> H2LicenseVerificationService? = { null },
+    h2JcsCanonicalizerProvider: () -> H2JcsCanonicalizer? = { null },
+    onLicenseStateChanged: () -> Unit = {}
 ) {
     var isSqliteDiagnosticsOpen by rememberSaveable { mutableStateOf(false) }
+    var isDeveloperToolsOpen by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(activeUser?.id, activeSession?.id) {
         isSqliteDiagnosticsOpen = false
+        isDeveloperToolsOpen = false
     }
 
     val isActiveOwner = activeUser?.role == UserRole.OWNER && activeUser.status == UserStatus.ACTIVE
@@ -194,6 +202,13 @@ fun LaundryAppShell(
         !isServiceCatalogVisible &&
         !isEmployeeManagementVisible &&
         selectedDestination == MainDestination.LAINNYA
+    val isDeveloperToolsVisible = DebugH2LicenseFeature.isAvailable &&
+        isDeveloperToolsOpen &&
+        !isOnboardingProgressVisible &&
+        !isServiceCatalogVisible &&
+        !isEmployeeManagementVisible &&
+        !isSqliteDiagnosticsVisible &&
+        selectedDestination == MainDestination.LAINNYA
 
     BackHandler(
         enabled = selectedDestination != MainDestination.BERANDA &&
@@ -201,7 +216,8 @@ fun LaundryAppShell(
             !isEmployeeManagementVisible &&
             !isServiceCatalogVisible &&
             !isOnboardingProgressVisible &&
-            !isSqliteDiagnosticsVisible
+            !isSqliteDiagnosticsVisible &&
+            !isDeveloperToolsVisible
     ) {
         onUserInteraction()
         onSelectDestination(MainDestination.BERANDA)
@@ -220,6 +236,9 @@ fun LaundryAppShell(
         }
         if (dest != MainDestination.LAINNYA && isSqliteDiagnosticsOpen) {
             isSqliteDiagnosticsOpen = false
+        }
+        if (dest != MainDestination.LAINNYA && isDeveloperToolsOpen) {
+            isDeveloperToolsOpen = false
         }
         onSelectDestination(dest)
     }
@@ -437,7 +456,19 @@ fun LaundryAppShell(
                             onUserInteraction()
                             isSqliteDiagnosticsOpen = false
                         },
+                        isDeveloperToolsOpen = isDeveloperToolsVisible,
+                        onOpenDeveloperTools = {
+                            onUserInteraction()
+                            isDeveloperToolsOpen = true
+                        },
+                        onCloseDeveloperTools = {
+                            onUserInteraction()
+                            isDeveloperToolsOpen = false
+                        },
                         databaseProvider = databaseProvider,
+                        h2LicenseVerificationServiceProvider = h2LicenseVerificationServiceProvider,
+                        h2JcsCanonicalizerProvider = h2JcsCanonicalizerProvider,
+                        onLicenseStateChanged = onLicenseStateChanged,
                         onUserInteraction = onUserInteraction,
                         modifier = Modifier
                             .fillMaxSize()
@@ -532,7 +563,19 @@ fun LaundryAppShell(
                                 onUserInteraction()
                                 isSqliteDiagnosticsOpen = false
                             },
+                            isDeveloperToolsOpen = isDeveloperToolsVisible,
+                            onOpenDeveloperTools = {
+                                onUserInteraction()
+                                isDeveloperToolsOpen = true
+                            },
+                            onCloseDeveloperTools = {
+                                onUserInteraction()
+                                isDeveloperToolsOpen = false
+                            },
                             databaseProvider = databaseProvider,
+                            h2LicenseVerificationServiceProvider = h2LicenseVerificationServiceProvider,
+                            h2JcsCanonicalizerProvider = h2JcsCanonicalizerProvider,
+                            onLicenseStateChanged = onLicenseStateChanged,
                             onUserInteraction = onUserInteraction,
                             modifier = Modifier
                                 .fillMaxSize()
@@ -628,7 +671,19 @@ fun LaundryAppShell(
                                 onUserInteraction()
                                 isSqliteDiagnosticsOpen = false
                             },
+                            isDeveloperToolsOpen = isDeveloperToolsVisible,
+                            onOpenDeveloperTools = {
+                                onUserInteraction()
+                                isDeveloperToolsOpen = true
+                            },
+                            onCloseDeveloperTools = {
+                                onUserInteraction()
+                                isDeveloperToolsOpen = false
+                            },
                             databaseProvider = databaseProvider,
+                            h2LicenseVerificationServiceProvider = h2LicenseVerificationServiceProvider,
+                            h2JcsCanonicalizerProvider = h2JcsCanonicalizerProvider,
+                            onLicenseStateChanged = onLicenseStateChanged,
                             onUserInteraction = onUserInteraction,
                             modifier = Modifier
                                 .fillMaxSize()
@@ -932,7 +987,13 @@ private fun DestinationContentHost(
     isSqliteDiagnosticsOpen: Boolean,
     onOpenSqliteDiagnostics: () -> Unit,
     onCloseSqliteDiagnostics: () -> Unit,
+    isDeveloperToolsOpen: Boolean,
+    onOpenDeveloperTools: () -> Unit,
+    onCloseDeveloperTools: () -> Unit,
     databaseProvider: () -> AppDatabase?,
+    h2LicenseVerificationServiceProvider: () -> H2LicenseVerificationService?,
+    h2JcsCanonicalizerProvider: () -> H2JcsCanonicalizer?,
+    onLicenseStateChanged: () -> Unit,
     onUserInteraction: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -1134,6 +1195,16 @@ private fun DestinationContentHost(
                         onClose = onCloseSqliteDiagnostics,
                         onUserInteraction = onUserInteraction
                     )
+                } else if (isDeveloperToolsOpen && DebugH2LicenseFeature.isAvailable) {
+                    DebugH2LicenseFeature.Host(
+                        activeBusinessId = activeUser?.businessId,
+                        databaseProvider = databaseProvider,
+                        h2LicenseVerificationServiceProvider = h2LicenseVerificationServiceProvider,
+                        h2JcsCanonicalizerProvider = h2JcsCanonicalizerProvider,
+                        onLicenseStateChanged = onLicenseStateChanged,
+                        onClose = onCloseDeveloperTools,
+                        onUserInteraction = onUserInteraction
+                    )
                 } else {
                     MoreScreen(
                         activeUser = activeUser,
@@ -1153,7 +1224,8 @@ private fun DestinationContentHost(
                             onUserInteraction()
                             serviceCatalogUiActions.onOpenCatalog()
                         },
-                        onOpenSqliteDiagnostics = onOpenSqliteDiagnostics
+                        onOpenSqliteDiagnostics = onOpenSqliteDiagnostics,
+                        onOpenDeveloperTools = onOpenDeveloperTools
                     )
                 }
             }

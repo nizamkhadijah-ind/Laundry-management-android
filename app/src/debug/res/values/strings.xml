@@ -30,4 +30,49 @@
     <string name="debug_sqlite_boolean_yes">Ya</string>
     <string name="debug_sqlite_boolean_no">Tidak</string>
     <string name="debug_sqlite_query_plan_title">EXPLAIN QUERY PLAN (E1–E4 Index Audit)</string>
+
+    <!-- Pengujian & Developer Tools + Lisensi Uji H2 (Khusus Debug) -->
+    <string name="debug_dev_tools_section">Pengujian &amp; Developer Tools</string>
+    <string name="debug_dev_tools_title">Pengujian &amp; Developer Tools</string>
+    <string name="debug_dev_tools_subtitle">Alat pengujian internal khusus APK Debug untuk memverifikasi alur lokal tanpa server pusat</string>
+    <string name="debug_dev_tools_entry_desc">Buka menu alat pengembang dan penerbitan lisensi uji lokal (khusus Debug)</string>
+    <string name="debug_dev_tools_back_cd">Kembali ke Pengaturan</string>
+    <string name="debug_dev_tools_notice_title">Khusus Pengujian Internal (APK Debug)</string>
+    <string name="debug_dev_tools_notice_desc">Menu dan seluruh fungsi di dalamnya tidak disertakan pada APK Release. Lisensi yang diterbitkan hanya dipercaya oleh verifier build Debug.</string>
+
+    <string name="debug_test_license_title">Lisensi Uji</string>
+    <string name="debug_test_license_entry_desc">Terbitkan &amp; pasang lisensi uji lokal H2 bertanda tangan kunci Debug Keystore untuk menguji pembuatan pesanan</string>
+    <string name="debug_test_license_back_cd">Kembali ke Pengujian &amp; Developer Tools</string>
+    <string name="debug_test_license_subtitle">Penerbitan lokal bertanda tangan ECDSA P-256 yang melewati seluruh verifikasi kriptografis H2</string>
+    <string name="debug_test_license_warning_title">Hanya Untuk Pengujian Debug</string>
+    <string name="debug_test_license_warning_desc">Fitur ini menerbitkan lisensi lokal sementara (14 hari, mode UNLIMITED) menggunakan private key perangkat khusus Debug. Build Release menolak kunci uji ini dan tidak memiliki fungsi penerbitan.</string>
+
+    <string name="debug_test_license_business_section">Identitas Usaha Lokal</string>
+    <string name="debug_test_license_business_name_label">Nama Usaha</string>
+    <string name="debug_test_license_business_id_label">Business ID (Database)</string>
+    <string name="debug_test_license_business_status_label">Status Usaha</string>
+    <string name="debug_test_license_business_missing">Belum ada usaha terdaftar di database lokal.</string>
+
+    <string name="debug_test_license_status_section">Status &amp; Masa Berlaku Lisensi Uji</string>
+    <string name="debug_test_license_current_status_label">Status Verifikasi H2</string>
+    <string name="debug_test_license_valid_until_label">Berlaku Hingga</string>
+    <string name="debug_test_license_offline_until_label">Batas Offline 30 Hari</string>
+    <string name="debug_test_license_version_label">Versi &amp; Mode</string>
+    <string name="debug_test_license_key_id_label">Signing Key ID (Debug)</string>
+    <string name="debug_test_license_keystore_label">Perlindungan Private Key</string>
+    <string name="debug_test_license_backend_keystore">Android Keystore (P-256 Runtime)</string>
+    <string name="debug_test_license_backend_jvm">Ephemeral Runtime EC P-256 (JVM Test)</string>
+
+    <string name="debug_test_license_status_loading">Memeriksa…</string>
+    <string name="debug_test_license_status_not_available">Belum Tersedia</string>
+    <string name="debug_test_license_status_valid">VALID &amp; Terverifikasi</string>
+    <string name="debug_test_license_status_expired">Kedaluwarsa</string>
+    <string name="debug_test_license_status_revoked">Dicabut / Ditangguhkan</string>
+    <string name="debug_test_license_status_invalid">Tidak Valid</string>
+
+    <string name="debug_test_license_issue_button">Buat &amp; Pasang Lisensi Uji</string>
+    <string name="debug_test_license_issuing_button">Memproses &amp; Memverifikasi…</string>
+    <string name="debug_test_license_result_success_title">Lisensi Uji Terpasang &amp; Terverifikasi</string>
+    <string name="debug_test_license_result_success_body">Usaha %1$s (%2$s) lolos verifyAndPersist() dan verifikasi ulang getVerifiedEntitlement() untuk mode %3$s (versi v%4$d).</string>
+    <string name="debug_test_license_result_error_title">Provisioning Lisensi Uji Gagal</string>
 </resources>

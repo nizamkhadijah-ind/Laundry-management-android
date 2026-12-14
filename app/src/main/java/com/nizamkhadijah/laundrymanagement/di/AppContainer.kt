@@ -7,6 +7,7 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.preferencesDataStoreFile
 import com.nizamkhadijah.laundrymanagement.BuildConfig
 import com.nizamkhadijah.laundrymanagement.data.local.database.AppDatabase
+import com.nizamkhadijah.laundrymanagement.debuglicense.DebugH2LicenseFeature
 import com.nizamkhadijah.laundrymanagement.data.repository.AuditLogRepository
 import com.nizamkhadijah.laundrymanagement.data.repository.AuditLogRepositoryImpl
 import com.nizamkhadijah.laundrymanagement.data.repository.BusinessRepository
@@ -197,7 +198,7 @@ class AppContainer(context: Context) {
     }
 
     val h2PinnedPublicKeyRegistry: H2PinnedPublicKeyRegistry by lazy {
-        appH2PinnedPublicKeyRegistry
+        DebugH2LicenseFeature.createVerifierRegistry(appH2PinnedPublicKeyRegistry)
     }
 
     val h2LicenseVerificationService: H2LicenseVerificationService by lazy {
@@ -233,7 +234,7 @@ class AppContainer(context: Context) {
     val partnerProfileSyncAuthenticator: PartnerProfileSyncAuthenticator by lazy {
         EcdsaPartnerProfileSyncAuthenticator(
             jcsCanonicalizer = h2JcsCanonicalizer,
-            keyRegistry = h2PinnedPublicKeyRegistry
+            keyRegistry = appH2PinnedPublicKeyRegistry
         )
     }
 
