@@ -24,12 +24,22 @@ import com.nizamkhadijah.laundrymanagement.data.local.dao.CustomerPreferenceDao
 import com.nizamkhadijah.laundrymanagement.data.local.dao.CustomerPreferenceDao_Impl
 import com.nizamkhadijah.laundrymanagement.data.local.dao.DocumentNumberSequenceDao
 import com.nizamkhadijah.laundrymanagement.data.local.dao.DocumentNumberSequenceDao_Impl
+import com.nizamkhadijah.laundrymanagement.data.local.dao.IncidentDao
+import com.nizamkhadijah.laundrymanagement.data.local.dao.IncidentDao_Impl
+import com.nizamkhadijah.laundrymanagement.data.local.dao.IncidentEventDao
+import com.nizamkhadijah.laundrymanagement.data.local.dao.IncidentEventDao_Impl
 import com.nizamkhadijah.laundrymanagement.data.local.dao.LicenseCacheDao
 import com.nizamkhadijah.laundrymanagement.data.local.dao.LicenseCacheDao_Impl
 import com.nizamkhadijah.laundrymanagement.data.local.dao.OnboardingProgressDao
 import com.nizamkhadijah.laundrymanagement.data.local.dao.OnboardingProgressDao_Impl
 import com.nizamkhadijah.laundrymanagement.data.local.dao.OrderDao
 import com.nizamkhadijah.laundrymanagement.data.local.dao.OrderDao_Impl
+import com.nizamkhadijah.laundrymanagement.data.local.dao.OrderHandoverDao
+import com.nizamkhadijah.laundrymanagement.data.local.dao.OrderHandoverDao_Impl
+import com.nizamkhadijah.laundrymanagement.data.local.dao.OrderHandoverItemDao
+import com.nizamkhadijah.laundrymanagement.data.local.dao.OrderHandoverItemDao_Impl
+import com.nizamkhadijah.laundrymanagement.data.local.dao.OrderItemProductionStageDao
+import com.nizamkhadijah.laundrymanagement.data.local.dao.OrderItemProductionStageDao_Impl
 import com.nizamkhadijah.laundrymanagement.data.local.dao.OrderReferenceDao
 import com.nizamkhadijah.laundrymanagement.data.local.dao.OrderReferenceDao_Impl
 import com.nizamkhadijah.laundrymanagement.data.local.dao.PartnerCreditLotDao
@@ -42,8 +52,20 @@ import com.nizamkhadijah.laundrymanagement.data.local.dao.PartnerProgramRuleDao
 import com.nizamkhadijah.laundrymanagement.data.local.dao.PartnerProgramRuleDao_Impl
 import com.nizamkhadijah.laundrymanagement.data.local.dao.PerfumePartnerProfileDao
 import com.nizamkhadijah.laundrymanagement.data.local.dao.PerfumePartnerProfileDao_Impl
+import com.nizamkhadijah.laundrymanagement.data.local.dao.ProductionStageDao
+import com.nizamkhadijah.laundrymanagement.data.local.dao.ProductionStageDao_Impl
+import com.nizamkhadijah.laundrymanagement.data.local.dao.ProductionStageEventDao
+import com.nizamkhadijah.laundrymanagement.data.local.dao.ProductionStageEventDao_Impl
+import com.nizamkhadijah.laundrymanagement.data.local.dao.ProductionWorkflowDao
+import com.nizamkhadijah.laundrymanagement.data.local.dao.ProductionWorkflowDao_Impl
+import com.nizamkhadijah.laundrymanagement.data.local.dao.QualityCheckDao
+import com.nizamkhadijah.laundrymanagement.data.local.dao.QualityCheckDao_Impl
+import com.nizamkhadijah.laundrymanagement.data.local.dao.QualityCheckFindingDao
+import com.nizamkhadijah.laundrymanagement.data.local.dao.QualityCheckFindingDao_Impl
 import com.nizamkhadijah.laundrymanagement.data.local.dao.RegisteredDeviceDao
 import com.nizamkhadijah.laundrymanagement.data.local.dao.RegisteredDeviceDao_Impl
+import com.nizamkhadijah.laundrymanagement.data.local.dao.ReworkJobDao
+import com.nizamkhadijah.laundrymanagement.data.local.dao.ReworkJobDao_Impl
 import com.nizamkhadijah.laundrymanagement.data.local.dao.ServiceAdditionalFeeDao
 import com.nizamkhadijah.laundrymanagement.data.local.dao.ServiceAdditionalFeeDao_Impl
 import com.nizamkhadijah.laundrymanagement.data.local.dao.ServiceCategoryDao
@@ -52,6 +74,10 @@ import com.nizamkhadijah.laundrymanagement.data.local.dao.ServiceDao
 import com.nizamkhadijah.laundrymanagement.data.local.dao.ServiceDao_Impl
 import com.nizamkhadijah.laundrymanagement.data.local.dao.ServiceVariantDao
 import com.nizamkhadijah.laundrymanagement.data.local.dao.ServiceVariantDao_Impl
+import com.nizamkhadijah.laundrymanagement.data.local.dao.TaskAssigneeDao
+import com.nizamkhadijah.laundrymanagement.data.local.dao.TaskAssigneeDao_Impl
+import com.nizamkhadijah.laundrymanagement.data.local.dao.TaskDao
+import com.nizamkhadijah.laundrymanagement.data.local.dao.TaskDao_Impl
 import com.nizamkhadijah.laundrymanagement.data.local.dao.UserDao
 import com.nizamkhadijah.laundrymanagement.data.local.dao.UserDao_Impl
 import com.nizamkhadijah.laundrymanagement.data.local.dao.UserPermissionDao
@@ -129,6 +155,19 @@ class HistoricalV9AppDatabase_Impl : HistoricalV9AppDatabase() {
     private val _partnerCreditLotDao: Lazy<PartnerCreditLotDao> = lazy { PartnerCreditLotDao_Impl(this) }
     private val _partnerCreditTransactionDao: Lazy<PartnerCreditTransactionDao> = lazy { PartnerCreditTransactionDao_Impl(this) }
     private val _partnerCreditUsageAllocationDao: Lazy<PartnerCreditUsageAllocationDao> = lazy { PartnerCreditUsageAllocationDao_Impl(this) }
+    private val _productionWorkflowDao: Lazy<ProductionWorkflowDao> = lazy { ProductionWorkflowDao_Impl(this) }
+    private val _productionStageDao: Lazy<ProductionStageDao> = lazy { ProductionStageDao_Impl(this) }
+    private val _orderItemProductionStageDao: Lazy<OrderItemProductionStageDao> = lazy { OrderItemProductionStageDao_Impl(this) }
+    private val _productionStageEventDao: Lazy<ProductionStageEventDao> = lazy { ProductionStageEventDao_Impl(this) }
+    private val _taskDao: Lazy<TaskDao> = lazy { TaskDao_Impl(this) }
+    private val _taskAssigneeDao: Lazy<TaskAssigneeDao> = lazy { TaskAssigneeDao_Impl(this) }
+    private val _qualityCheckDao: Lazy<QualityCheckDao> = lazy { QualityCheckDao_Impl(this) }
+    private val _qualityCheckFindingDao: Lazy<QualityCheckFindingDao> = lazy { QualityCheckFindingDao_Impl(this) }
+    private val _orderHandoverDao: Lazy<OrderHandoverDao> = lazy { OrderHandoverDao_Impl(this) }
+    private val _orderHandoverItemDao: Lazy<OrderHandoverItemDao> = lazy { OrderHandoverItemDao_Impl(this) }
+    private val _incidentDao: Lazy<IncidentDao> = lazy { IncidentDao_Impl(this) }
+    private val _incidentEventDao: Lazy<IncidentEventDao> = lazy { IncidentEventDao_Impl(this) }
+    private val _reworkJobDao: Lazy<ReworkJobDao> = lazy { ReworkJobDao_Impl(this) }
 
     override fun createOpenDelegate(): RoomOpenDelegate {
         return object : RoomOpenDelegate(V9_VERSION, V9_IDENTITY_HASH, V9_IDENTITY_HASH) {
@@ -327,7 +366,20 @@ class HistoricalV9AppDatabase_Impl : HistoricalV9AppDatabase() {
             PartnerProgramRuleDao::class to PartnerProgramRuleDao_Impl.getRequiredConverters(),
             PartnerCreditLotDao::class to PartnerCreditLotDao_Impl.getRequiredConverters(),
             PartnerCreditTransactionDao::class to PartnerCreditTransactionDao_Impl.getRequiredConverters(),
-            PartnerCreditUsageAllocationDao::class to PartnerCreditUsageAllocationDao_Impl.getRequiredConverters()
+            PartnerCreditUsageAllocationDao::class to PartnerCreditUsageAllocationDao_Impl.getRequiredConverters(),
+            ProductionWorkflowDao::class to ProductionWorkflowDao_Impl.getRequiredConverters(),
+            ProductionStageDao::class to ProductionStageDao_Impl.getRequiredConverters(),
+            OrderItemProductionStageDao::class to OrderItemProductionStageDao_Impl.getRequiredConverters(),
+            ProductionStageEventDao::class to ProductionStageEventDao_Impl.getRequiredConverters(),
+            TaskDao::class to TaskDao_Impl.getRequiredConverters(),
+            TaskAssigneeDao::class to TaskAssigneeDao_Impl.getRequiredConverters(),
+            QualityCheckDao::class to QualityCheckDao_Impl.getRequiredConverters(),
+            QualityCheckFindingDao::class to QualityCheckFindingDao_Impl.getRequiredConverters(),
+            OrderHandoverDao::class to OrderHandoverDao_Impl.getRequiredConverters(),
+            OrderHandoverItemDao::class to OrderHandoverItemDao_Impl.getRequiredConverters(),
+            IncidentDao::class to IncidentDao_Impl.getRequiredConverters(),
+            IncidentEventDao::class to IncidentEventDao_Impl.getRequiredConverters(),
+            ReworkJobDao::class to ReworkJobDao_Impl.getRequiredConverters()
         )
     }
 
@@ -362,6 +414,19 @@ class HistoricalV9AppDatabase_Impl : HistoricalV9AppDatabase() {
     override fun partnerCreditLotDao(): PartnerCreditLotDao = _partnerCreditLotDao.value
     override fun partnerCreditTransactionDao(): PartnerCreditTransactionDao = _partnerCreditTransactionDao.value
     override fun partnerCreditUsageAllocationDao(): PartnerCreditUsageAllocationDao = _partnerCreditUsageAllocationDao.value
+    override fun productionWorkflowDao(): ProductionWorkflowDao = _productionWorkflowDao.value
+    override fun productionStageDao(): ProductionStageDao = _productionStageDao.value
+    override fun orderItemProductionStageDao(): OrderItemProductionStageDao = _orderItemProductionStageDao.value
+    override fun productionStageEventDao(): ProductionStageEventDao = _productionStageEventDao.value
+    override fun taskDao(): TaskDao = _taskDao.value
+    override fun taskAssigneeDao(): TaskAssigneeDao = _taskAssigneeDao.value
+    override fun qualityCheckDao(): QualityCheckDao = _qualityCheckDao.value
+    override fun qualityCheckFindingDao(): QualityCheckFindingDao = _qualityCheckFindingDao.value
+    override fun orderHandoverDao(): OrderHandoverDao = _orderHandoverDao.value
+    override fun orderHandoverItemDao(): OrderHandoverItemDao = _orderHandoverItemDao.value
+    override fun incidentDao(): IncidentDao = _incidentDao.value
+    override fun incidentEventDao(): IncidentEventDao = _incidentEventDao.value
+    override fun reworkJobDao(): ReworkJobDao = _reworkJobDao.value
 }
 
 private fun JSONArray.toStringList(): List<String> = buildList(length()) {

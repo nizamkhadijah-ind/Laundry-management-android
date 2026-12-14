@@ -1111,7 +1111,7 @@ class OrderCreationRepositoryImpl internal constructor(
         val workflow = productionWorkflowDao.getActiveDefaultSync(businessId)
             ?: throw OrderTransactionAbortException(
                 OrderCreationResult.TransactionFailure(
-                    reason = OrderTransactionFailureReason.PERSISTENCE_FAILED,
+                    reason = OrderTransactionFailureReason.INVALID_STATE,
                     message = "Alur produksi aktif default belum tersedia untuk usaha ini. Pembuatan pesanan dibatalkan."
                 )
             )
@@ -1122,7 +1122,7 @@ class OrderCreationRepositoryImpl internal constructor(
         ) {
             throw OrderTransactionAbortException(
                 OrderCreationResult.TransactionFailure(
-                    reason = OrderTransactionFailureReason.PERSISTENCE_FAILED,
+                    reason = OrderTransactionFailureReason.INVALID_STATE,
                     message = "Konfigurasi alur produksi default tidak valid untuk rilis M4."
                 )
             )
@@ -1136,7 +1136,7 @@ class OrderCreationRepositoryImpl internal constructor(
         if (!hasPreHandoverStage || !hasValidHandedOver) {
             throw OrderTransactionAbortException(
                 OrderCreationResult.TransactionFailure(
-                    reason = OrderTransactionFailureReason.PERSISTENCE_FAILED,
+                    reason = OrderTransactionFailureReason.INVALID_STATE,
                     message = "Tahapan produksi aktif pada alur default tidak lengkap."
                 )
             )

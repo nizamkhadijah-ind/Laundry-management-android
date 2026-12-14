@@ -648,7 +648,7 @@ internal fun OrderHandoverItemEntity.toDomain(): OrderHandoverItemModel = OrderH
     orderId = orderId,
     handoverId = handoverId,
     orderItemId = orderItemId,
-    quantityHandedOver = quantityHandedOver,
+    quantityHandedOver = quantityHandedOver.toInt(),
     createdAt = createdAt
 )
 

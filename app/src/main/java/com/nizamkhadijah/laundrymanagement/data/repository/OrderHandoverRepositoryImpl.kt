@@ -120,15 +120,14 @@ class OrderHandoverRepositoryImpl(
                     coroutineContext.ensureActive()
                     try {
                         val partialHandoverEnabled = handoverPolicyStore.isPartialHandoverEnabled(session.businessId.trim())
-                        when (
-                            val execution = sessionStore.executeWithVerifiedLease(lease) {
-                                database.runInTransaction(
-                                    Callable {
+                        val execution = sessionStore.executeWithVerifiedLease(lease) {
+                            database.runInTransaction(
+                                Callable {
                                         val auth = DomainCRepositorySupport.validateActorAndPermissionInTxSync(
                                             database = database,
                                             session = session,
                                             requiredAnyOfPermissions = if (request.paymentOverrideUsed) {
-                                                setOf(PermissionCode.HANDOVER_EXECUTE, PermissionCode.HANDOVER_PAYMENT_OVERRIDE)
+                                                setOf(PermissionCode.HANDOVER_EXECUTE, PermissionCode.PRODUCTION_HANDOVER_PAYMENT_OVERRIDE)
                                             } else {
                                                 setOf(PermissionCode.HANDOVER_EXECUTE)
                                             },
@@ -145,7 +144,7 @@ class OrderHandoverRepositoryImpl(
                                             val overrideAuth = DomainCRepositorySupport.validateActorAndPermissionInTxSync(
                                                 database = database,
                                                 session = session,
-                                                requiredAnyOfPermissions = setOf(PermissionCode.HANDOVER_PAYMENT_OVERRIDE),
+                                                requiredAnyOfPermissions = setOf(PermissionCode.PRODUCTION_HANDOVER_PAYMENT_OVERRIDE),
                                                 requireActiveOwner = true
                                             )
                                             if (overrideAuth is DomainCActorAuthResult.Denied) {
@@ -314,7 +313,7 @@ class OrderHandoverRepositoryImpl(
                                                 orderId = order.id,
                                                 handoverId = handoverEntity.id,
                                                 orderItemId = itemId,
-                                                quantityHandedOver = qty,
+                                                quantityHandedOver = qty.toLong(),
                                                 createdAt = now
                                             )
                                         }
@@ -440,7 +439,7 @@ class OrderHandoverRepositoryImpl(
                                                 database = database,
                                                 businessId = businessId,
                                                 actorUserId = authorized.actor.id,
-                                                action = AuditAction.HANDOVER_PAYMENT_OVERRIDE_USED,
+                                                action = AuditAction.HANDOVER_PAYMENT_OVERRIDDEN,
                                                 entityType = AuditEntityType.ORDER_HANDOVER,
                                                 entityId = handoverEntity.id,
                                                 afterFields = mapOf(
@@ -467,7 +466,7 @@ class OrderHandoverRepositoryImpl(
                                     }
                                 )
                             }
-                        ) {
+                        when (execution) {
                             is LeaseExecutionResult.Executed -> execution.value
                             is LeaseExecutionResult.Invalidated -> OrderHandoverExecuteResult.AuthorizationFailure(
                                 reason = mapInvalidationReason(execution.reason),

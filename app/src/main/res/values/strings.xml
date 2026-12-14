@@ -743,4 +743,34 @@
     <string name="more_license_infra_unconfigured_note">Public key produksi dan endpoint sinkronisasi lisensi pusat belum tersedia pada build ini.</string>
     <string name="more_license_endpoint_unconfigured_note">Endpoint sinkronisasi lisensi pusat belum tersedia pada build ini.</string>
     <string name="more_license_trust_unconfigured_note">Public key verifikasi lisensi produksi belum dikonfigurasi pada build ini.</string>
+
+    <!-- Izin Produksi, QC & Serah Terima (Domain C) -->
+    <string name="perm_production_queue_view_title">Lihat Antrean Produksi</string>
+    <string name="perm_production_queue_view_desc">Melihat antrean tahapan cuci, tugas, QC, insiden, dan ringkasan serah terima.</string>
+    <string name="perm_production_workflow_configure_title">Atur Alur Produksi</string>
+    <string name="perm_production_workflow_configure_desc">Khusus Owner untuk mengubah konfigurasi alur tahapan produksi.</string>
+    <string name="perm_production_stage_update_title">Perbarui Tahap Produksi</string>
+    <string name="perm_production_stage_update_desc">Memulai dan menyelesaikan tahapan produksi per item pesanan.</string>
+    <string name="perm_production_stage_reopen_title">Buka Ulang Tahap Produksi</string>
+    <string name="perm_production_stage_reopen_desc">Membuka kembali tahapan produksi yang sudah selesai dengan alasan tercatat.</string>
+    <string name="perm_production_task_manage_title">Kelola Tugas Produksi</string>
+    <string name="perm_production_task_manage_desc">Membuat, memperbarui status, dan menugaskan staf pada tugas produksi.</string>
+    <string name="perm_production_qc_record_title">Catat Quality Check</string>
+    <string name="perm_production_qc_record_desc">Mencatat hasil pemeriksaan QC dan menyelesaikan temuan ketidaksesuaian.</string>
+    <string name="perm_production_qc_accept_finding_title">Terima Risiko Temuan QC</string>
+    <string name="perm_production_qc_accept_finding_desc">Khusus Owner untuk menerima risiko temuan QC tanpa pengerjaan ulang.</string>
+    <string name="perm_production_packing_confirm_title">Konfirmasi Siap Ambil</string>
+    <string name="perm_production_packing_confirm_desc">Mengonfirmasi pesanan siap diserahkan setelah gerbang QC dan tahapan terpenuhi.</string>
+    <string name="perm_production_incident_report_title">Laporkan Insiden Produksi</string>
+    <string name="perm_production_incident_report_desc">Melaporkan kerusakan, noda, kehilangan, atau kendala item pesanan.</string>
+    <string name="perm_production_incident_manage_title">Kelola Insiden Produksi</string>
+    <string name="perm_production_incident_manage_desc">Menyelidiki, menyelesaikan, dan menutup laporan insiden produksi.</string>
+    <string name="perm_production_rework_manage_title">Kelola Pengerjaan Ulang</string>
+    <string name="perm_production_rework_manage_desc">Membuat dan memperbarui progres pengerjaan ulang (rework) item pesanan.</string>
+    <string name="perm_handover_execute_title">Jalankan Serah Terima</string>
+    <string name="perm_handover_execute_desc">Menyerahkan item pesanan yang telah selesai kepada pelanggan.</string>
+    <string name="perm_handover_cancel_title">Batalkan Serah Terima</string>
+    <string name="perm_handover_cancel_desc">Membatalkan catatan serah terima yang keliru dengan alasan audit.</string>
+    <string name="perm_production_handover_payment_override_title">Override Pembayaran Serah Terima</string>
+    <string name="perm_production_handover_payment_override_desc">Khusus Owner untuk menyerahkan pesanan sebelum lunas dengan alasan tercatat.</string>
 </resources>

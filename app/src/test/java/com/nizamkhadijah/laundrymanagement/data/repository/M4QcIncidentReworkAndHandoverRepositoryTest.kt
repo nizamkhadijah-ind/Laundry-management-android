@@ -334,8 +334,8 @@ class M4QcIncidentReworkAndHandoverRepositoryTest {
             // Verify C3 HANDED_OVER stages: pcsItem is IN_PROGRESS, kgItem still PENDING
             val pcsHoStage1 = h.db.orderItemProductionStageDao().getByItemAndCodeSync(h.bizAId, pcsItem.id, CanonicalMediumStage.HANDED_OVER_CODE)!!
             val kgHoStage1 = h.db.orderItemProductionStageDao().getByItemAndCodeSync(h.bizAId, kgItem.id, CanonicalMediumStage.HANDED_OVER_CODE)!!
-            assertEquals(OrderItemStageStatus.IN_PROGRESS, pcsHoStage1.status)
-            assertEquals(OrderItemStageStatus.PENDING, kgHoStage1.status)
+            assertEquals(OrderItemStageStatus.IN_PROGRESS.name, pcsHoStage1.status)
+            assertEquals(OrderItemStageStatus.PENDING.name, kgHoStage1.status)
 
             // DEC-146 replay & conflict on C11
             assertTrue(h.handoverRepo.executeHandover(ho1Req) is OrderHandoverExecuteResult.IdempotentReplay)
@@ -368,8 +368,8 @@ class M4QcIncidentReworkAndHandoverRepositoryTest {
 
             val pcsHoStage2 = h.db.orderItemProductionStageDao().getByItemAndCodeSync(h.bizAId, pcsItem.id, CanonicalMediumStage.HANDED_OVER_CODE)!!
             val kgHoStage2 = h.db.orderItemProductionStageDao().getByItemAndCodeSync(h.bizAId, kgItem.id, CanonicalMediumStage.HANDED_OVER_CODE)!!
-            assertEquals(OrderItemStageStatus.COMPLETED, pcsHoStage2.status)
-            assertEquals(OrderItemStageStatus.COMPLETED, kgHoStage2.status)
+            assertEquals(OrderItemStageStatus.COMPLETED.name, pcsHoStage2.status)
+            assertEquals(OrderItemStageStatus.COMPLETED.name, kgHoStage2.status)
             val kgEvents = h.db.productionStageEventDao().listByOrderItemStageSync(h.bizAId, kgHoStage2.id)
             assertEquals(
                 listOf(ProductionStageEventType.STARTED.name, ProductionStageEventType.COMPLETED.name),
@@ -393,7 +393,7 @@ class M4QcIncidentReworkAndHandoverRepositoryTest {
             assertEquals(2, cancelRes.handover.items.size)
 
             val kgHoStageAfterCancel = h.db.orderItemProductionStageDao().getByItemAndCodeSync(h.bizAId, kgItem.id, CanonicalMediumStage.HANDED_OVER_CODE)!!
-            assertEquals(OrderItemStageStatus.IN_PROGRESS, kgHoStageAfterCancel.status)
+            assertEquals(OrderItemStageStatus.IN_PROGRESS.name, kgHoStageAfterCancel.status)
             assertTrue(
                 h.db.productionStageEventDao().listByOrderItemStageSync(h.bizAId, kgHoStageAfterCancel.id)
                     .any { it.eventType == ProductionStageEventType.REOPENED.name && it.notes == "Pelanggan salah ambil" }

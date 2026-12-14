@@ -30,8 +30,8 @@ import com.nizamkhadijah.laundrymanagement.domain.order.OrderCreateItemInput
 import com.nizamkhadijah.laundrymanagement.domain.order.OrderCreateRequest
 import com.nizamkhadijah.laundrymanagement.domain.order.OrderCreationCalculator
 import com.nizamkhadijah.laundrymanagement.domain.order.OrderCreationResult
+import com.nizamkhadijah.laundrymanagement.domain.order.CreatedOrder
 import com.nizamkhadijah.laundrymanagement.domain.order.OrderItemWeightInput
-import com.nizamkhadijah.laundrymanagement.domain.order.OrderSnapshot
 import com.nizamkhadijah.laundrymanagement.domain.order.PaymentStatus
 import com.nizamkhadijah.laundrymanagement.domain.partner.E13TestSigningFixture
 import com.nizamkhadijah.laundrymanagement.domain.partner.PartnerClock
@@ -40,6 +40,7 @@ import com.nizamkhadijah.laundrymanagement.domain.partner.UncontractedCreditRule
 import com.nizamkhadijah.laundrymanagement.domain.production.CanonicalMediumStage
 import com.nizamkhadijah.laundrymanagement.domain.production.DomainCCanonicalPayloadHasher
 import com.nizamkhadijah.laundrymanagement.domain.production.InMemoryHandoverPolicyStore
+import com.nizamkhadijah.laundrymanagement.domain.production.OrderItemStageStatus
 import com.nizamkhadijah.laundrymanagement.domain.production.StageTransitionRequest
 import com.nizamkhadijah.laundrymanagement.domain.production.StageTransitionResult
 import com.nizamkhadijah.laundrymanagement.domain.security.PinHasher
@@ -77,6 +78,8 @@ internal class M4DomainCTestHarness(
     val prodSessId = "sess-prod-m4-a"
     val cashierSessId = "sess-cashier-m4-a"
     val devAId = "dev-m4-a"
+    val devProdAId = "dev-prod-m4-a"
+    val devCashierAId = "dev-cashier-m4-a"
     val devBId = "dev-m4-b"
     val ownerBSessId = "sess-owner-m4-b"
 
@@ -205,33 +208,144 @@ internal class M4DomainCTestHarness(
             users.forEach { db.userDao().insertSync(it) }
 
             db.registeredDeviceDao().insertSync(
-                RegisteredDeviceEntity(devAId, bizAId, "Tab A", "TABLET", "inst-m4-a", 1, "ACTIVE", now)
+                RegisteredDeviceEntity(
+                    id = devAId,
+                    businessId = bizAId,
+                    deviceName = "Tab A",
+                    deviceType = "TABLET",
+                    appInstallationId = "inst-m4-a",
+                    isPrimary = 1,
+                    status = "ACTIVE",
+                    registeredAt = now
+                )
             )
             db.registeredDeviceDao().insertSync(
-                RegisteredDeviceEntity(devBId, bizBId, "Tab B", "TABLET", "inst-m4-b", 1, "ACTIVE", now)
+                RegisteredDeviceEntity(
+                    id = devProdAId,
+                    businessId = bizAId,
+                    deviceName = "Tab Prod A",
+                    deviceType = "TABLET",
+                    appInstallationId = "inst-prod-m4-a",
+                    isPrimary = 0,
+                    status = "ACTIVE",
+                    registeredAt = now
+                )
+            )
+            db.registeredDeviceDao().insertSync(
+                RegisteredDeviceEntity(
+                    id = devCashierAId,
+                    businessId = bizAId,
+                    deviceName = "Tab Cashier A",
+                    deviceType = "TABLET",
+                    appInstallationId = "inst-cashier-m4-a",
+                    isPrimary = 0,
+                    status = "ACTIVE",
+                    registeredAt = now
+                )
+            )
+            db.registeredDeviceDao().insertSync(
+                RegisteredDeviceEntity(
+                    id = devBId,
+                    businessId = bizBId,
+                    deviceName = "Tab B",
+                    deviceType = "TABLET",
+                    appInstallationId = "inst-m4-b",
+                    isPrimary = 1,
+                    status = "ACTIVE",
+                    registeredAt = now
+                )
             )
 
-            db.userSessionDao().insertSync(UserSessionEntity(ownerASessId, bizAId, ownerAId, devAId, now, now, UserSessionStatus.ACTIVE.name))
-            db.userSessionDao().insertSync(UserSessionEntity(prodSessId, bizAId, productionEmpId, devAId, now, now, UserSessionStatus.ACTIVE.name))
-            db.userSessionDao().insertSync(UserSessionEntity(cashierSessId, bizAId, cashierEmpId, devAId, now, now, UserSessionStatus.ACTIVE.name))
-            db.userSessionDao().insertSync(UserSessionEntity(ownerBSessId, bizBId, ownerBId, devBId, now, now, UserSessionStatus.ACTIVE.name))
+            db.userSessionDao().insertSync(
+                UserSessionEntity(
+                    id = ownerASessId,
+                    businessId = bizAId,
+                    userId = ownerAId,
+                    deviceId = devAId,
+                    startedAt = now,
+                    lastActivityAt = now,
+                    status = UserSessionStatus.ACTIVE.name
+                )
+            )
+            db.userSessionDao().insertSync(
+                UserSessionEntity(
+                    id = prodSessId,
+                    businessId = bizAId,
+                    userId = productionEmpId,
+                    deviceId = devProdAId,
+                    startedAt = now,
+                    lastActivityAt = now,
+                    status = UserSessionStatus.ACTIVE.name
+                )
+            )
+            db.userSessionDao().insertSync(
+                UserSessionEntity(
+                    id = cashierSessId,
+                    businessId = bizAId,
+                    userId = cashierEmpId,
+                    deviceId = devCashierAId,
+                    startedAt = now,
+                    lastActivityAt = now,
+                    status = UserSessionStatus.ACTIVE.name
+                )
+            )
+            db.userSessionDao().insertSync(
+                UserSessionEntity(
+                    id = ownerBSessId,
+                    businessId = bizBId,
+                    userId = ownerBId,
+                    deviceId = devBId,
+                    startedAt = now,
+                    lastActivityAt = now,
+                    status = UserSessionStatus.ACTIVE.name
+                )
+            )
 
             PermissionCode.PRODUCTION_PRESET_CODES.forEach { code ->
-                db.userPermissionDao().upsertPermissionSync(
-                    UserPermissionEntity(UUID.randomUUID().toString(), bizAId, productionEmpId, code.name, 1, now, now)
+                db.userPermissionDao().upsertPermissionAtomicallySync(
+                    id = UUID.randomUUID().toString(),
+                    businessId = bizAId,
+                    userId = productionEmpId,
+                    permissionCode = code.name,
+                    isAllowed = 1,
+                    nowUtcMillis = now
                 )
             }
             PermissionCode.CASHIER_PRESET_CODES.forEach { code ->
-                db.userPermissionDao().upsertPermissionSync(
-                    UserPermissionEntity(UUID.randomUUID().toString(), bizAId, cashierEmpId, code.name, 1, now, now)
+                db.userPermissionDao().upsertPermissionAtomicallySync(
+                    id = UUID.randomUUID().toString(),
+                    businessId = bizAId,
+                    userId = cashierEmpId,
+                    permissionCode = code.name,
+                    isAllowed = 1,
+                    nowUtcMillis = now
                 )
             }
 
             db.customerDao().insertSync(
-                CustomerEntity(custAId, bizAId, "PEL-00001", "Siti", "siti", "0812345", "0812345", CustomerStatus.ACTIVE.name, createdAt = now, updatedAt = now)
+                CustomerEntity(
+                    id = custAId,
+                    businessId = bizAId,
+                    customerNumber = "PEL-00001",
+                    name = "Siti",
+                    normalizedName = "siti",
+                    phone = "0812345",
+                    normalizedPhone = "0812345",
+                    status = CustomerStatus.ACTIVE.name,
+                    createdAt = now,
+                    updatedAt = now
+                )
             )
             db.serviceCategoryDao().insertSync(
-                ServiceCategoryEntity(catAId, bizAId, "Layanan", "LAYANAN", CatalogStatus.ACTIVE.name, now, now)
+                ServiceCategoryEntity(
+                    id = catAId,
+                    businessId = bizAId,
+                    name = "Layanan",
+                    code = "LAYANAN",
+                    status = CatalogStatus.ACTIVE.name,
+                    createdAt = now,
+                    updatedAt = now
+                )
             )
             db.serviceDao().insertSync(
                 ServiceEntity(
@@ -279,16 +393,13 @@ internal class M4DomainCTestHarness(
 
     fun grantPermission(userId: String, code: PermissionCode, allowed: Boolean = true) {
         val now = clockMillis.get()
-        db.userPermissionDao().upsertPermissionSync(
-            UserPermissionEntity(
-                id = UUID.randomUUID().toString(),
-                businessId = bizAId,
-                userId = userId,
-                permissionCode = code.name,
-                isAllowed = if (allowed) 1 else 0,
-                createdAt = now,
-                updatedAt = now
-            )
+        db.userPermissionDao().upsertPermissionAtomicallySync(
+            id = UUID.randomUUID().toString(),
+            businessId = bizAId,
+            userId = userId,
+            permissionCode = code.name,
+            isAllowed = if (allowed) 1 else 0,
+            nowUtcMillis = now
         )
     }
 
@@ -326,11 +437,11 @@ internal class M4DomainCTestHarness(
     }
 
     fun switchToProductionEmployee() {
-        sessionStore.markAuthenticated(bizAId, productionEmpId, UserRole.EMPLOYEE, prodSessId, devAId)
+        sessionStore.markAuthenticated(bizAId, productionEmpId, UserRole.EMPLOYEE, prodSessId, devProdAId)
     }
 
     fun switchToCashierEmployee() {
-        sessionStore.markAuthenticated(bizAId, cashierEmpId, UserRole.EMPLOYEE, cashierSessId, devAId)
+        sessionStore.markAuthenticated(bizAId, cashierEmpId, UserRole.EMPLOYEE, cashierSessId, devCashierAId)
     }
 
     fun switchToOwnerB() {
@@ -341,7 +452,7 @@ internal class M4DomainCTestHarness(
         idempotencyKey: String = "ord-${UUID.randomUUID()}",
         kgGrams: Long = 2_500L,
         pcsQty: Int = 3
-    ): OrderSnapshot {
+    ): CreatedOrder {
         val orderRepo = createOrderCreationRepo()
         val res = orderRepo.createOrder(
             OrderCreateRequest(
@@ -356,7 +467,7 @@ internal class M4DomainCTestHarness(
                     ),
                     OrderCreateItemInput(
                         serviceId = svcPcsAId,
-                        quantity = pcsQty
+                        quantity = pcsQty.toLong()
                     )
                 )
             )
@@ -370,8 +481,11 @@ internal class M4DomainCTestHarness(
             .filter { it.stageCodeSnapshot != CanonicalMediumStage.HANDED_OVER_CODE }
             .sortedWith(compareBy({ it.orderItemId }, { it.sequenceNumber }))
         for (stage in stages) {
-            val startRes = stageRepo.startStage(StageTransitionRequest(stage.id, "Mulai ${stage.stageCodeSnapshot}"))
-            assertTrue("Expected start success for ${stage.stageCodeSnapshot} but got $startRes", startRes is StageTransitionResult.Success)
+            if (stage.status == OrderItemStageStatus.COMPLETED.name) continue
+            if (stage.status == OrderItemStageStatus.PENDING.name) {
+                val startRes = stageRepo.startStage(StageTransitionRequest(stage.id, "Mulai ${stage.stageCodeSnapshot}"))
+                assertTrue("Expected start success for ${stage.stageCodeSnapshot} but got $startRes", startRes is StageTransitionResult.Success)
+            }
             val compRes = stageRepo.completeStage(StageTransitionRequest(stage.id, "Selesai ${stage.stageCodeSnapshot}"))
             assertTrue("Expected complete success for ${stage.stageCodeSnapshot} but got $compRes", compRes is StageTransitionResult.Success)
         }

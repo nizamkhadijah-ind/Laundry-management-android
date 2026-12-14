@@ -9,9 +9,49 @@ enum class PermissionCode {
     CUSTOMER_VIEW,
     INVENTORY_ADJUST,
     REPORT_VIEW,
-    SETTINGS_MANAGE;
+    SETTINGS_MANAGE,
+    PRODUCTION_QUEUE_VIEW,
+    PRODUCTION_WORKFLOW_CONFIGURE,
+    PRODUCTION_STAGE_UPDATE,
+    PRODUCTION_STAGE_REOPEN,
+    PRODUCTION_TASK_MANAGE,
+    PRODUCTION_QC_RECORD,
+    PRODUCTION_QC_ACCEPT_FINDING,
+    PRODUCTION_PACKING_CONFIRM,
+    PRODUCTION_INCIDENT_REPORT,
+    PRODUCTION_INCIDENT_MANAGE,
+    PRODUCTION_REWORK_MANAGE,
+    HANDOVER_EXECUTE,
+    HANDOVER_CANCEL,
+    PRODUCTION_HANDOVER_PAYMENT_OVERRIDE;
+
+    fun isOwnerOnly(): Boolean =
+        this == SETTINGS_MANAGE ||
+            this == PRODUCTION_WORKFLOW_CONFIGURE ||
+            this == PRODUCTION_QC_ACCEPT_FINDING ||
+            this == PRODUCTION_HANDOVER_PAYMENT_OVERRIDE
 
     companion object {
+        val PRODUCTION_PRESET_CODES: Set<PermissionCode> = setOf(
+            PRODUCTION_QUEUE_VIEW,
+            PRODUCTION_STAGE_UPDATE,
+            PRODUCTION_TASK_MANAGE,
+            PRODUCTION_QC_RECORD,
+            PRODUCTION_PACKING_CONFIRM,
+            PRODUCTION_INCIDENT_REPORT,
+            PRODUCTION_INCIDENT_MANAGE,
+            PRODUCTION_REWORK_MANAGE
+        )
+
+        val CASHIER_PRESET_CODES: Set<PermissionCode> = setOf(
+            ORDER_CREATE,
+            PAYMENT_RECEIVE,
+            CUSTOMER_VIEW,
+            PRODUCTION_QUEUE_VIEW,
+            HANDOVER_EXECUTE,
+            HANDOVER_CANCEL
+        )
+
         fun fromCodeOrNull(rawCode: String): PermissionCode? {
             val normalized = rawCode.trim()
             if (normalized.isEmpty()) return null

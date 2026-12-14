@@ -159,18 +159,30 @@ class ProductionTaskRepositoryImpl(
                                                 }
                                             }
                                             ProductionTaskScope.ORDER_ITEM -> {
-                                                if (orderDao.getOrderItemByIdSync(businessId, orderItemId!!) == null) {
-                                                    return@Callable TaskCreateResult.ValidationFailure(
+                                                val item = orderDao.getOrderItemByIdSync(businessId, orderItemId!!)
+                                                    ?: return@Callable TaskCreateResult.ValidationFailure(
                                                         "order_item_id",
                                                         "Item pesanan target tidak ditemukan pada usaha ini."
+                                                    )
+                                                if (orderId != null && item.orderId != orderId) {
+                                                    return@Callable TaskCreateResult.ValidationFailure(
+                                                        "order_id",
+                                                        "order_id tidak cocok dengan order_item_id target."
                                                     )
                                                 }
                                             }
                                             ProductionTaskScope.PRODUCTION_STAGE -> {
-                                                if (stageDao.getByIdSync(businessId, stageId!!) == null) {
-                                                    return@Callable TaskCreateResult.ValidationFailure(
+                                                val stage = stageDao.getByIdSync(businessId, stageId!!)
+                                                    ?: return@Callable TaskCreateResult.ValidationFailure(
                                                         "order_item_production_stage_id",
                                                         "Tahapan produksi target tidak ditemukan pada usaha ini."
+                                                    )
+                                                if ((orderId != null && stage.orderId != orderId) ||
+                                                    (orderItemId != null && stage.orderItemId != orderItemId)
+                                                ) {
+                                                    return@Callable TaskCreateResult.ValidationFailure(
+                                                        "order_item_production_stage_id",
+                                                        "Referensi order/item tidak cocok dengan tahapan target."
                                                     )
                                                 }
                                             }
@@ -210,10 +222,10 @@ class ProductionTaskRepositoryImpl(
                                             payloadHash = payloadHash,
                                             taskType = request.taskType.name,
                                             taskScope = request.taskScope.name,
-                                            orderId = orderId,
-                                            orderItemId = orderItemId,
-                                            orderItemProductionStageId = stageId,
-                                            incidentId = incidentId,
+                                            orderId = if (request.taskScope == ProductionTaskScope.ORDER) orderId else null,
+                                            orderItemId = if (request.taskScope == ProductionTaskScope.ORDER_ITEM) orderItemId else null,
+                                            orderItemProductionStageId = if (request.taskScope == ProductionTaskScope.PRODUCTION_STAGE) stageId else null,
+                                            incidentId = if (request.taskScope == ProductionTaskScope.INCIDENT) incidentId else null,
                                             title = title,
                                             description = description,
                                             priority = request.priority.name,
@@ -797,13 +809,17 @@ class ProductionTaskRepositoryImpl(
         stageId: String?,
         incidentId: String?
     ): TaskCreateResult.ValidationFailure? {
-        val nonNullCount = listOfNotNull(orderId, orderItemId, stageId, incidentId).size
         val valid = when (scope) {
-            ProductionTaskScope.GENERAL -> nonNullCount == 0
-            ProductionTaskScope.ORDER -> orderId != null && nonNullCount == 1
-            ProductionTaskScope.ORDER_ITEM -> orderItemId != null && nonNullCount == 1
-            ProductionTaskScope.PRODUCTION_STAGE -> stageId != null && nonNullCount == 1
-            ProductionTaskScope.INCIDENT -> incidentId != null && nonNullCount == 1
+            ProductionTaskScope.GENERAL ->
+                orderId == null && orderItemId == null && stageId == null && incidentId == null
+            ProductionTaskScope.ORDER ->
+                orderId != null && orderItemId == null && stageId == null && incidentId == null
+            ProductionTaskScope.ORDER_ITEM ->
+                orderItemId != null && stageId == null && incidentId == null
+            ProductionTaskScope.PRODUCTION_STAGE ->
+                stageId != null && incidentId == null
+            ProductionTaskScope.INCIDENT ->
+                incidentId != null && orderId == null && orderItemId == null && stageId == null
         }
         return if (!valid) {
             TaskCreateResult.ValidationFailure(

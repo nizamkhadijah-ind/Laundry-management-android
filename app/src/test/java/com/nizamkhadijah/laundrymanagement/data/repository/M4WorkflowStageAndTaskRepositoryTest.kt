@@ -83,7 +83,7 @@ class M4WorkflowStageAndTaskRepositoryTest {
             assertEquals(1L, wf.versionNumber)
             val stages = h.db.productionStageDao().listByWorkflowSync(setup.outcome.business.id, wf.id)
             assertEquals(CanonicalMediumStage.entries.map { it.name }, stages.map { it.stageCode })
-            assertEquals(CanonicalMediumStage.entries.map { it.sequenceNumber }, stages.map { it.sequenceNumber })
+            assertEquals(CanonicalMediumStage.entries.map { it.sequenceNumber.toLong() }, stages.map { it.sequenceNumber })
         }
     }
 
@@ -345,14 +345,82 @@ class M4WorkflowStageAndTaskRepositoryTest {
             assertTrue(inactiveAssignee is TaskCreateResult.ValidationFailure)
 
             // Cross-tenant incident rejected even with direct DB insert in Tenant B
+            val now = h.clockMillis.get()
+            h.db.customerDao().insertSync(
+                com.nizamkhadijah.laundrymanagement.data.local.entity.CustomerEntity(
+                    id = "cust-m4-b",
+                    businessId = h.bizBId,
+                    customerNumber = "PEL-00001",
+                    name = "Budi",
+                    normalizedName = "budi",
+                    phone = "0822222",
+                    normalizedPhone = "0822222",
+                    status = com.nizamkhadijah.laundrymanagement.domain.model.CustomerStatus.ACTIVE.name,
+                    createdAt = now,
+                    updatedAt = now
+                )
+            )
+            h.db.serviceCategoryDao().insertSync(
+                com.nizamkhadijah.laundrymanagement.data.local.entity.ServiceCategoryEntity(
+                    id = "cat-m4-b",
+                    businessId = h.bizBId,
+                    name = "Layanan",
+                    code = "LAYANAN",
+                    status = com.nizamkhadijah.laundrymanagement.domain.model.CatalogStatus.ACTIVE.name,
+                    createdAt = now,
+                    updatedAt = now
+                )
+            )
+            h.db.serviceDao().insertSync(
+                com.nizamkhadijah.laundrymanagement.data.local.entity.ServiceEntity(
+                    id = "svc-pcs-m4-b",
+                    businessId = h.bizBId,
+                    categoryId = "cat-m4-b",
+                    serviceCode = "JAKET_PCS",
+                    name = "Cuci Jaket",
+                    unitCode = com.nizamkhadijah.laundrymanagement.domain.model.ServiceUnitCode.PCS.name,
+                    pricingMode = com.nizamkhadijah.laundrymanagement.domain.model.ServicePricingMode.PER_UNIT.name,
+                    basePrice = 15_000L,
+                    status = com.nizamkhadijah.laundrymanagement.domain.model.CatalogStatus.ACTIVE.name,
+                    createdAt = now,
+                    updatedAt = now
+                )
+            )
+            DomainCRepositorySupport.seedDefaultMediumWorkflowForTesting(
+                database = h.db,
+                businessId = h.bizBId,
+                actorUserId = h.ownerBId,
+                nowUtcMillis = now
+            )
+            h.seedH2UnlimitedLicense(h.bizBId)
+            h.switchToOwnerB()
+            val orderBRes = h.createOrderCreationRepo().createOrder(
+                OrderCreateRequest(
+                    businessId = h.bizBId,
+                    customerId = "cust-m4-b",
+                    idempotencyKey = "ord-m4-b-1",
+                    items = listOf(OrderCreateItemInput(serviceId = "svc-pcs-m4-b", quantity = 1L))
+                )
+            ) as OrderCreationResult.Created
             val incBId = "inc-b-1"
             h.db.openHelper.writableDatabase.execSQL(
                 """
                 INSERT INTO incidents (id, business_id, order_id, order_item_id, incident_number, idempotency_key, payload_hash, incident_type, severity, status, description, resolution_summary, reported_by_user_id, assigned_to_user_id, resolved_by_user_id, resolved_at, created_at, updated_at)
-                VALUES (?, ?, ?, NULL, 'INC-000001', 'k', 'h', 'OTHER', 'LOW', 'OPEN', 'd', NULL, ?, NULL, NULL, NULL, 1000, 1000)
+                VALUES (?, ?, ?, NULL, 'INC-000001', 'k', ?, 'OTHER', 'LOW', 'OPEN', 'd', NULL, ?, NULL, NULL, NULL, 1000, 1000)
                 """.trimIndent(),
-                arrayOf(incBId, h.bizBId, order.id, h.ownerBId)
+                arrayOf(incBId, h.bizBId, orderBRes.order.id, "a".repeat(64), h.ownerBId)
             )
+            h.switchToOwnerA()
+            val crossIncident = h.taskRepo.createTask(
+                CreateProductionTaskRequest(
+                    idempotencyKey = "tsk-cross-inc",
+                    taskType = ProductionTaskType.FOLLOW_UP,
+                    taskScope = ProductionTaskScope.INCIDENT,
+                    incidentId = incBId,
+                    title = "Cross-tenant incident"
+                )
+            )
+            assertTrue(crossIncident is TaskCreateResult.ValidationFailure)
 
             // Valid create + DEC-146 replay & conflict
             val createReq = CreateProductionTaskRequest(

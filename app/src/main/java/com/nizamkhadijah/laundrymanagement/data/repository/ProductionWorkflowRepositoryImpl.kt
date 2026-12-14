@@ -274,7 +274,7 @@ class ProductionWorkflowRepositoryImpl(
                                                     workflowId = newWorkflowId,
                                                     stageCode = canonical.name,
                                                     stageName = stageName,
-                                                    sequenceNumber = canonical.sequenceNumber,
+                                                    sequenceNumber = canonical.sequenceNumber.toLong(),
                                                     isRequired = 1,
                                                     isActive = if (isActive) 1 else 0,
                                                     createdAt = now

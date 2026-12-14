@@ -357,6 +357,141 @@ object AuditPayloadSerializer {
             "idempotency_key",
             "payload_hash",
             "estimated_completion_at"
+        ),
+        AuditAction.PRODUCTION_WORKFLOW_SEEDED to setOf(
+            "workflow_id",
+            "workflow_type",
+            "version_number",
+            "stage_count"
+        ),
+        AuditAction.PRODUCTION_WORKFLOW_CONFIGURED to setOf(
+            "workflow_id",
+            "previous_workflow_id",
+            "workflow_type",
+            "version_number",
+            "active_stage_codes",
+            "versioned_fork"
+        ),
+        AuditAction.PRODUCTION_PARTIAL_HANDOVER_POLICY_UPDATED to setOf(
+            "partial_handover_enabled"
+        ),
+        AuditAction.PRODUCTION_STAGE_REOPENED to setOf(
+            "order_id",
+            "order_item_id",
+            "stage_code",
+            "previous_status",
+            "new_status",
+            "previous_order_status",
+            "new_order_status"
+        ),
+        AuditAction.TASK_CREATED to setOf(
+            "task_code",
+            "task_type",
+            "task_scope",
+            "priority",
+            "status",
+            "idempotency_key",
+            "payload_hash"
+        ),
+        AuditAction.TASK_ASSIGNED to setOf(
+            "task_id",
+            "user_id",
+            "previous_assignee_user_id",
+            "status"
+        ),
+        AuditAction.TASK_STATUS_CHANGED to setOf(
+            "task_code",
+            "previous_status",
+            "new_status",
+            "completed_at"
+        ),
+        AuditAction.QC_RECORDED to setOf(
+            "order_id",
+            "order_item_id",
+            "attempt_number",
+            "check_status",
+            "finding_count",
+            "idempotency_key",
+            "payload_hash"
+        ),
+        AuditAction.QC_FINDING_RESOLVED to setOf(
+            "quality_check_id",
+            "finding_code",
+            "previous_status",
+            "new_status",
+            "resolution_notes"
+        ),
+        AuditAction.QC_FINDING_ACCEPTED to setOf(
+            "quality_check_id",
+            "finding_code",
+            "previous_status",
+            "new_status",
+            "resolution_notes"
+        ),
+        AuditAction.PRODUCTION_PACKING_CONFIRMED to setOf(
+            "order_id",
+            "previous_order_status",
+            "new_order_status",
+            "item_count"
+        ),
+        AuditAction.HANDOVER_EXECUTED to setOf(
+            "order_id",
+            "handover_number",
+            "handover_status",
+            "payment_override_used",
+            "previous_order_status",
+            "new_order_status",
+            "item_count",
+            "idempotency_key",
+            "payload_hash"
+        ),
+        AuditAction.HANDOVER_PAYMENT_OVERRIDDEN to setOf(
+            "order_id",
+            "handover_id",
+            "handover_number",
+            "payment_status",
+            "grand_total"
+        ),
+        AuditAction.HANDOVER_CANCELLED to setOf(
+            "order_id",
+            "handover_number",
+            "previous_handover_status",
+            "new_handover_status",
+            "previous_order_status",
+            "new_order_status"
+        ),
+        AuditAction.INCIDENT_REPORTED to setOf(
+            "incident_number",
+            "order_id",
+            "order_item_id",
+            "incident_type",
+            "severity",
+            "status",
+            "idempotency_key",
+            "payload_hash"
+        ),
+        AuditAction.INCIDENT_STATUS_CHANGED to setOf(
+            "incident_number",
+            "event_type",
+            "previous_status",
+            "new_status",
+            "assigned_to_user_id",
+            "resolution_summary"
+        ),
+        AuditAction.REWORK_CREATED to setOf(
+            "order_id",
+            "order_item_id",
+            "incident_id",
+            "source_quality_check_id",
+            "rework_type",
+            "status",
+            "idempotency_key",
+            "payload_hash"
+        ),
+        AuditAction.REWORK_STATUS_CHANGED to setOf(
+            "previous_status",
+            "new_status",
+            "completed_at"
         )
     )
 

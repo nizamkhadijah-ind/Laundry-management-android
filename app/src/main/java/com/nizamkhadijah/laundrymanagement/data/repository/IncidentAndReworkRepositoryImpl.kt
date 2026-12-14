@@ -196,7 +196,7 @@ class IncidentAndReworkRepositoryImpl(
                                             newStatus = IncidentStatus.OPEN.name,
                                             decisionType = null,
                                             performedByUserId = authorized.actor.id,
-                                            notes = description,
+                                            description = description,
                                             createdAt = now
                                         )
                                         incidentEventDao.insertSync(IncidentAndReworkWriteAccess, reportedEvent)
@@ -448,7 +448,7 @@ class IncidentAndReworkRepositoryImpl(
                                             newStatus = request.newStatus.name,
                                             decisionType = request.decisionType?.name,
                                             performedByUserId = authorized.actor.id,
-                                            notes = cleanNotes ?: finalSummary,
+                                            description = cleanNotes ?: finalSummary,
                                             createdAt = now
                                         )
                                         incidentEventDao.insertSync(IncidentAndReworkWriteAccess, eventEntity)

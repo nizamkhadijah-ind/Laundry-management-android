@@ -250,14 +250,18 @@ class ProductionStageRepositoryImpl(
                 withContext(ioDispatcher) {
                     coroutineContext.ensureActive()
                     try {
-                        when (
-                            val execution = sessionStore.executeWithVerifiedLease(lease) {
-                                database.runInTransaction(
-                                    Callable {
+                        val execution = sessionStore.executeWithVerifiedLease(lease) {
+                            database.runInTransaction(
+                                Callable {
+                                        val requiredPerm = if (targetTransition == TransitionMode.REOPEN) {
+                                            PermissionCode.PRODUCTION_STAGE_REOPEN
+                                        } else {
+                                            PermissionCode.PRODUCTION_STAGE_UPDATE
+                                        }
                                         val auth = DomainCRepositorySupport.validateActorAndPermissionInTxSync(
                                             database = database,
                                             session = session,
-                                            requiredAnyOfPermissions = setOf(PermissionCode.PRODUCTION_STAGE_UPDATE)
+                                            requiredAnyOfPermissions = setOf(requiredPerm)
                                         )
                                         if (auth is DomainCActorAuthResult.Denied) {
                                             return@Callable StageTransitionResult.AuthorizationFailure(auth.reason, auth.message)
@@ -272,8 +276,9 @@ class ProductionStageRepositoryImpl(
 
                                         // DEC-150: HANDED_OVER is system-managed only; manual transition is strictly blocked.
                                         if (stage.stageCodeSnapshot == CanonicalMediumStage.HANDED_OVER_CODE) {
-                                            return@Callable StageTransitionResult.StateConflict(
-                                                "Tahapan HANDED_OVER dikelola sistem melalui proses serah terima dan tidak dapat diubah secara manual."
+                                            return@Callable StageTransitionResult.ValidationFailure(
+                                                field = "order_item_production_stage_id",
+                                                message = "Tahapan HANDED_OVER dikelola sistem melalui proses serah terima dan tidak dapat diubah secara manual."
                                             )
                                         }
 
@@ -407,7 +412,7 @@ class ProductionStageRepositoryImpl(
                                                 businessId = businessId,
                                                 actorUserId = authorized.actor.id,
                                                 action = AuditAction.PRODUCTION_STAGE_REOPENED,
-                                                entityType = AuditEntityType.ORDER_ITEM_PRODUCTION_STAGE,
+                                                entityType = AuditEntityType.ORDER_ITEM_STAGE,
                                                 entityId = stage.id,
                                                 afterFields = mapOf(
                                                     "order_id" to stage.orderId,
@@ -434,7 +439,7 @@ class ProductionStageRepositoryImpl(
                                     }
                                 )
                             }
-                        ) {
+                        when (execution) {
                             is LeaseExecutionResult.Executed -> execution.value
                             is LeaseExecutionResult.Invalidated -> StageTransitionResult.AuthorizationFailure(
                                 reason = mapInvalidationReason(execution.reason),

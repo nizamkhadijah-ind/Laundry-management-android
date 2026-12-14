@@ -291,7 +291,7 @@ class QualityControlRepositoryImpl(
             targetStatus = QcFindingResolutionStatus.RESOLVED,
             notes = notes,
             requireActiveOwner = false,
-            permissions = setOf(PermissionCode.PRODUCTION_QC_RECORD, PermissionCode.PRODUCTION_QC_ACCEPT),
+            permissions = setOf(PermissionCode.PRODUCTION_QC_RECORD, PermissionCode.PRODUCTION_QC_ACCEPT_FINDING),
             auditAction = AuditAction.QC_FINDING_RESOLVED
         )
     }
@@ -311,7 +311,7 @@ class QualityControlRepositoryImpl(
             targetStatus = QcFindingResolutionStatus.ACCEPTED,
             notes = notes,
             requireActiveOwner = true,
-            permissions = setOf(PermissionCode.PRODUCTION_QC_ACCEPT),
+            permissions = setOf(PermissionCode.PRODUCTION_QC_ACCEPT_FINDING),
             auditAction = AuditAction.QC_FINDING_ACCEPTED
         )
     }
@@ -396,7 +396,7 @@ class QualityControlRepositoryImpl(
                                             database = database,
                                             businessId = businessId,
                                             actorUserId = authorized.actor.id,
-                                            action = AuditAction.PACKING_CONFIRMED,
+                                            action = AuditAction.PRODUCTION_PACKING_CONFIRMED,
                                             entityType = AuditEntityType.ORDER,
                                             entityId = order.id,
                                             afterFields = mapOf(

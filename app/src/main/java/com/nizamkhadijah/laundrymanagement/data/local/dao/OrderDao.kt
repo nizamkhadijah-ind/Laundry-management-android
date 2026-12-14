@@ -8,6 +8,7 @@ import com.nizamkhadijah.laundrymanagement.data.local.entity.OrderAdjustmentEnti
 import com.nizamkhadijah.laundrymanagement.data.local.entity.OrderEntity
 import com.nizamkhadijah.laundrymanagement.data.local.entity.OrderItemEntity
 import com.nizamkhadijah.laundrymanagement.data.repository.B10OrderDaoWriteAccess
+import com.nizamkhadijah.laundrymanagement.data.repository.DomainCOrderStatusWriteAccess
 import com.nizamkhadijah.laundrymanagement.data.repository.OrderCreationRepositoryImpl
 
 /**
@@ -28,6 +29,26 @@ abstract class OrderDao {
 
     @Insert(onConflict = OnConflictStrategy.ABORT)
     protected abstract fun insertOrderAdjustmentsRawSync(entities: List<OrderAdjustmentEntity>)
+
+    @Query(
+        """
+        UPDATE orders
+        SET order_status = :orderStatus,
+            actual_completed_at = :actualCompletedAt,
+            handed_over_at = :handedOverAt,
+            updated_at = :updatedAt
+        WHERE business_id = :businessId
+          AND id = :orderId
+        """
+    )
+    protected abstract fun updateOrderStatusAndCompletionRawSync(
+        businessId: String,
+        orderId: String,
+        orderStatus: String,
+        actualCompletedAt: Long?,
+        handedOverAt: Long?,
+        updatedAt: Long
+    ): Int
 
     @RepositoryOnlyOrderDaoWrite
     @OptIn(RepositoryOnlyOrderDaoWrite::class)
@@ -65,6 +86,27 @@ abstract class OrderDao {
         }
         if (entities.isEmpty()) return
         insertOrderAdjustmentsRawSync(entities)
+    }
+
+    @RepositoryOnlyDomainCOrderStatusWrite
+    @OptIn(RepositoryOnlyDomainCOrderStatusWrite::class)
+    internal fun updateOrderStatusAndCompletionSync(
+        @Suppress("UNUSED_PARAMETER") access: DomainCOrderStatusWriteAccess,
+        businessId: String,
+        orderId: String,
+        orderStatus: String,
+        actualCompletedAt: Long?,
+        handedOverAt: Long?,
+        updatedAt: Long
+    ): Int {
+        return updateOrderStatusAndCompletionRawSync(
+            businessId = businessId,
+            orderId = orderId,
+            orderStatus = orderStatus,
+            actualCompletedAt = actualCompletedAt,
+            handedOverAt = handedOverAt,
+            updatedAt = updatedAt
+        )
     }
 
     @Query("SELECT * FROM orders WHERE id = :orderId LIMIT 1")
@@ -125,6 +167,24 @@ abstract class OrderDao {
         businessId: String,
         orderId: String
     ): List<OrderItemEntity>
+
+    @Query(
+        """
+        SELECT * FROM order_items
+        WHERE business_id = :businessId
+          AND id = :orderItemId
+        LIMIT 1
+        """
+    )
+    abstract fun getOrderItemByIdSync(
+        businessId: String,
+        orderItemId: String
+    ): OrderItemEntity?
+
+    fun getItemByIdSync(
+        businessId: String,
+        orderItemId: String
+    ): OrderItemEntity? = getOrderItemByIdSync(businessId, orderItemId)
 
     @Query(
         """
