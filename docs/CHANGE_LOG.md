@@ -453,3 +453,9 @@ Run push `48569488772` pada commit `56eacca6fa8c45e3cf2439e49f4b2bc38f12fd13` se
 
 - DEC-151 menetapkan pembatalan handover sebagai aksi beralasan, default OWNER-only (employee perlu permission A3), idempotent, dan atomik bersama C11/C12/C3/C4/B10 serta A6 audit.
 - DOC-048, DOC-050, DOC-052 dan Verification Matrix diselaraskan. Tidak ada kolom baru, perubahan schema, implementasi, migration, test, CI, atau uji fisik yang dilakukan.
+
+
+### 14 Desember 2026 — Integritas detail handover C12
+
+- DEC-152 menetapkan UNIQUE `(business_id,order_id,handover_id,order_item_id)` agar satu handover hanya memiliki satu baris agregat per item.
+- DOC-029, DOC-049, DOC-050, DOC-051 dan DOC-052 diselaraskan. Tidak ada kolom/tabel baru, implementasi, migration, test, CI, atau uji fisik yang dijalankan.
