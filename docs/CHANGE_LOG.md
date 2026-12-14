@@ -469,3 +469,11 @@ Run push `48569488772` pada commit `56eacca6fa8c45e3cf2439e49f4b2bc38f12fd13` se
 - Batas evidensi dicatat: alur pesanan belum tersedia untuk checklist UI pesanan, sehingga perubahan dokumentasi ini tidak mengklaim enam skenario telah dieksekusi pada perangkat fisik. Unit test kalkulator dan verifikasi integrasi saat alur pesanan tersedia tetap menjadi bukti teknis terpisah.
 - Hanya dokumentasi status yang diubah; tidak ada source aplikasi, database, migration, build, test, atau workflow CI yang dijalankan.
 
+### 15 Desember 2026 — Penyelarasan spesifikasi C16 dan migration v11
+
+- Menambahkan DEC-155 untuk memisahkan migration C16 v10→v11 dan menggeser Domain D ke v11→v12 serta Domain G ke v12→v13. DEC-155 menggantikan hanya alokasi versi Domain D/G pada jadwal lama DEC-127.
+- Menambahkan DEC-156 dan spesifikasi C16 order_handover_cancellations sebagai persistent idempotency record pembatalan C11.
+- Menyelaraskan ERD, Master Table Inventory, Data Dictionary, spesifikasi fisik Domain C, dokumen M4 DOC-049–052, migration plan, risk register, verification matrix, dan pending migration register.
+- Baseline terencana setelah C16: 179 identitas fisik (147 LOCAL + 32 SERVER; 178 nama berbeda), Domain C 16 identitas. C16 belum diimplementasikan dan tidak dihitung sebagai schema terverifikasi.
+- Migration v9→v10 tetap dipertahankan sebagai schema v10 M4 yang telah diimplementasikan dan CI #701 sukses; physical migration acceptance masih pending.
+- Dokumentasi saja; tidak ada source code, Room schema, Entity, DAO, repository, migration v10→v11, test, build, atau workflow yang dijalankan.

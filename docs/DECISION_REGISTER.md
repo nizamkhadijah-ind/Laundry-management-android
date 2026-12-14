@@ -436,3 +436,17 @@ Status: **APPROVED-USER — delegated technical recommendation**. Keputusan ini 
 | ID | Keputusan | Status | Sumber |
 |---|---|---|---|
 | DEC-154 | Migration Room v9→v10 hanya boleh dilanjutkan bila tidak ada order B10 dengan order_status selain HANDED_OVER atau CANCELLED. Jika masih ada order aktif (termasuk RECEIVED, IN_PROGRESS, READY_FOR_HANDOVER, atau PARTIALLY_HANDED_OVER), migration wajib gagal sebelum membuat/mengubah objek v10 dan seluruh transaksi migration rollback sehingga database tetap v9 yang dapat dibuka oleh versi aplikasi sebelumnya. Pemilik harus menyelesaikan atau membatalkan seluruh order aktif pada versi lama, membuat backup terverifikasi, lalu mengulang upgrade. Migration tidak membuat C3 snapshot untuk order historis, tidak mengubah B10 status, dan tidak mengarang status produksi. Order terminal tetap tersimpan dan dapat dibaca sebagai histori. Gate ini harus diuji pada upgrade v9 dengan nol order aktif, satu order aktif per status, serta campuran terminal+aktif; tidak boleh ada partial schema/seed setelah penolakan. | APPROVED-BASELINE — rekomendasi teknis didelegasikan; memilih fail-safe daripada merekayasa histori produksi | Penyelesaian DEC-OPEN-20, 14 Desember 2026 |
+
+## DEC-155 — Urutan migration setelah penambahan C16
+
+| ID | Keputusan | Status | Sumber |
+|---|---|---|---|
+| DEC-155 | Tambahkan C16 secara terisolasi melalui migration v10→v11 setelah schema v10 M4 (C1–C8 dan C11–C15). Domain D bergeser menjadi v11→v12 dan Domain G1/G2 menjadi v12→v13. Migration v1→v10 tidak diubah atau dinomori ulang. DEC-155 menggantikan hanya alokasi nomor/urutan Domain D/G pada jadwal lama DEC-127; kontrak bisnis, ownership, dan schema Domain D/G tetap. Jangan gabungkan C16 dan Domain D dalam satu migration. | APPROVED-BASELINE — rekomendasi teknis didelegasikan pengguna, 15 Desember 2026 | Audit idempotensi C11 dan penyelarasan schema v10 |
+
+## DEC-156 — Persistensi idempotensi pembatalan handover melalui C16
+
+| ID | Keputusan | Status | Sumber |
+|---|---|---|---|
+| DEC-156 | Tambahkan tabel Domain C/LOCAL C16 order_handover_cancellations melalui migration v10→v11 sebagai catatan permanen setiap pembatalan handover yang berhasil. Kolom minimum: id, business_id, handover_id, idempotency_key, payload_hash, reason, cancelled_by_user_id, created_at. Terapkan UNIQUE (business_id,id), UNIQUE (business_id,idempotency_key), UNIQUE (business_id,handover_id), composite FK tenant-aware ke C11 (business_id,id) dan A2 (business_id,id), CHECK hash SHA-256 lowercase 64 hex serta reason/key nonblank, dan append-only. Key/hash sama = replay; key sama/hash berbeda = idempotency conflict; key berbeda untuk handover CANCELLED = state conflict. Insert C16, transisi C11, recalculation C12, lifecycle C3/C4, update B10, dan audit A6 satu transaksi atomik. A6 tetap audit trail, bukan idempotency store. Canonical hashing mengikuti DEC-146. | APPROVED-BASELINE — rekomendasi teknis didelegasikan pengguna, 15 Desember 2026; implementasi dan TECH-VERIFY belum dilakukan | Audit skema C11/A6 dan kontrak DEC-151 |
+
+Batas DEC-155/156: persetujuan spesifikasi dan urutan migration saja. Tidak mengklaim C16 Entity/DAO/repository/DDL, migration v10→v11, tests, CI, atau uji fisik telah dibuat atau lulus.
