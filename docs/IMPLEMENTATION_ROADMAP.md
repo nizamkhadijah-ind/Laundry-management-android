@@ -185,29 +185,36 @@ Uji fisik:
 
 ## M4 — Produksi, QC, insiden, dan serah terima
 
-Ruang lingkup:
-- Workflow dan snapshot tahapan.
-- Event perubahan tahap dan penanggung jawab.
-- QC lulus/gagal dan temuan.
-- Insiden dan lampiran opsional.
-- Penyimpanan barang siap ambil.
-- Serah terima penuh; pengambilan sebagian jika kebijakan diaktifkan.
-- Riwayat item yang sudah diserahkan.
+**Kontrak dokumen M4:** DOC-038 (Business Rules & Functional Specification), DOC-039 (Data Dictionary Finalization), DOC-040 (Physical Database Finalization), DOC-041 (Migration & Compatibility Plan), dan DOC-042 (Test Strategy & Acceptance Matrix). Gunakan juga DOC-029/DOC-036/DOC-037 sebagai spesifikasi fisik dan keputusan teknis pengikat.
+
+Ruang lingkup M4 Core:
+- C1–C8 dan C11–C15 (13 tabel LOCAL).
+- Preset workflow Simple/Medium/Detailed; Medium default (DEC-092); stage toggles dan snapshot per order item.
+- Task/assignment, event tahapan append-only, QC per item dan attempt history, insiden/event, rework.
+- Packing/ready gate dan serah terima penuh.
+- Partial handover OFF secara default; Owner dapat mengaktifkan sesuai DEC-093.
+- Domain C tidak menulis ledger Domain D/E. Full handover menghasilkan fakta pemicu poin sekali melalui Domain E; partial handover tidak memberi poin.
+- C9/C10 (storage location) tetap MVP Lanjutan, bukan M4 Core.
+- Foto/lampiran insiden tidak masuk M4 Core; belum ada kontrak storage, retention, backup, offline dan lifecycle file yang disetujui.
 
 Kriteria penerimaan:
-- Perubahan tahap terlacak.
-- Workflow lama tidak berubah karena pengaturan baru.
-- QC gagal dapat mengembalikan pekerjaan ke tahap yang sesuai.
-- Pengambilan sebagian tidak melebihi kuantitas.
-- Pesanan dianggap selesai diserahkan hanya saat seluruh item terpenuhi.
-- Insiden tidak otomatis mengubah keuangan.
+- Snapshot order lama tidak berubah setelah konfigurasi workflow diedit.
+- Stage/event, incident/event, QC/finding, dan handover/detail atomik serta dapat ditelusuri.
+- Rework memiliki tepat satu sumber (incident XOR QC) dan tetap pada order/item asal.
+- Packing menolak required stage belum selesai, QC FAIL yang belum didisposisi, active rework, dan incident yang memblokir.
+- Handover menggunakan gram aktual untuk KG dan integer quantity untuk layanan non-KG; agregat tidak melebihi sisa.
+- Payment override hanya OWNER aktif dengan reason; payment gate tidak menganggap offline sebagai bukti lunas.
+- Full handover mengubah status melalui kontrak Domain B dan memicu Domain E tepat sekali; partial tidak memicu poin.
+- C tidak mengubah saldo/ledger D atau E.
 
 Uji fisik:
-- Alur proses normal.
-- QC gagal dan pengerjaan ulang.
-- Insiden dengan foto.
-- Pengambilan sebagian dan pelunasan/serah terima penuh.
-- Restart di tengah proses.
+- Alur produksi normal, QC FAIL → rework → QC PASS.
+- Coba skip required stage, duplicate task assignment, incident/reopen, dan packing gate.
+- Handover KG dan non-KG, partial OFF/ON, override Owner, serta dua aksi handover bersamaan.
+- Force close/restart di antara perubahan state dan saat offline.
+- Uji akun Owner/Cashier/Production serta histori setelah aplikasi dibuka kembali.
+
+**Migration M4:** Room v9→v10. Dilarang mengubah migration v1–v9. Lihat DOC-041.
 
 ## M5 — Keuangan MVP dan nota (sub-milestone bertahap)
 
