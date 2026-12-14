@@ -80,7 +80,8 @@ Binding per DEC-086–088, DEC-107 and DOC-037:
 - C5: UNIQUE(business_id,id), UNIQUE(business_id,idempotency_key).
 - C7: UNIQUE(business_id,id), UNIQUE(business_id,order_id,order_item_id,id), UNIQUE(business_id,idempotency_key).
 - C11: UNIQUE(business_id,id), UNIQUE(business_id,order_id,id), UNIQUE(business_id,idempotency_key).
-- C13: UNIQUE(business_id,id), UNIQUE(business_id,order_id,id), UNIQUE(business_id,idempotency_key).\n- C15: UNIQUE(business_id,id), UNIQUE(business_id,idempotency_key).
+- C13: UNIQUE(business_id,id), UNIQUE(business_id,order_id,id), UNIQUE(business_id,idempotency_key).
+- C15: UNIQUE(business_id,id), UNIQUE(business_id,idempotency_key).
 
 Required composite FKs:
 - C2 → C1 by (business_id,workflow_id).
