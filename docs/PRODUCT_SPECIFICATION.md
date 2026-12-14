@@ -115,7 +115,7 @@ Pembuatan pesanan meliputi pelanggan, satu atau lebih layanan, kuantitas/berat, 
 - Pengemasan sederhana termasuk operasional; lokasi simpan opsional. Barcode/rak bukan MVP.
 - Pengambilan sebagian dapat diaktifkan per konfigurasi. Setiap serah-terima mencatat item/kuantitas/waktu/staf. Pesanan belum dianggap selesai sampai seluruh barang diserahkan.
 - Default pembayaran lunas sebelum serah-terima; pemilik/staf berizin dapat mengizinkan serah-terima belum lunas.
-- Poin pelanggan dan mitra diberikan setelah full handover, sekali per pesanan.
+- Pada milestone loyalty Domain E mendatang, poin pelanggan dan mitra dapat diberikan setelah full handover, paling banyak sekali per pesanan. Earning ini tidak aktif pada rilis MVP awal sesuai DEC-147.
 - Pesanan terbengkalai: pengingat dan biaya penyimpanan opsional; tidak ada pembuangan otomatis.
 
 ## 10. Nota dan komunikasi
@@ -171,7 +171,7 @@ WhatsApp:
 - Program membership laundry terpisah dari program mitra parfum.
 - Level, kriteria naik level, diskon, poin, hadiah, masa berlaku, dan penukaran dapat dikonfigurasi.
 - Keikutsertaan opsional; persetujuan marketing terpisah.
-- Poin diberikan setelah full handover, sekali per pesanan, berdasarkan nilai eligible dan aturan snapshot.
+- Pada milestone loyalty Domain E mendatang, poin dapat diberikan setelah full handover, sekali per pesanan, berdasarkan nilai eligible dan aturan snapshot. Earning dan redemption ditunda dari rilis MVP awal sesuai DEC-147.
 - Pesanan batal/tidak diserahterimakan tidak memperoleh poin.
 - Reward melalui persetujuan; poin dipotong setelah disetujui. Penolakan tidak memotong poin; pembatalan setelah potong harus reversal tercatat.
 
@@ -183,7 +183,7 @@ WhatsApp:
 - Setelah masa tenggang, fungsi mitra dapat dinonaktifkan; data tetap dapat diekspor.
 - Pengembalian kredit berdasarkan alasan dan persetujuan pusat; tidak boleh edit saldo langsung.
 - Permintaan saat offline masuk antrean dan tetap pending sampai persetujuan pusat.
-- Poin mitra diberikan setelah full handover, sekali per pesanan.
+- Pada milestone loyalty Domain E mendatang, poin mitra dapat diberikan setelah full handover, sekali per pesanan; tidak aktif pada rilis MVP awal sesuai DEC-147.
 - Penukaran kelebihan kredit menjadi parfum direncanakan dapat memperoleh poin seperti pembelian parfum. Sesuai DEC-148, earning ini ditunda ke milestone loyalty Domain E setelah MVP; basis ekonomi, batas, eligibility, anti-double-counting, fulfillment, reversal, dan approval pusat harus ditetapkan sebelum aktivasi.
 
 ## 14. Promosi dan segmentasi
@@ -277,3 +277,8 @@ Dokumen ini mencatat seluruh rancangan produk, bukan instruksi membangun semuany
 
 ## R-FIN-07 — keputusan konseptual final (10 Desember 2026)
 Kas kecil menggunakan akun PETTY_CASH; top-up melalui transfer internal; pengeluaran melalui expenses/expense_payment_allocations; cash count disimpan pada D23 cash_counts sebagai snapshot dan selisih yang disetujui owner memakai account_adjustments. Kontribusi modal, return modal, prive, pinjaman pemilik, dan pembayaran kembali memakai D22 owner_funding_transactions serta FK sumber ketujuh financial_transactions. Klasifikasi ekuitas/kewajiban dipisahkan dari pendapatan/biaya. Status spesifikasi selesai; DDL, constraints, atomicity/idempotency, reversal, dan pengujian teknis tetap terbuka.
+
+
+### Addendum keputusan scope loyalty — DEC-147/148 (14 Desember 2026)
+
+Loyalty pelanggan/mitra, point earning, dan redemption tetap merupakan kapabilitas produk fase lanjutan, bukan bagian rilis MVP awal. DEC-147 menunda earning pelanggan/mitra setelah full handover dan redemption ke milestone Domain E setelah MVP. DEC-148 menunda point earning dari credit-to-perfume exchange; sebelum aktivasi wajib diputuskan basis nilai ekonomi, rasio/batas, eligibility, anti-double-counting, fulfillment, cancellation/reversal, approval pusat, dan idempotency. Kredit transaksi dan poin tetap dua ledger berbeda. Jangan mengaktifkan UI, grant, atau redemption loyalty pada M4.
