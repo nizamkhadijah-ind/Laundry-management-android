@@ -160,3 +160,13 @@ Penutupan keputusan bisnis tidak menutup risiko implementasi: validasi kuantitas
 | R-M3-SERVER-03 | Credit restore/reversal and authoritative partner profile/rule synchronization | OPEN — SERVER CONTRACT/IMPLEMENTATION DEPENDENCY | Preserve append-only ledger and fail-closed behavior; define central approval and authenticated sync before production activation. |
 
 **Closed implementation gate:** M3-B0–B7 automated implementation gates are complete; commit `e0c3cd44d297fabc234befcabfb044b82cae3585` passed CI run #489 ([evidence](https://github.com/nizamkhadijah-ind/Laundry-management-android/actions/runs/49207097788)). This closes the implementation work recorded for M3-B7 only. It does not close R-M3-ACCEPT-01 or the server dependencies above.
+
+## Addendum risiko C16 / migration v11 — 15 Desember 2026
+
+| ID | Risiko/isu | Prioritas | Tindakan |
+|---|---|---|---|
+| R-M4-C16-01 | DEC-151 meminta retry pembatalan setelah process death mengembalikan hasil lama, tetapi schema v10 belum memiliki persistent cancellation idempotency store. | P1 / M4 blocker | Implementasikan C16 order_handover_cancellations melalui migration v10→v11 sesuai DEC-156; jangan menambah kolom C11 atau menggunakan A6 sebagai unique idempotency store. |
+| R-M4-C16-02 | C16 membutuhkan composite FK tenant-aware ke C11 dan A2; parent candidate keys harus dibuktikan pada schema v10. | P1 | Audit schema export v10; jika candidate key tidak tersedia, hentikan dan rancang perubahan parent key/migration terkontrol. |
+| R-M4-C16-03 | Urutan migration Domain D/G terdampak penambahan v10→v11. | P1 | Terapkan DEC-155: D v11→v12; G v12→v13. Jangan ubah migration v1→v10 atau gabungkan Domain C dan D. |
+
+Disposition: DEC-155/156 APPROVED AT SPECIFICATION LEVEL. Risiko tetap OPEN sampai C16 Entity/DAO/repository/DDL, migration, tests, CI, dan verifikasi fisik tersedia. Dokumentasi bukan bukti implementasi atau penutupan risiko.

@@ -2,7 +2,7 @@
 
 **Domain:** C / LOCAL SQLite Room  
 **Status:** SPECIFICATION-RESOLVED FOR CORE; DDL AND TECH-VERIFY OPEN  
-**Baseline:** Room v9. Target: Room v10 (M4).  
+**Riwayat baseline:** Room v9 sebelum M4. Schema v10 M4 telah diimplementasikan; addendum ini menetapkan perubahan terencana berikutnya ke v11 untuk C16.  
 **Normative:** DOC-029, DOC-036, DOC-037, DOC-049, DEC-086–088, DEC-092, DEC-093, DEC-107, DEC-146–152.
 
 ## 1. Scope
@@ -153,3 +153,13 @@ Therefore DOC-049 composite references to these parents have a real schema-v9 ca
 ## 13. Legacy-order migration precondition — DEC-154
 
 Before creating any C table, index, trigger, or workflow seed, v9→v10 must query B10 for an order whose order_status is not HANDED_OVER or CANCELLED. If one exists, abort the migration transaction with a deterministic, actionable error. The migration must not partially create C schema or seed rows. Do not mutate B10 or synthesize historical C3/C4 records. This gate is intentionally conservative; release instructions must tell the owner to finish/cancel active orders on the previous app version, verify a backup, and retry. The previous v9 application must still be able to reopen the unchanged database after a rejected upgrade.
+
+## 14. Addendum schema v11 — C16 (DEC-155/156)
+
+Schema v10 yang berisi C1–C8 dan C11–C15 tetap immutable sebagai hasil M4 awal. C16 order_handover_cancellations menjadi satu-satunya tambahan Domain C pada migration v10→v11. C16 memiliki UNIQUE (business_id,id), UNIQUE (business_id,idempotency_key), UNIQUE (business_id,handover_id), composite FK ke C11 dan A2, CHECK hash/reason/key, serta append-only enforcement.
+
+Sebelum implementasi, audit schema export v10 untuk memastikan candidate key C11 (business_id,id) dan A2 (business_id,id) tersedia. Jangan mengasumsikan atau melemahkan composite FK. Migration mempertahankan seluruh data v10, membuat hanya C16 dan objek pendukung, dan menghasilkan schema parity dengan fresh v11.
+
+C16 insert + C11 status transition + C12 aggregate recalc + C3/C4 lifecycle + B10 status + A6 audit wajib satu transaksi. Failure injection pada setiap write boundary harus membuktikan rollback penuh.
+
+Status: spesifikasi v11 disetujui; DDL/Room Entity/trigger/migration/runtime belum diimplementasikan.
