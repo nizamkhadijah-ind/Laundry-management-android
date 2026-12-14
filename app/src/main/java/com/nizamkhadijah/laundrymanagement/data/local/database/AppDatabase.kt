@@ -39,22 +39,35 @@ import com.nizamkhadijah.laundrymanagement.data.local.entity.CustomerFollowUpEnt
 import com.nizamkhadijah.laundrymanagement.data.local.entity.CustomerNoteEntity
 import com.nizamkhadijah.laundrymanagement.data.local.entity.CustomerPreferenceEntity
 import com.nizamkhadijah.laundrymanagement.data.local.entity.DocumentNumberSequenceEntity
+import com.nizamkhadijah.laundrymanagement.data.local.entity.IncidentEntity
+import com.nizamkhadijah.laundrymanagement.data.local.entity.IncidentEventEntity
 import com.nizamkhadijah.laundrymanagement.data.local.entity.LicenseCacheEntity
 import com.nizamkhadijah.laundrymanagement.data.local.entity.OnboardingProgressEntity
 import com.nizamkhadijah.laundrymanagement.data.local.entity.OrderAdjustmentEntity
 import com.nizamkhadijah.laundrymanagement.data.local.entity.OrderEntity
+import com.nizamkhadijah.laundrymanagement.data.local.entity.OrderHandoverEntity
+import com.nizamkhadijah.laundrymanagement.data.local.entity.OrderHandoverItemEntity
 import com.nizamkhadijah.laundrymanagement.data.local.entity.OrderItemEntity
+import com.nizamkhadijah.laundrymanagement.data.local.entity.OrderItemProductionStageEntity
 import com.nizamkhadijah.laundrymanagement.data.local.entity.OrderRevisionEntity
 import com.nizamkhadijah.laundrymanagement.data.local.entity.PartnerCreditLotEntity
 import com.nizamkhadijah.laundrymanagement.data.local.entity.PartnerCreditTransactionEntity
 import com.nizamkhadijah.laundrymanagement.data.local.entity.PartnerCreditUsageAllocationEntity
 import com.nizamkhadijah.laundrymanagement.data.local.entity.PartnerProgramRuleEntity
 import com.nizamkhadijah.laundrymanagement.data.local.entity.PerfumePartnerProfileEntity
+import com.nizamkhadijah.laundrymanagement.data.local.entity.ProductionStageEntity
+import com.nizamkhadijah.laundrymanagement.data.local.entity.ProductionStageEventEntity
+import com.nizamkhadijah.laundrymanagement.data.local.entity.ProductionWorkflowEntity
+import com.nizamkhadijah.laundrymanagement.data.local.entity.QualityCheckEntity
+import com.nizamkhadijah.laundrymanagement.data.local.entity.QualityCheckFindingEntity
 import com.nizamkhadijah.laundrymanagement.data.local.entity.RegisteredDeviceEntity
+import com.nizamkhadijah.laundrymanagement.data.local.entity.ReworkJobEntity
 import com.nizamkhadijah.laundrymanagement.data.local.entity.ServiceAdditionalFeeEntity
 import com.nizamkhadijah.laundrymanagement.data.local.entity.ServiceCategoryEntity
 import com.nizamkhadijah.laundrymanagement.data.local.entity.ServiceEntity
 import com.nizamkhadijah.laundrymanagement.data.local.entity.ServiceVariantEntity
+import com.nizamkhadijah.laundrymanagement.data.local.entity.TaskAssigneeEntity
+import com.nizamkhadijah.laundrymanagement.data.local.entity.TaskEntity
 import com.nizamkhadijah.laundrymanagement.data.local.entity.UserEntity
 import com.nizamkhadijah.laundrymanagement.data.local.entity.UserPermissionEntity
 import com.nizamkhadijah.laundrymanagement.data.local.entity.UserSessionEntity
@@ -87,9 +100,22 @@ import com.nizamkhadijah.laundrymanagement.data.local.entity.UserSessionEntity
         PartnerProgramRuleEntity::class,
         PartnerCreditLotEntity::class,
         PartnerCreditTransactionEntity::class,
-        PartnerCreditUsageAllocationEntity::class
+        PartnerCreditUsageAllocationEntity::class,
+        ProductionWorkflowEntity::class,
+        ProductionStageEntity::class,
+        OrderItemProductionStageEntity::class,
+        ProductionStageEventEntity::class,
+        TaskEntity::class,
+        TaskAssigneeEntity::class,
+        QualityCheckEntity::class,
+        QualityCheckFindingEntity::class,
+        OrderHandoverEntity::class,
+        OrderHandoverItemEntity::class,
+        IncidentEntity::class,
+        IncidentEventEntity::class,
+        ReworkJobEntity::class
     ],
-    version = 9,
+    version = 10,
     exportSchema = true
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -890,11 +916,13 @@ abstract class AppDatabase : RoomDatabase() {
             )
         ) + DomainBDatabaseContract.canonicalTriggerSpecs +
             DomainGDatabaseContract.canonicalTriggerSpecs +
-            DomainHAndEM3DatabaseContract.canonicalTriggerSpecs
+            DomainHAndEM3DatabaseContract.canonicalTriggerSpecs +
+            DomainCDatabaseContract.canonicalTriggerSpecs
 
         private val canonicalPartialIndexSpecs: List<ManagedPartialIndexSpec> =
             DomainBDatabaseContract.canonicalPartialIndexSpecs +
-                DomainHAndEM3DatabaseContract.canonicalPartialIndexSpecs
+                DomainHAndEM3DatabaseContract.canonicalPartialIndexSpecs +
+                DomainCDatabaseContract.canonicalPartialIndexSpecs
 
         internal fun canonicalTriggerSpecs(): List<ManagedTriggerSpec> = canonicalTriggerSpecs
 
