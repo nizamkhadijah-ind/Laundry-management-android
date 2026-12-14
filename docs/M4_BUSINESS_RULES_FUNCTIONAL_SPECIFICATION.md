@@ -122,7 +122,7 @@ Each handover stores order, handover number, recipient, recipient relationship i
 - When ON by Owner configuration, partial quantity is allowed.
 - Sum of active handovers cannot exceed ordered quantity.
 - Cancelled handovers do not count toward active quantity, but remain in history.
-- Cancellation/reversal must recalculate active quantity, per-item HANDED_OVER stage, and B10 order status in one transaction; preserve original records and append the required C4 REOPENED event if a completed item stage is no longer fully handed over.
+- Cancellation/reversal is default OWNER-only (employee requires explicit A3 permission), requires a non-empty reason, and must recalculate active quantity, per-item HANDED_OVER stage, and B10 order status in one transaction. Preserve original C11/C12 records; write A6 audit actor/time/target/reason atomically. Append C4 REOPENED with actor/reason if a completed item stage is no longer fully handed over (DEC-151).
 
 ### 8.4 Payment gate
 Normal handover requires B10.payment_status=`PAID` under the current DOC-037 implementation contract. `UNPAID` and `PARTIAL` are both not-PAID states. If not PAID, handover is allowed only when `payment_override_used=1`, `override_reason` is non-empty, and the actor is an active OWNER. Unknown/unavailable payment state fails closed; offline is not proof of payment.
@@ -232,6 +232,7 @@ Before DOC-048 can be marked FINAL:
 4. DEC-OPEN-18 is CLOSED at specification level by DEC-149. Domain D runtime enforcement, DDL and test evidence remain TECH-VERIFY work; Domain C only consumes B10.payment_status.
 5. DEC-OPEN-19 remains OPEN for Simple/Detailed preset composition. M4 may implement only the fully specified Medium preset and Owner pre-order stage toggles.
 6. DEC-OPEN-20 remains OPEN for orders created before M4 activation; no historical workflow snapshot may be invented.
+7. DEC-151 requires reasoned, idempotent, A6-audited handover cancellation in the same transaction as C11/C12/C3/C4/B10 changes.
 
 **Closed in this revision:** (1) Domain B B10 order_status mapping is reconciled against DATA_DICTIONARY_FINAL.md: READY_FOR_HANDOVER, PARTIALLY_HANDED_OVER, HANDED_OVER; payment_status UNPAID/PARTIAL/PAID. (2) Domain A role/permission contract is reconciled: persisted roles remain OWNER/EMPLOYEE; Cashier/Production are employee permission presets; OWNER-only guards cannot be delegated. (3) Domain D payment gate is reconciled: C reads B10.payment_status, whose source is confirmed D3 plus valid D4 allocations; C11 Owner override is operational only and never mutates D ledger. (4) Domain E ownership is reconciled: C persists durable full-handover fact; E alone owns point ledger writes. Point formula and E loyalty activation remain outside M4 and are deferred to the later Domain E milestone under DEC-147; credit-to-perfume exchange earning is deferred under DEC-148. B10 post-refund payment-status semantics are specification-resolved under DEC-149; physical enforcement remains TECH-VERIFY OPEN. Field-by-field physical verification remains open.
 
