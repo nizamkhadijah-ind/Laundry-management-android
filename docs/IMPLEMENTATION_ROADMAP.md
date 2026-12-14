@@ -189,7 +189,7 @@ Uji fisik:
 
 Ruang lingkup M4 Core:
 - C1–C8 dan C11–C15 (13 tabel LOCAL).
-- Preset workflow Simple/Medium/Detailed; Medium default (DEC-092); stage toggles dan snapshot per order item.
+- Workflow Medium default dengan urutan DEC-092/150; Owner dapat enable/disable pre-handover stage untuk order baru. Simple/Detailed belum boleh ditawarkan sampai DEC-OPEN-19 ditutup; HANDED_OVER adalah stage system-managed.
 - Task/assignment, event tahapan append-only, QC per item dan attempt history, insiden/event, rework.
 - Packing/ready gate dan serah terima penuh.
 - Partial handover OFF secara default; Owner dapat mengaktifkan sesuai DEC-093.
@@ -201,8 +201,8 @@ Kriteria penerimaan:
 - Snapshot order lama tidak berubah setelah konfigurasi workflow diedit.
 - Stage/event, incident/event, QC/finding, dan handover/detail atomik serta dapat ditelusuri.
 - Rework memiliki tepat satu sumber (incident XOR QC) dan tetap pada order/item asal.
-- Packing menolak required stage belum selesai, QC FAIL yang belum didisposisi, active rework, dan incident yang memblokir.
-- Handover menggunakan gram aktual untuk KG dan integer quantity untuk layanan non-KG; agregat tidak melebihi sisa.
+- Packing menolak required pre-handover stage belum selesai (HANDED_OVER dikecualikan), QC FAIL yang belum didisposisi, active rework, dan incident yang memblokir.
+- Handover menggunakan gram aktual untuk KG dan integer quantity untuk layanan non-KG; agregat tidak melebihi sisa. Stage HANDED_OVER maju hanya dari transaksi C11/C12 dan tidak menjadi gate sebelum handover.
 - Payment override hanya OWNER aktif dengan reason; payment gate tidak menganggap offline sebagai bukti lunas.
 - Full handover mengubah status melalui kontrak Domain B dan menyimpan fakta yang dapat diproses Domain E idempotently; partial tidak eligible poin. M4 tidak mengklaim grant; earning poin pelanggan/mitra tidak tersedia pada rilis MVP awal dan menunggu milestone Domain E sesuai DEC-147.
 - C tidak mengubah saldo/ledger D atau E.
@@ -212,6 +212,8 @@ Uji fisik:
 - Coba skip required stage, duplicate task assignment, incident/reopen, dan packing gate.
 - Handover KG dan non-KG, partial OFF/ON, override Owner, serta dua aksi handover bersamaan.
 - Force close/restart di antara perubahan state dan saat offline; retry dengan idempotency key/payload yang sama tidak menggandakan task, QC, incident, rework, atau handover (DEC-146).
+- Uji tahap HANDED_OVER: partial → IN_PROGRESS, full → COMPLETED, cancel full handover → REOPENED bila kuantitas aktif turun di bawah penuh.
+- Kebijakan order lama sebelum M4 (DEC-OPEN-20) harus diselesaikan sebelum production release.
 - Uji akun Owner/Cashier/Production serta histori setelah aplikasi dibuka kembali.
 
 **Migration M4:** Room v9→v10. Dilarang mengubah migration v1–v9. Lihat DOC-051.
