@@ -51,7 +51,7 @@ All writes use one Room database transaction per use case. Never split one busin
 | Use case | Atomic write set | Required guards |
 |---|---|---|
 | Create order + workflow snapshot | Existing B10/B11 insert plus C3 rows | Active default workflow; snapshot read consistently; rollback order if snapshot creation fails |
-| Stage transition | C3 status + C4 event | Allowed transition, required-stage skip restriction, permission; event failure rolls back status |
+| Stage transition | C3 status + C4 event | Allowed transition per DOC-036: PENDING→IN_PROGRESS, optional PENDING→SKIPPED, IN_PROGRESS→COMPLETED, privileged COMPLETED→IN_PROGRESS REOPENED; SKIPPED terminal. Required-stage skip is rejected. Permission/reason checks and C3+C4 writes are atomic. |
 | QC attempt | C7 + C8 findings + optional C15 + related tasks/assignees | C7 idempotency lookup first; findings/rework commit with parent command |
 | Incident lifecycle | C13 state + C14 event | Event and state commit together; close requires resolution summary; no finance ledger write |
 | Rework lifecycle | C15 status/assignment + applicable task/stage actions | Exactly-one source; same order/item; no new order/credit/points |
