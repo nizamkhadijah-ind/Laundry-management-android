@@ -875,7 +875,7 @@ CI evidence: [GitHub Actions run #489](https://github.com/nizamkhadijah-ind/Laun
 
 1. **CLOSED for baseline:** current AppDatabase.kt declares Room v9, registers migrations v1→v9, and has no fallbackToDestructiveMigration; schema export 9.json exists. A2 users, A6 audit_logs, B10 orders and B11 order_items plus required candidate keys were inspected. Evidence: AppDatabase.kt SHA ecb9196eab831f6a9ad4850fbdf9a38aedc60008; schema 9.json SHA 9955280bc43665f659f17bc749f1a1002ba29a3d. This does not verify C child DDL or runtime.
 2. Loyalty scope decision: E6/E7 and E16/E17 are classified MVP Lanjutan, while the product baseline requires loyalty earning for qualifying laundry/partner events. Decide whether to promote the required E tables/rules into MVP Core or defer loyalty explicitly. M4 must not invent point formula or create E ledger tables without that decision.
-3. Domain D open item: formula for B10.payment_status recomputation after refund/charge reversal remains unresolved in Domain D. M4 only consumes the maintained B10 value; no independent C formula.
+3. Domain D open item DEC-OPEN-18: B10.payment_status semantics after refund/reversal and recomputation timing remain unresolved in Domain D. M4 only consumes the maintained B10 value; no independent C formula.
 4. Physical schema closure: compare every C field, candidate key, composite FK, CHECK and actual A2/B10/B11 parent schema, including DEC-146 idempotency fields and indexes.
 5. Implementation evidence: no M4 entity, DAO, migration, test execution, CI or tablet acceptance is claimed by these documents.
 
