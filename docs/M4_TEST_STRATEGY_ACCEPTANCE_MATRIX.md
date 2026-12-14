@@ -1,4 +1,4 @@
-# DOC-042 — M4 Test Strategy & Acceptance Matrix
+# DOC-052 — M4 Test Strategy & Acceptance Matrix
 
 **Status:** TEST PLAN READY; NO M4 TEST EXECUTION CLAIMED  
 **Target:** Room v10 / Lenovo Idea Tab TB336FU (4 GB RAM).  
