@@ -33,7 +33,7 @@ These are required for same-tenant and same-parent integrity, not optional perfo
 
 ## 4. Required CHECK/UNIQUE and FK enforcement
 
-Implement DOC-049 constraints plus:
+Implement DOC-049 constraints plus DEC-146 idempotency keys for C5/C7/C11/C13/C15. Same key+same hash returns existing result; same key+different hash conflicts.
 - C1 one ACTIVE default workflow per business via partial unique index.
 - C5 task_scope/nullable target exact mapping; no polymorphic target_type/target_id.
 - C6 one active assignment per task/user.
@@ -52,11 +52,11 @@ All writes use one Room database transaction per use case. Never split one busin
 |---|---|---|
 | Create order + workflow snapshot | Existing B10/B11 insert plus C3 rows | Active default workflow; snapshot read consistently; rollback order if snapshot creation fails |
 | Stage transition | C3 status + C4 event | Allowed transition, required-stage skip restriction, permission; event failure rolls back status |
-| QC attempt | C7 + C8 findings + optional C15 + related tasks/assignees | Attempt allocated under transaction; QC source same item; idempotent retry |
+| QC attempt | C7 + C8 findings + optional C15 + related tasks/assignees | C7 idempotency lookup first; findings/rework commit with parent command |
 | Incident lifecycle | C13 state + C14 event | Event and state commit together; close requires resolution summary; no finance ledger write |
 | Rework lifecycle | C15 status/assignment + applicable task/stage actions | Exactly-one source; same order/item; no new order/credit/points |
 | Packing/ready | Validate C3 required stages, C7/C8 findings, C15 active rework, C13 blocking incidents | Update canonical B status only via approved B contract; no parallel C order status |
-| Handover | C11 + C12 + B10 status update | Serialized aggregate quantity check, payment eligibility/Owner override, readiness, idempotency |
+| Handover | C11 + C12 + B10 status update | C11 idempotency lookup before handover number allocation; serialized aggregate quantity check, payment eligibility/Owner override, readiness |
 | Full handover loyalty fact | Durable C11/C12 + B10 fact after full handover | E owns grant/ledger; C never mutates E ledger; E deduplicates by business_id + source_order_id, never by C11 handover header |
 
 ### Transaction and concurrency rules
@@ -67,7 +67,7 @@ All writes use one Room database transaction per use case. Never split one busin
 4. KG item uses B11.actual_weight_grams in integer grams. Non-KG uses B11.quantity as integer count. Never compare unlike units.
 5. C12 details are accepted only when C11 handover_status='COMPLETED'. Do not insert active detail rows under CANCELLED header.
 6. Cancelled handovers excluded from active aggregate totals but retained permanently; cancellation and order-status recalculation are one transaction.
-7. Idempotency enforced at persistence/domain boundary for retriable commands. Define stable operation key before implementation; do not generate a new key per retry.
+7. DEC-146: C5/C7/C11/C13/C15 persist idempotency_key + payload_hash with UNIQUE(business_id,idempotency_key). Lookup follows actor/session/tenant/permission validation and precedes mutable eligibility checks. Same key+same hash returns existing result; same key+different hash conflicts. The key is created once and reused after process death/offline retry.
 8. Failure at any step rolls back all related writes.
 
 ## 6. Index strategy
