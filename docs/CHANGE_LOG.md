@@ -461,3 +461,11 @@ Run push `48569488772` pada commit `56eacca6fa8c45e3cf2439e49f4b2bc38f12fd13` se
 - DOC-029, DOC-049, DOC-050, DOC-051 dan DOC-052 diselaraskan. Tidak ada kolom/tabel baru, implementasi, migration, test, CI, atau uji fisik yang dijalankan.
 
 - Menambahkan constraint DEC-152 ke Data Dictionary kanonis Kelompok C agar Data Dictionary global dan DOC-049/DOC-029 konsisten.
+
+
+### 14 Desember 2026 — Status penerimaan M2 Tahap E
+
+- Mencatat Tahap E (Kalkulator Harga) sebagai PASS sesuai konfirmasi eksplisit pengguna; M2-36 sampai M2-41 dicatat PASS.
+- Batas evidensi dicatat: alur pesanan belum tersedia untuk checklist UI pesanan, sehingga perubahan dokumentasi ini tidak mengklaim enam skenario telah dieksekusi pada perangkat fisik. Unit test kalkulator dan verifikasi integrasi saat alur pesanan tersedia tetap menjadi bukti teknis terpisah.
+- Hanya dokumentasi status yang diubah; tidak ada source aplikasi, database, migration, build, test, atau workflow CI yang dijalankan.
+
