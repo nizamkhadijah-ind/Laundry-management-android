@@ -16,7 +16,7 @@ Aturan yang mengikat:
 - QC dilakukan per order item; QC gagal dapat memicu rework pada order asli.
 - Partial handover nonaktif secara default; hanya dapat dipakai bila pengaturan usaha mengaktifkannya (DEC-093).
 - Total kuantitas handover aktif tidak boleh melebihi kuantitas order item. Status order B10 diselaraskan dalam transaksi yang sama.
-- Poin diberikan Domain E hanya setelah seluruh order diserahkan penuh, satu kali; tidak diberikan per partial handover.
+- Pada milestone loyalty Domain E di masa depan, poin dapat diberikan paling banyak satu kali setelah seluruh order diserahkan penuh; tidak diberikan per partial handover. DEC-147 menunda aktivasi earning tersebut di luar rilis MVP awal.
 - Kompensasi/refund harus dibuat melalui transaksi Domain D; incident resolution saja bukan transaksi keuangan.
 
 ## 2. Identitas dan klasifikasi
@@ -183,7 +183,7 @@ Jumlah 15 identitas LOCAL: 13 MVP Inti + 2 MVP Lanjutan. Jangan menaikkan C9/C10
 2. **Stage transition:** validasi transisi, update status C3 dan append C4 atomik. Tidak boleh event sukses tanpa perubahan status terkait atau sebaliknya.
 3. **QC fail → rework:** insert C7/C8, C15, task/assignee jika dibutuhkan, serta event C4/C14 yang relevan dalam transaksi lokal yang sama; tidak ada order baru.
 4. **Handover:** validasi status/izin pembayaran B-D, DEC-093, kuantitas sisa, insert C11/C12, hitung agregat aktif, update B10 order_status; seluruhnya atomik. Jika gagal satu langkah, rollback semuanya.
-5. **Full handover → loyalty:** hanya setelah kuantitas seluruh item terpenuhi dan status B10 menjadi HANDED_OVER, Domain E menerbitkan grant/point ledger satu kali dengan idempotency key berbasis order/event. C tidak menulis ledger E.
+5. **Full handover source fact:** setelah kuantitas seluruh item terpenuhi dan status B10 menjadi HANDED_OVER, C menyimpan fakta durable melalui C11/C12 dan B10. Domain E dapat merekonsiliasinya pada milestone loyalty mendatang dan menerbitkan paling banyak satu grant per business/order setelah kebijakan disahkan. Berdasarkan DEC-147, tidak ada grant poin pada rilis MVP awal; C tidak menulis ledger E.
 6. **Incident compensation:** C14 menyimpan keputusan; refund/credit/payment adjustment harus dicatat oleh Domain D dan tidak boleh dianggap selesai hanya karena incident ditutup.
 
 ## 6. Index minimum kandidat
@@ -215,7 +215,7 @@ Semua index di atas adalah kandidat spesifikasi. Finalisasi terhadap query DAO d
 - Uji duplicate default workflow, stage_code/sequence, assignment aktif, handover_number, incident_number, QC attempt.
 - Uji snapshot tidak berubah ketika workflow master diedit/nonaktif.
 - Uji transisi stage, append-only event, QC berulang, rework, partial handover default-off/on, over-handover, cancellation handover, rollback, dan race dua perangkat/proses.
-- Uji full handover memicu poin tepat sekali; partial handover tidak memicu poin; rework tidak memicu order/kredit/poin baru.
+- Uji full handover menyimpan fakta durable C11/C12 + B10; M4 tidak menerbitkan poin. Uji rekonsiliasi grant satu kali menjadi acceptance milestone Domain E mendatang; partial handover tidak eligible dan rework tidak memicu order/kredit/poin baru.
 - Uji incident refund/kompensasi hanya melalui Domain D.
 
 ## 8. Temuan audit dan item yang belum boleh dianggap tertutup
@@ -275,3 +275,8 @@ Retry dengan key dan hash sama mengembalikan record/result yang sudah ada tanpa 
 C8 findings dibuat bersama C7 dalam transaksi yang sama; C12 details dibuat bersama C11. C4/C14 event lifecycle memakai conditional transition terhadap state sebelumnya dan event insert atomik; retry setelah state berubah tidak boleh menambah event kedua. C6 assignment dilindungi unique active (business_id,task_id,user_id).
 
 Kolom dan unique key ini adalah bagian dari kontrak fisik M4 dan harus tercermin pada Data Dictionary, ERD/DDL, Room Entity, migration, dan tests.
+
+
+## Addendum scope loyalty — DEC-147/148 (14 Desember 2026)
+
+Ketentuan historis pada bagian konseptual yang menyebut pemberian poin setelah full handover tetap menggambarkan kapabilitas produk jangka panjang, bukan aktivasi pada rilis MVP awal. DEC-147 menunda customer/partner point earning dan redemption ke milestone Domain E setelah MVP; DEC-148 juga menunda point earning dari credit-to-perfume exchange. Pada M4, Domain C hanya menyimpan fakta full handover yang durable. Tidak ada point grant, point ledger, atau redemption yang dibuat oleh M4. Domain E mendatang wajib menetapkan formula, eligibility, expiry, reversal, approval, dan idempotency serta merekonsiliasi full handover historis paling banyak satu kali per business/order.
