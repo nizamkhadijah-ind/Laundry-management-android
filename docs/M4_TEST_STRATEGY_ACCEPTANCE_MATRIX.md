@@ -86,4 +86,13 @@ Before closing M4:
 ## 5. Exit criteria
 
 Automated acceptance requires unit/DAO/migration/transaction/regression tests pass. Physical acceptance requires relevant tablet cases pass with reproducible evidence. A test plan or generic APK build is not test evidence. Until both gates pass, M4 remains IN PROGRESS.
-\n\n## 6. Cross-domain permission and payment tests\n\n- A2 role enum accepts only OWNER/EMPLOYEE; Cashier/Production are permission presets, not persisted roles.\n- A3 absent/allow/deny precedence is deterministic; inactive user always denied. A3 cannot grant hard OWNER-only actions (payment override, workflow configure, QC accept).\n- Employee Cashier/Production preset is verified against Domain A §8; employee-specific extension is checked at use-case boundary.\n- C handover reads B10.payment_status only: PAID passes normal gate; UNPAID/PARTIAL require valid active Owner override; unknown state fails closed.\n- Owner override creates C11 evidence and A6 audit atomically, without D3/D4/D7/D8 mutation.\n- Full handover persists C11/C12 + B10 HANDED_OVER. M4 does not assert point grant unless a separately approved E loyalty implementation is present.\n
+
+
+## 6. Cross-domain permission and payment tests
+
+- A2 role enum accepts only OWNER/EMPLOYEE; Cashier/Production are permission presets, not persisted roles.
+- A3 absent/allow/deny precedence is deterministic; inactive user always denied. A3 cannot grant hard OWNER-only actions (payment override, workflow configure, QC accept).
+- Employee Cashier/Production preset is verified against Domain A §8; employee-specific extension is checked at use-case boundary.
+- C handover reads B10.payment_status only: PAID passes normal gate; UNPAID/PARTIAL require valid active Owner override; unknown state fails closed.
+- Owner override creates C11 evidence and A6 audit atomically, without D3/D4/D7/D8 mutation.
+- Full handover persists C11/C12 + B10 HANDED_OVER. M4 does not assert point grant unless a separately approved E loyalty implementation is present.
