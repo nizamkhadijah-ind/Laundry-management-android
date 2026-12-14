@@ -66,7 +66,7 @@
 - Every enum/boolean CHECK: invalid values rejected by SQLite, not only UI.
 - C4/C14 UPDATE/DELETE rejected; snapshot mutation blocked.
 - Handover aggregate uses serialized write transaction; test competing writers and failure after header insert.
-- Idempotency uses same stable operation key and same/different payload.
+- DEC-146: C5/C7/C11/C13/C15 same stable key+same hash returns existing result; same key+different hash conflicts; retries after force-close/offline do not duplicate child records or side effects.
 - Migration checks actual schema export and PRAGMA foreign_key_check.
 
 ## 4. Physical acceptance on target tablet
@@ -96,3 +96,12 @@ Automated acceptance requires unit/DAO/migration/transaction/regression tests pa
 - C handover reads B10.payment_status only: PAID passes normal gate; UNPAID/PARTIAL require valid active Owner override; unknown state fails closed.
 - Owner override creates C11 evidence and A6 audit atomically, without D3/D4/D7/D8 mutation.
 - Full handover persists C11/C12 + B10 HANDED_OVER. M4 does not assert point grant unless a separately approved E loyalty implementation is present.
+
+
+## 7. DEC-146 idempotency acceptance
+
+- Re-run identical task create, QC attempt + findings, handover + details, incident create + initial event, and rework create using the same key/hash: one parent and one logical side effect only.
+- Reuse a key with altered canonical payload: deterministic conflict; no row or state mutation.
+- Kill process after commit but before UI receives success, relaunch, retry same key: return prior result.
+- Retry before original transaction commits: serialized execution produces one result; loser reads committed record after lock.
+- Same command with a new key is a new intentional operation and must still pass current business validations.
