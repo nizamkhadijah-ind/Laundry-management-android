@@ -51,7 +51,7 @@ Sinkronisasi penuh, admin pusat, lisensi, program mitra dan multi-device tidak d
 - Multi-akun kas/bank/e-wallet, pengeluaran, transfer antar-akun, setoran/penarikan, serta koreksi dengan alasan dan audit didukung.
 - Deposit/saldo titipan usage bukan penerimaan kas baru.
 - QC gagal menghasilkan temuan/rework; handover kumulatif tidak boleh melebihi kuantitas.
-- Loyalty points diberikan setelah full handover, sekali per order.
+- Loyalty point earning setelah full handover adalah kapabilitas fase lanjutan Domain E; tidak aktif pada rilis MVP awal sesuai DEC-147. M4 hanya menyimpan fakta full handover untuk rekonsiliasi mendatang.
 - Receipt historis mempertahankan snapshot template.
 - WhatsApp dibuka manual; opened bukan bukti terkirim.
 
@@ -68,3 +68,8 @@ Bukti minimal: commit/diff yang dapat diperiksa; hasil build/test aktual bila re
 - Uji perangkat fisik untuk acceptance M2/M3 dan milestone berikutnya.
 
 **Sudah diputuskan dan tidak boleh kembali dicatat sebagai OPEN:** preset workflow Medium dan pengaturan tahap oleh Owner (DEC-092); partial handover nonaktif secara default dan dapat diaktifkan Owner (DEC-093); batas customer credit, settlement, transfer saldo, account adjustment, credit limit, dan kas kecil pada tingkat spesifikasi (DEC-079–084); serta klasifikasi terbatas H2 dan E11–E15 untuk entitlement/kredit M3 (DEC-132–134).
+
+
+## Addendum scope loyalty — DEC-147/148 (14 Desember 2026)
+
+Customer/partner point earning dan redemption ditunda dari rilis MVP awal ke milestone Domain E setelah MVP (DEC-147). Point earning dari credit-to-perfume exchange juga ditunda (DEC-148). Karena itu fitur loyalty tidak menjadi acceptance atau release blocker M0–M6 awal dan tidak boleh ditambahkan ke M4. Kapabilitas jangka panjang tetap tercatat; formula, eligibility, expiry, reversal, approval, dan idempotency harus diputuskan sebelum milestone Domain E loyalty.
