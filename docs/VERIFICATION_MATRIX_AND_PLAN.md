@@ -889,3 +889,21 @@ M4 may begin controlled implementation after blocker 4 (child schema/DAO-level c
 - DEC-OPEN-19: DEFERRED by DEC-153. M4 supports only Medium; Simple/Detailed are outside initial MVP and are not implementation blockers.
 - DEC-OPEN-20: CLOSED by DEC-154. Migration v9→v10 rejects any nonterminal B10 order before schema creation and must roll back cleanly. No legacy C3/C4 snapshots or B10 rewrites.
 - Remaining M4 documentation/implementation gate is technical: verify every C child field/key/FK/CHECK/index, implement Room v10, execute fresh/upgrade/rollback/negative/concurrency/idempotency tests, obtain CI evidence, then test on the physical tablet.
+
+
+## Addendum — Audit fisik final Domain C M4, 14 Desember 2026
+
+Rujukan audit lengkap: `docs/DOMAIN_C_FINAL_PHYSICAL_AUDIT.md`.
+
+| Gate | Hasil | Bukti / batas |
+|---|---|---|
+| Inventaris Domain C | PASS | 15 tabel LOCAL; M4 Core C1–C8 + C11–C15 = 13; C9/C10 deferred. |
+| Konsistensi DOC-029/DOC-049/DOC-050/DD/ERD/DEC | PASS setelah addendum DOC-029 | Aturan idempotensi, C3 lifecycle, C8 resolution, C11/C12, C13, dan C15 direkonsiliasi. |
+| Parent key Room v9 | PASS untuk parent yang diperiksa | A2/B10/B11 key sesuai DOC-050. Tidak membuktikan child schema. |
+| SQL rekonstruksi Domain C | FAIL sebagai basis implementasi | Lima tabel command belum memuat idempotensi; C12 UNIQUE hilang dan trigger INSERT salah/bypass untuk header CANCELLED; CHECK C3/C13 terlalu longgar. |
+| Room v10 child schema/DAO | OPEN / NOT IMPLEMENTED | Belum ada Entity/DAO/schema export v10 yang diverifikasi. |
+| Migration v9→v10 | OPEN / NOT IMPLEMENTED | DEC-154 harus menjadi gate pertama; rollback/reopen v9 belum diuji. |
+| Automated runtime/concurrency/CI | OPEN | Belum ada bukti terbaru pada implementasi Room v10. |
+| Physical tablet | NOT RUN | Belum ada bukti install/fresh/upgrade/operational test M4. |
+
+**Putusan:** spesifikasi fisik M4 Domain C **PASS setelah rekonsiliasi dokumentasi**, tetapi SQL rekonstruksi **tidak boleh disalin** sebagai Room v10. TECH-VERIFY Domain C tetap OPEN sampai Room schema, migration, test, CI, dan uji tablet dibuktikan. Laporan validator historis run #55 bukan bukti untuk HEAD main saat audit ini.
