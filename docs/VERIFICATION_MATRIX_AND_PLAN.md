@@ -849,7 +849,7 @@ CI evidence: [GitHub Actions run #489](https://github.com/nizamkhadijah-ind/Laun
 
 ## M4 document readiness — 14 Desember 2026
 
-**Status: M4 DOCUMENT SET AVAILABLE; cross-domain ownership and initial-MVP loyalty scope reconciled; child-schema/DAO verification, Simple/Detailed preset definitions, and legacy-order handling remain OPEN.** DEC-147/148 defer loyalty beyond the initial MVP, DEC-149 resolves payment-status semantics at specification level; DEC-150 removes the Medium handover-stage deadlock; DEC-151 defines reasoned atomic A6-audited handover cancellation. This is document readiness only, not implementation or release acceptance.
+**Status: M4 DOCUMENT SET AVAILABLE; cross-domain ownership and initial-MVP loyalty scope reconciled; child-schema/DAO verification, Simple/Detailed preset definitions, and legacy-order handling remain OPEN.** DEC-147/148 defer loyalty beyond the initial MVP, DEC-149 resolves payment-status semantics at specification level; DEC-150 removes the Medium handover-stage deadlock; DEC-151 defines reasoned atomic A6-audited handover cancellation, and DEC-152 enforces one C12 detail per item per handover. This is document readiness only, not implementation or release acceptance.
 
 | Deliverable | Canonical file | Registry ID | Status | Remaining gate |
 |---|---|---|---|---|
