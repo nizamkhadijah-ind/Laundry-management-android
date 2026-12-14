@@ -88,6 +88,7 @@ import com.nizamkhadijah.laundrymanagement.ui.theme.LaundryTheme
 import com.nizamkhadijah.laundrymanagement.ui.viewmodel.CustomerManagementUiState
 import com.nizamkhadijah.laundrymanagement.ui.viewmodel.EmployeeManagementUiState
 import com.nizamkhadijah.laundrymanagement.ui.viewmodel.HomeUiState
+import com.nizamkhadijah.laundrymanagement.ui.viewmodel.LocalLicenseUiState
 import com.nizamkhadijah.laundrymanagement.ui.viewmodel.OnboardingProgressUiState
 import com.nizamkhadijah.laundrymanagement.ui.viewmodel.OrderCreationUiState
 import com.nizamkhadijah.laundrymanagement.ui.viewmodel.OrderFilter
@@ -129,6 +130,7 @@ fun LaundryAppShell(
     activeSession: UserSession? = null,
     autoLockSettings: AutoLockSettings = AutoLockSettings(),
     settingsFeedbackMessage: String? = null,
+    licenseUiState: LocalLicenseUiState = LocalLicenseUiState(),
     onUserInteraction: () -> Unit = {},
     onLockSession: () -> Unit = {},
     onSwitchUser: () -> Unit = {},
@@ -388,6 +390,7 @@ fun LaundryAppShell(
                         activeSession = activeSession,
                         autoLockSettings = autoLockSettings,
                         settingsFeedbackMessage = settingsFeedbackMessage,
+                        licenseUiState = licenseUiState,
                         onLockSession = onLockSession,
                         onSwitchUser = onSwitchUser,
                         onLogout = onLogout,
@@ -482,6 +485,7 @@ fun LaundryAppShell(
                             activeSession = activeSession,
                             autoLockSettings = autoLockSettings,
                             settingsFeedbackMessage = settingsFeedbackMessage,
+                            licenseUiState = licenseUiState,
                             onLockSession = onLockSession,
                             onSwitchUser = onSwitchUser,
                             onLogout = onLogout,
@@ -577,6 +581,7 @@ fun LaundryAppShell(
                             activeSession = activeSession,
                             autoLockSettings = autoLockSettings,
                             settingsFeedbackMessage = settingsFeedbackMessage,
+                            licenseUiState = licenseUiState,
                             onLockSession = onLockSession,
                             onSwitchUser = onSwitchUser,
                             onLogout = onLogout,
@@ -886,6 +891,7 @@ private fun DestinationContentHost(
     activeSession: UserSession?,
     autoLockSettings: AutoLockSettings,
     settingsFeedbackMessage: String?,
+    licenseUiState: LocalLicenseUiState,
     onLockSession: () -> Unit,
     onSwitchUser: () -> Unit,
     onLogout: () -> Unit,
@@ -1135,6 +1141,7 @@ private fun DestinationContentHost(
                         activeSession = activeSession,
                         autoLockSettings = autoLockSettings,
                         settingsFeedbackMessage = settingsFeedbackMessage,
+                        licenseUiState = licenseUiState,
                         onLockSession = onLockSession,
                         onSwitchUser = onSwitchUser,
                         onLogout = onLogout,

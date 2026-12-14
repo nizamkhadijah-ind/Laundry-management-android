@@ -5,6 +5,7 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.preferencesDataStoreFile
+import com.nizamkhadijah.laundrymanagement.BuildConfig
 import com.nizamkhadijah.laundrymanagement.data.local.database.AppDatabase
 import com.nizamkhadijah.laundrymanagement.data.repository.AuditLogRepository
 import com.nizamkhadijah.laundrymanagement.data.repository.AuditLogRepositoryImpl
@@ -31,6 +32,7 @@ import com.nizamkhadijah.laundrymanagement.data.repository.UserSessionRepository
 import com.nizamkhadijah.laundrymanagement.data.repository.OrderCreationRepositoryImpl
 import com.nizamkhadijah.laundrymanagement.data.repository.OrderReadRepositoryImpl
 import com.nizamkhadijah.laundrymanagement.data.repository.RoomH2LicensePersistenceBoundary
+import com.nizamkhadijah.laundrymanagement.data.repository.RoomH2LicenseProvisioningService
 import com.nizamkhadijah.laundrymanagement.data.repository.RoomPartnerCreditLedgerRepository
 import com.nizamkhadijah.laundrymanagement.data.repository.RoomPartnerCreditLotRepository
 import com.nizamkhadijah.laundrymanagement.data.repository.RoomPartnerProgramRuleRepository
@@ -41,11 +43,14 @@ import com.nizamkhadijah.laundrymanagement.domain.license.DefaultH2LicenseVerifi
 import com.nizamkhadijah.laundrymanagement.domain.license.DefaultH2OfflineValidityEvaluator
 import com.nizamkhadijah.laundrymanagement.domain.license.EcdsaP256Sha256SignatureVerifier
 import com.nizamkhadijah.laundrymanagement.domain.license.H2JcsCanonicalizer
+import com.nizamkhadijah.laundrymanagement.domain.license.H2LicenseProvisioningService
+import com.nizamkhadijah.laundrymanagement.domain.license.H2LicenseRemoteSource
 import com.nizamkhadijah.laundrymanagement.domain.license.H2LicenseVerificationService
 import com.nizamkhadijah.laundrymanagement.domain.license.H2PinnedPublicKeyRegistry
 import com.nizamkhadijah.laundrymanagement.domain.license.Rfc8785JcsCanonicalizer
 import com.nizamkhadijah.laundrymanagement.domain.license.StrictJsonH2ClaimsParser
 import com.nizamkhadijah.laundrymanagement.domain.license.SystemH2Clock
+import com.nizamkhadijah.laundrymanagement.domain.license.UnprovisionedH2LicenseRemoteSource
 import com.nizamkhadijah.laundrymanagement.domain.numbering.DocumentNumberSequenceAllocator
 import com.nizamkhadijah.laundrymanagement.domain.order.OrderCanonicalPayloadHasher
 import com.nizamkhadijah.laundrymanagement.domain.order.OrderCreationCalculator
@@ -187,8 +192,12 @@ class AppContainer(context: Context) {
         Rfc8785JcsCanonicalizer()
     }
 
+    private val appH2PinnedPublicKeyRegistry: AppPinnedPublicKeyRegistry by lazy {
+        AppPinnedPublicKeyRegistry.fromConfiguration(BuildConfig.H2_PINNED_PUBLIC_KEYS)
+    }
+
     val h2PinnedPublicKeyRegistry: H2PinnedPublicKeyRegistry by lazy {
-        AppPinnedPublicKeyRegistry()
+        appH2PinnedPublicKeyRegistry
     }
 
     val h2LicenseVerificationService: H2LicenseVerificationService by lazy {
@@ -204,6 +213,20 @@ class AppContainer(context: Context) {
                 jcsCanonicalizer = h2JcsCanonicalizer
             ),
             clock = SystemH2Clock
+        )
+    }
+
+    val h2LicenseRemoteSource: H2LicenseRemoteSource by lazy {
+        UnprovisionedH2LicenseRemoteSource()
+    }
+
+    val h2LicenseProvisioningService: H2LicenseProvisioningService by lazy {
+        RoomH2LicenseProvisioningService(
+            database = database,
+            h2LicenseVerificationService = h2LicenseVerificationService,
+            remoteSource = h2LicenseRemoteSource,
+            installationIdentityStore = installationIdentityStore,
+            isSigningKeyTrustConfigured = { appH2PinnedPublicKeyRegistry.isConfigured }
         )
     }
 

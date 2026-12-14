@@ -20,6 +20,13 @@ android {
         versionName = "0.1.0-shell"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+
+        val rawPinnedH2PublicKeys = (System.getenv("ZAMIRA_H2_PINNED_PUBLIC_KEYS") ?: "")
+            .replace("\\", "\\\\")
+            .replace("\"", "\\\"")
+            .replace("\r", "")
+            .replace("\n", ";")
+        buildConfigField("String", "H2_PINNED_PUBLIC_KEYS", "\"$rawPinnedH2PublicKeys\"")
     }
 
 
@@ -77,6 +84,7 @@ android {
 
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 
     testOptions {

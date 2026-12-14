@@ -79,15 +79,109 @@ object P256PublicKeyValidator {
     }
 }
 
+data class PinnedKeyConfigEntry(
+    val keyId: String,
+    val spkiBase64: String
+)
+
+sealed interface H2PinnedKeyConfigLoadResult {
+    data object Unconfigured : H2PinnedKeyConfigLoadResult
+    data class Configured(val keys: List<PinnedECPublicKey>) : H2PinnedKeyConfigLoadResult
+    data class Invalid(val reason: String) : H2PinnedKeyConfigLoadResult
+}
+
+/**
+ * Parses and validates build-configured pinned ECDSA P-256 SPKI public keys for H2 verification.
+ *
+ * Format for [loadFromEncodedConfig]: entries separated by `;` or newline, each structured as
+ * `<signing_key_id>=<base64_spki>`. Multiple keys are supported simultaneously so production
+ * app releases can overlap outgoing and incoming keys during key rotation (DEC-132 / DEC-140).
+ *
+ * Fails closed (`Unconfigured` or `Invalid`) whenever keys are absent, malformed, duplicated,
+ * or not valid NIST P-256 SPKI points.
+ */
+object H2PinnedPublicKeyConfigLoader {
+
+    fun loadFromEncodedConfig(rawConfig: String?): H2PinnedKeyConfigLoadResult {
+        val trimmed = rawConfig?.trim().orEmpty()
+        if (trimmed.isEmpty()) {
+            return H2PinnedKeyConfigLoadResult.Unconfigured
+        }
+
+        val tokens = trimmed
+            .split(';', '\n')
+            .map { it.trim() }
+
+        if (tokens.any { it.isEmpty() }) {
+            return H2PinnedKeyConfigLoadResult.Invalid(
+                "H2 pinned public key configuration contains an empty entry."
+            )
+        }
+
+        val entries = ArrayList<PinnedKeyConfigEntry>(tokens.size)
+        for (token in tokens) {
+            val separatorIdx = token.indexOf('=')
+            if (separatorIdx <= 0 || separatorIdx >= token.lastIndex) {
+                return H2PinnedKeyConfigLoadResult.Invalid(
+                    "Each H2 pinned key entry must follow '<signing_key_id>=<base64_spki>' format."
+                )
+            }
+            val keyId = token.substring(0, separatorIdx).trim()
+            val spkiBase64 = token.substring(separatorIdx + 1).trim()
+            if (keyId.isEmpty() || spkiBase64.isEmpty()) {
+                return H2PinnedKeyConfigLoadResult.Invalid(
+                    "Pinned key id and SPKI payload must not be blank."
+                )
+            }
+            entries.add(PinnedKeyConfigEntry(keyId = keyId, spkiBase64 = spkiBase64))
+        }
+
+        return loadFromEntries(entries)
+    }
+
+    fun loadFromEntries(entries: Collection<PinnedKeyConfigEntry>): H2PinnedKeyConfigLoadResult {
+        if (entries.isEmpty()) {
+            return H2PinnedKeyConfigLoadResult.Unconfigured
+        }
+
+        val seenKeyIds = HashSet<String>(entries.size)
+        val validatedKeys = ArrayList<PinnedECPublicKey>(entries.size)
+        for (entry in entries) {
+            val normalizedKeyId = entry.keyId.trim()
+            if (normalizedKeyId.isEmpty()) {
+                return H2PinnedKeyConfigLoadResult.Invalid("Pinned signing_key_id must not be blank.")
+            }
+            if (!seenKeyIds.add(normalizedKeyId)) {
+                return H2PinnedKeyConfigLoadResult.Invalid(
+                    "Duplicate pinned signing_key_id '$normalizedKeyId' in configuration."
+                )
+            }
+            val validated = try {
+                P256PublicKeyValidator.parseAndValidateSpkiBase64(
+                    keyId = normalizedKeyId,
+                    spkiBase64 = entry.spkiBase64
+                )
+            } catch (e: Exception) {
+                return H2PinnedKeyConfigLoadResult.Invalid(
+                    "Invalid P-256 SPKI public key for '$normalizedKeyId': ${e.message ?: "invalid key"}"
+                )
+            }
+            validatedKeys.add(validated)
+        }
+        return H2PinnedKeyConfigLoadResult.Configured(validatedKeys)
+    }
+}
+
 /**
  * Application pinned-key registry.
  *
- * Production keys are intentionally NOT provisioned in M3-B2 (key provisioning and rotation
- * happen via an explicit production release once server key infrastructure is finalized).
+ * Production keys are NOT hardcoded in source code; they are supplied via trusted build-time
+ * configuration ([fromConfiguration]) with overlap support for app-release key rotation.
  * Until production public keys are supplied, [findPublicKey] fails closed by returning `null`.
  */
 class AppPinnedPublicKeyRegistry(
-    keys: Collection<PinnedECPublicKey> = emptyList()
+    keys: Collection<PinnedECPublicKey> = emptyList(),
+    val configurationError: String? = null
 ) : H2PinnedPublicKeyRegistry {
 
     private val pinnedKeysById: Map<String, PinnedECPublicKey> = keys.associate { key ->
@@ -95,8 +189,33 @@ class AppPinnedPublicKeyRegistry(
         validated.keyId to validated
     }
 
+    val isConfigured: Boolean
+        get() = pinnedKeysById.isNotEmpty() && configurationError == null
+
+    val pinnedKeyIds: Set<String>
+        get() = pinnedKeysById.keys
+
     override fun findPublicKey(signingKeyId: String): PinnedECPublicKey? {
         if (signingKeyId.isBlank()) return null
         return pinnedKeysById[signingKeyId]
+    }
+
+    companion object {
+        fun fromConfiguration(rawConfig: String?): AppPinnedPublicKeyRegistry {
+            return when (val loaded = H2PinnedPublicKeyConfigLoader.loadFromEncodedConfig(rawConfig)) {
+                H2PinnedKeyConfigLoadResult.Unconfigured -> AppPinnedPublicKeyRegistry(
+                    keys = emptyList(),
+                    configurationError = null
+                )
+                is H2PinnedKeyConfigLoadResult.Configured -> AppPinnedPublicKeyRegistry(
+                    keys = loaded.keys,
+                    configurationError = null
+                )
+                is H2PinnedKeyConfigLoadResult.Invalid -> AppPinnedPublicKeyRegistry(
+                    keys = emptyList(),
+                    configurationError = loaded.reason
+                )
+            }
+        }
     }
 }

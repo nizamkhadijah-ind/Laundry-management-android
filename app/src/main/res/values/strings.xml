@@ -721,4 +721,26 @@
     <string name="order_success_items_title">Rincian Layanan (%1$d item)</string>
     <string name="order_success_back_to_list">Kembali ke Daftar Pesanan</string>
     <string name="order_success_create_another">Buat Pesanan Lagi</string>
+
+    <!-- Status Lisensi Bisnis Lokal H2 (Read-Only) -->
+    <string name="more_group_license">Lisensi Bisnis Lokal (H2)</string>
+    <string name="more_license_status_loading">Memeriksa lisensi…</string>
+    <string name="more_license_status_not_available">Lisensi belum tersedia</string>
+    <string name="more_license_status_valid">Lisensi valid</string>
+    <string name="more_license_status_expired">Lisensi kedaluwarsa</string>
+    <string name="more_license_status_revoked">Lisensi dicabut atau ditangguhkan</string>
+    <string name="more_license_status_invalid">Lisensi tidak valid</string>
+    <string name="more_license_desc_not_available">Belum ada lisensi lokal terverifikasi di perangkat ini. Pembuatan pesanan baru diblokir hingga lisensi resmi dari server tersedia.</string>
+    <string name="more_license_desc_valid">Lisensi terverifikasi aktif untuk mode pesanan %1$s.</string>
+    <string name="more_license_desc_expired">Masa berlaku lisensi atau batas verifikasi offline 30 hari telah berakhir. Pembuatan pesanan baru diblokir hingga sinkronisasi ulang dilakukan.</string>
+    <string name="more_license_desc_revoked">Status lisensi %1$s. Pembuatan pesanan baru dinonaktifkan oleh kebijakan lisensi.</string>
+    <string name="more_license_desc_invalid">Cache lisensi lokal tidak dapat diverifikasi (%1$s). Pembuatan pesanan baru diblokir.</string>
+    <string name="more_license_mode_unlimited">Tanpa Batas (UNLIMITED)</string>
+    <string name="more_license_mode_partner_credit">Kredit Mitra (PARTNER_CREDIT)</string>
+    <string name="more_license_package_label">Paket Lisensi</string>
+    <string name="more_license_version_label">Versi Lisensi</string>
+    <string name="more_license_offline_until_label">Batas Verifikasi Offline</string>
+    <string name="more_license_infra_unconfigured_note">Public key produksi dan endpoint sinkronisasi lisensi pusat belum tersedia pada build ini.</string>
+    <string name="more_license_endpoint_unconfigured_note">Endpoint sinkronisasi lisensi pusat belum tersedia pada build ini.</string>
+    <string name="more_license_trust_unconfigured_note">Public key verifikasi lisensi produksi belum dikonfigurasi pada build ini.</string>
 </resources>

@@ -63,6 +63,10 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.ui.platform.testTag
 import com.nizamkhadijah.laundrymanagement.diagnostics.DebugSqliteDiagnosticsFeature
+import com.nizamkhadijah.laundrymanagement.domain.license.H2LocalLicenseStatusCategory
+import com.nizamkhadijah.laundrymanagement.domain.license.H2LocalLicenseStatusSnapshot
+import com.nizamkhadijah.laundrymanagement.domain.license.H2OrderCreateMode
+import com.nizamkhadijah.laundrymanagement.domain.license.H2VerificationFailure
 import com.nizamkhadijah.laundrymanagement.domain.model.AutoLockDurationOption
 import com.nizamkhadijah.laundrymanagement.domain.model.AutoLockSettings
 import com.nizamkhadijah.laundrymanagement.domain.model.DeviceType
@@ -72,6 +76,8 @@ import com.nizamkhadijah.laundrymanagement.domain.model.UserRole
 import com.nizamkhadijah.laundrymanagement.domain.model.UserSession
 import com.nizamkhadijah.laundrymanagement.domain.model.UserStatus
 import com.nizamkhadijah.laundrymanagement.ui.theme.LaundryTheme
+import com.nizamkhadijah.laundrymanagement.ui.util.M2Formatting
+import com.nizamkhadijah.laundrymanagement.ui.viewmodel.LocalLicenseUiState
 
 @Composable
 fun MoreScreen(
@@ -80,6 +86,7 @@ fun MoreScreen(
     activeSession: UserSession? = null,
     autoLockSettings: AutoLockSettings = AutoLockSettings(),
     settingsFeedbackMessage: String? = null,
+    licenseUiState: LocalLicenseUiState = LocalLicenseUiState(),
     onLockSession: () -> Unit = {},
     onSwitchUser: () -> Unit = {},
     onLogout: () -> Unit = {},
@@ -174,6 +181,7 @@ fun MoreScreen(
                                 onSelectBackgroundAutoLock = onSelectBackgroundAutoLock
                             )
                             TeamPartnerModuleGroup()
+                            LocalLicenseStatusGroup(licenseUiState = licenseUiState)
                             BusinessSettingsGroup()
                         }
                     }
@@ -221,6 +229,10 @@ fun MoreScreen(
 
                 item(key = "team_partner_group") {
                     TeamPartnerModuleGroup()
+                }
+
+                item(key = "local_license_status_group") {
+                    LocalLicenseStatusGroup(licenseUiState = licenseUiState)
                 }
 
                 item(key = "business_settings_group") {
@@ -1028,6 +1040,173 @@ private fun AppInfoCard() {
                 label = stringResource(R.string.app_info_memory_label),
                 value = stringResource(R.string.app_info_memory_value)
             )
+        }
+    }
+}
+
+@Composable
+private fun LocalLicenseStatusGroup(
+    licenseUiState: LocalLicenseUiState
+) {
+    val snapshot = licenseUiState.snapshot
+    val category = snapshot?.statusCategory ?: H2LocalLicenseStatusCategory.NOT_AVAILABLE
+
+    val (badgeLabel, badgeTone, description) = if (licenseUiState.isLoading && snapshot == null) {
+        Triple(
+            stringResource(R.string.more_license_status_loading),
+            StatusTone.NEUTRAL,
+            stringResource(R.string.state_loading_desc)
+        )
+    } else {
+        when (category) {
+            H2LocalLicenseStatusCategory.NOT_AVAILABLE -> Triple(
+                stringResource(R.string.more_license_status_not_available),
+                StatusTone.WARNING,
+                stringResource(R.string.more_license_desc_not_available)
+            )
+            H2LocalLicenseStatusCategory.VALID -> {
+                val modeText = when (snapshot?.orderCreateMode) {
+                    H2OrderCreateMode.UNLIMITED -> stringResource(R.string.more_license_mode_unlimited)
+                    H2OrderCreateMode.PARTNER_CREDIT -> stringResource(R.string.more_license_mode_partner_credit)
+                    null -> stringResource(R.string.placeholder_value_dash)
+                }
+                Triple(
+                    stringResource(R.string.more_license_status_valid),
+                    StatusTone.SUCCESS,
+                    stringResource(R.string.more_license_desc_valid, modeText)
+                )
+            }
+            H2LocalLicenseStatusCategory.EXPIRED -> Triple(
+                stringResource(R.string.more_license_status_expired),
+                StatusTone.ERROR,
+                stringResource(R.string.more_license_desc_expired)
+            )
+            H2LocalLicenseStatusCategory.REVOKED_OR_SUSPENDED -> {
+                val statusLabel = (snapshot?.failure as? H2VerificationFailure.LicenseStatusNotActive)
+                    ?.status
+                    ?.name
+                    ?: "NONAKTIF"
+                Triple(
+                    stringResource(R.string.more_license_status_revoked),
+                    StatusTone.ERROR,
+                    stringResource(R.string.more_license_desc_revoked, statusLabel)
+                )
+            }
+            H2LocalLicenseStatusCategory.INVALID -> {
+                val reason = snapshot?.failure?.reason ?: stringResource(R.string.placeholder_value_dash)
+                Triple(
+                    stringResource(R.string.more_license_status_invalid),
+                    StatusTone.ERROR,
+                    stringResource(R.string.more_license_desc_invalid, reason)
+                )
+            }
+        }
+    }
+
+    val infraNote: String? = snapshot?.let { current ->
+        when {
+            !current.isSigningKeyTrustConfigured && !current.isSyncEndpointConfigured ->
+                stringResource(R.string.more_license_infra_unconfigured_note)
+            current.isSigningKeyTrustConfigured && !current.isSyncEndpointConfigured ->
+                stringResource(R.string.more_license_endpoint_unconfigured_note)
+            !current.isSigningKeyTrustConfigured && current.isSyncEndpointConfigured ->
+                stringResource(R.string.more_license_trust_unconfigured_note)
+            else -> null
+        }
+    }
+
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        SectionHeader(
+            title = stringResource(R.string.more_group_license)
+        )
+        Card(
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("more_license_status_card"),
+            shape = MaterialTheme.shapes.medium,
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Surface(
+                        shape = MaterialTheme.shapes.small,
+                        color = MaterialTheme.colorScheme.surfaceVariant,
+                        modifier = Modifier.size(38.dp)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = Icons.Outlined.VerifiedUser,
+                                contentDescription = stringResource(R.string.more_group_license),
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                    }
+                    Text(
+                        text = badgeLabel,
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.weight(1f)
+                    )
+                    StatusIndicator(
+                        label = badgeLabel,
+                        tone = badgeTone,
+                        modifier = Modifier.testTag("more_license_status_badge")
+                    )
+                }
+
+                Text(
+                    text = description,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+
+                if (snapshot != null && category == H2LocalLicenseStatusCategory.VALID) {
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                    InfoRow(
+                        label = stringResource(R.string.more_license_package_label),
+                        value = snapshot.packageCode ?: stringResource(R.string.placeholder_value_dash)
+                    )
+                    InfoRow(
+                        label = stringResource(R.string.more_license_version_label),
+                        value = snapshot.licenseVersion?.let { "v$it" }
+                            ?: stringResource(R.string.placeholder_value_dash)
+                    )
+                    InfoRow(
+                        label = stringResource(R.string.more_license_offline_until_label),
+                        value = snapshot.effectiveOfflineExpiresAtMillis?.let {
+                            M2Formatting.formatTimestamp(it)
+                        } ?: stringResource(R.string.placeholder_value_dash)
+                    )
+                }
+
+                if (infraNote != null) {
+                    Surface(
+                        color = MaterialTheme.colorScheme.surfaceVariant,
+                        shape = LaundryTheme.shapes.button,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("more_license_status_infra_note")
+                    ) {
+                        Text(
+                            text = infraNote,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
+                        )
+                    }
+                }
+            }
         }
     }
 }

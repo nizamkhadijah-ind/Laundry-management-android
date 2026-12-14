@@ -29,6 +29,7 @@ import com.nizamkhadijah.laundrymanagement.ui.viewmodel.AppShellViewModel
 import com.nizamkhadijah.laundrymanagement.ui.viewmodel.CustomerManagementViewModel
 import com.nizamkhadijah.laundrymanagement.ui.viewmodel.EmployeeManagementViewModel
 import com.nizamkhadijah.laundrymanagement.ui.viewmodel.HomeViewModel
+import com.nizamkhadijah.laundrymanagement.ui.viewmodel.LicenseStatusViewModel
 import com.nizamkhadijah.laundrymanagement.ui.viewmodel.OnboardingProgressViewModel
 import com.nizamkhadijah.laundrymanagement.ui.viewmodel.OnboardingViewModel
 import com.nizamkhadijah.laundrymanagement.ui.viewmodel.OrderCreationViewModel
@@ -88,6 +89,10 @@ class MainActivity : ComponentActivity() {
     }
     private val appShellViewModel: AppShellViewModel by viewModels()
     private val homeViewModel: HomeViewModel by viewModels()
+    private val licenseStatusViewModel: LicenseStatusViewModel by viewModels {
+        val container = (application as ZamiraWashApplication).appContainer
+        LicenseStatusViewModel.Factory { container.h2LicenseProvisioningService }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -107,6 +112,7 @@ class MainActivity : ComponentActivity() {
             val homeUiState by homeViewModel.uiState.collectAsStateWithLifecycle()
             val selectedOrderFilter by appShellViewModel.selectedOrderFilter.collectAsStateWithLifecycle()
             val customerSearchQuery by appShellViewModel.customerSearchQuery.collectAsStateWithLifecycle()
+            val licenseUiState by licenseStatusViewModel.uiState.collectAsStateWithLifecycle()
 
             val activeSessionUserKey = (startupState as? StartupUiState.Ready)?.let {
                 "${it.activeUser.id}:${it.activeUser.role}:${it.currentSession?.id}"
@@ -118,7 +124,22 @@ class MainActivity : ComponentActivity() {
                 serviceCatalogViewModel.resetForSessionChange()
                 orderCreationViewModel.resetForSessionChange()
                 orderCreationViewModel.syncSessionContext((startupState as? StartupUiState.Ready)?.activeUser)
+                licenseStatusViewModel.resetForSessionChange()
+                (startupState as? StartupUiState.Ready)?.let { ready ->
+                    licenseStatusViewModel.refresh(ready.business.id)
+                }
                 appShellViewModel.updateCustomerSearchQuery("")
+            }
+            LaunchedEffect(
+                activeSessionUserKey,
+                selectedDestination,
+                orderCreationState.submissionSuccess,
+                orderCreationState.submitErrorMessage
+            ) {
+                val ready = startupState as? StartupUiState.Ready
+                if (ready != null && selectedDestination == MainDestination.LAINNYA) {
+                    licenseStatusViewModel.refresh(ready.business.id)
+                }
             }
 
             val isHeroHeaderActive = when (startupState) {
@@ -450,6 +471,7 @@ class MainActivity : ComponentActivity() {
                             activeSession = currentStartup.currentSession,
                             autoLockSettings = currentStartup.autoLockSettings,
                             settingsFeedbackMessage = currentStartup.settingsFeedbackMessage,
+                            licenseUiState = licenseUiState,
                             onUserInteraction = onboardingViewModel::onUserInteraction,
                             onLockSession = onboardingViewModel::lockCurrentSession,
                             onSwitchUser = onboardingViewModel::initiateSwitchUser,
