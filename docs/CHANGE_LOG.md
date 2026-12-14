@@ -418,3 +418,14 @@ Run push `48569488772` pada commit `56eacca6fa8c45e3cf2439e49f4b2bc38f12fd13` se
 - customer_number menjadi nullable pada target schema. Namun Room v7 dan migration v1–v7 tetap historis/immutable; DDL v7 tidak diubah. Customer schema migration khusus belum diberi nomor versi dan tidak boleh dimasukkan ke G3 v7→v8.
 - DEC-138 yang menyatakan CUS-001 ditunda dan DEC-010 tetap aktif dinyatakan SUPERSEDED. G3 M1-08 tetap terpisah dan dapat diimplementasikan sesuai DEC-137.
 - Perubahan dokumentasi saja; tidak ada kode aplikasi, Entity/DAO, schema export, Room migration, build, test, atau GitHub Actions yang diubah/dijalankan.
+
+
+### 14 Desember 2026 — Penyelesaian implementasi M3-B0 sampai M3-B7
+
+- Implementasi M3-B0–B7 pada branch `main` dinyatakan selesai pada sisi source dan automated acceptance. Commit kandidat M3-B7: `e0c3cd44d297fabc234befcabfb044b82cae3585`.
+- Commit tersebut mengubah `OrderCreationViewModel.kt` untuk validasi business/session/customer dan menambahkan tiga test suite: M2 integration/end-to-end, concurrency/failure injection, serta migration regression v7→v9.
+- GitHub Actions run #489 (`49207097788`) pada SHA yang sama berstatus SUCCESS; automated test, debug build, Room schema export/verification, dan artifact gates selesai. Bukti: [CI #489](https://github.com/nizamkhadijah-ind/Laundry-management-android/actions/runs/49207097788).
+- Room v8→v9 H2 + E11–E15 dan M3 order runtime tidak lagi berstatus planned/not implemented pada dokumen M3.
+- **M3-B8 uji fisik Lenovo Idea Tab TB336FU belum dilakukan** dan tetap PENDING. Tidak ada klaim PASS untuk physical acceptance atau production release.
+- Production activation tetap BLOCKED sampai physical acceptance, dependensi server yang diperlukan, dan keputusan aktivasi terpisah diselesaikan.
+- Perubahan ini adalah pembaruan status dokumentasi berdasarkan source commit dan CI yang ada; tidak mengubah kode, schema, migration, keputusan bisnis, atau menjalankan workflow baru.
