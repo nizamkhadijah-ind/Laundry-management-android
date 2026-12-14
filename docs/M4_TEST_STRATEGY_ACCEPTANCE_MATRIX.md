@@ -95,7 +95,7 @@ Automated acceptance requires unit/DAO/migration/transaction/regression tests pa
 - Employee Cashier/Production preset is verified against Domain A §8; employee-specific extension is checked at use-case boundary.
 - C handover reads B10.payment_status only: PAID passes normal gate; UNPAID/PARTIAL require valid active Owner override; unknown state fails closed.
 - Owner override creates C11 evidence and A6 audit atomically, without D3/D4/D7/D8 mutation.
-- Full handover persists C11/C12 + B10 HANDED_OVER. M4 does not assert point grant unless a separately approved E loyalty implementation is present.
+- Full handover persists C11/C12 + B10 HANDED_OVER as a durable source fact. M4 does not issue or assert a point grant; future Domain E loyalty must separately approve policy and reconcile eligible historic handovers idempotently.
 
 
 ## 7. DEC-146 idempotency acceptance
