@@ -80,7 +80,7 @@ Binding per DEC-086–088, DEC-107 and DOC-037:
 - C5: UNIQUE(business_id,id), UNIQUE(business_id,idempotency_key).
 - C7: UNIQUE(business_id,id), UNIQUE(business_id,order_id,order_item_id,id), UNIQUE(business_id,idempotency_key).
 - C11: UNIQUE(business_id,id), UNIQUE(business_id,order_id,id), UNIQUE(business_id,idempotency_key).
-- C13: UNIQUE(business_id,id), UNIQUE(business_id,order_id,id), UNIQUE(business_id,idempotency_key).
+- C13: UNIQUE(business_id,id), UNIQUE(business_id,order_id,id), UNIQUE(business_id,idempotency_key).\n- C15: UNIQUE(business_id,id), UNIQUE(business_id,idempotency_key).
 
 Required composite FKs:
 - C2 → C1 by (business_id,workflow_id).
@@ -94,7 +94,7 @@ Required composite FKs:
 - C12 → C11 by (business_id,order_id,handover_id), and B11 by (business_id,order_id,order_item_id).
 - C13 → B10; nullable item uses (business_id,order_id,order_item_id) → B11.
 - C14 → C13 and A2 actor.
-- C15 → B11; exactly one source: incident must match same order (and item when item-scoped); QC must match same business/order/item.
+- C15 → B11 by (business_id,order_id,order_item_id); incident source → C13 by (business_id,order_id,incident_id); QC source → C7 by (business_id,order_id,order_item_id,source_quality_check_id). Exactly one source: incident must match same order (and item when item-scoped); QC must match same business/order/item. Enforce item match for item-scoped incident in trigger/transaction.
 
 Use ON DELETE RESTRICT and ON UPDATE NO ACTION for historical relationships. No cascade deletion of operational history.
 
@@ -111,7 +111,7 @@ Use ON DELETE RESTRICT and ON UPDATE NO ACTION for historical relationships. No 
 - C11 handed_over_by_user_id and handed_over_at required; recipient_name/recipient_relation/notes nullable; handover_status COMPLETED/CANCELLED; unique (business_id,order_id,handover_number); payment_override_used 0/1; override flag/reason consistency.
 - C12 positive quantity and parent header must be COMPLETED; aggregate limit is transactional, not a row CHECK.
 - C13 assigned_to_user_id/resolution_summary/resolved_by_user_id/resolved_at nullable; reported_by_user_id required; status OPEN/INVESTIGATING/RESOLVED/CLOSED; unique (business_id,incident_number); item/order pair integrity.
-- C15 created_by_user_id required; assigned_to_user_id/completed_at nullable; exactly-one-source CHECK; completed_at required when status COMPLETED.
+- C15 idempotency_key/payload_hash and created_by_user_id required; assigned_to_user_id/completed_at nullable; exactly-one-source CHECK; completed_at required when status COMPLETED.
 
 ## 7. Index finalization status
 
