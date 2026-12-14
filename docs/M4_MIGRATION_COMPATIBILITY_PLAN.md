@@ -4,7 +4,7 @@
 **Current baseline:** Room v9 (Verification Matrix, 2026-12-14).  
 **Target:** Room v10 for Domain C M4 Core.  
 **Migration:** v9→v10 only.  
-**Normative:** DOC-050, DOC-049, DOC-029, DOC-036, DOC-037, Verification Matrix.
+**Normative:** DOC-050, DOC-049, DOC-029, DOC-036, DOC-037, DEC-146–149, Verification Matrix.
 
 ## 1. Version contract
 
