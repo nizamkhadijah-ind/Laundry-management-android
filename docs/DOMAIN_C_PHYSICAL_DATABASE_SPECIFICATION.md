@@ -289,3 +289,8 @@ C5 `tasks`, C7 `quality_checks`, C11 `order_handovers`, C13 `incidents`, dan C15
 ## Addendum scope loyalty — DEC-147/148 (14 Desember 2026)
 
 Full handover pada C11/C12 dan B10 adalah fakta durable untuk rekonsiliasi Domain E mendatang. Customer/partner earning dan redemption ditunda di luar rilis MVP awal oleh DEC-147; point earning dari credit-to-perfume exchange ditunda oleh DEC-148. Tidak ada grant/ledger poin pada M4. Kalimat lama di bagian konseptual yang menyebut pemberian poin setelah full handover hanya menggambarkan kapabilitas jangka panjang.
+
+
+## Addendum workflow/handover stage — DEC-150 (14 Desember 2026)
+
+Workflow Medium stage codes and order: RECEIVED, SORTING, WASHING, DRYING, FINISHING, QC, READY_FOR_PICKUP, HANDED_OVER. HANDED_OVER is mandatory, system-managed, cannot be disabled/skipped/manual-completed, and is excluded from pre-handover readiness. On first committed item handover, C3 transitions PENDING→IN_PROGRESS with C4 STARTED; when active C12 aggregate reaches the full ordered quantity, it transitions to COMPLETED with C4 COMPLETED. If cancellation lowers active quantity below full after completion, transition COMPLETED→IN_PROGRESS with C4 REOPENED and reason. C11/C12 remain source of truth; C3/C4 and B10 must be updated atomically. Other enabled Medium stages are required and can only be enabled/disabled before order snapshot. SKIPPED is reserved but not an M4 MVP action. CUSTOM means a Medium-derived enabled-stage configuration, not free-form editing. Simple/Detailed composition remains DEC-OPEN-19; legacy order snapshot policy remains DEC-OPEN-20.
