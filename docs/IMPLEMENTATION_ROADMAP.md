@@ -185,7 +185,7 @@ Uji fisik:
 
 ## M4 — Produksi, QC, insiden, dan serah terima
 
-**Kontrak dokumen M4:** DOC-038 (Business Rules & Functional Specification), DOC-039 (Data Dictionary Finalization), DOC-040 (Physical Database Finalization), DOC-041 (Migration & Compatibility Plan), dan DOC-042 (Test Strategy & Acceptance Matrix). Gunakan juga DOC-029/DOC-036/DOC-037 sebagai spesifikasi fisik dan keputusan teknis pengikat.
+**Kontrak dokumen M4:** DOC-048 (Business Rules & Functional Specification), DOC-049 (Data Dictionary Finalization), DOC-050 (Physical Database Finalization), DOC-051 (Migration & Compatibility Plan), dan DOC-052 (Test Strategy & Acceptance Matrix). Gunakan juga DOC-029/DOC-036/DOC-037 sebagai spesifikasi fisik dan keputusan teknis pengikat.
 
 Ruang lingkup M4 Core:
 - C1–C8 dan C11–C15 (13 tabel LOCAL).
@@ -193,7 +193,7 @@ Ruang lingkup M4 Core:
 - Task/assignment, event tahapan append-only, QC per item dan attempt history, insiden/event, rework.
 - Packing/ready gate dan serah terima penuh.
 - Partial handover OFF secara default; Owner dapat mengaktifkan sesuai DEC-093.
-- Domain C tidak menulis ledger Domain D/E. Full handover menghasilkan fakta pemicu poin sekali melalui Domain E; partial handover tidak memberi poin.
+- Domain C tidak menulis ledger Domain D/E. Full handover menghasilkan fakta durable untuk rekonsiliasi Domain E; partial handover tidak eligible poin. Grant aktual menunggu DEC-OPEN-16 (loyalty tables/rules masih MVP Lanjutan).
 - C9/C10 (storage location) tetap MVP Lanjutan, bukan M4 Core.
 - Foto/lampiran insiden tidak masuk M4 Core; belum ada kontrak storage, retention, backup, offline dan lifecycle file yang disetujui.
 
@@ -204,17 +204,17 @@ Kriteria penerimaan:
 - Packing menolak required stage belum selesai, QC FAIL yang belum didisposisi, active rework, dan incident yang memblokir.
 - Handover menggunakan gram aktual untuk KG dan integer quantity untuk layanan non-KG; agregat tidak melebihi sisa.
 - Payment override hanya OWNER aktif dengan reason; payment gate tidak menganggap offline sebagai bukti lunas.
-- Full handover mengubah status melalui kontrak Domain B dan memicu Domain E tepat sekali; partial tidak memicu poin.
+- Full handover mengubah status melalui kontrak Domain B dan menyimpan fakta yang dapat diproses Domain E idempotently; partial tidak eligible poin. M4 tidak mengklaim grant jika E loyalty slice belum diaktifkan.
 - C tidak mengubah saldo/ledger D atau E.
 
 Uji fisik:
 - Alur produksi normal, QC FAIL → rework → QC PASS.
 - Coba skip required stage, duplicate task assignment, incident/reopen, dan packing gate.
 - Handover KG dan non-KG, partial OFF/ON, override Owner, serta dua aksi handover bersamaan.
-- Force close/restart di antara perubahan state dan saat offline.
+- Force close/restart di antara perubahan state dan saat offline; retry dengan idempotency key/payload yang sama tidak menggandakan task, QC, incident, rework, atau handover (DEC-146).
 - Uji akun Owner/Cashier/Production serta histori setelah aplikasi dibuka kembali.
 
-**Migration M4:** Room v9→v10. Dilarang mengubah migration v1–v9. Lihat DOC-041.
+**Migration M4:** Room v9→v10. Dilarang mengubah migration v1–v9. Lihat DOC-051.
 
 ## M5 — Keuangan MVP dan nota (sub-milestone bertahap)
 
