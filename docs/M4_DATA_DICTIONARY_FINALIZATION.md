@@ -1,0 +1,120 @@
+# DOC-039 — M4 Domain C Data Dictionary Finalization
+
+**Milestone:** M4  
+**Domain:** C — Production, QC, handover, incidents  
+**Status:** SPECIFICATION-RESOLVED FOR M4 CORE; TECH-VERIFY OPEN  
+**Canonical sources:** DATA_DICTIONARY_FINAL.md (Kelompok C), ERD_INDUK_FINAL.md (Domain C), DOMAIN_C_PHYSICAL_DATABASE_SPECIFICATION.md, DOC-036, DOC-037, DEC-086–088, DEC-107.
+
+## 1. Scope and identity
+
+M4 Core implements 13 LOCAL tables: C1–C8 and C11–C15. C9 storage_locations and C10 order_item_storage remain MVP Lanjutan and MUST NOT be added to M4 schema.
+
+| ID | Physical table | Product scope |
+|---|---|---|
+| C1 | production_workflows | MVP Inti |
+| C2 | production_stages | MVP Inti |
+| C3 | order_item_production_stages | MVP Inti |
+| C4 | production_stage_events | MVP Inti |
+| C5 | tasks | MVP Inti |
+| C6 | task_assignees | MVP Inti |
+| C7 | quality_checks | MVP Inti |
+| C8 | quality_check_findings | MVP Inti |
+| C11 | order_handovers | MVP Inti |
+| C12 | order_handover_items | MVP Inti |
+| C13 | incidents | MVP Inti |
+| C14 | incident_events | MVP Inti |
+| C15 | rework_jobs | MVP Inti |
+
+Detailed field names in DATA_DICTIONARY_FINAL.md remain canonical. This document closes M4-specific physical interpretation; it does not silently rename fields.
+
+## 2. SQLite type contract
+
+| Logical value | SQLite storage | Rule |
+|---|---|---|
+| UUID / FK | TEXT | UUIDv4; tenant-aware composite FK |
+| Enum / code / name / description | TEXT | Enum restricted by CHECK; required strings non-empty |
+| Count / sequence / attempt / version | INTEGER | Positive where stated; Kotlin Long for aggregate/overflow safety |
+| Boolean | INTEGER | Only 0 or 1 |
+| Timestamp | INTEGER | UTC Unix milliseconds |
+| KG handover amount | INTEGER | Actual grams, never REAL |
+| Unit handover amount | INTEGER | Whole service units |
+| Structured snapshot | TEXT | Versioned JSON only where explicitly defined |
+
+No REAL/FLOAT/DOUBLE for quantity, money, or time. Domain C contains no direct money ledger.
+
+## 3. Required field semantics by table
+
+| Table | Required / nullable semantics | Key fields and invariants |
+|---|---|---|
+| C1 production_workflows | name, workflow_type, is_default, status, version_number, created_at, updated_at required; description nullable | SIMPLE/MEDIUM/DETAILED/CUSTOM; flag 0/1; ACTIVE/INACTIVE; version >0 |
+| C2 production_stages | business_id, workflow_id, stage_code/name, sequence_number, is_required, is_active, created_at required | flags 0/1; sequence >0; stage code and sequence unique within workflow |
+| C3 order_item_production_stages | order/order item/master/workflow refs, snapshot code/name/version/sequence/required/status/updated_at required; started_at/completed_at nullable | Immutable workflow snapshot; PENDING/IN_PROGRESS/COMPLETED/SKIPPED |
+| C4 production_stage_events | stage snapshot, order/item, event_type, new_status, created_at required; previous_status, actor, notes nullable | Append-only; STARTED/COMPLETED/SKIPPED/REOPENED |
+| C5 tasks | task_code/title/type/scope/priority/status/created_at/updated_at required; description, due_at, actor, completed_at and four target FKs nullable | Explicit order_id, order_item_id, order_item_production_stage_id, incident_id; exclusive target by task_scope |
+| C6 task_assignees | task/user/assigned_at/status required; assigned_by_user_id/unassigned_at nullable | ACTIVE/COMPLETED/REMOVED; no duplicate active task/user assignment |
+| C7 quality_checks | order/item/attempt/check_status/checker/checked_at/created_at required; notes nullable | attempt >0; PASS/FAIL; attempt unique per business+item |
+| C8 quality_check_findings | QC ref/finding_code/type/description/severity/resolution_status/created_at required; resolution fields nullable until resolved/accepted | STAIN/DAMAGE/COLOR/ODOR/OTHER; LOW/MEDIUM/HIGH; OPEN/RESOLVED/ACCEPTED |
+| C11 order_handovers | order/number/status/override flag/actor/time/created_at required; recipient fields, reason, notes nullable unless override | COMPLETED/CANCELLED; reason required when override=1 |
+| C12 order_handover_items | handover/order/item/quantity/created_at required; notes nullable | quantity >0; grams for KG, count for non-KG |
+| C13 incidents | order/number/type/severity/description/reporter/status/created_at/updated_at required; item/assignee/resolution fields nullable | item NULL means order-level |
+| C14 incident_events | incident/event_type/created_at required; transition, description, decision, actor nullable as canonical DD allows | Append-only lifecycle events |
+| C15 rework_jobs | order/item/type/description/status/creator/created_at required; exactly one source FK; assignee/completed_at nullable | incident_id XOR source_quality_check_id |
+
+## 4. Common audit and lifecycle rules
+
+1. All 13 tables carry business_id; every child relationship is tenant-aware.
+2. Tables whose canonical field list lacks updated_at MUST NOT receive it by convention alone. Append-only records do not need updated_at.
+3. Actors are nullable only where canonical DD permits system-originated events; when present, actor must belong to the same business.
+4. No hard delete for snapshots, events, QC attempts/findings, incidents, rework, or handovers. Use RESTRICT; corrections are new events or explicit cancellation.
+5. Every enum/boolean/range rule is enforced by SQLite CHECK and domain validation.
+6. Defaults must be explicit in finalized Room Entity/DDL. Medium workflow and partial handover OFF are product behavior defaults, not permission to invent SQL defaults.
+
+## 5. Candidate keys and composite references
+
+Binding per DEC-086–088, DEC-107 and DOC-037:
+- B10 orders: UNIQUE(business_id,id).
+- B11 order_items: UNIQUE(business_id,id) and UNIQUE(business_id,order_id,id).
+- C1: UNIQUE(business_id,id).
+- C2: UNIQUE(business_id,id) and UNIQUE(business_id,workflow_id,id).
+- C3: UNIQUE(business_id,id), UNIQUE(business_id,order_id,order_item_id,id).
+- C5: UNIQUE(business_id,id).
+- C7: UNIQUE(business_id,id), UNIQUE(business_id,order_id,order_item_id,id).
+- C11: UNIQUE(business_id,id), UNIQUE(business_id,order_id,id).
+- C13: UNIQUE(business_id,id), UNIQUE(business_id,order_id,id).
+
+Required composite FKs:
+- C2 → C1 by (business_id,workflow_id).
+- C3 → B11 by (business_id,order_id,order_item_id), and C2 by (business_id,workflow_id,production_stage_id).
+- C4 → C3 by (business_id,order_id,order_item_id,order_item_production_stage_id).
+- C5 → explicit target FKs and A2 actor/user references; scope CHECK enforces exactly one intended target.
+- C6 → C5 and A2 users.
+- C7 → B11 by (business_id,order_id,order_item_id), and A2 checker.
+- C8 → C7 and A2 resolver.
+- C11 → B10 and A2 handover actor.
+- C12 → C11 by (business_id,order_id,handover_id), and B11 by (business_id,order_id,order_item_id).
+- C13 → B10; nullable item uses (business_id,order_id,order_item_id) → B11.
+- C14 → C13 and A2 actor.
+- C15 → B11; exactly one source: incident must match same order (and item when item-scoped); QC must match same business/order/item.
+
+Use ON DELETE RESTRICT and ON UPDATE NO ACTION for historical relationships. No cascade deletion of operational history.
+
+## 6. Explicit constraints
+
+- C1 at most one ACTIVE default workflow per business: partial unique index on business_id where is_default=1 AND status='ACTIVE'.
+- C2 unique stage_code and sequence_number within a workflow; sequence_number >0.
+- C3 status/timestamp consistency; snapshot columns immutable after creation.
+- C4/C14 event history append-only.
+- C5 task_scope exclusive target CHECK per DEC-086.
+- C6 partial unique active assignment (business_id,task_id,user_id) WHERE status='ACTIVE'.
+- C7 unique (business_id,order_item_id,attempt_number); attempt allocation serialized transactionally.
+- C8 resolved/accepted state requires resolution actor/time and documented resolution according to canonical DD.
+- C11 unique (business_id,order_id,handover_number); override flag/reason consistency.
+- C12 positive quantity and parent header must be COMPLETED; aggregate limit is transactional, not a row CHECK.
+- C13 unique (business_id,incident_number); item/order pair integrity.
+- C15 exactly-one-source CHECK; completed_at required when status COMPLETED.
+
+## 7. Index finalization status
+
+DOC-029 indexes are candidates, not automatically final. Before locking DDL, derive indexes from concrete DAO query shapes and inspect EXPLAIN QUERY PLAN. Validate production queue, order/item stage history, task list by assignee/status/due, QC attempts, incident history, active rework, handover history and remaining quantity. Remove indexes already covered by PK/UNIQUE prefixes.
+
+**Status:** logical keys and relationship rules resolved; exact query-driven index set and runtime enforcement remain TECH-VERIFY OPEN.
