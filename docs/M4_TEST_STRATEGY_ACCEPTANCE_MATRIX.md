@@ -22,8 +22,8 @@
 | M4-003 | Workflow changed after order save | Existing snapshot unchanged |
 | M4-004 | Start then complete stage | C3 status and matching C4 event commit atomically |
 | M4-005 | Required stage skip | Rejected; no state/event change |
-| M4-006 | Optional stage skip | SKIPPED plus C4 event |
-| M4-007 | Reopen completed stage | Privileged action + reason + REOPENED event |
+| M4-006 | Optional stage skip | SKIPPED plus C4 event; required stage skip rejected; SKIPPED terminal |
+| M4-007 | Reopen completed stage | Only COMPLETED→IN_PROGRESS allowed; privileged action + reason + REOPENED event; SKIPPED remains terminal |
 | M4-008 | Task scopes | Exactly matching target columns populated; mismatch rejected |
 | M4-009 | Cross-business task target/assignee | Rejected |
 | M4-010 | Duplicate active assignment | Rejected |
