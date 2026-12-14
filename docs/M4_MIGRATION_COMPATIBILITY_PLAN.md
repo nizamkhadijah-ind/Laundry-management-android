@@ -77,7 +77,7 @@ SQLite migration transaction must roll back all v10 schema creation if any table
 ## 8. Source baseline verification — 14 December 2026
 
 Repository main was inspected directly:
-- AppDatabase.kt blob SHA: ec b9196eab831f6a9ad4850fbdf9a38aedc60008 (remove the display space: ecb9196eab831f6a9ad4850fbdf9a38aedc60008).
+- AppDatabase.kt blob SHA: ecb9196eab831f6a9ad4850fbdf9a38aedc60008.
 - Room annotation declares version=9 and exportSchema=true.
 - MIGRATION_1_2 through MIGRATION_8_9 are defined and all eight transitions are registered in Room.databaseBuilder.addMigrations(...).
 - No fallbackToDestructiveMigration call exists in AppDatabase.kt.
