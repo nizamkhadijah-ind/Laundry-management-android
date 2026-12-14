@@ -2,7 +2,7 @@
 
 **Tanggal:** 10 Desember 2026  
 **Status:** SPECIFICATION-RESOLVED FOR REVIEW (kontrak fisik kandidat); TECH-VERIFY OPEN.  
-**Sumber kanonis:** `MASTER_TABLE_INVENTORY.md`, `ERD_INDUK_FINAL.md`, `DATA_DICTIONARY_FINAL.md`, `BUSINESS_RULES.md`, `DECISION_REGISTER.md` (DEC-086–093, DEC-107, DEC-146–150), DOC-036, DOC-037, serta arsip `domain-c-produksi-ddl-dan-spesifikasi.md`.  
+**Sumber kanonis:** `MASTER_TABLE_INVENTORY.md`, `ERD_INDUK_FINAL.md`, `DATA_DICTIONARY_FINAL.md`, `BUSINESS_RULES.md`, `DECISION_REGISTER.md` (DEC-086–093, DEC-107, DEC-146–151), DOC-036, DOC-037, serta arsip `domain-c-produksi-ddl-dan-spesifikasi.md`.  
 **Cakupan:** 15 tabel LOCAL C1–C15. Tidak membuat DDL, Room Entity/DAO, migration, atau perubahan kode.
 
 ## 1. Prinsip dan batas domain
@@ -294,3 +294,8 @@ Full handover pada C11/C12 dan B10 adalah fakta durable untuk rekonsiliasi Domai
 ## Addendum workflow/handover stage — DEC-150 (14 Desember 2026)
 
 Workflow Medium stage codes and order: RECEIVED, SORTING, WASHING, DRYING, FINISHING, QC, READY_FOR_PICKUP, HANDED_OVER. HANDED_OVER is mandatory, system-managed, cannot be disabled/skipped/manual-completed, and is excluded from pre-handover readiness. On first committed item handover, C3 transitions PENDING→IN_PROGRESS with C4 STARTED; when active C12 aggregate reaches the full ordered quantity, it transitions to COMPLETED with C4 COMPLETED. If cancellation lowers active quantity below full after completion, transition COMPLETED→IN_PROGRESS with C4 REOPENED and reason. C11/C12 remain source of truth; C3/C4 and B10 must be updated atomically. B10 becomes HANDED_OVER when all items remain full, PARTIALLY_HANDED_OVER when active quantity remains but is incomplete, or READY_FOR_HANDOVER when no active handover quantity remains. DEC-093 only gates new partial handover commands; disabling the setting later does not erase committed partial handover history or rewrite B10 status. Other enabled Medium stages are required and can only be enabled/disabled before order snapshot. SKIPPED is reserved but not an M4 MVP action. CUSTOM means a Medium-derived enabled-stage configuration, not free-form editing. Simple/Detailed composition remains DEC-OPEN-19; legacy order snapshot policy remains DEC-OPEN-20.
+
+
+## Addendum pembatalan handover — DEC-151 (14 Desember 2026)
+
+Pembatalan C11 wajib memiliki reason non-empty dan dilakukan oleh OWNER aktif atau employee dengan permission A3 eksplisit. Perubahan C11 status ke CANCELLED, pengecualian C12 dari agregat aktif, recalculation C3 HANDED_OVER/C4 dan B10, serta A6 audit actor/time/target/reason harus satu transaksi. Bila C3 dibuka kembali, C4 REOPENED menyimpan actor dan reason. C11/C12 historis tidak dihapus; actor/time pembatalan dicatat di A6 tanpa menambah kolom C11. Retry setelah status CANCELLED adalah no-op dan tidak menggandakan audit/event.
