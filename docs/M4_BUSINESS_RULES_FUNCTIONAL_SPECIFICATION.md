@@ -148,11 +148,11 @@ Domain A A2 role enum tetap OWNER/EMPLOYEE. Cashier dan Production adalah preset
 |---|---|---|---|
 | View production queue | Yes | Yes | Yes |
 | Start/complete stage | Yes | No | Yes |
-| Create/assign production task | Yes | No | Yes |
-| Record QC | Yes | No | Yes |
+| Create/assign production task | Yes | No | Grant individually |
+| Record QC | Yes | No | Grant individually |
 | Accept QC finding | Owner-only | No | No |
 | Report incident | Yes | No by default | Yes |
-| Manage/close incident | Yes | No | Yes |
+| Manage/close incident | Yes | No | Grant individually |
 | Create/complete rework | Yes | No | Yes |
 | Confirm packing | Yes | No | Yes |
 | Handover | Yes | Yes | No by default; grant individually |
