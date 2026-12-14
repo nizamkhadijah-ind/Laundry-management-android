@@ -108,10 +108,10 @@ Use ON DELETE RESTRICT and ON UPDATE NO ACTION for historical relationships. No 
 - C5 task_scope exclusive target CHECK per DEC-086; created_by_user_id nullable; due_at and completed_at nullable; updated_at required.
 - C6 assigned_by_user_id nullable; assigned_at required; unassigned_at nullable; status ACTIVE/COMPLETED/REMOVED; partial unique active assignment (business_id,task_id,user_id) WHERE status='ACTIVE'.
 - C7 unique (business_id,order_item_id,attempt_number); attempt allocation serialized transactionally.
-- C8 resolved/accepted state requires resolution actor/time and documented resolution according to canonical DD.
+- C8 RESOLVED/ACCEPTED requires resolved_by_user_id and resolved_at; resolution_notes documents the decision. ACCEPTED is not PASS.
 - C11 handed_over_by_user_id and handed_over_at required; recipient_name/recipient_relation/notes nullable; handover_status COMPLETED/CANCELLED; unique (business_id,order_id,handover_number); payment_override_used 0/1; override flag/reason consistency.
 - C12 positive quantity and parent header must be COMPLETED; aggregate limit is transactional, not a row CHECK.
-- C13 assigned_to_user_id/resolution_summary/resolved_by_user_id/resolved_at nullable; reported_by_user_id required; status OPEN/INVESTIGATING/RESOLVED/CLOSED; unique (business_id,incident_number); item/order pair integrity.
+- C13 assigned_to_user_id/resolution_summary/resolved_by_user_id/resolved_at nullable at schema level; reported_by_user_id required; status OPEN/INVESTIGATING/RESOLVED/CLOSED; RESOLVED/CLOSED require resolution_summary, resolved_by_user_id and resolved_at; unique (business_id,incident_number); item/order pair integrity.
 - C15 idempotency_key/payload_hash and created_by_user_id required; assigned_to_user_id/completed_at nullable; exactly-one-source CHECK; completed_at required when status COMPLETED.
 
 ## 7. Index finalization status
