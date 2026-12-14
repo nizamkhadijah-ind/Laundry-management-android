@@ -80,6 +80,7 @@ Binding per DEC-086–088, DEC-107 and DOC-037:
 - C5: UNIQUE(business_id,id), UNIQUE(business_id,idempotency_key).
 - C7: UNIQUE(business_id,id), UNIQUE(business_id,order_id,order_item_id,id), UNIQUE(business_id,idempotency_key).
 - C11: UNIQUE(business_id,id), UNIQUE(business_id,order_id,id), UNIQUE(business_id,idempotency_key).
+- C12: UNIQUE(business_id,order_id,handover_id,order_item_id).
 - C13: UNIQUE(business_id,id), UNIQUE(business_id,order_id,id), UNIQUE(business_id,idempotency_key).
 - C15: UNIQUE(business_id,id), UNIQUE(business_id,idempotency_key).
 
@@ -110,7 +111,7 @@ Use ON DELETE RESTRICT and ON UPDATE NO ACTION for historical relationships. No 
 - C7 unique (business_id,order_item_id,attempt_number); attempt allocation serialized transactionally.
 - C8 RESOLVED/ACCEPTED requires resolved_by_user_id and resolved_at; resolution_notes documents the decision. ACCEPTED is not PASS.
 - C11 handed_over_by_user_id and handed_over_at required; recipient_name/recipient_relation/notes nullable; handover_status COMPLETED/CANCELLED; unique (business_id,order_id,handover_number); payment_override_used 0/1; override flag/reason consistency.
-- C12 positive quantity and parent header must be COMPLETED; aggregate limit is transactional, not a row CHECK.
+- C12 one detail row per item per handover via UNIQUE(business_id,order_id,handover_id,order_item_id); positive quantity and parent header must be COMPLETED; aggregate limit is transactional, not a row CHECK.
 - C13 assigned_to_user_id/resolution_summary/resolved_by_user_id/resolved_at nullable at schema level; reported_by_user_id required; status OPEN/INVESTIGATING/RESOLVED/CLOSED; RESOLVED/CLOSED require resolution_summary, resolved_by_user_id and resolved_at; unique (business_id,incident_number); item/order pair integrity.
 - C15 idempotency_key/payload_hash and created_by_user_id required; assigned_to_user_id/completed_at nullable; exactly-one-source CHECK; completed_at required when status COMPLETED.
 
@@ -150,3 +151,8 @@ The default Medium workflow seed contains the following ordered C2 rows. Codes a
 | 8 | HANDED_OVER | Diserahkan | Yes | No — system-managed |
 
 HANDED_OVER is always present and required in each new order-item snapshot. Here required means the terminal lifecycle stage must exist and eventually be completed; DEC-150 explicitly exempts it from pre-handover readiness validation. Its C3 status is driven by committed C11/C12 aggregate quantity and paired C4 events, not manual UI action (DEC-150). Other included stages are all required; Owner toggles enable/disable before order creation. SKIPPED remains a reserved status but is not an M4 MVP action. CUSTOM means a Medium-derived enabled-stage configuration; no stage creation or reordering is allowed. Simple/Detailed definitions remain open under DEC-OPEN-19.
+
+
+## 11. C12 detail uniqueness — DEC-152
+
+C12 has one aggregate detail row per order item in each handover header, enforced by UNIQUE `(business_id,order_id,handover_id,order_item_id)`. KG stores the total integer grams for that item in the handover; non-KG stores total integer units. No separately committed duplicate detail rows are permitted.
