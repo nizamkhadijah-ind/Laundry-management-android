@@ -74,8 +74,9 @@ DOC-049/DOC-050 melarang update/delete detail terpisah setelah commit. Artefak S
 5. **C13/C14:** setiap perubahan lifecycle incident dan event terkait harus atomik; keputusan refund/kompensasi hanya melalui Domain D.
 6. **Payment gate:** C hanya membaca B10.payment_status dari Domain D. Owner override tidak mengubah status pembayaran dan tidak membuat posting D7/D8.
 7. **Loyalty:** tidak ada grant pada M4. Full handover hanya fakta durable untuk rekonsiliasi Domain E mendatang sesuai DEC-147/148.
-8. **Index:** indeks DOC-029 masih kandidat. Belum ada DAO query inventory/EXPLAIN QUERY PLAN sehingga daftar index belum final.
-9. **Migration:** DEC-154 mengharuskan v9→v10 menolak secara atomik jika ada B10 order selain HANDED_OVER/CANCELLED. Belum ada migration Room v10 untuk diuji.
+8. **Required text:** beberapa kolom wajib hanya memakai NOT NULL tanpa CHECK trim/non-empty (contoh name/title/description/code dan snapshot labels); SQLite tetap menerima string kosong. Samakan CHECK dengan DOC-049 sebelum Room schema dikunci.
+9. **Index:** indeks DOC-029 masih kandidat. Belum ada DAO query inventory/EXPLAIN QUERY PLAN sehingga daftar index belum final.
+10. **Migration:** DEC-154 mengharuskan v9→v10 menolak secara atomik jika ada B10 order selain HANDED_OVER/CANCELLED. Belum ada migration Room v10 untuk diuji.
 
 ## 5. Parent schema dan bukti yang tersedia
 
