@@ -1,12 +1,12 @@
 # M3 — Migration & Compatibility Plan
 
 **Status:** SPECIFICATION READY; G3 v7→v8 IMPLEMENTED; M3 H2 + E11–E15 v8→v9 IMPLEMENTED; automated migration/schema CI PASS (run #489); physical-device acceptance PENDING.  
-**Baseline:** Room v8; existing migration history v1→v8, including G3 v7→v8.  
+**Current baseline (14 Dec 2026):** Room v9; migration history v1→v9 is implemented and automated schema/migration gates passed in CI #489. Sections 1–6 below preserve the original v8 planning snapshot and are superseded by Section 7 wherever they describe current status.  
 **Normative:** DEC-127, DEC-130, DEC-132–145, DOC-038 migration plan, M1-08 G3 contract, DOC-045, Domain E/H physical specifications.
 
 ## 1. Version sequence and current baseline
 
-The previous planned order put C and D before G3, forcing M3 to wait for unrelated production and finance schema. G3 migration v7→v8 is now present in the repository and Room v8 is the current baseline. M3 must continue from v8; do not recreate or modify the completed G3 migration. To keep milestone dependencies aligned, use:
+The previous planned order put C and D before G3, forcing M3 to wait for unrelated production and finance schema. G3 v7→v8 and H2/E11–E15 v8→v9 are now implemented; Room v9 is the current baseline as recorded in Section 7. M3 must continue from v8; do not recreate or modify the completed G3 migration. To keep milestone dependencies aligned, use:
 
 | Room migration | Scope | Owning milestone |
 |---|---|---|
@@ -69,3 +69,6 @@ C/D/G1/G2 migrations are not prerequisites for M3 after this approved reorder. C
 - The v8→v9 migration is implemented; it is no longer a planned prerequisite.
 - Physical upgrade/acceptance on Lenovo Idea Tab TB336FU remains **PENDING**. Automated migration tests do not replace the device test.
 - Migration history v1→v9 must remain immutable; subsequent schema work belongs to its separately assigned milestone/version.
+
+
+**Current-state precedence:** The historical release-gate wording in Section 6 describes the pre-implementation plan. For actual status, use Section 7 and the current Verification Matrix. M3 v8→v9 migration is implemented; the next schema slot is v9→v10 for M4 only.
