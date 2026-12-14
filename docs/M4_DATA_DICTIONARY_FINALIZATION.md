@@ -2,7 +2,7 @@
 
 **Milestone:** M4  
 **Domain:** C — Production, QC, handover, incidents  
-**Status:** SPECIFICATION-RESOLVED FOR M4 CORE; TECH-VERIFY OPEN  
+**Status:** FIELD MAPPING RECONCILED AGAINST CANONICAL DATA DICTIONARY; DDL/TECH-VERIFY OPEN  
 **Canonical sources:** DATA_DICTIONARY_FINAL.md (Kelompok C), ERD_INDUK_FINAL.md (Domain C), DOMAIN_C_PHYSICAL_DATABASE_SPECIFICATION.md, DOC-036, DOC-037, DEC-086–088, DEC-107.
 
 ## 1. Scope and identity
