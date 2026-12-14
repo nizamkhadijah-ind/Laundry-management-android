@@ -146,5 +146,10 @@ Therefore DOC-049 composite references to these parents have a real schema-v9 ca
 
 - Seed the canonical Medium workflow and eight stage definitions from DEC-092/150 for each existing business that lacks an active default during v9→v10 migration, inside the migration transaction. For newly created businesses after upgrade, create the same workflow/stages atomically in business setup.
 - The HANDED_OVER stage is always included and system-managed; all other enabled Medium stages are required. No stage skip action is exposed in M4 MVP.
-- Simple/Detailed preset stage composition remains DEC-OPEN-19; do not create placeholder rows or expose incomplete selectors.
-- Existing orders created before M4 activation receive no guessed C3 snapshots. Their migration/operational handling remains DEC-OPEN-20 and must be resolved before release to production.
+- Only Medium is seeded/exposed in M4 under DEC-153. Do not create Simple/Detailed rows or expose selectors; both are deferred beyond initial MVP.
+- Existing orders created before M4 activation receive no guessed C3 snapshots. Under DEC-154, migration aborts atomically if any B10 order is not HANDED_OVER or CANCELLED; owners must close active orders on the v9 app before retrying upgrade.
+
+
+## 13. Legacy-order migration precondition — DEC-154
+
+Before creating any C table, index, trigger, or workflow seed, v9→v10 must query B10 for an order whose order_status is not HANDED_OVER or CANCELLED. If one exists, abort the migration transaction with a deterministic, actionable error. The migration must not partially create C schema or seed rows. Do not mutate B10 or synthesize historical C3/C4 records. This gate is intentionally conservative; release instructions must tell the owner to finish/cancel active orders on the previous app version, verify a backup, and retry. The previous v9 application must still be able to reopen the unchanged database after a rejected upgrade.
