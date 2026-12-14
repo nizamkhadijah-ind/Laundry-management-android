@@ -1,6 +1,6 @@
 # M3 — Migration & Compatibility Plan
 
-**Status:** SPECIFICATION READY; G3 v7→v8 IMPLEMENTED; M3 v8→v9 NOT IMPLEMENTED.  
+**Status:** SPECIFICATION READY; G3 v7→v8 IMPLEMENTED; M3 H2 + E11–E15 v8→v9 IMPLEMENTED; automated migration/schema CI PASS (run #489); physical-device acceptance PENDING.  
 **Baseline:** Room v8; existing migration history v1→v8, including G3 v7→v8.  
 **Normative:** DEC-127, DEC-130, DEC-132–145, DOC-038 migration plan, M1-08 G3 contract, DOC-045, Domain E/H physical specifications.
 
@@ -59,3 +59,13 @@ Before M3 order runtime:
 4. M3 transaction/calculation/idempotency tests pass in CI and on target Android device.
 
 C/D/G1/G2 migrations are not prerequisites for M3 after this approved reorder. Customer member-number changes under DEC-139 require a separately designed migration and are excluded from the G3 v7→v8 and H2/E11–E15 v8→v9 prerequisite slices. Do not change this migration order or add customer-table work to G3.
+
+
+## 7. Implementation verification update — 14 December 2026
+
+- Current candidate commit: `e0c3cd44d297fabc234befcabfb044b82cae3585`.
+- CI run: [#489 — success](https://github.com/nizamkhadijah-ind/Laundry-management-android/actions/runs/49207097788); the run head SHA matches the candidate commit.
+- Automated migration regression coverage includes the supported v7→v9 chain. The Room v9 schema export/verification and automated test/build gates passed in this run.
+- The v8→v9 migration is implemented; it is no longer a planned prerequisite.
+- Physical upgrade/acceptance on Lenovo Idea Tab TB336FU remains **PENDING**. Automated migration tests do not replace the device test.
+- Migration history v1→v9 must remain immutable; subsequent schema work belongs to its separately assigned milestone/version.
