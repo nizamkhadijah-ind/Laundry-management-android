@@ -189,7 +189,7 @@ Uji fisik:
 
 Ruang lingkup M4 Core:
 - C1–C8 dan C11–C15 (13 tabel LOCAL).
-- Workflow Medium default dengan urutan DEC-092/150; Owner dapat enable/disable pre-handover stage untuk order baru. Simple/Detailed belum boleh ditawarkan sampai DEC-OPEN-19 ditutup; HANDED_OVER adalah stage system-managed.
+- Workflow Medium default dengan urutan DEC-092/150; Owner dapat enable/disable pre-handover stage untuk order baru. M4 hanya menyediakan Medium; Simple/Detailed ditunda setelah initial MVP oleh DEC-153. HANDED_OVER adalah stage system-managed.
 - Task/assignment, event tahapan append-only, QC per item dan attempt history, insiden/event, rework.
 - Packing/ready gate dan serah terima penuh.
 - Partial handover OFF secara default; Owner dapat mengaktifkan sesuai DEC-093.
@@ -213,7 +213,7 @@ Uji fisik:
 - Handover KG dan non-KG, partial OFF/ON, override Owner, serta dua aksi handover bersamaan.
 - Force close/restart di antara perubahan state dan saat offline; retry dengan idempotency key/payload yang sama tidak menggandakan task, QC, incident, rework, atau handover (DEC-146).
 - Uji tahap HANDED_OVER: partial → IN_PROGRESS, full → COMPLETED, cancel full handover → REOPENED bila kuantitas aktif turun di bawah penuh.
-- Kebijakan order lama sebelum M4 (DEC-OPEN-20) harus diselesaikan sebelum production release.
+- DEC-154: upgrade v9→v10 ditolak atomik bila masih ada order aktif; selesaikan/batalkan order aktif pada versi v9 dan verifikasi backup sebelum upgrade.
 - Uji akun Owner/Cashier/Production serta histori setelah aplikasi dibuka kembali.
 
 **Migration M4:** Room v9→v10. Dilarang mengubah migration v1–v9. Lihat DOC-051.
@@ -453,3 +453,10 @@ Customer member numbers are no longer auto-generated. Staff may create customers
 ## Addendum status M3 — 14 Desember 2026
 
 M3-B0 sampai M3-B7 telah selesai pada sisi implementasi dan automated CI. Commit `e0c3cd44d297fabc234befcabfb044b82cae3585` lulus GitHub Actions run #489 pada SHA yang sama ([bukti CI](https://github.com/nizamkhadijah-ind/Laundry-management-android/actions/runs/49207097788)); Room aktif v9 dan order runtime telah tersedia. M3-B8 (uji fisik pada Lenovo Idea Tab TB336FU) belum dilakukan, sehingga penerimaan fisik/release belum PASS. Produksi tetap tidak boleh diaktifkan sebelum uji fisik, dependensi server yang relevan, dan keputusan aktivasi terpisah diselesaikan.
+
+
+### Addendum M4 — penutupan scope preset dan legacy-order (14 Desember 2026)
+
+DEC-153 membatasi M4/initial MVP ke workflow Medium saja. Simple dan Detailed ditunda ke milestone workflow lanjutan; jangan seed atau tampilkan opsi tersebut.
+
+DEC-154 menutup kebijakan order lama: migration v9→v10 hanya berjalan jika seluruh B10 order berstatus HANDED_OVER atau CANCELLED. Jika masih ada order aktif, migration wajib rollback tanpa membuat objek v10; pengguna harus menyelesaikan/membatalkan order di aplikasi v9, membuat backup terverifikasi, lalu memperbarui aplikasi. Tidak ada snapshot produksi historis yang direkayasa. Gate ini wajib diuji pada DOC-052 sebelum release.
