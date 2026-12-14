@@ -225,11 +225,12 @@ UI never becomes the source of truth for state transitions. Every action invokes
 
 Before DOC-038 can be marked FINAL:
 1. Map every action to actual Domain A permission codes.
-2. Reconcile B10 status enum and partial-handover state with Domain B.
-3. Reconcile payment eligibility/override contract with Domain D.
-4. Reconcile full-handover loyalty event and idempotency contract with Domain E.
-5. Reconcile every column, nullability, default, enum, and constraint with Domain C Data Dictionary and DOC-029/DOC-037.
-6. Reconcile every transaction and failure path with M4 physical database and migration specifications.
+2. Reconcile payment eligibility/override contract with Domain D and confirm the B10 payment_status source of truth.
+3. Reconcile full-handover loyalty event and idempotency contract with Domain E.
+4. Reconcile every column, nullability, default, enum, and constraint with Domain C Data Dictionary and DOC-029/DOC-037.
+5. Reconcile every transaction and failure path with M4 physical database and migration specifications.
+
+**Closed in this revision:** Domain B B10 order_status and payment_status mapping has been checked against DATA_DICTIONARY_FINAL.md (14 December 2026): READY_FOR_HANDOVER, PARTIALLY_HANDED_OVER, HANDED_OVER; payment_status UNPAID/PARTIAL/PAID. The remaining D/E and field-level technical closures remain open.
 
 **No DDL, implementation, migration, or TECH-VERIFY PASS is implied by this business specification.**
 
