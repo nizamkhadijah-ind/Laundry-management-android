@@ -116,8 +116,8 @@ Automated acceptance requires unit/DAO/migration/transaction/regression tests pa
 
 - Existing businesses after v9→v10 receive exactly one active Medium workflow and the eight ordered DEC-150 stages; fresh install and migrated database seed results are equivalent.
 - New business setup creates the same Medium seed atomically; repeated setup/retry does not create duplicate default workflows or stages.
-- Simple/Detailed are not selectable or seeded until DEC-OPEN-19 is closed.
-- Legacy v9 orders are not silently assigned C3 snapshots; test the approved DEC-OPEN-20 policy once resolved before production release.
+- M4 seeds/exposes Medium only; Simple/Detailed are deferred by DEC-153 and must not be seeded or shown in UI.
+- DEC-154: upgrade with zero active orders succeeds; any nonterminal B10 order rejects upgrade before v10 object creation; verify rollback and reopen with v9 app; no C3/C4 history is fabricated.
 
 
 ### DEC-151 cancellation acceptance
