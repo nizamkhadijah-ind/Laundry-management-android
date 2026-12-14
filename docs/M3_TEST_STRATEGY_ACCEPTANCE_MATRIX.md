@@ -1,6 +1,6 @@
 # M3 — Test Strategy & Acceptance Matrix
 
-**Status:** TEST SPECIFICATION READY; test source/execution and physical-device evidence OPEN.  
+**Status:** AUTOMATED M3 ACCEPTANCE GATES PASS on CI run #489 for commit `e0c3cd44d297fabc234befcabfb044b82cae3585`; TARGET-DEVICE PHYSICAL ACCEPTANCE PENDING (M3-B8). CI PASS does not imply device/release acceptance.  
 **Normative:** DOC-012, DOC-045, M1-08 contract, DEC-132–145, M3 functional/physical/calculation contracts.
 
 ## 1. Test layers
@@ -103,3 +103,13 @@ On Lenovo Idea Tab TB336FU (Android target):
 Record test ID, commit SHA, test source path, command/workflow run, expected vs actual, logs/artifacts, device model/Android version, date, and PASS/FAIL. CI/Robolectric and physical-device evidence are separate columns.
 
 **Exit:** all P0/P1 tests pass; no critical/high defect; physical-device tests pass; M1-08 and E11–E15 migrations pass. A successful APK build alone is insufficient.
+
+
+## 5. Automated implementation evidence — 14 December 2026
+
+- Candidate commit: `e0c3cd44d297fabc234befcabfb044b82cae3585`.
+- GitHub Actions: [run #489 — success](https://github.com/nizamkhadijah-ind/Laundry-management-android/actions/runs/49207097788); run head SHA matches the candidate commit.
+- The run completed the automated test, debug build, Room schema export/verification, and artifact gates recorded for this CI workflow.
+- M3-B7 added M2 integration/business validation, Room end-to-end tests, concurrency/failure-injection tests, and migration regression tests.
+- **Physical-device evidence:** NOT YET RECORDED. M3-B8 remains PENDING on Lenovo Idea Tab TB336FU.
+- Do not change physical acceptance rows to PASS based on CI. Record device model, Android version, app commit/build, test IDs, expected/actual results, and evidence after the user performs the test.
