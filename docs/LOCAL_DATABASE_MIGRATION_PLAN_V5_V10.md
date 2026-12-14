@@ -1,7 +1,7 @@
 # Kontrak Migration Database Lokal Room v5–v12
 
-**Status per 2026-12-12:** Room schema v7 dan migration 6→7 sudah ada pada source; CI struktural untuk jalur v1→v7 lulus pada run #282. Berdasarkan DEC-127/132, migration berikutnya 7→8 (G3), 8→9 (H2 + E11–E15), 9→10 (C), 10→11 (D), dan 11→12 (G1/G2). Semua migration v7→v12 masih rencana dan belum diimplementasikan.  
-**Baseline historis:** Room v5. **Target rencana:** Room v12. Nama file V5_V10 dipertahankan sementara untuk menjaga tautan lama; cakupan kini diperluas sampai v12.
+**Status per 2026-12-15:** Room aktif v10. Migration v7→v8 (G3), v8→v9 (H2 + E11–E15), dan v9→v10 (Domain C) telah diimplementasikan. CI #701 untuk v9→v10 sukses; migrasi fisik dari database v9 nyata masih pending. Urutan berikutnya menurut DEC-155: v10→v11 C16, v11→v12 Domain D, v12→v13 G1/G2. C16 belum diimplementasikan.  
+**Baseline historis:** Room v5. **Room aktif:** v10. **Target rencana:** Room v13. Nama file V5_V10 dipertahankan untuk menjaga tautan lama.
 
 ## Prasyarat yang memblokir
 
@@ -15,11 +15,12 @@ Schema export Room v5 tetap menjadi baseline historis yang dilacak. Source saat 
 | 6→7 | B1–B4 + B6–B13 | Domain B MVP Core; B5/B14/B15 ditunda |
 | 7→8 | G3 saja | M1-08: nomor dokumen atomik |
 | 8→9 | H2 + E11–E15 | Prasyarat M3: signed order entitlement cache + profil/cache aturan/kredit mitra lokal |
-| 9→10 | C1–C15 | M4: produksi, QC, handover |
-| 10→11 | D1–D19A dan D21–D23 | M5: keuangan lokal inti |
-| 11→12 | G1–G2 saja | M1-07: pengaturan usaha dan histori versi immutable |
+| 9→10 | C1–C8 + C11–C15 | M4: produksi, QC, handover — implemented |
+| 10→11 | C16 order_handover_cancellations | M4 correction — specification approved, not implemented |
+| 11→12 | D1–D19A dan D21–D23 | M5: keuangan lokal inti — planned |
+| 12→13 | G1–G2 saja | M1-07: pengaturan usaha dan histori versi immutable — planned |
 
-D20, G18, G19, dan FK G13→E26 menunggu parent domain terkait. Jangan membuat placeholder parent.
+D20, G18, G19, dan FK G13→E26 menunggu parent domain terkait. DEC-155 menggantikan hanya alokasi versi Domain D/G pada jadwal DEC-127; kontrak domain tidak berubah. Jangan membuat placeholder parent.
 
 ## Prosedur 5→6 — A1–A5/A11 hardening + A6/A7
 

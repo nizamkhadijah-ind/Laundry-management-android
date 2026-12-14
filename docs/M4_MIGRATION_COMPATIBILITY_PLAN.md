@@ -20,7 +20,9 @@
 
 Do not edit or renumber v1→v10 migrations. Do not include C9/C10 or Domain D/G1/G2.
 
-## 2. Pre-implementation evidence gate
+## 2. Historical pre-implementation evidence gate for v9→v10 (completed)
+
+The following checks record the historical pre-coding baseline; they are not a statement that current main is still Room v9.
 
 Before writing migration code, verify on current main:
 - RoomDatabase version is 9.
