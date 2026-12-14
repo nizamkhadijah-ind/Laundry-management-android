@@ -42,7 +42,7 @@ Do not seed mutable workflow defaults in a way that conflicts with onboarding or
 
 - All v9 rows in A/B/G/H/E remain logically equivalent after upgrade.
 - Do not UPDATE old orders/order items to fabricate production history.
-- Existing orders at upgrade need a defined operational policy (DEC-OPEN-20). Do not silently generate C3 rows for historical orders by guessing workflow version or pretending production already completed. M4 snapshots apply to orders created after activation unless an explicit migration policy is approved; this remains a release blocker for any still-open legacy order.
+- DEC-154 defines a strict upgrade precondition: if any B10 order is not HANDED_OVER or CANCELLED, abort v9→v10 before creating v10 objects. Do not silently generate C3 rows or rewrite B10. The owner must finish/cancel active orders on the v9 app, verify backup, then retry.
 - New order creation after M4 activation creates B10/B11 and C3 snapshots atomically. Snapshot failure rolls back order creation.
 - Migration requires no network.
 - Fresh v10 and upgraded v9→v10 must have identical schema objects and trigger SQL.
@@ -91,4 +91,19 @@ Repository main was inspected directly:
 
 The v9→v10 migration must seed one active default Medium workflow per existing business that lacks one, with these ordered C2 stage codes: RECEIVED, SORTING, WASHING, DRYING, FINISHING, QC, READY_FOR_PICKUP, HANDED_OVER. The migration is atomic; failure rolls back both schema and seed rows. New businesses created after v10 use the same eight-stage seed in their onboarding/business-setup transaction. HANDED_OVER is mandatory and system-managed; it is excluded from pre-handover readiness and advances from actual C11/C12 aggregate quantity.
 
-Simple/Detailed preset definitions remain open under DEC-OPEN-19. Historical v9 orders must not receive guessed snapshots; their operational treatment remains DEC-OPEN-20 and must be resolved before production release. This plan does not claim that the migration or seed has been implemented.
+Only Medium is in M4 under DEC-153; Simple/Detailed are deferred and must not be seeded or exposed. Historical v9 orders receive no guessed snapshots. DEC-154 blocks migration atomically until all existing orders are terminal (HANDED_OVER/CANCELLED). This plan does not claim that the migration or seed has been implemented.
+
+
+## 10. DEC-154 legacy-order upgrade gate and rollback
+
+The v9→v10 migration must perform the legacy-order precondition check before creating any C table, index, trigger, or seed row:
+
+1. Query B10 for any row whose order_status is not HANDED_OVER or CANCELLED.
+2. If found, throw a deterministic migration-blocked exception. The enclosing Room/SQLite migration transaction must roll back completely.
+3. Do not modify B10, B11, payment data, order numbers, or historical timestamps. Do not insert C3/C4 snapshots for legacy orders.
+4. The previous v9 app must be able to reopen the same database after the failed upgrade. Release instructions require finishing/cancelling active orders in v9 and taking a verified backup before retrying.
+5. If no active order exists, continue v10 schema creation and seed exactly one Medium workflow for each existing business that lacks one.
+
+Required cases: zero orders; terminal-only orders; one active order for each nonterminal status; mixed terminal and active orders; injected failure after the precondition but during schema creation; reopen with v9 after every rejected/failed upgrade. Any failed case blocks release.
+
+This policy is deliberately conservative to avoid inventing production history. It is a release precondition, not an instruction to delete or archive business orders.
