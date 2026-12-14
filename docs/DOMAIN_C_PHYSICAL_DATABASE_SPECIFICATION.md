@@ -145,7 +145,7 @@ Jumlah 15 identitas LOCAL: 13 MVP Inti + 2 MVP Lanjutan. Jangan menaikkan C9/C10
 
 ### C12 — order_handover_items
 - Kolom: id, business_id, handover_id, order_id, order_item_id, quantity_handed_over, notes, created_at.
-- PK `id`; UNIQUE `(business_id,id)`.
+- PK `id`; UNIQUE `(business_id,id)`, `(business_id,order_id,handover_id,order_item_id)` — one aggregate detail row per order item per handover.
 - FK `(business_id,order_id,handover_id)` → C11 `(business_id,order_id,id)` (candidate key di C11); FK `(business_id,order_id,order_item_id)` → B11.
 - CHECK quantity_handed_over > 0.
 - Jumlah aktif per item = SUM kuantitas C12 pada handover COMPLETED; harus <= kuantitas pesanan. Gunakan satu transaksi untuk validasi, insert detail, ubah status B10 dan mencatat handover header.
@@ -299,3 +299,8 @@ Workflow Medium stage codes and order: RECEIVED, SORTING, WASHING, DRYING, FINIS
 ## Addendum pembatalan handover — DEC-151 (14 Desember 2026)
 
 Pembatalan C11 wajib memiliki reason non-empty dan dilakukan oleh OWNER aktif atau employee dengan permission A3 eksplisit. Perubahan C11 status ke CANCELLED, pengecualian C12 dari agregat aktif, recalculation C3 HANDED_OVER/C4 dan B10, serta A6 audit actor/time/target/reason harus satu transaksi. Bila C3 dibuka kembali, C4 REOPENED menyimpan actor dan reason. C11/C12 historis tidak dihapus; actor/time pembatalan dicatat di A6 tanpa menambah kolom C11. Retry setelah status CANCELLED adalah no-op dan tidak menggandakan audit/event.
+
+
+## Addendum C12 detail uniqueness — DEC-152 (14 Desember 2026)
+
+Enforce UNIQUE `(business_id,order_id,handover_id,order_item_id)` on C12. One C11 header stores at most one aggregate detail row per order item; KG quantity is total integer grams for that item in that handover, non-KG quantity is integer units. Child detail is committed with its idempotent C11 parent transaction; no standalone duplicate insert/update/delete is permitted after commit.
