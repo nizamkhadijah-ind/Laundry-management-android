@@ -52,7 +52,7 @@
 | M4-033 | Full handover across all items | Canonical B status HANDED_OVER; each item HANDED_OVER C3 stage is COMPLETED with C4 event; durable C11/C12 fact available for E; no C-side E ledger write |
 | M4-034 | Partial handover | B partial status per Domain B contract; evaluate HANDED_OVER stage per item: fully handed-over items are COMPLETED, items with partial active quantity are IN_PROGRESS, and untouched items remain PENDING; no points |
 | M4-035 | Repeat full-handover processing/reconciliation | C handover state remains consistent; future E consumer must produce at most one grant per business/order using E uniqueness keys |
-| M4-036 | Cancel completed handover | History retained; if active quantity falls below full, HANDED_OVER stage reopens with C4 REOPENED; B10 status recalculated atomically; M4 does not write E ledger |
+| M4-036 | Cancel completed handover | OWNER or explicitly permitted employee + non-empty reason; C11/C12/C3/C4/B10/A6 atomic; if active quantity falls below full, HANDED_OVER stage reopens with C4 REOPENED; retry creates no duplicate audit/event |
 | M4-037 | Incident compensation decision | C records operational decision; D ledger unchanged until D posts |
 | M4-038 | Force close during multi-table write | Either all writes commit or none |
 | M4-039 | Offline stage/QC/incident | Local write succeeds without network |
@@ -117,3 +117,11 @@ Automated acceptance requires unit/DAO/migration/transaction/regression tests pa
 - New business setup creates the same Medium seed atomically; repeated setup/retry does not create duplicate default workflows or stages.
 - Simple/Detailed are not selectable or seeded until DEC-OPEN-19 is closed.
 - Legacy v9 orders are not silently assigned C3 snapshots; test the approved DEC-OPEN-20 policy once resolved before production release.
+
+
+### DEC-151 cancellation acceptance
+
+- Reject cancellation without reason or by actor lacking OWNER/A3 cancellation permission.
+- Verify C11 CANCELLED, C12 exclusion from active aggregate, C3/C4 stage recalculation, B10 mapping and A6 audit commit together; inject failure at each write boundary and assert full rollback.
+- Retry the same cancellation after commit/process death: return prior result; exactly one A6 cancellation audit and at most one C4 REOPENED event.
+- Verify original C11/C12 records remain available and no financial ledger is mutated.
