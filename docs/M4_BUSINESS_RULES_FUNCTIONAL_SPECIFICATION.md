@@ -3,7 +3,7 @@
 **Project:** ZAMIRA WASH — Laundry Management Android  
 **Domain:** C — Production Management  
 **Milestone:** M4  
-**Status:** DRAFT — MEDIUM WORKFLOW RECONCILED; SIMPLE/DETAILED AND LEGACY-ORDER POLICY OPEN; FIELD-LEVEL PHYSICAL VERIFICATION OPEN  
+**Status:** SPECIFICATION-RESOLVED FOR M4 MEDIUM-ONLY SCOPE; FIELD-LEVEL DDL/TECH-VERIFY OPEN  
 **Scope:** 13 tabel MVP Inti Domain C. C9/C10 tetap MVP Lanjutan.
 
 ## 1. Domain ownership
@@ -20,7 +20,7 @@ MVP Core tables: C1–C8 and C11–C15. C9 `storage_locations` and C10 `order_it
 
 1. Medium is the default and only fully specified preset under DEC-092. Its canonical order is Diterima → Penyortiran → Pencucian → Pengeringan → Finishing → QC → Siap diambil → Diserahkan.
 2. Owner may enable/disable available pre-handover stages for new orders. Disabled stages are omitted from that order's snapshot; every included stage is required. Free-form stage creation/reordering is not MVP.
-3. Preset Simple and Detailed composition is not yet specified (DEC-OPEN-19); do not seed or expose these options until their stage sets and required flags are approved. CUSTOM denotes a modified enabled-stage set derived from an approved preset, not a free-form editor.
+3. M4 exposes only the Medium preset (DEC-153). Simple and Detailed are deferred beyond the initial MVP; do not seed, expose, or allow selecting them in M4. CUSTOM denotes a Medium-derived enabled-stage set, not a free-form editor.
 4. HANDED_OVER / Diserahkan is a mandatory, system-managed terminal stage. It cannot be disabled, skipped, or manually completed. It is excluded from the pre-handover readiness gate and is advanced only by committed handover quantity, per DEC-150.
 5. When an order is created, the active workflow and stage definitions are snapshotted per order item.
 6. Order creation and snapshot creation are one atomic local transaction. Snapshot failure rolls back order creation.
@@ -206,7 +206,7 @@ UI never becomes the source of truth for state transitions. Every action invokes
 
 ## 13. M4 acceptance criteria
 
-- Medium is default with the DEC-092 stage order. Owner stage toggles affect new orders only. Simple/Detailed remain unavailable until DEC-OPEN-19 is resolved.
+- Medium is default with the DEC-092 stage order. Owner stage toggles affect new orders only. Only Medium is selectable in M4; Simple/Detailed are deferred under DEC-153.
 - Existing order snapshots remain unchanged after workflow edits.
 - Every included pre-handover stage is required and cannot be skipped. HANDED_OVER is system-managed and excluded from readiness.
 - Every stage transition has a matching immutable event.
@@ -275,4 +275,11 @@ HANDED_OVER is part of the Medium workflow snapshot but is not a precondition fo
 - If cancellation of a completed handover causes active quantity to fall below the full ordered quantity, transition COMPLETED→IN_PROGRESS and append C4 REOPENED with reason. If remaining active handovers still cover the full quantity, keep COMPLETED.
 - C11/C12 remain the quantity source of truth. Update C11/C12, C3/C4, and B10 status atomically. Never infer handover completion from a UI flag or stage alone.
 
-The canonical Medium stage codes are recorded in DEC-150 and DOC-049. The exact Simple/Detailed preset composition and legacy-order migration policy remain explicit blockers, not implementation assumptions.
+The canonical Medium stage codes are recorded in DEC-150 and DOC-049. Simple/Detailed are explicitly deferred by DEC-153. Legacy-order compatibility is governed by DEC-154: migration is rejected atomically while any nonterminal order remains; no historical workflow snapshot is invented.
+
+
+## 17. M4 scope closure — DEC-153/154
+
+M4 provides Medium only. Simple and Detailed are deferred and must not appear in the M4 workflow selector, seed data, or onboarding UI. Owner toggles apply only to available pre-handover Medium stages and only to orders created after the setting is saved.
+
+For upgrade compatibility, the v9→v10 migration must inspect B10 before creating v10 objects. If any order has status other than HANDED_OVER or CANCELLED, abort the migration transaction with a clear upgrade-blocked error. The database must remain fully usable at v9 by the previous app version. The owner must finish/cancel active orders, create and verify a backup, then retry the upgrade. Do not generate C3/C4 history for pre-M4 orders or rewrite their B10 lifecycle. See DEC-154 and DOC-051/DOC-052.
