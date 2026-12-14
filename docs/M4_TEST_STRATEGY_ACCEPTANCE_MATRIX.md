@@ -1,0 +1,88 @@
+# DOC-042 — M4 Test Strategy & Acceptance Matrix
+
+**Status:** TEST PLAN READY; NO M4 TEST EXECUTION CLAIMED  
+**Target:** Room v10 / Lenovo Idea Tab TB336FU (4 GB RAM).  
+**Scope:** 13 Domain C Core tables; C9/C10 excluded.
+
+## 1. Test layers
+
+1. Unit: workflow preset selection, stage transitions, permission matrix, QC/rework eligibility, handover validation and remaining quantity.
+2. Room DAO/instrumentation: composite FK, CHECK, partial UNIQUE, append-only triggers, query behavior, foreign_keys enabled.
+3. Transaction: rollback on event/detail/actor/fact failure; stable idempotency; write-locked aggregate validation.
+4. Migration: fresh v10 and upgrade v9→v10 parity; preserve v9 data; failed migration rollback; no destructive migration.
+5. Regression: M3 order creation, pricing, credit consumption, G3 numbering, H2/E11–E15 behavior.
+6. Physical tablet: offline, force close, process death, rapid taps, background/resume, storage pressure, low memory and restart.
+
+## 2. Acceptance matrix
+
+| ID | Scenario | Expected result |
+|---|---|---|
+| M4-001 | New order with active Medium workflow | Each order item receives correct immutable C3 snapshot |
+| M4-002 | No active/default workflow | Order rejected atomically; no orphan B10/B11 |
+| M4-003 | Workflow changed after order save | Existing snapshot unchanged |
+| M4-004 | Start then complete stage | C3 status and matching C4 event commit atomically |
+| M4-005 | Required stage skip | Rejected; no state/event change |
+| M4-006 | Optional stage skip | SKIPPED plus C4 event |
+| M4-007 | Reopen completed stage | Privileged action + reason + REOPENED event |
+| M4-008 | Task scopes | Exactly matching target columns populated; mismatch rejected |
+| M4-009 | Cross-business task target/assignee | Rejected |
+| M4-010 | Duplicate active assignment | Rejected |
+| M4-011 | QC PASS | New attempt recorded; previous attempts retained |
+| M4-012 | QC FAIL with findings | C7/C8 saved; history not overwritten |
+| M4-013 | Duplicate QC retry | One logical attempt for same idempotency key |
+| M4-014 | Resolve/accept finding | Actor/time/notes recorded; ACCEPTED is not PASS |
+| M4-015 | Rework source incident | Exactly one incident source; same order/item rule |
+| M4-016 | Rework source QC | Exactly one QC source; same order/item |
+| M4-017 | Rework both/neither source | Rejected |
+| M4-018 | Rework complete/cancel | Completion time required; history retained |
+| M4-019 | Blocking open incident | Packing/ready rejected |
+| M4-020 | Active rework or unresolved QC FAIL | Packing/ready rejected |
+| M4-021 | Required stage incomplete | Packing/ready rejected |
+| M4-022 | Ready confirmation | Authorized actor; readiness does not imply payment |
+| M4-023 | KG handover | C12 quantity equals integer actual_weight_grams |
+| M4-024 | PCS/PAIR/ITEM handover | C12 quantity equals integer B11 quantity |
+| M4-025 | Zero/negative/over-remaining handover | Rejected; whole transaction rolled back |
+| M4-026 | Partial while DEC-093 OFF | Rejected unless all remaining eligible quantity handed over |
+| M4-027 | Partial enabled by Owner | Allowed within remainder; no loyalty grant |
+| M4-028 | Concurrent handovers same item | Serialized; aggregate never exceeds ordered quantity |
+| M4-029 | C12 detail under non-COMPLETED C11 | Rejected |
+| M4-030 | Payment not PAID, no override | Rejected |
+| M4-031 | Override by Cashier/Production | Rejected |
+| M4-032 | Override by active Owner with reason | Accepted; override and audit persisted |
+| M4-033 | Full handover across all items | Canonical B status HANDED_OVER; one idempotent E fact/grant |
+| M4-034 | Partial handover | B partial status per Domain B contract; no points |
+| M4-035 | Repeat full-handover event | No duplicate E grant |
+| M4-036 | Cancel completed handover | History retained; quantity/status recalculated; E reversal delegated to E |
+| M4-037 | Incident compensation decision | C records operational decision; D ledger unchanged until D posts |
+| M4-038 | Force close during multi-table write | Either all writes commit or none |
+| M4-039 | Offline stage/QC/incident | Local write succeeds without network |
+| M4-040 | M3 regression after v10 | Order/pricing/credit/G3/H2 tests remain green |
+| M4-041 | Fresh v10 vs upgraded v9→v10 | Exact schema object parity |
+| M4-042 | Tablet repeated taps/navigation/memory | No duplicate writes, crash, ANR, unbounded memory |
+
+## 3. Mandatory negative and integrity tests
+
+- Every composite FK: wrong business, order, item, workflow, incident/QC source, or user.
+- Every enum/boolean CHECK: invalid values rejected by SQLite, not only UI.
+- C4/C14 UPDATE/DELETE rejected; snapshot mutation blocked.
+- Handover aggregate uses serialized write transaction; test competing writers and failure after header insert.
+- Idempotency uses same stable operation key and same/different payload.
+- Migration checks actual schema export and PRAGMA foreign_key_check.
+
+## 4. Physical acceptance on target tablet
+
+Before closing M4:
+1. Complete a normal order through all production stages.
+2. Force close/reopen after stage, QC, incident and handover writes.
+3. Run QC FAIL → rework → recheck PASS.
+4. Attempt invalid skip, duplicate assignment, duplicate taps and over-handover.
+5. Test KG fractional order and non-KG unit handover.
+6. Test partial OFF and Owner-enabled partial behavior.
+7. Test offline operation with network disabled.
+8. Test Owner/Cashier/Production permissions using separate accounts.
+9. Inspect order, stage event, QC, incident/rework and handover history after restart.
+10. Observe responsiveness and memory on 4 GB device.
+
+## 5. Exit criteria
+
+Automated acceptance requires unit/DAO/migration/transaction/regression tests pass. Physical acceptance requires relevant tablet cases pass with reproducible evidence. A test plan or generic APK build is not test evidence. Until both gates pass, M4 remains IN PROGRESS.
