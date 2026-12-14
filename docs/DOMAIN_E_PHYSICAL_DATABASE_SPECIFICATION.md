@@ -166,6 +166,18 @@ Kolom: id, reward_code, reward_name, description?, reward_type, point_cost?, cre
 6. **Promotion:** E23/E24 audience snapshot and E26 communication are tenant-scoped; check B5 consent. G13 references E26 only in one direction.
 7. **Sync:** server grants/rules/rewards carry stable IDs and version; local cache records synced_at and never overwrites a newer server version with stale data.
 
+## 6A. Kontrak fakta full handover dari Domain C — M4
+
+1. Sumber fakta full handover adalah data durable Domain C: satu atau lebih C11/C12 COMPLETED yang secara agregat memenuhi seluruh kuantitas setiap item order, dan B10.order_status telah menjadi HANDED_OVER. Partial handover, rework, ready-for-handover, dan pembatalan tidak memenuhi trigger.
+2. Identitas idempotensi bisnis adalah (business_id, source_order_id) untuk satu grant per jenis program. E6/E7 memiliki partial UNIQUE berdasarkan source_order_id; E16/E17 juga wajib menegakkan satu EARN per order. Jangan membuat grant berdasarkan jumlah header C11 karena satu order dapat mempunyai beberapa handover parsial.
+3. Domain C hanya menulis C11/C12 dan B10 sesuai kontraknya. Service/use case Domain E yang memiliki hak menulis E6/E7 atau E16/E17. Tidak ada UPDATE saldo/ledger E oleh C.
+4. Jika tabel E terkait belum tersedia/aktif pada instalasi M4, C tetap menyimpan fakta full handover. Setelah E loyalty slice diaktifkan, E harus merekonsiliasi fakta C yang belum diberi grant dan membuat grant/ledger secara idempotent. Fakta C11/C12 tidak boleh dihapus atau ditimpa untuk menandai proses poin.
+5. Bila E loyalty slice sudah tersedia dalam build gabungan, E dapat dipanggil sebagai bagian dari transaksi Room yang sama agar C11/C12, B10, E lot, dan E ledger commit/rollback bersama. Boundary kepemilikan tetap pada service E; C tidak menjalankan SQL langsung ke tabel E.
+6. Grant hanya boleh dibuat bila program/reward rule yang berlaku tersedia, tervalidasi, dan aktif. Nilai poin, basis perhitungan, eligibility minimum, pembulatan, expiry, serta perilaku ketika program tidak aktif harus berasal dari kontrak E5/E12 yang disahkan; M4 tidak mengarang angka atau aturan.
+7. Cancellation/reversal setelah grant ditangani E melalui transaksi kompensasi baru dan referensi grant asal. Tidak menghapus E ledger.
+
+Status integrasi: Trigger full handover telah ditetapkan sebagai fakta sumber; perhitungan/grant customer dan partner points belum dapat dinyatakan implementable hanya dari M4 karena E6/E7 dan E16/E17 berada di luar slice M3, dan formula program harus disahkan sebelum tabel E terkait diaktifkan.
+
 ## 7. Index minimum kandidat
 
 - E1 business/status; E2 program/level and tier_code unique.
