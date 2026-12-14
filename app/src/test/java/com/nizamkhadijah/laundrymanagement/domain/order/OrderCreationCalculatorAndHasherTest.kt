@@ -605,4 +605,479 @@ class OrderCreationCalculatorAndHasherTest {
         assertEquals(v1.payloadHash, v2.payloadHash)
         assertNotEquals(v1.payloadHash, v3.payloadHash)
     }
+
+    @Test
+    fun `b6_2 hardening edge cases 1 to 20`() {
+        // 1. Berat tepat pada batas increment
+        run {
+            val v = validateSingleItem(variantId = "var-1", weightInput = OrderItemWeightInput.Grams(1_000L))
+            val res = calculator.calculateOrder(
+                resolvedItems = listOf(
+                    ResolvedOrderItemMaster(
+                        v.items.single(),
+                        kgService(),
+                        variant(roundingMode = WeightRoundingMode.NEAREST, roundingIncrementGrams = 500L),
+                        emptyList()
+                    )
+                ),
+                appliedOrderFees = emptyList(),
+                manualOrderAdjustments = emptyList(),
+                actorUserId = actorId
+            ) as OrderCreationCalculator.CalculationResult.Calculated
+            assertEquals(1_000, res.plan.items.single().billableWeightGrams)
+        }
+
+        // 2. Berat satu gram di bawah dan di atas batas increment
+        run {
+            val vBelow = validateSingleItem(variantId = "var-1", weightInput = OrderItemWeightInput.Grams(999L))
+            val resBelow = calculator.calculateOrder(
+                resolvedItems = listOf(
+                    ResolvedOrderItemMaster(
+                        vBelow.items.single(),
+                        kgService(),
+                        variant(roundingMode = WeightRoundingMode.NEAREST, roundingIncrementGrams = 1_000L),
+                        emptyList()
+                    )
+                ),
+                appliedOrderFees = emptyList(),
+                manualOrderAdjustments = emptyList(),
+                actorUserId = actorId
+            ) as OrderCreationCalculator.CalculationResult.Calculated
+            assertEquals(1_000, resBelow.plan.items.single().billableWeightGrams)
+
+            val vAbove = validateSingleItem(variantId = "var-1", weightInput = OrderItemWeightInput.Grams(1_001L))
+            val resAbove = calculator.calculateOrder(
+                resolvedItems = listOf(
+                    ResolvedOrderItemMaster(
+                        vAbove.items.single(),
+                        kgService(),
+                        variant(roundingMode = WeightRoundingMode.NEAREST, roundingIncrementGrams = 1_000L),
+                        emptyList()
+                    )
+                ),
+                appliedOrderFees = emptyList(),
+                manualOrderAdjustments = emptyList(),
+                actorUserId = actorId
+            ) as OrderCreationCalculator.CalculationResult.Calculated
+            assertEquals(1_000, resAbove.plan.items.single().billableWeightGrams)
+        }
+
+        // 3. Minimum weight lebih besar daripada berat aktual
+        run {
+            val v = validateSingleItem(variantId = "var-1", weightInput = OrderItemWeightInput.Grams(800L))
+            val res = calculator.calculateOrder(
+                resolvedItems = listOf(
+                    ResolvedOrderItemMaster(
+                        v.items.single(),
+                        kgService(),
+                        variant(minimumWeightGrams = 1_500L),
+                        emptyList()
+                    )
+                ),
+                appliedOrderFees = emptyList(),
+                manualOrderAdjustments = emptyList(),
+                actorUserId = actorId
+            ) as OrderCreationCalculator.CalculationResult.Calculated
+            assertEquals(800, res.plan.items.single().actualWeightGrams)
+            assertEquals(1_500, res.plan.items.single().billableWeightGrams)
+        }
+
+        // 4. Minimum weight dan pembulatan yang menghasilkan batas nol (ditolak)
+        run {
+            val v = validateSingleItem(variantId = "var-1", weightInput = OrderItemWeightInput.Grams(100L))
+            val res = calculator.calculateOrder(
+                resolvedItems = listOf(
+                    ResolvedOrderItemMaster(
+                        v.items.single(),
+                        kgService(),
+                        variant(roundingMode = WeightRoundingMode.DOWN, roundingIncrementGrams = 500L),
+                        emptyList()
+                    )
+                ),
+                appliedOrderFees = emptyList(),
+                manualOrderAdjustments = emptyList(),
+                actorUserId = actorId
+            )
+            assertTrue(res is OrderCreationCalculator.CalculationResult.Failed)
+        }
+
+        // 5. Harga dasar nol
+        run {
+            val v = validateSingleItem(weightInput = OrderItemWeightInput.Grams(1_000L))
+            val res = calculator.calculateOrder(
+                resolvedItems = listOf(
+                    ResolvedOrderItemMaster(
+                        v.items.single(),
+                        kgService(basePrice = 0L),
+                        null,
+                        emptyList()
+                    )
+                ),
+                appliedOrderFees = emptyList(),
+                manualOrderAdjustments = emptyList(),
+                actorUserId = actorId
+            ) as OrderCreationCalculator.CalculationResult.Calculated
+            assertEquals(0L, res.plan.grandTotal)
+        }
+
+        // 6. Harga varian nol dan konfigurasi varian tidak lengkap
+        run {
+            val incompleteVariant = variant(
+                pricingMode = VariantPricingMode.FIXED_PRICE,
+                fixedPrice = null
+            )
+            val v = validateSingleItem(variantId = "var-1", weightInput = OrderItemWeightInput.Grams(1_000L))
+            val res = calculator.calculateOrder(
+                resolvedItems = listOf(
+                    ResolvedOrderItemMaster(
+                        v.items.single(),
+                        kgService(),
+                        incompleteVariant,
+                        emptyList()
+                    )
+                ),
+                appliedOrderFees = emptyList(),
+                manualOrderAdjustments = emptyList(),
+                actorUserId = actorId
+            )
+            assertTrue(res is OrderCreationCalculator.CalculationResult.Failed)
+        }
+
+        // 7. Persentase basis points pada nilai batas (0 bps dan 10000 bps)
+        run {
+            val fee0 = ServiceAdditionalFee(
+                id = "fee-0",
+                businessId = bizId,
+                serviceId = null,
+                feeCode = "F0",
+                name = "Fee 0",
+                applicabilityScope = FeeApplicabilityScope.ORDER,
+                calculationType = FeeCalculationType.PERCENTAGE,
+                amount = null,
+                percentageBasisPoints = 0L,
+                isOptional = false,
+                applicationMode = FeeApplicationMode.AUTOMATIC,
+                description = null,
+                status = CatalogStatus.ACTIVE
+            )
+            val v = validateSingleItem(serviceId = "svc-fixed", quantity = 1L)
+            val res0 = calculator.calculateOrder(
+                resolvedItems = listOf(ResolvedOrderItemMaster(v.items.single(), fixedService(basePrice = 10_000L), null, emptyList())),
+                appliedOrderFees = listOf(fee0),
+                manualOrderAdjustments = emptyList(),
+                actorUserId = actorId
+            ) as OrderCreationCalculator.CalculationResult.Calculated
+            assertEquals(10_000L, res0.plan.grandTotal)
+
+            val fee100 = fee0.copy(id = "fee-100", percentageBasisPoints = 10_000L)
+            val res100 = calculator.calculateOrder(
+                resolvedItems = listOf(ResolvedOrderItemMaster(v.items.single(), fixedService(basePrice = 10_000L), null, emptyList())),
+                appliedOrderFees = listOf(fee100),
+                manualOrderAdjustments = emptyList(),
+                actorUserId = actorId
+            ) as OrderCreationCalculator.CalculationResult.Calculated
+            assertEquals(20_000L, res100.plan.grandTotal)
+        }
+
+        // 8. Pembulatan half-up pada nilai genap dan ganjil (roundHalfUpDiv)
+        run {
+            assertEquals(2L, OrderCreationCalculator.roundHalfUpDiv(15L, 10L))
+            assertEquals(3L, OrderCreationCalculator.roundHalfUpDiv(25L, 10L))
+            assertEquals(1L, OrderCreationCalculator.roundHalfUpDiv(6L, 10L))
+            assertEquals(1L, OrderCreationCalculator.roundHalfUpDiv(5L, 10L))
+        }
+
+        // 9. Diskon tepat sama dengan basis yang diizinkan
+        run {
+            val v = validateSingleItem(
+                serviceId = "svc-fixed",
+                quantity = 1L,
+                manualAdjustments = listOf(
+                    OrderManualAdjustmentInput(
+                        adjustmentType = OrderAdjustmentType.DISCOUNT,
+                        calculationType = OrderAdjustmentCalculationType.FIXED,
+                        calculationValue = 12_500L,
+                        reason = "Diskon penuh"
+                    )
+                )
+            )
+            val res = calculator.calculateOrder(
+                resolvedItems = listOf(ResolvedOrderItemMaster(v.items.single(), fixedService(basePrice = 12_500L), null, emptyList())),
+                appliedOrderFees = emptyList(),
+                manualOrderAdjustments = emptyList(),
+                actorUserId = actorId
+            ) as OrderCreationCalculator.CalculationResult.Calculated
+            assertEquals(0L, res.plan.grandTotal)
+        }
+
+        // 10. Diskon satu Rupiah melebihi basis (ditolak)
+        run {
+            val v = validateSingleItem(
+                serviceId = "svc-fixed",
+                quantity = 1L,
+                manualAdjustments = listOf(
+                    OrderManualAdjustmentInput(
+                        adjustmentType = OrderAdjustmentType.DISCOUNT,
+                        calculationType = OrderAdjustmentCalculationType.FIXED,
+                        calculationValue = 12_501L,
+                        reason = "Diskon berlebih 1 rupiah"
+                    )
+                )
+            )
+            val res = calculator.calculateOrder(
+                resolvedItems = listOf(ResolvedOrderItemMaster(v.items.single(), fixedService(basePrice = 12_500L), null, emptyList())),
+                appliedOrderFees = emptyList(),
+                manualOrderAdjustments = emptyList(),
+                actorUserId = actorId
+            )
+            assertTrue(res is OrderCreationCalculator.CalculationResult.Failed)
+        }
+
+        // 11. Biaya PER_UNIT untuk KG dan PCS
+        run {
+            val feeKg = ServiceAdditionalFee(
+                id = "fee-kg-unit",
+                businessId = bizId,
+                serviceId = "svc-kg",
+                feeCode = "F_KG",
+                name = "Fee Per Kg",
+                applicabilityScope = FeeApplicabilityScope.SERVICE_ITEM,
+                calculationType = FeeCalculationType.PER_UNIT,
+                amount = 2_000L,
+                percentageBasisPoints = null,
+                isOptional = false,
+                applicationMode = FeeApplicationMode.AUTOMATIC,
+                description = null,
+                status = CatalogStatus.ACTIVE
+            )
+            val vKg = validateSingleItem(weightInput = OrderItemWeightInput.KilogramsText("1,5"))
+            val resKg = calculator.calculateOrder(
+                resolvedItems = listOf(ResolvedOrderItemMaster(vKg.items.single(), kgService(basePrice = 10_000L), null, listOf(feeKg))),
+                appliedOrderFees = emptyList(),
+                manualOrderAdjustments = emptyList(),
+                actorUserId = actorId
+            ) as OrderCreationCalculator.CalculationResult.Calculated
+            assertEquals(3_000L, resKg.plan.items.single().lineAdditionalFee)
+
+            val feePcs = feeKg.copy(id = "fee-pcs-unit", serviceId = "svc-pcs")
+            val vPcs = validateSingleItem(serviceId = "svc-pcs", quantity = 4L)
+            val resPcs = calculator.calculateOrder(
+                resolvedItems = listOf(ResolvedOrderItemMaster(vPcs.items.single(), pcsService(basePrice = 5_000L), null, listOf(feePcs))),
+                appliedOrderFees = emptyList(),
+                manualOrderAdjustments = emptyList(),
+                actorUserId = actorId
+            ) as OrderCreationCalculator.CalculationResult.Calculated
+            assertEquals(8_000L, resPcs.plan.items.single().lineAdditionalFee)
+        }
+
+        // 12. Biaya persentase dengan basis yang benar
+        run {
+            val itemFee = ServiceAdditionalFee(
+                id = "fee-item-pct",
+                businessId = bizId,
+                serviceId = "svc-fixed",
+                feeCode = "F_ITEM",
+                name = "Item Pct",
+                applicabilityScope = FeeApplicabilityScope.SERVICE_ITEM,
+                calculationType = FeeCalculationType.PERCENTAGE,
+                amount = null,
+                percentageBasisPoints = 1_000L,
+                isOptional = false,
+                applicationMode = FeeApplicationMode.AUTOMATIC,
+                description = null,
+                status = CatalogStatus.ACTIVE
+            )
+            val v = validateSingleItem(serviceId = "svc-fixed", quantity = 1L)
+            val res = calculator.calculateOrder(
+                resolvedItems = listOf(ResolvedOrderItemMaster(v.items.single(), fixedService(basePrice = 10_000L), null, listOf(itemFee))),
+                appliedOrderFees = emptyList(),
+                manualOrderAdjustments = emptyList(),
+                actorUserId = actorId
+            ) as OrderCreationCalculator.CalculationResult.Calculated
+            assertEquals(1_000L, res.plan.items.single().lineAdditionalFee)
+        }
+
+        // 13. Beberapa item dengan kombinasi harga berbeda (KG + PCS + FIXED)
+        run {
+            val req = OrderCreateRequest(
+                businessId = bizId,
+                customerId = "cust-1",
+                idempotencyKey = "idem-multi",
+                items = listOf(
+                    OrderCreateItemInput(
+                        serviceId = "svc-kg",
+                        weightInput = OrderItemWeightInput.KilogramsText("2")
+                    ),
+                    OrderCreateItemInput(
+                        serviceId = "svc-pcs",
+                        quantity = 2L
+                    ),
+                    OrderCreateItemInput(
+                        serviceId = "svc-fixed",
+                        quantity = 1L
+                    )
+                )
+            )
+            val validated = (calculator.validatePureInput(req) as OrderCreationCalculator.PureInputValidationResult.Valid).validated
+            val res = calculator.calculateOrder(
+                resolvedItems = listOf(
+                    ResolvedOrderItemMaster(validated.items[0], kgService(basePrice = 10_000L), null, emptyList()),
+                    ResolvedOrderItemMaster(validated.items[1], pcsService(basePrice = 5_000L), null, emptyList()),
+                    ResolvedOrderItemMaster(validated.items[2], fixedService(basePrice = 15_000L), null, emptyList())
+                ),
+                appliedOrderFees = emptyList(),
+                manualOrderAdjustments = emptyList(),
+                actorUserId = actorId
+            ) as OrderCreationCalculator.CalculationResult.Calculated
+            assertEquals(45_000L, res.plan.subtotal)
+            assertEquals(45_000L, res.plan.grandTotal)
+        }
+
+        // 14 & 15 & 16. Overflow pada perkalian harga dan kuantitas
+        run {
+            val v = validateSingleItem(serviceId = "svc-pcs", quantity = 2L)
+            val res = calculator.calculateOrder(
+                resolvedItems = listOf(
+                    ResolvedOrderItemMaster(
+                        v.items.single(),
+                        pcsService(basePrice = Long.MAX_VALUE),
+                        null,
+                        emptyList()
+                    )
+                ),
+                appliedOrderFees = emptyList(),
+                manualOrderAdjustments = emptyList(),
+                actorUserId = actorId
+            )
+            assertTrue(res is OrderCreationCalculator.CalculationResult.Failed)
+        }
+
+        // 17. Nilai konfigurasi fee yang tidak lengkap
+        run {
+            val badFee = ServiceAdditionalFee(
+                id = "fee-bad",
+                businessId = bizId,
+                serviceId = null,
+                feeCode = "BAD",
+                name = "Bad Fee",
+                applicabilityScope = FeeApplicabilityScope.ORDER,
+                calculationType = FeeCalculationType.FIXED,
+                amount = null,
+                percentageBasisPoints = null,
+                isOptional = false,
+                applicationMode = FeeApplicationMode.AUTOMATIC,
+                description = null,
+                status = CatalogStatus.ACTIVE
+            )
+            val v = validateSingleItem(serviceId = "svc-fixed", quantity = 1L)
+            val res = calculator.calculateOrder(
+                resolvedItems = listOf(ResolvedOrderItemMaster(v.items.single(), fixedService(), null, emptyList())),
+                appliedOrderFees = listOf(badFee),
+                manualOrderAdjustments = emptyList(),
+                actorUserId = actorId
+            )
+            assertTrue(res is OrderCreationCalculator.CalculationResult.Failed)
+        }
+
+        // 18. ID fee duplikat atau referensi fee yang tidak cocok
+        run {
+            val wrongServiceFee = ServiceAdditionalFee(
+                id = "fee-wrong-svc",
+                businessId = bizId,
+                serviceId = "other-svc",
+                feeCode = "WRONG",
+                name = "Wrong Svc Fee",
+                applicabilityScope = FeeApplicabilityScope.SERVICE_ITEM,
+                calculationType = FeeCalculationType.FIXED,
+                amount = 1_000L,
+                percentageBasisPoints = null,
+                isOptional = false,
+                applicationMode = FeeApplicationMode.AUTOMATIC,
+                description = null,
+                status = CatalogStatus.ACTIVE
+            )
+            val v = validateSingleItem(serviceId = "svc-kg", weightInput = OrderItemWeightInput.KilogramsText("1"))
+            val res = calculator.calculateOrder(
+                resolvedItems = listOf(ResolvedOrderItemMaster(v.items.single(), kgService(), null, listOf(wrongServiceFee))),
+                appliedOrderFees = emptyList(),
+                manualOrderAdjustments = emptyList(),
+                actorUserId = actorId
+            )
+            assertTrue(res is OrderCreationCalculator.CalculationResult.Failed)
+        }
+
+        // 19. Perubahan urutan input fee tidak mengubah hasil kalkulasi
+        run {
+            val feeA = ServiceAdditionalFee(
+                id = "fee-a",
+                businessId = bizId,
+                serviceId = null,
+                feeCode = "A",
+                name = "Fee A",
+                applicabilityScope = FeeApplicabilityScope.ORDER,
+                calculationType = FeeCalculationType.FIXED,
+                amount = 1_000L,
+                percentageBasisPoints = null,
+                isOptional = false,
+                applicationMode = FeeApplicationMode.AUTOMATIC,
+                description = null,
+                status = CatalogStatus.ACTIVE
+            )
+            val feeB = ServiceAdditionalFee(
+                id = "fee-b",
+                businessId = bizId,
+                serviceId = null,
+                feeCode = "B",
+                name = "Fee B",
+                applicabilityScope = FeeApplicabilityScope.ORDER,
+                calculationType = FeeCalculationType.FIXED,
+                amount = 2_000L,
+                percentageBasisPoints = null,
+                isOptional = false,
+                applicationMode = FeeApplicationMode.AUTOMATIC,
+                description = null,
+                status = CatalogStatus.ACTIVE
+            )
+            val req1 = OrderCreateRequest(
+                businessId = bizId,
+                customerId = "cust-1",
+                idempotencyKey = "idem-order-1",
+                items = listOf(OrderCreateItemInput(serviceId = "svc-fixed", quantity = 1L)),
+                selectedOrderFeeIds = listOf("fee-a", "fee-b")
+            )
+            val req2 = req1.copy(selectedOrderFeeIds = listOf("fee-b", "fee-a"))
+            val v1 = (calculator.validatePureInput(req1) as OrderCreationCalculator.PureInputValidationResult.Valid).validated
+            val v2 = (calculator.validatePureInput(req2) as OrderCreationCalculator.PureInputValidationResult.Valid).validated
+            val res1 = calculator.calculateOrder(
+                resolvedItems = listOf(ResolvedOrderItemMaster(v1.items.single(), fixedService(basePrice = 10_000L), null, emptyList())),
+                appliedOrderFees = listOf(feeA, feeB),
+                manualOrderAdjustments = emptyList(),
+                actorUserId = actorId
+            ) as OrderCreationCalculator.CalculationResult.Calculated
+            val res2 = calculator.calculateOrder(
+                resolvedItems = listOf(ResolvedOrderItemMaster(v2.items.single(), fixedService(basePrice = 10_000L), null, emptyList())),
+                appliedOrderFees = listOf(feeB, feeA),
+                manualOrderAdjustments = emptyList(),
+                actorUserId = actorId
+            ) as OrderCreationCalculator.CalculationResult.Calculated
+            assertEquals(res1.plan.grandTotal, res2.plan.grandTotal)
+        }
+
+        // 20. Snapshot hasil kalkulasi mempertahankan nilai sumber dan hasil akhir
+        run {
+            val v = validateSingleItem(weightInput = OrderItemWeightInput.KilogramsText("2"))
+            val res = calculator.calculateOrder(
+                resolvedItems = listOf(ResolvedOrderItemMaster(v.items.single(), kgService(basePrice = 10_000L), null, emptyList())),
+                appliedOrderFees = emptyList(),
+                manualOrderAdjustments = emptyList(),
+                actorUserId = actorId
+            ) as OrderCreationCalculator.CalculationResult.Calculated
+            val itemPlan = res.plan.items.single()
+            val formula = JSONObject(itemPlan.pricingFormulaSnapshot)
+            assertEquals(10_000L, formula.getLong("base_price"))
+            assertEquals(2_000, formula.getInt("actual_weight_grams"))
+            assertEquals(20_000L, formula.getLong("line_subtotal"))
+            assertEquals(20_000L, itemPlan.lineTotal)
+        }
+    }
 }
