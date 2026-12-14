@@ -49,10 +49,10 @@
 | M4-030 | Payment not PAID, no override | Rejected |
 | M4-031 | Override by Cashier/Production | Rejected |
 | M4-032 | Override by active Owner with reason | Accepted; override and audit persisted |
-| M4-033 | Full handover across all items | Canonical B status HANDED_OVER; one idempotent E fact/grant |
+| M4-033 | Full handover across all items | Canonical B status HANDED_OVER; durable C11/C12 fact available for E reconciliation; no C-side E ledger write |
 | M4-034 | Partial handover | B partial status per Domain B contract; no points |
-| M4-035 | Repeat full-handover event | No duplicate E grant |
-| M4-036 | Cancel completed handover | History retained; quantity/status recalculated; E reversal delegated to E |
+| M4-035 | Repeat full-handover processing/reconciliation | C handover state remains consistent; future E consumer must produce at most one grant per business/order using E uniqueness keys |
+| M4-036 | Cancel completed handover | History retained; quantity/status recalculated; if an E grant exists, reversal delegated to E; M4 does not write E ledger |
 | M4-037 | Incident compensation decision | C records operational decision; D ledger unchanged until D posts |
 | M4-038 | Force close during multi-table write | Either all writes commit or none |
 | M4-039 | Offline stage/QC/incident | Local write succeeds without network |
@@ -86,3 +86,4 @@ Before closing M4:
 ## 5. Exit criteria
 
 Automated acceptance requires unit/DAO/migration/transaction/regression tests pass. Physical acceptance requires relevant tablet cases pass with reproducible evidence. A test plan or generic APK build is not test evidence. Until both gates pass, M4 remains IN PROGRESS.
+\n\n## 6. Cross-domain permission and payment tests\n\n- A2 role enum accepts only OWNER/EMPLOYEE; Cashier/Production are permission presets, not persisted roles.\n- A3 absent/allow/deny precedence is deterministic; inactive user always denied. A3 cannot grant hard OWNER-only actions (payment override, workflow configure, QC accept).\n- Employee Cashier/Production preset is verified against Domain A §8; employee-specific extension is checked at use-case boundary.\n- C handover reads B10.payment_status only: PAID passes normal gate; UNPAID/PARTIAL require valid active Owner override; unknown state fails closed.\n- Owner override creates C11 evidence and A6 audit atomically, without D3/D4/D7/D8 mutation.\n- Full handover persists C11/C12 + B10 HANDED_OVER. M4 does not assert point grant unless a separately approved E loyalty implementation is present.\n
