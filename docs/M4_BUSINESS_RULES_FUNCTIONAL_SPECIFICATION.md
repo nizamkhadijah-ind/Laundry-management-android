@@ -3,7 +3,7 @@
 **Project:** ZAMIRA WASH — Laundry Management Android  
 **Domain:** C — Production Management  
 **Milestone:** M4  
-**Status:** DRAFT — CROSS-DOMAIN RECONCILED; PRODUCT SCOPE DECISION OPEN  
+**Status:** DRAFT — BUSINESS SCOPE RESOLVED; FIELD-LEVEL PHYSICAL VERIFICATION OPEN  
 **Scope:** 13 tabel MVP Inti Domain C. C9/C10 tetap MVP Lanjutan.
 
 ## 1. Domain ownership
@@ -225,9 +225,10 @@ UI never becomes the source of truth for state transitions. Every action invokes
 ## 14. Cross-document closure required
 
 Before DOC-048 can be marked FINAL:
-1. Complete field-by-field validation of every C column, nullability, enum, candidate key, FK and CHECK against DOC-049, DOC-029, DOC-036/DOC-037 and actual Room parent schema.
-2. DEC-OPEN-16 is resolved as DEFERRED by DEC-147: loyalty earning/redemption is not part of the initial MVP release; M4 only preserves the durable full-handover source fact for later Domain E reconciliation.
-3. DEC-OPEN-18 is resolved by DEC-149. Runtime enforcement and test evidence for the payment-status formula remain TECH-VERIFY work in Domain D.
+1. Complete field-by-field validation of every C column, nullability, enum, candidate key, FK and CHECK against DOC-049, DOC-029, DOC-036/DOC-037 and the actual Room v9 parent schema.
+2. DEC-OPEN-16 is DEFERRED by DEC-147: customer/partner loyalty earning and redemption are outside the initial MVP; M4 preserves only the durable full-handover source fact for future Domain E reconciliation.
+3. DEC-OPEN-17 is DEFERRED by DEC-148: credit-to-perfume exchange point earning is outside the initial MVP; its economic and anti-double-counting rules must be decided before the later Domain E loyalty milestone.
+4. DEC-OPEN-18 is CLOSED at specification level by DEC-149. Domain D runtime enforcement, DDL and test evidence remain TECH-VERIFY work; Domain C only consumes B10.payment_status.
 
 **Closed in this revision:** (1) Domain B B10 order_status mapping is reconciled against DATA_DICTIONARY_FINAL.md: READY_FOR_HANDOVER, PARTIALLY_HANDED_OVER, HANDED_OVER; payment_status UNPAID/PARTIAL/PAID. (2) Domain A role/permission contract is reconciled: persisted roles remain OWNER/EMPLOYEE; Cashier/Production are employee permission presets; OWNER-only guards cannot be delegated. (3) Domain D payment gate is reconciled: C reads B10.payment_status, whose source is confirmed D3 plus valid D4 allocations; C11 Owner override is operational only and never mutates D ledger. (4) Domain E ownership is reconciled: C persists durable full-handover fact; E alone owns point ledger writes. Point formula and E loyalty activation remain outside M4 and are deferred to the later Domain E milestone under DEC-147; credit-to-perfume exchange earning is deferred under DEC-148. B10 post-refund payment-status semantics are specification-resolved under DEC-149; physical enforcement remains TECH-VERIFY OPEN. Field-by-field physical verification remains open.
 
@@ -256,4 +257,4 @@ B10 status mapping has been checked against `DATA_DICTIONARY_FINAL.md`: use `REA
 - A2 role enum is not changed. Permission codes are defined in Domain A §8 and enforced server-side at use-case/transaction boundaries.
 - Domain C handover gate uses current B10.payment_status only. D3 PENDING is not paid; D4 confirmed allocation, net of PAID refunds and excluding D3 REVERSED, drives B10 status under DEC-149. Owner override only records an operational exception in C11/A6 and does not settle money.
 - Full handover fact is durable in C11/C12 and B10. E6/E7/E16/E17 grant is owned by E and idempotent per business/order, not per C11 header. M4 does not add E tables. If E tables are absent, future E activation must reconcile historic full handovers; this loyalty capability is deferred beyond the initial MVP under DEC-147.
-- The Domain E point calculation and MVP activation are unresolved product scope; M4 cannot promise point grants until that separate scope is approved.
+- Domain E point calculation, eligibility and activation are deferred beyond the initial MVP by DEC-147/148. This is a resolved release-scope decision, not an unresolved M4 product decision. M4 must not issue point grants; it preserves the full-handover source fact for future Domain E reconciliation.
