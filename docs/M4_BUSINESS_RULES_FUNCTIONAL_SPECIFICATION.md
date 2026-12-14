@@ -134,10 +134,11 @@ Unpaid/partially paid override is Owner-only, requires a reason, and records act
 - Partial handover maps to Domain B B10 order_status `PARTIALLY_HANDED_OVER`.
 - Full completion of all order-item quantities maps to B10 order_status `HANDED_OVER`; a fully processed but not-yet-handed-over order uses B10 `READY_FOR_HANDOVER` according to Domain B lifecycle.
 - B10 canonical order_status values are `RECEIVED`, `IN_PROGRESS`, `READY_FOR_HANDOVER`, `PARTIALLY_HANDED_OVER`, `HANDED_OVER`, `CANCELLED`. C must not independently define or duplicate this enum. B10 payment_status remains separate: `UNPAID`, `PARTIAL`, `PAID`.
-- Partial handover awards no points.
-- Full handover is the single loyalty trigger. Domain E awards points once using an idempotency key tied to the order/full-handover event.
-- C emits the handover fact only; it does not write E ledger.
-- If a handover is cancelled after points were granted, Domain E owns any point reversal.
+- Partial handover is not eligible for points.
+- Full handover is the durable source fact eligible for one loyalty award per order, not per C11 header.
+- C persists the fact only; Domain E owns grant and reversal.
+- E6/E7 customer points and E16/E17 partner points remain MVP Lanjutan; M4 does not create or activate them. E must reconcile full handovers idempotently if the loyalty slice is later approved and implemented.
+- Formula, eligibility, expiry, and MVP promotion are DEC-OPEN-16. Credit-to-perfume exchange point earning is DEC-OPEN-17; M4 does not fabricate point grants.
 
 ## 9. Roles and permissions
 
@@ -224,11 +225,9 @@ UI never becomes the source of truth for state transitions. Every action invokes
 ## 14. Cross-document closure required
 
 Before DOC-048 can be marked FINAL:
-1. Map every action to actual Domain A permission codes.
-2. Reconcile payment eligibility/override contract with Domain D and confirm the B10 payment_status source of truth.
-3. Reconcile full-handover loyalty event and idempotency contract with Domain E.
-4. Reconcile every column, nullability, default, enum, and constraint with Domain C Data Dictionary and DOC-029/DOC-037.
-5. Reconcile every transaction and failure path with M4 physical database and migration specifications.
+1. Complete field-by-field validation of every C column, nullability, enum, candidate key, FK and CHECK against DOC-049, DOC-029, DOC-036/DOC-037 and actual Room parent schema.
+2. Close DEC-OPEN-16 on whether E loyalty tables/rules are promoted into MVP Core or explicitly deferred.
+3. Resolve Domain D post-refund B10.payment_status recomputation before claiming complete payment lifecycle coverage.
 
 **Closed in this revision:** (1) Domain B B10 order_status mapping is reconciled against DATA_DICTIONARY_FINAL.md: READY_FOR_HANDOVER, PARTIALLY_HANDED_OVER, HANDED_OVER; payment_status UNPAID/PARTIAL/PAID. (2) Domain A role/permission contract is reconciled: persisted roles remain OWNER/EMPLOYEE; Cashier/Production are employee permission presets; OWNER-only guards cannot be delegated. (3) Domain D payment gate is reconciled: C reads B10.payment_status, whose source is confirmed D3 plus valid D4 allocations; C11 Owner override is operational only and never mutates D ledger. (4) Domain E ownership is reconciled: C persists durable full-handover fact; E alone owns point ledger writes. Point formula and E loyalty activation remain outside M4 pending DEC-OPEN-16; credit-to-perfume exchange earning remains DEC-OPEN-17. Field-by-field physical verification remains open.
 
