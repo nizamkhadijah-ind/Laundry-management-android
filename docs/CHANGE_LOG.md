@@ -459,3 +459,5 @@ Run push `48569488772` pada commit `56eacca6fa8c45e3cf2439e49f4b2bc38f12fd13` se
 
 - DEC-152 menetapkan UNIQUE `(business_id,order_id,handover_id,order_item_id)` agar satu handover hanya memiliki satu baris agregat per item.
 - DOC-029, DOC-049, DOC-050, DOC-051 dan DOC-052 diselaraskan. Tidak ada kolom/tabel baru, implementasi, migration, test, CI, atau uji fisik yang dijalankan.
+
+- Menambahkan constraint DEC-152 ke Data Dictionary kanonis Kelompok C agar Data Dictionary global dan DOC-049/DOC-029 konsisten.
