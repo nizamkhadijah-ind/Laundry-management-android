@@ -2,7 +2,7 @@
 
 **Tanggal:** 10 Desember 2026  
 **Status:** SPECIFICATION-RESOLVED FOR REVIEW (kontrak fisik kandidat); TECH-VERIFY OPEN.  
-**Sumber kanonis:** `MASTER_TABLE_INVENTORY.md`, `ERD_INDUK_FINAL.md`, `DATA_DICTIONARY_FINAL.md`, `BUSINESS_RULES.md`, `DECISION_REGISTER.md` (DEC-086–093, DEC-107, DEC-146–151), DOC-036, DOC-037, serta arsip `domain-c-produksi-ddl-dan-spesifikasi.md`.  
+**Sumber kanonis:** `MASTER_TABLE_INVENTORY.md`, `ERD_INDUK_FINAL.md`, `DATA_DICTIONARY_FINAL.md`, `BUSINESS_RULES.md`, `DECISION_REGISTER.md` (DEC-086–093, DEC-107, DEC-146–152), DOC-036, DOC-037, serta arsip `domain-c-produksi-ddl-dan-spesifikasi.md`.  
 **Cakupan:** 15 tabel LOCAL C1–C15. Tidak membuat DDL, Room Entity/DAO, migration, atau perubahan kode.
 
 ## 1. Prinsip dan batas domain
