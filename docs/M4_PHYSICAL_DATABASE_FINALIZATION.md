@@ -123,7 +123,7 @@ Before migration code:
 - A2 role remains OWNER/EMPLOYEE; Cashier/Production are permission presets. Use the registry and hard OWNER-only guards in Domain A §8.
 - Handover reads B10.payment_status maintained by Domain D. Do not derive payment from D3/D4 in Domain C and do not post D7/D8. Owner override is only a C11 operational exception plus A6 audit.
 - Full handover writes C11/C12 and B10 atomically. These records are the durable source fact for Domain E. M4 migration does not include E6/E7/E16/E17; if E loyalty tables are not active, E must later reconcile eligible full handovers idempotently by business/order. If E is included in a future combined build, only E service may write its ledgers.
-- No point calculation is implemented in M4 because E program eligibility/rate/expiry policy and MVP activation are not part of the approved M4 table slice (DEC-OPEN-16). Credit-to-perfume exchange points remain DEC-OPEN-17.
+- No point calculation is implemented in M4. Customer/partner point earning and redemption are deferred beyond the initial MVP by DEC-147; credit-to-perfume exchange point earning is deferred by DEC-148. M4 only preserves the durable full-handover source fact for future Domain E reconciliation.
 
 
 ## 11. Verified parent schema snapshot — 14 December 2026
