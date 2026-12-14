@@ -1440,7 +1440,7 @@ Aturan:
 
 * Sisa kuantitas harus dapat dihitung dengan akurat.
 
-* Poin loyalitas baru diberikan setelah seluruh pesanan memenuhi kondisi penyerahan penuh, bukan setiap kali penyerahan sebagian.
+* Pada milestone loyalty Domain E mendatang, earning poin hanya dapat dipicu setelah seluruh pesanan memenuhi kondisi penyerahan penuh, bukan setiap kali penyerahan sebagian. DEC-147 menunda aktivasi earning tersebut di luar rilis MVP awal.
 
 ### C13. `incidents`
 
@@ -1559,7 +1559,7 @@ Snapshot workflow: perubahan alur produksi hanya berlaku untuk pesanan baru.
 Histori tahap: setiap perubahan tahap harus tercatat dan tidak boleh menghapus event lama.
 QC berulang: pemeriksaan gagal tidak boleh menimpa hasil pemeriksaan sebelumnya.
 Penyerahan sebagian: akumulasi barang yang diserahkan harus selalu berada dalam batas kuantitas pesanan.
-Poin loyalitas: poin baru diperoleh setelah penyerahan seluruh pesanan, satu kali saja.
+Poin loyalitas (kapabilitas fase lanjutan): jika program Domain E kelak diaktifkan, poin baru diperoleh setelah penyerahan seluruh pesanan, paling banyak satu kali. Tidak aktif pada rilis MVP awal sesuai DEC-147.
 Insiden dan keuangan: keputusan kompensasi atau refund harus melalui modul keuangan, bukan sekadar mengubah status insiden.
 Kontrak relasi tugas setelah rekonsiliasi CG-05-01
 
@@ -5231,3 +5231,8 @@ Status: keputusan teknis lokal di atas APPROVED-USER (delegated technical recomm
 ## Addendum kontrak fisik Domain B — 11 Desember 2026
 
 Untuk menghilangkan konflik/ketidaklengkapan yang menghalangi implementasi, gunakan [DOMAIN_B_PHYSICAL_READINESS_AND_MIGRATION_CONTRACT.md](./DOMAIN_B_PHYSICAL_READINESS_AND_MIGRATION_CONTRACT.md) sebagai kontrak normatif untuk scope migration 6→7, tenant-aware composite FK, CHECK/UNIQUE, normalisasi, formula integer, indeks, append-only, atomicity, dan acceptance. Koreksi B2: `created_by_user_id` wajib untuk catatan baru; ketentuan nullable historis digantikan karena bertentangan dengan aturan eksplisit bahwa catatan harus memiliki pembuat. B5/B14/B15 tetap terdaftar tetapi ditunda dan tidak masuk migration MVP. Spesifikasi ini belum membuktikan DDL/Room implementation atau TECH-VERIFY PASS.
+
+
+## Addendum keputusan loyalty — DEC-147/148 (14 Desember 2026)
+
+Uraian earning poin pelanggan/mitra dan redemption pada kelompok E tetap dipertahankan sebagai rancangan kapabilitas jangka panjang. DEC-147 menunda customer/partner earning dan redemption ke milestone Domain E setelah MVP; DEC-148 menunda point earning dari credit-to-perfume exchange. E6/E7/E16/E17 dan tabel loyalty/reward terkait tidak dipromosikan ke MVP Core oleh keputusan ini. M4 hanya menyimpan fakta full handover di C11/C12 dan B10; tidak ada point grant/ledger/redeem pada rilis MVP awal. Formula, eligibility, expiry, reversal, approval, dan idempotency wajib difinalkan sebelum milestone loyalty.
