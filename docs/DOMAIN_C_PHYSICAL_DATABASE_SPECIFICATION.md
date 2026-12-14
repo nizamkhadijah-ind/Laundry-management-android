@@ -260,4 +260,4 @@ Addendum ini menghilangkan ambiguitas dari bagian lama dokumen; jika kalimat seb
 6. M4 Core hanya C1–C8 dan C11–C15. C9/C10 tetap MVP Lanjutan.
 7. Baseline Room untuk M4 adalah v9 dan target v10, berdasarkan Verification Matrix 14 Desember 2026. Ini tidak mengesahkan migration sebelum source/schema v9 aktual diperiksa.
 
-DOC-039 dan DOC-040 menjadi dokumen finalisasi field/relasi dan implementasi fisik M4 yang merinci kontrak ini. Status runtime/DDL tetap TECH-VERIFY OPEN.
+DOC-049 dan DOC-050 menjadi dokumen finalisasi field/relasi dan implementasi fisik M4 yang merinci kontrak ini. Status runtime/DDL tetap TECH-VERIFY OPEN.
