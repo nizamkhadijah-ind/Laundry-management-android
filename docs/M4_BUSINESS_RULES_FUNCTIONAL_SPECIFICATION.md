@@ -137,8 +137,8 @@ Unpaid/partially paid override is Owner-only, requires a reason, and records act
 - Partial handover is not eligible for points.
 - Full handover is the durable source fact eligible for one loyalty award per order, not per C11 header.
 - C persists the fact only; Domain E owns grant and reversal.
-- E6/E7 customer points and E16/E17 partner points remain MVP Lanjutan; M4 does not create or activate them. E must reconcile full handovers idempotently if the loyalty slice is later approved and implemented.
-- Formula, eligibility, expiry, and MVP promotion are DEC-OPEN-16. Credit-to-perfume exchange point earning is DEC-OPEN-17; M4 does not fabricate point grants.
+- E6/E7 customer points and E16/E17 partner points remain MVP Lanjutan and are deferred from the initial MVP release under DEC-147. M4 does not create or activate them. When Domain E loyalty is implemented, it must reconcile historic full handovers idempotently.
+- Formula, eligibility, expiry, redemption, and activation timing are deferred to the dedicated Domain E loyalty milestone under DEC-147. Credit-to-perfume exchange point earning remains DEC-OPEN-17; M4 does not fabricate point grants.
 
 ## 9. Roles and permissions
 
@@ -226,7 +226,7 @@ UI never becomes the source of truth for state transitions. Every action invokes
 
 Before DOC-048 can be marked FINAL:
 1. Complete field-by-field validation of every C column, nullability, enum, candidate key, FK and CHECK against DOC-049, DOC-029, DOC-036/DOC-037 and actual Room parent schema.
-2. Close DEC-OPEN-16 on whether E loyalty tables/rules are promoted into MVP Core or explicitly deferred.
+2. DEC-OPEN-16 is resolved as DEFERRED by DEC-147: loyalty earning/redemption is not part of the initial MVP release; M4 only preserves the durable full-handover source fact for later Domain E reconciliation.
 3. Resolve Domain D post-refund B10.payment_status semantics under DEC-OPEN-18 before claiming complete payment lifecycle coverage.
 
 **Closed in this revision:** (1) Domain B B10 order_status mapping is reconciled against DATA_DICTIONARY_FINAL.md: READY_FOR_HANDOVER, PARTIALLY_HANDED_OVER, HANDED_OVER; payment_status UNPAID/PARTIAL/PAID. (2) Domain A role/permission contract is reconciled: persisted roles remain OWNER/EMPLOYEE; Cashier/Production are employee permission presets; OWNER-only guards cannot be delegated. (3) Domain D payment gate is reconciled: C reads B10.payment_status, whose source is confirmed D3 plus valid D4 allocations; C11 Owner override is operational only and never mutates D ledger. (4) Domain E ownership is reconciled: C persists durable full-handover fact; E alone owns point ledger writes. Point formula and E loyalty activation remain outside M4 pending DEC-OPEN-16; credit-to-perfume exchange earning remains DEC-OPEN-17. Post-refund B10 payment status remains DEC-OPEN-18. Field-by-field physical verification remains open.
