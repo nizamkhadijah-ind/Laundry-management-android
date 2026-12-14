@@ -184,7 +184,7 @@ WhatsApp:
 - Pengembalian kredit berdasarkan alasan dan persetujuan pusat; tidak boleh edit saldo langsung.
 - Permintaan saat offline masuk antrean dan tetap pending sampai persetujuan pusat.
 - Poin mitra diberikan setelah full handover, sekali per pesanan.
-- Penukaran kelebihan kredit menjadi parfum direncanakan memberi poin seperti pembelian parfum, tetapi batas ekonomi dan anti-double-counting belum final.
+- Penukaran kelebihan kredit menjadi parfum direncanakan dapat memperoleh poin seperti pembelian parfum. Sesuai DEC-148, earning ini ditunda ke milestone loyalty Domain E setelah MVP; basis ekonomi, batas, eligibility, anti-double-counting, fulfillment, reversal, dan approval pusat harus ditetapkan sebelum aktivasi.
 
 ## 14. Promosi dan segmentasi
 
