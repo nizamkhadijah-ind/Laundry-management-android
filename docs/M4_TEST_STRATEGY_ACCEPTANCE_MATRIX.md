@@ -61,7 +61,7 @@
 | M4-042 | Tablet repeated taps/navigation/memory | No duplicate writes, crash, ANR, unbounded memory |
 | M4-043 | Ready gate with HANDED_OVER still PENDING | Ready/handover is allowed when all pre-handover gates pass; no deadlock |
 | M4-044 | First partial then full handover for one item | PENDING→IN_PROGRESS on first handover; IN_PROGRESS→COMPLETED only when active aggregate reaches full quantity; C4 events atomic |
-| M4-045 | Cancel handover after item was fully handed over | If active aggregate drops below full, COMPLETED→IN_PROGRESS with REOPENED event and reason; if aggregate remains full, stage stays COMPLETED |
+| M4-045 | Cancel handover after item was fully handed over | If active aggregate drops below full, COMPLETED→IN_PROGRESS with REOPENED event and reason; if aggregate remains full, stage stays COMPLETED; B10 maps to HANDED_OVER/PARTIALLY_HANDED_OVER/READY_FOR_HANDOVER from aggregate state |
 | M4-046 | Manual complete/disable/skip HANDED_OVER stage | Rejected; only handover transaction may advance it |
 
 ## 3. Mandatory negative and integrity tests
