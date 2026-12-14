@@ -87,3 +87,11 @@ Jangan menghapus atau mengubah perilaku historis tanpa migration dan aturan komp
 - [Audit Dependensi Database M1-02 — Tahap 3 (DOC-021)](docs/M1_02_DATABASE_DEPENDENCY_AUDIT_STAGE3.md) — peta tabel/source, migration, temuan, dan blocker sebelum TECH-VERIFY.
 - [Penutupan Keputusan M1-02 — Tahap 4 (DOC-022)](docs/M1_02_DECISION_CLOSURE_STAGE4.md) — keputusan edit pegawai, reset PIN, dependency sesi/perangkat, audit event, constraint, dan tindak lanjut TECH-VERIFY.
 - [TECH-VERIFY Database M1-02 — Tahap 5 (DOC-023)](docs/M1_02_TECH_VERIFY_STAGE5.md) — bukti source Room, relasi tenant, schema export v5, audit_logs, constraint, transaksi, dan test wajib.
+
+## M4 implementation documents
+
+- [M4 Business Rules & Functional Specification (DOC-048)](docs/M4_BUSINESS_RULES_FUNCTIONAL_SPECIFICATION.md)
+- [M4 Data Dictionary Finalization (DOC-049)](docs/M4_DATA_DICTIONARY_FINALIZATION.md)
+- [M4 Physical Database Finalization (DOC-050)](docs/M4_PHYSICAL_DATABASE_FINALIZATION.md)
+- [M4 Migration & Compatibility Plan (DOC-051)](docs/M4_MIGRATION_COMPATIBILITY_PLAN.md)
+- [M4 Test Strategy & Acceptance Matrix (DOC-052)](docs/M4_TEST_STRATEGY_ACCEPTANCE_MATRIX.md)
