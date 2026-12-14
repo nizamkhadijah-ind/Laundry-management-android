@@ -133,3 +133,15 @@ Automated acceptance requires unit/DAO/migration/transaction/regression tests pa
 - A single C11 header can contain at most one C12 aggregate row per order item; attempt duplicate insert is rejected by SQLite UNIQUE, not only UI validation.
 - KG row quantity is total integer grams for that item within the handover; non-KG row quantity is total integer units.
 - Retry with same C11 idempotency key/hash returns the original header/details; no duplicate C12 row or quantity side effect.
+
+
+### DEC-153/154 scope and migration acceptance
+
+- Verify the M4 selector and seed expose exactly one preset: Medium. Simple/Detailed must not be selectable, seeded, or shown as disabled placeholder options.
+- Upgrade v9 with no B10 orders: migration proceeds and creates the Medium seed.
+- Upgrade v9 with only HANDED_OVER/CANCELLED orders: migration proceeds; terminal order history remains unchanged and receives no C3/C4 snapshot.
+- For each nonterminal B10 status (RECEIVED, IN_PROGRESS, READY_FOR_HANDOVER, PARTIALLY_HANDED_OVER), migration aborts before any v10 object is created.
+- Mixed terminal and active orders also abort; no terminal rows may be changed.
+- After rejection, inspect sqlite_master/schema version, reopen with the v9 application, and verify all original rows remain intact.
+- Inject failure during v10 DDL/seed after a valid precondition; assert full rollback and v9 reopenability.
+- Release documentation must explain how the owner completes/cancels active orders on v9, verifies backup, and retries upgrade.
