@@ -199,7 +199,7 @@ Tepat satu source FK D7 harus terisi dan source id unik. D8 unique (business_id,
 | D-POST-01 | D7 one-of-seven, source/type match, unique posting dan D8 count perlu executable tests | TECH-VERIFY OPEN |
 | D-REV-01 | Reversal D7/D8 serta D16/D19 perlu referensi konsisten dan idempotent | OPEN |
 | D-REFUND-01 | Refund kumulatif <= refundable net received | REQUIREMENT |
-| D-PAYSTATUS-01 | Definisi B10.payment_status setelah refund/reversal dan kapan status direkalkulasi | OPEN — DEC-OPEN-18 |
+| D-PAYSTATUS-01 | B10.payment_status = net confirmed D4 allocations minus PAID D12 refunds attributed to order; D3 REVERSED allocations excluded; Domain D recalculates atomically | RESOLVED — DEC-149; runtime TECH-VERIFY OPEN |
 | D-TRANSFER-01 | D17/D19A/D21 pasangan posting tepat dua dan atomic | REQUIREMENT |
 | D-CASH-01 | D23 zero/surplus/shortage/rejection + D8A CASH_VARIANCE | REQUIREMENT |
 | D-LOAN-01 | Outstanding loan/net capital harus dapat direkonstruksi; tidak bergantung cache | REQUIREMENT |
@@ -245,4 +245,19 @@ Kunci alokasi: D5 UNIQUE(business_id,deposit_transaction_id) dan D6 UNIQUE(busin
 5. DOC-037 mengizinkan Owner aktif melakukan override khusus handover untuk status selain PAID. Override ini bukan konfirmasi pembayaran, bukan pelunasan, bukan posting kas, bukan penghapusan piutang, dan tidak mengubah B10.payment_status. C11 menyimpan payment_override_used=1, alasan, aktor, dan waktu; A6 audit harus dicatat atomik. Tanpa override valid, handover ditolak.
 6. Owner override tidak mengubah ledger D dan tidak memerlukan mutasi D12 refund. Bila usaha memilih kompensasi/refund, transaksi tersebut tetap harus dilakukan melalui Domain D secara terpisah.
 
-Batas bukti: Physical spec Domain D menyatakan payment_status derived dari alokasi yang sah, tetapi formula perhitungan pasca-refund/charge reversal belum ditutup di dokumen D. M4 tidak boleh menebak formula; ia hanya membaca status B10 yang dikelola D. Formula D pasca-refund tetap OPEN untuk Domain D.
+### 11.1 Formula dan pemicu rekalkulasi payment_status — DEC-149
+
+B10.payment_status adalah representasi pembayaran efektif bersih untuk order, bukan histori nominal yang pernah diterima. Domain D menghitungnya; Domain C hanya membaca hasilnya.
+
+- **Net paid per order** = SUM D4.allocated_amount untuk payment asal D3 berstatus CONFIRMED, dikurangi SUM D12.refund_amount untuk refund berstatus PAID yang menunjuk order yang sama dan payment asal yang sama.
+- D4 dari payment D3 berstatus REVERSED tidak dihitung. D12 REQUESTED/APPROVED/REJECTED tidak mengurangi net paid; hanya PAID yang mengurangi.
+- D12 yang mengembalikan pembayaran dari payment dengan alokasi D4 wajib mengisi order_id. Jika satu payment dialokasikan ke beberapa order, refund dicatat sebagai baris terpisah per order. Total refund PAID per pasangan payment/order tidak boleh melebihi total D4 allocation payment tersebut ke order itu dikurangi refund sebelumnya.
+- D12.order_id boleh NULL hanya bila refund tidak mengoreksi alokasi pembayaran order melalui D4. Refund kas yang terkait order tidak boleh dibiarkan tanpa atribusi order.
+- D3 yang berubah menjadi REVERSED membatalkan kontribusi seluruh D4 allocation payment tersebut pada net paid; semua order yang terhubung wajib direkalkulasi. Reversal D3/D7/D8 harus satu transaksi atomik sesuai kontrak ledger.
+- Hasil: UNPAID bila net paid=0; PARTIAL bila 0<net paid<grand_total; PAID bila net paid>=grand_total. D4 tetap wajib mencegah over-allocation.
+- Pemicu rekalkulasi atomik: D3 CONFIRMED/REVERSED, pembuatan D4, D12 menjadi PAID, dan perubahan grand_total B10 yang sah. Tidak boleh ada commit sumber keuangan tanpa status B10 terkait ikut konsisten pada commit yang sama.
+- B10.order_status tetap lifecycle operasional terpisah. Refund/reversal setelah HANDED_OVER dapat mengubah payment_status, tetapi tidak mengubah HANDED_OVER menjadi READY/IN_PROGRESS dan tidak menghapus C11/C12. Status PARTIAL/UNPAID pasca-serah-terima bukan perintah otomatis untuk menagih ulang; piutang/recovery baru hanya melalui keputusan dan transaksi Domain D yang eksplisit.
+
+Domain C tetap menggunakan payment_status terkini sebagai payment gate sebelum handover. Owner override tetap merupakan pengecualian operasional dan tidak mengubah perhitungan atau ledger Domain D.
+
+**Batas verifikasi:** formula dan ownership kini specification-resolved melalui DEC-149. Trigger/use-case transaction, concurrency, D12 attribution constraints, dan migration/runtime behavior masih wajib dibuktikan melalui DDL, automated tests, serta uji fisik; tidak ada TECH-VERIFY PASS yang diklaim.
