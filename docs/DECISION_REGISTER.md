@@ -121,7 +121,7 @@ Catatan DEC-059/DEC-085: baseline aktif 178 identitas fisik (146 LOCAL + 32 SERV
 | DEC-OPEN-16 | Scope MVP loyalty pelanggan dan mitra: promosi tabel/rule, formula earning, eligibility, expiry, redemption, offline behavior, dan urutan milestone. | DEFERRED — lihat DEC-147; poin tetap merupakan kapabilitas produk yang direncanakan, tetapi bukan janji pada rilis MVP awal. Domain C hanya menyimpan fakta full handover untuk rekonsiliasi Domain E berikutnya. |
 | DEC-OPEN-17 | Pemberian poin atas penukaran kredit mitra menjadi parfum: batas ekonomi, basis poin, eligibility, anti-double-counting, pembatalan/reversal, dan approval pusat. | DEFERRED — ditutup untuk rilis MVP awal oleh DEC-148; detail wajib diputuskan sebelum milestone loyalty Domain E. |
 | DEC-OPEN-18 | Semantik B10.payment_status setelah refund/reversal Domain D. | CLOSED — ditetapkan oleh DEC-149; status mencerminkan pembayaran efektif bersih dan dihitung ulang atomik oleh Domain D. |
-| DEC-OPEN-19 | Komposisi dan urutan preset workflow Simple dan Detailed, termasuk stage required/optional. | OPEN — Medium tetap default sesuai DEC-092; hanya Medium yang memiliki urutan kanonis lengkap. Jangan seed/tawarkan Simple/Detailed sampai definisinya disetujui. |
+| DEC-OPEN-19 | Komposisi dan urutan preset workflow Simple dan Detailed, termasuk stage required/optional. | DEFERRED — DEC-153 menetapkan M4/initial MVP hanya menyediakan Medium; Simple/Detailed bukan blocker M4 dan tidak boleh ditampilkan/seed sampai milestone workflow lanjutan. |
 | DEC-OPEN-20 | Kebijakan snapshot workflow untuk order yang sudah ada sebelum upgrade M4 v9→v10. | OPEN — tidak boleh menebak workflow/stage historis atau menganggap produksi sudah selesai; tentukan strategi untuk order lama yang masih aktif sebelum release M4.
 
 Keputusan baru wajib memiliki ID, tanggal, sumber percakapan/commit, opsi, alasan, dampak dokumen/schema/kode. Keputusan yang diganti tidak dihapus; tandai SUPERSEDED.
@@ -423,3 +423,16 @@ Status: **APPROVED-USER — delegated technical recommendation**. Keputusan ini 
 | ID | Keputusan | Status | Sumber |
 |---|---|---|---|
 | DEC-152 | C12 `order_handover_items` wajib memiliki UNIQUE `(business_id,order_id,handover_id,order_item_id)` agar satu header handover hanya memiliki satu baris agregat untuk setiap order item. Nilai KG disimpan sebagai total gram item pada handover tersebut; non-KG sebagai total integer unit. Jika pengguna mengubah kuantitas sebelum commit, update harus tetap berada dalam transaksi parent sebelum C11 dianggap selesai; setelah commit, detail tidak diedit/hapus terpisah. Retry C11 identik mengembalikan hasil parent dan detail lama; key berbeda untuk handover baru tetap tunduk pada sisa agregat. Constraint ini mencegah detail duplikat tanpa menambah kolom atau tabel. | APPROVED-BASELINE — technical integrity decision; tidak mengubah aturan partial/full handover | Audit uniqueness C12, 14 Desember 2026 |
+
+
+## DEC-153 — Scope preset workflow M4 dibatasi ke Medium
+
+| ID | Keputusan | Status | Sumber |
+|---|---|---|---|
+| DEC-153 | Rilis M4/initial MVP hanya menyediakan preset Medium sesuai DEC-092/150. Preset Simple dan Detailed ditunda ke milestone workflow lanjutan dan tidak boleh di-seed, dipilih, atau ditampilkan pada UI M4. Owner tetap dapat mengaktifkan/menonaktifkan stage pre-handover yang tersedia pada Medium untuk order baru; tidak ada stage bebas, reorder, atau preset parsial yang belum didefinisikan. DEC-OPEN-19 berstatus DEFERRED, bukan blocker M4. | APPROVED-BASELINE — rekomendasi teknis didelegasikan untuk menjaga MVP tetap teruji; tidak mengubah default Medium yang telah disetujui | Penyelesaian scope M4, 14 Desember 2026 |
+
+## DEC-154 — Gate kompatibilitas order aktif sebelum upgrade M4
+
+| ID | Keputusan | Status | Sumber |
+|---|---|---|---|
+| DEC-154 | Migration Room v9→v10 hanya boleh dilanjutkan bila tidak ada order B10 dengan order_status selain HANDED_OVER atau CANCELLED. Jika masih ada order aktif (termasuk RECEIVED, IN_PROGRESS, READY_FOR_HANDOVER, atau PARTIALLY_HANDED_OVER), migration wajib gagal sebelum membuat/mengubah objek v10 dan seluruh transaksi migration rollback sehingga database tetap v9 yang dapat dibuka oleh versi aplikasi sebelumnya. Pemilik harus menyelesaikan atau membatalkan seluruh order aktif pada versi lama, membuat backup terverifikasi, lalu mengulang upgrade. Migration tidak membuat C3 snapshot untuk order historis, tidak mengubah B10 status, dan tidak mengarang status produksi. Order terminal tetap tersimpan dan dapat dibaca sebagai histori. Gate ini harus diuji pada upgrade v9 dengan nol order aktif, satu order aktif per status, serta campuran terminal+aktif; tidak boleh ada partial schema/seed setelah penolakan. | APPROVED-BASELINE — rekomendasi teknis didelegasikan; memilih fail-safe daripada merekayasa histori produksi | Penyelesaian DEC-OPEN-20, 14 Desember 2026 |
