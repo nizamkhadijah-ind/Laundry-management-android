@@ -15,7 +15,7 @@ Order: satu order banyak item; item menyimpan snapshot nama/kode/unit/varian/har
 Relasi dan cakupan identitas notes/preferences/follow-ups/consents/services/fees telah direkonsiliasi pada tingkat spesifikasi melalui CG-05 (Langkah 4 Consistency Gate). Status tersebut bukan TECH-VERIFIED: tipe/kolom fisik, PK/FK, constraint, index, referential action, DDL, dan migration tetap mengikuti CG-06–CG-09 dan harus diverifikasi per domain sebelum implementasi.
 
 ## C — Produksi, QC, rework, handover
-Alur umum: order diterima → workflow snapshot → proses item/work group → QC → temuan/rework bila gagal → QC ulang → packing → siap diambil → handover. Preset Simple/Medium/Detailed dibahas, default belum dipilih. Workflow baru hanya memengaruhi order baru. QC dapat per item; kegagalan tidak menghapus catatan sebelumnya. Rework terhubung ke temuan/insiden. Partial handover dapat diaktifkan; jumlah kumulatif tidak boleh melampaui item. Order selesai setelah seluruh barang diserahkan. Default lunas sebelum handover, pengecualian memerlukan izin. Poin setelah full handover.
+Alur umum: order diterima → workflow snapshot → proses item/work group → QC → temuan/rework bila gagal → QC ulang → packing → siap diambil → handover. Preset Simple/Medium/Detailed dibahas, default belum dipilih. Workflow baru hanya memengaruhi order baru. QC dapat per item; kegagalan tidak menghapus catatan sebelumnya. Rework terhubung ke temuan/insiden. Partial handover dapat diaktifkan; jumlah kumulatif tidak boleh melampaui item. Order selesai setelah seluruh barang diserahkan. Default lunas sebelum handover, pengecualian memerlukan izin. Poin setelah full handover merupakan kapabilitas Domain E fase lanjutan dan tidak aktif pada rilis MVP awal (DEC-147).
 
 ## D — Pembayaran dan keuangan
 
@@ -30,7 +30,7 @@ Semua posting/alokasi harus atomik dan idempotent. Penggunaan saldo bukan peneri
 **Gap schema yang harus ditutup sebelum DDL:** identitas payer yang terstruktur (opsional relasi ke customer terdaftar + snapshot nama), transfer saldo titipan/customer credit antar pelanggan, dan transaksi koreksi akun yang memiliki sumber ledger eksplisit. Jangan menganggap tiga hal ini sudah dipenuhi hanya karena ada `payments`, `payment_order_allocations`, atau `account_transfers`.
 
 ## E — Membership, loyalty, promosi, komunikasi
-Membership pelanggan opsional; program pelanggan terpisah dari program mitra parfum. Level/benefit/poin/expiry/reward dikonfigurasi. Poin setelah full handover, sekali per order, berdasar rule snapshot. Reward memerlukan approval; potong poin setelah disetujui; reversal jika dibatalkan setelah pemotongan. Segmen dapat overlap; audience kampanye disnapshot; status Draft/Scheduled/Active/Ended/Cancelled. WhatsApp manual, pesan ditinjau; membuka aplikasi bukan bukti terkirim.
+Membership pelanggan opsional; program pelanggan terpisah dari program mitra parfum. Level/benefit/poin/expiry/reward dikonfigurasi. Pada milestone loyalty Domain E mendatang, poin dapat diberikan setelah full handover, sekali per order, berdasar rule snapshot; earning ini ditunda dari rilis MVP awal oleh DEC-147. Reward memerlukan approval; potong poin setelah disetujui; reversal jika dibatalkan setelah pemotongan. Segmen dapat overlap; audience kampanye disnapshot; status Draft/Scheduled/Active/Ended/Cancelled. WhatsApp manual, pesan ditinjau; membuka aplikasi bukan bukti terkirim.
 
 ## F — Inventory, purchasing, supplier, assets
 inventory_movements adalah sumber kebenaran stok; saldo proyeksi. Dokumen pembelian tidak menambah stok; penerimaan valid memposting movement; partial receipt didukung; barang rusak/adjustment/reversal tercatat. Batch allocation menjaga asal stok. Unit dasar dan unit beli/pakai dapat berbeda dengan rasio integer. Tidak ada konsumsi chemical otomatis per kg sebelum data empiris. Aset terpisah dari inventaris; maintenance lanjutan, depresiasi ditunda. FIFO vs weighted average dan konversi unit belum diputuskan.
@@ -120,7 +120,7 @@ Bagian ini memperjelas alur lintas domain yang telah didukung oleh Business Rule
 4. Rework mengembalikan pekerjaan ke tahap relevan tanpa membuat order atau konsumsi kredit baru. QC ulang membuat event baru; hasil QC lama tetap menjadi histori.
 5. Setelah seluruh pekerjaan yang diwajibkan selesai, item dapat dipacking dan ditandai siap diambil.
 6. Handover mencatat item/kuantitas, waktu, staf, serta penerima bila diketahui. Partial handover hanya dapat dilakukan jika konfigurasi usaha mengizinkan.
-7. Status order menjadi selesai/full handed-over setelah seluruh kuantitas wajib diserahkan. Poin baru diproses setelah kondisi full handover terpenuhi.
+7. Status order menjadi selesai/full handed-over setelah seluruh kuantitas wajib diserahkan. Pada milestone loyalty Domain E mendatang, poin baru dapat diproses setelah kondisi full handover terpenuhi; tidak ada point grant pada rilis MVP awal (DEC-147).
 
 **Validasi**
 - Transisi tahap harus sesuai workflow snapshot; transisi yang tidak diizinkan ditolak.
@@ -271,3 +271,8 @@ Bagian ini memperjelas alur lintas domain yang telah didukung oleh Business Rule
 - Setiap milestone implementasi harus menurunkan alur menjadi acceptance test dengan precondition, langkah, expected result, negative case, retry/offline case, dan bukti perangkat bila relevan.
 - Status OPEN/DEFERRED di atas bukan bug dokumentasi yang boleh diisi oleh developer. Status tersebut hanya berubah melalui keputusan eksplisit dan pembaruan Decision Register serta dokumen terdampak.
 - Perubahan Tahap 2 hanya memperinci perilaku yang sudah didukung sumber kanonis. Tidak ada keputusan produk baru, perubahan inventaris 178 identitas, DDL, Room Entity/DAO, migration, atau source aplikasi.
+
+
+## Addendum keputusan scope loyalty — DEC-147/148 (14 Desember 2026)
+
+Setiap uraian earning poin pelanggan/mitra dan redemption dalam dokumen ini adalah target kapabilitas fase lanjutan. DEC-147 menunda earning setelah full handover dan redemption ke milestone Domain E setelah MVP; DEC-148 menunda earning dari credit-to-perfume exchange. Rilis MVP awal tidak membuat grant, debit, atau redemption poin. Domain C hanya menyediakan fakta full handover yang durable. Detail formula, eligibility, expiry, approval, reversal, offline behavior, dan idempotency harus difinalkan sebelum milestone loyalty dimulai. Keputusan ini tidak menghapus kapabilitas jangka panjang dan tidak mengubah ownership Domain E.
