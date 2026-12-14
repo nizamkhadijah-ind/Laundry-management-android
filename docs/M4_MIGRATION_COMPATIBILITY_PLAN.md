@@ -1,10 +1,10 @@
-# DOC-041 — M4 Migration & Compatibility Plan
+# DOC-051 — M4 Migration & Compatibility Plan
 
 **Status:** SPECIFICATION READY; IMPLEMENTATION NOT STARTED  
 **Current baseline:** Room v9 (Verification Matrix, 2026-12-14).  
 **Target:** Room v10 for Domain C M4 Core.  
 **Migration:** v9→v10 only.  
-**Normative:** DOC-040, DOC-039, DOC-029, DOC-036, DOC-037, Verification Matrix.
+**Normative:** DOC-050, DOC-049, DOC-029, DOC-036, DOC-037, Verification Matrix.
 
 ## 1. Version contract
 
@@ -23,7 +23,7 @@ Before writing migration code, verify on current main:
 - RoomDatabase version is 9.
 - Exported schema v9 exists and matches CI artifact.
 - Migration objects v1→v9 are present and registered in order.
-- A1/A2/B10/B11 parent entities and candidate keys match DOC-039.
+- A1/A2/B10/B11 parent entities and candidate keys match DOC-049.
 - Existing v9 data fixtures can be created and retained.
 - No concurrent schema work changed baseline.
 
@@ -34,7 +34,7 @@ Verification Matrix is planning reference, not substitute for source inspection.
 Create exactly these LOCAL tables:
 C1 production_workflows; C2 production_stages; C3 order_item_production_stages; C4 production_stage_events; C5 tasks; C6 task_assignees; C7 quality_checks; C8 quality_check_findings; C11 order_handovers; C12 order_handover_items; C13 incidents; C14 incident_events; C15 rework_jobs.
 
-Create candidate UNIQUE keys, composite FKs, CHECK constraints, partial unique indexes, query-driven indexes and approved triggers in DOC-039/DOC-040. No server objects or cross-database FK.
+Create candidate UNIQUE keys, composite FKs, CHECK constraints, partial unique indexes, query-driven indexes and approved triggers in DOC-049/DOC-050. No server objects or cross-database FK.
 
 Do not seed mutable workflow defaults in a way that conflicts with onboarding or an existing business. Default workflow creation must be an idempotent business setup operation or deterministic migration seed with explicit test proof.
 
