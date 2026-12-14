@@ -103,7 +103,7 @@ Use ON DELETE RESTRICT and ON UPDATE NO ACTION for historical relationships. No 
 
 - C1 at most one ACTIVE default workflow per business: partial unique index on business_id where is_default=1 AND status='ACTIVE'.
 - C2 unique stage_code and sequence_number within a workflow; sequence_number >0.
-- C3 status/timestamp consistency; snapshot columns immutable after creation.
+- C3 status/timestamp consistency: PENDING has started_at/completed_at NULL; IN_PROGRESS has started_at non-NULL and completed_at NULL; COMPLETED has both non-NULL; SKIPPED is terminal and has no start/completion timestamps (skip time is C4.created_at). Reopen only COMPLETED→IN_PROGRESS, clears current completed_at but preserves prior completion in C4; snapshot identity/labels/sequence/required flag immutable.
 - C4/C14 event history append-only.
 - C5 task_scope exclusive target CHECK per DEC-086; created_by_user_id nullable; due_at and completed_at nullable; updated_at required.
 - C6 assigned_by_user_id nullable; assigned_at required; unassigned_at nullable; status ACTIVE/COMPLETED/REMOVED; partial unique active assignment (business_id,task_id,user_id) WHERE status='ACTIVE'.
