@@ -261,3 +261,17 @@ Addendum ini menghilangkan ambiguitas dari bagian lama dokumen; jika kalimat seb
 7. Baseline Room untuk M4 adalah v9 dan target v10, berdasarkan Verification Matrix 14 Desember 2026. Ini tidak mengesahkan migration sebelum source/schema v9 aktual diperiksa.
 
 DOC-049 dan DOC-050 menjadi dokumen finalisasi field/relasi dan implementasi fisik M4 yang merinci kontrak ini. Status runtime/DDL tetap TECH-VERIFY OPEN.
+
+
+## Addendum idempotensi command Domain C — DEC-146 (14 Desember 2026)
+
+C5 tasks, C7 quality_checks, C11 order_handovers, C13 incidents, dan C15 rework_jobs menambahkan kolom wajib:
+- idempotency_key TEXT NOT NULL.
+- payload_hash TEXT NOT NULL, SHA-256 lowercase hex dari canonical command payload setelah normalisasi dan tanpa idempotency_key.
+- UNIQUE (business_id,idempotency_key) pada masing-masing tabel.
+
+Retry dengan key dan hash sama mengembalikan record/result yang sudah ada tanpa mengulang side effect. Key sama dengan hash berbeda ditolak sebagai conflict. Key dibuat satu kali sebelum command pertama dan dipertahankan lintas retry/process restart. Untuk C11, payload hash mencakup recipient, item/quantity, override/reason, dan semua input yang memengaruhi hasil handover; handover_number baru dialokasikan setelah lookup idempotency.
+
+C8 findings dibuat bersama C7 dalam transaksi yang sama; C12 details dibuat bersama C11. C4/C14 event lifecycle memakai conditional transition terhadap state sebelumnya dan event insert atomik; retry setelah state berubah tidak boleh menambah event kedua. C6 assignment dilindungi unique active (business_id,task_id,user_id).
+
+Kolom dan unique key ini adalah bagian dari kontrak fisik M4 dan harus tercermin pada Data Dictionary, ERD/DDL, Room Entity, migration, dan tests.
