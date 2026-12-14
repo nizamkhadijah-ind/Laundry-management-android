@@ -27,6 +27,7 @@ Apply DOC-049 keys. In particular:
 - C7 UNIQUE(business_id,order_id,order_item_id,id).
 - C11 UNIQUE(business_id,order_id,id).
 - C13 UNIQUE(business_id,order_id,id).
+- C12 UNIQUE(business_id,order_id,handover_id,order_item_id) per DEC-152.
 - C2 UNIQUE(business_id,workflow_id,id).
 
 These are required for same-tenant and same-parent integrity, not optional performance indexes.
