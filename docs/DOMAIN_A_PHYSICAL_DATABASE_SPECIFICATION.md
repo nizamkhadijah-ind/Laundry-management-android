@@ -297,3 +297,41 @@ DOC-042 `ROOM_MIGRATION_V5_V6_CONTRACT.md` menurunkan DEC-121 secara eksplisit u
 - Migration membuat tabel A7 kosong; tidak melakukan seed progress atau menandai langkah selesai.
 A6/A7 tetap belum diimplementasikan pada Room. DOC-042 tidak mengubah status TECH-VERIFY.
 
+
+
+## 8. M4 permission contract — Domain C
+
+A2 tetap menyimpan role fisik OWNER atau EMPLOYEE sesuai Data Dictionary. Label operasional Cashier dan Production bukan nilai baru pada enum A2 dan tidak boleh ditambahkan sebagai role database pada M4. Keduanya adalah preset kelompok izin untuk akun EMPLOYEE; setiap pegawai tetap dapat diberi override individual melalui A3.
+
+Permission code M4 berikut menjadi registry aplikasi yang konsisten untuk use case Domain C:
+
+| Permission code | Fungsi |
+|---|---|
+| PRODUCTION_QUEUE_VIEW | Melihat antrean dan detail produksi |
+| PRODUCTION_STAGE_UPDATE | Memulai, menyelesaikan, melewati tahap opsional, dan meminta reopen sesuai guard |
+| PRODUCTION_TASK_MANAGE | Membuat, mengubah, menugaskan, dan menyelesaikan tugas produksi |
+| PRODUCTION_QC_RECORD | Membuat attempt QC dan findings |
+| PRODUCTION_QC_ACCEPT | Menerima temuan QC dengan alasan |
+| PRODUCTION_INCIDENT_REPORT | Melaporkan insiden |
+| PRODUCTION_INCIDENT_MANAGE | Menugaskan, menyelidiki, menyelesaikan, dan menutup insiden |
+| PRODUCTION_REWORK_MANAGE | Membuat, menugaskan, memulai, menyelesaikan, dan membatalkan rework |
+| PRODUCTION_PACKING_CONFIRM | Mengonfirmasi packing/ready setelah seluruh gate lolos |
+| HANDOVER_EXECUTE | Mencatat penyerahan order |
+| HANDOVER_CANCEL | Membatalkan pencatatan handover dengan alasan dan histori |
+| HANDOVER_PAYMENT_OVERRIDE | Meminta/mencatat override pembayaran pada handover |
+| PRODUCTION_WORKFLOW_CONFIGURE | Mengubah preset dan stage toggle untuk order baru |
+
+Default preset:
+- OWNER: seluruh izin operasional di atas.
+- EMPLOYEE preset Cashier: PRODUCTION_QUEUE_VIEW, HANDOVER_EXECUTE; izin lain default-deny.
+- EMPLOYEE preset Production: PRODUCTION_QUEUE_VIEW, PRODUCTION_STAGE_UPDATE, PRODUCTION_TASK_MANAGE, PRODUCTION_QC_RECORD, PRODUCTION_INCIDENT_REPORT, PRODUCTION_INCIDENT_MANAGE, PRODUCTION_REWORK_MANAGE, PRODUCTION_PACKING_CONFIRM; HANDOVER_EXECUTE hanya bila diaktifkan eksplisit.
+- PRODUCTION_QC_ACCEPT, HANDOVER_CANCEL, HANDOVER_PAYMENT_OVERRIDE, dan PRODUCTION_WORKFLOW_CONFIGURE tidak diberikan kepada EMPLOYEE melalui preset.
+
+Aturan otorisasi:
+1. Akun INACTIVE selalu ditolak, tanpa memandang baris A3.
+2. Role OWNER/EMPLOYEE dan preset menentukan default; baris A3 untuk permission_code yang sama menjadi override individual (is_allowed=1 allow, 0 deny).
+3. Hard guard OWNER-only tetap mengalahkan A3: HANDOVER_PAYMENT_OVERRIDE, PRODUCTION_WORKFLOW_CONFIGURE, dan PRODUCTION_QC_ACCEPT tidak dapat didelegasikan ke EMPLOYEE hanya dengan menulis is_allowed=1. HANDOVER_CANCEL dapat diberikan individual hanya jika kebijakan owner mengizinkan; default-deny.
+4. Validasi dilakukan pada use case/repository boundary dan diulang pada transaksi sebelum write; menyembunyikan tombol bukan kontrol keamanan.
+5. Setiap perubahan izin/preset harus diaudit tanpa menyimpan PIN/hash/salt.
+
+Daftar di atas memperluas contoh permission_code A3, bukan perubahan schema A2/A3. Jangan mengubah enum role A2 menjadi CASHIER/PRODUCTION. Implementasi permission registry dan test precedence tetap TECH-VERIFY OPEN.
