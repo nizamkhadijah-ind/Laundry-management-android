@@ -253,6 +253,12 @@ class M3B7ConcurrencyAndFailureInjectionTest {
                     status = CatalogStatus.ACTIVE.name
                 )
             )
+            DomainCRepositorySupport.seedDefaultMediumWorkflowForTesting(
+                database = targetDb,
+                businessId = bizId,
+                actorUserId = ownerId,
+                nowUtcMillis = baseUtcMillis
+            )
         }
     }
 

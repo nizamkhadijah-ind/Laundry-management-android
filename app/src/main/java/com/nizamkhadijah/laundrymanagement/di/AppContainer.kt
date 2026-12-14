@@ -38,6 +38,12 @@ import com.nizamkhadijah.laundrymanagement.data.repository.RoomPartnerCreditLedg
 import com.nizamkhadijah.laundrymanagement.data.repository.RoomPartnerCreditLotRepository
 import com.nizamkhadijah.laundrymanagement.data.repository.RoomPartnerProgramRuleRepository
 import com.nizamkhadijah.laundrymanagement.data.repository.RoomPerfumePartnerProfileRepository
+import com.nizamkhadijah.laundrymanagement.data.repository.IncidentAndReworkRepositoryImpl
+import com.nizamkhadijah.laundrymanagement.data.repository.OrderHandoverRepositoryImpl
+import com.nizamkhadijah.laundrymanagement.data.repository.ProductionStageRepositoryImpl
+import com.nizamkhadijah.laundrymanagement.data.repository.ProductionTaskRepositoryImpl
+import com.nizamkhadijah.laundrymanagement.data.repository.ProductionWorkflowRepositoryImpl
+import com.nizamkhadijah.laundrymanagement.data.repository.QualityControlRepositoryImpl
 import com.nizamkhadijah.laundrymanagement.domain.license.AppPinnedPublicKeyRegistry
 import com.nizamkhadijah.laundrymanagement.domain.license.DefaultH2ClaimsValidator
 import com.nizamkhadijah.laundrymanagement.domain.license.DefaultH2LicenseVerificationService
@@ -73,6 +79,15 @@ import com.nizamkhadijah.laundrymanagement.domain.partner.SystemPartnerClock
 import com.nizamkhadijah.laundrymanagement.domain.partner.UncontractedCreditRuleBusinessValidator
 import com.nizamkhadijah.laundrymanagement.domain.partner.UnprovisionedPartnerProgramRuleSyncAuthenticator
 import com.nizamkhadijah.laundrymanagement.domain.partner.UtcCalendarCreditExpiryCalculator
+import com.nizamkhadijah.laundrymanagement.domain.production.DataStoreHandoverPolicyStore
+import com.nizamkhadijah.laundrymanagement.domain.production.DomainCCanonicalPayloadHasher
+import com.nizamkhadijah.laundrymanagement.domain.production.HandoverPolicyStore
+import com.nizamkhadijah.laundrymanagement.domain.production.IncidentAndReworkRepository
+import com.nizamkhadijah.laundrymanagement.domain.production.OrderHandoverRepository
+import com.nizamkhadijah.laundrymanagement.domain.production.ProductionStageRepository
+import com.nizamkhadijah.laundrymanagement.domain.production.ProductionTaskRepository
+import com.nizamkhadijah.laundrymanagement.domain.production.ProductionWorkflowRepository
+import com.nizamkhadijah.laundrymanagement.domain.production.QualityControlRepository
 import com.nizamkhadijah.laundrymanagement.domain.security.AppLockCoordinator
 import com.nizamkhadijah.laundrymanagement.domain.security.DataStoreInstallationIdentityStore
 import com.nizamkhadijah.laundrymanagement.domain.security.InstallationIdentityStore
@@ -317,6 +332,62 @@ class AppContainer(context: Context) {
         OrderReadRepositoryImpl(
             database = database,
             sessionStore = processAuthSessionStore
+        )
+    }
+
+    val handoverPolicyStore: HandoverPolicyStore by lazy {
+        DataStoreHandoverPolicyStore(dataStore = securityDataStore)
+    }
+
+    val domainCCanonicalPayloadHasher: DomainCCanonicalPayloadHasher by lazy {
+        DomainCCanonicalPayloadHasher(jcsCanonicalizer = h2JcsCanonicalizer)
+    }
+
+    val productionWorkflowRepository: ProductionWorkflowRepository by lazy {
+        ProductionWorkflowRepositoryImpl(
+            database = database,
+            sessionStore = processAuthSessionStore,
+            handoverPolicyStore = handoverPolicyStore
+        )
+    }
+
+    val productionStageRepository: ProductionStageRepository by lazy {
+        ProductionStageRepositoryImpl(
+            database = database,
+            sessionStore = processAuthSessionStore
+        )
+    }
+
+    val productionTaskRepository: ProductionTaskRepository by lazy {
+        ProductionTaskRepositoryImpl(
+            database = database,
+            sessionStore = processAuthSessionStore,
+            payloadHasher = domainCCanonicalPayloadHasher
+        )
+    }
+
+    val qualityControlRepository: QualityControlRepository by lazy {
+        QualityControlRepositoryImpl(
+            database = database,
+            sessionStore = processAuthSessionStore,
+            payloadHasher = domainCCanonicalPayloadHasher
+        )
+    }
+
+    val incidentAndReworkRepository: IncidentAndReworkRepository by lazy {
+        IncidentAndReworkRepositoryImpl(
+            database = database,
+            sessionStore = processAuthSessionStore,
+            payloadHasher = domainCCanonicalPayloadHasher
+        )
+    }
+
+    val orderHandoverRepository: OrderHandoverRepository by lazy {
+        OrderHandoverRepositoryImpl(
+            database = database,
+            sessionStore = processAuthSessionStore,
+            handoverPolicyStore = handoverPolicyStore,
+            payloadHasher = domainCCanonicalPayloadHasher
         )
     }
 

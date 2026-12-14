@@ -29,6 +29,7 @@ import com.nizamkhadijah.laundrymanagement.data.local.entity.UserEntity
 import com.nizamkhadijah.laundrymanagement.data.local.entity.UserPermissionEntity
 import com.nizamkhadijah.laundrymanagement.data.local.entity.UserSessionEntity
 import com.nizamkhadijah.laundrymanagement.data.repository.CustomerRepositoryImpl
+import com.nizamkhadijah.laundrymanagement.data.repository.DomainCRepositorySupport
 import com.nizamkhadijah.laundrymanagement.data.repository.OrderCreationRepositoryImpl
 import com.nizamkhadijah.laundrymanagement.data.repository.OrderReadRepositoryImpl
 import com.nizamkhadijah.laundrymanagement.data.repository.RoomH2LicensePersistenceBoundary
@@ -330,6 +331,12 @@ class DebugTestLicenseProvisioningAndUiTest {
                     createdAt = baseUtcMillis,
                     updatedAt = baseUtcMillis
                 )
+            )
+            DomainCRepositorySupport.seedDefaultMediumWorkflowForTesting(
+                database = db,
+                businessId = bizId,
+                actorUserId = ownerId,
+                nowUtcMillis = baseUtcMillis
             )
         }
     }
@@ -880,6 +887,12 @@ class DebugTestLicenseProvisioningAndUiTest {
                                 createdAt = baseUtcMillis,
                                 updatedAt = baseUtcMillis
                             )
+                        )
+                        DomainCRepositorySupport.seedDefaultMediumWorkflowForTesting(
+                            database = db1,
+                            businessId = bizId,
+                            actorUserId = ownerId,
+                            nowUtcMillis = baseUtcMillis
                         )
                     }
 

@@ -373,6 +373,12 @@ class OrderCreationRepositoryTest {
                     status = CatalogStatus.ACTIVE.name
                 )
             )
+            DomainCRepositorySupport.seedDefaultMediumWorkflowForTesting(
+                database = targetDb,
+                businessId = targetBizId,
+                actorUserId = oId,
+                nowUtcMillis = baseUtcMillis
+            )
         }
     }
 

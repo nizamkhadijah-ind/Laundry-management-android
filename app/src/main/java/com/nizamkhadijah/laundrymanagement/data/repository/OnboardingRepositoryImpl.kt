@@ -2,6 +2,7 @@ package com.nizamkhadijah.laundrymanagement.data.repository
 
 import androidx.room.withTransaction
 import com.nizamkhadijah.laundrymanagement.data.local.dao.BusinessDao
+import com.nizamkhadijah.laundrymanagement.data.local.dao.RepositoryOnlyDomainCDaoWrite
 import com.nizamkhadijah.laundrymanagement.data.local.dao.UserDao
 import com.nizamkhadijah.laundrymanagement.data.local.database.AppDatabase
 import com.nizamkhadijah.laundrymanagement.data.local.entity.BusinessEntity
@@ -179,6 +180,14 @@ class OnboardingRepositoryImpl internal constructor(
                         )
                         ownerEntityInserter(ownerEntity)
 
+                        if (database.openHelper.writableDatabase.version >= 10) {
+                            seedDefaultMediumWorkflowInTx(
+                                businessId = businessEntity.id,
+                                ownerId = ownerEntity.id,
+                                nowUtcMillis = nowUtcMillis
+                            )
+                        }
+
                         InitialSetupResult.Success(
                             InitialSetupOutcome(
                                 business = businessEntity.toDomain(),
@@ -261,6 +270,14 @@ class OnboardingRepositoryImpl internal constructor(
                         )
                         ownerEntityInserter(ownerEntity)
 
+                        if (database.openHelper.writableDatabase.version >= 10) {
+                            seedDefaultMediumWorkflowInTx(
+                                businessId = existingBusiness.id,
+                                ownerId = ownerEntity.id,
+                                nowUtcMillis = nowUtcMillis
+                            )
+                        }
+
                         InitialSetupResult.Success(
                             InitialSetupOutcome(
                                 business = existingBusiness.toDomain(),
@@ -341,6 +358,23 @@ class OnboardingRepositoryImpl internal constructor(
                 }
             }
         }
+    }
+
+    @OptIn(RepositoryOnlyDomainCDaoWrite::class)
+    private fun seedDefaultMediumWorkflowInTx(
+        businessId: String,
+        ownerId: String,
+        nowUtcMillis: Long
+    ) {
+        DomainCRepositorySupport.seedDefaultMediumWorkflowIfMissingInActiveTx(
+            database = database,
+            access = OnboardingWorkflowWriteAccess,
+            businessId = businessId,
+            actorUserId = ownerId,
+            nowUtcMillis = nowUtcMillis,
+            uuidGenerator = uuidGenerator,
+            writeAudit = false
+        )
     }
 
     private fun resolveValidatedTimezone(rawTimezone: String): String? {

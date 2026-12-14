@@ -12,6 +12,7 @@ import com.nizamkhadijah.laundrymanagement.data.local.entity.ServiceCategoryEnti
 import com.nizamkhadijah.laundrymanagement.data.local.entity.ServiceEntity
 import com.nizamkhadijah.laundrymanagement.data.local.entity.UserEntity
 import com.nizamkhadijah.laundrymanagement.data.local.entity.UserSessionEntity
+import com.nizamkhadijah.laundrymanagement.data.repository.DomainCRepositorySupport
 import com.nizamkhadijah.laundrymanagement.data.repository.OrderCreationRepositoryImpl
 import com.nizamkhadijah.laundrymanagement.data.repository.RoomH2LicensePersistenceBoundary
 import com.nizamkhadijah.laundrymanagement.data.repository.RoomH2LicenseProvisioningService
@@ -905,6 +906,12 @@ class H2LicenseProvisioningRemediationTest {
                 createdAt = baseUtcMillis,
                 updatedAt = baseUtcMillis
             )
+        )
+        DomainCRepositorySupport.seedDefaultMediumWorkflowForTesting(
+            database = db,
+            businessId = bizId,
+            actorUserId = ownerId,
+            nowUtcMillis = baseUtcMillis
         )
     }
 

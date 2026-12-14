@@ -1,0 +1,777 @@
+package com.nizamkhadijah.laundrymanagement.data.repository
+
+import android.database.sqlite.SQLiteException
+import com.nizamkhadijah.laundrymanagement.data.local.dao.RepositoryOnlyDomainCDaoWrite
+import com.nizamkhadijah.laundrymanagement.data.local.dao.RepositoryOnlyDomainCOrderStatusWrite
+import com.nizamkhadijah.laundrymanagement.data.local.database.AppDatabase
+import com.nizamkhadijah.laundrymanagement.data.local.entity.OrderEntity
+import com.nizamkhadijah.laundrymanagement.data.local.entity.OrderHandoverEntity
+import com.nizamkhadijah.laundrymanagement.data.local.entity.OrderHandoverItemEntity
+import com.nizamkhadijah.laundrymanagement.data.local.entity.OrderItemEntity
+import com.nizamkhadijah.laundrymanagement.data.local.entity.ProductionStageEventEntity
+import com.nizamkhadijah.laundrymanagement.domain.model.AuditAction
+import com.nizamkhadijah.laundrymanagement.domain.model.AuditEntityType
+import com.nizamkhadijah.laundrymanagement.domain.model.PermissionCode
+import com.nizamkhadijah.laundrymanagement.domain.model.ServiceUnitCode
+import com.nizamkhadijah.laundrymanagement.domain.order.OrderStatus
+import com.nizamkhadijah.laundrymanagement.domain.order.PaymentStatus
+import com.nizamkhadijah.laundrymanagement.domain.production.CancelOrderHandoverRequest
+import com.nizamkhadijah.laundrymanagement.domain.production.DomainCCanonicalPayloadHasher
+import com.nizamkhadijah.laundrymanagement.domain.production.ExecuteOrderHandoverRequest
+import com.nizamkhadijah.laundrymanagement.domain.production.HandoverPolicyStore
+import com.nizamkhadijah.laundrymanagement.domain.production.OrderHandoverCancelResult
+import com.nizamkhadijah.laundrymanagement.domain.production.OrderHandoverExecuteResult
+import com.nizamkhadijah.laundrymanagement.domain.production.OrderHandoverListResult
+import com.nizamkhadijah.laundrymanagement.domain.production.OrderHandoverRepository
+import com.nizamkhadijah.laundrymanagement.domain.production.OrderHandoverStatus
+import com.nizamkhadijah.laundrymanagement.domain.production.OrderItemHandoverRemaining
+import com.nizamkhadijah.laundrymanagement.domain.production.OrderItemStageStatus
+import com.nizamkhadijah.laundrymanagement.domain.production.ProductionAuthFailureReason
+import com.nizamkhadijah.laundrymanagement.domain.production.ProductionStageEventType
+import com.nizamkhadijah.laundrymanagement.domain.security.LeaseExecutionResult
+import com.nizamkhadijah.laundrymanagement.domain.security.ProcessAuthSessionStore
+import com.nizamkhadijah.laundrymanagement.domain.security.SessionInvalidationReason
+import java.util.UUID
+import java.util.concurrent.Callable
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+
+@OptIn(RepositoryOnlyDomainCDaoWrite::class, RepositoryOnlyDomainCOrderStatusWrite::class)
+class OrderHandoverRepositoryImpl(
+    private val database: AppDatabase,
+    private val sessionStore: ProcessAuthSessionStore,
+    private val handoverPolicyStore: HandoverPolicyStore,
+    private val payloadHasher: DomainCCanonicalPayloadHasher = DomainCCanonicalPayloadHasher(),
+    private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
+    private val utcTimeProvider: () -> Long = { System.currentTimeMillis() },
+    private val uuidGenerator: () -> String = { UUID.randomUUID().toString() }
+) : OrderHandoverRepository {
+
+    private val orderDao = database.orderDao()
+    private val handoverDao = database.orderHandoverDao()
+    private val handoverItemDao = database.orderHandoverItemDao()
+    private val itemStageDao = database.orderItemProductionStageDao()
+    private val stageEventDao = database.productionStageEventDao()
+    private val writeMutex = Mutex()
+
+    override suspend fun executeHandover(request: ExecuteOrderHandoverRequest): OrderHandoverExecuteResult {
+        val orderId = request.orderId.trim()
+        val idempotencyKey = request.idempotencyKey.trim()
+        if (orderId.isEmpty()) {
+            return OrderHandoverExecuteResult.ValidationFailure("order_id", "ID pesanan wajib diisi.")
+        }
+        if (idempotencyKey.isEmpty()) {
+            return OrderHandoverExecuteResult.ValidationFailure("idempotency_key", "Idempotency key serah terima wajib diisi.")
+        }
+        if (request.items.isEmpty()) {
+            return OrderHandoverExecuteResult.ValidationFailure("items", "Minimal satu item serah terima wajib diisi.")
+        }
+        val seenItemIds = HashSet<String>(request.items.size)
+        for ((index, itemInput) in request.items.withIndex()) {
+            val itemId = itemInput.orderItemId.trim()
+            if (itemId.isEmpty()) {
+                return OrderHandoverExecuteResult.ValidationFailure("items[$index].order_item_id", "ID item pesanan wajib diisi.")
+            }
+            if (!seenItemIds.add(itemId)) {
+                return OrderHandoverExecuteResult.ValidationFailure("items[$index].order_item_id", "Item pesanan duplikat dalam permintaan serah terima.")
+            }
+            if (itemInput.quantityHandedOver <= 0) {
+                return OrderHandoverExecuteResult.ValidationFailure(
+                    "items[$index].quantity_handed_over",
+                    "Kuantitas serah terima harus lebih dari 0."
+                )
+            }
+        }
+        val cleanOverrideReason = if (request.paymentOverrideUsed) {
+            request.overrideReason?.trim()?.takeIf { it.isNotEmpty() }
+                ?: return OrderHandoverExecuteResult.ValidationFailure(
+                    "override_reason",
+                    "Alasan override pembayaran oleh Owner wajib diisi."
+                )
+        } else {
+            null
+        }
+        val recipientName = request.recipientName?.trim()?.takeIf { it.isNotEmpty() }
+        val recipientRelation = request.recipientRelation?.trim()?.takeIf { it.isNotEmpty() }
+        val notes = request.notes?.trim()?.takeIf { it.isNotEmpty() }
+
+        val lease = sessionStore.acquireMutationLease()
+            ?: return OrderHandoverExecuteResult.AuthorizationFailure(
+                ProductionAuthFailureReason.UNAUTHENTICATED_SESSION,
+                "Sesi pengguna tidak ditemukan."
+            )
+
+        return try {
+            val session = lease.session
+            if (DomainCRepositorySupport.isInvalidSessionShape(session)) {
+                return OrderHandoverExecuteResult.AuthorizationFailure(
+                    ProductionAuthFailureReason.INVALID_SESSION,
+                    "Sesi pengguna tidak valid."
+                )
+            }
+
+            writeMutex.withLock {
+                withContext(ioDispatcher) {
+                    coroutineContext.ensureActive()
+                    try {
+                        val partialHandoverEnabled = handoverPolicyStore.isPartialHandoverEnabled(session.businessId.trim())
+                        when (
+                            val execution = sessionStore.executeWithVerifiedLease(lease) {
+                                database.runInTransaction(
+                                    Callable {
+                                        val auth = DomainCRepositorySupport.validateActorAndPermissionInTxSync(
+                                            database = database,
+                                            session = session,
+                                            requiredAnyOfPermissions = if (request.paymentOverrideUsed) {
+                                                setOf(PermissionCode.HANDOVER_EXECUTE, PermissionCode.HANDOVER_PAYMENT_OVERRIDE)
+                                            } else {
+                                                setOf(PermissionCode.HANDOVER_EXECUTE)
+                                            },
+                                            requireActiveOwner = request.paymentOverrideUsed
+                                        )
+                                        if (auth is DomainCActorAuthResult.Denied) {
+                                            return@Callable OrderHandoverExecuteResult.AuthorizationFailure(auth.reason, auth.message)
+                                        }
+                                        val authorized = auth as DomainCActorAuthResult.Authorized
+                                        val businessId = authorized.business.id
+
+                                        // Enforce BOTH HANDOVER_EXECUTE and HANDOVER_PAYMENT_OVERRIDE when override is requested.
+                                        if (request.paymentOverrideUsed) {
+                                            val overrideAuth = DomainCRepositorySupport.validateActorAndPermissionInTxSync(
+                                                database = database,
+                                                session = session,
+                                                requiredAnyOfPermissions = setOf(PermissionCode.HANDOVER_PAYMENT_OVERRIDE),
+                                                requireActiveOwner = true
+                                            )
+                                            if (overrideAuth is DomainCActorAuthResult.Denied) {
+                                                return@Callable OrderHandoverExecuteResult.AuthorizationFailure(
+                                                    overrideAuth.reason,
+                                                    overrideAuth.message
+                                                )
+                                            }
+                                        }
+
+                                        val payloadHash = payloadHasher.hashHandoverPayload(
+                                            businessId = businessId,
+                                            orderId = orderId,
+                                            items = request.items,
+                                            recipientName = recipientName,
+                                            recipientRelation = recipientRelation,
+                                            paymentOverrideUsed = request.paymentOverrideUsed,
+                                            overrideReason = cleanOverrideReason,
+                                            notes = notes
+                                        )
+
+                                        val existing = handoverDao.getByIdempotencyKeySync(businessId, idempotencyKey)
+                                        if (existing != null) {
+                                            return@Callable if (existing.payloadHash == payloadHash) {
+                                                val currentOrder = orderDao.getByIdInBusinessSync(businessId, existing.orderId)
+                                                val existingItems = handoverItemDao.listByHandoverSync(businessId, existing.id)
+                                                OrderHandoverExecuteResult.IdempotentReplay(
+                                                    handover = existing.toDomain(existingItems),
+                                                    currentOrderStatus = currentOrder?.let { OrderStatus.fromStorage(it.orderStatus) }
+                                                        ?: OrderStatus.READY_FOR_HANDOVER
+                                                )
+                                            } else {
+                                                OrderHandoverExecuteResult.IdempotencyConflict(
+                                                    existingHandoverId = existing.id,
+                                                    message = "Idempotency key serah terima sudah digunakan untuk payload berbeda."
+                                                )
+                                            }
+                                        }
+
+                                        val order = orderDao.getByIdInBusinessSync(businessId, orderId)
+                                            ?: return@Callable OrderHandoverExecuteResult.ValidationFailure(
+                                                "order_id",
+                                                "Pesanan tidak ditemukan pada usaha ini."
+                                            )
+                                        val prevOrderStatus = OrderStatus.fromStorage(order.orderStatus)
+                                        if (prevOrderStatus == OrderStatus.CANCELLED) {
+                                            return@Callable OrderHandoverExecuteResult.GateRejected(
+                                                message = "Pesanan yang dibatalkan tidak dapat diserahkan."
+                                            )
+                                        }
+                                        if (prevOrderStatus == OrderStatus.HANDED_OVER) {
+                                            return@Callable OrderHandoverExecuteResult.GateRejected(
+                                                message = "Seluruh item pesanan sudah diserahkan sebelumnya."
+                                            )
+                                        }
+                                        if (prevOrderStatus != OrderStatus.READY_FOR_HANDOVER &&
+                                            prevOrderStatus != OrderStatus.PARTIALLY_HANDED_OVER
+                                        ) {
+                                            return@Callable OrderHandoverExecuteResult.GateRejected(
+                                                message = "Pesanan harus berstatus READY_FOR_HANDOVER atau PARTIALLY_HANDED_OVER sebelum diserahkan."
+                                            )
+                                        }
+
+                                        val orderItems = orderDao.listItemsByOrderSync(businessId, order.id)
+                                        val blockers = DomainCRepositorySupport.evaluatePackingReadinessGateInActiveTx(
+                                            database = database,
+                                            businessId = businessId,
+                                            order = order,
+                                            items = orderItems,
+                                            allowPartiallyHandedOverOrderStatus = true
+                                        )
+                                        if (blockers.isNotEmpty()) {
+                                            return@Callable OrderHandoverExecuteResult.GateRejected(
+                                                message = blockers.joinToString(separator = " ") { it.detail },
+                                                blockers = blockers
+                                            )
+                                        }
+
+                                        // Payment gate: FAIL CLOSED unless PAID or active-OWNER override with reason.
+                                        val paymentStatus = runCatching {
+                                            PaymentStatus.fromStorage(order.paymentStatus)
+                                        }.getOrNull()
+                                        if (!request.paymentOverrideUsed && paymentStatus != PaymentStatus.PAID) {
+                                            return@Callable OrderHandoverExecuteResult.PaymentRequired(
+                                                "Pesanan belum berstatus PAID (${order.paymentStatus}). Gunakan pelunasan atau override Owner aktif dengan alasan."
+                                            )
+                                        }
+
+                                        // Write-locked active aggregate validation inside transaction
+                                        val orderItemsById = orderItems.associateBy { it.id }
+                                        val activeTotals = handoverItemDao
+                                            .listActiveHandedOverTotalsByOrderSync(businessId, order.id)
+                                            .associate { it.orderItemId to it.totalHandedOver.toInt() }
+
+                                        val requestedByItemId = LinkedHashMap<String, Int>(request.items.size)
+                                        for ((idx, itemInput) in request.items.withIndex()) {
+                                            val cleanItemId = itemInput.orderItemId.trim()
+                                            val orderItem = orderItemsById[cleanItemId]
+                                                ?: return@Callable OrderHandoverExecuteResult.ValidationFailure(
+                                                    "items[$idx].order_item_id",
+                                                    "Item pesanan '$cleanItemId' bukan milik pesanan ini."
+                                                )
+                                            val totalOrdered = DomainCRepositorySupport.totalOrderedMeasure(orderItem)
+                                            val priorHanded = activeTotals[cleanItemId] ?: 0
+                                            val remaining = totalOrdered - priorHanded
+                                            if (remaining <= 0) {
+                                                return@Callable OrderHandoverExecuteResult.ValidationFailure(
+                                                    "items[$idx].order_item_id",
+                                                    "Item '${orderItem.serviceNameSnapshot}' sudah diserahkan seluruhnya."
+                                                )
+                                            }
+                                            if (itemInput.quantityHandedOver > remaining) {
+                                                return@Callable OrderHandoverExecuteResult.ValidationFailure(
+                                                    "items[$idx].quantity_handed_over",
+                                                    "Kuantitas serah terima (${itemInput.quantityHandedOver}) melebihi sisa ($remaining) untuk '${orderItem.serviceNameSnapshot}'."
+                                                )
+                                            }
+                                            requestedByItemId[cleanItemId] = itemInput.quantityHandedOver
+                                        }
+
+                                        // Compute post-handover remaining across ALL items in the order
+                                        val postRemaining = orderItems.map { item ->
+                                            val totalOrdered = DomainCRepositorySupport.totalOrderedMeasure(item)
+                                            val newTotal = (activeTotals[item.id] ?: 0) + (requestedByItemId[item.id] ?: 0)
+                                            OrderItemHandoverRemaining(
+                                                orderItemId = item.id,
+                                                serviceNameSnapshot = item.serviceNameSnapshot,
+                                                unitCodeSnapshot = ServiceUnitCode.fromStorage(item.unitCodeSnapshot),
+                                                totalOrderedQuantity = totalOrdered,
+                                                totalHandedOverQuantity = newTotal,
+                                                remainingQuantity = (totalOrdered - newTotal).coerceAtLeast(0)
+                                            )
+                                        }
+                                        val isPartialAfterHandover = postRemaining.any { it.remainingQuantity > 0 }
+                                        if (isPartialAfterHandover && !partialHandoverEnabled) {
+                                            return@Callable OrderHandoverExecuteResult.PartialHandoverDisabled(
+                                                "Serah terima parsial dinonaktifkan. Seluruh sisa kuantitas pesanan wajib diserahkan sekaligus."
+                                            )
+                                        }
+
+                                        val now = utcTimeProvider()
+                                        val handoverNumber = (handoverDao.getMaxHandoverNumberSync(businessId, order.id) ?: 0L) + 1L
+                                        val handoverEntity = OrderHandoverEntity(
+                                            id = uuidGenerator(),
+                                            businessId = businessId,
+                                            orderId = order.id,
+                                            handoverNumber = handoverNumber,
+                                            idempotencyKey = idempotencyKey,
+                                            payloadHash = payloadHash,
+                                            handoverStatus = OrderHandoverStatus.COMPLETED.name,
+                                            recipientName = recipientName,
+                                            recipientRelation = recipientRelation,
+                                            paymentOverrideUsed = if (request.paymentOverrideUsed) 1 else 0,
+                                            overrideReason = cleanOverrideReason,
+                                            handedOverByUserId = authorized.actor.id,
+                                            handedOverAt = now,
+                                            notes = notes,
+                                            createdAt = now
+                                        )
+                                        handoverDao.insertSync(OrderHandoverWriteAccess, handoverEntity)
+
+                                        val handoverItemEntities = requestedByItemId.map { (itemId, qty) ->
+                                            OrderHandoverItemEntity(
+                                                id = uuidGenerator(),
+                                                businessId = businessId,
+                                                orderId = order.id,
+                                                handoverId = handoverEntity.id,
+                                                orderItemId = itemId,
+                                                quantityHandedOver = qty,
+                                                createdAt = now
+                                            )
+                                        }
+                                        handoverItemDao.insertAllSync(OrderHandoverWriteAccess, handoverItemEntities)
+
+                                        // DEC-150: Advance system-managed HANDED_OVER stage per item atomically
+                                        val postRemainingByItemId = postRemaining.associateBy { it.orderItemId }
+                                        for (itemId in requestedByItemId.keys) {
+                                            val stage = itemStageDao.getHandedOverStageForItemSync(
+                                                businessId = businessId,
+                                                orderId = order.id,
+                                                orderItemId = itemId
+                                            ) ?: continue
+                                            val itemFullyHandedOver = postRemainingByItemId[itemId]?.remainingQuantity == 0
+                                            var curStatus = OrderItemStageStatus.fromStorage(stage.status)
+                                            var curStartedAt = stage.startedAt
+
+                                            if (curStatus == OrderItemStageStatus.PENDING) {
+                                                val startTs = now
+                                                itemStageDao.updateStageLifecycleSync(
+                                                    access = OrderHandoverWriteAccess,
+                                                    businessId = businessId,
+                                                    stageId = stage.id,
+                                                    status = OrderItemStageStatus.IN_PROGRESS.name,
+                                                    startedAt = startTs,
+                                                    completedAt = null,
+                                                    updatedAt = now
+                                                )
+                                                stageEventDao.insertSync(
+                                                    OrderHandoverWriteAccess,
+                                                    ProductionStageEventEntity(
+                                                        id = uuidGenerator(),
+                                                        businessId = businessId,
+                                                        orderId = order.id,
+                                                        orderItemId = itemId,
+                                                        orderItemProductionStageId = stage.id,
+                                                        eventType = ProductionStageEventType.STARTED.name,
+                                                        previousStatus = OrderItemStageStatus.PENDING.name,
+                                                        newStatus = OrderItemStageStatus.IN_PROGRESS.name,
+                                                        performedByUserId = authorized.actor.id,
+                                                        notes = "Serah terima #$handoverNumber dimulai",
+                                                        createdAt = now
+                                                    )
+                                                )
+                                                curStatus = OrderItemStageStatus.IN_PROGRESS
+                                                curStartedAt = startTs
+                                            }
+
+                                            if (itemFullyHandedOver && curStatus == OrderItemStageStatus.IN_PROGRESS) {
+                                                val startTs = curStartedAt ?: now
+                                                val completeTs = maxOf(now, startTs)
+                                                itemStageDao.updateStageLifecycleSync(
+                                                    access = OrderHandoverWriteAccess,
+                                                    businessId = businessId,
+                                                    stageId = stage.id,
+                                                    status = OrderItemStageStatus.COMPLETED.name,
+                                                    startedAt = startTs,
+                                                    completedAt = completeTs,
+                                                    updatedAt = completeTs
+                                                )
+                                                stageEventDao.insertSync(
+                                                    OrderHandoverWriteAccess,
+                                                    ProductionStageEventEntity(
+                                                        id = uuidGenerator(),
+                                                        businessId = businessId,
+                                                        orderId = order.id,
+                                                        orderItemId = itemId,
+                                                        orderItemProductionStageId = stage.id,
+                                                        eventType = ProductionStageEventType.COMPLETED.name,
+                                                        previousStatus = OrderItemStageStatus.IN_PROGRESS.name,
+                                                        newStatus = OrderItemStageStatus.COMPLETED.name,
+                                                        performedByUserId = authorized.actor.id,
+                                                        notes = "Serah terima #$handoverNumber selesai",
+                                                        createdAt = completeTs
+                                                    )
+                                                )
+                                            }
+                                        }
+
+                                        val newOrderStatus = if (!isPartialAfterHandover) {
+                                            OrderStatus.HANDED_OVER
+                                        } else {
+                                            OrderStatus.PARTIALLY_HANDED_OVER
+                                        }
+                                        val orderHandedOverAt = if (newOrderStatus == OrderStatus.HANDED_OVER) now else null
+                                        orderDao.updateOrderStatusAndCompletionSync(
+                                            access = OrderHandoverOrderStatusAccess,
+                                            businessId = businessId,
+                                            orderId = order.id,
+                                            orderStatus = newOrderStatus.name,
+                                            actualCompletedAt = order.actualCompletedAt,
+                                            handedOverAt = orderHandedOverAt,
+                                            updatedAt = maxOf(now, order.updatedAt)
+                                        )
+
+                                        DomainCRepositorySupport.insertAuditLogSync(
+                                            database = database,
+                                            businessId = businessId,
+                                            actorUserId = authorized.actor.id,
+                                            action = AuditAction.HANDOVER_EXECUTED,
+                                            entityType = AuditEntityType.ORDER_HANDOVER,
+                                            entityId = handoverEntity.id,
+                                            afterFields = mapOf(
+                                                "order_id" to order.id,
+                                                "handover_number" to handoverEntity.handoverNumber,
+                                                "handover_status" to handoverEntity.handoverStatus,
+                                                "payment_override_used" to request.paymentOverrideUsed,
+                                                "previous_order_status" to prevOrderStatus.name,
+                                                "new_order_status" to newOrderStatus.name,
+                                                "item_count" to handoverItemEntities.size,
+                                                "idempotency_key" to handoverEntity.idempotencyKey,
+                                                "payload_hash" to handoverEntity.payloadHash
+                                            ),
+                                            reason = cleanOverrideReason ?: notes,
+                                            deviceId = authorized.deviceId,
+                                            correlationId = idempotencyKey,
+                                            createdAtUtcMillis = now,
+                                            uuidGenerator = uuidGenerator
+                                        )
+
+                                        if (request.paymentOverrideUsed) {
+                                            DomainCRepositorySupport.insertAuditLogSync(
+                                                database = database,
+                                                businessId = businessId,
+                                                actorUserId = authorized.actor.id,
+                                                action = AuditAction.HANDOVER_PAYMENT_OVERRIDE_USED,
+                                                entityType = AuditEntityType.ORDER_HANDOVER,
+                                                entityId = handoverEntity.id,
+                                                afterFields = mapOf(
+                                                    "order_id" to order.id,
+                                                    "handover_id" to handoverEntity.id,
+                                                    "handover_number" to handoverEntity.handoverNumber,
+                                                    "payment_status" to order.paymentStatus,
+                                                    "grand_total" to order.grandTotal
+                                                ),
+                                                reason = cleanOverrideReason,
+                                                deviceId = authorized.deviceId,
+                                                correlationId = idempotencyKey,
+                                                createdAtUtcMillis = now,
+                                                uuidGenerator = uuidGenerator
+                                            )
+                                        }
+
+                                        OrderHandoverExecuteResult.Executed(
+                                            handover = handoverEntity.toDomain(handoverItemEntities),
+                                            updatedOrderStatus = newOrderStatus,
+                                            paymentStatus = paymentStatus ?: PaymentStatus.UNPAID,
+                                            itemRemaining = postRemaining
+                                        )
+                                    }
+                                )
+                            }
+                        ) {
+                            is LeaseExecutionResult.Executed -> execution.value
+                            is LeaseExecutionResult.Invalidated -> OrderHandoverExecuteResult.AuthorizationFailure(
+                                reason = mapInvalidationReason(execution.reason),
+                                message = "Sesi berakhir atau digantikan sebelum serah terima disimpan."
+                            )
+                        }
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: SQLiteException) {
+                        OrderHandoverExecuteResult.DatabaseError("Gagal menyimpan transaksi serah terima.", e)
+                    } catch (e: Exception) {
+                        OrderHandoverExecuteResult.DatabaseError("Terjadi kesalahan saat menjalankan serah terima.", e)
+                    }
+                }
+            }
+        } finally {
+            lease.close()
+        }
+    }
+
+    override suspend fun cancelHandover(request: CancelOrderHandoverRequest): OrderHandoverCancelResult {
+        val handoverId = request.handoverId.trim()
+        val reason = request.reason.trim()
+        if (handoverId.isEmpty()) return OrderHandoverCancelResult.NotFound
+        if (reason.isEmpty()) {
+            return OrderHandoverCancelResult.ValidationFailure("reason", "Alasan pembatalan serah terima wajib diisi.")
+        }
+
+        val lease = sessionStore.acquireMutationLease()
+            ?: return OrderHandoverCancelResult.AuthorizationFailure(
+                ProductionAuthFailureReason.UNAUTHENTICATED_SESSION,
+                "Sesi pengguna tidak ditemukan."
+            )
+
+        return try {
+            val session = lease.session
+            if (DomainCRepositorySupport.isInvalidSessionShape(session)) {
+                return OrderHandoverCancelResult.AuthorizationFailure(
+                    ProductionAuthFailureReason.INVALID_SESSION,
+                    "Sesi pengguna tidak valid."
+                )
+            }
+
+            writeMutex.withLock {
+                withContext(ioDispatcher) {
+                    coroutineContext.ensureActive()
+                    try {
+                        when (
+                            val execution = sessionStore.executeWithVerifiedLease(lease) {
+                                database.runInTransaction(
+                                    Callable {
+                                        val auth = DomainCRepositorySupport.validateActorAndPermissionInTxSync(
+                                            database = database,
+                                            session = session,
+                                            requiredAnyOfPermissions = setOf(PermissionCode.HANDOVER_CANCEL)
+                                        )
+                                        if (auth is DomainCActorAuthResult.Denied) {
+                                            return@Callable OrderHandoverCancelResult.AuthorizationFailure(auth.reason, auth.message)
+                                        }
+                                        val authorized = auth as DomainCActorAuthResult.Authorized
+                                        val businessId = authorized.business.id
+
+                                        val handover = handoverDao.getByIdSync(businessId, handoverId)
+                                            ?: return@Callable OrderHandoverCancelResult.NotFound
+                                        val order = orderDao.getByIdInBusinessSync(businessId, handover.orderId)
+                                            ?: return@Callable OrderHandoverCancelResult.StateConflict(
+                                                "Pesanan induk serah terima tidak ditemukan."
+                                            )
+                                        val orderItems = orderDao.listItemsByOrderSync(businessId, order.id)
+
+                                        val currentHandoverStatus = OrderHandoverStatus.fromStorage(handover.handoverStatus)
+                                        if (currentHandoverStatus == OrderHandoverStatus.CANCELLED) {
+                                            val items = handoverItemDao.listByHandoverSync(businessId, handover.id)
+                                            val remaining = computeRemainingList(businessId, order, orderItems)
+                                            return@Callable OrderHandoverCancelResult.Cancelled(
+                                                handover = handover.toDomain(items),
+                                                updatedOrderStatus = OrderStatus.fromStorage(order.orderStatus),
+                                                itemRemaining = remaining
+                                            )
+                                        }
+
+                                        val prevOrderStatus = OrderStatus.fromStorage(order.orderStatus)
+                                        if (prevOrderStatus == OrderStatus.CANCELLED) {
+                                            return@Callable OrderHandoverCancelResult.StateConflict(
+                                                "Pesanan induk sudah dibatalkan."
+                                            )
+                                        }
+
+                                        val now = utcTimeProvider()
+                                        handoverDao.updateHandoverStatusSync(
+                                            access = OrderHandoverWriteAccess,
+                                            businessId = businessId,
+                                            handoverId = handover.id,
+                                            handoverStatus = OrderHandoverStatus.CANCELLED.name
+                                        )
+
+                                        val remaining = computeRemainingList(businessId, order, orderItems)
+                                        val remainingByItemId = remaining.associateBy { it.orderItemId }
+
+                                        // DEC-150 / DEC-151: Reopen completed HANDED_OVER stages when active qty falls below full ordered qty
+                                        for (item in orderItems) {
+                                            val rem = remainingByItemId[item.id] ?: continue
+                                            if (rem.remainingQuantity > 0) {
+                                                val stage = itemStageDao.getHandedOverStageForItemSync(
+                                                    businessId = businessId,
+                                                    orderId = order.id,
+                                                    orderItemId = item.id
+                                                ) ?: continue
+                                                if (stage.status == OrderItemStageStatus.COMPLETED.name) {
+                                                    val startTs = stage.startedAt ?: now
+                                                    itemStageDao.updateStageLifecycleSync(
+                                                        access = OrderHandoverWriteAccess,
+                                                        businessId = businessId,
+                                                        stageId = stage.id,
+                                                        status = OrderItemStageStatus.IN_PROGRESS.name,
+                                                        startedAt = startTs,
+                                                        completedAt = null,
+                                                        updatedAt = now
+                                                    )
+                                                    stageEventDao.insertSync(
+                                                        OrderHandoverWriteAccess,
+                                                        ProductionStageEventEntity(
+                                                            id = uuidGenerator(),
+                                                            businessId = businessId,
+                                                            orderId = order.id,
+                                                            orderItemId = item.id,
+                                                            orderItemProductionStageId = stage.id,
+                                                            eventType = ProductionStageEventType.REOPENED.name,
+                                                            previousStatus = OrderItemStageStatus.COMPLETED.name,
+                                                            newStatus = OrderItemStageStatus.IN_PROGRESS.name,
+                                                            performedByUserId = authorized.actor.id,
+                                                            notes = reason,
+                                                            createdAt = now
+                                                        )
+                                                    )
+                                                }
+                                            }
+                                        }
+
+                                        val allFullyHandedOver = remaining.isNotEmpty() && remaining.all { it.remainingQuantity == 0 }
+                                        val anyActiveHandoverRemaining = remaining.any { it.totalHandedOverQuantity > 0 }
+                                        val newOrderStatus = when {
+                                            allFullyHandedOver -> OrderStatus.HANDED_OVER
+                                            anyActiveHandoverRemaining -> OrderStatus.PARTIALLY_HANDED_OVER
+                                            else -> OrderStatus.READY_FOR_HANDOVER
+                                        }
+                                        val newHandedOverAt = if (newOrderStatus == OrderStatus.HANDED_OVER) {
+                                            order.handedOverAt ?: now
+                                        } else {
+                                            null
+                                        }
+                                        orderDao.updateOrderStatusAndCompletionSync(
+                                            access = OrderHandoverOrderStatusAccess,
+                                            businessId = businessId,
+                                            orderId = order.id,
+                                            orderStatus = newOrderStatus.name,
+                                            actualCompletedAt = order.actualCompletedAt,
+                                            handedOverAt = newHandedOverAt,
+                                            updatedAt = maxOf(now, order.updatedAt)
+                                        )
+
+                                        DomainCRepositorySupport.insertAuditLogSync(
+                                            database = database,
+                                            businessId = businessId,
+                                            actorUserId = authorized.actor.id,
+                                            action = AuditAction.HANDOVER_CANCELLED,
+                                            entityType = AuditEntityType.ORDER_HANDOVER,
+                                            entityId = handover.id,
+                                            afterFields = mapOf(
+                                                "order_id" to order.id,
+                                                "handover_number" to handover.handoverNumber,
+                                                "previous_handover_status" to currentHandoverStatus.name,
+                                                "new_handover_status" to OrderHandoverStatus.CANCELLED.name,
+                                                "previous_order_status" to prevOrderStatus.name,
+                                                "new_order_status" to newOrderStatus.name
+                                            ),
+                                            reason = reason,
+                                            deviceId = authorized.deviceId,
+                                            createdAtUtcMillis = now,
+                                            uuidGenerator = uuidGenerator
+                                        )
+
+                                        val reloadedHandover = handoverDao.getByIdSync(businessId, handover.id)!!
+                                        val items = handoverItemDao.listByHandoverSync(businessId, handover.id)
+                                        OrderHandoverCancelResult.Cancelled(
+                                            handover = reloadedHandover.toDomain(items),
+                                            updatedOrderStatus = newOrderStatus,
+                                            itemRemaining = remaining
+                                        )
+                                    }
+                                )
+                            }
+                        ) {
+                            is LeaseExecutionResult.Executed -> execution.value
+                            is LeaseExecutionResult.Invalidated -> OrderHandoverCancelResult.AuthorizationFailure(
+                                reason = mapInvalidationReason(execution.reason),
+                                message = "Sesi berakhir atau digantikan sebelum pembatalan serah terima disimpan."
+                            )
+                        }
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: SQLiteException) {
+                        OrderHandoverCancelResult.DatabaseError("Gagal membatalkan serah terima.", e)
+                    } catch (e: Exception) {
+                        OrderHandoverCancelResult.DatabaseError("Terjadi kesalahan saat membatalkan serah terima.", e)
+                    }
+                }
+            }
+        } finally {
+            lease.close()
+        }
+    }
+
+    override suspend fun getOrderHandoverSummary(orderId: String): OrderHandoverListResult {
+        val trimmedOrderId = orderId.trim()
+        if (trimmedOrderId.isEmpty()) return OrderHandoverListResult.OrderNotFound
+
+        val lease = sessionStore.acquireMutationLease()
+            ?: return OrderHandoverListResult.AuthorizationFailure(
+                ProductionAuthFailureReason.UNAUTHENTICATED_SESSION,
+                "Sesi pengguna tidak ditemukan."
+            )
+        return try {
+            val session = lease.session
+            if (DomainCRepositorySupport.isInvalidSessionShape(session)) {
+                return OrderHandoverListResult.AuthorizationFailure(
+                    ProductionAuthFailureReason.INVALID_SESSION,
+                    "Sesi pengguna tidak valid."
+                )
+            }
+            withContext(ioDispatcher) {
+                coroutineContext.ensureActive()
+                try {
+                    when (
+                        val execution = sessionStore.executeWithVerifiedLease(lease) {
+                            database.runInTransaction(
+                                Callable {
+                                    val auth = DomainCRepositorySupport.validateActorAndPermissionInTxSync(
+                                        database = database,
+                                        session = session,
+                                        requiredAnyOfPermissions = setOf(PermissionCode.PRODUCTION_QUEUE_VIEW)
+                                    )
+                                    if (auth is DomainCActorAuthResult.Denied) {
+                                        return@Callable OrderHandoverListResult.AuthorizationFailure(auth.reason, auth.message)
+                                    }
+                                    val businessId = (auth as DomainCActorAuthResult.Authorized).business.id
+                                    val order = orderDao.getByIdInBusinessSync(businessId, trimmedOrderId)
+                                        ?: return@Callable OrderHandoverListResult.OrderNotFound
+                                    val orderItems = orderDao.listItemsByOrderSync(businessId, order.id)
+                                    val handovers = handoverDao.listByOrderSync(businessId, order.id).map { header ->
+                                        val items = handoverItemDao.listByHandoverSync(businessId, header.id)
+                                        header.toDomain(items)
+                                    }
+                                    val remaining = computeRemainingList(businessId, order, orderItems)
+                                    OrderHandoverListResult.Success(
+                                        handovers = handovers,
+                                        itemRemaining = remaining
+                                    )
+                                }
+                            )
+                        }
+                    ) {
+                        is LeaseExecutionResult.Executed -> execution.value
+                        is LeaseExecutionResult.Invalidated -> OrderHandoverListResult.AuthorizationFailure(
+                            reason = mapInvalidationReason(execution.reason),
+                            message = "Sesi berakhir atau digantikan."
+                        )
+                    }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    OrderHandoverListResult.DatabaseError("Gagal memuat ringkasan serah terima pesanan.", e)
+                }
+            }
+        } finally {
+            lease.close()
+        }
+    }
+
+    private fun computeRemainingList(
+        businessId: String,
+        order: OrderEntity,
+        orderItems: List<OrderItemEntity>
+    ): List<OrderItemHandoverRemaining> {
+        val activeTotals = handoverItemDao
+            .listActiveHandedOverTotalsByOrderSync(businessId, order.id)
+            .associate { it.orderItemId to it.totalHandedOver.toInt() }
+        return orderItems.map { item ->
+            val totalOrdered = DomainCRepositorySupport.totalOrderedMeasure(item)
+            val totalHandedOver = activeTotals[item.id] ?: 0
+            OrderItemHandoverRemaining(
+                orderItemId = item.id,
+                serviceNameSnapshot = item.serviceNameSnapshot,
+                unitCodeSnapshot = ServiceUnitCode.fromStorage(item.unitCodeSnapshot),
+                totalOrderedQuantity = totalOrdered,
+                totalHandedOverQuantity = totalHandedOver,
+                remainingQuantity = (totalOrdered - totalHandedOver).coerceAtLeast(0)
+            )
+        }
+    }
+
+    private fun mapInvalidationReason(reason: SessionInvalidationReason): ProductionAuthFailureReason =
+        when (reason) {
+            SessionInvalidationReason.CLEARED -> ProductionAuthFailureReason.UNAUTHENTICATED_SESSION
+            SessionInvalidationReason.REPLACED -> ProductionAuthFailureReason.INVALID_SESSION
+        }
+}

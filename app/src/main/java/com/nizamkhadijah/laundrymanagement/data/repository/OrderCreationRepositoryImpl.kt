@@ -2,12 +2,14 @@ package com.nizamkhadijah.laundrymanagement.data.repository
 
 import android.database.sqlite.SQLiteException
 import androidx.room.withTransaction
+import com.nizamkhadijah.laundrymanagement.data.local.dao.RepositoryOnlyDomainCDaoWrite
 import com.nizamkhadijah.laundrymanagement.data.local.dao.RepositoryOnlyOrderDaoWrite
 import com.nizamkhadijah.laundrymanagement.data.local.database.AppDatabase
 import com.nizamkhadijah.laundrymanagement.data.local.entity.AuditLogEntity
 import com.nizamkhadijah.laundrymanagement.data.local.entity.OrderAdjustmentEntity
 import com.nizamkhadijah.laundrymanagement.data.local.entity.OrderEntity
 import com.nizamkhadijah.laundrymanagement.data.local.entity.OrderItemEntity
+import com.nizamkhadijah.laundrymanagement.data.local.entity.OrderItemProductionStageEntity
 import com.nizamkhadijah.laundrymanagement.data.local.entity.ServiceAdditionalFeeEntity
 import com.nizamkhadijah.laundrymanagement.data.local.entity.ServiceCategoryEntity
 import com.nizamkhadijah.laundrymanagement.data.local.entity.ServiceEntity
@@ -71,6 +73,10 @@ import com.nizamkhadijah.laundrymanagement.domain.partner.PartnerProgramRuleRepo
 import com.nizamkhadijah.laundrymanagement.domain.partner.PerfumePartnerProfile
 import com.nizamkhadijah.laundrymanagement.domain.partner.PerfumePartnerProfileRepository
 import com.nizamkhadijah.laundrymanagement.domain.partner.RecordPartnerCreditUseAndAllocationRequest
+import com.nizamkhadijah.laundrymanagement.domain.production.CanonicalMediumStage
+import com.nizamkhadijah.laundrymanagement.domain.production.OrderItemStageStatus
+import com.nizamkhadijah.laundrymanagement.domain.production.ProductionWorkflowStatus
+import com.nizamkhadijah.laundrymanagement.domain.production.ProductionWorkflowType
 import com.nizamkhadijah.laundrymanagement.domain.security.AuditPayloadSerializer
 import com.nizamkhadijah.laundrymanagement.domain.security.AuthenticatedOwnerSession
 import com.nizamkhadijah.laundrymanagement.domain.security.ProcessAuthSessionStore
@@ -187,6 +193,9 @@ class OrderCreationRepositoryImpl internal constructor(
     private val serviceAdditionalFeeDao = database.serviceAdditionalFeeDao()
     private val orderDao = database.orderDao()
     private val auditLogDao = database.auditLogDao()
+    private val productionWorkflowDao = database.productionWorkflowDao()
+    private val productionStageDao = database.productionStageDao()
+    private val orderItemProductionStageDao = database.orderItemProductionStageDao()
     private val writeMutex = Mutex()
 
     private class OrderTransactionAbortException(
@@ -665,6 +674,12 @@ class OrderCreationRepositoryImpl internal constructor(
         orderDao.insertOrderItemsSync(RepoWriteAccess, itemEntities)
         failureInjectionHook.onCheckpoint(OrderWriteCheckpoint.AFTER_ITEMS_INSERT)
 
+        snapshotOrderItemProductionStagesInActiveTx(
+            businessId = business.id,
+            itemEntities = itemEntities,
+            nowUtcMillis = nowUtcMillis
+        )
+
         val adjustmentEntities = calculatedPlan.allAdjustments.map { adjPlan ->
             val adjId = uuidGenerator()
             if (adjId.isBlank()) {
@@ -1081,6 +1096,84 @@ class OrderCreationRepositoryImpl internal constructor(
                 message = "Data lot kredit mitra tidak dapat diverifikasi secara kriptografis."
             )
         }
+    }
+
+    @OptIn(RepositoryOnlyDomainCDaoWrite::class)
+    private fun snapshotOrderItemProductionStagesInActiveTx(
+        businessId: String,
+        itemEntities: List<OrderItemEntity>,
+        nowUtcMillis: Long
+    ) {
+        if (database.openHelper.writableDatabase.version < 10) {
+            return
+        }
+
+        val workflow = productionWorkflowDao.getActiveDefaultSync(businessId)
+            ?: throw OrderTransactionAbortException(
+                OrderCreationResult.TransactionFailure(
+                    reason = OrderTransactionFailureReason.PERSISTENCE_FAILED,
+                    message = "Alur produksi aktif default belum tersedia untuk usaha ini. Pembuatan pesanan dibatalkan."
+                )
+            )
+
+        if (workflow.status != ProductionWorkflowStatus.ACTIVE.name ||
+            (workflow.workflowType != ProductionWorkflowType.MEDIUM.name &&
+                workflow.workflowType != ProductionWorkflowType.CUSTOM.name)
+        ) {
+            throw OrderTransactionAbortException(
+                OrderCreationResult.TransactionFailure(
+                    reason = OrderTransactionFailureReason.PERSISTENCE_FAILED,
+                    message = "Konfigurasi alur produksi default tidak valid untuk rilis M4."
+                )
+            )
+        }
+
+        val activeStages = productionStageDao.listActiveByWorkflowSync(businessId, workflow.id)
+        val hasPreHandoverStage = activeStages.any { it.stageCode != CanonicalMediumStage.HANDED_OVER_CODE }
+        val hasValidHandedOver = activeStages.any {
+            it.stageCode == CanonicalMediumStage.HANDED_OVER_CODE && it.isRequired == 1 && it.isActive == 1
+        }
+        if (!hasPreHandoverStage || !hasValidHandedOver) {
+            throw OrderTransactionAbortException(
+                OrderCreationResult.TransactionFailure(
+                    reason = OrderTransactionFailureReason.PERSISTENCE_FAILED,
+                    message = "Tahapan produksi aktif pada alur default tidak lengkap."
+                )
+            )
+        }
+
+        val snapshotEntities = ArrayList<OrderItemProductionStageEntity>(itemEntities.size * activeStages.size)
+        for (item in itemEntities) {
+            for (stage in activeStages) {
+                val snapshotId = uuidGenerator()
+                if (snapshotId.isBlank()) {
+                    throw OrderTransactionAbortException(
+                        OrderCreationResult.TransactionFailure(
+                            reason = OrderTransactionFailureReason.PERSISTENCE_FAILED,
+                            message = "Gagal menghasilkan identitas snapshot tahapan produksi."
+                        )
+                    )
+                }
+                snapshotEntities += OrderItemProductionStageEntity(
+                    id = snapshotId,
+                    businessId = businessId,
+                    orderId = item.orderId,
+                    orderItemId = item.id,
+                    productionStageId = stage.id,
+                    workflowId = workflow.id,
+                    workflowVersion = workflow.versionNumber,
+                    stageCodeSnapshot = stage.stageCode,
+                    stageNameSnapshot = stage.stageName,
+                    sequenceNumber = stage.sequenceNumber,
+                    isRequiredSnapshot = 1,
+                    status = OrderItemStageStatus.PENDING.name,
+                    startedAt = null,
+                    completedAt = null,
+                    updatedAt = nowUtcMillis
+                )
+            }
+        }
+        orderItemProductionStageDao.insertAllSync(OrderSnapshotWriteAccess, snapshotEntities)
     }
 
     private fun executePartnerCreditUseAndReconcile(

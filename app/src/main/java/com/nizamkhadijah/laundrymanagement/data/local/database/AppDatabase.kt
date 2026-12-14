@@ -31,6 +31,19 @@ import com.nizamkhadijah.laundrymanagement.data.local.dao.ServiceVariantDao
 import com.nizamkhadijah.laundrymanagement.data.local.dao.UserDao
 import com.nizamkhadijah.laundrymanagement.data.local.dao.UserPermissionDao
 import com.nizamkhadijah.laundrymanagement.data.local.dao.UserSessionDao
+import com.nizamkhadijah.laundrymanagement.data.local.dao.IncidentDao
+import com.nizamkhadijah.laundrymanagement.data.local.dao.IncidentEventDao
+import com.nizamkhadijah.laundrymanagement.data.local.dao.OrderHandoverDao
+import com.nizamkhadijah.laundrymanagement.data.local.dao.OrderHandoverItemDao
+import com.nizamkhadijah.laundrymanagement.data.local.dao.OrderItemProductionStageDao
+import com.nizamkhadijah.laundrymanagement.data.local.dao.ProductionStageDao
+import com.nizamkhadijah.laundrymanagement.data.local.dao.ProductionStageEventDao
+import com.nizamkhadijah.laundrymanagement.data.local.dao.ProductionWorkflowDao
+import com.nizamkhadijah.laundrymanagement.data.local.dao.QualityCheckDao
+import com.nizamkhadijah.laundrymanagement.data.local.dao.QualityCheckFindingDao
+import com.nizamkhadijah.laundrymanagement.data.local.dao.ReworkJobDao
+import com.nizamkhadijah.laundrymanagement.data.local.dao.TaskDao
+import com.nizamkhadijah.laundrymanagement.data.local.dao.TaskAssigneeDao
 import com.nizamkhadijah.laundrymanagement.data.local.entity.AuditLogEntity
 import com.nizamkhadijah.laundrymanagement.data.local.entity.BusinessEntity
 import com.nizamkhadijah.laundrymanagement.data.local.entity.BusinessSecuritySettingsEntity
@@ -169,6 +182,20 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun partnerCreditTransactionDao(): PartnerCreditTransactionDao
 
     abstract fun partnerCreditUsageAllocationDao(): PartnerCreditUsageAllocationDao
+
+    abstract fun productionWorkflowDao(): ProductionWorkflowDao
+    abstract fun productionStageDao(): ProductionStageDao
+    abstract fun orderItemProductionStageDao(): OrderItemProductionStageDao
+    abstract fun productionStageEventDao(): ProductionStageEventDao
+    abstract fun taskDao(): TaskDao
+    abstract fun taskAssigneeDao(): TaskAssigneeDao
+    abstract fun qualityCheckDao(): QualityCheckDao
+    abstract fun qualityCheckFindingDao(): QualityCheckFindingDao
+    abstract fun orderHandoverDao(): OrderHandoverDao
+    abstract fun orderHandoverItemDao(): OrderHandoverItemDao
+    abstract fun incidentDao(): IncidentDao
+    abstract fun incidentEventDao(): IncidentEventDao
+    abstract fun reworkJobDao(): ReworkJobDao
 
     companion object {
         const val DATABASE_NAME = "zamira_wash_local.db"

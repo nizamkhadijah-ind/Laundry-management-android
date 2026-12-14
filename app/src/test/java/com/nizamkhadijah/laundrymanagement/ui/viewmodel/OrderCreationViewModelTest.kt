@@ -27,6 +27,7 @@ import com.nizamkhadijah.laundrymanagement.data.local.entity.UserEntity
 import com.nizamkhadijah.laundrymanagement.data.local.entity.UserPermissionEntity
 import com.nizamkhadijah.laundrymanagement.data.local.entity.UserSessionEntity
 import com.nizamkhadijah.laundrymanagement.data.repository.CustomerRepositoryImpl
+import com.nizamkhadijah.laundrymanagement.data.repository.DomainCRepositorySupport
 import com.nizamkhadijah.laundrymanagement.data.repository.OrderCreationRepositoryImpl
 import com.nizamkhadijah.laundrymanagement.data.repository.OrderReadRepositoryImpl
 import com.nizamkhadijah.laundrymanagement.data.repository.OrderWriteCheckpoint
@@ -567,6 +568,12 @@ class OrderCreationViewModelTest {
                     applicationMode = FeeApplicationMode.MANUAL.name,
                     status = CatalogStatus.ACTIVE.name
                 )
+            )
+            DomainCRepositorySupport.seedDefaultMediumWorkflowForTesting(
+                database = db,
+                businessId = bizId,
+                actorUserId = ownerId,
+                nowUtcMillis = baseUtcMillis
             )
         }
     }
@@ -1401,6 +1408,12 @@ class OrderCreationViewModelTest {
                     createdAt = baseUtcMillis,
                     updatedAt = baseUtcMillis
                 )
+            )
+            DomainCRepositorySupport.seedDefaultMediumWorkflowForTesting(
+                database = db,
+                businessId = biz2Id,
+                actorUserId = owner2Id,
+                nowUtcMillis = baseUtcMillis
             )
         }
         val h2 = H2TestSigningFixture.createVerificationService(
