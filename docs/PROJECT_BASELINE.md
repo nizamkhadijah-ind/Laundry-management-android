@@ -2,6 +2,8 @@
 
 **Status dokumen:** baseline proyek direkonsiliasi dengan Product Specification, Master Table Inventory, Decision Register, Roadmap, Verification Matrix, dan keputusan DEC-127–136 pada 2026-12-12.  
 **Status implementasi:** parsial; implementasi onboarding/setup usaha dan owner telah tercatat. Status ini bukan pernyataan bahwa seluruh M0 atau milestone berikutnya telah lulus verifikasi.  
+
+**Pembaruan status M3 (14 Desember 2026):** implementasi M3-B0–B7 dan automated CI telah selesai pada commit `e0c3cd44d297fabc234befcabfb044b82cae3585` (CI #489 PASS). Uji fisik M3-B8 pada Lenovo Idea Tab TB336FU belum dilakukan dan tetap PENDING; penerimaan/release M3 belum dinyatakan PASS. Catatan ini tidak mengubah baseline produk, scope, keputusan, atau schema.
 **Repository:** `nizamkhadijah-ind/Laundry-management-android`.  
 **Application ID:** `com.sumberbarokah.zamira` — disetujui melalui DEC-076.  
 **Android namespace:** `com.nizamkhadijah.laundrymanagement`.
