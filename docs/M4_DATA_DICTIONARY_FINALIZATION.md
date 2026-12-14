@@ -150,9 +150,17 @@ The default Medium workflow seed contains the following ordered C2 rows. Codes a
 | 7 | READY_FOR_PICKUP | Siap diambil | Yes | Yes |
 | 8 | HANDED_OVER | Diserahkan | Yes | No — system-managed |
 
-HANDED_OVER is always present and required in each new order-item snapshot. Here required means the terminal lifecycle stage must exist and eventually be completed; DEC-150 explicitly exempts it from pre-handover readiness validation. Its C3 status is driven by committed C11/C12 aggregate quantity and paired C4 events, not manual UI action (DEC-150). Other included stages are all required; Owner toggles enable/disable before order creation. SKIPPED remains a reserved status but is not an M4 MVP action. CUSTOM means a Medium-derived enabled-stage configuration; no stage creation or reordering is allowed. Simple/Detailed definitions remain open under DEC-OPEN-19.
+HANDED_OVER is always present and required in each new order-item snapshot. Here required means the terminal lifecycle stage must exist and eventually be completed; DEC-150 explicitly exempts it from pre-handover readiness validation. Its C3 status is driven by committed C11/C12 aggregate quantity and paired C4 events, not manual UI action (DEC-150). Other included stages are all required; Owner toggles enable/disable before order creation. SKIPPED remains a reserved status but is not an M4 MVP action. CUSTOM means a Medium-derived enabled-stage configuration; no stage creation or reordering is allowed. Only Medium is in M4 under DEC-153. Simple/Detailed are deferred beyond initial MVP and must not be seeded or exposed.
 
 
 ## 11. C12 detail uniqueness — DEC-152
 
 C12 has one aggregate detail row per order item in each handover header, enforced by UNIQUE `(business_id,order_id,handover_id,order_item_id)`. KG stores the total integer grams for that item in the handover; non-KG stores total integer units. No separately committed duplicate detail rows are permitted.
+
+
+## 12. Preset scope and legacy compatibility — DEC-153/154
+
+- M4 workflow master seed contains only the canonical Medium preset and its eight stage definitions. No Simple/Detailed workflow rows, placeholder presets, or UI choices are permitted in M4.
+- Existing v9 orders are not assigned C3/C4 snapshots. Migration v9→v10 must abort atomically if any B10 row has order_status other than HANDED_OVER or CANCELLED (DEC-154).
+- This is a migration precondition, not a data rewrite: no B10 order status, historical order item, or transaction is mutated by the gate.
+- M4 acceptance does not pass until the migration test proves rejected upgrades leave the database at a valid, reopenable v9 state.
