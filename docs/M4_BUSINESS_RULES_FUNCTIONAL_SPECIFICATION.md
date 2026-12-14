@@ -83,7 +83,7 @@ Types: `REWASH`, `REPROCESS`, `REPAIR`, `OTHER`. Statuses: `PENDING`, `IN_PROGRE
 
 1. Rework stays on the original order and order item; it never creates a new order.
 2. Rework must have at least one source: QC attempt or incident.
-3. If both sources are supplied, both must identify the same business, order, and item. Exactly-one-source rules and candidate FKs are enforced as specified by DOC-029/DOC-037.
+3. Exactly one source is permitted: either `incident_id` OR `source_quality_check_id`, never both and never neither. This is the binding DOC-037 rule. The source must match the same business and original order/item; an order-level incident (C13.order_item_id IS NULL) may source rework for an item in that same order.
 4. Rework is not a new credit-consuming order and earns no new points.
 5. Assignment follows the task/assignee contract.
 6. Completion requires completion timestamp; cancellation preserves history.
@@ -109,8 +109,9 @@ Each handover stores order, handover number, recipient, recipient relationship i
 ### 8.2 Quantity validation
 - Handover is allowed only for ready items.
 - Quantity must be positive and cannot exceed remaining unhanded quantity.
-- KG services validate actual weight in integer grams.
-- Other service units validate integer item quantity.
+- KG services validate `actual_weight_grams` in integer grams; C12 `quantity_handed_over` stores that same integer gram measure for KG items.
+- Non-KG services validate integer item quantity; C12 `quantity_handed_over` stores that integer count.
+- Do not mix units within one item or compare KG grams with PCS/PAIR/ITEM counts.
 - Never compare weight and unit quantity as if they were the same measure.
 - Aggregate active handover validation must execute inside a write-locked transaction; UI-only validation is insufficient.
 
@@ -123,7 +124,7 @@ Each handover stores order, handover number, recipient, recipient relationship i
 - Cancellation/reversal must recalculate order status and preserve the original record.
 
 ### 8.4 Payment gate
-Normal handover validates payment eligibility through Domain D. If payment state is unknown/unavailable, fail closed; offline must not be treated as proof of payment.
+Normal handover requires the order payment state to be `PAID` under the current DOC-037 implementation contract. If not PAID, handover is allowed only when `payment_override_used=1`, `override_reason` is non-empty, and the actor is an active OWNER. Unknown/unavailable payment state fails closed; offline is not proof of payment.
 
 Unpaid/partially paid override is Owner-only, requires a reason, and records actor, timestamp, and override flag. Cashier and Production cannot perform this override.
 
@@ -231,3 +232,15 @@ Before DOC-038 can be marked FINAL:
 6. Reconcile every transaction and failure path with M4 physical database and migration specifications.
 
 **No DDL, implementation, migration, or TECH-VERIFY PASS is implied by this business specification.**
+
+
+## 15. Binding corrections from DOC-037
+
+The following details override any earlier ambiguous wording in this document:
+
+- C15 has exactly one source: `incident_id` XOR `source_quality_check_id`. Both-null and both-non-null are rejected.
+- For KG, handover quantity is `actual_weight_grams` in integer grams; for PCS/PAIR/ITEM it is integer `quantity`. C12 stores the corresponding measure, not a converted decimal.
+- C12 detail rows may reference only a C11 header whose `handover_status='COMPLETED'`.
+- A not-PAID order requires the explicit Owner override contract; a Cashier or Production role cannot override.
+- Candidate keys and composite-FK requirements from DEC-107/DOC-036 and DOC-037 are normative even where older residual text in DOC-029 still labels them recommended.
+- The M4 migration starts from actual Room v9 and targets v10, as verified by the current Verification Matrix; do not use the stale v8 baseline in the older M3 migration document.
