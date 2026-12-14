@@ -133,7 +133,7 @@ Unpaid/partially paid override is Owner-only, requires a reason, and records act
 - B10 status is updated in the same local transaction as C11/C12 handover records.
 - No handover means no handed-over status.
 - Partial handover maps to Domain B B10 order_status PARTIALLY_HANDED_OVER.
-- Full completion of all order-item quantities maps to B10 order_status HANDED_OVER; a fully processed but not-yet-handed-over order uses B10 READY_FOR_HANDOVER according to Domain B lifecycle. After handover cancellation, recalculate atomically: HANDED_OVER if every item remains fully handed over; PARTIALLY_HANDED_OVER if active handover remains but aggregate is incomplete (only when DEC-093 is ON); READY_FOR_HANDOVER if no active handover quantity remains.
+- Full completion of all order-item quantities maps to B10 order_status HANDED_OVER; a fully processed but not-yet-handed-over order uses B10 READY_FOR_HANDOVER according to Domain B lifecycle. After handover cancellation, recalculate atomically: HANDED_OVER if every item remains fully handed over; PARTIALLY_HANDED_OVER if active handover remains but aggregate is incomplete; READY_FOR_HANDOVER if no active handover quantity remains. DEC-093 gates new partial handover commands only; disabling it later does not erase already committed partial handovers or rewrite B10 history.
 - B10 canonical order_status values are RECEIVED, IN_PROGRESS, READY_FOR_HANDOVER, PARTIALLY_HANDED_OVER, HANDED_OVER, CANCELLED. C must not independently define or duplicate this enum. B10 payment_status remains separate: UNPAID, PARTIAL, PAID.
 - Partial handover is not eligible for points.
 - Full handover is the durable source fact for a future loyalty award, at most once per business/order, not per C11 header.
