@@ -1454,7 +1454,7 @@ Aturan relasi:
 
 * Penyerahan sebagian dicatat per rincian dan kuantitas.
 
-* Poin loyalitas baru diberikan ketika seluruh pesanan selesai diserahkan.
+* Pada milestone loyalty Domain E mendatang, poin loyalitas dapat diberikan setelah seluruh pesanan selesai diserahkan; DEC-147 menunda earning tersebut di luar rilis MVP awal.
 
 ### 5.4. Pembayaran dan keuangan
 
@@ -1895,7 +1895,7 @@ Berikut urutan proses bisnis yang harus tetap konsisten:
 
 * Pemberian poin
 
-    Setelah pesanan seluruhnya diserahkan, sistem memproses pemberian poin yang memenuhi syarat.
+    Pada milestone loyalty Domain E mendatang, setelah pesanan seluruhnya diserahkan, sistem dapat memproses pemberian poin yang memenuhi syarat. Fitur earning dan redemption tidak aktif pada rilis MVP awal sesuai DEC-147/148.
 
 * Persediaan dan keuangan
 
@@ -3035,3 +3035,8 @@ erDiagram
 - Tidak ada FK lintas database, termasuk ke central_rule_id, central_license_id, grant_reference_id, grant_signing_key_id, atau central_approval_id.
 - Diagram ini adalah kontrak relasi konseptual/tenant-aware untuk penyusunan implementasi; bukan bukti bahwa Room Entity, SQL triggers, migration, atau runtime telah dibuat atau lulus TECH-VERIFY.
 
+
+
+## Addendum keputusan loyalty — DEC-147/148 (14 Desember 2026)
+
+Semua uraian ERD yang menggambarkan customer/partner point earning setelah full handover atau point earning dari credit-to-perfume exchange harus dibaca sebagai kapabilitas jangka panjang. DEC-147 menunda earning pelanggan/mitra dan redemption ke milestone Domain E setelah MVP; DEC-148 menunda earning dari exchange kredit parfum. M4/Domain C tidak membuat atau mengubah ledger poin. C hanya menyimpan fakta full handover yang durable; Domain E mendatang bertanggung jawab atas policy, rekonsiliasi historis, idempotency, grant, dan reversal.
