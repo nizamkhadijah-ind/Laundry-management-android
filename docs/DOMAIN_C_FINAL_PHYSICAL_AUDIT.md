@@ -24,7 +24,7 @@
 |---|---|---|
 | C1 production_workflows | PASS terbatas | PK/tenant key, enum/check, FK business, dan partial unique satu default aktif tersedia. Seed Medium harus dibuat pada migration/business setup sesuai DOC-050; belum ada bukti seed runtime. |
 | C2 production_stages | PASS terbatas | Candidate key workflow-aware, unique stage_code/sequence per workflow, CHECK positif/boolean, dan FK ke C1 tersedia. |
-| C3 order_item_production_stages | **FAIL** | CHECK mengizinkan COMPLETED tanpa started_at dan mengizinkan SKIPPED dengan timestamp apa pun. DOC-049 mensyaratkan PENDING tanpa waktu, IN_PROGRESS dengan started_at saja, COMPLETED dengan started_at+completed_at, dan SKIPPED tanpa keduanya. |
+| C3 order_item_production_stages | **FAIL** | CHECK mengizinkan COMPLETED tanpa started_at dan mengizinkan SKIPPED dengan timestamp apa pun. DOC-049 mensyaratkan PENDING tanpa waktu, IN_PROGRESS dengan started_at saja, COMPLETED dengan started_at+completed_at, dan SKIPPED tanpa keduanya. Trigger/guard immutable snapshot columns juga belum tersedia pada rekonstruksi. |
 | C4 production_stage_events | PASS terbatas | Composite FK empat kolom ke C3, actor FK, enum event/status, serta trigger append-only UPDATE/DELETE tersedia. Atomicity transisi C3+C4 tetap tanggung jawab transaksi Room. |
 | C5 tasks | **FAIL** | task_scope exclusivity dan FK target tersedia, tetapi idempotency_key, payload_hash, dan UNIQUE(business_id,idempotency_key) DEC-146 tidak ada. |
 | C6 task_assignees | PASS terbatas | Tenant FK, status/time CHECK, dan partial unique assignment aktif tersedia. |
