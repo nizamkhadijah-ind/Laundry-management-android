@@ -3,7 +3,7 @@
 **Domain:** C / LOCAL SQLite Room  
 **Status:** SPECIFICATION-RESOLVED FOR CORE; DDL AND TECH-VERIFY OPEN  
 **Baseline:** Room v9. Target: Room v10 (M4).  
-**Normative:** DOC-029, DOC-036, DOC-037, DOC-049, DEC-086–088, DEC-092, DEC-093, DEC-107, DEC-146–151.
+**Normative:** DOC-029, DOC-036, DOC-037, DOC-049, DEC-086–088, DEC-092, DEC-093, DEC-107, DEC-146–152.
 
 ## 1. Scope
 
