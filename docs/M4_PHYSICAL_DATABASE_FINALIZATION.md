@@ -124,3 +124,16 @@ Before migration code:
 - Handover reads B10.payment_status maintained by Domain D. Do not derive payment from D3/D4 in Domain C and do not post D7/D8. Owner override is only a C11 operational exception plus A6 audit.
 - Full handover writes C11/C12 and B10 atomically. These records are the durable source fact for Domain E. M4 migration does not include E6/E7/E16/E17; if E loyalty tables are not active, E must later reconcile eligible full handovers idempotently by business/order. If E is included in a future combined build, only E service may write its ledgers.
 - No point calculation is implemented in M4 because E program eligibility/rate/expiry policy and MVP activation are not part of the approved M4 table slice (DEC-OPEN-16). Credit-to-perfume exchange points remain DEC-OPEN-17.
+
+
+## 11. Verified parent schema snapshot — 14 December 2026
+
+Current main source evidence:
+- AppDatabase.kt SHA: ecb9196eab831f6a9ad4850fbdf9a38aedc60008; Room version 9; migrations 1→9 registered.
+- Schema export 9.json SHA: 9955280bc43665f659f17bc749f1a1002ba29a3d.
+- A2 users: UNIQUE(business_id,id).
+- A6 audit_logs: present, UNIQUE(business_id,id), actor FK tenant-aware.
+- B10 orders: UNIQUE(business_id,id).
+- B11 order_items: UNIQUE(business_id,id) and UNIQUE(business_id,order_id,id).
+
+Therefore DOC-049 composite references to these parents have a real schema-v9 candidate-key basis. Child C tables and M4 indexes/triggers still require their own DDL/schema export and tests; this parent audit is not a TECH-VERIFY PASS for Domain C.
