@@ -50,15 +50,15 @@ No REAL/FLOAT/DOUBLE for quantity, money, or time. Domain C contains no direct m
 | C2 production_stages | business_id, workflow_id, stage_code/name, sequence_number, is_required, is_active, created_at required | flags 0/1; sequence >0; stage code and sequence unique within workflow |
 | C3 order_item_production_stages | order/order item/master/workflow refs, snapshot code/name/version/sequence/required/status/updated_at required; started_at/completed_at nullable | Immutable workflow snapshot; PENDING/IN_PROGRESS/COMPLETED/SKIPPED |
 | C4 production_stage_events | order_id, order_item_id, order_item_production_stage_id, event_type, new_status, created_at required; previous_status, performed_by_user_id, notes nullable | event_type STARTED/COMPLETED/SKIPPED/REOPENED; append-only |
-| C5 tasks | task_code, title, task_type, task_scope, priority, status, created_at, updated_at required; description, order_id, order_item_id, order_item_production_stage_id, incident_id, due_at, created_by_user_id, completed_at nullable | task_type PRODUCTION/QC/HANDOVER/FOLLOW_UP/OTHER; task_scope GENERAL/ORDER/ORDER_ITEM/PRODUCTION_STAGE/INCIDENT; priority LOW/NORMAL/HIGH/URGENT; status PENDING/IN_PROGRESS/COMPLETED/CANCELLED; target exclusivity per DEC-086 |
+| C5 tasks | task_code, idempotency_key, payload_hash, title, task_type, task_scope, priority, status, created_at, updated_at required; description, order_id, order_item_id, order_item_production_stage_id, incident_id, due_at, created_by_user_id, completed_at nullable | task_type PRODUCTION/QC/HANDOVER/FOLLOW_UP/OTHER; task_scope GENERAL/ORDER/ORDER_ITEM/PRODUCTION_STAGE/INCIDENT; priority LOW/NORMAL/HIGH/URGENT; status PENDING/IN_PROGRESS/COMPLETED/CANCELLED; target exclusivity per DEC-086 |
 | C6 task_assignees | task_id, user_id, assigned_at, status required; assigned_by_user_id, unassigned_at nullable | status ACTIVE/COMPLETED/REMOVED; no duplicate active task/user assignment |
-| C7 quality_checks | order/item/attempt/check_status/checker/checked_at/created_at required; notes nullable | attempt >0; PASS/FAIL; attempt unique per business+item |
+| C7 quality_checks | order_id, order_item_id, attempt_number, idempotency_key, payload_hash, check_status, checked_by_user_id, checked_at, created_at required; notes nullable | attempt >0; PASS/FAIL; attempt unique per business+item |
 | C8 quality_check_findings | QC ref/finding_code/type/description/severity/resolution_status/created_at required; resolution fields nullable until resolved/accepted | STAIN/DAMAGE/COLOR/ODOR/OTHER; LOW/MEDIUM/HIGH; OPEN/RESOLVED/ACCEPTED |
-| C11 order_handovers | order_id, handover_number, handover_status, payment_override_used, handed_over_by_user_id, handed_over_at, created_at required; recipient_name, recipient_relation, override_reason, notes nullable | handover_status COMPLETED/CANCELLED; payment_override_used 0/1; override_reason non-empty when override=1 |
+| C11 order_handovers | order_id, handover_number, idempotency_key, payload_hash, handover_status, payment_override_used, handed_over_by_user_id, handed_over_at, created_at required; recipient_name, recipient_relation, override_reason, notes nullable | handover_status COMPLETED/CANCELLED; payment_override_used 0/1; override_reason non-empty when override=1 |
 | C12 order_handover_items | handover/order/item/quantity/created_at required; notes nullable | quantity >0; grams for KG, count for non-KG |
-| C13 incidents | order_id, incident_number, incident_type, severity, description, reported_by_user_id, status, created_at, updated_at required; order_item_id, assigned_to_user_id, resolution_summary, resolved_by_user_id, resolved_at nullable | type DAMAGE/LOST/STAIN/COLOR_BLEED/MISMATCH/OTHER; severity LOW/MEDIUM/HIGH; status OPEN/INVESTIGATING/RESOLVED/CLOSED; item NULL means order-level |
+| C13 incidents | order_id, incident_number, idempotency_key, payload_hash, incident_type, severity, description, reported_by_user_id, status, created_at, updated_at required; order_item_id, assigned_to_user_id, resolution_summary, resolved_by_user_id, resolved_at nullable | type DAMAGE/LOST/STAIN/COLOR_BLEED/MISMATCH/OTHER; severity LOW/MEDIUM/HIGH; status OPEN/INVESTIGATING/RESOLVED/CLOSED; item NULL means order-level |
 | C14 incident_events | incident_id, event_type, created_at required; previous_status, new_status, description, decision_type, performed_by_user_id nullable | event_type REPORTED/ASSIGNED/INVESTIGATED/DECISION/RESOLVED/CLOSED/REOPENED; append-only |
-| C15 rework_jobs | order_id, order_item_id, rework_type, description, status, created_by_user_id, created_at required; incident_id, source_quality_check_id, assigned_to_user_id, completed_at nullable | type REWASH/REPROCESS/REPAIR/OTHER; status PENDING/IN_PROGRESS/COMPLETED/CANCELLED; exactly one source FK |
+| C15 rework_jobs | order_id, order_item_id, idempotency_key, payload_hash, rework_type, description, status, created_by_user_id, created_at required; incident_id, source_quality_check_id, assigned_to_user_id, completed_at nullable | type REWASH/REPROCESS/REPAIR/OTHER; status PENDING/IN_PROGRESS/COMPLETED/CANCELLED; exactly one source FK |
 
 ## 4. Common audit and lifecycle rules
 
@@ -77,10 +77,10 @@ Binding per DEC-086–088, DEC-107 and DOC-037:
 - C1: UNIQUE(business_id,id).
 - C2: UNIQUE(business_id,id) and UNIQUE(business_id,workflow_id,id).
 - C3: UNIQUE(business_id,id), UNIQUE(business_id,order_id,order_item_id,id).
-- C5: UNIQUE(business_id,id).
-- C7: UNIQUE(business_id,id), UNIQUE(business_id,order_id,order_item_id,id).
-- C11: UNIQUE(business_id,id), UNIQUE(business_id,order_id,id).
-- C13: UNIQUE(business_id,id), UNIQUE(business_id,order_id,id).
+- C5: UNIQUE(business_id,id), UNIQUE(business_id,idempotency_key).
+- C7: UNIQUE(business_id,id), UNIQUE(business_id,order_id,order_item_id,id), UNIQUE(business_id,idempotency_key).
+- C11: UNIQUE(business_id,id), UNIQUE(business_id,order_id,id), UNIQUE(business_id,idempotency_key).
+- C13: UNIQUE(business_id,id), UNIQUE(business_id,order_id,id), UNIQUE(business_id,idempotency_key).
 
 Required composite FKs:
 - C2 → C1 by (business_id,workflow_id).
@@ -126,3 +126,8 @@ DOC-029 indexes are candidates, not automatically final. Before locking DDL, der
 - C11.payment_override_used + override_reason + handed_over_by_user_id + handed_over_at are the complete operational override evidence. A6 audit event is written in the same transaction. It does not represent payment receipt or mutate Domain D.
 - C11/C12 and B10 HANDED_OVER are the durable full-handover fact. Do not add a C-side points ledger, points balance, E table, or direct E FK.
 - B10.payment_status is consumed as maintained by Domain D; C does not recalculate it.
+
+
+## 9. Idempotency contract — DEC-146
+
+C5/C7/C11/C13/C15 require idempotency_key and payload_hash with UNIQUE(business_id,idempotency_key) per table. Hash is SHA-256 lowercase hex over canonical command payload excluding the key. Same key+same hash returns the existing record; same key+different hash conflicts. C8/C12 children are committed with their parent transaction. C4/C14 retries rely on conditional state transitions plus atomic event insertion; C6 relies on unique active assignment.
