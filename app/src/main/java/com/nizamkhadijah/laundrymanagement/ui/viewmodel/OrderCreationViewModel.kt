@@ -199,7 +199,6 @@ class OrderCreationViewModel(
 
     fun startAnotherOrder() {
         if (submissionInFlight) return
-        val state = _uiState.value
         _uiState.update { current ->
             current.copy(
                 isCreatingOrder = true,
@@ -218,12 +217,8 @@ class OrderCreationViewModel(
                 submissionSuccess = null
             )
         }
-        if (state.customers.isEmpty() || state.customersErrorMessage != null) {
-            loadActiveCustomers(reset = true)
-        }
-        if (state.catalogSnapshot == null || state.catalogErrorMessage != null) {
-            loadActiveCatalog()
-        }
+        loadActiveCustomers(reset = true)
+        loadActiveCatalog()
     }
 
     fun closeCreateOrder() {
@@ -288,6 +283,13 @@ class OrderCreationViewModel(
         if (customer.status != CustomerStatus.ACTIVE) {
             _uiState.update {
                 it.copy(submitErrorMessage = "Hanya pelanggan aktif yang dapat dipilih untuk pesanan baru.")
+            }
+            return
+        }
+        val activeBusinessId = _uiState.value.activeBusinessId
+        if (activeBusinessId.isNotEmpty() && customer.businessId != activeBusinessId) {
+            _uiState.update {
+                it.copy(submitErrorMessage = "Pelanggan dari bisnis lain tidak dapat dipilih untuk pesanan ini.")
             }
             return
         }
@@ -947,12 +949,18 @@ class OrderCreationViewModel(
     }
 
     private fun applyLoadedCatalog(snapshot: ServiceCatalogSnapshot) {
+        val currentBusinessId = _uiState.value.activeBusinessId
         val activeCategoryIds = snapshot.categories
-            .filter { it.status == CatalogStatus.ACTIVE }
+            .filter { category ->
+                category.status == CatalogStatus.ACTIVE &&
+                    (currentBusinessId.isEmpty() || category.businessId == currentBusinessId)
+            }
             .mapTo(HashSet()) { it.id }
 
         val activeServices = snapshot.services.filter { service ->
-            service.status == CatalogStatus.ACTIVE && service.categoryId in activeCategoryIds
+            service.status == CatalogStatus.ACTIVE &&
+                (currentBusinessId.isEmpty() || service.businessId == currentBusinessId) &&
+                service.categoryId in activeCategoryIds
         }
 
         val activeVariantsByServiceId = HashMap<String, List<ServiceVariant>>(activeServices.size)
@@ -960,6 +968,7 @@ class OrderCreationViewModel(
 
         val activeItemFees = snapshot.additionalFees.filter { fee ->
             fee.status == CatalogStatus.ACTIVE &&
+                (currentBusinessId.isEmpty() || fee.businessId == currentBusinessId) &&
                 fee.applicabilityScope == FeeApplicabilityScope.SERVICE_ITEM
         }
 
@@ -980,6 +989,7 @@ class OrderCreationViewModel(
 
         val activeOrderFees = snapshot.additionalFees.filter { fee ->
             fee.status == CatalogStatus.ACTIVE &&
+                (currentBusinessId.isEmpty() || fee.businessId == currentBusinessId) &&
                 fee.applicabilityScope == FeeApplicabilityScope.ORDER &&
                 fee.serviceId == null
         }
