@@ -849,11 +849,11 @@ CI evidence: [GitHub Actions run #489](https://github.com/nizamkhadijah-ind/Laun
 
 ## M4 document readiness — 14 Desember 2026
 
-**Status: M4 DOCUMENT SET AVAILABLE; cross-domain ownership and initial-MVP loyalty scope reconciled; child-schema/DAO verification, Simple/Detailed preset definitions, and legacy-order handling remain OPEN.** DEC-147/148 defer loyalty beyond the initial MVP, DEC-149 resolves payment-status semantics at specification level; DEC-150 removes the Medium handover-stage deadlock; DEC-151 defines reasoned atomic A6-audited handover cancellation, and DEC-152 enforces one C12 detail per item per handover. This is document readiness only, not implementation or release acceptance.
+**Status: M4 SPECIFICATION SCOPE RECONCILED; child-schema/DAO verification and executable migration tests remain OPEN.** DEC-153 defers Simple/Detailed beyond initial MVP; DEC-154 closes legacy-order policy with a fail-safe v9→v10 migration precondition. DEC-147/148 defer loyalty beyond the initial MVP, DEC-149 resolves payment-status semantics at specification level; DEC-150 removes the Medium handover-stage deadlock; DEC-151 defines reasoned atomic A6-audited handover cancellation, and DEC-152 enforces one C12 detail per item per handover. This is document readiness only, not implementation or release acceptance.
 
 | Deliverable | Canonical file | Registry ID | Status | Remaining gate |
 |---|---|---|---|---|
-| Business rules and functional contract | M4_BUSINESS_RULES_FUNCTIONAL_SPECIFICATION.md | DOC-048 | DRAFT — Medium reconciled; preset/legacy gaps open | Field-level consistency check against DOC-049/DOC-029, DEC-150/151, and actual Room v9 parent schema |
+| Business rules and functional contract | M4_BUSINESS_RULES_FUNCTIONAL_SPECIFICATION.md | DOC-048 | SPECIFICATION-RESOLVED FOR MEDIUM-ONLY M4 SCOPE | Field-level DDL/DAO and runtime TECH-VERIFY |
 | Data dictionary finalization | M4_DATA_DICTIONARY_FINALIZATION.md | DOC-049 | SPECIFICATION BASELINE | Exact field/constraint comparison with DD/ERD and parent schema |
 | Physical database finalization | M4_PHYSICAL_DATABASE_FINALIZATION.md | DOC-050 | SPECIFICATION BASELINE | DAO query/index plan, Room DDL/schema export, trigger/runtime verification |
 | Migration and compatibility | M4_MIGRATION_COMPATIBILITY_PLAN.md | DOC-051 | SPECIFICATION READY | Verify actual Room v9 source/schema before coding v9→v10 |
@@ -881,4 +881,11 @@ CI evidence: [GitHub Actions run #489](https://github.com/nizamkhadijah-ind/Laun
 6. Preset completeness: DEC-OPEN-19 remains open. Only Medium has a canonical ordered stage set; Simple/Detailed must not be exposed or seeded yet.
 7. Legacy order compatibility: DEC-OPEN-20 remains open. Do not invent C3 snapshots for v9 orders; define treatment for still-open orders before production release.
 
-M4 may begin controlled implementation after blocker 4 (child schema/DAO-level closure) is completed; Room v9 parent baseline blocker 1 is closed. Loyalty functionality remains disabled/deferred by DEC-147/148 and is not a pending M4 decision. DEC-150 makes HANDED_OVER a system-managed post-handover stage excluded from readiness. Simple/Detailed and legacy-order handling remain open blockers. The payment gate uses B10 as the current source and must fail closed on inconsistent state. M4 must not be marked TECH-VERIFY PASS until executable evidence exists.
+M4 may begin controlled implementation after blocker 4 (child schema/DAO-level closure) is completed; Room v9 parent baseline blocker 1 is closed. Loyalty functionality remains disabled/deferred by DEC-147/148 and is not a pending M4 decision. DEC-150 makes HANDED_OVER a system-managed post-handover stage excluded from readiness. Simple/Detailed are deferred by DEC-153. Legacy-order policy is resolved by DEC-154; migration execution/rollback tests remain an implementation gate. The payment gate uses B10 as the current source and must fail closed on inconsistent state. M4 must not be marked TECH-VERIFY PASS until executable evidence exists.
+
+
+### M4 decision closure — DEC-153/154
+
+- DEC-OPEN-19: DEFERRED by DEC-153. M4 supports only Medium; Simple/Detailed are outside initial MVP and are not implementation blockers.
+- DEC-OPEN-20: CLOSED by DEC-154. Migration v9→v10 rejects any nonterminal B10 order before schema creation and must roll back cleanly. No legacy C3/C4 snapshots or B10 rewrites.
+- Remaining M4 documentation/implementation gate is technical: verify every C child field/key/FK/CHECK/index, implement Room v10, execute fresh/upgrade/rollback/negative/concurrency/idempotency tests, obtain CI evidence, then test on the physical tablet.
