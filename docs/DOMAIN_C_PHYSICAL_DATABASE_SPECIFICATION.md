@@ -298,7 +298,7 @@ Workflow Medium stage codes and order: RECEIVED, SORTING, WASHING, DRYING, FINIS
 
 ## Addendum pembatalan handover — DEC-151 (14 Desember 2026)
 
-Pembatalan C11 wajib memiliki reason non-empty dan dilakukan oleh OWNER aktif atau employee dengan permission A3 eksplisit. Perubahan C11 status ke CANCELLED, pengecualian C12 dari agregat aktif, recalculation C3 HANDED_OVER/C4 dan B10, serta A6 audit actor/time/target/reason harus satu transaksi. Bila C3 dibuka kembali, C4 REOPENED menyimpan actor dan reason. C11/C12 historis tidak dihapus; actor/time pembatalan dicatat di A6 tanpa menambah kolom C11. Retry setelah status CANCELLED adalah no-op dan tidak menggandakan audit/event.
+Pembatalan C11 wajib memiliki reason non-empty dan dilakukan oleh OWNER aktif atau employee dengan permission A3 eksplisit. Perubahan C11 status ke CANCELLED, pengecualian C12 dari agregat aktif, recalculation C3 HANDED_OVER/C4 dan B10, serta A6 audit actor_type=USER, non-NULL actor_user_id, time, C11 target, action, dan reason harus satu transaksi. Bila C3 dibuka kembali, C4 REOPENED menyimpan actor dan reason. C11/C12 historis tidak dihapus; actor/time pembatalan dicatat di A6 tanpa menambah kolom C11. Retry setelah status CANCELLED adalah no-op dan tidak menggandakan audit/event.
 
 
 ## Addendum C12 detail uniqueness — DEC-152 (14 Desember 2026)
