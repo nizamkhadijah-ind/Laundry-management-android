@@ -329,7 +329,7 @@ Default preset:
 
 Aturan otorisasi:
 1. Akun INACTIVE selalu ditolak, tanpa memandang baris A3.
-2. Role OWNER/EMPLOYEE dan preset menentukan default; baris A3 untuk permission_code yang sama menjadi override individual (is_allowed=1 allow, 0 deny).
+2. OWNER memperoleh default akses owner sesuai hard guard. EMPLOYEE default-deny untuk seluruh permission_code M4. Preset Cashier/Production adalah tindakan konfigurasi yang menulis kumpulan baris A3 secara eksplisit (is_allowed=1 untuk izin yang dipilih dan 0 untuk izin yang ditolak); preset tidak disimpan sebagai role atau kolom baru. Setelah diterapkan, perubahan individual mengubah baris A3 terkait.
 3. Hard guard OWNER-only tetap mengalahkan A3: HANDOVER_PAYMENT_OVERRIDE, PRODUCTION_WORKFLOW_CONFIGURE, dan PRODUCTION_QC_ACCEPT tidak dapat didelegasikan ke EMPLOYEE hanya dengan menulis is_allowed=1. HANDOVER_CANCEL dapat diberikan individual hanya jika kebijakan owner mengizinkan; default-deny.
 4. Validasi dilakukan pada use case/repository boundary dan diulang pada transaksi sebelum write; menyembunyikan tombol bukan kontrol keamanan.
 5. Setiap perubahan izin/preset harus diaudit tanpa menyimpan PIN/hash/salt.
