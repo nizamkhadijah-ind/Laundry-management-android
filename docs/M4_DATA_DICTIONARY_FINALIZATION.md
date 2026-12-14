@@ -104,17 +104,18 @@ Use ON DELETE RESTRICT and ON UPDATE NO ACTION for historical relationships. No 
 - C2 unique stage_code and sequence_number within a workflow; sequence_number >0.
 - C3 status/timestamp consistency; snapshot columns immutable after creation.
 - C4/C14 event history append-only.
-- C5 task_scope exclusive target CHECK per DEC-086.
-- C6 partial unique active assignment (business_id,task_id,user_id) WHERE status='ACTIVE'.
+- C5 task_scope exclusive target CHECK per DEC-086; created_by_user_id nullable; due_at and completed_at nullable; updated_at required.
+- C6 assigned_by_user_id nullable; assigned_at required; unassigned_at nullable; status ACTIVE/COMPLETED/REMOVED; partial unique active assignment (business_id,task_id,user_id) WHERE status='ACTIVE'.
 - C7 unique (business_id,order_item_id,attempt_number); attempt allocation serialized transactionally.
 - C8 resolved/accepted state requires resolution actor/time and documented resolution according to canonical DD.
-- C11 unique (business_id,order_id,handover_number); override flag/reason consistency.
+- C11 handed_over_by_user_id and handed_over_at required; recipient_name/recipient_relation/notes nullable; handover_status COMPLETED/CANCELLED; unique (business_id,order_id,handover_number); payment_override_used 0/1; override flag/reason consistency.
 - C12 positive quantity and parent header must be COMPLETED; aggregate limit is transactional, not a row CHECK.
-- C13 unique (business_id,incident_number); item/order pair integrity.
-- C15 exactly-one-source CHECK; completed_at required when status COMPLETED.
+- C13 assigned_to_user_id/resolution_summary/resolved_by_user_id/resolved_at nullable; reported_by_user_id required; status OPEN/INVESTIGATING/RESOLVED/CLOSED; unique (business_id,incident_number); item/order pair integrity.
+- C15 created_by_user_id required; assigned_to_user_id/completed_at nullable; exactly-one-source CHECK; completed_at required when status COMPLETED.
 
 ## 7. Index finalization status
 
 DOC-029 indexes are candidates, not automatically final. Before locking DDL, derive indexes from concrete DAO query shapes and inspect EXPLAIN QUERY PLAN. Validate production queue, order/item stage history, task list by assignee/status/due, QC attempts, incident history, active rework, handover history and remaining quantity. Remove indexes already covered by PK/UNIQUE prefixes.
 
 **Status:** logical keys and relationship rules resolved; exact query-driven index set and runtime enforcement remain TECH-VERIFY OPEN.
+\n\n## 8. Cross-domain handover field contract\n\n- A2 persisted role values remain OWNER/EMPLOYEE. Cashier/Production are permission presets only; see Domain A §8.\n- C11.payment_override_used + override_reason + handed_over_by_user_id + handed_over_at are the complete operational override evidence. A6 audit event is written in the same transaction. It does not represent payment receipt or mutate Domain D.\n- C11/C12 and B10 HANDED_OVER are the durable full-handover fact. Do not add a C-side points ledger, points balance, E table, or direct E FK.\n- B10.payment_status is consumed as maintained by Domain D; C does not recalculate it.\n
