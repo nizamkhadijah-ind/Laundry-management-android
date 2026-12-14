@@ -1,6 +1,6 @@
 # Roadmap Implementasi
 
-**Status:** roadmap kerja untuk membangun bertahap. Belum ada milestone yang dinyatakan selesai.  
+**Status:** roadmap kerja bertahap; status tiap milestone mengikuti bukti implementasi, CI, dan uji perangkat pada tabel status masing-masing. M3-B0–B7 telah selesai pada sisi implementasi/automated CI; M3-B8 physical acceptance masih PENDING.  
 **Prinsip:** satu milestone kecil, build dan uji perangkat fisik, audit hasil, baru lanjut.
 
 ## Gerbang umum setiap milestone
@@ -347,7 +347,7 @@ Peta berikut mengatur urutan dependency yang sudah dinyatakan pada ERD/Data Dict
 | M0 | PARTIALLY IMPLEMENTED — fondasi source tersedia; CI unit test/debug build pada HEAD `1a11edd431ae10396f6b906468f9fe864e1753d0` SUCCESS; bukti uji fisik belum tercatat pada repository. |
 | M1 | PARTIALLY IMPLEMENTED — enam entity Room, migration sampai v5, test source, CI unit test/debug build dan schema export v5 tersedia; CI pada HEAD `1a11edd431ae10396f6b906468f9fe864e1753d0` SUCCESS; uji perangkat fisik belum tercatat, serta A6/A7 belum diimplementasikan. Scope M1-02 sudah disahkan melalui DEC-090; ini bukan blocker lagi. |
 | M2 | PARTIALLY IMPLEMENTED — Room v7 B1–B4/B6–B9, DAO, repository, ViewModel, UI Customers/Service Catalog dan unit/UI test source tersedia; CI run #282 lulus unit tests. Uji fisik M2 belum VERIFIED. |
-| M3 | SCHEMA PRESENT / RUNTIME NOT IMPLEMENTED — B10–B13 ada pada Room v7; hanya OrderReferenceDao read-only dan OrdersScreen empty state. G3 v8 + H2/E11–E15 v9 must pass automated migration/schema/negative acceptance before create-order runtime. |
+| M3 | IMPLEMENTED — order creation, calculation, M2 integration, Room v9 H2/E11–E15 and automated regression gates PASS on commit `e0c3cd44d297fabc234befcabfb044b82cae3585` / CI #489. M3-B8 physical acceptance on Lenovo Idea Tab TB336FU remains PENDING; production activation BLOCKED. |
 | M4 | NOT IMPLEMENTED — belum ada slice entity/DAO/schema/test operasional C. |
 | M5 | NOT IMPLEMENTED — Domain D belum memiliki entity/DAO/schema/test operasional. |
 | M6 | NOT IMPLEMENTED — belum ada implementasi dan test backup/restore lokal pada source tree yang diaudit. |
@@ -439,3 +439,8 @@ The latest milestone state supersedes earlier historical addenda in this roadmap
 ### Addendum DEC-139 — customer member number
 
 Customer member numbers are no longer auto-generated. Staff may create customers without a number; only an active Owner may assign/change a tenant-unique number with audited authorization. The required nullable B1 schema change is a separate Domain B migration task whose Room version/slot is not yet allocated. It must not be folded into G3 v7→v8 or delay the isolated G3 Component A implementation. Existing v7 schema and v1–v7 migration history remain immutable.
+
+
+## Addendum status M3 — 14 Desember 2026
+
+M3-B0 sampai M3-B7 telah selesai pada sisi implementasi dan automated CI. Commit `e0c3cd44d297fabc234befcabfb044b82cae3585` lulus GitHub Actions run #489 pada SHA yang sama ([bukti CI](https://github.com/nizamkhadijah-ind/Laundry-management-android/actions/runs/49207097788)); Room aktif v9 dan order runtime telah tersedia. M3-B8 (uji fisik pada Lenovo Idea Tab TB336FU) belum dilakukan, sehingga penerimaan fisik/release belum PASS. Produksi tetap tidak boleh diaktifkan sebelum uji fisik, dependensi server yang relevan, dan keputusan aktivasi terpisah diselesaikan.
