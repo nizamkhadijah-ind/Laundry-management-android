@@ -33,7 +33,7 @@ Allowed normal transitions:
 - PENDING → IN_PROGRESS
 - IN_PROGRESS → COMPLETED
 - Optional PENDING stage → SKIPPED
-- Reopen is a privileged corrective action requiring reason and a new event; it must not erase previous events.
+- Only COMPLETED may be reopened to IN_PROGRESS as a privileged corrective action requiring reason and a REOPENED event; it must not erase previous events. SKIPPED is terminal and cannot be reactivated; if the work must be repeated, create a separately traceable rework action rather than rewriting the snapshot.
 - Required stages cannot be skipped through ordinary UI actions.
 - Updating C3 and appending C4 must happen in the same transaction.
 - Task completion does not automatically complete a production stage; task and stage are separate concepts.
