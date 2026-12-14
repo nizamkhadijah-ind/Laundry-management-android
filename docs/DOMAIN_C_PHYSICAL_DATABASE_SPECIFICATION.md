@@ -1,7 +1,7 @@
 # DOC-029 — Spesifikasi Fisik Database Domain C
 
 **Tanggal:** 10 Desember 2026  
-**Status:** SPECIFICATION-RESOLVED FOR REVIEW (kontrak fisik kandidat); TECH-VERIFY OPEN.  
+**Status:** SPECIFICATION-RESOLVED FOR M4 CORE setelah audit silang 14 Desember 2026; artefak SQL rekonstruksi TIDAK LULUS sebagai basis implementasi; Room DDL/DAO/migration/runtime TECH-VERIFY OPEN.  
 **Sumber kanonis:** `MASTER_TABLE_INVENTORY.md`, `ERD_INDUK_FINAL.md`, `DATA_DICTIONARY_FINAL.md`, `BUSINESS_RULES.md`, `DECISION_REGISTER.md` (DEC-086–093, DEC-107, DEC-146–152), DOC-036, DOC-037, serta arsip `domain-c-produksi-ddl-dan-spesifikasi.md`.  
 **Cakupan:** 15 tabel LOCAL C1–C15. Tidak membuat DDL, Room Entity/DAO, migration, atau perubahan kode.
 
@@ -304,3 +304,22 @@ Pembatalan C11 wajib memiliki reason non-empty dan dilakukan oleh OWNER aktif at
 ## Addendum C12 detail uniqueness — DEC-152 (14 Desember 2026)
 
 Enforce UNIQUE `(business_id,order_id,handover_id,order_item_id)` on C12. One C11 header stores at most one aggregate detail row per order item; KG quantity is total integer grams for that item in that handover, non-KG quantity is integer units. Child detail is committed with its idempotent C11 parent transaction; no standalone duplicate insert/update/delete is permitted after commit.
+
+
+## Addendum audit fisik final M4 — 14 Desember 2026
+
+Addendum ini menjadi aturan operasional terbaru bila rincian lama §4 berbeda. DOC-049 dan DOC-050 adalah kontrak field/implementasi M4; DEC-086–088, DEC-107, dan DEC-146–154 tetap mengikat.
+
+1. **Cakupan:** Room v10 hanya C1–C8 dan C11–C15 (13 tabel). C9/C10 tetap di luar M4. Hanya preset Medium yang boleh di-seed/dipilih pada M4; tidak boleh membuat row Simple/Detailed.
+2. **C3 lifecycle CHECK:** PENDING mewajibkan started_at dan completed_at NULL; IN_PROGRESS mewajibkan started_at NOT NULL dan completed_at NULL; COMPLETED mewajibkan started_at dan completed_at NOT NULL; SKIPPED (reserved, tidak tersedia sebagai aksi M4) tidak memiliki started_at/completed_at. Reopen COMPLETED→IN_PROGRESS mengosongkan completed_at saat ini, sedangkan event C4 mempertahankan histori completion. Mutasi C3 dan insert C4 wajib atomik.
+3. **Idempotensi DEC-146:** C5, C7, C11, C13, C15 wajib memiliki idempotency_key TEXT NOT NULL, payload_hash TEXT NOT NULL, dan UNIQUE(business_id,idempotency_key) masing-masing. Hash adalah SHA-256 lowercase hex atas canonical payload tanpa key. Key+hash sama mengembalikan hasil lama; key sama dengan hash berbeda menghasilkan conflict. C8/C12 child rows ikut transaksi parent.
+4. **C8:** RESOLVED dan ACCEPTED wajib memiliki resolved_by_user_id serta resolved_at; resolution_notes merekam keputusan. ACCEPTED bukan PASS dan tidak menghapus temuan.
+5. **C11:** payment_override_used=1 hanya untuk OWNER aktif dengan override_reason non-empty dan A6 audit atomik; override tidak mengubah B10.payment_status atau ledger D. Pembatalan memerlukan alasan non-empty, OWNER aktif atau permission A3 eksplisit, serta atomik terhadap C11/C12, C3/C4, B10, dan A6 sesuai DEC-151.
+6. **C12:** wajib UNIQUE(business_id,order_id,handover_id,order_item_id). Satu header hanya mempunyai satu baris agregat per order item. Detail hanya boleh dibuat bersama command C11 ketika parent COMPLETED; setelah commit detail tidak boleh diubah/dihapus. Pembatalan header tidak menghapus detail historis; agregat aktif mengecualikan header CANCELLED. Insert/update/cancel/complete harus menjalankan validasi agregat dalam write-locked transaction.
+7. **C13:** status RESOLVED/CLOSED mewajibkan resolution_summary, resolved_by_user_id, dan resolved_at. Incident tetap tidak mengubah status pembayaran/order secara otomatis.
+8. **C15:** tepat satu sumber (incident_id XOR source_quality_check_id). FK incident mengikat business+order; incident order-level boleh menjadi sumber item rework dalam order sama, sedangkan incident item-level harus cocok ke order_item_id. FK QC mengikat business+order+item. created_by_user_id wajib; rework tetap pada order asli.
+9. **Histori:** C4/C14 append-only. C11/C12 tidak dihapus; cancellation adalah koreksi beralasan dan diaudit. Snapshot C3 tidak berubah akibat perubahan master workflow.
+10. **Parent schema:** kandidat key A2/B10/B11 pada Room v9 telah diperiksa menurut DOC-050. Pemeriksaan parent tidak membuktikan child C DDL, index, trigger, atau migration.
+
+**Batas bukti:** `docs/sqlite/domain_c_schema_reconstruction.sql` adalah rekonstruksi historis, bukan DDL Room yang dihasilkan dari Entity dan bukan sumber migration. Audit 14 Desember menemukan gap pada artefak tersebut; lihat `DOMAIN_C_FINAL_PHYSICAL_AUDIT.md`. Jangan menyalin artefak itu sebagai Room v10. Kontrak M4 harus diimplementasikan dari DOC-049/DOC-050 dan diverifikasi dengan schema export Room, migration test, serta test runtime.
+
