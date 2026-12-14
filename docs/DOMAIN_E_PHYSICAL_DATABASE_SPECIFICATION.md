@@ -158,9 +158,9 @@ Kolom: id, reward_code, reward_name, description?, reward_type, point_cost?, cre
 
 ## 6. Cross-domain transactions and idempotency
 
-1. **Customer points:** C full handover → E6 lot + E7 EARN exactly once. Partial handover and cancelled order do not earn points. E8–E10 redemption consumes lot FEFO and ledger atomically.
+1. **Customer points:** C full handover is the source fact for E6 lot + E7 EARN exactly once per order. Partial handover and cancelled order do not earn points. E8–E10 redemption consumes lot FEFO and ledger atomically. E5/E6/E7/E8/E9/E10 remain MVP Lanjutan under current classification; this is not automatically available in M4.
 2. **Partner credit M3 (DEC-130/133/140–145):** E13 lot is accepted only after validating the signed server grant (JCS + pinned grant key) and matching claims; duplicate identical grant is a no-op. One B10 order consumes exactly one whole credit from one eligible E13 lot by FEFO. E13 debit + E14 USE + E15 allocation + G3 number + B10–B12 + A6 audit are one Room transaction; any failure rolls back all effects. No network call inside the transaction. Idempotency lookup precedes entitlement/credit checks after actor/session/tenant/permission validation (DEC-136).
-3. **Partner points:** full handover from C triggers E16/E17 EARN once. Not on order creation, partial handover, or rework.
+3. **Partner points:** full handover from C is the source fact for E16/E17 EARN once. Not on order creation, partial handover, or rework. E16/E17 remain MVP Lanjutan under current classification.
 4. **Partner returns:** E14 RESTORE/REVERSAL is outside the M3 USE-only implementation slice and requires a validated central approval; offline request only queues approval and never changes E13 balance. The production server grant/restore/revocation API and signed payload contract remain an integration blocker.
 5. **Reward redemption/exchange:** snapshot E9/E21/E18 before fulfillment; pending/rejected does not debit; approved fulfillment and lot allocations atomically debit.
 6. **Promotion:** E23/E24 audience snapshot and E26 communication are tenant-scoped; check B5 consent. G13 references E26 only in one direction.
