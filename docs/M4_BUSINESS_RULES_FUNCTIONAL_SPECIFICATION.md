@@ -3,7 +3,7 @@
 **Project:** ZAMIRA WASH — Laundry Management Android  
 **Domain:** C — Production Management  
 **Milestone:** M4  
-**Status:** DRAFT — READY FOR CROSS-DOCUMENT RECONCILIATION  
+**Status:** DRAFT — CROSS-DOMAIN RECONCILED; PRODUCT SCOPE DECISION OPEN  
 **Scope:** 13 tabel MVP Inti Domain C. C9/C10 tetap MVP Lanjutan.
 
 ## 1. Domain ownership
@@ -198,7 +198,7 @@ UI never becomes the source of truth for state transitions. Every action invokes
 | Handover exceeds remaining quantity | Roll back entire handover transaction |
 | Partial is disabled but quantity is partial | Reject handover |
 | Payment state unknown/not eligible | Reject unless valid Owner override |
-| Loyalty trigger repeated | Idempotent no-op; no duplicate grant |
+| Full-handover fact processed repeatedly | Durable C source remains stable; future E consumer deduplicates by business/order |
 | Event insert fails | Roll back associated status mutation |
 | Force close | No partial transaction state |
 
@@ -217,7 +217,7 @@ UI never becomes the source of truth for state transitions. Every action invokes
 - Handover validates readiness and remaining quantity using the correct unit.
 - Partial handover is rejected when disabled.
 - Payment override is Owner-only, reasoned, and audited.
-- Full handover updates B10 and triggers E exactly once; partial handover triggers no points.
+- Full handover updates B10 and persists a durable fact for E; partial handover is ineligible for points. Actual grant awaits approved/implemented E loyalty slice.
 - C never directly mutates D/E ledgers.
 - Multi-table failures roll back atomically; retries are idempotent.
 
