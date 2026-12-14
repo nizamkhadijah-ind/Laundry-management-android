@@ -853,7 +853,7 @@ CI evidence: [GitHub Actions run #489](https://github.com/nizamkhadijah-ind/Laun
 
 | Deliverable | Canonical file | Status | Remaining gate |
 |---|---|---|---|
-| Business rules and functional contract | M4_BUSINESS_RULES_FUNCTIONAL_SPECIFICATION.md (DOC-038) | DRAFT / reconciled with DOC-037 | Close exact Domain A permission codes, B10 status mapping, Domain D payment source contract, Domain E trigger/idempotency contract |
+| Business rules and functional contract | M4_BUSINESS_RULES_FUNCTIONAL_SPECIFICATION.md (DOC-038) | DRAFT / reconciled with DOC-037 | Close exact Domain A permission codes, Domain D payment source contract, Domain E trigger/idempotency contract |
 | Data dictionary finalization | M4_DATA_DICTIONARY_FINALIZATION.md (DOC-039) | SPECIFICATION-RESOLVED for M4 Core | Field-by-field compare against current DD/ERD and Room parent entities |
 | Physical database finalization | M4_PHYSICAL_DATABASE_FINALIZATION.md (DOC-040) | SPECIFICATION-RESOLVED for M4 Core | DAO query/index plan, Room DDL/schema export, trigger and constraint runtime verification |
 | Migration and compatibility | M4_MIGRATION_COMPATIBILITY_PLAN.md (DOC-041) | SPECIFICATION READY | Verify source Room v9 and schema export before coding v9→v10 |
@@ -872,7 +872,7 @@ CI evidence: [GitHub Actions run #489](https://github.com/nizamkhadijah-ind/Laun
 ### Blockers before implementation
 
 1. Source verification: fetch current RoomDatabase, v9 schema export and registered migration chain; the matrix's v9 snapshot is not a substitute for source inspection.
-2. Cross-domain closure: verify Domain A permission codes, Domain B canonical partial/full order status, Domain D payment eligibility/Owner override, and Domain E full-handover idempotency contract.
+2. Cross-domain closure: verify Domain A permission codes, Domain D payment eligibility/Owner override source contract, and Domain E full-handover idempotency contract. Domain B B10 order_status/payment_status mapping was reconciled into DOC-038 against the canonical Data Dictionary.
 3. Physical schema closure: compare every C field, candidate key, composite FK and CHECK with DOC-039/DOC-040 and actual A2/B10/B11 parent schema.
 4. Implementation evidence: no M4 entity, DAO, migration, test execution, CI or tablet acceptance is claimed by these documents.
 
