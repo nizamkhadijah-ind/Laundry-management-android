@@ -22,11 +22,11 @@ MVP Core tables: C1–C8 and C11–C15. C9 `storage_locations` and C10 `order_it
 2. Owner may enable/disable available pre-handover stages for new orders. Disabled stages are omitted from that order's snapshot; every included stage is required. Free-form stage creation/reordering is not MVP.
 3. Preset Simple and Detailed composition is not yet specified (DEC-OPEN-19); do not seed or expose these options until their stage sets and required flags are approved. CUSTOM denotes a modified enabled-stage set derived from an approved preset, not a free-form editor.
 4. HANDED_OVER / Diserahkan is a mandatory, system-managed terminal stage. It cannot be disabled, skipped, or manually completed. It is excluded from the pre-handover readiness gate and is advanced only by committed handover quantity, per DEC-150.
-4. When an order is created, the active workflow and stage definitions are snapshotted per order item.
-5. Order creation and snapshot creation are one atomic local transaction. Snapshot failure rolls back order creation.
-6. Snapshot stores workflow identity/version and stage code, name, sequence, and required flag.
-7. Workflow configuration changes affect new orders only. Existing snapshots are immutable; never rewrite their labels/order/required flags from current master data.
-8. A referenced workflow/stage is versioned or deactivated, not destructively edited/deleted.
+5. When an order is created, the active workflow and stage definitions are snapshotted per order item.
+6. Order creation and snapshot creation are one atomic local transaction. Snapshot failure rolls back order creation.
+7. Snapshot stores workflow identity/version and stage code, name, sequence, and required flag.
+8. Workflow configuration changes affect new orders only. Existing snapshots are immutable; never rewrite their labels/order/required flags from current master data.
+10. A referenced workflow/stage is versioned or deactivated, not destructively edited/deleted.
 
 Stage statuses: `PENDING`, `IN_PROGRESS`, `COMPLETED`, `SKIPPED`.
 
@@ -133,7 +133,7 @@ Unpaid/partially paid override is Owner-only, requires a reason, and records act
 - B10 status is updated in the same local transaction as C11/C12 handover records.
 - No handover means no handed-over status.
 - Partial handover maps to Domain B B10 order_status PARTIALLY_HANDED_OVER.
-- Full completion of all order-item quantities maps to B10 order_status HANDED_OVER; a fully processed but not-yet-handed-over order uses B10 READY_FOR_HANDOVER according to Domain B lifecycle.
+- Full completion of all order-item quantities maps to B10 order_status HANDED_OVER; a fully processed but not-yet-handed-over order uses B10 READY_FOR_HANDOVER according to Domain B lifecycle. After handover cancellation, recalculate atomically: HANDED_OVER if every item remains fully handed over; PARTIALLY_HANDED_OVER if active handover remains but aggregate is incomplete (only when DEC-093 is ON); READY_FOR_HANDOVER if no active handover quantity remains.
 - B10 canonical order_status values are RECEIVED, IN_PROGRESS, READY_FOR_HANDOVER, PARTIALLY_HANDED_OVER, HANDED_OVER, CANCELLED. C must not independently define or duplicate this enum. B10 payment_status remains separate: UNPAID, PARTIAL, PAID.
 - Partial handover is not eligible for points.
 - Full handover is the durable source fact for a future loyalty award, at most once per business/order, not per C11 header.
