@@ -36,6 +36,11 @@ Repository berisi implementasi Android awal (termasuk fondasi onboarding/setup) 
 - [M3 Transaction Calculation Contract](docs/M3_TRANSACTION_CALCULATION_CONTRACT.md)
 - [M3 Test Strategy & Acceptance Matrix](docs/M3_TEST_STRATEGY_ACCEPTANCE_MATRIX.md)
 - [M3 Migration & Compatibility Plan](docs/M3_MIGRATION_COMPATIBILITY_PLAN.md)
+- [M4 Business Rules & Functional Specification (DOC-038)](docs/M4_BUSINESS_RULES_FUNCTIONAL_SPECIFICATION.md)
+- [M4 Data Dictionary Finalization (DOC-039)](docs/M4_DATA_DICTIONARY_FINALIZATION.md)
+- [M4 Physical Database Finalization (DOC-040)](docs/M4_PHYSICAL_DATABASE_FINALIZATION.md)
+- [M4 Migration & Compatibility Plan (DOC-041)](docs/M4_MIGRATION_COMPATIBILITY_PLAN.md)
+- [M4 Test Strategy & Acceptance Matrix (DOC-042)](docs/M4_TEST_STRATEGY_ACCEPTANCE_MATRIX.md)
 
 ### Database dan arsitektur
 - [Database Inventory](docs/DATABASE_INVENTORY.md)
