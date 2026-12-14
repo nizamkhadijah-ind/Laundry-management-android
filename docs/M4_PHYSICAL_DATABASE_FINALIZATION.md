@@ -51,7 +51,7 @@ All writes use one Room database transaction per use case. Never split one busin
 | Use case | Atomic write set | Required guards |
 |---|---|---|
 | Create order + workflow snapshot | Existing B10/B11 insert plus C3 rows | Active default Medium workflow; snapshot read consistently; include mandatory system-managed HANDED_OVER stage; rollback order if snapshot creation fails |
-| Stage transition | C3 status + C4 event | Allowed transition per DOC-036: PENDING→IN_PROGRESS, optional PENDING→SKIPPED, IN_PROGRESS→COMPLETED, privileged COMPLETED→IN_PROGRESS REOPENED; SKIPPED terminal. Required-stage skip is rejected. Permission/reason checks and C3+C4 writes are atomic. |
+| Stage transition | C3 status + C4 event | Allowed M4 MVP transitions: PENDING→IN_PROGRESS, IN_PROGRESS→COMPLETED, privileged COMPLETED→IN_PROGRESS REOPENED; no stage skip action is exposed. SKIPPED remains a reserved schema status. Permission/reason checks and C3+C4 writes are atomic. |
 | QC attempt | C7 + C8 findings + optional C15 + related tasks/assignees | C7 idempotency lookup first; findings/rework commit with parent command |
 | Incident lifecycle | C13 state + C14 event | Event and state commit together; close requires resolution summary; no finance ledger write |
 | Rework lifecycle | C15 status/assignment + applicable task/stage actions | Exactly-one source; same order/item; no new order/credit/points |
@@ -66,7 +66,7 @@ All writes use one Room database transaction per use case. Never split one busin
 3. For handover, read active completed handover totals and insert header/detail while holding write lock; validate each item independently using canonical measure.
 4. KG item uses B11.actual_weight_grams in integer grams. Non-KG uses B11.quantity as integer count. Never compare unlike units.
 5. C12 details are accepted only when C11 handover_status='COMPLETED'. Do not insert active detail rows under CANCELLED header.
-6. DEC-150: HANDED_OVER is a mandatory system-managed C3 stage, excluded from readiness. First handover transitions it PENDING→IN_PROGRESS with C4 STARTED; full item quantity transitions it to COMPLETED with C4 COMPLETED. If cancellation drops active quantity below full after completion, reopen to IN_PROGRESS with C4 REOPENED and reason. Recalculate C3/C4 and B10 atomically with C11/C12.
+6. DEC-150: HANDED_OVER is a mandatory system-managed C3 stage, excluded from readiness. First handover transitions it PENDING→IN_PROGRESS with C4 STARTED; full item quantity transitions it to COMPLETED with C4 COMPLETED. If cancellation drops active quantity below full after completion, reopen to IN_PROGRESS with C4 REOPENED and reason. Recalculate C3/C4 and B10 atomically with C11/C12. B10 becomes HANDED_OVER when all items remain full, PARTIALLY_HANDED_OVER when some active quantity remains but is incomplete (only if DEC-093 is ON), or READY_FOR_HANDOVER when no active handover quantity remains.
 7. Cancelled handovers excluded from active aggregate totals but retained permanently; cancellation and order-status recalculation are one transaction.
 8. DEC-146: C5/C7/C11/C13/C15 persist idempotency_key + payload_hash with UNIQUE(business_id,idempotency_key). Lookup follows actor/session/tenant/permission validation and precedes mutable eligibility checks. Same key+same hash returns existing result; same key+different hash conflicts. The key is created once and reused after process death/offline retry.
 9. Failure at any step rolls back all related writes.
