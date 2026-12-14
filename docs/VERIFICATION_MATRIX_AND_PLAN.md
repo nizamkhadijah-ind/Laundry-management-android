@@ -849,17 +849,17 @@ CI evidence: [GitHub Actions run #489](https://github.com/nizamkhadijah-ind/Laun
 
 ## M4 document readiness — 14 Desember 2026
 
-**Status: M4 DOCUMENT SET COMPLETE FOR IMPLEMENTATION PLANNING; CROSS-DOMAIN AND SOURCE TECH-VERIFY REMAIN OPEN.** This is a document-readiness status only, not implementation or release acceptance.
+**Status: M4 DOCUMENT SET AVAILABLE; cross-domain ownership reconciled; loyalty product scope and source-level schema verification remain OPEN.** This is document readiness only, not implementation or release acceptance.
 
-| Deliverable | Canonical file | Status | Remaining gate |
-|---|---|---|---|
-| Business rules and functional contract | M4_BUSINESS_RULES_FUNCTIONAL_SPECIFICATION.md (DOC-038) | DRAFT / reconciled with DOC-037 | Close exact Domain A permission codes, Domain D payment source contract, Domain E trigger/idempotency contract |
-| Data dictionary finalization | M4_DATA_DICTIONARY_FINALIZATION.md (DOC-039) | SPECIFICATION-RESOLVED for M4 Core | Field-by-field compare against current DD/ERD and Room parent entities |
-| Physical database finalization | M4_PHYSICAL_DATABASE_FINALIZATION.md (DOC-040) | SPECIFICATION-RESOLVED for M4 Core | DAO query/index plan, Room DDL/schema export, trigger and constraint runtime verification |
-| Migration and compatibility | M4_MIGRATION_COMPATIBILITY_PLAN.md (DOC-041) | SPECIFICATION READY | Verify source Room v9 and schema export before coding v9→v10 |
-| Test strategy and acceptance | M4_TEST_STRATEGY_ACCEPTANCE_MATRIX.md (DOC-042) | TEST PLAN READY | Test source, CI execution and physical tablet acceptance |
+| Deliverable | Canonical file | Registry ID | Status | Remaining gate |
+|---|---|---|---|---|
+| Business rules and functional contract | M4_BUSINESS_RULES_FUNCTIONAL_SPECIFICATION.md | DOC-048 | DRAFT — cross-domain reconciled | Product decision for loyalty scope; field-level consistency check |
+| Data dictionary finalization | M4_DATA_DICTIONARY_FINALIZATION.md | DOC-049 | SPECIFICATION BASELINE | Exact field/constraint comparison with DD/ERD and parent schema |
+| Physical database finalization | M4_PHYSICAL_DATABASE_FINALIZATION.md | DOC-050 | SPECIFICATION BASELINE | DAO query/index plan, Room DDL/schema export, trigger/runtime verification |
+| Migration and compatibility | M4_MIGRATION_COMPATIBILITY_PLAN.md | DOC-051 | SPECIFICATION READY | Verify actual Room v9 source/schema before coding v9→v10 |
+| Test strategy and acceptance | M4_TEST_STRATEGY_ACCEPTANCE_MATRIX.md | DOC-052 | TEST PLAN READY | Automated execution, CI evidence, physical tablet acceptance |
 
-### M4 scope lock for this planning snapshot
+### M4 scope lock
 
 - M4 Core = C1–C8 and C11–C15 (13 LOCAL tables).
 - C9/C10 remain MVP Lanjutan; not part of Room v10.
@@ -867,13 +867,16 @@ CI evidence: [GitHub Actions run #489](https://github.com/nizamkhadijah-ind/Laun
 - Medium workflow default (DEC-092); partial handover OFF by default (DEC-093).
 - C15 exactly one source (incident XOR QC); C12 quantity is actual grams for KG and integer units for non-KG.
 - Incident photo/attachment schema and UI excluded from M4 Core pending a separately approved storage/retention/backup/offline contract.
-- Domain C never directly posts Domain D or E ledger entries.
+- A2 role remains OWNER/EMPLOYEE; Cashier/Production are A3 permission presets, not role enum values.
+- C reads B10.payment_status maintained by Domain D; Owner override is operational only and never posts D ledger.
+- Full handover is durable C11/C12 + B10 HANDED_OVER fact. E owns any point grant; C never writes E ledger.
 
-### Blockers before implementation
+### Remaining blockers before implementation/release
 
-1. Source verification: fetch current RoomDatabase, v9 schema export and registered migration chain; the matrix's v9 snapshot is not a substitute for source inspection.
-2. Cross-domain closure: verify Domain A permission codes, Domain D payment eligibility/Owner override source contract, and Domain E full-handover idempotency contract. Domain B B10 order_status/payment_status mapping was reconciled into DOC-038 against the canonical Data Dictionary.
-3. Physical schema closure: compare every C field, candidate key, composite FK and CHECK with DOC-039/DOC-040 and actual A2/B10/B11 parent schema.
-4. Implementation evidence: no M4 entity, DAO, migration, test execution, CI or tablet acceptance is claimed by these documents.
+1. Source verification: inspect current RoomDatabase, v9 schema export, migration registration and A2/B10/B11 candidate keys. The matrix snapshot is not source evidence.
+2. Loyalty scope decision: E6/E7 and E16/E17 are classified MVP Lanjutan, while the product baseline requires loyalty earning for qualifying laundry/partner events. Decide whether to promote the required E tables/rules into MVP Core or defer loyalty explicitly. M4 must not invent point formula or create E ledger tables without that decision.
+3. Domain D open item: formula for B10.payment_status recomputation after refund/charge reversal remains unresolved in Domain D. M4 only consumes the maintained B10 value; no independent C formula.
+4. Physical schema closure: compare every C field, candidate key, composite FK, CHECK and actual A2/B10/B11 parent schema.
+5. Implementation evidence: no M4 entity, DAO, migration, test execution, CI or tablet acceptance is claimed by these documents.
 
-The M4 document set is sufficient to begin controlled implementation only after blockers 1–3 are verified against current repository source. M4 must not be marked TECH-VERIFY PASS until executable evidence exists.
+M4 may begin implementation after blockers 1 and 4 are verified. Loyalty functionality must remain disabled/deferred until blocker 2 is decided; the payment gate uses B10 as the current source and must fail closed on inconsistent state. M4 must not be marked TECH-VERIFY PASS until executable evidence exists.
