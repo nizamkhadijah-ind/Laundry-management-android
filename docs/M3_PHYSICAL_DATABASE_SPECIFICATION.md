@@ -1,30 +1,30 @@
 # M3 — Physical Database Specification
 
-**Status:** SPECIFICATION RESOLVED FOR IMPLEMENTATION; G3 v7→v8 IMPLEMENTED; H2 + E11–E15 v8→v9 and M3 runtime TECH-VERIFY OPEN.  
+**Status:** SPECIFICATION IMPLEMENTED; Room v9 migration/schema and M3 automated verification PASS on CI run #489; physical-device acceptance PENDING.  
 **Database:** Local SQLite/Room only. No cross-database foreign keys.  
 **Normative:** DOC-045, DOC-033, Domain E Physical Database Specification, Data Dictionary Final, ERD Induk Final, DEC-098–101, DEC-104, DEC-127–145.
 
 ## 1. Schema scope
 
-M3 reuses existing B10–B13 tables carried forward unchanged from Room v7 into the current Room v8 baseline; do not recreate them. G3 was added by the completed v7→v8 migration. The only new tables in the M3 v8→v9 migration are H2 license_cache and the minimum partner-credit slice E11–E15. E1–E10, E16–E28, G4–G25, and all server tables remain outside this migration unless separately approved.
+M3 reuses existing B10–B13 tables carried forward unchanged from Room v7; do not recreate them. G3 was added by the completed v7→v8 migration. The M3 v8→v9 migration adds H2 license_cache and the minimum partner-credit slice E11–E15. The current automated CI evidence verifies the Room v9 schema/migration path; physical-device acceptance remains separate. E1–E10, E16–E28, G4–G25, and all server tables remain outside this migration unless separately approved.
 
 | Table | Role | State |
 |---|---|---|
-| B10 orders | Current order header; retained from v7 | Existing in Room v8 |
-| B11 order_items | Service lines and immutable snapshots; retained from v7 | Existing in Room v8 |
-| B12 order_adjustments | Item/order adjustments; retained from v7 | Existing in Room v8 |
-| B13 order_revisions | Append-only revision history; retained from v7 | Existing in Room v8 |
-| G3 document_number_sequences | Atomic display-number sequence | Implemented in Room v8 (v7→v8) |
-| H2 license_cache | Signed local order entitlement cache | Planned v9 |
-| E11 perfume_partner_profiles | Partner mode and status | Planned v9 |
-| E12 partner_program_rules LOCAL cache | Versioned local CREDIT rule cache | Planned v9 |
-| E13 partner_credit_lots | Grant lots and remaining credits | Planned v9 |
-| E14 partner_credit_transactions | Append-only credit ledger | Planned v9 |
-| E15 partner_credit_usage_allocations | Order-to-credit lot allocations | Planned v9 |
+| B10 orders | Current order header; retained from v7 | Existing; preserved through Room v9 |
+| B11 order_items | Service lines and immutable snapshots; retained from v7 | Existing; preserved through Room v9 |
+| B12 order_adjustments | Item/order adjustments; retained from v7 | Existing; preserved through Room v9 |
+| B13 order_revisions | Append-only revision history; retained from v7 | Existing; preserved through Room v9 |
+| G3 document_number_sequences | Atomic display-number sequence | Implemented in Room v8; preserved in v9 |
+| H2 license_cache | Signed local order entitlement cache | Implemented in Room v9 (v8→v9) |
+| E11 perfume_partner_profiles | Partner mode and status | Implemented in Room v9 (v8→v9) |
+| E12 partner_program_rules LOCAL cache | Versioned local CREDIT rule cache | Implemented in Room v9 (v8→v9) |
+| E13 partner_credit_lots | Grant lots and remaining credits | Implemented in Room v9 (v8→v9) |
+| E14 partner_credit_transactions | Append-only credit ledger | Implemented in Room v9 (v8→v9) |
+| E15 partner_credit_usage_allocations | Order-to-credit lot allocations | Implemented in Room v9 (v8→v9) |
 
 ## 2. Existing B10–B13 physical contract
 
-Use exact field/affinity/PK/FK/index definitions from current Room schema v8, Entity classes, DOC-045 and Data Dictionary Final. B10–B13 were introduced before v8 and are reused unchanged; do not rename columns or change their locked contract in this milestone.
+Use exact field/affinity/PK/FK/index definitions from current Room schema v9, Entity classes, DOC-045 and Data Dictionary Final. B10–B13 were introduced before v8 and are reused unchanged; do not rename columns or change their locked contract in this milestone.
 
 Required integrity:
 - Every business-owned row includes business_id and tenant-aware composite FKs.
@@ -82,3 +82,8 @@ No network calls, file I/O, printing, WhatsApp, or coroutine suspension awaiting
 Per DEC-127/132/134, v7→v8 created G3 only and is implemented; v8→v9 creates H2 + E11–E15 (limited M3 Core slices) from the current Room v8 baseline. Preserve all existing Room v8 rows and G3 sequence state. Use the canonical installer on fresh creation and migration. Do not modify applicationId, namespace, or migrations v1–v8. C and D schemas are moved to later version slots and do not block M3.
 
 Acceptance requires fresh/upgraded schema parity, FK checks, tenant-negative tests, partial-index/trigger parity, append-only tests, FEFO atomicity, rollback, idempotency and Android SQLite query-plan tests.
+
+
+## 7. Implementation verification update — 14 December 2026
+
+Room v8→v9, H2 + E11–E15, and M3 order runtime are implemented in the current source. CI run #489 on commit `e0c3cd44d297fabc234befcabfb044b82cae3585` completed successfully, including Room schema v9 verification and automated test/build gates ([workflow evidence](https://github.com/nizamkhadijah-ind/Laundry-management-android/actions/runs/49207097788)). This closes the automated implementation verification represented by this document. It does **not** close physical-device acceptance: M3-B8 remains PENDING until the target tablet test is performed and recorded.
