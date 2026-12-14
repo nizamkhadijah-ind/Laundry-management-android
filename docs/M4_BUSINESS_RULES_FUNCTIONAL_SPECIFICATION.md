@@ -26,7 +26,7 @@ MVP Core tables: C1–C8 and C11–C15. C9 `storage_locations` and C10 `order_it
 6. Order creation and snapshot creation are one atomic local transaction. Snapshot failure rolls back order creation.
 7. Snapshot stores workflow identity/version and stage code, name, sequence, and required flag.
 8. Workflow configuration changes affect new orders only. Existing snapshots are immutable; never rewrite their labels/order/required flags from current master data.
-10. A referenced workflow/stage is versioned or deactivated, not destructively edited/deleted.
+9. A referenced workflow/stage is versioned or deactivated, not destructively edited/deleted.
 
 Stage statuses: `PENDING`, `IN_PROGRESS`, `COMPLETED`, `SKIPPED`.
 
