@@ -1,7 +1,7 @@
 # DOC-050 — M4 Physical Database Finalization
 
 **Domain:** C / LOCAL SQLite Room  
-**Status:** SPECIFICATION-RESOLVED FOR CORE; DDL AND TECH-VERIFY OPEN  
+**Status:** Room schema v10 implemented; CI schema/migration checks PASS; comprehensive TECH-VERIFY and physical acceptance OPEN. C16 v11 specification approved, not implemented.  
 **Riwayat baseline:** Room v9 sebelum M4. Schema v10 M4 telah diimplementasikan; addendum ini menetapkan perubahan terencana berikutnya ke v11 untuk C16.  
 **Normative:** DOC-029, DOC-036, DOC-037, DOC-049, DEC-086–088, DEC-092, DEC-093, DEC-107, DEC-146–156.
 

@@ -1,8 +1,8 @@
 # DOC-052 — M4 Test Strategy & Acceptance Matrix
 
-**Status:** TEST PLAN READY; NO M4 TEST EXECUTION CLAIMED  
-**Target:** Room v10 / Lenovo Idea Tab TB336FU (4 GB RAM).  
-**Scope:** 13 Domain C Core tables; C9/C10 excluded.
+**Status:** M4.1–M4.3 automated CI evidence PASS (runs #696/#699/#701); broader M4.4 acceptance NOT STARTED; physical-device acceptance PENDING. C16 v11 tests NOT RUN.  
+**Baseline:** Room v10. **Next schema target:** v11 for C16. Physical target: Lenovo Idea Tab TB336FU (4 GB RAM).  
+**M4 v10 scope:** 13 Domain C Core tables; C9/C10 excluded. C16 is a separate v10→v11 correction with its own acceptance addendum.
 
 ## 1. Test layers
 
