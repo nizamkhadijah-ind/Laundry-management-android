@@ -1,0 +1,118 @@
+# DOC-040 — M4 Physical Database Finalization
+
+**Domain:** C / LOCAL SQLite Room  
+**Status:** SPECIFICATION-RESOLVED FOR CORE; DDL AND TECH-VERIFY OPEN  
+**Baseline:** Room v9. Target: Room v10 (M4).  
+**Normative:** DOC-029, DOC-036, DOC-037, DOC-039, DEC-086–088, DEC-107, DEC-092, DEC-093.
+
+## 1. Scope
+
+Create only C1–C8 and C11–C15 (13 tables). C9/C10 remain MVP Advanced. Do not alter B10–B13, G3, H2, E11–E15, or migrations v1–v9. Do not create server tables or cross-database FKs.
+
+## 2. Parent prerequisites
+
+Before writing Room entities/DDL, verify actual schema v9 exports contain:
+- A1 businesses with exact referenced key.
+- A2 users with UNIQUE(business_id,id).
+- B10 orders with UNIQUE(business_id,id).
+- B11 order_items with UNIQUE(business_id,id) and UNIQUE(business_id,order_id,id).
+- Actual column names and enum values used by B10/B11 and A2.
+
+If a parent candidate key or referenced column is missing, stop and document the mismatch; do not weaken C FKs to single-column FKs.
+
+## 3. Binding candidate keys
+
+Apply DOC-039 keys. In particular:
+- C3 UNIQUE(business_id,order_id,order_item_id,id).
+- C7 UNIQUE(business_id,order_id,order_item_id,id).
+- C11 UNIQUE(business_id,order_id,id).
+- C13 UNIQUE(business_id,order_id,id).
+- C2 UNIQUE(business_id,workflow_id,id).
+
+These are required for same-tenant and same-parent integrity, not optional performance indexes.
+
+## 4. Required CHECK/UNIQUE and FK enforcement
+
+Implement DOC-039 constraints plus:
+- C1 one ACTIVE default workflow per business via partial unique index.
+- C5 task_scope/nullable target exact mapping; no polymorphic target_type/target_id.
+- C6 one active assignment per task/user.
+- C7 next attempt allocated under serialized write transaction; UNIQUE prevents duplicate attempts but does not alone guarantee monotonic sequence under every failure.
+- C11 handover_number allocated atomically per order.
+- C12 positive quantity and parent header must be COMPLETED. Aggregate quantity limit is transactional.
+- C15 exactly one source (incident OR QC). Incident with NULL order_item_id is order-scoped and may source item rework in same order; item-scoped incident must match exact item.
+- Use RESTRICT for historical FKs; ON UPDATE NO ACTION.
+- PRAGMA foreign_keys=ON for every Room connection and verify in instrumentation tests.
+
+## 5. Transaction contracts
+
+All writes use one Room database transaction per use case. Never split one business operation across independent DAO commits.
+
+| Use case | Atomic write set | Required guards |
+|---|---|---|
+| Create order + workflow snapshot | Existing B10/B11 insert plus C3 rows | Active default workflow; snapshot read consistently; rollback order if snapshot creation fails |
+| Stage transition | C3 status + C4 event | Allowed transition, required-stage skip restriction, permission; event failure rolls back status |
+| QC attempt | C7 + C8 findings + optional C15 + related tasks/assignees | Attempt allocated under transaction; QC source same item; idempotent retry |
+| Incident lifecycle | C13 state + C14 event | Event and state commit together; close requires resolution summary; no finance ledger write |
+| Rework lifecycle | C15 status/assignment + applicable task/stage actions | Exactly-one source; same order/item; no new order/credit/points |
+| Packing/ready | Validate C3 required stages, C7/C8 findings, C15 active rework, C13 blocking incidents | Update canonical B status only via approved B contract; no parallel C order status |
+| Handover | C11 + C12 + B10 status update | Serialized aggregate quantity check, payment eligibility/Owner override, readiness, idempotency |
+| Full handover loyalty fact | Stable fact/outbox after full handover | E owns grant/ledger; C never mutates E ledger; unique idempotency key per order trigger |
+
+### Transaction and concurrency rules
+
+1. Validate current user/session/tenant/permission before mutation.
+2. Use Room @Transaction plus explicit serialized write strategy for cross-row aggregates; do not rely on an earlier UI read.
+3. For handover, read active completed handover totals and insert header/detail while holding write lock; validate each item independently using canonical measure.
+4. KG item uses B11.actual_weight_grams in integer grams. Non-KG uses B11.quantity as integer count. Never compare unlike units.
+5. C12 details are accepted only when C11 handover_status='COMPLETED'. Do not insert active detail rows under CANCELLED header.
+6. Cancelled handovers excluded from active aggregate totals but retained permanently; cancellation and order-status recalculation are one transaction.
+7. Idempotency enforced at persistence/domain boundary for retriable commands. Define stable operation key before implementation; do not generate a new key per retry.
+8. Failure at any step rolls back all related writes.
+
+## 6. Index strategy
+
+DOC-029 indexes are candidates. Derive final indexes from DAO query inventory and EXPLAIN QUERY PLAN. Required query groups:
+- C1 active default lookup.
+- C3 stages by business/order/item and sequence.
+- C4 history by snapshot and timestamp.
+- C5 queue by business/status/priority/due and targets.
+- C6 tasks by business/user/status.
+- C7 QC attempts by business/order/item/attempt.
+- C8 findings by QC and resolution.
+- C11/C12 handover history and aggregate by order/item.
+- C13 incident queue by business/status/severity/created_at.
+- C14 incident event history.
+- C15 active rework by order/item/status.
+Do not add redundant indexes covered by PK/UNIQUE. Save EXPLAIN output and DAO query-to-index map.
+
+## 7. DDL, triggers and append-only enforcement
+
+- DDL generated from actual Room Entity/schema export, not maintained separately by hand.
+- Add triggers only where CHECK/FK/UNIQUE/transaction cannot express invariant (e.g. immutable snapshot columns, append-only event update/delete guard, completed handover parent guard).
+- Fresh-install creation and v9→v10 migration must install identical indexes/triggers.
+- Trigger names/SQL stable and versioned. Recovery is backup/restore or forward-fix; no destructive downgrade.
+- Verify trigger SQL after fresh install and upgrade.
+
+## 8. Migration dependency gate
+
+Before migration code:
+1. Inspect current Room v9 schema export.
+2. Confirm Room version 9 and complete migration history.
+3. Verify referenced A2/B10/B11 columns and candidate keys.
+4. Check no competing schema change.
+5. Only then implement v9→v10. If source/schema differs from Verification Matrix, reconcile evidence first.
+
+**No destructive migration. No edits to migrations v1–v9.** Preserve all existing rows.
+
+## 9. Definition of done
+
+- DOC-039 and DOC-029 agree on 13 core tables, keys, enums, and source relationships.
+- DOC-036/DOC-037 overrides reflected.
+- DAO query/index map exists.
+- DDL/triggers generated and schema exported from Room.
+- Fresh v10 and upgraded v9→v10 schema parity passes.
+- Negative tenant/order/item/workflow/source tests pass.
+- Rollback, retry/idempotency and concurrency tests pass.
+
+**Current status:** specification baseline ready for implementation planning; no Room DDL, migration, trigger runtime, or TECH-VERIFY PASS claimed.
