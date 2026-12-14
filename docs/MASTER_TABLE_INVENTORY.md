@@ -610,11 +610,23 @@ Implementasi Room Domain B wajib mengikuti DOC-045 (kontrak normatif), DOC-046 (
 - Recheck ini adalah audit identitas, ownership, database boundary, dan klasifikasi; bukan audit ulang definisi kolom/relasi/constraint atau bukti TECH-VERIFY.
 
 
-## Addendum M4 P0-1 — Business Rules & Functional Specification (14 Desember 2026)
+## Addendum M4 document set — DOC-048–052 (14 Desember 2026)
 
-- DOC-038 `M4_BUSINESS_RULES_FUNCTIONAL_SPECIFICATION.md` dibuat sebagai dokumen kanonis aturan bisnis/fungsional Domain C.
-- Status DOC-038: **DRAFT — READY FOR CROSS-DOCUMENT RECONCILIATION**; belum FINAL dan bukan bukti implementasi/TECH-VERIFY.
-- Cakupan MVP Inti: C1–C8 dan C11–C15 (13 tabel). C9/C10 tetap MVP Lanjutan dan tidak masuk M4 Core.
-- Kontrak operasional mencakup workflow snapshot, stage transition/event, task/assignment, QC/recheck, incident, rework, packing, full/partial handover, payment override, loyalty trigger, permissions, offline/atomicity/idempotency, dan acceptance criteria.
-- Keputusan tetap mengikat: DEC-092 (Medium default), DEC-093 (partial handover default OFF), DEC-086 (explicit task target FKs). Domain C tidak menulis ledger Domain D/E.
-- P0-1 masih memerlukan rekonsiliasi permission code Domain A, status B10 Domain B, payment gate Domain D, loyalty idempotency Domain E, serta konsistensi Data Dictionary/DOC-029/DOC-037.
+Registry ID DOC-038–040 telah dipakai oleh dokumen implementasi database lokal A/B/C/D/G dan tidak boleh dipakai ulang. Dokumen M4 memakai ID baru berikut:
+
+- DOC-048 — M4_BUSINESS_RULES_FUNCTIONAL_SPECIFICATION.md
+- DOC-049 — M4_DATA_DICTIONARY_FINALIZATION.md
+- DOC-050 — M4_PHYSICAL_DATABASE_FINALIZATION.md
+- DOC-051 — M4_MIGRATION_COMPATIBILITY_PLAN.md
+- DOC-052 — M4_TEST_STRATEGY_ACCEPTANCE_MATRIX.md
+
+Scope M4 Core: C1–C8 dan C11–C15 (13 tabel). C9/C10 tetap MVP Lanjutan. Room baseline v9 dan target M4 v10; migration v1–v9 tidak boleh diubah.
+
+Rekonsiliasi Domain A/B/D/E:
+- A2 role fisik tetap OWNER/EMPLOYEE. Cashier/Production adalah preset konfigurasi yang menulis permission A3 secara eksplisit; hard OWNER-only guard tidak dapat didelegasikan.
+- B10 order_status dan payment_status dipetakan sesuai Data Dictionary.
+- C membaca B10.payment_status yang dikelola Domain D dari D3 CONFIRMED dan D4 allocation sah. Override Owner pada C11 tidak mengubah ledger D.
+- Full handover tersimpan sebagai fakta C11/C12 + B10 HANDED_OVER. Domain E yang memiliki grant/ledger; E memproses per order secara idempotent.
+- Klasifikasi E6/E7/E16/E17 tetap MVP Lanjutan. Ini bertentangan dengan kebutuhan produk loyalty yang tercatat pada baseline produk; promosi ke MVP Core dan formula poin harus diputuskan terpisah. M4 tidak membuat ledger poin.
+
+Status dokumen: business/permission/payment ownership sudah direkonsiliasi; field-level schema/parent-key/DAO/index dan runtime masih perlu TECH-VERIFY. Dokumen ini bukan bukti implementasi atau acceptance.
