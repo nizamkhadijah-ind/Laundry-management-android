@@ -1362,6 +1362,7 @@ Mencatat penempatan dan perpindahan barang pesanan.
 Constraint:
 
 * Composite FK `(business_id, order_id, order_item_id)` → `order_items(business_id, order_id, id)`.
+* UNIQUE `(business_id, order_id, handover_id, order_item_id)` — satu baris agregat per item pada setiap handover (DEC-152).
 
 Aturan:
 
