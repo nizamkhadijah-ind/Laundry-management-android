@@ -167,7 +167,7 @@ Authorization must be enforced at use case/repository boundary and revalidated i
 1. Production operations are persisted locally and must not require internet to save ordinary production history.
 2. Every multi-table operation is atomic; any failed step rolls back the whole operation.
 3. Stage status + event, incident status + event, QC + findings + rework, and handover + order-status update must be transactionally consistent.
-4. Retry/double tap must not create duplicate handovers, events, QC attempts, assignments, or rework.
+4. Retriable create commands use persisted idempotency keys per DEC-146; same key/hash returns the original result and same key/different hash conflicts. Stage/incident lifecycle event retries use conditional state transitions; active assignment has a unique key.
 5. Aggregate handover checks must be serialized in a write-locked transaction.
 6. Database constraints are authoritative; UI validation is supplemental.
 7. Force-close during a transaction must leave either the pre-transaction state or the fully committed state, never partial records.
@@ -209,7 +209,7 @@ UI never becomes the source of truth for state transitions. Every action invokes
 - Existing order snapshots remain unchanged after workflow edits.
 - Required stages cannot be skipped through normal action.
 - Every stage transition has a matching immutable event.
-- Task scope and tenant-aware target relationships are enforced.
+- Task scope and tenant-aware target relationships are enforced. Task/QC/handover/incident/rework create commands are idempotent per DEC-146.
 - QC is per item, attempts are sequential, and prior results/findings remain.
 - QC FAIL has traceable disposition/rework.
 - Incident lifecycle is event-backed and auditable.
