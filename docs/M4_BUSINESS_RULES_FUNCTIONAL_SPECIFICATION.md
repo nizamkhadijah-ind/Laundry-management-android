@@ -250,4 +250,11 @@ The following details override any earlier ambiguous wording in this document:
 ### Cross-domain reconciliation — Domain B (14 December 2026)
 
 B10 status mapping has been checked against `DATA_DICTIONARY_FINAL.md`: use `READY_FOR_HANDOVER` when ready but not fully handed over; `PARTIALLY_HANDED_OVER` only when DEC-093 enables partial and some eligible quantity remains; `HANDED_OVER` only when all ordered item quantities are handed over. Payment status is independent (`UNPAID`, `PARTIAL`, `PAID`). DOC-037's unpaid override applies to both UNPAID and PARTIAL and remains active-OWNER-only with a non-empty reason.
-\n\n### Cross-domain closure — Domain A/D/E (14 December 2026)\n\n- A2 role enum is not changed. Permission codes are defined in Domain A §8 and enforced server-side at use-case/transaction boundaries.\n- Domain C handover gate uses B10.payment_status only. D3 PENDING is not paid; D4 confirmed allocation drives B10 status. Owner override only records an operational exception in C11/A6 and does not settle money.\n- Full handover fact is durable in C11/C12 and B10. E6/E7/E16/E17 grant is owned by E and idempotent per business/order, not per C11 header. M4 does not add E tables. If E tables are absent, future E activation must reconcile historic full handovers.\n- The Domain E point calculation and MVP activation are unresolved product scope; M4 cannot promise point grants until that separate scope is approved.\n
+
+
+### Cross-domain closure — Domain A/D/E (14 December 2026)
+
+- A2 role enum is not changed. Permission codes are defined in Domain A §8 and enforced server-side at use-case/transaction boundaries.
+- Domain C handover gate uses B10.payment_status only. D3 PENDING is not paid; D4 confirmed allocation drives B10 status. Owner override only records an operational exception in C11/A6 and does not settle money.
+- Full handover fact is durable in C11/C12 and B10. E6/E7/E16/E17 grant is owned by E and idempotent per business/order, not per C11 header. M4 does not add E tables. If E tables are absent, future E activation must reconcile historic full handovers.
+- The Domain E point calculation and MVP activation are unresolved product scope; M4 cannot promise point grants until that separate scope is approved.
