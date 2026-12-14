@@ -118,4 +118,11 @@ Use ON DELETE RESTRICT and ON UPDATE NO ACTION for historical relationships. No 
 DOC-029 indexes are candidates, not automatically final. Before locking DDL, derive indexes from concrete DAO query shapes and inspect EXPLAIN QUERY PLAN. Validate production queue, order/item stage history, task list by assignee/status/due, QC attempts, incident history, active rework, handover history and remaining quantity. Remove indexes already covered by PK/UNIQUE prefixes.
 
 **Status:** logical keys and relationship rules resolved; exact query-driven index set and runtime enforcement remain TECH-VERIFY OPEN.
-\n\n## 8. Cross-domain handover field contract\n\n- A2 persisted role values remain OWNER/EMPLOYEE. Cashier/Production are permission presets only; see Domain A §8.\n- C11.payment_override_used + override_reason + handed_over_by_user_id + handed_over_at are the complete operational override evidence. A6 audit event is written in the same transaction. It does not represent payment receipt or mutate Domain D.\n- C11/C12 and B10 HANDED_OVER are the durable full-handover fact. Do not add a C-side points ledger, points balance, E table, or direct E FK.\n- B10.payment_status is consumed as maintained by Domain D; C does not recalculate it.\n
+
+
+## 8. Cross-domain handover field contract
+
+- A2 persisted role values remain OWNER/EMPLOYEE. Cashier/Production are permission presets only; see Domain A §8.
+- C11.payment_override_used + override_reason + handed_over_by_user_id + handed_over_at are the complete operational override evidence. A6 audit event is written in the same transaction. It does not represent payment receipt or mutate Domain D.
+- C11/C12 and B10 HANDED_OVER are the durable full-handover fact. Do not add a C-side points ledger, points balance, E table, or direct E FK.
+- B10.payment_status is consumed as maintained by Domain D; C does not recalculate it.
