@@ -118,6 +118,8 @@ Catatan DEC-059/DEC-085: baseline aktif 178 identitas fisik (146 LOCAL + 32 SERV
 | DEC-OPEN-13 | Tiga tabel pengaturan ditetapkan Domain G (LOCAL), satu tabel fisik per nama | APPROVED-USER — 2026-12-10 |
 | DEC-OPEN-14 | `central_approval_request_queue`→H LOCAL; `supplier_payments` hanya D LOCAL; `inventory_batch_allocations`→F LOCAL | APPROVED-USER — 2026-12-10 |
 | DEC-OPEN-15 | H=8 LOCAL+30 SERVER; cache/queue pengumuman→H; `partner_program_rules` cache+source dan `central_partner_rewards` server→E; server acknowledgement=`announcement_acknowledgements` | APPROVED-USER — 2026-12-10 |
+| DEC-OPEN-16 | Scope MVP loyalty pelanggan dan mitra: Product Specification/Project Baseline mensyaratkan poin setelah full handover, tetapi E5–E10 dan E16–E22 masih diklasifikasikan MVP Lanjutan. Tentukan subset tabel/rule yang wajib dipromosikan, formula earning, eligibility, expiry, redemption, offline behavior, dan urutan milestone. | OPEN — keputusan produk diperlukan sebelum menjanjikan poin pada MVP |
+| DEC-OPEN-17 | Pemberian poin atas penukaran kredit mitra menjadi parfum: batas ekonomi, basis poin, eligibility, anti-double-counting terhadap pembelian parfum biasa, pembatalan/reversal, dan approval pusat belum final. | OPEN — tidak boleh diimplementasikan berdasarkan asumsi |
 
 Keputusan baru wajib memiliki ID, tanggal, sumber percakapan/commit, opsi, alasan, dampak dokumen/schema/kode. Keputusan yang diganti tidak dihapus; tandai SUPERSEDED.
 
