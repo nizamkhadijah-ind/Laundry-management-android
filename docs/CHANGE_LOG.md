@@ -447,3 +447,9 @@ Run push `48569488772` pada commit `56eacca6fa8c45e3cf2439e49f4b2bc38f12fd13` se
 - DEC-150 menetapkan HANDED_OVER sebagai stage terminal system-managed, dikecualikan dari readiness dan diproyeksikan dari agregat C11/C12 dengan event C4 atomik; pembatalan yang mengurangi kuantitas penuh memicu REOPENED.
 - Menetapkan urutan stage Medium dan kode stabil sesuai DEC-092/150. Preset Simple/Detailed tetap DEC-OPEN-19; kebijakan order lama pada upgrade M4 tetap DEC-OPEN-20.
 - Menyelaraskan DOC-048–052, DOC-029, Verification Matrix dan Decision Register. Tidak ada kode aplikasi, migration, test, CI, atau uji perangkat yang dijalankan.
+
+
+### 14 Desember 2026 — Kontrak pembatalan handover M4
+
+- DEC-151 menetapkan pembatalan handover sebagai aksi beralasan, default OWNER-only (employee perlu permission A3), idempotent, dan atomik bersama C11/C12/C3/C4/B10 serta A6 audit.
+- DOC-048, DOC-050, DOC-052 dan Verification Matrix diselaraskan. Tidak ada kolom baru, perubahan schema, implementasi, migration, test, CI, atau uji fisik yang dilakukan.
