@@ -629,4 +629,4 @@ Rekonsiliasi Domain A/B/D/E:
 - Full handover tersimpan sebagai fakta C11/C12 + B10 HANDED_OVER. Domain E yang memiliki grant/ledger; E memproses per order secara idempotent.
 - Klasifikasi E6/E7/E16/E17 tetap MVP Lanjutan. Ini bertentangan dengan kebutuhan produk loyalty yang tercatat pada baseline produk; promosi ke MVP Core dan formula poin harus diputuskan terpisah. M4 tidak membuat ledger poin.
 
-Status dokumen: business/permission/payment ownership sudah direkonsiliasi; field-level schema/parent-key/DAO/index dan runtime masih perlu TECH-VERIFY. Dokumen ini bukan bukti implementasi atau acceptance.
+DEC-146 menambahkan idempotency_key + payload_hash pada C5/C7/C11/C13/C15 agar retry offline/force-close tidak membuat duplikasi; canonical Data Dictionary dan DOC-049/DOC-050 harus mengikuti.\n\nStatus dokumen: business/permission/payment ownership sudah direkonsiliasi; field-level schema/parent-key/DAO/index dan runtime masih perlu TECH-VERIFY. Dokumen ini bukan bukti implementasi atau acceptance.
