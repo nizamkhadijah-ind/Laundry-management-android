@@ -849,11 +849,11 @@ CI evidence: [GitHub Actions run #489](https://github.com/nizamkhadijah-ind/Laun
 
 ## M4 document readiness — 14 Desember 2026
 
-**Status: M4 DOCUMENT SET AVAILABLE; cross-domain ownership and initial-MVP loyalty scope reconciled; child-schema/DAO verification remains OPEN.** DEC-147/148 defer loyalty beyond the initial MVP, and DEC-149 resolves payment-status semantics at specification level. This is document readiness only, not implementation or release acceptance.
+**Status: M4 DOCUMENT SET AVAILABLE; cross-domain ownership and initial-MVP loyalty scope reconciled; child-schema/DAO verification, Simple/Detailed preset definitions, and legacy-order handling remain OPEN.** DEC-147/148 defer loyalty beyond the initial MVP, DEC-149 resolves payment-status semantics at specification level, and DEC-150 removes the Medium handover-stage deadlock. This is document readiness only, not implementation or release acceptance.
 
 | Deliverable | Canonical file | Registry ID | Status | Remaining gate |
 |---|---|---|---|---|
-| Business rules and functional contract | M4_BUSINESS_RULES_FUNCTIONAL_SPECIFICATION.md | DOC-048 | DRAFT — business scope resolved | Field-level consistency check against DOC-049/DOC-029 and actual Room v9 parent schema |
+| Business rules and functional contract | M4_BUSINESS_RULES_FUNCTIONAL_SPECIFICATION.md | DOC-048 | DRAFT — Medium reconciled; preset/legacy gaps open | Field-level consistency check against DOC-049/DOC-029, DEC-150, and actual Room v9 parent schema |
 | Data dictionary finalization | M4_DATA_DICTIONARY_FINALIZATION.md | DOC-049 | SPECIFICATION BASELINE | Exact field/constraint comparison with DD/ERD and parent schema |
 | Physical database finalization | M4_PHYSICAL_DATABASE_FINALIZATION.md | DOC-050 | SPECIFICATION BASELINE | DAO query/index plan, Room DDL/schema export, trigger/runtime verification |
 | Migration and compatibility | M4_MIGRATION_COMPATIBILITY_PLAN.md | DOC-051 | SPECIFICATION READY | Verify actual Room v9 source/schema before coding v9→v10 |
@@ -878,5 +878,7 @@ CI evidence: [GitHub Actions run #489](https://github.com/nizamkhadijah-ind/Laun
 3. DEC-OPEN-18 is closed by DEC-149 at specification level. Verify D3 CONFIRMED/REVERSED, D4 allocation, D12 REQUESTED/APPROVED/PAID, multi-order refund attribution, atomic B10 recomputation, concurrent updates, and post-HANDED_OVER behavior. Domain C only consumes B10 and never calculates payment_status. Runtime/DDL/physical tests remain TECH-VERIFY OPEN.
 4. Physical schema closure: compare every C field, candidate key, composite FK, CHECK and actual A2/B10/B11 parent schema, including DEC-146 idempotency fields and indexes.
 5. Implementation evidence: no M4 entity, DAO, migration, test execution, CI or tablet acceptance is claimed by these documents.
+6. Preset completeness: DEC-OPEN-19 remains open. Only Medium has a canonical ordered stage set; Simple/Detailed must not be exposed or seeded yet.
+7. Legacy order compatibility: DEC-OPEN-20 remains open. Do not invent C3 snapshots for v9 orders; define treatment for still-open orders before production release.
 
-M4 may begin controlled implementation after blocker 4 (child schema/DAO-level closure) is completed; Room v9 parent baseline blocker 1 is closed. Loyalty functionality remains disabled/deferred by DEC-147/148 and is not a pending M4 decision. The payment gate uses B10 as the current source and must fail closed on inconsistent state. M4 must not be marked TECH-VERIFY PASS until executable evidence exists.
+M4 may begin controlled implementation after blocker 4 (child schema/DAO-level closure) is completed; Room v9 parent baseline blocker 1 is closed. Loyalty functionality remains disabled/deferred by DEC-147/148 and is not a pending M4 decision. DEC-150 makes HANDED_OVER a system-managed post-handover stage excluded from readiness. Simple/Detailed and legacy-order handling remain open blockers. The payment gate uses B10 as the current source and must fail closed on inconsistent state. M4 must not be marked TECH-VERIFY PASS until executable evidence exists.
