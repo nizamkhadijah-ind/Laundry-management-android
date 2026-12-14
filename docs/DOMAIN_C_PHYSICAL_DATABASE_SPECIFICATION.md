@@ -2,7 +2,7 @@
 
 **Tanggal:** 10 Desember 2026  
 **Status:** SPECIFICATION-RESOLVED FOR REVIEW (kontrak fisik kandidat); TECH-VERIFY OPEN.  
-**Sumber kanonis:** `MASTER_TABLE_INVENTORY.md`, `ERD_INDUK_FINAL.md`, `DATA_DICTIONARY_FINAL.md`, `BUSINESS_RULES.md`, `DECISION_REGISTER.md` (DEC-086–093), serta arsip `domain-c-produksi-ddl-dan-spesifikasi.md`.  
+**Sumber kanonis:** `MASTER_TABLE_INVENTORY.md`, `ERD_INDUK_FINAL.md`, `DATA_DICTIONARY_FINAL.md`, `BUSINESS_RULES.md`, `DECISION_REGISTER.md` (DEC-086–093, DEC-107, DEC-146–149), DOC-036, DOC-037, serta arsip `domain-c-produksi-ddl-dan-spesifikasi.md`.  
 **Cakupan:** 15 tabel LOCAL C1–C15. Tidak membuat DDL, Room Entity/DAO, migration, atau perubahan kode.
 
 ## 1. Prinsip dan batas domain
@@ -280,3 +280,12 @@ Kolom dan unique key ini adalah bagian dari kontrak fisik M4 dan harus tercermin
 ## Addendum scope loyalty — DEC-147/148 (14 Desember 2026)
 
 Ketentuan historis pada bagian konseptual yang menyebut pemberian poin setelah full handover tetap menggambarkan kapabilitas produk jangka panjang, bukan aktivasi pada rilis MVP awal. DEC-147 menunda customer/partner point earning dan redemption ke milestone Domain E setelah MVP; DEC-148 juga menunda point earning dari credit-to-perfume exchange. Pada M4, Domain C hanya menyimpan fakta full handover yang durable. Tidak ada point grant, point ledger, atau redemption yang dibuat oleh M4. Domain E mendatang wajib menetapkan formula, eligibility, expiry, reversal, approval, dan idempotency serta merekonsiliasi full handover historis paling banyak satu kali per business/order.
+
+
+## Addendum idempotency command — DEC-146 (14 Desember 2026)
+
+C5 `tasks`, C7 `quality_checks`, C11 `order_handovers`, C13 `incidents`, dan C15 `rework_jobs` wajib memiliki `idempotency_key TEXT NOT NULL` dan `payload_hash TEXT NOT NULL`, dengan UNIQUE `(business_id,idempotency_key)` pada masing-masing tabel. `payload_hash` adalah SHA-256 lowercase hex atas canonical command payload tanpa key. Key sama + hash sama mengembalikan hasil lama tanpa side effect duplikat; key sama + hash berbeda ditolak sebagai conflict. C8/C12 child rows ikut transaksi parent. C4/C14 lifecycle retry menggunakan conditional state transition + event insert atomik; C6 menggunakan unique active task/user assignment. Key harus dibuat sebelum command pertama dan dipakai ulang setelah retry/process death. Aturan ini mengikat dan melengkapi daftar kolom fisik historis pada §4; DOC-049/DOC-050 menjadi detail finalisasi implementasinya.
+
+## Addendum scope loyalty — DEC-147/148 (14 Desember 2026)
+
+Full handover pada C11/C12 dan B10 adalah fakta durable untuk rekonsiliasi Domain E mendatang. Customer/partner earning dan redemption ditunda di luar rilis MVP awal oleh DEC-147; point earning dari credit-to-perfume exchange ditunda oleh DEC-148. Tidak ada grant/ledger poin pada M4. Kalimat lama di bagian konseptual yang menyebut pemberian poin setelah full handover hanya menggambarkan kapabilitas jangka panjang.
