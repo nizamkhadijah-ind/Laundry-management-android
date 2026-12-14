@@ -1,0 +1,82 @@
+package com.nizamkhadijah.laundrymanagement.ui.viewmodel
+
+import com.nizamkhadijah.laundrymanagement.domain.license.H2OrderCreateMode
+import com.nizamkhadijah.laundrymanagement.domain.model.Customer
+import com.nizamkhadijah.laundrymanagement.domain.model.ServiceAdditionalFee
+import com.nizamkhadijah.laundrymanagement.domain.model.ServiceCatalogSnapshot
+import com.nizamkhadijah.laundrymanagement.domain.model.ServiceItem
+import com.nizamkhadijah.laundrymanagement.domain.model.ServiceVariant
+import com.nizamkhadijah.laundrymanagement.domain.order.CalculatedOrderPlan
+import com.nizamkhadijah.laundrymanagement.domain.order.CreatedOrder
+import com.nizamkhadijah.laundrymanagement.domain.order.OrderSummaryItem
+
+data class OrderDraftItemUiState(
+    val lineId: String,
+    val serviceId: String? = null,
+    val variantId: String? = null,
+    val weightKgInput: String = "",
+    val quantityInput: String = "1",
+    val selectedManualFeeIds: Set<String> = emptySet(),
+    val excludedOptionalAutoFeeIds: Set<String> = emptySet(),
+    val inputErrorMessage: String? = null
+)
+
+data class OrderSubmissionSuccessUiState(
+    val order: CreatedOrder,
+    val customerName: String?,
+    val customerNumber: String?,
+    val isIdempotentReplay: Boolean,
+    val entitlementMode: H2OrderCreateMode?
+)
+
+data class OrderCreationUiState(
+    val isCreatingOrder: Boolean = false,
+    val ordersList: List<OrderSummaryItem> = emptyList(),
+    val isOrdersLoading: Boolean = false,
+    val hasLoadedOrders: Boolean = false,
+    val ordersLoadError: String? = null,
+    val activeBusinessId: String = "",
+    val activeActorId: String = "",
+    val draftIdempotencyKey: String = "",
+    val customerSearchQuery: String = "",
+    val customers: List<Customer> = emptyList(),
+    val customersPage: Int = 0,
+    val hasMoreCustomers: Boolean = false,
+    val isCustomersLoading: Boolean = false,
+    val isCustomersLoadingMore: Boolean = false,
+    val isCustomerPermissionDenied: Boolean = false,
+    val customersErrorMessage: String? = null,
+    val selectedCustomer: Customer? = null,
+    val isCustomerPickerExpanded: Boolean = true,
+    val isCatalogLoading: Boolean = false,
+    val catalogErrorMessage: String? = null,
+    val catalogSnapshot: ServiceCatalogSnapshot? = null,
+    val activeServices: List<ServiceItem> = emptyList(),
+    val activeVariantsByServiceId: Map<String, List<ServiceVariant>> = emptyMap(),
+    val activeItemFeesByServiceId: Map<String, List<ServiceAdditionalFee>> = emptyMap(),
+    val activeOrderFees: List<ServiceAdditionalFee> = emptyList(),
+    val draftItems: List<OrderDraftItemUiState> = emptyList(),
+    val selectedManualOrderFeeIds: Set<String> = emptySet(),
+    val excludedOptionalAutoOrderFeeIds: Set<String> = emptySet(),
+    val notesInput: String = "",
+    val previewPlan: CalculatedOrderPlan? = null,
+    val previewErrorMessage: String? = null,
+    val isSubmitting: Boolean = false,
+    val submitErrorMessage: String? = null,
+    val isIdempotencyConflict: Boolean = false,
+    val submissionSuccess: OrderSubmissionSuccessUiState? = null
+) {
+    val canSubmit: Boolean
+        get() = isCreatingOrder &&
+            !isSubmitting &&
+            submissionSuccess == null &&
+            !isIdempotencyConflict &&
+            activeBusinessId.isNotBlank() &&
+            selectedCustomer != null &&
+            !isCatalogLoading &&
+            catalogErrorMessage == null &&
+            draftItems.isNotEmpty() &&
+            draftItems.all { it.serviceId != null && it.inputErrorMessage == null } &&
+            previewPlan != null &&
+            previewErrorMessage == null
+}

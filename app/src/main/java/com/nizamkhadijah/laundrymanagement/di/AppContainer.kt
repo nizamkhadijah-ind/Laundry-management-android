@@ -29,6 +29,7 @@ import com.nizamkhadijah.laundrymanagement.data.repository.UserRepositoryImpl
 import com.nizamkhadijah.laundrymanagement.data.repository.UserSessionRepository
 import com.nizamkhadijah.laundrymanagement.data.repository.UserSessionRepositoryImpl
 import com.nizamkhadijah.laundrymanagement.data.repository.OrderCreationRepositoryImpl
+import com.nizamkhadijah.laundrymanagement.data.repository.OrderReadRepositoryImpl
 import com.nizamkhadijah.laundrymanagement.data.repository.RoomH2LicensePersistenceBoundary
 import com.nizamkhadijah.laundrymanagement.data.repository.RoomPartnerCreditLedgerRepository
 import com.nizamkhadijah.laundrymanagement.data.repository.RoomPartnerCreditLotRepository
@@ -49,6 +50,7 @@ import com.nizamkhadijah.laundrymanagement.domain.numbering.DocumentNumberSequen
 import com.nizamkhadijah.laundrymanagement.domain.order.OrderCanonicalPayloadHasher
 import com.nizamkhadijah.laundrymanagement.domain.order.OrderCreationCalculator
 import com.nizamkhadijah.laundrymanagement.domain.order.OrderCreationRepository
+import com.nizamkhadijah.laundrymanagement.domain.order.OrderReadRepository
 import com.nizamkhadijah.laundrymanagement.domain.partner.AppPartnerGrantPinnedPublicKeyRegistry
 import com.nizamkhadijah.laundrymanagement.domain.partner.EcdsaPartnerCreditGrantVerifier
 import com.nizamkhadijah.laundrymanagement.domain.partner.EcdsaPartnerProfileSyncAuthenticator
@@ -284,6 +286,13 @@ class AppContainer(context: Context) {
             partnerCreditLotRepository = partnerCreditLotRepository,
             partnerCreditLedgerRepository = partnerCreditLedgerRepository,
             calculator = orderCreationCalculator
+        )
+    }
+
+    val orderReadRepository: OrderReadRepository by lazy {
+        OrderReadRepositoryImpl(
+            database = database,
+            sessionStore = processAuthSessionStore
         )
     }
 

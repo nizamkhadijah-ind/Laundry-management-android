@@ -1,0 +1,1257 @@
+package com.nizamkhadijah.laundrymanagement.ui.viewmodel
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.viewModelScope
+import com.nizamkhadijah.laundrymanagement.data.repository.CustomerRepository
+import com.nizamkhadijah.laundrymanagement.data.repository.ServiceCatalogRepository
+import com.nizamkhadijah.laundrymanagement.domain.model.CatalogStatus
+import com.nizamkhadijah.laundrymanagement.domain.model.Customer
+import com.nizamkhadijah.laundrymanagement.domain.model.CustomerPageResult
+import com.nizamkhadijah.laundrymanagement.domain.model.CustomerStatus
+import com.nizamkhadijah.laundrymanagement.domain.model.CustomerStatusFilter
+import com.nizamkhadijah.laundrymanagement.domain.model.FeeApplicabilityScope
+import com.nizamkhadijah.laundrymanagement.domain.model.FeeApplicationMode
+import com.nizamkhadijah.laundrymanagement.domain.model.ServiceAdditionalFee
+import com.nizamkhadijah.laundrymanagement.domain.model.ServiceCatalogQueryResult
+import com.nizamkhadijah.laundrymanagement.domain.model.ServiceCatalogSnapshot
+import com.nizamkhadijah.laundrymanagement.domain.model.ServiceItem
+import com.nizamkhadijah.laundrymanagement.domain.model.ServicePricingMode
+import com.nizamkhadijah.laundrymanagement.domain.model.ServiceUnitCode
+import com.nizamkhadijah.laundrymanagement.domain.model.ServiceVariant
+import com.nizamkhadijah.laundrymanagement.domain.model.User
+import com.nizamkhadijah.laundrymanagement.domain.order.CreatedOrder
+import com.nizamkhadijah.laundrymanagement.domain.order.OrderCreateItemInput
+import com.nizamkhadijah.laundrymanagement.domain.order.OrderCreateRequest
+import com.nizamkhadijah.laundrymanagement.domain.order.OrderCreationCalculator
+import com.nizamkhadijah.laundrymanagement.domain.order.OrderCreationRepository
+import com.nizamkhadijah.laundrymanagement.domain.order.OrderCreationResult
+import com.nizamkhadijah.laundrymanagement.domain.order.OrderItemWeightInput
+import com.nizamkhadijah.laundrymanagement.domain.order.OrderListResult
+import com.nizamkhadijah.laundrymanagement.domain.order.OrderReadRepository
+import com.nizamkhadijah.laundrymanagement.domain.order.OrderSummaryItem
+import com.nizamkhadijah.laundrymanagement.domain.order.ResolvedOrderItemMaster
+import java.util.UUID
+import java.util.concurrent.atomic.AtomicLong
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+
+class OrderCreationViewModel(
+    private val customerRepository: CustomerRepository,
+    private val serviceCatalogRepository: ServiceCatalogRepository,
+    private val orderCreationCalculator: OrderCreationCalculator,
+    private val orderCreationRepository: OrderCreationRepository,
+    private val orderReadRepository: OrderReadRepository? = null,
+    private val uuidProvider: () -> String = { UUID.randomUUID().toString() }
+) : ViewModel() {
+
+    private val _uiState = MutableStateFlow(OrderCreationUiState())
+    val uiState: StateFlow<OrderCreationUiState> = _uiState.asStateFlow()
+
+    private val customerLoadVersion = AtomicLong(0L)
+    private val catalogLoadVersion = AtomicLong(0L)
+    private val ordersLoadVersion = AtomicLong(0L)
+
+    private var customerSearchJob: Job? = null
+    private var catalogLoadJob: Job? = null
+    private var ordersLoadJob: Job? = null
+    private var submitJob: Job? = null
+
+    @Volatile
+    private var submissionInFlight: Boolean = false
+
+    fun syncSessionContext(activeUser: User?) {
+        val nextBiz = activeUser?.businessId?.trim().orEmpty()
+        val nextActor = activeUser?.id?.trim().orEmpty()
+        _uiState.update { current ->
+            if (current.activeBusinessId == nextBiz && current.activeActorId == nextActor) {
+                current
+            } else {
+                current.copy(
+                    activeBusinessId = nextBiz,
+                    activeActorId = nextActor
+                )
+            }
+        }
+    }
+
+    fun ensureOrdersLoaded() {
+        val state = _uiState.value
+        if (!state.hasLoadedOrders && !state.isOrdersLoading) {
+            refreshOrdersList()
+        }
+    }
+
+    fun refreshOrdersList() {
+        if (orderReadRepository == null) {
+            _uiState.update {
+                it.copy(
+                    isOrdersLoading = false,
+                    hasLoadedOrders = true,
+                    ordersLoadError = null
+                )
+            }
+            return
+        }
+        val version = ordersLoadVersion.incrementAndGet()
+        ordersLoadJob?.cancel()
+        _uiState.update {
+            it.copy(
+                isOrdersLoading = true,
+                ordersLoadError = null
+            )
+        }
+        ordersLoadJob = viewModelScope.launch {
+            try {
+                val result = orderReadRepository.listOrders(limit = 50, offset = 0)
+                if (ordersLoadVersion.get() != version) return@launch
+                when (result) {
+                    is OrderListResult.Success -> {
+                        _uiState.update {
+                            it.copy(
+                                ordersList = result.orders,
+                                isOrdersLoading = false,
+                                hasLoadedOrders = true,
+                                ordersLoadError = null
+                            )
+                        }
+                    }
+                    OrderListResult.UnauthenticatedSession,
+                    OrderListResult.InvalidSession -> {
+                        _uiState.update {
+                            it.copy(
+                                ordersList = emptyList(),
+                                isOrdersLoading = false,
+                                hasLoadedOrders = true,
+                                ordersLoadError = "Sesi login tidak aktif. Silakan masuk ulang."
+                            )
+                        }
+                    }
+                    is OrderListResult.DatabaseError -> {
+                        _uiState.update {
+                            it.copy(
+                                isOrdersLoading = false,
+                                hasLoadedOrders = true,
+                                ordersLoadError = result.message
+                            )
+                        }
+                    }
+                }
+            } catch (e: CancellationException) {
+                throw e
+            }
+        }
+    }
+
+    fun openCreateOrder(activeUser: User?) {
+        if (submissionInFlight) return
+        val businessId = activeUser?.businessId?.trim().orEmpty()
+        val actorId = activeUser?.id?.trim().orEmpty()
+        _uiState.update { current ->
+            val resolvedBiz = businessId.ifEmpty { current.activeBusinessId }
+            val resolvedActor = actorId.ifEmpty { current.activeActorId }
+            current.copy(
+                isCreatingOrder = true,
+                activeBusinessId = resolvedBiz,
+                activeActorId = resolvedActor,
+                draftIdempotencyKey = uuidProvider(),
+                customerSearchQuery = "",
+                selectedCustomer = null,
+                isCustomerPickerExpanded = true,
+                draftItems = listOf(OrderDraftItemUiState(lineId = uuidProvider())),
+                selectedManualOrderFeeIds = emptySet(),
+                excludedOptionalAutoOrderFeeIds = emptySet(),
+                notesInput = "",
+                previewPlan = null,
+                previewErrorMessage = null,
+                submitErrorMessage = null,
+                isIdempotencyConflict = false,
+                submissionSuccess = null
+            )
+        }
+        loadActiveCustomers(reset = true)
+        loadActiveCatalog()
+    }
+
+    fun startAnotherOrder() {
+        if (submissionInFlight) return
+        val state = _uiState.value
+        _uiState.update { current ->
+            current.copy(
+                isCreatingOrder = true,
+                draftIdempotencyKey = uuidProvider(),
+                customerSearchQuery = "",
+                selectedCustomer = null,
+                isCustomerPickerExpanded = true,
+                draftItems = listOf(OrderDraftItemUiState(lineId = uuidProvider())),
+                selectedManualOrderFeeIds = emptySet(),
+                excludedOptionalAutoOrderFeeIds = emptySet(),
+                notesInput = "",
+                previewPlan = null,
+                previewErrorMessage = null,
+                submitErrorMessage = null,
+                isIdempotencyConflict = false,
+                submissionSuccess = null
+            )
+        }
+        if (state.customers.isEmpty() || state.customersErrorMessage != null) {
+            loadActiveCustomers(reset = true)
+        }
+        if (state.catalogSnapshot == null || state.catalogErrorMessage != null) {
+            loadActiveCatalog()
+        }
+    }
+
+    fun closeCreateOrder() {
+        if (submissionInFlight) return
+        customerSearchJob?.cancel()
+        catalogLoadJob?.cancel()
+        customerLoadVersion.incrementAndGet()
+        catalogLoadVersion.incrementAndGet()
+        _uiState.update { current ->
+            current.copy(
+                isCreatingOrder = false,
+                customerSearchQuery = "",
+                selectedCustomer = null,
+                isCustomerPickerExpanded = true,
+                draftItems = emptyList(),
+                selectedManualOrderFeeIds = emptySet(),
+                excludedOptionalAutoOrderFeeIds = emptySet(),
+                notesInput = "",
+                previewPlan = null,
+                previewErrorMessage = null,
+                submitErrorMessage = null,
+                isIdempotencyConflict = false,
+                submissionSuccess = null
+            )
+        }
+        refreshOrdersList()
+    }
+
+    fun retryLoadCustomers() {
+        loadActiveCustomers(reset = true)
+    }
+
+    fun loadMoreCustomers() {
+        val state = _uiState.value
+        if (state.isCustomersLoading || state.isCustomersLoadingMore || !state.hasMoreCustomers) return
+        loadActiveCustomers(reset = false)
+    }
+
+    fun onCustomerSearchQueryChange(query: String) {
+        _uiState.update {
+            it.copy(
+                customerSearchQuery = query,
+                isCustomerPickerExpanded = true,
+                submitErrorMessage = null
+            )
+        }
+        customerSearchJob?.cancel()
+        customerSearchJob = viewModelScope.launch {
+            delay(200L)
+            loadActiveCustomers(reset = true)
+        }
+    }
+
+    fun toggleCustomerPickerExpanded(expanded: Boolean) {
+        _uiState.update {
+            it.copy(isCustomerPickerExpanded = expanded)
+        }
+    }
+
+    fun selectCustomer(customer: Customer) {
+        if (customer.status != CustomerStatus.ACTIVE) {
+            _uiState.update {
+                it.copy(submitErrorMessage = "Hanya pelanggan aktif yang dapat dipilih untuk pesanan baru.")
+            }
+            return
+        }
+        _uiState.update { current ->
+            val resolvedBiz = current.activeBusinessId.ifEmpty { customer.businessId }
+            current.copy(
+                activeBusinessId = resolvedBiz,
+                selectedCustomer = customer,
+                isCustomerPickerExpanded = false,
+                submitErrorMessage = null,
+                isIdempotencyConflict = false
+            )
+        }
+    }
+
+    fun retryLoadCatalog() {
+        loadActiveCatalog()
+    }
+
+    fun addDraftItem() {
+        if (submissionInFlight) return
+        updateDraftAndRecalculate { current ->
+            current.copy(
+                draftItems = current.draftItems + OrderDraftItemUiState(lineId = uuidProvider()),
+                submitErrorMessage = null,
+                isIdempotencyConflict = false
+            )
+        }
+    }
+
+    fun removeDraftItem(lineId: String) {
+        if (submissionInFlight) return
+        updateDraftAndRecalculate { current ->
+            val remaining = current.draftItems.filterNot { it.lineId == lineId }
+            current.copy(
+                draftItems = remaining,
+                submitErrorMessage = null,
+                isIdempotencyConflict = false
+            )
+        }
+    }
+
+    fun selectItemService(lineId: String, serviceId: String) {
+        if (submissionInFlight) return
+        updateDraftAndRecalculate { current ->
+            val service = current.activeServices.firstOrNull { it.id == serviceId }
+                ?: return@updateDraftAndRecalculate current
+            val resolvedBiz = current.activeBusinessId.ifEmpty { service.businessId }
+            val updatedItems = current.draftItems.map { item ->
+                if (item.lineId != lineId) {
+                    item
+                } else {
+                    val isServiceChanged = item.serviceId != service.id
+                    item.copy(
+                        serviceId = service.id,
+                        variantId = if (isServiceChanged) null else item.variantId,
+                        weightKgInput = if (service.unitCode == ServiceUnitCode.KG) {
+                            if (isServiceChanged) "" else item.weightKgInput
+                        } else {
+                            ""
+                        },
+                        quantityInput = if (service.unitCode == ServiceUnitCode.KG ||
+                            service.pricingMode == ServicePricingMode.FIXED
+                        ) {
+                            "1"
+                        } else if (isServiceChanged) {
+                            "1"
+                        } else {
+                            item.quantityInput
+                        },
+                        selectedManualFeeIds = if (isServiceChanged) emptySet() else item.selectedManualFeeIds,
+                        excludedOptionalAutoFeeIds = if (isServiceChanged) {
+                            emptySet()
+                        } else {
+                            item.excludedOptionalAutoFeeIds
+                        }
+                    )
+                }
+            }
+            current.copy(
+                activeBusinessId = resolvedBiz,
+                draftItems = updatedItems,
+                submitErrorMessage = null,
+                isIdempotencyConflict = false
+            )
+        }
+    }
+
+    fun selectItemVariant(lineId: String, variantId: String?) {
+        if (submissionInFlight) return
+        updateDraftAndRecalculate { current ->
+            val updatedItems = current.draftItems.map { item ->
+                if (item.lineId != lineId) {
+                    item
+                } else {
+                    val serviceId = item.serviceId
+                    val validVariantId = if (variantId == null || serviceId == null) {
+                        null
+                    } else {
+                        current.activeVariantsByServiceId[serviceId]
+                            .orEmpty()
+                            .firstOrNull { it.id == variantId }
+                            ?.id
+                    }
+                    item.copy(variantId = validVariantId)
+                }
+            }
+            current.copy(
+                draftItems = updatedItems,
+                submitErrorMessage = null,
+                isIdempotencyConflict = false
+            )
+        }
+    }
+
+    fun onItemWeightKgChange(lineId: String, rawWeight: String) {
+        if (submissionInFlight) return
+        updateDraftAndRecalculate { current ->
+            current.copy(
+                draftItems = current.draftItems.map { item ->
+                    if (item.lineId == lineId) item.copy(weightKgInput = rawWeight) else item
+                },
+                submitErrorMessage = null,
+                isIdempotencyConflict = false
+            )
+        }
+    }
+
+    fun onItemQuantityChange(lineId: String, rawQuantity: String) {
+        if (submissionInFlight) return
+        val filtered = rawQuantity.filter { it.isDigit() }
+        updateDraftAndRecalculate { current ->
+            current.copy(
+                draftItems = current.draftItems.map { item ->
+                    if (item.lineId != lineId) {
+                        item
+                    } else {
+                        val service = current.activeServices.firstOrNull { it.id == item.serviceId }
+                        val nextQty = if (service?.pricingMode == ServicePricingMode.FIXED ||
+                            service?.unitCode == ServiceUnitCode.KG
+                        ) {
+                            "1"
+                        } else {
+                            filtered
+                        }
+                        item.copy(quantityInput = nextQty)
+                    }
+                },
+                submitErrorMessage = null,
+                isIdempotencyConflict = false
+            )
+        }
+    }
+
+    fun stepItemQuantity(lineId: String, delta: Int) {
+        if (submissionInFlight) return
+        updateDraftAndRecalculate { current ->
+            current.copy(
+                draftItems = current.draftItems.map { item ->
+                    if (item.lineId != lineId) {
+                        item
+                    } else {
+                        val service = current.activeServices.firstOrNull { it.id == item.serviceId }
+                        if (service == null ||
+                            service.unitCode == ServiceUnitCode.KG ||
+                            service.pricingMode == ServicePricingMode.FIXED
+                        ) {
+                            item.copy(quantityInput = "1")
+                        } else {
+                            val existing = item.quantityInput.toIntOrNull() ?: 1
+                            val next = (existing + delta).coerceAtLeast(1)
+                            item.copy(quantityInput = next.toString())
+                        }
+                    }
+                },
+                submitErrorMessage = null,
+                isIdempotencyConflict = false
+            )
+        }
+    }
+
+    fun toggleItemFee(lineId: String, feeId: String) {
+        if (submissionInFlight) return
+        updateDraftAndRecalculate { current ->
+            val updatedItems = current.draftItems.map { item ->
+                if (item.lineId != lineId) {
+                    item
+                } else {
+                    val serviceId = item.serviceId ?: return@map item
+                    val fee = current.activeItemFeesByServiceId[serviceId]
+                        .orEmpty()
+                        .firstOrNull { it.id == feeId }
+                        ?: return@map item
+
+                    when (fee.applicationMode) {
+                        FeeApplicationMode.AUTOMATIC -> {
+                            if (!fee.isOptional) {
+                                item
+                            } else {
+                                val nextExcluded = if (fee.id in item.excludedOptionalAutoFeeIds) {
+                                    item.excludedOptionalAutoFeeIds - fee.id
+                                } else {
+                                    item.excludedOptionalAutoFeeIds + fee.id
+                                }
+                                item.copy(excludedOptionalAutoFeeIds = nextExcluded)
+                            }
+                        }
+                        FeeApplicationMode.MANUAL -> {
+                            val nextSelected = if (fee.id in item.selectedManualFeeIds) {
+                                item.selectedManualFeeIds - fee.id
+                            } else {
+                                item.selectedManualFeeIds + fee.id
+                            }
+                            item.copy(selectedManualFeeIds = nextSelected)
+                        }
+                    }
+                }
+            }
+            current.copy(
+                draftItems = updatedItems,
+                submitErrorMessage = null,
+                isIdempotencyConflict = false
+            )
+        }
+    }
+
+    fun toggleOrderFee(feeId: String) {
+        if (submissionInFlight) return
+        updateDraftAndRecalculate { current ->
+            val fee = current.activeOrderFees.firstOrNull { it.id == feeId }
+                ?: return@updateDraftAndRecalculate current
+            when (fee.applicationMode) {
+                FeeApplicationMode.AUTOMATIC -> {
+                    if (!fee.isOptional) {
+                        current
+                    } else {
+                        val nextExcluded = if (fee.id in current.excludedOptionalAutoOrderFeeIds) {
+                            current.excludedOptionalAutoOrderFeeIds - fee.id
+                        } else {
+                            current.excludedOptionalAutoOrderFeeIds + fee.id
+                        }
+                        current.copy(
+                            excludedOptionalAutoOrderFeeIds = nextExcluded,
+                            submitErrorMessage = null,
+                            isIdempotencyConflict = false
+                        )
+                    }
+                }
+                FeeApplicationMode.MANUAL -> {
+                    val nextSelected = if (fee.id in current.selectedManualOrderFeeIds) {
+                        current.selectedManualOrderFeeIds - fee.id
+                    } else {
+                        current.selectedManualOrderFeeIds + fee.id
+                    }
+                    current.copy(
+                        selectedManualOrderFeeIds = nextSelected,
+                        submitErrorMessage = null,
+                        isIdempotencyConflict = false
+                    )
+                }
+            }
+        }
+    }
+
+    fun onNotesChange(notes: String) {
+        if (submissionInFlight) return
+        _uiState.update {
+            it.copy(
+                notesInput = notes,
+                submitErrorMessage = null,
+                isIdempotencyConflict = false
+            )
+        }
+    }
+
+    fun regenerateIdempotencyKeyAfterConflict() {
+        if (submissionInFlight) return
+        _uiState.update {
+            it.copy(
+                draftIdempotencyKey = uuidProvider(),
+                isIdempotencyConflict = false,
+                submitErrorMessage = null
+            )
+        }
+    }
+
+    fun dismissSubmitError() {
+        _uiState.update {
+            it.copy(
+                submitErrorMessage = null,
+                isIdempotencyConflict = false
+            )
+        }
+    }
+
+    fun submitOrder() {
+        if (submissionInFlight) return
+        val snapshot = recalculateState(_uiState.value)
+        _uiState.value = snapshot
+
+        val customer = snapshot.selectedCustomer
+        if (customer == null) {
+            _uiState.update {
+                it.copy(submitErrorMessage = "Silakan pilih pelanggan aktif terlebih dahulu.")
+            }
+            return
+        }
+        if (snapshot.draftItems.isEmpty()) {
+            _uiState.update {
+                it.copy(submitErrorMessage = "Pesanan harus memiliki minimal satu layanan.")
+            }
+            return
+        }
+        val firstInvalidItem = snapshot.draftItems.firstOrNull {
+            it.serviceId == null || it.inputErrorMessage != null
+        }
+        if (firstInvalidItem != null) {
+            _uiState.update {
+                it.copy(
+                    submitErrorMessage = firstInvalidItem.inputErrorMessage
+                        ?: "Lengkapi layanan dan jumlah/berat pada setiap baris pesanan."
+                )
+            }
+            return
+        }
+        if (snapshot.previewPlan == null || snapshot.previewErrorMessage != null) {
+            _uiState.update {
+                it.copy(
+                    submitErrorMessage = snapshot.previewErrorMessage
+                        ?: "Rincian perhitungan pesanan belum valid."
+                )
+            }
+            return
+        }
+
+        val businessId = snapshot.activeBusinessId.ifEmpty { customer.businessId }
+        val idempotencyKey = snapshot.draftIdempotencyKey.ifBlank { uuidProvider() }
+        val request = buildOrderCreateRequest(
+            state = snapshot.copy(
+                activeBusinessId = businessId,
+                draftIdempotencyKey = idempotencyKey
+            ),
+            customerId = customer.id
+        ) ?: run {
+            _uiState.update {
+                it.copy(submitErrorMessage = "Data pesanan belum lengkap untuk disimpan.")
+            }
+            return
+        }
+
+        submissionInFlight = true
+        _uiState.update {
+            it.copy(
+                activeBusinessId = businessId,
+                draftIdempotencyKey = idempotencyKey,
+                isSubmitting = true,
+                submitErrorMessage = null,
+                isIdempotencyConflict = false
+            )
+        }
+
+        submitJob = viewModelScope.launch {
+            try {
+                when (val result = orderCreationRepository.createOrder(request)) {
+                    is OrderCreationResult.Created -> {
+                        val summary = result.order.toSummaryItem(customer)
+                        _uiState.update { current ->
+                            current.copy(
+                                isSubmitting = false,
+                                submitErrorMessage = null,
+                                isIdempotencyConflict = false,
+                                ordersList = mergeOrderSummary(current.ordersList, summary),
+                                submissionSuccess = OrderSubmissionSuccessUiState(
+                                    order = result.order,
+                                    customerName = customer.name,
+                                    customerNumber = customer.customerNumber,
+                                    isIdempotentReplay = false,
+                                    entitlementMode = result.entitlementMode
+                                )
+                            )
+                        }
+                    }
+                    is OrderCreationResult.IdempotentReplay -> {
+                        val summary = result.order.toSummaryItem(customer)
+                        _uiState.update { current ->
+                            current.copy(
+                                isSubmitting = false,
+                                submitErrorMessage = null,
+                                isIdempotencyConflict = false,
+                                ordersList = mergeOrderSummary(current.ordersList, summary),
+                                submissionSuccess = OrderSubmissionSuccessUiState(
+                                    order = result.order,
+                                    customerName = customer.name,
+                                    customerNumber = customer.customerNumber,
+                                    isIdempotentReplay = true,
+                                    entitlementMode = null
+                                )
+                            )
+                        }
+                    }
+                    is OrderCreationResult.IdempotencyConflict -> {
+                        _uiState.update {
+                            it.copy(
+                                isSubmitting = false,
+                                isIdempotencyConflict = true,
+                                submitErrorMessage = result.message
+                            )
+                        }
+                    }
+                    is OrderCreationResult.ValidationFailure -> {
+                        _uiState.update {
+                            it.copy(
+                                isSubmitting = false,
+                                submitErrorMessage = result.message
+                            )
+                        }
+                    }
+                    is OrderCreationResult.AuthorizationFailure -> {
+                        _uiState.update {
+                            it.copy(
+                                isSubmitting = false,
+                                submitErrorMessage = result.message
+                            )
+                        }
+                    }
+                    is OrderCreationResult.EntitlementFailure -> {
+                        _uiState.update {
+                            it.copy(
+                                isSubmitting = false,
+                                submitErrorMessage = result.message
+                            )
+                        }
+                    }
+                    is OrderCreationResult.InsufficientCredit -> {
+                        _uiState.update {
+                            it.copy(
+                                isSubmitting = false,
+                                submitErrorMessage = result.message
+                            )
+                        }
+                    }
+                    is OrderCreationResult.TransactionFailure -> {
+                        _uiState.update {
+                            it.copy(
+                                isSubmitting = false,
+                                submitErrorMessage = result.message
+                            )
+                        }
+                    }
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } finally {
+                submissionInFlight = false
+            }
+        }
+    }
+
+    fun resetForSessionChange() {
+        customerLoadVersion.incrementAndGet()
+        catalogLoadVersion.incrementAndGet()
+        ordersLoadVersion.incrementAndGet()
+        customerSearchJob?.cancel()
+        catalogLoadJob?.cancel()
+        ordersLoadJob?.cancel()
+        submitJob?.cancel()
+        submissionInFlight = false
+        _uiState.value = OrderCreationUiState()
+    }
+
+    override fun onCleared() {
+        customerSearchJob?.cancel()
+        catalogLoadJob?.cancel()
+        ordersLoadJob?.cancel()
+        submitJob?.cancel()
+        submissionInFlight = false
+        super.onCleared()
+    }
+
+    private fun loadActiveCustomers(reset: Boolean) {
+        val currentState = _uiState.value
+        val targetPage = if (reset) 0 else currentState.customersPage + 1
+        val query = currentState.customerSearchQuery.trim()
+        val version = customerLoadVersion.incrementAndGet()
+
+        _uiState.update {
+            it.copy(
+                isCustomersLoading = reset,
+                isCustomersLoadingMore = !reset,
+                isCustomerPermissionDenied = false,
+                customersErrorMessage = null
+            )
+        }
+
+        viewModelScope.launch {
+            try {
+                val result = customerRepository.listCustomers(
+                    query = query,
+                    statusFilter = CustomerStatusFilter.ACTIVE,
+                    page = targetPage,
+                    pageSize = CustomerRepository.DEFAULT_PAGE_SIZE
+                )
+                if (customerLoadVersion.get() != version) return@launch
+
+                when (result) {
+                    is CustomerPageResult.Success -> {
+                        val activeOnly = result.page.items.filter { it.status == CustomerStatus.ACTIVE }
+                        _uiState.update { state ->
+                            val combined = if (reset) {
+                                activeOnly
+                            } else {
+                                val existingIds = state.customers.mapTo(HashSet()) { it.id }
+                                state.customers + activeOnly.filter { it.id !in existingIds }
+                            }
+                            val resolvedBiz = state.activeBusinessId.ifEmpty {
+                                combined.firstOrNull()?.businessId.orEmpty()
+                            }
+                            state.copy(
+                                activeBusinessId = resolvedBiz,
+                                customers = combined,
+                                customersPage = result.page.page,
+                                hasMoreCustomers = result.page.hasMore,
+                                isCustomersLoading = false,
+                                isCustomersLoadingMore = false,
+                                isCustomerPermissionDenied = false,
+                                customersErrorMessage = null
+                            )
+                        }
+                    }
+                    CustomerPageResult.PermissionDenied -> {
+                        _uiState.update {
+                            it.copy(
+                                customers = emptyList(),
+                                hasMoreCustomers = false,
+                                isCustomersLoading = false,
+                                isCustomersLoadingMore = false,
+                                isCustomerPermissionDenied = true,
+                                customersErrorMessage = "Akun Anda belum memiliki izin melihat daftar pelanggan."
+                            )
+                        }
+                    }
+                    CustomerPageResult.UnauthenticatedSession,
+                    CustomerPageResult.InvalidSession -> {
+                        _uiState.update {
+                            it.copy(
+                                customers = emptyList(),
+                                hasMoreCustomers = false,
+                                isCustomersLoading = false,
+                                isCustomersLoadingMore = false,
+                                customersErrorMessage = "Sesi pengguna tidak aktif atau tidak valid."
+                            )
+                        }
+                    }
+                    is CustomerPageResult.DatabaseError -> {
+                        _uiState.update {
+                            it.copy(
+                                isCustomersLoading = false,
+                                isCustomersLoadingMore = false,
+                                customersErrorMessage = result.message
+                            )
+                        }
+                    }
+                }
+            } catch (e: CancellationException) {
+                throw e
+            }
+        }
+    }
+
+    private fun loadActiveCatalog() {
+        val version = catalogLoadVersion.incrementAndGet()
+        catalogLoadJob?.cancel()
+        _uiState.update {
+            it.copy(
+                isCatalogLoading = true,
+                catalogErrorMessage = null
+            )
+        }
+        catalogLoadJob = viewModelScope.launch {
+            try {
+                val result = serviceCatalogRepository.getCatalogSnapshot()
+                if (catalogLoadVersion.get() != version) return@launch
+                when (result) {
+                    is ServiceCatalogQueryResult.Success -> {
+                        applyLoadedCatalog(result.snapshot)
+                    }
+                    ServiceCatalogQueryResult.UnauthenticatedSession,
+                    ServiceCatalogQueryResult.InvalidSession -> {
+                        _uiState.update {
+                            it.copy(
+                                isCatalogLoading = false,
+                                catalogSnapshot = null,
+                                activeServices = emptyList(),
+                                activeVariantsByServiceId = emptyMap(),
+                                activeItemFeesByServiceId = emptyMap(),
+                                activeOrderFees = emptyList(),
+                                catalogErrorMessage = "Sesi pengguna tidak aktif untuk memuat katalog layanan."
+                            )
+                        }
+                    }
+                    is ServiceCatalogQueryResult.DatabaseError -> {
+                        _uiState.update {
+                            it.copy(
+                                isCatalogLoading = false,
+                                catalogErrorMessage = result.message
+                            )
+                        }
+                    }
+                }
+            } catch (e: CancellationException) {
+                throw e
+            }
+        }
+    }
+
+    private fun applyLoadedCatalog(snapshot: ServiceCatalogSnapshot) {
+        val activeCategoryIds = snapshot.categories
+            .filter { it.status == CatalogStatus.ACTIVE }
+            .mapTo(HashSet()) { it.id }
+
+        val activeServices = snapshot.services.filter { service ->
+            service.status == CatalogStatus.ACTIVE && service.categoryId in activeCategoryIds
+        }
+
+        val activeVariantsByServiceId = HashMap<String, List<ServiceVariant>>(activeServices.size)
+        val activeItemFeesByServiceId = HashMap<String, List<ServiceAdditionalFee>>(activeServices.size)
+
+        val activeItemFees = snapshot.additionalFees.filter { fee ->
+            fee.status == CatalogStatus.ACTIVE &&
+                fee.applicabilityScope == FeeApplicabilityScope.SERVICE_ITEM
+        }
+
+        for (service in activeServices) {
+            val activeVariants = snapshot.variantsByServiceId[service.id]
+                .orEmpty()
+                .filter { variant ->
+                    variant.status == CatalogStatus.ACTIVE &&
+                        variant.businessId == service.businessId &&
+                        variant.serviceId == service.id
+                }
+            activeVariantsByServiceId[service.id] = activeVariants
+            activeItemFeesByServiceId[service.id] = activeItemFees.filter { fee ->
+                fee.businessId == service.businessId &&
+                    (fee.serviceId == null || fee.serviceId == service.id)
+            }
+        }
+
+        val activeOrderFees = snapshot.additionalFees.filter { fee ->
+            fee.status == CatalogStatus.ACTIVE &&
+                fee.applicabilityScope == FeeApplicabilityScope.ORDER &&
+                fee.serviceId == null
+        }
+
+        _uiState.update { current ->
+            val resolvedBiz = current.activeBusinessId.ifEmpty {
+                activeServices.firstOrNull()?.businessId.orEmpty()
+            }
+            val nextState = current.copy(
+                activeBusinessId = resolvedBiz,
+                isCatalogLoading = false,
+                catalogErrorMessage = null,
+                catalogSnapshot = snapshot,
+                activeServices = activeServices,
+                activeVariantsByServiceId = activeVariantsByServiceId,
+                activeItemFeesByServiceId = activeItemFeesByServiceId,
+                activeOrderFees = activeOrderFees
+            )
+            recalculateState(nextState)
+        }
+    }
+
+    private inline fun updateDraftAndRecalculate(
+        transform: (OrderCreationUiState) -> OrderCreationUiState
+    ) {
+        _uiState.update { current ->
+            recalculateState(transform(current))
+        }
+    }
+
+    private fun recalculateState(state: OrderCreationUiState): OrderCreationUiState {
+        if (!state.isCreatingOrder) return state
+        if (state.draftItems.isEmpty()) {
+            return state.copy(
+                previewPlan = null,
+                previewErrorMessage = if (state.activeServices.isEmpty()) {
+                    null
+                } else {
+                    "Tambahkan minimal satu layanan untuk menghitung total pesanan."
+                }
+            )
+        }
+
+        val servicesById = state.activeServices.associateBy { it.id }
+        val validatedDraftItems = state.draftItems.map { item ->
+            val service = item.serviceId?.let { servicesById[it] }
+            if (service == null) {
+                item.copy(inputErrorMessage = "Pilih layanan terlebih dahulu.")
+            } else {
+                val error = validateLineInputs(item, service)
+                item.copy(inputErrorMessage = error)
+            }
+        }
+
+        val hasIncompleteLine = validatedDraftItems.any {
+            it.serviceId == null || it.inputErrorMessage != null
+        }
+        if (hasIncompleteLine) {
+            return state.copy(
+                draftItems = validatedDraftItems,
+                previewPlan = null,
+                previewErrorMessage = null
+            )
+        }
+
+        val previewCustomerId = state.selectedCustomer?.id ?: PREVIEW_CUSTOMER_PLACEHOLDER
+        val previewBusinessId = state.activeBusinessId
+            .ifEmpty { state.selectedCustomer?.businessId.orEmpty() }
+            .ifEmpty { state.activeServices.firstOrNull()?.businessId ?: PREVIEW_BUSINESS_PLACEHOLDER }
+
+        val previewRequest = buildOrderCreateRequest(
+            state = state.copy(
+                activeBusinessId = previewBusinessId,
+                draftItems = validatedDraftItems
+            ),
+            customerId = previewCustomerId
+        ) ?: return state.copy(
+            draftItems = validatedDraftItems,
+            previewPlan = null,
+            previewErrorMessage = "Input pesanan tidak valid."
+        )
+
+        val validatedInput = when (val pure = orderCreationCalculator.validatePureInput(previewRequest)) {
+            is OrderCreationCalculator.PureInputValidationResult.Valid -> pure.validated
+            is OrderCreationCalculator.PureInputValidationResult.Invalid -> {
+                return state.copy(
+                    draftItems = validatedDraftItems,
+                    previewPlan = null,
+                    previewErrorMessage = pure.message
+                )
+            }
+        }
+
+        val resolvedItems = ArrayList<ResolvedOrderItemMaster>(validatedInput.items.size)
+        for (validatedItem in validatedInput.items) {
+            val service = servicesById[validatedItem.serviceId]
+                ?: return state.copy(
+                    draftItems = validatedDraftItems,
+                    previewPlan = null,
+                    previewErrorMessage = "Layanan tidak ditemukan atau tidak aktif."
+                )
+            val variant = validatedItem.variantId?.let { vid ->
+                state.activeVariantsByServiceId[service.id]
+                    .orEmpty()
+                    .firstOrNull { it.id == vid }
+                    ?: return state.copy(
+                        draftItems = validatedDraftItems,
+                        previewPlan = null,
+                        previewErrorMessage = "Varian yang dipilih tidak valid untuk layanan ${service.name}."
+                    )
+            }
+            val itemFees = resolveAppliedItemFees(
+                allServiceFees = state.activeItemFeesByServiceId[service.id].orEmpty(),
+                selectedFeeIds = validatedItem.selectedServiceFeeIds,
+                excludedOptionalAutoFeeIds = validatedItem.excludedOptionalAutoFeeIds
+            )
+            resolvedItems.add(
+                ResolvedOrderItemMaster(
+                    item = validatedItem,
+                    service = service,
+                    variant = variant,
+                    appliedServiceFees = itemFees
+                )
+            )
+        }
+
+        val appliedOrderFees = resolveAppliedOrderFees(
+            allOrderFees = state.activeOrderFees,
+            selectedOrderFeeIds = validatedInput.selectedOrderFeeIds,
+            excludedOptionalAutoOrderFeeIds = validatedInput.excludedOptionalAutoOrderFeeIds
+        )
+
+        return when (
+            val calcResult = orderCreationCalculator.calculateOrder(
+                resolvedItems = resolvedItems,
+                appliedOrderFees = appliedOrderFees,
+                manualOrderAdjustments = validatedInput.manualOrderAdjustments,
+                actorUserId = state.activeActorId.ifEmpty { PREVIEW_ACTOR_PLACEHOLDER }
+            )
+        ) {
+            is OrderCreationCalculator.CalculationResult.Calculated -> {
+                state.copy(
+                    draftItems = validatedDraftItems,
+                    previewPlan = calcResult.plan,
+                    previewErrorMessage = null
+                )
+            }
+            is OrderCreationCalculator.CalculationResult.Failed -> {
+                state.copy(
+                    draftItems = validatedDraftItems,
+                    previewPlan = null,
+                    previewErrorMessage = calcResult.message
+                )
+            }
+        }
+    }
+
+    private fun validateLineInputs(
+        item: OrderDraftItemUiState,
+        service: ServiceItem
+    ): String? {
+        return if (service.unitCode == ServiceUnitCode.KG) {
+            val raw = item.weightKgInput.trim()
+            if (raw.isEmpty()) {
+                "Masukkan berat aktual (kg) untuk ${service.name}."
+            } else if (OrderCreationCalculator.parseKilogramsExactToGramsOrNull(raw) == null) {
+                "Format berat kg tidak valid (maksimal 3 angka desimal dan > 0)."
+            } else {
+                null
+            }
+        } else {
+            val qty = item.quantityInput.trim().toLongOrNull()
+            when {
+                qty == null || qty <= 0L || qty > Int.MAX_VALUE.toLong() ->
+                    "Jumlah satuan harus bilangan bulat positif."
+                service.pricingMode == ServicePricingMode.FIXED && qty != 1L ->
+                    "Layanan harga tetap wajib berjumlah 1."
+                else -> null
+            }
+        }
+    }
+
+    private fun buildOrderCreateRequest(
+        state: OrderCreationUiState,
+        customerId: String
+    ): OrderCreateRequest? {
+        val servicesById = state.activeServices.associateBy { it.id }
+        val itemInputs = ArrayList<OrderCreateItemInput>(state.draftItems.size)
+        for (draftItem in state.draftItems) {
+            val serviceId = draftItem.serviceId ?: return null
+            val service = servicesById[serviceId] ?: return null
+            val isKg = service.unitCode == ServiceUnitCode.KG
+            val qty = if (isKg || service.pricingMode == ServicePricingMode.FIXED) {
+                1L
+            } else {
+                draftItem.quantityInput.trim().toLongOrNull() ?: return null
+            }
+            val weightInput = if (isKg) {
+                OrderItemWeightInput.KilogramsText(draftItem.weightKgInput.trim())
+            } else {
+                null
+            }
+            itemInputs.add(
+                OrderCreateItemInput(
+                    serviceId = service.id,
+                    variantId = draftItem.variantId,
+                    quantity = qty,
+                    weightInput = weightInput,
+                    manualPriceOverride = null,
+                    selectedServiceFeeIds = draftItem.selectedManualFeeIds.sorted(),
+                    excludedOptionalAutoFeeIds = draftItem.excludedOptionalAutoFeeIds.sorted(),
+                    manualAdjustments = emptyList()
+                )
+            )
+        }
+
+        return OrderCreateRequest(
+            businessId = state.activeBusinessId,
+            customerId = customerId,
+            idempotencyKey = state.draftIdempotencyKey.ifBlank { uuidProvider() },
+            items = itemInputs,
+            selectedOrderFeeIds = state.selectedManualOrderFeeIds.sorted(),
+            excludedOptionalAutoOrderFeeIds = state.excludedOptionalAutoOrderFeeIds.sorted(),
+            manualOrderAdjustments = emptyList(),
+            estimatedCompletionAtUtcMillis = null,
+            notes = state.notesInput.trim().takeIf { it.isNotEmpty() }
+        )
+    }
+
+    private fun resolveAppliedItemFees(
+        allServiceFees: List<ServiceAdditionalFee>,
+        selectedFeeIds: List<String>,
+        excludedOptionalAutoFeeIds: List<String>
+    ): List<ServiceAdditionalFee> {
+        val feesById = allServiceFees.associateBy { it.id }
+        val result = ArrayList<ServiceAdditionalFee>()
+        val includedIds = HashSet<String>()
+
+        for (id in selectedFeeIds) {
+            val fee = feesById[id] ?: continue
+            if (includedIds.add(fee.id)) {
+                result.add(fee)
+            }
+        }
+        val excludedSet = excludedOptionalAutoFeeIds.toSet()
+        for (fee in allServiceFees) {
+            if (fee.applicationMode == FeeApplicationMode.AUTOMATIC &&
+                fee.id !in excludedSet &&
+                includedIds.add(fee.id)
+            ) {
+                result.add(fee)
+            }
+        }
+        return result
+    }
+
+    private fun resolveAppliedOrderFees(
+        allOrderFees: List<ServiceAdditionalFee>,
+        selectedOrderFeeIds: List<String>,
+        excludedOptionalAutoOrderFeeIds: List<String>
+    ): List<ServiceAdditionalFee> {
+        val feesById = allOrderFees.associateBy { it.id }
+        val result = ArrayList<ServiceAdditionalFee>()
+        val includedIds = HashSet<String>()
+
+        for (id in selectedOrderFeeIds) {
+            val fee = feesById[id] ?: continue
+            if (includedIds.add(fee.id)) {
+                result.add(fee)
+            }
+        }
+        val excludedSet = excludedOptionalAutoOrderFeeIds.toSet()
+        for (fee in allOrderFees) {
+            if (fee.applicationMode == FeeApplicationMode.AUTOMATIC &&
+                fee.id !in excludedSet &&
+                includedIds.add(fee.id)
+            ) {
+                result.add(fee)
+            }
+        }
+        return result
+    }
+
+    private fun CreatedOrder.toSummaryItem(customer: Customer): OrderSummaryItem = OrderSummaryItem(
+        id = id,
+        businessId = businessId,
+        customerId = customerId,
+        customerName = customer.name,
+        customerNumber = customer.customerNumber,
+        orderNumber = orderNumber,
+        orderStatus = orderStatus,
+        paymentStatus = paymentStatus,
+        itemCount = items.size,
+        subtotal = subtotal,
+        discountTotal = discountTotal,
+        additionalFeeTotal = additionalFeeTotal,
+        grandTotal = grandTotal,
+        notes = notes,
+        createdAt = createdAt
+    )
+
+    private fun mergeOrderSummary(
+        existing: List<OrderSummaryItem>,
+        added: OrderSummaryItem
+    ): List<OrderSummaryItem> {
+        val withoutDuplicate = existing.filterNot { it.id == added.id }
+        return listOf(added) + withoutDuplicate
+    }
+
+    class Factory(
+        private val customerRepositoryProvider: () -> CustomerRepository,
+        private val serviceCatalogRepositoryProvider: () -> ServiceCatalogRepository,
+        private val orderCreationCalculatorProvider: () -> OrderCreationCalculator,
+        private val orderCreationRepositoryProvider: () -> OrderCreationRepository,
+        private val orderReadRepositoryProvider: (() -> OrderReadRepository)? = null
+    ) : ViewModelProvider.Factory {
+        @Suppress("UNCHECKED_CAST")
+        override fun <T : ViewModel> create(modelClass: Class<T>): T {
+            require(modelClass.isAssignableFrom(OrderCreationViewModel::class.java)) {
+                "Unknown ViewModel class: ${modelClass.name}"
+            }
+            return OrderCreationViewModel(
+                customerRepository = customerRepositoryProvider(),
+                serviceCatalogRepository = serviceCatalogRepositoryProvider(),
+                orderCreationCalculator = orderCreationCalculatorProvider(),
+                orderCreationRepository = orderCreationRepositoryProvider(),
+                orderReadRepository = orderReadRepositoryProvider?.invoke()
+            ) as T
+        }
+    }
+
+    private companion object {
+        const val PREVIEW_CUSTOMER_PLACEHOLDER = "preview-customer"
+        const val PREVIEW_BUSINESS_PLACEHOLDER = "preview-business"
+        const val PREVIEW_ACTOR_PLACEHOLDER = "preview-actor"
+    }
+}

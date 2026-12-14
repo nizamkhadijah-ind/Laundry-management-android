@@ -89,6 +89,7 @@ import com.nizamkhadijah.laundrymanagement.ui.viewmodel.CustomerManagementUiStat
 import com.nizamkhadijah.laundrymanagement.ui.viewmodel.EmployeeManagementUiState
 import com.nizamkhadijah.laundrymanagement.ui.viewmodel.HomeUiState
 import com.nizamkhadijah.laundrymanagement.ui.viewmodel.OnboardingProgressUiState
+import com.nizamkhadijah.laundrymanagement.ui.viewmodel.OrderCreationUiState
 import com.nizamkhadijah.laundrymanagement.ui.viewmodel.OrderFilter
 import com.nizamkhadijah.laundrymanagement.ui.viewmodel.ServiceCatalogUiState
 
@@ -164,6 +165,8 @@ fun LaundryAppShell(
     customerUiActions: CustomerUiActions = CustomerUiActions(),
     serviceCatalogUiState: ServiceCatalogUiState = ServiceCatalogUiState(),
     serviceCatalogUiActions: ServiceCatalogUiActions = ServiceCatalogUiActions(),
+    orderCreationUiState: OrderCreationUiState = OrderCreationUiState(),
+    orderCreationUiActions: OrderCreationUiActions = OrderCreationUiActions(),
     databaseProvider: () -> AppDatabase? = { null }
 ) {
     var isSqliteDiagnosticsOpen by rememberSaveable { mutableStateOf(false) }
@@ -172,6 +175,8 @@ fun LaundryAppShell(
     }
 
     val isActiveOwner = activeUser?.role == UserRole.OWNER && activeUser.status == UserStatus.ACTIVE
+    val isOrderCreationVisible = selectedDestination == MainDestination.PESANAN &&
+        orderCreationUiState.isCreatingOrder
     val isOnboardingProgressVisible = onboardingProgressUiState.isOpen && isActiveOwner
     val isServiceCatalogVisible = !isOnboardingProgressVisible &&
         selectedDestination == MainDestination.LAINNYA &&
@@ -190,6 +195,7 @@ fun LaundryAppShell(
 
     BackHandler(
         enabled = selectedDestination != MainDestination.BERANDA &&
+            !isOrderCreationVisible &&
             !isEmployeeManagementVisible &&
             !isServiceCatalogVisible &&
             !isOnboardingProgressVisible &&
@@ -417,6 +423,8 @@ fun LaundryAppShell(
                         customerUiActions = customerUiActions,
                         serviceCatalogUiState = serviceCatalogUiState,
                         serviceCatalogUiActions = serviceCatalogUiActions,
+                        orderCreationUiState = orderCreationUiState,
+                        orderCreationUiActions = orderCreationUiActions,
                         isSqliteDiagnosticsOpen = isSqliteDiagnosticsVisible,
                         onOpenSqliteDiagnostics = {
                             onUserInteraction()
@@ -509,6 +517,8 @@ fun LaundryAppShell(
                             customerUiActions = customerUiActions,
                             serviceCatalogUiState = serviceCatalogUiState,
                             serviceCatalogUiActions = serviceCatalogUiActions,
+                            orderCreationUiState = orderCreationUiState,
+                            orderCreationUiActions = orderCreationUiActions,
                             isSqliteDiagnosticsOpen = isSqliteDiagnosticsVisible,
                             onOpenSqliteDiagnostics = {
                                 onUserInteraction()
@@ -602,6 +612,8 @@ fun LaundryAppShell(
                             customerUiActions = customerUiActions,
                             serviceCatalogUiState = serviceCatalogUiState,
                             serviceCatalogUiActions = serviceCatalogUiActions,
+                            orderCreationUiState = orderCreationUiState,
+                            orderCreationUiActions = orderCreationUiActions,
                             isSqliteDiagnosticsOpen = isSqliteDiagnosticsVisible,
                             onOpenSqliteDiagnostics = {
                                 onUserInteraction()
@@ -909,6 +921,8 @@ private fun DestinationContentHost(
     customerUiActions: CustomerUiActions,
     serviceCatalogUiState: ServiceCatalogUiState,
     serviceCatalogUiActions: ServiceCatalogUiActions,
+    orderCreationUiState: OrderCreationUiState,
+    orderCreationUiActions: OrderCreationUiActions,
     isSqliteDiagnosticsOpen: Boolean,
     onOpenSqliteDiagnostics: () -> Unit,
     onCloseSqliteDiagnostics: () -> Unit,
@@ -954,7 +968,10 @@ private fun DestinationContentHost(
             )
             MainDestination.PESANAN -> OrdersScreen(
                 selectedFilter = selectedOrderFilter,
-                onSelectFilter = onSelectOrderFilter
+                onSelectFilter = onSelectOrderFilter,
+                activeUser = activeUser,
+                orderCreationUiState = orderCreationUiState,
+                orderCreationUiActions = orderCreationUiActions
             )
             MainDestination.PELANGGAN -> CustomersScreen(
                 searchQuery = customerSearchQuery,

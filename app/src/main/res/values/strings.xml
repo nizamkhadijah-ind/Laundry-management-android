@@ -636,4 +636,89 @@
     <string name="catalog_sim_fees_label">Pilih Biaya Tambahan</string>
     <string name="catalog_sim_result_title">Rincian Estimasi Harga</string>
     <string name="catalog_sim_total_label">Total Estimasi</string>
+
+    <!-- M3 Pembuatan Pesanan (B6.3) -->
+    <string name="orders_create_cta">Buat Pesanan Baru</string>
+    <string name="orders_list_count_badge">%1$d pesanan</string>
+    <string name="orders_list_loading">Memuat daftar pesanan…</string>
+    <string name="orders_list_error_title">Gagal Memuat Pesanan</string>
+    <string name="orders_list_empty_title">Belum Ada Pesanan</string>
+    <string name="orders_list_empty_desc">Tekan tombol Buat Pesanan Baru untuk mencatat pesanan pelanggan dan menghitung rincian secara otomatis.</string>
+    <string name="orders_list_filter_empty_desc">Belum ada pesanan pada filter status ini.</string>
+    <string name="orders_list_item_count">%1$d layanan</string>
+    <string name="orders_status_received">Diterima</string>
+    <string name="orders_status_in_progress">Diproses</string>
+    <string name="orders_status_ready_handover">Siap Diambil</string>
+    <string name="orders_status_partial_handover">Diambil Sebagian</string>
+    <string name="orders_status_handed_over">Sudah Diambil</string>
+    <string name="orders_status_cancelled">Dibatalkan</string>
+    <string name="orders_payment_unpaid">Belum Dibayar</string>
+    <string name="orders_payment_partial">DP / Sebagian</string>
+    <string name="orders_payment_paid">Lunas</string>
+
+    <string name="order_create_title">Buat Pesanan Baru</string>
+    <string name="order_create_subtitle">Pilih pelanggan, layanan, berat/jumlah, dan periksa rincian total sebelum menyimpan</string>
+    <string name="order_create_back_cd">Kembali ke daftar pesanan</string>
+
+    <string name="order_section_customer_title">1. Pelanggan</string>
+    <string name="order_customer_search_label">Cari Pelanggan Aktif</string>
+    <string name="order_customer_search_placeholder">Cari nama, nomor member (PEL-), atau telepon…</string>
+    <string name="order_customer_change">Ganti Pelanggan</string>
+    <string name="order_customer_loading">Memuat pelanggan aktif…</string>
+    <string name="order_customer_empty">Tidak ada pelanggan aktif yang cocok dengan pencarian.</string>
+    <string name="order_customer_load_more">Muat Pelanggan Lainnya</string>
+    <string name="order_customer_no_phone">Tanpa no. telepon</string>
+
+    <string name="order_section_items_title">2. Layanan &amp; Item</string>
+    <string name="order_add_item">+ Tambah Layanan</string>
+    <string name="order_remove_item">Hapus Item</string>
+    <string name="order_item_header">Item #%1$d</string>
+    <string name="order_catalog_loading">Memuat katalog layanan aktif…</string>
+    <string name="order_catalog_empty">Belum ada layanan aktif di katalog. Aktifkan layanan di menu Katalog Layanan &amp; Harga terlebih dahulu.</string>
+    <string name="order_select_service_label">Pilih Layanan *</string>
+    <string name="order_select_variant_label">Varian Layanan (Opsional)</string>
+    <string name="order_variant_none">Standar (Tanpa Varian)</string>
+    <string name="order_weight_input_label">Berat Aktual (Kg, mis. 2,5) *</string>
+    <string name="order_weight_input_placeholder">Contoh: 2,35</string>
+    <string name="order_qty_input_label">Jumlah (%1$s) *</string>
+    <string name="order_qty_fixed_hint">Layanan harga tetap wajib berjumlah 1.</string>
+    <string name="order_qty_dec_cd">Kurangi jumlah</string>
+    <string name="order_qty_inc_cd">Tambah jumlah</string>
+    <string name="order_item_fees_label">Biaya Tambahan Item</string>
+    <string name="order_item_preview_billable">Berat ditagihkan: %1$s kg</string>
+    <string name="order_item_preview_line_total">Subtotal item: %1$s</string>
+
+    <string name="order_fee_badge_auto_required">Otomatis Wajib</string>
+    <string name="order_fee_badge_auto_optional">Otomatis Opsional</string>
+    <string name="order_fee_badge_manual">Manual</string>
+
+    <string name="order_section_order_fees_title">3. Biaya Tambahan Pesanan</string>
+    <string name="order_section_order_fees_desc">Biaya tambahan tingkat pesanan yang berlaku untuk seluruh transaksi ini.</string>
+    <string name="order_section_notes_title">4. Catatan Pesanan (Opsional)</string>
+    <string name="order_notes_label">Catatan Pesanan</string>
+    <string name="order_notes_placeholder">Catatan khusus penerimaan atau instruksi pengerjaan</string>
+
+    <string name="order_summary_title">Ringkasan &amp; Total</string>
+    <string name="order_summary_subtitle">Dihitung otomatis oleh mesin kalkulasi transaksi (64-bit integer)</string>
+    <string name="order_summary_empty">Pilih layanan dan masukkan berat atau jumlah yang valid untuk melihat rincian perhitungan.</string>
+    <string name="order_summary_subtotal">Subtotal Layanan</string>
+    <string name="order_summary_fees">Total Biaya Tambahan</string>
+    <string name="order_summary_discount">Total Diskon</string>
+    <string name="order_summary_grand_total">Total Tagihan</string>
+
+    <string name="order_submit_button">Simpan Pesanan</string>
+    <string name="order_submitting_button">Menyimpan Pesanan…</string>
+    <string name="order_submit_error_title">Pesanan Belum Dapat Disimpan</string>
+    <string name="order_conflict_button">Gunakan Kunci Baru</string>
+
+    <string name="order_success_title">Pesanan Berhasil Disimpan</string>
+    <string name="order_success_replay_title">Pesanan Sudah Tercatat</string>
+    <string name="order_success_subtitle">Pesanan telah tersimpan aman di database perangkat beserta snapshot harga dan layanan.</string>
+    <string name="order_success_replay_subtitle">Permintaan ini sudah tercatat sebelumnya (idempoten). Menampilkan data pesanan yang tersimpan.</string>
+    <string name="order_success_number_label">Nomor Pesanan</string>
+    <string name="order_success_customer_label">Pelanggan</string>
+    <string name="order_success_status_label">Status Pesanan &amp; Pembayaran</string>
+    <string name="order_success_items_title">Rincian Layanan (%1$d item)</string>
+    <string name="order_success_back_to_list">Kembali ke Daftar Pesanan</string>
+    <string name="order_success_create_another">Buat Pesanan Lagi</string>
 </resources>

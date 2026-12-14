@@ -17,6 +17,7 @@ import com.nizamkhadijah.laundrymanagement.domain.security.MainLooperIdleTimerSc
 import com.nizamkhadijah.laundrymanagement.ui.navigation.CustomerUiActions
 import com.nizamkhadijah.laundrymanagement.ui.navigation.LaundryAppShell
 import com.nizamkhadijah.laundrymanagement.ui.navigation.MainDestination
+import com.nizamkhadijah.laundrymanagement.ui.navigation.OrderCreationUiActions
 import com.nizamkhadijah.laundrymanagement.ui.navigation.ServiceCatalogUiActions
 import com.nizamkhadijah.laundrymanagement.ui.screens.ForcePinChangeScreen
 import com.nizamkhadijah.laundrymanagement.ui.screens.PinLoginScreen
@@ -30,6 +31,7 @@ import com.nizamkhadijah.laundrymanagement.ui.viewmodel.EmployeeManagementViewMo
 import com.nizamkhadijah.laundrymanagement.ui.viewmodel.HomeViewModel
 import com.nizamkhadijah.laundrymanagement.ui.viewmodel.OnboardingProgressViewModel
 import com.nizamkhadijah.laundrymanagement.ui.viewmodel.OnboardingViewModel
+import com.nizamkhadijah.laundrymanagement.ui.viewmodel.OrderCreationViewModel
 import com.nizamkhadijah.laundrymanagement.ui.viewmodel.ServiceCatalogViewModel
 import com.nizamkhadijah.laundrymanagement.ui.viewmodel.StartupUiState
 
@@ -74,6 +76,16 @@ class MainActivity : ComponentActivity() {
         val container = (application as ZamiraWashApplication).appContainer
         ServiceCatalogViewModel.Factory { container.serviceCatalogRepository }
     }
+    private val orderCreationViewModel: OrderCreationViewModel by viewModels {
+        val container = (application as ZamiraWashApplication).appContainer
+        OrderCreationViewModel.Factory(
+            customerRepositoryProvider = { container.customerRepository },
+            serviceCatalogRepositoryProvider = { container.serviceCatalogRepository },
+            orderCreationCalculatorProvider = { container.orderCreationCalculator },
+            orderCreationRepositoryProvider = { container.orderCreationRepository },
+            orderReadRepositoryProvider = { container.orderReadRepository }
+        )
+    }
     private val appShellViewModel: AppShellViewModel by viewModels()
     private val homeViewModel: HomeViewModel by viewModels()
 
@@ -90,6 +102,7 @@ class MainActivity : ComponentActivity() {
             val onboardingProgressState by onboardingProgressViewModel.uiState.collectAsStateWithLifecycle()
             val customerManagementState by customerManagementViewModel.uiState.collectAsStateWithLifecycle()
             val serviceCatalogState by serviceCatalogViewModel.uiState.collectAsStateWithLifecycle()
+            val orderCreationState by orderCreationViewModel.uiState.collectAsStateWithLifecycle()
             val selectedDestination by appShellViewModel.selectedDestination.collectAsStateWithLifecycle()
             val homeUiState by homeViewModel.uiState.collectAsStateWithLifecycle()
             val selectedOrderFilter by appShellViewModel.selectedOrderFilter.collectAsStateWithLifecycle()
@@ -103,6 +116,8 @@ class MainActivity : ComponentActivity() {
                 onboardingProgressViewModel.resetForSessionChange()
                 customerManagementViewModel.resetForSessionChange()
                 serviceCatalogViewModel.resetForSessionChange()
+                orderCreationViewModel.resetForSessionChange()
+                orderCreationViewModel.syncSessionContext((startupState as? StartupUiState.Ready)?.activeUser)
                 appShellViewModel.updateCustomerSearchQuery("")
             }
 
@@ -319,6 +334,103 @@ class MainActivity : ComponentActivity() {
                                 onSimToggleFee = serviceCatalogViewModel::toggleSimulatorFee
                             )
                         }
+                        val orderCreationUiActions = remember(currentStartup.activeUser) {
+                            OrderCreationUiActions(
+                                onEnsureOrdersLoaded = orderCreationViewModel::ensureOrdersLoaded,
+                                onRefreshOrders = {
+                                    onboardingViewModel.onUserInteraction()
+                                    orderCreationViewModel.refreshOrdersList()
+                                },
+                                onOpenCreateOrder = {
+                                    onboardingViewModel.onUserInteraction()
+                                    orderCreationViewModel.openCreateOrder(currentStartup.activeUser)
+                                },
+                                onStartAnotherOrder = {
+                                    onboardingViewModel.onUserInteraction()
+                                    orderCreationViewModel.startAnotherOrder()
+                                },
+                                onCloseCreateOrder = {
+                                    onboardingViewModel.onUserInteraction()
+                                    orderCreationViewModel.closeCreateOrder()
+                                },
+                                onCustomerSearchChange = { query ->
+                                    onboardingViewModel.onUserInteraction()
+                                    orderCreationViewModel.onCustomerSearchQueryChange(query)
+                                },
+                                onRetryCustomers = {
+                                    onboardingViewModel.onUserInteraction()
+                                    orderCreationViewModel.retryLoadCustomers()
+                                },
+                                onLoadMoreCustomers = {
+                                    onboardingViewModel.onUserInteraction()
+                                    orderCreationViewModel.loadMoreCustomers()
+                                },
+                                onToggleCustomerPicker = { expanded ->
+                                    onboardingViewModel.onUserInteraction()
+                                    orderCreationViewModel.toggleCustomerPickerExpanded(expanded)
+                                },
+                                onSelectCustomer = { customer ->
+                                    onboardingViewModel.onUserInteraction()
+                                    orderCreationViewModel.selectCustomer(customer)
+                                },
+                                onRetryCatalog = {
+                                    onboardingViewModel.onUserInteraction()
+                                    orderCreationViewModel.retryLoadCatalog()
+                                },
+                                onAddDraftItem = {
+                                    onboardingViewModel.onUserInteraction()
+                                    orderCreationViewModel.addDraftItem()
+                                },
+                                onRemoveDraftItem = { lineId ->
+                                    onboardingViewModel.onUserInteraction()
+                                    orderCreationViewModel.removeDraftItem(lineId)
+                                },
+                                onSelectItemService = { lineId, serviceId ->
+                                    onboardingViewModel.onUserInteraction()
+                                    orderCreationViewModel.selectItemService(lineId, serviceId)
+                                },
+                                onSelectItemVariant = { lineId, variantId ->
+                                    onboardingViewModel.onUserInteraction()
+                                    orderCreationViewModel.selectItemVariant(lineId, variantId)
+                                },
+                                onItemWeightKgChange = { lineId, weight ->
+                                    onboardingViewModel.onUserInteraction()
+                                    orderCreationViewModel.onItemWeightKgChange(lineId, weight)
+                                },
+                                onItemQuantityChange = { lineId, qty ->
+                                    onboardingViewModel.onUserInteraction()
+                                    orderCreationViewModel.onItemQuantityChange(lineId, qty)
+                                },
+                                onStepItemQuantity = { lineId, delta ->
+                                    onboardingViewModel.onUserInteraction()
+                                    orderCreationViewModel.stepItemQuantity(lineId, delta)
+                                },
+                                onToggleItemFee = { lineId, feeId ->
+                                    onboardingViewModel.onUserInteraction()
+                                    orderCreationViewModel.toggleItemFee(lineId, feeId)
+                                },
+                                onToggleOrderFee = { feeId ->
+                                    onboardingViewModel.onUserInteraction()
+                                    orderCreationViewModel.toggleOrderFee(feeId)
+                                },
+                                onNotesChange = { notes ->
+                                    onboardingViewModel.onUserInteraction()
+                                    orderCreationViewModel.onNotesChange(notes)
+                                },
+                                onRegenerateIdempotencyKey = {
+                                    onboardingViewModel.onUserInteraction()
+                                    orderCreationViewModel.regenerateIdempotencyKeyAfterConflict()
+                                },
+                                onDismissSubmitError = {
+                                    onboardingViewModel.onUserInteraction()
+                                    orderCreationViewModel.dismissSubmitError()
+                                },
+                                onSubmitOrder = {
+                                    onboardingViewModel.onUserInteraction()
+                                    orderCreationViewModel.submitOrder()
+                                }
+                            )
+                        }
                         LaundryAppShell(
                             selectedDestination = selectedDestination,
                             onSelectDestination = appShellViewModel::selectDestination,
@@ -378,6 +490,8 @@ class MainActivity : ComponentActivity() {
                             customerUiActions = customerUiActions,
                             serviceCatalogUiState = serviceCatalogState,
                             serviceCatalogUiActions = serviceCatalogUiActions,
+                            orderCreationUiState = orderCreationState,
+                            orderCreationUiActions = orderCreationUiActions,
                             databaseProvider = {
                                 (application as? ZamiraWashApplication)?.appContainer?.database
                             }

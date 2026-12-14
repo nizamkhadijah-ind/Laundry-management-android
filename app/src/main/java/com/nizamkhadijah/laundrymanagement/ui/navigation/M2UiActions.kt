@@ -151,3 +151,32 @@ data class ServiceCatalogUiActions(
     val onSimQuantityChange: (String) -> Unit = {},
     val onSimToggleFee: (String) -> Unit = {}
 )
+
+@Immutable
+data class OrderCreationUiActions(
+    val onEnsureOrdersLoaded: () -> Unit = {},
+    val onRefreshOrders: () -> Unit = {},
+    val onOpenCreateOrder: () -> Unit = {},
+    val onStartAnotherOrder: () -> Unit = {},
+    val onCloseCreateOrder: () -> Unit = {},
+    val onCustomerSearchChange: (String) -> Unit = {},
+    val onRetryCustomers: () -> Unit = {},
+    val onLoadMoreCustomers: () -> Unit = {},
+    val onToggleCustomerPicker: (Boolean) -> Unit = {},
+    val onSelectCustomer: (Customer) -> Unit = {},
+    val onRetryCatalog: () -> Unit = {},
+    val onAddDraftItem: () -> Unit = {},
+    val onRemoveDraftItem: (String) -> Unit = {},
+    val onSelectItemService: (String, String) -> Unit = { _, _ -> },
+    val onSelectItemVariant: (String, String?) -> Unit = { _, _ -> },
+    val onItemWeightKgChange: (String, String) -> Unit = { _, _ -> },
+    val onItemQuantityChange: (String, String) -> Unit = { _, _ -> },
+    val onStepItemQuantity: (String, Int) -> Unit = { _, _ -> },
+    val onToggleItemFee: (String, String) -> Unit = { _, _ -> },
+    val onToggleOrderFee: (String) -> Unit = {},
+    val onNotesChange: (String) -> Unit = {},
+    val onRegenerateIdempotencyKey: () -> Unit = {},
+    val onDismissSubmitError: () -> Unit = {},
+    val onSubmitOrder: () -> Unit = {}
+)
+
