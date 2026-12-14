@@ -61,7 +61,7 @@
     <string name="debug_test_license_key_id_label">Signing Key ID (Debug)</string>
     <string name="debug_test_license_keystore_label">Perlindungan Private Key</string>
     <string name="debug_test_license_backend_keystore">Android Keystore (P-256 Runtime)</string>
-    <string name="debug_test_license_backend_jvm">Ephemeral Runtime EC P-256 (JVM Test)</string>
+    <string name="debug_test_license_backend_keystore_failed">Gagal Android Keystore: %1$s</string>
 
     <string name="debug_test_license_status_loading">Memeriksa…</string>
     <string name="debug_test_license_status_not_available">Belum Tersedia</string>

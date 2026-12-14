@@ -13,11 +13,13 @@ import com.nizamkhadijah.laundrymanagement.domain.license.H2LicenseVerificationS
 import com.nizamkhadijah.laundrymanagement.domain.license.H2LicenseWriteRequest
 import com.nizamkhadijah.laundrymanagement.domain.license.H2LocalLicenseStatusCategory
 import com.nizamkhadijah.laundrymanagement.domain.license.H2OrderCreateMode
+import com.nizamkhadijah.laundrymanagement.domain.license.H2PinnedPublicKeyRegistry
 import com.nizamkhadijah.laundrymanagement.domain.license.H2VerificationFailure
 import com.nizamkhadijah.laundrymanagement.domain.license.H2VerificationResult
 import com.nizamkhadijah.laundrymanagement.domain.license.SystemH2Clock
 import com.nizamkhadijah.laundrymanagement.domain.license.VerifiedOrderEntitlement
 import com.nizamkhadijah.laundrymanagement.domain.model.BusinessStatus
+import java.util.Base64
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -31,7 +33,8 @@ internal data class DebugTestLicenseSnapshot(
     val cachedValidUntilMillis: Long? = null,
     val failure: H2VerificationFailure? = null,
     val activeDebugKeyId: String = "",
-    val keyStorageBackend: DebugKeyStorageBackend = DebugKeyStorageBackend.ANDROID_KEYSTORE
+    val keyAlias: String = DebugTestLicenseKeyManager.DEFAULT_KEY_ALIAS,
+    val keystoreError: String? = null
 )
 
 internal sealed interface DebugTestLicenseIssueResult {
@@ -40,7 +43,7 @@ internal sealed interface DebugTestLicenseIssueResult {
         val persisted: LicenseCacheEntity,
         val verifiedEntitlement: VerifiedOrderEntitlement,
         val signingKeyId: String,
-        val backend: DebugKeyStorageBackend
+        val keyAlias: String
     ) : DebugTestLicenseIssueResult
 
     data class Rejected(
@@ -54,17 +57,20 @@ internal sealed interface DebugTestLicenseIssueResult {
  *
  * Enforces every security step without bypassing H2:
  * 1. Resolves active local business directly from Room `BusinessDao` (never free-text ID input).
- * 2. Builds canonical H2 claims with `ACTIVE` status, limited expiry, and `UNLIMITED` entitlement.
- * 3. Canonicalizes via RFC 8785 JCS and signs using [DebugTestLicenseKeyManager].
- * 4. Persists strictly through [H2LicenseVerificationService.verifyAndPersist].
- * 5. Re-reads & re-verifies strictly through [H2LicenseVerificationService.getVerifiedEntitlement].
- * 6. Declares success ONLY when both step 4 and step 5 succeed.
+ * 2. Requires a usable ECDSA P-256 key from [DebugTestSigningProvider] (`AndroidKeyStore` on runtime).
+ * 3. Verifies that the active H2 verifier public key matches the signing key before issuing.
+ * 4. Builds canonical H2 claims with `ACTIVE` status, limited expiry, and `UNLIMITED` entitlement.
+ * 5. Canonicalizes via RFC 8785 JCS and signs using [DebugTestSigningProvider].
+ * 6. Persists strictly through [H2LicenseVerificationService.verifyAndPersist].
+ * 7. Re-reads & re-verifies strictly through [H2LicenseVerificationService.getVerifiedEntitlement].
+ * 8. Declares success ONLY when both step 6 and step 7 succeed.
  */
 internal class DebugTestLicenseIssuer(
     private val database: AppDatabase,
     private val h2LicenseVerificationService: H2LicenseVerificationService,
     private val jcsCanonicalizer: H2JcsCanonicalizer,
-    private val keyManager: DebugTestLicenseKeyManager = DebugTestLicenseKeyManager.shared,
+    private val keyManager: DebugTestSigningProvider = DebugTestLicenseKeyManager.shared,
+    private val verifierRegistry: H2PinnedPublicKeyRegistry = keyManager,
     private val clock: H2Clock = SystemH2Clock,
     private val validityDurationMillis: Long = DEFAULT_TEST_LICENSE_VALIDITY_MILLIS,
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO
@@ -72,13 +78,20 @@ internal class DebugTestLicenseIssuer(
 
     suspend fun inspectCurrentState(targetBusinessId: String? = null): DebugTestLicenseSnapshot =
         withContext(ioDispatcher) {
-            val keyInfo = keyManager.ensureInitialized()
+            val keyInit = keyManager.ensureInitialized()
+            val activeDebugKeyId = when (keyInit) {
+                is DebugKeyInitResult.Ready -> keyInit.info.signingKeyId
+                is DebugKeyInitResult.Unavailable -> ""
+            }
+            val keystoreError = (keyInit as? DebugKeyInitResult.Unavailable)?.userSafeReason
+
             val business = resolveBusinessFromDatabase(targetBusinessId)
                 ?: return@withContext DebugTestLicenseSnapshot(
                     business = null,
                     statusCategory = H2LocalLicenseStatusCategory.NOT_AVAILABLE,
-                    activeDebugKeyId = keyInfo.signingKeyId,
-                    keyStorageBackend = keyInfo.backend
+                    activeDebugKeyId = activeDebugKeyId,
+                    keyAlias = keyManager.keyAlias,
+                    keystoreError = keystoreError
                 )
 
             val cachedRows = try {
@@ -99,8 +112,9 @@ internal class DebugTestLicenseIssuer(
                         cachedLicenseVersion = ent.licenseVersion,
                         cachedValidUntilMillis = ent.validUntil,
                         failure = null,
-                        activeDebugKeyId = keyInfo.signingKeyId,
-                        keyStorageBackend = keyInfo.backend
+                        activeDebugKeyId = activeDebugKeyId,
+                        keyAlias = keyManager.keyAlias,
+                        keystoreError = keystoreError
                     )
                 }
                 is H2VerificationResult.Rejected -> {
@@ -113,8 +127,9 @@ internal class DebugTestLicenseIssuer(
                         cachedLicenseVersion = singleCachedRow?.licenseVersion,
                         cachedValidUntilMillis = singleCachedRow?.validUntil,
                         failure = failure,
-                        activeDebugKeyId = keyInfo.signingKeyId,
-                        keyStorageBackend = keyInfo.backend
+                        activeDebugKeyId = activeDebugKeyId,
+                        keyAlias = keyManager.keyAlias,
+                        keystoreError = keystoreError
                     )
                 }
             }
@@ -156,6 +171,29 @@ internal class DebugTestLicenseIssuer(
                 )
             }
 
+            val keyInfo = when (val keyInit = keyManager.ensureInitialized()) {
+                is DebugKeyInitResult.Ready -> keyInit.info
+                is DebugKeyInitResult.Unavailable -> {
+                    return@withContext DebugTestLicenseIssueResult.Rejected(
+                        userSafeReason = keyInit.userSafeReason
+                    )
+                }
+            }
+
+            val expectedPublicKeyBytes = try {
+                Base64.getDecoder().decode(keyInfo.publicKeySpkiBase64)
+            } catch (_: IllegalArgumentException) {
+                return@withContext DebugTestLicenseIssueResult.Rejected(
+                    userSafeReason = "Format public key perangkat Debug tidak valid."
+                )
+            }
+            val verifierPublicKey = verifierRegistry.findPublicKey(keyInfo.signingKeyId)
+            if (verifierPublicKey == null || !verifierPublicKey.publicKey.encoded.contentEquals(expectedPublicKeyBytes)) {
+                return@withContext DebugTestLicenseIssueResult.Rejected(
+                    userSafeReason = "Kunci penandatanganan (${keyInfo.signingKeyId}) tidak tersedia atau tidak cocok dengan public key verifier H2. Provisioning dihentikan."
+                )
+            }
+
             val existingDebugRow = existingRows.firstOrNull { it.centralLicenseId == debugCentralLicenseId }
             val nextVersion = (existingDebugRow?.licenseVersion ?: 0L) + 1L
 
@@ -168,7 +206,6 @@ internal class DebugTestLicenseIssuer(
                 )
             }
 
-            val keyInfo = keyManager.ensureInitialized()
             val snapshotJson = H2ClaimsCanonicalEncoder.encodeSnapshotToJson(
                 schemaVersion = H2LicenseContract.CLAIMS_SCHEMA_VERSION_V1,
                 orderCreateEnabled = true,
@@ -197,12 +234,13 @@ internal class DebugTestLicenseIssuer(
                 }
             }
 
-            val signatureBase64Der = try {
-                keyManager.signCanonicalClaims(canonicalBytes)
-            } catch (_: Exception) {
-                return@withContext DebugTestLicenseIssueResult.Rejected(
-                    userSafeReason = "Gagal menandatangani klaim lisensi uji menggunakan kunci perangkat Debug."
-                )
+            val signatureBase64Der = when (val signResult = keyManager.signCanonicalClaims(canonicalBytes)) {
+                is DebugClaimsSignResult.Signed -> signResult.signatureBase64Der
+                is DebugClaimsSignResult.Failed -> {
+                    return@withContext DebugTestLicenseIssueResult.Rejected(
+                        userSafeReason = signResult.userSafeReason
+                    )
+                }
             }
 
             val writeRequest = H2LicenseWriteRequest(
@@ -244,7 +282,7 @@ internal class DebugTestLicenseIssuer(
                 persisted = persisted,
                 verifiedEntitlement = verifiedEntitlement,
                 signingKeyId = keyInfo.signingKeyId,
-                backend = keyInfo.backend
+                keyAlias = keyInfo.keyAlias
             )
         }
 

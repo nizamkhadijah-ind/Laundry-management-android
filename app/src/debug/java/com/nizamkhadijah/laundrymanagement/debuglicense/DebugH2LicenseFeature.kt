@@ -52,6 +52,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.nizamkhadijah.laundrymanagement.BuildConfig
 import com.nizamkhadijah.laundrymanagement.R
 import com.nizamkhadijah.laundrymanagement.data.local.database.AppDatabase
 import com.nizamkhadijah.laundrymanagement.domain.license.AppPinnedPublicKeyRegistry
@@ -74,7 +75,7 @@ internal object DebugH2LicenseFeature {
         productionRegistry: AppPinnedPublicKeyRegistry
     ): H2PinnedPublicKeyRegistry = DebugCompositePinnedPublicKeyRegistry(
         productionRegistry = productionRegistry,
-        debugKeyManager = DebugTestLicenseKeyManager.shared
+        debugKeyRegistry = DebugTestLicenseKeyManager.shared
     )
 
     @Composable
@@ -169,10 +170,17 @@ internal object DebugH2LicenseFeature {
     ) {
         var isTestLicenseOpen by rememberSaveable { mutableStateOf(false) }
 
+        val verifierRegistry = remember {
+            createVerifierRegistry(
+                AppPinnedPublicKeyRegistry.fromConfiguration(BuildConfig.H2_PINNED_PUBLIC_KEYS)
+            )
+        }
+
         val issuerProvider = remember(
             databaseProvider,
             h2LicenseVerificationServiceProvider,
             h2JcsCanonicalizerProvider,
+            verifierRegistry,
             ioDispatcher
         ) {
             {
@@ -185,6 +193,7 @@ internal object DebugH2LicenseFeature {
                         h2LicenseVerificationService = verification,
                         jcsCanonicalizer = jcs,
                         keyManager = DebugTestLicenseKeyManager.shared,
+                        verifierRegistry = verifierRegistry,
                         ioDispatcher = ioDispatcher
                     )
                 } else {
@@ -632,11 +641,13 @@ internal fun DebugTestLicenseScreenContent(
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                     DetailRow(
                         label = stringResource(R.string.debug_test_license_keystore_label),
-                        value = when (snapshot.keyStorageBackend) {
-                            DebugKeyStorageBackend.ANDROID_KEYSTORE ->
-                                stringResource(R.string.debug_test_license_backend_keystore)
-                            DebugKeyStorageBackend.EPHEMERAL_JVM_RUNTIME ->
-                                stringResource(R.string.debug_test_license_backend_jvm)
+                        value = if (snapshot.keystoreError == null) {
+                            stringResource(R.string.debug_test_license_backend_keystore)
+                        } else {
+                            stringResource(
+                                R.string.debug_test_license_backend_keystore_failed,
+                                snapshot.keystoreError
+                            )
                         }
                     )
                 }

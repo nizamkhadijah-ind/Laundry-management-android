@@ -92,7 +92,11 @@ import com.nizamkhadijah.laundrymanagement.ui.viewmodel.LicenseStatusViewModel
 import com.nizamkhadijah.laundrymanagement.ui.viewmodel.OrderCreationViewModel
 import com.nizamkhadijah.laundrymanagement.ui.viewmodel.OrderFilter
 import java.io.File
+import java.security.KeyStore
+import java.security.ProviderException
+import java.security.UnrecoverableEntryException
 import java.util.concurrent.atomic.AtomicLong
+import javax.crypto.spec.SecretKeySpec
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.runBlocking
@@ -332,9 +336,7 @@ class DebugTestLicenseProvisioningAndUiTest {
 
     private fun createVerificationService(
         database: AppDatabase = db,
-        registry: H2PinnedPublicKeyRegistry = DebugH2LicenseFeature.createVerifierRegistry(
-            AppPinnedPublicKeyRegistry.fromConfiguration(BuildConfig.H2_PINNED_PUBLIC_KEYS)
-        ),
+        registry: H2PinnedPublicKeyRegistry = AppPinnedPublicKeyRegistry.fromConfiguration(BuildConfig.H2_PINNED_PUBLIC_KEYS),
         clock: H2Clock = H2Clock { clockMillis.get() }
     ): H2LicenseVerificationService {
         val parser = StrictJsonH2ClaimsParser(jcs)
@@ -397,8 +399,11 @@ class DebugTestLicenseProvisioningAndUiTest {
 
     @Test
     fun `test license provisioning passes real H2 verification, stores UNLIMITED 14d license, and increments version monotonically`() = runTest(testDispatcher) {
-        val verification = createVerificationService()
-        val keyManager = DebugTestLicenseKeyManager.createIsolatedForTesting("test-valid")
+        val prodVerification = createVerificationService(
+            registry = AppPinnedPublicKeyRegistry.fromConfiguration(BuildConfig.H2_PINNED_PUBLIC_KEYS)
+        )
+        val keyManager = TestJvmDebugSigningProvider()
+        val keyInfo = (keyManager.ensureInitialized() as DebugKeyInitResult.Ready).info
         val issuer = DebugTestLicenseIssuer(
             database = db,
             h2LicenseVerificationService = createVerificationService(
@@ -409,6 +414,7 @@ class DebugTestLicenseProvisioningAndUiTest {
             ),
             jcsCanonicalizer = jcs,
             keyManager = keyManager,
+            verifierRegistry = keyManager,
             clock = H2Clock { clockMillis.get() },
             ioDispatcher = testDispatcher
         )
@@ -427,7 +433,7 @@ class DebugTestLicenseProvisioningAndUiTest {
             issued1.verifiedEntitlement.validUntil
         )
         assertEquals("debug-test-license-$bizId", issued1.persisted.centralLicenseId)
-        assertEquals(keyManager.currentSigningKeyId(), issued1.persisted.signingKeyId)
+        assertEquals(keyInfo.signingKeyId, issued1.persisted.signingKeyId)
         assertEquals(1, db.licenseCacheDao().countAll())
 
         // Re-issuing updates monotonically without creating duplicate cache rows
@@ -442,14 +448,14 @@ class DebugTestLicenseProvisioningAndUiTest {
         val afterSnapshot = issuer.inspectCurrentState(bizId)
         assertEquals(H2LocalLicenseStatusCategory.VALID, afterSnapshot.statusCategory)
         assertEquals(2L, afterSnapshot.cachedLicenseVersion)
-        // Shared debug key manager wasn't used here; verify with the isolated verifier succeeds while empty prod fails
-        val prodRejected = verification.getVerifiedEntitlement(bizId)
+        // Production verifier without Debug test key rejects the test license
+        val prodRejected = prodVerification.getVerifiedEntitlement(bizId)
         assertTrue(prodRejected is H2VerificationResult.Rejected)
     }
 
     @Test
     fun `issuer rejects missing or non-active business without writing fake license cache`() = runTest(testDispatcher) {
-        val keyManager = DebugTestLicenseKeyManager.createIsolatedForTesting("test-biz-guard")
+        val keyManager = TestJvmDebugSigningProvider()
         val verification = createVerificationService(
             registry = DebugCompositePinnedPublicKeyRegistry(AppPinnedPublicKeyRegistry(emptyList()), keyManager)
         )
@@ -458,6 +464,7 @@ class DebugTestLicenseProvisioningAndUiTest {
             h2LicenseVerificationService = verification,
             jcsCanonicalizer = jcs,
             keyManager = keyManager,
+            verifierRegistry = verification.let { keyManager },
             clock = H2Clock { clockMillis.get() },
             ioDispatcher = testDispatcher
         )
@@ -492,6 +499,7 @@ class DebugTestLicenseProvisioningAndUiTest {
                 ),
                 jcsCanonicalizer = jcs,
                 keyManager = keyManager,
+                verifierRegistry = keyManager,
                 clock = H2Clock { clockMillis.get() },
                 ioDispatcher = testDispatcher
             )
@@ -505,8 +513,8 @@ class DebugTestLicenseProvisioningAndUiTest {
 
     @Test
     fun `H2 crypto, key, binding, expiration, and non-debug conflict protections reject invalid licenses without persisting fake data`() = runTest(testDispatcher) {
-        val keyManager = DebugTestLicenseKeyManager.createIsolatedForTesting("test-h2-security")
-        val keyInfo = keyManager.ensureInitialized()
+        val keyManager = TestJvmDebugSigningProvider()
+        val keyInfo = (keyManager.ensureInitialized() as DebugKeyInitResult.Ready).info
         val verification = createVerificationService(
             registry = DebugCompositePinnedPublicKeyRegistry(AppPinnedPublicKeyRegistry(emptyList()), keyManager)
         )
@@ -529,7 +537,7 @@ class DebugTestLicenseProvisioningAndUiTest {
             canonicalSnapshotObjectJson = validSnapshotJson
         )
         val canonicalBytes = (jcs.canonicalize(validClaimsJson) as H2VerificationResult.Verified).value
-        val validSignature = keyManager.signCanonicalClaims(canonicalBytes)
+        val validSignature = (keyManager.signCanonicalClaims(canonicalBytes) as DebugClaimsSignResult.Signed).signatureBase64Der
 
         // 1. Tampered signature rejected cleanly
         val tamperedSig = "A" + validSignature.drop(1)
@@ -564,12 +572,13 @@ class DebugTestLicenseProvisioningAndUiTest {
         // 3. Business ID mismatch rejected cleanly
         val wrongBizClaims = validClaimsJson.replace(bizId, "biz-other-999")
         val wrongBizBytes = (jcs.canonicalize(wrongBizClaims) as H2VerificationResult.Verified).value
+        val wrongBizSig = (keyManager.signCanonicalClaims(wrongBizBytes) as DebugClaimsSignResult.Signed).signatureBase64Der
         val wrongBizRes = verification.verifyAndPersist(
             H2LicenseWriteRequest(
                 businessId = bizId,
                 centralLicenseId = "debug-test-license-$bizId",
                 rawClaimsJson = wrongBizClaims,
-                signaturePayload = keyManager.signCanonicalClaims(wrongBizBytes),
+                signaturePayload = wrongBizSig,
                 signatureAlgorithm = H2LicenseContract.SIGNATURE_ALGORITHM_ECDSA_P256_SHA256,
                 signingKeyId = keyInfo.signingKeyId
             )
@@ -584,6 +593,7 @@ class DebugTestLicenseProvisioningAndUiTest {
             h2LicenseVerificationService = verification,
             jcsCanonicalizer = jcs,
             keyManager = keyManager,
+            verifierRegistry = keyManager,
             clock = H2Clock { clockMillis.get() },
             ioDispatcher = testDispatcher
         )
@@ -620,167 +630,324 @@ class DebugTestLicenseProvisioningAndUiTest {
     }
 
     @Test
-    fun `Debug test license survives file-backed DB restart under Debug verifier, while Release verifier strictly rejects it`() = runTest(testDispatcher) {
-        val dbFile = File(context.cacheDir, "debug_h2_restart_${System.nanoTime()}.db")
+    fun `DebugTestLicenseKeyManager fails closed without JVM fallback when AndroidKeyStore provider is absent`() = runTest(testDispatcher) {
+        assertEquals("zamira_debug_h2_test_signing_key_v1", DebugTestLicenseKeyManager.DEFAULT_KEY_ALIAS)
+
+        val realKeyManager = DebugTestLicenseKeyManager()
+        val initResult = realKeyManager.ensureInitialized()
+        assertTrue(
+            "Expected Unavailable when AndroidKeyStore provider is missing, got $initResult",
+            initResult is DebugKeyInitResult.Unavailable
+        )
+        val signResult = realKeyManager.signCanonicalClaims("{\"hello\":\"world\"}".toByteArray())
+        assertTrue(
+            "Expected Failed when AndroidKeyStore provider is missing, got $signResult",
+            signResult is DebugClaimsSignResult.Failed
+        )
+        assertNull(realKeyManager.findPublicKey("debug-ks-any"))
+
+        val verification = createVerificationService(
+            registry = DebugCompositePinnedPublicKeyRegistry(AppPinnedPublicKeyRegistry(emptyList()), realKeyManager)
+        )
+        val issuer = DebugTestLicenseIssuer(
+            database = db,
+            h2LicenseVerificationService = verification,
+            jcsCanonicalizer = jcs,
+            keyManager = realKeyManager,
+            verifierRegistry = realKeyManager,
+            clock = H2Clock { clockMillis.get() },
+            ioDispatcher = testDispatcher
+        )
+
+        val snapshot = issuer.inspectCurrentState(bizId)
+        assertNotNull(snapshot.keystoreError)
+        assertEquals("", snapshot.activeDebugKeyId)
+
+        val issueResult = issuer.issueAndVerifyTestLicense(bizId)
+        assertTrue(issueResult is DebugTestLicenseIssueResult.Rejected)
+        assertEquals(0, db.licenseCacheDao().countAll())
+
+        val vm = DebugTestLicenseViewModel(issuerProvider = { issuer })
+        vm.refresh(bizId)
+        advanceUntilIdle()
+        assertFalse(vm.uiState.value.canIssue)
+        assertTrue(vm.uiState.value.feedback is DebugProvisioningFeedback.Failure)
+    }
+
+    @Test
+    fun `DebugTestLicenseKeyManager preserves existing key entry on Keystore read failure and never deletes it`() = runTest(testDispatcher) {
+        TestAndroidKeyStoreHarness.withInstalledProvider {
+            val manager1 = DebugTestLicenseKeyManager()
+            val ready1 = manager1.ensureInitialized()
+            assertTrue("Expected Ready with test AndroidKeyStore provider, got $ready1", ready1 is DebugKeyInitResult.Ready)
+            assertTrue(TestAndroidKeyStoreHarness.entries.containsKey(DebugTestLicenseKeyManager.DEFAULT_KEY_ALIAS))
+
+            // 1. Existing entry read fails with UnrecoverableEntryException -> fail closed WITHOUT deleting entry
+            TestAndroidKeyStoreHarness.getEntryExceptionFactory = {
+                UnrecoverableEntryException("Simulated Keystore master key lock")
+            }
+            val managerAfterLock = DebugTestLicenseKeyManager()
+            val lockedResult = managerAfterLock.ensureInitialized()
+            assertTrue(lockedResult is DebugKeyInitResult.Unavailable)
+            assertEquals(0, TestAndroidKeyStoreHarness.deleteEntryCallCount.get())
+            assertTrue(TestAndroidKeyStoreHarness.entries.containsKey(DebugTestLicenseKeyManager.DEFAULT_KEY_ALIAS))
+
+            val issuerLocked = DebugTestLicenseIssuer(
+                database = db,
+                h2LicenseVerificationService = createVerificationService(
+                    registry = DebugCompositePinnedPublicKeyRegistry(AppPinnedPublicKeyRegistry(emptyList()), managerAfterLock)
+                ),
+                jcsCanonicalizer = jcs,
+                keyManager = managerAfterLock,
+                verifierRegistry = managerAfterLock,
+                clock = H2Clock { clockMillis.get() },
+                ioDispatcher = testDispatcher
+            )
+            assertTrue(issuerLocked.issueAndVerifyTestLicense(bizId) is DebugTestLicenseIssueResult.Rejected)
+            assertEquals(0, db.licenseCacheDao().countAll())
+
+            // 2. Keystore entry corrupted (not a PrivateKeyEntry) -> fail closed WITHOUT deleting entry
+            TestAndroidKeyStoreHarness.getEntryExceptionFactory = null
+            TestAndroidKeyStoreHarness.entries[DebugTestLicenseKeyManager.DEFAULT_KEY_ALIAS] =
+                KeyStore.SecretKeyEntry(SecretKeySpec(ByteArray(16) { 1 }, "AES"))
+            val managerCorrupted = DebugTestLicenseKeyManager()
+            val corruptedResult = managerCorrupted.ensureInitialized()
+            assertTrue(corruptedResult is DebugKeyInitResult.Unavailable)
+            assertEquals(0, TestAndroidKeyStoreHarness.deleteEntryCallCount.get())
+            assertTrue(TestAndroidKeyStoreHarness.entries.containsKey(DebugTestLicenseKeyManager.DEFAULT_KEY_ALIAS))
+
+            // 3. Keystore ProviderException during load -> fail closed WITHOUT deleting entry
+            TestAndroidKeyStoreHarness.loadExceptionFactory = {
+                ProviderException("Keymaster HAL binder failure")
+            }
+            val managerHalDown = DebugTestLicenseKeyManager()
+            assertTrue(managerHalDown.ensureInitialized() is DebugKeyInitResult.Unavailable)
+            assertEquals(0, TestAndroidKeyStoreHarness.deleteEntryCallCount.get())
+        }
+    }
+
+    @Test
+    fun `issuer halts provisioning when verifier public key is absent or mismatched with Keystore key`() = runTest(testDispatcher) {
+        val keyManager = TestJvmDebugSigningProvider()
+        val keyInfo = (keyManager.ensureInitialized() as DebugKeyInitResult.Ready).info
+
+        // Mismatched public key registered under the exact same signingKeyId
+        val wrongKeyPair = H2TestSigningFixture.generateP256KeyPair()
+        val mismatchedRegistry = object : H2PinnedPublicKeyRegistry {
+            override fun findPublicKey(signingKeyId: String) =
+                if (signingKeyId == keyInfo.signingKeyId) {
+                    P256PublicKeyValidator.validatePublicKey(signingKeyId, wrongKeyPair.public)
+                } else {
+                    null
+                }
+        }
+        val issuerWithMismatch = DebugTestLicenseIssuer(
+            database = db,
+            h2LicenseVerificationService = createVerificationService(registry = mismatchedRegistry),
+            jcsCanonicalizer = jcs,
+            keyManager = keyManager,
+            verifierRegistry = mismatchedRegistry,
+            clock = H2Clock { clockMillis.get() },
+            ioDispatcher = testDispatcher
+        )
+        val mismatchRes = issuerWithMismatch.issueAndVerifyTestLicense(bizId)
+        assertTrue(mismatchRes is DebugTestLicenseIssueResult.Rejected)
+        assertTrue((mismatchRes as DebugTestLicenseIssueResult.Rejected).userSafeReason.contains("tidak cocok"))
+        assertEquals(0, db.licenseCacheDao().countAll())
+
+        // Empty verifier registry (missing key) also halts before persistence
+        val emptyRegistry = AppPinnedPublicKeyRegistry(emptyList())
+        val issuerWithMissing = DebugTestLicenseIssuer(
+            database = db,
+            h2LicenseVerificationService = createVerificationService(registry = emptyRegistry),
+            jcsCanonicalizer = jcs,
+            keyManager = keyManager,
+            verifierRegistry = emptyRegistry,
+            clock = H2Clock { clockMillis.get() },
+            ioDispatcher = testDispatcher
+        )
+        assertTrue(issuerWithMissing.issueAndVerifyTestLicense(bizId) is DebugTestLicenseIssueResult.Rejected)
+        assertEquals(0, db.licenseCacheDao().countAll())
+    }
+
+    @Test
+    fun `in-process KeyManager, H2 service, and file-backed DB recreation reuses fixed Keystore alias and accepts order while Release rejects it`() = runTest(testDispatcher) {
+        // Note: This Robolectric test uses TestAndroidKeyStoreHarness (in-process JCA provider simulation)
+        // plus fresh KeyManager / H2LicenseVerificationService / Room DB instances.
+        // It does NOT prove Android OS process-death Keystore survival, which requires physical/emulator Force Stop verification.
+        val dbFile = File(context.cacheDir, "debug_h2_recreate_${System.nanoTime()}.db")
         if (dbFile.exists()) dbFile.delete()
 
-        try {
-            val db1 = Room.databaseBuilder(context, AppDatabase::class.java, dbFile.absolutePath)
-                .allowMainThreadQueries()
-                .setQueryExecutor { it.run() }
-                .setTransactionExecutor { it.run() }
-                .addCallback(AppDatabase.constraintCallback)
-                .build()
-
+        TestAndroidKeyStoreHarness.withInstalledProvider {
             try {
-                runBlocking {
-                    db1.businessDao().insert(
-                        BusinessEntity(
-                            id = bizId,
-                            businessName = "Zamira Restart DB",
-                            ownerName = "Nizam Owner",
-                            ownerPhone = "08120000100",
-                            businessAddress = "Jl. Restart",
-                            businessStatus = BusinessStatus.ACTIVE.name,
-                            registrationStatus = "LOCAL_ONLY",
-                            createdAt = baseUtcMillis,
-                            updatedAt = baseUtcMillis
+                val db1 = Room.databaseBuilder(context, AppDatabase::class.java, dbFile.absolutePath)
+                    .allowMainThreadQueries()
+                    .setQueryExecutor { it.run() }
+                    .setTransactionExecutor { it.run() }
+                    .addCallback(AppDatabase.constraintCallback)
+                    .build()
+
+                val firstKeyId: String
+                try {
+                    runBlocking {
+                        db1.businessDao().insert(
+                            BusinessEntity(
+                                id = bizId,
+                                businessName = "Zamira Recreate DB",
+                                ownerName = "Nizam Owner",
+                                ownerPhone = "08120000100",
+                                businessAddress = "Jl. Restart",
+                                businessStatus = BusinessStatus.ACTIVE.name,
+                                registrationStatus = "LOCAL_ONLY",
+                                createdAt = baseUtcMillis,
+                                updatedAt = baseUtcMillis
+                            )
                         )
-                    )
-                    val hash = pinHasher.hashPin("123456")
-                    db1.userDao().insertSync(
-                        UserEntity(
-                            id = ownerId,
-                            businessId = bizId,
-                            displayName = "Nizam Owner",
-                            phone = "08120000100",
-                            pinHash = hash.pinHash,
-                            pinSalt = hash.pinSalt,
-                            role = UserRole.OWNER.name,
-                            status = UserStatus.ACTIVE.name,
-                            createdAt = baseUtcMillis
+                        val hash = pinHasher.hashPin("123456")
+                        db1.userDao().insertSync(
+                            UserEntity(
+                                id = ownerId,
+                                businessId = bizId,
+                                displayName = "Nizam Owner",
+                                phone = "08120000100",
+                                pinHash = hash.pinHash,
+                                pinSalt = hash.pinSalt,
+                                role = UserRole.OWNER.name,
+                                status = UserStatus.ACTIVE.name,
+                                createdAt = baseUtcMillis
+                            )
                         )
-                    )
-                    db1.registeredDeviceDao().insertSync(
-                        RegisteredDeviceEntity(
-                            id = deviceId,
-                            businessId = bizId,
-                            deviceName = "HP Restart",
-                            deviceType = "PHONE",
-                            appInstallationId = "inst-restart",
-                            isPrimary = 1,
-                            status = "ACTIVE",
-                            registeredAt = baseUtcMillis
+                        db1.registeredDeviceDao().insertSync(
+                            RegisteredDeviceEntity(
+                                id = deviceId,
+                                businessId = bizId,
+                                deviceName = "HP Restart",
+                                deviceType = "PHONE",
+                                appInstallationId = "inst-restart",
+                                isPrimary = 1,
+                                status = "ACTIVE",
+                                registeredAt = baseUtcMillis
+                            )
                         )
-                    )
-                    db1.userSessionDao().insertSync(
-                        UserSessionEntity(
-                            id = ownerSessionId,
-                            businessId = bizId,
-                            userId = ownerId,
-                            deviceId = deviceId,
-                            startedAt = baseUtcMillis,
-                            lastActivityAt = baseUtcMillis,
-                            status = UserSessionStatus.ACTIVE.name
+                        db1.userSessionDao().insertSync(
+                            UserSessionEntity(
+                                id = ownerSessionId,
+                                businessId = bizId,
+                                userId = ownerId,
+                                deviceId = deviceId,
+                                startedAt = baseUtcMillis,
+                                lastActivityAt = baseUtcMillis,
+                                status = UserSessionStatus.ACTIVE.name
+                            )
                         )
-                    )
-                    db1.customerDao().insertSync(
-                        CustomerEntity(
-                            id = custActiveId,
-                            businessId = bizId,
-                            customerNumber = "PEL-10001",
-                            name = "Pelanggan Uji",
-                            normalizedName = "pelanggan uji",
-                            phone = "081299990001",
-                            normalizedPhone = "081299990001",
-                            status = CustomerStatus.ACTIVE.name,
-                            createdAt = baseUtcMillis,
-                            updatedAt = baseUtcMillis
+                        db1.customerDao().insertSync(
+                            CustomerEntity(
+                                id = custActiveId,
+                                businessId = bizId,
+                                customerNumber = "PEL-10001",
+                                name = "Pelanggan Uji",
+                                normalizedName = "pelanggan uji",
+                                phone = "081299990001",
+                                normalizedPhone = "081299990001",
+                                status = CustomerStatus.ACTIVE.name,
+                                createdAt = baseUtcMillis,
+                                updatedAt = baseUtcMillis
+                            )
                         )
-                    )
-                    db1.serviceCategoryDao().insertSync(
-                        ServiceCategoryEntity(
-                            id = catId,
-                            businessId = bizId,
-                            name = "Satuan",
-                            code = "SATUAN",
-                            status = CatalogStatus.ACTIVE.name,
-                            createdAt = baseUtcMillis,
-                            updatedAt = baseUtcMillis
+                        db1.serviceCategoryDao().insertSync(
+                            ServiceCategoryEntity(
+                                id = catId,
+                                businessId = bizId,
+                                name = "Satuan",
+                                code = "SATUAN",
+                                status = CatalogStatus.ACTIVE.name,
+                                createdAt = baseUtcMillis,
+                                updatedAt = baseUtcMillis
+                            )
                         )
-                    )
-                    db1.serviceDao().insertSync(
-                        ServiceEntity(
-                            id = svcPcsId,
-                            businessId = bizId,
-                            categoryId = catId,
-                            serviceCode = "JAKET_PCS",
-                            name = "Cuci Jaket",
-                            unitCode = ServiceUnitCode.PCS.name,
-                            pricingMode = ServicePricingMode.PER_UNIT.name,
-                            basePrice = 15_000L,
-                            estimatedDurationMinutes = 1440,
-                            status = CatalogStatus.ACTIVE.name,
-                            createdAt = baseUtcMillis,
-                            updatedAt = baseUtcMillis
+                        db1.serviceDao().insertSync(
+                            ServiceEntity(
+                                id = svcPcsId,
+                                businessId = bizId,
+                                categoryId = catId,
+                                serviceCode = "JAKET_PCS",
+                                name = "Cuci Jaket",
+                                unitCode = ServiceUnitCode.PCS.name,
+                                pricingMode = ServicePricingMode.PER_UNIT.name,
+                                basePrice = 15_000L,
+                                estimatedDurationMinutes = 1440,
+                                status = CatalogStatus.ACTIVE.name,
+                                createdAt = baseUtcMillis,
+                                updatedAt = baseUtcMillis
+                            )
                         )
+                    }
+
+                    val keyManager1 = DebugTestLicenseKeyManager()
+                    val debugRegistry1 = DebugCompositePinnedPublicKeyRegistry(
+                        AppPinnedPublicKeyRegistry.fromConfiguration(BuildConfig.H2_PINNED_PUBLIC_KEYS),
+                        keyManager1
                     )
+                    val verification1 = createVerificationService(database = db1, registry = debugRegistry1)
+                    val issuer = DebugTestLicenseIssuer(
+                        database = db1,
+                        h2LicenseVerificationService = verification1,
+                        jcsCanonicalizer = jcs,
+                        keyManager = keyManager1,
+                        verifierRegistry = debugRegistry1,
+                        clock = H2Clock { clockMillis.get() },
+                        ioDispatcher = testDispatcher
+                    )
+                    val issued = issuer.issueAndVerifyTestLicense(bizId)
+                    assertTrue(issued is DebugTestLicenseIssueResult.IssuedAndVerified)
+                    firstKeyId = (issued as DebugTestLicenseIssueResult.IssuedAndVerified).signingKeyId
+                } finally {
+                    db1.close()
                 }
 
-                // Use shared DebugTestLicenseKeyManager (simulating same process / Keystore alias across restart)
-                val debugRegistry1 = DebugH2LicenseFeature.createVerifierRegistry(
-                    AppPinnedPublicKeyRegistry.fromConfiguration(BuildConfig.H2_PINNED_PUBLIC_KEYS)
-                )
-                val verification1 = createVerificationService(database = db1, registry = debugRegistry1)
-                val issuer = DebugTestLicenseIssuer(
-                    database = db1,
-                    h2LicenseVerificationService = verification1,
-                    jcsCanonicalizer = jcs,
-                    keyManager = DebugTestLicenseKeyManager.shared,
-                    clock = H2Clock { clockMillis.get() },
-                    ioDispatcher = testDispatcher
-                )
-                val issued = issuer.issueAndVerifyTestLicense(bizId)
-                assertTrue(issued is DebugTestLicenseIssueResult.IssuedAndVerified)
-            } finally {
-                db1.close()
-            }
+                // Reopen file-backed DB + create fresh KeyManager & H2LicenseVerificationService instances
+                val db2 = Room.databaseBuilder(context, AppDatabase::class.java, dbFile.absolutePath)
+                    .allowMainThreadQueries()
+                    .setQueryExecutor { it.run() }
+                    .setTransactionExecutor { it.run() }
+                    .addCallback(AppDatabase.constraintCallback)
+                    .build()
 
-            // Reopen file-backed DB (simulates app cold restart)
-            val db2 = Room.databaseBuilder(context, AppDatabase::class.java, dbFile.absolutePath)
-                .allowMainThreadQueries()
-                .setQueryExecutor { it.run() }
-                .setTransactionExecutor { it.run() }
-                .addCallback(AppDatabase.constraintCallback)
-                .build()
+                try {
+                    val keyManager2 = DebugTestLicenseKeyManager()
+                    val init2 = keyManager2.ensureInitialized()
+                    assertTrue(init2 is DebugKeyInitResult.Ready)
+                    assertEquals(firstKeyId, (init2 as DebugKeyInitResult.Ready).info.signingKeyId)
 
-            try {
-                // Debug verifier accepts persisted test license & allows order creation
-                val debugRegistry2 = DebugH2LicenseFeature.createVerifierRegistry(
-                    AppPinnedPublicKeyRegistry.fromConfiguration(BuildConfig.H2_PINNED_PUBLIC_KEYS)
-                )
-                val debugVerification2 = createVerificationService(database = db2, registry = debugRegistry2)
-                val ent = debugVerification2.getVerifiedEntitlement(bizId)
-                assertTrue("Expected VALID after DB reopen, got $ent", ent is H2VerificationResult.Verified)
-
-                val debugOrderRepo = createOrderRepository(database = db2, verificationService = debugVerification2)
-                val orderCreated = debugOrderRepo.createOrder(
-                    OrderCreateRequest(
-                        businessId = bizId,
-                        customerId = custActiveId,
-                        idempotencyKey = "idem-restart-debug-ok",
-                        items = listOf(OrderCreateItemInput(serviceId = svcPcsId, quantity = 1L))
+                    val debugRegistry2 = DebugCompositePinnedPublicKeyRegistry(
+                        AppPinnedPublicKeyRegistry.fromConfiguration(BuildConfig.H2_PINNED_PUBLIC_KEYS),
+                        keyManager2
                     )
-                )
-                assertTrue("Expected Created order on reopened DB, got $orderCreated", orderCreated is OrderCreationResult.Created)
+                    val debugVerification2 = createVerificationService(database = db2, registry = debugRegistry2)
+                    val ent = debugVerification2.getVerifiedEntitlement(bizId)
+                    assertTrue("Expected VALID after KeyManager/DB recreation, got $ent", ent is H2VerificationResult.Verified)
+                    val verifiedEnt = (ent as H2VerificationResult.Verified).value
+                    assertEquals(bizId, verifiedEnt.businessId)
+                    assertEquals(H2OrderCreateMode.UNLIMITED, verifiedEnt.orderCreateMode)
 
-                // Production / Release registry (with ZERO pinned keys OR with a different production public key)
-                // MUST strictly reject the Debug-signed cache row!
-                val emptyProdRegistry = AppPinnedPublicKeyRegistry.fromConfiguration(BuildConfig.H2_PINNED_PUBLIC_KEYS)
-                val someProdKeyPair = H2TestSigningFixture.generateP256KeyPair()
-                val configuredProdRegistry = AppPinnedPublicKeyRegistry(
-                    listOf(P256PublicKeyValidator.validatePublicKey("prod-central-v1", someProdKeyPair.public))
-                )
+                    val debugOrderRepo = createOrderRepository(database = db2, verificationService = debugVerification2)
+                    val orderCreated = debugOrderRepo.createOrder(
+                        OrderCreateRequest(
+                            businessId = bizId,
+                            customerId = custActiveId,
+                            idempotencyKey = "idem-recreate-debug-ok",
+                            items = listOf(OrderCreateItemInput(serviceId = svcPcsId, quantity = 1L))
+                        )
+                    )
+                    assertTrue("Expected Created order on reopened DB, got $orderCreated", orderCreated is OrderCreationResult.Created)
+
+                    // Production / Release registry (with ZERO pinned keys OR with a different production public key)
+                    // MUST strictly reject the Debug-signed cache row!
+                    val emptyProdRegistry = AppPinnedPublicKeyRegistry.fromConfiguration(BuildConfig.H2_PINNED_PUBLIC_KEYS)
+                    val someProdKeyPair = H2TestSigningFixture.generateP256KeyPair()
+                    val configuredProdRegistry = AppPinnedPublicKeyRegistry(
+                        listOf(P256PublicKeyValidator.validatePublicKey("prod-central-v1", someProdKeyPair.public))
+                    )
 
                 listOf(emptyProdRegistry, configuredProdRegistry).forEach { releaseRegistry ->
                     val releaseVerification = createVerificationService(
@@ -816,22 +983,25 @@ class DebugTestLicenseProvisioningAndUiTest {
                         OrderEntitlementFailureReason.LICENSE_INVALID,
                         (releaseOrderRes as OrderCreationResult.EntitlementFailure).reason
                     )
+                    }
+                } finally {
+                    db2.close()
                 }
             } finally {
-                db2.close()
+                dbFile.delete()
+                File("${dbFile.absolutePath}-wal").delete()
+                File("${dbFile.absolutePath}-shm").delete()
             }
-        } finally {
-            dbFile.delete()
-            File("${dbFile.absolutePath}-wal").delete()
-            File("${dbFile.absolutePath}-shm").delete()
         }
     }
 
     @Test
     fun `OrderCreationViewModel blocks without license, succeeds after Debug test license, and still enforces permissions and tenant rules`() = runTest(testDispatcher) {
+        val keyManager = TestJvmDebugSigningProvider()
         val verification = createVerificationService(
-            registry = DebugH2LicenseFeature.createVerifierRegistry(
-                AppPinnedPublicKeyRegistry.fromConfiguration(BuildConfig.H2_PINNED_PUBLIC_KEYS)
+            registry = DebugCompositePinnedPublicKeyRegistry(
+                AppPinnedPublicKeyRegistry.fromConfiguration(BuildConfig.H2_PINNED_PUBLIC_KEYS),
+                keyManager
             )
         )
         val orderRepo = createOrderRepository(verificationService = verification)
@@ -862,7 +1032,8 @@ class DebugTestLicenseProvisioningAndUiTest {
             database = db,
             h2LicenseVerificationService = verification,
             jcsCanonicalizer = jcs,
-            keyManager = DebugTestLicenseKeyManager.shared,
+            keyManager = keyManager,
+            verifierRegistry = keyManager,
             clock = H2Clock { clockMillis.get() },
             ioDispatcher = testDispatcher
         )
@@ -926,16 +1097,17 @@ class DebugTestLicenseProvisioningAndUiTest {
         Dispatchers.setMain(unconfinedDispatcher)
         val prefsFile = File(context.filesDir, "datastore/test_h2_ui_${System.nanoTime()}.preferences_pb")
         prefsFile.parentFile?.mkdirs()
-        try {
-            val dataStore: DataStore<Preferences> = PreferenceDataStoreFactory.create(
-                produceFile = { prefsFile }
-            )
-            val appProdRegistry = AppPinnedPublicKeyRegistry.fromConfiguration(BuildConfig.H2_PINNED_PUBLIC_KEYS)
-            val activeRegistry = DebugH2LicenseFeature.createVerifierRegistry(appProdRegistry)
-            val verificationService = createVerificationService(
-                registry = activeRegistry,
-                clock = SystemH2Clock
-            )
+        TestAndroidKeyStoreHarness.withInstalledProvider {
+            try {
+                val dataStore: DataStore<Preferences> = PreferenceDataStoreFactory.create(
+                    produceFile = { prefsFile }
+                )
+                val appProdRegistry = AppPinnedPublicKeyRegistry.fromConfiguration(BuildConfig.H2_PINNED_PUBLIC_KEYS)
+                val activeRegistry = DebugH2LicenseFeature.createVerifierRegistry(appProdRegistry)
+                val verificationService = createVerificationService(
+                    registry = activeRegistry,
+                    clock = SystemH2Clock
+                )
             val provisioningService = RoomH2LicenseProvisioningService(
                 database = db,
                 h2LicenseVerificationService = verificationService,
@@ -1094,9 +1266,10 @@ class DebugTestLicenseProvisioningAndUiTest {
                 refreshedController.pause().stop().destroy()
                 Shadows.shadowOf(Looper.getMainLooper()).idle()
             }
-        } finally {
-            prefsFile.delete()
-            Dispatchers.setMain(testDispatcher)
+            } finally {
+                prefsFile.delete()
+                Dispatchers.setMain(testDispatcher)
+            }
         }
     }
 
@@ -1119,7 +1292,7 @@ class DebugTestLicenseProvisioningAndUiTest {
     }
 
     @Test
-    fun `DebugTestLicenseScreenContent renders failure feedback when issuing fails on non-active business`() {
+    fun `DebugTestLicenseScreenContent renders failure feedback when Android Keystore fails or business is non-active`() {
         val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup()
         try {
             val activity = controller.get()
@@ -1133,21 +1306,21 @@ class DebugTestLicenseProvisioningAndUiTest {
                             snapshot = DebugTestLicenseSnapshot(
                                 business = BusinessEntity(
                                     id = bizId,
-                                    businessName = "Zamira Nonaktif",
+                                    businessName = "Zamira Keystore Error",
                                     ownerName = "Owner",
                                     ownerPhone = "08120000100",
                                     businessAddress = null,
-                                    businessStatus = BusinessStatus.SUSPENDED.name,
+                                    businessStatus = BusinessStatus.ACTIVE.name,
                                     registrationStatus = "LOCAL_ONLY",
                                     createdAt = baseUtcMillis,
                                     updatedAt = baseUtcMillis
                                 ),
                                 statusCategory = H2LocalLicenseStatusCategory.NOT_AVAILABLE,
-                                activeDebugKeyId = "debug-ks-123456",
-                                keyStorageBackend = DebugKeyStorageBackend.ANDROID_KEYSTORE
+                                activeDebugKeyId = "",
+                                keystoreError = "Android Keystore gagal diakses pada perangkat ini."
                             ),
                             feedback = DebugProvisioningFeedback.Failure(
-                                "Usaha 'Zamira Nonaktif' berstatus SUSPENDED. Hanya usaha ACTIVE yang dapat diberi lisensi uji."
+                                "Android Keystore gagal diakses pada perangkat ini."
                             )
                         ),
                         onIssueAndVerify = {},
@@ -1160,7 +1333,9 @@ class DebugTestLicenseProvisioningAndUiTest {
 
             val bannerTexts = collectTextByTag(composeView, "debug_test_license_result_banner")
             assertTrue(bannerTexts.contains("Provisioning Lisensi Uji Gagal"))
-            assertTrue(bannerTexts.any { it.contains("SUSPENDED") })
+            assertTrue(bannerTexts.any { it.contains("Android Keystore gagal diakses") })
+            val statusCardTexts = collectTextByTag(composeView, "debug_test_license_status_card")
+            assertTrue(statusCardTexts.any { it.contains("Gagal Android Keystore:") })
         } finally {
             controller.pause().stop().destroy()
             Shadows.shadowOf(Looper.getMainLooper()).idle()

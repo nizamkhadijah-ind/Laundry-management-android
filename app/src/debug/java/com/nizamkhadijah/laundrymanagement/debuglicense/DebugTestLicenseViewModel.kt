@@ -1,5 +1,6 @@
 package com.nizamkhadijah.laundrymanagement.debuglicense
 
+import android.database.sqlite.SQLiteException
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
@@ -37,7 +38,8 @@ internal data class DebugTestLicenseUiState(
         get() = !isLoading &&
             !isIssuing &&
             snapshot.business != null &&
-            snapshot.business.businessStatus == BusinessStatus.ACTIVE.name
+            snapshot.business.businessStatus == BusinessStatus.ACTIVE.name &&
+            snapshot.keystoreError == null
 }
 
 internal class DebugTestLicenseViewModel(
@@ -69,18 +71,34 @@ internal class DebugTestLicenseViewModel(
                 _uiState.update { current ->
                     current.copy(
                         isLoading = false,
-                        snapshot = snapshot
+                        snapshot = snapshot,
+                        feedback = if (snapshot.keystoreError != null) {
+                            DebugProvisioningFeedback.Failure(snapshot.keystoreError)
+                        } else {
+                            current.feedback
+                        }
                     )
                 }
             } catch (e: CancellationException) {
                 throw e
-            } catch (_: Exception) {
+            } catch (_: SQLiteException) {
                 if (loadVersion.get() == version) {
                     _uiState.update { current ->
                         current.copy(
                             isLoading = false,
                             feedback = DebugProvisioningFeedback.Failure(
-                                "Gagal membaca status lisensi uji lokal dari database."
+                                "Gagal membaca status lisensi uji lokal dari SQLite."
+                            )
+                        )
+                    }
+                }
+            } catch (_: IllegalStateException) {
+                if (loadVersion.get() == version) {
+                    _uiState.update { current ->
+                        current.copy(
+                            isLoading = false,
+                            feedback = DebugProvisioningFeedback.Failure(
+                                "Status internal pemeriksa lisensi uji tidak valid."
                             )
                         )
                     }
@@ -139,21 +157,29 @@ internal class DebugTestLicenseViewModel(
                 onLicenseStateChanged()
             } catch (e: CancellationException) {
                 throw e
-            } catch (_: Exception) {
+            } catch (_: SQLiteException) {
                 if (loadVersion.get() == version) {
-                    val refreshed = try {
-                        issuer.inspectCurrentState(targetBusinessId)
-                    } catch (_: Exception) {
-                        _uiState.value.snapshot
-                    }
-                    _uiState.value = DebugTestLicenseUiState(
-                        isLoading = false,
-                        isIssuing = false,
-                        snapshot = refreshed,
-                        feedback = DebugProvisioningFeedback.Failure(
-                            "Terjadi kesalahan saat menerbitkan atau memverifikasi lisensi uji."
+                    _uiState.update { current ->
+                        current.copy(
+                            isLoading = false,
+                            isIssuing = false,
+                            feedback = DebugProvisioningFeedback.Failure(
+                                "Gagal mengakses SQLite saat menerbitkan atau memverifikasi lisensi uji."
+                            )
                         )
-                    )
+                    }
+                }
+            } catch (_: IllegalStateException) {
+                if (loadVersion.get() == version) {
+                    _uiState.update { current ->
+                        current.copy(
+                            isLoading = false,
+                            isIssuing = false,
+                            feedback = DebugProvisioningFeedback.Failure(
+                                "Terjadi status tidak valid saat menerbitkan atau memverifikasi lisensi uji."
+                            )
+                        )
+                    }
                 }
             }
         }
