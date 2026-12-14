@@ -246,3 +246,18 @@ DOC-036 `docs/TECHNICAL_FINALIZATION_DECISIONS_A-H.md` dan DEC-107–115 pada De
 - Handover saat order belum PAID hanya boleh dengan payment_override_used=1, reason tidak kosong, dan pelaksana OWNER aktif.
 - C12 hanya menerima item dari handover header COMPLETED.
 - Aggregate handover/storage checks harus dijalankan dalam transaksi write-locked.
+
+
+## Addendum konsolidasi M4 — 14 Desember 2026
+
+Addendum ini menghilangkan ambiguitas dari bagian lama dokumen; jika kalimat sebelumnya berbeda, aturan berikut yang berlaku:
+
+1. C15 wajib memiliki tepat satu sumber: incident_id XOR source_quality_check_id. Kedua kolom NULL atau keduanya terisi adalah invalid. Incident order-level boleh menjadi sumber untuk item dalam order yang sama; incident item-level harus menunjuk item yang sama.
+2. Candidate keys C3/C7/C11 dan source exclusivity C15 bukan lagi rekomendasi. DEC-107/DOC-036/DOC-037 menjadikannya persyaratan mengikat. Tabel temuan audit lama yang menyebut RECOMMENDED adalah snapshot historis, bukan status aktif.
+3. C12 hanya menerima detail untuk header C11 dengan handover_status COMPLETED.
+4. Kuantitas C12 untuk layanan KG adalah actual_weight_grams integer; untuk layanan non-KG adalah quantity integer. Tidak boleh mencampur satuan.
+5. Order belum PAID hanya dapat diserahkan dengan payment_override_used=1, override_reason non-empty, dan aktor OWNER aktif. Cashier/Production tidak dapat melakukan override.
+6. M4 Core hanya C1–C8 dan C11–C15. C9/C10 tetap MVP Lanjutan.
+7. Baseline Room untuk M4 adalah v9 dan target v10, berdasarkan Verification Matrix 14 Desember 2026. Ini tidak mengesahkan migration sebelum source/schema v9 aktual diperiksa.
+
+DOC-039 dan DOC-040 menjadi dokumen finalisasi field/relasi dan implementasi fisik M4 yang merinci kontrak ini. Status runtime/DDL tetap TECH-VERIFY OPEN.
