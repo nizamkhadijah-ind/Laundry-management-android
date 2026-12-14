@@ -105,7 +105,7 @@ class DomainAConstraintMatrixAndRollbackTest {
                     """.trimIndent()
                 )
             }
-            val migratedDb = Room.databaseBuilder(context, AppDatabase::class.java, migratedDbName)
+            val migratedDb = Room.databaseBuilder(context, HistoricalV9AppDatabase::class.java, migratedDbName)
                 .addMigrations(AppDatabase.MIGRATION_5_6, AppDatabase.MIGRATION_6_7, AppDatabase.MIGRATION_7_8, AppDatabase.MIGRATION_8_9)
                 .addCallback(AppDatabase.constraintCallback)
                 .build()
@@ -680,8 +680,13 @@ class DomainAConstraintMatrixAndRollbackTest {
             val dbName = "legacy_invalid_${index}_${UUID.randomUUID()}.db"
             try {
                 createV5DatabaseFromSchema(context, dbName, testCase.enableFkDuringSeed, testCase.seed)
-                val migrationDb = Room.databaseBuilder(context, AppDatabase::class.java, dbName)
-                    .addMigrations(AppDatabase.MIGRATION_5_6)
+                val migrationDb = Room.databaseBuilder(context, HistoricalV9AppDatabase::class.java, dbName)
+                    .addMigrations(
+                        AppDatabase.MIGRATION_5_6,
+                        AppDatabase.MIGRATION_6_7,
+                        AppDatabase.MIGRATION_7_8,
+                        AppDatabase.MIGRATION_8_9
+                    )
                     .addCallback(AppDatabase.constraintCallback)
                     .build()
                 var rejected = false
@@ -740,7 +745,7 @@ class DomainAConstraintMatrixAndRollbackTest {
                 }
             }
 
-            val db = Room.databaseBuilder(context, AppDatabase::class.java, dbName)
+            val db = Room.databaseBuilder(context, HistoricalV9AppDatabase::class.java, dbName)
                 .addMigrations(midFailureMigration, AppDatabase.MIGRATION_6_7, AppDatabase.MIGRATION_7_8, AppDatabase.MIGRATION_8_9)
                 .build()
             var aborted = false

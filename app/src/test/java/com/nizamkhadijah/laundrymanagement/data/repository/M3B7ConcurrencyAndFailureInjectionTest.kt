@@ -7,6 +7,7 @@ import androidx.sqlite.db.SupportSQLiteOpenHelper
 import androidx.sqlite.db.framework.FrameworkSQLiteOpenHelperFactory
 import androidx.test.core.app.ApplicationProvider
 import com.nizamkhadijah.laundrymanagement.data.local.database.AppDatabase
+import com.nizamkhadijah.laundrymanagement.data.local.database.HistoricalV9AppDatabase
 import com.nizamkhadijah.laundrymanagement.data.local.entity.BusinessEntity
 import com.nizamkhadijah.laundrymanagement.data.local.entity.CustomerEntity
 import com.nizamkhadijah.laundrymanagement.data.local.entity.RegisteredDeviceEntity
@@ -587,7 +588,7 @@ class M3B7ConcurrencyAndFailureInjectionTest {
         val dbName = "b7_migrated_race_${UUID.randomUUID()}.db"
         val dbFile = context.getDatabasePath(dbName)
         createV7DatabaseFile(context, dbName)
-        val migratedDb = Room.databaseBuilder(context, AppDatabase::class.java, dbName)
+        val migratedDb = Room.databaseBuilder(context, HistoricalV9AppDatabase::class.java, dbName)
             .allowMainThreadQueries()
             .addMigrations(AppDatabase.MIGRATION_7_8, AppDatabase.MIGRATION_8_9)
             .setJournalMode(androidx.room.RoomDatabase.JournalMode.WRITE_AHEAD_LOGGING)

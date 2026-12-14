@@ -121,7 +121,7 @@ class AppDatabaseMigrationTest {
             // Reopen v1 database with Room v6 + explicit MIGRATION_1_2..MIGRATION_5_6 (Room validates v6 schema automatically)
             val upgradedDb = Room.databaseBuilder(
                 context,
-                AppDatabase::class.java,
+                HistoricalV9AppDatabase::class.java,
                 dbName
             )
                 .addMigrations(
@@ -291,7 +291,7 @@ class AppDatabaseMigrationTest {
 
             val upgradedDb = Room.databaseBuilder(
                 context,
-                AppDatabase::class.java,
+                HistoricalV9AppDatabase::class.java,
                 dbName
             )
                 .addMigrations(
@@ -433,7 +433,7 @@ class AppDatabaseMigrationTest {
 
             val dbWithoutMigration = Room.databaseBuilder(
                 context,
-                AppDatabase::class.java,
+                HistoricalV9AppDatabase::class.java,
                 dbName
             ).build()
 
@@ -449,7 +449,7 @@ class AppDatabaseMigrationTest {
 
             val recoveredDb = Room.databaseBuilder(
                 context,
-                AppDatabase::class.java,
+                HistoricalV9AppDatabase::class.java,
                 dbName
             )
                 .addMigrations(
@@ -518,7 +518,7 @@ class AppDatabaseMigrationTest {
 
             val dbWithoutMigration = Room.databaseBuilder(
                 context,
-                AppDatabase::class.java,
+                HistoricalV9AppDatabase::class.java,
                 dbName
             ).build()
 
@@ -534,7 +534,7 @@ class AppDatabaseMigrationTest {
 
             val recoveredDb = Room.databaseBuilder(
                 context,
-                AppDatabase::class.java,
+                HistoricalV9AppDatabase::class.java,
                 dbName
             )
                 .addMigrations(
@@ -628,7 +628,7 @@ class AppDatabaseMigrationTest {
 
             val upgradedDb = Room.databaseBuilder(
                 context,
-                AppDatabase::class.java,
+                HistoricalV9AppDatabase::class.java,
                 dbName
             )
                 .addMigrations(
@@ -915,7 +915,7 @@ class AppDatabaseMigrationTest {
 
             val dbWithoutMigration = Room.databaseBuilder(
                 context,
-                AppDatabase::class.java,
+                HistoricalV9AppDatabase::class.java,
                 dbName
             ).build()
 
@@ -931,7 +931,7 @@ class AppDatabaseMigrationTest {
 
             val recoveredDb = Room.databaseBuilder(
                 context,
-                AppDatabase::class.java,
+                HistoricalV9AppDatabase::class.java,
                 dbName
             )
                 .addMigrations(
@@ -976,7 +976,7 @@ class AppDatabaseMigrationTest {
 
             try {
                 val sqliteDb = freshDb.openHelper.writableDatabase
-                assertEquals(9, sqliteDb.version)
+                assertEquals(10, sqliteDb.version)
                 assertSecuritySettingsColumnDefaults(sqliteDb)
 
                 freshDb.businessDao().insert(
@@ -1130,7 +1130,7 @@ class AppDatabaseMigrationTest {
             // Opening v4 without MIGRATION_4_5 must fail instead of destructively resetting data
             val dbWithoutMigration = Room.databaseBuilder(
                 context,
-                AppDatabase::class.java,
+                HistoricalV9AppDatabase::class.java,
                 dbName
             ).build()
             var migrationErrorThrown = false
@@ -1155,7 +1155,7 @@ class AppDatabaseMigrationTest {
 
             val upgradedDb = Room.databaseBuilder(
                 context,
-                AppDatabase::class.java,
+                HistoricalV9AppDatabase::class.java,
                 dbName
             )
                 .addMigrations(trackedMigration4To5, AppDatabase.MIGRATION_5_6, AppDatabase.MIGRATION_6_7, AppDatabase.MIGRATION_7_8, AppDatabase.MIGRATION_8_9)
@@ -1268,7 +1268,7 @@ class AppDatabaseMigrationTest {
 
             try {
                 val sqliteDb = freshDb.openHelper.writableDatabase
-                assertEquals(9, sqliteDb.version)
+                assertEquals(10, sqliteDb.version)
                 assertUsersMustChangePinDefault(sqliteDb)
 
                 freshDb.businessDao().insert(
@@ -1379,7 +1379,7 @@ class AppDatabaseMigrationTest {
                 )
             }
 
-            val withoutMigration = Room.databaseBuilder(context, AppDatabase::class.java, dbName).build()
+            val withoutMigration = Room.databaseBuilder(context, HistoricalV9AppDatabase::class.java, dbName).build()
             var missingMigrationFailed = false
             try {
                 withoutMigration.businessDao().getPrimaryBusiness()
@@ -1390,7 +1390,7 @@ class AppDatabaseMigrationTest {
             }
             assertTrue("Opening v6 without MIGRATION_6_7 must fail", missingMigrationFailed)
 
-            val upgradedDb = Room.databaseBuilder(context, AppDatabase::class.java, dbName)
+            val upgradedDb = Room.databaseBuilder(context, HistoricalV9AppDatabase::class.java, dbName)
                 .addMigrations(AppDatabase.MIGRATION_6_7, AppDatabase.MIGRATION_7_8, AppDatabase.MIGRATION_8_9)
                 .addCallback(AppDatabase.constraintCallback)
                 .build()

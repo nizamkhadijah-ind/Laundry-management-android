@@ -311,7 +311,7 @@ class RoomMigrationV1ToV7IntegrationTest {
             }.toTypedArray()
 
             // Open WITHOUT constraintCallback first to prove migrations themselves install triggers & partial indexes
-            val migratedWithoutCallback = Room.databaseBuilder(context, AppDatabase::class.java, dbName)
+            val migratedWithoutCallback = Room.databaseBuilder(context, HistoricalV9AppDatabase::class.java, dbName)
                 .addMigrations(*trackedMigrations)
                 .allowMainThreadQueries()
                 .build()
@@ -386,7 +386,7 @@ class RoomMigrationV1ToV7IntegrationTest {
             }
 
             // Reopen with production constraintCallback as used in AppDatabase.getInstance
-            val reopenedWithCallback = Room.databaseBuilder(context, AppDatabase::class.java, dbName)
+            val reopenedWithCallback = Room.databaseBuilder(context, HistoricalV9AppDatabase::class.java, dbName)
                 .addMigrations(*productionMigrations)
                 .addCallback(AppDatabase.constraintCallback)
                 .allowMainThreadQueries()
@@ -552,7 +552,7 @@ class RoomMigrationV1ToV7IntegrationTest {
             }
 
             // v6 -> v7 via RoomDatabase (also validates RoomOpenDelegate schema hash and entity mapping)
-            val roomDb = Room.databaseBuilder(context, AppDatabase::class.java, dbName)
+            val roomDb = Room.databaseBuilder(context, HistoricalV9AppDatabase::class.java, dbName)
                 .addMigrations(*productionMigrations)
                 .addCallback(AppDatabase.constraintCallback)
                 .allowMainThreadQueries()
@@ -693,7 +693,7 @@ class RoomMigrationV1ToV7IntegrationTest {
                 )
             }
 
-            val roomDb = Room.databaseBuilder(context, AppDatabase::class.java, dbName)
+            val roomDb = Room.databaseBuilder(context, HistoricalV9AppDatabase::class.java, dbName)
                 .addMigrations(*productionMigrations)
                 .addCallback(AppDatabase.constraintCallback)
                 .build()
@@ -883,10 +883,10 @@ class RoomMigrationV1ToV7IntegrationTest {
                 )
             }
 
-            val freshDb = Room.databaseBuilder(context, AppDatabase::class.java, freshDbName)
+            val freshDb = Room.databaseBuilder(context, HistoricalV9AppDatabase::class.java, freshDbName)
                 .addCallback(AppDatabase.constraintCallback)
                 .build()
-            val migratedDb = Room.databaseBuilder(context, AppDatabase::class.java, migratedDbName)
+            val migratedDb = Room.databaseBuilder(context, HistoricalV9AppDatabase::class.java, migratedDbName)
                 .addMigrations(*productionMigrations)
                 .addCallback(AppDatabase.constraintCallback)
                 .build()
@@ -1059,7 +1059,7 @@ class RoomMigrationV1ToV7IntegrationTest {
         AppDatabase.verifyManagedPartialIndexesStrict(db)
         AppDatabase.verifyManagedTriggersStrict(db)
         val actualTriggers = readTriggers(db)
-        val expectedSpecs = AppDatabase.canonicalTriggerSpecs()
+        val expectedSpecs = HistoricalV9AppDatabase.canonicalTriggerSpecsV9()
         assertEquals(69, expectedSpecs.size)
         assertEquals(
             "Unexpected or missing triggers compared to canonical 69 triggers",

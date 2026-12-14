@@ -417,11 +417,11 @@ class M3B7MigrationV7ToV9RegressionTest {
             step78Helper.close()
 
             // 3. Step v8 -> v9 via Room (MIGRATION_8_9) without constraintCallback so migration installs all triggers/indexes
-            val migratedDb = Room.databaseBuilder(context, AppDatabase::class.java, migratedDbName)
+            val migratedDb = Room.databaseBuilder(context, HistoricalV9AppDatabase::class.java, migratedDbName)
                 .addMigrations(AppDatabase.MIGRATION_7_8, AppDatabase.MIGRATION_8_9)
                 .allowMainThreadQueries()
                 .build()
-            val freshDb = Room.databaseBuilder(context, AppDatabase::class.java, freshDbName)
+            val freshDb = Room.databaseBuilder(context, HistoricalV9AppDatabase::class.java, freshDbName)
                 .addCallback(AppDatabase.constraintCallback)
                 .allowMainThreadQueries()
                 .build()
@@ -701,7 +701,7 @@ class M3B7MigrationV7ToV9RegressionTest {
                 )
             }
 
-            val migratedDb = Room.databaseBuilder(context, AppDatabase::class.java, dbName)
+            val migratedDb = Room.databaseBuilder(context, HistoricalV9AppDatabase::class.java, dbName)
                 .addMigrations(AppDatabase.MIGRATION_8_9)
                 .allowMainThreadQueries()
                 .build()

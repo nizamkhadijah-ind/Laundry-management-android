@@ -159,7 +159,7 @@ class E12SqliteCompatibilityApiLevelsTest {
         val migratedDbName = isolatedDbName("e12_compat_mig")
 
         try {
-            val freshDb = Room.databaseBuilder(context, AppDatabase::class.java, freshDbName)
+            val freshDb = Room.databaseBuilder(context, HistoricalV9AppDatabase::class.java, freshDbName)
                 .addCallback(AppDatabase.constraintCallback)
                 .allowMainThreadQueries()
                 .build()
@@ -171,7 +171,7 @@ class E12SqliteCompatibilityApiLevelsTest {
             createV8DatabaseFromSchema(context, migratedDbName) { db8 ->
                 migratedBizA = seedTwoBusinesses(db8).first
             }
-            val migratedDb = Room.databaseBuilder(context, AppDatabase::class.java, migratedDbName)
+            val migratedDb = Room.databaseBuilder(context, HistoricalV9AppDatabase::class.java, migratedDbName)
                 .addMigrations(AppDatabase.MIGRATION_8_9)
                 .allowMainThreadQueries()
                 .build()
@@ -181,7 +181,7 @@ class E12SqliteCompatibilityApiLevelsTest {
             try {
                 // Verify all 15 Domain H/E triggers (69 total) exist and Fresh == Migrated
                 assertEquals(15, DomainHAndEM3DatabaseContract.canonicalTriggerSpecs.size)
-                assertEquals(69, AppDatabase.canonicalTriggerSpecs().size)
+                assertEquals(69, HistoricalV9AppDatabase.canonicalTriggerSpecsV9().size)
                 AppDatabase.verifyManagedTriggersStrict(freshSqlite)
                 AppDatabase.verifyManagedTriggersStrict(migratedSqlite)
 

@@ -100,7 +100,7 @@ class MigrationV5ToV6AndDomainAConstraintTest {
             val db = AppDatabase.getInstanceForTestOrFresh(context, dbName)
             try {
                 val sqliteDb = db.openHelper.writableDatabase
-                assertEquals(9, sqliteDb.version)
+                assertEquals(10, sqliteDb.version)
 
                 val tables = listTables(sqliteDb)
                 assertTrue(
@@ -136,7 +136,7 @@ class MigrationV5ToV6AndDomainAConstraintTest {
 
         try {
             createV5DatabaseFromSchema(context, dbName)
-            val upgraded = Room.databaseBuilder(context, AppDatabase::class.java, dbName)
+            val upgraded = Room.databaseBuilder(context, HistoricalV9AppDatabase::class.java, dbName)
                 .addMigrations(AppDatabase.MIGRATION_5_6, AppDatabase.MIGRATION_6_7, AppDatabase.MIGRATION_7_8, AppDatabase.MIGRATION_8_9)
                 .build()
             try {
@@ -242,7 +242,7 @@ class MigrationV5ToV6AndDomainAConstraintTest {
             }
 
             // Opening v5 DB without MIGRATION_5_6 must fail cleanly rather than wipe data
-            val missingMigrationDb = Room.databaseBuilder(context, AppDatabase::class.java, dbName).build()
+            val missingMigrationDb = Room.databaseBuilder(context, HistoricalV9AppDatabase::class.java, dbName).build()
             var missingMigrationFailed = false
             try {
                 missingMigrationDb.businessDao().getPrimaryBusiness()
@@ -253,7 +253,7 @@ class MigrationV5ToV6AndDomainAConstraintTest {
             }
             assertTrue(missingMigrationFailed)
 
-            val upgraded = Room.databaseBuilder(context, AppDatabase::class.java, dbName)
+            val upgraded = Room.databaseBuilder(context, HistoricalV9AppDatabase::class.java, dbName)
                 .addMigrations(AppDatabase.MIGRATION_5_6, AppDatabase.MIGRATION_6_7, AppDatabase.MIGRATION_7_8, AppDatabase.MIGRATION_8_9)
                 .build()
             try {
@@ -364,7 +364,7 @@ class MigrationV5ToV6AndDomainAConstraintTest {
                 )
             }
 
-            val brokenUpgradeDb = Room.databaseBuilder(context, AppDatabase::class.java, dbName)
+            val brokenUpgradeDb = Room.databaseBuilder(context, HistoricalV9AppDatabase::class.java, dbName)
                 .addMigrations(AppDatabase.MIGRATION_5_6, AppDatabase.MIGRATION_6_7, AppDatabase.MIGRATION_7_8, AppDatabase.MIGRATION_8_9)
                 .build()
             var preflightRejected = false
@@ -427,8 +427,13 @@ class MigrationV5ToV6AndDomainAConstraintTest {
                 }
             }
 
-            val db = Room.databaseBuilder(context, AppDatabase::class.java, dbName)
-                .addMigrations(failingMigration)
+            val db = Room.databaseBuilder(context, HistoricalV9AppDatabase::class.java, dbName)
+                .addMigrations(
+                    failingMigration,
+                    AppDatabase.MIGRATION_6_7,
+                    AppDatabase.MIGRATION_7_8,
+                    AppDatabase.MIGRATION_8_9
+                )
                 .build()
             var threw = false
             try {

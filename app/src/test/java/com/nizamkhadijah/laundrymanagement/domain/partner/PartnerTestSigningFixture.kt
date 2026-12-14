@@ -6,6 +6,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 import androidx.sqlite.db.SupportSQLiteOpenHelper
 import androidx.sqlite.db.framework.FrameworkSQLiteOpenHelperFactory
 import com.nizamkhadijah.laundrymanagement.data.local.database.AppDatabase
+import com.nizamkhadijah.laundrymanagement.data.local.database.HistoricalV9AppDatabase
 import com.nizamkhadijah.laundrymanagement.data.local.entity.BusinessEntity
 import com.nizamkhadijah.laundrymanagement.domain.license.AppPinnedPublicKeyRegistry
 import com.nizamkhadijah.laundrymanagement.domain.license.H2JcsCanonicalizer
@@ -144,7 +145,7 @@ object PartnerTestSigningFixture {
         helper.writableDatabase.use { /* creates v8 database */ }
         helper.close()
 
-        return Room.databaseBuilder(context, AppDatabase::class.java, dbName)
+        return Room.databaseBuilder(context, HistoricalV9AppDatabase::class.java, dbName)
             .allowMainThreadQueries()
             .addMigrations(
                 AppDatabase.MIGRATION_1_2,

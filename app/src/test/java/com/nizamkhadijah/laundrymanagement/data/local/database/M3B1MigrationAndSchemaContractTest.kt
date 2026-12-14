@@ -248,7 +248,7 @@ class M3B1MigrationAndSchemaContractTest {
             }
 
             // Opening v8 without MIGRATION_8_9 must fail cleanly rather than wiping data
-            val withoutMigration = Room.databaseBuilder(context, AppDatabase::class.java, migratedDbName).build()
+            val withoutMigration = Room.databaseBuilder(context, HistoricalV9AppDatabase::class.java, migratedDbName).build()
             var missingMigrationFailed = false
             try {
                 withoutMigration.businessDao().getPrimaryBusiness()
@@ -260,11 +260,11 @@ class M3B1MigrationAndSchemaContractTest {
             assertTrue("Opening v8 without MIGRATION_8_9 must fail", missingMigrationFailed)
 
             // Open migrated DB WITHOUT constraintCallback to prove MIGRATION_8_9 itself installs partial indexes & triggers
-            val migratedDb = Room.databaseBuilder(context, AppDatabase::class.java, migratedDbName)
+            val migratedDb = Room.databaseBuilder(context, HistoricalV9AppDatabase::class.java, migratedDbName)
                 .addMigrations(AppDatabase.MIGRATION_8_9)
                 .allowMainThreadQueries()
                 .build()
-            val freshDb = Room.databaseBuilder(context, AppDatabase::class.java, freshDbName)
+            val freshDb = Room.databaseBuilder(context, HistoricalV9AppDatabase::class.java, freshDbName)
                 .addCallback(AppDatabase.constraintCallback)
                 .allowMainThreadQueries()
                 .build()
@@ -399,7 +399,7 @@ class M3B1MigrationAndSchemaContractTest {
                 }
             }
 
-            val db = Room.databaseBuilder(context, AppDatabase::class.java, dbName)
+            val db = Room.databaseBuilder(context, HistoricalV9AppDatabase::class.java, dbName)
                 .addMigrations(failingMigration8To9)
                 .build()
             var aborted = false
@@ -535,7 +535,7 @@ class M3B1MigrationAndSchemaContractTest {
         val migratedDbName = isolatedDbName("m3b1_matrix_migrated")
 
         try {
-            val freshDb = Room.databaseBuilder(context, AppDatabase::class.java, freshDbName)
+            val freshDb = Room.databaseBuilder(context, HistoricalV9AppDatabase::class.java, freshDbName)
                 .addCallback(AppDatabase.constraintCallback)
                 .allowMainThreadQueries()
                 .build()
@@ -547,7 +547,7 @@ class M3B1MigrationAndSchemaContractTest {
             createV8DatabaseFromSchema(context, migratedDbName) { db8 ->
                 seedTwoBusinessesWithOrders(db8)
             }
-            val migratedDb = Room.databaseBuilder(context, AppDatabase::class.java, migratedDbName)
+            val migratedDb = Room.databaseBuilder(context, HistoricalV9AppDatabase::class.java, migratedDbName)
                 .addMigrations(AppDatabase.MIGRATION_8_9)
                 .allowMainThreadQueries()
                 .build()
@@ -998,7 +998,7 @@ class M3B1MigrationAndSchemaContractTest {
         val migratedDbName = isolatedDbName("m3b1_e12_mig")
 
         try {
-            val freshDb = Room.databaseBuilder(context, AppDatabase::class.java, freshDbName)
+            val freshDb = Room.databaseBuilder(context, HistoricalV9AppDatabase::class.java, freshDbName)
                 .addCallback(AppDatabase.constraintCallback)
                 .allowMainThreadQueries()
                 .build()
@@ -1009,7 +1009,7 @@ class M3B1MigrationAndSchemaContractTest {
             createV8DatabaseFromSchema(context, migratedDbName) { db8 ->
                 seedTwoBusinessesWithOrders(db8)
             }
-            val migratedDb = Room.databaseBuilder(context, AppDatabase::class.java, migratedDbName)
+            val migratedDb = Room.databaseBuilder(context, HistoricalV9AppDatabase::class.java, migratedDbName)
                 .addMigrations(AppDatabase.MIGRATION_8_9)
                 .allowMainThreadQueries()
                 .build()

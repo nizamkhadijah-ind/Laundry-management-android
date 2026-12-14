@@ -229,7 +229,7 @@ class DomainBSchemaContractTest {
                 .addCallback(AppDatabase.constraintCallback)
                 .build()
             createV6DatabaseFromSchema(context, migratedDbName)
-            val migratedDb = Room.databaseBuilder(context, AppDatabase::class.java, migratedDbName)
+            val migratedDb = Room.databaseBuilder(context, HistoricalV9AppDatabase::class.java, migratedDbName)
                 .addMigrations(AppDatabase.MIGRATION_6_7, AppDatabase.MIGRATION_7_8, AppDatabase.MIGRATION_8_9)
                 .addCallback(AppDatabase.constraintCallback)
                 .build()

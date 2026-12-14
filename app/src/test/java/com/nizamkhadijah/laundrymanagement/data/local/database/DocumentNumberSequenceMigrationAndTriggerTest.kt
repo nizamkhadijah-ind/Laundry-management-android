@@ -182,7 +182,7 @@ class DocumentNumberSequenceMigrationAndTriggerTest {
             }
 
             // Opening v7 without MIGRATION_7_8 must fail cleanly rather than wiping data
-            val withoutMigration = Room.databaseBuilder(context, AppDatabase::class.java, migratedDbName).build()
+            val withoutMigration = Room.databaseBuilder(context, HistoricalV9AppDatabase::class.java, migratedDbName).build()
             var missingMigrationFailed = false
             try {
                 withoutMigration.businessDao().getPrimaryBusiness()
@@ -194,11 +194,11 @@ class DocumentNumberSequenceMigrationAndTriggerTest {
             assertTrue("Opening v7 without MIGRATION_7_8 must fail", missingMigrationFailed)
 
             // Open WITHOUT constraintCallback first to prove MIGRATION_7_8 itself installs G3 triggers
-            val migratedDb = Room.databaseBuilder(context, AppDatabase::class.java, migratedDbName)
+            val migratedDb = Room.databaseBuilder(context, HistoricalV9AppDatabase::class.java, migratedDbName)
                 .addMigrations(AppDatabase.MIGRATION_7_8, AppDatabase.MIGRATION_8_9)
                 .allowMainThreadQueries()
                 .build()
-            val freshDb = Room.databaseBuilder(context, AppDatabase::class.java, freshDbName)
+            val freshDb = Room.databaseBuilder(context, HistoricalV9AppDatabase::class.java, freshDbName)
                 .addCallback(AppDatabase.constraintCallback)
                 .allowMainThreadQueries()
                 .build()
@@ -387,7 +387,7 @@ class DocumentNumberSequenceMigrationAndTriggerTest {
                 }
             }
 
-            val db = Room.databaseBuilder(context, AppDatabase::class.java, dbName)
+            val db = Room.databaseBuilder(context, HistoricalV9AppDatabase::class.java, dbName)
                 .addMigrations(failingMigration7To8, AppDatabase.MIGRATION_8_9)
                 .build()
             var aborted = false

@@ -431,12 +431,12 @@ class TriggerDriftAndSchemaParityTest {
         val migratedDbName = "parity_migrated_${UUID.randomUUID()}.db"
 
         try {
-            val freshDb = Room.databaseBuilder(context, AppDatabase::class.java, freshDbName)
+            val freshDb = Room.databaseBuilder(context, HistoricalV9AppDatabase::class.java, freshDbName)
                 .addCallback(AppDatabase.constraintCallback)
                 .build()
 
             createSeededV5Database(context, migratedDbName)
-            val migratedDb = Room.databaseBuilder(context, AppDatabase::class.java, migratedDbName)
+            val migratedDb = Room.databaseBuilder(context, HistoricalV9AppDatabase::class.java, migratedDbName)
                 .addMigrations(AppDatabase.MIGRATION_5_6, AppDatabase.MIGRATION_6_7, AppDatabase.MIGRATION_7_8, AppDatabase.MIGRATION_8_9)
                 .addCallback(AppDatabase.constraintCallback)
                 .build()
@@ -532,9 +532,9 @@ class TriggerDriftAndSchemaParityTest {
                 // Partial index SQL parity (including WHERE clauses on all 5 canonical partial indexes)
                 val freshPartialIndices = readPartialIndexDefinitions(freshSqlite)
                 val migratedPartialIndices = readPartialIndexDefinitions(migratedSqlite)
-                assertEquals(AppDatabase.canonicalPartialIndexSpecs().size, freshPartialIndices.size)
+                assertEquals(HistoricalV9AppDatabase.canonicalPartialIndexSpecsV9().size, freshPartialIndices.size)
                 assertEquals(freshPartialIndices, migratedPartialIndices)
-                AppDatabase.canonicalPartialIndexSpecs().forEach { spec ->
+                HistoricalV9AppDatabase.canonicalPartialIndexSpecsV9().forEach { spec ->
                     val sql = freshPartialIndices[spec.name]
                     assertNotNull("Missing partial index ${spec.name}", sql)
                     assertTrue("Partial index ${spec.name} must contain WHERE predicate", sql!!.contains("WHERE", ignoreCase = true))
@@ -543,8 +543,8 @@ class TriggerDriftAndSchemaParityTest {
                 // Trigger parity across all 69 canonical triggers (24 Domain A + 27 Domain B + 3 Domain G3 + 15 M3-B1 H2/E11-E15)
                 val freshTriggers = readAllTriggers(freshSqlite).mapValues { AppDatabase.normalizeTriggerSql(it.value) }
                 val migratedTriggers = readAllTriggers(migratedSqlite).mapValues { AppDatabase.normalizeTriggerSql(it.value) }
-                assertEquals(69, AppDatabase.canonicalTriggerSpecs().size)
-                assertEquals(AppDatabase.canonicalTriggerSpecs().size, freshTriggers.size)
+                assertEquals(69, HistoricalV9AppDatabase.canonicalTriggerSpecsV9().size)
+                assertEquals(HistoricalV9AppDatabase.canonicalTriggerSpecsV9().size, freshTriggers.size)
                 assertEquals(freshTriggers, migratedTriggers)
 
                 // Foreign key integrity check clean on both
