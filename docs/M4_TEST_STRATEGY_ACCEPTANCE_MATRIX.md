@@ -63,6 +63,7 @@
 | M4-044 | First partial then full handover for one item | PENDING→IN_PROGRESS on first handover; IN_PROGRESS→COMPLETED only when active aggregate reaches full quantity; C4 events atomic |
 | M4-045 | Cancel handover after item was fully handed over | If active aggregate drops below full, COMPLETED→IN_PROGRESS with REOPENED event and reason; if aggregate remains full, stage stays COMPLETED; B10 maps to HANDED_OVER/PARTIALLY_HANDED_OVER/READY_FOR_HANDOVER from aggregate state |
 | M4-046 | Manual complete/disable/skip HANDED_OVER stage | Rejected; only handover transaction may advance it |
+| M4-047 | Duplicate C12 row for same item under one C11 header | UNIQUE rejects duplicate; entire handover transaction rolls back or returns the existing idempotent result |
 
 ## 3. Mandatory negative and integrity tests
 
@@ -125,3 +126,10 @@ Automated acceptance requires unit/DAO/migration/transaction/regression tests pa
 - Verify C11 CANCELLED, C12 exclusion from active aggregate, C3/C4 stage recalculation, B10 mapping and A6 audit commit together; inject failure at each write boundary and assert full rollback.
 - Retry the same cancellation after commit/process death: return prior result; exactly one A6 cancellation audit and at most one C4 REOPENED event.
 - Verify original C11/C12 records remain available and no financial ledger is mutated.
+
+
+### DEC-152 detail integrity acceptance
+
+- A single C11 header can contain at most one C12 aggregate row per order item; attempt duplicate insert is rejected by SQLite UNIQUE, not only UI validation.
+- KG row quantity is total integer grams for that item within the handover; non-KG row quantity is total integer units.
+- Retry with same C11 idempotency key/hash returns the original header/details; no duplicate C12 row or quantity side effect.
