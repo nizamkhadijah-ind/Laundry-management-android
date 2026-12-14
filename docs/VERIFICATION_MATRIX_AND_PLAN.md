@@ -845,3 +845,35 @@ Acceptance for the customer-number change remains OPEN until the dedicated migra
 | Production activation | **BLOCKED** | Also requires closure of server-side signing/grant, revocation, restore/reversal, and synchronization dependencies plus explicit approval. |
 
 CI evidence: [GitHub Actions run #489](https://github.com/nizamkhadijah-ind/Laundry-management-android/actions/runs/49207097788). Exact candidate commit: `e0c3cd44d297fabc234befcabfb044b82cae3585`. CI is not a substitute for physical-device evidence.
+
+
+## M4 document readiness — 14 Desember 2026
+
+**Status: M4 DOCUMENT SET COMPLETE FOR IMPLEMENTATION PLANNING; CROSS-DOMAIN AND SOURCE TECH-VERIFY REMAIN OPEN.** This is a document-readiness status only, not implementation or release acceptance.
+
+| Deliverable | Canonical file | Status | Remaining gate |
+|---|---|---|---|
+| Business rules and functional contract | M4_BUSINESS_RULES_FUNCTIONAL_SPECIFICATION.md (DOC-038) | DRAFT / reconciled with DOC-037 | Close exact Domain A permission codes, B10 status mapping, Domain D payment source contract, Domain E trigger/idempotency contract |
+| Data dictionary finalization | M4_DATA_DICTIONARY_FINALIZATION.md (DOC-039) | SPECIFICATION-RESOLVED for M4 Core | Field-by-field compare against current DD/ERD and Room parent entities |
+| Physical database finalization | M4_PHYSICAL_DATABASE_FINALIZATION.md (DOC-040) | SPECIFICATION-RESOLVED for M4 Core | DAO query/index plan, Room DDL/schema export, trigger and constraint runtime verification |
+| Migration and compatibility | M4_MIGRATION_COMPATIBILITY_PLAN.md (DOC-041) | SPECIFICATION READY | Verify source Room v9 and schema export before coding v9→v10 |
+| Test strategy and acceptance | M4_TEST_STRATEGY_ACCEPTANCE_MATRIX.md (DOC-042) | TEST PLAN READY | Test source, CI execution and physical tablet acceptance |
+
+### M4 scope lock for this planning snapshot
+
+- M4 Core = C1–C8 and C11–C15 (13 LOCAL tables).
+- C9/C10 remain MVP Lanjutan; not part of Room v10.
+- Room baseline v9; M4 target v10. Migrations v1–v9 immutable.
+- Medium workflow default (DEC-092); partial handover OFF by default (DEC-093).
+- C15 exactly one source (incident XOR QC); C12 quantity is actual grams for KG and integer units for non-KG.
+- Incident photo/attachment schema and UI excluded from M4 Core pending a separately approved storage/retention/backup/offline contract.
+- Domain C never directly posts Domain D or E ledger entries.
+
+### Blockers before implementation
+
+1. Source verification: fetch current RoomDatabase, v9 schema export and registered migration chain; the matrix's v9 snapshot is not a substitute for source inspection.
+2. Cross-domain closure: verify Domain A permission codes, Domain B canonical partial/full order status, Domain D payment eligibility/Owner override, and Domain E full-handover idempotency contract.
+3. Physical schema closure: compare every C field, candidate key, composite FK and CHECK with DOC-039/DOC-040 and actual A2/B10/B11 parent schema.
+4. Implementation evidence: no M4 entity, DAO, migration, test execution, CI or tablet acceptance is claimed by these documents.
+
+The M4 document set is sufficient to begin controlled implementation only after blockers 1–3 are verified against current repository source. M4 must not be marked TECH-VERIFY PASS until executable evidence exists.
