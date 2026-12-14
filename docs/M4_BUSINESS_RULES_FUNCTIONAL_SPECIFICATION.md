@@ -135,8 +135,8 @@ Unpaid/partially paid override is Owner-only, requires a reason, and records act
 - Full completion of all order-item quantities maps to B10 order_status HANDED_OVER; a fully processed but not-yet-handed-over order uses B10 READY_FOR_HANDOVER according to Domain B lifecycle.
 - B10 canonical order_status values are RECEIVED, IN_PROGRESS, READY_FOR_HANDOVER, PARTIALLY_HANDED_OVER, HANDED_OVER, CANCELLED. C must not independently define or duplicate this enum. B10 payment_status remains separate: UNPAID, PARTIAL, PAID.
 - Partial handover is not eligible for points.
-- Full handover is the durable source fact eligible for one loyalty award per order, not per C11 header.
-- C persists the fact only; Domain E owns grant and reversal.
+- Full handover is the durable source fact for a future loyalty award, at most once per business/order, not per C11 header.
+- C persists the fact only; Domain E owns any later grant and reversal. Under DEC-147, no point grant is activated in the initial MVP release.
 - E6/E7 customer points and E16/E17 partner points remain MVP Lanjutan and are deferred from the initial MVP release under DEC-147. M4 does not create or activate them. When Domain E loyalty is implemented, it must reconcile historic full handovers idempotently.
 - Formula, eligibility, expiry, redemption, and activation timing are deferred to the dedicated Domain E loyalty milestone under DEC-147. Credit-to-perfume exchange point earning remains DEC-OPEN-17; M4 does not fabricate point grants.
 
@@ -229,7 +229,7 @@ Before DOC-048 can be marked FINAL:
 2. DEC-OPEN-16 is resolved as DEFERRED by DEC-147: loyalty earning/redemption is not part of the initial MVP release; M4 only preserves the durable full-handover source fact for later Domain E reconciliation.
 3. Resolve Domain D post-refund B10.payment_status semantics under DEC-OPEN-18 before claiming complete payment lifecycle coverage.
 
-**Closed in this revision:** (1) Domain B B10 order_status mapping is reconciled against DATA_DICTIONARY_FINAL.md: READY_FOR_HANDOVER, PARTIALLY_HANDED_OVER, HANDED_OVER; payment_status UNPAID/PARTIAL/PAID. (2) Domain A role/permission contract is reconciled: persisted roles remain OWNER/EMPLOYEE; Cashier/Production are employee permission presets; OWNER-only guards cannot be delegated. (3) Domain D payment gate is reconciled: C reads B10.payment_status, whose source is confirmed D3 plus valid D4 allocations; C11 Owner override is operational only and never mutates D ledger. (4) Domain E ownership is reconciled: C persists durable full-handover fact; E alone owns point ledger writes. Point formula and E loyalty activation remain outside M4 pending DEC-OPEN-16; credit-to-perfume exchange earning remains DEC-OPEN-17. Post-refund B10 payment status remains DEC-OPEN-18. Field-by-field physical verification remains open.
+**Closed in this revision:** (1) Domain B B10 order_status mapping is reconciled against DATA_DICTIONARY_FINAL.md: READY_FOR_HANDOVER, PARTIALLY_HANDED_OVER, HANDED_OVER; payment_status UNPAID/PARTIAL/PAID. (2) Domain A role/permission contract is reconciled: persisted roles remain OWNER/EMPLOYEE; Cashier/Production are employee permission presets; OWNER-only guards cannot be delegated. (3) Domain D payment gate is reconciled: C reads B10.payment_status, whose source is confirmed D3 plus valid D4 allocations; C11 Owner override is operational only and never mutates D ledger. (4) Domain E ownership is reconciled: C persists durable full-handover fact; E alone owns point ledger writes. Point formula and E loyalty activation remain outside M4 and are deferred to the later Domain E milestone under DEC-147; credit-to-perfume exchange earning remains DEC-OPEN-17. Post-refund B10 payment status remains DEC-OPEN-18. Field-by-field physical verification remains open.
 
 **No DDL, implementation, migration, or TECH-VERIFY PASS is implied by this business specification.**
 
@@ -255,5 +255,5 @@ B10 status mapping has been checked against `DATA_DICTIONARY_FINAL.md`: use `REA
 
 - A2 role enum is not changed. Permission codes are defined in Domain A §8 and enforced server-side at use-case/transaction boundaries.
 - Domain C handover gate uses B10.payment_status only. D3 PENDING is not paid; D4 confirmed allocation drives B10 status. Owner override only records an operational exception in C11/A6 and does not settle money.
-- Full handover fact is durable in C11/C12 and B10. E6/E7/E16/E17 grant is owned by E and idempotent per business/order, not per C11 header. M4 does not add E tables. If E tables are absent, future E activation must reconcile historic full handovers.
+- Full handover fact is durable in C11/C12 and B10. E6/E7/E16/E17 grant is owned by E and idempotent per business/order, not per C11 header. M4 does not add E tables. If E tables are absent, future E activation must reconcile historic full handovers; this loyalty capability is deferred beyond the initial MVP under DEC-147.
 - The Domain E point calculation and MVP activation are unresolved product scope; M4 cannot promise point grants until that separate scope is approved.
