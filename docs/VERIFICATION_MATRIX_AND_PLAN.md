@@ -2,8 +2,8 @@
 
 Audit terakhir: 2026-12-14  
 Branch acuan: `main`  
-Baseline Room aktif: **v9** (G3 v7→v8 dan M3 H2+E11–E15 v8→v9 telah diimplementasikan).  
-Status: **IN PROGRESS — baseline 178 identitas (146 LOCAL+32 SERVER) dan klasifikasi 87 MVP Inti/91 MVP Lanjutan telah direkonsiliasi. M3 DOCUMENT READINESS: PASS untuk konsistensi spesifikasi. M3-B0–B7 implementation dan automated acceptance PASS berdasarkan CI #489 pada commit `e0c3cd44d297fabc234befcabfb044b82cae3585`; Room aktif v9. M3-B8 physical acceptance pada Lenovo Idea Tab TB336FU belum dilakukan dan tetap PENDING; physical/release acceptance bukan PASS dan production activation tetap BLOCKED. Status ini tidak menyatakan seluruh domain TECH-VERIFIED dan tidak membekukan seluruh schema.**
+Baseline Room aktif: **v10** (G3 v7→v8 dan M3 H2+E11–E15 v8→v9 telah diimplementasikan).  
+Status: **IN PROGRESS — baseline implementasi 178 identitas (146 LOCAL+32 SERVER); rencana spesifikasi pasca-C16 179 (147 LOCAL+32 SERVER) dan klasifikasi 87 MVP Inti/91 MVP Lanjutan telah direkonsiliasi. M3 DOCUMENT READINESS: PASS untuk konsistensi spesifikasi. M3-B0–B7 implementation dan automated acceptance PASS berdasarkan CI #489 pada commit `e0c3cd44d297fabc234befcabfb044b82cae3585`; Room aktif v9. M3-B8 physical acceptance pada Lenovo Idea Tab TB336FU belum dilakukan dan tetap PENDING; physical/release acceptance bukan PASS dan production activation tetap BLOCKED. Status ini tidak menyatakan seluruh domain TECH-VERIFIED dan tidak membekukan seluruh schema.**
 
 ## 0. Snapshot verifikasi aktif — 14 Desember 2026
 
@@ -924,3 +924,21 @@ Rujukan audit lengkap: `docs/DOMAIN_C_FINAL_PHYSICAL_AUDIT.md`.
 
 **Batas evidensi:** status PASS di atas adalah status penerimaan yang dikonfirmasi pengguna. Pada percakapan ini pengguna menyatakan alur pesanan belum tersedia sehingga checklist uji melalui UI pesanan tidak dapat dijalankan. Karena itu, addendum ini tidak mengklaim bahwa enam skenario telah dieksekusi pada perangkat fisik, tidak menambahkan bukti screenshot/log, dan tidak menggantikan kebutuhan unit test kalkulator serta verifikasi integrasi saat alur pesanan tersedia. Jangan menafsirkan status penerimaan Tahap E ini sebagai bukti bahwa fitur pesanan atau release acceptance telah lulus.
 
+## Addendum snapshot aktif setelah M4 v10 dan keputusan C16 — 15 Desember 2026
+
+Baseline implementasi Room: v10 pada main, commit 95b4f6ff683a6e7123141595cb921adcea7936a2. CI run #701 (49397021984) sukses untuk build/unit tests/schema guard/artifact. Migration v9→v10 telah diimplementasikan dan CI-tested; acceptance migrasi fisik dari database v9 nyata pada tablet masih PENDING.
+
+Baseline inventaris implementasi terdahulu: 178 identitas (146 LOCAL + 32 SERVER; 177 nama berbeda). DEC-156 menambah satu identitas rencana C16 sehingga baseline spesifikasi terencana menjadi 179 (147 LOCAL + 32 SERVER; 178 nama berbeda). C16 belum ada pada schema v10 dan tidak dihitung sebagai tabel terimplementasi.
+
+Urutan migration terkini: v9→v10 Domain C C1–C8/C11–C15 (implemented); v10→v11 C16 (spec approved, not implemented); v11→v12 Domain D (planned); v12→v13 Domain G1/G2 (planned). DEC-155 supersedes only old Domain D/G version allocation in DEC-127.
+
+| Area | Status terkini | Batas evidensi |
+|---|---|---|
+| Room v10 / migration v9→v10 | CI PASS | Physical migration on real v9 database pending |
+| C16 specification / DEC-156 | APPROVED | No Entity/DAO/DDL/migration implementation |
+| Migration v10→v11 | NOT IMPLEMENTED | Requires schema parity, rollback and reopen tests |
+| Cancellation idempotency DEC-151 | BLOCKED pending C16 | M4.2 cannot be marked fully accepted until implementation and tests |
+| Domain D v11→v12 | PLANNED | Version allocation changed; domain contract unchanged |
+| Domain G v12→v13 | PLANNED | Version allocation changed; domain contract unchanged |
+
+Audit lama tetap histori sesuai tanggalnya. Addendum ini snapshot terbaru dan tidak mengubah status PASS/OPEN historis tanpa bukti baru.

@@ -132,4 +132,15 @@ M1-05 (A6 `audit_logs`) dan M1-06 (A7 `onboarding_progress`) berstatus **PASS**.
 
 ## Addendum DEC-139 — customer member number migration boundary (12 Desember 2026)
 
-The approved customer-number target is nullable/manual Owner assignment. This requires a dedicated Domain B schema migration, including table rebuild/constraint and trigger review, Room schema export, preservation of existing customer IDs/relationships/order history, and migration tests. Its Room version and insertion slot are intentionally UNALLOCATED pending full migration-plan reconciliation. Do not modify v7 or v1–v7 history; do not include customer-table changes in G3 v7→v8. The currently approved order remains G3 v7→v8, H2+E11–E15 v8→v9, C v9→v10, D v10→v11, G1/G2 v11→v12. G3 can proceed independently.
+The approved customer-number target is nullable/manual Owner assignment. This requires a dedicated Domain B schema migration, including table rebuild/constraint and trigger review, Room schema export, preservation of existing customer IDs/relationships/order history, and migration tests. Its Room version and insertion slot are intentionally UNALLOCATED pending full migration-plan reconciliation. Do not modify v7 or v1–v7 history; do not include customer-table changes in G3 v7→v8. Historical schedule superseded by DEC-155: G3 v7→v8, H2+E11–E15 v8→v9, C v9→v10, C16 v10→v11, D v11→v12, G1/G2 v12→v13. G3 can proceed independently.
+
+## Addendum urutan migration terkini — DEC-155/156 (15 Desember 2026)
+
+Migration v9→v10 Domain C C1–C8/C11–C15 telah diimplementasikan; CI #701 sukses. Physical migration acceptance pada database v9 nyata masih pending.
+
+Urutan berikutnya menggantikan jadwal lama yang menempatkan Domain D pada v10→v11:
+- v10→v11: C16 order_handover_cancellations saja.
+- v11→v12: Domain D.
+- v12→v13: Domain G1/G2.
+
+DEC-155 mengubah alokasi nomor/urutan Domain D/G saja; kontrak Domain D/G lainnya tetap. Migration v1→v10 immutable. C16 belum diimplementasikan; lihat DOC-051 dan DEC-156. Jangan menyimpulkan schema v11 telah tersedia.
