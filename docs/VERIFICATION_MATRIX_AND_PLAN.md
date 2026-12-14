@@ -849,11 +849,11 @@ CI evidence: [GitHub Actions run #489](https://github.com/nizamkhadijah-ind/Laun
 
 ## M4 document readiness — 14 Desember 2026
 
-**Status: M4 DOCUMENT SET AVAILABLE; cross-domain ownership reconciled; loyalty product scope and source-level schema verification remain OPEN.** This is document readiness only, not implementation or release acceptance.
+**Status: M4 DOCUMENT SET AVAILABLE; cross-domain ownership and initial-MVP loyalty scope reconciled; child-schema/DAO verification remains OPEN.** DEC-147/148 defer loyalty beyond the initial MVP, and DEC-149 resolves payment-status semantics at specification level. This is document readiness only, not implementation or release acceptance.
 
 | Deliverable | Canonical file | Registry ID | Status | Remaining gate |
 |---|---|---|---|---|
-| Business rules and functional contract | M4_BUSINESS_RULES_FUNCTIONAL_SPECIFICATION.md | DOC-048 | DRAFT — cross-domain reconciled | Product decision for loyalty scope; field-level consistency check |
+| Business rules and functional contract | M4_BUSINESS_RULES_FUNCTIONAL_SPECIFICATION.md | DOC-048 | DRAFT — business scope resolved | Field-level consistency check against DOC-049/DOC-029 and actual Room v9 parent schema |
 | Data dictionary finalization | M4_DATA_DICTIONARY_FINALIZATION.md | DOC-049 | SPECIFICATION BASELINE | Exact field/constraint comparison with DD/ERD and parent schema |
 | Physical database finalization | M4_PHYSICAL_DATABASE_FINALIZATION.md | DOC-050 | SPECIFICATION BASELINE | DAO query/index plan, Room DDL/schema export, trigger/runtime verification |
 | Migration and compatibility | M4_MIGRATION_COMPATIBILITY_PLAN.md | DOC-051 | SPECIFICATION READY | Verify actual Room v9 source/schema before coding v9→v10 |
@@ -874,9 +874,9 @@ CI evidence: [GitHub Actions run #489](https://github.com/nizamkhadijah-ind/Laun
 ### Remaining blockers before implementation/release
 
 1. **CLOSED for baseline:** current AppDatabase.kt declares Room v9, registers migrations v1→v9, and has no fallbackToDestructiveMigration; schema export 9.json exists. A2 users, A6 audit_logs, B10 orders and B11 order_items plus required candidate keys were inspected. Evidence: AppDatabase.kt SHA ecb9196eab831f6a9ad4850fbdf9a38aedc60008; schema 9.json SHA 9955280bc43665f659f17bc749f1a1002ba29a3d. This does not verify C child DDL or runtime.
-2. Loyalty scope: resolved by DEC-147. E6/E7 and E16/E17 remain MVP Lanjutan; customer/partner point earning and redemption are deferred beyond the initial MVP. DEC-026 remains a later product capability. M4 preserves durable full-handover facts for future Domain E reconciliation; formulas and eligibility must be finalized before that milestone.
+2. Loyalty scope: DEC-OPEN-16 is deferred by DEC-147 and DEC-OPEN-17 is deferred by DEC-148. E6/E7 and E16/E17 remain MVP Lanjutan; customer/partner point earning, credit-to-perfume exchange earning, and redemption are outside the initial MVP. DEC-026 remains a later product capability. M4 preserves durable full-handover facts for future Domain E reconciliation; formulas and eligibility must be finalized before that milestone.
 3. DEC-OPEN-18 is closed by DEC-149 at specification level. Verify D3 CONFIRMED/REVERSED, D4 allocation, D12 REQUESTED/APPROVED/PAID, multi-order refund attribution, atomic B10 recomputation, concurrent updates, and post-HANDED_OVER behavior. Domain C only consumes B10 and never calculates payment_status. Runtime/DDL/physical tests remain TECH-VERIFY OPEN.
 4. Physical schema closure: compare every C field, candidate key, composite FK, CHECK and actual A2/B10/B11 parent schema, including DEC-146 idempotency fields and indexes.
 5. Implementation evidence: no M4 entity, DAO, migration, test execution, CI or tablet acceptance is claimed by these documents.
 
-M4 may begin controlled implementation after blocker 4 (child schema/DAO-level closure) is completed; Room v9 parent baseline blocker 1 is closed. Loyalty functionality must remain disabled/deferred until blocker 2 is decided; the payment gate uses B10 as the current source and must fail closed on inconsistent state. M4 must not be marked TECH-VERIFY PASS until executable evidence exists.
+M4 may begin controlled implementation after blocker 4 (child schema/DAO-level closure) is completed; Room v9 parent baseline blocker 1 is closed. Loyalty functionality remains disabled/deferred by DEC-147/148 and is not a pending M4 decision. The payment gate uses B10 as the current source and must fail closed on inconsistent state. M4 must not be marked TECH-VERIFY PASS until executable evidence exists.
