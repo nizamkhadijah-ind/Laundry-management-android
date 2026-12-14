@@ -40,7 +40,7 @@ Implement DOC-049 constraints plus DEC-146 idempotency keys for C5/C7/C11/C13/C1
 - C7 next attempt allocated under serialized write transaction; UNIQUE prevents duplicate attempts but does not alone guarantee monotonic sequence under every failure.
 - C11 handover_number allocated atomically per order.
 - C12 positive quantity and parent header must be COMPLETED. Aggregate quantity limit is transactional.
-- C15 exactly one source (incident OR QC). Incident with NULL order_item_id is order-scoped and may source item rework in same order; item-scoped incident must match exact item.
+- C15 exactly one source (incident OR QC). Composite FK incident source binds business+order; QC source binds business+order+item. Incident with NULL order_item_id is order-scoped and may source item rework in same order; item-scoped incident must match exact item via trigger/transaction.
 - Use RESTRICT for historical FKs; ON UPDATE NO ACTION.
 - PRAGMA foreign_keys=ON for every Room connection and verify in instrumentation tests.
 
