@@ -3,7 +3,7 @@
 Audit terakhir: 2026-12-14  
 Branch acuan: `main`  
 Baseline Room aktif: **v9** (G3 v7→v8 dan M3 H2+E11–E15 v8→v9 telah diimplementasikan).  
-Status: **IN PROGRESS — baseline 178 identitas (146 LOCAL+32 SERVER) dan klasifikasi 87 MVP Inti/91 MVP Lanjutan telah direkonsiliasi. Audit silang enam dokumen M3 pada 13 Desember 2026 menutup ketidaksinkronan referensi DEC-140–145, definisi grant E13, aturan E11/E12, relasi E14/E15, indeks FEFO/E15, serta matriks uji negatif/atomicity. M3 DOCUMENT READINESS: PASS untuk konsistensi spesifikasi dokumen; ini bukan bukti implementasi atau acceptance. G3 v7→v8 kini memiliki implementasi, schema v8, test source, dan bukti CI sukses pada main. M3 order-runtime tetap gated oleh H2+E11–E15 v8→v9 dan M2 automated integration; G3 physical-device acceptance dan M2 device acceptance tetap release gates. Tidak ada global schema freeze.**
+Status: **IN PROGRESS — baseline 178 identitas (146 LOCAL+32 SERVER) dan klasifikasi 87 MVP Inti/91 MVP Lanjutan telah direkonsiliasi. M3 DOCUMENT READINESS: PASS untuk konsistensi spesifikasi. M3-B0–B7 implementation dan automated acceptance PASS berdasarkan CI #489 pada commit `e0c3cd44d297fabc234befcabfb044b82cae3585`; Room aktif v9. M3-B8 physical acceptance pada Lenovo Idea Tab TB336FU belum dilakukan dan tetap PENDING; physical/release acceptance bukan PASS dan production activation tetap BLOCKED. Status ini tidak menyatakan seluruh domain TECH-VERIFIED dan tidak membekukan seluruh schema.**
 
 ## 0. Snapshot verifikasi aktif — 14 Desember 2026
 
