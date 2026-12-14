@@ -444,6 +444,69 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_9_10 = object : Migration(9, 10) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                migrate9To10(db = db, midMigrationHook = null)
+            }
+        }
+
+        internal fun migrate9To10(
+            db: SupportSQLiteDatabase,
+            midMigrationHook: ((SupportSQLiteDatabase) -> Unit)? = null
+        ) {
+            val ownTransaction = !db.inTransaction()
+            if (ownTransaction) {
+                db.beginTransaction()
+            }
+            try {
+                // DEC-154 wajib dilaksanakan PERTAMA sebelum membuat tabel, indeks, trigger, atau seed apa pun.
+                assertDec154LegacyOrdersTerminalOrThrow(db)
+                assertForeignKeyCheckClean(db, "preflight migrasi v9 -> v10")
+
+                DomainCDatabaseContract.execCreateTablesAndIndexes9To10(db)
+                midMigrationHook?.invoke(db)
+                installCanonicalPartialIndexes(db)
+                installConstraintTriggers(db)
+                DomainCDatabaseContract.seedDefaultMediumWorkflows9To10(db)
+
+                assertForeignKeyCheckClean(db, "pasca migrasi v9 -> v10")
+                if (ownTransaction) {
+                    db.setTransactionSuccessful()
+                }
+            } finally {
+                if (ownTransaction) {
+                    db.endTransaction()
+                }
+            }
+        }
+
+        private fun assertDec154LegacyOrdersTerminalOrThrow(db: SupportSQLiteDatabase) {
+            val breakdown = mutableListOf<String>()
+            var totalNonTerminal = 0
+            db.query(
+                """
+                SELECT COALESCE(`order_status`, '<NULL>') AS st, COUNT(*) AS cnt
+                FROM `orders`
+                WHERE `order_status` IS NULL
+                   OR `order_status` NOT IN ('HANDED_OVER', 'CANCELLED')
+                GROUP BY `order_status`
+                ORDER BY st ASC
+                """.trimIndent()
+            ).use { cursor ->
+                while (cursor.moveToNext()) {
+                    val status = cursor.getString(0)
+                    val count = cursor.getInt(1)
+                    totalNonTerminal += count
+                    breakdown += "$status=$count"
+                }
+            }
+            if (totalNonTerminal > 0) {
+                throw IllegalStateException(
+                    "DEC-154: Migrasi v9 -> v10 ditolak karena masih terdapat $totalNonTerminal pesanan nonterminal (${breakdown.joinToString(", ")}). Selesaikan atau batalkan seluruh pesanan sebelum upgrade."
+                )
+            }
+        }
+
         private fun preflightV5DataOrThrow(db: SupportSQLiteDatabase) {
             assertForeignKeyCheckClean(db, "preflight migrasi v5 -> v6")
 
@@ -1253,7 +1316,8 @@ abstract class AppDatabase : RoomDatabase() {
                         MIGRATION_5_6,
                         MIGRATION_6_7,
                         MIGRATION_7_8,
-                        MIGRATION_8_9
+                        MIGRATION_8_9,
+                        MIGRATION_9_10
                     )
                     .addCallback(constraintCallback)
                     .build()

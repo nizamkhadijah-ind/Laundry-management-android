@@ -1,5 +1,11 @@
 package com.nizamkhadijah.laundrymanagement.data.local.database
 
+import androidx.sqlite.db.SupportSQLiteDatabase
+import com.nizamkhadijah.laundrymanagement.domain.production.CanonicalMediumStage
+import com.nizamkhadijah.laundrymanagement.domain.production.ProductionWorkflowStatus
+import com.nizamkhadijah.laundrymanagement.domain.production.ProductionWorkflowType
+import java.util.UUID
+
 internal object DomainCDatabaseContract {
 
     val canonicalPartialIndexSpecs: List<ManagedPartialIndexSpec> = listOf(
@@ -926,4 +932,565 @@ internal object DomainCDatabaseContract {
             """.trimIndent()
         )
     )
+
+    fun execCreateTablesAndIndexes9To10(db: SupportSQLiteDatabase) {
+        // C1: production_workflows (partial unique index ux_c1_workflows_default_active installed by AppDatabase.installCanonicalPartialIndexes)
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS `production_workflows` (
+                `id` TEXT NOT NULL,
+                `business_id` TEXT NOT NULL,
+                `name` TEXT NOT NULL,
+                `workflow_type` TEXT NOT NULL,
+                `description` TEXT,
+                `is_default` INTEGER NOT NULL,
+                `status` TEXT NOT NULL,
+                `version_number` INTEGER NOT NULL,
+                `created_at` INTEGER NOT NULL,
+                `updated_at` INTEGER NOT NULL,
+                PRIMARY KEY(`id`),
+                FOREIGN KEY(`business_id`) REFERENCES `businesses`(`id`) ON UPDATE NO ACTION ON DELETE RESTRICT
+            )
+            """.trimIndent()
+        )
+        db.execSQL(
+            "CREATE UNIQUE INDEX IF NOT EXISTS `ux_c1_workflows_business_id_id` ON `production_workflows` (`business_id`, `id`)"
+        )
+
+        // C2: production_stages
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS `production_stages` (
+                `id` TEXT NOT NULL,
+                `business_id` TEXT NOT NULL,
+                `workflow_id` TEXT NOT NULL,
+                `stage_code` TEXT NOT NULL,
+                `stage_name` TEXT NOT NULL,
+                `sequence_number` INTEGER NOT NULL,
+                `is_required` INTEGER NOT NULL,
+                `is_active` INTEGER NOT NULL,
+                `created_at` INTEGER NOT NULL,
+                PRIMARY KEY(`id`),
+                FOREIGN KEY(`business_id`) REFERENCES `businesses`(`id`) ON UPDATE NO ACTION ON DELETE RESTRICT,
+                FOREIGN KEY(`business_id`, `workflow_id`) REFERENCES `production_workflows`(`business_id`, `id`) ON UPDATE NO ACTION ON DELETE RESTRICT
+            )
+            """.trimIndent()
+        )
+        db.execSQL(
+            "CREATE UNIQUE INDEX IF NOT EXISTS `ux_c2_stages_business_id_id` ON `production_stages` (`business_id`, `id`)"
+        )
+        db.execSQL(
+            "CREATE UNIQUE INDEX IF NOT EXISTS `ux_c2_stages_business_workflow_id` ON `production_stages` (`business_id`, `workflow_id`, `id`)"
+        )
+        db.execSQL(
+            "CREATE UNIQUE INDEX IF NOT EXISTS `ux_c2_stages_workflow_stage_code` ON `production_stages` (`business_id`, `workflow_id`, `stage_code`)"
+        )
+        db.execSQL(
+            "CREATE UNIQUE INDEX IF NOT EXISTS `ux_c2_stages_workflow_sequence` ON `production_stages` (`business_id`, `workflow_id`, `sequence_number`)"
+        )
+
+        // C3: order_item_production_stages
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS `order_item_production_stages` (
+                `id` TEXT NOT NULL,
+                `business_id` TEXT NOT NULL,
+                `order_id` TEXT NOT NULL,
+                `order_item_id` TEXT NOT NULL,
+                `production_stage_id` TEXT NOT NULL,
+                `workflow_id` TEXT NOT NULL,
+                `workflow_version` INTEGER NOT NULL,
+                `stage_code_snapshot` TEXT NOT NULL,
+                `stage_name_snapshot` TEXT NOT NULL,
+                `sequence_number` INTEGER NOT NULL,
+                `is_required_snapshot` INTEGER NOT NULL,
+                `status` TEXT NOT NULL,
+                `started_at` INTEGER,
+                `completed_at` INTEGER,
+                `updated_at` INTEGER NOT NULL,
+                PRIMARY KEY(`id`),
+                FOREIGN KEY(`business_id`) REFERENCES `businesses`(`id`) ON UPDATE NO ACTION ON DELETE RESTRICT,
+                FOREIGN KEY(`business_id`, `order_id`, `order_item_id`) REFERENCES `order_items`(`business_id`, `order_id`, `id`) ON UPDATE NO ACTION ON DELETE RESTRICT,
+                FOREIGN KEY(`business_id`, `workflow_id`, `production_stage_id`) REFERENCES `production_stages`(`business_id`, `workflow_id`, `id`) ON UPDATE NO ACTION ON DELETE RESTRICT
+            )
+            """.trimIndent()
+        )
+        db.execSQL(
+            "CREATE UNIQUE INDEX IF NOT EXISTS `ux_c3_order_item_stages_business_id_id` ON `order_item_production_stages` (`business_id`, `id`)"
+        )
+        db.execSQL(
+            "CREATE UNIQUE INDEX IF NOT EXISTS `ux_c3_order_item_stages_order_item_id_id` ON `order_item_production_stages` (`business_id`, `order_id`, `order_item_id`, `id`)"
+        )
+        db.execSQL(
+            "CREATE UNIQUE INDEX IF NOT EXISTS `ux_c3_order_item_stages_item_sequence` ON `order_item_production_stages` (`business_id`, `order_item_id`, `sequence_number`)"
+        )
+        db.execSQL(
+            "CREATE INDEX IF NOT EXISTS `idx_c3_order_item_stages_workflow_stage` ON `order_item_production_stages` (`business_id`, `workflow_id`, `production_stage_id`)"
+        )
+        db.execSQL(
+            "CREATE INDEX IF NOT EXISTS `idx_c3_order_item_stages_status` ON `order_item_production_stages` (`business_id`, `status`, `order_id`, `order_item_id`)"
+        )
+
+        // C4: production_stage_events (partial index idx_c4_stage_events_performed_by installed by AppDatabase.installCanonicalPartialIndexes)
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS `production_stage_events` (
+                `id` TEXT NOT NULL,
+                `business_id` TEXT NOT NULL,
+                `order_id` TEXT NOT NULL,
+                `order_item_id` TEXT NOT NULL,
+                `order_item_production_stage_id` TEXT NOT NULL,
+                `event_type` TEXT NOT NULL,
+                `previous_status` TEXT,
+                `new_status` TEXT NOT NULL,
+                `performed_by_user_id` TEXT,
+                `notes` TEXT,
+                `created_at` INTEGER NOT NULL,
+                PRIMARY KEY(`id`),
+                FOREIGN KEY(`business_id`) REFERENCES `businesses`(`id`) ON UPDATE NO ACTION ON DELETE RESTRICT,
+                FOREIGN KEY(`business_id`, `order_id`, `order_item_id`) REFERENCES `order_items`(`business_id`, `order_id`, `id`) ON UPDATE NO ACTION ON DELETE RESTRICT,
+                FOREIGN KEY(`business_id`, `order_id`, `order_item_id`, `order_item_production_stage_id`) REFERENCES `order_item_production_stages`(`business_id`, `order_id`, `order_item_id`, `id`) ON UPDATE NO ACTION ON DELETE RESTRICT,
+                FOREIGN KEY(`business_id`, `performed_by_user_id`) REFERENCES `users`(`business_id`, `id`) ON UPDATE NO ACTION ON DELETE RESTRICT
+            )
+            """.trimIndent()
+        )
+        db.execSQL(
+            "CREATE UNIQUE INDEX IF NOT EXISTS `ux_c4_stage_events_business_id_id` ON `production_stage_events` (`business_id`, `id`)"
+        )
+        db.execSQL(
+            "CREATE INDEX IF NOT EXISTS `idx_c4_stage_events_stage_created` ON `production_stage_events` (`business_id`, `order_item_production_stage_id`, `created_at`, `id`)"
+        )
+        db.execSQL(
+            "CREATE INDEX IF NOT EXISTS `idx_c4_stage_events_order_item_stage_created` ON `production_stage_events` (`business_id`, `order_id`, `order_item_id`, `order_item_production_stage_id`, `created_at`)"
+        )
+
+        // C13: incidents (created before tasks/rework_jobs so parent FKs exist; partial indexes installed by AppDatabase.installCanonicalPartialIndexes)
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS `incidents` (
+                `id` TEXT NOT NULL,
+                `business_id` TEXT NOT NULL,
+                `order_id` TEXT NOT NULL,
+                `order_item_id` TEXT,
+                `incident_number` TEXT NOT NULL,
+                `idempotency_key` TEXT NOT NULL,
+                `payload_hash` TEXT NOT NULL,
+                `incident_type` TEXT NOT NULL,
+                `severity` TEXT NOT NULL,
+                `description` TEXT NOT NULL,
+                `reported_by_user_id` TEXT NOT NULL,
+                `assigned_to_user_id` TEXT,
+                `status` TEXT NOT NULL,
+                `resolution_summary` TEXT,
+                `resolved_by_user_id` TEXT,
+                `resolved_at` INTEGER,
+                `created_at` INTEGER NOT NULL,
+                `updated_at` INTEGER NOT NULL,
+                PRIMARY KEY(`id`),
+                FOREIGN KEY(`business_id`) REFERENCES `businesses`(`id`) ON UPDATE NO ACTION ON DELETE RESTRICT,
+                FOREIGN KEY(`business_id`, `order_id`) REFERENCES `orders`(`business_id`, `id`) ON UPDATE NO ACTION ON DELETE RESTRICT,
+                FOREIGN KEY(`business_id`, `order_id`, `order_item_id`) REFERENCES `order_items`(`business_id`, `order_id`, `id`) ON UPDATE NO ACTION ON DELETE RESTRICT,
+                FOREIGN KEY(`business_id`, `reported_by_user_id`) REFERENCES `users`(`business_id`, `id`) ON UPDATE NO ACTION ON DELETE RESTRICT,
+                FOREIGN KEY(`business_id`, `assigned_to_user_id`) REFERENCES `users`(`business_id`, `id`) ON UPDATE NO ACTION ON DELETE RESTRICT,
+                FOREIGN KEY(`business_id`, `resolved_by_user_id`) REFERENCES `users`(`business_id`, `id`) ON UPDATE NO ACTION ON DELETE RESTRICT
+            )
+            """.trimIndent()
+        )
+        db.execSQL(
+            "CREATE UNIQUE INDEX IF NOT EXISTS `ux_c13_incidents_business_id_id` ON `incidents` (`business_id`, `id`)"
+        )
+        db.execSQL(
+            "CREATE UNIQUE INDEX IF NOT EXISTS `ux_c13_incidents_order_id_id` ON `incidents` (`business_id`, `order_id`, `id`)"
+        )
+        db.execSQL(
+            "CREATE UNIQUE INDEX IF NOT EXISTS `ux_c13_incidents_incident_number` ON `incidents` (`business_id`, `incident_number`)"
+        )
+        db.execSQL(
+            "CREATE UNIQUE INDEX IF NOT EXISTS `ux_c13_incidents_idempotency_key` ON `incidents` (`business_id`, `idempotency_key`)"
+        )
+        db.execSQL(
+            "CREATE INDEX IF NOT EXISTS `idx_c13_incidents_queue` ON `incidents` (`business_id`, `status`, `severity`, `created_at`)"
+        )
+        db.execSQL(
+            "CREATE INDEX IF NOT EXISTS `idx_c13_incidents_order_status` ON `incidents` (`business_id`, `order_id`, `status`)"
+        )
+        db.execSQL(
+            "CREATE INDEX IF NOT EXISTS `idx_c13_incidents_reported_by` ON `incidents` (`business_id`, `reported_by_user_id`)"
+        )
+
+        // C14: incident_events (partial index idx_c14_incident_events_performed_by installed by AppDatabase.installCanonicalPartialIndexes)
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS `incident_events` (
+                `id` TEXT NOT NULL,
+                `business_id` TEXT NOT NULL,
+                `incident_id` TEXT NOT NULL,
+                `event_type` TEXT NOT NULL,
+                `previous_status` TEXT,
+                `new_status` TEXT,
+                `description` TEXT,
+                `decision_type` TEXT,
+                `performed_by_user_id` TEXT,
+                `created_at` INTEGER NOT NULL,
+                PRIMARY KEY(`id`),
+                FOREIGN KEY(`business_id`) REFERENCES `businesses`(`id`) ON UPDATE NO ACTION ON DELETE RESTRICT,
+                FOREIGN KEY(`business_id`, `incident_id`) REFERENCES `incidents`(`business_id`, `id`) ON UPDATE NO ACTION ON DELETE RESTRICT,
+                FOREIGN KEY(`business_id`, `performed_by_user_id`) REFERENCES `users`(`business_id`, `id`) ON UPDATE NO ACTION ON DELETE RESTRICT
+            )
+            """.trimIndent()
+        )
+        db.execSQL(
+            "CREATE UNIQUE INDEX IF NOT EXISTS `ux_c14_incident_events_business_id_id` ON `incident_events` (`business_id`, `id`)"
+        )
+        db.execSQL(
+            "CREATE INDEX IF NOT EXISTS `idx_c14_incident_events_incident_created` ON `incident_events` (`business_id`, `incident_id`, `created_at`, `id`)"
+        )
+
+        // C5: tasks (partial indexes installed by AppDatabase.installCanonicalPartialIndexes)
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS `tasks` (
+                `id` TEXT NOT NULL,
+                `business_id` TEXT NOT NULL,
+                `task_code` TEXT NOT NULL,
+                `idempotency_key` TEXT NOT NULL,
+                `payload_hash` TEXT NOT NULL,
+                `title` TEXT NOT NULL,
+                `description` TEXT,
+                `task_type` TEXT NOT NULL,
+                `task_scope` TEXT NOT NULL,
+                `order_id` TEXT,
+                `order_item_id` TEXT,
+                `order_item_production_stage_id` TEXT,
+                `incident_id` TEXT,
+                `priority` TEXT NOT NULL,
+                `status` TEXT NOT NULL,
+                `due_at` INTEGER,
+                `created_by_user_id` TEXT,
+                `completed_at` INTEGER,
+                `created_at` INTEGER NOT NULL,
+                `updated_at` INTEGER NOT NULL,
+                PRIMARY KEY(`id`),
+                FOREIGN KEY(`business_id`) REFERENCES `businesses`(`id`) ON UPDATE NO ACTION ON DELETE RESTRICT,
+                FOREIGN KEY(`business_id`, `order_id`) REFERENCES `orders`(`business_id`, `id`) ON UPDATE NO ACTION ON DELETE RESTRICT,
+                FOREIGN KEY(`business_id`, `order_item_id`) REFERENCES `order_items`(`business_id`, `id`) ON UPDATE NO ACTION ON DELETE RESTRICT,
+                FOREIGN KEY(`business_id`, `order_item_production_stage_id`) REFERENCES `order_item_production_stages`(`business_id`, `id`) ON UPDATE NO ACTION ON DELETE RESTRICT,
+                FOREIGN KEY(`business_id`, `incident_id`) REFERENCES `incidents`(`business_id`, `id`) ON UPDATE NO ACTION ON DELETE RESTRICT,
+                FOREIGN KEY(`business_id`, `created_by_user_id`) REFERENCES `users`(`business_id`, `id`) ON UPDATE NO ACTION ON DELETE RESTRICT
+            )
+            """.trimIndent()
+        )
+        db.execSQL(
+            "CREATE UNIQUE INDEX IF NOT EXISTS `ux_c5_tasks_business_id_id` ON `tasks` (`business_id`, `id`)"
+        )
+        db.execSQL(
+            "CREATE UNIQUE INDEX IF NOT EXISTS `ux_c5_tasks_idempotency_key` ON `tasks` (`business_id`, `idempotency_key`)"
+        )
+        db.execSQL(
+            "CREATE INDEX IF NOT EXISTS `idx_c5_tasks_status_due` ON `tasks` (`business_id`, `status`, `due_at`)"
+        )
+        db.execSQL(
+            "CREATE INDEX IF NOT EXISTS `idx_c5_tasks_scope_status` ON `tasks` (`business_id`, `task_scope`, `status`)"
+        )
+
+        // C6: task_assignees (partial indexes ux_c6_task_assignees_active & idx_c6_task_assignees_assigned_by installed by AppDatabase.installCanonicalPartialIndexes)
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS `task_assignees` (
+                `id` TEXT NOT NULL,
+                `business_id` TEXT NOT NULL,
+                `task_id` TEXT NOT NULL,
+                `user_id` TEXT NOT NULL,
+                `assigned_by_user_id` TEXT,
+                `assigned_at` INTEGER NOT NULL,
+                `unassigned_at` INTEGER,
+                `status` TEXT NOT NULL,
+                PRIMARY KEY(`id`),
+                FOREIGN KEY(`business_id`) REFERENCES `businesses`(`id`) ON UPDATE NO ACTION ON DELETE RESTRICT,
+                FOREIGN KEY(`business_id`, `task_id`) REFERENCES `tasks`(`business_id`, `id`) ON UPDATE NO ACTION ON DELETE RESTRICT,
+                FOREIGN KEY(`business_id`, `user_id`) REFERENCES `users`(`business_id`, `id`) ON UPDATE NO ACTION ON DELETE RESTRICT,
+                FOREIGN KEY(`business_id`, `assigned_by_user_id`) REFERENCES `users`(`business_id`, `id`) ON UPDATE NO ACTION ON DELETE RESTRICT
+            )
+            """.trimIndent()
+        )
+        db.execSQL(
+            "CREATE UNIQUE INDEX IF NOT EXISTS `ux_c6_task_assignees_business_id_id` ON `task_assignees` (`business_id`, `id`)"
+        )
+        db.execSQL(
+            "CREATE INDEX IF NOT EXISTS `idx_c6_task_assignees_user_status` ON `task_assignees` (`business_id`, `user_id`, `status`)"
+        )
+
+        // C7: quality_checks
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS `quality_checks` (
+                `id` TEXT NOT NULL,
+                `business_id` TEXT NOT NULL,
+                `order_id` TEXT NOT NULL,
+                `order_item_id` TEXT NOT NULL,
+                `attempt_number` INTEGER NOT NULL,
+                `check_status` TEXT NOT NULL,
+                `checked_by_user_id` TEXT NOT NULL,
+                `idempotency_key` TEXT NOT NULL,
+                `payload_hash` TEXT NOT NULL,
+                `checked_at` INTEGER NOT NULL,
+                `notes` TEXT,
+                `created_at` INTEGER NOT NULL,
+                PRIMARY KEY(`id`),
+                FOREIGN KEY(`business_id`) REFERENCES `businesses`(`id`) ON UPDATE NO ACTION ON DELETE RESTRICT,
+                FOREIGN KEY(`business_id`, `order_id`, `order_item_id`) REFERENCES `order_items`(`business_id`, `order_id`, `id`) ON UPDATE NO ACTION ON DELETE RESTRICT,
+                FOREIGN KEY(`business_id`, `checked_by_user_id`) REFERENCES `users`(`business_id`, `id`) ON UPDATE NO ACTION ON DELETE RESTRICT
+            )
+            """.trimIndent()
+        )
+        db.execSQL(
+            "CREATE UNIQUE INDEX IF NOT EXISTS `ux_c7_quality_checks_business_id_id` ON `quality_checks` (`business_id`, `id`)"
+        )
+        db.execSQL(
+            "CREATE UNIQUE INDEX IF NOT EXISTS `ux_c7_quality_checks_order_item_id_id` ON `quality_checks` (`business_id`, `order_id`, `order_item_id`, `id`)"
+        )
+        db.execSQL(
+            "CREATE UNIQUE INDEX IF NOT EXISTS `ux_c7_quality_checks_item_attempt` ON `quality_checks` (`business_id`, `order_item_id`, `attempt_number`)"
+        )
+        db.execSQL(
+            "CREATE UNIQUE INDEX IF NOT EXISTS `ux_c7_quality_checks_idempotency_key` ON `quality_checks` (`business_id`, `idempotency_key`)"
+        )
+        db.execSQL(
+            "CREATE INDEX IF NOT EXISTS `idx_c7_quality_checks_item_checked_at` ON `quality_checks` (`business_id`, `order_item_id`, `checked_at`)"
+        )
+        db.execSQL(
+            "CREATE INDEX IF NOT EXISTS `idx_c7_quality_checks_checked_by` ON `quality_checks` (`business_id`, `checked_by_user_id`)"
+        )
+
+        // C8: quality_check_findings (partial index idx_c8_qc_findings_resolved_by installed by AppDatabase.installCanonicalPartialIndexes)
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS `quality_check_findings` (
+                `id` TEXT NOT NULL,
+                `business_id` TEXT NOT NULL,
+                `quality_check_id` TEXT NOT NULL,
+                `finding_code` TEXT NOT NULL,
+                `finding_type` TEXT NOT NULL,
+                `description` TEXT NOT NULL,
+                `severity` TEXT NOT NULL,
+                `resolution_status` TEXT NOT NULL,
+                `resolution_notes` TEXT,
+                `resolved_by_user_id` TEXT,
+                `resolved_at` INTEGER,
+                `created_at` INTEGER NOT NULL,
+                PRIMARY KEY(`id`),
+                FOREIGN KEY(`business_id`) REFERENCES `businesses`(`id`) ON UPDATE NO ACTION ON DELETE RESTRICT,
+                FOREIGN KEY(`business_id`, `quality_check_id`) REFERENCES `quality_checks`(`business_id`, `id`) ON UPDATE NO ACTION ON DELETE RESTRICT,
+                FOREIGN KEY(`business_id`, `resolved_by_user_id`) REFERENCES `users`(`business_id`, `id`) ON UPDATE NO ACTION ON DELETE RESTRICT
+            )
+            """.trimIndent()
+        )
+        db.execSQL(
+            "CREATE UNIQUE INDEX IF NOT EXISTS `ux_c8_qc_findings_business_id_id` ON `quality_check_findings` (`business_id`, `id`)"
+        )
+        db.execSQL(
+            "CREATE INDEX IF NOT EXISTS `idx_c8_qc_findings_qc_resolution` ON `quality_check_findings` (`business_id`, `quality_check_id`, `resolution_status`)"
+        )
+
+        // C11: order_handovers
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS `order_handovers` (
+                `id` TEXT NOT NULL,
+                `business_id` TEXT NOT NULL,
+                `order_id` TEXT NOT NULL,
+                `handover_number` INTEGER NOT NULL,
+                `idempotency_key` TEXT NOT NULL,
+                `payload_hash` TEXT NOT NULL,
+                `recipient_name` TEXT,
+                `recipient_relation` TEXT,
+                `handover_status` TEXT NOT NULL,
+                `payment_override_used` INTEGER NOT NULL,
+                `override_reason` TEXT,
+                `handed_over_by_user_id` TEXT NOT NULL,
+                `handed_over_at` INTEGER NOT NULL,
+                `notes` TEXT,
+                `created_at` INTEGER NOT NULL,
+                PRIMARY KEY(`id`),
+                FOREIGN KEY(`business_id`) REFERENCES `businesses`(`id`) ON UPDATE NO ACTION ON DELETE RESTRICT,
+                FOREIGN KEY(`business_id`, `order_id`) REFERENCES `orders`(`business_id`, `id`) ON UPDATE NO ACTION ON DELETE RESTRICT,
+                FOREIGN KEY(`business_id`, `handed_over_by_user_id`) REFERENCES `users`(`business_id`, `id`) ON UPDATE NO ACTION ON DELETE RESTRICT
+            )
+            """.trimIndent()
+        )
+        db.execSQL(
+            "CREATE UNIQUE INDEX IF NOT EXISTS `ux_c11_order_handovers_business_id_id` ON `order_handovers` (`business_id`, `id`)"
+        )
+        db.execSQL(
+            "CREATE UNIQUE INDEX IF NOT EXISTS `ux_c11_order_handovers_order_id_id` ON `order_handovers` (`business_id`, `order_id`, `id`)"
+        )
+        db.execSQL(
+            "CREATE UNIQUE INDEX IF NOT EXISTS `ux_c11_order_handovers_order_number` ON `order_handovers` (`business_id`, `order_id`, `handover_number`)"
+        )
+        db.execSQL(
+            "CREATE UNIQUE INDEX IF NOT EXISTS `ux_c11_order_handovers_idempotency_key` ON `order_handovers` (`business_id`, `idempotency_key`)"
+        )
+        db.execSQL(
+            "CREATE INDEX IF NOT EXISTS `idx_c11_order_handovers_order_status_at` ON `order_handovers` (`business_id`, `order_id`, `handover_status`, `handed_over_at`)"
+        )
+        db.execSQL(
+            "CREATE INDEX IF NOT EXISTS `idx_c11_order_handovers_handed_over_by` ON `order_handovers` (`business_id`, `handed_over_by_user_id`)"
+        )
+
+        // C12: order_handover_items
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS `order_handover_items` (
+                `id` TEXT NOT NULL,
+                `business_id` TEXT NOT NULL,
+                `handover_id` TEXT NOT NULL,
+                `order_id` TEXT NOT NULL,
+                `order_item_id` TEXT NOT NULL,
+                `quantity_handed_over` INTEGER NOT NULL,
+                `notes` TEXT,
+                `created_at` INTEGER NOT NULL,
+                PRIMARY KEY(`id`),
+                FOREIGN KEY(`business_id`) REFERENCES `businesses`(`id`) ON UPDATE NO ACTION ON DELETE RESTRICT,
+                FOREIGN KEY(`business_id`, `order_id`, `handover_id`) REFERENCES `order_handovers`(`business_id`, `order_id`, `id`) ON UPDATE NO ACTION ON DELETE RESTRICT,
+                FOREIGN KEY(`business_id`, `order_id`, `order_item_id`) REFERENCES `order_items`(`business_id`, `order_id`, `id`) ON UPDATE NO ACTION ON DELETE RESTRICT
+            )
+            """.trimIndent()
+        )
+        db.execSQL(
+            "CREATE UNIQUE INDEX IF NOT EXISTS `ux_c12_handover_items_business_id_id` ON `order_handover_items` (`business_id`, `id`)"
+        )
+        db.execSQL(
+            "CREATE UNIQUE INDEX IF NOT EXISTS `ux_c12_handover_items_unique_item_per_handover` ON `order_handover_items` (`business_id`, `order_id`, `handover_id`, `order_item_id`)"
+        )
+        db.execSQL(
+            "CREATE INDEX IF NOT EXISTS `idx_c12_handover_items_order_item` ON `order_handover_items` (`business_id`, `order_id`, `order_item_id`)"
+        )
+        db.execSQL(
+            "CREATE INDEX IF NOT EXISTS `idx_c12_handover_items_item` ON `order_handover_items` (`business_id`, `order_item_id`)"
+        )
+
+        // C15: rework_jobs (partial indexes installed by AppDatabase.installCanonicalPartialIndexes)
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS `rework_jobs` (
+                `id` TEXT NOT NULL,
+                `business_id` TEXT NOT NULL,
+                `order_id` TEXT NOT NULL,
+                `order_item_id` TEXT NOT NULL,
+                `incident_id` TEXT,
+                `source_quality_check_id` TEXT,
+                `idempotency_key` TEXT NOT NULL,
+                `payload_hash` TEXT NOT NULL,
+                `rework_type` TEXT NOT NULL,
+                `description` TEXT NOT NULL,
+                `status` TEXT NOT NULL,
+                `assigned_to_user_id` TEXT,
+                `created_by_user_id` TEXT NOT NULL,
+                `completed_at` INTEGER,
+                `created_at` INTEGER NOT NULL,
+                PRIMARY KEY(`id`),
+                FOREIGN KEY(`business_id`) REFERENCES `businesses`(`id`) ON UPDATE NO ACTION ON DELETE RESTRICT,
+                FOREIGN KEY(`business_id`, `order_id`, `order_item_id`) REFERENCES `order_items`(`business_id`, `order_id`, `id`) ON UPDATE NO ACTION ON DELETE RESTRICT,
+                FOREIGN KEY(`business_id`, `order_id`, `incident_id`) REFERENCES `incidents`(`business_id`, `order_id`, `id`) ON UPDATE NO ACTION ON DELETE RESTRICT,
+                FOREIGN KEY(`business_id`, `order_id`, `order_item_id`, `source_quality_check_id`) REFERENCES `quality_checks`(`business_id`, `order_id`, `order_item_id`, `id`) ON UPDATE NO ACTION ON DELETE RESTRICT,
+                FOREIGN KEY(`business_id`, `assigned_to_user_id`) REFERENCES `users`(`business_id`, `id`) ON UPDATE NO ACTION ON DELETE RESTRICT,
+                FOREIGN KEY(`business_id`, `created_by_user_id`) REFERENCES `users`(`business_id`, `id`) ON UPDATE NO ACTION ON DELETE RESTRICT
+            )
+            """.trimIndent()
+        )
+        db.execSQL(
+            "CREATE UNIQUE INDEX IF NOT EXISTS `ux_c15_rework_jobs_business_id_id` ON `rework_jobs` (`business_id`, `id`)"
+        )
+        db.execSQL(
+            "CREATE UNIQUE INDEX IF NOT EXISTS `ux_c15_rework_jobs_idempotency_key` ON `rework_jobs` (`business_id`, `idempotency_key`)"
+        )
+        db.execSQL(
+            "CREATE INDEX IF NOT EXISTS `idx_c15_rework_jobs_item_status` ON `rework_jobs` (`business_id`, `order_item_id`, `status`)"
+        )
+        db.execSQL(
+            "CREATE INDEX IF NOT EXISTS `idx_c15_rework_jobs_order_item` ON `rework_jobs` (`business_id`, `order_id`, `order_item_id`)"
+        )
+        db.execSQL(
+            "CREATE INDEX IF NOT EXISTS `idx_c15_rework_jobs_created_by` ON `rework_jobs` (`business_id`, `created_by_user_id`)"
+        )
+    }
+
+    fun seedDefaultMediumWorkflows9To10(
+        db: SupportSQLiteDatabase,
+        nowUtcMillis: Long = System.currentTimeMillis()
+    ) {
+        val businesses = mutableListOf<Triple<String, Long, Long>>()
+        db.query(
+            "SELECT `id`, `created_at`, `updated_at` FROM `businesses` ORDER BY `created_at` ASC, `id` ASC"
+        ).use { cursor ->
+            while (cursor.moveToNext()) {
+                businesses += Triple(
+                    cursor.getString(0),
+                    cursor.getLong(1),
+                    cursor.getLong(2)
+                )
+            }
+        }
+        if (businesses.isEmpty()) return
+
+        for ((businessId, bizCreatedAt, bizUpdatedAt) in businesses) {
+            val hasDefaultActive = db.query(
+                """
+                SELECT 1 FROM `production_workflows`
+                WHERE `business_id` = ? AND `is_default` = 1 AND `status` = 'ACTIVE'
+                LIMIT 1
+                """.trimIndent(),
+                arrayOf(businessId)
+            ).use { cursor -> cursor.moveToFirst() }
+            if (hasDefaultActive) continue
+
+            val nextVersion = db.query(
+                "SELECT COALESCE(MAX(`version_number`), 0) + 1 FROM `production_workflows` WHERE `business_id` = ?",
+                arrayOf(businessId)
+            ).use { cursor ->
+                if (cursor.moveToFirst()) cursor.getLong(0).coerceAtLeast(1L) else 1L
+            }
+
+            val seedTimestamp = maxOf(nowUtcMillis, bizCreatedAt, bizUpdatedAt, 1L)
+            val workflowId = UUID.randomUUID().toString()
+            db.execSQL(
+                """
+                INSERT INTO `production_workflows` (
+                    `id`, `business_id`, `name`, `workflow_type`, `description`,
+                    `is_default`, `status`, `version_number`, `created_at`, `updated_at`
+                ) VALUES (?, ?, ?, ?, NULL, 1, ?, ?, ?, ?)
+                """.trimIndent(),
+                arrayOf<Any?>(
+                    workflowId,
+                    businessId,
+                    CanonicalMediumStage.DEFAULT_MEDIUM_WORKFLOW_NAME,
+                    ProductionWorkflowType.MEDIUM.name,
+                    ProductionWorkflowStatus.ACTIVE.name,
+                    nextVersion,
+                    seedTimestamp,
+                    seedTimestamp
+                )
+            )
+
+            for (stage in CanonicalMediumStage.entries) {
+                db.execSQL(
+                    """
+                    INSERT INTO `production_stages` (
+                        `id`, `business_id`, `workflow_id`, `stage_code`, `stage_name`,
+                        `sequence_number`, `is_required`, `is_active`, `created_at`
+                    ) VALUES (?, ?, ?, ?, ?, ?, 1, 1, ?)
+                    """.trimIndent(),
+                    arrayOf<Any?>(
+                        UUID.randomUUID().toString(),
+                        businessId,
+                        workflowId,
+                        stage.name,
+                        stage.defaultIndonesianName,
+                        stage.sequenceNumber.toLong(),
+                        seedTimestamp
+                    )
+                )
+            }
+        }
+    }
 }
