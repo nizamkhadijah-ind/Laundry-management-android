@@ -1,27 +1,27 @@
 # Verification Matrix & Plan — Zamira Wash
 
-Audit terakhir: 2026-12-13  
+Audit terakhir: 2026-12-14  
 Branch acuan: `main`  
-Baseline Room aktif: **v8** (G3 v7→v8 telah diimplementasikan).  
+Baseline Room aktif: **v9** (G3 v7→v8 dan M3 H2+E11–E15 v8→v9 telah diimplementasikan).  
 Status: **IN PROGRESS — baseline 178 identitas (146 LOCAL+32 SERVER) dan klasifikasi 87 MVP Inti/91 MVP Lanjutan telah direkonsiliasi. Audit silang enam dokumen M3 pada 13 Desember 2026 menutup ketidaksinkronan referensi DEC-140–145, definisi grant E13, aturan E11/E12, relasi E14/E15, indeks FEFO/E15, serta matriks uji negatif/atomicity. M3 DOCUMENT READINESS: PASS untuk konsistensi spesifikasi dokumen; ini bukan bukti implementasi atau acceptance. G3 v7→v8 kini memiliki implementasi, schema v8, test source, dan bukti CI sukses pada main. M3 order-runtime tetap gated oleh H2+E11–E15 v8→v9 dan M2 automated integration; G3 physical-device acceptance dan M2 device acceptance tetap release gates. Tidak ada global schema freeze.**
 
-## 0. Snapshot verifikasi aktif — 13 Desember 2026
+## 0. Snapshot verifikasi aktif — 14 Desember 2026
 
-**Sumber bukti repository:** branch `main`; CI run `49057886962` menguji HEAD `6a106cd78bb2b1f51697a46783e9bb38614c60d6` (yang sudah memuat commit implementasi G3 `52bf8ff001068a98e6efbc7e8a1dc82c83eb0b94`). Perubahan dokumentasi lanjutan dicatat melalui commit khusus pada masing-masing file; commit dokumentasi tidak mengubah source aplikasi.
+**Sumber bukti repository:** branch `main`; CI run #489 (`49207097788`) menguji commit `e0c3cd44d297fabc234befcabfb044b82cae3585` dan berstatus `success` ([workflow](https://github.com/nizamkhadijah-ind/Laundry-management-android/actions/runs/49207097788)). Commit tersebut mencakup integrasi M2, validasi business/session/customer, test end-to-end Room, concurrency/failure injection, serta migration regression v7→v9.
 
 | Area | Bukti terkini | Status |
 |---|---|---|
 | Identitas proyek | `applicationId=com.sumberbarokah.zamira`; `namespace=com.nizamkhadijah.laundrymanagement` pada `app/build.gradle.kts` | PASS |
 | Baseline inventaris | 178 identitas fisik = 146 LOCAL + 32 SERVER; 177 nama berbeda; `app_update_records` kandidat di luar baseline | PASS untuk jumlah/identitas; PARTIAL untuk definisi fisik |
 | Master Table Inventory | 178 baris identitas aktif; penomoran diperbaiki menjadi unik 1–178; kandidat tidak memakai nomor identitas | PASS untuk jumlah dan penomoran; PARTIAL keseluruhan |
-| Room aktual | Version 8; schema export v8 memuat G3 `document_number_sequences` beserta key/index/FK yang ditetapkan | PASS untuk bukti schema v8 |
+| Room aktual | Version 9; schema export v9 memuat G3 serta H2 + E11–E15; CI run #489 memverifikasi schema v9 | PASS untuk automated schema evidence; physical upgrade acceptance PENDING |
 | Migration Domain B | `MIGRATION_6_7` dan `DomainBDatabaseContract` tersedia; test suite migrasi v1→v7 dan schema parity ada | PASS pada cakupan CI/Robolectric yang dijalankan |
-| CI terkini | Run `49057886962` success pada HEAD `6a106cd78bb2b1f51697a46783e9bb38614c60d6`; `:app:testDebugUnitTest` dan `:app:assembleDebug` berhasil | PASS untuk run tersebut; bukan bukti uji perangkat fisik. Catatan: workflow masih memiliki langkah bernama verifikasi schema v7; pemeriksaan eksplisit schema export v8 perlu diselaraskan terpisah. |
+| CI terkini | Run #489 (`49207097788`) success pada commit `e0c3cd44d297fabc234befcabfb044b82cae3585`; automated tests, debug build, Room schema export/verification dan artifact gates selesai | PASS untuk CI run tersebut; bukan bukti uji perangkat fisik. |
 | M1-08/G3 | Implementasi G3 v7→v8 tersedia: Entity/DAO/allocator, MIGRATION_7_8, schema export v8, tiga managed trigger, dan migration/trigger/allocator test source | IMPLEMENTED; automated test/build evidence PASS on current main CI; physical-device acceptance OPEN |
-| M3 schema | B10–B13 berasal dari schema v7 dan dipertahankan pada Room v8; migration 6→7 serta schema G3 v7→v8 sudah tersedia. Constraint negatif khusus M3, migration H2/E11–E15 v8→v9, dan physical-device acceptance masih terbuka | PARTIAL |
-| M3 prerequisites | G3 v7→v8 sudah tersedia pada Room v8; H2 + E11–E15 v8→v9 belum dibuat; M2 customer/catalog source tersedia, automated integration dan device acceptance harus dibuktikan terpisah | ORDER RUNTIME BLOCKED oleh H2/E11–E15 dan M2 automated integration; G3 Component A selesai |
-| M3 runtime | OrdersScreen empty state; OrderReferenceDao read-only; belum ada create-order use case/repository/calculation engine | NOT IMPLEMENTED |
-| M3 documentation | Enam dokumen M3 + M1-08 telah diaudit silang terhadap DOC-045, Data Dictionary, Business Rules, Domain E/H/G, ERD, Roadmap, dan DEC-127–145; H2 signed entitlement, E13 signed grant, E12 effective rule, one-credit/one-lot FEFO, E14/E15 matching + pre-commit cardinality, migration order, dan test coverage direkonsiliasi | PASS — DOCUMENT CONSISTENCY ONLY; implementation/TECH-VERIFY OPEN |
+| M3 schema | B10–B13 dipertahankan; G3 v7→v8 dan H2 + E11–E15 v8→v9 tersedia pada Room v9. Migration/schema regression dan negative/atomicity coverage termasuk dalam CI #489 | PASS untuk automated schema/migration evidence; device acceptance PENDING |
+| M3 prerequisites | G3 v7→v8 dan H2 + E11–E15 v8→v9 implemented; M2 customer/catalog integration automated tests included in M3-B7 CI | AUTOMATED PREREQUISITES PASS; M2/device acceptance remains a separate release gate |
+| M3 runtime | Order creation, calculation, repository/ViewModel/UI, partner-credit transaction integration and automated regression tests are present on commit `e0c3cd44d297fabc234befcabfb044b82cae3585` | IMPLEMENTED; automated CI PASS; physical acceptance PENDING |
+| M3 documentation | Dokumen kontrak M3 telah diselaraskan dan kini diperbarui terhadap implementasi/CI #489; status implementasi dibedakan dari acceptance fisik | PASS — DOCUMENTATION CONSISTENCY; implementation automated gates PASS; physical acceptance PENDING |
 
 **Catatan histori:** bagian yang bertanggal 10 Desember dan menyebut baseline 171/172/175/177, Room v4/v5/v6, atau applicationId lama adalah snapshot historis. Snapshot ini tidak boleh menggantikan bukti aktif di atas. Nilai lama dipertahankan hanya sebagai jejak audit.
 
@@ -60,7 +60,7 @@ Kontrak prasyarat: `M1_08_DOCUMENT_NUMBER_SEQUENCE_CONTRACT.md`. Keputusan migra
 
 M3 DOCUMENT READINESS: PASS — dokumentasi enam deliverable M3 dan M1-08 telah diselaraskan dengan DEC-127–145, DOC-045, Domain E/H/G, Business Rules, Data Dictionary, ERD dan Roadmap. Migration sequence normatif: v7→v8 G3; v8→v9 H2 + E11–E15; v9→v10 Domain C; v10→v11 Domain D; v11→v12 G1/G2. PASS ini hanya menyatakan kesiapan dokumen.
 
-M3 IMPLEMENTATION ENTRY: STAGED. Pure calculation engine/unit tests dan implementasi H2+E11–E15 v8→v9 dapat dimulai. G3 v7→v8 sudah diimplementasikan dan automated test/build evidence lulus pada current-main CI; G3 physical-device acceptance tetap release gate. Order-create runtime belum boleh diaktifkan sampai H2+E11–E15 v8→v9, automated schema/negative/atomicity tests, serta M2 customer/catalog automated integration tests lulus. M2 physical-device acceptance dan seluruh M3 physical scenarios adalah release gates, bukan blocker untuk coding terisolasi. Tidak ada global schema freeze.
+M3 IMPLEMENTATION STATUS — M3-B0 through M3-B7 COMPLETE. Commit `e0c3cd44d297fabc234befcabfb044b82cae3585` passed GitHub Actions run #489 (`49207097788`) on the exact commit, including automated test/build and Room v9 schema verification. M3-B8 target-device physical acceptance on Lenovo Idea Tab TB336FU is NOT YET PERFORMED and remains PENDING. Therefore M3 implementation is complete, but physical/release acceptance is not PASS; production activation remains BLOCKED pending device acceptance and separately approved server integration.
 
 ## 1. Tujuan dan batas
 
@@ -831,3 +831,17 @@ Catatan: snapshot readiness 12 Desember yang lebih lama telah superseded oleh bu
 | Evidence | Documentation alignment only; no code, Room migration, build, automated test, or physical-device acceptance claimed |
 
 Acceptance for the customer-number change remains OPEN until the dedicated migration and Owner/staff authorization, duplicate, audit, legacy-data, fresh-schema parity, and device tests are implemented and evidenced.
+
+
+## 0E. M3 physical acceptance status — 14 December 2026
+
+| Gate | Status | Evidence / next action |
+|---|---|---|
+| M3-B0–B6 implementation | COMPLETE | Implemented in the current M3 sequence; do not reopen without a defect. |
+| M3-B7 integration and automated hardening | PASS | Commit `e0c3cd44d297fabc234befcabfb044b82cae3585`; CI run #489 success on exact commit. |
+| Room v8→v9 migration and schema verification | PASS — AUTOMATED | CI #489 schema export/verification and migration regression gates. |
+| M3-B8 physical acceptance | **PENDING** | User will run the checklist on Lenovo Idea Tab TB336FU and report actual results. |
+| Physical/release acceptance | **NOT YET PASS** | Must be updated only after test evidence is reported and reviewed. |
+| Production activation | **BLOCKED** | Also requires closure of server-side signing/grant, revocation, restore/reversal, and synchronization dependencies plus explicit approval. |
+
+CI evidence: [GitHub Actions run #489](https://github.com/nizamkhadijah-ind/Laundry-management-android/actions/runs/49207097788). Exact candidate commit: `e0c3cd44d297fabc234befcabfb044b82cae3585`. CI is not a substitute for physical-device evidence.
