@@ -141,25 +141,25 @@ Unpaid/partially paid override is Owner-only, requires a reason, and records act
 
 ## 9. Roles and permissions
 
-Default role matrix; Domain A per-user permission model remains the authorization source of truth. Sensitive actions are default-deny.
+Domain A A2 role enum tetap OWNER/EMPLOYEE. Cashier dan Production adalah preset izin operasional bagi EMPLOYEE, bukan role database baru. A3 user_permissions menjadi override individual atas preset. Permission registry dan default preset normatif berada di DOMAIN_A_PHYSICAL_DATABASE_SPECIFICATION.md §8.
 
-| Action | Owner | Cashier | Production |
+| Action | Owner | Employee Cashier preset | Employee Production preset |
 |---|---|---|---|
-| View production queue | Yes | If permitted | Yes |
-| Start/complete stage | Yes | No by default | Yes |
-| Create/assign production task | Yes | No by default | If permitted |
-| Record QC | Yes | No by default | If permitted |
-| Accept QC finding | Yes | No | No by default |
-| Report incident | Yes | If permitted | Yes |
-| Close incident | Yes | No by default | If permitted |
-| Create/complete rework | Yes | No by default | Yes |
-| Confirm packing | Yes | No by default | Yes |
-| Handover | Yes | Yes | If permitted |
-| Payment override | Yes | No | No |
+| View production queue | Yes | Yes | Yes |
+| Start/complete stage | Yes | No | Yes |
+| Create/assign production task | Yes | No | Yes |
+| Record QC | Yes | No | Yes |
+| Accept QC finding | Owner-only | No | No |
+| Report incident | Yes | No by default | Yes |
+| Manage/close incident | Yes | No | Yes |
+| Create/complete rework | Yes | No | Yes |
+| Confirm packing | Yes | No | Yes |
+| Handover | Yes | Yes | No by default; grant individually |
 | Cancel handover | Yes | No by default | No by default |
-| Configure workflow | Yes | No | No |
+| Payment override | Owner-only | Never | Never |
+| Configure workflow | Owner-only | Never | Never |
 
-Authorization must be enforced in use case/repository/domain boundary, not merely by hiding UI controls. Employee-specific grants may narrow or extend role defaults only through Domain A's approved permission model. Inactive users cannot perform actions.
+Authorization must be enforced at use case/repository boundary and revalidated inside the write transaction. Inactive users are always denied. Explicit A3 override can narrow or extend ordinary employee preset permissions, but it cannot override hard OWNER-only guards for payment override, workflow configuration, or QC finding acceptance. Handover cancellation is default-deny and may only be individually granted if the owner enables it. UI visibility is not an authorization control.
 
 ## 10. Offline, atomicity, idempotency
 
@@ -230,7 +230,7 @@ Before DOC-038 can be marked FINAL:
 4. Reconcile every column, nullability, default, enum, and constraint with Domain C Data Dictionary and DOC-029/DOC-037.
 5. Reconcile every transaction and failure path with M4 physical database and migration specifications.
 
-**Closed in this revision:** Domain B B10 order_status and payment_status mapping has been checked against DATA_DICTIONARY_FINAL.md (14 December 2026): READY_FOR_HANDOVER, PARTIALLY_HANDED_OVER, HANDED_OVER; payment_status UNPAID/PARTIAL/PAID. The remaining D/E and field-level technical closures remain open.
+**Closed in this revision:** (1) Domain B B10 order_status mapping is reconciled against DATA_DICTIONARY_FINAL.md: READY_FOR_HANDOVER, PARTIALLY_HANDED_OVER, HANDED_OVER; payment_status UNPAID/PARTIAL/PAID. (2) Domain A role/permission contract is reconciled: persisted roles remain OWNER/EMPLOYEE; Cashier/Production are employee permission presets; OWNER-only guards cannot be delegated. (3) Domain D payment gate is reconciled: C reads B10.payment_status, whose source is confirmed D3 plus valid D4 allocations; C11 Owner override is operational only and never mutates D ledger. (4) Domain E ownership is reconciled: C persists durable full-handover fact; E alone owns point ledger writes. Point formula and E loyalty activation remain outside M4 pending scope decision. Field-by-field physical verification remains open.
 
 **No DDL, implementation, migration, or TECH-VERIFY PASS is implied by this business specification.**
 
@@ -250,3 +250,4 @@ The following details override any earlier ambiguous wording in this document:
 ### Cross-domain reconciliation — Domain B (14 December 2026)
 
 B10 status mapping has been checked against `DATA_DICTIONARY_FINAL.md`: use `READY_FOR_HANDOVER` when ready but not fully handed over; `PARTIALLY_HANDED_OVER` only when DEC-093 enables partial and some eligible quantity remains; `HANDED_OVER` only when all ordered item quantities are handed over. Payment status is independent (`UNPAID`, `PARTIAL`, `PAID`). DOC-037's unpaid override applies to both UNPAID and PARTIAL and remains active-OWNER-only with a non-empty reason.
+\n\n### Cross-domain closure — Domain A/D/E (14 December 2026)\n\n- A2 role enum is not changed. Permission codes are defined in Domain A §8 and enforced server-side at use-case/transaction boundaries.\n- Domain C handover gate uses B10.payment_status only. D3 PENDING is not paid; D4 confirmed allocation drives B10 status. Owner override only records an operational exception in C11/A6 and does not settle money.\n- Full handover fact is durable in C11/C12 and B10. E6/E7/E16/E17 grant is owned by E and idempotent per business/order, not per C11 header. M4 does not add E tables. If E tables are absent, future E activation must reconcile historic full handovers.\n- The Domain E point calculation and MVP activation are unresolved product scope; M4 cannot promise point grants until that separate scope is approved.\n
