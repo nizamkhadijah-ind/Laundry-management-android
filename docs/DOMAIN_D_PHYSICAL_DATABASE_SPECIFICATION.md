@@ -198,7 +198,7 @@ Tepat satu source FK D7 harus terisi dan source id unik. D8 unique (business_id,
 | D-ALLOC-01 | Ownership customer/order dan cross-customer allocation approval perlu aturan atomik | OPEN |
 | D-POST-01 | D7 one-of-seven, source/type match, unique posting dan D8 count perlu executable tests | TECH-VERIFY OPEN |
 | D-REV-01 | Reversal D7/D8 serta D16/D19 perlu referensi konsisten dan idempotent | OPEN |
-| D-REFUND-01 | Refund kumulatif <= refundable net received | REQUIREMENT |
+| D-REFUND-01 | Refund kumulatif <= refundable net received | REQUIREMENT |\n| D-PAYSTATUS-01 | Definisi B10.payment_status setelah refund/reversal dan kapan status direkalkulasi | OPEN — DEC-OPEN-18 |
 | D-TRANSFER-01 | D17/D19A/D21 pasangan posting tepat dua dan atomic | REQUIREMENT |
 | D-CASH-01 | D23 zero/surplus/shortage/rejection + D8A CASH_VARIANCE | REQUIREMENT |
 | D-LOAN-01 | Outstanding loan/net capital harus dapat direkonstruksi; tidak bergantung cache | REQUIREMENT |
