@@ -122,7 +122,7 @@ Catatan DEC-059/DEC-085: baseline aktif 178 identitas fisik (146 LOCAL + 32 SERV
 | DEC-OPEN-17 | Pemberian poin atas penukaran kredit mitra menjadi parfum: batas ekonomi, basis poin, eligibility, anti-double-counting, pembatalan/reversal, dan approval pusat. | DEFERRED — ditutup untuk rilis MVP awal oleh DEC-148; detail wajib diputuskan sebelum milestone loyalty Domain E. |
 | DEC-OPEN-18 | Semantik B10.payment_status setelah refund/reversal Domain D. | CLOSED — ditetapkan oleh DEC-149; status mencerminkan pembayaran efektif bersih dan dihitung ulang atomik oleh Domain D. |
 | DEC-OPEN-19 | Komposisi dan urutan preset workflow Simple dan Detailed, termasuk stage required/optional. | DEFERRED — DEC-153 menetapkan M4/initial MVP hanya menyediakan Medium; Simple/Detailed bukan blocker M4 dan tidak boleh ditampilkan/seed sampai milestone workflow lanjutan. |
-| DEC-OPEN-20 | Kebijakan snapshot workflow untuk order yang sudah ada sebelum upgrade M4 v9→v10. | OPEN — tidak boleh menebak workflow/stage historis atau menganggap produksi sudah selesai; tentukan strategi untuk order lama yang masih aktif sebelum release M4.
+| DEC-OPEN-20 | Kebijakan snapshot workflow untuk order yang sudah ada sebelum upgrade M4 v9→v10. | CLOSED — DEC-154: v9→v10 ditolak atomik bila masih ada B10 order selain HANDED_OVER/CANCELLED. Tidak ada snapshot historis yang direkayasa; selesaikan order aktif pada versi lama sebelum upgrade.
 
 Keputusan baru wajib memiliki ID, tanggal, sumber percakapan/commit, opsi, alasan, dampak dokumen/schema/kode. Keputusan yang diganti tidak dihapus; tandai SUPERSEDED.
 
