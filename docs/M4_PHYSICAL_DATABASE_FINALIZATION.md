@@ -57,7 +57,7 @@ All writes use one Room database transaction per use case. Never split one busin
 | Rework lifecycle | C15 status/assignment + applicable task/stage actions | Exactly-one source; same order/item; no new order/credit/points |
 | Packing/ready | Validate C3 required stages, C7/C8 findings, C15 active rework, C13 blocking incidents | Update canonical B status only via approved B contract; no parallel C order status |
 | Handover | C11 + C12 + B10 status update | Serialized aggregate quantity check, payment eligibility/Owner override, readiness, idempotency |
-| Full handover loyalty fact | Stable fact/outbox after full handover | E owns grant/ledger; C never mutates E ledger; unique idempotency key per order trigger |
+| Full handover loyalty fact | Durable C11/C12 + B10 fact after full handover | E owns grant/ledger; C never mutates E ledger; unique idempotency key per order trigger |
 
 ### Transaction and concurrency rules
 
@@ -116,3 +116,4 @@ Before migration code:
 - Rollback, retry/idempotency and concurrency tests pass.
 
 **Current status:** specification baseline ready for implementation planning; no Room DDL, migration, trigger runtime, or TECH-VERIFY PASS claimed.
+\n\n## 10. Cross-domain integration boundaries\n\n- A2 role remains OWNER/EMPLOYEE; Cashier/Production are permission presets. Use the registry and hard OWNER-only guards in Domain A §8.\n- Handover reads B10.payment_status maintained by Domain D. Do not derive payment from D3/D4 in Domain C and do not post D7/D8. Owner override is only a C11 operational exception plus A6 audit.\n- Full handover writes C11/C12 and B10 atomically. These records are the durable source fact for Domain E. M4 migration does not include E6/E7/E16/E17; if E loyalty tables are not active, E must later reconcile eligible full handovers idempotently by business/order. If E is included in a future combined build, only E service may write its ledgers.\n- No point calculation is implemented in M4 because E program eligibility/rate/expiry policy and MVP activation are not part of the approved M4 table slice.\n
