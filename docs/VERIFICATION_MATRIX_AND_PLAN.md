@@ -317,7 +317,7 @@ Hasil:
 - 28/28 identitas dan ID E1–E28 cocok dengan Data Dictionary; 26 tabel LOCAL cocok dengan ERD kelompok E dan dua tabel SERVER cocok dengan E-S01/E-S02.
 - 27 nama berbeda karena `partner_program_rules` ada sebagai cache LOCAL E12 dan authoritative SERVER E27.
 - `partner_rewards` LOCAL E20 adalah cache; `central_partner_rewards` SERVER E28 authoritative.
-- E11–E15 LOCAL adalah MVP Inti terbatas sesuai DEC-134; E1–E10/E16–E26 LOCAL dan E27/E28 SERVER tetap MVP Lanjutan. Loyalty/reward/penukaran/program mitra penuh tidak masuk MVP lokal awal.
+- E11–E15 LOCAL adalah MVP Inti terbatas sesuai DEC-134; E1–E10/E16–E26 LOCAL dan E27/E28 SERVER tetap MVP Lanjutan. Sesuai DEC-147, earning poin pelanggan/mitra dan redemption tidak masuk rilis MVP awal; Domain C hanya menyediakan fakta full handover untuk rekonsiliasi pada milestone Domain E berikutnya.
 - Grant/aturan/persetujuan pusat tetap divalidasi SERVER; ledger operasional lokal bukan otoritas kebijakan pusat; tidak ada FK lintas database.
 - Field, relasi, index, constraints, dan DDL lokal/server belum TECH-VERIFIED.
 
