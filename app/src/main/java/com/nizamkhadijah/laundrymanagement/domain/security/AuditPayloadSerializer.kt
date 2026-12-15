@@ -495,6 +495,15 @@ object AuditPayloadSerializer {
             "previous_status",
             "new_status",
             "completed_at"
+        ),
+        AuditAction.BUSINESS_SETTING_CHANGED to setOf(
+            "setting_key",
+            "value_type",
+            "version_id",
+            "version_number",
+            "previous_value",
+            "new_value",
+            "effective_from"
         )
     )
 

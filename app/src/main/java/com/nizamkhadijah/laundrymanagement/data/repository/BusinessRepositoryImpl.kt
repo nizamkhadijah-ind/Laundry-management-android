@@ -1,6 +1,8 @@
 package com.nizamkhadijah.laundrymanagement.data.repository
 
+import androidx.room.withTransaction
 import com.nizamkhadijah.laundrymanagement.data.local.dao.BusinessDao
+import com.nizamkhadijah.laundrymanagement.data.local.database.AppDatabase
 import com.nizamkhadijah.laundrymanagement.data.local.entity.BusinessEntity
 import com.nizamkhadijah.laundrymanagement.domain.model.Business
 import com.nizamkhadijah.laundrymanagement.domain.model.BusinessResult
@@ -26,7 +28,8 @@ class BusinessRepositoryImpl(
     private val businessDao: BusinessDao,
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
     private val utcTimeProvider: () -> Long = { System.currentTimeMillis() },
-    private val uuidGenerator: () -> String = { UUID.randomUUID().toString() }
+    private val uuidGenerator: () -> String = { UUID.randomUUID().toString() },
+    private val database: AppDatabase? = null
 ) : BusinessRepository {
 
     private val writeMutex = Mutex()
@@ -76,7 +79,22 @@ class BusinessRepositoryImpl(
                         updatedAt = nowUtcMillis
                     )
 
-                    val inserted = businessDao.insertIfEmpty(entity)
+                    val inserted = if (database != null) {
+                        database.withTransaction {
+                            val created = businessDao.insertIfEmpty(entity)
+                            if (created && database.openHelper.writableDatabase.version >= 13) {
+                                DomainGRepositorySupport.seedDefaultOperatingHoursIfMissingInActiveTx(
+                                    database = database,
+                                    businessId = entity.id,
+                                    nowUtcMillis = nowUtcMillis,
+                                    uuidGenerator = uuidGenerator
+                                )
+                            }
+                            created
+                        }
+                    } else {
+                        businessDao.insertIfEmpty(entity)
+                    }
                     if (!inserted) {
                         BusinessResult.BusinessAlreadyExists
                     } else {

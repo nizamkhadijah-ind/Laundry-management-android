@@ -234,6 +234,13 @@ class OnboardingRepositoryImpl internal constructor(
                             )
                         }
 
+                        if (database.openHelper.writableDatabase.version >= 13) {
+                            seedDefaultOperatingHoursInTx(
+                                businessId = businessEntity.id,
+                                nowUtcMillis = nowUtcMillis
+                            )
+                        }
+
                         InitialSetupResult.Success(
                             InitialSetupOutcome(
                                 business = businessEntity.toDomain(),
@@ -320,6 +327,13 @@ class OnboardingRepositoryImpl internal constructor(
                             seedDefaultMediumWorkflowInTx(
                                 businessId = existingBusiness.id,
                                 ownerId = ownerEntity.id,
+                                nowUtcMillis = nowUtcMillis
+                            )
+                        }
+
+                        if (database.openHelper.writableDatabase.version >= 13) {
+                            seedDefaultOperatingHoursInTx(
+                                businessId = existingBusiness.id,
                                 nowUtcMillis = nowUtcMillis
                             )
                         }
@@ -420,6 +434,18 @@ class OnboardingRepositoryImpl internal constructor(
             nowUtcMillis = nowUtcMillis,
             uuidGenerator = uuidGenerator,
             writeAudit = false
+        )
+    }
+
+    private fun seedDefaultOperatingHoursInTx(
+        businessId: String,
+        nowUtcMillis: Long
+    ) {
+        DomainGRepositorySupport.seedDefaultOperatingHoursIfMissingInActiveTx(
+            database = database,
+            businessId = businessId,
+            nowUtcMillis = nowUtcMillis,
+            uuidGenerator = uuidGenerator
         )
     }
 

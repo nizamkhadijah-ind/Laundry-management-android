@@ -14,6 +14,8 @@ import com.nizamkhadijah.laundrymanagement.data.local.dao.BusinessDao
 import com.nizamkhadijah.laundrymanagement.data.local.dao.BusinessDao_Impl
 import com.nizamkhadijah.laundrymanagement.data.local.dao.BusinessSecuritySettingsDao
 import com.nizamkhadijah.laundrymanagement.data.local.dao.BusinessSecuritySettingsDao_Impl
+import com.nizamkhadijah.laundrymanagement.data.local.dao.BusinessSettingDao
+import com.nizamkhadijah.laundrymanagement.data.local.dao.BusinessSettingVersionDao
 import com.nizamkhadijah.laundrymanagement.data.local.dao.CustomerDao
 import com.nizamkhadijah.laundrymanagement.data.local.dao.CustomerDao_Impl
 import com.nizamkhadijah.laundrymanagement.data.local.dao.CustomerFollowUpDao
@@ -432,6 +434,8 @@ class HistoricalV9AppDatabase_Impl : HistoricalV9AppDatabase() {
     override fun incidentDao(): IncidentDao = _incidentDao.value
     override fun incidentEventDao(): IncidentEventDao = _incidentEventDao.value
     override fun reworkJobDao(): ReworkJobDao = _reworkJobDao.value
+    override fun businessSettingDao(): BusinessSettingDao = error("businessSettingDao is not available in HistoricalV9AppDatabase")
+    override fun businessSettingVersionDao(): BusinessSettingVersionDao = error("businessSettingVersionDao is not available in HistoricalV9AppDatabase")
 }
 
 private fun JSONArray.toStringList(): List<String> = buildList(length()) {

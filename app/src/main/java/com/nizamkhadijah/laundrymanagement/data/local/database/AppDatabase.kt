@@ -9,6 +9,8 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 import com.nizamkhadijah.laundrymanagement.data.local.dao.AuditLogDao
 import com.nizamkhadijah.laundrymanagement.data.local.dao.BusinessDao
 import com.nizamkhadijah.laundrymanagement.data.local.dao.BusinessSecuritySettingsDao
+import com.nizamkhadijah.laundrymanagement.data.local.dao.BusinessSettingDao
+import com.nizamkhadijah.laundrymanagement.data.local.dao.BusinessSettingVersionDao
 import com.nizamkhadijah.laundrymanagement.data.local.dao.CustomerDao
 import com.nizamkhadijah.laundrymanagement.data.local.dao.CustomerFollowUpDao
 import com.nizamkhadijah.laundrymanagement.data.local.dao.CustomerNoteDao
@@ -51,6 +53,8 @@ import com.nizamkhadijah.laundrymanagement.data.local.entity.AccountTransferEnti
 import com.nizamkhadijah.laundrymanagement.data.local.entity.AuditLogEntity
 import com.nizamkhadijah.laundrymanagement.data.local.entity.BusinessEntity
 import com.nizamkhadijah.laundrymanagement.data.local.entity.BusinessSecuritySettingsEntity
+import com.nizamkhadijah.laundrymanagement.data.local.entity.BusinessSettingEntity
+import com.nizamkhadijah.laundrymanagement.data.local.entity.BusinessSettingVersionEntity
 import com.nizamkhadijah.laundrymanagement.data.local.entity.CashCountEntity
 import com.nizamkhadijah.laundrymanagement.data.local.entity.CustomerCreditEntity
 import com.nizamkhadijah.laundrymanagement.data.local.entity.CustomerCreditTransactionEntity
@@ -179,9 +183,11 @@ import com.nizamkhadijah.laundrymanagement.data.local.entity.UserSessionEntity
         CustomerCreditTransactionEntity::class,
         AccountTransferEntity::class,
         OwnerFundingTransactionEntity::class,
-        CashCountEntity::class
+        CashCountEntity::class,
+        BusinessSettingEntity::class,
+        BusinessSettingVersionEntity::class
     ],
-    version = 12,
+    version = 13,
     exportSchema = true
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -250,10 +256,12 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun incidentDao(): IncidentDao
     abstract fun incidentEventDao(): IncidentEventDao
     abstract fun reworkJobDao(): ReworkJobDao
+    abstract fun businessSettingDao(): BusinessSettingDao
+    abstract fun businessSettingVersionDao(): BusinessSettingVersionDao
 
     companion object {
         const val DATABASE_NAME = "zamira_wash_local.db"
-        const val DATABASE_VERSION = 12
+        const val DATABASE_VERSION = 13
 
         private inline fun runLoggedMigration(
             fromVersion: Int,
@@ -614,6 +622,47 @@ abstract class AppDatabase : RoomDatabase() {
                 DomainDDatabaseContract.seedMinimumAccountsAndMethods11To12(db)
 
                 assertForeignKeyCheckClean(db, "pasca migrasi v11 -> v12")
+                if (ownTransaction) {
+                    db.setTransactionSuccessful()
+                }
+            } finally {
+                if (ownTransaction) {
+                    db.endTransaction()
+                }
+            }
+        }
+
+        val MIGRATION_12_13 = object : Migration(12, 13) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                migrate12To13(db = db)
+            }
+        }
+
+        internal fun migrate12To13(
+            db: SupportSQLiteDatabase,
+            midMigrationHook: ((SupportSQLiteDatabase) -> Unit)? = null,
+            perBusinessSeedHook: ((String, SupportSQLiteDatabase) -> Unit)? = null
+        ) = runLoggedMigration(12, 13, db) {
+            if (!db.inTransaction()) {
+                db.setForeignKeyConstraintsEnabled(true)
+            }
+            val ownTransaction = !db.inTransaction()
+            if (ownTransaction) {
+                db.beginTransaction()
+            }
+            try {
+                assertForeignKeyCheckClean(db, "preflight migrasi v12 -> v13")
+
+                DomainGDatabaseContract.execCreateTablesAndIndexes12To13(db)
+                midMigrationHook?.invoke(db)
+                installCanonicalPartialIndexes(db)
+                installConstraintTriggers(db)
+                DomainGDatabaseContract.seedDefaultSettings12To13(
+                    db = db,
+                    perBusinessHook = perBusinessSeedHook
+                )
+
+                assertForeignKeyCheckClean(db, "pasca migrasi v12 -> v13")
                 if (ownTransaction) {
                     db.setTransactionSuccessful()
                 }
@@ -1517,7 +1566,8 @@ abstract class AppDatabase : RoomDatabase() {
                                 MIGRATION_8_9,
                                 MIGRATION_9_10,
                                 MIGRATION_10_11,
-                                MIGRATION_11_12
+                                MIGRATION_11_12,
+                                MIGRATION_12_13
                             )
                             .addCallback(constraintCallback)
                             .build()

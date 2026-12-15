@@ -12,6 +12,8 @@ import com.nizamkhadijah.laundrymanagement.data.repository.AuditLogRepository
 import com.nizamkhadijah.laundrymanagement.data.repository.AuditLogRepositoryImpl
 import com.nizamkhadijah.laundrymanagement.data.repository.BusinessRepository
 import com.nizamkhadijah.laundrymanagement.data.repository.BusinessRepositoryImpl
+import com.nizamkhadijah.laundrymanagement.data.repository.BusinessSettingsRepository
+import com.nizamkhadijah.laundrymanagement.data.repository.BusinessSettingsRepositoryImpl
 import com.nizamkhadijah.laundrymanagement.data.repository.CustomerRepository
 import com.nizamkhadijah.laundrymanagement.data.repository.CustomerRepositoryImpl
 import com.nizamkhadijah.laundrymanagement.data.repository.DeviceRepository
@@ -132,7 +134,17 @@ class AppContainer(context: Context) {
     }
 
     val businessRepository: BusinessRepository by lazy {
-        BusinessRepositoryImpl(businessDao = database.businessDao())
+        BusinessRepositoryImpl(
+            businessDao = database.businessDao(),
+            database = database
+        )
+    }
+
+    val businessSettingsRepository: BusinessSettingsRepository by lazy {
+        BusinessSettingsRepositoryImpl(
+            database = database,
+            sessionStore = processAuthSessionStore
+        )
     }
 
     val pinHasher: PinHasher by lazy {

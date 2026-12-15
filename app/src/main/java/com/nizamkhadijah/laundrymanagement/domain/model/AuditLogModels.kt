@@ -82,6 +82,7 @@ object AuditAction {
     const val INCIDENT_STATUS_CHANGED = "INCIDENT_STATUS_CHANGED"
     const val REWORK_CREATED = "REWORK_CREATED"
     const val REWORK_STATUS_CHANGED = "REWORK_STATUS_CHANGED"
+    const val BUSINESS_SETTING_CHANGED = "BUSINESS_SETTING_CHANGED"
 }
 
 object AuditEntityType {
@@ -108,6 +109,7 @@ object AuditEntityType {
     const val ORDER_HANDOVER = "ORDER_HANDOVER"
     const val INCIDENT = "INCIDENT"
     const val REWORK_JOB = "REWORK_JOB"
+    const val BUSINESS_SETTING = "BUSINESS_SETTING"
 }
 
 data class AuditLog(
