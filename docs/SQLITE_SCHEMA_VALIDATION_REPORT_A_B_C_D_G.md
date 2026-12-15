@@ -57,3 +57,6 @@ Pemeriksaan statis source setelah koreksi:
 - D4 expected FK component count pada validator telah disesuaikan menjadi 8 setelah penambahan requester/approver composite FK.
 
 Ini hanya source-text/static integrity check. Ini **bukan** hasil eksekusi SQLite: parser SQL, candidate key, FK enforcement, duplicate UNIQUE signatures, trigger execution order, smoke tests, dan negative tests tetap belum dijalankan setelah koreksi.
+
+
+Pemeriksaan statis tambahan setelah revisi D3A/D16/D19 dan D7: D3A completion trigger kini mengizinkan settlement deposit/kredit-only tanpa membuat D7/D8 palsu; D16/D19 TOP_UP dan PAYMENT mensyaratkan settlement_id; D7 supplier_payment_id tetap reserved NULL. Seluruh cross-check teks ini lolos. Validator SQLite belum dijalankan.
