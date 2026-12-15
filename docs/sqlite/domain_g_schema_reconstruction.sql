@@ -818,10 +818,16 @@ WHEN length(NEW.checksum_sha256)<>64 OR NEW.checksum_sha256 GLOB '*[^0-9a-f]*'
 BEGIN SELECT RAISE(ABORT,'G14 requires lowercase SHA-256 and non-empty relative app-private path'); END;
 
 CREATE TRIGGER trg_g14_reject_dot_paths BEFORE INSERT ON attachments
-WHEN NEW.storage_path IN ('.','..') OR NEW.storage_path LIKE './%' OR NEW.storage_path LIKE '%\\%'
+WHEN NEW.storage_path IN ('.','..') OR NEW.storage_path<>trim(NEW.storage_path)
+ OR NEW.storage_path LIKE './%' OR instr('/'||NEW.storage_path||'/','/./')>0
+ OR instr(NEW.storage_path,char(92))>0 OR instr(NEW.storage_path,':')>0
+ OR instr(NEW.storage_path,'//')>0
 BEGIN SELECT RAISE(ABORT,'G14 storage_path must be a normalized relative app-private path'); END;
 CREATE TRIGGER trg_g14_reject_dot_paths_update BEFORE UPDATE OF storage_path ON attachments
-WHEN NEW.storage_path IN ('.','..') OR NEW.storage_path LIKE './%' OR NEW.storage_path LIKE '%\\%'
+WHEN NEW.storage_path IN ('.','..') OR NEW.storage_path<>trim(NEW.storage_path)
+ OR NEW.storage_path LIKE './%' OR instr('/'||NEW.storage_path||'/','/./')>0
+ OR instr(NEW.storage_path,char(92))>0 OR instr(NEW.storage_path,':')>0
+ OR instr(NEW.storage_path,'//')>0
 BEGIN SELECT RAISE(ABORT,'G14 storage_path must be a normalized relative app-private path'); END;
 
 -- Deferred security/product boundaries: G21-G25 schema rows do not prove encryption,
