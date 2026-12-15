@@ -61,3 +61,6 @@ Tambahan test wajib setelah koreksi rekonstruksi:
 - G21–G25 harus diuji terpisah setelah DEC-OPEN-08/09 ditutup; jangan menganggap trigger completeness sebagai bukti enkripsi/restore aman.
 
 Seluruh case baru berstatus REQUIRED / NOT RUN sampai hasil eksekusi dan bukti CI dicatat. Uji Android fisik tetap gate terpisah.
+
+
+Tambahan D3A/D16/D19: settlement cash-only, mixed cash+deposit/credit, serta deposit/credit-only harus dapat COMPLETED tanpa double-posting; D3A tidak boleh COMPLETED jika D3 masih PENDING, D4 approval masih PENDING, atau komponen CONFIRMED belum dialokasikan penuh. TOP_UP wajib punya settlement_id sama dengan D3 sumber dan tepat satu D5/D6; penggunaan saldo wajib settlement_id dan source order yang cocok. CANCELLED ditolak setelah ada ledger penggunaan deposit/kredit.
