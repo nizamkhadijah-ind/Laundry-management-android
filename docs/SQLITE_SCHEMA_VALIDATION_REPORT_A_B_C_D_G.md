@@ -83,3 +83,5 @@ Pemeriksaan statis tambahan setelah revisi D3A/D16/D19 dan D7: D3A completion tr
 - Validator memperbaiki dua test expectation berdasarkan pesan trigger aktual: G2 append-only dan urutan guard D8 source-account.
 
 **Batas hasil:** ini membuktikan DDL rekonstruksi dapat dieksekusi pada desktop SQLite 3.46.1 dan focused constraint tests yang tercantum lulus. Ini tidak membuktikan Room migration atau Android SQLite runtime, concurrency, filesystem, maupun uji perangkat fisik. D17 G3 counter allocation + header insert atomicity masih perlu integration test repository/DAO; G1/G2 paired write + rollback juga masih perlu integration test repository/DAO. Keduanya tetap TECH-VERIFY OPEN.
+
+**Catatan kualitas test D8:** skenario negatif saat ini membuktikan penolakan ketika record sumber finansial tidak ada melalui guard kecocokan akun-sumber. Skenario ini tidak boleh dianggap sebagai bukti terpisah bahwa guard status POSTED D7 bekerja pada sumber yang valid; test khusus untuk kondisi tersebut masih perlu ditambahkan dengan fixture D7/source yang valid.
