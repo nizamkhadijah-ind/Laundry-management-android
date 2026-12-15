@@ -131,3 +131,29 @@ Milestone hanya dapat dinyatakan PASS jika:
 - Spesifikasi M5-A/B/C/D telah disusun dan direkonsiliasi pada dokumen pendukung.
 - Seluruh acceptance test di atas tetap **NOT RUN** sampai bukti runtime dicatat.
 - Keberhasilan CI/build saja tidak membuktikan migrasi Room, constraint SQLite, transaksi atomik, backup/restore, atau alur perangkat keras.
+
+## 14. Gate integrasi transaksi X-20 dan X-21
+
+Status seluruh skenario berikut: **REQUIRED — NOT RUN** sampai Entity/DAO/repository dan migration terkait tersedia. Desktop SQLite DDL validation tidak menggantikan pengujian transaksi Room.
+
+### X-20 — G3 DEPOSIT_TRANSFER + D17 header atomik
+- [ ] NOT RUN — Alokasi nomor G3 dan insert header D17 berhasil dalam satu transaksi; nomor header sama dengan nomor hasil allocator.
+- [ ] NOT RUN — Inject failure setelah counter G3 dinaikkan tetapi sebelum insert header; transaksi rollback, counter dan header tidak berubah.
+- [ ] NOT RUN — Inject failure setelah header insert tetapi sebelum commit; header dan counter sama-sama rollback.
+- [ ] NOT RUN — Idempotent replay dengan key/hash sama mengembalikan transfer lama dan tidak mengalokasikan nomor baru.
+- [ ] NOT RUN — Key sama/hash berbeda menghasilkan konflik idempotensi tanpa perubahan counter/header.
+- [ ] NOT RUN — Concurrent request dengan idempotency key sama menghasilkan tepat satu header dan satu nomor.
+- [ ] NOT RUN — Reopen database setelah commit memastikan transfer dan sequence tetap konsisten.
+
+### X-21 — G1/G2/A6 current-history atomicity
+- [ ] NOT RUN — Perubahan G1 current value, insert G2 version berikutnya, dan audit A6 berhasil atomik.
+- [ ] NOT RUN — Inject failure pada insert G2; perubahan G1 dan A6 rollback.
+- [ ] NOT RUN — Inject failure pada audit A6; perubahan G1 dan G2 rollback.
+- [ ] NOT RUN — G2 version_number selalu consecutive dan effective_from strictly increasing.
+- [ ] NOT RUN — Current G1 value/actor/timestamp sama dengan latest G2 snapshot/actor/effective_from setelah commit.
+- [ ] NOT RUN — Nilai canonical yang sama menjadi no-op dan tidak membuat versi/audit duplikat.
+- [ ] NOT RUN — Retry/idempotent replay tidak membuat versi kedua.
+- [ ] NOT RUN — Direct write yang melewati repository/use case ditolak atau tidak tersedia pada boundary aplikasi.
+- [ ] NOT RUN — Force close sebelum commit meninggalkan state lama; force close setelah commit mempertahankan seluruh pasangan G1/G2/A6.
+
+**Gate:** X-20/X-21 tetap BLOCKED sampai migration Room v11→v12→v13, DAO transaction, unit/integration tests, CI evidence, dan upgrade/reopen pada perangkat target selesai.
