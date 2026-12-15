@@ -474,3 +474,6 @@ M5 tetap satu cakupan Keuangan MVP dengan empat slice implementasi:
 Dependency schema: Room v11→v12 Domain D; v12→v13 G1/G2; v13→v14 G4/G5/G6 + G14 serta pembaruan trigger allowlist G3 sesuai DEC-157. D20 menunggu F6. Migration v1→v11 tidak diubah. Schema Domain D dibuat utuh satu kali; runtime tetap diaktifkan bertahap sesuai M5-A/B/C/D.
 
 Status dokumentasi M5-A: specification-resolved melalui DEC-157/158/159 dan addendum DOC-030/DOC-033; implementation readiness tetap bergantung pada rekonsiliasi seluruh dokumen kanonis dan pelaksanaan TECH-VERIFY. M5-B/C/D tidak otomatis READY.
+
+
+Tambahan dependency M5: D7.supplier_payment_id tetap reserved dan DB-guarded NULL sampai F6/D20 tersedia; D20 tidak dibuat sebagai placeholder. Migration v11→v12 menyiapkan akun CASH_MAIN dan metode CASH default per business; v13→v14 menyiapkan template nota ORDER_RECEIPT dan PAYMENT_RECEIPT version 1. Seed tersebut adalah konfigurasi sistem minimum, bukan transaksi dummy.
