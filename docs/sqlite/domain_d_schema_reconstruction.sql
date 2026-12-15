@@ -1162,6 +1162,16 @@ END;
 
 
 -- M5-A/D4 aggregate and lifecycle hardening.
+CREATE TRIGGER trg_d3_initial_state BEFORE INSERT ON payments
+WHEN NEW.payment_status<>'PENDING'
+BEGIN SELECT RAISE(ABORT,'D3 payment must start PENDING and be confirmed through posting'); END;
+CREATE TRIGGER trg_d3_confirmation_actor BEFORE UPDATE OF payment_status ON payments
+WHEN NEW.payment_status='CONFIRMED'
+BEGIN
+ SELECT CASE WHEN NEW.confirmed_by_user_id IS NULL OR NEW.confirmed_at IS NULL
+   OR (SELECT status FROM users WHERE business_id=NEW.business_id AND id=NEW.confirmed_by_user_id)<>'ACTIVE'
+ THEN RAISE(ABORT,'D3 confirmation requires ACTIVE user and timestamp') END;
+END;
 CREATE TRIGGER trg_d3_payment_state_transition BEFORE UPDATE OF payment_status ON payments
 WHEN NOT (OLD.payment_status=NEW.payment_status
   OR (OLD.payment_status='PENDING' AND NEW.payment_status IN ('CONFIRMED','REJECTED'))
@@ -1230,6 +1240,9 @@ BEGIN
    WHERE p.business_id=NEW.business_id AND p.settlement_id=NEW.id)
  THEN RAISE(ABORT,'D3A with allocations cannot be cancelled') END;
 END;
+CREATE TRIGGER trg_d3a_terminal_immutable BEFORE UPDATE ON payment_settlements
+WHEN OLD.settlement_status IN ('COMPLETED','CANCELLED')
+BEGIN SELECT RAISE(ABORT,'terminal D3A settlement is immutable'); END;
 CREATE TRIGGER trg_d3a_completed_immutable BEFORE UPDATE ON payment_settlements
 WHEN OLD.settlement_status='COMPLETED'
 BEGIN SELECT RAISE(ABORT,'completed D3A settlement is immutable'); END;
@@ -1518,6 +1531,11 @@ WHEN NEW.id<>OLD.id OR NEW.business_id<>OLD.business_id OR NEW.payment_number<>O
  OR NEW.notes IS NOT OLD.notes
 BEGIN SELECT RAISE(ABORT,'D3 payment facts are immutable after receipt'); END;
 
+CREATE TRIGGER trg_d3_confirmed_metadata_immutable BEFORE UPDATE ON payments
+WHEN OLD.payment_status IN ('CONFIRMED','REVERSED')
+ AND (NEW.confirmed_by_user_id IS NOT OLD.confirmed_by_user_id OR NEW.confirmed_at IS NOT OLD.confirmed_at)
+BEGIN SELECT RAISE(ABORT,'D3 confirmation evidence is immutable after confirmation'); END;
+
 -- D5/D6 allocations are immutable provenance links; correction uses ledger reversal.
 CREATE TRIGGER trg_d5_no_update BEFORE UPDATE ON payment_deposit_allocations
 BEGIN SELECT RAISE(ABORT,'D5 payment/deposit provenance is immutable'); END;
@@ -1554,6 +1572,25 @@ BEGIN
    WHERE business_id=NEW.business_id AND payment_id=NEW.payment_id AND order_id=NEW.order_id
  ) THEN RAISE(ABORT,'D12 order attribution must match payment/order D4 allocation') END;
 END;
+CREATE TRIGGER trg_d12_initial_state BEFORE INSERT ON refunds
+WHEN NEW.refund_status<>'REQUESTED'
+BEGIN SELECT RAISE(ABORT,'D12 refund must start REQUESTED'); END;
+CREATE TRIGGER trg_d12_owner_approval BEFORE UPDATE OF refund_status ON refunds
+WHEN NEW.refund_status IN ('APPROVED','PAID')
+BEGIN
+ SELECT CASE WHEN NEW.approved_by_user_id IS NULL
+   OR (SELECT role FROM users WHERE business_id=NEW.business_id AND id=NEW.approved_by_user_id)<>'OWNER'
+   OR (SELECT status FROM users WHERE business_id=NEW.business_id AND id=NEW.approved_by_user_id)<>'ACTIVE'
+ THEN RAISE(ABORT,'D12 approval requires ACTIVE OWNER') END;
+END;
+CREATE TRIGGER trg_d12_facts_immutable BEFORE UPDATE ON refunds
+WHEN NEW.id<>OLD.id OR NEW.business_id<>OLD.business_id OR NEW.refund_number<>OLD.refund_number
+ OR NEW.payment_id<>OLD.payment_id OR NEW.order_id IS NOT OLD.order_id
+ OR NEW.refund_amount<>OLD.refund_amount OR NEW.refund_method_id<>OLD.refund_method_id
+ OR NEW.refund_account_id<>OLD.refund_account_id OR NEW.reason<>OLD.reason
+ OR NEW.requested_by_user_id<>OLD.requested_by_user_id OR NEW.created_at<>OLD.created_at
+ OR (OLD.refund_status='PAID' AND NEW.refund_status='PAID')
+BEGIN SELECT RAISE(ABORT,'D12 refund facts are immutable; only status/approval metadata may change'); END;
 CREATE TRIGGER trg_d12_state_transition BEFORE UPDATE OF refund_status ON refunds
 WHEN NOT (OLD.refund_status=NEW.refund_status
  OR (OLD.refund_status='REQUESTED' AND NEW.refund_status IN ('APPROVED','REJECTED'))
