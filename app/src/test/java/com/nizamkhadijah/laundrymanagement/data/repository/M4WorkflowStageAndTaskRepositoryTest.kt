@@ -224,9 +224,14 @@ class M4WorkflowStageAndTaskRepositoryTest {
 
             h.switchToProductionEmployee()
 
-            // M4-005/006: Skipping stage 1 to start stage 2 must fail
+            // M4-005/006: Skipping stage 1 to start stage 2 must fail with no C3/C4 mutation
             val skipStart = h.stageRepo.startStage(StageTransitionRequest(item1Stages[1].id))
             assertTrue("Expected StateConflict but got $skipStart", skipStart is StageTransitionResult.StateConflict)
+            assertEquals(
+                OrderItemStageStatus.PENDING.name,
+                h.db.orderItemProductionStageDao().getByIdSync(h.bizAId, item1Stages[1].id)!!.status
+            )
+            assertTrue(h.db.productionStageEventDao().listByStageSync(h.bizAId, item1Stages[1].id).isEmpty())
 
             // M4-046: Manual start/complete of HANDED_OVER must fail
             val handedOverStage = item1Stages.last()
@@ -291,6 +296,30 @@ class M4WorkflowStageAndTaskRepositoryTest {
             val detail = h.stageRepo.getOrderProductionDetail(order.id) as OrderProductionDetailResult.Success
             assertEquals(OrderStatus.IN_PROGRESS, detail.orderStatus)
             assertTrue(detail.eventsByStageId[item1Stages[5].id]!!.any { it.eventType == ProductionStageEventType.REOPENED })
+
+            // M4-007: SKIPPED remains terminal at DB trigger & repository levels
+            val skipOrder = h.createMixedOrder("m4-stage-skip-terminal")
+            val skipTargetStageId = h.db.orderItemProductionStageDao()
+                .listByOrderItemSync(h.bizAId, skipOrder.items.first().id)
+                .minBy { it.sequenceNumber }.id
+            h.db.openHelper.writableDatabase.execSQL(
+                "UPDATE order_item_production_stages SET status = 'SKIPPED' WHERE id = ?",
+                arrayOf(skipTargetStageId)
+            )
+            assertTrue(
+                h.stageRepo.reopenStage(ReopenStageRequest(skipTargetStageId, "Coba buka skipped")) is StageTransitionResult.StateConflict
+            )
+            var skippedReopened = false
+            try {
+                h.db.openHelper.writableDatabase.execSQL(
+                    "UPDATE order_item_production_stages SET status = 'IN_PROGRESS', started_at = ? WHERE id = ?",
+                    arrayOf<Any?>(h.clockMillis.get(), skipTargetStageId)
+                )
+                skippedReopened = true
+            } catch (_: SQLiteException) {
+                // expected by trg_c3_order_item_stages_validate_update
+            }
+            assertFalse("SKIPPED stage must remain terminal under DB trigger", skippedReopened)
         }
     }
 

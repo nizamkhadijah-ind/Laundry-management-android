@@ -1,5 +1,6 @@
 package com.nizamkhadijah.laundrymanagement.data.repository
 
+import android.database.sqlite.SQLiteConstraintException
 import android.database.sqlite.SQLiteException
 import com.nizamkhadijah.laundrymanagement.data.local.entity.BusinessEntity
 import com.nizamkhadijah.laundrymanagement.data.local.entity.CustomerEntity
@@ -1059,6 +1060,13 @@ class M4QcIncidentReworkAndHandoverRepositoryTest {
                 )
             ) as OrderHandoverExecuteResult.Executed).handover
 
+            val preC12Items = h.db.orderHandoverItemDao().listByHandoverSync(h.bizAId, ho.id)
+            val preActiveTotals = h.db.orderHandoverItemDao().sumActiveHandedOverByOrderSync(h.bizAId, order.id)
+                .associate { it.orderItemId to it.totalQuantity }
+            assertEquals(2, preC12Items.size)
+            assertEquals(1_500L, preActiveTotals[kgItem.id])
+            assertEquals(1L, preActiveTotals[pcsItem.id])
+
             // Simulate C3 order_item_production_stages UPDATE returning 0 affected rows without throwing SQLiteException
             h.db.openHelper.writableDatabase.execSQL(
                 """
@@ -1077,10 +1085,15 @@ class M4QcIncidentReworkAndHandoverRepositoryTest {
             )
             assertTrue("Expected DatabaseError when C3 affected rows == 0, got $failedRes", failedRes is OrderHandoverCancelResult.DatabaseError)
 
-            // Verify C4 REOPENED was never created and entire cancellation transaction rolled back
+            // Verify C4 REOPENED was never created and entire cancellation transaction rolled back (including C16, C11, C12, active totals, C3, B10, A6)
             assertEquals(0, h.db.orderHandoverCancellationDao().countByBusinessSync(h.bizAId))
             assertNull(h.db.orderHandoverCancellationDao().getByIdempotencyKeySync(h.bizAId, cancelKey))
+            assertNull(h.db.orderHandoverCancellationDao().getByHandoverIdSync(h.bizAId, ho.id))
             assertEquals(OrderHandoverStatus.COMPLETED.name, h.db.orderHandoverDao().getByIdSync(h.bizAId, ho.id)!!.handoverStatus)
+            assertEquals(preC12Items, h.db.orderHandoverItemDao().listByHandoverSync(h.bizAId, ho.id))
+            val totalsAfterFail = h.db.orderHandoverItemDao().sumActiveHandedOverByOrderSync(h.bizAId, order.id)
+                .associate { it.orderItemId to it.totalQuantity }
+            assertEquals(preActiveTotals, totalsAfterFail)
             assertEquals(OrderStatus.HANDED_OVER.name, h.db.orderDao().getByIdInBusinessSync(h.bizAId, order.id)!!.orderStatus)
 
             val kgStageAfterFail = h.db.orderItemProductionStageDao()
@@ -1110,6 +1123,8 @@ class M4QcIncidentReworkAndHandoverRepositoryTest {
             )
             assertTrue("Expected retry to succeed after C3 trigger removed, got $retryRes", retryRes is OrderHandoverCancelResult.Cancelled)
             assertEquals(1, h.db.orderHandoverCancellationDao().countByBusinessSync(h.bizAId))
+            assertEquals(preC12Items, h.db.orderHandoverItemDao().listByHandoverSync(h.bizAId, ho.id))
+            assertTrue(h.db.orderHandoverItemDao().sumActiveHandedOverByOrderSync(h.bizAId, order.id).isEmpty())
             assertEquals(OrderStatus.READY_FOR_HANDOVER.name, h.db.orderDao().getByIdInBusinessSync(h.bizAId, order.id)!!.orderStatus)
             assertEquals(
                 OrderItemStageStatus.IN_PROGRESS.name,
@@ -1126,5 +1141,514 @@ class M4QcIncidentReworkAndHandoverRepositoryTest {
             )
         }
     }
+
+    @Test
+    fun `M4-047 duplicate C12 item per handover rejected by SQLite UNIQUE without partial transaction and preserves prior handover`() = runBlocking {
+        M4DomainCTestHarness.openInMemory().use { h ->
+            h.seedStandardTenants()
+            h.workflowRepo.setPartialHandoverEnabled(true)
+            val order = h.createMixedOrder("m4-047-ord", kgGrams = 2_000L, pcsQty = 3)
+            val pcsItem = order.items[1]
+            h.completeAllPreHandoverStages(order.id)
+            assertTrue(h.qcRepo.confirmPackingReady(order.id) is PackingConfirmationResult.Confirmed)
+            h.setOrderPaymentStatusForTest(order.id, PaymentStatus.PAID)
+
+            // Prior valid partial handover (ho1)
+            val ho1 = (h.handoverRepo.executeHandover(
+                ExecuteOrderHandoverRequest(
+                    orderId = order.id,
+                    idempotencyKey = "m4-047-ho1",
+                    items = listOf(HandoverItemInput(pcsItem.id, 1))
+                )
+            ) as OrderHandoverExecuteResult.Executed).handover
+            val preHo1Items = h.db.orderHandoverItemDao().listByHandoverSync(h.bizAId, ho1.id)
+            val preActiveTotals = h.db.orderHandoverItemDao().sumActiveHandedOverByOrderSync(h.bizAId, order.id)
+                .associate { it.orderItemId to it.totalQuantity }
+            assertEquals(1, preHo1Items.size)
+            assertEquals(1L, preActiveTotals[pcsItem.id])
+
+            // Verify schema carries UNIQUE index ux_c12_handover_items_unique_item_per_handover
+            var hasUniqueC12Index = false
+            h.db.openHelper.writableDatabase.query("PRAGMA index_list('order_handover_items')").use { c ->
+                val nameIdx = c.getColumnIndexOrThrow("name")
+                val uniqIdx = c.getColumnIndexOrThrow("unique")
+                while (c.moveToNext()) {
+                    if (c.getString(nameIdx) == "ux_c12_handover_items_unique_item_per_handover" && c.getInt(uniqIdx) == 1) {
+                        hasUniqueC12Index = true
+                    }
+                }
+            }
+            assertTrue("Missing UNIQUE index ux_c12_handover_items_unique_item_per_handover", hasUniqueC12Index)
+
+            // Attempt multi-statement transaction inserting ho2 header + two C12 rows for the same (business_id, order_id, handover_id, order_item_id)
+            val duplicateHoId = "ho-dup-c12"
+            val now = h.clockMillis.get()
+            var constraintThrown: SQLiteConstraintException? = null
+            try {
+                h.db.runInTransaction(
+                    Runnable {
+                        val sqlite = h.db.openHelper.writableDatabase
+                        sqlite.execSQL(
+                            """
+                            INSERT INTO order_handovers (
+                                id, business_id, order_id, handover_number, idempotency_key, payload_hash,
+                                handover_status, recipient_name, recipient_relation, payment_override_used,
+                                override_reason, handed_over_by_user_id, handed_over_at, notes, created_at
+                            ) VALUES (?, ?, ?, 2, 'm4-047-dup-ho2', ?, 'COMPLETED', 'Siti', NULL, 0, NULL, ?, ?, NULL, ?)
+                            """.trimIndent(),
+                            arrayOf<Any?>(duplicateHoId, h.bizAId, order.id, "a".repeat(64), h.ownerAId, now, now)
+                        )
+                        sqlite.execSQL(
+                            """
+                            INSERT INTO order_handover_items (
+                                id, business_id, order_id, handover_id, order_item_id, quantity_handed_over, created_at
+                            ) VALUES ('hoi-dup-1', ?, ?, ?, ?, 1, ?)
+                            """.trimIndent(),
+                            arrayOf<Any?>(h.bizAId, order.id, duplicateHoId, pcsItem.id, now)
+                        )
+                        sqlite.execSQL(
+                            """
+                            INSERT INTO order_handover_items (
+                                id, business_id, order_id, handover_id, order_item_id, quantity_handed_over, created_at
+                            ) VALUES ('hoi-dup-2', ?, ?, ?, ?, 1, ?)
+                            """.trimIndent(),
+                            arrayOf<Any?>(h.bizAId, order.id, duplicateHoId, pcsItem.id, now)
+                        )
+                    }
+                )
+            } catch (e: SQLiteConstraintException) {
+                constraintThrown = e
+            }
+
+            assertNotNull("Duplicate C12 row must trigger SQLiteConstraintException", constraintThrown)
+            // Entire transaction rolled back (no partial ho2 header or first C12 row committed)
+            assertNull(h.db.orderHandoverDao().getByIdSync(h.bizAId, duplicateHoId))
+            assertTrue(h.db.orderHandoverItemDao().listByHandoverSync(h.bizAId, duplicateHoId).isEmpty())
+            assertEquals(listOf(ho1.id), h.db.orderHandoverDao().listByOrderSync(h.bizAId, order.id).map { it.id })
+            // Prior handover data and active aggregate remain consistent
+            assertEquals(preHo1Items, h.db.orderHandoverItemDao().listByHandoverSync(h.bizAId, ho1.id))
+            val totalsAfter = h.db.orderHandoverItemDao().sumActiveHandedOverByOrderSync(h.bizAId, order.id)
+                .associate { it.orderItemId to it.totalQuantity }
+            assertEquals(preActiveTotals, totalsAfter)
+            assertEquals(OrderStatus.PARTIALLY_HANDED_OVER.name, h.db.orderDao().getByIdInBusinessSync(h.bizAId, order.id)!!.orderStatus)
+        }
+    }
+
+    @Test
+    fun `M4-029 inserting C12 handover item under CANCELLED C11 header is rejected by database trigger`() = runBlocking {
+        M4DomainCTestHarness.openInMemory().use { h ->
+            h.seedStandardTenants()
+            val order = h.createMixedOrder("m4-029-ord", kgGrams = 1_500L, pcsQty = 2)
+            val kgItem = order.items[0]
+            val pcsItem = order.items[1]
+            h.completeAllPreHandoverStages(order.id)
+            assertTrue(h.qcRepo.confirmPackingReady(order.id) is PackingConfirmationResult.Confirmed)
+            h.setOrderPaymentStatusForTest(order.id, PaymentStatus.PAID)
+
+            val ho = (h.handoverRepo.executeHandover(
+                ExecuteOrderHandoverRequest(
+                    orderId = order.id,
+                    idempotencyKey = "m4-029-exec",
+                    items = listOf(HandoverItemInput(kgItem.id, 1_500), HandoverItemInput(pcsItem.id, 2))
+                )
+            ) as OrderHandoverExecuteResult.Executed).handover
+            assertTrue(
+                h.handoverRepo.cancelHandover(CancelOrderHandoverRequest(ho.id, "m4-029-cancel", "Batal")) is OrderHandoverCancelResult.Cancelled
+            )
+
+            // Direct DB insert into C12 referencing CANCELLED C11 must be aborted by trg_c12_handover_items_validate_insert
+            val now = h.clockMillis.get()
+            var rejected = false
+            try {
+                h.db.openHelper.writableDatabase.execSQL(
+                    """
+                    INSERT INTO order_handover_items (
+                        id, business_id, order_id, handover_id, order_item_id, quantity_handed_over, created_at
+                    ) VALUES ('hoi-under-cancelled', ?, ?, ?, ?, 1, ?)
+                    """.trimIndent(),
+                    arrayOf<Any?>(h.bizAId, order.id, ho.id, pcsItem.id, now)
+                )
+            } catch (_: SQLiteConstraintException) {
+                rejected = true
+            }
+            assertTrue("trg_c12_handover_items_validate_insert must reject C12 insert under CANCELLED C11", rejected)
+            assertEquals(2, h.db.orderHandoverItemDao().listByHandoverSync(h.bizAId, ho.id).size)
+            assertTrue(h.db.orderHandoverItemDao().sumActiveHandedOverByOrderSync(h.bizAId, order.id).isEmpty())
+        }
+    }
+
+    @Test
+    fun `M4-020 active rework job rejects packing readiness gate until completed or cancelled`() = runBlocking {
+        M4DomainCTestHarness.openInMemory().use { h ->
+            h.seedStandardTenants()
+            val order = h.createMixedOrder("m4-020-rw")
+            val kgItem = order.items[0]
+            h.completeAllPreHandoverStages(order.id)
+
+            val inc = (h.incidentRepo.reportIncident(
+                ReportIncidentRequest(
+                    orderId = order.id,
+                    orderItemId = kgItem.id,
+                    idempotencyKey = "m4-020-inc",
+                    incidentType = IncidentType.STAIN,
+                    severity = IncidentSeverity.MEDIUM,
+                    description = "Perlu rewash"
+                )
+            ) as IncidentCreateResult.Created).incident
+            assertTrue(
+                h.incidentRepo.transitionIncident(
+                    TransitionIncidentRequest(
+                        incidentId = inc.id,
+                        newStatus = IncidentStatus.RESOLVED,
+                        resolutionSummary = "Dijadwalkan rewash"
+                    )
+                ) is IncidentMutationResult.Success
+            )
+
+            val rw = (h.incidentRepo.createReworkJob(
+                CreateReworkJobRequest(
+                    orderId = order.id,
+                    orderItemId = kgItem.id,
+                    incidentId = inc.id,
+                    idempotencyKey = "m4-020-rw-key",
+                    reworkType = ReworkType.REWASH,
+                    description = "Cuci ulang noda"
+                )
+            ) as ReworkCreateResult.Created).reworkJob
+
+            // PENDING rework blocks packing readiness gate
+            val blockedPending = h.qcRepo.confirmPackingReady(order.id) as PackingConfirmationResult.GateRejected
+            assertTrue(blockedPending.blockers.any { it.type == PackingGateBlockerType.ACTIVE_REWORK_JOBS })
+
+            // IN_PROGRESS rework also blocks packing readiness gate
+            assertTrue(
+                h.incidentRepo.changeReworkStatus(ChangeReworkStatusRequest(rw.id, ReworkStatus.IN_PROGRESS)) is ReworkMutationResult.Success
+            )
+            val blockedInProgress = h.qcRepo.confirmPackingReady(order.id) as PackingConfirmationResult.GateRejected
+            assertTrue(blockedInProgress.blockers.any { it.type == PackingGateBlockerType.ACTIVE_REWORK_JOBS })
+
+            // Completing rework clears blocker and confirms READY_FOR_HANDOVER
+            assertTrue(
+                h.incidentRepo.changeReworkStatus(ChangeReworkStatusRequest(rw.id, ReworkStatus.COMPLETED)) is ReworkMutationResult.Success
+            )
+            val confirmed = h.qcRepo.confirmPackingReady(order.id) as PackingConfirmationResult.Confirmed
+            assertEquals(OrderStatus.READY_FOR_HANDOVER, confirmed.newOrderStatus)
+        }
+    }
+
+    @Test
+    fun `M4-023 M4-024 M4-025 KG uses actual_weight_grams vs billable weight, PCS uses B11 quantity, and zero negative over-remaining roll back`() = runBlocking {
+        M4DomainCTestHarness.openInMemory().use { h ->
+            h.seedStandardTenants()
+            // 1250g actual weight (B11.quantity=1, actual_weight_grams=1250, billableWeight=1250 -> adjust billable to differ via variant/rounding or verify exact integer grams)
+            val order = h.createMixedOrder("m4-023-025", kgGrams = 1_250L, pcsQty = 4)
+            val kgItem = order.items[0]
+            val pcsItem = order.items[1]
+            h.completeAllPreHandoverStages(order.id)
+            assertTrue(h.qcRepo.confirmPackingReady(order.id) is PackingConfirmationResult.Confirmed)
+            h.setOrderPaymentStatusForTest(order.id, PaymentStatus.PAID)
+
+            // Set billable_weight_grams to 1500 (distinct from 1250 actual) to prove C12 follows actual_weight_grams
+            h.db.openHelper.writableDatabase.execSQL(
+                "UPDATE order_items SET billable_weight_grams = 1500 WHERE id = ?",
+                arrayOf(kgItem.id)
+            )
+            val kgItemEntity = h.db.orderDao().listItemsByOrderSync(h.bizAId, order.id).first { it.id == kgItem.id }
+            assertEquals(1_250, kgItemEntity.actualWeightGrams)
+            assertEquals(1_500, kgItemEntity.billableWeightGrams)
+            assertEquals(4, h.db.orderDao().listItemsByOrderSync(h.bizAId, order.id).first { it.id == pcsItem.id }.quantity)
+
+            // M4-025: zero, negative, and over-remaining quantities are rejected with 0 DB mutations
+            listOf(
+                HandoverItemInput(kgItem.id, 0),
+                HandoverItemInput(pcsItem.id, -1),
+                HandoverItemInput(pcsItem.id, 5)
+            ).forEachIndexed { idx, badInput ->
+                val res = h.handoverRepo.executeHandover(
+                    ExecuteOrderHandoverRequest(
+                        orderId = order.id,
+                        idempotencyKey = "m4-025-bad-$idx",
+                        items = listOf(badInput)
+                    )
+                )
+                assertTrue("Expected ValidationFailure for $badInput, got $res", res is OrderHandoverExecuteResult.ValidationFailure)
+            }
+            assertTrue(h.db.orderHandoverDao().listByOrderSync(h.bizAId, order.id).isEmpty())
+            assertTrue(h.db.orderHandoverItemDao().sumActiveHandedOverByOrderSync(h.bizAId, order.id).isEmpty())
+            assertEquals(OrderStatus.READY_FOR_HANDOVER.name, h.db.orderDao().getByIdInBusinessSync(h.bizAId, order.id)!!.orderStatus)
+
+            // M4-023 & M4-024: full handover persists integer actual_weight_grams for KG & integer B11 quantity for PCS
+            val executed = h.handoverRepo.executeHandover(
+                ExecuteOrderHandoverRequest(
+                    orderId = order.id,
+                    idempotencyKey = "m4-023-024-full",
+                    items = listOf(HandoverItemInput(kgItem.id, 1_250), HandoverItemInput(pcsItem.id, 4))
+                )
+            ) as OrderHandoverExecuteResult.Executed
+            val c12ByItem = executed.handover.items.associateBy { it.orderItemId }
+            assertEquals(1_250, c12ByItem[kgItem.id]!!.quantityHandedOver)
+            assertEquals(4, c12ByItem[pcsItem.id]!!.quantityHandedOver)
+        }
+    }
+
+    @Test
+    fun `M4-035 repeat full handover returns replay for same key, rejects new key, and preserves C state without E mutation`() = runBlocking {
+        M4DomainCTestHarness.openInMemory().use { h ->
+            h.seedStandardTenants()
+            val order = h.createMixedOrder("m4-035-ord", kgGrams = 2_000L, pcsQty = 2)
+            val kgItem = order.items[0]
+            val pcsItem = order.items[1]
+            h.completeAllPreHandoverStages(order.id)
+            assertTrue(h.qcRepo.confirmPackingReady(order.id) is PackingConfirmationResult.Confirmed)
+            h.setOrderPaymentStatusForTest(order.id, PaymentStatus.PAID)
+
+            val fullReq = ExecuteOrderHandoverRequest(
+                orderId = order.id,
+                idempotencyKey = "m4-035-full",
+                items = listOf(HandoverItemInput(kgItem.id, 2_000), HandoverItemInput(pcsItem.id, 2))
+            )
+            val first = h.handoverRepo.executeHandover(fullReq) as OrderHandoverExecuteResult.Executed
+            assertEquals(OrderStatus.HANDED_OVER, first.updatedOrderStatus)
+
+            // Same key + same payload -> IdempotentReplay with identical C11/C12 facts
+            val replay = h.handoverRepo.executeHandover(fullReq) as OrderHandoverExecuteResult.IdempotentReplay
+            assertEquals(first.handover.id, replay.handover.id)
+            assertEquals(OrderStatus.HANDED_OVER, replay.currentOrderStatus)
+
+            // Same key + altered payload -> IdempotencyConflict
+            assertTrue(
+                h.handoverRepo.executeHandover(fullReq.copy(notes = "Ubah")) is OrderHandoverExecuteResult.IdempotencyConflict
+            )
+
+            // Different key after full handover -> GateRejected without duplicate C11/C12/A6 or Domain E writes
+            val secondAttempt = h.handoverRepo.executeHandover(
+                fullReq.copy(idempotencyKey = "m4-035-repeat-new-key")
+            )
+            assertTrue("Expected GateRejected for repeat full handover, got $secondAttempt", secondAttempt is OrderHandoverExecuteResult.GateRejected)
+            assertEquals(1, h.db.orderHandoverDao().listByOrderSync(h.bizAId, order.id).size)
+            assertEquals(
+                1,
+                h.db.auditLogDao().listByEntitySync(h.bizAId, AuditAction.HANDOVER_EXECUTED, AuditEntityType.ORDER_HANDOVER, first.handover.id).size
+            )
+            assertEquals(0, h.db.partnerCreditTransactionDao().countByBusinessSync(h.bizAId))
+            assertEquals(0, h.db.partnerCreditUsageAllocationDao().countByBusinessSync(h.bizAId))
+        }
+    }
+
+    @Test
+    fun `M4-037 incident compensation decision persists C13 C14 operationally without mutating B10 payment or totals`() = runBlocking {
+        M4DomainCTestHarness.openInMemory().use { h ->
+            h.seedStandardTenants()
+            val order = h.createMixedOrder("m4-037-ord", kgGrams = 2_000L, pcsQty = 1)
+            val preOrder = h.db.orderDao().getByIdInBusinessSync(h.bizAId, order.id)!!
+
+            val inc = (h.incidentRepo.reportIncident(
+                ReportIncidentRequest(
+                    orderId = order.id,
+                    orderItemId = order.items.first().id,
+                    idempotencyKey = "m4-037-inc",
+                    incidentType = IncidentType.COLOR_BLEED,
+                    severity = IncidentSeverity.HIGH,
+                    description = "Luntur pada kerah"
+                )
+            ) as IncidentCreateResult.Created).incident
+
+            val resolved = (h.incidentRepo.transitionIncident(
+                TransitionIncidentRequest(
+                    incidentId = inc.id,
+                    newStatus = IncidentStatus.RESOLVED,
+                    eventType = IncidentEventType.DECISION,
+                    decisionType = IncidentDecisionType.COMPENSATE,
+                    resolutionSummary = "Disetujui kompensasi pelanggan oleh Owner",
+                    notes = "Nominal kompensasi diposting di modul keuangan Domain D"
+                )
+            ) as IncidentMutationResult.Success).incident
+
+            assertEquals(IncidentStatus.RESOLVED, resolved.status)
+            assertEquals(IncidentDecisionType.COMPENSATE, resolved.events.last().decisionType)
+            assertEquals(IncidentEventType.DECISION, resolved.events.last().eventType)
+
+            // Baseline v11 has no Domain D ledger tables (deferred to v11->v12); B10 financial columns must remain untouched
+            val postOrder = h.db.orderDao().getByIdInBusinessSync(h.bizAId, order.id)!!
+            assertEquals(preOrder.paymentStatus, postOrder.paymentStatus)
+            assertEquals(preOrder.subtotal, postOrder.subtotal)
+            assertEquals(preOrder.discountTotal, postOrder.discountTotal)
+            assertEquals(preOrder.additionalFeeTotal, postOrder.additionalFeeTotal)
+            assertEquals(preOrder.grandTotal, postOrder.grandTotal)
+        }
+    }
+
+    @Test
+    fun `M4-038 mid-transaction failure during multi-table stage, QC, incident, and handover writes rolls back atomically`() = runBlocking {
+        // 1. executeHandover fails at C12, C3, B10, and A6 boundaries -> zero C11/C12/C3/C4/B10/A6 mutations
+        val handoverFailureTriggers = listOf(
+            "trg_m4_038_c12_abort" to "CREATE TRIGGER trg_m4_038_c12_abort BEFORE INSERT ON order_handover_items BEGIN SELECT RAISE(ABORT, 'sim crash c12'); END;",
+            "trg_m4_038_c3_abort" to "CREATE TRIGGER trg_m4_038_c3_abort BEFORE UPDATE ON order_item_production_stages BEGIN SELECT RAISE(ABORT, 'sim crash c3'); END;",
+            "trg_m4_038_b10_abort" to "CREATE TRIGGER trg_m4_038_b10_abort BEFORE UPDATE ON orders BEGIN SELECT RAISE(ABORT, 'sim crash b10'); END;",
+            "trg_m4_038_a6_abort" to "CREATE TRIGGER trg_m4_038_a6_abort BEFORE INSERT ON audit_logs BEGIN SELECT RAISE(ABORT, 'sim crash a6'); END;"
+        )
+        for ((trgName, trgSql) in handoverFailureTriggers) {
+            M4DomainCTestHarness.openInMemory().use { h ->
+                h.seedStandardTenants()
+                val order = h.createMixedOrder("m4-038-ho-$trgName", kgGrams = 1_000L, pcsQty = 1)
+                h.completeAllPreHandoverStages(order.id)
+                assertTrue(h.qcRepo.confirmPackingReady(order.id) is PackingConfirmationResult.Confirmed)
+                h.setOrderPaymentStatusForTest(order.id, PaymentStatus.PAID)
+
+                h.db.openHelper.writableDatabase.execSQL(trgSql)
+                val failRes = h.handoverRepo.executeHandover(
+                    ExecuteOrderHandoverRequest(
+                        orderId = order.id,
+                        idempotencyKey = "m4-038-ho-key",
+                        items = listOf(HandoverItemInput(order.items[0].id, 1_000), HandoverItemInput(order.items[1].id, 1))
+                    )
+                )
+                assertTrue("Expected DatabaseError at $trgName, got $failRes", failRes is OrderHandoverExecuteResult.DatabaseError)
+                assertTrue(h.db.orderHandoverDao().listByOrderSync(h.bizAId, order.id).isEmpty())
+                assertTrue(h.db.orderHandoverItemDao().sumActiveHandedOverByOrderSync(h.bizAId, order.id).isEmpty())
+                assertEquals(OrderStatus.READY_FOR_HANDOVER.name, h.db.orderDao().getByIdInBusinessSync(h.bizAId, order.id)!!.orderStatus)
+                assertEquals(
+                    OrderItemStageStatus.PENDING.name,
+                    h.db.orderItemProductionStageDao().getByItemAndCodeSync(h.bizAId, order.items[0].id, CanonicalMediumStage.HANDED_OVER_CODE)!!.status
+                )
+
+                h.db.openHelper.writableDatabase.execSQL("DROP TRIGGER $trgName;")
+                val retryRes = h.handoverRepo.executeHandover(
+                    ExecuteOrderHandoverRequest(
+                        orderId = order.id,
+                        idempotencyKey = "m4-038-ho-key",
+                        items = listOf(HandoverItemInput(order.items[0].id, 1_000), HandoverItemInput(order.items[1].id, 1))
+                    )
+                )
+                assertTrue(retryRes is OrderHandoverExecuteResult.Executed)
+            }
+        }
+
+        // 2. startStage (C3 + C4 + B10), recordQualityCheck (C7 + C8 + A6), reportIncident (C13 + C14 + A6) rollback atomically
+        M4DomainCTestHarness.openInMemory().use { h ->
+            h.seedStandardTenants()
+            val order = h.createMixedOrder("m4-038-multi", kgGrams = 1_000L, pcsQty = 1)
+            val item0 = order.items[0]
+            val stage0 = h.db.orderItemProductionStageDao().listByOrderItemSync(h.bizAId, item0.id).minBy { it.sequenceNumber }
+
+            // Fail startStage on C4 insert
+            h.db.openHelper.writableDatabase.execSQL(
+                "CREATE TRIGGER trg_m4_038_c4_abort BEFORE INSERT ON production_stage_events BEGIN SELECT RAISE(ABORT, 'sim crash c4'); END;"
+            )
+            assertTrue(h.stageRepo.startStage(StageTransitionRequest(stage0.id)) is com.nizamkhadijah.laundrymanagement.domain.production.StageTransitionResult.DatabaseError)
+            assertEquals(OrderItemStageStatus.PENDING.name, h.db.orderItemProductionStageDao().getByIdSync(h.bizAId, stage0.id)!!.status)
+            assertEquals(OrderStatus.RECEIVED.name, h.db.orderDao().getByIdInBusinessSync(h.bizAId, order.id)!!.orderStatus)
+            h.db.openHelper.writableDatabase.execSQL("DROP TRIGGER trg_m4_038_c4_abort;")
+
+            // Fail recordQualityCheck on C8 finding insert -> C7 quality_checks must roll back
+            h.db.openHelper.writableDatabase.execSQL(
+                "CREATE TRIGGER trg_m4_038_c8_abort BEFORE INSERT ON quality_check_findings BEGIN SELECT RAISE(ABORT, 'sim crash c8'); END;"
+            )
+            val qcFail = h.qcRepo.recordQualityCheck(
+                RecordQualityCheckRequest(
+                    orderId = order.id,
+                    orderItemId = item0.id,
+                    idempotencyKey = "m4-038-qc",
+                    checkStatus = QualityCheckStatus.FAIL,
+                    findings = listOf(QcFindingInput("NODA", QcFindingType.STAIN, "Noda", QcFindingSeverity.LOW))
+                )
+            )
+            assertTrue(qcFail is QualityCheckRecordResult.DatabaseError)
+            assertTrue(h.db.qualityCheckDao().listByOrderItemSync(h.bizAId, item0.id).isEmpty())
+            h.db.openHelper.writableDatabase.execSQL("DROP TRIGGER trg_m4_038_c8_abort;")
+
+            // Fail reportIncident on C14 event insert -> C13 incidents must roll back
+            h.db.openHelper.writableDatabase.execSQL(
+                "CREATE TRIGGER trg_m4_038_c14_abort BEFORE INSERT ON incident_events BEGIN SELECT RAISE(ABORT, 'sim crash c14'); END;"
+            )
+            val incFail = h.incidentRepo.reportIncident(
+                ReportIncidentRequest(
+                    orderId = order.id,
+                    orderItemId = item0.id,
+                    idempotencyKey = "m4-038-inc",
+                    incidentType = IncidentType.DAMAGE,
+                    severity = IncidentSeverity.LOW,
+                    description = "Sobek"
+                )
+            )
+            assertTrue(incFail is IncidentCreateResult.DatabaseError)
+            assertTrue(h.db.incidentDao().listByOrderSync(h.bizAId, order.id).isEmpty())
+        }
+    }
+
+    @Test
+    fun `M4-039 offline end-to-end production stage, QC, incident, rework, and handover writes succeed locally without network`() = runBlocking {
+        M4DomainCTestHarness.openInMemory().use { h ->
+            h.seedStandardTenants()
+            val order = h.createMixedOrder("m4-039-offline", kgGrams = 1_000L, pcsQty = 1)
+            val kgItem = order.items[0]
+
+            h.completeAllPreHandoverStages(order.id)
+            assertTrue(
+                h.qcRepo.recordQualityCheck(
+                    RecordQualityCheckRequest(order.id, kgItem.id, "m4-039-qc", QualityCheckStatus.PASS)
+                ) is QualityCheckRecordResult.Recorded
+            )
+            val inc = (h.incidentRepo.reportIncident(
+                ReportIncidentRequest(order.id, kgItem.id, "m4-039-inc", IncidentType.OTHER, IncidentSeverity.LOW, "Catatan lokal")
+            ) as IncidentCreateResult.Created).incident
+            assertTrue(
+                h.incidentRepo.transitionIncident(
+                    TransitionIncidentRequest(inc.id, IncidentStatus.CLOSED, resolutionSummary = "Selesai offline")
+                ) is IncidentMutationResult.Success
+            )
+            assertTrue(h.qcRepo.confirmPackingReady(order.id) is PackingConfirmationResult.Confirmed)
+            h.setOrderPaymentStatusForTest(order.id, PaymentStatus.PAID)
+            val ho = h.handoverRepo.executeHandover(
+                ExecuteOrderHandoverRequest(
+                    orderId = order.id,
+                    idempotencyKey = "m4-039-ho",
+                    items = listOf(HandoverItemInput(kgItem.id, 1_000), HandoverItemInput(order.items[1].id, 1))
+                )
+            )
+            assertTrue(ho is OrderHandoverExecuteResult.Executed)
+            assertEquals(OrderStatus.HANDED_OVER.name, h.db.orderDao().getByIdInBusinessSync(h.bizAId, order.id)!!.orderStatus)
+        }
+    }
+
+    @Test
+    fun `M4-045 cancelling partial handover for one item keeps untouched fully-handed-over item stage COMPLETED`() = runBlocking {
+        M4DomainCTestHarness.openInMemory().use { h ->
+            h.seedStandardTenants()
+            h.workflowRepo.setPartialHandoverEnabled(true)
+            val order = h.createMixedOrder("m4-045-keep", kgGrams = 2_000L, pcsQty = 2)
+            val kgItem = order.items[0]
+            val pcsItem = order.items[1]
+            h.completeAllPreHandoverStages(order.id)
+            assertTrue(h.qcRepo.confirmPackingReady(order.id) is PackingConfirmationResult.Confirmed)
+            h.setOrderPaymentStatusForTest(order.id, PaymentStatus.PAID)
+
+            // ho1 fully hands over kgItem
+            assertTrue(
+                h.handoverRepo.executeHandover(
+                    ExecuteOrderHandoverRequest(order.id, "m4-045-ho1", listOf(HandoverItemInput(kgItem.id, 2_000)))
+                ) is OrderHandoverExecuteResult.Executed
+            )
+            // ho2 hands over pcsItem
+            val ho2 = (h.handoverRepo.executeHandover(
+                ExecuteOrderHandoverRequest(order.id, "m4-045-ho2", listOf(HandoverItemInput(pcsItem.id, 2)))
+            ) as OrderHandoverExecuteResult.Executed).handover
+
+            // Cancel ho2 -> pcsItem HANDED_OVER reopens to IN_PROGRESS, while kgItem stays COMPLETED, and B10 maps to PARTIALLY_HANDED_OVER
+            val cancelRes = h.handoverRepo.cancelHandover(
+                CancelOrderHandoverRequest(ho2.id, "m4-045-cancel-ho2", "Batal item pcs")
+            ) as OrderHandoverCancelResult.Cancelled
+            assertEquals(OrderStatus.PARTIALLY_HANDED_OVER, cancelRes.updatedOrderStatus)
+            assertEquals(
+                OrderItemStageStatus.COMPLETED.name,
+                h.db.orderItemProductionStageDao().getByItemAndCodeSync(h.bizAId, kgItem.id, CanonicalMediumStage.HANDED_OVER_CODE)!!.status
+            )
+            assertEquals(
+                OrderItemStageStatus.IN_PROGRESS.name,
+                h.db.orderItemProductionStageDao().getByItemAndCodeSync(h.bizAId, pcsItem.id, CanonicalMediumStage.HANDED_OVER_CODE)!!.status
+            )
+        }
+    }
 }
+
 
