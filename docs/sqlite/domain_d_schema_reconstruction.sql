@@ -1085,8 +1085,13 @@ CREATE TRIGGER trg_d4_state_validate_insert BEFORE INSERT ON payment_order_alloc
 BEGIN
  SELECT CASE WHEN (SELECT status FROM users WHERE business_id=NEW.business_id AND id=NEW.requested_by_user_id)<>'ACTIVE'
  THEN RAISE(ABORT,'D4 requester must be ACTIVE user in same business') END;
- SELECT CASE WHEN (SELECT payment_status FROM payments WHERE business_id=NEW.business_id AND id=NEW.payment_id)<>'CONFIRMED'
-   THEN RAISE(ABORT,'D4 requires a CONFIRMED D3 payment') END;
+ SELECT CASE WHEN (SELECT payment_status FROM payments WHERE business_id=NEW.business_id AND id=NEW.payment_id) NOT IN ('PENDING','CONFIRMED')
+   OR NOT EXISTS (SELECT 1 FROM financial_transactions ft WHERE ft.business_id=NEW.business_id
+     AND ft.payment_id=NEW.payment_id AND ft.status='POSTED')
+   OR (SELECT COUNT(*) FROM account_transactions at JOIN financial_transactions ft
+       ON ft.business_id=at.business_id AND ft.id=at.financial_transaction_id
+       WHERE ft.business_id=NEW.business_id AND ft.payment_id=NEW.payment_id AND ft.status='POSTED')<>1
+ THEN RAISE(ABORT,'D4 requires a PENDING/CONFIRMED D3 with one POSTED D7 and one D8') END;
  SELECT CASE WHEN NEW.approval_required=1 AND NEW.allocation_status<>'PENDING'
    AND ((SELECT role FROM users WHERE business_id=NEW.business_id AND id=NEW.approved_by_user_id)<>'OWNER'
      OR (SELECT status FROM users WHERE business_id=NEW.business_id AND id=NEW.approved_by_user_id)<>'ACTIVE')
@@ -1117,7 +1122,7 @@ BEGIN
    AND COALESCE((SELECT SUM(a.allocated_amount) FROM payment_order_allocations a
       JOIN payments p ON p.business_id=a.business_id AND p.id=a.payment_id
       WHERE a.business_id=NEW.business_id AND a.order_id=NEW.order_id
-        AND a.allocation_status IN ('PENDING','CONFIRMED') AND p.payment_status='CONFIRMED' AND a.id<>OLD.id),0)
+        AND a.allocation_status IN ('PENDING','CONFIRMED') AND p.payment_status IN ('PENDING','CONFIRMED') AND a.id<>OLD.id),0)
        + NEW.allocated_amount
        > COALESCE((SELECT grand_total FROM orders WHERE business_id=NEW.business_id AND id=NEW.order_id),0)
        + COALESCE((SELECT SUM(refund_amount) FROM refunds
@@ -1511,15 +1516,25 @@ CREATE TRIGGER trg_d16_topup_requires_confirmed_payment BEFORE INSERT ON custome
 WHEN NEW.transaction_type='TOP_UP'
 BEGIN
  SELECT CASE WHEN (SELECT payment_status FROM payments
-   WHERE business_id=NEW.business_id AND id=NEW.source_payment_id)<>'CONFIRMED'
- THEN RAISE(ABORT,'D16 TOP_UP requires CONFIRMED D3 payment') END;
+   WHERE business_id=NEW.business_id AND id=NEW.source_payment_id) NOT IN ('PENDING','CONFIRMED')
+   OR NOT EXISTS (SELECT 1 FROM financial_transactions ft WHERE ft.business_id=NEW.business_id
+     AND ft.payment_id=NEW.source_payment_id AND ft.status='POSTED')
+   OR (SELECT COUNT(*) FROM account_transactions at JOIN financial_transactions ft
+       ON ft.business_id=at.business_id AND ft.id=at.financial_transaction_id
+       WHERE ft.business_id=NEW.business_id AND ft.payment_id=NEW.source_payment_id AND ft.status='POSTED')<>1
+ THEN RAISE(ABORT,'D16 TOP_UP requires pending/confirmed payment with posted D7/D8') END;
 END;
 CREATE TRIGGER trg_d19_topup_requires_confirmed_payment BEFORE INSERT ON customer_credit_transactions
 WHEN NEW.transaction_type='TOP_UP'
 BEGIN
  SELECT CASE WHEN (SELECT payment_status FROM payments
-   WHERE business_id=NEW.business_id AND id=NEW.source_payment_id)<>'CONFIRMED'
- THEN RAISE(ABORT,'D19 TOP_UP requires CONFIRMED D3 payment') END;
+   WHERE business_id=NEW.business_id AND id=NEW.source_payment_id) NOT IN ('PENDING','CONFIRMED')
+   OR NOT EXISTS (SELECT 1 FROM financial_transactions ft WHERE ft.business_id=NEW.business_id
+     AND ft.payment_id=NEW.source_payment_id AND ft.status='POSTED')
+   OR (SELECT COUNT(*) FROM account_transactions at JOIN financial_transactions ft
+       ON ft.business_id=at.business_id AND ft.id=at.financial_transaction_id
+       WHERE ft.business_id=NEW.business_id AND ft.payment_id=NEW.source_payment_id AND ft.status='POSTED')<>1
+ THEN RAISE(ABORT,'D19 TOP_UP requires pending/confirmed payment with posted D7/D8') END;
 END;
 
 CREATE TRIGGER trg_d17_active_owner_approval BEFORE INSERT ON customer_deposit_transfers
