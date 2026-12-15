@@ -64,7 +64,7 @@ Pemeriksaan statis tambahan setelah revisi D3A/D16/D19 dan D7: D3A completion tr
 ### Addendum audit lanjutan D17 dan G1/G2 — 15 Desember 2026
 
 - Validator G14 negative test diperbaiki agar mengharapkan pesan trigger aktual untuk SAF URI/path tidak valid, bukan pesan CHECK generik.
-- Validator ditambah skenario D17: duplicate transfer_number per business, duplicate idempotency_key, pasangan ledger OUT/IN, hasil saldo kedua deposit, penolakan completion tanpa pasangan, dan immutable setelah COMPLETED. Skenario ini **BELUM DIEKSEKUSI**.
+- Validator ditambah skenario D17: duplicate transfer_number per business, duplicate idempotency_key, pasangan ledger OUT/IN, hasil saldo kedua deposit, penolakan completion tanpa pasangan, dan immutable setelah COMPLETED. Pada saat addendum ini dibuat skenario tersebut belum dieksekusi; hasil run #62 di bawah kemudian membuktikan skenario-skenario itu PASS.
 - X-21: trigger G1 memeriksa current value terhadap latest G2 saat G1 di-update, tetapi insert G2 yang berdiri sendiri masih dapat meninggalkan current/history mismatch. G1/G2 harus ditulis hanya melalui repository/DAO transaction; integration test wajib membuktikan rollback dan parity.
 - X-20: D17 DDL menegakkan transfer_number NOT NULL + UNIQUE, tetapi belum membuktikan nomor berasal dari counter G3. Alokasi G3 + insert header D17 wajib satu repository/DAO transaction; uji commit, rollback, dan idempotent replay masih OPEN.
 - Tidak ada hasil eksekusi validator baru yang diklaim. Desktop SQLite validator, Room migration, Android SQLite, concurrency, filesystem, dan tablet fisik tetap belum diverifikasi.
@@ -84,4 +84,17 @@ Pemeriksaan statis tambahan setelah revisi D3A/D16/D19 dan D7: D3A completion tr
 
 **Batas hasil:** ini membuktikan DDL rekonstruksi dapat dieksekusi pada desktop SQLite 3.46.1 dan focused constraint tests yang tercantum lulus. Ini tidak membuktikan Room migration atau Android SQLite runtime, concurrency, filesystem, maupun uji perangkat fisik. D17 G3 counter allocation + header insert atomicity masih perlu integration test repository/DAO; G1/G2 paired write + rollback juga masih perlu integration test repository/DAO. Keduanya tetap TECH-VERIFY OPEN.
 
-**Catatan kualitas test D8:** skenario negatif saat ini membuktikan penolakan ketika record sumber finansial tidak ada melalui guard kecocokan akun-sumber. Skenario ini tidak boleh dianggap sebagai bukti terpisah bahwa guard status POSTED D7 bekerja pada sumber yang valid; test khusus untuk kondisi tersebut masih perlu ditambahkan dengan fixture D7/source yang valid.
+**Catatan kualitas test D8 (historis):** skenario orphan hanya membuktikan guard akun-sumber. Gap itu telah ditutup oleh test valid-source/non-POSTED yang lulus pada run #62; lihat addendum terbaru di bawah.
+
+### Pembaruan hasil validator — run #62 — 15 Desember 2026
+
+- Workflow `Reconstructed SQLite schema validation`, run ID `49538255630`, commit `3f44263890ca0d46cd8526e9e20257dd77f6856d`: **SUCCESS**.
+- D8 negative test baru lulus: sumber pembayaran, akun, amount, dan direction valid, tetapi D7 berstatus `REVERSED`; D8 menolak dengan guard status POSTED yang benar. Ini menutup gap test yang dijelaskan pada catatan D8 sebelumnya.
+- D17 focused behavioral tests juga dijalankan dan lulus pada validator yang sama: uniqueness `transfer_number`, idempotency, pasangan ledger OUT/IN, saldo, terminal immutability, dan completion tanpa pasangan.
+- Hasil ini terbatas pada desktop SQLite 3.46.1. Tidak membuktikan Room migration, DAO transaction, concurrency, Android SQLite, atau tablet.
+
+**Status X-20:** source DDL/constraint dan focused D17 behavior tervalidasi; penggunaan allocator G3 `DEPOSIT_TRANSFER` + header insert dalam satu transaksi Room/DAO belum diuji karena implementasi D17 belum tersedia. Wajib test commit, rollback tanpa sequence/header parsial, dan idempotent replay tanpa nomor kedua.
+
+**Status X-21:** DDL G1/G2 masih tidak mencegah insert G2 yang berdiri sendiri. Satu repository/DAO transaction harus memperbarui G1 + menambah G2 + audit A6, dengan rollback pada kegagalan setiap langkah, version sequence, dan current/history parity. Belum ada implementasi G1/G2 pada baseline Room v11 untuk diuji.
+
+**Kesimpulan:** Desktop SQLite DDL + focused constraints **PASS**. X-20/X-21 application transaction, Room v11→v12→v13, schema export, Android runtime, dan physical tablet tetap **OPEN / NOT IMPLEMENTED OR NOT VERIFIED**.
