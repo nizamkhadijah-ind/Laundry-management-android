@@ -51,7 +51,7 @@
 3. QC dapat dilakukan per item/baris layanan.
 4. QC gagal mengembalikan pekerjaan ke tahap relevan dan mencatat temuan serta tindakan ulang.
 5. Rework tidak menciptakan order atau konsumsi kredit baru.
-6. Preset Simple/Medium/Detailed tersedia sebagai konsep; preset default belum diputuskan.
+6. Untuk M4 dan initial MVP, hanya preset workflow Medium yang tersedia. Preset Simple dan Detailed ditunda ke milestone workflow lanjutan; keduanya tidak boleh di-seed, ditampilkan, atau dipilih pada M4. (DEC-153)
 7. Perubahan workflow harus berversi dan tidak mengubah snapshot order lama.
 
 ## 6. Serah-terima dan poin
