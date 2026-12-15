@@ -304,3 +304,22 @@ Addendum ini mengesampingkan status residual yang lebih lama pada DOC-030 jika b
 | D-F-01 | DEFERRED — D20 menunggu F6; F11 tetap Domain F |
 
 **Batas:** tidak ada status TECH-VERIFIED yang diberikan oleh addendum dokumentasi ini.
+
+
+## Addendum D4 approval lintas pelanggan — DEC-159
+
+D4 payment_order_allocations menambahkan kolom:
+- allocation_status: PENDING, CONFIRMED, REJECTED, REVERSED.
+- approval_required: INTEGER 0/1.
+- requested_by_user_id: FK tenant-aware ke A2, wajib.
+- approved_by_user_id: FK tenant-aware ke A2, nullable.
+- approved_at: nullable.
+- approval_reason: nullable.
+
+Tambahkan UNIQUE(business_id,payment_id,order_id). Jika payer_customer_id sama dengan B10.customer_id, approval_required=0 dan allocation_status langsung CONFIRMED. Jika payer berbeda atau payer_type THIRD_PARTY/OTHER, approval_required=1 dan D4 dibuat PENDING sampai Owner memutuskan. PENDING mengunci/reservasi nominal agar tidak dialokasikan ganda, tetapi tidak masuk net paid B10. Setelah Owner approve, D4 menjadi CONFIRMED dan B10 dihitung ulang; jika reject, D4 REJECTED dan nominal dilepas. Semua keputusan dan A6 audit satu transaksi atomik. Owner dapat menjadi pemohon sekaligus penyetuju ketika usaha dijalankan sendiri; actor requester dan approver tetap dicatat. M5-A menolak alokasi lintas pelanggan; M5-B mengaktifkan alur approval ini.
+
+CHECK status/approval:
+- approval_required=0 hanya boleh allocation_status=CONFIRMED; approved_by_user_id, approved_at, approval_reason harus NULL.
+- approval_required=1 + PENDING: requested_by_user_id wajib; approver fields NULL.
+- approval_required=1 + CONFIRMED/REJECTED: approver, timestamp, dan reason non-empty wajib.
+- REVERSED memerlukan reason dan A6 audit.
