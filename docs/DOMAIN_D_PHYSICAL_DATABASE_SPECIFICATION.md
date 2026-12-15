@@ -342,3 +342,7 @@ D20 supplier_payments tidak dibuat pada v11→v12 karena parent F6 belum tersedi
 
 ### Seed minimum
 Untuk setiap business, v11→v12 atau onboarding baru membuat akun CASH_MAIN dengan opening_balance=0, is_default=1, ACTIVE, dan metode CASH aktif yang menunjuk akun tersebut. Ini konfigurasi minimum, bukan transaksi penerimaan.
+
+
+### D17 transfer number
+D17 customer_deposit_transfers menambahkan transfer_number TEXT NOT NULL, UNIQUE(business_id,transfer_number), memakai G3 DEPOSIT_TRANSFER. Alokasi nomor dan insert header D17 satu transaksi atomik; replay idempotency tidak mengonsumsi nomor baru.
