@@ -203,9 +203,26 @@ abstract class AppDatabase : RoomDatabase() {
 
     companion object {
         const val DATABASE_NAME = "zamira_wash_local.db"
+        const val DATABASE_VERSION = 11
+
+        private inline fun runLoggedMigration(
+            fromVersion: Int,
+            toVersion: Int,
+            db: SupportSQLiteDatabase,
+            block: () -> Unit
+        ) {
+            DatabaseStartupDiagnostics.logMigrationStart(fromVersion, toVersion, db)
+            try {
+                block()
+                DatabaseStartupDiagnostics.logMigrationSuccess(fromVersion, toVersion, db)
+            } catch (t: Throwable) {
+                DatabaseStartupDiagnostics.logMigrationFailure(fromVersion, toVersion, db, t)
+                throw t
+            }
+        }
 
         val MIGRATION_1_2 = object : Migration(1, 2) {
-            override fun migrate(db: SupportSQLiteDatabase) {
+            override fun migrate(db: SupportSQLiteDatabase) = runLoggedMigration(1, 2, db) {
                 db.execSQL(
                     """
                     CREATE TABLE IF NOT EXISTS `users` (
@@ -231,7 +248,7 @@ abstract class AppDatabase : RoomDatabase() {
         }
 
         val MIGRATION_2_3 = object : Migration(2, 3) {
-            override fun migrate(db: SupportSQLiteDatabase) {
+            override fun migrate(db: SupportSQLiteDatabase) = runLoggedMigration(2, 3, db) {
                 db.execSQL(
                     """
                     CREATE TABLE IF NOT EXISTS `user_permissions` (
@@ -260,7 +277,7 @@ abstract class AppDatabase : RoomDatabase() {
         }
 
         val MIGRATION_3_4 = object : Migration(3, 4) {
-            override fun migrate(db: SupportSQLiteDatabase) {
+            override fun migrate(db: SupportSQLiteDatabase) = runLoggedMigration(3, 4, db) {
                 db.execSQL(
                     """
                     CREATE TABLE IF NOT EXISTS `registered_devices` (
@@ -347,7 +364,7 @@ abstract class AppDatabase : RoomDatabase() {
         }
 
         val MIGRATION_4_5 = object : Migration(4, 5) {
-            override fun migrate(db: SupportSQLiteDatabase) {
+            override fun migrate(db: SupportSQLiteDatabase) = runLoggedMigration(4, 5, db) {
                 db.execSQL(
                     "ALTER TABLE `users` ADD COLUMN `must_change_pin` INTEGER NOT NULL DEFAULT 0"
                 )
@@ -355,7 +372,7 @@ abstract class AppDatabase : RoomDatabase() {
         }
 
         val MIGRATION_5_6 = object : Migration(5, 6) {
-            override fun migrate(db: SupportSQLiteDatabase) {
+            override fun migrate(db: SupportSQLiteDatabase) = runLoggedMigration(5, 6, db) {
                 preflightV5DataOrThrow(db)
 
                 db.execSQL(
@@ -420,7 +437,7 @@ abstract class AppDatabase : RoomDatabase() {
         }
 
         val MIGRATION_6_7 = object : Migration(6, 7) {
-            override fun migrate(db: SupportSQLiteDatabase) {
+            override fun migrate(db: SupportSQLiteDatabase) = runLoggedMigration(6, 7, db) {
                 assertForeignKeyCheckClean(db, "preflight migrasi v6 -> v7")
                 DomainBDatabaseContract.execCreateTablesAndIndexes6To7(db)
                 installCanonicalPartialIndexes(db)
@@ -430,7 +447,7 @@ abstract class AppDatabase : RoomDatabase() {
         }
 
         val MIGRATION_7_8 = object : Migration(7, 8) {
-            override fun migrate(db: SupportSQLiteDatabase) {
+            override fun migrate(db: SupportSQLiteDatabase) = runLoggedMigration(7, 8, db) {
                 assertForeignKeyCheckClean(db, "preflight migrasi v7 -> v8")
                 DomainGDatabaseContract.execCreateTablesAndIndexes7To8(db)
                 installConstraintTriggers(db)
@@ -439,7 +456,7 @@ abstract class AppDatabase : RoomDatabase() {
         }
 
         val MIGRATION_8_9 = object : Migration(8, 9) {
-            override fun migrate(db: SupportSQLiteDatabase) {
+            override fun migrate(db: SupportSQLiteDatabase) = runLoggedMigration(8, 9, db) {
                 assertForeignKeyCheckClean(db, "preflight migrasi v8 -> v9")
                 DomainHAndEM3DatabaseContract.execCreateTablesAndIndexes8To9(db)
                 installCanonicalPartialIndexes(db)
@@ -457,7 +474,7 @@ abstract class AppDatabase : RoomDatabase() {
         internal fun migrate9To10(
             db: SupportSQLiteDatabase,
             midMigrationHook: ((SupportSQLiteDatabase) -> Unit)? = null
-        ) {
+        ) = runLoggedMigration(9, 10, db) {
             val ownTransaction = !db.inTransaction()
             if (ownTransaction) {
                 db.beginTransaction()
@@ -493,7 +510,7 @@ abstract class AppDatabase : RoomDatabase() {
         internal fun migrate10To11(
             db: SupportSQLiteDatabase,
             midMigrationHook: ((SupportSQLiteDatabase) -> Unit)? = null
-        ) {
+        ) = runLoggedMigration(10, 11, db) {
             if (!db.inTransaction()) {
                 db.setForeignKeyConstraintsEnabled(true)
             }
@@ -1318,23 +1335,56 @@ abstract class AppDatabase : RoomDatabase() {
 
         internal val constraintCallback = object : Callback() {
             override fun onCreate(db: SupportSQLiteDatabase) {
-                super.onCreate(db)
-                installCanonicalPartialIndexes(db)
-                installConstraintTriggers(db)
+                DatabaseStartupDiagnostics.logCallbackStart("onCreate", db)
+                try {
+                    super.onCreate(db)
+                    installCanonicalPartialIndexes(db)
+                    installConstraintTriggers(db)
+                    DatabaseStartupDiagnostics.logCallbackSuccess(
+                        event = "onCreate",
+                        db = db,
+                        partialIndexCount = canonicalPartialIndexSpecs.size,
+                        triggerCount = canonicalTriggerSpecs.size
+                    )
+                } catch (t: Throwable) {
+                    DatabaseStartupDiagnostics.logCallbackFailure("onCreate", db, t)
+                    throw t
+                }
             }
 
             override fun onOpen(db: SupportSQLiteDatabase) {
-                super.onOpen(db)
-                if (!db.isReadOnly) {
-                    if (!db.inTransaction()) {
-                        db.setForeignKeyConstraintsEnabled(true)
+                DatabaseStartupDiagnostics.logDatabaseOpenAndSchemaValidation(
+                    db = db,
+                    expectedVersion = DATABASE_VERSION
+                )
+                DatabaseStartupDiagnostics.logCallbackStart("onOpen", db)
+                try {
+                    super.onOpen(db)
+                    if (!db.isReadOnly) {
+                        if (!db.inTransaction()) {
+                            db.setForeignKeyConstraintsEnabled(true)
+                        }
+                        installCanonicalPartialIndexes(db)
+                        installConstraintTriggers(db)
+                    } else {
+                        verifyManagedPartialIndexesStrict(db)
+                        verifyManagedTriggersStrict(db)
                     }
-                    installCanonicalPartialIndexes(db)
-                    installConstraintTriggers(db)
-                } else {
-                    verifyManagedPartialIndexesStrict(db)
-                    verifyManagedTriggersStrict(db)
+                    DatabaseStartupDiagnostics.logCallbackSuccess(
+                        event = "onOpen",
+                        db = db,
+                        partialIndexCount = canonicalPartialIndexSpecs.size,
+                        triggerCount = canonicalTriggerSpecs.size
+                    )
+                } catch (t: Throwable) {
+                    DatabaseStartupDiagnostics.logCallbackFailure("onOpen", db, t)
+                    throw t
                 }
+            }
+
+            override fun onDestructiveMigration(db: SupportSQLiteDatabase) {
+                DatabaseStartupDiagnostics.logDestructiveMigrationInvoked(db)
+                super.onDestructiveMigration(db)
             }
         }
 
@@ -1342,29 +1392,61 @@ abstract class AppDatabase : RoomDatabase() {
         private var instance: AppDatabase? = null
 
         fun getInstance(context: Context): AppDatabase {
-            return instance ?: synchronized(this) {
-                instance ?: Room.databaseBuilder(
-                    context.applicationContext,
-                    AppDatabase::class.java,
-                    DATABASE_NAME
+            val existing = instance
+            if (existing != null) {
+                DatabaseStartupDiagnostics.logInitializationComplete(
+                    databaseName = DATABASE_NAME,
+                    reusedExistingInstance = true
                 )
-                    .addMigrations(
-                        MIGRATION_1_2,
-                        MIGRATION_2_3,
-                        MIGRATION_3_4,
-                        MIGRATION_4_5,
-                        MIGRATION_5_6,
-                        MIGRATION_6_7,
-                        MIGRATION_7_8,
-                        MIGRATION_8_9,
-                        MIGRATION_9_10,
-                        MIGRATION_10_11
+                return existing
+            }
+            return synchronized(this) {
+                val synchronizedExisting = instance
+                if (synchronizedExisting != null) {
+                    DatabaseStartupDiagnostics.logInitializationComplete(
+                        databaseName = DATABASE_NAME,
+                        reusedExistingInstance = true
                     )
-                    .addCallback(constraintCallback)
-                    .build()
-                    .also { created ->
-                        instance = created
+                    synchronizedExisting
+                } else {
+                    val appContext = context.applicationContext
+                    DatabaseStartupDiagnostics.logInitializationStart(appContext, DATABASE_NAME)
+                    try {
+                        Room.databaseBuilder(
+                            appContext,
+                            AppDatabase::class.java,
+                            DATABASE_NAME
+                        )
+                            .addMigrations(
+                                MIGRATION_1_2,
+                                MIGRATION_2_3,
+                                MIGRATION_3_4,
+                                MIGRATION_4_5,
+                                MIGRATION_5_6,
+                                MIGRATION_6_7,
+                                MIGRATION_7_8,
+                                MIGRATION_8_9,
+                                MIGRATION_9_10,
+                                MIGRATION_10_11
+                            )
+                            .addCallback(constraintCallback)
+                            .build()
+                            .also { created ->
+                                instance = created
+                                DatabaseStartupDiagnostics.logInitializationComplete(
+                                    databaseName = DATABASE_NAME,
+                                    reusedExistingInstance = false
+                                )
+                            }
+                    } catch (t: Throwable) {
+                        DatabaseStartupDiagnostics.logFailure(
+                            stage = DatabaseStartupDiagnostics.Stage.DATABASE_INITIALIZATION,
+                            throwable = t,
+                            extraContext = "origin=AppDatabase.getInstance"
+                        )
+                        throw t
                     }
+                }
             }
         }
 

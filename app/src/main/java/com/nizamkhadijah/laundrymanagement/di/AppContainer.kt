@@ -98,7 +98,19 @@ class AppContainer(context: Context) {
     private val appContext = context.applicationContext
 
     val database: AppDatabase by lazy {
-        AppDatabase.getInstance(appContext)
+        com.nizamkhadijah.laundrymanagement.data.local.database.DatabaseStartupDiagnostics.logContainerInitStart()
+        try {
+            AppDatabase.getInstance(appContext).also {
+                com.nizamkhadijah.laundrymanagement.data.local.database.DatabaseStartupDiagnostics.logContainerInitReady()
+            }
+        } catch (t: Throwable) {
+            com.nizamkhadijah.laundrymanagement.data.local.database.DatabaseStartupDiagnostics.logFailure(
+                stage = com.nizamkhadijah.laundrymanagement.data.local.database.DatabaseStartupDiagnostics.Stage.DATABASE_INITIALIZATION,
+                throwable = t,
+                extraContext = "origin=AppContainer.database"
+            )
+            throw t
+        }
     }
 
     private val securityDataStore: DataStore<Preferences> by lazy {

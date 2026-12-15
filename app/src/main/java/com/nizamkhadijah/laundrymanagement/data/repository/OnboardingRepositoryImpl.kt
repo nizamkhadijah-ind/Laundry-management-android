@@ -5,6 +5,7 @@ import com.nizamkhadijah.laundrymanagement.data.local.dao.BusinessDao
 import com.nizamkhadijah.laundrymanagement.data.local.dao.RepositoryOnlyDomainCDaoWrite
 import com.nizamkhadijah.laundrymanagement.data.local.dao.UserDao
 import com.nizamkhadijah.laundrymanagement.data.local.database.AppDatabase
+import com.nizamkhadijah.laundrymanagement.data.local.database.DatabaseStartupDiagnostics
 import com.nizamkhadijah.laundrymanagement.data.local.entity.BusinessEntity
 import com.nizamkhadijah.laundrymanagement.data.local.entity.UserEntity
 import com.nizamkhadijah.laundrymanagement.domain.model.Business
@@ -64,18 +65,43 @@ class OnboardingRepositoryImpl internal constructor(
 
     override suspend fun checkStartupStatus(): StartupSetupStatus {
         return withContext(ioDispatcher) {
+            DatabaseStartupDiagnostics.beginStartupAttempt()
             try {
                 database.withTransaction {
+                    DatabaseStartupDiagnostics.markStartupQueryStarted()
+                    val openDbVersion = DatabaseStartupDiagnostics.resolveSafeDbVersion(database)
+                    DatabaseStartupDiagnostics.logStartupQueryStart(openDbVersion)
+
                     val business = businessDao.getPrimaryBusiness()
-                        ?: return@withTransaction StartupSetupStatus.NeedsFullSetup
+                    if (business == null) {
+                        DatabaseStartupDiagnostics.logStartupQueryResult(
+                            outcome = "NeedsFullSetup",
+                            hasPrimaryBusiness = false,
+                            hasActiveOwner = false,
+                            safeDbVersion = openDbVersion
+                        )
+                        return@withTransaction StartupSetupStatus.NeedsFullSetup
+                    }
                     val activeOwner = userDao.getUsersByRoleAndStatus(
                         businessId = business.id,
                         role = UserRole.OWNER.name,
                         status = UserStatus.ACTIVE.name
                     ).firstOrNull()
                     if (activeOwner == null) {
+                        DatabaseStartupDiagnostics.logStartupQueryResult(
+                            outcome = "NeedsOwnerSetup",
+                            hasPrimaryBusiness = true,
+                            hasActiveOwner = false,
+                            safeDbVersion = openDbVersion
+                        )
                         StartupSetupStatus.NeedsOwnerSetup(business.toDomain())
                     } else {
+                        DatabaseStartupDiagnostics.logStartupQueryResult(
+                            outcome = "Completed",
+                            hasPrimaryBusiness = true,
+                            hasActiveOwner = true,
+                            safeDbVersion = openDbVersion
+                        )
                         StartupSetupStatus.Completed(
                             business = business.toDomain(),
                             owner = activeOwner.toDomain()
@@ -85,11 +111,31 @@ class OnboardingRepositoryImpl internal constructor(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
+                val failedStage = DatabaseStartupDiagnostics.classifyOpenOrQueryFailure(e)
+                val safeDbVersion = DatabaseStartupDiagnostics.resolveSafeDbVersion(database)
+                DatabaseStartupDiagnostics.logFailureIfNeeded(
+                    stage = failedStage,
+                    throwable = e,
+                    safeDbVersion = safeDbVersion,
+                    extraContext = "origin=OnboardingRepositoryImpl.checkStartupStatus"
+                )
                 StartupSetupStatus.DatabaseError(
-                    message = "Gagal membaca status setup awal dari database lokal",
+                    message = buildSafeStartupErrorMessage(e),
                     cause = e
                 )
             }
+        }
+    }
+
+    private fun buildSafeStartupErrorMessage(throwable: Throwable): String {
+        val causeSummary = DatabaseStartupDiagnostics.buildCauseChain(throwable)
+        return when {
+            causeSummary.contains("DEC-154:", ignoreCase = true) ->
+                "Gagal membaca status setup awal dari database lokal. Masih terdapat pesanan aktif dari versi aplikasi sebelumnya yang harus diselesaikan atau dibatalkan sebelum pembaruan database."
+            causeSummary.contains("Migrasi v5 -> v6 ditolak pada preflight", ignoreCase = true) ->
+                "Gagal membaca status setup awal dari database lokal. Data keamanan atau sesi versi sebelumnya tidak memenuhi syarat migrasi."
+            else ->
+                "Gagal membaca status setup awal dari database lokal"
         }
     }
 

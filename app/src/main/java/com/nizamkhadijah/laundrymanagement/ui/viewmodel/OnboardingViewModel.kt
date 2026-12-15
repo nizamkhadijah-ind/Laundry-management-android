@@ -5,6 +5,7 @@ import android.os.SystemClock
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import com.nizamkhadijah.laundrymanagement.data.local.database.DatabaseStartupDiagnostics
 import com.nizamkhadijah.laundrymanagement.data.repository.DeviceRepository
 import com.nizamkhadijah.laundrymanagement.data.repository.OnboardingRepository
 import com.nizamkhadijah.laundrymanagement.data.repository.SecuritySettingsRepository
@@ -34,6 +35,7 @@ import com.nizamkhadijah.laundrymanagement.domain.security.IdleTimerScheduler
 import com.nizamkhadijah.laundrymanagement.domain.security.PinHasher
 import com.nizamkhadijah.laundrymanagement.domain.security.ProcessAuthSessionStore
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -61,6 +63,7 @@ class OnboardingViewModel(
     val startupState: StateFlow<StartupUiState> = _startupState.asStateFlow()
 
     private val sessionTransitionMutex = Mutex()
+    private var startupLoadJob: Job? = null
 
     @Volatile
     private var submissionInFlight: Boolean = false
@@ -91,13 +94,15 @@ class OnboardingViewModel(
     }
 
     override fun onCleared() {
+        startupLoadJob?.cancel()
         idleTimerScheduler?.cancel()
         super.onCleared()
     }
 
     fun loadStartupStatus() {
+        startupLoadJob?.cancel()
         _startupState.value = StartupUiState.Loading
-        viewModelScope.launch {
+        startupLoadJob = viewModelScope.launch {
             refreshStartupStatus()
         }
     }
@@ -112,6 +117,7 @@ class OnboardingViewModel(
                     _startupState.value = StartupUiState.NeedsFullSetup(
                         form = SetupFormState(submitErrorMessage = bannerError)
                     )
+                    DatabaseStartupDiagnostics.logStartupStatusResult(result = "NeedsFullSetup")
                 }
                 is StartupSetupStatus.NeedsOwnerSetup -> {
                     idleTimerScheduler?.cancel()
@@ -128,12 +134,31 @@ class OnboardingViewModel(
                             submitErrorMessage = bannerError
                         )
                     )
+                    DatabaseStartupDiagnostics.logStartupStatusResult(result = "NeedsOwnerSetup")
                 }
                 is StartupSetupStatus.Completed -> {
                     handleCompletedStartup(status.business, status.owner)
+                    val resolvedName = _startupState.value::class.java.simpleName
+                    DatabaseStartupDiagnostics.logStartupStatusResult(result = "Completed->$resolvedName")
                 }
                 is StartupSetupStatus.DatabaseError -> {
                     idleTimerScheduler?.cancel()
+                    val cause = status.cause
+                    val failedStage = DatabaseStartupDiagnostics.resolveLastKnownFailureStage()
+                        ?: cause?.let { DatabaseStartupDiagnostics.classifyOpenOrQueryFailure(it) }
+                        ?: DatabaseStartupDiagnostics.Stage.STARTUP_QUERY
+                    if (cause != null) {
+                        DatabaseStartupDiagnostics.logFailureIfNeeded(
+                            stage = failedStage,
+                            throwable = cause,
+                            extraContext = "origin=OnboardingViewModel.refreshStartupStatus"
+                        )
+                    }
+                    DatabaseStartupDiagnostics.logStartupStatusResult(
+                        result = "DatabaseError",
+                        errorStage = failedStage,
+                        errorClass = cause?.javaClass?.name
+                    )
                     _startupState.value = StartupUiState.Error(status.message)
                 }
             }
@@ -141,6 +166,16 @@ class OnboardingViewModel(
             throw e
         } catch (e: Exception) {
             idleTimerScheduler?.cancel()
+            DatabaseStartupDiagnostics.logFailure(
+                stage = DatabaseStartupDiagnostics.Stage.STARTUP_STATUS_RESULT,
+                throwable = e,
+                extraContext = "origin=OnboardingViewModel.refreshStartupStatus_unexpected"
+            )
+            DatabaseStartupDiagnostics.logStartupStatusResult(
+                result = "Error",
+                errorStage = DatabaseStartupDiagnostics.Stage.STARTUP_STATUS_RESULT,
+                errorClass = e::class.java.name
+            )
             _startupState.value = StartupUiState.Error(
                 e.message ?: "Gagal memeriksa kondisi database lokal"
             )
