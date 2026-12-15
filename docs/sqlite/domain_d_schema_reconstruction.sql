@@ -1314,7 +1314,7 @@ BEGIN
  SELECT CASE WHEN COALESCE((SELECT SUM(a.allocated_amount) FROM payment_order_allocations a
    JOIN payments p ON p.business_id=a.business_id AND p.id=a.payment_id
    WHERE a.business_id=NEW.business_id AND a.order_id=NEW.order_id
-     AND a.allocation_status IN ('PENDING','CONFIRMED') AND p.payment_status='CONFIRMED'),0)+NEW.allocated_amount
+     AND a.allocation_status IN ('PENDING','CONFIRMED') AND p.payment_status IN ('PENDING','CONFIRMED')),0)+NEW.allocated_amount
    > COALESCE((SELECT grand_total FROM orders WHERE business_id=NEW.business_id AND id=NEW.order_id),0)
      + COALESCE((SELECT SUM(refund_amount) FROM refunds
         WHERE business_id=NEW.business_id AND order_id=NEW.order_id AND refund_status='PAID'),0)
