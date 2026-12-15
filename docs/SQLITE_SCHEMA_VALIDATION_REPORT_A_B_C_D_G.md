@@ -60,3 +60,11 @@ Ini hanya source-text/static integrity check. Ini **bukan** hasil eksekusi SQLit
 
 
 Pemeriksaan statis tambahan setelah revisi D3A/D16/D19 dan D7: D3A completion trigger kini mengizinkan settlement deposit/kredit-only tanpa membuat D7/D8 palsu; D16/D19 TOP_UP dan PAYMENT mensyaratkan settlement_id; D7 supplier_payment_id tetap reserved NULL. Seluruh cross-check teks ini lolos. Validator SQLite belum dijalankan.
+
+### Addendum audit lanjutan D17 dan G1/G2 — 15 Desember 2026
+
+- Validator G14 negative test diperbaiki agar mengharapkan pesan trigger aktual untuk SAF URI/path tidak valid, bukan pesan CHECK generik.
+- Validator ditambah skenario D17: duplicate transfer_number per business, duplicate idempotency_key, pasangan ledger OUT/IN, hasil saldo kedua deposit, penolakan completion tanpa pasangan, dan immutable setelah COMPLETED. Skenario ini **BELUM DIEKSEKUSI**.
+- X-21: trigger G1 memeriksa current value terhadap latest G2 saat G1 di-update, tetapi insert G2 yang berdiri sendiri masih dapat meninggalkan current/history mismatch. G1/G2 harus ditulis hanya melalui repository/DAO transaction; integration test wajib membuktikan rollback dan parity.
+- X-20: D17 DDL menegakkan transfer_number NOT NULL + UNIQUE, tetapi belum membuktikan nomor berasal dari counter G3. Alokasi G3 + insert header D17 wajib satu repository/DAO transaction; uji commit, rollback, dan idempotent replay masih OPEN.
+- Tidak ada hasil eksekusi validator baru yang diklaim. Desktop SQLite validator, Room migration, Android SQLite, concurrency, filesystem, dan tablet fisik tetap belum diverifikasi.
