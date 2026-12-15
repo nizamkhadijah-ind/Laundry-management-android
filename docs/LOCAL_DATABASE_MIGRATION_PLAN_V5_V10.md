@@ -164,3 +164,12 @@ G4/G5/G6 tidak dibuat pada v12→v13 karena DEC-155 menetapkan migration tersebu
 G3 trigger allowlist DEC-157 diperbarui pada v13→v14 melalui installer kanonis yang sama untuk fresh schema dan migration. Migration v7→v8 dan migration v1→v11 tidak diubah. Tidak ada destructive migration, fallbackToDestructiveMigration, atau perubahan applicationId/namespace.
 
 Acceptance v11→v12 dan v13→v14 wajib mencakup fresh-vs-upgraded parity, seluruh row lama tetap utuh, Room schema export, foreign_keys=1, foreign_key_check kosong, trigger parity, negative tests, rollback injected failure, dan upgrade pada database fixture versi asal. Uji database v10 nyata yang masih pending tetap dicatat terpisah dan tidak boleh diklaim lulus oleh migration baru.
+
+
+## Addendum dependency D20 dan seed M5 — DEC-161/162
+
+- Pada v11→v12, D7.supplier_payment_id adalah kolom nullable reserved tanpa FK karena D20 belum dibuat. CHECK/trigger wajib menolak nilai non-NULL. Tidak boleh membuat D20 placeholder.
+- Ketika F6 tersedia, migration terpisah membuat D20 dan rebuild D7 untuk menambahkan composite FK serta mengaktifkan source SUPPLIER_PAYMENT. Versi migration masa depan ditetapkan saat milestone F6 siap; jangan mengarang nomor sekarang.
+- v11→v12 seed satu akun CASH_MAIN (CASH, opening_balance=0, default, ACTIVE) dan payment method CASH aktif yang menunjuk akun tersebut untuk setiap business existing. Onboarding baru membuatnya atomik.
+- v13→v14 seed G4/G5 version 1 default untuk ORDER_RECEIPT dan PAYMENT_RECEIPT per business existing. Template config wajib schema_version dan struktur minimum valid.
+- Seed adalah konfigurasi sistem minimum, bukan transaksi dummy. Semua seed tenant-scoped, idempotent, dan rollback bersama migration bila satu business gagal.
