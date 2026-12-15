@@ -1,4 +1,5 @@
 > **Baseline direkonsiliasi per 2026-12-12:** ownership A–H dan 178 identitas fisik pada baseline 12 Desember 2026 (146 LOCAL+32 SERVER; 177 nama berbeda) tetap snapshot historis; baseline aktif setelah C16 adalah 179 identitas fisik (147 LOCAL + 32 SERVER; 178 nama berbeda). DEC-132/134 menetapkan H2 dan E11–E15 sebagai MVP Inti terbatas khusus entitlement/kredit order M3. B5 `customer_consents`, B14 `order_work_groups`, dan B15 `order_work_group_items` adalah MVP Lanjutan sesuai DEC-126. `app_update_records` belum disetujui dan tidak dihitung. **Daftar relasi, kolom, PK/FK, index, dan constraints tetap belum TECH-VERIFIED.**
+> **Baseline aktif setelah C16 (15 Desember 2026):** 179 identitas fisik = 147 LOCAL + 32 SERVER; 178 nama berbeda. Angka pada baris pertama adalah snapshot historis pra-C16.
 
 ### Tahap 7 — Penyusunan ERD Induk Final
 
@@ -3054,3 +3055,10 @@ C16 telah ditambahkan pada Room v11 melalui migration v10→v11. Schema v10 teta
 
 
 **Baseline identitas setelah implementasi C16:** 179 identitas fisik (147 LOCAL + 32 SERVER; 178 nama berbeda). Angka ini adalah inventaris desain lintas database; bukan jumlah tabel yang seluruhnya sudah terpasang pada Room lokal.
+
+## Addendum ERD M5 — alokasi dan seed minimum (DEC-159–162)
+
+- D4 menyimpan allocation_status, approval_required, requested_by_user_id, approved_by_user_id, approved_at, dan approval_reason. PENDING mereservasi nominal tetapi tidak masuk B10.payment_status; CONFIRMED masuk formula DEC-149; REJECTED/REVERSED tidak dihitung.
+- D17 customer_deposit_transfers mempunyai transfer_number yang menggunakan G3 DEPOSIT_TRANSFER. D19A menggunakan CREDIT_TRANSFER; D21 menggunakan ACCOUNT_TRANSFER; D8A menggunakan ACCOUNT_ADJUSTMENT; D22 menggunakan OWNER_FUNDING; D23 menggunakan CASH_COUNT; D13 menggunakan RECEIVABLE; D12 menggunakan REFUND; D10 menggunakan EXPENSE.
+- D7.supplier_payment_id tetap reserved nullable tanpa FK sampai F6/D20 tersedia; DB guard menolak nilai non-NULL. Tidak ada placeholder D20.
+- Migration v11→v12 menyiapkan CASH_MAIN dan metode CASH default per business; v13→v14 menyiapkan template G4/G5 version 1 untuk dua tipe nota.
