@@ -422,7 +422,7 @@ CREATE TABLE `customer_deposit_transactions` (
   ,CHECK (amount>0)
   ,CHECK (transaction_type IN ('TOP_UP','PAYMENT','REFUND','REVERSAL','ADJUSTMENT','TRANSFER'))
   ,CHECK (direction IN ('IN','OUT'))
-  ,CHECK ((transaction_type='TOP_UP' AND direction='IN' AND source_payment_id IS NOT NULL AND source_order_id IS NULL AND reference_transaction_id IS NULL AND deposit_transfer_id IS NULL) OR (transaction_type='PAYMENT' AND direction='OUT' AND source_payment_id IS NULL AND source_order_id IS NOT NULL AND reference_transaction_id IS NULL AND deposit_transfer_id IS NULL) OR (transaction_type='REFUND' AND direction='IN' AND source_payment_id IS NULL AND source_order_id IS NOT NULL AND reference_transaction_id IS NULL AND deposit_transfer_id IS NULL) OR (transaction_type='REVERSAL' AND reference_transaction_id IS NOT NULL AND source_payment_id IS NULL AND source_order_id IS NULL AND deposit_transfer_id IS NULL) OR (transaction_type='ADJUSTMENT' AND reason IS NOT NULL AND source_payment_id IS NULL AND source_order_id IS NULL AND reference_transaction_id IS NULL AND deposit_transfer_id IS NULL) OR (transaction_type='TRANSFER' AND deposit_transfer_id IS NOT NULL AND source_payment_id IS NULL AND source_order_id IS NULL AND reference_transaction_id IS NULL AND reason IS NULL))
+  ,CHECK ((transaction_type='TOP_UP' AND direction='IN' AND source_payment_id IS NOT NULL AND settlement_id IS NOT NULL AND source_order_id IS NULL AND reference_transaction_id IS NULL AND deposit_transfer_id IS NULL) OR (transaction_type='PAYMENT' AND direction='OUT' AND source_payment_id IS NULL AND settlement_id IS NOT NULL AND source_order_id IS NOT NULL AND reference_transaction_id IS NULL AND deposit_transfer_id IS NULL) OR (transaction_type='REFUND' AND direction='IN' AND source_payment_id IS NULL AND source_order_id IS NOT NULL AND reference_transaction_id IS NULL AND deposit_transfer_id IS NULL) OR (transaction_type='REVERSAL' AND reference_transaction_id IS NOT NULL AND source_payment_id IS NULL AND source_order_id IS NULL AND deposit_transfer_id IS NULL) OR (transaction_type='ADJUSTMENT' AND reason IS NOT NULL AND source_payment_id IS NULL AND source_order_id IS NULL AND reference_transaction_id IS NULL AND deposit_transfer_id IS NULL) OR (transaction_type='TRANSFER' AND deposit_transfer_id IS NOT NULL AND source_payment_id IS NULL AND source_order_id IS NULL AND reference_transaction_id IS NULL AND reason IS NULL))
   ,FOREIGN KEY (business_id,deposit_id) REFERENCES customer_deposits (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
   ,FOREIGN KEY (business_id,source_payment_id) REFERENCES payments (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
   ,FOREIGN KEY (business_id,source_order_id) REFERENCES orders (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
@@ -576,7 +576,7 @@ CREATE TABLE `customer_credit_transactions` (
   ,CHECK (amount>0)
   ,CHECK (transaction_type IN ('TOP_UP','PAYMENT','REVERSAL','ADJUSTMENT','TRANSFER'))
   ,CHECK (direction IN ('IN','OUT'))
-  ,CHECK ((transaction_type='TOP_UP' AND direction='IN' AND source_payment_id IS NOT NULL AND source_order_id IS NULL AND reference_transaction_id IS NULL AND credit_transfer_id IS NULL) OR (transaction_type='PAYMENT' AND direction='OUT' AND source_payment_id IS NULL AND source_order_id IS NOT NULL AND reference_transaction_id IS NULL AND credit_transfer_id IS NULL) OR (transaction_type='REVERSAL' AND reference_transaction_id IS NOT NULL AND source_payment_id IS NULL AND source_order_id IS NULL AND credit_transfer_id IS NULL) OR (transaction_type='ADJUSTMENT' AND reason IS NOT NULL AND source_payment_id IS NULL AND source_order_id IS NULL AND reference_transaction_id IS NULL AND credit_transfer_id IS NULL) OR (transaction_type='TRANSFER' AND credit_transfer_id IS NOT NULL AND source_payment_id IS NULL AND source_order_id IS NULL AND reference_transaction_id IS NULL AND reason IS NULL))
+  ,CHECK ((transaction_type='TOP_UP' AND direction='IN' AND source_payment_id IS NOT NULL AND settlement_id IS NOT NULL AND source_order_id IS NULL AND reference_transaction_id IS NULL AND credit_transfer_id IS NULL) OR (transaction_type='PAYMENT' AND direction='OUT' AND source_payment_id IS NULL AND settlement_id IS NOT NULL AND source_order_id IS NOT NULL AND reference_transaction_id IS NULL AND credit_transfer_id IS NULL) OR (transaction_type='REVERSAL' AND reference_transaction_id IS NOT NULL AND source_payment_id IS NULL AND source_order_id IS NULL AND credit_transfer_id IS NULL) OR (transaction_type='ADJUSTMENT' AND reason IS NOT NULL AND source_payment_id IS NULL AND source_order_id IS NULL AND reference_transaction_id IS NULL AND credit_transfer_id IS NULL) OR (transaction_type='TRANSFER' AND credit_transfer_id IS NOT NULL AND source_payment_id IS NULL AND source_order_id IS NULL AND reference_transaction_id IS NULL AND reason IS NULL))
   ,FOREIGN KEY (business_id,credit_id) REFERENCES customer_credits (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
   ,FOREIGN KEY (business_id,source_payment_id) REFERENCES payments (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
   ,FOREIGN KEY (business_id,source_order_id) REFERENCES orders (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
@@ -1383,6 +1383,8 @@ BEGIN
        ON ft.business_id=at.business_id AND ft.id=at.financial_transaction_id
        WHERE ft.business_id=NEW.business_id AND ft.payment_id=NEW.source_payment_id AND ft.status='POSTED')<>1
  THEN RAISE(ABORT,'D16 TOP_UP requires pending/confirmed payment with posted D7/D8') END;
+ SELECT CASE WHEN NEW.settlement_id IS NOT (SELECT settlement_id FROM payments WHERE business_id=NEW.business_id AND id=NEW.source_payment_id)
+ THEN RAISE(ABORT,'D16 TOP_UP settlement must match source D3 settlement') END;
 END;
 CREATE TRIGGER trg_d19_topup_requires_confirmed_payment BEFORE INSERT ON customer_credit_transactions
 WHEN NEW.transaction_type='TOP_UP'
@@ -1395,6 +1397,8 @@ BEGIN
        ON ft.business_id=at.business_id AND ft.id=at.financial_transaction_id
        WHERE ft.business_id=NEW.business_id AND ft.payment_id=NEW.source_payment_id AND ft.status='POSTED')<>1
  THEN RAISE(ABORT,'D19 TOP_UP requires pending/confirmed payment with posted D7/D8') END;
+ SELECT CASE WHEN NEW.settlement_id IS NOT (SELECT settlement_id FROM payments WHERE business_id=NEW.business_id AND id=NEW.source_payment_id)
+ THEN RAISE(ABORT,'D19 TOP_UP settlement must match source D3 settlement') END;
 END;
 
 CREATE TRIGGER trg_d17_active_owner_approval BEFORE INSERT ON customer_deposit_transfers
