@@ -1,6 +1,6 @@
 ### Tahap 8 — Kamus Data Final
 
-> **Status ownership dan daftar tabel per 2026-12-12:** baseline historis 178 identitas fisik (146 LOCAL+32 SERVER; 177 nama berbeda); addendum DEC-156 menambahkan C16 pada Room v11; baseline aktif setelah C16 adalah 179 identitas fisik (147 LOCAL + 32 SERVER; 178 nama berbeda). G memiliki tiga tabel pengaturan; H memiliki 8 LOCAL+30 SERVER; E memiliki 26 LOCAL+2 SERVER; D memiliki `supplier_payments`; F memiliki `inventory_batch_allocations`. E27/E28 telah dipindahkan ke E; H-L07/H-L08 kini memiliki rancangan kolom/PK/unique key yang disetujui, tetapi belum TECH-VERIFIED; H2 dan E11–E15 dipromosikan menjadi MVP Inti terbatas untuk entitlement/order M3 sesuai DEC-132/134. A8–A10 adalah referensi legacy untuk audit variasi field terhadap G1–G3. Definisi, tipe, nullability, PK/FK, index, dan constraints belum TECH-VERIFIED.
+> **Status ownership dan daftar tabel per 2026-12-15:** baseline aktif 179 identitas fisik (147 LOCAL + 32 SERVER; 178 nama berbeda). C16 telah masuk Room v11. Angka historis sebelum C16 tidak menjadi baseline aktif. G memiliki tiga tabel pengaturan; H memiliki 8 LOCAL+30 SERVER; E memiliki 26 LOCAL+2 SERVER; D memiliki `supplier_payments`; F memiliki `inventory_batch_allocations`. E27/E28 telah dipindahkan ke E; H-L07/H-L08 kini memiliki rancangan kolom/PK/unique key yang disetujui, tetapi belum TECH-VERIFIED; H2 dan E11–E15 dipromosikan menjadi MVP Inti terbatas untuk entitlement/order M3 sesuai DEC-132/134. A8–A10 adalah referensi legacy untuk audit variasi field terhadap G1–G3. Definisi, tipe, nullability, PK/FK, index, dan constraints belum TECH-VERIFIED.
 
 ### Kelompok A: Identitas Usaha, Pengguna, dan Hak Akses
 
@@ -5212,7 +5212,7 @@ D16/D19 tidak membuat D7/D8. TOP_UP hanya mereferensikan D3 payment yang sudah d
 
 ## Addendum implementasi SQLite lokal A/B/C/D/G — DOC-037 (11 Desember 2026)
 
-- **Room migration aktif (DEC-127, status repository 13 Desember 2026):** Room v8 adalah baseline saat ini. Migration v7→v8 hanya G3 (M1-08) telah diimplementasikan; migration v8→v9 hanya H2 + E11–E15 (entitlement/kredit minimum M3) masih menjadi pekerjaan berikutnya; v9→v10 Domain C; v10→v11 Domain D; v11→v12 hanya G1/G2 (M1-07). Riwayat v1→v8 tidak boleh diubah. Migration v8→v12 masih rencana dan belum diimplementasikan. Schema export v8 tersedia dan migration test membandingkan upgraded-v8 dengan fresh-v8; CI terkini `49057886962` lulus untuk unit tests dan Debug APK. Workflow masih memiliki langkah eksplisit bernama verifikasi schema v7 yang perlu diselaraskan ke v8. Uji perangkat fisik tetap terbuka.
+- **Room migration — status historis DOC-037 telah digantikan (15 Desember 2026):** Room v11 adalah baseline aktif setelah C16 (DEC-156). Urutan aktif berikutnya adalah v11→v12 Domain D; v12→v13 G1/G2; v13→v14 G4/G5/G6/G14, pembaruan allowlist trigger G3, serta seed template ORDER_RECEIPT dan PAYMENT_RECEIPT. Rincian normatif, seed, guard, dan acceptance mengikuti `DATABASE_PHYSICAL_SPECIFICATION.md` bagian “Baseline aktif dan urutan migration terkini”. Jangan memakai rencana lama v8→v12 sebagai urutan aktif. Room v1→v11 adalah histori yang tidak boleh dinomori ulang atau diubah. Migration yang direncanakan tidak otomatis berarti sudah diimplementasikan atau TECH-VERIFIED; bukti schema, upgrade nyata, tes negatif/rollback, dan uji perangkat tetap wajib.
 - A7: status SKIPPED diputuskan memiliki completed_at sebagai waktu skip; NOT_STARTED/IN_PROGRESS tidak boleh memiliki completed_at.
 - B1 normalized_name: Unicode NFKC + trim + collapse whitespace + locale-independent lowercase/case-fold; tanda baca dan diakritik dipertahankan. normalized_phone: digit Unicode→ASCII, hapus separator, pertahankan satu + di awal; jangan infer kode negara.
 - B10 idempotency key sama + payload_hash sama berarti dedupe; key sama + hash berbeda berarti conflict.
@@ -5295,3 +5295,14 @@ Definisi kolom kanonis tambahan:
 ## Addendum D17 sequence field — DEC-157
 
 D17 customer_deposit_transfers menambahkan transfer_number TEXT NOT NULL, UNIQUE(business_id,transfer_number), dialokasikan melalui G3 document_type=DEPOSIT_TRANSFER. Nomor dialokasikan dalam transaksi yang sama dengan header transfer; retry menggunakan idempotency_key yang sama tidak mengonsumsi nomor baru. G3 sequence yang sudah committed tidak boleh dipakai ulang.
+
+
+## Addendum keputusan nomor pelanggan — DEC-139 (15 Desember 2026)
+
+Kontrak kanonis B1 `customers.customer_number`:
+- Kolom nullable; `NULL` berarti pelanggan belum diberi nomor.
+- Tidak ada auto-generation, allocator, counter, prefix, fallback, atau auto-fill. Pembuatan pelanggan tidak boleh mengisi nomor otomatis.
+- Hanya akun OWNER aktif pada tenant yang sama boleh menetapkan, mengganti, atau mengosongkan nomor. Staff hanya boleh melihat.
+- Nilai non-NULL unik dalam satu `business_id`; validasi duplikat dan penyimpanan harus atomik serta tenant-scoped.
+- Catat actor, timestamp, nilai lama/baru, dan reason pada audit.
+- **Status schema/migration OPEN:** perubahan fisik B1 dan migration Room belum dialokasikan versi/slot. Jangan menebak versi dan jangan menyisipkan perubahan ke migration v11→v12, v12→v13, atau v13→v14. Tentukan migration tersendiri setelah audit schema aktual; jangan mengubah histori v1→v11.
