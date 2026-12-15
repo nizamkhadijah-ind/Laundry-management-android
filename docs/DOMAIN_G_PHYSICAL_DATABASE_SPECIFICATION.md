@@ -240,7 +240,7 @@ DOC-036 `docs/TECHNICAL_FINALIZATION_DECISIONS_A-H.md` dan DEC-107–115 pada De
 
 File `docs/sqlite/domain_g_schema_reconstruction.sql` telah dikoreksi terhadap DOC-044/DEC-125/127 dan DEC-157/158:
 
-- G1/G2: key identity immutable, actor update wajib OWNER aktif, version_number consecutive, effective_from strictly increasing, append-only G2, serta G1 current value wajib cocok dengan G2 terbaru pada transaksi yang sama. JSON schema/canonicalization tetap menggunakan managed Room validation; DDL tidak mengasumsikan JSON1 tersedia di seluruh Android SQLite.
+- G1/G2: key identity immutable, actor update wajib OWNER aktif, version_number consecutive, effective_from strictly increasing, append-only G2, serta G1 current value wajib cocok dengan G2 terbaru pada transaksi yang sama. Allowlist aktif M1-07 hanya business.operating_hours dengan value_type JSON; key lain menunggu milestone/keputusan dan migration yang mengubah allowlist. JSON schema/canonicalization tetap menggunakan managed Room validation; DDL tidak mengasumsikan JSON1 tersedia di seluruh Android SQLite.
 - G3: reconstructed trigger allowlist telah diperluas sesuai DEC-157. Migration v7→v8 tetap immutable; installer dan allowlist baru diterapkan pada v13→v14.
 - G4: tipe template MVP hanya ORDER_RECEIPT/PAYMENT_RECEIPT.
 - G5: versi consecutive, effective_from strictly increasing, config immutable, effective_until hanya boleh diisi sekali tepat pada effective_from versi berikutnya.
