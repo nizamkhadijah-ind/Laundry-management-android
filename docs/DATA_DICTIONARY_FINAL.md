@@ -5301,7 +5301,7 @@ Definisi kolom kanonis tambahan:
 - D3A payment_settlements: tambahkan payload_hash TEXT NOT NULL, SHA-256 lowercase 64 hex; settlement_number memakai G3 SETTLEMENT.
 - D3 payments: tambahkan payload_hash TEXT NOT NULL, SHA-256 lowercase 64 hex; payment_number memakai G3 PAYMENT.
 - D4 payment_order_allocations: tambahkan allocation_status TEXT NOT NULL (PENDING, CONFIRMED, REJECTED, REVERSED), approval_required INTEGER NOT NULL (0/1), requested_by_user_id TEXT NOT NULL FK A2, approved_by_user_id TEXT nullable FK A2, approved_at INTEGER nullable, approval_reason TEXT nullable. Tambahkan UNIQUE(business_id,payment_id,order_id). D4 PENDING menahan reservasi nominal tetapi tidak masuk payment_status. D4 CONFIRMED masuk kalkulasi DEC-149. D4 REJECTED/REVERSED tidak dihitung dan melepas reservasi sesuai transaksi koreksi.
-- CHECK: approval_required=0 mewajibkan allocation_status=CONFIRMED dan approved_by_user_id/approved_at/approval_reason NULL; approval_required=1 mewajibkan requested_by_user_id dan saat status CONFIRMED/REJECTED harus ada approved_by_user_id, approved_at, approval_reason non-empty. PENDING tidak boleh mempunyai approver. REVERSED wajib mempunyai alasan dan audit A6.
+- CHECK awal DEC-158 untuk approval_required=0 kemudian disempurnakan oleh DEC-160: status CONFIRMED atau REVERSED diperbolehkan dengan approver fields NULL. approval_required=1: PENDING hanya requester; CONFIRMED/REJECTED memerlukan approver, timestamp, approval_reason non-empty; REVERSED memerlukan reversal_reason non-empty dan audit A6. Field reversal_reason adalah alasan koreksi tersendiri, bukan pengganti approval_reason.
 - Bila payer terdaftar sama dengan B10.customer_id, approval_required=0. Bila payer berbeda atau payer pihak ketiga/OTHER, approval_required=1 dan Owner approval wajib. M5-A menolak kondisi lintas pelanggan; M5-B mengaktifkannya.
 - PENDING allocation tidak mengubah B10.payment_status, tetapi nominalnya direservasi pada batas agregat payment/order. Approval/rejection, D4 state, A6 audit, settlement state, dan recalculation harus atomik.
 
@@ -5322,6 +5322,7 @@ Belum ada hasil eksekusi ulang validator setelah koreksi ini. Semua angka hitung
 
 ## Addendum constraint D4/D7 dan seed minimum — DEC-160/161/162
 
+- D4 menambahkan `reversal_reason` nullable; wajib non-empty saat allocation_status=REVERSED. Source/payment/order/amount/requester/approval mode immutable. Jika sebelumnya CONFIRMED, approved_by_user_id, approved_at, dan approval_reason dipertahankan pada reversal.
 - D4 approval_required=0 mengizinkan allocation_status CONFIRMED/REVERSED dengan approver fields NULL. approval_required=1: PENDING hanya requester; CONFIRMED/REJECTED memerlukan approver, timestamp, reason; REVERSED memerlukan reason/A6 audit dan mempertahankan approval historis. PENDING+CONFIRMED mereservasi nominal; hanya CONFIRMED masuk B10.payment_status.
 - D7.supplier_payment_id pada v11→v12 adalah nullable reserved tanpa FK karena D20 belum ada. DB guard wajib menolak non-NULL sampai F6/D20 migration masa depan menambahkan composite FK. D20 tidak boleh dibuat placeholder.
 - v11→v12 seed akun CASH_MAIN dan metode CASH aktif per business. v13→v14 seed template G4/G5 version 1 untuk ORDER_RECEIPT dan PAYMENT_RECEIPT. Seed konfigurasi bukan transaksi dummy.
