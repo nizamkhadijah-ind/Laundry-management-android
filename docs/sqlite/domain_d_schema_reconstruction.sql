@@ -1042,6 +1042,10 @@ BEGIN
  ) THEN RAISE(ABORT,'D19 TRANSFER must match D19A header/source/destination/amount') END;
 END;
 
+CREATE TRIGGER trg_d4_no_direct_terminal_insert BEFORE INSERT ON payment_order_allocations
+WHEN (NEW.approval_required=0 AND NEW.allocation_status<>'CONFIRMED')
+ OR (NEW.approval_required=1 AND NEW.allocation_status<>'PENDING')
+BEGIN SELECT RAISE(ABORT,'D4 allocation must start CONFIRMED or PENDING according to approval_required'); END;
 CREATE TRIGGER trg_d4_state_validate_insert BEFORE INSERT ON payment_order_allocations
 BEGIN
  SELECT CASE WHEN (SELECT status FROM users WHERE business_id=NEW.business_id AND id=NEW.requested_by_user_id)<>'ACTIVE'
@@ -1060,7 +1064,8 @@ BEGIN
  SELECT CASE WHEN NEW.business_id<>OLD.business_id OR NEW.payment_id<>OLD.payment_id
    OR NEW.order_id<>OLD.order_id OR NEW.allocated_amount<>OLD.allocated_amount
    OR NEW.requested_by_user_id<>OLD.requested_by_user_id
-   THEN RAISE(ABORT,'D4 source, amount, requester and identity are immutable') END;
+   OR NEW.approval_required<>OLD.approval_required
+   THEN RAISE(ABORT,'D4 source, amount, requester, approval mode and identity are immutable') END;
  SELECT CASE WHEN NOT (
    (OLD.allocation_status='PENDING' AND NEW.allocation_status IN ('CONFIRMED','REJECTED','REVERSED'))
    OR (OLD.allocation_status='CONFIRMED' AND NEW.allocation_status='REVERSED')
@@ -1182,6 +1187,12 @@ BEGIN
  THEN RAISE(ABORT,'D3 account must match payment method default account') END;
 END;
 
+CREATE TRIGGER trg_d3a_no_direct_terminal_insert BEFORE INSERT ON payment_settlements
+WHEN NEW.settlement_status<>'OPEN'
+BEGIN SELECT RAISE(ABORT,'D3A must start OPEN'); END;
+CREATE TRIGGER trg_d3a_state_transition BEFORE UPDATE OF settlement_status ON payment_settlements
+WHEN NOT (OLD.settlement_status='OPEN' AND NEW.settlement_status IN ('COMPLETED','CANCELLED'))
+BEGIN SELECT RAISE(ABORT,'invalid D3A settlement state transition'); END;
 CREATE TRIGGER trg_d3a_settlement_complete BEFORE UPDATE OF settlement_status ON payment_settlements
 WHEN NEW.settlement_status='COMPLETED'
 BEGIN
@@ -1495,6 +1506,18 @@ WHEN OLD.allocation_status='CONFIRMED' AND NEW.allocation_status='REVERSED'
 BEGIN SELECT RAISE(ABORT,'D4 reversal must preserve original approval evidence'); END;
 
 
+CREATE TRIGGER trg_d3_payment_facts_immutable BEFORE UPDATE ON payments
+WHEN NEW.id<>OLD.id OR NEW.business_id<>OLD.business_id OR NEW.payment_number<>OLD.payment_number
+ OR NEW.idempotency_key<>OLD.idempotency_key OR NEW.payload_hash<>OLD.payload_hash
+ OR NEW.settlement_id<>OLD.settlement_id OR NEW.payer_customer_id IS NOT OLD.payer_customer_id
+ OR NEW.payment_method_id<>OLD.payment_method_id OR NEW.financial_account_id<>OLD.financial_account_id
+ OR NEW.payer_name IS NOT OLD.payer_name OR NEW.payer_type<>OLD.payer_type
+ OR NEW.received_amount<>OLD.received_amount OR NEW.change_amount<>OLD.change_amount
+ OR NEW.net_received_amount<>OLD.net_received_amount OR NEW.reference_number IS NOT OLD.reference_number
+ OR NEW.received_by_user_id<>OLD.received_by_user_id OR NEW.received_at<>OLD.received_at
+ OR NEW.notes IS NOT OLD.notes
+BEGIN SELECT RAISE(ABORT,'D3 payment facts are immutable after receipt'); END;
+
 -- D5/D6 allocations are immutable provenance links; correction uses ledger reversal.
 CREATE TRIGGER trg_d5_no_update BEFORE UPDATE ON payment_deposit_allocations
 BEGIN SELECT RAISE(ABORT,'D5 payment/deposit provenance is immutable'); END;
@@ -1515,6 +1538,14 @@ WHEN NEW.order_id IS NULL AND EXISTS (
  SELECT 1 FROM payment_order_allocations WHERE business_id=NEW.business_id AND payment_id=NEW.payment_id
 )
 BEGIN SELECT RAISE(ABORT,'D12 refund must identify order when payment has D4 allocations'); END;
+CREATE TRIGGER trg_d12_order_source_validate_update BEFORE UPDATE OF payment_id,order_id ON refunds
+WHEN NEW.order_id IS NOT NULL
+BEGIN
+ SELECT CASE WHEN NOT EXISTS (
+   SELECT 1 FROM payment_order_allocations
+   WHERE business_id=NEW.business_id AND payment_id=NEW.payment_id AND order_id=NEW.order_id
+ ) THEN RAISE(ABORT,'D12 order attribution must match payment/order D4 allocation') END;
+END;
 CREATE TRIGGER trg_d12_order_source_validate BEFORE INSERT ON refunds
 WHEN NEW.order_id IS NOT NULL
 BEGIN
