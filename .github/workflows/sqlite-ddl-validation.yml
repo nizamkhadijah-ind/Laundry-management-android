@@ -3,7 +3,9 @@ name: Reconstructed SQLite schema validation
 on:
   push:
     branches:
+      - main
       - docs/reconstruct-sql-ddl-a-b-c-d-g
+  workflow_dispatch:
 
 permissions:
   contents: read
