@@ -1782,7 +1782,7 @@ Menjadi header setiap kejadian keuangan yang benar-benar menghasilkan pergerakan
 | ----------------------------- | ------- | ------------------------------------------------------------ |
 | id                            | TEXT    | PK                                                           |
 | business_id                   | TEXT    | Wajib                                                        |
-| transaction_type              | TEXT    | PAYMENT, EXPENSE, REFUND, SUPPLIER_PAYMENT, ACCOUNT_TRANSFER, ACCOUNT_ADJUSTMENT, OWNER_FUNDING |
+| transaction_type              | TEXT    | PAYMENT, EXPENSE, REFUND, ACCOUNT_TRANSFER, ACCOUNT_ADJUSTMENT, OWNER_FUNDING (SUPPLIER_PAYMENT deferred until F6/D20) |
 | payment_id                    | TEXT    | Nullable, FK                                                 |
 | expense_payment_allocation_id | TEXT    | Nullable, FK                                                 |
 | refund_id                     | TEXT    | Nullable, FK                                                 |
@@ -1798,7 +1798,7 @@ Menjadi header setiap kejadian keuangan yang benar-benar menghasilkan pergerakan
 
 Constraint kritis:
 
-Tepat satu dari tujuh kolom sumber harus terisi. Constraint ini wajib ditegakkan di database (CHECK/partial UNIQUE index atau mekanisme setara yang didukung engine), bukan hanya validasi UI:
+Tepat satu dari enam source aktif harus terisi. Kolom supplier_payment_id adalah reserved nullable dan wajib NULL sampai D20/F6 tersedia; jangan menghitungnya sebagai source aktif pada migration v11→v12. Constraint ini wajib ditegakkan di database (CHECK/partial UNIQUE index atau mekanisme setara yang didukung engine), bukan hanya validasi UI:
 
 * `payment_id`
 
@@ -5079,7 +5079,7 @@ Pemetaan berikut melengkapi CG-05-04. Target FK dan kardinalitas dibaca bersama 
 | H3 central_approval_request_queue LOCAL | requested_by_user_id | users | Setiap permintaan lokal wajib menunjuk satu user pemohon. |
 | D20 supplier_payments | supplier_id, financial_account_id, payment_method_id, paid_by_user_id | suppliers, financial_accounts, payment_methods, users | Setiap pembayaran pemasok wajib menunjuk satu pemasok, satu akun, satu metode pembayaran, dan satu pelaksana. |
 | D21 account_transfers | from_account_id, to_account_id, transferred_by | financial_accounts (dua peran), users | Setiap transfer menunjuk satu akun asal, satu akun tujuan yang berbeda, dan satu pelaksana; satu financial transaction sumber 0..1 per transfer selesai. |
-| D7 financial_transactions | payment_id, expense_payment_allocation_id, refund_id, supplier_payment_id, account_transfer_id, account_adjustment_id, owner_funding_transaction_id | payments, expense_payment_allocations, refunds, supplier_payments, account_transfers, account_adjustments, owner_funding_transactions | Tepat satu dari tujuh FK sumber wajib terisi. Setiap sumber menghasilkan maksimal satu financial transaction; setiap baris D7 menunjuk tepat satu sumber. |
+| D7 financial_transactions | payment_id, expense_payment_allocation_id, refund_id, supplier_payment_id (reserved NULL), account_transfer_id, account_adjustment_id, owner_funding_transaction_id | payments, expense_payment_allocations, refunds, (supplier_payments deferred), account_transfers, account_adjustments, owner_funding_transactions | Tepat satu dari enam FK sumber aktif wajib terisi; supplier_payment_id wajib NULL sampai F6/D20 tersedia. Setiap sumber aktif menghasilkan maksimal satu financial transaction. |
 | D22 owner_funding_transactions | owner_user_id, requested_by_user_id, approved_by_user_id, financial_account_id | users, financial_accounts | Owner, pemohon, akun wajib; approver opsional. |
 | D7 financial_transactions | owner_funding_transaction_id nullable | D22 owner_funding_transactions | Setiap financial transaction yang bersumber dari owner funding menunjuk satu transaksi funding; satu owner funding menghasilkan 0..1 financial transaction. |
 | D17 customer_deposit_transfers | source_deposit_id, destination_deposit_id | D15 customer_deposits | Transfer menunjuk satu deposit asal dan satu deposit tujuan. |
