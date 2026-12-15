@@ -346,3 +346,27 @@ Untuk setiap business, v11→v12 atau onboarding baru membuat akun CASH_MAIN den
 
 ### D17 transfer number
 D17 customer_deposit_transfers menambahkan transfer_number TEXT NOT NULL, UNIQUE(business_id,transfer_number), memakai G3 DEPOSIT_TRANSFER. Alokasi nomor dan insert header D17 satu transaksi atomik; replay idempotency tidak mengonsumsi nomor baru.
+ 
+
+## Addendum audit fisik rekonstruksi — 15 Desember 2026
+
+File `docs/sqlite/domain_d_schema_reconstruction.sql` telah dikoreksi terhadap DEC-108, DEC-149, DEC-158–162 dan kontrak M5-A:
+
+- D3A/D3 menambahkan `payload_hash` SHA-256 lowercase 64 hex dan mempertahankan idempotency key.
+- D4 sekarang memuat status alokasi, approval_required, requester/approver, timestamp, approval_reason, reversal_reason, UNIQUE payment/order, serta composite FK actor.
+- D4 PENDING/CONFIRMED mereservasi nominal; hanya CONFIRMED yang masuk perhitungan payment_status. REJECTED/REVERSED tidak dihitung.
+- D5/D6 mempunyai unique provenance link dan immutable mapping ke D16/D19 TOP_UP.
+- D16/D19 source shape sekarang mencakup TRANSFER, transfer header/ledger pair, reversal penuh satu kali, serta larangan posting kas tambahan.
+- D7 menambah unique idempotency, one-source/source-type/amount checks, supplier source tetap disabled, dan hanya POSTED→REVERSED.
+- D8 memeriksa source account, amount, direction, dan posting parent.
+- D12 membatasi refund per payment/order dan mewajibkan atribusi order bila pembayaran memiliki D4.
+- D3A settlement completion memerlukan semua komponen terminal, sedikitnya satu CONFIRMED, seluruh penerimaan dialokasikan, dan tidak ada approval D4 yang masih PENDING.
+
+**Batas yang belum dapat ditutup hanya dengan DDL rekonstruksi:**
+1. B10.payment_status recalculation harus menjadi satu transaksi Room dengan D3/D4/D12; trigger SQL belum membuktikan semua mutation path dan race.
+2. A6 audit harus disisipkan atomik pada approval/reversal D4, D3 void, D7 reversal, D8A/D22/D23.
+3. Aggregate concurrency memerlukan satu transaksi write (mis. BEGIN IMMEDIATE/Room transaction), retry/idempotency test, serta crash/rollback test.
+4. D20 tetap tidak dibuat; D7.supplier_payment_id wajib NULL sampai F6 tersedia.
+5. D22/D23 dan deposit/credit transfer masih memerlukan positive/negative behavioral test yang lengkap.
+
+Status setelah koreksi: **DDL RECONSTRUCTION UPDATED — DESKTOP VALIDATOR NOT YET RE-RUN — ROOM/MIGRATION/DEVICE TECH-VERIFY OPEN**. DDL ini bukan migration Room dan bukan bukti implementasi.
