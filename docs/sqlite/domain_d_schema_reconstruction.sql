@@ -684,6 +684,41 @@ BEGIN
    OR (SELECT COUNT(*) FROM account_transactions at JOIN financial_transactions ft ON ft.business_id=at.business_id AND ft.id=at.financial_transaction_id WHERE ft.business_id=NEW.business_id AND ft.account_transfer_id=NEW.id AND ((at.direction='OUT' AND at.financial_account_id=NEW.from_account_id) OR (at.direction='IN' AND at.financial_account_id=NEW.to_account_id)) AND at.amount=NEW.transfer_amount)<>2
  THEN RAISE(ABORT,'completed account transfer requires one D7 and matching two D8 postings') END;
 END;
+CREATE TRIGGER trg_d23_initial_state BEFORE INSERT ON cash_counts
+WHEN (NEW.variance_amount=0 AND NEW.count_status<>'RECORDED')
+ OR (NEW.variance_amount<>0 AND NEW.count_status<>'PENDING_APPROVAL')
+ OR NEW.approved_by_user_id IS NOT NULL OR NEW.approved_at IS NOT NULL
+ OR NEW.account_adjustment_id IS NOT NULL
+BEGIN SELECT RAISE(ABORT,'D23 must start RECORDED for zero variance or PENDING_APPROVAL for nonzero variance'); END;
+CREATE TRIGGER trg_d23_state_transition BEFORE UPDATE OF count_status ON cash_counts
+WHEN NOT (OLD.count_status='PENDING_APPROVAL' AND NEW.count_status IN ('ADJUSTED','REJECTED'))
+BEGIN SELECT RAISE(ABORT,'invalid D23 cash count state transition'); END;
+CREATE TRIGGER trg_d23_facts_immutable BEFORE UPDATE ON cash_counts
+WHEN NEW.id<>OLD.id OR NEW.business_id<>OLD.business_id OR NEW.cash_count_number<>OLD.cash_count_number
+ OR NEW.financial_account_id<>OLD.financial_account_id
+ OR NEW.ledger_balance_snapshot<>OLD.ledger_balance_snapshot OR NEW.physical_amount<>OLD.physical_amount
+ OR NEW.variance_amount<>OLD.variance_amount OR NEW.counted_by_user_id<>OLD.counted_by_user_id
+ OR NEW.counted_at<>OLD.counted_at OR NEW.reason<>OLD.reason
+ OR NEW.evidence_reference IS NOT OLD.evidence_reference OR NEW.created_at<>OLD.created_at
+BEGIN SELECT RAISE(ABORT,'D23 count facts are immutable'); END;
+CREATE TRIGGER trg_d23_approval_validate BEFORE UPDATE OF count_status ON cash_counts
+WHEN NEW.count_status IN ('ADJUSTED','REJECTED')
+BEGIN
+ SELECT CASE WHEN NEW.approved_by_user_id IS NULL OR NEW.approved_at IS NULL
+   OR (SELECT role FROM users WHERE business_id=NEW.business_id AND id=NEW.approved_by_user_id)<>'OWNER'
+   OR (SELECT status FROM users WHERE business_id=NEW.business_id AND id=NEW.approved_by_user_id)<>'ACTIVE'
+ THEN RAISE(ABORT,'D23 nonzero variance requires ACTIVE OWNER approval') END;
+ SELECT CASE WHEN NEW.count_status='ADJUSTED' AND NOT EXISTS (
+   SELECT 1 FROM account_adjustments a
+   WHERE a.business_id=NEW.business_id AND a.id=NEW.account_adjustment_id
+     AND a.financial_account_id=NEW.financial_account_id
+     AND a.adjustment_category='CASH_VARIANCE' AND a.adjustment_status='POSTED'
+     AND a.amount=ABS(NEW.variance_amount)
+     AND a.direction=CASE WHEN NEW.variance_amount>0 THEN 'IN' ELSE 'OUT' END
+ ) THEN RAISE(ABORT,'D23 ADJUSTED requires matching POSTED D8A CASH_VARIANCE') END;
+ SELECT CASE WHEN NEW.count_status='REJECTED' AND NEW.account_adjustment_id IS NOT NULL
+ THEN RAISE(ABORT,'D23 rejected count cannot post adjustment') END;
+END;
 CREATE TRIGGER trg_d23_petty_cash_only BEFORE INSERT ON cash_counts
 BEGIN
  SELECT CASE WHEN (SELECT account_type FROM financial_accounts WHERE business_id=NEW.business_id AND id=NEW.financial_account_id)<>'PETTY_CASH'
