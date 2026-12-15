@@ -162,3 +162,8 @@ Catatan residual H SERVER: DOC-036 menutup kebutuhan H34/H35/H36, tetapi H22 inv
 | G3 ↔ D | Allowlist tambahan DEC-157 diperlukan untuk settlement/refund/receivable/transfer/adjustment/owner funding/cash count/supplier payment; invariant DEC-137 lainnya tidak berubah |
 
 **Status:** spesifikasi relasi D/B/A/G specification-resolved melalui DEC-149/157/158/159. DDL, migration, trigger, atomicity, tenant-negative, concurrency, dan physical acceptance tetap TECH-VERIFY OPEN.
+
+
+### Addendum finalisasi DEC-160–162
+
+D4 allocation state dan reservation rules mengikuti DEC-160; D7 supplier_payment_id deferred FK mengikuti DEC-161; seed akun/metode/template minimum mengikuti DEC-162. D17 transfer_number memakai G3 DEPOSIT_TRANSFER. Status seluruh keputusan ini specification-resolved; implementasi trigger, FK, migration, concurrency, dan uji fisik tetap TECH-VERIFY OPEN.
