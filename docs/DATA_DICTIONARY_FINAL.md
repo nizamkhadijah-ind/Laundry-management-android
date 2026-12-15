@@ -1644,6 +1644,7 @@ Header yang mengelompokkan satu proses penyelesaian pembayaran. Satu settlement 
 | business_id | TEXT | Wajib, tenant pemilik |
 | settlement_number | TEXT | Wajib, unik per usaha |
 | idempotency_key | TEXT | Wajib, unik per usaha |
+| payload_hash | TEXT | Wajib, SHA-256 canonical lowercase 64 hex |
 | settlement_status | TEXT | OPEN, COMPLETED, CANCELLED |
 | created_by_user_id | TEXT | Wajib, FK users |
 | completed_by_user_id | TEXT | Nullable, FK users |
@@ -1653,7 +1654,7 @@ Header yang mengelompokkan satu proses penyelesaian pembayaran. Satu settlement 
 
 Aturan:
 
-* Satu settlement dapat mencakup beberapa order dan beberapa customer sebagai pihak berbeda, sepanjang aturan alokasi dan persetujuan cross-customer terpenuhi.
+* **M5-A:** satu settlement hanya untuk satu order dan satu debitur/customer. Beberapa komponen metode pembayaran boleh berada pada settlement yang sama. Cross-order/customer hanya diaktifkan pada M5-B setelah approval dan audit D4 teruji.
 * Setiap komponen `payments` tetap mempunyai status konfirmasi sendiri. Settlement hanya COMPLETED setelah seluruh komponen yang diwajibkan dikonfirmasi dan seluruh alokasi saldo berhasil diposting.
 * Penyelesaian settlement, alokasi pembayaran, pemakaian deposit/kredit, dan pembaruan status kewajiban harus atomik. Retry tidak boleh menggandakan posting.
 * Settlement COMPLETED tidak boleh diedit/dihapus; koreksi memakai reversal tertaut.
@@ -1671,6 +1672,7 @@ Mencatat penerimaan pembayaran pelanggan.
 | business_id          | TEXT    | Wajib                                  |
 | payment_number       | TEXT    | Wajib, unik per usaha                  |
 | idempotency_key      | TEXT    | Wajib                                  |
+| payload_hash         | TEXT    | Wajib, SHA-256 canonical lowercase 64 hex |
 | settlement_id        | TEXT    | Wajib, FK ke payment_settlements        |
 | payer_customer_id     | TEXT    | Nullable, FK ke customers              |
 | payment_method_id    | TEXT    | FK ke payment_methods                  |
@@ -1700,7 +1702,7 @@ Aturan:
 
 * Satu pembayaran yang sudah dikonfirmasi tidak boleh diposting dua kali.
 
-`settlement_id` mengikat komponen pembayaran ke satu proses; `payer_customer_id` mengidentifikasi payer terdaftar bila tersedia. `payer_name` dan `payer_type` tetap disimpan sebagai snapshot historis. Payer boleh berbeda dari customer pemilik order; alokasi lintas customer harus divalidasi dan diaudit.
+`settlement_id` mengikat komponen pembayaran ke satu proses; `payer_customer_id` mengidentifikasi payer terdaftar bila tersedia. `payer_name` dan `payer_type` tetap disimpan sebagai snapshot historis. M5-A hanya menerima payer/debtor yang sama; pembayaran pihak ketiga/lintas customer menunggu M5-B dan approval D4.
 
 ### D4. `payment_order_allocations`
 
@@ -1715,6 +1717,13 @@ Mengalokasikan pembayaran ke pesanan.
 | payment_id       | TEXT    | FK        |
 | order_id         | TEXT    | FK        |
 | allocated_amount | INTEGER | Rupiah    |
+| allocation_status | TEXT | PENDING, CONFIRMED, REJECTED, REVERSED |
+| approval_required | INTEGER | 0/1 |
+| requested_by_user_id | TEXT | Wajib, FK A2 |
+| approved_by_user_id | TEXT | Nullable, FK A2 |
+| approved_at | INTEGER | Nullable |
+| approval_reason | TEXT | Nullable; wajib pada approval/rejection |
+| reversal_reason | TEXT | Nullable; wajib saat REVERSED |
 | created_at       | INTEGER | Wajib     |
 
 Constraint:
@@ -1723,11 +1732,13 @@ Constraint:
 
 * Alokasi tidak boleh melebihi kewajiban pesanan yang masih tersisa, kecuali kelebihan dialihkan ke kredit/deposit pelanggan melalui mekanisme yang sah.
 
-* Satu pembayaran dapat mempunyai beberapa alokasi.
-
+* UNIQUE `(business_id,payment_id,order_id)`; satu payment/order hanya satu baris alokasi.
+* PENDING dan CONFIRMED mereservasi nominal; hanya CONFIRMED masuk perhitungan B10.payment_status. REJECTED/REVERSED melepas reservasi.
+* Jika payer sama dengan customer order, approval_required=0. Jika berbeda/THIRD_PARTY/OTHER, approval_required=1 dan Owner aktif wajib menyetujui.
+* Source, order, amount, requester, dan tenant immutable setelah insert. Reversal wajib reason dan A6 audit; jika sebelumnya disetujui, bukti approval dipertahankan.
 * Alokasi tidak membuat posting kas baru.
 
-**Status spesifikasi:** pengelompokan satu proses telah ditetapkan melalui `payment_settlements`; satu settlement dapat mengelompokkan beberapa order/customer dan payer dapat berbeda dari pemilik order. Yang masih terbuka adalah verifikasi fisik tenant-aware composite FK, validasi kepemilikan customer/order, batas alokasi, approval cross-customer, serta atomicity/idempotency.
+**Batas milestone:** M5-A hanya satu order/debitur per settlement dan menolak cross-customer. M5-B membuka alokasi lintas order/customer setelah approval dan audit D4 teruji. Ini menggantikan pernyataan lama yang mengizinkan multi-order pada settlement M5-A.
 
 ### D5. `payment_deposit_allocations`
 
@@ -2029,7 +2040,7 @@ Mencatat mutasi deposit pelanggan.
 | id                       | TEXT    | PK                                            |
 | business_id              | TEXT    | Wajib                                         |
 | deposit_id               | TEXT    | FK                                            |
-| transaction_type         | TEXT    | TOP_UP, PAYMENT, REFUND, REVERSAL, ADJUSTMENT |
+| transaction_type         | TEXT    | TOP_UP, PAYMENT, REFUND, REVERSAL, ADJUSTMENT, TRANSFER |
 | direction                | TEXT    | IN, OUT                                       |
 | amount                   | INTEGER | Rupiah                                        |
 | source_payment_id        | TEXT    | Nullable, FK ke payments                    |
@@ -2103,7 +2114,7 @@ Mencatat mutasi kredit pelanggan.
 | id | TEXT | PK, UUIDv4 |
 | business_id | TEXT | Wajib |
 | credit_id | TEXT | FK ke customer_credits |
-| transaction_type | TEXT | TOP_UP, PAYMENT, REVERSAL, ADJUSTMENT |
+| transaction_type | TEXT | TOP_UP, PAYMENT, REVERSAL, ADJUSTMENT, TRANSFER |
 | direction | TEXT | IN, OUT |
 | amount | INTEGER | Rupiah, harus > 0 |
 | source_payment_id | TEXT | Nullable, FK ke payments |
@@ -3621,7 +3632,7 @@ Menyimpan identitas dan konfigurasi template nota.
 | id            | TEXT    | PK                                    |
 | business_id   | TEXT    | Wajib                                 |
 | template_name | TEXT    | Wajib                                 |
-| document_type | TEXT    | ORDER_RECEIPT, PAYMENT_RECEIPT, OTHER |
+| document_type | TEXT    | ORDER_RECEIPT, PAYMENT_RECEIPT (MVP) |
 | is_default    | INTEGER | 0 atau 1                              |
 | status        | TEXT    | ACTIVE, INACTIVE                      |
 | created_at    | INTEGER | Wajib                                 |
@@ -3672,7 +3683,7 @@ Menyimpan snapshot dokumen yang sudah diterbitkan.
 | id                  | TEXT    | PK                                    |
 | business_id         | TEXT    | Wajib                                 |
 | document_number     | TEXT    | Wajib                                 |
-| document_type       | TEXT    | ORDER_RECEIPT, PAYMENT_RECEIPT, OTHER |
+| document_type       | TEXT    | ORDER_RECEIPT, PAYMENT_RECEIPT (MVP) |
 | template_version_id | TEXT    | FK                                    |
 | order_id            | TEXT    | Nullable, FK                          |
 | payment_id          | TEXT    | Nullable, FK                          |
@@ -5283,6 +5294,20 @@ Definisi kolom kanonis tambahan:
 - Bila payer terdaftar sama dengan B10.customer_id, approval_required=0. Bila payer berbeda atau payer pihak ketiga/OTHER, approval_required=1 dan Owner approval wajib. M5-A menolak kondisi lintas pelanggan; M5-B mengaktifkannya.
 - PENDING allocation tidak mengubah B10.payment_status, tetapi nominalnya direservasi pada batas agregat payment/order. Approval/rejection, D4 state, A6 audit, settlement state, dan recalculation harus atomik.
 
+
+## Addendum koreksi fisik Domain D/G — 15 Desember 2026
+
+Artefak SQL rekonstruksi `docs/sqlite/domain_d_schema_reconstruction.sql` dan `docs/sqlite/domain_g_schema_reconstruction.sql` telah dikoreksi agar mencerminkan keputusan terbaru. Keduanya tetap baseline rekonstruksi untuk audit desktop, bukan migration Room atau schema export.
+
+- D3A/D3 payload_hash SHA-256 lowercase 64 hex.
+- D4 menyimpan approval state, requester/approver, approval reason, reversal reason, UNIQUE payment/order, dan dua actor FK tenant-aware.
+- D16/D19 menerima TRANSFER dengan source shape khusus; transfer D17/D19A menghasilkan pasangan OUT/IN, reversal penuh satu kali, dan tidak membuat D7/D8.
+- D5/D6 unique one-to-one terhadap TOP_UP; source-payment + deposit/credit mencegah retry top-up ganda.
+- G4/G6 MVP hanya ORDER_RECEIPT/PAYMENT_RECEIPT. G5 version order/interval dan G6 template/source/payment confirmation diperketat.
+- G1/G2 current/history version ordering, actor OWNER aktif, append-only, dan current/history pairing diperketat.
+- G3 trigger allowlist mencerminkan DEC-157 pada rekonstruksi terkini; migration v7→v8 tetap immutable dan perubahan aktual direncanakan pada v13→v14.
+
+Belum ada hasil eksekusi ulang validator setelah koreksi ini. Semua angka hitungan objek SQL dari laporan lama harus dianggap historis sampai validator dijalankan ulang. Room v11, migration v11→v12/v12→v13/v13→v14, schema export, dan uji fisik tetap OPEN.
 
 ## Addendum constraint D4/D7 dan seed minimum — DEC-160/161/162
 
