@@ -479,7 +479,7 @@ def main():
     expect_failure("D8 rejects posting without a matching POSTED D7", lambda: db.execute("""INSERT INTO account_transactions
       (id,business_id,financial_transaction_id,financial_account_id,direction,amount,created_at)
       VALUES ('d8-orphan','biz-a','missing-d7','missing-account','IN',100,1)"""),
-      "D8 must match a POSTED D7 source, amount, and direction")
+      "D8 account must match financial source account")
 
     expect_failure("D7 exactly-one-source CHECK", lambda: db.execute("""INSERT INTO financial_transactions
       (id,business_id,transaction_type,amount,direction,status,idempotency_key,created_at)
