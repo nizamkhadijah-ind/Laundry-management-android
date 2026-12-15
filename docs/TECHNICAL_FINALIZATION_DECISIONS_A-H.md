@@ -2,7 +2,7 @@
 
 **Tanggal:** 11 Desember 2026  
 **Status:** SPECIFICATION-RESOLVED WITH EXPLICIT DEFERRED BOUNDARIES. Bukan DDL/migration/runtime TECH-VERIFIED dan bukan global schema freeze.  
-**Baseline:** 178 identitas fisik (146 LOCAL + 32 SERVER); 177 nama berbeda.  
+**Baseline historis pra-C16:** 178 identitas fisik (146 LOCAL + 32 SERVER); 177 nama berbeda. **Baseline aktif setelah C16:** 179 identitas fisik (147 LOCAL + 32 SERVER); 178 nama berbeda.  
 **Dokumen yang mengikat:** Master Table Inventory, ERD Induk Final, Data Dictionary Final, Decision Register, DOC-027–035, dan addendum ini. Jika status residual pada DOC-027–035 berbeda, keputusan teknis yang lebih baru pada DOC-036 mengesampingkan status lama, bukan menghapus riwayatnya.
 
 ## 1. Tujuan dan aturan status
