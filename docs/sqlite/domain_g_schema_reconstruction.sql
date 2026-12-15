@@ -77,7 +77,7 @@ CREATE TABLE `receipt_templates` (
   `created_at` INTEGER NOT NULL,
   `updated_at` INTEGER NOT NULL,
   UNIQUE (`business_id`, `id`)
-  ,CHECK (document_type IN ('ORDER_RECEIPT','PAYMENT_RECEIPT','OTHER'))
+  ,CHECK (document_type IN ('ORDER_RECEIPT','PAYMENT_RECEIPT'))
   ,CHECK (is_default IN (0,1))
   ,CHECK (status IN ('ACTIVE','INACTIVE'))
   ,FOREIGN KEY (business_id) REFERENCES businesses (id) ON DELETE RESTRICT ON UPDATE NO ACTION
@@ -611,11 +611,12 @@ BEGIN
 END;
 
 
--- G3 trigger contract (DEC-135/136). Install the same statements on fresh DB and v7->v8.
+-- G3 trigger contract. This reconstruction shows the current allowlist after DEC-157.
+-- Migration v7->v8 remains immutable; v13->v14 updates the installed trigger SQL.
 -- Do not use IF NOT EXISTS as a substitute for verifying the installed trigger SQL.
 CREATE TRIGGER trg_g3_validate_insert BEFORE INSERT ON document_number_sequences
 BEGIN
-  SELECT CASE WHEN NEW.document_type NOT IN ('ORDER','RECEIPT','PAYMENT','EXPENSE','OTHER')
+  SELECT CASE WHEN NEW.document_type NOT IN ('ORDER','RECEIPT','PAYMENT','EXPENSE','SETTLEMENT','REFUND','RECEIVABLE','DEPOSIT_TRANSFER','CREDIT_TRANSFER','ACCOUNT_TRANSFER','ACCOUNT_ADJUSTMENT','OWNER_FUNDING','CASH_COUNT','SUPPLIER_PAYMENT','OTHER')
     THEN RAISE(ABORT,'G3 invalid document_type') END;
   SELECT CASE WHEN NEW.document_type='OTHER'
     THEN RAISE(ABORT,'G3 OTHER is disabled until source whitelist approval') END;
@@ -657,7 +658,7 @@ BEGIN
   SELECT CASE WHEN NEW.id<>OLD.id OR NEW.business_id<>OLD.business_id
     OR NEW.document_type<>OLD.document_type OR NEW.period_key<>OLD.period_key
     THEN RAISE(ABORT,'G3 sequence identity is immutable') END;
-  SELECT CASE WHEN NEW.document_type NOT IN ('ORDER','RECEIPT','PAYMENT','EXPENSE','OTHER')
+  SELECT CASE WHEN NEW.document_type NOT IN ('ORDER','RECEIPT','PAYMENT','EXPENSE','SETTLEMENT','REFUND','RECEIVABLE','DEPOSIT_TRANSFER','CREDIT_TRANSFER','ACCOUNT_TRANSFER','ACCOUNT_ADJUSTMENT','OWNER_FUNDING','CASH_COUNT','SUPPLIER_PAYMENT','OTHER')
     THEN RAISE(ABORT,'G3 invalid document_type') END;
   SELECT CASE WHEN NEW.document_type='OTHER'
     THEN RAISE(ABORT,'G3 OTHER is disabled until source whitelist approval') END;
@@ -707,3 +708,91 @@ END;
 
 CREATE TRIGGER trg_g3_no_delete BEFORE DELETE ON document_number_sequences
 BEGIN SELECT RAISE(ABORT,'G3 sequence rows cannot be deleted or reset'); END;
+
+
+-- G1/G2 correction pack: DOC-044 / DEC-125 / DEC-127.
+-- JSON schema/canonicalization is validated by the managed Room validator; this SQL
+-- deliberately avoids JSON1 dependency because the Android SQLite baseline is not pinned.
+CREATE TRIGGER trg_g1_setting_key_immutable BEFORE UPDATE OF business_id,setting_key ON business_settings
+WHEN NEW.business_id<>OLD.business_id OR NEW.setting_key<>OLD.setting_key
+BEGIN SELECT RAISE(ABORT,'G1 setting identity is immutable'); END;
+CREATE TRIGGER trg_g1_owner_update BEFORE UPDATE ON business_settings
+WHEN NEW.updated_by_user_id IS NULL
+ OR (SELECT role FROM users WHERE business_id=NEW.business_id AND id=NEW.updated_by_user_id)<>'OWNER'
+ OR (SELECT status FROM users WHERE business_id=NEW.business_id AND id=NEW.updated_by_user_id)<>'ACTIVE'
+BEGIN SELECT RAISE(ABORT,'G1 update requires ACTIVE OWNER in the same business'); END;
+CREATE TRIGGER trg_g1_insert_actor BEFORE INSERT ON business_settings
+WHEN NEW.updated_by_user_id IS NOT NULL
+ AND ((SELECT role FROM users WHERE business_id=NEW.business_id AND id=NEW.updated_by_user_id)<>'OWNER'
+   OR (SELECT status FROM users WHERE business_id=NEW.business_id AND id=NEW.updated_by_user_id)<>'ACTIVE')
+BEGIN SELECT RAISE(ABORT,'G1 insert actor must be ACTIVE OWNER'); END;
+CREATE TRIGGER trg_g2_version_sequence BEFORE INSERT ON business_setting_versions
+BEGIN
+ SELECT CASE WHEN NEW.version_number<>COALESCE((
+   SELECT MAX(version_number)+1 FROM business_setting_versions
+   WHERE business_id=NEW.business_id AND setting_key=NEW.setting_key
+ ),1) THEN RAISE(ABORT,'G2 version_number must be next consecutive version') END;
+ SELECT CASE WHEN NEW.effective_from<=COALESCE((
+   SELECT MAX(effective_from) FROM business_setting_versions
+   WHERE business_id=NEW.business_id AND setting_key=NEW.setting_key
+ ),-1) THEN RAISE(ABORT,'G2 effective_from must be strictly increasing') END;
+ SELECT CASE WHEN NEW.version_number=1 AND NEW.changed_by_user_id IS NULL THEN 0
+   WHEN NEW.changed_by_user_id IS NULL
+     OR (SELECT role FROM users WHERE business_id=NEW.business_id AND id=NEW.changed_by_user_id)<>'OWNER'
+     OR (SELECT status FROM users WHERE business_id=NEW.business_id AND id=NEW.changed_by_user_id)<>'ACTIVE'
+   THEN RAISE(ABORT,'G2 change actor must be ACTIVE OWNER except seed version 1') END;
+END;
+
+-- G4/G5/G6 correction pack: DEC-157/158.
+CREATE TRIGGER trg_g5_version_sequence BEFORE INSERT ON receipt_template_versions
+BEGIN
+ SELECT CASE WHEN NEW.version_number<>COALESCE((
+   SELECT MAX(version_number)+1 FROM receipt_template_versions
+   WHERE business_id=NEW.business_id AND template_id=NEW.template_id
+ ),1) THEN RAISE(ABORT,'G5 version_number must be next consecutive version') END;
+ SELECT CASE WHEN NEW.effective_from<=COALESCE((
+   SELECT MAX(effective_from) FROM receipt_template_versions
+   WHERE business_id=NEW.business_id AND template_id=NEW.template_id
+ ),-1) THEN RAISE(ABORT,'G5 effective_from must be strictly increasing') END;
+END;
+CREATE TRIGGER trg_g5_effective_until_once BEFORE UPDATE ON receipt_template_versions
+WHEN NEW.id<>OLD.id OR NEW.business_id<>OLD.business_id OR NEW.template_id<>OLD.template_id
+ OR NEW.version_number<>OLD.version_number OR NEW.template_config<>OLD.template_config
+ OR NEW.effective_from<>OLD.effective_from OR NEW.created_by_user_id IS NOT OLD.created_by_user_id
+ OR NEW.created_at<>OLD.created_at
+ OR NOT (OLD.effective_until IS NULL AND NEW.effective_until IS NOT NULL
+   AND EXISTS (SELECT 1 FROM receipt_template_versions n
+     WHERE n.business_id=OLD.business_id AND n.template_id=OLD.template_id
+       AND n.version_number=OLD.version_number+1
+       AND n.effective_from=NEW.effective_until))
+BEGIN SELECT RAISE(ABORT,'G5 version is immutable; effective_until may be set once to next version start'); END;
+CREATE TRIGGER trg_g6_template_source_validate BEFORE INSERT ON receipt_documents
+BEGIN
+ SELECT CASE WHEN NOT EXISTS (
+   SELECT 1 FROM receipt_template_versions v
+   JOIN receipt_templates t ON t.business_id=v.business_id AND t.id=v.template_id
+   WHERE v.business_id=NEW.business_id AND v.id=NEW.template_version_id
+     AND t.document_type=NEW.document_type AND t.status='ACTIVE'
+     AND v.effective_from<=NEW.issued_at
+     AND (v.effective_until IS NULL OR NEW.issued_at<v.effective_until)
+ ) THEN RAISE(ABORT,'G6 template version must match document type and issued_at interval') END;
+ SELECT CASE WHEN NEW.document_type='PAYMENT_RECEIPT'
+   AND (SELECT payment_status FROM payments WHERE business_id=NEW.business_id AND id=NEW.payment_id)<>'CONFIRMED'
+ THEN RAISE(ABORT,'G6 PAYMENT_RECEIPT requires CONFIRMED D3 payment') END;
+ SELECT CASE WHEN length(trim(NEW.document_snapshot))=0
+ THEN RAISE(ABORT,'G6 document_snapshot cannot be empty') END;
+END;
+
+-- G14 path/hash structural checks; actual copy + checksum verification is filesystem
+-- responsibility and must complete before the application marks metadata ACTIVE.
+CREATE TRIGGER trg_g14_checksum_lowercase BEFORE INSERT ON attachments
+WHEN length(NEW.checksum_sha256)<>64 OR NEW.checksum_sha256 GLOB '*[^0-9a-f]*'
+ OR length(trim(NEW.storage_path))=0
+BEGIN SELECT RAISE(ABORT,'G14 requires lowercase SHA-256 and non-empty relative app-private path'); END;
+CREATE TRIGGER trg_g14_checksum_lowercase_update BEFORE UPDATE OF checksum_sha256,storage_path ON attachments
+WHEN length(NEW.checksum_sha256)<>64 OR NEW.checksum_sha256 GLOB '*[^0-9a-f]*'
+ OR length(trim(NEW.storage_path))=0
+BEGIN SELECT RAISE(ABORT,'G14 requires lowercase SHA-256 and non-empty relative app-private path'); END;
+
+-- Deferred security/product boundaries: G21-G25 schema rows do not prove encryption,
+-- key recovery, retention, safe live-database swap, or outbox/cursor reconciliation.
