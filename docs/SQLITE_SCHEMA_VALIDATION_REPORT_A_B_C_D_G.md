@@ -32,3 +32,15 @@ Tidak dibuktikan:
 
 ## Catatan artefak yang dibackup
 PR ini membackup kontrak schema, kamus data, ERD, urutan migration, test matrix, dan laporan hasil validasi. Source SQL DDL lengkap yang dipakai untuk menghitung 86 tabel/141 index/181 trigger belum disimpan sebagai file .sql terpisah di repository. Karena itu hasil validasi bersifat bukti sesi kerja, belum reproducible dari checkout repository. Sebelum menyatakan paket DDL siap implementasi, source SQL harus dibentuk sebagai artefak versioned dan menjalani ulang seluruh validasi dari file repository. Tidak ada klaim bahwa Room migration sudah dibuat.
+
+
+## Koreksi status setelah audit Domain D/G — 15 Desember 2026
+
+Artefak source SQL kini tersedia dan diperbarui:
+- `docs/sqlite/domain_d_schema_reconstruction.sql`
+- `docs/sqlite/domain_g_schema_reconstruction.sql`
+- `docs/sqlite/validate_reconstructed_schema.py`
+
+Pernyataan lama bahwa source SQL tidak disimpan di repository sudah tidak berlaku. Namun laporan angka lama (86 tabel/141 index/181 trigger dan status structural/behavioral PASS) berasal dari snapshot sebelumnya. Karena DDL dan validator telah berubah, angka tersebut **HISTORICAL — NOT RE-VERIFIED** sampai script dijalankan ulang dari checkout `main`.
+
+Validator telah ditambah cross-check kontrak DEC-108/149/157–162 dan ekspektasi FK D4. Belum ada hasil eksekusi baru yang diklaim pada addendum ini. Room v11, migration v11→v12/v12→v13/v13→v14, schema export, upgrade database nyata, CI, dan uji fisik tetap OPEN.
