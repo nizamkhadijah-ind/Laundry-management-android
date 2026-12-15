@@ -67,7 +67,7 @@ REQUIRED_TRIGGERS = {
     "trg_d12_refund_order_limit_insert","trg_d12_refund_order_limit_update","trg_d7_immutable_source_update",
     "trg_d8_source_account_insert","trg_d8_source_account_update","trg_d3a_settlement_complete",
     "trg_d3a_cancel_guard","trg_g1_owner_update","trg_g1_key_allowlist_insert","trg_g1_key_allowlist_update","trg_g2_key_allowlist_insert","trg_g2_version_sequence","trg_g5_version_sequence",
-    "trg_g6_template_source_validate","trg_g14_checksum_lowercase","trg_d5_no_update","trg_d5_no_delete","trg_d6_no_update","trg_d6_no_delete","trg_d3_initial_state","trg_d3a_state_transition","trg_d12_initial_state","trg_d12_owner_approval","trg_d23_initial_state","trg_d23_state_transition","trg_d23_approval_validate","trg_g5_no_delete","trg_g1_current_matches_latest_version","trg_g5_effective_until_once","trg_g14_reject_dot_paths","trg_d3_payment_facts_immutable","trg_d3a_terminal_immutable","trg_d3a_no_direct_terminal_insert","trg_d3_non_cash_no_change_insert","trg_d3_non_cash_no_change_update","trg_d7_source_amount","trg_d4_allocation_limit_insert_order","trg_d4_allocation_limit_update_state","trg_d12_requires_order_attribution_insert","trg_d12_requires_order_attribution_update","trg_d12_order_source_validate","trg_d12_order_source_validate_update",
+    "trg_g6_template_source_validate","trg_g14_checksum_lowercase","trg_d5_no_update","trg_d5_no_delete","trg_d6_no_update","trg_d6_no_delete","trg_d3_initial_state","trg_d3a_state_transition","trg_d12_initial_state","trg_d12_owner_approval","trg_d23_initial_state","trg_d23_state_transition","trg_d23_approval_validate","trg_g5_no_delete","trg_g1_current_matches_latest_version","trg_g5_effective_until_once","trg_g14_reject_dot_paths","trg_d3_payment_facts_immutable","trg_d3a_terminal_immutable","trg_d3a_no_direct_terminal_insert","trg_d3_non_cash_no_change_insert","trg_d3_non_cash_no_change_update","trg_d7_source_amount","trg_d4_allocation_limit_insert_order","trg_d4_allocation_limit_update_state","trg_d12_requires_order_attribution_insert","trg_d12_requires_order_attribution_update","trg_d12_order_source_validate","trg_d12_order_source_validate_update","trg_d16_topup_requires_confirmed_payment","trg_d19_topup_requires_confirmed_payment",
 }
 MIN_FK = 190
 MIN_CHECK = 220
@@ -171,6 +171,14 @@ def assert_expected_inventory(db):
                      "ACCOUNT_TRANSFER","ACCOUNT_ADJUSTMENT","OWNER_FUNDING","CASH_COUNT","SUPPLIER_PAYMENT"):
         if doc_type not in g3_sql:
             raise SystemExit(f"FAIL G3 DEC-157 allowlist missing {doc_type}")
+    d3a_sql = db.execute("SELECT sql FROM sqlite_master WHERE type='trigger' AND name='trg_d3a_settlement_complete'").fetchone()[0]
+    if "customer_deposit_transactions" not in d3a_sql or "customer_credit_transactions" not in d3a_sql:
+        raise SystemExit("FAIL D3A must support deposit/credit-only settlement completion")
+    for table in ("customer_deposit_transactions","customer_credit_transactions"):
+        sql = db.execute("SELECT sql FROM sqlite_master WHERE type='table' AND name=?", (table,)).fetchone()[0]
+        if "settlement_id IS NOT NULL" not in sql:
+            raise SystemExit(f"FAIL {table} TOP_UP/PAYMENT settlement linkage missing")
+    print("PASS D3A deposit/credit-only settlement linkage")
     print("PASS G3 DEC-157 allowlist cross-check")
     print("PASS Domain D/G decision-to-DDL contract cross-check")
     for table in expected:
