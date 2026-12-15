@@ -67,7 +67,7 @@ REQUIRED_TRIGGERS = {
     "trg_d12_refund_order_limit_insert","trg_d12_refund_order_limit_update","trg_d7_immutable_source_update",
     "trg_d8_source_account_insert","trg_d8_source_account_update","trg_d3a_settlement_complete",
     "trg_d3a_cancel_guard","trg_g1_owner_update","trg_g1_key_allowlist_insert","trg_g1_key_allowlist_update","trg_g2_key_allowlist_insert","trg_g2_version_sequence","trg_g5_version_sequence",
-    "trg_g6_template_source_validate","trg_g14_checksum_lowercase",
+    "trg_g6_template_source_validate","trg_g14_checksum_lowercase","trg_d5_no_update","trg_d5_no_delete","trg_d6_no_update","trg_d6_no_delete","trg_d3_initial_state","trg_d3a_state_transition","trg_d12_initial_state","trg_d12_owner_approval","trg_g5_no_delete",
 }
 MIN_FK = 190
 MIN_CHECK = 220
@@ -159,6 +159,14 @@ def assert_expected_inventory(db):
     ):
         if not db.execute("SELECT 1 FROM sqlite_master WHERE type='index' AND name=?", (name,)).fetchone():
             raise SystemExit(f"FAIL required unique index missing: {name}")
+    g3_sql = "\\n".join(row[0] or "" for row in db.execute(
+        "SELECT sql FROM sqlite_master WHERE type='trigger' AND name IN ('trg_g3_validate_insert','trg_g3_validate_update')"
+    ))
+    for doc_type in ("SETTLEMENT","REFUND","RECEIVABLE","DEPOSIT_TRANSFER","CREDIT_TRANSFER",
+                     "ACCOUNT_TRANSFER","ACCOUNT_ADJUSTMENT","OWNER_FUNDING","CASH_COUNT","SUPPLIER_PAYMENT"):
+        if doc_type not in g3_sql:
+            raise SystemExit(f"FAIL G3 DEC-157 allowlist missing {doc_type}")
+    print("PASS G3 DEC-157 allowlist cross-check")
     print("PASS Domain D/G decision-to-DDL contract cross-check")
     for table in expected:
         seen_unique = set()
