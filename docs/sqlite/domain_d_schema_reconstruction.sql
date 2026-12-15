@@ -165,7 +165,6 @@ CREATE TABLE `payment_deposit_allocations` (
   UNIQUE (`business_id`, `id`)
   ,CHECK (allocated_amount>0)
   ,UNIQUE (business_id,payment_id,deposit_transaction_id)
-  ,UNIQUE (business_id,deposit_transaction_id)
   ,FOREIGN KEY (business_id,payment_id) REFERENCES payments (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
   ,FOREIGN KEY (business_id,deposit_transaction_id) REFERENCES customer_deposit_transactions (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION DEFERRABLE INITIALLY DEFERRED
 );
@@ -181,7 +180,6 @@ CREATE TABLE `payment_credit_allocations` (
   UNIQUE (`business_id`, `id`)
   ,CHECK (allocated_amount>0)
   ,UNIQUE (business_id,payment_id,credit_transaction_id)
-  ,UNIQUE (business_id,credit_transaction_id)
   ,FOREIGN KEY (business_id,payment_id) REFERENCES payments (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
   ,FOREIGN KEY (business_id,credit_transaction_id) REFERENCES customer_credit_transactions (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION DEFERRABLE INITIALLY DEFERRED
 );
