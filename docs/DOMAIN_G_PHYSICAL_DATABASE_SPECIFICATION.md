@@ -201,3 +201,28 @@ DOC-036 `docs/TECHNICAL_FINALIZATION_DECISIONS_A-H.md` dan DEC-107–115 pada De
 - G2 tidak pernah di-update untuk menutup versi lama. `effective_until` dihitung dari versi berikutnya; seluruh histori tetap immutable.
 - Catatan histori 11 Desember 2026 (nomor migration superseded oleh DEC-127): M1-08/G3 menggunakan migration 7→8; M1-07/G1-G2 menggunakan migration 11→12.
 - Acceptance M107-01–M107-20 didefinisikan di DOC-044; seluruhnya masih harus diuji. M1-07 belum TECH-VERIFIED.
+
+
+## Addendum finalisasi nota M5-A — 15 Desember 2026 (DEC-157/158)
+
+### G4 receipt_templates
+- Untuk M5-A, document_type hanya ORDER_RECEIPT atau PAYMENT_RECEIPT. OTHER tetap dinonaktifkan sesuai DEC-111/DOC-036.
+- Partial UNIQUE satu default ACTIVE per business dan document_type tetap berlaku.
+- Template nonaktif tidak dipakai untuk dokumen baru; histori G5/G6 tetap dipertahankan.
+
+### G5 receipt_template_versions
+- Setiap versi mempunyai version_number unik per template, effective_from, template_config tervalidasi dengan schema_version, actor, dan timestamp.
+- template_config dan identitas versi immutable setelah dibuat. effective_until adalah metadata penutupan versi: boleh diisi satu kali ketika versi baru menggantikan versi lama, tidak boleh diubah lagi. Pemilihan versi untuk dokumen memakai interval effective_from/effective_until dan harus menghasilkan tepat satu versi pada issued_at.
+- G6 wajib mereferensikan versi G5 yang sesuai business dan document_type G4. Validasi type compatibility dilakukan melalui composite FK yang tersedia atau trigger DB-side; tidak boleh hanya validasi UI.
+
+### G6 receipt_documents
+- Enum M5-A hanya ORDER_RECEIPT dan PAYMENT_RECEIPT; OTHER tidak boleh disimpan.
+- CHECK source: ORDER_RECEIPT mewajibkan order_id NOT NULL dan payment_id NULL; PAYMENT_RECEIPT mewajibkan payment_id NOT NULL dan order_id NULL. Tepat satu source wajib.
+- ORDER_RECEIPT mengacu ke B10 dan merupakan snapshot informasi pesanan, bukan bukti uang diterima. PAYMENT_RECEIPT mengacu ke satu D3 CONFIRMED; PENDING/REJECTED tidak dapat diterbitkan sebagai nota pembayaran.
+- document_number menggunakan G3 RECEIPT. Satu settlement multi-metode dapat menghasilkan beberapa PAYMENT_RECEIPT, masing-masing untuk satu D3.
+- document_snapshot wajib menyimpan schema_version, document_type, source ID/nomor, template_id, template_version_id, identitas usaha/pelanggan, rincian harga/pembayaran yang relevan pada waktu terbit, waktu terbit, dan metadata render. Isi snapshot tidak boleh bergantung pada data/template mutable saat reprint.
+- G6 INSERT final hanya sekali; UPDATE/DELETE ditolak trigger. Reprint/share/print/PDF menggunakan snapshot tersimpan, tidak membuat dokumen baru kecuali pengguna secara eksplisit menerbitkan dokumen baru.
+- file_attachment_id nullable FK tenant-aware ke G14. Karena FK ini ada, G14 harus tersedia sebelum G6 dibuat pada migration M5-A.
+- WhatsApp intent opened bukan bukti pesan terkirim. Kegagalan PDF/printer/WhatsApp tidak boleh mengubah snapshot atau mengulang transaksi pembayaran; retry output memakai G6 yang sama.
+
+**Whitelist source final M5-A:** ORDER_RECEIPT → B10 orders; PAYMENT_RECEIPT → D3 payments. Tidak ada polymorphic FK dan tidak ada OTHER.
