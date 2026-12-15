@@ -44,7 +44,8 @@ Tambahan test wajib setelah koreksi rekonstruksi:
 - D4+D5+D6 aggregate under/at/over net_received_amount; over-allocation concurrent dan rollback.
 - D16/D19 TOP_UP harus dari D3 CONFIRMED; D5/D6 exact one-to-one match; retry tidak membuat top-up ganda.
 - D16/D19 TRANSFER harus tepat dua ledger entry OUT/IN yang sama nominal dan tenant; source/destination berbeda; transfer tidak membuat D7/D8.
-- D17 transfer_number harus unik per business, memakai G3 DEPOSIT_TRANSFER, dan dialokasikan atomik dengan header; retry idempotent tidak mengonsumsi nomor baru.
+- D17 harus menolak transfer_number duplikat per business dan idempotency_key duplikat; completion tanpa pasangan OUT/IN harus gagal; completion valid harus mempertahankan saldo source/destination dan header COMPLETED immutable.
+- D17 transfer_number harus memakai G3 DEPOSIT_TRANSFER; uji allocator G3 + insert header dalam satu transaksi, rollback tidak boleh meninggalkan header atau mengonsumsi nomor committed; retry idempotent tidak mengonsumsi nomor baru.
 - D16/D19 reversal penuh, satu kali, same ledger account, opposite direction; partial/duplicate/cross-account reversal ditolak.
 - D7 tepat satu source, unique source dan idempotency, source/type/amount/direction match; D20 source non-NULL ditolak.
 - D8 account, direction, amount, dan posting cardinality match D7; duplicate posting dan wrong account ditolak.
@@ -53,7 +54,7 @@ Tambahan test wajib setelah koreksi rekonstruksi:
 - D22 owner approval dan cap modal/pinjaman; D23 petty cash, zero variance, shortage/surplus, rejection, dan satu adjustment maksimum.
 
 **Domain G**
-- G1/G2 OWNER aktif, tenant-negative, canonical no-op, version consecutive, effective_from strictly increasing, G1/G2 pairing, append-only.
+- G1/G2 OWNER aktif, tenant-negative, canonical no-op, version consecutive, effective_from strictly increasing, G1/G2 pairing, append-only. Uji DAO transaction: insert G2 + update G1 atomik; rollback salah satu langkah tidak boleh meninggalkan current/history mismatch; direct write bypass harus ditolak oleh repository boundary.
 - G4 OTHER ditolak; partial unique default active per type.
 - G5 config/schema_version, version ordering, interval boundary, close effective_until tepat sekali, immutability.
 - G6 template/type/time compatibility, ORDER_RECEIPT source B10, PAYMENT_RECEIPT hanya D3 CONFIRMED, snapshot immutability, duplicate number.
