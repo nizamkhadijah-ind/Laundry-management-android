@@ -81,7 +81,7 @@ Keputusan teknis:
 financial_accounts, payment_methods, payment_settlements, payments, payment_order_allocations, payment_deposit_allocations, payment_credit_allocations, financial_transactions, account_transactions, account_adjustments, expense_categories, expenses, expense_payment_allocations, refunds, receivables, receivable_write_offs, customer_deposits, customer_deposit_transactions, customer_deposit_transfers, customer_credits, customer_credit_transactions, customer_credit_transfers, account_transfers, owner_funding_transactions, cash_counts.
 
 Keputusan teknis:
-- D7 financial_transactions wajib mengisi tepat satu dari tujuh FK sumber. Partial UNIQUE index membatasi satu D7 per sumber.
+- D7 financial_transactions wajib mengisi tepat satu dari enam FK sumber aktif. supplier_payment_id tetap nullable reserved dan wajib NULL sampai F6/D20 tersedia. Partial UNIQUE index membatasi satu D7 per sumber aktif.
 - D8 account_transactions adalah posting rekening. Transfer rekening mempunyai satu D7 dan tepat dua D8 (OUT sumber, IN tujuan) dengan nominal identik.
 - D4/D5/D6 adalah alokasi penggunaan uang yang sudah diterima; tidak membuat posting D7/D8 baru.
 - D5/D6 menunjuk tepat satu D16/D19 TOP_UP. FK dari D5/D6 ke ledger wajib DEFERRABLE INITIALLY DEFERRED agar keduanya dibuat dalam satu transaksi.
