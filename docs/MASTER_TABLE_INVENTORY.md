@@ -1,6 +1,6 @@
 # Master Table Inventory — Zamira Wash
 
-**Baseline aktif: 178 identitas fisik (146 LOCAL+32 SERVER), 177 nama berbeda.** Satu kandidat `app_update_records` dicatat terpisah dan tidak dihitung karena belum ada sumber persetujuan pengguna atau definisi DD.
+**Baseline identitas setelah C16: 179 identitas fisik (147 LOCAL+32 SERVER), 178 nama berbeda. C16 telah diimplementasikan pada Room v11; CI #710 PASS.** Satu kandidat `app_update_records` dicatat terpisah dan tidak dihitung karena belum ada sumber persetujuan pengguna atau definisi DD.
 
 **Kunci identitas:** `(database, table_name)`, bukan nama tabel saja. Nama yang sama pada database lokal dan server dapat mewakili dua tabel fisik berbeda jika fungsi dan database-nya berbeda.
 
@@ -632,3 +632,13 @@ Rekonsiliasi Domain A/B/D/E:
 DEC-146 menambahkan idempotency_key + payload_hash pada C5/C7/C11/C13/C15 agar retry offline/force-close tidak membuat duplikasi; canonical Data Dictionary dan DOC-049/DOC-050 harus mengikuti.
 
 Status dokumen: business/permission/payment ownership sudah direkonsiliasi; field-level schema/parent-key/DAO/index dan runtime masih perlu TECH-VERIFY. Dokumen ini bukan bukti implementasi atau acceptance.
+
+## Addendum inventaris C16 dan baseline terencana — 15 Desember 2026
+
+| Identitas | Domain | Database | ID DD | Klasifikasi | Fase | Status |
+|---|---|---|---|---|---|---|
+| order_handover_cancellations | C | LOCAL | C16 | MVP Inti | Migration v10→v11 (post-v10 M4 correction) | IMPLEMENTED IN ROOM v11; CI #710 PASS; PHYSICAL ACCEPTANCE PENDING |
+
+Baseline identitas setelah implementasi C16: 179 identitas fisik = 147 LOCAL + 32 SERVER; 178 nama tabel berbeda. Domain C menjadi 16 identitas (C1–C16). Angka 178/146/32 dan Domain C=15 pada audit sebelumnya tetap snapshot historis sebelum C16.
+
+C16 tidak termasuk 13 tabel Domain C pada schema v10 (C1–C8 dan C11–C15). C16 telah tercatat pada Room schema v11 dan migration v10→v11; CI #710 sukses. Physical migration acceptance pada database v10 nyata tetap pending. Kandidat app_update_records tetap tidak dihitung.
