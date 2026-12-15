@@ -253,3 +253,11 @@ Kedua ledger harus memiliki transaction_type TRANSFER karena D17/D19A menghasilk
 ### Addendum DEC-159 — D4 cross-customer approval
 
 D4 menyimpan approval_required, allocation_status, requested_by_user_id, approved_by_user_id, approved_at, dan approval_reason. Alokasi lintas pelanggan/payer berbeda dibuat PENDING dan mereservasi nominal; tidak dihitung pada B10.payment_status sampai Owner menyetujui. Rejection melepas reservasi tanpa menghapus histori. Approval/rejection, D4 state, B10 recalculation, settlement, dan A6 audit satu transaksi atomik. Owner boleh menjadi requester dan approver pada usaha satu orang; identitas keduanya tetap disimpan. M5-A menolak cross-customer; M5-B mengaktifkan mekanisme ini. Ini menutup kontrak spesifikasi D-ALLOC-01; TECH-VERIFY tetap OPEN.
+
+
+### Addendum DEC-160–162 — state constraints, D20 dependency, seed
+
+- D4 PENDING/CONFIRMED mereservasi nominal; hanya CONFIRMED masuk B10.payment_status. REJECTED/REVERSED melepas reservasi. CHECK approval_required mengikuti DEC-160.
+- D7.supplier_payment_id adalah reserved nullable tanpa FK dan wajib NULL sampai F6/D20 tersedia. D20 tidak dibuat sebagai placeholder; migration masa depan menambahkan composite FK melalui rebuild D7.
+- v11→v12 seed CASH_MAIN + CASH method per business. v13→v14 seed dua default G4/G5 template versions. Seed adalah konfigurasi minimum, bukan transaksi dummy.
+- D17 transfer_number menggunakan G3 DEPOSIT_TRANSFER sesuai DEC-157.
