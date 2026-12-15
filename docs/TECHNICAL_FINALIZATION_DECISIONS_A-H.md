@@ -248,3 +248,8 @@ Kedua ledger harus memiliki transaction_type TRANSFER karena D17/D19A menghasilk
 - Setiap D6 payment_credit_allocations menunjuk tepat satu D19 TOP_UP melalui credit_transaction_id; business_id, payment_id = D19.source_payment_id, dan allocated_amount = D19.amount harus cocok. UNIQUE(business_id,credit_transaction_id) mencegah satu ledger top-up dialokasikan dua kali.
 - Terapkan partial UNIQUE (business_id,source_payment_id,deposit_id) pada D16 baris TOP_UP dan partial UNIQUE (business_id,source_payment_id,credit_id) pada D19 baris TOP_UP. Ini mencegah retry menggandakan top-up ke akun yang sama, tetapi tetap mengizinkan satu payment dibagi ke beberapa akun.
 - Konfirmasi D3, D5/D6 allocation, D16/D19 TOP_UP, dan settlement harus atomik. Gagal pada salah satu langkah me-rollback seluruh proses. D5/D6 dan D16/D19 tidak menghasilkan D7/D8 tambahan.
+
+
+### Addendum DEC-159 — D4 cross-customer approval
+
+D4 menyimpan approval_required, allocation_status, requested_by_user_id, approved_by_user_id, approved_at, dan approval_reason. Alokasi lintas pelanggan/payer berbeda dibuat PENDING dan mereservasi nominal; tidak dihitung pada B10.payment_status sampai Owner menyetujui. Rejection melepas reservasi tanpa menghapus histori. Approval/rejection, D4 state, B10 recalculation, settlement, dan A6 audit satu transaksi atomik. Owner boleh menjadi requester dan approver pada usaha satu orang; identitas keduanya tetap disimpan. M5-A menolak cross-customer; M5-B mengaktifkan mekanisme ini. Ini menutup kontrak spesifikasi D-ALLOC-01; TECH-VERIFY tetap OPEN.
