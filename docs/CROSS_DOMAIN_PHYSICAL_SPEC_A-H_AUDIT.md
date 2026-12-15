@@ -44,7 +44,7 @@
 ### 2.4 Payment/settlement/refund (B/C/D/G)
 - D3A settlement mengelompokkan pembayaran; D3 payments hanya uang nyata diterima; D4/D5/D6 adalah alokasi tujuan, bukan cash receipts.
 - B10 payment_status derived dari valid allocation dan obligation; tidak boleh diedit manual.
-- D7 tepat satu dari tujuh source FK; D8 account posting sesuai source. Alokasi D4/D5/D6 tidak membuat D7 baru.
+- D7 tepat satu dari enam source FK aktif; supplier_payment_id reserved NULL sampai F6/D20. D8 account posting sesuai source. Alokasi D4/D5/D6 tidak membuat D7 baru.
 - C payment override hanya mengikuti authorization policy; override tidak mengubah ledger atau payment_status.
 - Refund C incident → D12; hanya refund PAID membuat D7/D8 OUT.
 - G3 sequence allocation untuk payment/refund/receipt harus atomik dengan dokumen sumber.
