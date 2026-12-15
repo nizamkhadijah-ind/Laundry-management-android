@@ -216,7 +216,7 @@ Uji fisik:
 - DEC-154: upgrade v9→v10 ditolak atomik bila masih ada order aktif; selesaikan/batalkan order aktif pada versi v9 dan verifikasi backup sebelum upgrade.
 - Uji akun Owner/Cashier/Production serta histori setelah aplikasi dibuka kembali.
 
-**Migration M4:** Room v9→v10. Dilarang mengubah migration v1–v9. Lihat DOC-051.
+**Migration M4:** Domain C awal (C1–C8/C11–C15) menggunakan Room v9→v10 sesuai DOC-051 dan DEC-154. Migration lanjutan v10→v11 khusus C16 `order_handover_cancellations` (DEC-156); C16 tidak digabung ke v9→v10. Baseline Room aktif kini v11. Migration v1→v11 bersifat immutable dan tidak boleh diubah/di-renumber. Gate upgrade v9→v10 untuk order aktif tetap wajib diuji sesuai DEC-154; acceptance v10→v11 diuji terpisah sesuai DEC-156.
 
 ## M5 — Keuangan MVP dan nota (sub-milestone bertahap)
 
