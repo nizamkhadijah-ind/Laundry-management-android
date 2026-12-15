@@ -2077,6 +2077,7 @@ Mencatat pemindahan deposit antar pelanggan.
 | ---------------------- | ------- | --------- |
 | id                     | TEXT    | PK        |
 | business_id            | TEXT    | Wajib, FK ke businesses |
+| transfer_number        | TEXT    | Wajib; G3 DEPOSIT_TRANSFER; unik per business_id |
 | source_deposit_id      | TEXT    | FK        |
 | destination_deposit_id | TEXT    | FK        |
 | amount                 | INTEGER | Rupiah    |
