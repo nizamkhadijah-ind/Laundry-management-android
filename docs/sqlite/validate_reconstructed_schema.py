@@ -506,7 +506,7 @@ def main():
     expect_failure("G14 rejects SAF URI as permanent storage path", lambda: db.execute("""INSERT INTO attachments
       (id,business_id,file_name,mime_type,file_size_bytes,storage_path,checksum_sha256,attachment_type,status,created_at)
       VALUES ('att-x','biz-a','x.jpg','image/jpeg',1,'content://provider/x','aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa','PHOTO','ACTIVE',1)"""),
-      "CHECK constraint failed")
+      "G14 storage_path must be a normalized relative app-private path")
     expect_failure("G22 ATTACHMENT requires attachment_id", lambda: db.execute("""INSERT INTO backup_files
       (id,business_id,backup_job_id,attachment_id,file_category,file_path,file_size_bytes,checksum_sha256,encryption_version,created_at)
       VALUES ('bf-x','biz-a','missing',NULL,'ATTACHMENT','x',1,'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',1,1)"""),
