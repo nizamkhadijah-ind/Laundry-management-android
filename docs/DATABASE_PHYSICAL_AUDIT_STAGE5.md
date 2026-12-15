@@ -148,3 +148,8 @@ Artefak yang diperbarui:
 - D20/F6 and G18/G19/G13→E26: DEFERRED.
 
 **Putusan:** D/G tidak dinyatakan TECH-VERIFIED atau READY FOR ROOM IMPLEMENTATION. Koreksi DDL rekonstruksi mengurangi gap keputusan dan constraint yang diketahui, tetapi validator desktop harus dijalankan ulang dan hasilnya diaudit sebelum migration dirancang. Setelah itu baru implementasi Room mengikuti urutan v11→v12, v12→v13, v13→v14. Global schema freeze tetap NOT PASSED.
+
+
+### 17A. Recheck integritas source setelah cleanup trigger
+
+Static scan gabungan A/B/C/D/G memastikan 86 deklarasi tabel sesuai inventory, tidak ada nama trigger duplikat, tidak ada nama index duplikat pada D/G, dan seluruh REQUIRED_TRIGGERS tersedia. Duplikasi trigger yang ditemukan pada pass awal Domain D telah dibersihkan. Ini bukan SQL execution atau behavioral validation; status validator desktop tetap NOT RUN dan TECH-VERIFY tetap OPEN.
