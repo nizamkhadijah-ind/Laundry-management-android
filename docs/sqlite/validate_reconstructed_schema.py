@@ -490,6 +490,61 @@ def main():
       VALUES ('tr-x','biz-a','T-1','same','same',100,0,'PENDING','user-a',1,'tr-idem')"""),
       "CHECK constraint failed")
 
+    # D17: verify transfer identity, idempotency, paired ledger rows, and terminal immutability.
+    db.execute("""INSERT INTO customer_deposits
+      (id,business_id,customer_id,deposit_number,status,created_at,updated_at)
+      VALUES ('deposit-a','biz-a','cust-a','DEP-A','ACTIVE',1,1)""")
+    db.execute("""INSERT INTO customer_deposits
+      (id,business_id,customer_id,deposit_number,status,created_at,updated_at)
+      VALUES ('deposit-b','biz-a','cust-a','DEP-B','ACTIVE',1,1)""")
+    db.execute("""INSERT INTO customer_deposit_transactions
+      (id,business_id,deposit_id,transaction_type,direction,amount,reason,created_by_user_id,created_at)
+      VALUES ('deposit-seed','biz-a','deposit-a','ADJUSTMENT','IN',500,'validator seed','user-a',1)""")
+    db.execute("""INSERT INTO customer_deposit_transfers
+      (id,business_id,transfer_number,source_deposit_id,destination_deposit_id,amount,reason,
+       transfer_status,idempotency_key,approved_by_user_id,created_at)
+      VALUES ('deposit-transfer-a','biz-a','DTR-000001','deposit-a','deposit-b',200,'validator transfer',
+       'PENDING','deposit-transfer-idem-a','user-a',2)""")
+    expect_failure("D17 rejects duplicate transfer_number per business", lambda: db.execute("""INSERT INTO customer_deposit_transfers
+      (id,business_id,transfer_number,source_deposit_id,destination_deposit_id,amount,reason,
+       transfer_status,idempotency_key,approved_by_user_id,created_at)
+      VALUES ('deposit-transfer-duplicate-number','biz-a','DTR-000001','deposit-a','deposit-b',10,'duplicate number',
+       'PENDING','deposit-transfer-idem-b','user-a',3)"""),
+      "UNIQUE constraint failed")
+    expect_failure("D17 rejects duplicate idempotency key", lambda: db.execute("""INSERT INTO customer_deposit_transfers
+      (id,business_id,transfer_number,source_deposit_id,destination_deposit_id,amount,reason,
+       transfer_status,idempotency_key,approved_by_user_id,created_at)
+      VALUES ('deposit-transfer-duplicate-idem','biz-a','DTR-000002','deposit-a','deposit-b',10,'duplicate idem',
+       'PENDING','deposit-transfer-idem-a','user-a',3)"""),
+      "UNIQUE constraint failed")
+    db.execute("""INSERT INTO customer_deposit_transactions
+      (id,business_id,deposit_id,transaction_type,direction,amount,deposit_transfer_id,created_by_user_id,created_at)
+      VALUES ('deposit-transfer-out','biz-a','deposit-a','TRANSFER','OUT',200,'deposit-transfer-a','user-a',3)""")
+    db.execute("""INSERT INTO customer_deposit_transactions
+      (id,business_id,deposit_id,transaction_type,direction,amount,deposit_transfer_id,created_by_user_id,created_at)
+      VALUES ('deposit-transfer-in','biz-a','deposit-b','TRANSFER','IN',200,'deposit-transfer-a','user-a',3)""")
+    db.execute("UPDATE customer_deposit_transfers SET transfer_status='COMPLETED' WHERE id='deposit-transfer-a'")
+    balances = db.execute("""SELECT deposit_id,SUM(CASE direction WHEN 'IN' THEN amount ELSE -amount END)
+      FROM customer_deposit_transactions WHERE business_id='biz-a' AND deposit_id IN ('deposit-a','deposit-b')
+      GROUP BY deposit_id ORDER BY deposit_id""").fetchall()
+    if balances != [('deposit-a',300),('deposit-b',200)]:
+        raise SystemExit(f"FAIL D17 transfer ledger balances: {balances}")
+    expect_failure("D17 completed transfer is immutable", lambda: db.execute(
+      "UPDATE customer_deposit_transfers SET reason='tampered' WHERE id='deposit-transfer-a'"),
+      "completed deposit transfer is immutable")
+    db.execute("""INSERT INTO customer_deposit_transfers
+      (id,business_id,transfer_number,source_deposit_id,destination_deposit_id,amount,reason,
+       transfer_status,idempotency_key,approved_by_user_id,created_at)
+      VALUES ('deposit-transfer-incomplete','biz-a','DTR-000003','deposit-a','deposit-b',50,'incomplete pair',
+       'PENDING','deposit-transfer-idem-c','user-a',4)""")
+    db.execute("""INSERT INTO customer_deposit_transactions
+      (id,business_id,deposit_id,transaction_type,direction,amount,deposit_transfer_id,created_by_user_id,created_at)
+      VALUES ('deposit-transfer-incomplete-out','biz-a','deposit-a','TRANSFER','OUT',50,'deposit-transfer-incomplete','user-a',5)""")
+    expect_failure("D17 rejects completion without matching OUT/IN pair", lambda: db.execute(
+      "UPDATE customer_deposit_transfers SET transfer_status='COMPLETED' WHERE id='deposit-transfer-incomplete'"),
+      "completed deposit transfer requires matching OUT/IN pair")
+    print("PASS D17 transfer_number uniqueness, idempotency, paired ledger, balance, and immutability")
+
     expect_failure("G21 rejects direct COMPLETED backup insert", lambda: db.execute("""INSERT INTO backup_jobs
       (id,business_id,backup_type,backup_scope,status,completed_at,manifest_checksum,created_at)
       VALUES ('backup-direct','biz-a','MANUAL','FULL','COMPLETED',2,'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',1)"""),
