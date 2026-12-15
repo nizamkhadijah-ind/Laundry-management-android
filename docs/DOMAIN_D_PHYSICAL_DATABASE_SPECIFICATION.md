@@ -261,3 +261,46 @@ B10.payment_status adalah representasi pembayaran efektif bersih untuk order, bu
 Domain C tetap menggunakan payment_status terkini sebagai payment gate sebelum handover. Owner override tetap merupakan pengecualian operasional dan tidak mengubah perhitungan atau ledger Domain D.
 
 **Batas verifikasi:** formula dan ownership kini specification-resolved melalui DEC-149. Trigger/use-case transaction, concurrency, D12 attribution constraints, dan migration/runtime behavior masih wajib dibuktikan melalui DDL, automated tests, serta uji fisik; tidak ada TECH-VERIFY PASS yang diklaim.
+
+
+## Addendum finalisasi M5 — 15 Desember 2026 (DEC-157/158)
+
+Addendum ini mengesampingkan status residual yang lebih lama pada DOC-030 jika bertentangan; histori temuan lama tetap dipertahankan.
+
+### A. Baseline dan dependency
+- Domain D berisi tepat 26 identitas fisik LOCAL: 25 MVP Inti dan D20 MVP Lanjutan. D1–D19A dan D21–D23 dibuat pada migration Domain D v11→v12; D20 menunggu F6 dan tidak dibuat sebagai placeholder.
+- D1 financial_accounts adalah dependency runtime M5-A, bukan hanya M5-D. M5-A wajib mempunyai minimal satu akun CASH ACTIVE default. Pengelolaan multi-akun lengkap tetap M5-D.
+- D1.opening_balance adalah basis saldo awal immutable. Nilai ini tidak boleh dibuat ulang sebagai D8A OPENING_BALANCE pada saat setup. D8A OPENING_BALANCE hanya untuk koreksi saldo awal setelah akun terbentuk.
+
+### B. D3A/D3/D4 — kontrak M5-A
+- D3A.settlement_number memakai G3 document_type=SETTLEMENT; D3.payment_number memakai PAYMENT. G3 allowlist tambahan mengikuti DEC-157; invariant DEC-137 lainnya tetap.
+- D3A dan D3 wajib menyimpan payload_hash SHA-256 lowercase 64 hex bersama idempotency_key. Key sama + hash sama mengembalikan hasil sebelumnya; key sama + hash berbeda ditolak sebagai IDEMPOTENCY_CONFLICT. Hash dihitung dari payload kanonis yang mencakup tenant, source/target, nominal, metode, akun, payer, dan komponen settlement.
+- D4 wajib UNIQUE(business_id,payment_id,order_id), selain UNIQUE(business_id,id). Retry pada pasangan sama dengan nominal/payload sama adalah replay; nominal berbeda adalah conflict, bukan update diam-diam.
+- D5 wajib UNIQUE(business_id,payment_id,deposit_transaction_id). D6 wajib UNIQUE(business_id,payment_id,credit_transaction_id). Total D4+D5+D6 per payment tidak boleh melebihi D3.net_received_amount; validasi dan insert satu transaksi atomik.
+- D3 CONFIRMED wajib mempunyai tepat satu D7 PAYMENT dan satu D8 IN. D3 PENDING/REJECTED tidak boleh mempunyai D7/D8 atau D4/D5/D6. D7.amount dan D8.amount harus sama dengan D3.net_received_amount, bukan received_amount bruto jika ada kembalian.
+- CASH dikonfirmasi ketika pengguna menyimpan pembayaran secara eksplisit; non-tunai PENDING sampai verifikasi manual oleh pengguna berpermission. Non-tunai tidak boleh memiliki change_amount. D3.financial_account_id wajib menunjuk akun ACTIVE yang sesuai konfigurasi metode; jika D2.default_account_id NULL, akun harus dipilih eksplisit.
+- Pada M5-A satu settlement hanya boleh mengalokasikan ke satu order/debitur. Beberapa D3 dalam settlement yang sama boleh mewakili beberapa metode untuk order tersebut. Cross-order/customer dan payer pihak ketiga penuh mengikuti M5-B. D5/D6 schema tersedia tetapi pemakaian saldo deposit/kredit menunggu M5-C.
+- Settlement OPEN selama ada komponen PENDING atau alokasi belum selesai; COMPLETED bila semua komponen terminal, sedikitnya satu CONFIRMED, dan seluruh penerimaan CONFIRMED sudah dialokasikan secara sah. CANCELLED hanya bila belum ada komponen CONFIRMED, posting, atau alokasi. Settlement yang sudah mempunyai uang CONFIRMED tidak boleh dibatalkan dengan menghapus histori; penyelesaiannya memerlukan alokasi, refund, atau reversal sah.
+
+### C. Reversal, refund, dan saldo rekening
+- Reversal D3 adalah void administratif untuk pembayaran yang tidak sah dan bukan pengembalian uang aktual. D3 dan D7 berubah ke REVERSED dalam transaksi atomik; D8 asli tidak dihapus dan tetap dapat diaudit, tetapi tidak masuk saldo efektif karena parent D7.status bukan POSTED. A6 mencatat actor, timestamp, reason, dan entity reference.
+- D3 tidak boleh direverse penuh bila ada D12 refund berstatus PAID. Uang yang benar-benar dikembalikan wajib melalui D12 PAID, D7 REFUND OUT, dan D8 OUT. D12 partial refund tetap mengurangi net paid sesuai DEC-149.
+- Saldo akun = D1.opening_balance + SUM(D8.amount bertanda direction) untuk D8 yang parent D7.status=POSTED. D8.balance_after adalah snapshot/cache pada saat posting, bukan sumber saldo; query saldo tidak boleh menjumlahkan cache.
+- D7 status POSTED→REVERSED hanya satu kali dan harus mempunyai alasan serta A6 audit. Tidak ada DELETE/UPDATE amount/source pada D7/D8.
+
+### D. Rekonsiliasi status open items
+| ID | Status final spesifikasi |
+|---|---|
+| D-COUNT-01 | RESOLVED — 26 identitas, 25 MVP Inti + D20 MVP Lanjutan |
+| D-SOURCE-01 | RESOLVED — DEC-108 menetapkan source mapping D16/D19; executable checks tetap TECH-VERIFY OPEN |
+| D-ALLOC-01 | PARTIALLY RESOLVED — M5-A same-debtor gate; M5-B cross-customer approval memerlukan field approval persisten di D4 dan audit A6 sebelum implementasi M5-B |
+| D-POST-01 | TECH-VERIFY OPEN — DDL/trigger/source cardinality/one-to-one posting belum dibuktikan |
+| D-REV-01 | SPECIFICATION-RESOLVED untuk void D3 dan reversal D16/D19; runtime/constraint/concurrency TECH-VERIFY OPEN |
+| D-REFUND-01 | SPECIFICATION-RESOLVED melalui D12 PAID dan DEC-149; kumulatif/refundable-net tetap TECH-VERIFY OPEN |
+| D-PAYSTATUS-01 | SPECIFICATION-RESOLVED — DEC-149; runtime TECH-VERIFY OPEN |
+| D-TRANSFER-01 | SPECIFICATION-RESOLVED — DEC-108/037; runtime TECH-VERIFY OPEN |
+| D-CASH-01 | SPECIFICATION-RESOLVED — D23 PETTY_CASH, variance melalui D8A; runtime TECH-VERIFY OPEN |
+| D-LOAN-01 | SPECIFICATION-RESOLVED — DEC-084; rekonstruksi ledger dan batas repayment TECH-VERIFY OPEN |
+| D-F-01 | DEFERRED — D20 menunggu F6; F11 tetap Domain F |
+
+**Batas:** tidak ada status TECH-VERIFIED yang diberikan oleh addendum dokumentasi ini.
