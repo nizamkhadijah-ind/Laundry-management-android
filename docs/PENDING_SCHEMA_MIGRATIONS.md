@@ -52,3 +52,14 @@ Branch: `main`
 ### Current disposition
 
 **Deferred — NOT IMPLEMENTED — must remain open until implemented, tested, and physically verified.**
+
+## Addendum urutan migration — DEC-155/156 (15 Desember 2026)
+
+| Transition | Scope | Status |
+|---|---|---|
+| v9→v10 | Domain C M4: C1–C8 dan C11–C15 | Implemented; CI #701 success; physical migration acceptance pending |
+| v10→v11 | C16 order_handover_cancellations | Implemented on Room v11; CI #710 success; physical migration acceptance pending |
+| v11→v12 | Domain D | Planned; follows DEC-155 |
+| v12→v13 | Domain G1/G2 | Planned; follows DEC-155 |
+
+DEC-155 menggantikan alokasi nomor migration Domain D/G pada jadwal lama DEC-127 saja. Migration v1→v10 tidak boleh diubah. C16 telah aktif pada Room v11; schema export dan automated tests tersedia, CI #710 lulus. Upgrade database v10 nyata pada tablet tetap pending.
