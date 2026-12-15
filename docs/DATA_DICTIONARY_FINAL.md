@@ -1786,7 +1786,7 @@ Menjadi header setiap kejadian keuangan yang benar-benar menghasilkan pergerakan
 | payment_id                    | TEXT    | Nullable, FK                                                 |
 | expense_payment_allocation_id | TEXT    | Nullable, FK                                                 |
 | refund_id                     | TEXT    | Nullable, FK                                                 |
-| supplier_payment_id           | TEXT    | Nullable, FK                                                 |
+| supplier_payment_id           | TEXT    | Nullable reserved; no FK and must remain NULL until F6/D20 |
 | account_transfer_id           | TEXT    | Nullable, FK                                                 |
 | account_adjustment_id          | TEXT    | Nullable, FK ke account_adjustments                          |
 | owner_funding_transaction_id    | TEXT    | Nullable, FK ke owner_funding_transactions                   |
