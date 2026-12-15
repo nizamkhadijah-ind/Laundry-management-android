@@ -52,10 +52,10 @@ ZAMIRA WASH adalah aplikasi operasional dan manajemen laundry untuk membantu pem
 ## 7. Cakupan Operasional
 - Berat kilo dicatat presisi; input lokal memakai format Indonesia (contoh 2,5 kg).
 - Harga katalog menjadi default, tetapi perubahan harga manual dimungkinkan dengan alasan dan audit.
-- Nomor telepon pelanggan opsional; pelanggan mendapat nomor anggota otomatis.
+- Nomor telepon pelanggan opsional. Nomor anggota tidak dibuat otomatis: pelanggan boleh tanpa nomor anggota, dan hanya Owner aktif yang boleh menetapkan atau mengganti nomor secara manual. Nomor anggota unik per business; perubahan wajib menyimpan audit aktor, waktu, nilai lama/baru, dan alasan (DEC-139).
 - Pembayaran mendukung DP, parsial, cicilan, pelunasan, dan kombinasi metode dalam satu settlement.
 - Metode non-tunai harus dikonfirmasi manual sebelum dianggap diterima.
-- Pengaturan SOP fleksibel: preset Simple/Medium/Detailed dengan tahapan terpilih; QC opsional Lulus/Tidak Lulus dengan catatan masalah.
+- M4/initial MVP hanya menyediakan preset SOP Medium. Owner dapat mengaktifkan/menonaktifkan stage pre-handover yang tersedia untuk order baru; preset Simple dan Detailed tidak ditampilkan, tidak dapat dipilih, dan ditunda ke milestone workflow lanjutan (DEC-153). QC opsional: Lulus/Tidak Lulus dengan catatan masalah.
 - Stok mendukung masuk, keluar, minimum, dan penyesuaian dengan alasan.
 - CRM dasar; impor pelanggan XLSX/CSV; ekspor XLSX/CSV dan laporan PDF.
 
