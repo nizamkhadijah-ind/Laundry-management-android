@@ -5272,3 +5272,13 @@ Status implementasi: C16 Entity/DAO/repository, migration v10→v11, schema expo
 
 
 **Koreksi status C16 — 15 Desember 2026:** spesifikasi DEC-156 telah direalisasikan pada Room v11. CI #710 pada commit `06ca833698151a295256113654a1daaa6d8a6e4a` sukses. Jangan menafsirkan status CI sebagai bukti migrasi fisik atau acceptance perangkat.
+
+## Addendum field-level Domain D — D3A/D3/D4 (DEC-158/159)
+
+Definisi kolom kanonis tambahan:
+- D3A payment_settlements: tambahkan payload_hash TEXT NOT NULL, SHA-256 lowercase 64 hex; settlement_number memakai G3 SETTLEMENT.
+- D3 payments: tambahkan payload_hash TEXT NOT NULL, SHA-256 lowercase 64 hex; payment_number memakai G3 PAYMENT.
+- D4 payment_order_allocations: tambahkan allocation_status TEXT NOT NULL (PENDING, CONFIRMED, REJECTED, REVERSED), approval_required INTEGER NOT NULL (0/1), requested_by_user_id TEXT NOT NULL FK A2, approved_by_user_id TEXT nullable FK A2, approved_at INTEGER nullable, approval_reason TEXT nullable. Tambahkan UNIQUE(business_id,payment_id,order_id). D4 PENDING menahan reservasi nominal tetapi tidak masuk payment_status. D4 CONFIRMED masuk kalkulasi DEC-149. D4 REJECTED/REVERSED tidak dihitung dan melepas reservasi sesuai transaksi koreksi.
+- CHECK: approval_required=0 mewajibkan allocation_status=CONFIRMED dan approved_by_user_id/approved_at/approval_reason NULL; approval_required=1 mewajibkan requested_by_user_id dan saat status CONFIRMED/REJECTED harus ada approved_by_user_id, approved_at, approval_reason non-empty. PENDING tidak boleh mempunyai approver. REVERSED wajib mempunyai alasan dan audit A6.
+- Bila payer terdaftar sama dengan B10.customer_id, approval_required=0. Bila payer berbeda atau payer pihak ketiga/OTHER, approval_required=1 dan Owner approval wajib. M5-A menolak kondisi lintas pelanggan; M5-B mengaktifkannya.
+- PENDING allocation tidak mengubah B10.payment_status, tetapi nominalnya direservasi pada batas agregat payment/order. Approval/rejection, D4 state, A6 audit, settlement state, dan recalculation harus atomik.
