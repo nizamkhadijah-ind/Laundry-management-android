@@ -476,7 +476,7 @@ def main():
       VALUES ('task-x','biz-a','T-1','Task','PRODUCTION','ORDER_ITEM','order-a','item-a','NORMAL','PENDING','user-a',1,1)"""),
       "CHECK constraint failed")
 
-    expect_failure("D8 rejects posting without a matching POSTED D7", lambda: db.execute("""INSERT INTO account_transactions
+    expect_failure("D8 rejects posting when financial source record is absent", lambda: db.execute("""INSERT INTO account_transactions
       (id,business_id,financial_transaction_id,financial_account_id,direction,amount,created_at)
       VALUES ('d8-orphan','biz-a','missing-d7','missing-account','IN',100,1)"""),
       "D8 account must match financial source account")
