@@ -5290,3 +5290,8 @@ Definisi kolom kanonis tambahan:
 - D7.supplier_payment_id pada v11→v12 adalah nullable reserved tanpa FK karena D20 belum ada. DB guard wajib menolak non-NULL sampai F6/D20 migration masa depan menambahkan composite FK. D20 tidak boleh dibuat placeholder.
 - v11→v12 seed akun CASH_MAIN dan metode CASH aktif per business. v13→v14 seed template G4/G5 version 1 untuk ORDER_RECEIPT dan PAYMENT_RECEIPT. Seed konfigurasi bukan transaksi dummy.
 - D17 customer_deposit_transfers memakai G3 DEPOSIT_TRANSFER untuk transfer_number; D19A memakai CREDIT_TRANSFER; D21 memakai ACCOUNT_TRANSFER; D8A memakai ACCOUNT_ADJUSTMENT; D22 memakai OWNER_FUNDING; D23 memakai CASH_COUNT; D13 memakai RECEIVABLE; D12 memakai REFUND; D10 memakai EXPENSE; D20 memakai SUPPLIER_PAYMENT setelah F6.
+
+
+## Addendum D17 sequence field — DEC-157
+
+D17 customer_deposit_transfers menambahkan transfer_number TEXT NOT NULL, UNIQUE(business_id,transfer_number), dialokasikan melalui G3 document_type=DEPOSIT_TRANSFER. Nomor dialokasikan dalam transaksi yang sama dengan header transfer; retry menggunakan idempotency_key yang sama tidak mengonsumsi nomor baru. G3 sequence yang sudah committed tidak boleh dipakai ulang.
