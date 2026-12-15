@@ -167,7 +167,7 @@ Gunakan matriks lengkap M107-01–M107-20 pada `docs/M1_07_SETTINGS_CONTRACT_AND
 - Append-only G2, versi lama ditutup secara derived, no-op untuk nilai canonical sama, retry/idempotency dan force close.
 - Isolasi tenant pada query, FK dan actor; OWNER boleh mengubah, EMPLOYEE ditolak.
 - Validasi JSON schema, default unconfigured, ukuran maksimum, tipe/waktu/hari invalid, unknown key.
-- Fresh install/migration 9→10, seed seluruh tenant existing secara atomik, Room schema export, foreign_key_check, reopen/offline.
+- Fresh install pada schema Room v13 dan upgrade database v12→v13 untuk G1/G2; seed `business.operating_hours` + G2 version 1 bagi setiap business existing secara atomik; verifikasi Room schema export, `foreign_key_check`, reopen, dan operasi offline. Migration G1/G2 adalah v12→v13, bukan v9→v10.
 - Uji perangkat fisik: ubah jam sebagai OWNER, tolak EMPLOYEE, force-close saat simpan, restart, dan verifikasi histori.
 
 Status semua skenario di atas: **REQUIRED — NOT YET EXECUTED**. DOC-044 adalah kontrak acceptance, bukan bukti test lulus.
