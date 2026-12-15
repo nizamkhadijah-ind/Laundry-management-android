@@ -1,7 +1,7 @@
-# Kontrak Migration Database Lokal Room v5–v12
+# Kontrak Migration Database Lokal Room v5–v14
 
 **Status per 2026-12-15:** Room aktif v11. Migration v7→v8 (G3), v8→v9 (H2 + E11–E15), v9→v10 (Domain C), dan v10→v11 (C16) telah diimplementasikan. CI #710 pada commit `06ca833698151a295256113654a1daaa6d8a6e4a` sukses; migrasi fisik dari database v10 nyata masih pending. Urutan berikutnya menurut DEC-155: v11→v12 Domain D, v12→v13 G1/G2.  
-**Baseline historis:** Room v5. **Room aktif:** v11. **Target rencana:** Room v13. Nama file V5_V10 dipertahankan untuk menjaga tautan lama.
+**Baseline historis:** Room v5. **Room aktif:** v11. **Target rencana setelah finalisasi M5-A:** Room v14. Nama file V5_V10 dipertahankan untuk menjaga tautan lama.
 
 ## Prasyarat yang memblokir
 
@@ -145,3 +145,22 @@ Urutan berikutnya menggantikan jadwal lama yang menempatkan Domain D pada v10→
 - v12→v13: Domain G1/G2.
 
 DEC-155 mengubah alokasi nomor/urutan Domain D/G saja; kontrak Domain D/G lainnya tetap. Migration v1→v10 immutable. C16 telah diimplementasikan pada Room v11; lihat DOC-051 dan DEC-156. Schema v11 tersedia pada repository.
+
+
+## Addendum finalisasi migration M5 — 15 Desember 2026 (DEC-155/157/158)
+
+Urutan migration resmi setelah Room v11:
+
+| Migration | Scope | Ketentuan |
+|---|---|---|
+| 11→12 | Domain D: D1–D19A dan D21–D23 | Satu migration schema; D20 tidak dibuat sampai F6 tersedia. Runtime fitur tetap bertahap M5-A/B/C/D. |
+| 12→13 | G1/G2 | Tetap mengikuti DEC-155; tidak digabung dengan Domain D. |
+| 13→14 | G4/G5/G6 + G14 | G14 dibuat sebelum G6 karena G6.file_attachment_id memiliki FK ke G14. Update installer trigger G3 untuk allowlist DEC-157 dilakukan tanpa mengubah migration v7→v8. |
+
+Seluruh tabel Domain D yang mempunyai dependency parent tersedia dibuat bersama pada migration v11→v12. D1, D3, D7/D8, D16/D19, D17/D19A, D22/D23 tidak boleh dipecah ke migration berbeda karena composite FK dan invariant transaksi. Implementasi runtime dan UI tetap diaktifkan sesuai milestone; tabel yang belum menjadi fitur aktif tidak boleh menerima transaksi dari UI.
+
+G4/G5/G6 tidak dibuat pada v12→v13 karena DEC-155 menetapkan migration tersebut khusus G1/G2. G4/G5/G6 menunggu v13→v14. G14 ikut v13→v14 sebagai parent FK minimum; G15–G25 tetap mengikuti milestone pemilik masing-masing.
+
+G3 trigger allowlist DEC-157 diperbarui pada v13→v14 melalui installer kanonis yang sama untuk fresh schema dan migration. Migration v7→v8 dan migration v1→v11 tidak diubah. Tidak ada destructive migration, fallbackToDestructiveMigration, atau perubahan applicationId/namespace.
+
+Acceptance v11→v12 dan v13→v14 wajib mencakup fresh-vs-upgraded parity, seluruh row lama tetap utuh, Room schema export, foreign_keys=1, foreign_key_check kosong, trigger parity, negative tests, rollback injected failure, dan upgrade pada database fixture versi asal. Uji database v10 nyata yang masih pending tetap dicatat terpisah dan tidak boleh diklaim lulus oleh migration baru.
