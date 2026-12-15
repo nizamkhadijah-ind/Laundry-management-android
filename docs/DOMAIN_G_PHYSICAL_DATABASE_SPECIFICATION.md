@@ -234,3 +234,19 @@ DOC-036 `docs/TECHNICAL_FINALIZATION_DECISIONS_A-H.md` dan DEC-107–115 pada De
 - Trigger installer kanonis harus menegakkan allowlist baru pada fresh DB dan migration. Migration v7→v8 tetap immutable; pembaruan trigger dilakukan pada v13→v14.
 - G6 ORDER_RECEIPT dan PAYMENT_RECEIPT sama-sama menggunakan sequence G3 RECEIPT; tipe dokumen G6 tetap membedakan source. D3A memakai SETTLEMENT; D3 memakai PAYMENT.
 - v13→v14 membuat G4 dan G5 version 1 default untuk ORDER_RECEIPT dan PAYMENT_RECEIPT per business existing. Onboarding business baru membuat dua template awal tersebut atomik. Template default tidak boleh berupa placeholder kosong; template_config harus mempunyai schema_version dan layout valid minimum.
+
+
+## Addendum audit fisik rekonstruksi — 15 Desember 2026
+
+File `docs/sqlite/domain_g_schema_reconstruction.sql` telah dikoreksi terhadap DOC-044/DEC-125/127 dan DEC-157/158:
+
+- G1/G2: key identity immutable, actor update wajib OWNER aktif, version_number consecutive, effective_from strictly increasing, append-only G2, serta G1 current value wajib cocok dengan G2 terbaru pada transaksi yang sama. JSON schema/canonicalization tetap menggunakan managed Room validation; DDL tidak mengasumsikan JSON1 tersedia di seluruh Android SQLite.
+- G3: reconstructed trigger allowlist telah diperluas sesuai DEC-157. Migration v7→v8 tetap immutable; installer dan allowlist baru diterapkan pada v13→v14.
+- G4: tipe template MVP hanya ORDER_RECEIPT/PAYMENT_RECEIPT.
+- G5: versi consecutive, effective_from strictly increasing, config immutable, effective_until hanya boleh diisi sekali tepat pada effective_from versi berikutnya.
+- G6: source tepat satu sesuai document_type; template version harus cocok dengan G4/type dan issued_at; PAYMENT_RECEIPT mensyaratkan D3 CONFIRMED; snapshot immutable.
+- G14: lowercase SHA-256 dan relative app-private path dipertegas; verifikasi file/checksum tetap filesystem responsibility.
+
+**Batas tetap OPEN:** G21–G25 tidak boleh dianggap aman produksi sebelum DEC-OPEN-08/09 menutup enkripsi, key recovery, retensi/deletion, dan DOC-034/H sync reconciliation menetapkan restore/outbox/cursor semantics. G18/G19 dan G13→E26 tetap deferred sesuai parent.
+
+Status setelah koreksi: **DDL RECONSTRUCTION UPDATED — DESKTOP VALIDATOR NOT YET RE-RUN — ROOM/MIGRATION/DEVICE TECH-VERIFY OPEN**. Ini bukan implementasi G1/G2/G4-G6/G14 pada Room.
