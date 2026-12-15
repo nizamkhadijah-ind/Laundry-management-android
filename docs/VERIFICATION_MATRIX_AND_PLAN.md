@@ -945,3 +945,19 @@ Audit lama tetap histori sesuai tanggalnya. Addendum ini snapshot terbaru dan me
 
 
 **Snapshot koreksi 15 Desember 2026:** Room v11 dan C16 migration v10→v11 telah terimplementasi pada commit `06ca833698151a295256113654a1daaa6d8a6e4a`; CI #710 SUCCESS. M4.4 automated coverage lebih luas dan M4.5 physical acceptance belum boleh dinyatakan selesai hanya berdasarkan CI.
+
+## Addendum verifikasi Domain D/G — hasil run #62 — 15 Desember 2026
+
+| Area | Bukti/status terbaru | Putusan |
+|---|---|---|
+| DDL A/B/C/D/G rekonstruksi | GitHub Actions run #62 `49538255630`, commit `3f44263890ca0d46cd8526e9e20257dd77f6856d`, SQLite 3.46.1; 86 tabel, FK check 0, validator dan focused negative tests lulus | **DESKTOP SQLITE PASS** |
+| D8 non-POSTED source guard | Fixture valid D3/D7/source/account/amount/direction dengan D7 `REVERSED`; insert D8 ditolak oleh guard POSTED yang dimaksud | **PASS — DESKTOP SQLITE TEST** |
+| D17 transfer constraints/ledger | transfer_number UNIQUE, idempotency, OUT/IN pairing, balance, completion pair, immutability | **PASS — FOCUSED DESKTOP SQLITE TEST** |
+| X-20 G3 allocator + D17 header transaction | DDL/test source lulus; belum ada repository/DAO D17 yang mengintegrasikan allocator dan header | **OPEN — APPLICATION NOT IMPLEMENTED/VERIFIED** |
+| X-21 G1/G2/A6 transaction | DDL guards tersedia tetapi pairing belum DB-enforced; Room G1/G2 v12→v13 belum diimplementasikan | **OPEN — APPLICATION NOT IMPLEMENTED/VERIFIED** |
+| Room v11→v12 Domain D | Belum ada migration/entity/DAO Domain D yang diverifikasi pada baseline v11 | **OPEN — NOT IMPLEMENTED** |
+| Room v12→v13 G1/G2 | Belum ada migration/entity/DAO G1/G2 yang diverifikasi | **OPEN — NOT IMPLEMENTED** |
+| Android Debug APK | Run #863 pada commit `3f44263890ca0d46cd8526e9e20257dd77f6856d` masih berjalan saat addendum ini dibuat | **PENDING — recheck workflow** |
+| Android SQLite dan tablet fisik | Belum ada instrumentation/upgrade evidence untuk D/G | **NOT RUN** |
+
+**Batas keputusan:** hasil run #62 hanya meluluskan desktop SQLite source DDL dan focused constraints. Tidak mengubah status implementasi Room v11, tidak membuktikan migration/DAO/concurrency, dan tidak menggantikan acceptance fisik. X-20/X-21 tetap release/implementation blockers sebelum Domain D/G dapat dianggap siap implementasi.
