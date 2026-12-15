@@ -1,6 +1,6 @@
 # Physical Database Specification — Laundry Management Android
 
-**Status:** standar fisik global dan keputusan implementasi konseptual untuk baseline historis 178 identitas fisik (146 LOCAL+32 SERVER; 177 nama berbeda); addendum DEC-156 menetapkan rencana 179 identitas setelah C16 pada Master Table Inventory. Spesifikasi per kolom, PK/FK, index, CHECK, referential action, dan migration belum seluruhnya TECH-VERIFIED; `app_update_records` tetap kandidat terpisah dan tidak dihitung.  
+**Status:** baseline inventaris aktif adalah 179 identitas fisik (147 LOCAL + 32 SERVER; 178 nama berbeda), termasuk C16 yang telah masuk Room v11. `app_update_records` tetap kandidat terpisah dan tidak dihitung. Spesifikasi per kolom, PK/FK, index, CHECK/trigger, referential action, migration, dan runtime belum seluruhnya TECH-VERIFIED.  
 **Authority:** dibaca bersama `MASTER_TABLE_INVENTORY.md`, `ERD_INDUK_FINAL.md`, `DATA_DICTIONARY_FINAL.md`, dan `BUSINESS_RULES.md`. Jika ada konflik, keputusan pengguna terbaru dan Decision Register menjadi dasar rekonsiliasi. Dokumen ini tidak mengarang definisi kolom yang belum memiliki sumber keputusan.
 
 ## 1. Database boundary
@@ -151,7 +151,7 @@ CHECK SQL saja tidak cukup untuk aturan lintas baris atau agregat. Aturan terseb
 
 ## 10. Hal yang belum final — jangan dijadikan asumsi
 
-- Seluruh kolom, tipe, nullable, default, PK/FK, unique/index, CHECK, dan ON DELETE untuk seluruh 178 identitas fisik pada Master Table Inventory (146 LOCAL+32 SERVER; 177 nama berbeda).
+- Seluruh kolom, tipe, nullable, default, PK/FK, unique/index, CHECK/trigger, dan ON DELETE untuk seluruh 179 identitas fisik pada Master Table Inventory (147 LOCAL+32 SERVER; 178 nama berbeda).
 - DDL final lokal dan server.
 - Verifikasi teknis settlement: composite FK tenant-aware, UNIQUE/CHECK, index, aturan penyelesaian multi-order/multi-customer, dan atomicity/idempotency.
 - Verifikasi teknis transfer deposit/kredit: tepat dua baris ledger OUT/IN berpasangan, nominal identik, larangan saldo negatif, persetujuan, composite FK, atomicity, dan idempotency.
@@ -190,7 +190,7 @@ Dokumen ini merupakan standar kerja fisik, bukan DDL siap migrasi. DDL harus dib
 - D LOCAL: 26 tabel termasuk `payment_settlements` (D3A), `account_adjustments` (D8A), dan `customer_credit_transfers` (D19A); `supplier_payments` tetap MVP Lanjutan. F LOCAL: `inventory_batch_allocations`.
 - Server acknowledgement: `announcement_acknowledgements`.
 
-Ini menetapkan ownership dan baseline inventaris, bukan kelengkapan schema. Total aktif 178 identitas fisik (146 LOCAL+32 SERVER), 177 nama berbeda; Domain D=26 LOCAL (25 MVP Inti + 1 MVP Lanjutan). Kolom, PK/FK, unique/check, index, tenant constraints, atomicity/idempotency, dan migration tetap perlu diuji.
+Ini menetapkan ownership dan baseline inventaris, bukan kelengkapan schema. Catatan ini adalah baseline historis dan telah digantikan oleh baseline aktif 179 identitas fisik (147 LOCAL+32 SERVER), 178 nama berbeda. Domain D=26 LOCAL (25 MVP Inti + 1 MVP Lanjutan). Kolom, PK/FK, unique/check/trigger, index, tenant constraints, atomicity/idempotency, dan migration tetap perlu diuji.
 
 
 ## R-FIN-07 — keputusan konseptual final (10 Desember 2026)
@@ -288,14 +288,14 @@ Status: **SPECIFICATION-RESOLVED WITH EXPLICIT DEFERRED BOUNDARIES.** A–H tela
 
 Catatan H SERVER: H34/H35/H36 requirements telah diperinci pada DOC-036, tetapi H22 invoice item snapshot/quantity/tax/discount masih OPEN. Seluruh server DDL tetap deferred sampai backend/API/auth dipilih dan field-level residual ditutup.
 
-## 19. Implementasi database lokal A/B/C/D/G — DOC-037–040
+## 19. Implementasi database lokal A/B/C/D/G — DOC-037–040 (riwayat dan status)
 
 - DOC-037 LOCAL_DATABASE_IMPLEMENTATION_A_B_C_D_G.md: target 86 tabel lokal, constraint, transaksi, dan dependency boundaries.
-- DOC-038 `LOCAL_DATABASE_MIGRATION_PLAN_V5_V10.md` (nama file historis; isi diperluas sampai v12): urutan aktif berdasarkan DEC-127 adalah v7→v8 G3, v8→v9 H2+E11–E15, v9→v10 C, v10→v11 D, dan v11→v12 G1/G2. Room v7 adalah schema saat ini; v7→v12 belum diimplementasikan.
+- DOC-038 `LOCAL_DATABASE_MIGRATION_PLAN_V5_V10.md` (nama file historis; isi telah diperluas sampai rencana v14): urutan aktif terkini adalah v10→v11 C16 (implemented), v11→v12 Domain D, v12→v13 G1/G2, dan v13→v14 G4/G5/G6/G14 + pembaruan trigger allowlist G3 + seed template nota (planned). Room v11 adalah baseline aktif. Rincian status dan gate ada pada DOC-038.
 - DOC-039 LOCAL_DATABASE_CONSTRAINT_TEST_MATRIX_A_B_C_D_G.md: positive/negative, tenant, ledger, concurrency, dan device test matrix.
 - DOC-040 SQLITE_SCHEMA_VALIDATION_REPORT_A_B_C_D_G.md: validasi SQLite desktop awal (86 tables, 141 indexes, 181 triggers, FK check 0).
 
-Status: **STRUCTURAL VALIDATION PASS, ROOM/ANDROID TECH-VERIFY OPEN.** Validasi SQLite desktop adalah bukti struktur DDL kandidat, bukan Room migration. Room v7 adalah baseline implementasi saat ini; migration v7→v12 sesuai DEC-127 masih rencana. D20, G18/G19, dan G13→E26 deferred karena parent belum tersedia. Tidak ada global schema freeze.
+Status historis validasi SQLite desktop: **STRUCTURAL VALIDATION PASS, ROOM/ANDROID TECH-VERIFY OPEN** untuk snapshot saat itu; bukan bukti migration Room terkini. Room v11 adalah baseline aktif. Migration berikutnya v11→v12 (Domain D), v12→v13 (G1/G2), dan v13→v14 (G4/G5/G6/G14, G3 trigger allowlist, seed template) masih planned. D20, G18/G19, dan G13→E26 deferred karena parent belum tersedia. Tidak ada global schema freeze.
 
 ## Addendum spesifikasi fisik C16 dan baseline rencana — 15 Desember 2026
 
@@ -303,3 +303,18 @@ DEC-156 menambah C16 `order_handover_cancellations` pada Domain C/LOCAL. C16 men
 
 
 **Koreksi status 15 Desember 2026:** implementasi C16 tersedia pada commit `06ca833698151a295256113654a1daaa6d8a6e4a`; CI #710 SUCCESS. Uji upgrade database v10 nyata dan uji fisik tablet tetap pending.
+
+## Baseline aktif dan urutan migration terkini — 15 Desember 2026
+
+Bagian ini adalah acuan aktif dan menggantikan seluruh pernyataan versi/baseline lama pada bagian historis di atas. Jangan mengikuti nomor migration lama yang tercantum pada catatan historis.
+
+- Inventaris aktif: **179 identitas fisik = 147 LOCAL + 32 SERVER; 178 nama berbeda**. `app_update_records` tetap kandidat terpisah dan tidak dihitung.
+- Room aktif: **v11**. Migration v1→v11 yang telah dirilis tidak boleh dinomori ulang atau diubah.
+- **v11→v12 — Domain D:** D1–D19A dan D21–D23 sesuai DEC-155/158–162. D7 `supplier_payment_id` hanya nullable reserved; tidak ada FK ke D20 dan DB guard menolak nilai non-NULL sampai D20/F6 tersedia (DEC-161). Migration ini membuat akun CASH_MAIN dan payment method CASH default untuk setiap business existing secara atomik (DEC-162). D20 tidak dibuat.
+- **v12→v13 — G1/G2:** hanya pengaturan usaha dan histori versi immutable sesuai kontrak DOC-033/DOC-038.
+- **v13→v14 — G4/G5/G6/G14 + G3 trigger update:** membuat template default dan versi G5 v1 untuk ORDER_RECEIPT serta PAYMENT_RECEIPT per business existing; memperbarui installer/allowlist trigger G3 sesuai DEC-157; membuat G14 sesuai scope DOC-033. Seed dilakukan atomik per business. Jangan membuat ulang G3 atau mengubah migration v7→v8. (DEC-157/162)
+- DEC-139 menetapkan perubahan Domain B `customer_number` nullable dan Owner-only manual assignment. Dampak schema/migration khusus Domain B **belum dialokasikan ke nomor versi atau slot migration**. Ini tetap OPEN: jangan menyisipkan perubahan tersebut ke v11→v14, jangan menebak nomor migration, dan jangan mengimplementasikan schema customer-number sampai slot/version disepakati serta migration plan diperbarui.
+- D20, G18/G19, dan FK G13→E26 tetap deferred sampai parent/milestone tersedia.
+- Seluruh migration planned wajib fresh/upgraded parity, `foreign_key_check`, Room schema validation, negative/rollback tests, dan bukti upgrade database nyata. Status planned bukan implemented atau TECH-VERIFIED.
+
+Catatan status: urutan ini mengikat berdasarkan DEC-155, DEC-157, DEC-161, dan DEC-162; setiap perubahan setelah baseline ini wajib memperbarui Decision Register, migration plan, Data Dictionary, dan dokumen ini secara konsisten.
