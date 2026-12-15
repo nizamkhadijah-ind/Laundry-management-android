@@ -100,7 +100,7 @@ erDiagram
 
 **Belum dibekukan:** FK kolom detail untuk snapshot layanan/varian/biaya tambahan, struktur item adjustment, dan bentuk penyimpanan idempotency. Hubungan `order_items` ke master layanan harus tetap menyimpan snapshot agar master yang diubah/diarsip tidak mengubah transaksi historis.
 
-## 5. Domain C — Produksi, QC, serah-terima, insiden (15 tabel lokal)
+## 5. Domain C — Produksi, QC, serah-terima, insiden (15 tabel pada baseline v10; 16 tabel pada Room v11)
 
 ### Relasi dan aturan yang disepakati
 
@@ -483,3 +483,10 @@ Sebelum membuat Entity/DAO/DDL atau migration:
 8. Jalankan DAO/integration/migration tests dan uji perangkat fisik Android target RAM 4 GB.
 
 **M0 tidak perlu mengimplementasikan ERD.** Namun dokumen ERD ini adalah bagian dokumentasi induk sejak awal dan wajib dibaca sebagai acuan saat milestone database dimulai.
+
+## Addendum Domain C C16 — 15 Desember 2026
+
+C16 order_handover_cancellations ditambahkan pada ERD konseptual Domain C sebagai tabel LOCAL yang menyimpan satu record pembatalan berhasil untuk satu C11 handover. Relasi tenant-aware ke C11 dan A2, uniqueness, append-only, dan batas bahwa A6 tetap audit log umum mengikuti DEC-156 dan ERD Induk Final. C16 telah ditambahkan melalui migration v10→v11 dan menjadi bagian Room v11; schema v10 tetap immutable sebagai versi historis.
+
+
+**Status implementasi 15 Desember 2026:** C16 telah hadir pada Room schema v11 melalui commit `06ca833698151a295256113654a1daaa6d8a6e4a`; CI #710 sukses. Uji migrasi pada database v10 nyata dan penerimaan fisik tetap pending.
