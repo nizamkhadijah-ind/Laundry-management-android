@@ -5,7 +5,7 @@
 **Kunci identitas:** `(database, table_name)`, bukan nama tabel saja. Nama yang sama pada database lokal dan server dapat mewakili dua tabel fisik berbeda jika fungsi dan database-nya berbeda.
 
 **Status: PARTIALLY VERIFIED — identitas fisik, ownership yang telah disetujui, klasifikasi produk, source of truth, primary key yang tercatat, dan pemetaan fase telah diregistrasi. Audit teknis seluruh kolom/relasi/index/constraint serta rekonsiliasi dokumen masih OPEN.** G3/M1-08 Component A physical specification is LOCKED FOR IMPLEMENTATION by DEC-137; this does not mean Room/runtime implementation is verified.  
-**Catatan:** PARTIALLY VERIFIED bukan berarti 178 skema fisik telah lulus audit. Status hanya menyatakan identitas dan metadata inventaris telah direkonsiliasi.
+**Catatan:** PARTIALLY VERIFIED bukan berarti 179 skema fisik telah lulus audit. Status hanya menyatakan identitas dan metadata inventaris telah direkonsiliasi.
 
 ## 1. Aturan pencatatan
 - Satu baris mewakili satu identitas tabel fisik yang memenuhi pasangan `database + nama_tabel`.
