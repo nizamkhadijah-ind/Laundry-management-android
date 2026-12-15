@@ -3598,7 +3598,7 @@ Mengatur nomor otomatis dokumen usaha secara monotonik dan atomik.
 |---|---|---|
 | id | TEXT | PK UUIDv4 |
 | business_id | TEXT | NOT NULL; FK businesses(id), ON DELETE RESTRICT |
-| document_type | TEXT | NOT NULL; ORDER/RECEIPT/PAYMENT/EXPENSE/OTHER; OTHER disabled |
+| document_type | TEXT | NOT NULL; ORDER/RECEIPT/PAYMENT/EXPENSE/SETTLEMENT/REFUND/RECEIVABLE/DEPOSIT_TRANSFER/CREDIT_TRANSFER/ACCOUNT_TRANSFER/ACCOUNT_ADJUSTMENT/OWNER_FUNDING/CASH_COUNT/SUPPLIER_PAYMENT; OTHER disabled |
 | period_key | TEXT | NOT NULL; NEVER='', YEARLY=YYYY, MONTHLY=YYYY-MM |
 | prefix | TEXT | Nullable; ORDER NULL secara semantik berarti ORD |
 | next_number | INTEGER | NOT NULL DEFAULT 1; kandidat berikutnya, awal 1; rentang 1..Long.MAX_VALUE |
@@ -3656,6 +3656,13 @@ Menyimpan versi konfigurasi template nota.
 | created_by_user_id | TEXT    | Nullable  |
 | created_at         | INTEGER | Wajib     |
 
+Constraint:
+
+* UNIQUE `(business_id,template_id,version_number)` dan `version_number` strictly consecutive per template.
+* `effective_from` strictly increasing; interval versi tidak boleh overlap.
+* `template_config` wajib JSON tervalidasi dengan `schema_version`; isi dan identitas versi immutable setelah dibuat.
+* `effective_until` hanya boleh diisi satu kali saat versi berikutnya dibuat, dan nilainya harus sama dengan `effective_from` versi berikutnya.
+
 Konfigurasi dapat berisi:
 
 * Logo dan identitas usaha.
@@ -3694,6 +3701,10 @@ Menyimpan snapshot dokumen yang sudah diterbitkan.
 
 Aturan:
 
+* MVP hanya ORDER_RECEIPT dan PAYMENT_RECEIPT; OTHER dilarang.
+* ORDER_RECEIPT wajib order_id dan payment_id NULL. PAYMENT_RECEIPT wajib payment_id dan order_id NULL; payment harus CONFIRMED.
+* Template version G5 harus berasal dari G4 dengan document_type yang sama dan interval effective_at yang mencakup issued_at.
+* Snapshot wajib berisi schema_version dan salinan final isi dokumen; bukan render ulang dari data/template mutable.
 * Tepat satu sumber transaksi harus terisi sesuai jenis dokumen.
 
 * Isi nota lama tidak boleh berubah ketika template diperbarui.
