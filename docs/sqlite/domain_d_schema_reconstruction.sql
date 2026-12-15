@@ -341,7 +341,7 @@ CREATE TABLE `refunds` (
   ,UNIQUE (business_id,refund_number)
   ,CHECK (refund_amount>0)
   ,CHECK (refund_status IN ('REQUESTED','APPROVED','PAID','REJECTED'))
-  ,CHECK ((refund_status='PAID' AND paid_at IS NOT NULL) OR refund_status<>'PAID')
+  ,CHECK ((refund_status='PAID' AND paid_at IS NOT NULL AND approved_by_user_id IS NOT NULL) OR (refund_status='APPROVED' AND approved_by_user_id IS NOT NULL) OR refund_status IN ('REQUESTED','REJECTED'))
   ,FOREIGN KEY (business_id,payment_id) REFERENCES payments (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
   ,FOREIGN KEY (business_id,order_id) REFERENCES orders (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
   ,FOREIGN KEY (business_id,refund_method_id) REFERENCES payment_methods (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
@@ -1238,6 +1238,12 @@ BEGIN
  SELECT CASE WHEN EXISTS (SELECT 1 FROM payment_order_allocations a
    JOIN payments p ON p.business_id=a.business_id AND p.id=a.payment_id
    WHERE p.business_id=NEW.business_id AND p.settlement_id=NEW.id)
+   OR EXISTS (SELECT 1 FROM payment_deposit_allocations a
+     JOIN payments p ON p.business_id=a.business_id AND p.id=a.payment_id
+     WHERE p.business_id=NEW.business_id AND p.settlement_id=NEW.id)
+   OR EXISTS (SELECT 1 FROM payment_credit_allocations a
+     JOIN payments p ON p.business_id=a.business_id AND p.id=a.payment_id
+     WHERE p.business_id=NEW.business_id AND p.settlement_id=NEW.id)
  THEN RAISE(ABORT,'D3A with allocations cannot be cancelled') END;
 END;
 CREATE TRIGGER trg_d3a_terminal_immutable BEFORE UPDATE ON payment_settlements
