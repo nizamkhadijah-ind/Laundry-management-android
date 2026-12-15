@@ -264,3 +264,31 @@ Sumber keputusan: DEC-092 dan DEC-093, persetujuan pengguna 10 Desember 2026.
 ## Addendum scope loyalty — DEC-147/148 (14 Desember 2026)
 
 Aturan earning poin pelanggan/mitra dan redemption pada bagian sebelumnya merupakan target kapabilitas jangka panjang. DEC-147 menunda customer/partner earning dan redemption ke milestone Domain E setelah MVP awal; DEC-148 menunda point earning dari credit-to-perfume exchange. Pada rilis MVP awal tidak ada grant poin atau redemption. Domain C hanya menyimpan fakta full handover yang durable; Domain E mendatang harus menetapkan formula, eligibility, expiry, approval, reversal, dan idempotency sebelum mengaktifkan ledger poin.
+
+
+## Addendum aturan bisnis Keuangan M5 — 15 Desember 2026 (DEC-157–162)
+
+### Pembayaran M5-A
+1. Metode pembayaran dikelola Owner; metode nonaktif tidak dapat dipakai untuk transaksi baru.
+2. Setiap penerimaan uang harus menunjuk satu akun keuangan usaha yang aktif. Sistem menyediakan akun CASH utama dan metode CASH default agar transaksi lokal dapat dimulai.
+3. Pembayaran tunai mencatat nominal diterima, kembalian, dan nilai bersih. Kembalian tidak dihitung sebagai uang masuk.
+4. Pembayaran transfer/QRIS/non-tunai berstatus PENDING sampai diverifikasi manual oleh pengguna dengan permission yang sesuai. PENDING/REJECTED tidak dianggap pembayaran sah dan tidak menambah saldo atau status lunas.
+5. Pembayaran yang dikonfirmasi dicatat satu kali ke ledger rekening. Alokasi ke pesanan tidak membuat penerimaan uang kedua.
+6. DP, pembayaran sebagian, cicilan, dan pelunasan dapat dilakukan melalui satu atau beberapa metode. Settlement mengelompokkan satu proses; setiap komponen metode tetap memiliki identitas pembayaran sendiri.
+7. M5-A membatasi satu settlement pada satu order/debitur. Pembayaran lintas order/customer dan payer pihak ketiga penuh mengikuti M5-B. Penggunaan deposit/saldo titipan/kredit mengikuti M5-C.
+8. B10.payment_status hanya dihitung Domain D dari alokasi D4 CONFIRMED dan refund D12 PAID sesuai DEC-149. Domain C hanya membaca status tersebut untuk payment gate.
+9. Saldo rekening tidak boleh diedit langsung. Saldo dihitung dari opening balance immutable dan posting ledger yang efektif. Koreksi wajib memakai reversal/adjustment dengan alasan dan audit.
+10. Reversal administratif bukan refund uang. Pengembalian uang aktual hanya melalui transaksi refund yang tercatat dan dibayar.
+
+### Nota M5-A
+1. Nota order adalah snapshot informasi pesanan dan bukan bukti penerimaan uang.
+2. Nota pembayaran hanya diterbitkan untuk komponen pembayaran yang sudah CONFIRMED.
+3. Setiap nota menyimpan source dan versi template yang dipakai. Perubahan template hanya memengaruhi nota baru.
+4. Nota lama tidak boleh berubah. Reprint, PDF, WhatsApp, dan printer Bluetooth harus menggunakan snapshot yang sama.
+5. Membuka WhatsApp intent tidak membuktikan pesan terkirim. Kegagalan render, share, atau print tidak boleh mengulang transaksi keuangan.
+
+### Batas M5-B/C/D
+- M5-B tetap bagian Keuangan MVP: settlement multi-order/customer, payer pihak ketiga, dan approval lintas pelanggan.
+- M5-C tetap bagian Keuangan MVP: piutang, deposit, saldo titipan, kredit, refund, dan transfer saldo pelanggan.
+- M5-D tetap bagian Keuangan MVP: multi-akun, expense, transfer rekening, adjustment, modal/pinjaman pemilik, dan kas kecil.
+- Pembagian milestone mengatur urutan implementasi, bukan penghapusan atau pemindahan scope keluar MVP.
