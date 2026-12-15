@@ -470,3 +470,22 @@ Batas DEC-155/156: implementasi C16 pada Room v11 tersedia pada commit `06ca8336
 | ID | Keputusan | Status | Sumber |
 |---|---|---|---|
 | DEC-159 | D4 payment_order_allocations menambahkan approval_required, allocation_status, requested_by_user_id, approved_by_user_id, approved_at, dan approval_reason. Alokasi lintas pelanggan/payer berbeda dibuat PENDING, menyimpan pemohon, dan belum dihitung pada B10.payment_status; nominal PENDING tetap direservasi agar tidak dapat dialokasikan ganda. Owner menyetujui/menolak dengan alasan; keputusan, perubahan D4, rekalkulasi B10, settlement, dan A6 audit atomik. Alokasi yang disetujui menjadi CONFIRMED dan masuk kalkulasi DEC-149; yang ditolak tidak dihitung dan reservasi dilepas. Jika usaha hanya memiliki satu Owner, pemohon dan penyetuju boleh orang yang sama, tetapi kedua identitas tetap dicatat. D4 satu pasangan payment/order hanya mempunyai satu record; pengajuan ulang setelah REJECTED memerlukan pembayaran/alokasi baru, bukan menimpa histori. M5-A menolak cross-customer; M5-B mengaktifkan alur ini. | APPROVED-BASELINE — rekomendasi teknis terdelegasi; konsisten dengan usaha yang dapat dijalankan Owner sendiri | Audit D-ALLOC-01, 15 Desember 2026 |
+
+
+## DEC-160 — State constraint alokasi D4 setelah approval/reversal
+
+| ID | Keputusan | Status | Sumber |
+|---|---|---|---|
+| DEC-160 | D4 approval constraint diperjelas: approval_required=0 mengizinkan allocation_status CONFIRMED atau REVERSED dan tidak menyimpan approver fields; approval_required=1 mengizinkan PENDING, CONFIRMED, REJECTED, REVERSED. PENDING wajib memiliki requester dan belum memiliki approver; CONFIRMED/REJECTED wajib memiliki approver, timestamp, dan reason; REVERSED wajib memiliki reason serta A6 audit, dan mempertahankan data approval sebelumnya bila ada. PENDING dan CONFIRMED mereservasi nominal terhadap batas alokasi; REJECTED/REVERSED melepaskan reservasi. Hanya CONFIRMED dihitung ke B10.payment_status. Ini mengklarifikasi constraint DEC-159 tanpa mengubah kewajiban Owner approval. | APPROVED-BASELINE — rekomendasi teknis terdelegasi | Audit CHECK/state D4, 15 Desember 2026 |
+
+## DEC-161 — Penundaan FK D7 ke D20 sampai parent F6 tersedia
+
+| ID | Keputusan | Status | Sumber |
+|---|---|---|---|
+| DEC-161 | D20 supplier_payments tetap tidak dibuat sampai F6 tersedia sesuai keputusan ownership/scope. Pada migration D v11→v12, D7 supplier_payment_id hanya kolom nullable reserved, tanpa FK ke D20 yang belum ada, dan DB guard wajib menolak nilai non-NULL sampai migration yang membuat D20/F6 tersedia. Constraint one-of-seven source tetap disiapkan; source SUPPLIER_PAYMENT belum dapat digunakan. Migration masa depan saat F6 tersedia melakukan rebuild D7 secara non-destructive untuk menambahkan composite FK tenant-aware dan mengaktifkan source, tanpa membuat placeholder D20. | APPROVED-BASELINE — rekomendasi teknis terdelegasi; tidak mengubah DEC-081/ownership D20 | Audit dependency D7 ↔ D20/F6, 15 Desember 2026 |
+
+## DEC-162 — Seed konfigurasi keuangan dan template nota wajib
+
+| ID | Keputusan | Status | Sumber |
+|---|---|---|---|
+| DEC-162 | Migration v11→v12 membuat satu akun CASH_MAIN (account_type=CASH, opening_balance=0, is_default=1, ACTIVE) dan satu payment method CASH yang default_account_id menunjuk akun tersebut untuk setiap business existing; onboarding business baru membuat pasangan yang sama secara atomik. Migration v13→v14 membuat template default G4 dan versi G5 version 1 untuk ORDER_RECEIPT dan PAYMENT_RECEIPT bagi setiap business existing; onboarding business baru menyiapkannya secara atomik. Ini adalah konfigurasi sistem minimum yang dibutuhkan agar pembayaran/nota dapat digunakan, bukan data transaksi dummy. Owner dapat mengubah konfigurasi sesuai permission, tetapi tidak boleh menghapus satu-satunya akun/metode/template aktif yang masih diperlukan. | APPROVED-BASELINE — rekomendasi teknis terdelegasi | Audit dependency M5-A, 15 Desember 2026 |
