@@ -170,7 +170,7 @@ D4 allocation state dan reservation rules mengikuti DEC-160; D7 supplier_payment
 
 ### Temuan baru X-20 — D17 deposit transfer numbering
 
-`customer_deposit_transfers` wajib memiliki `transfer_number TEXT NOT NULL` dan `UNIQUE(business_id, transfer_number)` serta menggunakan G3 `DEPOSIT_TRANSFER`. DDL rekonstruksi D sebelumnya tidak memuat kolom/key tersebut, sehingga tidak dapat memenuhi DEC-162 dan alur nomor transfer atomik. Koreksi artefak telah dilakukan pada DDL, Domain D Physical Specification, Data Dictionary, validator, dan test matrix. Status: **SOURCE CORRECTED — VALIDATOR NOT RUN — ROOM/MIGRATION TECH-VERIFY OPEN**.
+`customer_deposit_transfers` wajib memiliki `transfer_number TEXT NOT NULL` dan `UNIQUE(business_id, transfer_number)` serta menggunakan G3 `DEPOSIT_TRANSFER`. DDL rekonstruksi D sebelumnya tidak memuat kolom/key tersebut, sehingga tidak dapat memenuhi DEC-162 dan alur nomor transfer atomik. Koreksi artefak telah dilakukan pada DDL, Domain D Physical Specification, Data Dictionary, validator, dan test matrix. Batas penting: DDL hanya menegakkan NOT NULL + UNIQUE transfer_number; ia belum membuktikan nomor berasal dari counter G3. G3 increment + D17 header insert harus dijalankan melalui satu repository/DAO transaction dan diuji dengan commit, rollback, serta idempotent replay. Status: **SCHEMA SOURCE CORRECTED — G3/D17 APP TRANSACTION NOT VERIFIED — VALIDATOR NOT RUN — ROOM/MIGRATION TECH-VERIFY OPEN**.
 
 ### Temuan baru X-21 — G1/G2 current-history atomicity
 
