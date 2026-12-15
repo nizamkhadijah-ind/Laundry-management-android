@@ -1187,7 +1187,13 @@ BEGIN
  THEN RAISE(ABORT,'D3A cannot complete while a payment component is PENDING') END;
  SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM payments
    WHERE business_id=NEW.business_id AND settlement_id=NEW.id AND payment_status='CONFIRMED')
- THEN RAISE(ABORT,'D3A requires at least one CONFIRMED payment component') END;
+   AND NOT EXISTS (SELECT 1 FROM customer_deposit_transactions
+     WHERE business_id=NEW.business_id AND settlement_id=NEW.id
+       AND transaction_type='PAYMENT' AND direction='OUT')
+   AND NOT EXISTS (SELECT 1 FROM customer_credit_transactions
+     WHERE business_id=NEW.business_id AND settlement_id=NEW.id
+       AND transaction_type='PAYMENT' AND direction='OUT')
+ THEN RAISE(ABORT,'D3A requires a confirmed cash payment or a posted deposit/credit usage') END;
  SELECT CASE WHEN EXISTS (
    SELECT 1 FROM payments p WHERE p.business_id=NEW.business_id AND p.settlement_id=NEW.id
      AND p.payment_status='CONFIRMED'
@@ -1220,6 +1226,10 @@ BEGIN
    OR EXISTS (SELECT 1 FROM payment_credit_allocations a
      JOIN payments p ON p.business_id=a.business_id AND p.id=a.payment_id
      WHERE p.business_id=NEW.business_id AND p.settlement_id=NEW.id)
+   OR EXISTS (SELECT 1 FROM customer_deposit_transactions
+     WHERE business_id=NEW.business_id AND settlement_id=NEW.id)
+   OR EXISTS (SELECT 1 FROM customer_credit_transactions
+     WHERE business_id=NEW.business_id AND settlement_id=NEW.id)
  THEN RAISE(ABORT,'D3A with allocations cannot be cancelled') END;
 END;
 CREATE TRIGGER trg_d3a_terminal_immutable BEFORE UPDATE ON payment_settlements
