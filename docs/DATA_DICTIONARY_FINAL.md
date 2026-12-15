@@ -5295,8 +5295,3 @@ Definisi kolom kanonis tambahan:
 ## Addendum D17 sequence field — DEC-157
 
 D17 customer_deposit_transfers menambahkan transfer_number TEXT NOT NULL, UNIQUE(business_id,transfer_number), dialokasikan melalui G3 document_type=DEPOSIT_TRANSFER. Nomor dialokasikan dalam transaksi yang sama dengan header transfer; retry menggunakan idempotency_key yang sama tidak mengonsumsi nomor baru. G3 sequence yang sudah committed tidak boleh dipakai ulang.
-
-
-## Addendum CHECK template nota M5-A — DEC-158
-
-G4.document_type dan G6.document_type pada schema v14 wajib dibatasi CHECK hanya ORDER_RECEIPT/PAYMENT_RECEIPT. OTHER tidak boleh disimpan pada G4 maupun G6 untuk M5-A. Trigger insert G6 wajib memastikan G5.template_id mengarah ke G4 pada business dan document_type yang sama dengan G6; tenant/type mismatch ditolak DB-side.
