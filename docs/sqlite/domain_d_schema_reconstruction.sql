@@ -1192,14 +1192,16 @@ BEGIN
  SELECT CASE WHEN EXISTS (
    SELECT 1 FROM payments p WHERE p.business_id=NEW.business_id AND p.settlement_id=NEW.id
      AND p.payment_status='CONFIRMED'
-     AND p.net_received_amount<>(
+     AND (EXISTS (SELECT 1 FROM payment_order_allocations pa
+          WHERE pa.business_id=p.business_id AND pa.payment_id=p.id AND pa.allocation_status='PENDING')
+       OR p.net_received_amount<>(
        COALESCE((SELECT SUM(allocated_amount) FROM payment_order_allocations
          WHERE business_id=p.business_id AND payment_id=p.id AND allocation_status IN ('PENDING','CONFIRMED')),0)
        + COALESCE((SELECT SUM(allocated_amount) FROM payment_deposit_allocations
          WHERE business_id=p.business_id AND payment_id=p.id),0)
        + COALESCE((SELECT SUM(allocated_amount) FROM payment_credit_allocations
-         WHERE business_id=p.business_id AND payment_id=p.id),0))
- ) THEN RAISE(ABORT,'D3A confirmed payment components must be fully allocated') END;
+         WHERE business_id=p.business_id AND payment_id=p.id),0)))
+ ) THEN RAISE(ABORT,'D3A confirmed payment components must be fully allocated and approved') END;
 END;
 CREATE TRIGGER trg_d3a_cancel_guard BEFORE UPDATE OF settlement_status ON payment_settlements
 WHEN NEW.settlement_status='CANCELLED'
@@ -1405,3 +1407,86 @@ BEGIN
 END;
 
 -- The aggregate triggers still require a single BEGIN IMMEDIATE transaction for race safety.
+
+
+-- Additional D checks: source amount/cardinality, actor approval, and G3 sequence references.
+CREATE TRIGGER trg_d7_source_amount BEFORE INSERT ON financial_transactions
+BEGIN
+ SELECT CASE WHEN
+   (NEW.payment_id IS NOT NULL AND (
+      NEW.amount<>(SELECT net_received_amount FROM payments WHERE business_id=NEW.business_id AND id=NEW.payment_id)
+      OR NEW.transaction_type<>'PAYMENT' OR NEW.direction<>'IN'))
+   OR (NEW.expense_payment_allocation_id IS NOT NULL AND (
+      NEW.amount<>(SELECT paid_amount FROM expense_payment_allocations WHERE business_id=NEW.business_id AND id=NEW.expense_payment_allocation_id)
+      OR NEW.transaction_type<>'EXPENSE' OR NEW.direction<>'OUT'))
+   OR (NEW.refund_id IS NOT NULL AND (
+      NEW.amount<>(SELECT refund_amount FROM refunds WHERE business_id=NEW.business_id AND id=NEW.refund_id)
+      OR NEW.transaction_type<>'REFUND' OR NEW.direction<>'OUT'))
+   OR (NEW.account_transfer_id IS NOT NULL AND (
+      NEW.amount<>(SELECT transfer_amount FROM account_transfers WHERE business_id=NEW.business_id AND id=NEW.account_transfer_id)
+      OR NEW.transaction_type<>'ACCOUNT_TRANSFER' OR NEW.direction<>'TRANSFER'))
+   OR (NEW.account_adjustment_id IS NOT NULL AND (
+      NEW.amount<>(SELECT amount FROM account_adjustments WHERE business_id=NEW.business_id AND id=NEW.account_adjustment_id)
+      OR NEW.transaction_type<>'ACCOUNT_ADJUSTMENT'
+      OR NEW.direction<>(SELECT direction FROM account_adjustments WHERE business_id=NEW.business_id AND id=NEW.account_adjustment_id)))
+   OR (NEW.owner_funding_transaction_id IS NOT NULL AND (
+      NEW.amount<>(SELECT amount FROM owner_funding_transactions WHERE business_id=NEW.business_id AND id=NEW.owner_funding_transaction_id)
+      OR NEW.transaction_type<>'OWNER_FUNDING'
+      OR NEW.direction<>(SELECT CASE WHEN owner_transaction_type IN ('CAPITAL_CONTRIBUTION','OWNER_LOAN_RECEIVED') THEN 'IN' ELSE 'OUT' END
+        FROM owner_funding_transactions WHERE business_id=NEW.business_id AND id=NEW.owner_funding_transaction_id)))
+ THEN RAISE(ABORT,'D7 amount/type/direction must match exactly one source') END;
+ SELECT CASE WHEN NEW.supplier_payment_id IS NOT NULL
+ THEN RAISE(ABORT,'D20 supplier source is deferred until F6 exists') END;
+END;
+
+CREATE TRIGGER trg_d16_topup_requires_confirmed_payment BEFORE INSERT ON customer_deposit_transactions
+WHEN NEW.transaction_type='TOP_UP'
+BEGIN
+ SELECT CASE WHEN (SELECT payment_status FROM payments
+   WHERE business_id=NEW.business_id AND id=NEW.source_payment_id)<>'CONFIRMED'
+ THEN RAISE(ABORT,'D16 TOP_UP requires CONFIRMED D3 payment') END;
+END;
+CREATE TRIGGER trg_d19_topup_requires_confirmed_payment BEFORE INSERT ON customer_credit_transactions
+WHEN NEW.transaction_type='TOP_UP'
+BEGIN
+ SELECT CASE WHEN (SELECT payment_status FROM payments
+   WHERE business_id=NEW.business_id AND id=NEW.source_payment_id)<>'CONFIRMED'
+ THEN RAISE(ABORT,'D19 TOP_UP requires CONFIRMED D3 payment') END;
+END;
+
+CREATE TRIGGER trg_d17_active_owner_approval BEFORE INSERT ON customer_deposit_transfers
+BEGIN
+ SELECT CASE WHEN (SELECT role FROM users WHERE business_id=NEW.business_id AND id=NEW.approved_by_user_id)<>'OWNER'
+   OR (SELECT status FROM users WHERE business_id=NEW.business_id AND id=NEW.approved_by_user_id)<>'ACTIVE'
+ THEN RAISE(ABORT,'D17 transfer requires ACTIVE OWNER approval') END;
+END;
+CREATE TRIGGER trg_d19a_completed_owner_approval BEFORE UPDATE OF transfer_status ON customer_credit_transfers
+WHEN NEW.transfer_status='COMPLETED'
+BEGIN
+ SELECT CASE WHEN NEW.approved_by_user_id IS NULL OR NEW.completed_at IS NULL
+   OR (SELECT role FROM users WHERE business_id=NEW.business_id AND id=NEW.approved_by_user_id)<>'OWNER'
+   OR (SELECT status FROM users WHERE business_id=NEW.business_id AND id=NEW.approved_by_user_id)<>'ACTIVE'
+ THEN RAISE(ABORT,'D19A completion requires ACTIVE OWNER approval and timestamp') END;
+END;
+CREATE TRIGGER trg_d8a_owner_approval_insert BEFORE INSERT ON account_adjustments
+WHEN NEW.adjustment_status IN ('APPROVED','POSTED')
+BEGIN
+ SELECT CASE WHEN NEW.approved_by_user_id IS NULL OR NEW.approved_at IS NULL
+   OR (SELECT role FROM users WHERE business_id=NEW.business_id AND id=NEW.approved_by_user_id)<>'OWNER'
+   OR (SELECT status FROM users WHERE business_id=NEW.business_id AND id=NEW.approved_by_user_id)<>'ACTIVE'
+ THEN RAISE(ABORT,'D8A approval requires ACTIVE OWNER and timestamp') END;
+END;
+CREATE TRIGGER trg_d22_owner_approval_insert BEFORE INSERT ON owner_funding_transactions
+WHEN NEW.transaction_status IN ('APPROVED','POSTED')
+BEGIN
+ SELECT CASE WHEN NEW.approved_by_user_id IS NULL OR NEW.approved_at IS NULL
+   OR (SELECT role FROM users WHERE business_id=NEW.business_id AND id=NEW.approved_by_user_id)<>'OWNER'
+   OR (SELECT status FROM users WHERE business_id=NEW.business_id AND id=NEW.approved_by_user_id)<>'ACTIVE'
+ THEN RAISE(ABORT,'D22 approval requires ACTIVE OWNER and timestamp') END;
+END;
+CREATE TRIGGER trg_d4_reversal_preserves_approval BEFORE UPDATE ON payment_order_allocations
+WHEN OLD.allocation_status='CONFIRMED' AND NEW.allocation_status='REVERSED'
+ AND (NEW.approved_by_user_id IS NOT OLD.approved_by_user_id
+   OR NEW.approved_at IS NOT OLD.approved_at
+   OR NEW.approval_reason IS NOT OLD.approval_reason)
+BEGIN SELECT RAISE(ABORT,'D4 reversal must preserve original approval evidence'); END;
