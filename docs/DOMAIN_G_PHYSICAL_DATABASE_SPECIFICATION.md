@@ -234,3 +234,7 @@ DOC-036 `docs/TECHNICAL_FINALIZATION_DECISIONS_A-H.md` dan DEC-107–115 pada De
 - Trigger installer kanonis harus menegakkan allowlist baru pada fresh DB dan migration. Migration v7→v8 tetap immutable; pembaruan trigger dilakukan pada v13→v14.
 - G6 ORDER_RECEIPT dan PAYMENT_RECEIPT sama-sama menggunakan sequence G3 RECEIPT; tipe dokumen G6 tetap membedakan source. D3A memakai SETTLEMENT; D3 memakai PAYMENT.
 - v13→v14 membuat G4 dan G5 version 1 default untuk ORDER_RECEIPT dan PAYMENT_RECEIPT per business existing. Onboarding business baru membuat dua template awal tersebut atomik. Template default tidak boleh berupa placeholder kosong; template_config harus mempunyai schema_version dan layout valid minimum.
+
+
+### Database enforcement tambahan G4/G6
+Pada migration v13→v14, G4.document_type dan G6.document_type CHECK wajib membatasi nilai hanya ORDER_RECEIPT/PAYMENT_RECEIPT. OTHER tidak boleh disimpan pada G4 maupun G6 M5-A. Trigger G6 juga wajib memvalidasi G5.template_id → G4.business_id/document_type yang sama dengan G6, selain composite FK tenant-aware. Validasi ini harus DB-side dan mempunyai negative tests; larangan pada UI saja tidak cukup.
