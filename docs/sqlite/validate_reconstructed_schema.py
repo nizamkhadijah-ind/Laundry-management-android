@@ -481,6 +481,32 @@ def main():
       VALUES ('d8-orphan','biz-a','missing-d7','missing-account','IN',100,1)"""),
       "D8 account must match financial source account")
 
+    # D8 must independently reject a fully valid source/account/amount/direction
+    # when its D7 row is not POSTED. This avoids the source-account guard masking
+    # the status guard in the negative test above.
+    db.execute("""INSERT INTO financial_accounts
+      (id,business_id,account_code,account_name,account_type,opening_balance,is_default,status,created_at,updated_at)
+      VALUES ('d8-account','biz-a','D8-CASH','D8 test cash','CASH',0,0,'ACTIVE',1,1)""")
+    db.execute("""INSERT INTO payment_methods
+      (id,business_id,method_code,method_name,method_type,requires_manual_confirmation,default_account_id,status,created_at,updated_at)
+      VALUES ('d8-method','biz-a','D8-CASH','D8 cash','CASH',0,'d8-account','ACTIVE',1,1)""")
+    db.execute("""INSERT INTO payment_settlements
+      (id,business_id,settlement_number,idempotency_key,payload_hash,settlement_status,created_by_user_id,created_at)
+      VALUES ('d8-settlement','biz-a','D8-S-1','d8-settlement-idem',lower(hex(zeroblob(32))),'OPEN','user-a',1)""")
+    db.execute("""INSERT INTO payments
+      (id,business_id,payment_number,idempotency_key,payload_hash,settlement_id,payer_customer_id,
+       payment_method_id,financial_account_id,payer_type,received_amount,change_amount,net_received_amount,
+       payment_status,received_by_user_id,received_at)
+      VALUES ('d8-payment','biz-a','D8-P-1','d8-payment-idem',lower(hex(zeroblob(32))),
+       'd8-settlement','cust-a','d8-method','d8-account','CUSTOMER',100,0,100,'PENDING','user-a',1)""")
+    db.execute("""INSERT INTO financial_transactions
+      (id,business_id,transaction_type,payment_id,amount,direction,status,idempotency_key,created_at)
+      VALUES ('d8-d7-reversed','biz-a','PAYMENT','d8-payment',100,'IN','REVERSED','d8-d7-idem',1)""")
+    expect_failure("D8 rejects valid source whose D7 is REVERSED, not POSTED", lambda: db.execute("""INSERT INTO account_transactions
+      (id,business_id,financial_transaction_id,financial_account_id,direction,amount,created_at)
+      VALUES ('d8-nonposted','biz-a','d8-d7-reversed','d8-account','IN',100,2)"""),
+      "D8 must match a POSTED D7 source, amount, and direction")
+
     expect_failure("D7 exactly-one-source CHECK", lambda: db.execute("""INSERT INTO financial_transactions
       (id,business_id,transaction_type,amount,direction,status,idempotency_key,created_at)
       VALUES ('ft-x','biz-a','PAYMENT',100,'IN','POSTED','ft-idem',1)"""),
