@@ -373,10 +373,10 @@ def main():
 
     expect_failure("G2 rejects UPDATE (append-only)", lambda: db.execute(
       "UPDATE business_setting_versions SET change_reason='tamper' WHERE id='setting-hours-v1'"),
-      "business setting versions are append-only")
+      "business_setting_versions is append-only")
     expect_failure("G2 rejects DELETE (append-only)", lambda: db.execute(
       "DELETE FROM business_setting_versions WHERE id='setting-hours-v1'"),
-      "business setting versions are append-only")
+      "business_setting_versions is append-only")
 
     expect_failure("A2 rejects invalid role", lambda: db.execute("""INSERT INTO users
       (id,business_id,display_name,pin_hash,pin_salt,role,status,created_at,must_change_pin)
