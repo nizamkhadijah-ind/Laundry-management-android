@@ -151,7 +151,7 @@ Kolom: id, business_id, cash_count_number, financial_account_id, ledger_balance_
 | D8A account_adjustment_id | ACCOUNT_ADJUSTMENT | satu IN/OUT |
 | D22 owner_funding_transaction_id | OWNER_FUNDING | satu IN/OUT |
 
-Tepat satu source FK D7 harus terisi dan source id unik. D8 unique (business_id,financial_transaction_id,financial_account_id). D21 tepat dua akun berbeda; source lain satu posting akun kecuali keputusan eksplisit kelak menyatakan sebaliknya.
+Tepat satu dari enam source FK D7 aktif harus terisi; supplier_payment_id wajib NULL sampai D20/F6. Source id aktif unik. D8 unique (business_id,financial_transaction_id,financial_account_id). D21 tepat dua akun berbeda; source lain satu posting akun kecuali keputusan eksplisit kelak menyatakan sebaliknya.
 
 ## 6. Transaksi atomik minimum
 
@@ -232,7 +232,7 @@ Kunci alokasi: D5 UNIQUE(business_id,deposit_transaction_id) dan D6 UNIQUE(busin
 - D5/D6 ke D16/D19 memakai deferred composite FK dan wajib dipasangkan dalam satu transaksi.
 - D16/D19 tidak menghasilkan D7/D8 tambahan. D16/D19 TOP_UP hanya mereferensikan D3 yang telah diposting.
 - D20 supplier_payments ditunda sampai F6 suppliers tersedia. D7 supplier_payment_id reserved dan dinonaktifkan sampai FK parent tersedia.
-- D7 tepat satu source FK; D8 transfer tepat dua posting OUT/IN; D17/D19A customer transfer tepat dua ledger row OUT/IN.
+- D7 tepat satu dari enam source FK aktif; supplier_payment_id tetap NULL sampai D20/F6. D8 transfer tepat dua posting OUT/IN; D17/D19A customer transfer tepat dua ledger row OUT/IN.
 - D23 cash count hanya PETTY_CASH; variance nonzero harus reason + approval OWNER dan diposting melalui D8A + D7/D8.
 
 
