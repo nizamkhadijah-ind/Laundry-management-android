@@ -25,19 +25,19 @@
 
 | Ukuran | Hasil |
 |---|---:|
-| Identitas fisik pada ERD rinci setelah rekonsiliasi daftar dan keputusan Domain D serta A11 | 178 (146 LOCAL +32 SERVER) |
-| Identitas fisik Data Dictionary setelah duplikasi A8–A10 digabung dan tambahan Domain D serta A11 | 178 (146 LOCAL +32 SERVER) |
+| Identitas fisik pada ERD rinci setelah C16 | 179 (147 LOCAL +32 SERVER) |
+| Identitas fisik Data Dictionary setelah C16 | 179 (147 LOCAL +32 SERVER) |
 | ID tabel/legacy unik pada Data Dictionary | 177 (termasuk A8–A10 legacy) |
-| Identitas fisik yang ada pada kedua dokumen | 178 |
+| Identitas fisik yang ada pada kedua dokumen | 179 |
 | Hanya ada pada ERD (database-qualified) | 0 |
 | Hanya ada pada Data Dictionary (database-qualified) | 0 |
-| **Baseline identitas fisik yang didukung kedua dokumen** | **178 (146 LOCAL +32 SERVER)** |
-| Nama tabel berbeda tanpa membedakan database | 177 |
+| **Baseline identitas fisik yang didukung kedua dokumen** | **179 (147 LOCAL +32 SERVER)** |
+| Nama tabel berbeda tanpa membedakan database | 178 |
 | Kandidat belum disahkan (tidak dihitung) | 1 (`app_update_records`) |
 
-**Koreksi hitungan:** `partner_program_rules` memiliki dua identitas fisik karena cache E12 berada di LOCAL dan sumber E27 berada di SERVER. Setelah menggabungkan A8–A10 sebagai legacy alias, menambahkan lima identitas Domain D, dan mengesahkan A11 `business_security_settings`, ERD dan Data Dictionary sama-sama memuat 178 identitas fisik (146 LOCAL + 32 SERVER) dan 177 nama berbeda. `app_update_records` tetap kandidat terpisah dan tidak dihitung.
+**Koreksi baseline aktif:** setelah C16 pada Room v11, ERD dan Data Dictionary harus memuat 179 identitas fisik (147 LOCAL + 32 SERVER) dan 178 nama berbeda. Angka 178 (146 LOCAL + 32 SERVER) dan 177 nama berbeda hanya snapshot historis sebelum C16. `app_update_records` tetap kandidat terpisah dan tidak dihitung.
 
-## 3. Master inventory — 178 identitas fisik +1 kandidat
+## 3. Master inventory — 179 identitas fisik +1 kandidat
 
 **Ownership disahkan 2026-12-10:** tiga tabel pengaturan→G; approval queue, announcement cache dan acknowledgement queue→H LOCAL; `supplier_payments`→D; `inventory_batch_allocations`→F; `partner_program_rules` (cache LOCAL dan sumber SERVER) serta `central_partner_rewards` SERVER→E. Baseline H=8 LOCAL+30 SERVER; E=26 LOCAL+2 SERVER. Domain A=8 LOCAL; Domain D=26 LOCAL. Total baseline 146 LOCAL+32 SERVER. Ownership/ID ERD dan Data Dictionary sudah diselaraskan; audit field/relasi masih terbuka.
 
