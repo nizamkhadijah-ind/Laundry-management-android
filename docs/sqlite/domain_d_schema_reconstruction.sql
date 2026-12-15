@@ -53,6 +53,7 @@ CREATE TABLE `payment_settlements` (
   `business_id` TEXT NOT NULL,
   `settlement_number` TEXT NOT NULL,
   `idempotency_key` TEXT NOT NULL,
+  `payload_hash` TEXT NOT NULL,
   `settlement_status` TEXT NOT NULL,
   `created_by_user_id` TEXT NOT NULL,
   `completed_by_user_id` TEXT,
@@ -62,6 +63,7 @@ CREATE TABLE `payment_settlements` (
   UNIQUE (`business_id`, `id`)
   ,UNIQUE (business_id,settlement_number)
   ,UNIQUE (business_id,idempotency_key)
+  ,CHECK (length(payload_hash)=64 AND payload_hash NOT GLOB '*[^0-9a-f]*')
   ,CHECK (settlement_status IN ('OPEN','COMPLETED','CANCELLED'))
   ,CHECK ((settlement_status='COMPLETED' AND completed_by_user_id IS NOT NULL AND completed_at IS NOT NULL) OR settlement_status<>'COMPLETED')
   ,FOREIGN KEY (business_id) REFERENCES businesses (id) ON DELETE RESTRICT ON UPDATE NO ACTION
@@ -75,6 +77,7 @@ CREATE TABLE `payments` (
   `business_id` TEXT NOT NULL,
   `payment_number` TEXT NOT NULL,
   `idempotency_key` TEXT NOT NULL,
+  `payload_hash` TEXT NOT NULL,
   `settlement_id` TEXT NOT NULL,
   `payer_customer_id` TEXT,
   `payment_method_id` TEXT NOT NULL,
@@ -94,6 +97,7 @@ CREATE TABLE `payments` (
   UNIQUE (`business_id`, `id`)
   ,UNIQUE (business_id,payment_number)
   ,UNIQUE (business_id,idempotency_key)
+  ,CHECK (length(payload_hash)=64 AND payload_hash NOT GLOB '*[^0-9a-f]*')
   ,CHECK (payer_type IN ('CUSTOMER','THIRD_PARTY','OTHER'))
   ,CHECK (payment_status IN ('PENDING','CONFIRMED','REJECTED','REVERSED'))
   ,CHECK (received_amount>0 AND change_amount>=0 AND change_amount<=received_amount AND net_received_amount=received_amount-change_amount AND net_received_amount>0)
@@ -106,18 +110,43 @@ CREATE TABLE `payments` (
   ,FOREIGN KEY (business_id,received_by_user_id) REFERENCES users (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
 );
 
--- D4: payment_order_allocations
+-- D4: payment_order_allocations (DEC-149/159/160)
 CREATE TABLE `payment_order_allocations` (
   `id` TEXT PRIMARY KEY,
   `business_id` TEXT NOT NULL,
   `payment_id` TEXT NOT NULL,
   `order_id` TEXT NOT NULL,
   `allocated_amount` INTEGER NOT NULL,
+  `allocation_status` TEXT NOT NULL DEFAULT 'CONFIRMED',
+  `approval_required` INTEGER NOT NULL DEFAULT 0,
+  `requested_by_user_id` TEXT NOT NULL,
+  `approved_by_user_id` TEXT,
+  `approved_at` INTEGER,
+  `approval_reason` TEXT,
   `created_at` INTEGER NOT NULL,
-  UNIQUE (`business_id`, `id`)
-  ,CHECK (allocated_amount>0)
-  ,FOREIGN KEY (business_id,payment_id) REFERENCES payments (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
-  ,FOREIGN KEY (business_id,order_id) REFERENCES orders (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
+  UNIQUE (`business_id`, `id`),
+  UNIQUE (business_id,payment_id,order_id),
+  CHECK (allocated_amount>0),
+  CHECK (approval_required IN (0,1)),
+  CHECK (allocation_status IN ('PENDING','CONFIRMED','REJECTED','REVERSED')),
+  CHECK (
+    (approval_required=0 AND allocation_status IN ('CONFIRMED','REVERSED')
+      AND approved_by_user_id IS NULL AND approved_at IS NULL AND approval_reason IS NULL)
+    OR
+    (approval_required=1 AND allocation_status='PENDING'
+      AND approved_by_user_id IS NULL AND approved_at IS NULL AND approval_reason IS NULL)
+    OR
+    (approval_required=1 AND allocation_status IN ('CONFIRMED','REJECTED')
+      AND approved_by_user_id IS NOT NULL AND approved_at IS NOT NULL
+      AND approval_reason IS NOT NULL AND length(trim(approval_reason))>0)
+    OR
+    (approval_required=1 AND allocation_status='REVERSED'
+      AND approval_reason IS NOT NULL AND length(trim(approval_reason))>0)
+  ),
+  FOREIGN KEY (business_id,payment_id) REFERENCES payments (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION,
+  FOREIGN KEY (business_id,order_id) REFERENCES orders (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION,
+  FOREIGN KEY (business_id,requested_by_user_id) REFERENCES users (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION,
+  FOREIGN KEY (business_id,approved_by_user_id) REFERENCES users (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
 );
 
 -- D5: payment_deposit_allocations
@@ -130,6 +159,8 @@ CREATE TABLE `payment_deposit_allocations` (
   `created_at` INTEGER NOT NULL,
   UNIQUE (`business_id`, `id`)
   ,CHECK (allocated_amount>0)
+  ,UNIQUE (business_id,payment_id,deposit_transaction_id)
+  ,UNIQUE (business_id,deposit_transaction_id)
   ,FOREIGN KEY (business_id,payment_id) REFERENCES payments (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
   ,FOREIGN KEY (business_id,deposit_transaction_id) REFERENCES customer_deposit_transactions (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION DEFERRABLE INITIALLY DEFERRED
 );
@@ -144,6 +175,8 @@ CREATE TABLE `payment_credit_allocations` (
   `created_at` INTEGER NOT NULL,
   UNIQUE (`business_id`, `id`)
   ,CHECK (allocated_amount>0)
+  ,UNIQUE (business_id,payment_id,credit_transaction_id)
+  ,UNIQUE (business_id,credit_transaction_id)
   ,FOREIGN KEY (business_id,payment_id) REFERENCES payments (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
   ,FOREIGN KEY (business_id,credit_transaction_id) REFERENCES customer_credit_transactions (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION DEFERRABLE INITIALLY DEFERRED
 );
@@ -166,6 +199,7 @@ CREATE TABLE `financial_transactions` (
   `idempotency_key` TEXT NOT NULL,
   `created_at` INTEGER NOT NULL,
   UNIQUE (`business_id`, `id`)
+  ,UNIQUE (business_id,idempotency_key)
   ,CHECK (transaction_type IN ('PAYMENT','EXPENSE','REFUND','ACCOUNT_TRANSFER','ACCOUNT_ADJUSTMENT','OWNER_FUNDING'))
   ,CHECK (amount>0)
   ,CHECK (direction IN ('IN','OUT','TRANSFER'))
@@ -383,9 +417,9 @@ CREATE TABLE `customer_deposit_transactions` (
   `created_at` INTEGER NOT NULL,
   UNIQUE (`business_id`, `id`)
   ,CHECK (amount>0)
-  ,CHECK (transaction_type IN ('TOP_UP','PAYMENT','REFUND','REVERSAL','ADJUSTMENT'))
+  ,CHECK (transaction_type IN ('TOP_UP','PAYMENT','REFUND','REVERSAL','ADJUSTMENT','TRANSFER'))
   ,CHECK (direction IN ('IN','OUT'))
-  ,CHECK ((transaction_type='TOP_UP' AND direction='IN' AND source_payment_id IS NOT NULL AND source_order_id IS NULL AND reference_transaction_id IS NULL AND deposit_transfer_id IS NULL) OR (transaction_type='PAYMENT' AND direction='OUT' AND source_order_id IS NOT NULL AND reference_transaction_id IS NULL AND deposit_transfer_id IS NULL) OR (transaction_type='REFUND' AND direction='IN' AND source_order_id IS NOT NULL AND reference_transaction_id IS NULL AND deposit_transfer_id IS NULL) OR (transaction_type='REVERSAL' AND reference_transaction_id IS NOT NULL AND deposit_transfer_id IS NULL) OR (transaction_type='ADJUSTMENT' AND reason IS NOT NULL AND deposit_transfer_id IS NULL) OR (deposit_transfer_id IS NOT NULL AND transaction_type IN ('ADJUSTMENT','REVERSAL')))
+  ,CHECK ((transaction_type='TOP_UP' AND direction='IN' AND source_payment_id IS NOT NULL AND source_order_id IS NULL AND reference_transaction_id IS NULL AND deposit_transfer_id IS NULL) OR (transaction_type='PAYMENT' AND direction='OUT' AND source_payment_id IS NULL AND source_order_id IS NOT NULL AND reference_transaction_id IS NULL AND deposit_transfer_id IS NULL) OR (transaction_type='REFUND' AND direction='IN' AND source_payment_id IS NULL AND source_order_id IS NOT NULL AND reference_transaction_id IS NULL AND deposit_transfer_id IS NULL) OR (transaction_type='REVERSAL' AND reference_transaction_id IS NOT NULL AND source_payment_id IS NULL AND source_order_id IS NULL AND deposit_transfer_id IS NULL) OR (transaction_type='ADJUSTMENT' AND reason IS NOT NULL AND source_payment_id IS NULL AND source_order_id IS NULL AND reference_transaction_id IS NULL AND deposit_transfer_id IS NULL) OR (transaction_type='TRANSFER' AND deposit_transfer_id IS NOT NULL AND source_payment_id IS NULL AND source_order_id IS NULL AND reference_transaction_id IS NULL AND reason IS NULL))
   ,FOREIGN KEY (business_id,deposit_id) REFERENCES customer_deposits (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
   ,FOREIGN KEY (business_id,source_payment_id) REFERENCES payments (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
   ,FOREIGN KEY (business_id,source_order_id) REFERENCES orders (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
@@ -537,9 +571,9 @@ CREATE TABLE `customer_credit_transactions` (
   `created_at` INTEGER NOT NULL,
   UNIQUE (`business_id`,`id`)
   ,CHECK (amount>0)
-  ,CHECK (transaction_type IN ('TOP_UP','PAYMENT','REVERSAL','ADJUSTMENT'))
+  ,CHECK (transaction_type IN ('TOP_UP','PAYMENT','REVERSAL','ADJUSTMENT','TRANSFER'))
   ,CHECK (direction IN ('IN','OUT'))
-  ,CHECK ((transaction_type='TOP_UP' AND direction='IN' AND source_payment_id IS NOT NULL AND source_order_id IS NULL AND reference_transaction_id IS NULL AND credit_transfer_id IS NULL) OR (transaction_type='PAYMENT' AND direction='OUT' AND source_order_id IS NOT NULL AND reference_transaction_id IS NULL AND credit_transfer_id IS NULL) OR (transaction_type='REVERSAL' AND reference_transaction_id IS NOT NULL AND credit_transfer_id IS NULL) OR (transaction_type='ADJUSTMENT' AND reason IS NOT NULL AND credit_transfer_id IS NULL) OR (credit_transfer_id IS NOT NULL AND transaction_type IN ('ADJUSTMENT','REVERSAL')))
+  ,CHECK ((transaction_type='TOP_UP' AND direction='IN' AND source_payment_id IS NOT NULL AND source_order_id IS NULL AND reference_transaction_id IS NULL AND credit_transfer_id IS NULL) OR (transaction_type='PAYMENT' AND direction='OUT' AND source_payment_id IS NULL AND source_order_id IS NOT NULL AND reference_transaction_id IS NULL AND credit_transfer_id IS NULL) OR (transaction_type='REVERSAL' AND reference_transaction_id IS NOT NULL AND source_payment_id IS NULL AND source_order_id IS NULL AND credit_transfer_id IS NULL) OR (transaction_type='ADJUSTMENT' AND reason IS NOT NULL AND source_payment_id IS NULL AND source_order_id IS NULL AND reference_transaction_id IS NULL AND credit_transfer_id IS NULL) OR (transaction_type='TRANSFER' AND credit_transfer_id IS NOT NULL AND source_payment_id IS NULL AND source_order_id IS NULL AND reference_transaction_id IS NULL AND reason IS NULL))
   ,FOREIGN KEY (business_id,credit_id) REFERENCES customer_credits (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
   ,FOREIGN KEY (business_id,source_payment_id) REFERENCES payments (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
   ,FOREIGN KEY (business_id,source_order_id) REFERENCES orders (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
@@ -945,3 +979,171 @@ BEGIN
    WHERE business_id=NEW.business_id AND expense_id=NEW.id AND payment_status='CONFIRMED'),0)
  THEN RAISE(ABORT,'expense total cannot be lower than confirmed payments') END;
 END;
+
+
+-- D correction pack: DEC-108, DEC-149, DEC-159..162.
+-- Wrap each source + ledger + derived B10.payment_status mutation in one SQLite transaction.
+CREATE UNIQUE INDEX ux_d16_topup_payment_deposit
+  ON customer_deposit_transactions(business_id,source_payment_id,deposit_id)
+  WHERE transaction_type='TOP_UP';
+CREATE UNIQUE INDEX ux_d19_topup_payment_credit
+  ON customer_credit_transactions(business_id,source_payment_id,credit_id)
+  WHERE transaction_type='TOP_UP';
+CREATE UNIQUE INDEX ux_d16_reversal_once
+  ON customer_deposit_transactions(business_id,reference_transaction_id)
+  WHERE transaction_type='REVERSAL';
+CREATE UNIQUE INDEX ux_d19_reversal_once
+  ON customer_credit_transactions(business_id,reference_transaction_id)
+  WHERE transaction_type='REVERSAL';
+
+CREATE TRIGGER trg_d16_reversal_validate BEFORE INSERT ON customer_deposit_transactions
+WHEN NEW.transaction_type='REVERSAL'
+BEGIN
+ SELECT CASE WHEN NOT EXISTS (
+   SELECT 1 FROM customer_deposit_transactions o
+   WHERE o.business_id=NEW.business_id AND o.id=NEW.reference_transaction_id
+     AND o.deposit_id=NEW.deposit_id AND o.amount=NEW.amount
+     AND o.direction<>NEW.direction AND o.transaction_type<>'REVERSAL'
+ ) THEN RAISE(ABORT,'D16 reversal must fully reverse one matching original transaction') END;
+END;
+CREATE TRIGGER trg_d19_reversal_validate BEFORE INSERT ON customer_credit_transactions
+WHEN NEW.transaction_type='REVERSAL'
+BEGIN
+ SELECT CASE WHEN NOT EXISTS (
+   SELECT 1 FROM customer_credit_transactions o
+   WHERE o.business_id=NEW.business_id AND o.id=NEW.reference_transaction_id
+     AND o.credit_id=NEW.credit_id AND o.amount=NEW.amount
+     AND o.direction<>NEW.direction AND o.transaction_type<>'REVERSAL'
+ ) THEN RAISE(ABORT,'D19 reversal must fully reverse one matching original transaction') END;
+END;
+CREATE TRIGGER trg_d16_transfer_validate BEFORE INSERT ON customer_deposit_transactions
+WHEN NEW.transaction_type='TRANSFER'
+BEGIN
+ SELECT CASE WHEN NOT EXISTS (
+   SELECT 1 FROM customer_deposit_transfers h
+   WHERE h.business_id=NEW.business_id AND h.id=NEW.deposit_transfer_id
+     AND h.amount=NEW.amount
+     AND ((NEW.direction='OUT' AND NEW.deposit_id=h.source_deposit_id)
+       OR (NEW.direction='IN' AND NEW.deposit_id=h.destination_deposit_id))
+ ) THEN RAISE(ABORT,'D16 TRANSFER must match D17 header/source/destination/amount') END;
+END;
+CREATE TRIGGER trg_d19_transfer_validate BEFORE INSERT ON customer_credit_transactions
+WHEN NEW.transaction_type='TRANSFER'
+BEGIN
+ SELECT CASE WHEN NOT EXISTS (
+   SELECT 1 FROM customer_credit_transfers h
+   WHERE h.business_id=NEW.business_id AND h.id=NEW.credit_transfer_id
+     AND h.amount=NEW.amount
+     AND ((NEW.direction='OUT' AND NEW.credit_id=h.source_credit_id)
+       OR (NEW.direction='IN' AND NEW.credit_id=h.destination_credit_id))
+ ) THEN RAISE(ABORT,'D19 TRANSFER must match D19A header/source/destination/amount') END;
+END;
+
+CREATE TRIGGER trg_d4_state_validate_insert BEFORE INSERT ON payment_order_allocations
+BEGIN
+ SELECT CASE WHEN (SELECT payment_status FROM payments WHERE business_id=NEW.business_id AND id=NEW.payment_id)<>'CONFIRMED'
+   THEN RAISE(ABORT,'D4 requires a CONFIRMED D3 payment') END;
+ SELECT CASE WHEN NEW.approval_required=1 AND NEW.allocation_status<>'PENDING'
+   AND ((SELECT role FROM users WHERE business_id=NEW.business_id AND id=NEW.approved_by_user_id)<>'OWNER'
+     OR (SELECT status FROM users WHERE business_id=NEW.business_id AND id=NEW.approved_by_user_id)<>'ACTIVE')
+   THEN RAISE(ABORT,'D4 approval requires ACTIVE OWNER') END;
+END;
+CREATE TRIGGER trg_d4_state_validate_update BEFORE UPDATE ON payment_order_allocations
+BEGIN
+ SELECT CASE WHEN NEW.business_id<>OLD.business_id OR NEW.payment_id<>OLD.payment_id
+   OR NEW.order_id<>OLD.order_id OR NEW.allocated_amount<>OLD.allocated_amount
+   OR NEW.requested_by_user_id<>OLD.requested_by_user_id
+   THEN RAISE(ABORT,'D4 source, amount, requester and identity are immutable') END;
+ SELECT CASE WHEN NOT (
+   (OLD.allocation_status='PENDING' AND NEW.allocation_status IN ('CONFIRMED','REJECTED','REVERSED'))
+   OR (OLD.allocation_status='CONFIRMED' AND NEW.allocation_status='REVERSED')
+   OR (OLD.allocation_status=NEW.allocation_status)
+ ) THEN RAISE(ABORT,'invalid D4 allocation state transition') END;
+ SELECT CASE WHEN NEW.approval_required=1 AND NEW.allocation_status IN ('CONFIRMED','REJECTED')
+   AND ((SELECT role FROM users WHERE business_id=NEW.business_id AND id=NEW.approved_by_user_id)<>'OWNER'
+     OR (SELECT status FROM users WHERE business_id=NEW.business_id AND id=NEW.approved_by_user_id)<>'ACTIVE')
+   THEN RAISE(ABORT,'D4 approval requires ACTIVE OWNER') END;
+END;
+
+CREATE TRIGGER trg_d4_allocation_limit_update_state BEFORE UPDATE OF allocation_status,approval_required ON payment_order_allocations
+BEGIN
+ SELECT CASE WHEN NEW.allocation_status IN ('PENDING','CONFIRMED')
+   AND COALESCE((SELECT SUM(allocated_amount) FROM payment_order_allocations
+      WHERE business_id=NEW.business_id AND order_id=NEW.order_id
+        AND allocation_status IN ('PENDING','CONFIRMED') AND id<>OLD.id),0)
+       + NEW.allocated_amount
+       > COALESCE((SELECT grand_total FROM orders WHERE business_id=NEW.business_id AND id=NEW.order_id),0)
+       + COALESCE((SELECT SUM(refund_amount) FROM refunds
+          WHERE business_id=NEW.business_id AND order_id=NEW.order_id AND refund_status='PAID'),0)
+   THEN RAISE(ABORT,'D4 active allocations exceed order collectible total') END;
+END;
+
+CREATE TRIGGER trg_d12_refund_order_limit_insert BEFORE INSERT ON refunds
+WHEN NEW.refund_status='PAID' AND NEW.order_id IS NOT NULL
+BEGIN
+ SELECT CASE WHEN COALESCE((SELECT SUM(refund_amount) FROM refunds
+   WHERE business_id=NEW.business_id AND payment_id=NEW.payment_id AND order_id=NEW.order_id AND refund_status='PAID'),0)
+   + NEW.refund_amount >
+   COALESCE((SELECT SUM(allocated_amount) FROM payment_order_allocations
+     WHERE business_id=NEW.business_id AND payment_id=NEW.payment_id AND order_id=NEW.order_id
+       AND allocation_status='CONFIRMED'),0)
+ THEN RAISE(ABORT,'paid refund exceeds confirmed allocation for payment/order pair') END;
+END;
+CREATE TRIGGER trg_d12_refund_order_limit_update BEFORE UPDATE OF refund_status,refund_amount,order_id,payment_id ON refunds
+WHEN NEW.refund_status='PAID' AND NEW.order_id IS NOT NULL
+BEGIN
+ SELECT CASE WHEN COALESCE((SELECT SUM(refund_amount) FROM refunds
+   WHERE business_id=NEW.business_id AND payment_id=NEW.payment_id AND order_id=NEW.order_id
+     AND refund_status='PAID' AND id<>OLD.id),0) + NEW.refund_amount >
+   COALESCE((SELECT SUM(allocated_amount) FROM payment_order_allocations
+     WHERE business_id=NEW.business_id AND payment_id=NEW.payment_id AND order_id=NEW.order_id
+       AND allocation_status='CONFIRMED'),0)
+ THEN RAISE(ABORT,'paid refund exceeds confirmed allocation for payment/order pair') END;
+END;
+
+CREATE TRIGGER trg_d3_reverse_requires_no_paid_refund BEFORE UPDATE OF payment_status ON payments
+WHEN NEW.payment_status='REVERSED'
+BEGIN
+ SELECT CASE WHEN EXISTS (SELECT 1 FROM refunds
+   WHERE business_id=NEW.business_id AND payment_id=NEW.id AND refund_status='PAID')
+ THEN RAISE(ABORT,'D3 cannot be reversed after a PAID refund') END;
+ SELECT CASE WHEN EXISTS (SELECT 1 FROM financial_transactions
+   WHERE business_id=NEW.business_id AND payment_id=NEW.id AND status<>'REVERSED')
+ THEN RAISE(ABORT,'D3 reversal requires D7 to be REVERSED in the same transaction') END;
+END;
+
+CREATE TRIGGER trg_d7_immutable_source_update BEFORE UPDATE ON financial_transactions
+WHEN NEW.id<>OLD.id OR NEW.business_id<>OLD.business_id OR NEW.transaction_type<>OLD.transaction_type
+ OR NEW.payment_id IS NOT OLD.payment_id
+ OR NEW.expense_payment_allocation_id IS NOT OLD.expense_payment_allocation_id
+ OR NEW.refund_id IS NOT OLD.refund_id OR NEW.supplier_payment_id IS NOT OLD.supplier_payment_id
+ OR NEW.account_transfer_id IS NOT OLD.account_transfer_id
+ OR NEW.account_adjustment_id IS NOT OLD.account_adjustment_id
+ OR NEW.owner_funding_transaction_id IS NOT OLD.owner_funding_transaction_id
+ OR NEW.amount<>OLD.amount OR NEW.direction<>OLD.direction
+ OR NEW.idempotency_key<>OLD.idempotency_key OR NEW.created_at<>OLD.created_at
+ OR NOT (OLD.status='POSTED' AND NEW.status='REVERSED')
+BEGIN SELECT RAISE(ABORT,'D7 source and amount are immutable; only POSTED to REVERSED is allowed'); END;
+CREATE TRIGGER trg_d7_no_delete BEFORE DELETE ON financial_transactions
+BEGIN SELECT RAISE(ABORT,'D7 financial transaction history is immutable'); END;
+
+CREATE TRIGGER trg_d8a_owner_approval BEFORE UPDATE OF adjustment_status ON account_adjustments
+WHEN NEW.adjustment_status IN ('APPROVED','POSTED')
+BEGIN
+ SELECT CASE WHEN (SELECT role FROM users WHERE business_id=NEW.business_id AND id=NEW.approved_by_user_id)<>'OWNER'
+   OR (SELECT status FROM users WHERE business_id=NEW.business_id AND id=NEW.approved_by_user_id)<>'ACTIVE'
+   OR NEW.approved_at IS NULL
+ THEN RAISE(ABORT,'D8A approval requires ACTIVE OWNER and timestamp') END;
+END;
+CREATE TRIGGER trg_d22_owner_approval BEFORE UPDATE OF transaction_status ON owner_funding_transactions
+WHEN NEW.transaction_status IN ('APPROVED','POSTED')
+BEGIN
+ SELECT CASE WHEN (SELECT role FROM users WHERE business_id=NEW.business_id AND id=NEW.approved_by_user_id)<>'OWNER'
+   OR (SELECT status FROM users WHERE business_id=NEW.business_id AND id=NEW.approved_by_user_id)<>'ACTIVE'
+   OR NEW.approved_at IS NULL
+ THEN RAISE(ABORT,'D22 approval requires ACTIVE OWNER and timestamp') END;
+END;
+
+-- Remaining mandatory checks (D3A settlement state, D8 cardinality, reversal audit,
+-- aggregate concurrency, and B10 recalculation) are transactional application/Room
+-- responsibilities and are NOT certified by this reconstructed desktop DDL.
