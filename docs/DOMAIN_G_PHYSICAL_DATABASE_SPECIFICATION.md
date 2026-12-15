@@ -226,3 +226,11 @@ DOC-036 `docs/TECHNICAL_FINALIZATION_DECISIONS_A-H.md` dan DEC-107–115 pada De
 - WhatsApp intent opened bukan bukti pesan terkirim. Kegagalan PDF/printer/WhatsApp tidak boleh mengubah snapshot atau mengulang transaksi pembayaran; retry output memakai G6 yang sama.
 
 **Whitelist source final M5-A:** ORDER_RECEIPT → B10 orders; PAYMENT_RECEIPT → D3 payments. Tidak ada polymorphic FK dan tidak ada OTHER.
+
+
+## Addendum G3/receipt seed — DEC-157/162
+
+- G3 document_type allowlist ditambah sesuai DEC-157: SETTLEMENT, REFUND, RECEIVABLE, DEPOSIT_TRANSFER, CREDIT_TRANSFER, ACCOUNT_TRANSFER, ACCOUNT_ADJUSTMENT, OWNER_FUNDING, CASH_COUNT, SUPPLIER_PAYMENT. ORDER, RECEIPT, PAYMENT, EXPENSE tetap; OTHER tetap disabled.
+- Trigger installer kanonis harus menegakkan allowlist baru pada fresh DB dan migration. Migration v7→v8 tetap immutable; pembaruan trigger dilakukan pada v13→v14.
+- G6 ORDER_RECEIPT dan PAYMENT_RECEIPT sama-sama menggunakan sequence G3 RECEIPT; tipe dokumen G6 tetap membedakan source. D3A memakai SETTLEMENT; D3 memakai PAYMENT.
+- v13→v14 membuat G4 dan G5 version 1 default untuk ORDER_RECEIPT dan PAYMENT_RECEIPT per business existing. Onboarding business baru membuat dua template awal tersebut atomik. Template default tidak boleh berupa placeholder kosong; template_config harus mempunyai schema_version dan layout valid minimum.
