@@ -5,7 +5,7 @@
 **Kunci identitas:** `(database, table_name)`, bukan nama tabel saja. Nama yang sama pada database lokal dan server dapat mewakili dua tabel fisik berbeda jika fungsi dan database-nya berbeda.
 
 **Status: PARTIALLY VERIFIED — identitas fisik, ownership yang telah disetujui, klasifikasi produk, source of truth, primary key yang tercatat, dan pemetaan fase telah diregistrasi. Audit teknis seluruh kolom/relasi/index/constraint serta rekonsiliasi dokumen masih OPEN.** G3/M1-08 Component A physical specification is LOCKED FOR IMPLEMENTATION by DEC-137; this does not mean Room/runtime implementation is verified.  
-**Catatan:** PARTIALLY VERIFIED bukan berarti 178 skema fisik telah lulus audit. Status hanya menyatakan identitas dan metadata inventaris telah direkonsiliasi.
+**Catatan:** PARTIALLY VERIFIED bukan berarti seluruh 179 skema fisik telah lulus audit. Status hanya menyatakan identitas dan metadata inventaris telah direkonsiliasi.
 
 ## 1. Aturan pencatatan
 - Satu baris mewakili satu identitas tabel fisik yang memenuhi pasangan `database + nama_tabel`.
@@ -39,7 +39,7 @@
 
 ## 3. Master inventory — 179 identitas fisik +1 kandidat
 
-**Ownership disahkan 2026-12-10:** tiga tabel pengaturan→G; approval queue, announcement cache dan acknowledgement queue→H LOCAL; `supplier_payments`→D; `inventory_batch_allocations`→F; `partner_program_rules` (cache LOCAL dan sumber SERVER) serta `central_partner_rewards` SERVER→E. Baseline H=8 LOCAL+30 SERVER; E=26 LOCAL+2 SERVER. Domain A=8 LOCAL; Domain D=26 LOCAL. Total baseline 146 LOCAL+32 SERVER. Ownership/ID ERD dan Data Dictionary sudah diselaraskan; audit field/relasi masih terbuka.
+**Ownership disahkan 2026-12-10:** tiga tabel pengaturan→G; approval queue, announcement cache dan acknowledgement queue→H LOCAL; `supplier_payments`→D; `inventory_batch_allocations`→F; `partner_program_rules` (cache LOCAL dan sumber SERVER) serta `central_partner_rewards` SERVER→E. Baseline H=8 LOCAL+30 SERVER; E=26 LOCAL+2 SERVER. Domain A=8 LOCAL; Domain D=26 LOCAL. Total baseline aktif setelah C16 adalah 147 LOCAL+32 SERVER. Angka 146 LOCAL+32 SERVER merupakan snapshot sebelum C16. Ownership/ID ERD dan Data Dictionary sudah diselaraskan; audit field/relasi masih terbuka.
 
 | No. | Nama tabel | Domain pemilik | Database | ERD rinci | Data Dictionary ID | Tahap produk | Source of truth | Primary key | Fase implementasi | Fase migrasi | Definisi kolom | Relasi/constraint | Sumber transkrip/dokumen | Persetujuan pengguna | Status verifikasi | Catatan |
 | --- |--- |--- |--- |--- |--- |--- |--- |--- |--- |--- |--- |--- |--- |--- |--- |--- |
@@ -223,26 +223,26 @@
 | 175 | `trial_policies` | H | SERVER | Ya | H19 | MVP Lanjutan | SERVER authoritative | id TEXT PK UUIDv4 (DD/transkrip; constraint belum diverifikasi) | Integrasi pusat; setelah MVP lokal awal, milestone belum ditetapkan | Migrasi server belum dijadwalkan; versi/DDL belum dibekukan | Definisi tersedia di DD; kelengkapan/validasi DDL belum dilakukan. | Database boundary dan SoT lokal/server terdokumentasi; API, FK lokal, retry/idempotency, index, dan constraint belum diuji. | Rancang Aplikasi Laundry (17)–(18) + arsip/ERD/DD H; sumber pembahasan, bukan bukti persetujuan per tabel | Belum diverifikasi | PARTIAL — identitas, owner, DB, DD ID, SoT dan klasifikasi cocok; integrasi/DDL fisik belum diuji. | MVP Lanjutan sesuai DOC-003; integrasi pusat/admin/sync tidak dipaksakan ke MVP lokal awal. |
 | 178 | `business_security_settings` | A | LOCAL | Ya | A11 | MVP Inti | LOCAL authoritative untuk kebijakan keamanan usaha | business_id TEXT PK/FK → businesses(id) | Sudah ada pada Room v4; fase roadmap spesifik belum ditetapkan | Sudah ada pada Room v4; tidak ada migration baru dalam keputusan ini | Definisi A11 pada Data Dictionary Final; empat kolom tercatat (`business_id`, `idle_timeout`, `background_timeout`, `updated_at`). | PK sekaligus FK ke businesses; ON DELETE RESTRICT; nilai timeout dibatasi enum yang tercantum pada DD; validasi DDL/runtime belum dijalankan. | Room v4 (`BusinessSecuritySettingsEntity`, DAO, repository) dan Data Dictionary Final A11; persetujuan identitas DEC-085 | APPROVED-USER | PARTIAL — identitas, owner, DB, DD ID, tahap produk, dan keberadaan Room cocok; detail fisik belum TECH-VERIFIED. | ID A11 dipilih untuk menghindari benturan A8–A10 legacy Domain G. |
 
-## Ringkasan metadata inventaris — 2026-12-12
+## Ringkasan metadata inventaris — snapshot historis 2026-12-12 (sebelum C16)
 
 | Ukuran | Hasil |
 |---|---:|
-| Identitas fisik | 178 |
-| LOCAL / SERVER | 146 / 32 |
-| Nama tabel berbeda | 177 |
+| Identitas fisik | 178 (historis; sebelum C16) |
+| LOCAL / SERVER | 146 / 32 (historis; sebelum C16) |
+| Nama tabel berbeda | 177 (historis; sebelum C16) |
 | MVP Inti menurut DOC-003 dan keputusan pengguna, termasuk H2 + E11–E15 terbatas DEC-132/134 | 87 |
 | MVP Lanjutan | 91 |
 | PK tercatat pada DD/transkrip | 176 |
 | PK belum ditetapkan | 2 |
 | Kandidat di luar baseline | 1 |
 
-Klasifikasi ini adalah cakupan produk, bukan urutan pembuatan seluruh tabel. H2 + E11–E15 adalah pengecualian terbatas yang diperlukan M3 dan direncanakan pada Room v8→v9. Tabel MVP Lanjutan lain tetap bagian rancangan dan tidak dibuat pada fase MVP lokal awal.
+Klasifikasi ini adalah snapshot sebelum C16, bukan rekap klasifikasi aktif setelah C16. C16 `order_handover_cancellations` menambah satu identitas MVP Inti. H2 + E11–E15 adalah pengecualian terbatas yang diperlukan M3. Tabel MVP Lanjutan lain tetap bagian rancangan dan tidak dibuat pada fase MVP lokal awal.
 
 ## 4. Selisih dan konflik yang wajib ditutup
 
 ### 4.1 Status kecocokan ERD dan Data Dictionary
 
-**Recheck 2026-12-12: PASS pada identitas.** Seluruh 178 identitas fisik (kunci `database + table_name`) pada Master Inventory cocok dengan daftar tabel ERD dan mempunyai rujukan nama/ID pada Data Dictionary. A11 `business_security_settings` sempat berada di luar blok tabel Markdown akibat satu baris kosong; formatnya kini diperbaiki tanpa mengubah identitas atau hitungan. Pemeriksaan ini tidak mengulang audit kolom, relasi, constraint, dan DDL.
+**Recheck 2026-12-12: PASS pada identitas — snapshot sebelum C16.** Seluruh 178 identitas fisik pada snapshot tersebut cocok dengan daftar tabel ERD dan mempunyai rujukan nama/ID pada Data Dictionary. Setelah C16, baseline aktif menjadi 179 identitas fisik; rekonsiliasi identitas terbaru harus dibaca bersama addendum C16 tanggal 15 Desember 2026. Pemeriksaan historis ini tidak mengulang audit kolom, relasi, constraint, dan DDL.
 
 ### 4.2 Kandidat yang tidak dihitung
 
@@ -294,7 +294,7 @@ Status `APPROVED-USER` hanya untuk keputusan yang benar-benar disetujui pengguna
 
 ## 7. Batas dan catatan
 - Sumber transkrip spesifik per tabel belum ditautkan sampai tingkat pesan; kolom sumber masih menunjukkan arsip domain.
-- Definisi kolom dan relasi belum diaudit penuh untuk 178 identitas fisik.
+- Definisi kolom dan relasi belum diaudit penuh untuk seluruh 179 identitas fisik pada baseline aktif.
 - Keputusan ownership tidak menambah atau menghapus identitas fisik; perpindahan pemilik domain sudah dicatat dan daftar ERD/DD mulai diselaraskan.
 - Tidak ada DDL, migration, build, test, atau workflow yang dijalankan.
 
@@ -511,7 +511,7 @@ Tidak ada tabel baru atau migration yang dibuat.
 - H34 `central_announcements`, H35 `announcement_targets`, dan H36 `announcement_acknowledgements` adalah tabel SERVER.
 - Nama H36 `announcement_acknowledgements` dipertahankan. Jangan menggantinya menjadi `central_announcement_acknowledgements` hanya karena versi arsip historis memakai nama berbeda.
 - H-L07/H-L08 tidak boleh diberi kolom/PK/unique/index hasil tebakan. Dua tabel tersebut tetap OPEN.
-- `app_update_records` tetap kandidat yang belum disetujui dan tidak dihitung dalam 178 identitas fisik.
+- `app_update_records` tetap kandidat yang belum disetujui dan tidak dihitung dalam 179 identitas fisik.
 
 **Koreksi klasifikasi:** H2 `license_cache` adalah MVP Inti terbatas untuk entitlement order M3 berdasarkan DEC-132. Tujuh tabel LOCAL H lainnya dan 30 tabel SERVER tetap MVP Lanjutan. H2 tidak mengaktifkan fitur registrasi, admin, approval, atau sinkronisasi umum.
 
@@ -519,7 +519,7 @@ Tidak ada tabel baru atau migration yang dibuat.
 
 
 ### Rekonsiliasi R-FIN-07 — 10 Desember 2026
-D22 `owner_funding_transactions` dan D23 `cash_counts` ditambahkan sebagai identitas Domain D LOCAL dan MVP Inti. Kas kecil tidak menambah tabel: akun bertipe PETTY_CASH; top-up melalui transfer internal; pengeluaran melalui expense payment; cash count disimpan pada D23 `cash_counts`; selisih melalui account adjustment. **Snapshot historis sebelum DEC-085:** baseline saat catatan ini dibuat 177 identitas fisik (145 LOCAL+32 SERVER; 176 nama berbeda), Domain D=26 LOCAL. Baseline aktif kemudian diperbarui melalui DEC-085 menjadi 178 (146 LOCAL+32 SERVER; 177 nama berbeda). Verifikasi teknis tetap terbuka.
+D22 `owner_funding_transactions` dan D23 `cash_counts` ditambahkan sebagai identitas Domain D LOCAL dan MVP Inti. Kas kecil tidak menambah tabel: akun bertipe PETTY_CASH; top-up melalui transfer internal; pengeluaran melalui expense payment; cash count disimpan pada D23 `cash_counts`; selisih melalui account adjustment. **Snapshot historis sebelum DEC-085:** baseline saat catatan ini dibuat 177 identitas fisik (145 LOCAL+32 SERVER; 176 nama berbeda), Domain D=26 LOCAL. Baseline aktif setelah DEC-085 pada 10 Desember 2026 adalah 178 (146 LOCAL+32 SERVER; 177 nama berbeda), lalu bertambah menjadi 179 setelah C16 pada 15 Desember 2026 (147 LOCAL+32 SERVER; 178 nama berbeda). Verifikasi teknis tetap terbuka.
 
 
 ## 17. Audit silang seluruh identitas — Consistency Gate Langkah 3 (2026-12-10)
@@ -528,11 +528,11 @@ D22 `owner_funding_transactions` dan D23 `cash_counts` ditambahkan sebagai ident
 
 Audit menggunakan kunci `(database, table_name)` dan memeriksa semua baris inventaris, bukan sampling.
 
-- 178 identitas fisik aktif: 146 LOCAL + 32 SERVER.
+- Snapshot audit 2026-12-10 sebelum C16: 178 identitas fisik = 146 LOCAL + 32 SERVER. Angka ini bukan baseline aktif.
 - 177 nama tabel berbeda.
 - Satu nama dengan dua identitas database yang sah: `partner_program_rules` (LOCAL cache; SERVER authoritative).
-- 178/178 identitas aktif ditemukan di ERD.
-- 178/178 identitas aktif ditemukan di Data Dictionary.
+- Snapshot audit 2026-12-10: 178/178 identitas pada snapshot ditemukan di ERD.
+- Snapshot audit 2026-12-10: 178/178 identitas pada snapshot ditemukan di Data Dictionary.
 - Tidak ada identitas aktif yang kehilangan domain atau database final.
 - `app_update_records` adalah satu kandidat deferred, dikecualikan dari hitungan.
 - A8–A10 tetap legacy pointer, bukan identitas tambahan; A11 `business_security_settings` tercatat sebagai identitas Domain A.
@@ -602,10 +602,10 @@ Implementasi Room Domain B wajib mengikuti DOC-045 (kontrak normatif), DOC-046 (
 
 ## 19. Recheck silang identitas dan klasifikasi — 12 Desember 2026
 
-- Master Inventory memuat 178 identitas fisik: 146 LOCAL + 32 SERVER, 177 nama berbeda; `partner_program_rules` LOCAL E12 dan SERVER E27 adalah dua identitas yang sah.
+- Snapshot recheck 2026-12-12 sebelum C16 memuat 178 identitas fisik: 146 LOCAL + 32 SERVER, 177 nama berbeda; `partner_program_rules` LOCAL E12 dan SERVER E27 adalah dua identitas yang sah. Baseline aktif setelah C16 adalah 179/147+32/178 nama.
 - Delapan domain: A=8 LOCAL; B=15; C=15; D=26; E=26 LOCAL+2 SERVER; F=23; G=25; H=8 LOCAL+30 SERVER.
 - Klasifikasi produk: 81 MVP Inti + 6 MVP Inti terbatas = 87 MVP Inti; 91 MVP Lanjutan. Kandidat `app_update_records` tetap di luar baseline.
-- Seluruh 178 identitas pada inventory ditemukan di ERD; seluruh nama tabel inventory juga ditemukan pada Data Dictionary. A8–A10 adalah legacy references untuk G1–G3, bukan identitas fisik tambahan.
+- Pada snapshot 2026-12-12, seluruh 178 identitas pada inventory ditemukan di ERD; seluruh nama tabel inventory juga ditemukan pada Data Dictionary. Rekonsiliasi aktif pasca-C16 harus memakai baseline 179 identitas. A8–A10 adalah legacy references untuk G1–G3, bukan identitas fisik tambahan.
 - Scope khusus M3 cocok: H2 dan E11–E15 LOCAL MVP Inti terbatas; E27/E28 SERVER tetap MVP Lanjutan. `inventory_stock_batches` dinormalisasi pada ERD menjadi MVP Lanjutan (ketentuan FEFO adalah kondisi penggunaan, bukan klasifikasi produk tersendiri).
 - Recheck ini adalah audit identitas, ownership, database boundary, dan klasifikasi; bukan audit ulang definisi kolom/relasi/constraint atau bukti TECH-VERIFY.
 
