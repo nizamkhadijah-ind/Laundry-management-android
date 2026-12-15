@@ -175,3 +175,11 @@ D4 allocation state dan reservation rules mengikuti DEC-160; D7 supplier_payment
 ### Temuan baru X-21 — G1/G2 current-history atomicity
 
 DDL G1/G2 memiliki `trg_g1_current_matches_latest_version` pada UPDATE G1 dan G2 append-only/version-sequence guards. Namun INSERT G2 tanpa UPDATE G1 masih dapat meninggalkan latest history berbeda dari current setting; trigger yang ada tidak menutup jalur tersebut. Kontrak dokumen mewajibkan perubahan G1 + insert G2 satu transaksi, sehingga repository/DAO harus menjadi satu-satunya write path dan integration test harus membuktikan rollback serta current/history parity. Status: **APPLICATION TRANSACTION REQUIRED — DB-LEVEL PAIRING GUARD NOT PROVEN — TECH-VERIFY OPEN**.
+
+### Status update X-20/X-21 setelah validator run #62 — 15 Desember 2026
+
+**X-20:** DDL dan focused behavioral tests D17 lulus pada desktop SQLite. Sisa yang belum diuji adalah integrasi allocator G3 `DEPOSIT_TRANSFER` + insert header D17 dalam satu transaksi Room/DAO (commit, rollback, idempotent replay). Status: **DDL + focused SQLite tests PASS; application transaction NOT VERIFIED**.
+
+**X-21:** tetap OPEN. Belum ada implementasi G1/G2 Room v11→v13; integrasi DAO harus membuktikan G1 + G2 + A6 atomik, rollback, dan parity current/history. Status: **APPLICATION TRANSACTION NOT IMPLEMENTED / NOT VERIFIED**.
+
+Run #62 (`49538255630`) pada commit `3f44263890ca0d46cd8526e9e20257dd77f6856d` menjalankan desktop SQLite validator A/B/C/D/G dan lulus. Ini mengubah status bukti source DDL dan focused D17 constraints dari belum diuji menjadi PASS; tidak mengubah status integrasi aplikasi, Room migration, Android runtime, atau perangkat fisik.
