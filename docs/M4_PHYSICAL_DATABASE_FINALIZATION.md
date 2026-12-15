@@ -156,10 +156,10 @@ Before creating any C table, index, trigger, or workflow seed, v9→v10 must que
 
 ## 14. Addendum schema v11 — C16 (DEC-155/156)
 
-Schema v10 yang berisi C1–C8 dan C11–C15 tetap immutable sebagai hasil M4 awal. C16 order_handover_cancellations telah menjadi satu-satunya tambahan Domain C pada migration v10→v11. C16 memiliki UNIQUE (business_id,id), UNIQUE (business_id,idempotency_key), UNIQUE (business_id,handover_id), composite FK ke C11 dan A2, CHECK hash/reason/key, serta append-only enforcement.
+Schema v10 yang berisi C1–C8 dan C11–C15 tetap immutable sebagai hasil M4 awal. C16 `order_handover_cancellations` telah menjadi satu-satunya tambahan Domain C pada migration v10→v11. C16 memiliki UNIQUE `(business_id,id)`, UNIQUE `(business_id,idempotency_key)`, UNIQUE `(business_id,handover_id)`, composite FK ke C11 dan A2, serta validasi database untuk `payload_hash` (64 karakter lowercase hex), kolom wajib nonblank (`id`, `business_id`, `handover_id`, `idempotency_key`, `reason`, `cancelled_by_user_id`), `created_at` integer non-negatif, dan append-only yang ditegakkan melalui **managed validation triggers pada Room v11** (bukan SQL table-level `CHECK` constraint, selaras dengan DEC-124 dan schema Room `11.json`).
 
-Sebelum implementasi, audit schema export v10 untuk memastikan candidate key C11 (business_id,id) dan A2 (business_id,id) tersedia. Jangan mengasumsikan atau melemahkan composite FK. Migration mempertahankan seluruh data v10, membuat hanya C16 dan objek pendukung, dan menghasilkan schema parity dengan fresh v11.
+Sebelum implementasi, audit schema export v10 memastikan candidate key C11 `(business_id,id)` dan A2 `(business_id,id)` tersedia tanpa melemahkan composite FK. Migration v10→v11 bersifat immutable, mempertahankan seluruh data v10, membuat hanya C16 dan objek pendukung, dan menghasilkan schema parity dengan fresh v11.
 
-C16 insert + C11 status transition + C12 aggregate recalc + C3/C4 lifecycle + B10 status + A6 audit wajib satu transaksi. Failure injection pada setiap write boundary harus membuktikan rollback penuh.
+C16 insert + C11 status transition + C12 aggregate recalc + C3/C4 lifecycle + B10 status + A6 audit wajib satu transaksi, termasuk pemeriksaan affected rows `== 1` pada update C11, C3, dan B10. Failure injection pada setiap write boundary membuktikan rollback penuh.
 
-Status: DDL/Room Entity/DAO/trigger/migration dan automated tests telah diimplementasikan; CI #710 PASS. Uji migrasi v10 nyata dan physical acceptance masih OPEN.
+Status: DDL/Room Entity/DAO/managed validation triggers/migration dan automated tests telah diimplementasikan; CI #710 PASS. Uji migrasi v10 nyata dan physical acceptance masih OPEN.

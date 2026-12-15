@@ -5260,8 +5260,8 @@ Constraint normatif:
 - Composite FK (business_id,handover_id) → C11 (business_id,id).
 - Composite FK (business_id,cancelled_by_user_id) → A2 (business_id,id).
 - FK RESTRICT. Candidate key parent wajib diverifikasi pada schema v10 sebelum DDL v11; jika tidak tersedia, hentikan implementasi dan selaraskan parent key, jangan melemahkan FK tenant-aware.
-- CHECK payload_hash panjang 64 dan hanya karakter 0-9a-f; CHECK reason/key nonblank setelah trim.
-- Append-only: UPDATE dan DELETE ditolak oleh trigger/guard database.
+- Validasi database pada Room v11 (melalui **managed validation triggers**, bukan SQL table-level `CHECK` constraint): `payload_hash` panjang 64 karakter `0-9a-f`, kolom `id`/`business_id`/`handover_id`/`idempotency_key`/`reason`/`cancelled_by_user_id` nonblank setelah trim/whitespace normalization, serta `created_at` integer non-negatif.
+- Append-only: UPDATE dan DELETE ditolak oleh managed trigger database (`trg_c16_order_handover_cancellations_no_update`, `trg_c16_order_handover_cancellations_no_delete`).
 - Indeks tambahan hanya berdasarkan query nyata; jangan menduplikasi indeks UNIQUE.
 
 Transaksi pembatalan: validasi tenant, actor aktif, session/permission OWNER/A3, reason, dan payload; hitung hash sesuai DEC-146; cari key; klasifikasikan replay/conflict; pastikan C11 masih COMPLETED; insert C16; ubah C11 menjadi CANCELLED; hitung ulang agregat C12; perbarui C3/C4 dan B10; tulis A6 audit; commit. Semua satu transaksi. Jika race/constraint conflict, baca ulang C16 untuk klasifikasi; jangan mengulang side effect.

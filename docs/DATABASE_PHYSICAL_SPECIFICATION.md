@@ -299,7 +299,7 @@ Status: **STRUCTURAL VALIDATION PASS, ROOM/ANDROID TECH-VERIFY OPEN.** Validasi 
 
 ## Addendum spesifikasi fisik C16 dan baseline rencana — 15 Desember 2026
 
-DEC-156 menambah C16 order_handover_cancellations pada Domain C/LOCAL. C16 menjadi identitas fisik ke-179 (147 LOCAL + 32 SERVER; 178 nama berbeda) dan telah diimplementasikan pada Room v11 melalui migration v10→v11. Kontrak kolom, CHECK, UNIQUE, composite FK, append-only, dan transaksi mengikuti DEC-156 serta DOC-049. Migration v10→v11 khusus C16; Domain D bergeser ke v11→v12 dan Domain G ke v12→v13 sesuai DEC-155.
+DEC-156 menambah C16 `order_handover_cancellations` pada Domain C/LOCAL. C16 menjadi identitas fisik ke-179 (147 LOCAL + 32 SERVER; 178 nama berbeda) dan telah diimplementasikan pada Room v11 melalui migration v10→v11. Kontrak kolom, UNIQUE, composite FK, append-only, dan transaksi mengikuti DEC-156 serta DOC-049, dengan validasi hash/nonblank/timestamp serta append-only ditegakkan melalui **managed validation triggers pada Room v11** (bukan SQL table-level `CHECK` constraint, selaras dengan DEC-124). Migration v10→v11 khusus C16; Domain D bergeser ke v11→v12 dan Domain G ke v12→v13 sesuai DEC-155.
 
 
 **Koreksi status 15 Desember 2026:** implementasi C16 tersedia pada commit `06ca833698151a295256113654a1daaa6d8a6e4a`; CI #710 SUCCESS. Uji upgrade database v10 nyata dan uji fisik tablet tetap pending.

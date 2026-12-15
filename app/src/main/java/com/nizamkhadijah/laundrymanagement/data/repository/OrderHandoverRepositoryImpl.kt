@@ -668,7 +668,7 @@ class OrderHandoverRepositoryImpl internal constructor(
                                                 ) ?: continue
                                                 if (stage.status == OrderItemStageStatus.COMPLETED.name) {
                                                     val startTs = stage.startedAt ?: now
-                                                    itemStageDao.updateStageLifecycleSync(
+                                                    val updatedStageRows = itemStageDao.updateStageLifecycleSync(
                                                         access = OrderHandoverWriteAccess,
                                                         businessId = businessId,
                                                         stageId = stage.id,
@@ -677,6 +677,9 @@ class OrderHandoverRepositoryImpl internal constructor(
                                                         completedAt = null,
                                                         updatedAt = now
                                                     )
+                                                    check(updatedStageRows == 1) {
+                                                        "Gagal membuka kembali tahap HANDED_OVER ke IN_PROGRESS."
+                                                    }
                                                     stageEventDao.insertSync(
                                                         OrderHandoverWriteAccess,
                                                         ProductionStageEventEntity(
@@ -709,7 +712,7 @@ class OrderHandoverRepositoryImpl internal constructor(
                                         } else {
                                             null
                                         }
-                                        orderDao.updateOrderStatusAndCompletionSync(
+                                        val updatedOrderRows = orderDao.updateOrderStatusAndCompletionSync(
                                             access = OrderHandoverOrderStatusAccess,
                                             businessId = businessId,
                                             orderId = order.id,
@@ -718,6 +721,9 @@ class OrderHandoverRepositoryImpl internal constructor(
                                             handedOverAt = newHandedOverAt,
                                             updatedAt = maxOf(now, order.updatedAt)
                                         )
+                                        check(updatedOrderRows == 1) {
+                                            "Gagal memperbarui status pesanan saat pembatalan serah terima."
+                                        }
                                         cancelFailureHook.onCheckpoint(HandoverCancelCheckpoint.AFTER_ORDER_UPDATE)
 
                                         DomainCRepositorySupport.insertAuditLogSync(

@@ -167,7 +167,7 @@ C12 has one aggregate detail row per order item in each handover header, enforce
 
 ## 13. Addendum C16 dan idempotensi cancellation — DEC-155/156
 
-C16 order_handover_cancellations ditambahkan setelah schema v10, bukan ke 13 tabel C pada migration v9→v10. Kontrak kolom, key, FK, CHECK, append-only, dan transaksi mengikuti addendum C16 pada DECISION_REGISTER serta DATA_DICTIONARY_FINAL. Idempotency key/hash pembatalan disimpan di C16; jangan menambah field pada C11 atau memodifikasi A6 sebagai storage idempotency.
+C16 `order_handover_cancellations` ditambahkan setelah schema v10, bukan ke 13 tabel C pada migration v9→v10. Kontrak kolom, key, FK, append-only, dan transaksi mengikuti addendum C16 pada DECISION_REGISTER serta DATA_DICTIONARY_FINAL; pada implementasi Room v11 yang bersifat immutable, validasi hash 64-hex lowercase, kolom nonblank (`reason`, `idempotency_key`, dll.), `created_at`, dan append-only ditegakkan melalui **managed validation triggers** (`trg_c16_order_handover_cancellations_validate_insert`, `trg_c16_order_handover_cancellations_no_update`, `trg_c16_order_handover_cancellations_no_delete`), bukan SQL `CHECK` constraint. Idempotency key/hash pembatalan disimpan di C16; jangan menambah field pada C11 atau memodifikasi A6 sebagai storage idempotency.
 
 Hasil command wajib membedakan IdempotentReplay (key/hash sama, tanpa side effect), IdempotencyConflict (key sama/hash berbeda), dan StateConflict (handover telah CANCELLED tetapi key berbeda). Hash mengikuti canonical command payload DEC-146 dan helper yang ada; key dikecualikan dari payload. Replay tetap memvalidasi tenant dan otorisasi actor. Record C16 hanya tercipta untuk transaksi cancellation yang commit. Mutasi C11/C12/C3/C4/B10/A6 dan insert C16 atomik.
 

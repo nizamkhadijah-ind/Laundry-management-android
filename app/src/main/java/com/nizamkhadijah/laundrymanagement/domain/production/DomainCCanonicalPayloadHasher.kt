@@ -10,8 +10,9 @@ import org.json.JSONObject
 
 /**
  * Computes deterministic RFC 8785 JCS + lowercase 64-hex SHA-256 `payload_hash`
- * for DEC-146 idempotent tables in Domain C: C5 (`tasks`), C7 (`quality_checks`),
- * C11 (`order_handovers`), C13 (`incidents`), and C15 (`rework_jobs`).
+ * for DEC-146 / DEC-156 idempotent tables in Domain C: C5 (`tasks`), C7 (`quality_checks`),
+ * C11 (`order_handovers`), C13 (`incidents`), C15 (`rework_jobs`), and
+ * C16 (`order_handover_cancellations`).
  *
  * `idempotency_key`, generated entity IDs, sequential counters, and system timestamps
  * are excluded so retries with identical business inputs hash identically.

@@ -1,5 +1,10 @@
 # Audit Final Fisik Domain C — M4
 
+> **CATATAN SNAPSHOT HISTORIS:** Dokumen ini adalah snapshot audit fisik Domain C pada baseline pra-v10 (14 Desember 2026, `main` / `6268d387878006dde0d8f6c871999a5a2e380c71`) sebelum implementasi Room v10 dan v11. Temuan historis yang tercantum di bawah tidak dihapus sebagai arsip audit, dan tindak lanjutnya harus dibaca bersama keputusan serta dokumen normatif terkini:
+> - `docs/DECISION_REGISTER.md` (**DEC-146 sampai DEC-156**)
+> - `docs/M4_PHYSICAL_DATABASE_FINALIZATION.md` (DOC-050)
+> - `docs/M4_TEST_STRATEGY_ACCEPTANCE_MATRIX.md` (DOC-052)
+
 **Tanggal audit:** 14 Desember 2026  
 **Repository:** `nizamkhadijah-ind/Laundry-management-android`  
 **Branch / HEAD saat audit:** `main` / `6268d387878006dde0d8f6c871999a5a2e380c71`  

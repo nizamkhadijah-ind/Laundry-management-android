@@ -154,7 +154,7 @@ Schema/migration:
 - Fresh v11 dan migrated v11 parity pada Room identity hash, CREATE TABLE SQL, kolom, FK, UNIQUE/CHECK, index, trigger, integrity_check, foreign_key_check.
 - Failure injection setelah DDL, index, trigger harus rollback total dan aplikasi v10 dapat membuka DB lagi.
 - Composite FK C16→C11 dan C16→A2 diuji lintas tenant; cross-business ditolak.
-- UNIQUE business+idempotency_key dan business+handover_id, CHECK hash 64 lowercase hex, reason/key nonblank, append-only UPDATE/DELETE diuji.
+- UNIQUE `business+id`, `business+idempotency_key`, `business+handover_id`, validasi database melalui **managed validation triggers pada Room v11** (`payload_hash` 64 lowercase hex, kolom wajib/reason/key nonblank, `created_at` integer non-negatif), dan append-only `UPDATE`/`DELETE` diuji.
 
 Cancellation runtime:
 - Key/hash sama setelah commit/process death menghasilkan IdempotentReplay tanpa menambah C16/C12/C4/A6.

@@ -942,5 +942,189 @@ class M4QcIncidentReworkAndHandoverRepositoryTest {
             assertNull(h.db.orderHandoverCancellationDao().getByIdempotencyKeySync(h.bizAId, "k-parent-cancel"))
         }
     }
+
+    @Test
+    fun `C16-repo-06 when B10 order update affects 0 rows cancellation fails with DatabaseError rolls back all tables and retry succeeds`() = runBlocking {
+        M4DomainCTestHarness.openInMemory().use { h ->
+            h.seedStandardTenants()
+            val order = h.createMixedOrder("m4-c16-b10-zero", kgGrams = 2_000L, pcsQty = 2)
+            val kgItem = order.items[0]
+            val pcsItem = order.items[1]
+            h.completeAllPreHandoverStages(order.id)
+            assertTrue(h.qcRepo.confirmPackingReady(order.id) is PackingConfirmationResult.Confirmed)
+            h.setOrderPaymentStatusForTest(order.id, PaymentStatus.PAID)
+
+            val ho = (h.handoverRepo.executeHandover(
+                ExecuteOrderHandoverRequest(
+                    orderId = order.id,
+                    idempotencyKey = "exec-b10-zero",
+                    items = listOf(HandoverItemInput(kgItem.id, 2_000), HandoverItemInput(pcsItem.id, 2))
+                )
+            ) as OrderHandoverExecuteResult.Executed).handover
+
+            val preOrder = h.db.orderDao().getByIdInBusinessSync(h.bizAId, order.id)!!
+            val preC12Items = h.db.orderHandoverItemDao().listByHandoverSync(h.bizAId, ho.id)
+            val preKgStage = h.db.orderItemProductionStageDao()
+                .getByItemAndCodeSync(h.bizAId, kgItem.id, CanonicalMediumStage.HANDED_OVER_CODE)!!
+            val prePcsStage = h.db.orderItemProductionStageDao()
+                .getByItemAndCodeSync(h.bizAId, pcsItem.id, CanonicalMediumStage.HANDED_OVER_CODE)!!
+            assertEquals(OrderStatus.HANDED_OVER.name, preOrder.orderStatus)
+            assertEquals(OrderItemStageStatus.COMPLETED.name, preKgStage.status)
+            assertEquals(OrderItemStageStatus.COMPLETED.name, prePcsStage.status)
+
+            // Simulate B10 orders UPDATE returning 0 affected rows without throwing SQLiteException
+            h.db.openHelper.writableDatabase.execSQL(
+                """
+                CREATE TRIGGER trg_test_b10_zero_affected
+                BEFORE UPDATE ON orders
+                BEGIN
+                    SELECT RAISE(IGNORE);
+                END;
+                """.trimIndent()
+            )
+
+            val cancelKey = "cancel-b10-zero-key"
+            val cancelReason = "Batal uji B10 affected rows nol"
+            val failedRes = h.handoverRepo.cancelHandover(
+                CancelOrderHandoverRequest(ho.id, cancelKey, cancelReason)
+            )
+            assertTrue("Expected DatabaseError when B10 affected rows == 0, got $failedRes", failedRes is OrderHandoverCancelResult.DatabaseError)
+
+            // Verify zero partial state committed across C16, C11, C12, C3, C4, B10, A6
+            assertEquals(0, h.db.orderHandoverCancellationDao().countByBusinessSync(h.bizAId))
+            assertNull(h.db.orderHandoverCancellationDao().getByIdempotencyKeySync(h.bizAId, cancelKey))
+            assertNull(h.db.orderHandoverCancellationDao().getByHandoverIdSync(h.bizAId, ho.id))
+            assertEquals(OrderHandoverStatus.COMPLETED.name, h.db.orderHandoverDao().getByIdSync(h.bizAId, ho.id)!!.handoverStatus)
+            assertEquals(preC12Items, h.db.orderHandoverItemDao().listByHandoverSync(h.bizAId, ho.id))
+            val totalsAfterFail = h.db.orderHandoverItemDao().sumActiveHandedOverByOrderSync(h.bizAId, order.id)
+                .associate { it.orderItemId to it.totalQuantity }
+            assertEquals(2_000L, totalsAfterFail[kgItem.id])
+            assertEquals(2L, totalsAfterFail[pcsItem.id])
+
+            val kgStageAfterFail = h.db.orderItemProductionStageDao()
+                .getByItemAndCodeSync(h.bizAId, kgItem.id, CanonicalMediumStage.HANDED_OVER_CODE)!!
+            val pcsStageAfterFail = h.db.orderItemProductionStageDao()
+                .getByItemAndCodeSync(h.bizAId, pcsItem.id, CanonicalMediumStage.HANDED_OVER_CODE)!!
+            assertEquals(OrderItemStageStatus.COMPLETED.name, kgStageAfterFail.status)
+            assertEquals(OrderItemStageStatus.COMPLETED.name, pcsStageAfterFail.status)
+            assertEquals(
+                listOf(ProductionStageEventType.STARTED.name, ProductionStageEventType.COMPLETED.name),
+                h.db.productionStageEventDao().listByOrderItemStageSync(h.bizAId, kgStageAfterFail.id).map { it.eventType }
+            )
+            assertEquals(
+                listOf(ProductionStageEventType.STARTED.name, ProductionStageEventType.COMPLETED.name),
+                h.db.productionStageEventDao().listByOrderItemStageSync(h.bizAId, pcsStageAfterFail.id).map { it.eventType }
+            )
+            assertEquals(OrderStatus.HANDED_OVER.name, h.db.orderDao().getByIdInBusinessSync(h.bizAId, order.id)!!.orderStatus)
+            assertEquals(
+                0,
+                h.db.auditLogDao().listByEntitySync(h.bizAId, AuditAction.HANDOVER_CANCELLED, AuditEntityType.ORDER_HANDOVER, ho.id).size
+            )
+
+            // Release simulated failure and retry with the exact same idempotencyKey and payload
+            h.db.openHelper.writableDatabase.execSQL("DROP TRIGGER trg_test_b10_zero_affected;")
+
+            val retryRes = h.handoverRepo.cancelHandover(
+                CancelOrderHandoverRequest(ho.id, cancelKey, cancelReason)
+            )
+            assertTrue("Expected retry to succeed after B10 trigger removed, got $retryRes", retryRes is OrderHandoverCancelResult.Cancelled)
+            val cancelled = retryRes as OrderHandoverCancelResult.Cancelled
+            assertEquals(OrderHandoverStatus.CANCELLED, cancelled.handover.handoverStatus)
+            assertEquals(OrderStatus.READY_FOR_HANDOVER, cancelled.updatedOrderStatus)
+            assertEquals(1, h.db.orderHandoverCancellationDao().countByBusinessSync(h.bizAId))
+            assertNotNull(h.db.orderHandoverCancellationDao().getByIdempotencyKeySync(h.bizAId, cancelKey))
+            assertEquals(
+                1,
+                h.db.auditLogDao().listByEntitySync(h.bizAId, AuditAction.HANDOVER_CANCELLED, AuditEntityType.ORDER_HANDOVER, ho.id).size
+            )
+        }
+    }
+
+    @Test
+    fun `C16-repo-07 when C3 stage update affects 0 rows C4 REOPENED is not inserted all changes roll back and retry succeeds`() = runBlocking {
+        M4DomainCTestHarness.openInMemory().use { h ->
+            h.seedStandardTenants()
+            val order = h.createMixedOrder("m4-c16-c3-zero", kgGrams = 1_500L, pcsQty = 1)
+            val kgItem = order.items[0]
+            val pcsItem = order.items[1]
+            h.completeAllPreHandoverStages(order.id)
+            assertTrue(h.qcRepo.confirmPackingReady(order.id) is PackingConfirmationResult.Confirmed)
+            h.setOrderPaymentStatusForTest(order.id, PaymentStatus.PAID)
+
+            val ho = (h.handoverRepo.executeHandover(
+                ExecuteOrderHandoverRequest(
+                    orderId = order.id,
+                    idempotencyKey = "exec-c3-zero",
+                    items = listOf(HandoverItemInput(kgItem.id, 1_500), HandoverItemInput(pcsItem.id, 1))
+                )
+            ) as OrderHandoverExecuteResult.Executed).handover
+
+            // Simulate C3 order_item_production_stages UPDATE returning 0 affected rows without throwing SQLiteException
+            h.db.openHelper.writableDatabase.execSQL(
+                """
+                CREATE TRIGGER trg_test_c3_zero_affected
+                BEFORE UPDATE ON order_item_production_stages
+                BEGIN
+                    SELECT RAISE(IGNORE);
+                END;
+                """.trimIndent()
+            )
+
+            val cancelKey = "cancel-c3-zero-key"
+            val cancelReason = "Batal uji C3 affected rows nol"
+            val failedRes = h.handoverRepo.cancelHandover(
+                CancelOrderHandoverRequest(ho.id, cancelKey, cancelReason)
+            )
+            assertTrue("Expected DatabaseError when C3 affected rows == 0, got $failedRes", failedRes is OrderHandoverCancelResult.DatabaseError)
+
+            // Verify C4 REOPENED was never created and entire cancellation transaction rolled back
+            assertEquals(0, h.db.orderHandoverCancellationDao().countByBusinessSync(h.bizAId))
+            assertNull(h.db.orderHandoverCancellationDao().getByIdempotencyKeySync(h.bizAId, cancelKey))
+            assertEquals(OrderHandoverStatus.COMPLETED.name, h.db.orderHandoverDao().getByIdSync(h.bizAId, ho.id)!!.handoverStatus)
+            assertEquals(OrderStatus.HANDED_OVER.name, h.db.orderDao().getByIdInBusinessSync(h.bizAId, order.id)!!.orderStatus)
+
+            val kgStageAfterFail = h.db.orderItemProductionStageDao()
+                .getByItemAndCodeSync(h.bizAId, kgItem.id, CanonicalMediumStage.HANDED_OVER_CODE)!!
+            val pcsStageAfterFail = h.db.orderItemProductionStageDao()
+                .getByItemAndCodeSync(h.bizAId, pcsItem.id, CanonicalMediumStage.HANDED_OVER_CODE)!!
+            assertEquals(OrderItemStageStatus.COMPLETED.name, kgStageAfterFail.status)
+            assertEquals(OrderItemStageStatus.COMPLETED.name, pcsStageAfterFail.status)
+            assertEquals(
+                listOf(ProductionStageEventType.STARTED.name, ProductionStageEventType.COMPLETED.name),
+                h.db.productionStageEventDao().listByOrderItemStageSync(h.bizAId, kgStageAfterFail.id).map { it.eventType }
+            )
+            assertEquals(
+                listOf(ProductionStageEventType.STARTED.name, ProductionStageEventType.COMPLETED.name),
+                h.db.productionStageEventDao().listByOrderItemStageSync(h.bizAId, pcsStageAfterFail.id).map { it.eventType }
+            )
+            assertEquals(
+                0,
+                h.db.auditLogDao().listByEntitySync(h.bizAId, AuditAction.HANDOVER_CANCELLED, AuditEntityType.ORDER_HANDOVER, ho.id).size
+            )
+
+            // Release simulated failure and retry with the same idempotencyKey and payload
+            h.db.openHelper.writableDatabase.execSQL("DROP TRIGGER trg_test_c3_zero_affected;")
+
+            val retryRes = h.handoverRepo.cancelHandover(
+                CancelOrderHandoverRequest(ho.id, cancelKey, cancelReason)
+            )
+            assertTrue("Expected retry to succeed after C3 trigger removed, got $retryRes", retryRes is OrderHandoverCancelResult.Cancelled)
+            assertEquals(1, h.db.orderHandoverCancellationDao().countByBusinessSync(h.bizAId))
+            assertEquals(OrderStatus.READY_FOR_HANDOVER.name, h.db.orderDao().getByIdInBusinessSync(h.bizAId, order.id)!!.orderStatus)
+            assertEquals(
+                OrderItemStageStatus.IN_PROGRESS.name,
+                h.db.orderItemProductionStageDao()
+                    .getByItemAndCodeSync(h.bizAId, kgItem.id, CanonicalMediumStage.HANDED_OVER_CODE)!!.status
+            )
+            assertTrue(
+                h.db.productionStageEventDao().listByOrderItemStageSync(h.bizAId, kgStageAfterFail.id)
+                    .any { it.eventType == ProductionStageEventType.REOPENED.name && it.notes == cancelReason }
+            )
+            assertEquals(
+                1,
+                h.db.auditLogDao().listByEntitySync(h.bizAId, AuditAction.HANDOVER_CANCELLED, AuditEntityType.ORDER_HANDOVER, ho.id).size
+            )
+        }
+    }
 }
 
