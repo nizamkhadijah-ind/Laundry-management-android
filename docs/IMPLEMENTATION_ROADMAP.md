@@ -69,7 +69,7 @@ Uji fisik:
 
 ### Kontrak rinci M1-07 dan M1-08 (DOC-044 / DEC-127)
 
-**M1-07 — G1/G2, Room 11→12 (DEC-127)**
+**M1-07 — G1/G2, Room 12→13 (urutan aktif pasca-DEC-157/158/162; mapping Room 11→12 di catatan historis telah superseded)**
 - Setting key aktif hanya `business.operating_hours` (JSON). Default `{"schema_version":1,"configured":false,"days":{}}` berarti belum dikonfigurasi.
 - Nama/alamat/telepon/timezone usaha tetap milik A1; timezone memakai `businesses.business_timezone`. Security/session tetap A11/A4; workflow produksi C1/C2; template nota G4/G5; nomor dokumen G3 bukan M1-07.
 - Hanya OWNER aktif tenant dapat mengubah. Employee tidak dapat menulis setting.
@@ -324,7 +324,7 @@ Peta berikut mengatur urutan dependency yang sudah dinyatakan pada ERD/Data Dict
 | M1-05 | `audit_logs` | Business context dan actor user sesuai nullable/approval contract; belum menjadi implementasi saat audit. |
 | M1-06 | `onboarding_progress` | Business/onboarding context sesuai definisi final; belum menjadi implementasi saat audit. |
 | M1-08 | `document_number_sequences` | Business; migration Room 7→8; wajib PASS sebelum order create. Kontrak M1-08. |
-| M1-07 | `business_settings`, `business_setting_versions` | Business; migration Room 11→12 sesuai DEC-127/DOC-044. |
+| M1-07 | `business_settings`, `business_setting_versions` | Business; migration aktif Room 12→13 sesuai urutan pasca-Room v11. |
 | M3 entitlement/credit slice | H2 + E11–E15 | Migration Room 8→9; H2 signed entitlement cache (DEC-132) plus one whole FEFO credit/order and atomic E14/E15 ledger/allocation (DEC-130/133/134). |
 | M2 | Customer/CRM dan katalog | M1 business/user/permission; `customers` sebelum notes/preferences/follow-ups; B5 `customer_consents` ditunda sebagai MVP Lanjutan; `service_categories` sebelum `services`; `services` sebelum `service_variants`. |
 | M3 | Orders dan order items | M2 customer/catalog source API + automated integration tests; G3 v8; H2 + E11–E15 v9 (DEC-130/132/134) for entitlement/conditional partner credit; B10 before B11. C/D/G1/G2 are not M3 dependencies. M2 physical-device acceptance is a release gate, not a blocker for isolated M3 coding. |
@@ -347,7 +347,7 @@ Peta berikut mengatur urutan dependency yang sudah dinyatakan pada ERD/Data Dict
 
 - Source `main` sudah memuat `EmployeeManagementScreen` dan `ForcePinChangeScreen` dari commit `4af66c4`. Scope keduanya telah disahkan melalui DEC-090: UI pengelolaan pegawai dasar dan forced PIN change termasuk M1-02; UI login umum tetap di luar cakupan. R-ROADMAP-01 ditutup. Status implementasi M1 tetap PARTIAL: CI unit test/debug build dan schema export v5 telah lulus pada PR run dan workflow CI telah merged ke main; bukti uji perangkat fisik masih diperlukan.
 - Status test readiness per milestone mengikuti `TEST_STRATEGY_ACCEPTANCE_MATRIX.md` bagian Audit Langkah 5. Test ID yang belum memiliki test source tetap merupakan rencana, bukan bukti.
-- Urutan di atas tidak mengubah ownership 178 identitas fisik, klasifikasi MVP, atau keputusan bisnis yang sudah disahkan.
+- Urutan di atas tidak mengubah ownership 179 identitas fisik (147 LOCAL + 32 SERVER; 178 nama berbeda), klasifikasi MVP, atau keputusan bisnis yang sudah disahkan.
 
 ## Status milestone
 
@@ -418,13 +418,13 @@ Jangan memulai migration Domain B v6→v7 sebelum slice A v5→v6 lulus TECH-VER
 
 
 
-## Addendum M1-07/M1-08 — rekonsiliasi milestone dan migration (11 Desember 2026)
+## Addendum historis M1-07/M1-08 — mapping sebelum baseline Room v11 (11 Desember 2026; superseded untuk M1-07)
 
 Mapping versi yang pernah disepakati melalui DEC-125 kini superseded untuk nomor migration saja oleh DEC-127:
 - M1-08 hanya G3 dan migration Room 7→8.
 - E11–E15 credit slice migration Room 8→9 sebagai dependency M3.
-- M1-07 hanya G1/G2 dan migration Room 11→12.
-- G4/G5/G6 serta tabel G lainnya tidak termasuk migration M1-07 (v11→v12) atau M1-08 (v7→v8); migration tabel tersebut ditetapkan pada milestone pemiliknya setelah kontrak dan dependency siap.
+- M1-07 hanya G1/G2; mapping migration Room 11→12 pada addendum 11 Desember ini telah superseded. Urutan aktif pasca-Room v11 adalah Room 12→13.
+- G4/G5/G6 serta tabel G lainnya tidak termasuk migration M1-07 historis (v11→v12) atau M1-08 (v7→v8). Urutan aktif pasca-Room v11 menempatkan G4/G5/G6/G14 pada Room 13→14; G14 dibuat sebelum G6 dan trigger allowlist G3 diperbarui melalui installer kanonis sesuai DEC-157/158/162.
 - M1-07 memiliki satu setting key aktif, `business.operating_hours`; tidak membuka generic setting registry tanpa allowlist.
 
 
