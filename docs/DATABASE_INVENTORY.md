@@ -1,4 +1,4 @@
-> **STATUS: DOKUMEN HISTORIS / SUDAH DIGANTIKAN.** Gunakan [Master Table Inventory](./MASTER_TABLE_INVENTORY.md) sebagai otoritas identitas, ownership, klasifikasi LOCAL/SERVER dan baseline terkini: 178 identitas fisik (146 LOCAL + 32 SERVER; 177 nama berbeda). ERD konseptual terkini ada pada [ERD Induk Final](./ERD_INDUK_FINAL.md). Daftar 171 tabel pada file ini adalah snapshot historis lama; jangan gunakan untuk menentukan cakupan implementasi atau membuat tabel baru.
+> **STATUS: DOKUMEN HISTORIS / SUDAH DIGANTIKAN.** Gunakan [Master Table Inventory](./MASTER_TABLE_INVENTORY.md) sebagai otoritas identitas, ownership, klasifikasi LOCAL/SERVER dan baseline terkini: 178 identitas fisik pada baseline historis (146 LOCAL + 32 SERVER; 177 nama berbeda); lihat addendum DEC-156 untuk spesifikasi C16 yang belum diimplementasikan. ERD konseptual terkini ada pada [ERD Induk Final](./ERD_INDUK_FINAL.md). Daftar 171 tabel pada file ini adalah snapshot historis lama; jangan gunakan untuk menentukan cakupan implementasi atau membuat tabel baru.
 
 # Inventaris Database A–H
 
@@ -242,3 +242,10 @@
 3. Klasifikasi per tabel masih memerlukan rekonsiliasi; jangan menurunkan keputusan implementasi hanya dari jumlah tabel.
 4. Perubahan nama tabel harus dicatat dan ditelusuri ke ERD, spesifikasi fisik, migration, dan kode.
 5. Jangan menambah atau menghapus tabel hanya untuk menutupi konflik relasi sebelum memeriksa model yang telah ada.
+
+## Addendum baseline setelah DEC-156 — 15 Desember 2026
+
+Master Table Inventory mencatat 178 identitas implementasi terdahulu. Dengan spesifikasi C16 order_handover_cancellations, rencana baseline menjadi 179 identitas (147 LOCAL + 32 SERVER; 178 nama berbeda). Domain C menjadi 16 identitas. C16 adalah specification-only dan belum boleh dianggap ada pada database aktif sampai migration v10→v11 diimplementasikan serta diverifikasi.
+
+
+**Koreksi status 15 Desember 2026:** C16 telah menjadi tabel Room v11 pada commit `06ca833698151a295256113654a1daaa6d8a6e4a`; CI #710 SUCCESS. Ini tidak menggantikan uji upgrade database v10 nyata pada tablet.
