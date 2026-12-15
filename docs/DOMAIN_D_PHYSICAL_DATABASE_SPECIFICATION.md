@@ -370,3 +370,12 @@ File `docs/sqlite/domain_d_schema_reconstruction.sql` telah dikoreksi terhadap D
 5. D22/D23 dan deposit/credit transfer masih memerlukan positive/negative behavioral test yang lengkap.
 
 Status setelah koreksi: **DDL RECONSTRUCTION UPDATED — DESKTOP VALIDATOR NOT YET RE-RUN — ROOM/MIGRATION/DEVICE TECH-VERIFY OPEN**. DDL ini bukan migration Room dan bukan bukti implementasi.
+
+
+### D3A/D16/D19 settlement consistency correction
+
+- D3A dapat diselesaikan oleh komponen pembayaran D3 yang CONFIRMED, atau oleh penggunaan deposit/kredit D16/D19 PAYMENT OUT yang sah. Settlement deposit/kredit-only tidak boleh dipaksa mempunyai D3/D7/D8 baru.
+- Jika D3 ada, setiap komponen CONFIRMED wajib dialokasikan penuh dan tidak boleh ada D3 PENDING atau D4 PENDING.
+- D16/D19 TOP_UP dan PAYMENT wajib mengisi settlement_id; TOP_UP settlement_id harus sama dengan D3 sumber, didukung satu D7 + satu D8 yang sudah diposting, dan dipasangkan tepat satu D5/D6.
+- D16/D19 PAYMENT OUT ditautkan ke order dan settlement; D17/D19A TRANSFER tetap tidak membuat D7/D8.
+- D3A CANCELLED ditolak jika ada D3 posting/alokasi atau ledger D16/D19 yang telah ditautkan.
