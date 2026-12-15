@@ -1044,6 +1044,8 @@ END;
 
 CREATE TRIGGER trg_d4_state_validate_insert BEFORE INSERT ON payment_order_allocations
 BEGIN
+ SELECT CASE WHEN (SELECT status FROM users WHERE business_id=NEW.business_id AND id=NEW.requested_by_user_id)<>'ACTIVE'
+ THEN RAISE(ABORT,'D4 requester must be ACTIVE user in same business') END;
  SELECT CASE WHEN (SELECT payment_status FROM payments WHERE business_id=NEW.business_id AND id=NEW.payment_id)<>'CONFIRMED'
    THEN RAISE(ABORT,'D4 requires a CONFIRMED D3 payment') END;
  SELECT CASE WHEN NEW.approval_required=1 AND NEW.allocation_status<>'PENDING'
@@ -1053,6 +1055,8 @@ BEGIN
 END;
 CREATE TRIGGER trg_d4_state_validate_update BEFORE UPDATE ON payment_order_allocations
 BEGIN
+ SELECT CASE WHEN OLD.allocation_status IN ('REJECTED','REVERSED')
+   THEN RAISE(ABORT,'terminal D4 allocation is immutable') END;
  SELECT CASE WHEN NEW.business_id<>OLD.business_id OR NEW.payment_id<>OLD.payment_id
    OR NEW.order_id<>OLD.order_id OR NEW.allocated_amount<>OLD.allocated_amount
    OR NEW.requested_by_user_id<>OLD.requested_by_user_id
@@ -1060,7 +1064,6 @@ BEGIN
  SELECT CASE WHEN NOT (
    (OLD.allocation_status='PENDING' AND NEW.allocation_status IN ('CONFIRMED','REJECTED','REVERSED'))
    OR (OLD.allocation_status='CONFIRMED' AND NEW.allocation_status='REVERSED')
-   OR (OLD.allocation_status=NEW.allocation_status)
  ) THEN RAISE(ABORT,'invalid D4 allocation state transition') END;
  SELECT CASE WHEN NEW.approval_required=1 AND NEW.allocation_status IN ('CONFIRMED','REJECTED')
    AND ((SELECT role FROM users WHERE business_id=NEW.business_id AND id=NEW.approved_by_user_id)<>'OWNER'
@@ -1071,9 +1074,10 @@ END;
 CREATE TRIGGER trg_d4_allocation_limit_update_state BEFORE UPDATE OF allocation_status,approval_required ON payment_order_allocations
 BEGIN
  SELECT CASE WHEN NEW.allocation_status IN ('PENDING','CONFIRMED')
-   AND COALESCE((SELECT SUM(allocated_amount) FROM payment_order_allocations
-      WHERE business_id=NEW.business_id AND order_id=NEW.order_id
-        AND allocation_status IN ('PENDING','CONFIRMED') AND id<>OLD.id),0)
+   AND COALESCE((SELECT SUM(a.allocated_amount) FROM payment_order_allocations a
+      JOIN payments p ON p.business_id=a.business_id AND p.id=a.payment_id
+      WHERE a.business_id=NEW.business_id AND a.order_id=NEW.order_id
+        AND a.allocation_status IN ('PENDING','CONFIRMED') AND p.payment_status='CONFIRMED' AND a.id<>OLD.id),0)
        + NEW.allocated_amount
        > COALESCE((SELECT grand_total FROM orders WHERE business_id=NEW.business_id AND id=NEW.order_id),0)
        + COALESCE((SELECT SUM(refund_amount) FROM refunds
@@ -1237,9 +1241,10 @@ END;
 CREATE TRIGGER trg_d4_allocation_limit_insert_order BEFORE INSERT ON payment_order_allocations
 WHEN NEW.allocation_status IN ('PENDING','CONFIRMED')
 BEGIN
- SELECT CASE WHEN COALESCE((SELECT SUM(allocated_amount) FROM payment_order_allocations
-   WHERE business_id=NEW.business_id AND order_id=NEW.order_id
-     AND allocation_status IN ('PENDING','CONFIRMED')),0)+NEW.allocated_amount
+ SELECT CASE WHEN COALESCE((SELECT SUM(a.allocated_amount) FROM payment_order_allocations a
+   JOIN payments p ON p.business_id=a.business_id AND p.id=a.payment_id
+   WHERE a.business_id=NEW.business_id AND a.order_id=NEW.order_id
+     AND a.allocation_status IN ('PENDING','CONFIRMED') AND p.payment_status='CONFIRMED'),0)+NEW.allocated_amount
    > COALESCE((SELECT grand_total FROM orders WHERE business_id=NEW.business_id AND id=NEW.order_id),0)
      + COALESCE((SELECT SUM(refund_amount) FROM refunds
         WHERE business_id=NEW.business_id AND order_id=NEW.order_id AND refund_status='PAID'),0)
@@ -1488,3 +1493,38 @@ WHEN OLD.allocation_status='CONFIRMED' AND NEW.allocation_status='REVERSED'
    OR NEW.approved_at IS NOT OLD.approved_at
    OR NEW.approval_reason IS NOT OLD.approval_reason)
 BEGIN SELECT RAISE(ABORT,'D4 reversal must preserve original approval evidence'); END;
+
+
+-- D5/D6 allocations are immutable provenance links; correction uses ledger reversal.
+CREATE TRIGGER trg_d5_no_update BEFORE UPDATE ON payment_deposit_allocations
+BEGIN SELECT RAISE(ABORT,'D5 payment/deposit provenance is immutable'); END;
+CREATE TRIGGER trg_d5_no_delete BEFORE DELETE ON payment_deposit_allocations
+BEGIN SELECT RAISE(ABORT,'D5 payment/deposit provenance is immutable'); END;
+CREATE TRIGGER trg_d6_no_update BEFORE UPDATE ON payment_credit_allocations
+BEGIN SELECT RAISE(ABORT,'D6 payment/credit provenance is immutable'); END;
+CREATE TRIGGER trg_d6_no_delete BEFORE DELETE ON payment_credit_allocations
+BEGIN SELECT RAISE(ABORT,'D6 payment/credit provenance is immutable'); END;
+
+CREATE TRIGGER trg_d12_requires_order_attribution_insert BEFORE INSERT ON refunds
+WHEN NEW.order_id IS NULL AND EXISTS (
+ SELECT 1 FROM payment_order_allocations WHERE business_id=NEW.business_id AND payment_id=NEW.payment_id
+)
+BEGIN SELECT RAISE(ABORT,'D12 refund must identify order when payment has D4 allocations'); END;
+CREATE TRIGGER trg_d12_requires_order_attribution_update BEFORE UPDATE OF order_id,payment_id ON refunds
+WHEN NEW.order_id IS NULL AND EXISTS (
+ SELECT 1 FROM payment_order_allocations WHERE business_id=NEW.business_id AND payment_id=NEW.payment_id
+)
+BEGIN SELECT RAISE(ABORT,'D12 refund must identify order when payment has D4 allocations'); END;
+CREATE TRIGGER trg_d12_order_source_validate BEFORE INSERT ON refunds
+WHEN NEW.order_id IS NOT NULL
+BEGIN
+ SELECT CASE WHEN NOT EXISTS (
+   SELECT 1 FROM payment_order_allocations
+   WHERE business_id=NEW.business_id AND payment_id=NEW.payment_id AND order_id=NEW.order_id
+ ) THEN RAISE(ABORT,'D12 order attribution must match payment/order D4 allocation') END;
+END;
+CREATE TRIGGER trg_d12_state_transition BEFORE UPDATE OF refund_status ON refunds
+WHEN NOT (OLD.refund_status=NEW.refund_status
+ OR (OLD.refund_status='REQUESTED' AND NEW.refund_status IN ('APPROVED','REJECTED'))
+ OR (OLD.refund_status='APPROVED' AND NEW.refund_status IN ('PAID','REJECTED')))
+BEGIN SELECT RAISE(ABORT,'invalid D12 refund state transition'); END;
