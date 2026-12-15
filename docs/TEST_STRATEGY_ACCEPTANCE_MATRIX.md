@@ -238,3 +238,56 @@ DOC-046 dan DOC-047 kini menyediakan mapping Room Entity, FK komposit, DDL refer
 **Acceptance perangkat fisik:** Lenovo Idea Tab TB336FU, RAM 4 GB. Uji cash, transfer/QRIS manual confirmation, force close/restart, offline, PDF/share intent, serta printer Bluetooth yang benar-benar digunakan. Catat model printer, Android version, APK/commit SHA, langkah, expected/actual, log, dan PASS/FAIL. Build/CI tidak menggantikan uji fisik.
 
 **Batas cakupan:** TC-FIN-A-001–027 hanya meluluskan M5-A. M5-B harus menguji cross-order/customer/payer approval; M5-C harus menguji receivable/deposit/credit/refund; M5-D harus menguji multi-account/expense/transfer/adjustment/owner funding/cash count. Tidak ada klaim seluruh M5 lulus dari M5-A.
+
+
+## Acceptance terpisah M5-B/C/D — REQUIRED, NOT RUN
+
+ID berikut sengaja dipisahkan dari TC-FIN-A agar kelulusan M5-A tidak pernah dianggap meluluskan seluruh keuangan MVP.
+
+### M5-B — Settlement lintas pesanan/pelanggan
+| Test ID | Skenario | Expected result |
+|---|---|---|
+| TC-FIN-B-001 | Satu settlement mengalokasikan satu payment ke beberapa order dalam satu business | Semua alokasi sah, total tidak melebihi net received dan outstanding tiap order |
+| TC-FIN-B-002 | Settlement mencakup beberapa pelanggan/debitur | Setiap D4 menunjuk order/customer yang benar; tidak ada campur tenant |
+| TC-FIN-B-003 | Payer terdaftar berbeda dari pemilik order | D4 dibuat PENDING, requester tersimpan, belum masuk B10.payment_status |
+| TC-FIN-B-004 | Owner menyetujui alokasi lintas pelanggan | D4 CONFIRMED, approver/time/reason/A6 tersimpan atomik, B10 dihitung ulang |
+| TC-FIN-B-005 | Owner menolak alokasi lintas pelanggan | D4 REJECTED, reservasi dilepas, payment tetap tercatat dan tidak dialokasikan ke order tersebut |
+| TC-FIN-B-006 | Owner adalah requester sekaligus approver | Diizinkan; requester dan approver tetap tercatat eksplisit |
+| TC-FIN-B-007 | Dua approval/alokasi konkuren pada saldo payment sama | Tidak terjadi over-allocation; satu hasil konsisten |
+| TC-FIN-B-008 | Retry settlement/allocation same key/hash dan different hash | Replay idempotent; hash berbeda conflict; tidak ada posting/alokasi ganda |
+| TC-FIN-B-009 | Failure di tengah settlement multi-order | Seluruh state yang satu unit transaksi rollback; tidak ada partial allocation |
+| TC-FIN-B-010 | Tenant-negative payer/order/debtor | FK/query menolak cross-business dan approval tidak dapat dipakai lintas tenant |
+
+### M5-C — Piutang, deposit, kredit, dan refund
+| Test ID | Skenario | Expected result |
+|---|---|---|
+| TC-FIN-C-001 | Credit limit 0, positif, dan NULL | Makna DEC-082 dipatuhi; over-limit ditolak kecuali Owner approval |
+| TC-FIN-C-002 | Piutang dengan due date dan pembayaran sebagian | Outstanding/status dihitung dari ledger; jatuh tempo konsisten |
+| TC-FIN-C-003 | Pelunasan piutang dan repayment setelah write-off | Tidak terjadi pengurangan ganda; batas outstanding dijaga |
+| TC-FIN-C-004 | Write-off tanpa alasan/approval Owner | Ditolak; tidak mengubah outstanding |
+| TC-FIN-C-005 | Deposit top-up dari payment CONFIRMED | D5↔D16 TOP_UP satu-ke-satu; tidak membuat D7/D8 kedua |
+| TC-FIN-C-006 | Credit top-up dari payment CONFIRMED | D6↔D19 TOP_UP satu-ke-satu; tidak membuat D7/D8 kedua |
+| TC-FIN-C-007 | Deposit dan customer credit digunakan untuk order | Ledger D16/D19 OUT atomik; tidak dicatat sebagai cash receipt |
+| TC-FIN-C-008 | Transfer deposit/credit antar pelanggan | Owner approval, pasangan OUT/IN identik, atomik, idempotent, saldo tidak negatif |
+| TC-FIN-C-009 | Refund penuh/sebagian | Hanya D12 PAID mengurangi net paid; D7/D8 OUT satu kali; tidak melebihi refundable net |
+| TC-FIN-C-010 | Payment dialokasikan ke beberapa order lalu refund | Refund dipecah per payment/order; D12.order_id wajib; over-refund pasangan ditolak |
+| TC-FIN-C-011 | Reversal D16/D19 | Full reversal sesuai DEC-108; satu reversal per source, amount sama, direction berlawanan |
+| TC-FIN-C-012 | Force close/retry/offline saat top-up, transfer, refund | Commit penuh atau rollback penuh; saldo dapat direkonstruksi |
+
+### M5-D — Akun, pengeluaran, modal, dan kas kecil
+| Test ID | Skenario | Expected result |
+|---|---|---|
+| TC-FIN-D-001 | Multi-akun CASH/BANK/EWALLET/PETTY_CASH | Akun terisolasi; satu default aktif per business; saldo dari ledger |
+| TC-FIN-D-002 | Saldo awal akun dan koreksi saldo awal | Opening balance tidak dihitung dua kali; koreksi melalui D8A dengan audit |
+| TC-FIN-D-003 | Pengeluaran unpaid/partial/paid | D10 status berasal dari D11 CONFIRMED; unpaid tidak mengurangi saldo |
+| TC-FIN-D-004 | Pembayaran pengeluaran per akun/metode | D11 CONFIRMED membuat satu D7 EXPENSE dan satu D8 OUT |
+| TC-FIN-D-005 | Transfer antarakun | Satu D7 ACCOUNT_TRANSFER dan tepat dua D8 OUT/IN dengan nominal sama |
+| TC-FIN-D-006 | Transfer fee | Fee tidak disamarkan sebagai transfer pokok; dicatat sebagai expense terpisah |
+| TC-FIN-D-007 | Setoran/penarikan tunai dan adjustment | Source, direction, approval, reason, actor, dan audit konsisten |
+| TC-FIN-D-008 | Adjustment tanpa alasan/approval atau double posting | Ditolak; hanya satu D7/D8 setelah approval |
+| TC-FIN-D-009 | Modal, prive, pengembalian modal, pinjaman, repayment | Ekuitas/kewajiban tidak masuk pendapatan/biaya; repayment tidak melebihi outstanding |
+| TC-FIN-D-010 | Kas kecil top-up, pengeluaran, cash count zero/surplus/shortage | Top-up sebagai transfer; variance melalui D8A CASH_VARIANCE dengan approval dan audit |
+| TC-FIN-D-011 | Dua transaksi akun konkuren dan ledger reconstruction | Tidak ada lost update/negative balance; hasil sama dengan rekonstruksi ledger |
+| TC-FIN-D-012 | D20 supplier payment sebelum F6 tersedia | DB guard menolak source; setelah F6 migration, FK tenant-aware dan posting diuji terpisah |
+
+Semua test M5-B/C/D berstatus REQUIRED — NOT RUN. Tidak boleh mengubah statusnya menjadi PASS dari keberhasilan M5-A atau dari keberadaan skenario tertulis.
