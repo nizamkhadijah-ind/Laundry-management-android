@@ -18,7 +18,8 @@ Schema export Room v5 dan status Room v7 pada paragraf ini adalah bukti historis
 | 9→10 | C1–C8 + C11–C15 | M4: produksi, QC, handover — implemented |
 | 10→11 | C16 order_handover_cancellations | Implemented; CI #710 success; physical migration acceptance pending |
 | 11→12 | D1–D19A dan D21–D23 | M5: keuangan lokal inti — planned |
-| 12→13 | G1–G2 saja | M1-07: pengaturan usaha dan histori versi immutable — planned |\n| 13→14 | G4/G5/G6/G14 + G3 trigger allowlist update + receipt-template seed | Planned; G14 parent untuk attachment FK G6; seed ORDER_RECEIPT/PAYMENT_RECEIPT per business |
+| 12→13 | G1–G2 saja | M1-07: pengaturan usaha dan histori versi immutable — planned |
+| 13→14 | G4/G5/G6/G14 + G3 trigger allowlist update + receipt-template seed | Planned; G14 parent untuk attachment FK G6; seed ORDER_RECEIPT/PAYMENT_RECEIPT per business |
 
 D20, G18, G19, dan FK G13→E26 menunggu parent domain terkait. DEC-155 menggantikan hanya alokasi versi Domain D/G pada jadwal DEC-127; kontrak domain tidak berubah. Jangan membuat placeholder parent.
 
