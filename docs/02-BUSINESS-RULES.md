@@ -19,14 +19,14 @@
 
 ## 3. Pelanggan dan Order
 - Nomor telepon pelanggan opsional.
-- Nomor anggota pelanggan dibuat otomatis.
+- Nomor anggota pelanggan bersifat opsional dan tidak pernah dibuat/diisi otomatis. Hanya Owner aktif pada business terkait yang boleh menetapkan, mengganti, atau mengosongkan nomor secara manual; staf hanya boleh melihat. Nomor unik dalam satu business, nullable (NULL berarti belum ditetapkan), dan validasi duplikasi serta penyimpanan harus atomik dan tenant-scoped. Setiap penetapan/perubahan wajib mencatat actor, waktu, nilai lama/baru, dan alasan. Tidak boleh ada allocator, counter, prefix, fallback, atau auto-fill (DEC-139).
 - Berat dicatat secara presisi dan ditampilkan dengan format lokal Indonesia.
 - Harga katalog menjadi nilai awal; override harga wajib menyimpan alasan dan audit.
 - Perubahan status order mengikuti alur yang diizinkan; status pembayaran bukan sumber kebenaran dari modul order.
 - Domain D memiliki otoritas atas `B10.payment_status`; Domain C hanya membaca status tersebut (DEC-149).
 
 ## 4. Produksi dan QC
-- SOP menyediakan preset Simple, Medium, dan Detailed dengan tahapan yang dapat dipilih.
+- M4/initial MVP hanya menyediakan preset Medium. Simple dan Detailed ditunda ke milestone workflow lanjutan dan tidak boleh di-seed, dipilih, atau ditampilkan pada UI M4. Owner dapat mengaktifkan/menonaktifkan stage pre-handover yang tersedia pada Medium untuk order baru; tidak ada stage bebas, reorder, atau preset parsial yang belum didefinisikan (DEC-153).
 - QC bersifat opsional.
 - Hasil QC: Lulus atau Tidak Lulus; kegagalan dapat menyimpan catatan masalah.
 - Insiden dan serah-terima harus dapat ditelusuri sesuai alur produksi.
