@@ -2060,9 +2060,13 @@ Aturan:
 
 * Refund ke deposit harus tercatat sebagai transaksi IN.
 
-* Penggunaan deposit untuk pesanan tercatat sebagai OUT.
+* Penggunaan deposit untuk pesanan tercatat sebagai OUT dan wajib mengisi settlement_id; settlement_id harus sama dengan D3A yang menyelesaikan kewajiban tersebut.
 
-* Reversal harus merujuk transaksi asal.
+* TOP_UP wajib mengisi settlement_id yang sama dengan D3 sumber, harus didukung D7/D8 payment posting, dan dipasangkan tepat satu D5.
+
+* TRANSFER D16 memakai deposit_transfer_id dan menghasilkan pasangan OUT/IN D17; transfer tidak membuat D7/D8.
+
+* Reversal harus merujuk transaksi asal, membalik nominal penuh dengan arah berlawanan, dan hanya boleh terjadi satu kali.
 
 ### D17. `customer_deposit_transfers`
 
@@ -2129,9 +2133,11 @@ Mencatat mutasi kredit pelanggan.
 Aturan:
 
 * Semua mutasi harus mempunyai sumber yang dapat ditelusuri; saldo negatif dilarang.
-* Mutasi penggunaan kredit untuk settlement ditautkan ke settlement_id; mutasi transfer ditautkan ke credit_transfer_id.
-* Transfer menghasilkan pasangan OUT/IN dengan nominal identik. Kedua baris harus berada pada usaha yang sama dan dibuat atomik bersama header transfer.
-* Reversal harus merujuk transaksi asal; mutasi historis tidak boleh diubah atau dihapus.
+* TOP_UP wajib mengisi settlement_id yang sama dengan D3 sumber, harus didukung D7/D8 payment posting, dan dipasangkan tepat satu D6.
+* Mutasi penggunaan kredit untuk settlement adalah PAYMENT OUT dan wajib mengisi settlement_id; mutasi transfer ditautkan ke credit_transfer_id.
+* D3A dapat selesai tanpa komponen D3 CONFIRMED hanya jika ada D16/D19 PAYMENT OUT yang sah; semua komponen D3 yang CONFIRMED tetap harus dialokasikan penuh.
+* Transfer menghasilkan pasangan OUT/IN dengan nominal identik. Kedua baris harus berada pada usaha yang sama dan dibuat atomik bersama header transfer; transfer tidak membuat D7/D8.
+* Reversal harus merujuk transaksi asal, membalik nominal penuh dengan arah berlawanan, hanya satu kali; mutasi historis tidak boleh diubah atau dihapus.
 
 ### D19A. `customer_credit_transfers`
 
