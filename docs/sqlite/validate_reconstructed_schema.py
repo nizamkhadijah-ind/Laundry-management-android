@@ -40,7 +40,7 @@ EXPECTED_FK_COUNTS = {
     "order_handovers":4,"order_item_production_stages":6,"order_item_storage":9,"order_items":7,
     "order_revisions":6,"order_work_group_items":6,"order_work_groups":2,"orders":4,
     "owner_funding_transactions":8,"payment_attachments":4,"payment_credit_allocations":4,
-    "payment_deposit_allocations":4,"payment_methods":3,"payment_order_allocations":4,
+    "payment_deposit_allocations":4,"payment_methods":3,"payment_order_allocations":8,
     "payment_settlements":5,"payments":12,"production_stage_events":6,"production_stages":2,
     "production_workflows":1,"quality_check_findings":4,"quality_checks":5,"receipt_documents":10,
     "receipt_template_versions":4,"receipt_templates":1,"receivable_write_offs":4,"receivables":4,
@@ -62,6 +62,12 @@ REQUIRED_TRIGGERS = {
     "trg_g21_backup_no_direct_completed","trg_g24_export_no_direct_completed",
     "trg_g23_restore_initial_state",
     "trg_g3_validate_insert","trg_g3_validate_update","trg_g3_no_delete",
+    "trg_d16_reversal_validate","trg_d19_reversal_validate","trg_d16_transfer_validate","trg_d19_transfer_validate",
+    "trg_d4_state_validate_insert","trg_d4_state_validate_update","trg_d4_payer_approval_insert",
+    "trg_d12_refund_order_limit_insert","trg_d12_refund_order_limit_update","trg_d7_immutable_source_update",
+    "trg_d8_source_account_insert","trg_d8_source_account_update","trg_d3a_settlement_complete",
+    "trg_d3a_cancel_guard","trg_g1_owner_update","trg_g2_version_sequence","trg_g5_version_sequence",
+    "trg_g6_template_source_validate","trg_g14_checksum_lowercase",
 }
 MIN_FK = 190
 MIN_CHECK = 220
@@ -126,6 +132,34 @@ def assert_expected_inventory(db):
             if expected_count is None or count != expected_count:
                 raise SystemExit(f"FAIL {domain}.{table}: expected {expected_count} FK components, got {count}")
     print("PASS every expected table has declared FK(s)")
+    # DEC-108/149/157..162 schema contract cross-checks.
+    for table, required in {
+        "payment_settlements": {"payload_hash"},
+        "payments": {"payload_hash"},
+        "payment_order_allocations": {
+            "allocation_status","approval_required","requested_by_user_id",
+            "approved_by_user_id","approved_at","approval_reason","reversal_reason"
+        },
+    }.items():
+        actual = {row[1] for row in db.execute(f'PRAGMA table_info("{table}")')}
+        if not required.issubset(actual):
+            raise SystemExit(f"FAIL {table} missing required columns: {sorted(required-actual)}")
+    for table in ("customer_deposit_transactions","customer_credit_transactions"):
+        sql = db.execute("SELECT sql FROM sqlite_master WHERE type='table' AND name=?", (table,)).fetchone()[0]
+        if "'TRANSFER'" not in sql:
+            raise SystemExit(f"FAIL {table} missing DEC-108 TRANSFER enum")
+    for table in ("receipt_templates","receipt_documents"):
+        sql = db.execute("SELECT sql FROM sqlite_master WHERE type='table' AND name=?", (table,)).fetchone()[0]
+        if "OTHER" in sql:
+            raise SystemExit(f"FAIL {table} must not allow OTHER for MVP receipts")
+    for name in (
+        "ux_d5_deposit_transaction_once","ux_d6_credit_transaction_once",
+        "ux_d16_reversal_once","ux_d19_reversal_once",
+        "ux_d16_topup_payment_deposit","ux_d19_topup_payment_credit"
+    ):
+        if not db.execute("SELECT 1 FROM sqlite_master WHERE type='index' AND name=?", (name,)).fetchone():
+            raise SystemExit(f"FAIL required unique index missing: {name}")
+    print("PASS Domain D/G decision-to-DDL contract cross-check")
     for table in expected:
         seen_unique = set()
         for idx in db.execute(f'PRAGMA index_list("{table}")').fetchall():
