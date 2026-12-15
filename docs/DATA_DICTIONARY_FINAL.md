@@ -5282,3 +5282,11 @@ Definisi kolom kanonis tambahan:
 - CHECK: approval_required=0 mewajibkan allocation_status=CONFIRMED dan approved_by_user_id/approved_at/approval_reason NULL; approval_required=1 mewajibkan requested_by_user_id dan saat status CONFIRMED/REJECTED harus ada approved_by_user_id, approved_at, approval_reason non-empty. PENDING tidak boleh mempunyai approver. REVERSED wajib mempunyai alasan dan audit A6.
 - Bila payer terdaftar sama dengan B10.customer_id, approval_required=0. Bila payer berbeda atau payer pihak ketiga/OTHER, approval_required=1 dan Owner approval wajib. M5-A menolak kondisi lintas pelanggan; M5-B mengaktifkannya.
 - PENDING allocation tidak mengubah B10.payment_status, tetapi nominalnya direservasi pada batas agregat payment/order. Approval/rejection, D4 state, A6 audit, settlement state, dan recalculation harus atomik.
+
+
+## Addendum constraint D4/D7 dan seed minimum — DEC-160/161/162
+
+- D4 approval_required=0 mengizinkan allocation_status CONFIRMED/REVERSED dengan approver fields NULL. approval_required=1: PENDING hanya requester; CONFIRMED/REJECTED memerlukan approver, timestamp, reason; REVERSED memerlukan reason/A6 audit dan mempertahankan approval historis. PENDING+CONFIRMED mereservasi nominal; hanya CONFIRMED masuk B10.payment_status.
+- D7.supplier_payment_id pada v11→v12 adalah nullable reserved tanpa FK karena D20 belum ada. DB guard wajib menolak non-NULL sampai F6/D20 migration masa depan menambahkan composite FK. D20 tidak boleh dibuat placeholder.
+- v11→v12 seed akun CASH_MAIN dan metode CASH aktif per business. v13→v14 seed template G4/G5 version 1 untuk ORDER_RECEIPT dan PAYMENT_RECEIPT. Seed konfigurasi bukan transaksi dummy.
+- D17 customer_deposit_transfers memakai G3 DEPOSIT_TRANSFER untuk transfer_number; D19A memakai CREDIT_TRANSFER; D21 memakai ACCOUNT_TRANSFER; D8A memakai ACCOUNT_ADJUSTMENT; D22 memakai OWNER_FUNDING; D23 memakai CASH_COUNT; D13 memakai RECEIVABLE; D12 memakai REFUND; D10 memakai EXPENSE; D20 memakai SUPPLIER_PAYMENT setelah F6.
