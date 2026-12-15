@@ -2071,7 +2071,7 @@ Aturan:
 ### D17. `customer_deposit_transfers`
 
 MVP Inti
-Mencatat pemindahan deposit antar pelanggan.
+Mencatat pemindahan deposit antar pelanggan. `transfer_number` wajib unik per business dan dialokasikan dari G3 `DEPOSIT_TRANSFER`; `idempotency_key` juga unik per business. Header dan nomor dibuat dalam satu transaksi atomik.
 
 | Kolom                  | Tipe    | Ketentuan |
 | ---------------------- | ------- | --------- |
