@@ -961,3 +961,12 @@ Audit lama tetap histori sesuai tanggalnya. Addendum ini snapshot terbaru dan me
 | Android SQLite dan tablet fisik | Belum ada instrumentation/upgrade evidence untuk D/G | **NOT RUN** |
 
 **Batas keputusan:** hasil run #62 hanya meluluskan desktop SQLite source DDL dan focused constraints. Tidak mengubah status implementasi Room v11, tidak membuktikan migration/DAO/concurrency, dan tidak menggantikan acceptance fisik. X-20/X-21 tetap release/implementation blockers sebelum Domain D/G dapat dianggap siap implementasi.
+
+## Addendum status workflow pada HEAD dokumentasi terbaru — 15 Desember 2026
+
+HEAD yang diperiksa: `5dad9f9f7644fa97e2f2bcdd2183ac063cf05dad`.
+
+- SQLite validator run #66 (`49538651542`): **SUCCESS** pada HEAD tersebut.
+- Android Debug APK run #867 (`49538651701`): **IN PROGRESS** saat pemeriksaan terakhir; belum ada klaim unit test, assembleDebug, Room schema export, atau artifact berhasil.
+- Perubahan sejak commit `3f44263890ca0d46cd8526e9e20257dd77f6856d` hanya menyentuh empat dokumen: checklist, cross-domain audit, laporan SQLite, dan verification matrix. Tidak ada source aplikasi, migration, applicationId, atau namespace yang diubah.
+- X-20 dan X-21 tetap OPEN sebagaimana gerbang integrasi pada `docs/08-TEST-CHECKLIST.md`.
