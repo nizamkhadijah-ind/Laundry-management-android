@@ -323,3 +323,22 @@ CHECK status/approval:
 - approval_required=1 + PENDING: requested_by_user_id wajib; approver fields NULL.
 - approval_required=1 + CONFIRMED/REJECTED: approver, timestamp, dan reason non-empty wajib.
 - REVERSED memerlukan reason dan A6 audit.
+
+
+## Addendum constraint lanjutan D4/D7 — DEC-160/161/162
+
+### D4 allocation state
+- approval_required=0: allocation_status hanya CONFIRMED atau REVERSED; approver fields NULL.
+- approval_required=1: PENDING memerlukan requested_by_user_id dan tidak boleh memiliki approver; CONFIRMED/REJECTED memerlukan approved_by_user_id, approved_at, approval_reason non-empty; REVERSED memerlukan reason dan A6 audit serta mempertahankan data approval sebelumnya bila pernah disetujui.
+- PENDING dan CONFIRMED mereservasi nominal terhadap batas agregat payment dan order. Hanya CONFIRMED masuk kalkulasi B10.payment_status. REJECTED/REVERSED tidak dihitung dan melepas reservasi.
+- Reversal D4 hanya perubahan state korektif dengan alasan; amount/payment/order/source tidak boleh diubah. A6 dan state transition atomik.
+
+### D7 supplier source dependency
+D20 supplier_payments tidak dibuat pada v11→v12 karena parent F6 belum tersedia. D7 tetap mempunyai kolom supplier_payment_id nullable reserved untuk mempertahankan bentuk tujuh-source DEC-081, tetapi:
+- tidak dibuat FK ke tabel yang belum ada;
+- CHECK/trigger wajib menolak supplier_payment_id non-NULL sampai F6 dan D20 tersedia;
+- transaction_type SUPPLIER_PAYMENT belum dapat diposting;
+- migration masa depan membuat D20 dan rebuild D7 untuk menambahkan composite FK tenant-aware serta mengaktifkan source, tanpa placeholder D20.
+
+### Seed minimum
+Untuk setiap business, v11→v12 atau onboarding baru membuat akun CASH_MAIN dengan opening_balance=0, is_default=1, ACTIVE, dan metode CASH aktif yang menunjuk akun tersebut. Ini konfigurasi minimum, bukan transaksi penerimaan.
