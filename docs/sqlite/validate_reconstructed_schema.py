@@ -147,7 +147,7 @@ def assert_expected_inventory(db):
     d7_sql = db.execute("SELECT sql FROM sqlite_master WHERE type='table' AND name='financial_transactions'").fetchone()[0]
     if "CHECK (supplier_payment_id IS NULL)" not in d7_sql or "'SUPPLIER_PAYMENT'" in d7_sql:
         raise SystemExit("FAIL D7 supplier_payment_id must remain reserved NULL until F6/D20")
-    if not db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='supplier_payments'").fetchone() is None:
+    if db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='supplier_payments'").fetchone() is not None:
         raise SystemExit("FAIL D20 supplier_payments must remain deferred")
     for table in ("customer_deposit_transactions","customer_credit_transactions"):
         sql = db.execute("SELECT sql FROM sqlite_master WHERE type='table' AND name=?", (table,)).fetchone()[0]
