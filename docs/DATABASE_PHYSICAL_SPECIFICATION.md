@@ -215,7 +215,7 @@ Belum ada DDL final, Room Entity/migration, atau bukti uji. TECH-VERIFY wajib me
 
 ## 13. Consistency gate Domain A — hasil rekonsiliasi 2026-12-10
 
-**Catatan historis — superseded oleh DEC-085 dan hasil Langkah 2/4:** konflik identitas `business_security_settings` (A5a) telah diselesaikan dengan penetapan A11 Domain A/LOCAL. Baseline aktif saat ini 178 identitas fisik (146 LOCAL+32 SERVER; 177 nama berbeda). Status ini hanya menutup identitas/ownership; detail fisik dan runtime tetap memerlukan verifikasi teknis.
+**Catatan historis — superseded oleh baseline aktif 179 identitas (147 LOCAL+32 SERVER; 178 nama berbeda):** pada saat rekonsiliasi DEC-085 dan hasil Langkah 2/4, konflik identitas `business_security_settings` (A5a) telah diselesaikan dengan penetapan A11 Domain A/LOCAL. Angka 178 (146 LOCAL+32 SERVER; 177 nama berbeda) di bagian ini adalah snapshot historis, bukan baseline aktif. Status ini hanya menutup identitas/ownership; detail fisik dan runtime tetap memerlukan verifikasi teknis.
 
 Audit source Room mengonfirmasi `users.business_id` dan `registered_devices.business_id` memakai FK satu kolom ke root tenant `businesses(id)`. Ini tepat karena `businesses.id` adalah PK root tenant; kedua tabel juga menyediakan UNIQUE `(business_id,id)` sebagai parent key bagi relasi anak. `user_permissions` dan kedua relasi `user_sessions` memakai composite FK untuk menjaga tenant yang sama pada relasi antartabel anak. Tidak ditemukan gap deklarasi tenant FK pada lima entity yang diperiksa. Runtime tetap belum diuji.
 
