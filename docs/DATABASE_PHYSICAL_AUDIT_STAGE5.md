@@ -153,3 +153,8 @@ Artefak yang diperbarui:
 ### 17A. Recheck integritas source setelah cleanup trigger
 
 Static scan gabungan A/B/C/D/G memastikan 86 deklarasi tabel sesuai inventory, tidak ada nama trigger duplikat, tidak ada nama index duplikat pada D/G, dan seluruh REQUIRED_TRIGGERS tersedia. Duplikasi trigger yang ditemukan pada pass awal Domain D telah dibersihkan. Ini bukan SQL execution atau behavioral validation; status validator desktop tetap NOT RUN dan TECH-VERIFY tetap OPEN.
+
+
+### 17B. Rekonsiliasi settlement dan source D7
+
+Audit lanjutan menyelaraskan urutan atomik M5: D4 dan D16/D19 TOP_UP dapat disiapkan setelah D7/D8 terbentuk saat D3 masih PENDING; D3 kemudian dikonfirmasi; D3A baru COMPLETED setelah semua komponen terminal dan teralokasi. D3A juga mendukung penyelesaian deposit/kredit-only tanpa D7/D8 kedua. D7 memiliki enam source aktif; supplier_payment_id reserved NULL sampai D20/F6. Static source checks lulus; runtime validator tetap NOT RUN.
