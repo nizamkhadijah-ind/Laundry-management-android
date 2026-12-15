@@ -169,3 +169,17 @@ Fresh install; upgrade fixture dari versi sebelumnya; foreign_keys aktif; foreig
 
 ## Catatan artefak yang dibackup
 PR ini membackup kontrak schema, kamus data, ERD, urutan migration, test matrix, dan laporan hasil validasi. Source SQL DDL lengkap yang dipakai untuk menghitung 86 tabel/141 index/181 trigger belum disimpan sebagai file .sql terpisah di repository. Karena itu hasil validasi bersifat bukti sesi kerja, belum reproducible dari checkout repository. Sebelum menyatakan paket DDL siap implementasi, source SQL harus dibentuk sebagai artefak versioned dan menjalani ulang seluruh validasi dari file repository. Tidak ada klaim bahwa Room migration sudah dibuat.
+
+
+## Koreksi status source DDL dan versi migration — 15 Desember 2026
+
+Source rekonstruksi D/G kini tersedia di `docs/sqlite/`; catatan lama pada dokumen ini yang menyatakan source SQL belum disimpan sudah superseded. File tersebut merupakan rekonstruksi audit, bukan source Room atau migration.
+
+Tabel migration v8→v9 dan v9→v10 pada bagian historis dokumen ini adalah rencana lama dan tidak boleh dipakai. Baseline aktif yang mengikat:
+- Room v11 aktif.
+- v11→v12 Domain D.
+- v12→v13 G1/G2.
+- v13→v14 G4/G5/G6/G14 + G3 trigger allowlist update.
+Ikuti `docs/DATABASE_PHYSICAL_SPECIFICATION.md` dan `docs/LOCAL_DATABASE_MIGRATION_PLAN_V5_V10.md` untuk urutan aktif. DEC-139 customer_number tetap tanpa slot migration; jangan sisipkan ke v11→v14.
+
+DDL rekonstruksi dan validator diperbarui, tetapi belum dijalankan ulang setelah koreksi. Tidak ada klaim Room migration, schema export, CI, atau physical TECH-VERIFY PASS.
