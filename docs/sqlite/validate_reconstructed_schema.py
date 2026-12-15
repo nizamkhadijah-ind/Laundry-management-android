@@ -134,6 +134,7 @@ def assert_expected_inventory(db):
     print("PASS every expected table has declared FK(s)")
     # DEC-108/149/157..162 schema contract cross-checks.
     for table, required in {
+        "customer_deposit_transfers": {"transfer_number"},
         "payment_settlements": {"payload_hash"},
         "payments": {"payload_hash"},
         "payment_order_allocations": {
@@ -144,6 +145,9 @@ def assert_expected_inventory(db):
         actual = {row[1] for row in db.execute(f'PRAGMA table_info("{table}")')}
         if not required.issubset(actual):
             raise SystemExit(f"FAIL {table} missing required columns: {sorted(required-actual)}")
+    d17_sql = db.execute("SELECT sql FROM sqlite_master WHERE type='table' AND name='customer_deposit_transfers'").fetchone()[0]
+    if "UNIQUE (business_id,transfer_number)" not in d17_sql:
+        raise SystemExit("FAIL D17 transfer_number must be unique per business")
     d7_sql = db.execute("SELECT sql FROM sqlite_master WHERE type='table' AND name='financial_transactions'").fetchone()[0]
     if "CHECK (supplier_payment_id IS NULL)" not in d7_sql or "'SUPPLIER_PAYMENT'" in d7_sql:
         raise SystemExit("FAIL D7 supplier_payment_id must remain reserved NULL until F6/D20")
