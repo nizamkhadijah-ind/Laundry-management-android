@@ -66,7 +66,7 @@ REQUIRED_TRIGGERS = {
     "trg_d4_state_validate_insert","trg_d4_state_validate_update","trg_d4_payer_approval_insert",
     "trg_d12_refund_order_limit_insert","trg_d12_refund_order_limit_update","trg_d7_immutable_source_update",
     "trg_d8_source_account_insert","trg_d8_source_account_update","trg_d3a_settlement_complete",
-    "trg_d3a_cancel_guard","trg_g1_owner_update","trg_g2_version_sequence","trg_g5_version_sequence",
+    "trg_d3a_cancel_guard","trg_g1_owner_update","trg_g1_key_allowlist_insert","trg_g1_key_allowlist_update","trg_g2_key_allowlist_insert","trg_g2_version_sequence","trg_g5_version_sequence",
     "trg_g6_template_source_validate","trg_g14_checksum_lowercase",
 }
 MIN_FK = 190
@@ -324,6 +324,15 @@ def main():
       (id,business_id,setting_key,version_number,setting_value_snapshot,effective_from,changed_by_user_id,created_at)
       VALUES ('setting-hours-v1','biz-a','business.operating_hours',1,
       '{"schema_version":1,"configured":false,"days":{}}',1,'user-a',1)""")
+
+    expect_failure("G1 rejects unapproved setting key", lambda: db.execute("""INSERT INTO business_settings
+      (id,business_id,setting_key,setting_value,value_type,updated_by_user_id,updated_at)
+      VALUES ('setting-x','biz-a','business.secret','x','STRING','user-a',2)"""),
+      "M1-07 only allows business.operating_hours JSON")
+    expect_failure("G2 rejects unapproved setting key", lambda: db.execute("""INSERT INTO business_setting_versions
+      (id,business_id,setting_key,version_number,setting_value_snapshot,effective_from,changed_by_user_id,created_at)
+      VALUES ('setting-x-v1','biz-a','business.secret',1,'x',2,'user-a',2)"""),
+      "M1-07 G2 only versions business.operating_hours")
 
     db.execute("""INSERT INTO business_security_settings (business_id,updated_at) VALUES ('biz-a',1)""")
     settings = db.execute("SELECT idle_timeout,background_timeout FROM business_security_settings WHERE business_id='biz-a'").fetchone()
