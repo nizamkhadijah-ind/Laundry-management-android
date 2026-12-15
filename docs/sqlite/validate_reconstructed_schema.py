@@ -67,7 +67,7 @@ REQUIRED_TRIGGERS = {
     "trg_d12_refund_order_limit_insert","trg_d12_refund_order_limit_update","trg_d7_immutable_source_update",
     "trg_d8_source_account_insert","trg_d8_source_account_update","trg_d3a_settlement_complete",
     "trg_d3a_cancel_guard","trg_g1_owner_update","trg_g1_key_allowlist_insert","trg_g1_key_allowlist_update","trg_g2_key_allowlist_insert","trg_g2_version_sequence","trg_g5_version_sequence",
-    "trg_g6_template_source_validate","trg_g14_checksum_lowercase","trg_d5_no_update","trg_d5_no_delete","trg_d6_no_update","trg_d6_no_delete","trg_d3_initial_state","trg_d3a_state_transition","trg_d12_initial_state","trg_d12_owner_approval","trg_g5_no_delete",
+    "trg_g6_template_source_validate","trg_g14_checksum_lowercase","trg_d5_no_update","trg_d5_no_delete","trg_d6_no_update","trg_d6_no_delete","trg_d3_initial_state","trg_d3a_state_transition","trg_d12_initial_state","trg_d12_owner_approval","trg_d23_initial_state","trg_d23_state_transition","trg_d23_approval_validate","trg_g5_no_delete",
 }
 MIN_FK = 190
 MIN_CHECK = 220
