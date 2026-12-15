@@ -123,3 +123,28 @@ Pemeriksaan kedua DOC-030/DOC-032 menemukan:
 - F12/F13 belum menyatakan snapshot timestamp/movement watermark yang stabil; ini schema gap.
 - F17 perlu UNIQUE movement+batch.
 Semua tetap OPEN sampai kontrak dan executable tests tersedia. Ini tidak mengubah TECH-VERIFY status.
+
+
+## 17. Audit fisik ulang Domain D dan G — 15 Desember 2026
+
+Pemeriksaan ulang menemukan gap rekonstruksi yang kini telah dikoreksi pada artefak SQL:
+
+- Domain D: D3A/D3 idempotency hash; D4 state/approval/reservation; D5/D6 unique TOP_UP provenance; D16/D19 TRANSFER + reversal; D7 one-source/source amount/idempotency; D8 source-account/cardinality; D12 refund attribution/cap; D17/D19A transfer pair dan approval.
+- Domain G: G1/G2 owner/version/pairing; G3 DEC-157 allowlist; G4/G5/G6 type/interval/source/immutability; G14 path/hash constraints.
+
+Artefak yang diperbarui:
+- docs/sqlite/domain_d_schema_reconstruction.sql
+- docs/sqlite/domain_g_schema_reconstruction.sql
+- docs/sqlite/validate_reconstructed_schema.py
+- Data Dictionary, Domain D/G Physical Specification, Constraint Test Matrix, dan Validation Report.
+
+**Status audit:**
+- D/G physical reconstruction: CORRECTED FOR REVIEW.
+- Validator script: UPDATED, NOT RUN AFTER CORRECTION.
+- Room Entity/DAO/migration: NOT IMPLEMENTED for D/G; Room v11 remains active.
+- Fresh/upgraded parity, schema export, FK/trigger parity, rollback/concurrency, runtime tests: NOT RUN.
+- Android physical acceptance: NOT RUN.
+- G21–G25 security/product boundaries: OPEN (DEC-OPEN-08/09, restore/outbox/cursor).
+- D20/F6 and G18/G19/G13→E26: DEFERRED.
+
+**Putusan:** D/G tidak dinyatakan TECH-VERIFIED atau READY FOR ROOM IMPLEMENTATION. Koreksi DDL rekonstruksi mengurangi gap keputusan dan constraint yang diketahui, tetapi validator desktop harus dijalankan ulang dan hasilnya diaudit sebelum migration dirancang. Setelah itu baru implementasi Room mengikuti urutan v11→v12, v12→v13, v13→v14. Global schema freeze tetap NOT PASSED.
