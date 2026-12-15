@@ -144,6 +144,11 @@ def assert_expected_inventory(db):
         actual = {row[1] for row in db.execute(f'PRAGMA table_info("{table}")')}
         if not required.issubset(actual):
             raise SystemExit(f"FAIL {table} missing required columns: {sorted(required-actual)}")
+    d7_sql = db.execute("SELECT sql FROM sqlite_master WHERE type='table' AND name='financial_transactions'").fetchone()[0]
+    if "CHECK (supplier_payment_id IS NULL)" not in d7_sql or "'SUPPLIER_PAYMENT'" in d7_sql:
+        raise SystemExit("FAIL D7 supplier_payment_id must remain reserved NULL until F6/D20")
+    if not db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='supplier_payments'").fetchone() is None:
+        raise SystemExit("FAIL D20 supplier_payments must remain deferred")
     for table in ("customer_deposit_transactions","customer_credit_transactions"):
         sql = db.execute("SELECT sql FROM sqlite_master WHERE type='table' AND name=?", (table,)).fetchone()[0]
         if "'TRANSFER'" not in sql:
