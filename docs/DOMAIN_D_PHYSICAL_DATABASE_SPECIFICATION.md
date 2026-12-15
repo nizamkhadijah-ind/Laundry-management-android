@@ -13,7 +13,7 @@
 - Mutasi keuangan wajib tenant-scoped, atomik, idempotent, dapat diaudit; koreksi melalui reversal, bukan delete.
 - D4/D5/D6 adalah tiga tabel alokasi berbeda (DEC-OPEN-12).
 - D20 supplier_payments hanya Domain D; F11 inventory_purchase_payments tetap Domain F (DEC-OPEN-14).
-- D7 financial_transactions memiliki tepat satu dari tujuh FK sumber final (DEC-081/084). D23 cash_counts bukan sumber transaksi finansial.
+- D7 final shape memiliki tujuh kolom source (DEC-081/084), tetapi pada v11→v12 hanya enam source aktif. supplier_payment_id reserved nullable dan wajib NULL sampai F6/D20; D23 cash_counts bukan sumber transaksi finansial.
 - PETTY_CASH adalah account_type valid; cash count tidak membuat posting langsung (DEC-083).
 - D22 owner funding membedakan ekuitas dan kewajiban, bukan pendapatan/biaya (DEC-084).
 
@@ -83,7 +83,7 @@ Kolom: id, business_id, payment_id, deposit_transaction_id, allocated_amount, cr
 Kolom: id, business_id, payment_id, credit_transaction_id, allocated_amount, created_at. FK tenant-aware ke D3 dan D19; UNIQUE business/id; CHECK amount>0. Target D19 harus TOP_UP yang sah. Deposit dan credit tidak digabung.
 
 ### D7 financial_transactions
-Kolom: id, business_id, transaction_type, payment_id?, expense_payment_allocation_id?, refund_id?, supplier_payment_id?, account_transfer_id?, account_adjustment_id?, owner_funding_transaction_id?, amount, direction, status, idempotency_key, created_at. UNIQUE business/id dan business/idempotency_key; setiap source FK memiliki partial UNIQUE saat NOT NULL. CHECK tepat satu dari tujuh source FK terisi. CHECK amount>0; direction IN/OUT/TRANSFER; status POSTED/REVERSED. transaction_type wajib cocok dengan source: PAYMENT, EXPENSE, REFUND, SUPPLIER_PAYMENT, ACCOUNT_TRANSFER, ACCOUNT_ADJUSTMENT, OWNER_FUNDING. FK masing-masing tenant-aware. Jangan membuat D7 untuk alokasi D4–D6.
+Kolom: id, business_id, transaction_type, payment_id?, expense_payment_allocation_id?, refund_id?, supplier_payment_id?, account_transfer_id?, account_adjustment_id?, owner_funding_transaction_id?, amount, direction, status, idempotency_key, created_at. UNIQUE business/id dan business/idempotency_key; setiap source FK memiliki partial UNIQUE saat NOT NULL. CHECK tepat satu dari enam source FK aktif terisi; supplier_payment_id wajib NULL sampai D20. CHECK amount>0; direction IN/OUT/TRANSFER; status POSTED/REVERSED. transaction_type aktif: PAYMENT, EXPENSE, REFUND, ACCOUNT_TRANSFER, ACCOUNT_ADJUSTMENT, OWNER_FUNDING. SUPPLIER_PAYMENT baru diaktifkan saat F6/D20 migration. FK masing-masing tenant-aware. Jangan membuat D7 untuk alokasi D4–D6.
 
 ### D8 account_transactions
 Kolom: id, business_id, financial_transaction_id, financial_account_id, direction, amount, balance_after?, created_at. UNIQUE business/id dan UNIQUE(business_id,financial_transaction_id,financial_account_id). FK tenant-aware ke D7 dan D1. CHECK direction IN/OUT; amount>0. balance_after hanya cache. Transfer D21 memiliki tepat dua posting OUT/IN; posting lain umumnya satu rekening.
@@ -180,7 +180,7 @@ Tepat satu source FK D7 harus terisi dan source id unik. D8 unique (business_id,
 - D1 account_code + partial unique default active; D2 method_code.
 - D3A settlement_number/idempotency; D3 payment_number/idempotency dan settlement/status.
 - D4–D6 payment_id dan target FK.
-- D7 idempotency + tujuh partial unique source FK + created_at.
+- D7 idempotency + enam partial unique source FK aktif; supplier_payment_id reserved NULL + created_at.
 - D8 account/transaction/time; D8A adjustment_number/account/status.
 - D9 category_code; D10 expense_number/status/date; D11 expense/status/date.
 - D12 refund_number/payment/status; D13 receivable_number/customer/status/due_date; D14 receivable_id.
@@ -196,7 +196,7 @@ Tepat satu source FK D7 harus terisi dan source id unik. D8 unique (business_id,
 | D-COUNT-01 | DD menyebut 24 tabel, inventory menunjukkan 26 | DOCUMENT CORRECTION REQUIRED |
 | D-SOURCE-01 | Source combination D16/D19 belum lengkap untuk seluruh transaction_type | OPEN |
 | D-ALLOC-01 | Ownership customer/order dan cross-customer allocation approval perlu aturan atomik | OPEN |
-| D-POST-01 | D7 one-of-seven, source/type match, unique posting dan D8 count perlu executable tests | TECH-VERIFY OPEN |
+| D-POST-01 | D7 one-of-six-active + supplier reserved NULL, source/type match, unique posting dan D8 count perlu executable tests | TECH-VERIFY OPEN |
 | D-REV-01 | Reversal D7/D8 serta D16/D19 perlu referensi konsisten dan idempotent | OPEN |
 | D-REFUND-01 | Refund kumulatif <= refundable net received | REQUIREMENT |
 | D-PAYSTATUS-01 | B10.payment_status = net confirmed D4 allocations minus PAID D12 refunds attributed to order; D3 REVERSED allocations excluded; Domain D recalculates atomically | RESOLVED — DEC-149; runtime TECH-VERIFY OPEN |
@@ -334,7 +334,7 @@ CHECK status/approval:
 - Reversal D4 hanya perubahan state korektif dengan alasan; amount/payment/order/source tidak boleh diubah. A6 dan state transition atomik.
 
 ### D7 supplier source dependency
-D20 supplier_payments tidak dibuat pada v11→v12 karena parent F6 belum tersedia. D7 tetap mempunyai kolom supplier_payment_id nullable reserved untuk mempertahankan bentuk tujuh-source DEC-081, tetapi:
+D20 supplier_payments tidak dibuat pada v11→v12 karena parent F6 belum tersedia. D7 tetap mempunyai kolom supplier_payment_id nullable reserved untuk mempertahankan bentuk final DEC-081, tetapi pada v11→v12 hanya enam source aktif, dan:
 - tidak dibuat FK ke tabel yang belum ada;
 - CHECK/trigger wajib menolak supplier_payment_id non-NULL sampai F6 dan D20 tersedia;
 - transaction_type SUPPLIER_PAYMENT belum dapat diposting;
