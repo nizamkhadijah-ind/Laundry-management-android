@@ -44,6 +44,7 @@ Tambahan test wajib setelah koreksi rekonstruksi:
 - D4+D5+D6 aggregate under/at/over net_received_amount; over-allocation concurrent dan rollback.
 - D16/D19 TOP_UP harus dari D3 CONFIRMED; D5/D6 exact one-to-one match; retry tidak membuat top-up ganda.
 - D16/D19 TRANSFER harus tepat dua ledger entry OUT/IN yang sama nominal dan tenant; source/destination berbeda; transfer tidak membuat D7/D8.
+- D17 transfer_number harus unik per business, memakai G3 DEPOSIT_TRANSFER, dan dialokasikan atomik dengan header; retry idempotent tidak mengonsumsi nomor baru.
 - D16/D19 reversal penuh, satu kali, same ledger account, opposite direction; partial/duplicate/cross-account reversal ditolak.
 - D7 tepat satu source, unique source dan idempotency, source/type/amount/direction match; D20 source non-NULL ditolak.
 - D8 account, direction, amount, dan posting cardinality match D7; duplicate posting dan wrong account ditolak.
@@ -57,7 +58,7 @@ Tambahan test wajib setelah koreksi rekonstruksi:
 - G5 config/schema_version, version ordering, interval boundary, close effective_until tepat sekali, immutability.
 - G6 template/type/time compatibility, ORDER_RECEIPT source B10, PAYMENT_RECEIPT hanya D3 CONFIRMED, snapshot immutability, duplicate number.
 - G3 seluruh DEC-157 allowlist di fresh schema dan migration v13→v14; migration v7→v8 historical parity.
-- G14 SAF URI, absolute path, traversal/dot path, uppercase/invalid checksum, missing file dan checksum mismatch.
+- G14 SAF URI, absolute path, traversal/dot path, Windows separator, URI scheme, whitespace tepi, separator ganda, uppercase/invalid checksum, missing file dan checksum mismatch.
 - G21–G25 harus diuji terpisah setelah DEC-OPEN-08/09 ditutup; jangan menganggap trigger completeness sebagai bukti enkripsi/restore aman.
 
 Seluruh case baru berstatus REQUIRED / NOT RUN sampai hasil eksekusi dan bukti CI dicatat. Uji Android fisik tetap gate terpisah.
