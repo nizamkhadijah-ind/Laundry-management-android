@@ -199,3 +199,42 @@ DOC-046 dan DOC-047 kini menyediakan mapping Room Entity, FK komposit, DDL refer
 
 
 **Status koreksi:** M1-05 (A6) dan M1-06 (A7) PASS. Keduanya closed dan tidak boleh diperlakukan sebagai blocker atau diminta diuji ulang untuk memulai Domain B. Test Domain B tetap NOT RUN sampai implementasi aktual dijalankan.
+
+
+## Addendum acceptance executable M5-A — 15 Desember 2026 (DEC-158)
+
+**Status seluruh test di bawah: REQUIRED — NOT RUN sampai test source, runner result, dan bukti perangkat tersedia.** TC-FIN-001–010 tetap ID requirement tingkat tinggi; daftar berikut adalah skenario operasional yang wajib diwujudkan.
+
+| Test ID | Skenario | Expected result |
+|---|---|---|
+| TC-FIN-A-001 | Fresh setup/migration membuat satu akun CASH ACTIVE default dan metode CASH aktif | Tepat satu akun default per business; tenant lain tidak terlihat |
+| TC-FIN-A-002 | Owner membuat/mengubah/nonaktifkan metode pembayaran; pegawai tanpa permission mencoba | Owner berhasil; aksi tanpa permission ditolak pada use case/repository |
+| TC-FIN-A-003 | Pembayaran tunai tepat nominal | D3 CONFIRMED; satu D7 PAYMENT IN; satu D8 IN; satu D4; B10 status sesuai net paid |
+| TC-FIN-A-004 | Tunai dengan uang lebih dan kembalian | net_received=received-change; D7/D8/D4 hanya memakai net_received; kembalian tidak masuk saldo |
+| TC-FIN-A-005 | Kembalian negatif, melebihi diterima, atau non-tunai memiliki change | Ditolak DB/domain; tidak ada posting |
+| TC-FIN-A-006 | Transfer/QRIS dibuat PENDING | Tidak ada D7/D8/D4, B10 tidak berubah, PAYMENT_RECEIPT tidak dapat diterbitkan |
+| TC-FIN-A-007 | Transfer/QRIS dikonfirmasi manual | D3, D7, D8, D4, settlement, A6 dan B10 konsisten dalam satu transaksi |
+| TC-FIN-A-008 | Transfer/QRIS ditolak | D3 REJECTED; tidak ada posting/alokasi; retry tidak menggandakan |
+| TC-FIN-A-009 | Satu metode dan multi-metode dalam satu settlement untuk satu order | Setiap D3 memiliki satu posting; jumlah D4 tidak melebihi net received/outstanding; tidak double-post |
+| TC-FIN-A-010 | DP dan beberapa cicilan terpisah | Setiap pembayaran mempunyai identitas sendiri; status UNPAID/PARTIAL/PAID sesuai DEC-149 |
+| TC-FIN-A-011 | Pelunasan setelah DP | B10 menjadi PAID atomik pada commit pembayaran terakhir |
+| TC-FIN-A-012 | Settlement memiliki komponen PENDING dan CONFIRMED | Status OPEN; komponen CONFIRMED tetap tercatat, komponen PENDING belum posting |
+| TC-FIN-A-013 | Settlement semua komponen terminal dan alokasi sah | COMPLETED; settlement tidak dapat diedit/dihapus |
+| TC-FIN-A-014 | Retry key/hash sama dan key sama/hash berbeda | Replay mengembalikan hasil sebelumnya; hash berbeda menghasilkan IDEMPOTENCY_CONFLICT |
+| TC-FIN-A-015 | Double tap dan concurrent confirm | Hanya satu transisi CONFIRMED, satu D7, satu D8, satu alokasi |
+| TC-FIN-A-016 | Inject failure setelah insert D3, D7, D8, D4, atau update B10 | Seluruh transaksi konfirmasi rollback; tidak ada partial posting |
+| TC-FIN-A-017 | Force close sebelum commit dan setelah commit | Sebelum commit rollback utuh; setelah commit seluruh hasil bertahan saat restart |
+| TC-FIN-A-018 | Operasi pembayaran tanpa internet | Alur lokal tetap berfungsi; tidak memerlukan server |
+| TC-FIN-A-019 | Tenant-negative untuk D1/D2/D3A/D3/D4/D7/D8 | Semua composite FK/query menolak relasi lintas business |
+| TC-FIN-A-020 | Cross-customer allocation dicoba pada M5-A | Ditolak; fitur hanya aktif setelah M5-B dan approval persistennya tersedia |
+| TC-FIN-A-021 | ORDER_RECEIPT dibuat untuk order unpaid/partial/paid | Source B10 tepat satu; snapshot menampilkan status pembayaran saat terbit dan bukan bukti cash receipt |
+| TC-FIN-A-022 | PAYMENT_RECEIPT untuk D3 PENDING/REJECTED/CONFIRMED | PENDING/REJECTED ditolak; CONFIRMED boleh diterbitkan dan menunjuk tepat satu D3 |
+| TC-FIN-A-023 | Template baru diterbitkan setelah nota lama | Nota lama tetap sama; nota baru memakai G5 version baru |
+| TC-FIN-A-024 | G6 source/type mismatch atau OTHER | Ditolak CHECK/trigger; tidak ada dokumen orphan/polymorphic |
+| TC-FIN-A-025 | PDF, WhatsApp intent, dan Bluetooth print | Semua menggunakan snapshot G6 yang sama; kegagalan output tidak mengulang pembayaran/dokumen |
+| TC-FIN-A-026 | Printer tidak tersedia, permission Bluetooth ditolak, storage penuh | Error dapat dipulihkan; transaksi dan snapshot tetap utuh; retry memakai G6 sama |
+| TC-FIN-A-027 | Migration v13→v14 dari fixture v13 dan fresh v14 | Data v13 utuh, G4/G5/G6/G14 lengkap, trigger G3 parity, foreign_key_check kosong |
+
+**Acceptance perangkat fisik:** Lenovo Idea Tab TB336FU, RAM 4 GB. Uji cash, transfer/QRIS manual confirmation, force close/restart, offline, PDF/share intent, serta printer Bluetooth yang benar-benar digunakan. Catat model printer, Android version, APK/commit SHA, langkah, expected/actual, log, dan PASS/FAIL. Build/CI tidak menggantikan uji fisik.
+
+**Batas cakupan:** TC-FIN-A-001–027 hanya meluluskan M5-A. M5-B harus menguji cross-order/customer/payer approval; M5-C harus menguji receivable/deposit/credit/refund; M5-D harus menguji multi-account/expense/transfer/adjustment/owner funding/cash count. Tidak ada klaim seluruh M5 lulus dari M5-A.
