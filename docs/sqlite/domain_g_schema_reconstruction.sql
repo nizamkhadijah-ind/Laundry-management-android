@@ -726,6 +726,18 @@ WHEN NEW.updated_by_user_id IS NOT NULL
  AND ((SELECT role FROM users WHERE business_id=NEW.business_id AND id=NEW.updated_by_user_id)<>'OWNER'
    OR (SELECT status FROM users WHERE business_id=NEW.business_id AND id=NEW.updated_by_user_id)<>'ACTIVE')
 BEGIN SELECT RAISE(ABORT,'G1 insert actor must be ACTIVE OWNER'); END;
+CREATE TRIGGER trg_g1_current_matches_latest_version AFTER UPDATE ON business_settings
+BEGIN
+ SELECT CASE WHEN NOT EXISTS (
+   SELECT 1 FROM business_setting_versions v
+   WHERE v.business_id=NEW.business_id AND v.setting_key=NEW.setting_key
+     AND v.version_number=(SELECT MAX(x.version_number) FROM business_setting_versions x
+       WHERE x.business_id=NEW.business_id AND x.setting_key=NEW.setting_key)
+     AND v.setting_value_snapshot=NEW.setting_value
+     AND v.changed_by_user_id=NEW.updated_by_user_id
+     AND v.effective_from=NEW.updated_at
+ ) THEN RAISE(ABORT,'G1 current value must match latest G2 version in the same transaction') END;
+END;
 CREATE TRIGGER trg_g2_version_sequence BEFORE INSERT ON business_setting_versions
 BEGIN
  SELECT CASE WHEN NEW.version_number<>COALESCE((
@@ -744,6 +756,8 @@ BEGIN
 END;
 
 -- G4/G5/G6 correction pack: DEC-157/158.
+CREATE TRIGGER trg_g5_no_delete BEFORE DELETE ON receipt_template_versions
+BEGIN SELECT RAISE(ABORT,'G5 template versions are immutable'); END;
 CREATE TRIGGER trg_g5_version_sequence BEFORE INSERT ON receipt_template_versions
 BEGIN
  SELECT CASE WHEN NEW.version_number<>COALESCE((
@@ -793,6 +807,13 @@ CREATE TRIGGER trg_g14_checksum_lowercase_update BEFORE UPDATE OF checksum_sha25
 WHEN length(NEW.checksum_sha256)<>64 OR NEW.checksum_sha256 GLOB '*[^0-9a-f]*'
  OR length(trim(NEW.storage_path))=0
 BEGIN SELECT RAISE(ABORT,'G14 requires lowercase SHA-256 and non-empty relative app-private path'); END;
+
+CREATE TRIGGER trg_g14_reject_dot_paths BEFORE INSERT ON attachments
+WHEN NEW.storage_path IN ('.','..') OR NEW.storage_path LIKE './%' OR NEW.storage_path LIKE '%\\%'
+BEGIN SELECT RAISE(ABORT,'G14 storage_path must be a normalized relative app-private path'); END;
+CREATE TRIGGER trg_g14_reject_dot_paths_update BEFORE UPDATE OF storage_path ON attachments
+WHEN NEW.storage_path IN ('.','..') OR NEW.storage_path LIKE './%' OR NEW.storage_path LIKE '%\\%'
+BEGIN SELECT RAISE(ABORT,'G14 storage_path must be a normalized relative app-private path'); END;
 
 -- Deferred security/product boundaries: G21-G25 schema rows do not prove encryption,
 -- key recovery, retention, safe live-database swap, or outbox/cursor reconciliation.
