@@ -44,3 +44,16 @@ Artefak source SQL kini tersedia dan diperbarui:
 Pernyataan lama bahwa source SQL tidak disimpan di repository sudah tidak berlaku. Namun laporan angka lama (86 tabel/141 index/181 trigger dan status structural/behavioral PASS) berasal dari snapshot sebelumnya. Karena DDL dan validator telah berubah, angka tersebut **HISTORICAL — NOT RE-VERIFIED** sampai script dijalankan ulang dari checkout `main`.
 
 Validator telah ditambah cross-check kontrak DEC-108/149/157–162 dan ekspektasi FK D4. Belum ada hasil eksekusi baru yang diklaim pada addendum ini. Room v11, migration v11→v12/v12→v13/v13→v14, schema export, upgrade database nyata, CI, dan uji fisik tetap OPEN.
+
+
+### Static source integrity recheck — after duplicate-trigger cleanup
+
+Pemeriksaan statis source setelah koreksi:
+- Jumlah CREATE TABLE per file: A=8, B=15, C=15, D=25, G=23 (sesuai inventory validator 86 tabel).
+- Trigger definitions: A=6, B=6, C=11, D=104, G=48.
+- Tidak ada nama trigger duplikat pada gabungan A/B/C/D/G.
+- Tidak ada nama index duplikat di file D/G.
+- Seluruh nama pada REQUIRED_TRIGGERS ditemukan pada source SQL A/B/C/D/G.
+- D4 expected FK component count pada validator telah disesuaikan menjadi 8 setelah penambahan requester/approver composite FK.
+
+Ini hanya source-text/static integrity check. Ini **bukan** hasil eksekusi SQLite: parser SQL, candidate key, FK enforcement, duplicate UNIQUE signatures, trigger execution order, smoke tests, dan negative tests tetap belum dijalankan setelah koreksi.
