@@ -414,7 +414,7 @@ class M4Migration10To11Test {
         try {
             createVersionDatabaseFromSchema(context, 10, dbName) { _ -> }
 
-            val upgraded = Room.databaseBuilder(context, AppDatabase::class.java, dbName)
+            val upgraded = Room.databaseBuilder(context, HistoricalV11AppDatabase::class.java, dbName)
                 .addMigrations(AppDatabase.MIGRATION_10_11)
                 .allowMainThreadQueries()
                 .build()
@@ -476,7 +476,7 @@ class M4Migration10To11Test {
                 )
             }
 
-            val upgraded = Room.databaseBuilder(context, AppDatabase::class.java, dbName)
+            val upgraded = Room.databaseBuilder(context, HistoricalV11AppDatabase::class.java, dbName)
                 .addMigrations(AppDatabase.MIGRATION_10_11)
                 .allowMainThreadQueries()
                 .build()
@@ -533,7 +533,7 @@ class M4Migration10To11Test {
                 )
             }
 
-            val withoutMigration = Room.databaseBuilder(context, AppDatabase::class.java, dbName)
+            val withoutMigration = Room.databaseBuilder(context, HistoricalV11AppDatabase::class.java, dbName)
                 .allowMainThreadQueries()
                 .build()
             var threw = false
@@ -574,7 +574,7 @@ class M4Migration10To11Test {
             createVersionDatabaseFromSchema(context, 10, preExistingC16Db) { db10 ->
                 db10.execSQL("CREATE TABLE `order_handover_cancellations` (`id` TEXT PRIMARY KEY NOT NULL)")
             }
-            val collisionDb = Room.databaseBuilder(context, AppDatabase::class.java, preExistingC16Db)
+            val collisionDb = Room.databaseBuilder(context, HistoricalV11AppDatabase::class.java, preExistingC16Db)
                 .addMigrations(AppDatabase.MIGRATION_10_11)
                 .allowMainThreadQueries()
                 .build()
@@ -615,7 +615,7 @@ class M4Migration10To11Test {
                     }
                 }
             }
-            val dbMidFail = Room.databaseBuilder(context, AppDatabase::class.java, midHookFailDb)
+            val dbMidFail = Room.databaseBuilder(context, HistoricalV11AppDatabase::class.java, midHookFailDb)
                 .addMigrations(midHookMigration)
                 .allowMainThreadQueries()
                 .build()
@@ -683,7 +683,7 @@ class M4Migration10To11Test {
                     )
                 }
             }
-            val dbPostFail = Room.databaseBuilder(context, AppDatabase::class.java, postTriggerFailDb)
+            val dbPostFail = Room.databaseBuilder(context, HistoricalV11AppDatabase::class.java, postTriggerFailDb)
                 .addMigrations(postTriggerFailMigration)
                 .allowMainThreadQueries()
                 .build()
@@ -767,7 +767,7 @@ class M4Migration10To11Test {
                 )
             }
 
-            val migratedDb = Room.databaseBuilder(context, AppDatabase::class.java, dbName)
+            val migratedDb = Room.databaseBuilder(context, HistoricalV11AppDatabase::class.java, dbName)
                 .addMigrations(AppDatabase.MIGRATION_10_11)
                 .addCallback(AppDatabase.constraintCallback)
                 .allowMainThreadQueries()
@@ -933,11 +933,11 @@ class M4Migration10To11Test {
             }
 
             // Open WITHOUT constraintCallback to prove MIGRATION_10_11 installs all C16 triggers itself
-            val migratedDb = Room.databaseBuilder(context, AppDatabase::class.java, migratedDbName)
+            val migratedDb = Room.databaseBuilder(context, HistoricalV11AppDatabase::class.java, migratedDbName)
                 .addMigrations(AppDatabase.MIGRATION_10_11)
                 .allowMainThreadQueries()
                 .build()
-            val freshDb = Room.databaseBuilder(context, AppDatabase::class.java, freshDbName)
+            val freshDb = Room.databaseBuilder(context, HistoricalV11AppDatabase::class.java, freshDbName)
                 .addCallback(AppDatabase.constraintCallback)
                 .allowMainThreadQueries()
                 .build()
@@ -982,12 +982,12 @@ class M4Migration10To11Test {
 
                 val migPartials = readPartialIndices(migSql)
                 val freshPartials = readPartialIndices(freshSql)
-                assertEquals(AppDatabase.canonicalPartialIndexSpecs().size, migPartials.size)
+                assertEquals(HistoricalV11AppDatabase.canonicalPartialIndexSpecsV11().size, migPartials.size)
                 assertEquals(freshPartials, migPartials)
 
                 val migTriggers = readTriggers(migSql)
                 val freshTriggers = readTriggers(freshSql)
-                assertEquals(AppDatabase.canonicalTriggerSpecs().size, migTriggers.size)
+                assertEquals(HistoricalV11AppDatabase.canonicalTriggerSpecsV11().size, migTriggers.size)
                 assertEquals(freshTriggers, migTriggers)
                 c16TriggerNames.forEach { triggerName ->
                     assertTrue("Missing C16 trigger `$triggerName`", migTriggers.containsKey(triggerName))
@@ -1001,7 +1001,7 @@ class M4Migration10To11Test {
             }
 
             // Reopen with production constraintCallback to verify PRAGMA foreign_keys = 1
-            val prodOpened = Room.databaseBuilder(context, AppDatabase::class.java, migratedDbName)
+            val prodOpened = Room.databaseBuilder(context, HistoricalV11AppDatabase::class.java, migratedDbName)
                 .addMigrations(AppDatabase.MIGRATION_10_11)
                 .addCallback(AppDatabase.constraintCallback)
                 .allowMainThreadQueries()
@@ -1043,7 +1043,7 @@ class M4Migration10To11Test {
                 )
             }
 
-            val upgradedDb = Room.databaseBuilder(context, AppDatabase::class.java, chainDbName)
+            val upgradedDb = Room.databaseBuilder(context, HistoricalV11AppDatabase::class.java, chainDbName)
                 .addMigrations(
                     AppDatabase.MIGRATION_1_2,
                     AppDatabase.MIGRATION_2_3,

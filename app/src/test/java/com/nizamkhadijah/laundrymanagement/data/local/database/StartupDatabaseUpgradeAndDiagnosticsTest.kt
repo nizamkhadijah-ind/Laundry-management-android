@@ -67,7 +67,7 @@ class StartupDatabaseUpgradeAndDiagnosticsTest {
     }
 
     @Test
-    fun `fresh v11 startup succeeds and emits full ZamiraDatabaseStartup stage trace`() = runTest {
+    fun `fresh v12 startup succeeds and emits full ZamiraDatabaseStartup stage trace`() = runTest {
         val db = AppDatabase.getInstance(context)
         val repo = OnboardingRepositoryImpl(
             database = db,
@@ -86,8 +86,8 @@ class StartupDatabaseUpgradeAndDiagnosticsTest {
     }
 
     @Test
-    fun `empty legacy databases v1 through v10 upgrade cleanly to v11 on update`() = runBlocking {
-        for (fromVersion in 1..10) {
+    fun `empty legacy databases v1 through v11 upgrade cleanly to v12 on update`() = runBlocking {
+        for (fromVersion in 1..11) {
             ShadowLog.clear()
             AppDatabase.resetInstanceForTesting()
             createLegacyDatabaseAtVersion(
@@ -103,14 +103,14 @@ class StartupDatabaseUpgradeAndDiagnosticsTest {
             )
             val status = repo.checkStartupStatus()
             assertEquals(
-                "API=${Build.VERSION.SDK_INT} empty v$fromVersion->v11 should resolve NeedsFullSetup",
+                "API=${Build.VERSION.SDK_INT} empty v$fromVersion->v12 should resolve NeedsFullSetup",
                 StartupSetupStatus.NeedsFullSetup,
                 status
             )
 
             val logs = startupLogs()
             assertTrue(logs.any { it.msg.contains("[STAGE=MIGRATION]") && it.msg.contains("action=success") })
-            assertTrue(logs.any { it.msg.contains("[STAGE=DATABASE_OPEN]") && it.msg.contains("dbVersion=11") })
+            assertTrue(logs.any { it.msg.contains("[STAGE=DATABASE_OPEN]") && it.msg.contains("dbVersion=12") })
             assertTrue(logs.any { it.msg.contains("[STAGE=ROOM_SCHEMA_VALIDATION]") })
             assertTrue(logs.any { it.msg.contains("[STAGE=DATABASE_CALLBACK]") })
 
@@ -120,11 +120,11 @@ class StartupDatabaseUpgradeAndDiagnosticsTest {
     }
 
     @Test
-    fun `populated legacy databases v1 through v10 upgrade cleanly to v11 preserving user data`() = runBlocking {
+    fun `populated legacy databases v1 through v11 upgrade cleanly to v12 preserving user data`() = runBlocking {
         val hasher = PinHasher.createForTesting(defaultIterations = 10_000, minAllowedIterations = 10_000)
         val hash = hasher.hashPin("123456")
 
-        for (fromVersion in 1..10) {
+        for (fromVersion in 1..11) {
             ShadowLog.clear()
             AppDatabase.resetInstanceForTesting()
             createLegacyDatabaseAtVersion(
@@ -143,18 +143,18 @@ class StartupDatabaseUpgradeAndDiagnosticsTest {
             )
             val status = repo.checkStartupStatus()
             if (fromVersion == 1) {
-                assertTrue("API=${Build.VERSION.SDK_INT} v1->v11 expected NeedsOwnerSetup, got $status", status is StartupSetupStatus.NeedsOwnerSetup)
+                assertTrue("API=${Build.VERSION.SDK_INT} v1->v12 expected NeedsOwnerSetup, got $status", status is StartupSetupStatus.NeedsOwnerSetup)
                 assertEquals("Zamira Test", (status as StartupSetupStatus.NeedsOwnerSetup).existingBusiness.businessName)
             } else {
-                assertTrue("API=${Build.VERSION.SDK_INT} v$fromVersion->v11 expected Completed, got $status", status is StartupSetupStatus.Completed)
+                assertTrue("API=${Build.VERSION.SDK_INT} v$fromVersion->v12 expected Completed, got $status", status is StartupSetupStatus.Completed)
                 val completed = status as StartupSetupStatus.Completed
                 assertEquals("Zamira Test", completed.business.businessName)
                 assertEquals("Nizam", completed.owner.displayName)
             }
 
             val logs = startupLogs()
-            assertTrue(logs.any { it.msg.contains("[STAGE=MIGRATION]") && it.msg.contains("toVersion=11") })
-            assertTrue(logs.any { it.msg.contains("[STAGE=DATABASE_OPEN]") && it.msg.contains("dbVersion=11") })
+            assertTrue(logs.any { it.msg.contains("[STAGE=MIGRATION]") && it.msg.contains("toVersion=12") })
+            assertTrue(logs.any { it.msg.contains("[STAGE=DATABASE_OPEN]") && it.msg.contains("dbVersion=12") })
             assertTrue(logs.any { it.msg.contains("[STAGE=DATABASE_CALLBACK]") && it.msg.contains("action=success") })
 
             AppDatabase.resetInstanceForTesting()
@@ -353,7 +353,7 @@ class StartupDatabaseUpgradeAndDiagnosticsTest {
         DatabaseStartupDiagnostics.logFailure(
             stage = DatabaseStartupDiagnostics.Stage.STARTUP_QUERY,
             throwable = leakyException,
-            safeDbVersion = 11
+            safeDbVersion = 12
         )
 
         val allStartupMessages = startupLogs().joinToString("\n") { it.msg }

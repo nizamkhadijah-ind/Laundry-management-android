@@ -45,14 +45,29 @@ import com.nizamkhadijah.laundrymanagement.data.local.dao.QualityCheckFindingDao
 import com.nizamkhadijah.laundrymanagement.data.local.dao.ReworkJobDao
 import com.nizamkhadijah.laundrymanagement.data.local.dao.TaskDao
 import com.nizamkhadijah.laundrymanagement.data.local.dao.TaskAssigneeDao
+import com.nizamkhadijah.laundrymanagement.data.local.entity.AccountAdjustmentEntity
+import com.nizamkhadijah.laundrymanagement.data.local.entity.AccountTransactionEntity
+import com.nizamkhadijah.laundrymanagement.data.local.entity.AccountTransferEntity
 import com.nizamkhadijah.laundrymanagement.data.local.entity.AuditLogEntity
 import com.nizamkhadijah.laundrymanagement.data.local.entity.BusinessEntity
 import com.nizamkhadijah.laundrymanagement.data.local.entity.BusinessSecuritySettingsEntity
+import com.nizamkhadijah.laundrymanagement.data.local.entity.CashCountEntity
+import com.nizamkhadijah.laundrymanagement.data.local.entity.CustomerCreditEntity
+import com.nizamkhadijah.laundrymanagement.data.local.entity.CustomerCreditTransactionEntity
+import com.nizamkhadijah.laundrymanagement.data.local.entity.CustomerCreditTransferEntity
+import com.nizamkhadijah.laundrymanagement.data.local.entity.CustomerDepositEntity
+import com.nizamkhadijah.laundrymanagement.data.local.entity.CustomerDepositTransactionEntity
+import com.nizamkhadijah.laundrymanagement.data.local.entity.CustomerDepositTransferEntity
 import com.nizamkhadijah.laundrymanagement.data.local.entity.CustomerEntity
 import com.nizamkhadijah.laundrymanagement.data.local.entity.CustomerFollowUpEntity
 import com.nizamkhadijah.laundrymanagement.data.local.entity.CustomerNoteEntity
 import com.nizamkhadijah.laundrymanagement.data.local.entity.CustomerPreferenceEntity
 import com.nizamkhadijah.laundrymanagement.data.local.entity.DocumentNumberSequenceEntity
+import com.nizamkhadijah.laundrymanagement.data.local.entity.ExpenseCategoryEntity
+import com.nizamkhadijah.laundrymanagement.data.local.entity.ExpenseEntity
+import com.nizamkhadijah.laundrymanagement.data.local.entity.ExpensePaymentAllocationEntity
+import com.nizamkhadijah.laundrymanagement.data.local.entity.FinancialAccountEntity
+import com.nizamkhadijah.laundrymanagement.data.local.entity.FinancialTransactionEntity
 import com.nizamkhadijah.laundrymanagement.data.local.entity.IncidentEntity
 import com.nizamkhadijah.laundrymanagement.data.local.entity.IncidentEventEntity
 import com.nizamkhadijah.laundrymanagement.data.local.entity.LicenseCacheEntity
@@ -65,16 +80,26 @@ import com.nizamkhadijah.laundrymanagement.data.local.entity.OrderHandoverItemEn
 import com.nizamkhadijah.laundrymanagement.data.local.entity.OrderItemEntity
 import com.nizamkhadijah.laundrymanagement.data.local.entity.OrderItemProductionStageEntity
 import com.nizamkhadijah.laundrymanagement.data.local.entity.OrderRevisionEntity
+import com.nizamkhadijah.laundrymanagement.data.local.entity.OwnerFundingTransactionEntity
 import com.nizamkhadijah.laundrymanagement.data.local.entity.PartnerCreditLotEntity
 import com.nizamkhadijah.laundrymanagement.data.local.entity.PartnerCreditTransactionEntity
 import com.nizamkhadijah.laundrymanagement.data.local.entity.PartnerCreditUsageAllocationEntity
 import com.nizamkhadijah.laundrymanagement.data.local.entity.PartnerProgramRuleEntity
+import com.nizamkhadijah.laundrymanagement.data.local.entity.PaymentCreditAllocationEntity
+import com.nizamkhadijah.laundrymanagement.data.local.entity.PaymentDepositAllocationEntity
+import com.nizamkhadijah.laundrymanagement.data.local.entity.PaymentEntity
+import com.nizamkhadijah.laundrymanagement.data.local.entity.PaymentMethodEntity
+import com.nizamkhadijah.laundrymanagement.data.local.entity.PaymentOrderAllocationEntity
+import com.nizamkhadijah.laundrymanagement.data.local.entity.PaymentSettlementEntity
 import com.nizamkhadijah.laundrymanagement.data.local.entity.PerfumePartnerProfileEntity
 import com.nizamkhadijah.laundrymanagement.data.local.entity.ProductionStageEntity
 import com.nizamkhadijah.laundrymanagement.data.local.entity.ProductionStageEventEntity
 import com.nizamkhadijah.laundrymanagement.data.local.entity.ProductionWorkflowEntity
 import com.nizamkhadijah.laundrymanagement.data.local.entity.QualityCheckEntity
 import com.nizamkhadijah.laundrymanagement.data.local.entity.QualityCheckFindingEntity
+import com.nizamkhadijah.laundrymanagement.data.local.entity.ReceivableEntity
+import com.nizamkhadijah.laundrymanagement.data.local.entity.ReceivableWriteOffEntity
+import com.nizamkhadijah.laundrymanagement.data.local.entity.RefundEntity
 import com.nizamkhadijah.laundrymanagement.data.local.entity.RegisteredDeviceEntity
 import com.nizamkhadijah.laundrymanagement.data.local.entity.ReworkJobEntity
 import com.nizamkhadijah.laundrymanagement.data.local.entity.ServiceAdditionalFeeEntity
@@ -129,9 +154,34 @@ import com.nizamkhadijah.laundrymanagement.data.local.entity.UserSessionEntity
         OrderHandoverCancellationEntity::class,
         IncidentEntity::class,
         IncidentEventEntity::class,
-        ReworkJobEntity::class
+        ReworkJobEntity::class,
+        FinancialAccountEntity::class,
+        PaymentMethodEntity::class,
+        PaymentSettlementEntity::class,
+        PaymentEntity::class,
+        PaymentOrderAllocationEntity::class,
+        PaymentDepositAllocationEntity::class,
+        PaymentCreditAllocationEntity::class,
+        FinancialTransactionEntity::class,
+        AccountTransactionEntity::class,
+        AccountAdjustmentEntity::class,
+        ExpenseCategoryEntity::class,
+        ExpenseEntity::class,
+        ExpensePaymentAllocationEntity::class,
+        RefundEntity::class,
+        ReceivableEntity::class,
+        ReceivableWriteOffEntity::class,
+        CustomerDepositEntity::class,
+        CustomerDepositTransactionEntity::class,
+        CustomerDepositTransferEntity::class,
+        CustomerCreditEntity::class,
+        CustomerCreditTransferEntity::class,
+        CustomerCreditTransactionEntity::class,
+        AccountTransferEntity::class,
+        OwnerFundingTransactionEntity::class,
+        CashCountEntity::class
     ],
-    version = 11,
+    version = 12,
     exportSchema = true
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -203,7 +253,7 @@ abstract class AppDatabase : RoomDatabase() {
 
     companion object {
         const val DATABASE_NAME = "zamira_wash_local.db"
-        const val DATABASE_VERSION = 11
+        const val DATABASE_VERSION = 12
 
         private inline fun runLoggedMigration(
             fromVersion: Int,
@@ -527,6 +577,43 @@ abstract class AppDatabase : RoomDatabase() {
                 installConstraintTriggers(db)
 
                 assertForeignKeyCheckClean(db, "pasca migrasi v10 -> v11")
+                if (ownTransaction) {
+                    db.setTransactionSuccessful()
+                }
+            } finally {
+                if (ownTransaction) {
+                    db.endTransaction()
+                }
+            }
+        }
+
+        val MIGRATION_11_12 = object : Migration(11, 12) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                migrate11To12(db = db, midMigrationHook = null)
+            }
+        }
+
+        internal fun migrate11To12(
+            db: SupportSQLiteDatabase,
+            midMigrationHook: ((SupportSQLiteDatabase) -> Unit)? = null
+        ) = runLoggedMigration(11, 12, db) {
+            if (!db.inTransaction()) {
+                db.setForeignKeyConstraintsEnabled(true)
+            }
+            val ownTransaction = !db.inTransaction()
+            if (ownTransaction) {
+                db.beginTransaction()
+            }
+            try {
+                assertForeignKeyCheckClean(db, "preflight migrasi v11 -> v12")
+
+                DomainDDatabaseContract.execCreateTablesAndIndexes11To12(db)
+                midMigrationHook?.invoke(db)
+                installCanonicalPartialIndexes(db)
+                installConstraintTriggers(db)
+                DomainDDatabaseContract.seedMinimumAccountsAndMethods11To12(db)
+
+                assertForeignKeyCheckClean(db, "pasca migrasi v11 -> v12")
                 if (ownTransaction) {
                     db.setTransactionSuccessful()
                 }
@@ -1064,12 +1151,14 @@ abstract class AppDatabase : RoomDatabase() {
         ) + DomainBDatabaseContract.canonicalTriggerSpecs +
             DomainGDatabaseContract.canonicalTriggerSpecs +
             DomainHAndEM3DatabaseContract.canonicalTriggerSpecs +
-            DomainCDatabaseContract.canonicalTriggerSpecs
+            DomainCDatabaseContract.canonicalTriggerSpecs +
+            DomainDDatabaseContract.canonicalTriggerSpecs
 
         private val canonicalPartialIndexSpecs: List<ManagedPartialIndexSpec> =
             DomainBDatabaseContract.canonicalPartialIndexSpecs +
                 DomainHAndEM3DatabaseContract.canonicalPartialIndexSpecs +
-                DomainCDatabaseContract.canonicalPartialIndexSpecs
+                DomainCDatabaseContract.canonicalPartialIndexSpecs +
+                DomainDDatabaseContract.canonicalPartialIndexSpecs
 
         internal fun canonicalTriggerSpecs(): List<ManagedTriggerSpec> = canonicalTriggerSpecs
 
@@ -1427,7 +1516,8 @@ abstract class AppDatabase : RoomDatabase() {
                                 MIGRATION_7_8,
                                 MIGRATION_8_9,
                                 MIGRATION_9_10,
-                                MIGRATION_10_11
+                                MIGRATION_10_11,
+                                MIGRATION_11_12
                             )
                             .addCallback(constraintCallback)
                             .build()
