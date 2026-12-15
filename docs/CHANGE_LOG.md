@@ -469,3 +469,18 @@ Run push `48569488772` pada commit `56eacca6fa8c45e3cf2439e49f4b2bc38f12fd13` se
 - Batas evidensi dicatat: alur pesanan belum tersedia untuk checklist UI pesanan, sehingga perubahan dokumentasi ini tidak mengklaim enam skenario telah dieksekusi pada perangkat fisik. Unit test kalkulator dan verifikasi integrasi saat alur pesanan tersedia tetap menjadi bukti teknis terpisah.
 - Hanya dokumentasi status yang diubah; tidak ada source aplikasi, database, migration, build, test, atau workflow CI yang dijalankan.
 
+### 15 Desember 2026 — Penyelarasan spesifikasi C16 dan migration v11
+
+- Menambahkan DEC-155 untuk memisahkan migration C16 v10→v11 dan menggeser Domain D ke v11→v12 serta Domain G ke v12→v13. DEC-155 menggantikan hanya alokasi versi Domain D/G pada jadwal lama DEC-127.
+- Menambahkan DEC-156 dan spesifikasi C16 order_handover_cancellations sebagai persistent idempotency record pembatalan C11.
+- Menyelaraskan ERD, Master Table Inventory, Data Dictionary, spesifikasi fisik Domain C, dokumen M4 DOC-049–052, migration plan, risk register, verification matrix, dan pending migration register.
+- Baseline setelah C16: 179 identitas fisik (147 LOCAL + 32 SERVER; 178 nama berbeda), Domain C 16 identitas. C16 telah diimplementasikan pada Room v11; lihat koreksi status implementasi 15 Desember 2026.
+- Migration v9→v10 tetap dipertahankan sebagai schema v10 M4 yang telah diimplementasikan dan CI #701 sukses; physical migration acceptance masih pending.
+- Dokumentasi saja; tidak ada source code, Room schema, Entity, DAO, repository, migration v10→v11, test, build, atau workflow yang dijalankan.
+
+
+### 15 Desember 2026 — Koreksi status implementasi C16
+- C16 `order_handover_cancellations` telah diimplementasikan pada commit `06ca833698151a295256113654a1daaa6d8a6e4a`; Room aktif v11 dan migration v10→v11 terdaftar.
+- CI run #710 (`49423890813`) pada commit tersebut SUCCESS: unit tests, Debug APK, schema export v11 guard, dan artifact steps. Ini bukti CI saja, bukan uji migrasi pada database v10 nyata atau uji fisik tablet.
+- DEC-155/156 tetap berlaku; alokasi berikutnya Domain D v11→v12 dan Domain G1/G2 v12→v13. Migration v1→v10 tidak diubah.
+- Dokumentasi yang menyebut C16 belum diimplementasikan adalah snapshot sebelum commit ini dan disupersede oleh addendum ini.
