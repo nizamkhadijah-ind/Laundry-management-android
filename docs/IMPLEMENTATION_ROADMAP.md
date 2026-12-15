@@ -460,3 +460,17 @@ M3-B0 sampai M3-B7 telah selesai pada sisi implementasi dan automated CI. Commit
 DEC-153 membatasi M4/initial MVP ke workflow Medium saja. Simple dan Detailed ditunda ke milestone workflow lanjutan; jangan seed atau tampilkan opsi tersebut.
 
 DEC-154 menutup kebijakan order lama: migration v9→v10 hanya berjalan jika seluruh B10 order berstatus HANDED_OVER atau CANCELLED. Jika masih ada order aktif, migration wajib rollback tanpa membuat objek v10; pengguna harus menyelesaikan/membatalkan order di aplikasi v9, membuat backup terverifikasi, lalu memperbarui aplikasi. Tidak ada snapshot produksi historis yang direkayasa. Gate ini wajib diuji pada DOC-052 sebelum release.
+
+
+## Addendum roadmap finalisasi M5 — 15 Desember 2026
+
+M5 tetap satu cakupan Keuangan MVP dengan empat slice implementasi:
+
+- M5-A: D1/D2/D3A/D3/D4/D7/D8, G4/G5/G6, payment gate dan nota snapshot.
+- M5-B: settlement lintas order/customer, payer pihak ketiga, approval lintas pelanggan dan alokasi atomik.
+- M5-C: piutang, deposit, saldo titipan, kredit pelanggan, refund dan transfer saldo pelanggan.
+- M5-D: multi-akun penuh, expense, transfer rekening, adjustment, modal/pinjaman pemilik dan pemeriksaan kas kecil.
+
+Dependency schema: Room v11→v12 Domain D; v12→v13 G1/G2; v13→v14 G4/G5/G6 + G14 serta pembaruan trigger allowlist G3 sesuai DEC-157. D20 menunggu F6. Migration v1→v11 tidak diubah. Schema Domain D dibuat utuh satu kali; runtime tetap diaktifkan bertahap sesuai M5-A/B/C/D.
+
+Status dokumentasi M5-A: specification-resolved melalui DEC-157/158/159 dan addendum DOC-030/DOC-033; implementation readiness tetap bergantung pada rekonsiliasi seluruh dokumen kanonis dan pelaksanaan TECH-VERIFY. M5-B/C/D tidak otomatis READY.
