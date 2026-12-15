@@ -191,3 +191,15 @@ Acceptance v11→v12 dan v13→v14 wajib mencakup fresh-vs-upgraded parity, selu
 - v11→v12 seed satu akun CASH_MAIN (CASH, opening_balance=0, default, ACTIVE) dan payment method CASH aktif yang menunjuk akun tersebut untuk setiap business existing. Onboarding baru membuatnya atomik.
 - v13→v14 seed G4/G5 version 1 default untuk ORDER_RECEIPT dan PAYMENT_RECEIPT per business existing. Template config wajib schema_version dan struktur minimum valid.
 - Seed adalah konfigurasi sistem minimum, bukan transaksi dummy. Semua seed tenant-scoped, idempotent, dan rollback bersama migration bila satu business gagal.
+
+
+## Addendum hasil audit rekonstruksi D/G — 15 Desember 2026
+
+DDL rekonstruksi Domain D/G dan validator desktop telah diperbarui untuk mencerminkan DEC-108, DEC-149, DEC-157–162 serta DOC-044. Perubahan ini hanya memperbaiki artefak audit/review; **tidak** membuat migration Room, Entity, DAO, atau menaikkan Room version.
+
+Urutan planned tetap:
+- Room v11→v12: Domain D.
+- Room v12→v13: G1/G2.
+- Room v13→v14: G4/G5/G6/G14 dan update installer/allowlist G3.
+
+Sebelum migration Room dibuat, jalankan ulang docs/sqlite/validate_reconstructed_schema.py dari checkout main, perbaiki seluruh failure, lalu lakukan review DDL dan test matrix. Dilarang menganggap file rekonstruksi sebagai source migration. D20 dan slot migration DEC-139 tetap tidak boleh disisipkan.
