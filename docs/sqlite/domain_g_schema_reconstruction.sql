@@ -711,6 +711,15 @@ BEGIN SELECT RAISE(ABORT,'G3 sequence rows cannot be deleted or reset'); END;
 
 
 -- G1/G2 correction pack: DOC-044 / DEC-125 / DEC-127.
+CREATE TRIGGER trg_g1_key_allowlist_insert BEFORE INSERT ON business_settings
+WHEN NEW.setting_key<>'business.operating_hours' OR NEW.value_type<>'JSON'
+BEGIN SELECT RAISE(ABORT,'M1-07 only allows business.operating_hours JSON'); END;
+CREATE TRIGGER trg_g1_key_allowlist_update BEFORE UPDATE OF setting_key,value_type ON business_settings
+WHEN NEW.setting_key<>'business.operating_hours' OR NEW.value_type<>'JSON'
+BEGIN SELECT RAISE(ABORT,'M1-07 only allows business.operating_hours JSON'); END;
+CREATE TRIGGER trg_g2_key_allowlist_insert BEFORE INSERT ON business_setting_versions
+WHEN NEW.setting_key<>'business.operating_hours'
+BEGIN SELECT RAISE(ABORT,'M1-07 G2 only versions business.operating_hours'); END;
 -- JSON schema/canonicalization is validated by the managed Room validator; this SQL
 -- deliberately avoids JSON1 dependency because the Android SQLite baseline is not pinned.
 CREATE TRIGGER trg_g1_setting_key_immutable BEFORE UPDATE OF business_id,setting_key ON business_settings
