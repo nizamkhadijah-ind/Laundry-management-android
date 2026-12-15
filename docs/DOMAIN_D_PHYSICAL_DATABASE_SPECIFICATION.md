@@ -293,7 +293,7 @@ Addendum ini mengesampingkan status residual yang lebih lama pada DOC-030 jika b
 |---|---|
 | D-COUNT-01 | RESOLVED — 26 identitas, 25 MVP Inti + D20 MVP Lanjutan |
 | D-SOURCE-01 | RESOLVED — DEC-108 menetapkan source mapping D16/D19; executable checks tetap TECH-VERIFY OPEN |
-| D-ALLOC-01 | PARTIALLY RESOLVED — M5-A same-debtor gate; M5-B cross-customer approval memerlukan field approval persisten di D4 dan audit A6 sebelum implementasi M5-B |
+| D-ALLOC-01 | SPECIFICATION-RESOLVED — DEC-159/160 menetapkan field approval persisten, status PENDING/CONFIRMED/REJECTED/REVERSED, reservasi nominal, Owner approval, dan audit A6; M5-A tetap same-debtor gate |
 | D-POST-01 | TECH-VERIFY OPEN — DDL/trigger/source cardinality/one-to-one posting belum dibuktikan |
 | D-REV-01 | SPECIFICATION-RESOLVED untuk void D3 dan reversal D16/D19; runtime/constraint/concurrency TECH-VERIFY OPEN |
 | D-REFUND-01 | SPECIFICATION-RESOLVED melalui D12 PAID dan DEC-149; kumulatif/refundable-net tetap TECH-VERIFY OPEN |
