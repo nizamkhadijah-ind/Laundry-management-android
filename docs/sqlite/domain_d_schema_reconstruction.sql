@@ -341,7 +341,7 @@ CREATE TABLE `refunds` (
   ,UNIQUE (business_id,refund_number)
   ,CHECK (refund_amount>0)
   ,CHECK (refund_status IN ('REQUESTED','APPROVED','PAID','REJECTED'))
-  ,CHECK ((refund_status='PAID' AND paid_at IS NOT NULL AND approved_by_user_id IS NOT NULL) OR (refund_status='APPROVED' AND approved_by_user_id IS NOT NULL) OR refund_status IN ('REQUESTED','REJECTED'))
+  ,CHECK ((refund_status='PAID' AND paid_at IS NOT NULL AND approved_by_user_id IS NOT NULL) OR (refund_status='APPROVED' AND paid_at IS NULL AND approved_by_user_id IS NOT NULL) OR (refund_status='REQUESTED' AND paid_at IS NULL AND approved_by_user_id IS NULL) OR (refund_status='REJECTED' AND paid_at IS NULL))
   ,FOREIGN KEY (business_id,payment_id) REFERENCES payments (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
   ,FOREIGN KEY (business_id,order_id) REFERENCES orders (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
   ,FOREIGN KEY (business_id,refund_method_id) REFERENCES payment_methods (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION
