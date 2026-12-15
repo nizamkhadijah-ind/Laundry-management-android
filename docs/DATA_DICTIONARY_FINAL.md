@@ -478,7 +478,7 @@ Constraint:
 
 Aturan bisnis:
 
-* Nomor pelanggan dibuat otomatis.
+* Nomor pelanggan tidak dibuat otomatis. Penetapan, penggantian, dan pengosongan hanya dilakukan OWNER aktif sesuai DEC-139; NULL berarti belum diberi nomor.
 
 * Pencarian dapat menggunakan nama dan nomor telepon.
 
