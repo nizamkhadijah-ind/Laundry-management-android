@@ -160,3 +160,13 @@ Penutupan keputusan bisnis tidak menutup risiko implementasi: validasi kuantitas
 | R-M3-SERVER-03 | Credit restore/reversal and authoritative partner profile/rule synchronization | OPEN — SERVER CONTRACT/IMPLEMENTATION DEPENDENCY | Preserve append-only ledger and fail-closed behavior; define central approval and authenticated sync before production activation. |
 
 **Closed implementation gate:** M3-B0–B7 automated implementation gates are complete; commit `e0c3cd44d297fabc234befcabfb044b82cae3585` passed CI run #489 ([evidence](https://github.com/nizamkhadijah-ind/Laundry-management-android/actions/runs/49207097788)). This closes the implementation work recorded for M3-B7 only. It does not close R-M3-ACCEPT-01 or the server dependencies above.
+
+## Addendum risiko C16 / migration v11 — 15 Desember 2026
+
+| ID | Risiko/isu | Prioritas | Tindakan |
+|---|---|---|---|
+| R-M4-C16-01 | Persistent cancellation idempotency store untuk retry setelah process death. | IMPLEMENTED / CI #710 PASS; physical acceptance pending | C16 order_handover_cancellations tersedia pada Room v11 dan dipakai repository; uji upgrade database v10 nyata serta uji fisik tetap wajib. |
+| R-M4-C16-02 | Composite FK tenant-aware C16 ke C11 dan A2. | CLOSED — parent candidate keys tersedia; automated migration/constraint tests included in CI #710 | Pertahankan negative tests lintas tenant dan cek foreign_key_check saat physical acceptance. |
+| R-M4-C16-03 | Alokasi versi migration Domain D/G setelah C16. | CLOSED — DEC-155 applied | C16 v10→v11; Domain D v11→v12; Domain G1/G2 v12→v13. Migration v1→v10 tetap immutable. |
+
+Disposition: DEC-155/156 implemented in Room v11; CI #710 SUCCESS. Implementation risks R-M4-C16-01/02/03 are closed or implementation-complete as noted; physical migration/device acceptance remains OPEN.
