@@ -149,3 +149,16 @@ Catatan residual H SERVER: DOC-036 menutup kebutuhan H34/H35/H36, tetapi H22 inv
 - Tidak ada placeholder parent dan tidak ada FK lokal ke tabel SERVER.
 - D21 idempotency_key dan G22 attachment_id adalah tambahan fisik untuk membuktikan idempotency transfer dan kelengkapan backup FULL.
 - Rencana migration lokal Room kini v5–v11; schema export v5 tetap menjadi baseline historis otoritatif dan migration aktual harus diverifikasi berurutan.
+
+
+## Addendum audit lintas-domain M5 — 15 Desember 2026 (DEC-157–159)
+
+| Relasi | Kontrak final |
+|---|---|
+| A ↔ D | Actor payment/approval tenant-aware ke A2; A6 mencatat request, approval, reversal dan adjustment secara atomik |
+| B ↔ D | D4 mengikat payment ke B10 order; B10.payment_status hanya dihitung dari D4 CONFIRMED dan D12 PAID sesuai DEC-149; D4 PENDING cross-customer tidak masuk net paid |
+| D ↔ G | D3A/D3 nomor SETTLEMENT, D3 nomor PAYMENT; G6 nomor RECEIPT. G6 PAYMENT_RECEIPT source D3 harus CONFIRMED |
+| G ↔ D | G6 payment_id composite FK ke D3; G14 parent FK untuk file_attachment_id dibuat sebelum G6 |
+| G3 ↔ D | Allowlist tambahan DEC-157 diperlukan untuk settlement/refund/receivable/transfer/adjustment/owner funding/cash count/supplier payment; invariant DEC-137 lainnya tidak berubah |
+
+**Status:** spesifikasi relasi D/B/A/G specification-resolved melalui DEC-149/157/158/159. DDL, migration, trigger, atomicity, tenant-negative, concurrency, dan physical acceptance tetap TECH-VERIFY OPEN.
