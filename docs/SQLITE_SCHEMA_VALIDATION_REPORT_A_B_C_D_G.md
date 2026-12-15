@@ -68,3 +68,18 @@ Pemeriksaan statis tambahan setelah revisi D3A/D16/D19 dan D7: D3A completion tr
 - X-21: trigger G1 memeriksa current value terhadap latest G2 saat G1 di-update, tetapi insert G2 yang berdiri sendiri masih dapat meninggalkan current/history mismatch. G1/G2 harus ditulis hanya melalui repository/DAO transaction; integration test wajib membuktikan rollback dan parity.
 - X-20: D17 DDL menegakkan transfer_number NOT NULL + UNIQUE, tetapi belum membuktikan nomor berasal dari counter G3. Alokasi G3 + insert header D17 wajib satu repository/DAO transaction; uji commit, rollback, dan idempotent replay masih OPEN.
 - Tidak ada hasil eksekusi validator baru yang diklaim. Desktop SQLite validator, Room migration, Android SQLite, concurrency, filesystem, dan tablet fisik tetap belum diverifikasi.
+
+### Hasil eksekusi GitHub Actions — 15 Desember 2026
+
+**PASS — Desktop SQLite structural + focused constraint validation**
+
+- Workflow: `Reconstructed SQLite schema validation`, run #58, run ID `49536857042`.
+- Commit yang diuji: `1a17933baef19fcb99fe69bf1d69a3e867f50afb`.
+- Runtime SQLite 3.46.1; domain A/B/C/D/G masing-masing 8/15/15/25/23 tabel (total 86).
+- 203 FK constraints / 399 FK columns; 284 CHECK constraints; 52 indexes; 175 triggers.
+- Semua FK parent key valid; `PRAGMA foreign_key_check`: 0 pelanggaran.
+- Semua pemeriksaan inventory, schema contract, trigger inventory, serta focused negative tests lulus.
+- D17 behavioral checks lulus: transfer_number uniqueness, idempotency key uniqueness, paired OUT/IN ledger, resulting balances, terminal immutability, dan penolakan completion tanpa pasangan ledger.
+- Validator memperbaiki dua test expectation berdasarkan pesan trigger aktual: G2 append-only dan urutan guard D8 source-account.
+
+**Batas hasil:** ini membuktikan DDL rekonstruksi dapat dieksekusi pada desktop SQLite 3.46.1 dan focused constraint tests yang tercantum lulus. Ini tidak membuktikan Room migration atau Android SQLite runtime, concurrency, filesystem, maupun uji perangkat fisik. D17 G3 counter allocation + header insert atomicity masih perlu integration test repository/DAO; G1/G2 paired write + rollback juga masih perlu integration test repository/DAO. Keduanya tetap TECH-VERIFY OPEN.
