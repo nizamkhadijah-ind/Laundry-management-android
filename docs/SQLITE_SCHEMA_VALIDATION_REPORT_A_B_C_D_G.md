@@ -98,3 +98,7 @@ Pemeriksaan statis tambahan setelah revisi D3A/D16/D19 dan D7: D3A completion tr
 **Status X-21:** DDL G1/G2 masih tidak mencegah insert G2 yang berdiri sendiri. Satu repository/DAO transaction harus memperbarui G1 + menambah G2 + audit A6, dengan rollback pada kegagalan setiap langkah, version sequence, dan current/history parity. Belum ada implementasi G1/G2 pada baseline Room v11 untuk diuji.
 
 **Kesimpulan:** Desktop SQLite DDL + focused constraints **PASS**. X-20/X-21 application transaction, Room v11→v12→v13, schema export, Android runtime, dan physical tablet tetap **OPEN / NOT IMPLEMENTED OR NOT VERIFIED**.
+
+### Re-run pada HEAD main setelah sinkronisasi dokumen — 15 Desember 2026
+
+Workflow SQLite run #66, ID `49538651542`, menguji HEAD `5dad9f9f7644fa97e2f2bcdd2183ac063cf05dad` dan kembali **SUCCESS**. Dengan demikian, seluruh source SQL + validator yang ada pada HEAD dokumentasi saat ini lulus eksekusi ulang. Run #62 tetap menjadi bukti spesifik saat D8 valid-source/non-POSTED test pertama kali ditambahkan; run #66 membuktikan keadaan terbaru main tidak merusak validasi tersebut.
