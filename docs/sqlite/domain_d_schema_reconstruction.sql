@@ -123,6 +123,7 @@ CREATE TABLE `payment_order_allocations` (
   `approved_by_user_id` TEXT,
   `approved_at` INTEGER,
   `approval_reason` TEXT,
+  `reversal_reason` TEXT,
   `created_at` INTEGER NOT NULL,
   UNIQUE (`business_id`, `id`),
   UNIQUE (business_id,payment_id,order_id),
@@ -130,18 +131,22 @@ CREATE TABLE `payment_order_allocations` (
   CHECK (approval_required IN (0,1)),
   CHECK (allocation_status IN ('PENDING','CONFIRMED','REJECTED','REVERSED')),
   CHECK (
-    (approval_required=0 AND allocation_status IN ('CONFIRMED','REVERSED')
-      AND approved_by_user_id IS NULL AND approved_at IS NULL AND approval_reason IS NULL)
+    (approval_required=0 AND allocation_status='CONFIRMED'
+      AND approved_by_user_id IS NULL AND approved_at IS NULL AND approval_reason IS NULL AND reversal_reason IS NULL)
+    OR
+    (approval_required=0 AND allocation_status='REVERSED'
+      AND approved_by_user_id IS NULL AND approved_at IS NULL AND approval_reason IS NULL
+      AND reversal_reason IS NOT NULL AND length(trim(reversal_reason))>0)
     OR
     (approval_required=1 AND allocation_status='PENDING'
-      AND approved_by_user_id IS NULL AND approved_at IS NULL AND approval_reason IS NULL)
+      AND approved_by_user_id IS NULL AND approved_at IS NULL AND approval_reason IS NULL AND reversal_reason IS NULL)
     OR
     (approval_required=1 AND allocation_status IN ('CONFIRMED','REJECTED')
       AND approved_by_user_id IS NOT NULL AND approved_at IS NOT NULL
-      AND approval_reason IS NOT NULL AND length(trim(approval_reason))>0)
+      AND approval_reason IS NOT NULL AND length(trim(approval_reason))>0 AND reversal_reason IS NULL)
     OR
     (approval_required=1 AND allocation_status='REVERSED'
-      AND approval_reason IS NOT NULL AND length(trim(approval_reason))>0)
+      AND reversal_reason IS NOT NULL AND length(trim(reversal_reason))>0)
   ),
   FOREIGN KEY (business_id,payment_id) REFERENCES payments (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION,
   FOREIGN KEY (business_id,order_id) REFERENCES orders (business_id,id) ON DELETE RESTRICT ON UPDATE NO ACTION,
@@ -1147,3 +1152,256 @@ END;
 -- Remaining mandatory checks (D3A settlement state, D8 cardinality, reversal audit,
 -- aggregate concurrency, and B10 recalculation) are transactional application/Room
 -- responsibilities and are NOT certified by this reconstructed desktop DDL.
+
+
+-- M5-A/D4 aggregate and lifecycle hardening.
+CREATE TRIGGER trg_d3_payment_state_transition BEFORE UPDATE OF payment_status ON payments
+WHEN NOT (OLD.payment_status=NEW.payment_status
+  OR (OLD.payment_status='PENDING' AND NEW.payment_status IN ('CONFIRMED','REJECTED'))
+  OR (OLD.payment_status='CONFIRMED' AND NEW.payment_status='REVERSED'))
+BEGIN SELECT RAISE(ABORT,'invalid D3 payment state transition'); END;
+CREATE TRIGGER trg_d3_non_cash_no_change_insert BEFORE INSERT ON payments
+WHEN (SELECT method_type FROM payment_methods WHERE business_id=NEW.business_id AND id=NEW.payment_method_id)<>'CASH'
+ AND NEW.change_amount<>0
+BEGIN SELECT RAISE(ABORT,'non-cash D3 payment cannot contain change'); END;
+CREATE TRIGGER trg_d3_non_cash_no_change_update BEFORE UPDATE OF payment_method_id,change_amount ON payments
+WHEN (SELECT method_type FROM payment_methods WHERE business_id=NEW.business_id AND id=NEW.payment_method_id)<>'CASH'
+ AND NEW.change_amount<>0
+BEGIN SELECT RAISE(ABORT,'non-cash D3 payment cannot contain change'); END;
+CREATE TRIGGER trg_d3_account_active_insert BEFORE INSERT ON payments
+BEGIN
+ SELECT CASE WHEN (SELECT status FROM financial_accounts
+   WHERE business_id=NEW.business_id AND id=NEW.financial_account_id)<>'ACTIVE'
+ THEN RAISE(ABORT,'D3 requires ACTIVE financial account') END;
+ SELECT CASE WHEN (SELECT default_account_id FROM payment_methods
+   WHERE business_id=NEW.business_id AND id=NEW.payment_method_id) IS NOT NULL
+   AND NEW.financial_account_id IS NOT (SELECT default_account_id FROM payment_methods
+     WHERE business_id=NEW.business_id AND id=NEW.payment_method_id)
+ THEN RAISE(ABORT,'D3 account must match payment method default account') END;
+END;
+
+CREATE TRIGGER trg_d3a_settlement_complete BEFORE UPDATE OF settlement_status ON payment_settlements
+WHEN NEW.settlement_status='COMPLETED'
+BEGIN
+ SELECT CASE WHEN EXISTS (SELECT 1 FROM payments
+   WHERE business_id=NEW.business_id AND settlement_id=NEW.id AND payment_status='PENDING')
+ THEN RAISE(ABORT,'D3A cannot complete while a payment component is PENDING') END;
+ SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM payments
+   WHERE business_id=NEW.business_id AND settlement_id=NEW.id AND payment_status='CONFIRMED')
+ THEN RAISE(ABORT,'D3A requires at least one CONFIRMED payment component') END;
+ SELECT CASE WHEN EXISTS (
+   SELECT 1 FROM payments p WHERE p.business_id=NEW.business_id AND p.settlement_id=NEW.id
+     AND p.payment_status='CONFIRMED'
+     AND p.net_received_amount<>(
+       COALESCE((SELECT SUM(allocated_amount) FROM payment_order_allocations
+         WHERE business_id=p.business_id AND payment_id=p.id AND allocation_status IN ('PENDING','CONFIRMED')),0)
+       + COALESCE((SELECT SUM(allocated_amount) FROM payment_deposit_allocations
+         WHERE business_id=p.business_id AND payment_id=p.id),0)
+       + COALESCE((SELECT SUM(allocated_amount) FROM payment_credit_allocations
+         WHERE business_id=p.business_id AND payment_id=p.id),0))
+ ) THEN RAISE(ABORT,'D3A confirmed payment components must be fully allocated') END;
+END;
+CREATE TRIGGER trg_d3a_cancel_guard BEFORE UPDATE OF settlement_status ON payment_settlements
+WHEN NEW.settlement_status='CANCELLED'
+BEGIN
+ SELECT CASE WHEN EXISTS (SELECT 1 FROM payments
+   WHERE business_id=NEW.business_id AND settlement_id=NEW.id
+     AND (payment_status='CONFIRMED' OR EXISTS (
+       SELECT 1 FROM financial_transactions WHERE business_id=NEW.business_id
+         AND payment_id=payments.id AND status='POSTED')))
+ THEN RAISE(ABORT,'D3A with confirmed money/posting cannot be cancelled') END;
+ SELECT CASE WHEN EXISTS (SELECT 1 FROM payment_order_allocations a
+   JOIN payments p ON p.business_id=a.business_id AND p.id=a.payment_id
+   WHERE p.business_id=NEW.business_id AND p.settlement_id=NEW.id)
+ THEN RAISE(ABORT,'D3A with allocations cannot be cancelled') END;
+END;
+CREATE TRIGGER trg_d3a_completed_immutable BEFORE UPDATE ON payment_settlements
+WHEN OLD.settlement_status='COMPLETED'
+BEGIN SELECT RAISE(ABORT,'completed D3A settlement is immutable'); END;
+
+CREATE TRIGGER trg_d4_payer_approval_insert BEFORE INSERT ON payment_order_allocations
+BEGIN
+ SELECT CASE WHEN
+   ((SELECT payer_type FROM payments WHERE business_id=NEW.business_id AND id=NEW.payment_id)='CUSTOMER'
+    AND (SELECT payer_customer_id FROM payments WHERE business_id=NEW.business_id AND id=NEW.payment_id)
+       = (SELECT customer_id FROM orders WHERE business_id=NEW.business_id AND id=NEW.order_id)
+    AND NEW.approval_required<>0)
+   OR
+   (((SELECT payer_type FROM payments WHERE business_id=NEW.business_id AND id=NEW.payment_id)<>'CUSTOMER'
+      OR (SELECT payer_customer_id FROM payments WHERE business_id=NEW.business_id AND id=NEW.payment_id)
+         IS NOT (SELECT customer_id FROM orders WHERE business_id=NEW.business_id AND id=NEW.order_id))
+    AND NEW.approval_required<>1)
+ THEN RAISE(ABORT,'D4 approval_required must match payer/debtor relationship') END;
+END;
+
+CREATE TRIGGER trg_d4_allocation_limit_insert_order BEFORE INSERT ON payment_order_allocations
+WHEN NEW.allocation_status IN ('PENDING','CONFIRMED')
+BEGIN
+ SELECT CASE WHEN COALESCE((SELECT SUM(allocated_amount) FROM payment_order_allocations
+   WHERE business_id=NEW.business_id AND order_id=NEW.order_id
+     AND allocation_status IN ('PENDING','CONFIRMED')),0)+NEW.allocated_amount
+   > COALESCE((SELECT grand_total FROM orders WHERE business_id=NEW.business_id AND id=NEW.order_id),0)
+     + COALESCE((SELECT SUM(refund_amount) FROM refunds
+        WHERE business_id=NEW.business_id AND order_id=NEW.order_id AND refund_status='PAID'),0)
+ THEN RAISE(ABORT,'D4 active allocations exceed order collectible total') END;
+END;
+CREATE TRIGGER trg_d4_allocation_limit_update_state BEFORE UPDATE OF allocation_status,approval_required ON payment_order_allocations
+BEGIN
+ SELECT CASE WHEN NEW.allocation_status IN ('PENDING','CONFIRMED')
+   AND COALESCE((SELECT SUM(allocated_amount) FROM payment_order_allocations
+      WHERE business_id=NEW.business_id AND order_id=NEW.order_id
+        AND allocation_status IN ('PENDING','CONFIRMED') AND id<>OLD.id),0)
+       + NEW.allocated_amount
+       > COALESCE((SELECT grand_total FROM orders WHERE business_id=NEW.business_id AND id=NEW.order_id),0)
+       + COALESCE((SELECT SUM(refund_amount) FROM refunds
+          WHERE business_id=NEW.business_id AND order_id=NEW.order_id AND refund_status='PAID'),0)
+   THEN RAISE(ABORT,'D4 active allocations exceed order collectible total') END;
+END;
+
+CREATE TRIGGER trg_d12_refund_order_limit_insert BEFORE INSERT ON refunds
+WHEN NEW.refund_status='PAID' AND NEW.order_id IS NOT NULL
+BEGIN
+ SELECT CASE WHEN COALESCE((SELECT SUM(refund_amount) FROM refunds
+   WHERE business_id=NEW.business_id AND payment_id=NEW.payment_id AND order_id=NEW.order_id AND refund_status='PAID'),0)
+   + NEW.refund_amount >
+   COALESCE((SELECT SUM(allocated_amount) FROM payment_order_allocations
+     WHERE business_id=NEW.business_id AND payment_id=NEW.payment_id AND order_id=NEW.order_id
+       AND allocation_status='CONFIRMED'),0)
+ THEN RAISE(ABORT,'paid refund exceeds confirmed allocation for payment/order pair') END;
+END;
+CREATE TRIGGER trg_d12_refund_order_limit_update BEFORE UPDATE OF refund_status,refund_amount,order_id,payment_id ON refunds
+WHEN NEW.refund_status='PAID' AND NEW.order_id IS NOT NULL
+BEGIN
+ SELECT CASE WHEN COALESCE((SELECT SUM(refund_amount) FROM refunds
+   WHERE business_id=NEW.business_id AND payment_id=NEW.payment_id AND order_id=NEW.order_id
+     AND refund_status='PAID' AND id<>OLD.id),0) + NEW.refund_amount >
+   COALESCE((SELECT SUM(allocated_amount) FROM payment_order_allocations
+     WHERE business_id=NEW.business_id AND payment_id=NEW.payment_id AND order_id=NEW.order_id
+       AND allocation_status='CONFIRMED'),0)
+ THEN RAISE(ABORT,'paid refund exceeds confirmed allocation for payment/order pair') END;
+END;
+
+CREATE TRIGGER trg_d3_reverse_requires_no_paid_refund BEFORE UPDATE OF payment_status ON payments
+WHEN NEW.payment_status='REVERSED'
+BEGIN
+ SELECT CASE WHEN EXISTS (SELECT 1 FROM refunds
+   WHERE business_id=NEW.business_id AND payment_id=NEW.id AND refund_status='PAID')
+ THEN RAISE(ABORT,'D3 cannot be reversed after a PAID refund') END;
+ SELECT CASE WHEN EXISTS (SELECT 1 FROM financial_transactions
+   WHERE business_id=NEW.business_id AND payment_id=NEW.id AND status<>'REVERSED')
+ THEN RAISE(ABORT,'D3 reversal requires D7 to be REVERSED in the same transaction') END;
+END;
+
+CREATE TRIGGER trg_d7_immutable_source_update BEFORE UPDATE ON financial_transactions
+WHEN NEW.id<>OLD.id OR NEW.business_id<>OLD.business_id OR NEW.transaction_type<>OLD.transaction_type
+ OR NEW.payment_id IS NOT OLD.payment_id
+ OR NEW.expense_payment_allocation_id IS NOT OLD.expense_payment_allocation_id
+ OR NEW.refund_id IS NOT OLD.refund_id OR NEW.supplier_payment_id IS NOT OLD.supplier_payment_id
+ OR NEW.account_transfer_id IS NOT OLD.account_transfer_id
+ OR NEW.account_adjustment_id IS NOT OLD.account_adjustment_id
+ OR NEW.owner_funding_transaction_id IS NOT OLD.owner_funding_transaction_id
+ OR NEW.amount<>OLD.amount OR NEW.direction<>OLD.direction
+ OR NEW.idempotency_key<>OLD.idempotency_key OR NEW.created_at<>OLD.created_at
+ OR NOT (OLD.status='POSTED' AND NEW.status='REVERSED')
+BEGIN SELECT RAISE(ABORT,'D7 source and amount are immutable; only POSTED to REVERSED is allowed'); END;
+CREATE TRIGGER trg_d7_no_delete BEFORE DELETE ON financial_transactions
+BEGIN SELECT RAISE(ABORT,'D7 financial transaction history is immutable'); END;
+
+CREATE TRIGGER trg_d8a_owner_approval BEFORE UPDATE OF adjustment_status ON account_adjustments
+WHEN NEW.adjustment_status IN ('APPROVED','POSTED')
+BEGIN
+ SELECT CASE WHEN (SELECT role FROM users WHERE business_id=NEW.business_id AND id=NEW.approved_by_user_id)<>'OWNER'
+   OR (SELECT status FROM users WHERE business_id=NEW.business_id AND id=NEW.approved_by_user_id)<>'ACTIVE'
+   OR NEW.approved_at IS NULL
+ THEN RAISE(ABORT,'D8A approval requires ACTIVE OWNER and timestamp') END;
+END;
+CREATE TRIGGER trg_d22_owner_approval BEFORE UPDATE OF transaction_status ON owner_funding_transactions
+WHEN NEW.transaction_status IN ('APPROVED','POSTED')
+BEGIN
+ SELECT CASE WHEN (SELECT role FROM users WHERE business_id=NEW.business_id AND id=NEW.approved_by_user_id)<>'OWNER'
+   OR (SELECT status FROM users WHERE business_id=NEW.business_id AND id=NEW.approved_by_user_id)<>'ACTIVE'
+   OR NEW.approved_at IS NULL
+ THEN RAISE(ABORT,'D22 approval requires ACTIVE OWNER and timestamp') END;
+END;
+
+-- Correct D4 aggregate allocation calculation: only PENDING/CONFIRMED reserve funds.
+DROP TRIGGER trg_d4_allocation_limit;
+DROP TRIGGER trg_d5_allocation_limit;
+DROP TRIGGER trg_d6_allocation_limit;
+DROP TRIGGER trg_d4_allocation_limit_update;
+DROP TRIGGER trg_d5_allocation_limit_update;
+DROP TRIGGER trg_d6_allocation_limit_update;
+CREATE TRIGGER trg_d4_allocation_limit BEFORE INSERT ON payment_order_allocations
+BEGIN
+ SELECT CASE WHEN COALESCE((SELECT SUM(allocated_amount) FROM payment_order_allocations
+   WHERE business_id=NEW.business_id AND payment_id=NEW.payment_id
+     AND allocation_status IN ('PENDING','CONFIRMED')),0)
+   +COALESCE((SELECT SUM(allocated_amount) FROM payment_deposit_allocations WHERE business_id=NEW.business_id AND payment_id=NEW.payment_id),0)
+   +COALESCE((SELECT SUM(allocated_amount) FROM payment_credit_allocations WHERE business_id=NEW.business_id AND payment_id=NEW.payment_id),0)
+   > (SELECT net_received_amount FROM payments WHERE business_id=NEW.business_id AND id=NEW.payment_id)
+ THEN RAISE(ABORT,'payment allocations exceed net received amount') END;
+END;
+CREATE TRIGGER trg_d5_allocation_limit BEFORE INSERT ON payment_deposit_allocations
+BEGIN
+ SELECT CASE WHEN COALESCE((SELECT SUM(allocated_amount) FROM payment_order_allocations
+   WHERE business_id=NEW.business_id AND payment_id=NEW.payment_id
+     AND allocation_status IN ('PENDING','CONFIRMED')),0)
+   +COALESCE((SELECT SUM(allocated_amount) FROM payment_deposit_allocations WHERE business_id=NEW.business_id AND payment_id=NEW.payment_id),0)
+   +COALESCE((SELECT SUM(allocated_amount) FROM payment_credit_allocations WHERE business_id=NEW.business_id AND payment_id=NEW.payment_id),0)
+   +NEW.allocated_amount > (SELECT net_received_amount FROM payments WHERE business_id=NEW.business_id AND id=NEW.payment_id)
+ THEN RAISE(ABORT,'payment allocations exceed net received amount') END;
+ SELECT CASE WHEN (SELECT transaction_type FROM customer_deposit_transactions WHERE business_id=NEW.business_id AND id=NEW.deposit_transaction_id)<>'TOP_UP'
+   OR (SELECT source_payment_id FROM customer_deposit_transactions WHERE business_id=NEW.business_id AND id=NEW.deposit_transaction_id)<>NEW.payment_id
+   OR NEW.allocated_amount<>(SELECT amount FROM customer_deposit_transactions WHERE business_id=NEW.business_id AND id=NEW.deposit_transaction_id)
+ THEN RAISE(ABORT,'deposit allocation must target exact TOP_UP from same payment') END;
+END;
+CREATE TRIGGER trg_d6_allocation_limit BEFORE INSERT ON payment_credit_allocations
+BEGIN
+ SELECT CASE WHEN COALESCE((SELECT SUM(allocated_amount) FROM payment_order_allocations
+   WHERE business_id=NEW.business_id AND payment_id=NEW.payment_id
+     AND allocation_status IN ('PENDING','CONFIRMED')),0)
+   +COALESCE((SELECT SUM(allocated_amount) FROM payment_deposit_allocations WHERE business_id=NEW.business_id AND payment_id=NEW.payment_id),0)
+   +COALESCE((SELECT SUM(allocated_amount) FROM payment_credit_allocations WHERE business_id=NEW.business_id AND payment_id=NEW.payment_id),0)
+   +NEW.allocated_amount > (SELECT net_received_amount FROM payments WHERE business_id=NEW.business_id AND id=NEW.payment_id)
+ THEN RAISE(ABORT,'payment allocations exceed net received amount') END;
+ SELECT CASE WHEN (SELECT transaction_type FROM customer_credit_transactions WHERE business_id=NEW.business_id AND id=NEW.credit_transaction_id)<>'TOP_UP'
+   OR (SELECT source_payment_id FROM customer_credit_transactions WHERE business_id=NEW.business_id AND id=NEW.credit_transaction_id)<>NEW.payment_id
+   OR NEW.allocated_amount<>(SELECT amount FROM customer_credit_transactions WHERE business_id=NEW.business_id AND id=NEW.credit_transaction_id)
+ THEN RAISE(ABORT,'credit allocation must target exact TOP_UP from same payment') END;
+END;
+
+-- D8 posting account must equal the source's financial account, not merely have the right direction.
+CREATE TRIGGER trg_d8_source_account_insert BEFORE INSERT ON account_transactions
+BEGIN
+ SELECT CASE WHEN NOT EXISTS (
+   SELECT 1 FROM financial_transactions ft
+   WHERE ft.business_id=NEW.business_id AND ft.id=NEW.financial_transaction_id AND (
+     (ft.payment_id IS NOT NULL AND NEW.financial_account_id=(SELECT financial_account_id FROM payments WHERE business_id=ft.business_id AND id=ft.payment_id))
+     OR (ft.expense_payment_allocation_id IS NOT NULL AND NEW.financial_account_id=(SELECT financial_account_id FROM expense_payment_allocations WHERE business_id=ft.business_id AND id=ft.expense_payment_allocation_id))
+     OR (ft.refund_id IS NOT NULL AND NEW.financial_account_id=(SELECT refund_account_id FROM refunds WHERE business_id=ft.business_id AND id=ft.refund_id))
+     OR (ft.account_adjustment_id IS NOT NULL AND NEW.financial_account_id=(SELECT financial_account_id FROM account_adjustments WHERE business_id=ft.business_id AND id=ft.account_adjustment_id))
+     OR (ft.owner_funding_transaction_id IS NOT NULL AND NEW.financial_account_id=(SELECT financial_account_id FROM owner_funding_transactions WHERE business_id=ft.business_id AND id=ft.owner_funding_transaction_id))
+     OR (ft.account_transfer_id IS NOT NULL AND NEW.financial_account_id IN (
+       SELECT from_account_id FROM account_transfers WHERE business_id=ft.business_id AND id=ft.account_transfer_id
+       UNION ALL SELECT to_account_id FROM account_transfers WHERE business_id=ft.business_id AND id=ft.account_transfer_id))
+   )
+ ) THEN RAISE(ABORT,'D8 account must match financial source account') END;
+END;
+CREATE TRIGGER trg_d8_source_account_update BEFORE UPDATE OF financial_account_id,financial_transaction_id ON account_transactions
+BEGIN
+ SELECT CASE WHEN NOT EXISTS (
+   SELECT 1 FROM financial_transactions ft
+   WHERE ft.business_id=NEW.business_id AND ft.id=NEW.financial_transaction_id AND (
+     (ft.payment_id IS NOT NULL AND NEW.financial_account_id=(SELECT financial_account_id FROM payments WHERE business_id=ft.business_id AND id=ft.payment_id))
+     OR (ft.expense_payment_allocation_id IS NOT NULL AND NEW.financial_account_id=(SELECT financial_account_id FROM expense_payment_allocations WHERE business_id=ft.business_id AND id=ft.expense_payment_allocation_id))
+     OR (ft.refund_id IS NOT NULL AND NEW.financial_account_id=(SELECT refund_account_id FROM refunds WHERE business_id=ft.business_id AND id=ft.refund_id))
+     OR (ft.account_adjustment_id IS NOT NULL AND NEW.financial_account_id=(SELECT financial_account_id FROM account_adjustments WHERE business_id=ft.business_id AND id=ft.account_adjustment_id))
+     OR (ft.owner_funding_transaction_id IS NOT NULL AND NEW.financial_account_id=(SELECT financial_account_id FROM owner_funding_transactions WHERE business_id=ft.business_id AND id=ft.owner_funding_transaction_id))
+     OR (ft.account_transfer_id IS NOT NULL AND NEW.financial_account_id IN (
+       SELECT from_account_id FROM account_transfers WHERE business_id=ft.business_id AND id=ft.account_transfer_id
+       UNION ALL SELECT to_account_id FROM account_transfers WHERE business_id=ft.business_id AND id=ft.account_transfer_id))
+   )
+ ) THEN RAISE(ABORT,'D8 account must match financial source account') END;
+END;
+
+-- The aggregate triggers still require a single BEGIN IMMEDIATE transaction for race safety.
