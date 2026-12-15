@@ -1,11 +1,11 @@
 # Kontrak Migration Database Lokal Room v5–v14
 
-**Status per 2026-12-15:** Room aktif v11. Migration v7→v8 (G3), v8→v9 (H2 + E11–E15), v9→v10 (Domain C), dan v10→v11 (C16) telah diimplementasikan. CI #710 pada commit `06ca833698151a295256113654a1daaa6d8a6e4a` sukses; migrasi fisik dari database v10 nyata masih pending. Urutan berikutnya menurut DEC-155: v11→v12 Domain D, v12→v13 G1/G2.  
+**Status per 2026-12-15:** Room aktif v11. Migration v7→v8 (G3), v8→v9 (H2 + E11–E15), v9→v10 (Domain C), dan v10→v11 (C16) telah diimplementasikan. CI #710 pada commit `06ca833698151a295256113654a1daaa6d8a6e4a` sukses; migrasi fisik dari database v10 nyata masih pending. Urutan rencana aktif: v11→v12 Domain D; v12→v13 G1/G2; v13→v14 G4/G5/G6/G14 + update allowlist trigger G3 + seed template receipt. DEC-139/B1 customer_number belum mendapat versi/slot dan tetap OPEN.  
 **Baseline historis:** Room v5. **Room aktif:** v11. **Target rencana setelah finalisasi M5-A:** Room v14. Nama file V5_V10 dipertahankan untuk menjaga tautan lama.
 
 ## Prasyarat yang memblokir
 
-Schema export Room v5 dan status Room v7 pada paragraf ini adalah bukti historis saat CI #282 (`48953175862`) berjalan pada commit `34ed8f04f3164988521e7e9807964562eb34fd6c`. Pada snapshot aktif 15 Desember 2026, Room telah mencapai v10; lihat rangkaian versi dan Verification Matrix terbaru. Bukti CI #282 bukan bukti uji perangkat fisik. M1-05/M1-06 tetap PASS dan tidak perlu dibuka ulang. Jangan menyusun ulang schema versi lama dari ingatan atau Data Dictionary.
+Schema export Room v5 dan status Room v7 pada paragraf ini adalah bukti historis saat CI #282 (`48953175862`) berjalan pada commit `34ed8f04f3164988521e7e9807964562eb34fd6c`. Pada snapshot aktif 15 Desember 2026, Room telah mencapai v11; lihat rangkaian versi dan Verification Matrix terbaru. Bukti CI #282 bukan bukti uji perangkat fisik. M1-05/M1-06 tetap PASS dan tidak perlu dibuka ulang. Jangan menyusun ulang schema versi lama dari ingatan atau Data Dictionary.
 
 ## Rangkaian versi
 
@@ -18,7 +18,7 @@ Schema export Room v5 dan status Room v7 pada paragraf ini adalah bukti historis
 | 9→10 | C1–C8 + C11–C15 | M4: produksi, QC, handover — implemented |
 | 10→11 | C16 order_handover_cancellations | Implemented; CI #710 success; physical migration acceptance pending |
 | 11→12 | D1–D19A dan D21–D23 | M5: keuangan lokal inti — planned |
-| 12→13 | G1–G2 saja | M1-07: pengaturan usaha dan histori versi immutable — planned |
+| 12→13 | G1–G2 saja | M1-07: pengaturan usaha dan histori versi immutable — planned |\n| 13→14 | G4/G5/G6/G14 + G3 trigger allowlist update + receipt-template seed | Planned; G14 parent untuk attachment FK G6; seed ORDER_RECEIPT/PAYMENT_RECEIPT per business |
 
 D20, G18, G19, dan FK G13→E26 menunggu parent domain terkait. DEC-155 menggantikan hanya alokasi versi Domain D/G pada jadwal DEC-127; kontrak domain tidak berubah. Jangan membuat placeholder parent.
 
@@ -52,15 +52,32 @@ Buat H2 `license_cache` sesuai DEC-132 bersama E11 `perfume_partner_profiles`, E
 
 Buat C1/C2 master workflow sebelum C3 snapshot. Buat C13 incidents sebelum task yang menunjuk incident. Buat C7 sebelum C15 rework yang menunjuk QC. Buat C11 sebelum C12. Workflow default awal dibuat lewat seed transaction per business dengan version_number=1.
 
-## Migration 10→11 — Domain D
+## Migration 10→11 — Domain D (judul historis, superseded)
 
 Buat D1/D2/D3A terlebih dahulu; kemudian D3; ledger dan header transfer; sumber posting D11/D12/D8A/D21/D22; D7/D8; lalu alokasi D4/D5/D6, D13/D14, D23. Seluruh parent harus tersedia sebelum migration selesai dan foreign_key_check dijalankan. D5/D6 ke D16/D19 memakai deferred FK. D20 belum dibuat sampai F6 tersedia.
 
-## Migration 11→12 — M1-07: G1/G2
+## Migration 11→12 — M1-07: G1/G2 (judul historis, superseded)
 
 Buat hanya G1 `business_settings` dan G2 `business_setting_versions`, termasuk index, trigger append-only G2, dan seed default `business.operating_hours` sesuai DOC-044. Satu business existing memperoleh G1 + G2 version 1 dalam transaksi migration yang sama. G3 sudah tersedia sejak v8; jangan dibuat ulang. H2 dibuat pada v9 bersama E11–E15.
 
 G4/G5/G6, reminder/notifikasi, template komunikasi, attachments, backup/restore, dan export dialokasikan ke milestone operasional terkait (M5/M6), dengan versi Room baru yang ditetapkan saat scope tersebut siap. G13 promotion_communication_id tetap NULL sampai E26 tersedia; G18/G19 ditunda sampai parent F19/F22 tersedia.
+
+## Status urutan aktif setelah Room v11 — DEC-155/157/158/162 (15 Desember 2026)
+
+Bagian ini menjadi kontrak urutan normatif terbaru dan mengesampingkan urutan historis pada judul “Migration 10→11” serta “Migration 11→12”. Detail schema dan acceptance mengikuti `DATABASE_PHYSICAL_SPECIFICATION.md`.
+
+| Versi | Scope aktif | Batasan |
+|---|---|---|
+| v11→v12 | Domain D: D1–D19A dan D21–D23 | D20 tidak dibuat sampai F6 tersedia. Seed CASH_MAIN dan payment method CASH aktif per business existing secara atomik. |
+| v12→v13 | G1/G2 | Settings dan immutable version history; seed operating-hours mengikuti kontrak G1/G2. |
+| v13→v14 | G4/G5/G6/G14 | G14 dibuat sebelum G6; seed template ORDER_RECEIPT dan PAYMENT_RECEIPT beserta G5 version 1 per business. Update allowlist trigger G3 melalui installer kanonis yang sama untuk fresh schema dan migration; jangan mengubah migration v7→v8. |
+
+Batas tambahan:
+- v1→v11 adalah histori immutable; jangan renumber atau mengedit migration lama.
+- DEC-139/B1 `customer_number`: schema dan migration belum mendapat versi/slot. Status OPEN. Jangan memasukkannya ke v11→v12, v12→v13, atau v13→v14; jangan mengarang nomor migration.
+- D7 `supplier_payment_id` pada v11→v12 adalah nullable reserved tanpa FK; DB guard menolak nilai non-NULL sampai F6/D20 migration masa depan. Jangan membuat D20 placeholder.
+- D20, G18/G19, dan FK G13→E26 tetap ditunda sampai parent tersedia.
+- Rencana migration tidak sama dengan implementasi atau TECH-VERIFIED. Setiap versi memerlukan schema export, fresh-vs-upgraded parity, foreign_key_check, tes positif/negatif, rollback, bukti upgrade database fixture, dan uji perangkat fisik.
 
 ## Ketentuan Room
 
@@ -75,7 +92,7 @@ G4/G5/G6, reminder/notifikasi, template komunikasi, attachments, backup/restore,
 ## Acceptance migration
 
 1. Fresh install pada versi Room target yang sedang diuji berhasil.
-2. Fixture v5 berhasil naik berurutan sampai versi target (v12 setelah M1-07).
+2. Fixture v5 berhasil naik berurutan sampai versi target yang sedang diuji (v14 setelah seluruh rencana v11→v14 selesai).
 3. Semua row v5 tetap ada dan nilainya identik.
 4. Room schema validation lulus di setiap versi.
 5. foreign_keys=1 dan foreign_key_check kosong.
