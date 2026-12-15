@@ -436,6 +436,7 @@ CREATE TABLE `customer_deposit_transactions` (
 CREATE TABLE `customer_deposit_transfers` (
   `id` TEXT PRIMARY KEY,
   `business_id` TEXT NOT NULL,
+  `transfer_number` TEXT NOT NULL,
   `source_deposit_id` TEXT NOT NULL,
   `destination_deposit_id` TEXT NOT NULL,
   `amount` INTEGER NOT NULL,
@@ -445,6 +446,7 @@ CREATE TABLE `customer_deposit_transfers` (
   `approved_by_user_id` TEXT NOT NULL,
   `created_at` INTEGER NOT NULL,
   UNIQUE (`business_id`, `id`)
+  ,UNIQUE (business_id,transfer_number)
   ,UNIQUE (business_id,idempotency_key)
   ,CHECK (source_deposit_id<>destination_deposit_id)
   ,CHECK (amount>0)
