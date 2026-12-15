@@ -71,14 +71,14 @@
 
 | ID | Temuan | Dampak | Status |
 |---|---|---|---|
-| X-01 | Domain C perlu candidate keys tambahan C3/C7/C11 agar C4/C12/C15 dapat membuktikan pasangan parent yang benar | FK order/item/snapshot/handover tidak cukup bila hanya ID tunggal | RECOMMENDED — belum disahkan |
+| X-01 | Domain C candidate keys C3/C7/C11 dan source exclusivity C15 | FK komposit dan source exclusivity telah ditetapkan DEC-107; runtime/Room TECH-VERIFY tetap terbuka | SPECIFICATION-RESOLVED |
 | X-02 | D Data Dictionary pembuka menyebut 24 tabel; inventory aktif menunjukkan 26 | jumlah domain salah | DOCUMENT CORRECTION REQUIRED |
-| X-03 | D16/D19 source-combination belum lengkap untuk seluruh transaction_type | ledger dapat menerima sumber yang salah atau tak terlacak | OPEN |
+| X-03 | D16/D19 source-combination untuk TOP_UP/PAYMENT/REFUND/REVERSAL/ADJUSTMENT/TRANSFER | DEC-108 dan DDL reconstruction telah memetakan source shape; parser, FK, reversal, pair atomicity, dan runtime tests belum diverifikasi | SPECIFICATION-RESOLVED — TECH-VERIFY OPEN |
 | X-04 | D20 vs F11 dan F23 vs D10 berisiko double-post jika ownership/transaction boundary kabur | saldo kas dan biaya ganda | REQUIREMENT |
 | X-05 | F Data Dictionary bagian prioritas lama menyebut F1–F5 MVP Inti, sedangkan inventory audit menyatakan F1–F23 MVP Lanjutan | roadmap/scope mismatch | DOCUMENT CONFLICT |
-| X-06 | G3 no-reuse, gap, dan atomic allocation policy | DEC-111/122 menyelesaikan policy; exact period_key/render format dan runtime TECH-VERIFY tetap OPEN | PARTIALLY RESOLVED |
-| X-07 | G6 document_type OTHER belum punya source whitelist eksplisit | source polymorphism/ambiguous FK | OPEN |
-| X-08 | G14 storage_path belum menetapkan app-private vs persisted SAF URI semantics | file missing/access revoked after move | OPEN |
+| X-06 | G3 no-reuse, gap, atomic allocation, period_key, dan rendering | DEC-111/122/128/135/136 menyelesaikan kontrak; perubahan allowlist DEC-157 pada installer v13→v14 masih perlu runtime/migration verification | SPECIFICATION-RESOLVED — TECH-VERIFY OPEN |
+| X-07 | G6 source whitelist OTHER | DEC-157/158 membatasi MVP ke ORDER_RECEIPT→B10 dan PAYMENT_RECEIPT→D3 CONFIRMED; OTHER ditolak | SPECIFICATION-RESOLVED — TECH-VERIFY OPEN |
+| X-08 | G14 storage_path app-private vs SAF | DEC-111/112 menetapkan normalized relative app-private path; SAF import disalin ke app-private storage | SPECIFICATION-RESOLVED — filesystem TECH-VERIFY OPEN |
 | X-09 | G backup/restore policy encryption, key recovery, retention masih DEC-OPEN-08/09 | data loss/security/restore replay | OPEN |
 | X-10 | H34 server announcement version/signature fields belum cukup untuk H-L07 versioned cache | local cache cannot verify version contract fully | OPEN |
 | X-11 | H35 target_reference_id polymorphic tidak mempunyai FK target | target may point to wrong entity | OPEN |
@@ -166,4 +166,8 @@ Catatan residual H SERVER: DOC-036 menutup kebutuhan H34/H35/H36, tetapi H22 inv
 
 ### Addendum finalisasi DEC-160–162
 
-D4 allocation state dan reservation rules mengikuti DEC-160; D7 supplier_payment_id deferred FK mengikuti DEC-161; seed akun/metode/template minimum mengikuti DEC-162. D17 transfer_number memakai G3 DEPOSIT_TRANSFER. Status seluruh keputusan ini specification-resolved; implementasi trigger, FK, migration, concurrency, dan uji fisik tetap TECH-VERIFY OPEN.
+D4 allocation state dan reservation rules mengikuti DEC-160; D7 supplier_payment_id deferred FK mengikuti DEC-161; seed akun/metode/template minimum mengikuti DEC-162. D17 transfer_number memakai G3 DEPOSIT_TRANSFER. Cross-audit menemukan kolom dan UNIQUE key tersebut belum tercermin pada DDL rekonstruksi D, meskipun sudah ada di addendum keputusan. DDL, spesifikasi Domain D, Data Dictionary, validator, dan test matrix dikoreksi agar selaras. Parser/runtime validator belum dijalankan; implementasi trigger, FK, migration, concurrency, dan uji fisik tetap TECH-VERIFY OPEN.
+
+### Temuan baru X-20 — D17 deposit transfer numbering
+
+`customer_deposit_transfers` wajib memiliki `transfer_number TEXT NOT NULL` dan `UNIQUE(business_id, transfer_number)` serta menggunakan G3 `DEPOSIT_TRANSFER`. DDL rekonstruksi D sebelumnya tidak memuat kolom/key tersebut, sehingga tidak dapat memenuhi DEC-162 dan alur nomor transfer atomik. Koreksi artefak telah dilakukan pada DDL, Domain D Physical Specification, Data Dictionary, validator, dan test matrix. Status: **SOURCE CORRECTED — VALIDATOR NOT RUN — ROOM/MIGRATION TECH-VERIFY OPEN**.
