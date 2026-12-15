@@ -22,7 +22,10 @@
 ## 3. Pelanggan, CRM, dan Katalog
 - [ ] NOT RUN — Buat, ubah, cari pelanggan.
 - [ ] NOT RUN — Nomor telepon kosong diperbolehkan.
-- [ ] NOT RUN — Nomor anggota otomatis unik.
+- [ ] NOT RUN — Pelanggan dapat disimpan tanpa nomor anggota; tidak ada auto-number, allocator, counter, prefix, fallback, atau auto-fill.
+- [ ] NOT RUN — Hanya Owner aktif dapat menetapkan/mengganti/mengosongkan nomor anggota; staf hanya dapat melihat.
+- [ ] NOT RUN — Nomor anggota unik per business; duplikasi ditolak secara atomik dan tenant-scoped.
+- [ ] NOT RUN — Perubahan nomor anggota mencatat actor, waktu, nilai lama/baru, dan alasan.
 - [ ] NOT RUN — Impor CSV/XLSX dengan baris valid dan invalid.
 - [ ] NOT RUN — Override harga memerlukan alasan dan audit.
 
@@ -35,7 +38,8 @@
 - [ ] NOT RUN — Order receipt tidak dianggap sebagai bukti pembayaran.
 
 ## 5. Produksi, QC, dan Serah-Terima
-- [ ] NOT RUN — Preset Simple/Medium/Detailed.
+- [ ] NOT RUN — Hanya preset Medium tersedia pada M4; Simple dan Detailed tidak di-seed, ditampilkan, atau dapat dipilih.
+- [ ] NOT RUN — Owner hanya dapat mengaktifkan/menonaktifkan stage pre-handover yang tersedia pada Medium untuk order baru; tidak ada stage bebas atau reorder.
 - [ ] NOT RUN — Tahapan dapat dipilih sesuai konfigurasi.
 - [ ] NOT RUN — QC opsional dengan hasil Lulus/Tidak Lulus.
 - [ ] NOT RUN — Catatan insiden dan handover tersimpan.
