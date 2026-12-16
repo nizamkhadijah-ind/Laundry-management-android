@@ -1001,8 +1001,90 @@ class DomainGMigration13To14Test {
     fun `DEC157_G3_triggers_expand_in_v14_keep_OTHER_disabled_and_do_not_regress_v12_or_v13`() = runBlocking {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val v14DbName = isolatedDbName("g3_dec157_v14")
+        val freshV14DbName = isolatedDbName("g3_dec157_fresh_v14")
         val v13DbName = isolatedDbName("g3_legacy_v13")
         val v12DbName = isolatedDbName("g3_legacy_v12")
+
+        val legacyAllowedTypes = listOf("ORDER", "RECEIPT", "PAYMENT", "EXPENSE")
+        val expandedTypes = listOf(
+            "SETTLEMENT",
+            "REFUND",
+            "RECEIVABLE",
+            "DEPOSIT_TRANSFER",
+            "CREDIT_TRANSFER",
+            "ACCOUNT_TRANSFER",
+            "ACCOUNT_ADJUSTMENT",
+            "OWNER_FUNDING",
+            "CASH_COUNT",
+            "SUPPLIER_PAYMENT"
+        )
+        val allDec157AllowedTypes = legacyAllowedTypes + expandedTypes
+        val rejectedTypes = listOf(
+            "OTHER",
+            "NOT_A_TYPE",
+            "ORDER_RECEIPT",
+            "PAYMENT_RECEIPT",
+            "settlement",
+            ""
+        )
+
+        fun assertG3V14Behavior(sqlite: SupportSQLiteDatabase, bizId: String, existingOrderSeqId: String?) {
+            allDec157AllowedTypes.forEach { docType ->
+                val seqId = "seq-${docType.lowercase()}-$bizId"
+                val prefix = if (docType == "ORDER" && existingOrderSeqId != null) "ORD" else "TST"
+                val padding = if (docType == "ORDER" && existingOrderSeqId != null) 4 else 5
+                sqlite.execSQL(
+                    """
+                    INSERT INTO document_number_sequences (
+                        id, business_id, document_type, period_key, prefix, next_number, padding_length, reset_policy, updated_at
+                    ) VALUES (?, ?, ?, '2026-11', ?, 1, ?, 'MONTHLY', ?)
+                    """.trimIndent(),
+                    arrayOf<Any?>(seqId, bizId, docType, prefix, padding, baseUtcMillis)
+                )
+                // Increment monotonically works too (tests trg_g3_validate_update allowlist)
+                sqlite.execSQL(
+                    "UPDATE document_number_sequences SET next_number = 2, updated_at = ? WHERE id = ?",
+                    arrayOf<Any?>(baseUtcMillis + 1_000L, seqId)
+                )
+            }
+
+            rejectedTypes.forEachIndexed { idx, docType ->
+                var blocked = false
+                var msg = ""
+                try {
+                    sqlite.execSQL(
+                        """
+                        INSERT INTO document_number_sequences (
+                            id, business_id, document_type, period_key, prefix, next_number, padding_length, reset_policy, updated_at
+                        ) VALUES (?, ?, ?, '2026-12', 'BAD', 1, 5, 'MONTHLY', ?)
+                        """.trimIndent(),
+                        arrayOf<Any?>("seq-rej-$idx-$bizId", bizId, docType, baseUtcMillis)
+                    )
+                } catch (e: SQLiteConstraintException) {
+                    blocked = true
+                    msg = e.message.orEmpty()
+                }
+                assertTrue("G3 v14 must reject document_type='$docType'", blocked)
+                if (docType == "OTHER") {
+                    assertTrue("G3 OTHER must fail with disabled message, got: $msg", msg.contains("OTHER is disabled"))
+                } else {
+                    assertTrue("G3 unknown type '$docType' must fail with invalid document_type, got: $msg", msg.contains("G3 invalid document_type"))
+                }
+            }
+
+            if (existingOrderSeqId != null) {
+                var blockedFrozenUpdate = false
+                try {
+                    sqlite.execSQL(
+                        "UPDATE document_number_sequences SET prefix = 'CHG' WHERE id = ?",
+                        arrayOf<Any?>(existingOrderSeqId)
+                    )
+                } catch (_: SQLiteConstraintException) {
+                    blockedFrozenUpdate = true
+                }
+                assertTrue("Frozen G3 config update must stay blocked", blockedFrozenUpdate)
+            }
+        }
 
         try {
             // 1. Migrated v13 -> v14 expands G3 allowlist per DEC-157 while preserving strict validations & OTHER block
@@ -1027,81 +1109,41 @@ class DomainGMigration13To14Test {
                 .allowMainThreadQueries()
                 .build()
             try {
-                val sqlite = db14.openHelper.writableDatabase
-                val expandedTypes = listOf(
-                    "SETTLEMENT",
-                    "REFUND",
-                    "RECEIVABLE",
-                    "DEPOSIT_TRANSFER",
-                    "CREDIT_TRANSFER",
-                    "ACCOUNT_TRANSFER",
-                    "ACCOUNT_ADJUSTMENT",
-                    "OWNER_FUNDING",
-                    "CASH_COUNT",
-                    "SUPPLIER_PAYMENT"
+                assertG3V14Behavior(
+                    sqlite = db14.openHelper.writableDatabase,
+                    bizId = "biz-g3-v14",
+                    existingOrderSeqId = "seq-g3-v14"
                 )
-                expandedTypes.forEach { docType ->
-                    sqlite.execSQL(
-                        """
-                        INSERT INTO document_number_sequences (
-                            id, business_id, document_type, period_key, prefix, next_number, padding_length, reset_policy, updated_at
-                        ) VALUES (?, 'biz-g3-v14', ?, '2026-12', 'TST', 1, 5, 'MONTHLY', ?)
-                        """.trimIndent(),
-                        arrayOf<Any?>("seq-${docType.lowercase()}", docType, baseUtcMillis)
-                    )
-                    // Increment monotonically works too
-                    sqlite.execSQL(
-                        "UPDATE document_number_sequences SET next_number = 2, updated_at = ? WHERE id = ?",
-                        arrayOf<Any?>(baseUtcMillis + 1_000L, "seq-${docType.lowercase()}")
-                    )
-                }
-
-                // OTHER remains strictly disabled
-                var blockedOther = false
-                try {
-                    sqlite.execSQL(
-                        """
-                        INSERT INTO document_number_sequences (
-                            id, business_id, document_type, period_key, prefix, next_number, padding_length, reset_policy, updated_at
-                        ) VALUES ('seq-other', 'biz-g3-v14', 'OTHER', '2026-12', 'OTH', 1, 5, 'MONTHLY', ?)
-                        """.trimIndent(),
-                        arrayOf<Any?>(baseUtcMillis)
-                    )
-                } catch (e: SQLiteConstraintException) {
-                    blockedOther = e.message.orEmpty().contains("OTHER is disabled")
-                }
-                assertTrue("G3 OTHER must remain blocked in v14", blockedOther)
-
-                // Invalid document_type and frozen config still blocked
-                var blockedUnknown = false
-                try {
-                    sqlite.execSQL(
-                        """
-                        INSERT INTO document_number_sequences (
-                            id, business_id, document_type, period_key, prefix, next_number, padding_length, reset_policy, updated_at
-                        ) VALUES ('seq-bad', 'biz-g3-v14', 'NOT_A_TYPE', '2026-12', 'BAD', 1, 5, 'MONTHLY', ?)
-                        """.trimIndent(),
-                        arrayOf<Any?>(baseUtcMillis)
-                    )
-                } catch (_: SQLiteConstraintException) {
-                    blockedUnknown = true
-                }
-                assertTrue(blockedUnknown)
-
-                var blockedFrozenUpdate = false
-                try {
-                    sqlite.execSQL(
-                        "UPDATE document_number_sequences SET prefix = 'CHG' WHERE id = 'seq-g3-v14'"
-                    )
-                } catch (_: SQLiteConstraintException) {
-                    blockedFrozenUpdate = true
-                }
-                assertTrue("Frozen G3 config update must stay blocked", blockedFrozenUpdate)
             } finally {
                 db14.close()
             }
 
-            // 2. Regression: pre-v14 v13 database retains v7..v13 G3 trigger allowlist (still blocks DEPOSIT_TRANSFER)
+            // 1b. Fresh v14 install has identical G3 DEC-157 behavior
+            val freshV14 = Room.databaseBuilder(context, AppDatabase::class.java, freshV14DbName)
+                .addCallback(AppDatabase.constraintCallback)
+                .allowMainThreadQueries()
+                .build()
+            try {
+                val freshSql = freshV14.openHelper.writableDatabase
+                freshSql.execSQL(
+                    """
+                    INSERT INTO businesses (
+                        id, central_business_id, business_name, owner_name, owner_phone,
+                        business_address, business_status, registration_status, identity_verified_at,
+                        business_timezone, created_at, updated_at
+                    ) VALUES ('biz-g3-fresh14', NULL, 'Zamira Fresh V14', 'Owner', NULL, NULL, 'ACTIVE', 'LOCAL_ONLY', NULL, 'Asia/Jakarta', 1000, 1000)
+                    """.trimIndent()
+                )
+                assertG3V14Behavior(
+                    sqlite = freshSql,
+                    bizId = "biz-g3-fresh14",
+                    existingOrderSeqId = null
+                )
+            } finally {
+                freshV14.close()
+            }
+
+            // 2. Regression: pre-v14 v13 database retains v7..v13 G3 trigger allowlist (legacy allowed, OTHER & all 10 DEC-157 types blocked)
             createVersionDatabaseFromSchema(context, 13, v13DbName) { db13 ->
                 seedV13Tenant(
                     db = db13,
@@ -1122,20 +1164,48 @@ class DomainGMigration13To14Test {
                 .build()
             try {
                 val sqlite13 = db13Only.openHelper.writableDatabase
-                var blockedInV13 = false
+                legacyAllowedTypes.forEach { docType ->
+                    val prefix = if (docType == "ORDER") "ORD" else "LEG"
+                    val padding = if (docType == "ORDER") 4 else 5
+                    sqlite13.execSQL(
+                        """
+                        INSERT INTO document_number_sequences (
+                            id, business_id, document_type, period_key, prefix, next_number, padding_length, reset_policy, updated_at
+                        ) VALUES (?, 'biz-g3-v13', ?, '2026-11', ?, 1, ?, 'MONTHLY', ?)
+                        """.trimIndent(),
+                        arrayOf<Any?>("seq-v13-${docType.lowercase()}", docType, prefix, padding, baseUtcMillis)
+                    )
+                }
+                expandedTypes.forEach { docType ->
+                    var blockedInV13 = false
+                    try {
+                        sqlite13.execSQL(
+                            """
+                            INSERT INTO document_number_sequences (
+                                id, business_id, document_type, period_key, prefix, next_number, padding_length, reset_policy, updated_at
+                            ) VALUES (?, 'biz-g3-v13', ?, '2026-12', 'DT', 1, 5, 'MONTHLY', ?)
+                            """.trimIndent(),
+                            arrayOf<Any?>("seq-v13-exp-${docType.lowercase()}", docType, baseUtcMillis)
+                        )
+                    } catch (e: SQLiteConstraintException) {
+                        blockedInV13 = e.message.orEmpty().contains("G3 invalid document_type")
+                    }
+                    assertTrue("Legacy v13 DB must reject v14-only document_type '$docType'", blockedInV13)
+                }
+                var blockedOtherV13 = false
                 try {
                     sqlite13.execSQL(
                         """
                         INSERT INTO document_number_sequences (
                             id, business_id, document_type, period_key, prefix, next_number, padding_length, reset_policy, updated_at
-                        ) VALUES ('seq-dt-v13', 'biz-g3-v13', 'DEPOSIT_TRANSFER', '2026-12', 'DT', 1, 5, 'MONTHLY', ?)
+                        ) VALUES ('seq-v13-other', 'biz-g3-v13', 'OTHER', '2026-12', 'OTH', 1, 5, 'MONTHLY', ?)
                         """.trimIndent(),
                         arrayOf<Any?>(baseUtcMillis)
                     )
                 } catch (e: SQLiteConstraintException) {
-                    blockedInV13 = e.message.orEmpty().contains("G3 invalid document_type")
+                    blockedOtherV13 = e.message.orEmpty().contains("OTHER is disabled")
                 }
-                assertTrue("Legacy v13 DB must retain v7..v13 G3 allowlist", blockedInV13)
+                assertTrue("Legacy v13 DB must block OTHER", blockedOtherV13)
             } finally {
                 db13Only.close()
             }
@@ -1148,33 +1218,37 @@ class DomainGMigration13To14Test {
             try {
                 val sqlite12 = db12Only.openHelper.writableDatabase
                 assertTrue(readTriggers(sqlite12).containsKey("trg_g3_validate_insert"))
-                var blockedInV12 = false
-                try {
-                    sqlite12.execSQL(
-                        """
-                        INSERT INTO businesses (
-                            id, central_business_id, business_name, owner_name, owner_phone,
-                            business_address, business_status, registration_status, identity_verified_at,
-                            business_timezone, created_at, updated_at
-                        ) VALUES ('biz-g3-v12', NULL, 'V12 Biz', 'Owner', NULL, NULL, 'ACTIVE', 'LOCAL_ONLY', NULL, 'Asia/Jakarta', 1000, 1000)
-                        """.trimIndent()
-                    )
-                    sqlite12.execSQL(
-                        """
-                        INSERT INTO document_number_sequences (
-                            id, business_id, document_type, period_key, prefix, next_number, padding_length, reset_policy, updated_at
-                        ) VALUES ('seq-dt-v12', 'biz-g3-v12', 'DEPOSIT_TRANSFER', '2026-12', 'DT', 1, 5, 'MONTHLY', 1000)
-                        """.trimIndent()
-                    )
-                } catch (e: SQLiteConstraintException) {
-                    blockedInV12 = e.message.orEmpty().contains("G3 invalid document_type")
+                sqlite12.execSQL(
+                    """
+                    INSERT INTO businesses (
+                        id, central_business_id, business_name, owner_name, owner_phone,
+                        business_address, business_status, registration_status, identity_verified_at,
+                        business_timezone, created_at, updated_at
+                    ) VALUES ('biz-g3-v12', NULL, 'V12 Biz', 'Owner', NULL, NULL, 'ACTIVE', 'LOCAL_ONLY', NULL, 'Asia/Jakarta', 1000, 1000)
+                    """.trimIndent()
+                )
+                expandedTypes.forEach { docType ->
+                    var blockedInV12 = false
+                    try {
+                        sqlite12.execSQL(
+                            """
+                            INSERT INTO document_number_sequences (
+                                id, business_id, document_type, period_key, prefix, next_number, padding_length, reset_policy, updated_at
+                            ) VALUES (?, 'biz-g3-v12', ?, '2026-12', 'DT', 1, 5, 'MONTHLY', 1000)
+                            """.trimIndent(),
+                            arrayOf<Any?>("seq-v12-${docType.lowercase()}", docType)
+                        )
+                    } catch (e: SQLiteConstraintException) {
+                        blockedInV12 = e.message.orEmpty().contains("G3 invalid document_type")
+                    }
+                    assertTrue("Legacy v12 DB must reject v14-only document_type '$docType'", blockedInV12)
                 }
-                assertTrue("Legacy v12 DB must retain v7..v13 G3 allowlist", blockedInV12)
             } finally {
                 db12Only.close()
             }
         } finally {
             deleteDbFiles(context, v14DbName)
+            deleteDbFiles(context, freshV14DbName)
             deleteDbFiles(context, v13DbName)
             deleteDbFiles(context, v12DbName)
         }

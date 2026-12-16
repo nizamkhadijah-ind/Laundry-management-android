@@ -772,7 +772,7 @@ class DomainG4G5G6G14ConstraintAndTenantTest {
                     arrayOf<Any?>(validSha256, baseUtc)
                 )
 
-                // Immutable fields cannot be updated
+                // Immutable fields cannot be updated (including valid storage_path and valid lowercase sha256)
                 assertConstraintBlocks(
                     sqlite,
                     "UPDATE attachments SET file_name = 'hacked.pdf' WHERE id = 'att-ok'",
@@ -793,14 +793,59 @@ class DomainG4G5G6G14ConstraintAndTenantTest {
                 )
                 assertConstraintBlocks(
                     sqlite,
+                    "UPDATE attachments SET storage_path = 'biz-a/other-valid-path.pdf' WHERE id = 'att-ok'",
+                    emptyArray(),
+                    "G14 must reject changing storage_path to another valid relative path"
+                )
+                assertConstraintBlocks(
+                    sqlite,
                     "UPDATE attachments SET checksum_sha256 = ? WHERE id = 'att-ok'",
                     arrayOf(otherSha256.uppercase()),
                     "G14 must reject changing checksum_sha256 to uppercase"
                 )
+                assertConstraintBlocks(
+                    sqlite,
+                    "UPDATE attachments SET checksum_sha256 = ? WHERE id = 'att-ok'",
+                    arrayOf(otherSha256),
+                    "G14 must reject replacing checksum_sha256 with another valid lowercase SHA-256"
+                )
+                assertConstraintBlocks(
+                    sqlite,
+                    "UPDATE attachments SET storage_path = 'biz-a/other-valid-path.pdf', checksum_sha256 = ?, status = 'MISSING' WHERE id = 'att-ok'",
+                    arrayOf(otherSha256),
+                    "G14 must reject changing storage_path/checksum_sha256 even alongside a valid status change"
+                )
+
+                // Failed metadata mutations must leave original row completely unchanged
+                sqlite.query(
+                    """
+                    SELECT business_id, file_name, mime_type, file_size_bytes, storage_path,
+                           checksum_sha256, attachment_type, status, created_by_user_id, created_at
+                    FROM attachments WHERE id = 'att-ok'
+                    """.trimIndent()
+                ).use { c ->
+                    assertTrue(c.moveToFirst())
+                    assertEquals("biz-a", c.getString(0))
+                    assertEquals("nota.pdf", c.getString(1))
+                    assertEquals("application/pdf", c.getString(2))
+                    assertEquals(2048L, c.getLong(3))
+                    assertEquals("biz-a/att-ok.pdf", c.getString(4))
+                    assertEquals(validSha256, c.getString(5))
+                    assertEquals("DOCUMENT", c.getString(6))
+                    assertEquals("ACTIVE", c.getString(7))
+                    assertEquals("usr-emp-a", c.getString(8))
+                    assertEquals(baseUtc, c.getLong(9))
+                }
 
                 // Status update ACTIVE -> MISSING -> DELETED succeeds, DELETE blocked
                 sqlite.execSQL("UPDATE attachments SET status = 'MISSING' WHERE id = 'att-ok'")
                 sqlite.execSQL("UPDATE attachments SET status = 'DELETED' WHERE id = 'att-ok'")
+                sqlite.query("SELECT status, storage_path, checksum_sha256 FROM attachments WHERE id = 'att-ok'").use { c ->
+                    assertTrue(c.moveToFirst())
+                    assertEquals("DELETED", c.getString(0))
+                    assertEquals("biz-a/att-ok.pdf", c.getString(1))
+                    assertEquals(validSha256, c.getString(2))
+                }
                 assertConstraintBlocks(
                     sqlite,
                     "DELETE FROM attachments WHERE id = 'att-ok'",

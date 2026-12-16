@@ -379,7 +379,9 @@ internal object DomainGDatabaseContract {
                 BEGIN
                   SELECT CASE WHEN NEW.id<>OLD.id OR NEW.business_id<>OLD.business_id
                     OR NEW.file_name<>OLD.file_name OR NEW.mime_type<>OLD.mime_type
-                    OR NEW.file_size_bytes<>OLD.file_size_bytes OR NEW.attachment_type<>OLD.attachment_type
+                    OR NEW.file_size_bytes<>OLD.file_size_bytes
+                    OR NEW.storage_path<>OLD.storage_path OR NEW.checksum_sha256<>OLD.checksum_sha256
+                    OR NEW.attachment_type<>OLD.attachment_type
                     OR NEW.created_by_user_id IS NOT OLD.created_by_user_id OR NEW.created_at<>OLD.created_at
                     THEN RAISE(ABORT,'G14 immutable attachment attributes cannot be changed') END;
                   SELECT CASE WHEN NEW.status NOT IN ('ACTIVE','MISSING','DELETED')
