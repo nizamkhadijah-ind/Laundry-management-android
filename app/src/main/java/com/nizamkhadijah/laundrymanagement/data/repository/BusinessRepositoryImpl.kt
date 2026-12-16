@@ -90,6 +90,14 @@ class BusinessRepositoryImpl(
                                     uuidGenerator = uuidGenerator
                                 )
                             }
+                            if (created && database.openHelper.writableDatabase.version >= 14) {
+                                DomainGRepositorySupport.seedDefaultReceiptTemplatesIfMissingInActiveTx(
+                                    database = database,
+                                    businessId = entity.id,
+                                    nowUtcMillis = nowUtcMillis,
+                                    uuidGenerator = uuidGenerator
+                                )
+                            }
                             created
                         }
                     } else {

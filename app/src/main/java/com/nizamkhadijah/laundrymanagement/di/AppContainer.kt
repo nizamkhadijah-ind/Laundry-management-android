@@ -8,6 +8,8 @@ import androidx.datastore.preferences.preferencesDataStoreFile
 import com.nizamkhadijah.laundrymanagement.BuildConfig
 import com.nizamkhadijah.laundrymanagement.data.local.database.AppDatabase
 import com.nizamkhadijah.laundrymanagement.debuglicense.DebugH2LicenseFeature
+import com.nizamkhadijah.laundrymanagement.data.repository.AttachmentRepository
+import com.nizamkhadijah.laundrymanagement.data.repository.AttachmentRepositoryImpl
 import com.nizamkhadijah.laundrymanagement.data.repository.AuditLogRepository
 import com.nizamkhadijah.laundrymanagement.data.repository.AuditLogRepositoryImpl
 import com.nizamkhadijah.laundrymanagement.data.repository.BusinessRepository
@@ -22,6 +24,10 @@ import com.nizamkhadijah.laundrymanagement.data.repository.OnboardingProgressRep
 import com.nizamkhadijah.laundrymanagement.data.repository.OnboardingProgressRepositoryImpl
 import com.nizamkhadijah.laundrymanagement.data.repository.OnboardingRepository
 import com.nizamkhadijah.laundrymanagement.data.repository.OnboardingRepositoryImpl
+import com.nizamkhadijah.laundrymanagement.data.repository.ReceiptDocumentRepository
+import com.nizamkhadijah.laundrymanagement.data.repository.ReceiptDocumentRepositoryImpl
+import com.nizamkhadijah.laundrymanagement.data.repository.ReceiptTemplateRepository
+import com.nizamkhadijah.laundrymanagement.data.repository.ReceiptTemplateRepositoryImpl
 import com.nizamkhadijah.laundrymanagement.data.repository.SecuritySettingsRepository
 import com.nizamkhadijah.laundrymanagement.data.repository.SecuritySettingsRepositoryImpl
 import com.nizamkhadijah.laundrymanagement.data.repository.ServiceCatalogRepository
@@ -46,6 +52,7 @@ import com.nizamkhadijah.laundrymanagement.data.repository.ProductionStageReposi
 import com.nizamkhadijah.laundrymanagement.data.repository.ProductionTaskRepositoryImpl
 import com.nizamkhadijah.laundrymanagement.data.repository.ProductionWorkflowRepositoryImpl
 import com.nizamkhadijah.laundrymanagement.data.repository.QualityControlRepositoryImpl
+import com.nizamkhadijah.laundrymanagement.domain.attachment.AttachmentStorageManager
 import com.nizamkhadijah.laundrymanagement.domain.license.AppPinnedPublicKeyRegistry
 import com.nizamkhadijah.laundrymanagement.domain.license.DefaultH2ClaimsValidator
 import com.nizamkhadijah.laundrymanagement.domain.license.DefaultH2LicenseVerificationService
@@ -144,6 +151,34 @@ class AppContainer(context: Context) {
         BusinessSettingsRepositoryImpl(
             database = database,
             sessionStore = processAuthSessionStore
+        )
+    }
+
+    val attachmentStorageManager: AttachmentStorageManager by lazy {
+        AttachmentStorageManager(appContext)
+    }
+
+    val attachmentRepository: AttachmentRepository by lazy {
+        AttachmentRepositoryImpl(
+            database = database,
+            sessionStore = processAuthSessionStore,
+            storageManager = attachmentStorageManager,
+            contentResolver = appContext.contentResolver
+        )
+    }
+
+    val receiptTemplateRepository: ReceiptTemplateRepository by lazy {
+        ReceiptTemplateRepositoryImpl(
+            database = database,
+            sessionStore = processAuthSessionStore
+        )
+    }
+
+    val receiptDocumentRepository: ReceiptDocumentRepository by lazy {
+        ReceiptDocumentRepositoryImpl(
+            database = database,
+            sessionStore = processAuthSessionStore,
+            documentNumberSequenceAllocator = documentNumberSequenceAllocator
         )
     }
 

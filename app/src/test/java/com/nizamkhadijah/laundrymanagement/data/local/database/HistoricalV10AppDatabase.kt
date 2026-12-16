@@ -8,6 +8,7 @@ import androidx.room.util.TableInfo
 import androidx.room.util.dropFtsSyncTriggers
 import androidx.sqlite.SQLiteConnection
 import androidx.sqlite.execSQL
+import com.nizamkhadijah.laundrymanagement.data.local.dao.AttachmentDao
 import com.nizamkhadijah.laundrymanagement.data.local.dao.AuditLogDao
 import com.nizamkhadijah.laundrymanagement.data.local.dao.AuditLogDao_Impl
 import com.nizamkhadijah.laundrymanagement.data.local.dao.BusinessDao
@@ -66,6 +67,9 @@ import com.nizamkhadijah.laundrymanagement.data.local.dao.QualityCheckDao
 import com.nizamkhadijah.laundrymanagement.data.local.dao.QualityCheckDao_Impl
 import com.nizamkhadijah.laundrymanagement.data.local.dao.QualityCheckFindingDao
 import com.nizamkhadijah.laundrymanagement.data.local.dao.QualityCheckFindingDao_Impl
+import com.nizamkhadijah.laundrymanagement.data.local.dao.ReceiptDocumentDao
+import com.nizamkhadijah.laundrymanagement.data.local.dao.ReceiptTemplateDao
+import com.nizamkhadijah.laundrymanagement.data.local.dao.ReceiptTemplateVersionDao
 import com.nizamkhadijah.laundrymanagement.data.local.dao.RegisteredDeviceDao
 import com.nizamkhadijah.laundrymanagement.data.local.dao.RegisteredDeviceDao_Impl
 import com.nizamkhadijah.laundrymanagement.data.local.dao.ReworkJobDao
@@ -124,7 +128,7 @@ abstract class HistoricalV10AppDatabase : AppDatabase() {
         }
 
         internal fun canonicalTriggerSpecsV10(): List<ManagedTriggerSpec> =
-            AppDatabase.canonicalTriggerSpecs().filter { it.tableName in v10TableNames }
+            AppDatabase.canonicalTriggerSpecs(useV14G3Allowlist = false).filter { it.tableName in v10TableNames }
 
         internal fun canonicalPartialIndexSpecsV10(): List<ManagedPartialIndexSpec> =
             AppDatabase.canonicalPartialIndexSpecs().filter { it.tableName in v10TableNames }
@@ -408,6 +412,10 @@ class HistoricalV10AppDatabase_Impl : HistoricalV10AppDatabase() {
     override fun reworkJobDao(): ReworkJobDao = _reworkJobDao.value
     override fun businessSettingDao(): BusinessSettingDao = error("businessSettingDao is not available in HistoricalV10AppDatabase")
     override fun businessSettingVersionDao(): BusinessSettingVersionDao = error("businessSettingVersionDao is not available in HistoricalV10AppDatabase")
+    override fun attachmentDao(): AttachmentDao = error("attachmentDao is not available in HistoricalV10AppDatabase")
+    override fun receiptTemplateDao(): ReceiptTemplateDao = error("receiptTemplateDao is not available in HistoricalV10AppDatabase")
+    override fun receiptTemplateVersionDao(): ReceiptTemplateVersionDao = error("receiptTemplateVersionDao is not available in HistoricalV10AppDatabase")
+    override fun receiptDocumentDao(): ReceiptDocumentDao = error("receiptDocumentDao is not available in HistoricalV10AppDatabase")
 }
 
 private fun JSONArray.toStringList(): List<String> = buildList(length()) {

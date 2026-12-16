@@ -504,6 +504,58 @@ object AuditPayloadSerializer {
             "previous_value",
             "new_value",
             "effective_from"
+        ),
+        AuditAction.RECEIPT_TEMPLATE_CREATED to setOf(
+            "template_name",
+            "document_type",
+            "is_default",
+            "status",
+            "version_id",
+            "version_number",
+            "effective_from"
+        ),
+        AuditAction.RECEIPT_TEMPLATE_VERSION_PUBLISHED to setOf(
+            "template_id",
+            "document_type",
+            "previous_version_id",
+            "previous_version_number",
+            "version_id",
+            "version_number",
+            "effective_from"
+        ),
+        AuditAction.RECEIPT_TEMPLATE_UPDATED to setOf(
+            "template_name",
+            "document_type",
+            "is_default",
+            "status"
+        ),
+        AuditAction.RECEIPT_TEMPLATE_STATUS_CHANGED to setOf(
+            "document_type",
+            "previous_status",
+            "new_status",
+            "is_default"
+        ),
+        AuditAction.RECEIPT_DOCUMENT_ISSUED to setOf(
+            "document_number",
+            "document_type",
+            "template_version_id",
+            "order_id",
+            "payment_id",
+            "file_attachment_id",
+            "issued_at"
+        ),
+        AuditAction.ATTACHMENT_IMPORTED to setOf(
+            "file_name",
+            "mime_type",
+            "file_size_bytes",
+            "storage_path",
+            "checksum_sha256",
+            "attachment_type",
+            "status"
+        ),
+        AuditAction.ATTACHMENT_STATUS_CHANGED to setOf(
+            "previous_status",
+            "new_status"
         )
     )
 

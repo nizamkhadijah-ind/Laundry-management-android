@@ -100,7 +100,7 @@ class MigrationV5ToV6AndDomainAConstraintTest {
             val db = AppDatabase.getInstanceForTestOrFresh(context, dbName)
             try {
                 val sqliteDb = db.openHelper.writableDatabase
-                assertEquals(13, sqliteDb.version)
+                assertEquals(14, sqliteDb.version)
 
                 val tables = listTables(sqliteDb)
                 assertTrue(

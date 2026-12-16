@@ -10,3 +10,12 @@ internal object BusinessSettingsRepositoryWriteAccess : DomainGDaoWriteAccess
 
 @OptIn(RepositoryOnlyDomainGDaoWrite::class)
 internal object DomainGSeedWriteAccess : DomainGDaoWriteAccess
+
+@OptIn(RepositoryOnlyDomainGDaoWrite::class)
+internal object AttachmentRepositoryWriteAccess : DomainGDaoWriteAccess
+
+@OptIn(RepositoryOnlyDomainGDaoWrite::class)
+internal object ReceiptTemplateRepositoryWriteAccess : DomainGDaoWriteAccess
+
+@OptIn(RepositoryOnlyDomainGDaoWrite::class)
+internal object ReceiptDocumentRepositoryWriteAccess : DomainGDaoWriteAccess

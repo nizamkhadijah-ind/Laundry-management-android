@@ -71,7 +71,7 @@ jobs:
       - name: Build Debug APK and export Room schemas
         run: ./gradlew --no-daemon :app:assembleDebug
 
-      - name: Verify current Room schema v13 export
+      - name: Verify current Room schema v14 export
         shell: bash
         run: |
           python3 - <<'PY'
@@ -79,12 +79,12 @@ jobs:
           import re
           from pathlib import Path
 
-          expected_version = 13
+          expected_version = 14
           database_source = Path(
               "app/src/main/java/com/nizamkhadijah/laundrymanagement/data/local/database/AppDatabase.kt"
           )
           schema_path = Path(
-              "app/schemas/com.nizamkhadijah.laundrymanagement.data.local.database.AppDatabase/13.json"
+              "app/schemas/com.nizamkhadijah.laundrymanagement.data.local.database.AppDatabase/14.json"
           )
 
           if not database_source.is_file():

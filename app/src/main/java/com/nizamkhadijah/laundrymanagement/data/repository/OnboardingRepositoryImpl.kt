@@ -241,6 +241,13 @@ class OnboardingRepositoryImpl internal constructor(
                             )
                         }
 
+                        if (database.openHelper.writableDatabase.version >= 14) {
+                            seedDefaultReceiptTemplatesInTx(
+                                businessId = businessEntity.id,
+                                nowUtcMillis = nowUtcMillis
+                            )
+                        }
+
                         InitialSetupResult.Success(
                             InitialSetupOutcome(
                                 business = businessEntity.toDomain(),
@@ -333,6 +340,13 @@ class OnboardingRepositoryImpl internal constructor(
 
                         if (database.openHelper.writableDatabase.version >= 13) {
                             seedDefaultOperatingHoursInTx(
+                                businessId = existingBusiness.id,
+                                nowUtcMillis = nowUtcMillis
+                            )
+                        }
+
+                        if (database.openHelper.writableDatabase.version >= 14) {
+                            seedDefaultReceiptTemplatesInTx(
                                 businessId = existingBusiness.id,
                                 nowUtcMillis = nowUtcMillis
                             )
@@ -442,6 +456,18 @@ class OnboardingRepositoryImpl internal constructor(
         nowUtcMillis: Long
     ) {
         DomainGRepositorySupport.seedDefaultOperatingHoursIfMissingInActiveTx(
+            database = database,
+            businessId = businessId,
+            nowUtcMillis = nowUtcMillis,
+            uuidGenerator = uuidGenerator
+        )
+    }
+
+    private fun seedDefaultReceiptTemplatesInTx(
+        businessId: String,
+        nowUtcMillis: Long
+    ) {
+        DomainGRepositorySupport.seedDefaultReceiptTemplatesIfMissingInActiveTx(
             database = database,
             businessId = businessId,
             nowUtcMillis = nowUtcMillis,

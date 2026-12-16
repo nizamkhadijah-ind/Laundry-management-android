@@ -6,6 +6,7 @@ import androidx.room.Room
 import androidx.room.RoomDatabase
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
+import com.nizamkhadijah.laundrymanagement.data.local.dao.AttachmentDao
 import com.nizamkhadijah.laundrymanagement.data.local.dao.AuditLogDao
 import com.nizamkhadijah.laundrymanagement.data.local.dao.BusinessDao
 import com.nizamkhadijah.laundrymanagement.data.local.dao.BusinessSecuritySettingsDao
@@ -25,6 +26,9 @@ import com.nizamkhadijah.laundrymanagement.data.local.dao.PartnerCreditTransacti
 import com.nizamkhadijah.laundrymanagement.data.local.dao.PartnerCreditUsageAllocationDao
 import com.nizamkhadijah.laundrymanagement.data.local.dao.PartnerProgramRuleDao
 import com.nizamkhadijah.laundrymanagement.data.local.dao.PerfumePartnerProfileDao
+import com.nizamkhadijah.laundrymanagement.data.local.dao.ReceiptDocumentDao
+import com.nizamkhadijah.laundrymanagement.data.local.dao.ReceiptTemplateDao
+import com.nizamkhadijah.laundrymanagement.data.local.dao.ReceiptTemplateVersionDao
 import com.nizamkhadijah.laundrymanagement.data.local.dao.RegisteredDeviceDao
 import com.nizamkhadijah.laundrymanagement.data.local.dao.ServiceAdditionalFeeDao
 import com.nizamkhadijah.laundrymanagement.data.local.dao.ServiceCategoryDao
@@ -50,6 +54,7 @@ import com.nizamkhadijah.laundrymanagement.data.local.dao.TaskAssigneeDao
 import com.nizamkhadijah.laundrymanagement.data.local.entity.AccountAdjustmentEntity
 import com.nizamkhadijah.laundrymanagement.data.local.entity.AccountTransactionEntity
 import com.nizamkhadijah.laundrymanagement.data.local.entity.AccountTransferEntity
+import com.nizamkhadijah.laundrymanagement.data.local.entity.AttachmentEntity
 import com.nizamkhadijah.laundrymanagement.data.local.entity.AuditLogEntity
 import com.nizamkhadijah.laundrymanagement.data.local.entity.BusinessEntity
 import com.nizamkhadijah.laundrymanagement.data.local.entity.BusinessSecuritySettingsEntity
@@ -101,6 +106,9 @@ import com.nizamkhadijah.laundrymanagement.data.local.entity.ProductionStageEven
 import com.nizamkhadijah.laundrymanagement.data.local.entity.ProductionWorkflowEntity
 import com.nizamkhadijah.laundrymanagement.data.local.entity.QualityCheckEntity
 import com.nizamkhadijah.laundrymanagement.data.local.entity.QualityCheckFindingEntity
+import com.nizamkhadijah.laundrymanagement.data.local.entity.ReceiptDocumentEntity
+import com.nizamkhadijah.laundrymanagement.data.local.entity.ReceiptTemplateEntity
+import com.nizamkhadijah.laundrymanagement.data.local.entity.ReceiptTemplateVersionEntity
 import com.nizamkhadijah.laundrymanagement.data.local.entity.ReceivableEntity
 import com.nizamkhadijah.laundrymanagement.data.local.entity.ReceivableWriteOffEntity
 import com.nizamkhadijah.laundrymanagement.data.local.entity.RefundEntity
@@ -185,9 +193,13 @@ import com.nizamkhadijah.laundrymanagement.data.local.entity.UserSessionEntity
         OwnerFundingTransactionEntity::class,
         CashCountEntity::class,
         BusinessSettingEntity::class,
-        BusinessSettingVersionEntity::class
+        BusinessSettingVersionEntity::class,
+        AttachmentEntity::class,
+        ReceiptTemplateEntity::class,
+        ReceiptTemplateVersionEntity::class,
+        ReceiptDocumentEntity::class
     ],
-    version = 13,
+    version = 14,
     exportSchema = true
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -258,10 +270,14 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun reworkJobDao(): ReworkJobDao
     abstract fun businessSettingDao(): BusinessSettingDao
     abstract fun businessSettingVersionDao(): BusinessSettingVersionDao
+    abstract fun attachmentDao(): AttachmentDao
+    abstract fun receiptTemplateDao(): ReceiptTemplateDao
+    abstract fun receiptTemplateVersionDao(): ReceiptTemplateVersionDao
+    abstract fun receiptDocumentDao(): ReceiptDocumentDao
 
     companion object {
         const val DATABASE_NAME = "zamira_wash_local.db"
-        const val DATABASE_VERSION = 13
+        const val DATABASE_VERSION = 14
 
         private inline fun runLoggedMigration(
             fromVersion: Int,
@@ -663,6 +679,47 @@ abstract class AppDatabase : RoomDatabase() {
                 )
 
                 assertForeignKeyCheckClean(db, "pasca migrasi v12 -> v13")
+                if (ownTransaction) {
+                    db.setTransactionSuccessful()
+                }
+            } finally {
+                if (ownTransaction) {
+                    db.endTransaction()
+                }
+            }
+        }
+
+        val MIGRATION_13_14 = object : Migration(13, 14) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                migrate13To14(db = db)
+            }
+        }
+
+        internal fun migrate13To14(
+            db: SupportSQLiteDatabase,
+            midMigrationHook: ((SupportSQLiteDatabase) -> Unit)? = null,
+            perBusinessSeedHook: ((String, SupportSQLiteDatabase) -> Unit)? = null
+        ) = runLoggedMigration(13, 14, db) {
+            if (!db.inTransaction()) {
+                db.setForeignKeyConstraintsEnabled(true)
+            }
+            val ownTransaction = !db.inTransaction()
+            if (ownTransaction) {
+                db.beginTransaction()
+            }
+            try {
+                assertForeignKeyCheckClean(db, "preflight migrasi v13 -> v14")
+
+                DomainGDatabaseContract.execCreateTablesAndIndexes13To14(db)
+                midMigrationHook?.invoke(db)
+                installCanonicalPartialIndexes(db)
+                installConstraintTriggers(db)
+                DomainGDatabaseContract.seedDefaultReceiptTemplates13To14(
+                    db = db,
+                    perBusinessHook = perBusinessSeedHook
+                )
+
+                assertForeignKeyCheckClean(db, "pasca migrasi v13 -> v14")
                 if (ownTransaction) {
                     db.setTransactionSuccessful()
                 }
@@ -1203,13 +1260,21 @@ abstract class AppDatabase : RoomDatabase() {
             DomainCDatabaseContract.canonicalTriggerSpecs +
             DomainDDatabaseContract.canonicalTriggerSpecs
 
+        private val canonicalTriggerSpecsLegacyG3: List<ManagedTriggerSpec> =
+            canonicalTriggerSpecs.filterNot {
+                it.name == "trg_g3_validate_insert" || it.name == "trg_g3_validate_update"
+            } + DomainGDatabaseContract.canonicalTriggerSpecs(useV14G3Allowlist = false)
+                .filter { it.name == "trg_g3_validate_insert" || it.name == "trg_g3_validate_update" }
+
         private val canonicalPartialIndexSpecs: List<ManagedPartialIndexSpec> =
             DomainBDatabaseContract.canonicalPartialIndexSpecs +
+                DomainGDatabaseContract.canonicalPartialIndexSpecs +
                 DomainHAndEM3DatabaseContract.canonicalPartialIndexSpecs +
                 DomainCDatabaseContract.canonicalPartialIndexSpecs +
                 DomainDDatabaseContract.canonicalPartialIndexSpecs
 
-        internal fun canonicalTriggerSpecs(): List<ManagedTriggerSpec> = canonicalTriggerSpecs
+        internal fun canonicalTriggerSpecs(useV14G3Allowlist: Boolean = true): List<ManagedTriggerSpec> =
+            if (useV14G3Allowlist) canonicalTriggerSpecs else canonicalTriggerSpecsLegacyG3
 
         internal fun canonicalPartialIndexSpecs(): List<ManagedPartialIndexSpec> =
             canonicalPartialIndexSpecs
@@ -1308,7 +1373,9 @@ abstract class AppDatabase : RoomDatabase() {
                 return
             }
 
-            val applicableSpecs = canonicalTriggerSpecs.filter { tableExists(db, it.tableName) }
+            val useV14G3Allowlist = tableExists(db, "receipt_templates")
+            val applicableSpecs = canonicalTriggerSpecs(useV14G3Allowlist)
+                .filter { tableExists(db, it.tableName) }
             if (applicableSpecs.isEmpty()) return
 
             val pendingActions = mutableListOf<Pair<ManagedTriggerSpec, Boolean>>() // Boolean: needsDropFirst
@@ -1351,7 +1418,9 @@ abstract class AppDatabase : RoomDatabase() {
         }
 
         internal fun verifyManagedTriggersStrict(db: SupportSQLiteDatabase) {
-            val applicableSpecs = canonicalTriggerSpecs.filter { tableExists(db, it.tableName) }
+            val useV14G3Allowlist = tableExists(db, "receipt_templates")
+            val applicableSpecs = canonicalTriggerSpecs(useV14G3Allowlist)
+                .filter { tableExists(db, it.tableName) }
             val diagnostics = mutableListOf<String>()
             for (spec in applicableSpecs) {
                 val actual = readTriggerMasterRecord(db, spec.name)
@@ -1567,7 +1636,8 @@ abstract class AppDatabase : RoomDatabase() {
                                 MIGRATION_9_10,
                                 MIGRATION_10_11,
                                 MIGRATION_11_12,
-                                MIGRATION_12_13
+                                MIGRATION_12_13,
+                                MIGRATION_13_14
                             )
                             .addCallback(constraintCallback)
                             .build()
