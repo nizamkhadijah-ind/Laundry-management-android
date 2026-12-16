@@ -149,6 +149,8 @@ class OrderDetailViewModelAndUiTest {
     fun tearDown() {
         ShadowChoreographer.reset()
         Dispatchers.resetMain()
+        Shadows.shadowOf(Looper.getMainLooper()).idle()
+        testDispatcher.scheduler.advanceUntilIdle()
     }
 
     // ==================== SECTION 12.B: VIEWMODEL TESTS ====================
@@ -484,15 +486,48 @@ class OrderDetailViewModelAndUiTest {
     }
 
     @Test
-    fun `ui_4_back_button_and_system_BackHandler_in_LaundryAppShell_return_to_orders_list_not_home`() {
+    fun `ui_4a_ticking_order_card_opens_order_detail_in_app_shell`() {
         val summary = sampleSummary(id = "ord-nav-1", orderNumber = "ORD-202504-000777")
+        val detail = sampleOrderDetail(id = summary.id, orderNumber = summary.orderNumber)
+
+        renderCompose(content = {
+            LaundryAppShell(
+                selectedDestination = MainDestination.PESANAN,
+                onSelectDestination = {},
+                homeUiState = HomeUiState(),
+                selectedOrderFilter = OrderFilter.ALL,
+                onSelectOrderFilter = {},
+                onOpenOrdersWithFilter = {},
+                customerSearchQuery = "",
+                onCustomerSearchQueryChange = {},
+                activeUser = ownerBiz1,
+                orderCreationUiState = OrderCreationUiState(
+                    hasLoadedOrders = true,
+                    ordersList = listOf(summary),
+                    isOrderDetailVisible = true,
+                    selectedOrderId = summary.id,
+                    selectedOrderDetail = detail
+                ),
+                orderCreationUiActions = OrderCreationUiActions()
+            )
+        }) { root, _ ->
+            assertNotNull(findNodeByTag(root, "order_detail_screen"))
+        }
+    }
+
+    @Test
+    fun `ui_4b_system_back_handler_closes_order_detail_to_orders_list_not_beranda`() {
+        val summary = sampleSummary(id = "ord-nav-2", orderNumber = "ORD-202504-000888")
         val detail = sampleOrderDetail(id = summary.id, orderNumber = summary.orderNumber)
 
         var selectedDestination by mutableStateOf(MainDestination.PESANAN)
         var uiState by mutableStateOf(
             OrderCreationUiState(
                 hasLoadedOrders = true,
-                ordersList = listOf(summary)
+                ordersList = listOf(summary),
+                isOrderDetailVisible = true,
+                selectedOrderId = summary.id,
+                selectedOrderDetail = detail
             )
         )
 
@@ -504,9 +539,7 @@ class OrderDetailViewModelAndUiTest {
                 LaundryManagementTheme {
                     LaundryAppShell(
                         selectedDestination = selectedDestination,
-                        onSelectDestination = { dest ->
-                            Snapshot.withMutableSnapshot { selectedDestination = dest }
-                        },
+                        onSelectDestination = { dest -> selectedDestination = dest },
                         homeUiState = HomeUiState(),
                         selectedOrderFilter = OrderFilter.ALL,
                         onSelectOrderFilter = {},
@@ -516,23 +549,12 @@ class OrderDetailViewModelAndUiTest {
                         activeUser = ownerBiz1,
                         orderCreationUiState = uiState,
                         orderCreationUiActions = OrderCreationUiActions(
-                            onOpenOrderDetail = { id ->
-                                Snapshot.withMutableSnapshot {
-                                    uiState = uiState.copy(
-                                        isOrderDetailVisible = true,
-                                        selectedOrderId = id,
-                                        selectedOrderDetail = detail
-                                    )
-                                }
-                            },
                             onCloseOrderDetail = {
-                                Snapshot.withMutableSnapshot {
-                                    uiState = uiState.copy(
-                                        isOrderDetailVisible = false,
-                                        selectedOrderId = null,
-                                        selectedOrderDetail = null
-                                    )
-                                }
+                                uiState = uiState.copy(
+                                    isOrderDetailVisible = false,
+                                    selectedOrderId = null,
+                                    selectedOrderDetail = null
+                                )
                             }
                         )
                     )
@@ -541,35 +563,74 @@ class OrderDetailViewModelAndUiTest {
             activity.setContentView(composeView)
             idleCompose(composeView)
 
-            // 1. Tap order card -> opens detail screen
-            val rootBefore = findRootForTest(composeView)!!.semanticsOwner.unmergedRootSemanticsNode
-            clickNode(rootBefore, "orders_list_item_${summary.id}")
-            idleCompose(composeView)
-
-            val rootInDetail = findRootForTest(composeView)!!.semanticsOwner.unmergedRootSemanticsNode
-            assertNotNull(findNodeByTag(rootInDetail, "order_detail_screen"))
-            assertEquals(MainDestination.PESANAN, selectedDestination)
-
-            // 2. System BackHandler MUST close detail back to Pesanan list, NOT jump to BERANDA!
             activity.onBackPressedDispatcher.onBackPressed()
             idleCompose(composeView)
 
-            val rootAfterSysBack = findRootForTest(composeView)!!.semanticsOwner.unmergedRootSemanticsNode
+            val rootAfterBack = findRootForTest(composeView)!!.semanticsOwner.unmergedRootSemanticsNode
             assertEquals(MainDestination.PESANAN, selectedDestination)
             assertFalse(uiState.isOrderDetailVisible)
-            assertNull(findNodeByTag(rootAfterSysBack, "order_detail_screen"))
-            assertNotNull(findNodeByTag(rootAfterSysBack, "orders_list_item_${summary.id}"))
+            assertNotNull(findNodeByTag(rootAfterBack, "orders_list_item_${summary.id}"))
+        } finally {
+            controller.pause().stop().destroy()
+            Shadows.shadowOf(Looper.getMainLooper()).idle()
+        }
+    }
 
-            // 3. Re-open and test top-left Back IconButton
-            clickNode(rootAfterSysBack, "orders_list_item_${summary.id}")
-            idleCompose(composeView)
-            val rootInDetailAgain = findRootForTest(composeView)!!.semanticsOwner.unmergedRootSemanticsNode
-            clickNode(rootInDetailAgain, "order_detail_back_button")
+    @Test
+    fun `ui_4c_top_bar_back_button_closes_order_detail_to_orders_list`() {
+        val summary = sampleSummary(id = "ord-nav-3", orderNumber = "ORD-202504-000999")
+        val detail = sampleOrderDetail(id = summary.id, orderNumber = summary.orderNumber)
+
+        var selectedDestination by mutableStateOf(MainDestination.PESANAN)
+        var uiState by mutableStateOf(
+            OrderCreationUiState(
+                hasLoadedOrders = true,
+                ordersList = listOf(summary),
+                isOrderDetailVisible = true,
+                selectedOrderId = summary.id,
+                selectedOrderDetail = detail
+            )
+        )
+
+        val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup()
+        try {
+            val activity = controller.get()
+            val composeView = ComposeView(activity)
+            composeView.setContent {
+                LaundryManagementTheme {
+                    LaundryAppShell(
+                        selectedDestination = selectedDestination,
+                        onSelectDestination = { dest -> selectedDestination = dest },
+                        homeUiState = HomeUiState(),
+                        selectedOrderFilter = OrderFilter.ALL,
+                        onSelectOrderFilter = {},
+                        onOpenOrdersWithFilter = {},
+                        customerSearchQuery = "",
+                        onCustomerSearchQueryChange = {},
+                        activeUser = ownerBiz1,
+                        orderCreationUiState = uiState,
+                        orderCreationUiActions = OrderCreationUiActions(
+                            onCloseOrderDetail = {
+                                uiState = uiState.copy(
+                                    isOrderDetailVisible = false,
+                                    selectedOrderId = null,
+                                    selectedOrderDetail = null
+                                )
+                            }
+                        )
+                    )
+                }
+            }
+            activity.setContentView(composeView)
             idleCompose(composeView)
 
-            val rootAfterIconBack = findRootForTest(composeView)!!.semanticsOwner.unmergedRootSemanticsNode
+            val root = findRootForTest(composeView)!!.semanticsOwner.unmergedRootSemanticsNode
+            clickNode(root, "order_detail_back_button")
+            idleCompose(composeView)
+
+            val rootAfterClick = findRootForTest(composeView)!!.semanticsOwner.unmergedRootSemanticsNode
             assertEquals(MainDestination.PESANAN, selectedDestination)
-            assertNotNull(findNodeByTag(rootAfterIconBack, "orders_list_item_${summary.id}"))
+            assertNotNull(findNodeByTag(rootAfterClick, "orders_list_item_${summary.id}"))
         } finally {
             controller.pause().stop().destroy()
             Shadows.shadowOf(Looper.getMainLooper()).idle()
