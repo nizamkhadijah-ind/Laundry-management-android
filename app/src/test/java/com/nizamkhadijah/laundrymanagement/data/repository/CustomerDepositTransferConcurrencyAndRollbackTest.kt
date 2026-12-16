@@ -168,6 +168,128 @@ class CustomerDepositTransferConcurrencyAndRollbackTest {
     }
 
     @Test
+    fun `X20-04b rollback on pre-existing G3 sequence preserves next_number 7 across pre-insert and pre-commit failures`() = runBlocking {
+        val db = openInMemoryDb(context)
+        try {
+            val seed = seedStandardTenant(db)
+            val sessionStore = ProcessAuthSessionStore().apply {
+                markAuthenticated(seed.businessId, seed.ownerId, UserRole.OWNER, seed.sessionId)
+            }
+            val allocator = DocumentNumberSequenceAllocator(db)
+            val fixedTime = Instant.parse("2026-06-15T10:00:00Z").toEpochMilli()
+
+            // Seed pre-existing G3 DEPOSIT_TRANSFER sequence with next_number = 7
+            db.openHelper.writableDatabase.execSQL(
+                """
+                INSERT INTO document_number_sequences (
+                    id, business_id, document_type, period_key, prefix,
+                    next_number, padding_length, reset_policy, updated_at
+                ) VALUES (?, ?, 'DEPOSIT_TRANSFER', '', 'DTR', 7, 6, 'NEVER', ?)
+                """.trimIndent(),
+                arrayOf("seq-existing-7", seed.businessId, fixedTime)
+            )
+
+            // 1. Inject failure AFTER_G3_ALLOCATION (before D17 insert)
+            val failAfterG3Repo = CustomerDepositTransferRepositoryImpl(
+                database = db,
+                sessionStore = sessionStore,
+                documentNumberSequenceAllocator = allocator,
+                utcTimeProvider = { fixedTime },
+                failureInjectionHook = { cp ->
+                    if (cp == DepositTransferWriteCheckpoint.AFTER_G3_ALLOCATION) {
+                        throw IllegalStateException("Injected failure after G3 allocation on existing sequence")
+                    }
+                }
+            )
+            val resAfterG3 = failAfterG3Repo.createTransferHeader(
+                CreateCustomerDepositTransferRequest(
+                    businessId = seed.businessId,
+                    sourceDepositId = seed.sourceDepositId,
+                    destinationDepositId = seed.destinationDepositId,
+                    amount = 40_000L,
+                    reason = "Rollback existing sequence after G3",
+                    idempotencyKey = "idem-existing-seq-fail-g3"
+                )
+            )
+            assertEquals(
+                CustomerDepositTransferTransactionFailureReason.PERSISTENCE_FAILED,
+                (resAfterG3 as CreateCustomerDepositTransferResult.TransactionFailure).reason
+            )
+            val seqAfterG3Fail = db.documentNumberSequenceDao().getByKeySync(
+                seed.businessId,
+                DocumentType.DEPOSIT_TRANSFER.name,
+                ""
+            )
+            assertNotNull(seqAfterG3Fail)
+            assertEquals(7L, seqAfterG3Fail!!.nextNumber)
+            assertEquals(0, db.customerDepositTransferDao().countByBusinessSync(seed.businessId))
+
+            // 2. Inject failure AFTER_TRANSFER_INSERT (after D17 insert, before commit)
+            val failAfterInsertRepo = CustomerDepositTransferRepositoryImpl(
+                database = db,
+                sessionStore = sessionStore,
+                documentNumberSequenceAllocator = allocator,
+                utcTimeProvider = { fixedTime },
+                failureInjectionHook = { cp ->
+                    if (cp == DepositTransferWriteCheckpoint.AFTER_TRANSFER_INSERT) {
+                        throw IllegalStateException("Injected failure after D17 insert on existing sequence")
+                    }
+                }
+            )
+            val resAfterInsert = failAfterInsertRepo.createTransferHeader(
+                CreateCustomerDepositTransferRequest(
+                    businessId = seed.businessId,
+                    sourceDepositId = seed.sourceDepositId,
+                    destinationDepositId = seed.destinationDepositId,
+                    amount = 40_000L,
+                    reason = "Rollback existing sequence after D17 insert",
+                    idempotencyKey = "idem-existing-seq-fail-insert"
+                )
+            )
+            assertEquals(
+                CustomerDepositTransferTransactionFailureReason.PERSISTENCE_FAILED,
+                (resAfterInsert as CreateCustomerDepositTransferResult.TransactionFailure).reason
+            )
+            val seqAfterInsertFail = db.documentNumberSequenceDao().getByKeySync(
+                seed.businessId,
+                DocumentType.DEPOSIT_TRANSFER.name,
+                ""
+            )
+            assertNotNull(seqAfterInsertFail)
+            assertEquals(7L, seqAfterInsertFail!!.nextNumber)
+            assertEquals(0, db.customerDepositTransferDao().countByBusinessSync(seed.businessId))
+
+            // 3. Subsequent clean commit consumes 7 -> DTR-000007 and advances next_number to 8
+            val cleanRepo = CustomerDepositTransferRepositoryImpl(
+                database = db,
+                sessionStore = sessionStore,
+                documentNumberSequenceAllocator = allocator,
+                utcTimeProvider = { fixedTime }
+            )
+            val clean = cleanRepo.createTransferHeader(
+                CreateCustomerDepositTransferRequest(
+                    businessId = seed.businessId,
+                    sourceDepositId = seed.sourceDepositId,
+                    destinationDepositId = seed.destinationDepositId,
+                    amount = 40_000L,
+                    reason = "Clean commit after existing sequence rollbacks",
+                    idempotencyKey = "idem-existing-seq-clean"
+                )
+            ) as CreateCustomerDepositTransferResult.Created
+            assertEquals("DTR-000007", clean.transfer.transferNumber)
+            val seqAfterClean = db.documentNumberSequenceDao().getByKeySync(
+                seed.businessId,
+                DocumentType.DEPOSIT_TRANSFER.name,
+                ""
+            )!!
+            assertEquals(8L, seqAfterClean.nextNumber)
+            assertEquals(1, db.customerDepositTransferDao().countByBusinessSync(seed.businessId))
+        } finally {
+            db.close()
+        }
+    }
+
+    @Test
     fun `X20-05 concurrent distinct requests allocate strictly unique sequential numbers with no lost writes`() = runBlocking {
         val dbName = isolatedDbName("x20_conc_distinct")
         try {

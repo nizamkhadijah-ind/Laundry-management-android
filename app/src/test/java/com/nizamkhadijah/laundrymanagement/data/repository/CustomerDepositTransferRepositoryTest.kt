@@ -152,6 +152,52 @@ class CustomerDepositTransferRepositoryTest {
     }
 
     @Test
+    fun `X20-02b idempotent replay succeeds and mismatched payload returns conflict even after deposit becomes CLOSED`() = runBlocking {
+        val seed = seedStandardTenant(db)
+        sessionStore.markAuthenticated(seed.businessId, seed.ownerId, UserRole.OWNER, seed.sessionId)
+
+        val request = CreateCustomerDepositTransferRequest(
+            businessId = seed.businessId,
+            sourceDepositId = seed.sourceDepositId,
+            destinationDepositId = seed.destinationDepositId,
+            amount = 65_000L,
+            reason = "Transfer sebelum deposit ditutup",
+            idempotencyKey = "idem-x20-02b"
+        )
+        val created = repo.createTransferHeader(request) as CreateCustomerDepositTransferResult.Created
+        assertEquals("DTR-000001", created.transfer.transferNumber)
+
+        // Close source deposit in database after transfer committed
+        db.openHelper.writableDatabase.execSQL(
+            "UPDATE customer_deposits SET status = 'CLOSED', updated_at = ? WHERE business_id = ? AND id = ?",
+            arrayOf(clockMillis.get() + 1000L, seed.businessId, seed.sourceDepositId)
+        )
+
+        // Same payload + idempotency key must replay without allocating G3 or checking ACTIVE on committed transfer
+        val replay = repo.createTransferHeader(request)
+        assertTrue("Expected IdempotentReplay, got $replay", replay is CreateCustomerDepositTransferResult.IdempotentReplay)
+        val replayed = (replay as CreateCustomerDepositTransferResult.IdempotentReplay).transfer
+        assertEquals(created.transfer.id, replayed.id)
+        assertEquals("DTR-000001", replayed.transferNumber)
+
+        // Same idempotency key + different payload must still return IdempotencyConflict (not replay or DepositInactive)
+        val conflict = repo.createTransferHeader(request.copy(amount = 99_000L))
+        assertTrue("Expected IdempotencyConflict, got $conflict", conflict is CreateCustomerDepositTransferResult.IdempotencyConflict)
+        assertEquals(
+            created.transfer.id,
+            (conflict as CreateCustomerDepositTransferResult.IdempotencyConflict).existingTransferId
+        )
+
+        val seqRow = db.documentNumberSequenceDao().getByKeySync(
+            businessId = seed.businessId,
+            documentType = DocumentType.DEPOSIT_TRANSFER.name,
+            periodKey = ""
+        )!!
+        assertEquals(2L, seqRow.nextNumber)
+        assertEquals(1, db.customerDepositTransferDao().countByBusinessSync(seed.businessId))
+    }
+
+    @Test
     fun `X20-03 same idempotency key with different payload returns conflict and touches neither D17 nor G3`() = runBlocking {
         val seed = seedStandardTenant(db)
         sessionStore.markAuthenticated(seed.businessId, seed.ownerId, UserRole.OWNER, seed.sessionId)

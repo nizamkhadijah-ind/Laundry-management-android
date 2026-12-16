@@ -60,8 +60,8 @@ internal fun interface DepositTransferWriteFailureInjectionHook {
  * Logical execution order:
  * 1. Validate trusted authenticated Owner session and tenant isolation.
  * 2. Validate transfer inputs (`source != destination`, `amount > 0`, non-blank `reason` and `idempotencyKey`).
- * 3. Validate source and destination D15 deposits belong to the same business and are `ACTIVE`.
- * 4. Check `(business_id, idempotency_key)` before allocating any G3 document number.
+ * 3. Check `(business_id, idempotency_key)` before validating D15 deposit state or allocating any G3 number.
+ * 4. If no existing D17 record exists, validate source and destination D15 deposits belong to the same business and are `ACTIVE`.
  * 5. Allocate `DEPOSIT_TRANSFER` number (`DTR-000001` config per DEC-163) and insert D17 `PENDING`
  *    header inside ONE caller-owned Room transaction.
  * 6. Return result only after transaction commit succeeds.
@@ -278,6 +278,23 @@ class CustomerDepositTransferRepositoryImpl internal constructor(
             is AuthCheckResult.Denied -> return result.failure
         }
 
+        val existingByKey = depositTransferDao.getByIdempotencyKeySync(
+            businessId = auth.business.id,
+            idempotencyKey = validated.idempotencyKey
+        )
+        if (existingByKey != null) {
+            return evaluateIdempotencyMatch(
+                existing = existingByKey,
+                businessId = auth.business.id,
+                sourceDepositId = validated.sourceDepositId,
+                destinationDepositId = validated.destinationDepositId,
+                amount = validated.amount,
+                reason = validated.reason,
+                approvedByUserId = auth.ownerActor.id,
+                idempotencyKey = validated.idempotencyKey
+            )
+        }
+
         val sourceDeposit = depositTransferDao.getCustomerDepositByIdSync(
             businessId = auth.business.id,
             depositId = validated.sourceDepositId
@@ -307,23 +324,6 @@ class CustomerDepositTransferRepositoryImpl internal constructor(
                 field = "destination_deposit_id",
                 depositId = destinationDeposit.id,
                 message = "Akun deposit tujuan tidak berstatus ACTIVE."
-            )
-        }
-
-        val existingByKey = depositTransferDao.getByIdempotencyKeySync(
-            businessId = auth.business.id,
-            idempotencyKey = validated.idempotencyKey
-        )
-        if (existingByKey != null) {
-            return evaluateIdempotencyMatch(
-                existing = existingByKey,
-                businessId = auth.business.id,
-                sourceDepositId = sourceDeposit.id,
-                destinationDepositId = destinationDeposit.id,
-                amount = validated.amount,
-                reason = validated.reason,
-                approvedByUserId = auth.ownerActor.id,
-                idempotencyKey = validated.idempotencyKey
             )
         }
 
