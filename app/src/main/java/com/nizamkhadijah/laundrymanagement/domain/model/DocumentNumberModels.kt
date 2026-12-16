@@ -29,6 +29,10 @@ object DocumentNumberDefaults {
     const val ORDER_DEFAULT_PADDING_LENGTH = 6
     val ORDER_DEFAULT_RESET_POLICY = SequenceResetPolicy.MONTHLY
 
+    const val DEPOSIT_TRANSFER_PREFIX = "DTR"
+    const val DEPOSIT_TRANSFER_PADDING_LENGTH = 6
+    val DEPOSIT_TRANSFER_RESET_POLICY = SequenceResetPolicy.NEVER
+
     const val MIN_PADDING_LENGTH = 1
     const val MAX_PADDING_LENGTH = 12
     const val MIN_PREFIX_LENGTH = 1

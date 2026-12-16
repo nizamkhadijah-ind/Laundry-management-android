@@ -1,8 +1,8 @@
 # M1-08 — G3 Document Number Sequence Contract
 
 **Status:** **CONTRACT LOCKED (DEC-137); G3 IMPLEMENTATION AND AUTOMATED VERIFICATION PASS; PHYSICAL-DEVICE ACCEPTANCE OPEN.** G3 migration v7→v8 is implemented and is the current Room v8 baseline. Any change to locked schema, keys, defaults, trigger invariants, allocator semantics, or migration scope requires an explicit superseding decision; do not silently diverge.  
-**Scope:** Local Room/SQLite; one table G3 `document_number_sequences`; ORDER is the only enabled allocator required by M3.  
-**Normative decisions:** DEC-075, DEC-101, DEC-111, DEC-122, DEC-127, DEC-128, DEC-135, DEC-136.  
+**Scope:** Local Room/SQLite; one table G3 `document_number_sequences`; ORDER is the only enabled allocator required by M3, while `DEPOSIT_TRANSFER` (enabled in v14 allowlist per DEC-157) uses its own locked canonical configuration per DEC-163.  
+**Normative decisions:** DEC-075, DEC-101, DEC-111, DEC-122, DEC-127, DEC-128, DEC-135, DEC-136, DEC-157, DEC-163.  
 **Normative references:** DOC-033 Domain G, DOC-045 Domain B, Data Dictionary Final, Domain G Physical Database Specification.
 
 ## 1. Purpose and invariants
@@ -100,6 +100,10 @@ ORDER display:
 - MONTHLY: `ORD-YYYYMM-000001`, e.g. `ORD-202612-000001`.
 - YEARLY: `ORD-YYYY-000001`.
 - NEVER: `ORD-000001`.
+
+`DEPOSIT_TRANSFER` display (DEC-163):
+- Canonical locked configuration: `prefix = "DTR"`, `padding_length = 6`, `reset_policy = NEVER` (`period_key = ''`), producing e.g. `DTR-000001`.
+- Non-ORDER contract: `DEPOSIT_TRANSFER` does NOT inherit `ORDER` defaults (`ORD`/`MONTHLY`), MUST NOT be overridden by request or UI parameters, and freezes via G3 triggers after the first committed allocation.
 
 Left-pad to `padding_length`; never truncate. If the sequence exceeds the configured width, expand naturally. Missing/invalid business timezone is a hard error; never fall back to device timezone. The period must be derived from the order's persisted creation instant, not a later UI clock read.
 

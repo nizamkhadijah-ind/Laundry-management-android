@@ -59,6 +59,29 @@ class DocumentNumberSequenceAllocator(
     }
 
     /**
+     * Canonical locked entry point for D17 `customer_deposit_transfers` (`DEPOSIT_TRANSFER`, DEC-163).
+     * Enforces `prefix = "DTR"`, `paddingLength = 6`, and `resetPolicy = NEVER` with no
+     * request or UI override parameters and without using ORDER defaults.
+     */
+    fun allocateNextDepositTransferNumber(
+        businessId: String,
+        transferCreatedAtUtcMillis: Long,
+        updatedAtUtcMillis: Long = transferCreatedAtUtcMillis
+    ): AllocatedDocumentNumber {
+        return allocateNext(
+            DocumentNumberAllocationRequest(
+                businessId = businessId,
+                documentType = DocumentType.DEPOSIT_TRANSFER,
+                documentCreatedAtUtcMillis = transferCreatedAtUtcMillis,
+                prefix = DocumentNumberDefaults.DEPOSIT_TRANSFER_PREFIX,
+                paddingLength = DocumentNumberDefaults.DEPOSIT_TRANSFER_PADDING_LENGTH,
+                resetPolicy = DocumentNumberDefaults.DEPOSIT_TRANSFER_RESET_POLICY,
+                updatedAtUtcMillis = updatedAtUtcMillis
+            )
+        )
+    }
+
+    /**
      * Allocates the next monotonic document number for [request] inside the caller's active Room
      * transaction. Non-ORDER types receive NO implicit ORDER defaults.
      */

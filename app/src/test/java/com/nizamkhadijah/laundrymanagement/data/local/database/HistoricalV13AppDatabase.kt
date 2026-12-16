@@ -21,6 +21,7 @@ import com.nizamkhadijah.laundrymanagement.data.local.dao.BusinessSettingVersion
 import com.nizamkhadijah.laundrymanagement.data.local.dao.BusinessSettingVersionDao_Impl
 import com.nizamkhadijah.laundrymanagement.data.local.dao.CustomerDao
 import com.nizamkhadijah.laundrymanagement.data.local.dao.CustomerDao_Impl
+import com.nizamkhadijah.laundrymanagement.data.local.dao.CustomerDepositTransferDao
 import com.nizamkhadijah.laundrymanagement.data.local.dao.CustomerFollowUpDao
 import com.nizamkhadijah.laundrymanagement.data.local.dao.CustomerFollowUpDao_Impl
 import com.nizamkhadijah.laundrymanagement.data.local.dao.CustomerNoteDao
@@ -422,6 +423,7 @@ class HistoricalV13AppDatabase_Impl : HistoricalV13AppDatabase() {
     override fun receiptTemplateDao(): ReceiptTemplateDao = error("receiptTemplateDao is not available in HistoricalV13AppDatabase")
     override fun receiptTemplateVersionDao(): ReceiptTemplateVersionDao = error("receiptTemplateVersionDao is not available in HistoricalV13AppDatabase")
     override fun receiptDocumentDao(): ReceiptDocumentDao = error("receiptDocumentDao is not available in HistoricalV13AppDatabase")
+    override fun customerDepositTransferDao(): CustomerDepositTransferDao = error("customerDepositTransferDao is not available in HistoricalV13AppDatabase")
 }
 
 private fun JSONArray.toStringList(): List<String> = buildList(length()) {

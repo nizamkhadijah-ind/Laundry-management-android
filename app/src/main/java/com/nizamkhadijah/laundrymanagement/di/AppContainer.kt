@@ -16,6 +16,7 @@ import com.nizamkhadijah.laundrymanagement.data.repository.BusinessRepository
 import com.nizamkhadijah.laundrymanagement.data.repository.BusinessRepositoryImpl
 import com.nizamkhadijah.laundrymanagement.data.repository.BusinessSettingsRepository
 import com.nizamkhadijah.laundrymanagement.data.repository.BusinessSettingsRepositoryImpl
+import com.nizamkhadijah.laundrymanagement.data.repository.CustomerDepositTransferRepositoryImpl
 import com.nizamkhadijah.laundrymanagement.data.repository.CustomerRepository
 import com.nizamkhadijah.laundrymanagement.data.repository.CustomerRepositoryImpl
 import com.nizamkhadijah.laundrymanagement.data.repository.DeviceRepository
@@ -53,6 +54,7 @@ import com.nizamkhadijah.laundrymanagement.data.repository.ProductionTaskReposit
 import com.nizamkhadijah.laundrymanagement.data.repository.ProductionWorkflowRepositoryImpl
 import com.nizamkhadijah.laundrymanagement.data.repository.QualityControlRepositoryImpl
 import com.nizamkhadijah.laundrymanagement.domain.attachment.AttachmentStorageManager
+import com.nizamkhadijah.laundrymanagement.domain.deposit.CustomerDepositTransferRepository
 import com.nizamkhadijah.laundrymanagement.domain.license.AppPinnedPublicKeyRegistry
 import com.nizamkhadijah.laundrymanagement.domain.license.DefaultH2ClaimsValidator
 import com.nizamkhadijah.laundrymanagement.domain.license.DefaultH2LicenseVerificationService
@@ -249,6 +251,15 @@ class AppContainer(context: Context) {
         CustomerRepositoryImpl(
             database = database,
             sessionStore = processAuthSessionStore
+        )
+    }
+
+    val customerDepositTransferRepository: CustomerDepositTransferRepository by lazy {
+        CustomerDepositTransferRepositoryImpl(
+            database = database,
+            sessionStore = processAuthSessionStore,
+            documentNumberSequenceAllocator = documentNumberSequenceAllocator,
+            jcsCanonicalizer = h2JcsCanonicalizer
         )
     }
 

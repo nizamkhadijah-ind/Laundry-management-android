@@ -5336,9 +5336,9 @@ Belum ada hasil eksekusi ulang validator setelah koreksi ini. Semua angka hitung
 - D17 customer_deposit_transfers memakai G3 DEPOSIT_TRANSFER untuk transfer_number; D19A memakai CREDIT_TRANSFER; D21 memakai ACCOUNT_TRANSFER; D8A memakai ACCOUNT_ADJUSTMENT; D22 memakai OWNER_FUNDING; D23 memakai CASH_COUNT; D13 memakai RECEIVABLE; D12 memakai REFUND; D10 memakai EXPENSE; D20 memakai SUPPLIER_PAYMENT setelah F6.
 
 
-## Addendum D17 sequence field — DEC-157
+## Addendum D17 sequence field — DEC-157 / DEC-163
 
-D17 customer_deposit_transfers menambahkan transfer_number TEXT NOT NULL, UNIQUE(business_id,transfer_number), dialokasikan melalui G3 document_type=DEPOSIT_TRANSFER. Nomor dialokasikan dalam transaksi yang sama dengan header transfer; retry menggunakan idempotency_key yang sama tidak mengonsumsi nomor baru. G3 sequence yang sudah committed tidak boleh dipakai ulang.
+D17 customer_deposit_transfers menambahkan transfer_number TEXT NOT NULL, UNIQUE(business_id,transfer_number), dialokasikan melalui G3 document_type=DEPOSIT_TRANSFER dengan konfigurasi kanonis terkunci DEC-163 (`prefix='DTR'`, `padding_length=6`, `reset_policy='NEVER'`, contoh `DTR-000001`, non-overridable, tidak memakai default `ORDER`). Nomor dialokasikan dalam transaksi yang sama dengan header transfer; retry menggunakan idempotency_key yang sama tidak mengonsumsi nomor baru. G3 sequence yang sudah committed tidak boleh dipakai ulang. Note: contoh `'DTR-000001'` pada validator SQL lama bukan sumber keputusan; sumber kanonis adalah DEC-163.
 
 
 ## Addendum keputusan nomor pelanggan — DEC-139 (15 Desember 2026)

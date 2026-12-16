@@ -489,3 +489,10 @@ Batas DEC-155/156: implementasi C16 pada Room v11 tersedia pada commit `06ca8336
 | ID | Keputusan | Status | Sumber |
 |---|---|---|---|
 | DEC-162 | Migration v11→v12 membuat satu akun CASH_MAIN (account_type=CASH, opening_balance=0, is_default=1, ACTIVE) dan satu payment method CASH yang default_account_id menunjuk akun tersebut untuk setiap business existing; onboarding business baru membuat pasangan yang sama secara atomik. Migration v13→v14 membuat template default G4 dan versi G5 version 1 untuk ORDER_RECEIPT dan PAYMENT_RECEIPT bagi setiap business existing; onboarding business baru menyiapkannya secara atomik. Ini adalah konfigurasi sistem minimum yang dibutuhkan agar pembayaran/nota dapat digunakan, bukan data transaksi dummy. Owner dapat mengubah konfigurasi sesuai permission, tetapi tidak boleh menghapus satu-satunya akun/metode/template aktif yang masih diperlukan. | APPROVED-BASELINE — rekomendasi teknis terdelegasi | Audit dependency M5-A, 15 Desember 2026 |
+
+## DEC-163 — Konfigurasi kanonis nomor dokumen G3 DEPOSIT_TRANSFER
+
+| ID | Keputusan | Status | Sumber |
+|---|---|---|---|
+| DEC-163 | Konfigurasi kanonis G3 untuk `DocumentType.DEPOSIT_TRANSFER` pada D17 `customer_deposit_transfers` ditetapkan secara terkunci sebagai: `prefix = "DTR"`, `padding_length = 6`, dan `reset_policy = NEVER` (`period_key = ''`). Mengikuti formatter G3 `DocumentNumberSequenceAllocator`, nomor pertama berformat `"DTR-000001"`. Konfigurasi ini bersifat khusus `DEPOSIT_TRANSFER`, tidak boleh menggunakan default `ORDER` (`ORD`/`MONTHLY`), tidak boleh di-override melalui parameter request ataupun UI, dan tidak membentuk mekanisme konfigurasi paralel. Sesuai trigger G3, konfigurasi dibekukan lintas periode setelah alokasi pertama berhasil committed. Catatan provenance: string contoh `'DTR-000001'` pada skrip validator lama (`docs/sqlite/validate_reconstructed_schema.py`) bukan sumber keputusan normatif; nilai kanonis bersumber eksklusif dari DEC-163 ini. | APPROVED-BASELINE — keputusan bisnis eksplisit pengguna, 15 Desember 2026 | Pengesahan konfigurasi kanonis X-20 (`DEPOSIT_TRANSFER`) |
+

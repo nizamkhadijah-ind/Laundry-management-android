@@ -345,7 +345,7 @@ Untuk setiap business, v11→v12 atau onboarding baru membuat akun CASH_MAIN den
 
 
 ### D17 transfer number
-D17 customer_deposit_transfers menambahkan transfer_number TEXT NOT NULL, UNIQUE(business_id,transfer_number), memakai G3 DEPOSIT_TRANSFER. Alokasi nomor dan insert header D17 satu transaksi atomik; replay idempotency tidak mengonsumsi nomor baru.
+D17 customer_deposit_transfers menambahkan transfer_number TEXT NOT NULL, UNIQUE(business_id,transfer_number), memakai G3 DEPOSIT_TRANSFER. Konfigurasi kanonis G3 `DEPOSIT_TRANSFER` merujuk DEC-163 (`prefix='DTR'`, `padding_length=6`, `reset_policy='NEVER'`, non-overridable, tidak memakai default `ORDER`). Alokasi nomor dan insert header D17 satu transaksi atomik; replay idempotency tidak mengonsumsi nomor baru.
  
 
 ## Addendum audit fisik rekonstruksi — 15 Desember 2026

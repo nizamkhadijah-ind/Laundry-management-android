@@ -13,6 +13,7 @@ import com.nizamkhadijah.laundrymanagement.data.local.dao.BusinessSecuritySettin
 import com.nizamkhadijah.laundrymanagement.data.local.dao.BusinessSettingDao
 import com.nizamkhadijah.laundrymanagement.data.local.dao.BusinessSettingVersionDao
 import com.nizamkhadijah.laundrymanagement.data.local.dao.CustomerDao
+import com.nizamkhadijah.laundrymanagement.data.local.dao.CustomerDepositTransferDao
 import com.nizamkhadijah.laundrymanagement.data.local.dao.CustomerFollowUpDao
 import com.nizamkhadijah.laundrymanagement.data.local.dao.CustomerNoteDao
 import com.nizamkhadijah.laundrymanagement.data.local.dao.CustomerPreferenceDao
@@ -274,6 +275,7 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun receiptTemplateDao(): ReceiptTemplateDao
     abstract fun receiptTemplateVersionDao(): ReceiptTemplateVersionDao
     abstract fun receiptDocumentDao(): ReceiptDocumentDao
+    abstract fun customerDepositTransferDao(): CustomerDepositTransferDao
 
     companion object {
         const val DATABASE_NAME = "zamira_wash_local.db"
