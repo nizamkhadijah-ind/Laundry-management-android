@@ -1,9 +1,12 @@
 package com.nizamkhadijah.laundrymanagement.ui.screens
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -19,6 +22,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.LocalLaundryService
 import androidx.compose.material3.Button
@@ -30,6 +34,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
@@ -37,6 +42,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.nizamkhadijah.laundrymanagement.R
@@ -68,6 +75,16 @@ fun OrdersScreen(
         OrderCreationFormScreen(
             uiState = orderCreationUiState,
             actions = orderCreationUiActions,
+            modifier = modifier
+        )
+        return
+    }
+
+    if (orderCreationUiState.isOrderDetailVisible) {
+        OrderDetailScreen(
+            uiState = orderCreationUiState,
+            onBack = orderCreationUiActions.onCloseOrderDetail,
+            onRetry = orderCreationUiActions.onRetryOrderDetail,
             modifier = modifier
         )
         return
@@ -254,7 +271,10 @@ fun OrdersScreen(
                         items = filteredOrders,
                         key = { it.id }
                     ) { order ->
-                        OrderSummaryCard(order = order)
+                        OrderSummaryCard(
+                            order = order,
+                            onClick = { orderCreationUiActions.onOpenOrderDetail(order.id) }
+                        )
                     }
                 }
             }
@@ -266,14 +286,29 @@ fun OrdersScreen(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun OrderSummaryCard(
-    order: OrderSummaryItem
+    order: OrderSummaryItem,
+    onClick: () -> Unit
 ) {
     val semantic = LaundryTheme.colors
+    val customerDisplay = listOfNotNull(
+        order.customerName,
+        order.customerNumber?.let { "($it)" }
+    ).joinToString(" ").ifBlank { order.customerId }
+    val cardContentDesc = stringResource(
+        R.string.orders_card_open_detail_cd,
+        order.orderNumber,
+        customerDisplay
+    )
+
     Card(
+        onClick = onClick,
         modifier = Modifier
             .fillMaxWidth()
+            .heightIn(min = 48.dp)
+            .semantics { contentDescription = cardContentDesc }
             .testTag("orders_list_item_${order.id}"),
         shape = LaundryTheme.shapes.card,
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
@@ -295,9 +330,15 @@ private fun OrderSummaryCard(
                     text = order.orderNumber,
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.primary
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier
+                        .weight(1f, fill = false)
+                        .padding(end = 8.dp)
                 )
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
                     StatusIndicator(
                         label = orderStatusLabel(order.orderStatus),
                         tone = when (order.orderStatus) {
@@ -320,10 +361,6 @@ private fun OrderSummaryCard(
                 }
             }
 
-            val customerDisplay = listOfNotNull(
-                order.customerName,
-                order.customerNumber?.let { "($it)" }
-            ).joinToString(" ").ifBlank { order.customerId }
             Text(
                 text = customerDisplay,
                 style = MaterialTheme.typography.bodyMedium,
@@ -341,13 +378,39 @@ private fun OrderSummaryCard(
                 Text(
                     text = "${stringResource(R.string.orders_list_item_count, order.itemCount)} • ${M2Formatting.formatTimestamp(order.createdAt)}",
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(end = 8.dp)
                 )
                 Text(
                     text = M2Formatting.formatRupiah(order.grandTotal),
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onSurface
+                )
+            }
+
+            Row(
+                modifier = Modifier
+                    .align(Alignment.End)
+                    .minimumInteractiveComponentSize()
+                    .clickable(onClick = onClick)
+                    .padding(horizontal = 4.dp)
+                    .testTag("orders_list_item_open_detail_${order.id}"),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+                Text(
+                    text = stringResource(R.string.orders_card_open_detail_label),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.primary
+                )
+                Icon(
+                    imageVector = Icons.AutoMirrored.Outlined.KeyboardArrowRight,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(18.dp)
                 )
             }
         }

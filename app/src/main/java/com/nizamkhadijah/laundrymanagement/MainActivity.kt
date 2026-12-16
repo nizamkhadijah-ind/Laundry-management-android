@@ -362,6 +362,18 @@ class MainActivity : ComponentActivity() {
                                     onboardingViewModel.onUserInteraction()
                                     orderCreationViewModel.refreshOrdersList()
                                 },
+                                onOpenOrderDetail = { orderId ->
+                                    onboardingViewModel.onUserInteraction()
+                                    orderCreationViewModel.openOrderDetail(orderId)
+                                },
+                                onCloseOrderDetail = {
+                                    onboardingViewModel.onUserInteraction()
+                                    orderCreationViewModel.closeOrderDetail()
+                                },
+                                onRetryOrderDetail = {
+                                    onboardingViewModel.onUserInteraction()
+                                    orderCreationViewModel.retryOrderDetail()
+                                },
                                 onOpenCreateOrder = {
                                     onboardingViewModel.onUserInteraction()
                                     orderCreationViewModel.openCreateOrder(currentStartup.activeUser)

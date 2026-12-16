@@ -8,6 +8,7 @@ import com.nizamkhadijah.laundrymanagement.domain.model.ServiceItem
 import com.nizamkhadijah.laundrymanagement.domain.model.ServiceVariant
 import com.nizamkhadijah.laundrymanagement.domain.order.CalculatedOrderPlan
 import com.nizamkhadijah.laundrymanagement.domain.order.CreatedOrder
+import com.nizamkhadijah.laundrymanagement.domain.order.OrderDetail
 import com.nizamkhadijah.laundrymanagement.domain.order.OrderSummaryItem
 
 data class OrderDraftItemUiState(
@@ -35,6 +36,12 @@ data class OrderCreationUiState(
     val isOrdersLoading: Boolean = false,
     val hasLoadedOrders: Boolean = false,
     val ordersLoadError: String? = null,
+    val selectedOrderId: String? = null,
+    val selectedOrderDetail: OrderDetail? = null,
+    val isOrderDetailLoading: Boolean = false,
+    val orderDetailError: String? = null,
+    val isOrderDetailNotFound: Boolean = false,
+    val isOrderDetailVisible: Boolean = false,
     val activeBusinessId: String = "",
     val activeActorId: String = "",
     val draftIdempotencyKey: String = "",

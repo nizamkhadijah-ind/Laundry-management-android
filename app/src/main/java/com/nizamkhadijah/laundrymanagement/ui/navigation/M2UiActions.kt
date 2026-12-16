@@ -156,6 +156,9 @@ data class ServiceCatalogUiActions(
 data class OrderCreationUiActions(
     val onEnsureOrdersLoaded: () -> Unit = {},
     val onRefreshOrders: () -> Unit = {},
+    val onOpenOrderDetail: (String) -> Unit = {},
+    val onCloseOrderDetail: () -> Unit = {},
+    val onRetryOrderDetail: () -> Unit = {},
     val onOpenCreateOrder: () -> Unit = {},
     val onStartAnotherOrder: () -> Unit = {},
     val onCloseCreateOrder: () -> Unit = {},

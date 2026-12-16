@@ -187,6 +187,9 @@ fun LaundryAppShell(
     val isActiveOwner = activeUser?.role == UserRole.OWNER && activeUser.status == UserStatus.ACTIVE
     val isOrderCreationVisible = selectedDestination == MainDestination.PESANAN &&
         orderCreationUiState.isCreatingOrder
+    val isOrderDetailVisible = selectedDestination == MainDestination.PESANAN &&
+        !isOrderCreationVisible &&
+        orderCreationUiState.isOrderDetailVisible
     val isOnboardingProgressVisible = onboardingProgressUiState.isOpen && isActiveOwner
     val isServiceCatalogVisible = !isOnboardingProgressVisible &&
         selectedDestination == MainDestination.LAINNYA &&
@@ -213,6 +216,7 @@ fun LaundryAppShell(
     BackHandler(
         enabled = selectedDestination != MainDestination.BERANDA &&
             !isOrderCreationVisible &&
+            !isOrderDetailVisible &&
             !isEmployeeManagementVisible &&
             !isServiceCatalogVisible &&
             !isOnboardingProgressVisible &&

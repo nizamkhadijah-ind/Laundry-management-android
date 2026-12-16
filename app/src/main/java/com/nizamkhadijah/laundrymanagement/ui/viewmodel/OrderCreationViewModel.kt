@@ -26,6 +26,7 @@ import com.nizamkhadijah.laundrymanagement.domain.order.OrderCreateRequest
 import com.nizamkhadijah.laundrymanagement.domain.order.OrderCreationCalculator
 import com.nizamkhadijah.laundrymanagement.domain.order.OrderCreationRepository
 import com.nizamkhadijah.laundrymanagement.domain.order.OrderCreationResult
+import com.nizamkhadijah.laundrymanagement.domain.order.OrderDetailResult
 import com.nizamkhadijah.laundrymanagement.domain.order.OrderItemWeightInput
 import com.nizamkhadijah.laundrymanagement.domain.order.OrderListResult
 import com.nizamkhadijah.laundrymanagement.domain.order.OrderReadRepository
@@ -57,12 +58,14 @@ class OrderCreationViewModel(
     private val customerLoadVersion = AtomicLong(0L)
     private val catalogLoadVersion = AtomicLong(0L)
     private val ordersLoadVersion = AtomicLong(0L)
+    private val orderDetailVersion = AtomicLong(0L)
     private val submitVersion = AtomicLong(0L)
 
     private var customerSearchJob: Job? = null
     private var customerLoadJob: Job? = null
     private var catalogLoadJob: Job? = null
     private var ordersLoadJob: Job? = null
+    private var orderDetailJob: Job? = null
     private var submitJob: Job? = null
 
     @Volatile
@@ -160,6 +163,140 @@ class OrderCreationViewModel(
                             isOrdersLoading = false,
                             hasLoadedOrders = true,
                             ordersLoadError = "Gagal memuat daftar pesanan. Silakan coba lagi."
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    fun openOrderDetail(orderId: String) {
+        loadOrderDetail(orderId)
+    }
+
+    fun closeOrderDetail() {
+        orderDetailVersion.incrementAndGet()
+        orderDetailJob?.cancel()
+        _uiState.update {
+            it.copy(
+                selectedOrderId = null,
+                selectedOrderDetail = null,
+                isOrderDetailLoading = false,
+                orderDetailError = null,
+                isOrderDetailNotFound = false,
+                isOrderDetailVisible = false
+            )
+        }
+    }
+
+    fun retryOrderDetail() {
+        val orderId = _uiState.value.selectedOrderId ?: return
+        loadOrderDetail(orderId)
+    }
+
+    private fun loadOrderDetail(orderId: String) {
+        val version = orderDetailVersion.incrementAndGet()
+        orderDetailJob?.cancel()
+        _uiState.update {
+            it.copy(
+                selectedOrderId = orderId,
+                selectedOrderDetail = null,
+                isOrderDetailLoading = true,
+                orderDetailError = null,
+                isOrderDetailNotFound = false,
+                isOrderDetailVisible = true
+            )
+        }
+
+        val readRepo = orderReadRepository
+        if (readRepo == null) {
+            _uiState.update {
+                it.copy(
+                    isOrderDetailLoading = false,
+                    isOrderDetailNotFound = false,
+                    orderDetailError = "Layanan baca detail pesanan tidak tersedia."
+                )
+            }
+            return
+        }
+
+        orderDetailJob = viewModelScope.launch {
+            try {
+                val result = readRepo.getOrderDetail(orderId)
+                if (orderDetailVersion.get() != version) return@launch
+                when (result) {
+                    is OrderDetailResult.Success -> {
+                        _uiState.update { current ->
+                            if (!current.isOrderDetailVisible || current.selectedOrderId != orderId) {
+                                return@update current
+                            }
+                            if (current.activeBusinessId.isNotEmpty() &&
+                                result.detail.businessId != current.activeBusinessId
+                            ) {
+                                return@update current
+                            }
+                            current.copy(
+                                selectedOrderDetail = result.detail,
+                                isOrderDetailLoading = false,
+                                orderDetailError = null,
+                                isOrderDetailNotFound = false
+                            )
+                        }
+                    }
+                    OrderDetailResult.OrderNotFound -> {
+                        _uiState.update { current ->
+                            if (!current.isOrderDetailVisible || current.selectedOrderId != orderId) {
+                                return@update current
+                            }
+                            current.copy(
+                                selectedOrderDetail = null,
+                                isOrderDetailLoading = false,
+                                isOrderDetailNotFound = true,
+                                orderDetailError = "Pesanan tidak ditemukan atau tidak tersedia untuk bisnis aktif."
+                            )
+                        }
+                    }
+                    OrderDetailResult.UnauthenticatedSession,
+                    OrderDetailResult.InvalidSession -> {
+                        _uiState.update { current ->
+                            if (!current.isOrderDetailVisible || current.selectedOrderId != orderId) {
+                                return@update current
+                            }
+                            current.copy(
+                                selectedOrderDetail = null,
+                                isOrderDetailLoading = false,
+                                isOrderDetailNotFound = false,
+                                orderDetailError = "Sesi login tidak aktif. Silakan masuk ulang."
+                            )
+                        }
+                    }
+                    is OrderDetailResult.DatabaseError -> {
+                        _uiState.update { current ->
+                            if (!current.isOrderDetailVisible || current.selectedOrderId != orderId) {
+                                return@update current
+                            }
+                            current.copy(
+                                selectedOrderDetail = null,
+                                isOrderDetailLoading = false,
+                                isOrderDetailNotFound = false,
+                                orderDetailError = result.message
+                            )
+                        }
+                    }
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                if (orderDetailVersion.get() == version) {
+                    _uiState.update { current ->
+                        if (!current.isOrderDetailVisible || current.selectedOrderId != orderId) {
+                            return@update current
+                        }
+                        current.copy(
+                            selectedOrderDetail = null,
+                            isOrderDetailLoading = false,
+                            isOrderDetailNotFound = false,
+                            orderDetailError = "Gagal memuat detail pesanan. Silakan coba lagi."
                         )
                     }
                 }
@@ -772,11 +909,13 @@ class OrderCreationViewModel(
         customerLoadVersion.incrementAndGet()
         catalogLoadVersion.incrementAndGet()
         ordersLoadVersion.incrementAndGet()
+        orderDetailVersion.incrementAndGet()
         submitVersion.incrementAndGet()
         customerSearchJob?.cancel()
         customerLoadJob?.cancel()
         catalogLoadJob?.cancel()
         ordersLoadJob?.cancel()
+        orderDetailJob?.cancel()
         submitJob?.cancel()
         submissionInFlight = false
         _uiState.value = OrderCreationUiState()
@@ -787,6 +926,7 @@ class OrderCreationViewModel(
         customerLoadJob?.cancel()
         catalogLoadJob?.cancel()
         ordersLoadJob?.cancel()
+        orderDetailJob?.cancel()
         submitJob?.cancel()
         submissionInFlight = false
         super.onCleared()
