@@ -844,7 +844,113 @@ class BusinessSettingsRepositoryAndOperatingHoursTest {
                 // 3. Unauthenticated (session cleared) rejected
                 sessionStore.clear()
                 assertTrue(repo.getOperatingHours(bizA) is BusinessSettingReadResult.UnauthenticatedSession)
+                assertTrue(repo.getOperatingHoursHistory(bizA) is BusinessSettingHistoryResult.UnauthenticatedSession)
+                assertTrue(repo.getOperatingHoursEffectiveAt(bizA, clock.get()) is BusinessSettingVersionAtResult.UnauthenticatedSession)
                 assertTrue(repo.updateOperatingHoursSchedule(bizA, newSchedule) is BusinessSettingUpdateResult.UnauthenticatedSession)
+
+                // 3b. Invalid session (LOCKED, ENDED, and missing userSessionId) rejected
+                val lockedSessionId = "sess-locked-$bizA"
+                val endedSessionId = "sess-ended-$bizA"
+                db.withTransaction {
+                    db.userSessionDao().insertSync(
+                        UserSessionEntity(
+                            id = lockedSessionId,
+                            businessId = bizA,
+                            userId = ownerA,
+                            deviceId = "dev-$bizA",
+                            startedAt = clock.get(),
+                            lastActivityAt = clock.get(),
+                            lockedAt = clock.get(),
+                            endedAt = null,
+                            status = UserSessionStatus.LOCKED.name
+                        )
+                    )
+                    db.userSessionDao().insertSync(
+                        UserSessionEntity(
+                            id = endedSessionId,
+                            businessId = bizA,
+                            userId = ownerA,
+                            deviceId = "dev-$bizA",
+                            startedAt = clock.get(),
+                            lastActivityAt = clock.get(),
+                            lockedAt = null,
+                            endedAt = clock.get(),
+                            status = UserSessionStatus.ENDED.name
+                        )
+                    )
+                }
+                for (badSess in listOf(lockedSessionId, endedSessionId, "sess-missing-$bizA")) {
+                    sessionStore.markAuthenticated(
+                        businessId = bizA,
+                        userId = ownerA,
+                        role = UserRole.OWNER,
+                        userSessionId = badSess,
+                        deviceId = "dev-$bizA"
+                    )
+                    assertTrue("Locked/ended/missing session $badSess must yield InvalidSession on read", repo.getOperatingHours(bizA) is BusinessSettingReadResult.InvalidSession)
+                    assertTrue("Locked/ended/missing session $badSess must yield InvalidSession on update", repo.updateOperatingHoursSchedule(bizA, newSchedule) is BusinessSettingUpdateResult.InvalidSession)
+                }
+
+                // 3c. INACTIVE OWNER rejected (add a second active owner first to respect trg_users_preserve_active_owner)
+                val inactiveOwnerId = "owner-inactive-$bizA"
+                val inactiveOwnerDeviceId = "dev-inactive-$bizA"
+                val inactiveOwnerSessionId = "sess-inactive-$bizA"
+                db.withTransaction {
+                    db.userDao().insert(
+                        UserEntity(
+                            id = inactiveOwnerId,
+                            businessId = bizA,
+                            displayName = "Owner Nonaktif",
+                            phone = null,
+                            pinHash = empHash.pinHash,
+                            pinSalt = empHash.pinSalt,
+                            role = UserRole.OWNER.name,
+                            status = UserStatus.INACTIVE.name,
+                            createdAt = clock.get(),
+                            lastLoginAt = null,
+                            mustChangePin = 0
+                        )
+                    )
+                    db.registeredDeviceDao().insertSync(
+                        RegisteredDeviceEntity(
+                            id = inactiveOwnerDeviceId,
+                            businessId = bizA,
+                            deviceName = "Tablet Nonaktif",
+                            deviceType = DeviceType.TABLET.name,
+                            appInstallationId = "inst-inactive-$bizA",
+                            centralDeviceId = null,
+                            isPrimary = 0,
+                            status = DeviceStatus.ACTIVE.name,
+                            registeredAt = clock.get(),
+                            lastSeenAt = clock.get()
+                        )
+                    )
+                    db.userSessionDao().insertSync(
+                        UserSessionEntity(
+                            id = inactiveOwnerSessionId,
+                            businessId = bizA,
+                            userId = inactiveOwnerId,
+                            deviceId = inactiveOwnerDeviceId,
+                            startedAt = clock.get(),
+                            lastActivityAt = clock.get(),
+                            lockedAt = null,
+                            endedAt = null,
+                            status = UserSessionStatus.ACTIVE.name
+                        )
+                    )
+                }
+                sessionStore.markAuthenticated(
+                    businessId = bizA,
+                    userId = inactiveOwnerId,
+                    role = UserRole.OWNER,
+                    userSessionId = inactiveOwnerSessionId,
+                    deviceId = inactiveOwnerDeviceId
+                )
+                assertTrue(repo.getOperatingHours(bizA) is BusinessSettingReadResult.ActorNotActiveOwner)
+                assertTrue(repo.getOperatingHoursHistory(bizA) is BusinessSettingHistoryResult.ActorNotActiveOwner)
+                assertTrue(repo.getOperatingHoursEffectiveAt(bizA, clock.get()) is BusinessSettingVersionAtResult.ActorNotActiveOwner)
+                assertTrue(repo.updateOperatingHoursSchedule(bizA, newSchedule) is BusinessSettingUpdateResult.ActorNotActiveOwner)
+                assertEquals(0, db.auditLogDao().countAll())
 
                 // 4. Cross-tenant DB trigger rejects Owner B actor id written under Business A
                 var crossTenantSqlRejected = false
@@ -862,6 +968,29 @@ class BusinessSettingsRepositoryAndOperatingHoursTest {
                     crossTenantSqlRejected = true
                 }
                 assertTrue("Cross-tenant changed_by_user_id must be rejected at DB layer", crossTenantSqlRejected)
+
+                // 4b. Direct SQL UPDATE with NULL actor and direct SQL DELETE on G1 rejected
+                var nullUpdateRejected = false
+                try {
+                    db.openHelper.writableDatabase.execSQL(
+                        "UPDATE business_settings SET updated_by_user_id = NULL, updated_at = ? WHERE business_id = ?",
+                        arrayOf<Any?>(clock.incrementAndGet(), bizA)
+                    )
+                } catch (_: SQLiteConstraintException) {
+                    nullUpdateRejected = true
+                }
+                assertTrue("Direct G1 UPDATE with NULL actor must be rejected", nullUpdateRejected)
+
+                var g1DeleteRejected = false
+                try {
+                    db.openHelper.writableDatabase.execSQL(
+                        "DELETE FROM business_settings WHERE business_id = ?",
+                        arrayOf<Any?>(bizA)
+                    )
+                } catch (_: SQLiteConstraintException) {
+                    g1DeleteRejected = true
+                }
+                assertTrue("Direct G1 DELETE must be rejected by trg_g1_no_delete", g1DeleteRejected)
 
                 // Restore Owner A session -> works cleanly
                 sessionStore.markAuthenticated(

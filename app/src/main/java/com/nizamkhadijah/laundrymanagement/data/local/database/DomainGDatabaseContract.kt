@@ -163,16 +163,41 @@ internal object DomainGDatabaseContract {
             tableName = "business_settings",
             createSql = """
                 CREATE TRIGGER trg_g1_insert_actor BEFORE INSERT ON business_settings
-                WHEN NEW.updated_by_user_id IS NOT NULL
-                  AND NOT EXISTS (
-                    SELECT 1 FROM users
-                    WHERE business_id=NEW.business_id
-                      AND id=NEW.updated_by_user_id
-                      AND role='OWNER'
-                      AND status='ACTIVE'
-                  )
                 BEGIN
-                  SELECT RAISE(ABORT,'G1 insert actor must be ACTIVE OWNER');
+                  SELECT CASE
+                    WHEN NEW.updated_by_user_id IS NULL AND (
+                      NEW.setting_key<>'business.operating_hours'
+                      OR NEW.value_type<>'JSON'
+                      OR NEW.setting_value<>'{"schema_version":1,"configured":false,"days":{}}'
+                      OR NOT EXISTS (
+                        SELECT 1 FROM businesses b
+                        WHERE b.id=NEW.business_id
+                      )
+                      OR NOT EXISTS (
+                        SELECT 1 FROM business_setting_versions v
+                        WHERE v.business_id=NEW.business_id
+                          AND v.setting_key=NEW.setting_key
+                          AND v.version_number=1
+                          AND v.setting_value_snapshot='{"schema_version":1,"configured":false,"days":{}}'
+                          AND v.changed_by_user_id IS NULL
+                          AND v.change_reason='INITIAL_DEFAULT_SEED'
+                          AND v.effective_from=NEW.updated_at
+                      )
+                      OR EXISTS (
+                        SELECT 1 FROM business_setting_versions x
+                        WHERE x.business_id=NEW.business_id
+                          AND x.setting_key=NEW.setting_key
+                          AND x.version_number>1
+                      )
+                    ) THEN RAISE(ABORT,'G1 null actor is only allowed for INITIAL_DEFAULT_SEED')
+                    WHEN NEW.updated_by_user_id IS NOT NULL AND NOT EXISTS (
+                      SELECT 1 FROM users
+                      WHERE business_id=NEW.business_id
+                        AND id=NEW.updated_by_user_id
+                        AND role='OWNER'
+                        AND status='ACTIVE'
+                    ) THEN RAISE(ABORT,'G1 insert actor must be ACTIVE OWNER')
+                  END;
                 END
             """.trimIndent()
         ),
@@ -216,6 +241,14 @@ internal object DomainGDatabaseContract {
             """.trimIndent()
         ),
         ManagedTriggerSpec(
+            name = "trg_g1_no_delete",
+            tableName = "business_settings",
+            createSql = """
+                CREATE TRIGGER trg_g1_no_delete BEFORE DELETE ON business_settings
+                BEGIN SELECT RAISE(ABORT,'business settings cannot be deleted'); END
+            """.trimIndent()
+        ),
+        ManagedTriggerSpec(
             name = "trg_g2_key_allowlist_insert",
             tableName = "business_setting_versions",
             createSql = """
@@ -251,7 +284,21 @@ internal object DomainGDatabaseContract {
                   SELECT CASE WHEN typeof(NEW.created_at)<>'integer' OR NEW.created_at<0
                     THEN RAISE(ABORT,'G2 created_at must be non-negative INTEGER') END;
                   SELECT CASE
-                    WHEN NEW.version_number=1 AND NEW.changed_by_user_id IS NULL THEN 0
+                    WHEN NEW.version_number=1
+                      AND NEW.changed_by_user_id IS NULL
+                      AND NEW.setting_key='business.operating_hours'
+                      AND NEW.setting_value_snapshot='{"schema_version":1,"configured":false,"days":{}}'
+                      AND NEW.change_reason='INITIAL_DEFAULT_SEED'
+                      AND EXISTS (
+                        SELECT 1 FROM businesses b
+                        WHERE b.id=NEW.business_id
+                      )
+                      AND NOT EXISTS (
+                        SELECT 1 FROM business_settings g1
+                        WHERE g1.business_id=NEW.business_id
+                          AND g1.setting_key=NEW.setting_key
+                      )
+                    THEN 0
                     WHEN NEW.changed_by_user_id IS NULL
                       OR NOT EXISTS (
                         SELECT 1 FROM users
@@ -260,7 +307,7 @@ internal object DomainGDatabaseContract {
                           AND role='OWNER'
                           AND status='ACTIVE'
                       )
-                    THEN RAISE(ABORT,'G2 change actor must be ACTIVE OWNER except seed version 1')
+                    THEN RAISE(ABORT,'G2 change actor must be ACTIVE OWNER except INITIAL_DEFAULT_SEED version 1')
                   END;
                 END
             """.trimIndent()

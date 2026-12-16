@@ -1058,6 +1058,413 @@ class DomainGMigration12To13Test {
         }
     }
 
+    @Test
+    fun `audit_finding_A_G1_delete_is_blocked_on_migrated_and_reopened_databases_while_preserving_G1_and_G2`() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val dbName = isolatedDbName("g_audit_a_delete")
+
+        try {
+            createVersionDatabaseFromSchema(context, 12, dbName) { db12 ->
+                seedV12Tenant(
+                    db = db12,
+                    bizId = "biz-del-1",
+                    businessName = "Zamira Delete Guard",
+                    ownerId = "usr-del-1",
+                    custId = "cust-del-1",
+                    orderId = "ord-del-1",
+                    cashAccId = "acc-del-1",
+                    cashMethodId = "pm-del-1",
+                    seqId = "seq-del-1"
+                )
+            }
+
+            val upgraded = Room.databaseBuilder(context, AppDatabase::class.java, dbName)
+                .addMigrations(AppDatabase.MIGRATION_12_13)
+                .addCallback(AppDatabase.constraintCallback)
+                .allowMainThreadQueries()
+                .build()
+            try {
+                val sqlite = upgraded.openHelper.writableDatabase
+                val triggers = readTriggers(sqlite)
+                assertTrue("trg_g1_no_delete must be installed after v12->v13 migration", triggers.containsKey("trg_g1_no_delete"))
+
+                var deleteBlocked = false
+                try {
+                    sqlite.execSQL("DELETE FROM business_settings WHERE business_id = 'biz-del-1'")
+                } catch (e: SQLiteConstraintException) {
+                    deleteBlocked = e.message.orEmpty().contains("business settings cannot be deleted")
+                }
+                assertTrue("Direct SQL DELETE on business_settings must abort via trg_g1_no_delete", deleteBlocked)
+                assertEquals(1, queryCountForBusiness(sqlite, "business_settings", "biz-del-1"))
+                assertEquals(1, queryCountForBusiness(sqlite, "business_setting_versions", "biz-del-1"))
+            } finally {
+                upgraded.close()
+            }
+
+            val reopened = Room.databaseBuilder(context, AppDatabase::class.java, dbName)
+                .addCallback(AppDatabase.constraintCallback)
+                .allowMainThreadQueries()
+                .build()
+            try {
+                val sqlite = reopened.openHelper.writableDatabase
+                assertTrue(readTriggers(sqlite).containsKey("trg_g1_no_delete"))
+                var deleteBlockedOnReopen = false
+                try {
+                    sqlite.execSQL("DELETE FROM business_settings")
+                } catch (_: SQLiteConstraintException) {
+                    deleteBlockedOnReopen = true
+                }
+                assertTrue("trg_g1_no_delete must remain active after close and reopen", deleteBlockedOnReopen)
+                assertEquals(1, queryCountForBusiness(sqlite, "business_settings", "biz-del-1"))
+                assertEquals(1, queryCountForBusiness(sqlite, "business_setting_versions", "biz-del-1"))
+                assertEquals(0, sqlite.query("PRAGMA foreign_key_check").use { it.count })
+                assertEquals(listOf("ok"), readIntegrityCheck(sqlite))
+            } finally {
+                reopened.close()
+            }
+        } finally {
+            deleteDbFiles(context, dbName)
+        }
+    }
+
+    @Test
+    fun `audit_finding_A_existing_v13_database_receives_new_canonical_triggers_on_reopen_without_data_loss`() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val dbName = isolatedDbName("g_audit_a_existing_v13")
+
+        try {
+            // Simulate an already-installed v13 database before this hardening hotfix (missing trg_g1_no_delete & old permissive triggers)
+            createVersionDatabaseFromSchema(
+                context = context,
+                version = 13,
+                dbName = dbName,
+                installTriggersAndPartialIndexes = true
+            ) { db13 ->
+                seedV12Tenant(
+                    db = db13,
+                    bizId = "biz-v13-old",
+                    businessName = "Zamira Existing V13",
+                    ownerId = "usr-v13-old",
+                    custId = "cust-v13-old",
+                    orderId = "ord-v13-old",
+                    cashAccId = "acc-v13-old",
+                    cashMethodId = "pm-v13-old",
+                    seqId = "seq-v13-old"
+                )
+                DomainGDatabaseContract.seedDefaultSettings12To13(db13, nowUtcMillis = baseUtcMillis)
+
+                // Drop trg_g1_no_delete and downgrade trg_g1_insert_actor to pre-hotfix definition
+                db13.execSQL("DROP TRIGGER IF EXISTS `trg_g1_no_delete`")
+                db13.execSQL("DROP TRIGGER IF EXISTS `trg_g1_insert_actor`")
+                db13.execSQL(
+                    """
+                    CREATE TRIGGER trg_g1_insert_actor BEFORE INSERT ON business_settings
+                    WHEN NEW.updated_by_user_id IS NOT NULL
+                      AND NOT EXISTS (
+                        SELECT 1 FROM users
+                        WHERE business_id=NEW.business_id
+                          AND id=NEW.updated_by_user_id
+                          AND role='OWNER'
+                          AND status='ACTIVE'
+                      )
+                    BEGIN
+                      SELECT RAISE(ABORT,'G1 insert actor must be ACTIVE OWNER');
+                    END
+                    """.trimIndent()
+                )
+            }
+
+            // Reopening existing v13 DB via AppDatabase + constraintCallback must install trg_g1_no_delete and repair drifted triggers
+            val reopened = Room.databaseBuilder(context, AppDatabase::class.java, dbName)
+                .addCallback(AppDatabase.constraintCallback)
+                .allowMainThreadQueries()
+                .build()
+            try {
+                val sqlite = reopened.openHelper.writableDatabase
+                assertEquals(13, sqlite.version)
+                AppDatabase.verifyManagedTriggersStrict(sqlite)
+                assertTrue(readTriggers(sqlite).containsKey("trg_g1_no_delete"))
+
+                // Existing business and G1/G2 rows preserved untouched
+                assertEquals("Zamira Existing V13", reopened.businessDao().getBusinessByIdSync("biz-v13-old")!!.businessName)
+                assertEquals(1, queryCountForBusiness(sqlite, "business_settings", "biz-v13-old"))
+                assertEquals(1, queryCountForBusiness(sqlite, "business_setting_versions", "biz-v13-old"))
+
+                var deleteBlocked = false
+                try {
+                    sqlite.execSQL("DELETE FROM business_settings WHERE business_id = 'biz-v13-old'")
+                } catch (_: SQLiteConstraintException) {
+                    deleteBlocked = true
+                }
+                assertTrue("Existing v13 DB must block G1 DELETE after reopen", deleteBlocked)
+                assertEquals(0, sqlite.query("PRAGMA foreign_key_check").use { it.count })
+                assertEquals(listOf("ok"), readIntegrityCheck(sqlite))
+            } finally {
+                reopened.close()
+            }
+        } finally {
+            deleteDbFiles(context, dbName)
+        }
+    }
+
+    @Test
+    fun `audit_finding_A_verifyManagedTriggersStrict_detects_missing_or_drifted_trg_g1_no_delete`() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val dbName = isolatedDbName("g_audit_a_verify")
+
+        try {
+            val db = Room.databaseBuilder(context, AppDatabase::class.java, dbName)
+                .addCallback(AppDatabase.constraintCallback)
+                .allowMainThreadQueries()
+                .build()
+            try {
+                val sqlite = db.openHelper.writableDatabase
+                AppDatabase.verifyManagedTriggersStrict(sqlite)
+
+                // Missing trg_g1_no_delete must throw
+                sqlite.execSQL("DROP TRIGGER `trg_g1_no_delete`")
+                var missingMsg = ""
+                try {
+                    AppDatabase.verifyManagedTriggersStrict(sqlite)
+                } catch (e: IllegalStateException) {
+                    missingMsg = e.message.orEmpty()
+                }
+                assertTrue("Missing trg_g1_no_delete must be reported: $missingMsg", missingMsg.contains("missing trigger `trg_g1_no_delete`"))
+
+                // Drifted trg_g1_no_delete must throw
+                sqlite.execSQL("CREATE TRIGGER `trg_g1_no_delete` BEFORE DELETE ON `business_settings` WHEN 0 BEGIN SELECT RAISE(ABORT, 'drifted'); END")
+                var driftMsg = ""
+                try {
+                    AppDatabase.verifyManagedTriggersStrict(sqlite)
+                } catch (e: IllegalStateException) {
+                    driftMsg = e.message.orEmpty()
+                }
+                assertTrue("Drifted trg_g1_no_delete must be reported: $driftMsg", driftMsg.contains("trigger `trg_g1_no_delete` SQL drift detected"))
+
+                // Re-installing restores strict parity
+                AppDatabase.installConstraintTriggers(sqlite)
+                AppDatabase.verifyManagedTriggersStrict(sqlite)
+            } finally {
+                db.close()
+            }
+        } finally {
+            deleteDbFiles(context, dbName)
+        }
+    }
+
+    @Test
+    fun `audit_finding_B_G1_and_G2_null_actor_is_rejected_unless_matching_canonical_initial_seed`() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val dbName = isolatedDbName("g_audit_b_null_actor")
+
+        try {
+            val db = Room.databaseBuilder(context, AppDatabase::class.java, dbName)
+                .addCallback(AppDatabase.constraintCallback)
+                .allowMainThreadQueries()
+                .build()
+            try {
+                val sqlite = db.openHelper.writableDatabase
+                fun assertTriggerBlocks(sql: String, args: Array<Any?>, msg: String) {
+                    var failed = false
+                    try {
+                        sqlite.execSQL(sql, args)
+                    } catch (_: SQLiteConstraintException) {
+                        failed = true
+                    }
+                    assertTrue(msg, failed)
+                }
+
+                // Seed two businesses WITHOUT G1/G2 yet (simulating pre-seed tenant)
+                seedV12Tenant(
+                    db = sqlite,
+                    bizId = "biz-null-seed-a",
+                    businessName = "Zamira Null A",
+                    ownerId = "usr-null-owner-a",
+                    employeeId = "usr-null-emp-a",
+                    custId = "cust-null-a",
+                    orderId = "ord-null-a",
+                    cashAccId = "acc-null-a",
+                    cashMethodId = "pm-null-a",
+                    seqId = "seq-null-a"
+                )
+                seedV12Tenant(
+                    db = sqlite,
+                    bizId = "biz-null-seed-b",
+                    businessName = "Zamira Null B",
+                    ownerId = "usr-null-owner-b",
+                    custId = "cust-null-b",
+                    orderId = "ord-null-b",
+                    cashAccId = "acc-null-b",
+                    cashMethodId = "pm-null-b",
+                    seqId = "seq-null-b"
+                )
+                // Add an INACTIVE OWNER to biz-null-seed-a
+                val hash = PinHasher.createForTesting(defaultIterations = 10_000, minAllowedIterations = 10_000)
+                    .hashPin("123456")
+                sqlite.execSQL(
+                    """
+                    INSERT INTO users (
+                        id, business_id, display_name, phone, pin_hash, pin_salt,
+                        role, status, created_at, last_login_at, must_change_pin
+                    ) VALUES ('usr-null-owner-inactive', 'biz-null-seed-a', 'Inactive Owner', NULL, ?, ?, 'OWNER', 'INACTIVE', ?, NULL, 0)
+                    """.trimIndent(),
+                    arrayOf<Any?>(hash.pinHash, hash.pinSalt, baseUtcMillis)
+                )
+
+                val canonicalDefault = BusinessSettingConstants.DEFAULT_OPERATING_HOURS_JSON
+                val validConfiguredJson = "{\"schema_version\":1,\"configured\":true,\"days\":{\"MONDAY\":{\"is_open\":true,\"open_time\":\"08:00\",\"close_time\":\"20:00\"},\"TUESDAY\":{\"is_open\":true,\"open_time\":\"08:00\",\"close_time\":\"20:00\"},\"WEDNESDAY\":{\"is_open\":true,\"open_time\":\"08:00\",\"close_time\":\"20:00\"},\"THURSDAY\":{\"is_open\":true,\"open_time\":\"08:00\",\"close_time\":\"20:00\"},\"FRIDAY\":{\"is_open\":true,\"open_time\":\"08:00\",\"close_time\":\"20:00\"},\"SATURDAY\":{\"is_open\":true,\"open_time\":\"08:00\",\"close_time\":\"20:00\"},\"SUNDAY\":{\"is_open\":false,\"open_time\":null,\"close_time\":null}}}"
+
+                // 1. G1 INSERT with NULL actor WITHOUT matching G2 v1 seed -> REJECTED
+                assertTriggerBlocks(
+                    """
+                    INSERT INTO business_settings (
+                        id, business_id, setting_key, setting_value, value_type, updated_by_user_id, updated_at
+                    ) VALUES ('g1-no-g2', 'biz-null-seed-a', 'business.operating_hours', ?, 'JSON', NULL, ?)
+                    """.trimIndent(),
+                    arrayOf(canonicalDefault, baseUtcMillis),
+                    "G1 INSERT with NULL actor without G2 v1 seed must be rejected"
+                )
+
+                // 2. G1 INSERT with non-seed actors (EMPLOYEE, INACTIVE OWNER, cross-tenant OWNER) -> REJECTED
+                assertTriggerBlocks(
+                    """
+                    INSERT INTO business_settings (
+                        id, business_id, setting_key, setting_value, value_type, updated_by_user_id, updated_at
+                    ) VALUES ('g1-emp', 'biz-null-seed-a', 'business.operating_hours', ?, 'JSON', 'usr-null-emp-a', ?)
+                    """.trimIndent(),
+                    arrayOf(canonicalDefault, baseUtcMillis),
+                    "G1 INSERT by EMPLOYEE must be rejected"
+                )
+                assertTriggerBlocks(
+                    """
+                    INSERT INTO business_settings (
+                        id, business_id, setting_key, setting_value, value_type, updated_by_user_id, updated_at
+                    ) VALUES ('g1-inact', 'biz-null-seed-a', 'business.operating_hours', ?, 'JSON', 'usr-null-owner-inactive', ?)
+                    """.trimIndent(),
+                    arrayOf(canonicalDefault, baseUtcMillis),
+                    "G1 INSERT by INACTIVE OWNER must be rejected"
+                )
+                assertTriggerBlocks(
+                    """
+                    INSERT INTO business_settings (
+                        id, business_id, setting_key, setting_value, value_type, updated_by_user_id, updated_at
+                    ) VALUES ('g1-xtenant', 'biz-null-seed-a', 'business.operating_hours', ?, 'JSON', 'usr-null-owner-b', ?)
+                    """.trimIndent(),
+                    arrayOf(canonicalDefault, baseUtcMillis),
+                    "G1 INSERT by cross-tenant OWNER must be rejected"
+                )
+
+                // 3. G2 v1 INSERT with NULL actor but non-default JSON or wrong/NULL change_reason -> REJECTED
+                assertTriggerBlocks(
+                    """
+                    INSERT INTO business_setting_versions (
+                        id, business_id, setting_key, version_number, setting_value_snapshot,
+                        effective_from, changed_by_user_id, change_reason, created_at
+                    ) VALUES ('g2-bad-json', 'biz-null-seed-a', 'business.operating_hours', 1, ?, ?, NULL, 'INITIAL_DEFAULT_SEED', ?)
+                    """.trimIndent(),
+                    arrayOf(validConfiguredJson, baseUtcMillis, baseUtcMillis),
+                    "G2 v1 NULL actor with non-default JSON must be rejected"
+                )
+                assertTriggerBlocks(
+                    """
+                    INSERT INTO business_setting_versions (
+                        id, business_id, setting_key, version_number, setting_value_snapshot,
+                        effective_from, changed_by_user_id, change_reason, created_at
+                    ) VALUES ('g2-null-reason', 'biz-null-seed-a', 'business.operating_hours', 1, ?, ?, NULL, NULL, ?)
+                    """.trimIndent(),
+                    arrayOf(canonicalDefault, baseUtcMillis, baseUtcMillis),
+                    "G2 v1 NULL actor without INITIAL_DEFAULT_SEED reason must be rejected"
+                )
+                assertTriggerBlocks(
+                    """
+                    INSERT INTO business_setting_versions (
+                        id, business_id, setting_key, version_number, setting_value_snapshot,
+                        effective_from, changed_by_user_id, change_reason, created_at
+                    ) VALUES ('g2-bad-reason', 'biz-null-seed-a', 'business.operating_hours', 1, ?, ?, NULL, 'MANUAL_TAMPER', ?)
+                    """.trimIndent(),
+                    arrayOf(canonicalDefault, baseUtcMillis, baseUtcMillis),
+                    "G2 v1 NULL actor with wrong change_reason must be rejected"
+                )
+
+                // 4. Legitimate G2 v1 NULL seed succeeds, then G1 NULL insert with wrong value or wrong timestamp is REJECTED
+                sqlite.execSQL(
+                    """
+                    INSERT INTO business_setting_versions (
+                        id, business_id, setting_key, version_number, setting_value_snapshot,
+                        effective_from, changed_by_user_id, change_reason, created_at
+                    ) VALUES ('g2-seed-a-v1', 'biz-null-seed-a', 'business.operating_hours', 1, ?, ?, NULL, 'INITIAL_DEFAULT_SEED', ?)
+                    """.trimIndent(),
+                    arrayOf(canonicalDefault, baseUtcMillis, baseUtcMillis)
+                )
+                assertTriggerBlocks(
+                    """
+                    INSERT INTO business_settings (
+                        id, business_id, setting_key, setting_value, value_type, updated_by_user_id, updated_at
+                    ) VALUES ('g1-bad-val', 'biz-null-seed-a', 'business.operating_hours', ?, 'JSON', NULL, ?)
+                    """.trimIndent(),
+                    arrayOf(validConfiguredJson, baseUtcMillis),
+                    "G1 NULL actor with non-default JSON must be rejected even when G2 v1 exists"
+                )
+                assertTriggerBlocks(
+                    """
+                    INSERT INTO business_settings (
+                        id, business_id, setting_key, setting_value, value_type, updated_by_user_id, updated_at
+                    ) VALUES ('g1-bad-ts', 'biz-null-seed-a', 'business.operating_hours', ?, 'JSON', NULL, ?)
+                    """.trimIndent(),
+                    arrayOf(canonicalDefault, baseUtcMillis + 500L),
+                    "G1 NULL actor with updated_at != v1.effective_from must be rejected"
+                )
+
+                // 5. Legitimate G1 NULL seed with exact matching contract succeeds
+                sqlite.execSQL(
+                    """
+                    INSERT INTO business_settings (
+                        id, business_id, setting_key, setting_value, value_type, updated_by_user_id, updated_at
+                    ) VALUES ('g1-seed-a', 'biz-null-seed-a', 'business.operating_hours', ?, 'JSON', NULL, ?)
+                    """.trimIndent(),
+                    arrayOf(canonicalDefault, baseUtcMillis)
+                )
+
+                // 6. G2 v2 with NULL actor is REJECTED
+                assertTriggerBlocks(
+                    """
+                    INSERT INTO business_setting_versions (
+                        id, business_id, setting_key, version_number, setting_value_snapshot,
+                        effective_from, changed_by_user_id, change_reason, created_at
+                    ) VALUES ('g2-v2-null', 'biz-null-seed-a', 'business.operating_hours', 2, ?, ?, NULL, 'INITIAL_DEFAULT_SEED', ?)
+                    """.trimIndent(),
+                    arrayOf(canonicalDefault, baseUtcMillis + 1_000L, baseUtcMillis + 1_000L),
+                    "G2 v2+ with NULL actor must always be rejected"
+                )
+
+                // 7. On biz-null-seed-b, if G2 v1 was inserted with an ACTIVE OWNER (not NULL), G1 INSERT with NULL actor is REJECTED
+                sqlite.execSQL(
+                    """
+                    INSERT INTO business_setting_versions (
+                        id, business_id, setting_key, version_number, setting_value_snapshot,
+                        effective_from, changed_by_user_id, change_reason, created_at
+                    ) VALUES ('g2-seed-b-owner', 'biz-null-seed-b', 'business.operating_hours', 1, ?, ?, 'usr-null-owner-b', 'INITIAL_DEFAULT_SEED', ?)
+                    """.trimIndent(),
+                    arrayOf(canonicalDefault, baseUtcMillis, baseUtcMillis)
+                )
+                assertTriggerBlocks(
+                    """
+                    INSERT INTO business_settings (
+                        id, business_id, setting_key, setting_value, value_type, updated_by_user_id, updated_at
+                    ) VALUES ('g1-null-mismatch-actor', 'biz-null-seed-b', 'business.operating_hours', ?, 'JSON', NULL, ?)
+                    """.trimIndent(),
+                    arrayOf(canonicalDefault, baseUtcMillis),
+                    "G1 NULL actor must be rejected when G2 v1 actor is non-NULL"
+                )
+                assertEquals(0, sqlite.query("PRAGMA foreign_key_check").use { it.count })
+            } finally {
+                db.close()
+            }
+        } finally {
+            deleteDbFiles(context, dbName)
+        }
+    }
+
     private fun queryCount(db: SupportSQLiteDatabase, table: String): Int {
         return db.query("SELECT COUNT(*) FROM `$table`").use { c ->
             if (c.moveToFirst()) c.getInt(0) else 0
