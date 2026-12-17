@@ -1367,6 +1367,30 @@ class DomainDMigration11To12Test {
                     """.trimIndent(),
                     arrayOf<Any?>(cashAccA, baseUtcMillis)
                 )
+                // D4 must reject allocation while D3 is still PENDING, even if postings exist.
+                assertConstraintFails(
+                    """
+                    INSERT INTO payment_order_allocations (
+                        id, business_id, payment_id, order_id, allocated_amount,
+                        allocation_status, approval_required, requested_by_user_id,
+                        approved_by_user_id, approved_at, approval_reason, reversal_reason, created_at
+                    ) VALUES (
+                        'poa-pending', 'biz-a', 'pay-a-1', 'ord-a', 40000,
+                        'CONFIRMED', 0, 'usr-a',
+                        NULL, NULL, NULL, NULL, ?
+                    )
+                    """.trimIndent(),
+                    arrayOf<Any?>(baseUtcMillis),
+                    "D4 must reject allocation from PENDING D3"
+                )
+                sqlite.execSQL(
+                    """
+                    UPDATE payments
+                    SET payment_status = 'CONFIRMED', confirmed_by_user_id = 'usr-a', confirmed_at = ?
+                    WHERE id = 'pay-a-1'
+                    """.trimIndent(),
+                    arrayOf<Any?>(baseUtcMillis)
+                )
                 sqlite.execSQL(
                     """
                     INSERT INTO payment_order_allocations (
@@ -1378,14 +1402,6 @@ class DomainDMigration11To12Test {
                         'CONFIRMED', 0, 'usr-a',
                         NULL, NULL, NULL, NULL, ?
                     )
-                    """.trimIndent(),
-                    arrayOf<Any?>(baseUtcMillis)
-                )
-                sqlite.execSQL(
-                    """
-                    UPDATE payments
-                    SET payment_status = 'CONFIRMED', confirmed_by_user_id = 'usr-a', confirmed_at = ?
-                    WHERE id = 'pay-a-1'
                     """.trimIndent(),
                     arrayOf<Any?>(baseUtcMillis)
                 )
