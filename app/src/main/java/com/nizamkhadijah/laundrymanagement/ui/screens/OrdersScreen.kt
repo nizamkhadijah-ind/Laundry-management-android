@@ -90,6 +90,7 @@ fun OrdersScreen(
             onCompleteProductionStage = orderCreationUiActions.onCompleteProductionStage,
             onRetryFailedProductionStageAction = orderCreationUiActions.onRetryFailedProductionStageAction,
             onDismissProductionActionFeedback = orderCreationUiActions.onDismissProductionActionFeedback,
+            qcActions = orderCreationUiActions,
             modifier = modifier
         )
         return

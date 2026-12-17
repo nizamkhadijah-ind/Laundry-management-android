@@ -869,4 +869,91 @@
     <string name="order_detail_production_action_complete_success">Tahapan produksi berhasil diselesaikan.</string>
     <string name="order_detail_production_action_error_title">Tahapan Belum Dapat Diperbarui</string>
     <string name="order_detail_production_action_dismiss_cd">Tutup pesan</string>
+
+    <!-- M5-UI-02C Quality Control per Item, Penanganan Temuan, dan Kesiapan Packing -->
+    <string name="order_detail_section_qc">Quality Control (QC) per Item</string>
+    <string name="order_detail_qc_loading">Memuat data Quality Control…</string>
+    <string name="order_detail_qc_error_title">Gagal Memuat Data QC</string>
+    <string name="order_detail_qc_permission_title">Akses QC Tidak Tersedia</string>
+    <string name="order_detail_qc_permission_desc">Akses untuk melihat riwayat Quality Control tidak tersedia untuk akun Anda.</string>
+    <string name="order_detail_qc_empty_items">Belum ada item layanan untuk dilakukan Quality Control.</string>
+    <string name="order_detail_qc_action_error_title">Operasi QC Belum Berhasil</string>
+    <string name="order_detail_qc_action_dismiss_cd">Tutup pesan QC</string>
+
+    <string name="order_detail_qc_status_uninspected">Belum Diperiksa</string>
+    <string name="order_detail_qc_status_pass">Lulus QC</string>
+    <string name="order_detail_qc_status_fail">Tidak Lulus QC</string>
+    <string name="order_detail_qc_has_findings">Memiliki Temuan (%1$d)</string>
+    <string name="order_detail_qc_findings_unresolved">Temuan Belum Diselesaikan (%1$d)</string>
+    <string name="order_detail_qc_findings_resolved">Temuan Sudah Diselesaikan</string>
+
+    <string name="order_detail_qc_record_cta">Catat QC</string>
+    <string name="order_detail_qc_record_again_cta">Catat QC Ulang</string>
+    <string name="order_detail_qc_attempt_label">Pemeriksaan #%1$d • %2$s</string>
+    <string name="order_detail_qc_notes_label">Catatan QC: %1$s</string>
+    <string name="order_detail_qc_no_findings_for_attempt">Tidak ada temuan ketidaksesuaian pada pemeriksaan ini.</string>
+    <string name="order_detail_qc_history_count">Riwayat pemeriksaan: %1$d kali</string>
+
+    <string name="order_detail_qc_finding_type_stain">Noda</string>
+    <string name="order_detail_qc_finding_type_damage">Kerusakan</string>
+    <string name="order_detail_qc_finding_type_color">Warna / Luntur</string>
+    <string name="order_detail_qc_finding_type_odor">Bau</string>
+    <string name="order_detail_qc_finding_type_other">Lainnya</string>
+
+    <string name="order_detail_qc_severity_low">Ringan</string>
+    <string name="order_detail_qc_severity_medium">Sedang</string>
+    <string name="order_detail_qc_severity_high">Berat</string>
+
+    <string name="order_detail_qc_finding_status_open">Belum Diselesaikan</string>
+    <string name="order_detail_qc_finding_status_resolved">Sudah Diselesaikan</string>
+    <string name="order_detail_qc_finding_status_accepted">Risiko Diterima (Owner)</string>
+    <string name="order_detail_qc_finding_resolution_note">Catatan penyelesaian: %1$s</string>
+    <string name="order_detail_qc_finding_resolve_cta">Selesaikan Temuan</string>
+    <string name="order_detail_qc_finding_accept_cta">Terima Risiko (Owner)</string>
+    <string name="order_detail_qc_finding_resolving">Menyimpan…</string>
+
+    <string name="order_detail_qc_dialog_title">Catat Hasil QC Item</string>
+    <string name="order_detail_qc_dialog_status_label">Hasil Pemeriksaan QC</string>
+    <string name="order_detail_qc_dialog_status_pass">Lulus QC (PASS)</string>
+    <string name="order_detail_qc_dialog_status_fail">Tidak Lulus QC (FAIL)</string>
+    <string name="order_detail_qc_dialog_notes_label">Catatan QC (Opsional)</string>
+    <string name="order_detail_qc_dialog_notes_placeholder">Tambahkan catatan hasil pemeriksaan…</string>
+    <string name="order_detail_qc_dialog_pass_rule_hint">Hasil Lulus QC tidak boleh memiliki temuan ketidaksesuaian.</string>
+    <string name="order_detail_qc_dialog_findings_title">Daftar Temuan Ketidaksesuaian</string>
+    <string name="order_detail_qc_dialog_add_finding">+ Tambah Temuan</string>
+    <string name="order_detail_qc_dialog_finding_code_label">Kode Temuan *</string>
+    <string name="order_detail_qc_dialog_finding_type_label">Jenis Temuan</string>
+    <string name="order_detail_qc_dialog_finding_severity_label">Tingkat Keparahan</string>
+    <string name="order_detail_qc_dialog_finding_desc_label">Deskripsi Temuan *</string>
+    <string name="order_detail_qc_dialog_finding_desc_placeholder">Jelaskan temuan pada item ini…</string>
+    <string name="order_detail_qc_dialog_remove_finding_cd">Hapus temuan</string>
+    <string name="order_detail_qc_dialog_submit">Simpan Hasil QC</string>
+    <string name="order_detail_qc_dialog_submitting">Menyimpan QC…</string>
+    <string name="order_detail_qc_dialog_cancel">Batal</string>
+    <string name="order_detail_qc_dialog_regen_key">Gunakan Kunci Baru</string>
+
+    <string name="order_detail_qc_finding_dialog_resolve_title">Selesaikan Temuan QC</string>
+    <string name="order_detail_qc_finding_dialog_accept_title">Terima Risiko Temuan (Owner)</string>
+    <string name="order_detail_qc_finding_dialog_resolve_notes_label">Catatan Penyelesaian *</string>
+    <string name="order_detail_qc_finding_dialog_accept_notes_label">Alasan Penerimaan Risiko oleh Owner *</string>
+    <string name="order_detail_qc_finding_dialog_notes_placeholder">Tuliskan tindakan perbaikan atau alasan keputusan…</string>
+    <string name="order_detail_qc_finding_dialog_submit_resolve">Tandai Selesai</string>
+    <string name="order_detail_qc_finding_dialog_submit_accept">Terima Risiko</string>
+
+    <string name="order_detail_section_packing">Kesiapan Packing</string>
+    <string name="order_detail_packing_ready_badge">Siap untuk Packing</string>
+    <string name="order_detail_packing_not_ready_badge">Belum Siap Packing</string>
+    <string name="order_detail_packing_ready_desc">Seluruh tahapan produksi dan syarat QC telah terpenuhi. Pesanan siap masuk tahap packing/penyerahan.</string>
+    <string name="order_detail_packing_closed_desc">Pesanan berada pada status %1$s dan tidak lagi memerlukan konfirmasi kesiapan packing.</string>
+    <string name="order_detail_packing_pending_desc">Pastikan seluruh tahapan produksi wajib selesai dan tidak ada temuan QC atau kegagalan QC yang menghambat sebelum konfirmasi siap packing.</string>
+    <string name="order_detail_packing_confirm_cta">Konfirmasi Siap Packing</string>
+    <string name="order_detail_packing_confirming">Mengonfirmasi…</string>
+    <string name="order_detail_packing_gate_rejected_title">Belum Memenuhi Syarat Siap Packing</string>
+    <string name="order_detail_packing_no_permission_hint">Akun Anda tidak memiliki izin untuk mengonfirmasi kesiapan packing.</string>
+    <string name="order_detail_packing_blocker_order_not_active">Status Pesanan Tidak Aktif</string>
+    <string name="order_detail_packing_blocker_incomplete_stages">Tahap Produksi Belum Selesai</string>
+    <string name="order_detail_packing_blocker_open_findings">Temuan QC Masih Terbuka</string>
+    <string name="order_detail_packing_blocker_unresolved_fail">Item Gagal QC Belum Ditangani</string>
+    <string name="order_detail_packing_blocker_active_rework">Pengerjaan Ulang Masih Aktif</string>
+    <string name="order_detail_packing_blocker_incidents">Insiden Aktif Menghambat</string>
 </resources>

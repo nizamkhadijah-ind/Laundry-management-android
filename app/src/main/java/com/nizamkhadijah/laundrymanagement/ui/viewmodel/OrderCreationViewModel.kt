@@ -43,6 +43,11 @@ import com.nizamkhadijah.laundrymanagement.domain.production.OrderProductionDeta
 import com.nizamkhadijah.laundrymanagement.domain.production.ProductionAuthFailureReason
 import com.nizamkhadijah.laundrymanagement.domain.production.ProductionStageEventModel
 import com.nizamkhadijah.laundrymanagement.domain.production.ProductionStageRepository
+import com.nizamkhadijah.laundrymanagement.domain.production.QcFindingSeverity
+import com.nizamkhadijah.laundrymanagement.domain.production.QcFindingType
+import com.nizamkhadijah.laundrymanagement.domain.production.QualityCheckFindingModel
+import com.nizamkhadijah.laundrymanagement.domain.production.QualityCheckStatus
+import com.nizamkhadijah.laundrymanagement.domain.production.QualityControlRepository
 import com.nizamkhadijah.laundrymanagement.domain.production.StageTransitionRequest
 import com.nizamkhadijah.laundrymanagement.domain.production.StageTransitionResult
 import java.util.UUID
@@ -64,7 +69,8 @@ class OrderCreationViewModel(
     private val orderReadRepository: OrderReadRepository? = null,
     private val uuidProvider: () -> String = { UUID.randomUUID().toString() },
     private val productionStageRepository: ProductionStageRepository? = null,
-    private val userPermissionRepository: UserPermissionRepository? = null
+    private val userPermissionRepository: UserPermissionRepository? = null,
+    private val qualityControlRepository: QualityControlRepository? = null
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(OrderCreationUiState())
@@ -93,22 +99,38 @@ class OrderCreationViewModel(
     @Volatile
     private var stageMutationInFlight: Boolean = false
 
+    private val qcCoordinator by lazy {
+        OrderQcCoordinator(
+            scope = viewModelScope,
+            uiState = _uiState,
+            qualityControlRepository = qualityControlRepository,
+            productionStageRepository = productionStageRepository,
+            orderReadRepository = orderReadRepository,
+            userPermissionRepository = userPermissionRepository,
+            uuidProvider = uuidProvider
+        )
+    }
+
     fun syncSessionContext(activeUser: User?) {
         val nextBiz = activeUser?.businessId?.trim().orEmpty()
         val nextActor = activeUser?.id?.trim().orEmpty()
+        val nextRole = activeUser?.role
         val current = _uiState.value
         val hasExistingSession = current.activeBusinessId.isNotEmpty() || current.activeActorId.isNotEmpty()
-        val sessionChanged = current.activeBusinessId != nextBiz || current.activeActorId != nextActor
+        val sessionChanged = current.activeBusinessId != nextBiz ||
+            current.activeActorId != nextActor ||
+            current.activeActorRole != nextRole
         if (!sessionChanged) return
 
         if (hasExistingSession) {
             resetForSessionChange()
         }
-        if (nextBiz.isNotEmpty() || nextActor.isNotEmpty()) {
+        if (nextBiz.isNotEmpty() || nextActor.isNotEmpty() || nextRole != null) {
             _uiState.update {
                 it.copy(
                     activeBusinessId = nextBiz,
-                    activeActorId = nextActor
+                    activeActorId = nextActor,
+                    activeActorRole = nextRole
                 )
             }
         }
@@ -196,8 +218,10 @@ class OrderCreationViewModel(
         productionMutationVersion.incrementAndGet()
         productionMutationJob?.cancel()
         stageMutationInFlight = false
+        qcCoordinator.cancelMutationsForOrderSwitch()
         loadOrderDetail(orderId)
         loadOrderProductionProgress(orderId)
+        qcCoordinator.loadQualityChecksForOrder(orderId)
     }
 
     fun closeOrderDetail() {
@@ -208,6 +232,7 @@ class OrderCreationViewModel(
         productionMutationVersion.incrementAndGet()
         productionMutationJob?.cancel()
         stageMutationInFlight = false
+        qcCoordinator.cancelAndResetAll()
         _uiState.update {
             it.copy(
                 selectedOrderId = null,
@@ -228,7 +253,28 @@ class OrderCreationViewModel(
                 mutatingStageAction = null,
                 productionActionError = null,
                 productionActionSuccessMessage = null,
-                lastFailedStageAction = null
+                lastFailedStageAction = null,
+                isQcAvailable = false,
+                qualityChecks = emptyList(),
+                isQcLoading = false,
+                qcLoadError = null,
+                isQcPermissionDenied = false,
+                qcDataLoadedForOrderId = null,
+                canRecordQc = false,
+                canResolveQcFinding = false,
+                canAcceptQcFinding = false,
+                canConfirmPacking = false,
+                qcRecordDialog = null,
+                isQcSubmitting = false,
+                qcFindingActionDialog = null,
+                mutatingFindingId = null,
+                isConfirmingPacking = false,
+                qcActionError = null,
+                qcActionSuccessMessage = null,
+                packingGateBlockers = emptyList(),
+                packingGateErrorMessage = null,
+                lastConfirmedPackingResult = null,
+                lastFailedQcAction = null
             )
         }
     }
@@ -244,6 +290,40 @@ class OrderCreationViewModel(
         val orderId = current.selectedOrderId?.takeIf { it.isNotBlank() } ?: return
         loadOrderProductionProgress(orderId)
     }
+
+    fun retryOrderQualityControl() {
+        val current = _uiState.value
+        if (!current.isOrderDetailVisible) return
+        val orderId = current.selectedOrderId?.takeIf { it.isNotBlank() } ?: return
+        qcCoordinator.loadQualityChecksForOrder(orderId)
+    }
+
+    fun openRecordQcDialog(orderItemId: String) = qcCoordinator.openRecordQcDialog(orderItemId)
+    fun dismissRecordQcDialog() = qcCoordinator.dismissRecordQcDialog()
+    fun selectRecordQcStatus(status: QualityCheckStatus) = qcCoordinator.selectRecordQcStatus(status)
+    fun updateRecordQcNotes(notes: String) = qcCoordinator.updateRecordQcNotes(notes)
+    fun addDraftQcFinding() = qcCoordinator.addDraftQcFinding()
+    fun removeDraftQcFinding(draftId: String) = qcCoordinator.removeDraftQcFinding(draftId)
+    fun updateDraftQcFindingCode(draftId: String, code: String) = qcCoordinator.updateDraftQcFindingCode(draftId, code)
+    fun updateDraftQcFindingType(draftId: String, type: QcFindingType) = qcCoordinator.updateDraftQcFindingType(draftId, type)
+    fun updateDraftQcFindingSeverity(draftId: String, severity: QcFindingSeverity) = qcCoordinator.updateDraftQcFindingSeverity(draftId, severity)
+    fun updateDraftQcFindingDescription(draftId: String, description: String) = qcCoordinator.updateDraftQcFindingDescription(draftId, description)
+    fun regenerateQcIdempotencyKey() = qcCoordinator.regenerateQcIdempotencyKey()
+    fun submitRecordQc() = qcCoordinator.submitRecordQc()
+
+    fun openResolveFindingDialog(orderItemId: String, finding: QualityCheckFindingModel) =
+        qcCoordinator.openResolveFindingDialog(orderItemId, finding)
+
+    fun openAcceptFindingDialog(orderItemId: String, finding: QualityCheckFindingModel) =
+        qcCoordinator.openAcceptFindingDialog(orderItemId, finding)
+
+    fun dismissFindingActionDialog() = qcCoordinator.dismissFindingActionDialog()
+    fun updateFindingActionNotes(notes: String) = qcCoordinator.updateFindingActionNotes(notes)
+    fun submitFindingAction() = qcCoordinator.submitFindingAction()
+
+    fun confirmPackingReady() = qcCoordinator.confirmPackingReady()
+    fun retryFailedQcAction() = qcCoordinator.retryFailedQcAction()
+    fun dismissQcFeedback() = qcCoordinator.dismissQcFeedback()
 
     fun startProductionStage(stageId: String) {
         executeProductionStageTransition(
@@ -1126,6 +1206,7 @@ class OrderCreationViewModel(
         if (submissionInFlight) return
         val businessId = activeUser?.businessId?.trim().orEmpty()
         val actorId = activeUser?.id?.trim().orEmpty()
+        val resolvedRole = activeUser?.role
         _uiState.update { current ->
             val resolvedBiz = businessId.ifEmpty { current.activeBusinessId }
             val resolvedActor = actorId.ifEmpty { current.activeActorId }
@@ -1133,6 +1214,7 @@ class OrderCreationViewModel(
                 isCreatingOrder = true,
                 activeBusinessId = resolvedBiz,
                 activeActorId = resolvedActor,
+                activeActorRole = resolvedRole ?: current.activeActorRole,
                 draftIdempotencyKey = uuidProvider(),
                 customerSearchQuery = "",
                 selectedCustomer = null,
@@ -1741,6 +1823,7 @@ class OrderCreationViewModel(
         submitJob?.cancel()
         submissionInFlight = false
         stageMutationInFlight = false
+        qcCoordinator.cancelAndResetAll()
         _uiState.value = OrderCreationUiState()
     }
 
@@ -1755,6 +1838,7 @@ class OrderCreationViewModel(
         submitJob?.cancel()
         submissionInFlight = false
         stageMutationInFlight = false
+        qcCoordinator.cancelAndResetAll()
         super.onCleared()
     }
 
@@ -2272,7 +2356,8 @@ class OrderCreationViewModel(
         private val orderCreationRepositoryProvider: () -> OrderCreationRepository,
         private val orderReadRepositoryProvider: (() -> OrderReadRepository)? = null,
         private val productionStageRepositoryProvider: (() -> ProductionStageRepository)? = null,
-        private val userPermissionRepositoryProvider: (() -> UserPermissionRepository)? = null
+        private val userPermissionRepositoryProvider: (() -> UserPermissionRepository)? = null,
+        private val qualityControlRepositoryProvider: (() -> QualityControlRepository)? = null
     ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T {
@@ -2286,7 +2371,8 @@ class OrderCreationViewModel(
                 orderCreationRepository = orderCreationRepositoryProvider(),
                 orderReadRepository = orderReadRepositoryProvider?.invoke(),
                 productionStageRepository = productionStageRepositoryProvider?.invoke(),
-                userPermissionRepository = userPermissionRepositoryProvider?.invoke()
+                userPermissionRepository = userPermissionRepositoryProvider?.invoke(),
+                qualityControlRepository = qualityControlRepositoryProvider?.invoke()
             ) as T
         }
     }

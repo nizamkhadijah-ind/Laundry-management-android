@@ -23,6 +23,10 @@ import com.nizamkhadijah.laundrymanagement.domain.model.ServiceVariant
 import com.nizamkhadijah.laundrymanagement.domain.model.VariantAdjustmentType
 import com.nizamkhadijah.laundrymanagement.domain.model.VariantPricingMode
 import com.nizamkhadijah.laundrymanagement.domain.model.WeightRoundingMode
+import com.nizamkhadijah.laundrymanagement.domain.production.QcFindingSeverity
+import com.nizamkhadijah.laundrymanagement.domain.production.QcFindingType
+import com.nizamkhadijah.laundrymanagement.domain.production.QualityCheckFindingModel
+import com.nizamkhadijah.laundrymanagement.domain.production.QualityCheckStatus
 import com.nizamkhadijah.laundrymanagement.ui.viewmodel.CreditLimitMode
 import com.nizamkhadijah.laundrymanagement.ui.viewmodel.CustomerCrmTab
 import com.nizamkhadijah.laundrymanagement.ui.viewmodel.FollowUpDuePreset
@@ -164,6 +168,27 @@ data class OrderCreationUiActions(
     val onCompleteProductionStage: (String) -> Unit = {},
     val onRetryFailedProductionStageAction: () -> Unit = {},
     val onDismissProductionActionFeedback: () -> Unit = {},
+    val onRetryOrderQualityControl: () -> Unit = {},
+    val onOpenRecordQcDialog: (String) -> Unit = {},
+    val onDismissRecordQcDialog: () -> Unit = {},
+    val onSelectRecordQcStatus: (QualityCheckStatus) -> Unit = {},
+    val onUpdateRecordQcNotes: (String) -> Unit = {},
+    val onAddDraftQcFinding: () -> Unit = {},
+    val onRemoveDraftQcFinding: (String) -> Unit = {},
+    val onUpdateDraftQcFindingCode: (String, String) -> Unit = { _, _ -> },
+    val onUpdateDraftQcFindingType: (String, QcFindingType) -> Unit = { _, _ -> },
+    val onUpdateDraftQcFindingSeverity: (String, QcFindingSeverity) -> Unit = { _, _ -> },
+    val onUpdateDraftQcFindingDescription: (String, String) -> Unit = { _, _ -> },
+    val onRegenerateQcIdempotencyKey: () -> Unit = {},
+    val onSubmitRecordQc: () -> Unit = {},
+    val onOpenResolveFindingDialog: (String, QualityCheckFindingModel) -> Unit = { _, _ -> },
+    val onOpenAcceptFindingDialog: (String, QualityCheckFindingModel) -> Unit = { _, _ -> },
+    val onDismissFindingActionDialog: () -> Unit = {},
+    val onUpdateFindingActionNotes: (String) -> Unit = {},
+    val onSubmitFindingAction: () -> Unit = {},
+    val onConfirmPackingReady: () -> Unit = {},
+    val onRetryFailedQcAction: () -> Unit = {},
+    val onDismissQcFeedback: () -> Unit = {},
     val onOpenCreateOrder: () -> Unit = {},
     val onStartAnotherOrder: () -> Unit = {},
     val onCloseCreateOrder: () -> Unit = {},

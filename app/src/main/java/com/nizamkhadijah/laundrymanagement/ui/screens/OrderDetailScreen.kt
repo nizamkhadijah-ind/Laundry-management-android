@@ -64,6 +64,7 @@ import com.nizamkhadijah.laundrymanagement.ui.components.ErrorStateCard
 import com.nizamkhadijah.laundrymanagement.ui.components.LoadingStateCard
 import com.nizamkhadijah.laundrymanagement.ui.components.StatusIndicator
 import com.nizamkhadijah.laundrymanagement.ui.components.StatusTone
+import com.nizamkhadijah.laundrymanagement.ui.navigation.OrderCreationUiActions
 import com.nizamkhadijah.laundrymanagement.ui.theme.LaundryTheme
 import com.nizamkhadijah.laundrymanagement.ui.util.M2Formatting
 import com.nizamkhadijah.laundrymanagement.ui.viewmodel.OrderCreationUiState
@@ -78,7 +79,8 @@ fun OrderDetailScreen(
     onStartProductionStage: (String) -> Unit = {},
     onCompleteProductionStage: (String) -> Unit = {},
     onRetryFailedProductionStageAction: () -> Unit = {},
-    onDismissProductionActionFeedback: () -> Unit = {}
+    onDismissProductionActionFeedback: () -> Unit = {},
+    qcActions: OrderCreationUiActions = OrderCreationUiActions()
 ) {
     BackHandler(enabled = uiState.isOrderDetailVisible && !uiState.isCreatingOrder) {
         onBack()
@@ -147,6 +149,17 @@ fun OrderDetailScreen(
                 }
                 else -> {
                     val detail = uiState.selectedOrderDetail
+                    val showQcSection = uiState.isQcAvailable ||
+                        uiState.isQcLoading ||
+                        uiState.qcLoadError != null ||
+                        uiState.isQcPermissionDenied ||
+                        uiState.qualityChecks.isNotEmpty() ||
+                        uiState.qcDataLoadedForOrderId != null ||
+                        uiState.canRecordQc ||
+                        uiState.canConfirmPacking ||
+                        uiState.packingGateBlockers.isNotEmpty() ||
+                        uiState.qcActionError != null ||
+                        uiState.qcActionSuccessMessage != null
                     if (isWideTablet) {
                         item(key = "order_detail_tablet_body") {
                             Row(
@@ -169,12 +182,31 @@ fun OrderDetailScreen(
                                         onRetryFailedStageAction = onRetryFailedProductionStageAction,
                                         onDismissActionFeedback = onDismissProductionActionFeedback
                                     )
+                                    if (showQcSection) {
+                                        QualityControlPerItemCard(
+                                            detail = detail,
+                                            uiState = uiState,
+                                            onRetryQc = qcActions.onRetryOrderQualityControl,
+                                            onOpenRecordQc = qcActions.onOpenRecordQcDialog,
+                                            onOpenResolveFinding = qcActions.onOpenResolveFindingDialog,
+                                            onOpenAcceptFinding = qcActions.onOpenAcceptFindingDialog,
+                                            onRetryFailedQcAction = qcActions.onRetryFailedQcAction,
+                                            onDismissQcFeedback = qcActions.onDismissQcFeedback
+                                        )
+                                    }
                                     OrderAdjustmentsCard(detail = detail)
                                 }
                                 Column(
                                     modifier = Modifier.weight(0.95f),
                                     verticalArrangement = Arrangement.spacedBy(16.dp)
                                 ) {
+                                    if (showQcSection) {
+                                        OrderPackingReadinessCard(
+                                            detail = detail,
+                                            uiState = uiState,
+                                            onConfirmPackingReady = qcActions.onConfirmPackingReady
+                                        )
+                                    }
                                     CostSummaryCard(detail = detail)
                                     OrderNotesCard(notes = detail.notes)
                                     OrderTimestampsCard(detail = detail)
@@ -199,6 +231,27 @@ fun OrderDetailScreen(
                                 onDismissActionFeedback = onDismissProductionActionFeedback
                             )
                         }
+                        if (showQcSection) {
+                            item(key = "order_detail_qc") {
+                                QualityControlPerItemCard(
+                                    detail = detail,
+                                    uiState = uiState,
+                                    onRetryQc = qcActions.onRetryOrderQualityControl,
+                                    onOpenRecordQc = qcActions.onOpenRecordQcDialog,
+                                    onOpenResolveFinding = qcActions.onOpenResolveFindingDialog,
+                                    onOpenAcceptFinding = qcActions.onOpenAcceptFindingDialog,
+                                    onRetryFailedQcAction = qcActions.onRetryFailedQcAction,
+                                    onDismissQcFeedback = qcActions.onDismissQcFeedback
+                                )
+                            }
+                            item(key = "order_detail_packing") {
+                                OrderPackingReadinessCard(
+                                    detail = detail,
+                                    uiState = uiState,
+                                    onConfirmPackingReady = qcActions.onConfirmPackingReady
+                                )
+                            }
+                        }
                         item(key = "order_detail_cost") {
                             CostSummaryCard(detail = detail)
                         }
@@ -219,6 +272,34 @@ fun OrderDetailScreen(
                 Spacer(modifier = Modifier.height(8.dp))
             }
         }
+    }
+
+    uiState.qcRecordDialog?.let { dialog ->
+        QcRecordDialog(
+            dialog = dialog,
+            isSubmitting = uiState.isQcSubmitting,
+            onDismiss = qcActions.onDismissRecordQcDialog,
+            onSelectStatus = qcActions.onSelectRecordQcStatus,
+            onNotesChange = qcActions.onUpdateRecordQcNotes,
+            onAddFinding = qcActions.onAddDraftQcFinding,
+            onRemoveFinding = qcActions.onRemoveDraftQcFinding,
+            onUpdateFindingCode = qcActions.onUpdateDraftQcFindingCode,
+            onUpdateFindingType = qcActions.onUpdateDraftQcFindingType,
+            onUpdateFindingSeverity = qcActions.onUpdateDraftQcFindingSeverity,
+            onUpdateFindingDescription = qcActions.onUpdateDraftQcFindingDescription,
+            onRegenerateIdempotencyKey = qcActions.onRegenerateQcIdempotencyKey,
+            onSubmit = qcActions.onSubmitRecordQc
+        )
+    }
+
+    uiState.qcFindingActionDialog?.let { findingDialog ->
+        QcFindingActionDialog(
+            dialog = findingDialog,
+            isMutating = uiState.mutatingFindingId != null,
+            onDismiss = qcActions.onDismissFindingActionDialog,
+            onNotesChange = qcActions.onUpdateFindingActionNotes,
+            onSubmit = qcActions.onSubmitFindingAction
+        )
     }
 }
 

@@ -86,7 +86,8 @@ class MainActivity : ComponentActivity() {
             orderCreationRepositoryProvider = { container.orderCreationRepository },
             orderReadRepositoryProvider = { container.orderReadRepository },
             productionStageRepositoryProvider = { container.productionStageRepository },
-            userPermissionRepositoryProvider = { container.userPermissionRepository }
+            userPermissionRepositoryProvider = { container.userPermissionRepository },
+            qualityControlRepositoryProvider = { container.qualityControlRepository }
         )
     }
     private val appShellViewModel: AppShellViewModel by viewModels()
@@ -395,6 +396,90 @@ class MainActivity : ComponentActivity() {
                                 onDismissProductionActionFeedback = {
                                     onboardingViewModel.onUserInteraction()
                                     orderCreationViewModel.dismissProductionActionFeedback()
+                                },
+                                onRetryOrderQualityControl = {
+                                    onboardingViewModel.onUserInteraction()
+                                    orderCreationViewModel.retryOrderQualityControl()
+                                },
+                                onOpenRecordQcDialog = { orderItemId ->
+                                    onboardingViewModel.onUserInteraction()
+                                    orderCreationViewModel.openRecordQcDialog(orderItemId)
+                                },
+                                onDismissRecordQcDialog = {
+                                    onboardingViewModel.onUserInteraction()
+                                    orderCreationViewModel.dismissRecordQcDialog()
+                                },
+                                onSelectRecordQcStatus = { status ->
+                                    onboardingViewModel.onUserInteraction()
+                                    orderCreationViewModel.selectRecordQcStatus(status)
+                                },
+                                onUpdateRecordQcNotes = { notes ->
+                                    onboardingViewModel.onUserInteraction()
+                                    orderCreationViewModel.updateRecordQcNotes(notes)
+                                },
+                                onAddDraftQcFinding = {
+                                    onboardingViewModel.onUserInteraction()
+                                    orderCreationViewModel.addDraftQcFinding()
+                                },
+                                onRemoveDraftQcFinding = { draftId ->
+                                    onboardingViewModel.onUserInteraction()
+                                    orderCreationViewModel.removeDraftQcFinding(draftId)
+                                },
+                                onUpdateDraftQcFindingCode = { draftId, code ->
+                                    onboardingViewModel.onUserInteraction()
+                                    orderCreationViewModel.updateDraftQcFindingCode(draftId, code)
+                                },
+                                onUpdateDraftQcFindingType = { draftId, type ->
+                                    onboardingViewModel.onUserInteraction()
+                                    orderCreationViewModel.updateDraftQcFindingType(draftId, type)
+                                },
+                                onUpdateDraftQcFindingSeverity = { draftId, severity ->
+                                    onboardingViewModel.onUserInteraction()
+                                    orderCreationViewModel.updateDraftQcFindingSeverity(draftId, severity)
+                                },
+                                onUpdateDraftQcFindingDescription = { draftId, desc ->
+                                    onboardingViewModel.onUserInteraction()
+                                    orderCreationViewModel.updateDraftQcFindingDescription(draftId, desc)
+                                },
+                                onRegenerateQcIdempotencyKey = {
+                                    onboardingViewModel.onUserInteraction()
+                                    orderCreationViewModel.regenerateQcIdempotencyKey()
+                                },
+                                onSubmitRecordQc = {
+                                    onboardingViewModel.onUserInteraction()
+                                    orderCreationViewModel.submitRecordQc()
+                                },
+                                onOpenResolveFindingDialog = { orderItemId, finding ->
+                                    onboardingViewModel.onUserInteraction()
+                                    orderCreationViewModel.openResolveFindingDialog(orderItemId, finding)
+                                },
+                                onOpenAcceptFindingDialog = { orderItemId, finding ->
+                                    onboardingViewModel.onUserInteraction()
+                                    orderCreationViewModel.openAcceptFindingDialog(orderItemId, finding)
+                                },
+                                onDismissFindingActionDialog = {
+                                    onboardingViewModel.onUserInteraction()
+                                    orderCreationViewModel.dismissFindingActionDialog()
+                                },
+                                onUpdateFindingActionNotes = { notes ->
+                                    onboardingViewModel.onUserInteraction()
+                                    orderCreationViewModel.updateFindingActionNotes(notes)
+                                },
+                                onSubmitFindingAction = {
+                                    onboardingViewModel.onUserInteraction()
+                                    orderCreationViewModel.submitFindingAction()
+                                },
+                                onConfirmPackingReady = {
+                                    onboardingViewModel.onUserInteraction()
+                                    orderCreationViewModel.confirmPackingReady()
+                                },
+                                onRetryFailedQcAction = {
+                                    onboardingViewModel.onUserInteraction()
+                                    orderCreationViewModel.retryFailedQcAction()
+                                },
+                                onDismissQcFeedback = {
+                                    onboardingViewModel.onUserInteraction()
+                                    orderCreationViewModel.dismissQcFeedback()
                                 },
                                 onOpenCreateOrder = {
                                     onboardingViewModel.onUserInteraction()

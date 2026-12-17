@@ -6,13 +6,17 @@ import com.nizamkhadijah.laundrymanagement.domain.model.ServiceAdditionalFee
 import com.nizamkhadijah.laundrymanagement.domain.model.ServiceCatalogSnapshot
 import com.nizamkhadijah.laundrymanagement.domain.model.ServiceItem
 import com.nizamkhadijah.laundrymanagement.domain.model.ServiceVariant
+import com.nizamkhadijah.laundrymanagement.domain.model.UserRole
 import com.nizamkhadijah.laundrymanagement.domain.order.CalculatedOrderPlan
 import com.nizamkhadijah.laundrymanagement.domain.order.CreatedOrder
 import com.nizamkhadijah.laundrymanagement.domain.order.OrderDetail
 import com.nizamkhadijah.laundrymanagement.domain.order.OrderStatus
 import com.nizamkhadijah.laundrymanagement.domain.order.OrderSummaryItem
 import com.nizamkhadijah.laundrymanagement.domain.production.OrderItemProductionStageModel
+import com.nizamkhadijah.laundrymanagement.domain.production.PackingConfirmationResult
+import com.nizamkhadijah.laundrymanagement.domain.production.PackingGateBlocker
 import com.nizamkhadijah.laundrymanagement.domain.production.ProductionStageEventModel
+import com.nizamkhadijah.laundrymanagement.domain.production.QualityCheckModel
 
 enum class ProductionStageActionType {
     START,
@@ -69,8 +73,30 @@ data class OrderCreationUiState(
     val productionActionError: String? = null,
     val productionActionSuccessMessage: String? = null,
     val lastFailedStageAction: StageMutationRetryContext? = null,
+    val isQcAvailable: Boolean = false,
+    val qualityChecks: List<QualityCheckModel> = emptyList(),
+    val isQcLoading: Boolean = false,
+    val qcLoadError: String? = null,
+    val isQcPermissionDenied: Boolean = false,
+    val qcDataLoadedForOrderId: String? = null,
+    val canRecordQc: Boolean = false,
+    val canResolveQcFinding: Boolean = false,
+    val canAcceptQcFinding: Boolean = false,
+    val canConfirmPacking: Boolean = false,
+    val qcRecordDialog: QcRecordDialogState? = null,
+    val isQcSubmitting: Boolean = false,
+    val qcFindingActionDialog: QcFindingActionDialogState? = null,
+    val mutatingFindingId: String? = null,
+    val isConfirmingPacking: Boolean = false,
+    val qcActionError: String? = null,
+    val qcActionSuccessMessage: String? = null,
+    val packingGateBlockers: List<PackingGateBlocker> = emptyList(),
+    val packingGateErrorMessage: String? = null,
+    val lastConfirmedPackingResult: PackingConfirmationResult.Confirmed? = null,
+    val lastFailedQcAction: QcRetryableAction? = null,
     val activeBusinessId: String = "",
     val activeActorId: String = "",
+    val activeActorRole: UserRole? = null,
     val draftIdempotencyKey: String = "",
     val customerSearchQuery: String = "",
     val customers: List<Customer> = emptyList(),

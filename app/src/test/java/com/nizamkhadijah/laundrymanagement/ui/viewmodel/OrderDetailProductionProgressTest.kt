@@ -868,7 +868,7 @@ class OrderDetailProductionProgressTest {
     }
 
     @Test
-    fun `ui_prod_8_9_10_order_number_uses_uniform_non_bold_bodyMedium_on_list_and_detail_while_other_typography_stays_intact`() {
+    fun `ui_prod_8_9_10_order_number_uses_uniform_non_bold_bodySmall_on_list_and_detail_while_other_typography_stays_intact`() {
         val summary = sampleSummary(id = "ord-ui-typo", orderNumber = "ORD-202504-000207")
         val detail = sampleOrderDetail(summary.id, summary.orderNumber)
         val readRepo = FakeOrderReadRepository(
@@ -882,6 +882,7 @@ class OrderDetailProductionProgressTest {
         )
 
         var capturedBodyFontSize = 0.sp
+        var capturedBodySmallFontSize = 0.sp
         var capturedHeadlineFontSize = 0.sp
         var capturedTitleFontSize = 0.sp
         var capturedLabelFontSize = 0.sp
@@ -898,7 +899,7 @@ class OrderDetailProductionProgressTest {
                 listAnnotated.spanStyles.isEmpty()
             )
             val listLayout = getTextLayoutResult(listOrderNumNode)
-            assertEquals(14.sp, listLayout.layoutInput.style.fontSize)
+            assertEquals(12.sp, listLayout.layoutInput.style.fontSize)
             assertEquals(FontWeight.Normal, listLayout.layoutInput.style.fontWeight)
 
             // 2. Open Detail and check Order Detail top bar typography + other elements
@@ -918,7 +919,7 @@ class OrderDetailProductionProgressTest {
             assertEquals(listLayout.layoutInput.style.fontSize, detailLayout.layoutInput.style.fontSize)
             assertEquals(listLayout.layoutInput.style.fontWeight, detailLayout.layoutInput.style.fontWeight)
             assertEquals(FontWeight.Normal, detailLayout.layoutInput.style.fontWeight)
-            assertEquals(14.sp, detailLayout.layoutInput.style.fontSize)
+            assertEquals(12.sp, detailLayout.layoutInput.style.fontSize)
 
             // Other typography elements remain intact
             val titleLayout = getTextLayoutResult(findNodeByTag(detailRoot, "order_detail_title")!!)
@@ -930,11 +931,13 @@ class OrderDetailProductionProgressTest {
         renderCompose(content = {
             val t = MaterialTheme.typography
             capturedBodyFontSize = t.bodyMedium.fontSize
+            capturedBodySmallFontSize = t.bodySmall.fontSize
             capturedHeadlineFontSize = t.headlineSmall.fontSize
             capturedTitleFontSize = t.titleMedium.fontSize
             capturedLabelFontSize = t.labelMedium.fontSize
         }) { _ ->
             assertEquals(14.sp, capturedBodyFontSize)
+            assertEquals(12.sp, capturedBodySmallFontSize)
             assertEquals(24.sp, capturedHeadlineFontSize)
             assertEquals(16.sp, capturedTitleFontSize)
             assertEquals(12.sp, capturedLabelFontSize)
