@@ -73,7 +73,8 @@ fun OrderDetailScreen(
     uiState: OrderCreationUiState,
     onBack: () -> Unit,
     onRetry: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onRetryProduction: () -> Unit = {}
 ) {
     BackHandler(enabled = uiState.isOrderDetailVisible && !uiState.isCreatingOrder) {
         onBack()
@@ -155,6 +156,11 @@ fun OrderDetailScreen(
                                 ) {
                                     CustomerInfoCard(detail = detail)
                                     ServiceItemsCard(detail = detail)
+                                    ProductionProgressCard(
+                                        detail = detail,
+                                        uiState = uiState,
+                                        onRetryProduction = onRetryProduction
+                                    )
                                     OrderAdjustmentsCard(detail = detail)
                                 }
                                 Column(
@@ -173,6 +179,13 @@ fun OrderDetailScreen(
                         }
                         item(key = "order_detail_items") {
                             ServiceItemsCard(detail = detail)
+                        }
+                        item(key = "order_detail_production") {
+                            ProductionProgressCard(
+                                detail = detail,
+                                uiState = uiState,
+                                onRetryProduction = onRetryProduction
+                            )
                         }
                         item(key = "order_detail_cost") {
                             CostSummaryCard(detail = detail)
@@ -246,11 +259,8 @@ private fun OrderDetailTopBar(
                         modifier = Modifier.testTag("order_detail_title")
                     )
                     if (detail != null) {
-                        Text(
-                            text = detail.orderNumber,
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.primary,
+                        FormattedOrderNumberText(
+                            orderNumber = detail.orderNumber,
                             modifier = Modifier.testTag("order_detail_order_number")
                         )
                     }
@@ -688,7 +698,7 @@ private fun OrderAdjustmentItemBlock(
 }
 
 @Composable
-private fun DetailSectionCard(
+internal fun DetailSectionCard(
     title: String,
     icon: ImageVector,
     modifier: Modifier = Modifier,

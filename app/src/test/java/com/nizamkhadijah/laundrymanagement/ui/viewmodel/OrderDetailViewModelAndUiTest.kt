@@ -1209,7 +1209,8 @@ class OrderDetailViewModelAndUiTest {
                         onRefreshOrders = orderCreationViewModel::refreshOrdersList,
                         onOpenOrderDetail = orderCreationViewModel::openOrderDetail,
                         onCloseOrderDetail = orderCreationViewModel::closeOrderDetail,
-                        onRetryOrderDetail = orderCreationViewModel::retryOrderDetail
+                        onRetryOrderDetail = orderCreationViewModel::retryOrderDetail,
+                        onRetryOrderProductionProgress = orderCreationViewModel::retryOrderProductionProgress
                     )
                 }
                 LaundryManagementTheme {

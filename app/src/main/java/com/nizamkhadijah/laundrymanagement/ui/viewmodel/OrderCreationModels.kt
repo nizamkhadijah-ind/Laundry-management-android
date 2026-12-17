@@ -10,6 +10,8 @@ import com.nizamkhadijah.laundrymanagement.domain.order.CalculatedOrderPlan
 import com.nizamkhadijah.laundrymanagement.domain.order.CreatedOrder
 import com.nizamkhadijah.laundrymanagement.domain.order.OrderDetail
 import com.nizamkhadijah.laundrymanagement.domain.order.OrderSummaryItem
+import com.nizamkhadijah.laundrymanagement.domain.production.OrderItemProductionStageModel
+import com.nizamkhadijah.laundrymanagement.domain.production.ProductionStageEventModel
 
 data class OrderDraftItemUiState(
     val lineId: String,
@@ -42,6 +44,12 @@ data class OrderCreationUiState(
     val orderDetailError: String? = null,
     val isOrderDetailNotFound: Boolean = false,
     val isOrderDetailVisible: Boolean = false,
+    val productionStages: List<OrderItemProductionStageModel> = emptyList(),
+    val productionEventsByStageId: Map<String, List<ProductionStageEventModel>> = emptyMap(),
+    val isProductionLoading: Boolean = false,
+    val productionLoadError: String? = null,
+    val isProductionPermissionDenied: Boolean = false,
+    val productionDataLoadedForOrderId: String? = null,
     val activeBusinessId: String = "",
     val activeActorId: String = "",
     val draftIdempotencyKey: String = "",

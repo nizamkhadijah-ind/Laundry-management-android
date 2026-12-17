@@ -835,4 +835,28 @@
     <string name="order_detail_adj_direction_deduct">Pengurangan (-)</string>
     <string name="orders_card_open_detail_label">Lihat Detail</string>
     <string name="orders_card_open_detail_cd">Buka detail pesanan %1$s untuk %2$s</string>
+
+    <!-- M5-UI-02A Progres Produksi (Read-Only) -->
+    <string name="order_detail_section_production">Progres Produksi</string>
+    <string name="order_detail_production_loading">Memuat progres produksi…</string>
+    <string name="order_detail_production_error_title">Gagal Memuat Progres Produksi</string>
+    <string name="order_detail_production_permission_title">Akses Tidak Tersedia</string>
+    <string name="order_detail_production_permission_desc">Akses progres produksi tidak tersedia untuk akun Anda.</string>
+    <string name="order_detail_production_empty_title">Belum Ada Tahapan Produksi</string>
+    <string name="order_detail_production_empty_desc">Tahapan produksi untuk pesanan ini belum tersedia.</string>
+    <string name="order_detail_production_item_fallback">Item %1$s</string>
+    <string name="order_detail_production_stage_required">Wajib</string>
+    <string name="order_detail_production_stage_optional">Opsional</string>
+    <string name="order_detail_production_stage_started">Mulai</string>
+    <string name="order_detail_production_stage_completed">Selesai</string>
+    <string name="order_detail_production_stage_status_pending">Menunggu</string>
+    <string name="order_detail_production_stage_status_in_progress">Sedang Diproses</string>
+    <string name="order_detail_production_stage_status_completed">Selesai</string>
+    <string name="order_detail_production_stage_status_skipped">Dilewati</string>
+    <string name="order_detail_production_event_started">Dimulai</string>
+    <string name="order_detail_production_event_completed">Diselesaikan</string>
+    <string name="order_detail_production_event_skipped">Dilewati</string>
+    <string name="order_detail_production_event_reopened">Dibuka Ulang</string>
+    <string name="order_detail_production_latest_event">Aktivitas terakhir: %1$s • %2$s</string>
+    <string name="order_detail_production_event_note">Catatan: %1$s</string>
 </resources>

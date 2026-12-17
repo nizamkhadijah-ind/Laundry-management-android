@@ -159,6 +159,7 @@ data class OrderCreationUiActions(
     val onOpenOrderDetail: (String) -> Unit = {},
     val onCloseOrderDetail: () -> Unit = {},
     val onRetryOrderDetail: () -> Unit = {},
+    val onRetryOrderProductionProgress: () -> Unit = {},
     val onOpenCreateOrder: () -> Unit = {},
     val onStartAnotherOrder: () -> Unit = {},
     val onCloseCreateOrder: () -> Unit = {},

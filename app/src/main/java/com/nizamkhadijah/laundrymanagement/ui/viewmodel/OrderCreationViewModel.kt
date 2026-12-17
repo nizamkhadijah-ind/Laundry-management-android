@@ -32,6 +32,11 @@ import com.nizamkhadijah.laundrymanagement.domain.order.OrderListResult
 import com.nizamkhadijah.laundrymanagement.domain.order.OrderReadRepository
 import com.nizamkhadijah.laundrymanagement.domain.order.OrderSummaryItem
 import com.nizamkhadijah.laundrymanagement.domain.order.ResolvedOrderItemMaster
+import com.nizamkhadijah.laundrymanagement.domain.production.OrderItemProductionStageModel
+import com.nizamkhadijah.laundrymanagement.domain.production.OrderProductionDetailResult
+import com.nizamkhadijah.laundrymanagement.domain.production.ProductionAuthFailureReason
+import com.nizamkhadijah.laundrymanagement.domain.production.ProductionStageEventModel
+import com.nizamkhadijah.laundrymanagement.domain.production.ProductionStageRepository
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.CancellationException
@@ -49,7 +54,8 @@ class OrderCreationViewModel(
     private val orderCreationCalculator: OrderCreationCalculator,
     private val orderCreationRepository: OrderCreationRepository,
     private val orderReadRepository: OrderReadRepository? = null,
-    private val uuidProvider: () -> String = { UUID.randomUUID().toString() }
+    private val uuidProvider: () -> String = { UUID.randomUUID().toString() },
+    private val productionStageRepository: ProductionStageRepository? = null
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(OrderCreationUiState())
@@ -59,6 +65,7 @@ class OrderCreationViewModel(
     private val catalogLoadVersion = AtomicLong(0L)
     private val ordersLoadVersion = AtomicLong(0L)
     private val orderDetailVersion = AtomicLong(0L)
+    private val productionLoadVersion = AtomicLong(0L)
     private val submitVersion = AtomicLong(0L)
 
     private var customerSearchJob: Job? = null
@@ -66,6 +73,7 @@ class OrderCreationViewModel(
     private var catalogLoadJob: Job? = null
     private var ordersLoadJob: Job? = null
     private var orderDetailJob: Job? = null
+    private var productionLoadJob: Job? = null
     private var submitJob: Job? = null
 
     @Volatile
@@ -172,11 +180,14 @@ class OrderCreationViewModel(
 
     fun openOrderDetail(orderId: String) {
         loadOrderDetail(orderId)
+        loadOrderProductionProgress(orderId)
     }
 
     fun closeOrderDetail() {
         orderDetailVersion.incrementAndGet()
         orderDetailJob?.cancel()
+        productionLoadVersion.incrementAndGet()
+        productionLoadJob?.cancel()
         _uiState.update {
             it.copy(
                 selectedOrderId = null,
@@ -184,7 +195,13 @@ class OrderCreationViewModel(
                 isOrderDetailLoading = false,
                 orderDetailError = null,
                 isOrderDetailNotFound = false,
-                isOrderDetailVisible = false
+                isOrderDetailVisible = false,
+                productionStages = emptyList(),
+                productionEventsByStageId = emptyMap(),
+                isProductionLoading = false,
+                productionLoadError = null,
+                isProductionPermissionDenied = false,
+                productionDataLoadedForOrderId = null
             )
         }
     }
@@ -192,6 +209,178 @@ class OrderCreationViewModel(
     fun retryOrderDetail() {
         val orderId = _uiState.value.selectedOrderId ?: return
         loadOrderDetail(orderId)
+    }
+
+    fun retryOrderProductionProgress() {
+        val current = _uiState.value
+        if (!current.isOrderDetailVisible) return
+        val orderId = current.selectedOrderId?.takeIf { it.isNotBlank() } ?: return
+        loadOrderProductionProgress(orderId)
+    }
+
+    fun loadOrderProductionProgress(orderId: String) {
+        val targetOrderId = orderId
+        val version = productionLoadVersion.incrementAndGet()
+        productionLoadJob?.cancel()
+        _uiState.update {
+            it.copy(
+                productionStages = emptyList(),
+                productionEventsByStageId = emptyMap(),
+                isProductionLoading = true,
+                productionLoadError = null,
+                isProductionPermissionDenied = false,
+                productionDataLoadedForOrderId = null
+            )
+        }
+
+        val repo = productionStageRepository
+        if (repo == null) {
+            _uiState.update {
+                it.copy(
+                    isProductionLoading = false,
+                    productionLoadError = null,
+                    isProductionPermissionDenied = false,
+                    productionDataLoadedForOrderId = null
+                )
+            }
+            return
+        }
+
+        productionLoadJob = viewModelScope.launch {
+            try {
+                val result = repo.getOrderProductionDetail(targetOrderId)
+                if (productionLoadVersion.get() != version) return@launch
+                when (result) {
+                    is OrderProductionDetailResult.Success -> {
+                        _uiState.update { current ->
+                            if (!current.isOrderDetailVisible || current.selectedOrderId != targetOrderId) {
+                                return@update current
+                            }
+                            if (result.orderId != targetOrderId) {
+                                return@update current
+                            }
+                            val activeBiz = current.activeBusinessId
+                            if (activeBiz.isNotEmpty() && result.stages.any { it.businessId != activeBiz }) {
+                                return@update current.copy(
+                                    productionStages = emptyList(),
+                                    productionEventsByStageId = emptyMap(),
+                                    isProductionLoading = false,
+                                    productionLoadError = null,
+                                    isProductionPermissionDenied = false,
+                                    productionDataLoadedForOrderId = null
+                                )
+                            }
+                            val sortedStages = result.stages.sortedWith(
+                                compareBy<OrderItemProductionStageModel> { it.sequenceNumber }
+                                    .thenBy { it.orderItemId }
+                                    .thenBy { it.id }
+                            )
+                            val validStageIds = sortedStages.mapTo(HashSet()) { it.id }
+                            val sanitizedEvents = buildMap<String, List<ProductionStageEventModel>> {
+                                result.eventsByStageId.forEach { (stageId, events) ->
+                                    if (stageId in validStageIds) {
+                                        val filtered = events
+                                            .filter { event ->
+                                                event.orderItemProductionStageId == stageId &&
+                                                    (activeBiz.isEmpty() || event.businessId == activeBiz)
+                                            }
+                                            .sortedWith(
+                                                compareBy<ProductionStageEventModel> { it.createdAt }
+                                                    .thenBy { it.id }
+                                            )
+                                        if (filtered.isNotEmpty()) {
+                                            put(stageId, filtered)
+                                        }
+                                    }
+                                }
+                            }
+                            current.copy(
+                                productionStages = sortedStages,
+                                productionEventsByStageId = sanitizedEvents,
+                                isProductionLoading = false,
+                                productionLoadError = null,
+                                isProductionPermissionDenied = false,
+                                productionDataLoadedForOrderId = targetOrderId
+                            )
+                        }
+                    }
+                    OrderProductionDetailResult.NotFound -> {
+                        _uiState.update { current ->
+                            if (!current.isOrderDetailVisible || current.selectedOrderId != targetOrderId) {
+                                return@update current
+                            }
+                            current.copy(
+                                productionStages = emptyList(),
+                                productionEventsByStageId = emptyMap(),
+                                isProductionLoading = false,
+                                productionLoadError = null,
+                                isProductionPermissionDenied = false,
+                                productionDataLoadedForOrderId = null
+                            )
+                        }
+                    }
+                    is OrderProductionDetailResult.AuthorizationFailure -> {
+                        val isPermissionDenied =
+                            result.reason == ProductionAuthFailureReason.PERMISSION_DENIED ||
+                                result.reason == ProductionAuthFailureReason.OWNER_ONLY_REQUIRED
+                        val safeMessage = when (result.reason) {
+                            ProductionAuthFailureReason.PERMISSION_DENIED,
+                            ProductionAuthFailureReason.OWNER_ONLY_REQUIRED ->
+                                "Akses progres produksi tidak tersedia untuk akun Anda."
+                            ProductionAuthFailureReason.UNAUTHENTICATED_SESSION,
+                            ProductionAuthFailureReason.INVALID_SESSION ->
+                                "Sesi login tidak aktif. Silakan masuk ulang."
+                        }
+                        _uiState.update { current ->
+                            if (!current.isOrderDetailVisible || current.selectedOrderId != targetOrderId) {
+                                return@update current
+                            }
+                            current.copy(
+                                productionStages = emptyList(),
+                                productionEventsByStageId = emptyMap(),
+                                isProductionLoading = false,
+                                productionLoadError = safeMessage,
+                                isProductionPermissionDenied = isPermissionDenied,
+                                productionDataLoadedForOrderId = null
+                            )
+                        }
+                    }
+                    is OrderProductionDetailResult.DatabaseError -> {
+                        _uiState.update { current ->
+                            if (!current.isOrderDetailVisible || current.selectedOrderId != targetOrderId) {
+                                return@update current
+                            }
+                            current.copy(
+                                productionStages = emptyList(),
+                                productionEventsByStageId = emptyMap(),
+                                isProductionLoading = false,
+                                productionLoadError = "Gagal memuat progres produksi. Silakan coba lagi.",
+                                isProductionPermissionDenied = false,
+                                productionDataLoadedForOrderId = null
+                            )
+                        }
+                    }
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                if (productionLoadVersion.get() == version) {
+                    _uiState.update { current ->
+                        if (!current.isOrderDetailVisible || current.selectedOrderId != targetOrderId) {
+                            return@update current
+                        }
+                        current.copy(
+                            productionStages = emptyList(),
+                            productionEventsByStageId = emptyMap(),
+                            isProductionLoading = false,
+                            productionLoadError = "Gagal memuat progres produksi. Silakan coba lagi.",
+                            isProductionPermissionDenied = false,
+                            productionDataLoadedForOrderId = null
+                        )
+                    }
+                }
+            }
+        }
     }
 
     private fun loadOrderDetail(orderId: String) {
@@ -910,12 +1099,14 @@ class OrderCreationViewModel(
         catalogLoadVersion.incrementAndGet()
         ordersLoadVersion.incrementAndGet()
         orderDetailVersion.incrementAndGet()
+        productionLoadVersion.incrementAndGet()
         submitVersion.incrementAndGet()
         customerSearchJob?.cancel()
         customerLoadJob?.cancel()
         catalogLoadJob?.cancel()
         ordersLoadJob?.cancel()
         orderDetailJob?.cancel()
+        productionLoadJob?.cancel()
         submitJob?.cancel()
         submissionInFlight = false
         _uiState.value = OrderCreationUiState()
@@ -927,6 +1118,7 @@ class OrderCreationViewModel(
         catalogLoadJob?.cancel()
         ordersLoadJob?.cancel()
         orderDetailJob?.cancel()
+        productionLoadJob?.cancel()
         submitJob?.cancel()
         submissionInFlight = false
         super.onCleared()
@@ -1444,7 +1636,8 @@ class OrderCreationViewModel(
         private val serviceCatalogRepositoryProvider: () -> ServiceCatalogRepository,
         private val orderCreationCalculatorProvider: () -> OrderCreationCalculator,
         private val orderCreationRepositoryProvider: () -> OrderCreationRepository,
-        private val orderReadRepositoryProvider: (() -> OrderReadRepository)? = null
+        private val orderReadRepositoryProvider: (() -> OrderReadRepository)? = null,
+        private val productionStageRepositoryProvider: (() -> ProductionStageRepository)? = null
     ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T {
@@ -1456,7 +1649,8 @@ class OrderCreationViewModel(
                 serviceCatalogRepository = serviceCatalogRepositoryProvider(),
                 orderCreationCalculator = orderCreationCalculatorProvider(),
                 orderCreationRepository = orderCreationRepositoryProvider(),
-                orderReadRepository = orderReadRepositoryProvider?.invoke()
+                orderReadRepository = orderReadRepositoryProvider?.invoke(),
+                productionStageRepository = productionStageRepositoryProvider?.invoke()
             ) as T
         }
     }

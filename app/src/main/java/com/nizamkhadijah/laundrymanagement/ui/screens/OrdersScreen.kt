@@ -85,6 +85,7 @@ fun OrdersScreen(
             uiState = orderCreationUiState,
             onBack = orderCreationUiActions.onCloseOrderDetail,
             onRetry = orderCreationUiActions.onRetryOrderDetail,
+            onRetryProduction = orderCreationUiActions.onRetryOrderProductionProgress,
             modifier = modifier
         )
         return
@@ -326,11 +327,8 @@ private fun OrderSummaryCard(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(
-                    text = order.orderNumber,
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.primary,
+                FormattedOrderNumberText(
+                    orderNumber = order.orderNumber,
                     modifier = Modifier
                         .weight(1f, fill = false)
                         .padding(end = 8.dp)

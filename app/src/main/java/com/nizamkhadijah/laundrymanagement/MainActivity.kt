@@ -84,7 +84,8 @@ class MainActivity : ComponentActivity() {
             serviceCatalogRepositoryProvider = { container.serviceCatalogRepository },
             orderCreationCalculatorProvider = { container.orderCreationCalculator },
             orderCreationRepositoryProvider = { container.orderCreationRepository },
-            orderReadRepositoryProvider = { container.orderReadRepository }
+            orderReadRepositoryProvider = { container.orderReadRepository },
+            productionStageRepositoryProvider = { container.productionStageRepository }
         )
     }
     private val appShellViewModel: AppShellViewModel by viewModels()
@@ -373,6 +374,10 @@ class MainActivity : ComponentActivity() {
                                 onRetryOrderDetail = {
                                     onboardingViewModel.onUserInteraction()
                                     orderCreationViewModel.retryOrderDetail()
+                                },
+                                onRetryOrderProductionProgress = {
+                                    onboardingViewModel.onUserInteraction()
+                                    orderCreationViewModel.retryOrderProductionProgress()
                                 },
                                 onOpenCreateOrder = {
                                     onboardingViewModel.onUserInteraction()
