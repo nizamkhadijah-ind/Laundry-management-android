@@ -23,6 +23,7 @@ import com.nizamkhadijah.laundrymanagement.domain.model.ServiceVariant
 import com.nizamkhadijah.laundrymanagement.domain.model.VariantAdjustmentType
 import com.nizamkhadijah.laundrymanagement.domain.model.VariantPricingMode
 import com.nizamkhadijah.laundrymanagement.domain.model.WeightRoundingMode
+import com.nizamkhadijah.laundrymanagement.domain.production.OrderHandoverModel
 import com.nizamkhadijah.laundrymanagement.domain.production.QcFindingSeverity
 import com.nizamkhadijah.laundrymanagement.domain.production.QcFindingType
 import com.nizamkhadijah.laundrymanagement.domain.production.QualityCheckFindingModel
@@ -189,6 +190,29 @@ data class OrderCreationUiActions(
     val onConfirmPackingReady: () -> Unit = {},
     val onRetryFailedQcAction: () -> Unit = {},
     val onDismissQcFeedback: () -> Unit = {},
+    val onRetryOrderHandoverSummary: () -> Unit = {},
+    val onOpenExecuteHandoverDialog: () -> Unit = {},
+    val onDismissExecuteHandoverDialog: () -> Unit = {},
+    val onToggleExecuteHandoverItem: (String, Boolean) -> Unit = { _, _ -> },
+    val onUpdateExecuteHandoverItemQuantity: (String, String) -> Unit = { _, _ -> },
+    val onUpdateExecuteHandoverRecipientName: (String) -> Unit = {},
+    val onUpdateExecuteHandoverRecipientRelation: (String) -> Unit = {},
+    val onUpdateExecuteHandoverNotes: (String) -> Unit = {},
+    val onToggleExecuteHandoverPaymentOverride: (Boolean) -> Unit = {},
+    val onUpdateExecuteHandoverOverrideReason: (String) -> Unit = {},
+    val onProceedToExecuteHandoverConfirmation: () -> Unit = {},
+    val onBackToExecuteHandoverForm: () -> Unit = {},
+    val onRegenerateHandoverIdempotencyKey: () -> Unit = {},
+    val onSubmitExecuteHandover: () -> Unit = {},
+    val onOpenCancelHandoverDialog: (OrderHandoverModel) -> Unit = {},
+    val onDismissCancelHandoverDialog: () -> Unit = {},
+    val onUpdateCancelHandoverReason: (String) -> Unit = {},
+    val onProceedToCancelHandoverConfirmation: () -> Unit = {},
+    val onBackToCancelHandoverForm: () -> Unit = {},
+    val onRegenerateCancelHandoverIdempotencyKey: () -> Unit = {},
+    val onSubmitCancelHandover: () -> Unit = {},
+    val onRetryFailedHandoverAction: () -> Unit = {},
+    val onDismissHandoverFeedback: () -> Unit = {},
     val onOpenCreateOrder: () -> Unit = {},
     val onStartAnotherOrder: () -> Unit = {},
     val onCloseCreateOrder: () -> Unit = {},

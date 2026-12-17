@@ -37,6 +37,9 @@ import com.nizamkhadijah.laundrymanagement.domain.order.OrderStatus
 import com.nizamkhadijah.laundrymanagement.domain.order.OrderSummaryItem
 import com.nizamkhadijah.laundrymanagement.domain.order.ResolvedOrderItemMaster
 import com.nizamkhadijah.laundrymanagement.domain.production.CanonicalMediumStage
+import com.nizamkhadijah.laundrymanagement.domain.production.HandoverPolicyStore
+import com.nizamkhadijah.laundrymanagement.domain.production.OrderHandoverModel
+import com.nizamkhadijah.laundrymanagement.domain.production.OrderHandoverRepository
 import com.nizamkhadijah.laundrymanagement.domain.production.OrderItemProductionStageModel
 import com.nizamkhadijah.laundrymanagement.domain.production.OrderItemStageStatus
 import com.nizamkhadijah.laundrymanagement.domain.production.OrderProductionDetailResult
@@ -70,7 +73,9 @@ class OrderCreationViewModel(
     private val uuidProvider: () -> String = { UUID.randomUUID().toString() },
     private val productionStageRepository: ProductionStageRepository? = null,
     private val userPermissionRepository: UserPermissionRepository? = null,
-    private val qualityControlRepository: QualityControlRepository? = null
+    private val qualityControlRepository: QualityControlRepository? = null,
+    private val orderHandoverRepository: OrderHandoverRepository? = null,
+    private val handoverPolicyStore: HandoverPolicyStore? = null
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(OrderCreationUiState())
@@ -99,6 +104,20 @@ class OrderCreationViewModel(
     @Volatile
     private var stageMutationInFlight: Boolean = false
 
+    private val handoverCoordinator by lazy {
+        OrderHandoverCoordinator(
+            scope = viewModelScope,
+            uiState = _uiState,
+            orderHandoverRepository = orderHandoverRepository,
+            handoverPolicyStore = handoverPolicyStore,
+            productionStageRepository = productionStageRepository,
+            qualityControlRepository = qualityControlRepository,
+            orderReadRepository = orderReadRepository,
+            userPermissionRepository = userPermissionRepository,
+            uuidProvider = uuidProvider
+        )
+    }
+
     private val qcCoordinator by lazy {
         OrderQcCoordinator(
             scope = viewModelScope,
@@ -107,7 +126,12 @@ class OrderCreationViewModel(
             productionStageRepository = productionStageRepository,
             orderReadRepository = orderReadRepository,
             userPermissionRepository = userPermissionRepository,
-            uuidProvider = uuidProvider
+            uuidProvider = uuidProvider,
+            onOrderStateMutated = { mutatedOrderId ->
+                if (orderHandoverRepository != null) {
+                    handoverCoordinator.loadHandoverSummaryForOrder(mutatedOrderId)
+                }
+            }
         )
     }
 
@@ -219,9 +243,11 @@ class OrderCreationViewModel(
         productionMutationJob?.cancel()
         stageMutationInFlight = false
         qcCoordinator.cancelMutationsForOrderSwitch()
+        handoverCoordinator.cancelMutationsForOrderSwitch()
         loadOrderDetail(orderId)
         loadOrderProductionProgress(orderId)
         qcCoordinator.loadQualityChecksForOrder(orderId)
+        handoverCoordinator.loadHandoverSummaryForOrder(orderId)
     }
 
     fun closeOrderDetail() {
@@ -233,6 +259,7 @@ class OrderCreationViewModel(
         productionMutationJob?.cancel()
         stageMutationInFlight = false
         qcCoordinator.cancelAndResetAll()
+        handoverCoordinator.cancelAndResetAll()
         _uiState.update {
             it.copy(
                 selectedOrderId = null,
@@ -274,7 +301,25 @@ class OrderCreationViewModel(
                 packingGateBlockers = emptyList(),
                 packingGateErrorMessage = null,
                 lastConfirmedPackingResult = null,
-                lastFailedQcAction = null
+                lastFailedQcAction = null,
+                isHandoverAvailable = false,
+                handovers = emptyList(),
+                itemRemaining = emptyList(),
+                isPartialHandoverEnabled = false,
+                isHandoverLoading = false,
+                handoverLoadError = null,
+                isHandoverPermissionDenied = false,
+                handoverDataLoadedForOrderId = null,
+                canExecuteHandover = false,
+                canCancelHandover = false,
+                canOverrideHandoverPayment = false,
+                executeHandoverDialog = null,
+                isExecutingHandover = false,
+                cancelHandoverDialog = null,
+                cancellingHandoverId = null,
+                handoverActionError = null,
+                handoverActionSuccessMessage = null,
+                lastFailedHandoverAction = null
             )
         }
     }
@@ -324,6 +369,46 @@ class OrderCreationViewModel(
     fun confirmPackingReady() = qcCoordinator.confirmPackingReady()
     fun retryFailedQcAction() = qcCoordinator.retryFailedQcAction()
     fun dismissQcFeedback() = qcCoordinator.dismissQcFeedback()
+
+    fun retryOrderHandoverSummary() {
+        val current = _uiState.value
+        if (!current.isOrderDetailVisible) return
+        val orderId = current.selectedOrderId?.takeIf { it.isNotBlank() } ?: return
+        handoverCoordinator.loadHandoverSummaryForOrder(orderId)
+    }
+
+    fun openExecuteHandoverDialog() = handoverCoordinator.openExecuteHandoverDialog()
+    fun dismissExecuteHandoverDialog() = handoverCoordinator.dismissExecuteHandoverDialog()
+    fun toggleExecuteHandoverItem(orderItemId: String, selected: Boolean) =
+        handoverCoordinator.toggleExecuteHandoverItem(orderItemId, selected)
+    fun updateExecuteHandoverItemQuantity(orderItemId: String, rawQuantity: String) =
+        handoverCoordinator.updateExecuteHandoverItemQuantity(orderItemId, rawQuantity)
+    fun updateExecuteHandoverRecipientName(name: String) =
+        handoverCoordinator.updateExecuteHandoverRecipientName(name)
+    fun updateExecuteHandoverRecipientRelation(relation: String) =
+        handoverCoordinator.updateExecuteHandoverRecipientRelation(relation)
+    fun updateExecuteHandoverNotes(notes: String) =
+        handoverCoordinator.updateExecuteHandoverNotes(notes)
+    fun toggleExecuteHandoverPaymentOverride(enabled: Boolean) =
+        handoverCoordinator.toggleExecuteHandoverPaymentOverride(enabled)
+    fun updateExecuteHandoverOverrideReason(reason: String) =
+        handoverCoordinator.updateExecuteHandoverOverrideReason(reason)
+    fun proceedToExecuteHandoverConfirmation() = handoverCoordinator.proceedToExecuteHandoverConfirmation()
+    fun backToExecuteHandoverForm() = handoverCoordinator.backToExecuteHandoverForm()
+    fun regenerateHandoverIdempotencyKey() = handoverCoordinator.regenerateHandoverIdempotencyKey()
+    fun submitExecuteHandover() = handoverCoordinator.submitExecuteHandover()
+
+    fun openCancelHandoverDialog(handover: OrderHandoverModel) =
+        handoverCoordinator.openCancelHandoverDialog(handover)
+    fun dismissCancelHandoverDialog() = handoverCoordinator.dismissCancelHandoverDialog()
+    fun updateCancelHandoverReason(reason: String) = handoverCoordinator.updateCancelHandoverReason(reason)
+    fun proceedToCancelHandoverConfirmation() = handoverCoordinator.proceedToCancelHandoverConfirmation()
+    fun backToCancelHandoverForm() = handoverCoordinator.backToCancelHandoverForm()
+    fun regenerateCancelHandoverIdempotencyKey() = handoverCoordinator.regenerateCancelHandoverIdempotencyKey()
+    fun submitCancelHandover() = handoverCoordinator.submitCancelHandover()
+
+    fun retryFailedHandoverAction() = handoverCoordinator.retryFailedHandoverAction()
+    fun dismissHandoverFeedback() = handoverCoordinator.dismissHandoverFeedback()
 
     fun startProductionStage(stageId: String) {
         executeProductionStageTransition(
@@ -1204,6 +1289,9 @@ class OrderCreationViewModel(
 
     fun openCreateOrder(activeUser: User?) {
         if (submissionInFlight) return
+        customerSearchJob?.cancel()
+        customerLoadJob?.cancel()
+        customerLoadVersion.incrementAndGet()
         val businessId = activeUser?.businessId?.trim().orEmpty()
         val actorId = activeUser?.id?.trim().orEmpty()
         val resolvedRole = activeUser?.role
@@ -1217,6 +1305,13 @@ class OrderCreationViewModel(
                 activeActorRole = resolvedRole ?: current.activeActorRole,
                 draftIdempotencyKey = uuidProvider(),
                 customerSearchQuery = "",
+                customers = emptyList(),
+                customersPage = 0,
+                hasMoreCustomers = false,
+                isCustomersLoading = false,
+                isCustomersLoadingMore = false,
+                isCustomerPermissionDenied = false,
+                customersErrorMessage = null,
                 selectedCustomer = null,
                 isCustomerPickerExpanded = true,
                 draftItems = listOf(OrderDraftItemUiState(lineId = uuidProvider())),
@@ -1230,17 +1325,26 @@ class OrderCreationViewModel(
                 submissionSuccess = null
             )
         }
-        loadActiveCustomers(reset = true)
         loadActiveCatalog()
     }
 
     fun startAnotherOrder() {
         if (submissionInFlight) return
+        customerSearchJob?.cancel()
+        customerLoadJob?.cancel()
+        customerLoadVersion.incrementAndGet()
         _uiState.update { current ->
             current.copy(
                 isCreatingOrder = true,
                 draftIdempotencyKey = uuidProvider(),
                 customerSearchQuery = "",
+                customers = emptyList(),
+                customersPage = 0,
+                hasMoreCustomers = false,
+                isCustomersLoading = false,
+                isCustomersLoadingMore = false,
+                isCustomerPermissionDenied = false,
+                customersErrorMessage = null,
                 selectedCustomer = null,
                 isCustomerPickerExpanded = true,
                 draftItems = listOf(OrderDraftItemUiState(lineId = uuidProvider())),
@@ -1254,7 +1358,6 @@ class OrderCreationViewModel(
                 submissionSuccess = null
             )
         }
-        loadActiveCustomers(reset = true)
         loadActiveCatalog()
     }
 
@@ -1269,6 +1372,13 @@ class OrderCreationViewModel(
             current.copy(
                 isCreatingOrder = false,
                 customerSearchQuery = "",
+                customers = emptyList(),
+                customersPage = 0,
+                hasMoreCustomers = false,
+                isCustomersLoading = false,
+                isCustomersLoadingMore = false,
+                isCustomerPermissionDenied = false,
+                customersErrorMessage = null,
                 selectedCustomer = null,
                 isCustomerPickerExpanded = true,
                 draftItems = emptyList(),
@@ -1286,16 +1396,47 @@ class OrderCreationViewModel(
     }
 
     fun retryLoadCustomers() {
+        if (_uiState.value.customerSearchQuery.trim().isEmpty()) {
+            clearCustomerSearchResults()
+            return
+        }
         loadActiveCustomers(reset = true)
     }
 
     fun loadMoreCustomers() {
         val state = _uiState.value
-        if (state.isCustomersLoading || state.isCustomersLoadingMore || !state.hasMoreCustomers) return
+        if (state.customerSearchQuery.trim().isEmpty() ||
+            state.isCustomersLoading ||
+            state.isCustomersLoadingMore ||
+            !state.hasMoreCustomers
+        ) {
+            return
+        }
         loadActiveCustomers(reset = false)
     }
 
     fun onCustomerSearchQueryChange(query: String) {
+        customerSearchJob?.cancel()
+        customerLoadJob?.cancel()
+        customerLoadVersion.incrementAndGet()
+        val trimmed = query.trim()
+        if (trimmed.isEmpty()) {
+            _uiState.update {
+                it.copy(
+                    customerSearchQuery = query,
+                    isCustomerPickerExpanded = true,
+                    customers = emptyList(),
+                    customersPage = 0,
+                    hasMoreCustomers = false,
+                    isCustomersLoading = false,
+                    isCustomersLoadingMore = false,
+                    isCustomerPermissionDenied = false,
+                    customersErrorMessage = null,
+                    submitErrorMessage = null
+                )
+            }
+            return
+        }
         _uiState.update {
             it.copy(
                 customerSearchQuery = query,
@@ -1303,10 +1444,11 @@ class OrderCreationViewModel(
                 submitErrorMessage = null
             )
         }
-        customerSearchJob?.cancel()
         customerSearchJob = viewModelScope.launch {
             delay(200L)
-            loadActiveCustomers(reset = true)
+            if (_uiState.value.customerSearchQuery.trim().isNotEmpty()) {
+                loadActiveCustomers(reset = true)
+            }
         }
     }
 
@@ -1824,6 +1966,7 @@ class OrderCreationViewModel(
         submissionInFlight = false
         stageMutationInFlight = false
         qcCoordinator.cancelAndResetAll()
+        handoverCoordinator.cancelAndResetAll()
         _uiState.value = OrderCreationUiState()
     }
 
@@ -1839,13 +1982,34 @@ class OrderCreationViewModel(
         submissionInFlight = false
         stageMutationInFlight = false
         qcCoordinator.cancelAndResetAll()
+        handoverCoordinator.cancelAndResetAll()
         super.onCleared()
+    }
+
+    private fun clearCustomerSearchResults() {
+        customerLoadJob?.cancel()
+        customerLoadVersion.incrementAndGet()
+        _uiState.update {
+            it.copy(
+                customers = emptyList(),
+                customersPage = 0,
+                hasMoreCustomers = false,
+                isCustomersLoading = false,
+                isCustomersLoadingMore = false,
+                isCustomerPermissionDenied = false,
+                customersErrorMessage = null
+            )
+        }
     }
 
     private fun loadActiveCustomers(reset: Boolean) {
         val currentState = _uiState.value
         val targetPage = if (reset) 0 else currentState.customersPage + 1
         val query = currentState.customerSearchQuery.trim()
+        if (query.isEmpty()) {
+            clearCustomerSearchResults()
+            return
+        }
         val version = customerLoadVersion.incrementAndGet()
         customerLoadJob?.cancel()
 
@@ -1866,12 +2030,19 @@ class OrderCreationViewModel(
                     page = targetPage,
                     pageSize = CustomerRepository.DEFAULT_PAGE_SIZE
                 )
-                if (customerLoadVersion.get() != version) return@launch
+                if (customerLoadVersion.get() != version ||
+                    _uiState.value.customerSearchQuery.trim() != query
+                ) {
+                    return@launch
+                }
 
                 when (result) {
                     is CustomerPageResult.Success -> {
                         val activeOnly = result.page.items.filter { it.status == CustomerStatus.ACTIVE }
                         _uiState.update { state ->
+                            if (state.customerSearchQuery.trim() != query) {
+                                return@update state
+                            }
                             val combined = if (reset) {
                                 activeOnly
                             } else {
@@ -2357,7 +2528,9 @@ class OrderCreationViewModel(
         private val orderReadRepositoryProvider: (() -> OrderReadRepository)? = null,
         private val productionStageRepositoryProvider: (() -> ProductionStageRepository)? = null,
         private val userPermissionRepositoryProvider: (() -> UserPermissionRepository)? = null,
-        private val qualityControlRepositoryProvider: (() -> QualityControlRepository)? = null
+        private val qualityControlRepositoryProvider: (() -> QualityControlRepository)? = null,
+        private val orderHandoverRepositoryProvider: (() -> OrderHandoverRepository)? = null,
+        private val handoverPolicyStoreProvider: (() -> HandoverPolicyStore)? = null
     ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T {
@@ -2372,7 +2545,9 @@ class OrderCreationViewModel(
                 orderReadRepository = orderReadRepositoryProvider?.invoke(),
                 productionStageRepository = productionStageRepositoryProvider?.invoke(),
                 userPermissionRepository = userPermissionRepositoryProvider?.invoke(),
-                qualityControlRepository = qualityControlRepositoryProvider?.invoke()
+                qualityControlRepository = qualityControlRepositoryProvider?.invoke(),
+                orderHandoverRepository = orderHandoverRepositoryProvider?.invoke(),
+                handoverPolicyStore = handoverPolicyStoreProvider?.invoke()
             ) as T
         }
     }

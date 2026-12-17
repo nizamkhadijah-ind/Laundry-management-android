@@ -12,6 +12,8 @@ import com.nizamkhadijah.laundrymanagement.domain.order.CreatedOrder
 import com.nizamkhadijah.laundrymanagement.domain.order.OrderDetail
 import com.nizamkhadijah.laundrymanagement.domain.order.OrderStatus
 import com.nizamkhadijah.laundrymanagement.domain.order.OrderSummaryItem
+import com.nizamkhadijah.laundrymanagement.domain.production.OrderHandoverModel
+import com.nizamkhadijah.laundrymanagement.domain.production.OrderItemHandoverRemaining
 import com.nizamkhadijah.laundrymanagement.domain.production.OrderItemProductionStageModel
 import com.nizamkhadijah.laundrymanagement.domain.production.PackingConfirmationResult
 import com.nizamkhadijah.laundrymanagement.domain.production.PackingGateBlocker
@@ -94,6 +96,24 @@ data class OrderCreationUiState(
     val packingGateErrorMessage: String? = null,
     val lastConfirmedPackingResult: PackingConfirmationResult.Confirmed? = null,
     val lastFailedQcAction: QcRetryableAction? = null,
+    val isHandoverAvailable: Boolean = false,
+    val handovers: List<OrderHandoverModel> = emptyList(),
+    val itemRemaining: List<OrderItemHandoverRemaining> = emptyList(),
+    val isPartialHandoverEnabled: Boolean = false,
+    val isHandoverLoading: Boolean = false,
+    val handoverLoadError: String? = null,
+    val isHandoverPermissionDenied: Boolean = false,
+    val handoverDataLoadedForOrderId: String? = null,
+    val canExecuteHandover: Boolean = false,
+    val canCancelHandover: Boolean = false,
+    val canOverrideHandoverPayment: Boolean = false,
+    val executeHandoverDialog: ExecuteHandoverDialogState? = null,
+    val isExecutingHandover: Boolean = false,
+    val cancelHandoverDialog: CancelHandoverDialogState? = null,
+    val cancellingHandoverId: String? = null,
+    val handoverActionError: String? = null,
+    val handoverActionSuccessMessage: String? = null,
+    val lastFailedHandoverAction: HandoverRetryableAction? = null,
     val activeBusinessId: String = "",
     val activeActorId: String = "",
     val activeActorRole: UserRole? = null,

@@ -485,6 +485,9 @@ class M3B7EndToEndAndM2IntegrationTest {
         vm.syncSessionContext(ownerUser)
         vm.openCreateOrder(ownerUser)
         advanceUntilIdle()
+        assertTrue(vm.uiState.value.customers.isEmpty())
+        vm.onCustomerSearchQueryChange("Pelanggan Walk-In")
+        advanceUntilIdle()
 
         assertEquals(1, vm.uiState.value.customers.size)
         vm.selectCustomer(vm.uiState.value.customers.single())
@@ -551,6 +554,8 @@ class M3B7EndToEndAndM2IntegrationTest {
         val lotId = seedPartnerCreditInfrastructure(businessId = bizId, creditsGranted = 3L)
 
         vm.startAnotherOrder()
+        advanceUntilIdle()
+        vm.onCustomerSearchQueryChange("Pelanggan Walk-In")
         advanceUntilIdle()
         vm.selectCustomer(vm.uiState.value.customers.single())
         val pcLine = vm.uiState.value.draftItems.single().lineId
@@ -729,6 +734,8 @@ class M3B7EndToEndAndM2IntegrationTest {
 
         // Both VM and Repo reject archived customer for NEW order
         vm.startAnotherOrder()
+        advanceUntilIdle()
+        vm.onCustomerSearchQueryChange("Ani")
         advanceUntilIdle()
         assertTrue("Archived customer must not appear in active picker", vm.uiState.value.customers.none { it.id == custA.id })
         vm.selectCustomer(archivedCust)

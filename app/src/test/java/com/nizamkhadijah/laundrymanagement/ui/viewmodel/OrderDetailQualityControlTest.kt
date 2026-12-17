@@ -768,7 +768,7 @@ class OrderDetailQualityControlTest {
             val listAnnotated = listOrderNum.config[SemanticsProperties.Text].single()
             assertTrue(listAnnotated.spanStyles.isEmpty())
             val listLayout = getTextLayoutResult(listOrderNum)
-            assertEquals(12.sp, listLayout.layoutInput.style.fontSize)
+            assertEquals(11.sp, listLayout.layoutInput.style.fontSize)
             assertEquals(FontWeight.Normal, listLayout.layoutInput.style.fontWeight)
 
             // Open detail
@@ -778,7 +778,7 @@ class OrderDetailQualityControlTest {
             val detailRoot = getUnmergedRoot(composeView)
             val detailOrderNum = findNodeByTag(detailRoot, "order_detail_order_number")!!
             val detailLayout = getTextLayoutResult(detailOrderNum)
-            assertEquals(12.sp, detailLayout.layoutInput.style.fontSize)
+            assertEquals(11.sp, detailLayout.layoutInput.style.fontSize)
             assertEquals(FontWeight.Normal, detailLayout.layoutInput.style.fontWeight)
 
             // Check QC card + scroll down to Packing card

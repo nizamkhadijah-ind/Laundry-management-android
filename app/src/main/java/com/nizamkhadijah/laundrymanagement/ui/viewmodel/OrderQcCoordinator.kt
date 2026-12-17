@@ -42,7 +42,8 @@ internal class OrderQcCoordinator(
     private val productionStageRepository: ProductionStageRepository?,
     private val orderReadRepository: OrderReadRepository?,
     private val userPermissionRepository: UserPermissionRepository?,
-    private val uuidProvider: () -> String
+    private val uuidProvider: () -> String,
+    private val onOrderStateMutated: (String) -> Unit = {}
 ) {
     private val qcLoadVersion = AtomicLong(0L)
     private val qcMutationVersion = AtomicLong(0L)
@@ -1332,6 +1333,7 @@ internal class OrderQcCoordinator(
                 lastFailedQcAction = null
             )
         }
+        onOrderStateMutated(targetOrderId)
     }
 
     private suspend fun syncAfterConflictOrNotFound(

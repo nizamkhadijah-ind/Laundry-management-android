@@ -511,6 +511,14 @@ private fun OrderCustomerSelectionCard(
                 )
 
                 when {
+                    uiState.customerSearchQuery.isBlank() -> {
+                        Text(
+                            text = stringResource(R.string.order_customer_search_prompt),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.testTag("order_customer_search_prompt")
+                        )
+                    }
                     uiState.isCustomersLoading -> {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
@@ -560,7 +568,8 @@ private fun OrderCustomerSelectionCard(
                         Text(
                             text = stringResource(R.string.order_customer_empty),
                             style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.testTag("order_customer_not_found")
                         )
                     }
                     else -> {

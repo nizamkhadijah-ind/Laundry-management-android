@@ -160,6 +160,17 @@ fun OrderDetailScreen(
                         uiState.packingGateBlockers.isNotEmpty() ||
                         uiState.qcActionError != null ||
                         uiState.qcActionSuccessMessage != null
+                    val showHandoverSection = uiState.isHandoverAvailable ||
+                        uiState.isHandoverLoading ||
+                        uiState.handoverLoadError != null ||
+                        uiState.isHandoverPermissionDenied ||
+                        uiState.handovers.isNotEmpty() ||
+                        uiState.itemRemaining.isNotEmpty() ||
+                        uiState.handoverDataLoadedForOrderId != null ||
+                        uiState.canExecuteHandover ||
+                        uiState.canCancelHandover ||
+                        uiState.handoverActionError != null ||
+                        uiState.handoverActionSuccessMessage != null
                     if (isWideTablet) {
                         item(key = "order_detail_tablet_body") {
                             Row(
@@ -207,6 +218,13 @@ fun OrderDetailScreen(
                                             onConfirmPackingReady = qcActions.onConfirmPackingReady
                                         )
                                     }
+                                    if (showHandoverSection) {
+                                        OrderHandoverCard(
+                                            detail = detail,
+                                            uiState = uiState,
+                                            actions = qcActions
+                                        )
+                                    }
                                     CostSummaryCard(detail = detail)
                                     OrderNotesCard(notes = detail.notes)
                                     OrderTimestampsCard(detail = detail)
@@ -249,6 +267,15 @@ fun OrderDetailScreen(
                                     detail = detail,
                                     uiState = uiState,
                                     onConfirmPackingReady = qcActions.onConfirmPackingReady
+                                )
+                            }
+                        }
+                        if (showHandoverSection) {
+                            item(key = "order_detail_handover") {
+                                OrderHandoverCard(
+                                    detail = detail,
+                                    uiState = uiState,
+                                    actions = qcActions
                                 )
                             }
                         }
@@ -299,6 +326,22 @@ fun OrderDetailScreen(
             onDismiss = qcActions.onDismissFindingActionDialog,
             onNotesChange = qcActions.onUpdateFindingActionNotes,
             onSubmit = qcActions.onSubmitFindingAction
+        )
+    }
+
+    uiState.executeHandoverDialog?.let { handoverDialog ->
+        ExecuteHandoverDialog(
+            dialog = handoverDialog,
+            isExecuting = uiState.isExecutingHandover,
+            actions = qcActions
+        )
+    }
+
+    uiState.cancelHandoverDialog?.let { cancelDialog ->
+        CancelHandoverDialog(
+            dialog = cancelDialog,
+            isCancelling = uiState.cancellingHandoverId != null,
+            actions = qcActions
         )
     }
 }

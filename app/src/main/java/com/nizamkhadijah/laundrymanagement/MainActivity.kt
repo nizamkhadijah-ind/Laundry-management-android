@@ -87,7 +87,9 @@ class MainActivity : ComponentActivity() {
             orderReadRepositoryProvider = { container.orderReadRepository },
             productionStageRepositoryProvider = { container.productionStageRepository },
             userPermissionRepositoryProvider = { container.userPermissionRepository },
-            qualityControlRepositoryProvider = { container.qualityControlRepository }
+            qualityControlRepositoryProvider = { container.qualityControlRepository },
+            orderHandoverRepositoryProvider = { container.orderHandoverRepository },
+            handoverPolicyStoreProvider = { container.handoverPolicyStore }
         )
     }
     private val appShellViewModel: AppShellViewModel by viewModels()
@@ -480,6 +482,98 @@ class MainActivity : ComponentActivity() {
                                 onDismissQcFeedback = {
                                     onboardingViewModel.onUserInteraction()
                                     orderCreationViewModel.dismissQcFeedback()
+                                },
+                                onRetryOrderHandoverSummary = {
+                                    onboardingViewModel.onUserInteraction()
+                                    orderCreationViewModel.retryOrderHandoverSummary()
+                                },
+                                onOpenExecuteHandoverDialog = {
+                                    onboardingViewModel.onUserInteraction()
+                                    orderCreationViewModel.openExecuteHandoverDialog()
+                                },
+                                onDismissExecuteHandoverDialog = {
+                                    onboardingViewModel.onUserInteraction()
+                                    orderCreationViewModel.dismissExecuteHandoverDialog()
+                                },
+                                onToggleExecuteHandoverItem = { orderItemId, selected ->
+                                    onboardingViewModel.onUserInteraction()
+                                    orderCreationViewModel.toggleExecuteHandoverItem(orderItemId, selected)
+                                },
+                                onUpdateExecuteHandoverItemQuantity = { orderItemId, qty ->
+                                    onboardingViewModel.onUserInteraction()
+                                    orderCreationViewModel.updateExecuteHandoverItemQuantity(orderItemId, qty)
+                                },
+                                onUpdateExecuteHandoverRecipientName = { name ->
+                                    onboardingViewModel.onUserInteraction()
+                                    orderCreationViewModel.updateExecuteHandoverRecipientName(name)
+                                },
+                                onUpdateExecuteHandoverRecipientRelation = { relation ->
+                                    onboardingViewModel.onUserInteraction()
+                                    orderCreationViewModel.updateExecuteHandoverRecipientRelation(relation)
+                                },
+                                onUpdateExecuteHandoverNotes = { notes ->
+                                    onboardingViewModel.onUserInteraction()
+                                    orderCreationViewModel.updateExecuteHandoverNotes(notes)
+                                },
+                                onToggleExecuteHandoverPaymentOverride = { enabled ->
+                                    onboardingViewModel.onUserInteraction()
+                                    orderCreationViewModel.toggleExecuteHandoverPaymentOverride(enabled)
+                                },
+                                onUpdateExecuteHandoverOverrideReason = { reason ->
+                                    onboardingViewModel.onUserInteraction()
+                                    orderCreationViewModel.updateExecuteHandoverOverrideReason(reason)
+                                },
+                                onProceedToExecuteHandoverConfirmation = {
+                                    onboardingViewModel.onUserInteraction()
+                                    orderCreationViewModel.proceedToExecuteHandoverConfirmation()
+                                },
+                                onBackToExecuteHandoverForm = {
+                                    onboardingViewModel.onUserInteraction()
+                                    orderCreationViewModel.backToExecuteHandoverForm()
+                                },
+                                onRegenerateHandoverIdempotencyKey = {
+                                    onboardingViewModel.onUserInteraction()
+                                    orderCreationViewModel.regenerateHandoverIdempotencyKey()
+                                },
+                                onSubmitExecuteHandover = {
+                                    onboardingViewModel.onUserInteraction()
+                                    orderCreationViewModel.submitExecuteHandover()
+                                },
+                                onOpenCancelHandoverDialog = { handover ->
+                                    onboardingViewModel.onUserInteraction()
+                                    orderCreationViewModel.openCancelHandoverDialog(handover)
+                                },
+                                onDismissCancelHandoverDialog = {
+                                    onboardingViewModel.onUserInteraction()
+                                    orderCreationViewModel.dismissCancelHandoverDialog()
+                                },
+                                onUpdateCancelHandoverReason = { reason ->
+                                    onboardingViewModel.onUserInteraction()
+                                    orderCreationViewModel.updateCancelHandoverReason(reason)
+                                },
+                                onProceedToCancelHandoverConfirmation = {
+                                    onboardingViewModel.onUserInteraction()
+                                    orderCreationViewModel.proceedToCancelHandoverConfirmation()
+                                },
+                                onBackToCancelHandoverForm = {
+                                    onboardingViewModel.onUserInteraction()
+                                    orderCreationViewModel.backToCancelHandoverForm()
+                                },
+                                onRegenerateCancelHandoverIdempotencyKey = {
+                                    onboardingViewModel.onUserInteraction()
+                                    orderCreationViewModel.regenerateCancelHandoverIdempotencyKey()
+                                },
+                                onSubmitCancelHandover = {
+                                    onboardingViewModel.onUserInteraction()
+                                    orderCreationViewModel.submitCancelHandover()
+                                },
+                                onRetryFailedHandoverAction = {
+                                    onboardingViewModel.onUserInteraction()
+                                    orderCreationViewModel.retryFailedHandoverAction()
+                                },
+                                onDismissHandoverFeedback = {
+                                    onboardingViewModel.onUserInteraction()
+                                    orderCreationViewModel.dismissHandoverFeedback()
                                 },
                                 onOpenCreateOrder = {
                                     onboardingViewModel.onUserInteraction()

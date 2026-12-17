@@ -79,6 +79,7 @@ import com.nizamkhadijah.laundrymanagement.domain.security.ProcessAuthSessionSto
 import com.nizamkhadijah.laundrymanagement.ui.navigation.LaundryAppShell
 import com.nizamkhadijah.laundrymanagement.ui.navigation.MainDestination
 import com.nizamkhadijah.laundrymanagement.ui.navigation.OrderCreationUiActions
+import com.nizamkhadijah.laundrymanagement.ui.screens.OrderCreationFormScreen
 import com.nizamkhadijah.laundrymanagement.ui.screens.OrdersScreen
 import com.nizamkhadijah.laundrymanagement.ui.theme.LaundryManagementTheme
 import java.security.KeyPair
@@ -705,18 +706,30 @@ class OrderCreationViewModelTest {
         assertFalse(state.isCustomersLoading)
         assertFalse(state.isCatalogLoading)
 
-        // Only active customers (archived excluded)
-        val customerIds = state.customers.map { it.id }.toSet()
+        // Empty search query must NOT load or show customers
+        assertTrue(state.customers.isEmpty())
+        assertFalse(state.hasMoreCustomers)
+
+        // Searching "Siti" shows only active customers (archived excluded) and disambiguates identical names
+        vm.onCustomerSearchQueryChange("Siti")
+        advanceUntilIdle()
+        val searchedState = vm.uiState.value
+        val customerIds = searchedState.customers.map { it.id }.toSet()
         assertEquals(setOf(custActive1Id, custActive2Id), customerIds)
 
         // Identical customer names disambiguated via customerNumber and phone
-        assertTrue(state.customers.all { it.name == "Siti Aminah" })
-        assertEquals(setOf("PEL-00001", "PEL-00002"), state.customers.map { it.customerNumber }.toSet())
+        assertTrue(searchedState.customers.all { it.name == "Siti Aminah" })
+        assertEquals(setOf("PEL-00001", "PEL-00002"), searchedState.customers.map { it.customerNumber }.toSet())
 
         // Search by customerNumber narrows down to single match
         vm.onCustomerSearchQueryChange("PEL-00002")
         advanceUntilIdle()
         assertEquals(listOf(custActive2Id), vm.uiState.value.customers.map { it.id })
+
+        // Clearing search clears customer list
+        vm.onCustomerSearchQueryChange("   ")
+        advanceUntilIdle()
+        assertTrue(vm.uiState.value.customers.isEmpty())
 
         // Active services exclude inactive service & inactive category's service
         assertEquals(
@@ -748,7 +761,9 @@ class OrderCreationViewModelTest {
         vm.openCreateOrder(ownerUser)
         advanceUntilIdle()
 
-        // 1. Select customer PEL-00001
+        // 1. Search and select customer PEL-00001
+        vm.onCustomerSearchQueryChange("PEL-00001")
+        advanceUntilIdle()
         val targetCustomer = vm.uiState.value.customers.first { it.id == custActive1Id }
         vm.selectCustomer(targetCustomer)
 
@@ -825,6 +840,8 @@ class OrderCreationViewModelTest {
         vm.openCreateOrder(ownerUser)
         advanceUntilIdle()
 
+        vm.onCustomerSearchQueryChange("PEL-00001")
+        advanceUntilIdle()
         vm.selectCustomer(vm.uiState.value.customers.first())
         val lineId = vm.uiState.value.draftItems.first().lineId
         vm.selectItemService(lineId, svcKgId)
@@ -864,6 +881,8 @@ class OrderCreationViewModelTest {
         advanceUntilIdle()
 
         val initialKey = vm.uiState.value.draftIdempotencyKey
+        vm.onCustomerSearchQueryChange("PEL-00001")
+        advanceUntilIdle()
         val customer = vm.uiState.value.customers.first { it.id == custActive1Id }
         vm.selectCustomer(customer)
         val lineId = vm.uiState.value.draftItems.first().lineId
@@ -941,6 +960,8 @@ class OrderCreationViewModelTest {
         vmEmp.openCreateOrder(employeeUser)
         advanceUntilIdle()
         assertFalse(vmEmp.uiState.value.isCustomerPermissionDenied)
+        vmEmp.onCustomerSearchQueryChange("PEL-00001")
+        advanceUntilIdle()
         vmEmp.selectCustomer(vmEmp.uiState.value.customers.first())
         vmEmp.selectItemService(vmEmp.uiState.value.draftItems.first().lineId, svcPcsId)
         vmEmp.submitOrder()
@@ -953,6 +974,8 @@ class OrderCreationViewModelTest {
         sessionStore.markAuthenticated(bizId, ownerId, UserRole.OWNER, ownerSessionId, deviceId)
         val vmOwner = createViewModel()
         vmOwner.openCreateOrder(ownerUser)
+        advanceUntilIdle()
+        vmOwner.onCustomerSearchQueryChange("PEL-00001")
         advanceUntilIdle()
         vmOwner.selectCustomer(vmOwner.uiState.value.customers.first())
         vmOwner.selectItemService(vmOwner.uiState.value.draftItems.first().lineId, svcPcsId)
@@ -1042,11 +1065,18 @@ class OrderCreationViewModelTest {
         // 1. OrdersScreen -> click "Buat Pesanan Baru"
         withRenderedRoot { root -> clickNode(root, "orders_create_button") }
         advanceUntilIdle()
-        assertEquals(2, vm.uiState.value.customers.size)
+        assertTrue(vm.uiState.value.customers.isEmpty())
 
-        // 2. OrderCreationFormScreen -> select customer
+        // 2. OrderCreationFormScreen -> empty query shows prompt (no list), search loads customer, then select
         withRenderedRoot { root ->
             assertNotNull(findNodeByTag(root, "order_create_screen"))
+            assertNotNull(findNodeByTag(root, "order_customer_search_prompt"))
+            assertNull(findNodeByTag(root, "order_customer_item_$custActive1Id"))
+        }
+        vm.onCustomerSearchQueryChange("PEL-00001")
+        advanceUntilIdle()
+        assertEquals(1, vm.uiState.value.customers.size)
+        withRenderedRoot { root ->
             clickNode(root, "order_customer_item_$custActive1Id")
         }
 
@@ -1106,6 +1136,8 @@ class OrderCreationViewModelTest {
         vm.openCreateOrder(ownerUser)
         advanceUntilIdle()
 
+        vm.onCustomerSearchQueryChange("PEL-00001")
+        advanceUntilIdle()
         val customer = vm.uiState.value.customers.first { it.id == custActive1Id }
         vm.selectCustomer(customer)
         val lineId = vm.uiState.value.draftItems.first().lineId
@@ -1163,6 +1195,8 @@ class OrderCreationViewModelTest {
         val vmCancel = createViewModel(orderCreationRepo = cancelFirstRepo)
         vmCancel.openCreateOrder(ownerUser)
         advanceUntilIdle()
+        vmCancel.onCustomerSearchQueryChange("PEL-00001")
+        advanceUntilIdle()
         vmCancel.selectCustomer(vmCancel.uiState.value.customers.first { it.id == custActive1Id })
         vmCancel.selectItemService(vmCancel.uiState.value.draftItems.first().lineId, svcPcsId)
         val keyBeforeCancel = vmCancel.uiState.value.draftIdempotencyKey
@@ -1197,6 +1231,8 @@ class OrderCreationViewModelTest {
         val vmSwitch = createViewModel(orderCreationRepo = gatedRepo)
         vmSwitch.syncSessionContext(ownerUser)
         vmSwitch.openCreateOrder(ownerUser)
+        advanceUntilIdle()
+        vmSwitch.onCustomerSearchQueryChange("PEL-00001")
         advanceUntilIdle()
         vmSwitch.selectCustomer(vmSwitch.uiState.value.customers.first { it.id == custActive1Id })
         vmSwitch.selectItemService(vmSwitch.uiState.value.draftItems.first().lineId, svcPcsId)
@@ -1240,6 +1276,8 @@ class OrderCreationViewModelTest {
         }
         sessionStore.markAuthenticated(bizId, employeeId, UserRole.EMPLOYEE, empSessionId, empDeviceId)
         vmSwitch.openCreateOrder(employeeUser)
+        advanceUntilIdle()
+        vmSwitch.onCustomerSearchQueryChange("PEL-00002")
         advanceUntilIdle()
         vmSwitch.selectCustomer(vmSwitch.uiState.value.customers.first { it.id == custActive2Id })
         vmSwitch.selectItemService(vmSwitch.uiState.value.draftItems.first().lineId, svcPcsId)
@@ -1636,6 +1674,96 @@ class OrderCreationViewModelTest {
             assertNull(findNodeByTag(root, "orders_list_item_ord-filter-new"))
             assertNull(findNodeByTag(root, "orders_list_item_ord-filter-proc"))
             assertNotNull(findNodeByTag(root, "orders_list_item_ord-filter-ready"))
+        }
+    }
+
+    @Test
+    fun `customer search on new order form keeps list empty on blank query, shows not found without fallback, and preserves selected customer on query change`() = runTest(testDispatcher) {
+        val vm = createViewModel()
+        val actions = OrderCreationUiActions(
+            onCustomerSearchChange = vm::onCustomerSearchQueryChange,
+            onSelectCustomer = vm::selectCustomer,
+            onCloseCreateOrder = vm::closeCreateOrder
+        )
+
+        fun <T> renderCreateForm(block: (SemanticsNode) -> T): T {
+            advanceUntilIdle()
+            val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup()
+            try {
+                val activity = controller.get()
+                val composeView = ComposeView(activity)
+                composeView.setContent {
+                    LaundryManagementTheme {
+                        OrderCreationFormScreen(
+                            uiState = vm.uiState.value,
+                            actions = actions
+                        )
+                    }
+                }
+                activity.setContentView(composeView)
+                Shadows.shadowOf(Looper.getMainLooper()).idle()
+                val root = findRootForTest(composeView)!!.semanticsOwner.unmergedRootSemanticsNode
+                return block(root)
+            } finally {
+                controller.pause().stop().destroy()
+                testDispatcher.scheduler.advanceUntilIdle()
+                Shadows.shadowOf(Looper.getMainLooper()).idle()
+            }
+        }
+
+        // 1. Open Create Order -> query empty -> no customers loaded or displayed
+        vm.openCreateOrder(ownerUser)
+        advanceUntilIdle()
+        assertTrue(vm.uiState.value.customers.isEmpty())
+        assertEquals("", vm.uiState.value.customerSearchQuery)
+        renderCreateForm { root ->
+            assertNotNull(findNodeByTag(root, "order_customer_search_prompt"))
+            assertNull(findNodeByTag(root, "order_customer_not_found"))
+            assertNull(findNodeByTag(root, "order_customer_item_$custActive1Id"))
+        }
+
+        // 2. Whitespace-only query does not trigger customer listing
+        vm.onCustomerSearchQueryChange("   ")
+        advanceUntilIdle()
+        assertTrue(vm.uiState.value.customers.isEmpty())
+        renderCreateForm { root ->
+            assertNotNull(findNodeByTag(root, "order_customer_search_prompt"))
+            assertNull(findNodeByTag(root, "order_customer_item_$custActive1Id"))
+        }
+
+        // 3. Matching query loads only matching active customers (not archived)
+        vm.onCustomerSearchQueryChange("PEL-00001")
+        advanceUntilIdle()
+        assertEquals(listOf(custActive1Id), vm.uiState.value.customers.map { it.id })
+        renderCreateForm { root ->
+            assertNotNull(findNodeByTag(root, "order_customer_item_$custActive1Id"))
+            assertNull(findNodeByTag(root, "order_customer_item_$custActive2Id"))
+            assertNull(findNodeByTag(root, "order_customer_item_$custArchivedId"))
+            clickNode(root, "order_customer_item_$custActive1Id")
+        }
+        assertEquals(custActive1Id, vm.uiState.value.selectedCustomer?.id)
+
+        // 4. Unmatched query shows "Pelanggan tidak ditemukan" without fallback, and preserves selectedCustomer
+        vm.onCustomerSearchQueryChange("Tidak Ada Pelanggan XYZ")
+        advanceUntilIdle()
+        assertTrue(vm.uiState.value.customers.isEmpty())
+        assertEquals(custActive1Id, vm.uiState.value.selectedCustomer?.id)
+        renderCreateForm { root ->
+            assertNotNull(findNodeByTag(root, "order_customer_not_found"))
+            assertNull(findNodeByTag(root, "order_customer_item_$custActive1Id"))
+            assertNull(findNodeByTag(root, "order_customer_item_$custActive2Id"))
+            assertNotNull(findNodeByTag(root, "order_selected_customer_card"))
+        }
+
+        // 5. Clearing search clears displayed list WITHOUT clearing selectedCustomer
+        vm.onCustomerSearchQueryChange("")
+        advanceUntilIdle()
+        assertTrue(vm.uiState.value.customers.isEmpty())
+        assertEquals(custActive1Id, vm.uiState.value.selectedCustomer?.id)
+        renderCreateForm { root ->
+            assertNotNull(findNodeByTag(root, "order_customer_search_prompt"))
+            assertNull(findNodeByTag(root, "order_customer_not_found"))
+            assertNotNull(findNodeByTag(root, "order_selected_customer_card"))
         }
     }
 

@@ -663,9 +663,10 @@
     <string name="order_section_customer_title">1. Pelanggan</string>
     <string name="order_customer_search_label">Cari Pelanggan Aktif</string>
     <string name="order_customer_search_placeholder">Cari nama, nomor member (PEL-), atau telepon…</string>
+    <string name="order_customer_search_prompt">Ketik nama, nomor member (PEL-), atau telepon untuk mencari pelanggan.</string>
     <string name="order_customer_change">Ganti Pelanggan</string>
-    <string name="order_customer_loading">Memuat pelanggan aktif…</string>
-    <string name="order_customer_empty">Tidak ada pelanggan aktif yang cocok dengan pencarian.</string>
+    <string name="order_customer_loading">Mencari pelanggan aktif…</string>
+    <string name="order_customer_empty">Pelanggan tidak ditemukan</string>
     <string name="order_customer_load_more">Muat Pelanggan Lainnya</string>
     <string name="order_customer_no_phone">Tanpa no. telepon</string>
 
@@ -956,4 +957,70 @@
     <string name="order_detail_packing_blocker_unresolved_fail">Item Gagal QC Belum Ditangani</string>
     <string name="order_detail_packing_blocker_active_rework">Pengerjaan Ulang Masih Aktif</string>
     <string name="order_detail_packing_blocker_incidents">Insiden Aktif Menghambat</string>
+
+    <!-- M5-UI-02D Serah Terima Pesanan, Riwayat, Pembatalan & Pengamanan Pembayaran -->
+    <string name="order_detail_section_handover">Serah Terima &amp; Riwayat</string>
+    <string name="order_detail_handover_loading">Memuat data serah terima…</string>
+    <string name="order_detail_handover_error_title">Gagal Memuat Serah Terima</string>
+    <string name="order_detail_handover_permission_title">Akses Serah Terima Tidak Tersedia</string>
+    <string name="order_detail_handover_permission_desc">Akses untuk melihat data serah terima tidak tersedia untuk akun Anda.</string>
+    <string name="order_detail_handover_action_error_title">Operasi Serah Terima Belum Berhasil</string>
+    <string name="order_detail_handover_action_dismiss_cd">Tutup pesan serah terima</string>
+
+    <string name="order_detail_handover_policy_partial_on">Kebijakan serah terima sebagian: Aktif</string>
+    <string name="order_detail_handover_policy_partial_off">Kebijakan serah terima: Sekaligus (parsial nonaktif)</string>
+    <string name="order_detail_handover_remaining_title">Sisa Item Siap Diserahkan</string>
+    <string name="order_detail_handover_remaining_row">Terambil %1$s dari %2$s • Sisa: %3$s</string>
+    <string name="order_detail_handover_remaining_empty">Data sisa item belum tersedia.</string>
+
+    <string name="order_detail_handover_payment_warning">Pembayaran belum lunas (%1$s). Serah terima memerlukan pelunasan atau Owner Override dengan alasan tercatat.</string>
+    <string name="order_detail_handover_not_ready_hint">Serah terima dapat dilakukan setelah pesanan berstatus Siap Diambil atau Diambil Sebagian.</string>
+    <string name="order_detail_handover_no_remaining_hint">Seluruh item pada pesanan ini telah diserahkan.</string>
+    <string name="order_detail_handover_no_permission_hint">Akun Anda tidak memiliki izin untuk menjalankan serah terima pesanan.</string>
+    <string name="order_detail_handover_execute_cta">Proses Serah Terima</string>
+
+    <string name="order_detail_handover_history_title">Riwayat Serah Terima (%1$d)</string>
+    <string name="order_detail_handover_history_empty">Belum ada riwayat serah terima untuk pesanan ini.</string>
+    <string name="order_detail_handover_number_label">Serah Terima #%1$d</string>
+    <string name="order_detail_handover_status_completed">Selesai</string>
+    <string name="order_detail_handover_status_cancelled">Dibatalkan</string>
+    <string name="order_detail_handover_recipient_label">Penerima</string>
+    <string name="order_detail_handover_recipient_fallback">Pelanggan langsung</string>
+    <string name="order_detail_handover_processor_label">Diproses oleh (ID)</string>
+    <string name="order_detail_handover_time_label">Waktu serah terima</string>
+    <string name="order_detail_handover_notes_label">Catatan: %1$s</string>
+    <string name="order_detail_handover_override_badge">Owner Override Pembayaran</string>
+    <string name="order_detail_handover_override_reason_label">Alasan override: %1$s</string>
+    <string name="order_detail_handover_cancel_cta">Batalkan Serah Terima</string>
+
+    <string name="order_detail_handover_dialog_title">Proses Serah Terima</string>
+    <string name="order_detail_handover_dialog_confirm_title">Konfirmasi Serah Terima</string>
+    <string name="order_detail_handover_dialog_partial_off_notice">Serah terima sebagian dinonaktifkan. Seluruh sisa item wajib diserahkan sekaligus.</string>
+    <string name="order_detail_handover_dialog_items_label">Item yang Diserahkan</string>
+    <string name="order_detail_handover_dialog_qty_grams_label">Jumlah Diserahkan (gram, maks. %1$d g) *</string>
+    <string name="order_detail_handover_dialog_qty_unit_label">Jumlah Diserahkan (%1$s, maks. %2$d) *</string>
+    <string name="order_detail_handover_dialog_qty_kg_preview">Setara %1$s kg</string>
+    <string name="order_detail_handover_dialog_recipient_name_label">Nama Penerima (Opsional)</string>
+    <string name="order_detail_handover_dialog_recipient_name_placeholder">Contoh: Budi Santoso</string>
+    <string name="order_detail_handover_dialog_recipient_rel_label">Hubungan Penerima (Opsional)</string>
+    <string name="order_detail_handover_dialog_recipient_rel_placeholder">Contoh: Pemilik / Keluarga / Kurir</string>
+    <string name="order_detail_handover_dialog_notes_label">Catatan Serah Terima (Opsional)</string>
+    <string name="order_detail_handover_dialog_notes_placeholder">Catatan serah terima atau kondisi paket…</string>
+    <string name="order_detail_handover_dialog_override_title">Owner Override Pembayaran</string>
+    <string name="order_detail_handover_dialog_override_toggle">Serahkan sebelum lunas (Owner Override)</string>
+    <string name="order_detail_handover_dialog_override_reason_label">Alasan Override Pembayaran *</string>
+    <string name="order_detail_handover_dialog_override_reason_placeholder">Tuliskan alasan resmi Owner menyetujui penyerahan sebelum lunas…</string>
+    <string name="order_detail_handover_dialog_next_confirm">Lanjut Konfirmasi</string>
+    <string name="order_detail_handover_dialog_edit_back">Ubah Data</string>
+    <string name="order_detail_handover_dialog_confirm_submit">Konfirmasi &amp; Serahkan</string>
+    <string name="order_detail_handover_dialog_submitting">Memproses…</string>
+    <string name="order_detail_handover_dialog_regen_key">Gunakan Kunci Baru</string>
+
+    <string name="order_detail_handover_cancel_dialog_title">Batalkan Serah Terima #%1$d</string>
+    <string name="order_detail_handover_cancel_dialog_confirm_title">Konfirmasi Pembatalan Serah Terima</string>
+    <string name="order_detail_handover_cancel_dialog_desc">Pembatalan akan mengembalikan sisa item dan mencatat audit pembatalan tanpa menghapus riwayat.</string>
+    <string name="order_detail_handover_cancel_reason_label">Alasan Pembatalan *</string>
+    <string name="order_detail_handover_cancel_reason_placeholder">Tuliskan alasan pembatalan serah terima ini…</string>
+    <string name="order_detail_handover_cancel_confirm_cta">Konfirmasi Pembatalan</string>
+    <string name="order_detail_handover_cancel_submitting">Membatalkan…</string>
 </resources>

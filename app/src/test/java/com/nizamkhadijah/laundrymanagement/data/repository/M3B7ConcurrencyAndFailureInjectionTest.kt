@@ -520,6 +520,8 @@ class M3B7ConcurrencyAndFailureInjectionTest {
         vm.syncSessionContext(ownerUser)
         vm.openCreateOrder(ownerUser)
         advanceUntilIdle()
+        vm.onCustomerSearchQueryChange("PEL-B7-001")
+        advanceUntilIdle()
         vm.selectCustomer(vm.uiState.value.customers.single())
         val lineId = vm.uiState.value.draftItems.single().lineId
         vm.selectItemService(lineId, svcKgId)
@@ -539,6 +541,8 @@ class M3B7ConcurrencyAndFailureInjectionTest {
 
         // 2. Retry recovery in PARTNER_CREDIT: fail AFTER_E13_CREDIT_CONSUME -> full rollback -> retry same key succeeds
         vm.startAnotherOrder()
+        advanceUntilIdle()
+        vm.onCustomerSearchQueryChange("PEL-B7-001")
         advanceUntilIdle()
         vm.selectCustomer(vm.uiState.value.customers.single())
         val line2 = vm.uiState.value.draftItems.single().lineId
@@ -575,6 +579,8 @@ class M3B7ConcurrencyAndFailureInjectionTest {
         )
         vmConflict.syncSessionContext(ownerUser)
         vmConflict.openCreateOrder(ownerUser)
+        advanceUntilIdle()
+        vmConflict.onCustomerSearchQueryChange("PEL-B7-001")
         advanceUntilIdle()
         vmConflict.selectCustomer(vmConflict.uiState.value.customers.single())
         val lineConflict = vmConflict.uiState.value.draftItems.single().lineId

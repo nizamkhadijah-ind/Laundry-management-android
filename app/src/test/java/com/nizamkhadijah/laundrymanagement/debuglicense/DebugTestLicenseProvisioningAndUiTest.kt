@@ -1029,6 +1029,8 @@ class DebugTestLicenseProvisioningAndUiTest {
         // 1. Before test license is installed -> fails cleanly with LICENSE_MISSING message
         vm.openCreateOrder(ownerUser)
         advanceUntilIdle()
+        vm.onCustomerSearchQueryChange("PEL-10001")
+        advanceUntilIdle()
         vm.selectCustomer(vm.uiState.value.customers.first { it.id == custActiveId })
         vm.selectItemService(vm.uiState.value.draftItems.first().lineId, svcPcsId)
         vm.submitOrder()

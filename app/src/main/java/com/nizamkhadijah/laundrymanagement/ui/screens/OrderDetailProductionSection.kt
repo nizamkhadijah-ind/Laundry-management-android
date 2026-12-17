@@ -66,7 +66,8 @@ internal fun FormattedOrderNumberText(
 ) {
     Text(
         text = orderNumber,
-        style = MaterialTheme.typography.bodySmall,
+        style = MaterialTheme.typography.labelSmall,
+        fontWeight = FontWeight.Normal,
         color = MaterialTheme.colorScheme.primary,
         modifier = modifier
     )
