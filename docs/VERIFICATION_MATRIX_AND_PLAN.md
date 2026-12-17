@@ -1,11 +1,31 @@
 # Verification Matrix & Plan — Zamira Wash
 
-Audit terakhir: 2026-12-15  
+## Addendum M5-PAY-01 — hasil audit source pembayaran (17 Desember 2026)
+
+**Commit acuan:** `cd569c5f0aa2c4940570c78a1988c3ca493f9a50` pada `main`. Audit dilakukan read-only; tidak ada source code, schema, migration, test, konfigurasi, atau CI yang diubah/dijalankan.
+
+| Komponen | Bukti source | Status verifikasi |
+|---|---|---|
+| Domain D Entity/schema | Entity payment, settlement, allocation, financial posting dan tabel Domain D terdaftar; Domain D migration v11→v12; baseline Room saat ini v14 | PASS — struktur tersedia |
+| Constraint/trigger | Tenant-scoped composite FK, unique idempotency keys, payment lifecycle, settlement completion, D4–D6 allocation limits, D7/D8 posting match dan ledger immutability | PASS — source constraint tersedia |
+| Migration/SQL test | `DomainDMigration11To12Test.kt` memeriksa migration rollback, constraint invalid, serta satu urutan SQL payment dan posting yang valid | PASS — cakupan migration/database contract; bukan repository test |
+| Payment/Finance DAO | Tidak ditemukan DAO keuangan; `AppDatabase` tidak mengekspos DAO Domain D | GAP / BLOCKER |
+| Payment repository/use case | Tidak ditemukan repository/use case pembayaran atau orchestration transaksi aplikasi | GAP / BLOCKER |
+| Finance UI | `FinanceScreen.kt` masih menampilkan placeholder dan empty state, tanpa data DB | GAP / BLOCKER |
+| Application-level tests | Tidak ditemukan test DAO/repository/use case pembayaran untuk atomicity, rollback, concurrency dan retry replay | NOT VERIFIED / HIGH |
+| Physical payment acceptance | Belum ada bukti alur payment end-to-end pada perangkat | PENDING |
+
+**Putusan:** Domain D tidak boleh lagi dicatat sebagai “belum memiliki entity/schema”. Namun M5-A belum siap operasional karena data layer dan UI belum terintegrasi. Unique idempotency index membatasi duplikasi key, tetapi belum menggantikan replay semantics pada application layer. Tidak ada alasan saat ini untuk menambah schema pembayaran baru sebelum DAO/repository/use case diperiksa dan kebutuhan baru dibuktikan.
+
+Laporan rinci dan daftar temuan: [M5_PAY_01_PAYMENT_AUDIT.md](M5_PAY_01_PAYMENT_AUDIT.md). M5-UI-03 harus menunggu fondasi DAO/repository/use case yang teruji; M5-UI-04 tetap gerbang uji fisik.
+
+
+Audit terakhir: 2026-12-17  
 Branch acuan: `main`  
 Baseline Room aktif: **v10** (M4 Domain C C1–C8 dan C11–C15 telah ditambahkan melalui migration v9→v10).  
 Status: **IN PROGRESS — baseline implementasi terdahulu 178 identitas (146 LOCAL+32 SERVER); rencana spesifikasi pasca-C16 179 (147 LOCAL+32 SERVER). Room v10 CI #701 PASS; migrasi fisik v9→v10 pada tablet masih PENDING. C16 v11 telah disetujui pada tingkat spesifikasi, belum diimplementasikan. M3-B0–B7 tetap PASS berdasarkan bukti CI #489 historis. M3-B8 physical acceptance pada Lenovo Idea Tab TB336FU belum dilakukan dan tetap PENDING; physical/release acceptance bukan PASS dan production activation tetap BLOCKED. Status ini tidak menyatakan seluruh domain TECH-VERIFIED dan tidak membekukan seluruh schema.**
 
-## 0. Snapshot verifikasi aktif — 14 Desember 2026
+## 0. Snapshot historis — 14 Desember 2026 (superseded by addendum 17 Desember 2026)
 
 **Sumber bukti repository:** branch `main`; CI run #489 (`49207097788`) menguji commit `e0c3cd44d297fabc234befcabfb044b82cae3585` dan berstatus `success` ([workflow](https://github.com/nizamkhadijah-ind/Laundry-management-android/actions/runs/49207097788)). Commit tersebut mencakup integrasi M2, validasi business/session/customer, test end-to-end Room, concurrency/failure injection, serta migration regression v7→v9.
 
