@@ -990,3 +990,25 @@ HEAD yang diperiksa: `5dad9f9f7644fa97e2f2bcdd2183ac063cf05dad`.
 - Android Debug APK run #867 (`49538651701`): **IN PROGRESS** saat pemeriksaan terakhir; belum ada klaim unit test, assembleDebug, Room schema export, atau artifact berhasil.
 - Perubahan sejak commit `3f44263890ca0d46cd8526e9e20257dd77f6856d` hanya menyentuh empat dokumen: checklist, cross-domain audit, laporan SQLite, dan verification matrix. Tidak ada source aplikasi, migration, applicationId, atau namespace yang diubah.
 - X-20 dan X-21 tetap OPEN sebagaimana gerbang integrasi pada `docs/08-TEST-CHECKLIST.md`.
+
+
+## Addendum M5-UI-03 — audit integrasi Finance, permission, dan nota (17 Desember 2026)
+
+**Acuan source:** branch `main`, commit saat audit UI-03 setelah pencatatan M5-PAY-01. Audit read-only; tidak menjalankan CI/test.
+
+| Area | Bukti | Status |
+|---|---|---|
+| FinanceScreen | Placeholder metric dan empty state; tidak menerima ViewModel/UI state/data | GAP / BLOCKER |
+| Navigation | KEUANGAN terdaftar; seluruh MainDestination ditampilkan pada bottom nav, rail, drawer tanpa permission filter yang terlihat | GAP / HIGH |
+| Permission vocabulary | PAYMENT_RECEIVE, PAYMENT_REFUND_REQUEST, REPORT_VIEW, SETTINGS_MANAGE tersedia; mapping view/history/receipt/template belum terverifikasi | PARTIAL |
+| Payment data layer | Payment/Finance DAO dan repository/use case belum ditemukan | GAP / BLOCKER |
+| Receipt DAO/repository | Receipt document/template DAO dan repository tersedia | PASS — domain/data layer |
+| Payment receipt gate | Repository menolak payment selain CONFIRMED; snapshot G6 berisi payment/payer/nominal/metode/template version | PASS — source contract |
+| Receipt immutable history | Test G4/G5/G6 memverifikasi pending rejected, confirmed issued, dan immutable reprint snapshot | PASS — repository test source |
+| Receipt UI/output | Preview/history/template settings UI dan integrasi PDF/WhatsApp/Bluetooth end-to-end belum terbukti | NOT VERIFIED / HIGH |
+| Receipt permission | Jalur penerbitan memeriksa session/active user; permission spesifik untuk aksi receipt belum terbukti | NOT VERIFIED / HIGH |
+| Physical UI acceptance | Belum ada bukti end-to-end pada perangkat | PENDING |
+
+**Putusan:** M5-UI-03 NOT READY. Receipt infra tidak boleh salah dicatat sebagai belum ada: DAO/repository dan immutable snapshot sudah tersedia. Yang belum ada adalah integrasi UI/output serta bukti permission gate yang tepat. FinanceScreen tetap placeholder dan menunggu Payment DAO/repository/use case. Jangan menambah permission code/schema sebelum matriks permission dan kontrak bisnis yang ada direkonsiliasi.
+
+Laporan: [M5_UI_03_INTEGRATION_AUDIT.md](M5_UI_03_INTEGRATION_AUDIT.md). Uji fisik M5-UI-04 baru dilakukan setelah implementasi mendapat otorisasi dan integrasi tersedia.
