@@ -305,13 +305,15 @@ internal object DomainDCanonicalTriggersPart2 {
                 BEGIN
                   SELECT CASE WHEN (SELECT `status` FROM `users` WHERE `business_id` = NEW.`business_id` AND `id` = NEW.`requested_by_user_id`) <> 'ACTIVE'
                   THEN RAISE(ABORT, 'D4 requester must be ACTIVE user in same business') END;
-                  SELECT CASE WHEN (SELECT `payment_status` FROM `payments` WHERE `business_id` = NEW.`business_id` AND `id` = NEW.`payment_id`) NOT IN ('PENDING', 'CONFIRMED')
-                    OR NOT EXISTS (SELECT 1 FROM `financial_transactions` ft WHERE ft.`business_id` = NEW.`business_id`
-                      AND ft.`payment_id` = NEW.`payment_id` AND ft.`status` = 'POSTED')
+                  SELECT CASE WHEN (SELECT `payment_status` FROM `payments` WHERE `business_id` = NEW.`business_id` AND `id` = NEW.`payment_id`) <> 'CONFIRMED'
+                    OR (SELECT COUNT(*) FROM `financial_transactions` ft WHERE ft.`business_id` = NEW.`business_id`
+                      AND ft.`payment_id` = NEW.`payment_id` AND ft.`transaction_type` = 'PAYMENT' AND ft.`status` = 'POSTED'
+                      AND ft.`amount` = (SELECT `net_received_amount` FROM `payments` WHERE `business_id` = NEW.`business_id` AND `id` = NEW.`payment_id`)) <> 1
                     OR (SELECT COUNT(*) FROM `account_transactions` at JOIN `financial_transactions` ft
                         ON ft.`business_id` = at.`business_id` AND ft.`id` = at.`financial_transaction_id`
-                        WHERE ft.`business_id` = NEW.`business_id` AND ft.`payment_id` = NEW.`payment_id` AND ft.`status` = 'POSTED') <> 1
-                  THEN RAISE(ABORT, 'D4 requires a PENDING/CONFIRMED D3 with one POSTED D7 and one D8') END;
+                        WHERE ft.`business_id` = NEW.`business_id` AND ft.`payment_id` = NEW.`payment_id` AND ft.`status` = 'POSTED'
+                          AND at.`direction` = 'IN' AND at.`amount` = (SELECT `net_received_amount` FROM `payments` WHERE `business_id` = NEW.`business_id` AND `id` = NEW.`payment_id')) <> 1
+                  THEN RAISE(ABORT, 'D4 requires CONFIRMED D3 with exactly one matching POSTED D7 and D8') END;
                   SELECT CASE WHEN NEW.`approval_required` = 1 AND NEW.`allocation_status` <> 'PENDING'
                     AND ((SELECT `role` FROM `users` WHERE `business_id` = NEW.`business_id` AND `id` = NEW.`approved_by_user_id`) <> 'OWNER'
                       OR (SELECT `status` FROM `users` WHERE `business_id` = NEW.`business_id` AND `id` = NEW.`approved_by_user_id`) <> 'ACTIVE')
@@ -420,6 +422,53 @@ internal object DomainDCanonicalTriggersPart2 {
                         + COALESCE((SELECT SUM(`refund_amount`) FROM `refunds`
                            WHERE `business_id` = NEW.`business_id` AND `order_id` = NEW.`order_id` AND `refund_status` = 'PAID'), 0)
                     THEN RAISE(ABORT, 'D4 active allocations exceed order collectible total') END;
+                END
+            """.trimIndent()
+        ),
+        ManagedTriggerSpec(
+            name = "trg_d4_m5a_scope_guard_insert",
+            tableName = "payment_order_allocations",
+            createSql = """
+                CREATE TRIGGER `trg_d4_m5a_scope_guard_insert`
+                BEFORE INSERT ON `payment_order_allocations`
+                BEGIN
+                  SELECT CASE WHEN NOT EXISTS (
+                    SELECT 1 FROM `payments` p
+                    JOIN `orders` o ON o.`business_id` = p.`business_id`
+                      AND o.`id` = NEW.`order_id`
+                    WHERE p.`business_id` = NEW.`business_id`
+                      AND p.`id` = NEW.`payment_id`
+                      AND p.`payer_type` = 'CUSTOMER'
+                      AND p.`payer_customer_id` = o.`customer_id`
+                  ) THEN RAISE(ABORT, 'M5-A D4 requires same-customer payment and order') END;
+                  SELECT CASE WHEN EXISTS (
+                    SELECT 1 FROM `payment_order_allocations` a
+                    JOIN `payments` p ON p.`business_id` = a.`business_id`
+                      AND p.`id` = a.`payment_id`
+                    WHERE p.`business_id` = NEW.`business_id`
+                      AND p.`settlement_id` = (
+                        SELECT `settlement_id` FROM `payments`
+                        WHERE `business_id` = NEW.`business_id` AND `id` = NEW.`payment_id')
+                      AND a.`order_id` <> NEW.`order_id`
+                  ) THEN RAISE(ABORT, 'M5-A settlement may allocate to only one order') END;
+                END
+            """.trimIndent()
+        ),
+        ManagedTriggerSpec(
+            name = "trg_d4_no_reverse_after_paid_refund",
+            tableName = "payment_order_allocations",
+            createSql = """
+                CREATE TRIGGER `trg_d4_no_reverse_after_paid_refund`
+                BEFORE UPDATE OF `allocation_status` ON `payment_order_allocations`
+                WHEN OLD.`allocation_status` = 'CONFIRMED' AND NEW.`allocation_status` = 'REVERSED'
+                BEGIN
+                  SELECT CASE WHEN EXISTS (
+                    SELECT 1 FROM `refunds`
+                    WHERE `business_id` = OLD.`business_id`
+                      AND `payment_id` = OLD.`payment_id`
+                      AND `order_id` = OLD.`order_id`
+                      AND `refund_status` = 'PAID'
+                  ) THEN RAISE(ABORT, 'D4 cannot be reversed while a PAID refund exists for payment/order') END;
                 END
             """.trimIndent()
         ),
