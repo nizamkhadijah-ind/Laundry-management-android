@@ -556,6 +556,12 @@ object AuditPayloadSerializer {
         AuditAction.ATTACHMENT_STATUS_CHANGED to setOf(
             "previous_status",
             "new_status"
+        ),
+        AuditAction.PAYMENT_CONFIRMED to setOf(
+            "payment_id",
+            "settlement_id",
+            "idempotency_key",
+            "payload_hash"
         )
     )
 

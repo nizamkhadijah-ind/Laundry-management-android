@@ -90,6 +90,7 @@ object AuditAction {
     const val RECEIPT_DOCUMENT_ISSUED = "RECEIPT_DOCUMENT_ISSUED"
     const val ATTACHMENT_IMPORTED = "ATTACHMENT_IMPORTED"
     const val ATTACHMENT_STATUS_CHANGED = "ATTACHMENT_STATUS_CHANGED"
+    const val PAYMENT_CONFIRMED = "PAYMENT_CONFIRMED"
 }
 
 object AuditEntityType {
@@ -121,6 +122,7 @@ object AuditEntityType {
     const val RECEIPT_TEMPLATE_VERSION = "RECEIPT_TEMPLATE_VERSION"
     const val RECEIPT_DOCUMENT = "RECEIPT_DOCUMENT"
     const val ATTACHMENT = "ATTACHMENT"
+    const val PAYMENT = "PAYMENT"
 }
 
 data class AuditLog(

@@ -5,10 +5,14 @@ import android.database.sqlite.SQLiteException
 import com.nizamkhadijah.laundrymanagement.data.local.dao.RepositoryOnlyDomainDOrderPaymentStatusWrite
 import com.nizamkhadijah.laundrymanagement.data.local.dao.RepositoryOnlyPaymentDaoWrite
 import com.nizamkhadijah.laundrymanagement.data.local.database.AppDatabase
+import com.nizamkhadijah.laundrymanagement.data.local.entity.AuditLogEntity
 import com.nizamkhadijah.laundrymanagement.data.local.entity.PaymentEntity
 import com.nizamkhadijah.laundrymanagement.data.local.entity.PaymentSettlementEntity
 import com.nizamkhadijah.laundrymanagement.domain.license.H2JcsCanonicalizer
 import com.nizamkhadijah.laundrymanagement.domain.license.Rfc8785JcsCanonicalizer
+import com.nizamkhadijah.laundrymanagement.domain.model.AuditAction
+import com.nizamkhadijah.laundrymanagement.domain.model.AuditActorType
+import com.nizamkhadijah.laundrymanagement.domain.model.AuditEntityType
 import com.nizamkhadijah.laundrymanagement.domain.model.DocumentNumberAllocationException
 import com.nizamkhadijah.laundrymanagement.domain.model.DocumentNumberAllocationRequest
 import com.nizamkhadijah.laundrymanagement.domain.model.DocumentType
@@ -18,13 +22,9 @@ import com.nizamkhadijah.laundrymanagement.domain.payment.ApproveOrRejectOrderAl
 import com.nizamkhadijah.laundrymanagement.domain.payment.CancelSettlementRequest
 import com.nizamkhadijah.laundrymanagement.domain.payment.ConfirmNonCashPaymentRequest
 import com.nizamkhadijah.laundrymanagement.domain.payment.CreateSettlementWithPaymentsRequest
-import com.nizamkhadijah.laundrymanagement.domain.payment.CreditAllocationInput
-import com.nizamkhadijah.laundrymanagement.domain.payment.DepositAllocationInput
 import com.nizamkhadijah.laundrymanagement.domain.payment.FinancialAccountBalance
 import com.nizamkhadijah.laundrymanagement.domain.payment.FinancialAccountSummary
-import com.nizamkhadijah.laundrymanagement.domain.payment.OrderAllocationInput
 import com.nizamkhadijah.laundrymanagement.domain.payment.OrderAllocationStatus
-import com.nizamkhadijah.laundrymanagement.domain.payment.PaymentAllocationsInput
 import com.nizamkhadijah.laundrymanagement.domain.payment.PaymentAuthFailureReason
 import com.nizamkhadijah.laundrymanagement.domain.payment.PaymentAuthorizationActor
 import com.nizamkhadijah.laundrymanagement.domain.payment.PaymentCanonicalPayloadHasher
@@ -42,10 +42,11 @@ import com.nizamkhadijah.laundrymanagement.domain.payment.PaymentSettlementDetai
 import com.nizamkhadijah.laundrymanagement.domain.payment.RejectPendingPaymentRequest
 import com.nizamkhadijah.laundrymanagement.domain.payment.SettlementStatus
 import com.nizamkhadijah.laundrymanagement.domain.numbering.DocumentNumberSequenceAllocator
-import com.nizamkhadijah.laundrymanagement.domain.security.AuthenticatedOwnerSession
+import com.nizamkhadijah.laundrymanagement.domain.security.AuditPayloadSerializer
 import com.nizamkhadijah.laundrymanagement.domain.security.LeaseExecutionResult
 import com.nizamkhadijah.laundrymanagement.domain.security.ProcessAuthSessionStore
 import com.nizamkhadijah.laundrymanagement.domain.security.SessionInvalidationReason
+import com.nizamkhadijah.laundrymanagement.domain.security.SessionMutationLease
 import java.util.UUID
 import java.util.concurrent.Callable
 import kotlinx.coroutines.CancellationException
@@ -112,6 +113,7 @@ class PaymentRepositoryImpl internal constructor(
     private val paymentCreditAllocationDao = database.paymentCreditAllocationDao()
     private val financialTransactionDao = database.financialTransactionDao()
     private val accountTransactionDao = database.accountTransactionDao()
+    private val auditLogDao = database.auditLogDao()
 
     private val authSupport = PaymentAuthorizationSupport(
         businessDao = database.businessDao(),
@@ -572,6 +574,7 @@ class PaymentRepositoryImpl internal constructor(
                     existingPaymentId = existingFt.paymentId,
                     requestedPaymentId = paymentId,
                     confirmKey = confirmKey,
+                    scopedFtKey = scopedFtKey,
                     incomingConfirmHash = incomingConfirmHash
                 )
             }
@@ -635,6 +638,33 @@ class PaymentRepositoryImpl internal constructor(
                 financialTransactionIdempotencyKey = scopedFtKey,
                 ownerApprovalReasonForCrossPayer = approvalReason,
                 nowUtcMillis = nowUtcMillis
+            )
+
+            val confirmAuditPayload = AuditPayloadSerializer.serializeForAction(
+                action = AuditAction.PAYMENT_CONFIRMED,
+                fields = mapOf(
+                    "payment_id" to payment.id,
+                    "settlement_id" to settlement.id,
+                    "idempotency_key" to confirmKey,
+                    "payload_hash" to incomingConfirmHash
+                )
+            )
+            auditLogDao.insertSync(
+                AuditLogEntity(
+                    id = requireUuid("audit_log"),
+                    businessId = actor.businessId,
+                    actorUserId = actor.userId,
+                    actorType = AuditActorType.USER.name,
+                    action = AuditAction.PAYMENT_CONFIRMED,
+                    entityType = AuditEntityType.PAYMENT,
+                    entityId = payment.id,
+                    beforeData = null,
+                    afterData = confirmAuditPayload,
+                    reason = null,
+                    deviceId = null,
+                    correlationId = scopedFtKey,
+                    createdAt = nowUtcMillis
+                )
             )
 
             coordinator.tryCompleteSettlementIfEligibleSync(
@@ -1097,8 +1127,17 @@ class PaymentRepositoryImpl internal constructor(
                     } catch (e: CancellationException) {
                         throw e
                     } catch (_: SQLiteConstraintException) {
+                        coroutineContext.ensureActive()
+                        lease.invalidationReasonOrNull()?.let { reason ->
+                            return@withContext reason.toPaymentMutationAuthFailure()
+                        }
                         val raced = onConstraintRace?.let { handler ->
-                            resolvePostConstraintRace(session, requestedBusinessId, policy, handler)
+                            resolvePostConstraintRace(
+                                lease = lease,
+                                requestedBusinessId = requestedBusinessId,
+                                policy = policy,
+                                handler = handler
+                            )
                         }
                         raced ?: PaymentMutationResult.LifecycleRejected(
                             message = "Operasi pembayaran ditolak oleh aturan integritas basis data."
@@ -1119,31 +1158,57 @@ class PaymentRepositoryImpl internal constructor(
         }
     }
 
-    private fun <T> resolvePostConstraintRace(
-        session: AuthenticatedOwnerSession,
+    @VisibleForTesting
+    internal fun <T> resolvePostConstraintRace(
+        lease: SessionMutationLease,
         requestedBusinessId: String?,
         policy: PaymentAccessPolicy,
         handler: (PaymentAuthorizationActor) -> PaymentMutationResult<T>?
     ): PaymentMutationResult<T>? {
-        return runCatching {
-            database.runInTransaction(
-                Callable {
-                    when (
-                        val auth = authSupport.authorizeSync(
-                            session = session,
-                            requestedBusinessId = requestedBusinessId,
-                            policy = policy
-                        )
-                    ) {
-                        is PaymentAuthOutcome.Denied -> PaymentMutationResult.AuthorizationFailure(
-                            reason = auth.reason,
-                            message = auth.message
-                        )
-                        is PaymentAuthOutcome.Authorized -> handler(auth.actor)
+        lease.invalidationReasonOrNull()?.let { reason ->
+            return reason.toPaymentMutationAuthFailure()
+        }
+        return try {
+            val execution = sessionStore.executeWithVerifiedLease(lease) {
+                database.runInTransaction(
+                    Callable {
+                        lease.invalidationReasonOrNull()?.let { reason ->
+                            return@Callable reason.toPaymentMutationAuthFailure()
+                        }
+                        when (
+                            val auth = authSupport.authorizeSync(
+                                session = lease.session,
+                                requestedBusinessId = requestedBusinessId,
+                                policy = policy
+                            )
+                        ) {
+                            is PaymentAuthOutcome.Denied -> PaymentMutationResult.AuthorizationFailure(
+                                reason = auth.reason,
+                                message = auth.message
+                            )
+                            is PaymentAuthOutcome.Authorized -> {
+                                lease.invalidationReasonOrNull()?.let { reason ->
+                                    return@Callable reason.toPaymentMutationAuthFailure()
+                                }
+                                val resolved = handler(auth.actor)
+                                lease.invalidationReasonOrNull()?.let { reason ->
+                                    return@Callable reason.toPaymentMutationAuthFailure()
+                                }
+                                resolved
+                            }
+                        }
                     }
-                }
-            )
-        }.getOrNull()
+                )
+            }
+            when (execution) {
+                is LeaseExecutionResult.Executed -> execution.value
+                is LeaseExecutionResult.Invalidated -> execution.reason.toPaymentMutationAuthFailure()
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            lease.invalidationReasonOrNull()?.toPaymentMutationAuthFailure()
+        }
     }
 
     private fun validateComponentReferencesSync(
@@ -1404,6 +1469,7 @@ class PaymentRepositoryImpl internal constructor(
         existingPaymentId: String?,
         requestedPaymentId: String,
         confirmKey: String,
+        scopedFtKey: String,
         incomingConfirmHash: String
     ): PaymentMutationResult<PaymentSettlementDetail> {
         if (existingPaymentId == null || existingPaymentId != requestedPaymentId) {
@@ -1416,29 +1482,37 @@ class PaymentRepositoryImpl internal constructor(
         }
         val payment = paymentDao.getByIdInBusinessSync(businessId, requestedPaymentId)
             ?: return PaymentMutationResult.DatabaseFailure("Pembayaran tidak ditemukan saat evaluasi idempotency.")
-        val committedComponent = assembler.loadPaymentComponentDetailSync(businessId, payment)
-        val committedApprovalReason = committedComponent.orderAllocations
-            .firstOrNull { it.approvalRequired && it.approvalReason != null }
-            ?.approvalReason
-        val committedHash = payloadHasher.hashConfirmNonCash(
+
+        val auditRecord = auditLogDao.listByCorrelationSync(
             businessId = businessId,
-            paymentId = payment.id,
-            allocations = PaymentAllocationsInput(
-                orderAllocations = committedComponent.orderAllocations.map {
-                    OrderAllocationInput(orderId = it.orderId, allocatedAmount = it.allocatedAmount)
-                },
-                depositAllocations = committedComponent.depositAllocations.map {
-                    DepositAllocationInput(depositId = it.depositId, allocatedAmount = it.allocatedAmount)
-                },
-                creditAllocations = committedComponent.creditAllocations.map {
-                    CreditAllocationInput(creditId = it.creditId, allocatedAmount = it.allocatedAmount)
-                }
-            ).let { allocs ->
-                val (validated, _) = PaymentInputValidator.validateAllocations(allocs)
-                validated!!.toCanonical()
-            },
-            ownerApprovalReasonForCrossPayer = committedApprovalReason
-        )
+            action = AuditAction.PAYMENT_CONFIRMED,
+            entityType = AuditEntityType.PAYMENT,
+            correlationId = scopedFtKey
+        ).firstOrNull { it.entityId == payment.id }
+            ?: return PaymentMutationResult.DatabaseFailure(
+                "Fingerprint idempotency konfirmasi tidak ditemukan pada log audit."
+            )
+
+        val committedHash = try {
+            val afterData = auditRecord.afterData
+                ?: return PaymentMutationResult.DatabaseFailure(
+                    "Fingerprint idempotency konfirmasi kosong pada log audit."
+                )
+            val envelope = AuditPayloadSerializer.parseEnvelope(afterData)
+            val recordedPaymentId = envelope.data["payment_id"] as? String
+            val recordedKey = envelope.data["idempotency_key"] as? String
+            val recordedHash = (envelope.data["payload_hash"] as? String)?.trim()?.takeIf { it.isNotEmpty() }
+            if (recordedPaymentId != payment.id || recordedKey != confirmKey || recordedHash == null) {
+                return PaymentMutationResult.DatabaseFailure(
+                    "Metadata fingerprint idempotency konfirmasi tidak valid."
+                )
+            }
+            recordedHash
+        } catch (_: Exception) {
+            return PaymentMutationResult.DatabaseFailure(
+                "Gagal membaca fingerprint idempotency konfirmasi."
+            )
+        }
 
         return if (committedHash == incomingConfirmHash) {
             val detail = assembler.loadSettlementDetailSync(businessId, payment.settlementId)
@@ -1454,7 +1528,8 @@ class PaymentRepositoryImpl internal constructor(
         }
     }
 
-    private fun resolveConfirmRaceSync(
+    @VisibleForTesting
+    internal fun resolveConfirmRaceSync(
         businessId: String,
         paymentId: String,
         confirmKey: String,
@@ -1468,6 +1543,7 @@ class PaymentRepositoryImpl internal constructor(
             existingPaymentId = existingFt.paymentId,
             requestedPaymentId = paymentId,
             confirmKey = confirmKey,
+            scopedFtKey = scopedFtKey,
             incomingConfirmHash = incomingConfirmHash
         )
     }

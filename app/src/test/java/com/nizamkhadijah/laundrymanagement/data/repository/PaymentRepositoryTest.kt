@@ -1,6 +1,7 @@
 package com.nizamkhadijah.laundrymanagement.data.repository
 
 import android.content.Context
+import android.database.sqlite.SQLiteConstraintException
 import androidx.test.core.app.ApplicationProvider
 import com.nizamkhadijah.laundrymanagement.data.local.database.AppDatabase
 import com.nizamkhadijah.laundrymanagement.data.repository.PaymentTestFixture.DEFAULT_TIME_MS
@@ -14,6 +15,8 @@ import com.nizamkhadijah.laundrymanagement.data.repository.PaymentTestFixture.se
 import com.nizamkhadijah.laundrymanagement.data.repository.PaymentTestFixture.seedStandardPaymentTenant
 import com.nizamkhadijah.laundrymanagement.data.repository.PaymentTestFixture.seedUser
 import com.nizamkhadijah.laundrymanagement.data.repository.PaymentTestFixture.updatePermissionAllowed
+import com.nizamkhadijah.laundrymanagement.domain.model.AuditAction
+import com.nizamkhadijah.laundrymanagement.domain.model.AuditEntityType
 import com.nizamkhadijah.laundrymanagement.domain.model.BusinessStatus
 import com.nizamkhadijah.laundrymanagement.domain.model.DocumentType
 import com.nizamkhadijah.laundrymanagement.domain.model.PermissionCode
@@ -35,6 +38,7 @@ import com.nizamkhadijah.laundrymanagement.domain.payment.OrderAllocationInput
 import com.nizamkhadijah.laundrymanagement.domain.payment.OrderAllocationStatus
 import com.nizamkhadijah.laundrymanagement.domain.payment.PaymentAllocationsInput
 import com.nizamkhadijah.laundrymanagement.domain.payment.PaymentAuthFailureReason
+import com.nizamkhadijah.laundrymanagement.domain.payment.PaymentCanonicalPayloadHasher
 import com.nizamkhadijah.laundrymanagement.domain.payment.PaymentHistoryQuery
 import com.nizamkhadijah.laundrymanagement.domain.payment.PaymentMutationResult
 import com.nizamkhadijah.laundrymanagement.domain.payment.PaymentPayerType
@@ -42,6 +46,7 @@ import com.nizamkhadijah.laundrymanagement.domain.payment.PaymentReadResult
 import com.nizamkhadijah.laundrymanagement.domain.payment.PaymentRecordStatus
 import com.nizamkhadijah.laundrymanagement.domain.payment.RejectPendingPaymentRequest
 import com.nizamkhadijah.laundrymanagement.domain.payment.SettlementStatus
+import com.nizamkhadijah.laundrymanagement.domain.security.AuditPayloadSerializer
 import com.nizamkhadijah.laundrymanagement.domain.security.ProcessAuthSessionStore
 import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.Dispatchers
@@ -1269,5 +1274,349 @@ class PaymentRepositoryTest {
             .associateBy { it.account.accountCode }
         assertEquals(540_000L, balances.getValue("CASH_MAIN").currentBalance)
         assertEquals(1_000_000L, balances.getValue("BANK_BCA").currentBalance)
+    }
+
+    @Test
+    fun `17 confirmNonCashPayment idempotency fingerprint stays immutable after cross-payer approval or rejection`() = runBlocking {
+        val t = seedStandardPaymentTenant(
+            db,
+            suffix = "17",
+            orderGrandTotal = 100_000L,
+            secondOrderGrandTotal = 50_000L,
+            bankOpeningBalance = 1_000_000L
+        )
+        sessionStore.markAuthenticated(t.businessId, t.ownerId, UserRole.OWNER, t.ownerSessionId)
+
+        // 1. Create two PENDING non-cash payments paid by customerId (one for approval test, one for rejection test)
+        val intakeApprove = repo.createSettlementWithPayments(
+            CreateSettlementWithPaymentsRequest(
+                settlementIdempotencyKey = "stl-nc-17a",
+                components = listOf(
+                    CreatePaymentComponentInput(
+                        idempotencyKey = "pay-nc-17a",
+                        paymentMethodId = t.transferMethodId,
+                        financialAccountId = t.bankAccountId,
+                        payerType = PaymentPayerType.CUSTOMER,
+                        payerCustomerId = t.customerId,
+                        receivedAmount = 50_000L
+                    )
+                )
+            )
+        ) as PaymentMutationResult.Success
+        val paymentApproveId = intakeApprove.data.payments.single().id
+
+        // Confirm with cross-payer order (t.secondOrderId belongs to t.otherCustomerId) -> allocation starts PENDING with approvalReason = null
+        val confirmReqApprove = ConfirmNonCashPaymentRequest(
+            paymentId = paymentApproveId,
+            idempotencyKey = "idem-confirm-17a",
+            allocations = PaymentAllocationsInput(
+                orderAllocations = listOf(OrderAllocationInput(t.secondOrderId, 50_000L))
+            ),
+            ownerApprovalReasonForCrossPayer = null
+        )
+        val firstConfirm = repo.confirmNonCashPayment(confirmReqApprove) as PaymentMutationResult.Success
+        assertFalse(firstConfirm.replayed)
+        assertEquals(SettlementStatus.OPEN, firstConfirm.data.settlementStatus)
+        val crossAlloc = firstConfirm.data.payments.single().orderAllocations.single()
+        assertTrue(crossAlloc.approvalRequired)
+        assertEquals(OrderAllocationStatus.PENDING, crossAlloc.allocationStatus)
+        assertNull(crossAlloc.approvalReason)
+
+        // Verify immutable audit fingerprint was stored with original confirm request payload
+        val confirmAudits = db.auditLogDao().listByCorrelationSync(
+            t.businessId,
+            AuditAction.PAYMENT_CONFIRMED,
+            AuditEntityType.PAYMENT,
+            "ft-confirm:idem-confirm-17a"
+        )
+        assertEquals(1, confirmAudits.size)
+        val auditEnvelope = AuditPayloadSerializer.parseEnvelope(confirmAudits.single().afterData!!)
+        assertEquals(paymentApproveId, auditEnvelope.data["payment_id"])
+        assertEquals("idem-confirm-17a", auditEnvelope.data["idempotency_key"])
+
+        // Replay BEFORE approval -> replayed = true
+        val replayBeforeApproval = repo.confirmNonCashPayment(confirmReqApprove) as PaymentMutationResult.Success
+        assertTrue(replayBeforeApproval.replayed)
+
+        // Owner later approves the cross-payer allocation -> mutates allocation_status = CONFIRMED, approval_reason != null, completes settlement
+        val approved = repo.approveOrRejectOrderAllocation(
+            ApproveOrRejectOrderAllocationRequest(
+                allocationId = crossAlloc.id,
+                approve = true,
+                reason = "Disetujui pemilik untuk keluarga"
+            )
+        ) as PaymentMutationResult.Success
+        assertEquals(SettlementStatus.COMPLETED, approved.data.settlementStatus)
+        assertEquals(OrderAllocationStatus.CONFIRMED, approved.data.payments.single().orderAllocations.single().allocationStatus)
+        assertEquals("Disetujui pemilik untuk keluarga", approved.data.payments.single().orderAllocations.single().approvalReason)
+        assertEquals(PaymentStatus.PAID.name, db.paymentDao().getOrderByIdInBusinessSync(t.businessId, t.secondOrderId)?.paymentStatus)
+
+        // CRITICAL REPLAY CHECK: Replay initial confirmNonCashPayment request AFTER approval mutates allocation!
+        val replayAfterApproval = repo.confirmNonCashPayment(confirmReqApprove) as PaymentMutationResult.Success
+        assertTrue("Expected replayed=true after cross-payer approval, got $replayAfterApproval", replayAfterApproval.replayed)
+        assertEquals(SettlementStatus.COMPLETED, replayAfterApproval.data.settlementStatus)
+        assertEquals(OrderAllocationStatus.CONFIRMED, replayAfterApproval.data.payments.single().orderAllocations.single().allocationStatus)
+
+        // Same key with DIFFERENT payload (even guessing the later approvalReason) MUST return IdempotencyConflict
+        val conflictWithApprovalReason = repo.confirmNonCashPayment(
+            confirmReqApprove.copy(ownerApprovalReasonForCrossPayer = "Disetujui pemilik untuk keluarga")
+        )
+        assertTrue("Expected IdempotencyConflict, got $conflictWithApprovalReason", conflictWithApprovalReason is PaymentMutationResult.IdempotencyConflict)
+
+        val conflictWithOtherOrder = repo.confirmNonCashPayment(
+            confirmReqApprove.copy(
+                allocations = PaymentAllocationsInput(orderAllocations = listOf(OrderAllocationInput(t.orderId, 50_000L)))
+            )
+        )
+        assertTrue(conflictWithOtherOrder is PaymentMutationResult.IdempotencyConflict)
+
+        // 2. Also verify replay succeeds after Owner REJECTS a cross-payer allocation
+        val thirdOrderId = "ord-3-17"
+        seedOrder(db, thirdOrderId, t.businessId, t.otherCustomerId, t.ownerId, 40_000L)
+        val intakeReject = repo.createSettlementWithPayments(
+            CreateSettlementWithPaymentsRequest(
+                settlementIdempotencyKey = "stl-nc-17b",
+                components = listOf(
+                    CreatePaymentComponentInput(
+                        idempotencyKey = "pay-nc-17b",
+                        paymentMethodId = t.qrisMethodId,
+                        financialAccountId = t.bankAccountId,
+                        payerType = PaymentPayerType.CUSTOMER,
+                        payerCustomerId = t.customerId,
+                        receivedAmount = 40_000L
+                    )
+                )
+            )
+        ) as PaymentMutationResult.Success
+        val paymentRejectId = intakeReject.data.payments.single().id
+        val confirmReqReject = ConfirmNonCashPaymentRequest(
+            paymentId = paymentRejectId,
+            idempotencyKey = "idem-confirm-17b",
+            allocations = PaymentAllocationsInput(orderAllocations = listOf(OrderAllocationInput(thirdOrderId, 40_000L))),
+            ownerApprovalReasonForCrossPayer = null
+        )
+        val confirmForReject = repo.confirmNonCashPayment(confirmReqReject) as PaymentMutationResult.Success
+        val allocToRejectId = confirmForReject.data.payments.single().orderAllocations.single().id
+        val rejectedAlloc = repo.approveOrRejectOrderAllocation(
+            ApproveOrRejectOrderAllocationRequest(
+                allocationId = allocToRejectId,
+                approve = false,
+                reason = "Salah nomor order"
+            )
+        ) as PaymentMutationResult.Success
+        assertEquals(OrderAllocationStatus.REJECTED, rejectedAlloc.data.payments.single().orderAllocations.single().allocationStatus)
+
+        val replayAfterReject = repo.confirmNonCashPayment(confirmReqReject) as PaymentMutationResult.Success
+        assertTrue(replayAfterReject.replayed)
+        assertEquals(OrderAllocationStatus.REJECTED, replayAfterReject.data.payments.single().orderAllocations.single().allocationStatus)
+
+        // Exact D7 / D8 / D4 / balance counts preserved across all replays
+        assertEquals(2, queryTableCountForBusiness(db, "financial_transactions", t.businessId))
+        assertEquals(2, queryTableCountForBusiness(db, "account_transactions", t.businessId))
+        assertEquals(2, queryTableCountForBusiness(db, "payment_order_allocations", t.businessId))
+        assertEquals(90_000L, db.financialAccountDao().computePostedLedgerDeltaSync(t.businessId, t.bankAccountId))
+    }
+
+    @Test
+    fun `18 constraint race recovery verifies auth lease, tenant, permission, and genuine duplicate replay`() = runBlocking {
+        val t = seedStandardPaymentTenant(db, suffix = "18", orderGrandTotal = 100_000L)
+        sessionStore.markAuthenticated(t.businessId, t.ownerId, UserRole.OWNER, t.ownerSessionId)
+
+        // A. Invalidated lease (CLEARED) + SQLiteConstraintException -> AuthorizationFailure (not LifecycleRejected / Success)
+        val clearedConstraintRepo = createRepository(
+            failureHook = PaymentWriteFailureInjectionHook { checkpoint ->
+                if (checkpoint == PaymentWriteCheckpoint.AFTER_PAYMENT_CONFIRM) {
+                    sessionStore.clear()
+                    throw SQLiteConstraintException("Simulated constraint conflict after clear")
+                }
+            }
+        )
+        val clearedCreate = clearedConstraintRepo.createSettlementWithPayments(
+            CreateSettlementWithPaymentsRequest(
+                settlementIdempotencyKey = "stl-race-clear-18",
+                components = listOf(
+                    CreatePaymentComponentInput(
+                        idempotencyKey = "pay-race-clear-18",
+                        paymentMethodId = t.cashMethodId,
+                        financialAccountId = t.cashAccountId,
+                        payerType = PaymentPayerType.CUSTOMER,
+                        payerCustomerId = t.customerId,
+                        receivedAmount = 25_000L,
+                        allocations = PaymentAllocationsInput(orderAllocations = listOf(OrderAllocationInput(t.orderId, 25_000L)))
+                    )
+                )
+            )
+        )
+        assertTrue("Expected AuthorizationFailure, got $clearedCreate", clearedCreate is PaymentMutationResult.AuthorizationFailure)
+        assertEquals(PaymentAuthFailureReason.UNAUTHENTICATED_SESSION, (clearedCreate as PaymentMutationResult.AuthorizationFailure).reason)
+        assertEquals(0, queryTableCountForBusiness(db, "payment_settlements", t.businessId))
+        assertEquals(0, queryTableCountForBusiness(db, "financial_transactions", t.businessId))
+
+        // B. Invalidated lease (REPLACED) + SQLiteConstraintException on confirmNonCashPayment -> AuthorizationFailure
+        sessionStore.markAuthenticated(t.businessId, t.ownerId, UserRole.OWNER, t.ownerSessionId)
+        val pendingIntake = repo.createSettlementWithPayments(
+            CreateSettlementWithPaymentsRequest(
+                settlementIdempotencyKey = "stl-nc-race-18",
+                components = listOf(
+                    CreatePaymentComponentInput(
+                        idempotencyKey = "pay-nc-race-18",
+                        paymentMethodId = t.transferMethodId,
+                        financialAccountId = t.bankAccountId,
+                        payerType = PaymentPayerType.CUSTOMER,
+                        payerCustomerId = t.customerId,
+                        receivedAmount = 30_000L
+                    )
+                )
+            )
+        ) as PaymentMutationResult.Success
+        val pendingPaymentId = pendingIntake.data.payments.single().id
+
+        val secondSessionId = "sess-owner-18b"
+        seedSession(db, secondSessionId, t.businessId, t.ownerId)
+        val replacedConstraintRepo = createRepository(
+            failureHook = PaymentWriteFailureInjectionHook { checkpoint ->
+                if (checkpoint == PaymentWriteCheckpoint.AFTER_D7_INSERT) {
+                    sessionStore.markAuthenticated(t.businessId, t.ownerId, UserRole.OWNER, secondSessionId)
+                    throw SQLiteConstraintException("Simulated constraint conflict after replace")
+                }
+            }
+        )
+        val replacedConfirm = replacedConstraintRepo.confirmNonCashPayment(
+            ConfirmNonCashPaymentRequest(
+                paymentId = pendingPaymentId,
+                idempotencyKey = "idem-confirm-race-18",
+                allocations = PaymentAllocationsInput(orderAllocations = listOf(OrderAllocationInput(t.orderId, 30_000L)))
+            )
+        )
+        assertTrue("Expected AuthorizationFailure, got $replacedConfirm", replacedConfirm is PaymentMutationResult.AuthorizationFailure)
+        assertEquals(PaymentAuthFailureReason.INVALID_SESSION, (replacedConfirm as PaymentMutationResult.AuthorizationFailure).reason)
+        assertEquals("PENDING", db.paymentDao().getByIdInBusinessSync(t.businessId, pendingPaymentId)?.paymentStatus)
+        assertEquals(0, queryTableCountForBusiness(db, "financial_transactions", t.businessId))
+
+        // C. Valid lease + SQLiteConstraintException with NO duplicate -> LifecycleRejected
+        sessionStore.markAuthenticated(t.businessId, t.ownerId, UserRole.OWNER, secondSessionId)
+        val validConstraintNoDupRepo = createRepository(
+            failureHook = PaymentWriteFailureInjectionHook { checkpoint ->
+                if (checkpoint == PaymentWriteCheckpoint.AFTER_D7_INSERT) {
+                    throw SQLiteConstraintException("Simulated non-idempotency constraint violation")
+                }
+            }
+        )
+        val lifecycleRejected = validConstraintNoDupRepo.confirmNonCashPayment(
+            ConfirmNonCashPaymentRequest(
+                paymentId = pendingPaymentId,
+                idempotencyKey = "idem-confirm-nodup-18",
+                allocations = PaymentAllocationsInput(orderAllocations = listOf(OrderAllocationInput(t.orderId, 30_000L)))
+            )
+        )
+        assertTrue("Expected LifecycleRejected, got $lifecycleRejected", lifecycleRejected is PaymentMutationResult.LifecycleRejected)
+        assertEquals(0, queryTableCountForBusiness(db, "financial_transactions", t.businessId))
+
+        // D. Direct constraint-race recovery with a GENUINE committed duplicate in DB
+        val confirmReq = ConfirmNonCashPaymentRequest(
+            paymentId = pendingPaymentId,
+            idempotencyKey = "idem-confirm-valid-race-18",
+            allocations = PaymentAllocationsInput(orderAllocations = listOf(OrderAllocationInput(t.orderId, 30_000L)))
+        )
+        val committed = repo.confirmNonCashPayment(confirmReq) as PaymentMutationResult.Success
+        assertFalse(committed.replayed)
+
+        val confirmHash = PaymentCanonicalPayloadHasher().hashConfirmNonCash(
+            businessId = t.businessId,
+            paymentId = pendingPaymentId,
+            allocations = PaymentInputValidator.validateAllocations(confirmReq.allocations).first!!.toCanonical(),
+            ownerApprovalReasonForCrossPayer = null
+        )
+        val raceHandler: (com.nizamkhadijah.laundrymanagement.domain.payment.PaymentAuthorizationActor) -> PaymentMutationResult<com.nizamkhadijah.laundrymanagement.domain.payment.PaymentSettlementDetail>? =
+            { actor ->
+                repo.resolveConfirmRaceSync(
+                    businessId = actor.businessId,
+                    paymentId = pendingPaymentId,
+                    confirmKey = confirmReq.idempotencyKey,
+                    scopedFtKey = "ft-confirm:${confirmReq.idempotencyKey}",
+                    incomingConfirmHash = confirmHash
+                )
+            }
+
+        // D1. Valid lease + authorized -> returns Success(replayed = true)
+        val validLease = sessionStore.acquireMutationLease()!!
+        try {
+            val validRaceResult = repo.resolvePostConstraintRace(
+                lease = validLease,
+                requestedBusinessId = t.businessId,
+                policy = PaymentAccessPolicy.OWNER_ONLY,
+                handler = raceHandler
+            )
+            assertTrue("Expected Success(replayed=true), got $validRaceResult", validRaceResult is PaymentMutationResult.Success)
+            assertTrue((validRaceResult as PaymentMutationResult.Success).replayed)
+        } finally {
+            validLease.close()
+        }
+
+        // D2. Invalidated lease (REPLACED) with genuine duplicate -> MUST return AuthorizationFailure (NOT Success)
+        val staleReplacedLease = sessionStore.acquireMutationLease()!!
+        try {
+            sessionStore.markAuthenticated(t.businessId, t.ownerId, UserRole.OWNER, t.ownerSessionId)
+            val rejectedRace = repo.resolvePostConstraintRace(
+                lease = staleReplacedLease,
+                requestedBusinessId = t.businessId,
+                policy = PaymentAccessPolicy.OWNER_ONLY,
+                handler = raceHandler
+            )
+            assertTrue("Expected AuthorizationFailure, got $rejectedRace", rejectedRace is PaymentMutationResult.AuthorizationFailure)
+            assertEquals(PaymentAuthFailureReason.INVALID_SESSION, (rejectedRace as PaymentMutationResult.AuthorizationFailure).reason)
+        } finally {
+            staleReplacedLease.close()
+        }
+
+        // D3. Invalidated lease (CLEARED) with genuine duplicate -> MUST return AuthorizationFailure (NOT Success)
+        val staleClearedLease = sessionStore.acquireMutationLease()!!
+        try {
+            sessionStore.clear()
+            val clearedRace = repo.resolvePostConstraintRace(
+                lease = staleClearedLease,
+                requestedBusinessId = t.businessId,
+                policy = PaymentAccessPolicy.OWNER_ONLY,
+                handler = raceHandler
+            )
+            assertTrue("Expected AuthorizationFailure, got $clearedRace", clearedRace is PaymentMutationResult.AuthorizationFailure)
+            assertEquals(PaymentAuthFailureReason.UNAUTHENTICATED_SESSION, (clearedRace as PaymentMutationResult.AuthorizationFailure).reason)
+        } finally {
+            staleClearedLease.close()
+        }
+
+        // D4. Tenant mismatch and permission revocation inside constraint recovery are rejected
+        sessionStore.markAuthenticated(t.businessId, t.cashierUserId, UserRole.EMPLOYEE, t.cashierSessionId)
+        val tenantMismatchLease = sessionStore.acquireMutationLease()!!
+        try {
+            val mismatchResult = repo.resolvePostConstraintRace(
+                lease = tenantMismatchLease,
+                requestedBusinessId = "biz-foreign-18",
+                policy = PaymentAccessPolicy.RECEIVE_PAYMENT,
+                handler = raceHandler
+            )
+            assertTrue(mismatchResult is PaymentMutationResult.AuthorizationFailure)
+            assertEquals(PaymentAuthFailureReason.TENANT_MISMATCH, (mismatchResult as PaymentMutationResult.AuthorizationFailure).reason)
+        } finally {
+            tenantMismatchLease.close()
+        }
+
+        updatePermissionAllowed(db, t.businessId, t.cashierUserId, PermissionCode.PAYMENT_RECEIVE, isAllowed = 0)
+        val revokedPermLease = sessionStore.acquireMutationLease()!!
+        try {
+            val revokedResult = repo.resolvePostConstraintRace(
+                lease = revokedPermLease,
+                requestedBusinessId = t.businessId,
+                policy = PaymentAccessPolicy.RECEIVE_PAYMENT,
+                handler = raceHandler
+            )
+            assertTrue(revokedResult is PaymentMutationResult.AuthorizationFailure)
+            assertEquals(PaymentAuthFailureReason.PERMISSION_REVOKED, (revokedResult as PaymentMutationResult.AuthorizationFailure).reason)
+        } finally {
+            revokedPermLease.close()
+        }
+
+        assertEquals(1, queryTableCountForBusiness(db, "financial_transactions", t.businessId))
+        assertEquals(1, queryTableCountForBusiness(db, "account_transactions", t.businessId))
     }
 }
