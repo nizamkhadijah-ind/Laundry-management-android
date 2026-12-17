@@ -5,6 +5,7 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.nizamkhadijah.laundrymanagement.data.repository.CustomerRepository
 import com.nizamkhadijah.laundrymanagement.data.repository.ServiceCatalogRepository
+import com.nizamkhadijah.laundrymanagement.data.repository.UserPermissionRepository
 import com.nizamkhadijah.laundrymanagement.domain.model.CatalogStatus
 import com.nizamkhadijah.laundrymanagement.domain.model.Customer
 import com.nizamkhadijah.laundrymanagement.domain.model.CustomerPageResult
@@ -12,6 +13,8 @@ import com.nizamkhadijah.laundrymanagement.domain.model.CustomerStatus
 import com.nizamkhadijah.laundrymanagement.domain.model.CustomerStatusFilter
 import com.nizamkhadijah.laundrymanagement.domain.model.FeeApplicabilityScope
 import com.nizamkhadijah.laundrymanagement.domain.model.FeeApplicationMode
+import com.nizamkhadijah.laundrymanagement.domain.model.PermissionCheckResult
+import com.nizamkhadijah.laundrymanagement.domain.model.PermissionCode
 import com.nizamkhadijah.laundrymanagement.domain.model.ServiceAdditionalFee
 import com.nizamkhadijah.laundrymanagement.domain.model.ServiceCatalogQueryResult
 import com.nizamkhadijah.laundrymanagement.domain.model.ServiceCatalogSnapshot
@@ -30,13 +33,18 @@ import com.nizamkhadijah.laundrymanagement.domain.order.OrderDetailResult
 import com.nizamkhadijah.laundrymanagement.domain.order.OrderItemWeightInput
 import com.nizamkhadijah.laundrymanagement.domain.order.OrderListResult
 import com.nizamkhadijah.laundrymanagement.domain.order.OrderReadRepository
+import com.nizamkhadijah.laundrymanagement.domain.order.OrderStatus
 import com.nizamkhadijah.laundrymanagement.domain.order.OrderSummaryItem
 import com.nizamkhadijah.laundrymanagement.domain.order.ResolvedOrderItemMaster
+import com.nizamkhadijah.laundrymanagement.domain.production.CanonicalMediumStage
 import com.nizamkhadijah.laundrymanagement.domain.production.OrderItemProductionStageModel
+import com.nizamkhadijah.laundrymanagement.domain.production.OrderItemStageStatus
 import com.nizamkhadijah.laundrymanagement.domain.production.OrderProductionDetailResult
 import com.nizamkhadijah.laundrymanagement.domain.production.ProductionAuthFailureReason
 import com.nizamkhadijah.laundrymanagement.domain.production.ProductionStageEventModel
 import com.nizamkhadijah.laundrymanagement.domain.production.ProductionStageRepository
+import com.nizamkhadijah.laundrymanagement.domain.production.StageTransitionRequest
+import com.nizamkhadijah.laundrymanagement.domain.production.StageTransitionResult
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.CancellationException
@@ -55,7 +63,8 @@ class OrderCreationViewModel(
     private val orderCreationRepository: OrderCreationRepository,
     private val orderReadRepository: OrderReadRepository? = null,
     private val uuidProvider: () -> String = { UUID.randomUUID().toString() },
-    private val productionStageRepository: ProductionStageRepository? = null
+    private val productionStageRepository: ProductionStageRepository? = null,
+    private val userPermissionRepository: UserPermissionRepository? = null
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(OrderCreationUiState())
@@ -66,6 +75,7 @@ class OrderCreationViewModel(
     private val ordersLoadVersion = AtomicLong(0L)
     private val orderDetailVersion = AtomicLong(0L)
     private val productionLoadVersion = AtomicLong(0L)
+    private val productionMutationVersion = AtomicLong(0L)
     private val submitVersion = AtomicLong(0L)
 
     private var customerSearchJob: Job? = null
@@ -74,10 +84,14 @@ class OrderCreationViewModel(
     private var ordersLoadJob: Job? = null
     private var orderDetailJob: Job? = null
     private var productionLoadJob: Job? = null
+    private var productionMutationJob: Job? = null
     private var submitJob: Job? = null
 
     @Volatile
     private var submissionInFlight: Boolean = false
+
+    @Volatile
+    private var stageMutationInFlight: Boolean = false
 
     fun syncSessionContext(activeUser: User?) {
         val nextBiz = activeUser?.businessId?.trim().orEmpty()
@@ -179,6 +193,9 @@ class OrderCreationViewModel(
     }
 
     fun openOrderDetail(orderId: String) {
+        productionMutationVersion.incrementAndGet()
+        productionMutationJob?.cancel()
+        stageMutationInFlight = false
         loadOrderDetail(orderId)
         loadOrderProductionProgress(orderId)
     }
@@ -188,6 +205,9 @@ class OrderCreationViewModel(
         orderDetailJob?.cancel()
         productionLoadVersion.incrementAndGet()
         productionLoadJob?.cancel()
+        productionMutationVersion.incrementAndGet()
+        productionMutationJob?.cancel()
+        stageMutationInFlight = false
         _uiState.update {
             it.copy(
                 selectedOrderId = null,
@@ -196,12 +216,19 @@ class OrderCreationViewModel(
                 orderDetailError = null,
                 isOrderDetailNotFound = false,
                 isOrderDetailVisible = false,
+                productionOrderStatus = null,
                 productionStages = emptyList(),
                 productionEventsByStageId = emptyMap(),
                 isProductionLoading = false,
                 productionLoadError = null,
                 isProductionPermissionDenied = false,
-                productionDataLoadedForOrderId = null
+                productionDataLoadedForOrderId = null,
+                canUpdateProductionStage = false,
+                mutatingStageId = null,
+                mutatingStageAction = null,
+                productionActionError = null,
+                productionActionSuccessMessage = null,
+                lastFailedStageAction = null
             )
         }
     }
@@ -218,18 +245,59 @@ class OrderCreationViewModel(
         loadOrderProductionProgress(orderId)
     }
 
+    fun startProductionStage(stageId: String) {
+        executeProductionStageTransition(
+            stageId = stageId,
+            actionType = ProductionStageActionType.START
+        )
+    }
+
+    fun completeProductionStage(stageId: String) {
+        executeProductionStageTransition(
+            stageId = stageId,
+            actionType = ProductionStageActionType.COMPLETE
+        )
+    }
+
+    fun retryFailedProductionStageAction() {
+        val current = _uiState.value
+        val retryContext = current.lastFailedStageAction ?: return
+        if (!current.isOrderDetailVisible || current.selectedOrderId != retryContext.orderId) return
+        executeProductionStageTransition(
+            stageId = retryContext.stageId,
+            actionType = retryContext.actionType
+        )
+    }
+
+    fun dismissProductionActionFeedback() {
+        _uiState.update {
+            it.copy(
+                productionActionError = null,
+                productionActionSuccessMessage = null,
+                lastFailedStageAction = null
+            )
+        }
+    }
+
     fun loadOrderProductionProgress(orderId: String) {
         val targetOrderId = orderId
         val version = productionLoadVersion.incrementAndGet()
         productionLoadJob?.cancel()
         _uiState.update {
             it.copy(
+                productionOrderStatus = null,
                 productionStages = emptyList(),
                 productionEventsByStageId = emptyMap(),
                 isProductionLoading = true,
                 productionLoadError = null,
                 isProductionPermissionDenied = false,
-                productionDataLoadedForOrderId = null
+                productionDataLoadedForOrderId = null,
+                canUpdateProductionStage = false,
+                mutatingStageId = null,
+                mutatingStageAction = null,
+                productionActionError = null,
+                productionActionSuccessMessage = null,
+                lastFailedStageAction = null
             )
         }
 
@@ -240,7 +308,8 @@ class OrderCreationViewModel(
                     isProductionLoading = false,
                     productionLoadError = null,
                     isProductionPermissionDenied = false,
-                    productionDataLoadedForOrderId = null
+                    productionDataLoadedForOrderId = null,
+                    canUpdateProductionStage = false
                 )
             }
             return
@@ -252,6 +321,12 @@ class OrderCreationViewModel(
                 if (productionLoadVersion.get() != version) return@launch
                 when (result) {
                     is OrderProductionDetailResult.Success -> {
+                        val preCheckState = _uiState.value
+                        val canUpdate = resolveCanUpdateProductionStage(
+                            businessId = preCheckState.activeBusinessId,
+                            actorId = preCheckState.activeActorId
+                        )
+                        if (productionLoadVersion.get() != version) return@launch
                         _uiState.update { current ->
                             if (!current.isOrderDetailVisible || current.selectedOrderId != targetOrderId) {
                                 return@update current
@@ -262,45 +337,31 @@ class OrderCreationViewModel(
                             val activeBiz = current.activeBusinessId
                             if (activeBiz.isNotEmpty() && result.stages.any { it.businessId != activeBiz }) {
                                 return@update current.copy(
+                                    productionOrderStatus = null,
                                     productionStages = emptyList(),
                                     productionEventsByStageId = emptyMap(),
                                     isProductionLoading = false,
                                     productionLoadError = null,
                                     isProductionPermissionDenied = false,
-                                    productionDataLoadedForOrderId = null
+                                    productionDataLoadedForOrderId = null,
+                                    canUpdateProductionStage = false
                                 )
                             }
-                            val sortedStages = result.stages.sortedWith(
-                                compareBy<OrderItemProductionStageModel> { it.sequenceNumber }
-                                    .thenBy { it.orderItemId }
-                                    .thenBy { it.id }
+                            val sortedStages = sortProductionStages(result.stages)
+                            val sanitizedEvents = sanitizeProductionEvents(
+                                stages = sortedStages,
+                                rawEventsByStageId = result.eventsByStageId,
+                                activeBusinessId = activeBiz
                             )
-                            val validStageIds = sortedStages.mapTo(HashSet()) { it.id }
-                            val sanitizedEvents = buildMap<String, List<ProductionStageEventModel>> {
-                                result.eventsByStageId.forEach { (stageId, events) ->
-                                    if (stageId in validStageIds) {
-                                        val filtered = events
-                                            .filter { event ->
-                                                event.orderItemProductionStageId == stageId &&
-                                                    (activeBiz.isEmpty() || event.businessId == activeBiz)
-                                            }
-                                            .sortedWith(
-                                                compareBy<ProductionStageEventModel> { it.createdAt }
-                                                    .thenBy { it.id }
-                                            )
-                                        if (filtered.isNotEmpty()) {
-                                            put(stageId, filtered)
-                                        }
-                                    }
-                                }
-                            }
                             current.copy(
+                                productionOrderStatus = result.orderStatus,
                                 productionStages = sortedStages,
                                 productionEventsByStageId = sanitizedEvents,
                                 isProductionLoading = false,
                                 productionLoadError = null,
                                 isProductionPermissionDenied = false,
-                                productionDataLoadedForOrderId = targetOrderId
+                                productionDataLoadedForOrderId = targetOrderId,
+                                canUpdateProductionStage = canUpdate
                             )
                         }
                     }
@@ -310,12 +371,14 @@ class OrderCreationViewModel(
                                 return@update current
                             }
                             current.copy(
+                                productionOrderStatus = null,
                                 productionStages = emptyList(),
                                 productionEventsByStageId = emptyMap(),
                                 isProductionLoading = false,
                                 productionLoadError = null,
                                 isProductionPermissionDenied = false,
-                                productionDataLoadedForOrderId = null
+                                productionDataLoadedForOrderId = null,
+                                canUpdateProductionStage = false
                             )
                         }
                     }
@@ -336,12 +399,14 @@ class OrderCreationViewModel(
                                 return@update current
                             }
                             current.copy(
+                                productionOrderStatus = null,
                                 productionStages = emptyList(),
                                 productionEventsByStageId = emptyMap(),
                                 isProductionLoading = false,
                                 productionLoadError = safeMessage,
                                 isProductionPermissionDenied = isPermissionDenied,
-                                productionDataLoadedForOrderId = null
+                                productionDataLoadedForOrderId = null,
+                                canUpdateProductionStage = false
                             )
                         }
                     }
@@ -351,12 +416,14 @@ class OrderCreationViewModel(
                                 return@update current
                             }
                             current.copy(
+                                productionOrderStatus = null,
                                 productionStages = emptyList(),
                                 productionEventsByStageId = emptyMap(),
                                 isProductionLoading = false,
                                 productionLoadError = "Gagal memuat progres produksi. Silakan coba lagi.",
                                 isProductionPermissionDenied = false,
-                                productionDataLoadedForOrderId = null
+                                productionDataLoadedForOrderId = null,
+                                canUpdateProductionStage = false
                             )
                         }
                     }
@@ -370,17 +437,579 @@ class OrderCreationViewModel(
                             return@update current
                         }
                         current.copy(
+                            productionOrderStatus = null,
                             productionStages = emptyList(),
                             productionEventsByStageId = emptyMap(),
                             isProductionLoading = false,
                             productionLoadError = "Gagal memuat progres produksi. Silakan coba lagi.",
                             isProductionPermissionDenied = false,
-                            productionDataLoadedForOrderId = null
+                            productionDataLoadedForOrderId = null,
+                            canUpdateProductionStage = false
                         )
                     }
                 }
             }
         }
+    }
+
+    private fun executeProductionStageTransition(
+        stageId: String,
+        actionType: ProductionStageActionType
+    ) {
+        if (stageMutationInFlight || _uiState.value.mutatingStageId != null) return
+        val currentState = _uiState.value
+        if (!currentState.isOrderDetailVisible || currentState.isProductionLoading) return
+        val targetOrderId = currentState.selectedOrderId?.takeIf { it.isNotBlank() } ?: return
+        val repo = productionStageRepository ?: return
+
+        if (userPermissionRepository != null && !currentState.canUpdateProductionStage) {
+            _uiState.update {
+                it.copy(
+                    productionActionError = "Akses untuk mengubah tahapan produksi tidak tersedia untuk akun Anda.",
+                    productionActionSuccessMessage = null,
+                    lastFailedStageAction = null
+                )
+            }
+            return
+        }
+
+        val stage = currentState.productionStages.firstOrNull {
+            it.id == stageId && it.orderId == targetOrderId
+        }
+        if (stage == null) {
+            _uiState.update {
+                it.copy(
+                    productionActionError = "Tahapan produksi tidak ditemukan pada pesanan ini.",
+                    productionActionSuccessMessage = null,
+                    lastFailedStageAction = null
+                )
+            }
+            return
+        }
+
+        val activeBiz = currentState.activeBusinessId
+        if (activeBiz.isNotEmpty() && stage.businessId != activeBiz) {
+            _uiState.update {
+                it.copy(
+                    productionActionError = "Tahapan produksi tidak sesuai dengan usaha aktif.",
+                    productionActionSuccessMessage = null,
+                    lastFailedStageAction = null
+                )
+            }
+            return
+        }
+
+        if (stage.stageCodeSnapshot == CanonicalMediumStage.HANDED_OVER_CODE) {
+            _uiState.update {
+                it.copy(
+                    productionActionError = "Tahapan serah terima dikelola sistem dan tidak dapat diubah manual.",
+                    productionActionSuccessMessage = null,
+                    lastFailedStageAction = null
+                )
+            }
+            return
+        }
+
+        val effectiveOrderStatus = currentState.productionOrderStatus
+            ?: currentState.selectedOrderDetail?.orderStatus
+        if (effectiveOrderStatus == OrderStatus.CANCELLED ||
+            effectiveOrderStatus == OrderStatus.HANDED_OVER
+        ) {
+            _uiState.update {
+                it.copy(
+                    productionActionError = "Tahapan tidak dapat diubah karena status pesanan sudah selesai atau dibatalkan.",
+                    productionActionSuccessMessage = null,
+                    lastFailedStageAction = null
+                )
+            }
+            return
+        }
+
+        when (actionType) {
+            ProductionStageActionType.START -> {
+                if (stage.status != OrderItemStageStatus.PENDING) {
+                    _uiState.update {
+                        it.copy(
+                            productionActionError = "Tahapan hanya dapat dimulai ketika berstatus menunggu.",
+                            productionActionSuccessMessage = null,
+                            lastFailedStageAction = null
+                        )
+                    }
+                    return
+                }
+                val blockingPredecessor = currentState.productionStages.firstOrNull {
+                    it.orderItemId == stage.orderItemId &&
+                        it.sequenceNumber < stage.sequenceNumber &&
+                        it.isRequiredSnapshot &&
+                        it.status != OrderItemStageStatus.COMPLETED
+                }
+                if (blockingPredecessor != null) {
+                    _uiState.update {
+                        it.copy(
+                            productionActionError = "Selesaikan tahapan '${blockingPredecessor.stageNameSnapshot}' terlebih dahulu sebelum memulai tahapan ini.",
+                            productionActionSuccessMessage = null,
+                            lastFailedStageAction = null
+                        )
+                    }
+                    return
+                }
+            }
+            ProductionStageActionType.COMPLETE -> {
+                if (stage.status != OrderItemStageStatus.IN_PROGRESS) {
+                    _uiState.update {
+                        it.copy(
+                            productionActionError = "Tahapan hanya dapat diselesaikan ketika sedang diproses.",
+                            productionActionSuccessMessage = null,
+                            lastFailedStageAction = null
+                        )
+                    }
+                    return
+                }
+            }
+        }
+
+        val mutationVersion = productionMutationVersion.incrementAndGet()
+        productionMutationJob?.cancel()
+        stageMutationInFlight = true
+        _uiState.update {
+            it.copy(
+                mutatingStageId = stage.id,
+                mutatingStageAction = actionType,
+                productionActionError = null,
+                productionActionSuccessMessage = null,
+                lastFailedStageAction = null
+            )
+        }
+
+        productionMutationJob = viewModelScope.launch {
+            try {
+                val request = StageTransitionRequest(
+                    orderItemProductionStageId = stage.id,
+                    notes = null
+                )
+                val result = when (actionType) {
+                    ProductionStageActionType.START -> repo.startStage(request)
+                    ProductionStageActionType.COMPLETE -> repo.completeStage(request)
+                }
+                if (productionMutationVersion.get() != mutationVersion) return@launch
+                val currentAfter = _uiState.value
+                if (!currentAfter.isOrderDetailVisible || currentAfter.selectedOrderId != targetOrderId) {
+                    return@launch
+                }
+
+                when (result) {
+                    is StageTransitionResult.Success -> {
+                        val successMsg = if (actionType == ProductionStageActionType.START) {
+                            "Tahapan produksi berhasil dimulai."
+                        } else {
+                            "Tahapan produksi berhasil diselesaikan."
+                        }
+                        refreshProductionAfterMutation(
+                            repo = repo,
+                            targetOrderId = targetOrderId,
+                            mutationVersion = mutationVersion,
+                            transitionSuccess = result,
+                            successMessage = successMsg
+                        )
+                    }
+                    is StageTransitionResult.AuthorizationFailure -> {
+                        val isDenied =
+                            result.reason == ProductionAuthFailureReason.PERMISSION_DENIED ||
+                                result.reason == ProductionAuthFailureReason.OWNER_ONLY_REQUIRED
+                        val safeMessage = when (result.reason) {
+                            ProductionAuthFailureReason.PERMISSION_DENIED,
+                            ProductionAuthFailureReason.OWNER_ONLY_REQUIRED ->
+                                "Akses untuk mengubah tahapan produksi tidak tersedia untuk akun Anda."
+                            ProductionAuthFailureReason.UNAUTHENTICATED_SESSION,
+                            ProductionAuthFailureReason.INVALID_SESSION ->
+                                "Sesi login tidak aktif. Silakan masuk ulang."
+                        }
+                        _uiState.update { current ->
+                            if (!current.isOrderDetailVisible || current.selectedOrderId != targetOrderId) {
+                                return@update current
+                            }
+                            current.copy(
+                                canUpdateProductionStage = if (isDenied) false else current.canUpdateProductionStage,
+                                mutatingStageId = null,
+                                mutatingStageAction = null,
+                                productionActionError = safeMessage,
+                                productionActionSuccessMessage = null,
+                                lastFailedStageAction = null
+                            )
+                        }
+                    }
+                    is StageTransitionResult.ValidationFailure -> {
+                        _uiState.update { current ->
+                            if (!current.isOrderDetailVisible || current.selectedOrderId != targetOrderId) {
+                                return@update current
+                            }
+                            current.copy(
+                                mutatingStageId = null,
+                                mutatingStageAction = null,
+                                productionActionError = sanitizeStageMutationMessage(
+                                    raw = result.message,
+                                    fallback = "Tahapan ini tidak valid untuk diubah."
+                                ),
+                                productionActionSuccessMessage = null,
+                                lastFailedStageAction = null
+                            )
+                        }
+                    }
+                    is StageTransitionResult.StateConflict -> {
+                        val conflictMsg = sanitizeStageMutationMessage(
+                            raw = result.message,
+                            fallback = "Status tahapan sudah berubah atau syarat urutan belum terpenuhi."
+                        )
+                        syncProductionAfterConflict(
+                            repo = repo,
+                            targetOrderId = targetOrderId,
+                            mutationVersion = mutationVersion,
+                            conflictMessage = conflictMsg
+                        )
+                    }
+                    is StageTransitionResult.DatabaseError -> {
+                        _uiState.update { current ->
+                            if (!current.isOrderDetailVisible || current.selectedOrderId != targetOrderId) {
+                                return@update current
+                            }
+                            current.copy(
+                                mutatingStageId = null,
+                                mutatingStageAction = null,
+                                productionActionError = "Gagal menyimpan perubahan tahapan produksi. Silakan coba lagi.",
+                                productionActionSuccessMessage = null,
+                                lastFailedStageAction = StageMutationRetryContext(
+                                    orderId = targetOrderId,
+                                    stageId = stage.id,
+                                    actionType = actionType
+                                )
+                            )
+                        }
+                    }
+                }
+            } catch (e: CancellationException) {
+                if (productionMutationVersion.get() == mutationVersion) {
+                    _uiState.update { current ->
+                        current.copy(
+                            mutatingStageId = null,
+                            mutatingStageAction = null
+                        )
+                    }
+                }
+                throw e
+            } catch (_: Exception) {
+                if (productionMutationVersion.get() == mutationVersion) {
+                    _uiState.update { current ->
+                        if (!current.isOrderDetailVisible || current.selectedOrderId != targetOrderId) {
+                            return@update current
+                        }
+                        current.copy(
+                            mutatingStageId = null,
+                            mutatingStageAction = null,
+                            productionActionError = "Gagal menyimpan perubahan tahapan produksi. Silakan coba lagi.",
+                            productionActionSuccessMessage = null,
+                            lastFailedStageAction = StageMutationRetryContext(
+                                orderId = targetOrderId,
+                                stageId = stage.id,
+                                actionType = actionType
+                            )
+                        )
+                    }
+                }
+            } finally {
+                if (productionMutationVersion.get() == mutationVersion) {
+                    stageMutationInFlight = false
+                }
+            }
+        }
+    }
+
+    private suspend fun refreshProductionAfterMutation(
+        repo: ProductionStageRepository,
+        targetOrderId: String,
+        mutationVersion: Long,
+        transitionSuccess: StageTransitionResult.Success,
+        successMessage: String
+    ) {
+        val reloadResult = try {
+            repo.getOrderProductionDetail(targetOrderId)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            OrderProductionDetailResult.DatabaseError("Gagal memuat ulang progres produksi.")
+        }
+        if (productionMutationVersion.get() != mutationVersion) return
+
+        when (reloadResult) {
+            is OrderProductionDetailResult.Success -> {
+                val preState = _uiState.value
+                val canUpdate = resolveCanUpdateProductionStage(
+                    businessId = preState.activeBusinessId,
+                    actorId = preState.activeActorId
+                )
+                if (productionMutationVersion.get() != mutationVersion) return
+                _uiState.update { current ->
+                    if (!current.isOrderDetailVisible || current.selectedOrderId != targetOrderId) {
+                        return@update current
+                    }
+                    if (reloadResult.orderId != targetOrderId) {
+                        return@update current.copy(
+                            mutatingStageId = null,
+                            mutatingStageAction = null
+                        )
+                    }
+                    val activeBiz = current.activeBusinessId
+                    if (activeBiz.isNotEmpty() && reloadResult.stages.any { it.businessId != activeBiz }) {
+                        return@update current.copy(
+                            mutatingStageId = null,
+                            mutatingStageAction = null
+                        )
+                    }
+                    val sortedStages = sortProductionStages(reloadResult.stages)
+                    val sanitizedEvents = sanitizeProductionEvents(
+                        stages = sortedStages,
+                        rawEventsByStageId = reloadResult.eventsByStageId,
+                        activeBusinessId = activeBiz
+                    )
+                    current.copy(
+                        selectedOrderDetail = current.selectedOrderDetail
+                            ?.takeIf { it.id == targetOrderId }
+                            ?.copy(orderStatus = reloadResult.orderStatus),
+                        productionOrderStatus = reloadResult.orderStatus,
+                        productionStages = sortedStages,
+                        productionEventsByStageId = sanitizedEvents,
+                        isProductionLoading = false,
+                        productionLoadError = null,
+                        isProductionPermissionDenied = false,
+                        productionDataLoadedForOrderId = targetOrderId,
+                        canUpdateProductionStage = canUpdate,
+                        mutatingStageId = null,
+                        mutatingStageAction = null,
+                        productionActionError = null,
+                        productionActionSuccessMessage = successMessage,
+                        lastFailedStageAction = null
+                    )
+                }
+            }
+            OrderProductionDetailResult.NotFound -> {
+                _uiState.update { current ->
+                    if (!current.isOrderDetailVisible || current.selectedOrderId != targetOrderId) {
+                        return@update current
+                    }
+                    current.copy(
+                        productionOrderStatus = null,
+                        productionStages = emptyList(),
+                        productionEventsByStageId = emptyMap(),
+                        productionDataLoadedForOrderId = null,
+                        mutatingStageId = null,
+                        mutatingStageAction = null,
+                        productionActionError = null,
+                        productionActionSuccessMessage = successMessage,
+                        lastFailedStageAction = null
+                    )
+                }
+            }
+            is OrderProductionDetailResult.AuthorizationFailure -> {
+                val isPermissionDenied =
+                    reloadResult.reason == ProductionAuthFailureReason.PERMISSION_DENIED ||
+                        reloadResult.reason == ProductionAuthFailureReason.OWNER_ONLY_REQUIRED
+                val safeMsg = when (reloadResult.reason) {
+                    ProductionAuthFailureReason.PERMISSION_DENIED,
+                    ProductionAuthFailureReason.OWNER_ONLY_REQUIRED ->
+                        "Akses progres produksi tidak tersedia untuk akun Anda."
+                    ProductionAuthFailureReason.UNAUTHENTICATED_SESSION,
+                    ProductionAuthFailureReason.INVALID_SESSION ->
+                        "Sesi login tidak aktif. Silakan masuk ulang."
+                }
+                _uiState.update { current ->
+                    if (!current.isOrderDetailVisible || current.selectedOrderId != targetOrderId) {
+                        return@update current
+                    }
+                    current.copy(
+                        productionOrderStatus = null,
+                        productionStages = emptyList(),
+                        productionEventsByStageId = emptyMap(),
+                        isProductionLoading = false,
+                        productionLoadError = safeMsg,
+                        isProductionPermissionDenied = isPermissionDenied,
+                        productionDataLoadedForOrderId = null,
+                        canUpdateProductionStage = false,
+                        mutatingStageId = null,
+                        mutatingStageAction = null,
+                        productionActionSuccessMessage = null,
+                        lastFailedStageAction = null
+                    )
+                }
+            }
+            is OrderProductionDetailResult.DatabaseError -> {
+                _uiState.update { current ->
+                    if (!current.isOrderDetailVisible || current.selectedOrderId != targetOrderId) {
+                        return@update current
+                    }
+                    val updatedStages = sortProductionStages(
+                        current.productionStages.map { existing ->
+                            if (existing.id == transitionSuccess.stage.id) transitionSuccess.stage else existing
+                        }
+                    )
+                    val existingEvents = current.productionEventsByStageId[transitionSuccess.stage.id].orEmpty()
+                    val mergedEvents = (existingEvents + transitionSuccess.event)
+                        .distinctBy { it.id }
+                        .sortedWith(compareBy<ProductionStageEventModel> { it.createdAt }.thenBy { it.id })
+                    current.copy(
+                        selectedOrderDetail = current.selectedOrderDetail
+                            ?.takeIf { it.id == targetOrderId }
+                            ?.copy(orderStatus = transitionSuccess.updatedOrderStatus),
+                        productionOrderStatus = transitionSuccess.updatedOrderStatus,
+                        productionStages = updatedStages,
+                        productionEventsByStageId = current.productionEventsByStageId +
+                            (transitionSuccess.stage.id to mergedEvents),
+                        mutatingStageId = null,
+                        mutatingStageAction = null,
+                        productionActionError = null,
+                        productionActionSuccessMessage = successMessage,
+                        lastFailedStageAction = null
+                    )
+                }
+            }
+        }
+    }
+
+    private suspend fun syncProductionAfterConflict(
+        repo: ProductionStageRepository,
+        targetOrderId: String,
+        mutationVersion: Long,
+        conflictMessage: String
+    ) {
+        val reloadResult = try {
+            repo.getOrderProductionDetail(targetOrderId)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            null
+        }
+        if (productionMutationVersion.get() != mutationVersion) return
+        if (reloadResult is OrderProductionDetailResult.Success && reloadResult.orderId == targetOrderId) {
+            val preState = _uiState.value
+            val canUpdate = resolveCanUpdateProductionStage(
+                businessId = preState.activeBusinessId,
+                actorId = preState.activeActorId
+            )
+            if (productionMutationVersion.get() != mutationVersion) return
+            _uiState.update { current ->
+                if (!current.isOrderDetailVisible || current.selectedOrderId != targetOrderId) {
+                    return@update current
+                }
+                val activeBiz = current.activeBusinessId
+                if (activeBiz.isNotEmpty() && reloadResult.stages.any { it.businessId != activeBiz }) {
+                    return@update current.copy(
+                        mutatingStageId = null,
+                        mutatingStageAction = null,
+                        productionActionError = conflictMessage,
+                        productionActionSuccessMessage = null,
+                        lastFailedStageAction = null
+                    )
+                }
+                val sortedStages = sortProductionStages(reloadResult.stages)
+                val sanitizedEvents = sanitizeProductionEvents(
+                    stages = sortedStages,
+                    rawEventsByStageId = reloadResult.eventsByStageId,
+                    activeBusinessId = activeBiz
+                )
+                current.copy(
+                    selectedOrderDetail = current.selectedOrderDetail
+                        ?.takeIf { it.id == targetOrderId }
+                        ?.copy(orderStatus = reloadResult.orderStatus),
+                    productionOrderStatus = reloadResult.orderStatus,
+                    productionStages = sortedStages,
+                    productionEventsByStageId = sanitizedEvents,
+                    canUpdateProductionStage = canUpdate,
+                    mutatingStageId = null,
+                    mutatingStageAction = null,
+                    productionActionError = conflictMessage,
+                    productionActionSuccessMessage = null,
+                    lastFailedStageAction = null
+                )
+            }
+        } else {
+            _uiState.update { current ->
+                if (!current.isOrderDetailVisible || current.selectedOrderId != targetOrderId) {
+                    return@update current
+                }
+                current.copy(
+                    mutatingStageId = null,
+                    mutatingStageAction = null,
+                    productionActionError = conflictMessage,
+                    productionActionSuccessMessage = null,
+                    lastFailedStageAction = null
+                )
+            }
+        }
+    }
+
+    private suspend fun resolveCanUpdateProductionStage(
+        businessId: String,
+        actorId: String
+    ): Boolean {
+        val permRepo = userPermissionRepository ?: return false
+        if (businessId.isBlank() || actorId.isBlank()) return false
+        return try {
+            permRepo.checkPermission(
+                businessId = businessId,
+                userId = actorId,
+                permissionCode = PermissionCode.PRODUCTION_STAGE_UPDATE
+            ) is PermissionCheckResult.Allowed
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    private fun sortProductionStages(
+        stages: List<OrderItemProductionStageModel>
+    ): List<OrderItemProductionStageModel> = stages.sortedWith(
+        compareBy<OrderItemProductionStageModel> { it.sequenceNumber }
+            .thenBy { it.orderItemId }
+            .thenBy { it.id }
+    )
+
+    private fun sanitizeProductionEvents(
+        stages: List<OrderItemProductionStageModel>,
+        rawEventsByStageId: Map<String, List<ProductionStageEventModel>>,
+        activeBusinessId: String
+    ): Map<String, List<ProductionStageEventModel>> {
+        val validStageIds = stages.mapTo(HashSet()) { it.id }
+        return buildMap {
+            rawEventsByStageId.forEach { (stageId, events) ->
+                if (stageId in validStageIds) {
+                    val filtered = events
+                        .filter { event ->
+                            event.orderItemProductionStageId == stageId &&
+                                (activeBusinessId.isEmpty() || event.businessId == activeBusinessId)
+                        }
+                        .sortedWith(
+                            compareBy<ProductionStageEventModel> { it.createdAt }
+                                .thenBy { it.id }
+                        )
+                    if (filtered.isNotEmpty()) {
+                        put(stageId, filtered)
+                    }
+                }
+            }
+        }
+    }
+
+    private fun sanitizeStageMutationMessage(raw: String, fallback: String): String {
+        val trimmed = raw.trim()
+        if (trimmed.isEmpty()) return fallback
+        val lower = trimmed.lowercase()
+        val hasInternalDetail = lower.contains("sqlite") ||
+            lower.contains("exception") ||
+            lower.contains("stack") ||
+            lower.contains("permission_") ||
+            lower.contains("production_") ||
+            lower.contains("owner_only") ||
+            lower.contains("error (code")
+        return if (hasInternalDetail) fallback else trimmed
     }
 
     private fun loadOrderDetail(orderId: String) {
@@ -1100,6 +1729,7 @@ class OrderCreationViewModel(
         ordersLoadVersion.incrementAndGet()
         orderDetailVersion.incrementAndGet()
         productionLoadVersion.incrementAndGet()
+        productionMutationVersion.incrementAndGet()
         submitVersion.incrementAndGet()
         customerSearchJob?.cancel()
         customerLoadJob?.cancel()
@@ -1107,8 +1737,10 @@ class OrderCreationViewModel(
         ordersLoadJob?.cancel()
         orderDetailJob?.cancel()
         productionLoadJob?.cancel()
+        productionMutationJob?.cancel()
         submitJob?.cancel()
         submissionInFlight = false
+        stageMutationInFlight = false
         _uiState.value = OrderCreationUiState()
     }
 
@@ -1119,8 +1751,10 @@ class OrderCreationViewModel(
         ordersLoadJob?.cancel()
         orderDetailJob?.cancel()
         productionLoadJob?.cancel()
+        productionMutationJob?.cancel()
         submitJob?.cancel()
         submissionInFlight = false
+        stageMutationInFlight = false
         super.onCleared()
     }
 
@@ -1637,7 +2271,8 @@ class OrderCreationViewModel(
         private val orderCreationCalculatorProvider: () -> OrderCreationCalculator,
         private val orderCreationRepositoryProvider: () -> OrderCreationRepository,
         private val orderReadRepositoryProvider: (() -> OrderReadRepository)? = null,
-        private val productionStageRepositoryProvider: (() -> ProductionStageRepository)? = null
+        private val productionStageRepositoryProvider: (() -> ProductionStageRepository)? = null,
+        private val userPermissionRepositoryProvider: (() -> UserPermissionRepository)? = null
     ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T {
@@ -1650,7 +2285,8 @@ class OrderCreationViewModel(
                 orderCreationCalculator = orderCreationCalculatorProvider(),
                 orderCreationRepository = orderCreationRepositoryProvider(),
                 orderReadRepository = orderReadRepositoryProvider?.invoke(),
-                productionStageRepository = productionStageRepositoryProvider?.invoke()
+                productionStageRepository = productionStageRepositoryProvider?.invoke(),
+                userPermissionRepository = userPermissionRepositoryProvider?.invoke()
             ) as T
         }
     }

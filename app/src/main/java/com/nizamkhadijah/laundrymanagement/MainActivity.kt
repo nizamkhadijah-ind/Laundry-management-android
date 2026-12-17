@@ -85,7 +85,8 @@ class MainActivity : ComponentActivity() {
             orderCreationCalculatorProvider = { container.orderCreationCalculator },
             orderCreationRepositoryProvider = { container.orderCreationRepository },
             orderReadRepositoryProvider = { container.orderReadRepository },
-            productionStageRepositoryProvider = { container.productionStageRepository }
+            productionStageRepositoryProvider = { container.productionStageRepository },
+            userPermissionRepositoryProvider = { container.userPermissionRepository }
         )
     }
     private val appShellViewModel: AppShellViewModel by viewModels()
@@ -378,6 +379,22 @@ class MainActivity : ComponentActivity() {
                                 onRetryOrderProductionProgress = {
                                     onboardingViewModel.onUserInteraction()
                                     orderCreationViewModel.retryOrderProductionProgress()
+                                },
+                                onStartProductionStage = { stageId ->
+                                    onboardingViewModel.onUserInteraction()
+                                    orderCreationViewModel.startProductionStage(stageId)
+                                },
+                                onCompleteProductionStage = { stageId ->
+                                    onboardingViewModel.onUserInteraction()
+                                    orderCreationViewModel.completeProductionStage(stageId)
+                                },
+                                onRetryFailedProductionStageAction = {
+                                    onboardingViewModel.onUserInteraction()
+                                    orderCreationViewModel.retryFailedProductionStageAction()
+                                },
+                                onDismissProductionActionFeedback = {
+                                    onboardingViewModel.onUserInteraction()
+                                    orderCreationViewModel.dismissProductionActionFeedback()
                                 },
                                 onOpenCreateOrder = {
                                     onboardingViewModel.onUserInteraction()

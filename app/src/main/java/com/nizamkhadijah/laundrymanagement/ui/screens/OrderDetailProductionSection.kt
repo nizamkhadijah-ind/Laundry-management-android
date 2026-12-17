@@ -15,16 +15,23 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.CheckCircle
+import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material.icons.outlined.FactCheck
 import androidx.compose.material.icons.outlined.Inbox
 import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
@@ -34,14 +41,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import com.nizamkhadijah.laundrymanagement.R
 import com.nizamkhadijah.laundrymanagement.domain.order.OrderDetail
 import com.nizamkhadijah.laundrymanagement.domain.order.OrderDetailItem
+import com.nizamkhadijah.laundrymanagement.domain.order.OrderStatus
+import com.nizamkhadijah.laundrymanagement.domain.production.CanonicalMediumStage
 import com.nizamkhadijah.laundrymanagement.domain.production.OrderItemProductionStageModel
 import com.nizamkhadijah.laundrymanagement.domain.production.OrderItemStageStatus
 import com.nizamkhadijah.laundrymanagement.domain.production.ProductionStageEventModel
@@ -51,78 +57,17 @@ import com.nizamkhadijah.laundrymanagement.ui.components.StatusTone
 import com.nizamkhadijah.laundrymanagement.ui.theme.LaundryTheme
 import com.nizamkhadijah.laundrymanagement.ui.util.M2Formatting
 import com.nizamkhadijah.laundrymanagement.ui.viewmodel.OrderCreationUiState
+import com.nizamkhadijah.laundrymanagement.ui.viewmodel.ProductionStageActionType
 
 @Composable
 internal fun FormattedOrderNumberText(
     orderNumber: String,
     modifier: Modifier = Modifier
 ) {
-    val mainStyle = MaterialTheme.typography.titleMedium
-    val prefixStyle = MaterialTheme.typography.labelMedium
-    val primaryColor = MaterialTheme.colorScheme.primary
-    val secondaryColor = MaterialTheme.colorScheme.onSurfaceVariant
-
-    val formattedText = remember(orderNumber, mainStyle, prefixStyle, primaryColor, secondaryColor) {
-        buildAnnotatedString {
-            when {
-                orderNumber == "ORD" -> {
-                    withStyle(
-                        SpanStyle(
-                            fontFamily = prefixStyle.fontFamily,
-                            fontWeight = prefixStyle.fontWeight,
-                            fontSize = prefixStyle.fontSize,
-                            letterSpacing = prefixStyle.letterSpacing,
-                            color = secondaryColor
-                        )
-                    ) {
-                        append(orderNumber)
-                    }
-                }
-                orderNumber.startsWith("ORD") && orderNumber.length > 3 -> {
-                    withStyle(
-                        SpanStyle(
-                            fontFamily = prefixStyle.fontFamily,
-                            fontWeight = prefixStyle.fontWeight,
-                            fontSize = prefixStyle.fontSize,
-                            letterSpacing = prefixStyle.letterSpacing,
-                            color = secondaryColor
-                        )
-                    ) {
-                        append("ORD")
-                    }
-                    withStyle(
-                        SpanStyle(
-                            fontFamily = mainStyle.fontFamily,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = mainStyle.fontSize,
-                            letterSpacing = mainStyle.letterSpacing,
-                            color = primaryColor
-                        )
-                    ) {
-                        append(orderNumber.substring(3))
-                    }
-                }
-                else -> {
-                    withStyle(
-                        SpanStyle(
-                            fontFamily = mainStyle.fontFamily,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = mainStyle.fontSize,
-                            letterSpacing = mainStyle.letterSpacing,
-                            color = primaryColor
-                        )
-                    ) {
-                        append(orderNumber)
-                    }
-                }
-            }
-        }
-    }
-
     Text(
-        text = formattedText,
-        style = mainStyle,
-        color = primaryColor,
+        text = orderNumber,
+        style = MaterialTheme.typography.bodyMedium,
+        color = MaterialTheme.colorScheme.primary,
         modifier = modifier
     )
 }
@@ -131,9 +76,14 @@ internal fun FormattedOrderNumberText(
 internal fun ProductionProgressCard(
     detail: OrderDetail,
     uiState: OrderCreationUiState,
-    onRetryProduction: () -> Unit
+    onRetryProduction: () -> Unit,
+    onStartStage: (String) -> Unit = {},
+    onCompleteStage: (String) -> Unit = {},
+    onRetryFailedStageAction: () -> Unit = {},
+    onDismissActionFeedback: () -> Unit = {}
 ) {
     val semantic = LaundryTheme.colors
+    val effectiveOrderStatus = uiState.productionOrderStatus ?: detail.orderStatus
     DetailSectionCard(
         title = stringResource(R.string.order_detail_section_production),
         icon = Icons.Outlined.FactCheck,
@@ -169,6 +119,20 @@ internal fun ProductionProgressCard(
                 }
 
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    uiState.productionActionError?.let { actionError ->
+                        ProductionActionErrorBanner(
+                            message = actionError,
+                            canRetry = uiState.lastFailedStageAction != null && uiState.mutatingStageId == null,
+                            onRetry = onRetryFailedStageAction,
+                            onDismiss = onDismissActionFeedback
+                        )
+                    }
+                    uiState.productionActionSuccessMessage?.let { successMessage ->
+                        ProductionActionSuccessBanner(
+                            message = successMessage,
+                            onDismiss = onDismissActionFeedback
+                        )
+                    }
                     orderedItemIds.forEachIndexed { groupIdx, orderItemId ->
                         if (groupIdx > 0) {
                             HorizontalDivider(color = semantic.divider)
@@ -181,10 +145,150 @@ internal fun ProductionProgressCard(
                             itemIndex = itemMeta?.first,
                             orderItem = itemMeta?.second,
                             stages = stages,
-                            eventsByStageId = uiState.productionEventsByStageId
+                            eventsByStageId = uiState.productionEventsByStageId,
+                            effectiveOrderStatus = effectiveOrderStatus,
+                            canUpdateProductionStage = uiState.canUpdateProductionStage,
+                            mutatingStageId = uiState.mutatingStageId,
+                            mutatingStageAction = uiState.mutatingStageAction,
+                            onStartStage = onStartStage,
+                            onCompleteStage = onCompleteStage
                         )
                     }
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ProductionActionErrorBanner(
+    message: String,
+    canRetry: Boolean,
+    onRetry: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    val semantic = LaundryTheme.colors
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("order_detail_production_action_error"),
+        shape = LaundryTheme.shapes.card,
+        color = semantic.errorContainer.copy(alpha = 0.55f),
+        border = BorderStroke(1.dp, semantic.error.copy(alpha = 0.30f))
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(LaundryTheme.spacing.sm),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.Top,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.ErrorOutline,
+                    contentDescription = stringResource(R.string.cd_state_icon),
+                    tint = semantic.onErrorContainer,
+                    modifier = Modifier
+                        .padding(top = 2.dp)
+                        .size(20.dp)
+                )
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
+                    Text(
+                        text = stringResource(R.string.order_detail_production_action_error_title),
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Text(
+                        text = message,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                IconButton(
+                    onClick = onDismiss,
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .testTag("order_detail_production_action_error_dismiss")
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.Close,
+                        contentDescription = stringResource(R.string.order_detail_production_action_dismiss_cd),
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+            }
+            if (canRetry) {
+                OutlinedButton(
+                    onClick = onRetry,
+                    shape = LaundryTheme.shapes.button,
+                    modifier = Modifier
+                        .heightIn(min = 48.dp)
+                        .minimumInteractiveComponentSize()
+                        .testTag("order_detail_production_action_retry_button")
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.Refresh,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(text = stringResource(R.string.state_error_retry))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ProductionActionSuccessBanner(
+    message: String,
+    onDismiss: () -> Unit
+) {
+    val semantic = LaundryTheme.colors
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("order_detail_production_action_success"),
+        shape = LaundryTheme.shapes.card,
+        color = semantic.successContainer.copy(alpha = 0.55f),
+        border = BorderStroke(1.dp, semantic.success.copy(alpha = 0.30f))
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = LaundryTheme.spacing.sm, top = 4.dp, bottom = 4.dp, end = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Icon(
+                imageVector = Icons.Outlined.CheckCircle,
+                contentDescription = stringResource(R.string.cd_state_icon),
+                tint = semantic.onSuccessContainer,
+                modifier = Modifier.size(20.dp)
+            )
+            Text(
+                text = message,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.weight(1f)
+            )
+            IconButton(
+                onClick = onDismiss,
+                modifier = Modifier
+                    .minimumInteractiveComponentSize()
+                    .testTag("order_detail_production_action_success_dismiss")
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.Close,
+                    contentDescription = stringResource(R.string.order_detail_production_action_dismiss_cd),
+                    modifier = Modifier.size(18.dp)
+                )
             }
         }
     }
@@ -366,7 +470,13 @@ private fun ProductionItemGroupBlock(
     itemIndex: Int?,
     orderItem: OrderDetailItem?,
     stages: List<OrderItemProductionStageModel>,
-    eventsByStageId: Map<String, List<ProductionStageEventModel>>
+    eventsByStageId: Map<String, List<ProductionStageEventModel>>,
+    effectiveOrderStatus: OrderStatus,
+    canUpdateProductionStage: Boolean,
+    mutatingStageId: String?,
+    mutatingStageAction: ProductionStageActionType?,
+    onStartStage: (String) -> Unit,
+    onCompleteStage: (String) -> Unit
 ) {
     val itemTitle = if (orderItem != null && itemIndex != null) {
         "$itemIndex. ${orderItem.serviceNameSnapshot}"
@@ -418,22 +528,86 @@ private fun ProductionItemGroupBlock(
                         .filter { it.orderItemProductionStageId == stage.id }
                         .sortedWith(compareBy<ProductionStageEventModel> { it.createdAt }.thenBy { it.id })
                 }
+                val canStart = canStartProductionStage(
+                    stage = stage,
+                    itemStages = stages,
+                    effectiveOrderStatus = effectiveOrderStatus,
+                    canUpdateProductionStage = canUpdateProductionStage
+                )
+                val canComplete = canCompleteProductionStage(
+                    stage = stage,
+                    effectiveOrderStatus = effectiveOrderStatus,
+                    canUpdateProductionStage = canUpdateProductionStage
+                )
                 ProductionStageRow(
                     stage = stage,
-                    events = stageEvents
+                    events = stageEvents,
+                    canStart = canStart,
+                    canComplete = canComplete,
+                    isThisStageMutating = mutatingStageId == stage.id,
+                    mutatingAction = if (mutatingStageId == stage.id) mutatingStageAction else null,
+                    anyMutationInFlight = mutatingStageId != null,
+                    onStartClick = { onStartStage(stage.id) },
+                    onCompleteClick = { onCompleteStage(stage.id) }
                 )
             }
         }
     }
 }
 
+internal fun canStartProductionStage(
+    stage: OrderItemProductionStageModel,
+    itemStages: List<OrderItemProductionStageModel>,
+    effectiveOrderStatus: OrderStatus,
+    canUpdateProductionStage: Boolean
+): Boolean {
+    if (!canUpdateProductionStage) return false
+    if (effectiveOrderStatus == OrderStatus.CANCELLED ||
+        effectiveOrderStatus == OrderStatus.HANDED_OVER
+    ) {
+        return false
+    }
+    if (stage.stageCodeSnapshot == CanonicalMediumStage.HANDED_OVER_CODE) return false
+    if (stage.status != OrderItemStageStatus.PENDING) return false
+    val hasIncompleteRequiredPredecessor = itemStages.any { prior ->
+        prior.sequenceNumber < stage.sequenceNumber &&
+            prior.isRequiredSnapshot &&
+            prior.status != OrderItemStageStatus.COMPLETED
+    }
+    return !hasIncompleteRequiredPredecessor
+}
+
+internal fun canCompleteProductionStage(
+    stage: OrderItemProductionStageModel,
+    effectiveOrderStatus: OrderStatus,
+    canUpdateProductionStage: Boolean
+): Boolean {
+    if (!canUpdateProductionStage) return false
+    if (effectiveOrderStatus == OrderStatus.CANCELLED ||
+        effectiveOrderStatus == OrderStatus.HANDED_OVER
+    ) {
+        return false
+    }
+    if (stage.stageCodeSnapshot == CanonicalMediumStage.HANDED_OVER_CODE) return false
+    return stage.status == OrderItemStageStatus.IN_PROGRESS
+}
+
 @Composable
 private fun ProductionStageRow(
     stage: OrderItemProductionStageModel,
-    events: List<ProductionStageEventModel>
+    events: List<ProductionStageEventModel>,
+    canStart: Boolean,
+    canComplete: Boolean,
+    isThisStageMutating: Boolean,
+    mutatingAction: ProductionStageActionType?,
+    anyMutationInFlight: Boolean,
+    onStartClick: () -> Unit,
+    onCompleteClick: () -> Unit
 ) {
     val semantic = LaundryTheme.colors
     val latestEvent = events.lastOrNull()
+    val showStartButton = canStart || (isThisStageMutating && mutatingAction == ProductionStageActionType.START)
+    val showCompleteButton = canComplete || (isThisStageMutating && mutatingAction == ProductionStageActionType.COMPLETE)
 
     Surface(
         modifier = Modifier
@@ -517,6 +691,87 @@ private fun ProductionStageRow(
                         color = MaterialTheme.colorScheme.onSurface,
                         modifier = Modifier.testTag("order_detail_production_stage_event_note_${stage.id}")
                     )
+                }
+            }
+
+            if (showStartButton) {
+                val isMutatingStart = isThisStageMutating && mutatingAction == ProductionStageActionType.START
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 4.dp),
+                    horizontalArrangement = Arrangement.End
+                ) {
+                    FilledTonalButton(
+                        onClick = onStartClick,
+                        enabled = !anyMutationInFlight,
+                        shape = LaundryTheme.shapes.button,
+                        modifier = Modifier
+                            .heightIn(min = 48.dp)
+                            .minimumInteractiveComponentSize()
+                            .testTag("order_detail_production_stage_start_${stage.id}")
+                    ) {
+                        if (isMutatingStart) {
+                            CircularProgressIndicator(
+                                modifier = Modifier
+                                    .size(16.dp)
+                                    .testTag("order_detail_production_stage_mutating_${stage.id}"),
+                                strokeWidth = 2.dp
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(text = stringResource(R.string.order_detail_production_action_starting))
+                        } else {
+                            Icon(
+                                imageVector = Icons.Outlined.PlayArrow,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(text = stringResource(R.string.order_detail_production_action_start))
+                        }
+                    }
+                }
+            } else if (showCompleteButton) {
+                val isMutatingComplete = isThisStageMutating && mutatingAction == ProductionStageActionType.COMPLETE
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 4.dp),
+                    horizontalArrangement = Arrangement.End
+                ) {
+                    Button(
+                        onClick = onCompleteClick,
+                        enabled = !anyMutationInFlight,
+                        shape = LaundryTheme.shapes.button,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = semantic.successContainer,
+                            contentColor = semantic.onSuccessContainer
+                        ),
+                        modifier = Modifier
+                            .heightIn(min = 48.dp)
+                            .minimumInteractiveComponentSize()
+                            .testTag("order_detail_production_stage_complete_${stage.id}")
+                    ) {
+                        if (isMutatingComplete) {
+                            CircularProgressIndicator(
+                                modifier = Modifier
+                                    .size(16.dp)
+                                    .testTag("order_detail_production_stage_mutating_${stage.id}"),
+                                strokeWidth = 2.dp,
+                                color = semantic.onSuccessContainer
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(text = stringResource(R.string.order_detail_production_action_completing))
+                        } else {
+                            Icon(
+                                imageVector = Icons.Outlined.CheckCircle,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(text = stringResource(R.string.order_detail_production_action_complete))
+                        }
+                    }
                 }
             }
         }

@@ -86,6 +86,10 @@ fun OrdersScreen(
             onBack = orderCreationUiActions.onCloseOrderDetail,
             onRetry = orderCreationUiActions.onRetryOrderDetail,
             onRetryProduction = orderCreationUiActions.onRetryOrderProductionProgress,
+            onStartProductionStage = orderCreationUiActions.onStartProductionStage,
+            onCompleteProductionStage = orderCreationUiActions.onCompleteProductionStage,
+            onRetryFailedProductionStageAction = orderCreationUiActions.onRetryFailedProductionStageAction,
+            onDismissProductionActionFeedback = orderCreationUiActions.onDismissProductionActionFeedback,
             modifier = modifier
         )
         return
@@ -332,6 +336,7 @@ private fun OrderSummaryCard(
                     modifier = Modifier
                         .weight(1f, fill = false)
                         .padding(end = 8.dp)
+                        .testTag("orders_list_item_order_number_${order.id}")
                 )
                 FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),

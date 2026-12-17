@@ -9,9 +9,21 @@ import com.nizamkhadijah.laundrymanagement.domain.model.ServiceVariant
 import com.nizamkhadijah.laundrymanagement.domain.order.CalculatedOrderPlan
 import com.nizamkhadijah.laundrymanagement.domain.order.CreatedOrder
 import com.nizamkhadijah.laundrymanagement.domain.order.OrderDetail
+import com.nizamkhadijah.laundrymanagement.domain.order.OrderStatus
 import com.nizamkhadijah.laundrymanagement.domain.order.OrderSummaryItem
 import com.nizamkhadijah.laundrymanagement.domain.production.OrderItemProductionStageModel
 import com.nizamkhadijah.laundrymanagement.domain.production.ProductionStageEventModel
+
+enum class ProductionStageActionType {
+    START,
+    COMPLETE
+}
+
+data class StageMutationRetryContext(
+    val orderId: String,
+    val stageId: String,
+    val actionType: ProductionStageActionType
+)
 
 data class OrderDraftItemUiState(
     val lineId: String,
@@ -44,12 +56,19 @@ data class OrderCreationUiState(
     val orderDetailError: String? = null,
     val isOrderDetailNotFound: Boolean = false,
     val isOrderDetailVisible: Boolean = false,
+    val productionOrderStatus: OrderStatus? = null,
     val productionStages: List<OrderItemProductionStageModel> = emptyList(),
     val productionEventsByStageId: Map<String, List<ProductionStageEventModel>> = emptyMap(),
     val isProductionLoading: Boolean = false,
     val productionLoadError: String? = null,
     val isProductionPermissionDenied: Boolean = false,
     val productionDataLoadedForOrderId: String? = null,
+    val canUpdateProductionStage: Boolean = false,
+    val mutatingStageId: String? = null,
+    val mutatingStageAction: ProductionStageActionType? = null,
+    val productionActionError: String? = null,
+    val productionActionSuccessMessage: String? = null,
+    val lastFailedStageAction: StageMutationRetryContext? = null,
     val activeBusinessId: String = "",
     val activeActorId: String = "",
     val draftIdempotencyKey: String = "",

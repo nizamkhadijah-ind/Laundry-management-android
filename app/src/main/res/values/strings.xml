@@ -859,4 +859,14 @@
     <string name="order_detail_production_event_reopened">Dibuka Ulang</string>
     <string name="order_detail_production_latest_event">Aktivitas terakhir: %1$s • %2$s</string>
     <string name="order_detail_production_event_note">Catatan: %1$s</string>
+
+    <!-- M5-UI-02B Aksi Tahapan Produksi -->
+    <string name="order_detail_production_action_start">Mulai Tahap</string>
+    <string name="order_detail_production_action_starting">Memulai…</string>
+    <string name="order_detail_production_action_complete">Selesai Tahap</string>
+    <string name="order_detail_production_action_completing">Menyelesaikan…</string>
+    <string name="order_detail_production_action_start_success">Tahapan produksi berhasil dimulai.</string>
+    <string name="order_detail_production_action_complete_success">Tahapan produksi berhasil diselesaikan.</string>
+    <string name="order_detail_production_action_error_title">Tahapan Belum Dapat Diperbarui</string>
+    <string name="order_detail_production_action_dismiss_cd">Tutup pesan</string>
 </resources>

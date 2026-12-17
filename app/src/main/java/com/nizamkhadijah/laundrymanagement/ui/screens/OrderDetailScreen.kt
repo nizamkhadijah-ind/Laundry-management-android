@@ -74,7 +74,11 @@ fun OrderDetailScreen(
     onBack: () -> Unit,
     onRetry: () -> Unit,
     modifier: Modifier = Modifier,
-    onRetryProduction: () -> Unit = {}
+    onRetryProduction: () -> Unit = {},
+    onStartProductionStage: (String) -> Unit = {},
+    onCompleteProductionStage: (String) -> Unit = {},
+    onRetryFailedProductionStageAction: () -> Unit = {},
+    onDismissProductionActionFeedback: () -> Unit = {}
 ) {
     BackHandler(enabled = uiState.isOrderDetailVisible && !uiState.isCreatingOrder) {
         onBack()
@@ -159,7 +163,11 @@ fun OrderDetailScreen(
                                     ProductionProgressCard(
                                         detail = detail,
                                         uiState = uiState,
-                                        onRetryProduction = onRetryProduction
+                                        onRetryProduction = onRetryProduction,
+                                        onStartStage = onStartProductionStage,
+                                        onCompleteStage = onCompleteProductionStage,
+                                        onRetryFailedStageAction = onRetryFailedProductionStageAction,
+                                        onDismissActionFeedback = onDismissProductionActionFeedback
                                     )
                                     OrderAdjustmentsCard(detail = detail)
                                 }
@@ -184,7 +192,11 @@ fun OrderDetailScreen(
                             ProductionProgressCard(
                                 detail = detail,
                                 uiState = uiState,
-                                onRetryProduction = onRetryProduction
+                                onRetryProduction = onRetryProduction,
+                                onStartStage = onStartProductionStage,
+                                onCompleteStage = onCompleteProductionStage,
+                                onRetryFailedStageAction = onRetryFailedProductionStageAction,
+                                onDismissActionFeedback = onDismissProductionActionFeedback
                             )
                         }
                         item(key = "order_detail_cost") {

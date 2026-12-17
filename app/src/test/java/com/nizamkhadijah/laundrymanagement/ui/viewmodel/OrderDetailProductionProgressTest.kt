@@ -21,6 +21,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 import com.nizamkhadijah.laundrymanagement.data.repository.CustomerRepository
 import com.nizamkhadijah.laundrymanagement.data.repository.ServiceCatalogRepository
+import com.nizamkhadijah.laundrymanagement.data.repository.UserPermissionRepository
 import com.nizamkhadijah.laundrymanagement.domain.customer.FinishingPreferenceOption
 import com.nizamkhadijah.laundrymanagement.domain.customer.FragrancePreferenceOption
 import com.nizamkhadijah.laundrymanagement.domain.customer.WashHandlingPreferenceOption
@@ -46,6 +47,11 @@ import com.nizamkhadijah.laundrymanagement.domain.model.FeeApplicationMode
 import com.nizamkhadijah.laundrymanagement.domain.model.FeeCalculationType
 import com.nizamkhadijah.laundrymanagement.domain.model.OperationalPreferencesSaveResult
 import com.nizamkhadijah.laundrymanagement.domain.model.PendingFollowUpListResult
+import com.nizamkhadijah.laundrymanagement.domain.model.PermissionCheckResult
+import com.nizamkhadijah.laundrymanagement.domain.model.PermissionCode
+import com.nizamkhadijah.laundrymanagement.domain.model.PermissionDenyReason
+import com.nizamkhadijah.laundrymanagement.domain.model.PermissionListResult
+import com.nizamkhadijah.laundrymanagement.domain.model.PermissionMutationResult
 import com.nizamkhadijah.laundrymanagement.domain.model.ServiceAdditionalFeeMutationResult
 import com.nizamkhadijah.laundrymanagement.domain.model.ServiceCatalogQueryResult
 import com.nizamkhadijah.laundrymanagement.domain.model.ServiceCatalogSnapshot
@@ -54,11 +60,14 @@ import com.nizamkhadijah.laundrymanagement.domain.model.ServicePricingMode
 import com.nizamkhadijah.laundrymanagement.domain.model.ServiceUnitCode
 import com.nizamkhadijah.laundrymanagement.domain.model.ServiceVariantMutationResult
 import com.nizamkhadijah.laundrymanagement.domain.model.User
+import com.nizamkhadijah.laundrymanagement.domain.model.UserPermission
 import com.nizamkhadijah.laundrymanagement.domain.model.UserRole
 import com.nizamkhadijah.laundrymanagement.domain.model.UserStatus
 import com.nizamkhadijah.laundrymanagement.domain.model.VariantAdjustmentType
 import com.nizamkhadijah.laundrymanagement.domain.model.VariantPricingMode
 import com.nizamkhadijah.laundrymanagement.domain.model.WeightRoundingMode
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emptyFlow
 import com.nizamkhadijah.laundrymanagement.domain.order.OrderCanonicalPayloadHasher
 import com.nizamkhadijah.laundrymanagement.domain.order.OrderCreateRequest
 import com.nizamkhadijah.laundrymanagement.domain.order.OrderCreationCalculator
@@ -859,58 +868,687 @@ class OrderDetailProductionProgressTest {
     }
 
     @Test
-    fun `ui_prod_8_9_10_ORD_prefix_is_compact_while_order_number_and_other_typography_stay_large_and_intact`() {
-        val detail = sampleOrderDetail("ord-ui-typo", "ORD-202504-000207")
-        lateinit var capturedTypography: Typography
+    fun `ui_prod_8_9_10_order_number_uses_uniform_non_bold_bodyMedium_on_list_and_detail_while_other_typography_stays_intact`() {
+        val summary = sampleSummary(id = "ord-ui-typo", orderNumber = "ORD-202504-000207")
+        val detail = sampleOrderDetail(summary.id, summary.orderNumber)
+        val readRepo = FakeOrderReadRepository(
+            listHandler = { _, _ -> OrderListResult.Success(listOf(summary)) },
+            detailHandler = { OrderDetailResult.Success(detail) }
+        )
+        val prodRepo = FakeProductionStageRepository(
+            detailHandler = { orderId ->
+                OrderProductionDetailResult.Success(orderId, OrderStatus.IN_PROGRESS, emptyList(), emptyMap())
+            }
+        )
+
+        var capturedBodyFontSize = 0.sp
+        var capturedHeadlineFontSize = 0.sp
+        var capturedTitleFontSize = 0.sp
+        var capturedLabelFontSize = 0.sp
+
+        withAppShell(readRepo = readRepo, prodRepo = prodRepo) { _, composeView, _, _ ->
+            // 1. Check Orders List card typography
+            val listRoot = getUnmergedRoot(composeView)
+            val listOrderNumNode = findNodeByTag(listRoot, "orders_list_item_order_number_${summary.id}")
+            assertNotNull(listOrderNumNode)
+            val listAnnotated = listOrderNumNode!!.config[SemanticsProperties.Text].single()
+            assertEquals("ORD-202504-000207", listAnnotated.text)
+            assertTrue(
+                "Expected uniform Text without spanStyles splits between ORD and digits on list card",
+                listAnnotated.spanStyles.isEmpty()
+            )
+            val listLayout = getTextLayoutResult(listOrderNumNode)
+            assertEquals(14.sp, listLayout.layoutInput.style.fontSize)
+            assertEquals(FontWeight.Normal, listLayout.layoutInput.style.fontWeight)
+
+            // 2. Open Detail and check Order Detail top bar typography + other elements
+            clickNode(listRoot, "orders_list_item_${summary.id}")
+            idleCompose(composeView)
+
+            val detailRoot = getUnmergedRoot(composeView)
+            val detailOrderNumNode = findNodeByTag(detailRoot, "order_detail_order_number")
+            assertNotNull(detailOrderNumNode)
+            val detailAnnotated = detailOrderNumNode!!.config[SemanticsProperties.Text].single()
+            assertEquals("ORD-202504-000207", detailAnnotated.text)
+            assertTrue(
+                "Expected uniform Text without spanStyles splits between ORD and digits on detail",
+                detailAnnotated.spanStyles.isEmpty()
+            )
+            val detailLayout = getTextLayoutResult(detailOrderNumNode)
+            assertEquals(listLayout.layoutInput.style.fontSize, detailLayout.layoutInput.style.fontSize)
+            assertEquals(listLayout.layoutInput.style.fontWeight, detailLayout.layoutInput.style.fontWeight)
+            assertEquals(FontWeight.Normal, detailLayout.layoutInput.style.fontWeight)
+            assertEquals(14.sp, detailLayout.layoutInput.style.fontSize)
+
+            // Other typography elements remain intact
+            val titleLayout = getTextLayoutResult(findNodeByTag(detailRoot, "order_detail_title")!!)
+            assertEquals(24.sp, titleLayout.layoutInput.style.fontSize)
+            val grandTotalLayout = getTextLayoutResult(findNodeByTag(detailRoot, "order_detail_grand_total")!!)
+            assertEquals(24.sp, grandTotalLayout.layoutInput.style.fontSize)
+        }
 
         renderCompose(content = {
-            capturedTypography = MaterialTheme.typography
+            val t = MaterialTheme.typography
+            capturedBodyFontSize = t.bodyMedium.fontSize
+            capturedHeadlineFontSize = t.headlineSmall.fontSize
+            capturedTitleFontSize = t.titleMedium.fontSize
+            capturedLabelFontSize = t.labelMedium.fontSize
+        }) { _ ->
+            assertEquals(14.sp, capturedBodyFontSize)
+            assertEquals(24.sp, capturedHeadlineFontSize)
+            assertEquals(16.sp, capturedTitleFontSize)
+            assertEquals(12.sp, capturedLabelFontSize)
+        }
+    }
+
+    // ==================== M5-UI-02B: VIEWMODEL & INTEGRATION TESTS ====================
+
+    @Test
+    fun `vm_act_1_startProductionStage_updates_repository_reloads_detail_and_syncs_order_status`() = runTest(testDispatcher) {
+        val detail = sampleOrderDetail("ord-act-1", "ORD-202504-000301", orderStatus = OrderStatus.RECEIVED)
+        val stage1 = sampleStage(id = "stg-a1", orderId = detail.id, orderItemId = "item-1-${detail.id}", seq = 1, name = "Diterima", status = OrderItemStageStatus.PENDING)
+        val stage2 = sampleStage(id = "stg-a2", orderId = detail.id, orderItemId = "item-1-${detail.id}", seq = 2, name = "Pencucian", status = OrderItemStageStatus.PENDING)
+        val startGate = CompletableDeferred<StageTransitionResult>()
+        var currentStages = listOf(stage1, stage2)
+        var currentOrderStatus = OrderStatus.RECEIVED
+        var currentEvents = emptyMap<String, List<ProductionStageEventModel>>()
+
+        val prodRepo = FakeProductionStageRepository(
+            detailHandler = { orderId ->
+                OrderProductionDetailResult.Success(orderId, currentOrderStatus, currentStages, currentEvents)
+            },
+            startHandler = { req ->
+                assertEquals("stg-a1", req.orderItemProductionStageId)
+                startGate.await()
+            }
+        )
+        val permRepo = FakeUserPermissionRepository(allowed = true)
+        val readRepo = FakeOrderReadRepository(detailHandler = { OrderDetailResult.Success(detail) })
+        val vm = createViewModel(readRepo, prodRepo, permRepo = permRepo)
+        vm.syncSessionContext(ownerBiz1)
+
+        vm.openOrderDetail(detail.id)
+        advanceUntilIdle()
+        assertTrue(vm.uiState.value.canUpdateProductionStage)
+
+        vm.startProductionStage("stg-a1")
+        testDispatcher.scheduler.runCurrent()
+
+        // No optimistic mutation before backend returns
+        val loadingState = vm.uiState.value
+        assertEquals("stg-a1", loadingState.mutatingStageId)
+        assertEquals(ProductionStageActionType.START, loadingState.mutatingStageAction)
+        assertEquals(OrderItemStageStatus.PENDING, loadingState.productionStages.first { it.id == "stg-a1" }.status)
+
+        // Complete repository write + update DB snapshot for reload
+        val updatedStage1 = stage1.copy(status = OrderItemStageStatus.IN_PROGRESS, startedAt = baseMillis + 1_000L, updatedAt = baseMillis + 1_000L)
+        val startedEv = sampleEvent(id = "ev-start-1", stageId = "stg-a1", type = ProductionStageEventType.STARTED, previousStatus = OrderItemStageStatus.PENDING, newStatus = OrderItemStageStatus.IN_PROGRESS, createdAt = baseMillis + 1_000L)
+        currentStages = listOf(updatedStage1, stage2)
+        currentOrderStatus = OrderStatus.IN_PROGRESS
+        currentEvents = mapOf("stg-a1" to listOf(startedEv))
+
+        startGate.complete(StageTransitionResult.Success(updatedStage1, startedEv, OrderStatus.IN_PROGRESS))
+        advanceUntilIdle()
+
+        val finalState = vm.uiState.value
+        assertNull(finalState.mutatingStageId)
+        assertNull(finalState.mutatingStageAction)
+        assertNull(finalState.productionActionError)
+        assertEquals("Tahapan produksi berhasil dimulai.", finalState.productionActionSuccessMessage)
+        assertEquals(OrderItemStageStatus.IN_PROGRESS, finalState.productionStages.first { it.id == "stg-a1" }.status)
+        assertEquals(OrderStatus.IN_PROGRESS, finalState.productionOrderStatus)
+        assertEquals(OrderStatus.IN_PROGRESS, finalState.selectedOrderDetail?.orderStatus)
+        assertEquals(listOf(startedEv), finalState.productionEventsByStageId["stg-a1"])
+        assertEquals(listOf("stg-a1"), prodRepo.startedStageIds)
+        assertEquals(2, prodRepo.requestedOrderIds.size)
+        assertTrue(finalState.isOrderDetailVisible)
+    }
+
+    @Test
+    fun `vm_act_2_completeProductionStage_transitions_in_progress_to_completed_and_reloads`() = runTest(testDispatcher) {
+        val detail = sampleOrderDetail("ord-act-2", "ORD-202504-000302")
+        val stage1 = sampleStage(id = "stg-c1", orderId = detail.id, orderItemId = "item-1-${detail.id}", seq = 1, name = "Diterima", status = OrderItemStageStatus.IN_PROGRESS, startedAt = baseMillis)
+        var currentStages = listOf(stage1)
+        var currentEvents = emptyMap<String, List<ProductionStageEventModel>>()
+
+        val prodRepo = FakeProductionStageRepository(
+            detailHandler = { orderId ->
+                OrderProductionDetailResult.Success(orderId, OrderStatus.IN_PROGRESS, currentStages, currentEvents)
+            },
+            completeHandler = { req ->
+                assertEquals("stg-c1", req.orderItemProductionStageId)
+                val completedStage = stage1.copy(status = OrderItemStageStatus.COMPLETED, completedAt = baseMillis + 5_000L, updatedAt = baseMillis + 5_000L)
+                val completedEv = sampleEvent(id = "ev-comp-1", stageId = "stg-c1", type = ProductionStageEventType.COMPLETED, previousStatus = OrderItemStageStatus.IN_PROGRESS, newStatus = OrderItemStageStatus.COMPLETED, createdAt = baseMillis + 5_000L)
+                currentStages = listOf(completedStage)
+                currentEvents = mapOf("stg-c1" to listOf(completedEv))
+                StageTransitionResult.Success(completedStage, completedEv, OrderStatus.IN_PROGRESS)
+            }
+        )
+        val permRepo = FakeUserPermissionRepository(allowed = true)
+        val readRepo = FakeOrderReadRepository(detailHandler = { OrderDetailResult.Success(detail) })
+        val vm = createViewModel(readRepo, prodRepo, permRepo = permRepo)
+        vm.syncSessionContext(ownerBiz1)
+
+        vm.openOrderDetail(detail.id)
+        advanceUntilIdle()
+
+        vm.completeProductionStage("stg-c1")
+        advanceUntilIdle()
+
+        val state = vm.uiState.value
+        assertEquals(OrderItemStageStatus.COMPLETED, state.productionStages.first().status)
+        assertEquals("Tahapan produksi berhasil diselesaikan.", state.productionActionSuccessMessage)
+        assertNull(state.productionActionError)
+        assertEquals(listOf("stg-c1"), prodRepo.completedStageIds)
+    }
+
+    @Test
+    fun `vm_act_3_invalid_transitions_are_blocked_without_calling_repository`() = runTest(testDispatcher) {
+        val detail = sampleOrderDetail("ord-act-invalid", "ORD-202504-000303")
+        val stgDone = sampleStage(id = "stg-done", orderId = detail.id, orderItemId = "item-1-${detail.id}", seq = 1, name = "Diterima", status = OrderItemStageStatus.COMPLETED)
+        val stgReqPend = sampleStage(id = "stg-req-pend", orderId = detail.id, orderItemId = "item-1-${detail.id}", seq = 2, name = "Pencucian", isRequired = true, status = OrderItemStageStatus.PENDING)
+        val stgBlockedNext = sampleStage(id = "stg-next", orderId = detail.id, orderItemId = "item-1-${detail.id}", seq = 3, name = "Pengeringan", status = OrderItemStageStatus.PENDING)
+        val stgSkipped = sampleStage(id = "stg-skip", orderId = detail.id, orderItemId = "item-2-${detail.id}", seq = 1, name = "Penyortiran", isRequired = false, status = OrderItemStageStatus.SKIPPED)
+        val stgHandedOver = sampleStage(
+            id = "stg-ho",
+            orderId = detail.id,
+            orderItemId = "item-2-${detail.id}",
+            seq = 2,
+            name = "Diserahkan",
+            stageCode = "HANDED_OVER",
+            status = OrderItemStageStatus.PENDING
+        )
+
+        val prodRepo = FakeProductionStageRepository(
+            detailHandler = { orderId ->
+                OrderProductionDetailResult.Success(
+                    orderId,
+                    OrderStatus.IN_PROGRESS,
+                    listOf(stgDone, stgReqPend, stgBlockedNext, stgSkipped, stgHandedOver),
+                    emptyMap()
+                )
+            }
+        )
+        val permRepo = FakeUserPermissionRepository(allowed = true)
+        val readRepo = FakeOrderReadRepository(detailHandler = { OrderDetailResult.Success(detail) })
+        val vm = createViewModel(readRepo, prodRepo, permRepo = permRepo)
+        vm.syncSessionContext(ownerBiz1)
+
+        vm.openOrderDetail(detail.id)
+        advanceUntilIdle()
+
+        // Cannot start COMPLETED, SKIPPED, HANDED_OVER, or PENDING with incomplete required predecessor
+        vm.startProductionStage("stg-done")
+        assertNotNull(vm.uiState.value.productionActionError)
+        vm.startProductionStage("stg-skip")
+        assertNotNull(vm.uiState.value.productionActionError)
+        vm.startProductionStage("stg-ho")
+        assertNotNull(vm.uiState.value.productionActionError)
+        vm.startProductionStage("stg-next")
+        assertTrue(vm.uiState.value.productionActionError!!.contains("Pencucian"))
+
+        // Cannot complete PENDING or COMPLETED or SKIPPED
+        vm.completeProductionStage("stg-req-pend")
+        assertNotNull(vm.uiState.value.productionActionError)
+        vm.completeProductionStage("stg-done")
+        assertNotNull(vm.uiState.value.productionActionError)
+        vm.completeProductionStage("stg-skip")
+        assertNotNull(vm.uiState.value.productionActionError)
+
+        assertEquals(0, prodRepo.writeCalls)
+    }
+
+    @Test
+    fun `vm_act_4_permission_denied_hides_actions_even_for_owner_role_and_handles_backend_AuthorizationFailure`() = runTest(testDispatcher) {
+        val detail = sampleOrderDetail("ord-act-perm", "ORD-202504-000304")
+        val stage1 = sampleStage(id = "stg-p-act", orderId = detail.id, orderItemId = "item-1-${detail.id}", seq = 1, name = "Diterima", status = OrderItemStageStatus.PENDING)
+        val permRepo = FakeUserPermissionRepository(allowed = false)
+        val prodRepo = FakeProductionStageRepository(
+            detailHandler = { orderId ->
+                OrderProductionDetailResult.Success(orderId, OrderStatus.RECEIVED, listOf(stage1), emptyMap())
+            },
+            startHandler = {
+                StageTransitionResult.AuthorizationFailure(
+                    ProductionAuthFailureReason.PERMISSION_DENIED,
+                    "Missing PRODUCTION_STAGE_UPDATE"
+                )
+            }
+        )
+        val readRepo = FakeOrderReadRepository(detailHandler = { OrderDetailResult.Success(detail) })
+
+        // Case A: UserPermissionRepository denies (even for OWNER role -> zero-trust, no role hardcode)
+        val vmDenied = createViewModel(readRepo, prodRepo, permRepo = permRepo)
+        vmDenied.syncSessionContext(ownerBiz1)
+        vmDenied.openOrderDetail(detail.id)
+        advanceUntilIdle()
+
+        assertFalse(vmDenied.uiState.value.canUpdateProductionStage)
+        vmDenied.startProductionStage("stg-p-act")
+        advanceUntilIdle()
+        assertEquals(0, prodRepo.writeCalls)
+        assertNotNull(vmDenied.uiState.value.productionActionError)
+        assertNull(vmDenied.uiState.value.productionActionSuccessMessage)
+
+        // Case B: Permission initially allowed, backend subsequently returns AuthorizationFailure
+        permRepo.allowed = true
+        val vmBackendDenied = createViewModel(readRepo, prodRepo, permRepo = permRepo)
+        vmBackendDenied.syncSessionContext(ownerBiz1)
+        vmBackendDenied.openOrderDetail(detail.id)
+        advanceUntilIdle()
+        assertTrue(vmBackendDenied.uiState.value.canUpdateProductionStage)
+
+        vmBackendDenied.startProductionStage("stg-p-act")
+        advanceUntilIdle()
+
+        val afterDenied = vmBackendDenied.uiState.value
+        assertFalse(afterDenied.canUpdateProductionStage)
+        assertNotNull(afterDenied.productionActionError)
+        assertFalse(afterDenied.productionActionError!!.contains("PRODUCTION_STAGE_UPDATE"))
+        assertNull(afterDenied.productionActionSuccessMessage)
+        assertEquals(OrderItemStageStatus.PENDING, afterDenied.productionStages.first().status)
+    }
+
+    @Test
+    fun `vm_act_5_database_error_and_state_conflict_preserve_data_and_allow_safe_recovery`() = runTest(testDispatcher) {
+        val detail = sampleOrderDetail("ord-act-err", "ORD-202504-000305")
+        val stage1 = sampleStage(id = "stg-e1", orderId = detail.id, orderItemId = "item-1-${detail.id}", seq = 1, name = "Diterima", status = OrderItemStageStatus.PENDING)
+        var snapshotStages = listOf(stage1)
+        var mode = "DB_ERR"
+
+        val prodRepo = FakeProductionStageRepository(
+            detailHandler = { orderId ->
+                OrderProductionDetailResult.Success(orderId, OrderStatus.IN_PROGRESS, snapshotStages, emptyMap())
+            },
+            startHandler = {
+                when (mode) {
+                    "DB_ERR" -> StageTransitionResult.DatabaseError("SQLiteException: locked (code 5)")
+                    "CONFLICT" -> {
+                        val updatedByOther = stage1.copy(status = OrderItemStageStatus.IN_PROGRESS, startedAt = baseMillis + 999L)
+                        snapshotStages = listOf(updatedByOther)
+                        StageTransitionResult.StateConflict("Tahapan sudah dimulai oleh petugas lain.")
+                    }
+                    else -> {
+                        val started = stage1.copy(status = OrderItemStageStatus.IN_PROGRESS, startedAt = baseMillis + 2_000L)
+                        val ev = sampleEvent(id = "ev-ok", stageId = "stg-e1", type = ProductionStageEventType.STARTED, newStatus = OrderItemStageStatus.IN_PROGRESS)
+                        snapshotStages = listOf(started)
+                        StageTransitionResult.Success(started, ev, OrderStatus.IN_PROGRESS)
+                    }
+                }
+            }
+        )
+        val vm = createViewModel(
+            FakeOrderReadRepository(detailHandler = { OrderDetailResult.Success(detail) }),
+            prodRepo,
+            permRepo = FakeUserPermissionRepository(allowed = true)
+        )
+        vm.syncSessionContext(ownerBiz1)
+        vm.openOrderDetail(detail.id)
+        advanceUntilIdle()
+
+        // 1. DatabaseError retains list, exposes safe message & retry context
+        vm.startProductionStage("stg-e1")
+        advanceUntilIdle()
+        val dbErrState = vm.uiState.value
+        assertEquals(listOf(stage1), dbErrState.productionStages)
+        assertNull(dbErrState.productionActionSuccessMessage)
+        assertNotNull(dbErrState.productionActionError)
+        assertFalse(dbErrState.productionActionError!!.contains("SQLiteException"))
+        assertNotNull(dbErrState.lastFailedStageAction)
+
+        // 2. Retry succeeds
+        mode = "OK"
+        vm.retryFailedProductionStageAction()
+        advanceUntilIdle()
+        val okState = vm.uiState.value
+        assertNull(okState.productionActionError)
+        assertNull(okState.lastFailedStageAction)
+        assertEquals("Tahapan produksi berhasil dimulai.", okState.productionActionSuccessMessage)
+        assertEquals(OrderItemStageStatus.IN_PROGRESS, okState.productionStages.first().status)
+
+        // 3. Conflict syncs with snapshot
+        snapshotStages = listOf(stage1)
+        vm.openOrderDetail(detail.id)
+        advanceUntilIdle()
+        mode = "CONFLICT"
+        vm.startProductionStage("stg-e1")
+        advanceUntilIdle()
+        val conflictState = vm.uiState.value
+        assertNull(conflictState.productionActionSuccessMessage)
+        assertEquals("Tahapan sudah dimulai oleh petugas lain.", conflictState.productionActionError)
+        assertEquals(OrderItemStageStatus.IN_PROGRESS, conflictState.productionStages.first().status)
+    }
+
+    @Test
+    fun `vm_act_6_double_tap_prevents_duplicate_backend_calls`() = runTest(testDispatcher) {
+        val detail = sampleOrderDetail("ord-act-dup", "ORD-202504-000306")
+        val stage1 = sampleStage(id = "stg-dup", orderId = detail.id, orderItemId = "item-1-${detail.id}", seq = 1, name = "Diterima", status = OrderItemStageStatus.PENDING)
+        val gate = CompletableDeferred<StageTransitionResult>()
+        val started = stage1.copy(status = OrderItemStageStatus.IN_PROGRESS, startedAt = baseMillis + 1_000L)
+        val ev = sampleEvent(id = "ev-dup", stageId = "stg-dup", type = ProductionStageEventType.STARTED, newStatus = OrderItemStageStatus.IN_PROGRESS)
+        var snapshotStages = listOf(stage1)
+
+        val prodRepo = FakeProductionStageRepository(
+            detailHandler = { orderId ->
+                OrderProductionDetailResult.Success(orderId, OrderStatus.IN_PROGRESS, snapshotStages, emptyMap())
+            },
+            startHandler = { gate.await() }
+        )
+        val vm = createViewModel(
+            FakeOrderReadRepository(detailHandler = { OrderDetailResult.Success(detail) }),
+            prodRepo,
+            permRepo = FakeUserPermissionRepository(allowed = true)
+        )
+        vm.syncSessionContext(ownerBiz1)
+        vm.openOrderDetail(detail.id)
+        advanceUntilIdle()
+
+        vm.startProductionStage("stg-dup")
+        vm.startProductionStage("stg-dup") // Double tap immediately
+        testDispatcher.scheduler.runCurrent()
+
+        assertEquals(1, prodRepo.startedStageIds.size)
+
+        snapshotStages = listOf(started)
+        gate.complete(StageTransitionResult.Success(started, ev, OrderStatus.IN_PROGRESS))
+        advanceUntilIdle()
+
+        assertEquals(1, prodRepo.startedStageIds.size)
+        assertEquals(OrderItemStageStatus.IN_PROGRESS, vm.uiState.value.productionStages.first().status)
+    }
+
+    @Test
+    fun `vm_act_7_switching_or_closing_order_ignores_late_mutation_result`() = runTest(testDispatcher) {
+        val detailA = sampleOrderDetail("ord-mut-A", "ORD-202504-000307")
+        val detailB = sampleOrderDetail("ord-mut-B", "ORD-202504-000308")
+        val stageA = sampleStage(id = "stg-mut-A", orderId = detailA.id, orderItemId = "item-1-${detailA.id}", seq = 1, name = "Tahap A", status = OrderItemStageStatus.PENDING)
+        val stageB = sampleStage(id = "stg-mut-B", orderId = detailB.id, orderItemId = "item-1-${detailB.id}", seq = 1, name = "Tahap B", status = OrderItemStageStatus.PENDING)
+        val gateA = CompletableDeferred<StageTransitionResult>()
+
+        val prodRepo = FakeProductionStageRepository(
+            detailHandler = { orderId ->
+                if (orderId == detailA.id) {
+                    OrderProductionDetailResult.Success(orderId, OrderStatus.RECEIVED, listOf(stageA), emptyMap())
+                } else {
+                    OrderProductionDetailResult.Success(orderId, OrderStatus.RECEIVED, listOf(stageB), emptyMap())
+                }
+            },
+            startHandler = { gateA.await() }
+        )
+        val readRepo = FakeOrderReadRepository(
+            detailHandler = { id -> OrderDetailResult.Success(if (id == detailA.id) detailA else detailB) }
+        )
+        val vm = createViewModel(readRepo, prodRepo, permRepo = FakeUserPermissionRepository(allowed = true))
+        vm.syncSessionContext(ownerBiz1)
+
+        vm.openOrderDetail(detailA.id)
+        advanceUntilIdle()
+        vm.startProductionStage("stg-mut-A")
+        testDispatcher.scheduler.runCurrent()
+        assertEquals("stg-mut-A", vm.uiState.value.mutatingStageId)
+
+        // User switches to Order B while Order A mutation is in flight
+        vm.openOrderDetail(detailB.id)
+        advanceUntilIdle()
+
+        assertNull(vm.uiState.value.mutatingStageId)
+        assertEquals(detailB.id, vm.uiState.value.selectedOrderId)
+        assertEquals(listOf(stageB), vm.uiState.value.productionStages)
+
+        // Late mutation completion from A must NOT corrupt B
+        gateA.complete(
+            StageTransitionResult.Success(
+                stageA.copy(status = OrderItemStageStatus.IN_PROGRESS),
+                sampleEvent(id = "ev-late", stageId = "stg-mut-A", type = ProductionStageEventType.STARTED, newStatus = OrderItemStageStatus.IN_PROGRESS),
+                OrderStatus.IN_PROGRESS
+            )
+        )
+        advanceUntilIdle()
+
+        assertEquals(detailB.id, vm.uiState.value.selectedOrderId)
+        assertEquals(listOf(stageB), vm.uiState.value.productionStages)
+        assertNull(vm.uiState.value.productionActionSuccessMessage)
+    }
+
+    @Test
+    fun `vm_act_8_factory_wires_user_permission_repository_provider`() = runTest(testDispatcher) {
+        val detail = sampleOrderDetail("ord-fac-perm", "ORD-202504-000309")
+        val stage = sampleStage(id = "stg-fac-p", orderId = detail.id, orderItemId = "item-1-${detail.id}", seq = 1, name = "Diterima", status = OrderItemStageStatus.PENDING)
+        val prodRepo = FakeProductionStageRepository(
+            detailHandler = { orderId ->
+                OrderProductionDetailResult.Success(orderId, OrderStatus.RECEIVED, listOf(stage), emptyMap())
+            }
+        )
+        val permRepo = FakeUserPermissionRepository(allowed = true)
+        val readRepo = FakeOrderReadRepository(detailHandler = { OrderDetailResult.Success(detail) })
+        val calculator = OrderCreationCalculator(
+            payloadHasher = OrderCanonicalPayloadHasher(jcsCanonicalizer = Rfc8785JcsCanonicalizer()),
+            jcsCanonicalizer = Rfc8785JcsCanonicalizer()
+        )
+        val factory = OrderCreationViewModel.Factory(
+            customerRepositoryProvider = { StubCustomerRepository() },
+            serviceCatalogRepositoryProvider = { StubServiceCatalogRepository() },
+            orderCreationCalculatorProvider = { calculator },
+            orderCreationRepositoryProvider = { StubOrderCreationRepository() },
+            orderReadRepositoryProvider = { readRepo },
+            productionStageRepositoryProvider = { prodRepo },
+            userPermissionRepositoryProvider = { permRepo }
+        )
+
+        val vm = factory.create(OrderCreationViewModel::class.java)
+        vm.syncSessionContext(ownerBiz1)
+        vm.openOrderDetail(detail.id)
+        advanceUntilIdle()
+        assertTrue(vm.uiState.value.canUpdateProductionStage)
+        assertEquals(listOf(PermissionCode.PRODUCTION_STAGE_UPDATE), permRepo.checkedPermissions)
+    }
+
+    // ==================== M5-UI-02B: UI TESTS ====================
+
+    @Test
+    fun `ui_act_1_eligible_buttons_render_only_for_allowed_stages_with_48dp_targets_and_no_forbidden_controls`() {
+        val detail = sampleOrderDetail("ord-ui-act-1", "ORD-202504-000310")
+        val stg1Completed = sampleStage(id = "stg-u1", orderId = detail.id, orderItemId = "item-1-${detail.id}", seq = 1, name = "Diterima", status = OrderItemStageStatus.COMPLETED)
+        val stg2InProgress = sampleStage(id = "stg-u2", orderId = detail.id, orderItemId = "item-1-${detail.id}", seq = 2, name = "Pencucian", status = OrderItemStageStatus.IN_PROGRESS, startedAt = baseMillis)
+        val stg3PendingBlocked = sampleStage(id = "stg-u3", orderId = detail.id, orderItemId = "item-1-${detail.id}", seq = 3, name = "Pengeringan", status = OrderItemStageStatus.PENDING)
+        val stg4PendingReady = sampleStage(id = "stg-u4", orderId = detail.id, orderItemId = "item-2-${detail.id}", seq = 1, name = "Penyortiran", status = OrderItemStageStatus.PENDING)
+        val stg5Skipped = sampleStage(id = "stg-u5", orderId = detail.id, orderItemId = "item-2-${detail.id}", seq = 2, name = "Tambahan", isRequired = false, status = OrderItemStageStatus.SKIPPED)
+        val stg6HandedOver = sampleStage(id = "stg-u6", orderId = detail.id, orderItemId = "item-2-${detail.id}", seq = 3, name = "Diserahkan", stageCode = "HANDED_OVER", status = OrderItemStageStatus.PENDING)
+
+        renderCompose(content = {
             OrderDetailScreen(
                 uiState = OrderCreationUiState(
                     isOrderDetailVisible = true,
                     selectedOrderId = detail.id,
-                    selectedOrderDetail = detail
+                    selectedOrderDetail = detail,
+                    productionOrderStatus = OrderStatus.IN_PROGRESS,
+                    canUpdateProductionStage = true,
+                    productionStages = listOf(stg1Completed, stg2InProgress, stg3PendingBlocked, stg4PendingReady, stg5Skipped, stg6HandedOver),
+                    productionDataLoadedForOrderId = detail.id
                 ),
                 onBack = {},
                 onRetry = {}
             )
         }) { root ->
-            // 8 & 9: Inspect AnnotatedString span styles and TextLayoutResult on order_detail_order_number
-            val orderNumNode = findNodeByTag(root, "order_detail_order_number")
-            assertNotNull(orderNumNode)
-            val annotatedText = orderNumNode!!.config[SemanticsProperties.Text].single()
-            assertEquals("ORD-202504-000207", annotatedText.text)
+            // Complete button ONLY on IN_PROGRESS stg-u2
+            val completeBtn = findNodeByTag(root, "order_detail_production_stage_complete_stg-u2")
+            assertNotNull(completeBtn)
+            assertTrue(completeBtn!!.boundsInRoot.height >= 48f)
 
-            val ordSpan = annotatedText.spanStyles.firstOrNull { it.start == 0 && it.end == 3 }
-            assertNotNull("Expected dedicated SpanStyle on ORD prefix", ordSpan)
-            assertEquals(capturedTypography.labelMedium.fontSize, ordSpan!!.item.fontSize)
-            assertEquals(FontWeight.Medium, ordSpan.item.fontWeight)
+            // Start button ONLY on eligible PENDING stg-u4 (NOT blocked stg-u3, NOT HANDED_OVER stg-u6)
+            val startBtn = findNodeByTag(root, "order_detail_production_stage_start_stg-u4")
+            assertNotNull(startBtn)
+            assertTrue(startBtn!!.boundsInRoot.height >= 48f)
 
-            val numberSpan = annotatedText.spanStyles.firstOrNull { it.start == 3 && it.end == annotatedText.text.length }
-            assertNotNull("Expected SpanStyle on order number suffix after ORD", numberSpan)
-            assertEquals(capturedTypography.titleMedium.fontSize, numberSpan!!.item.fontSize)
-            assertEquals(FontWeight.Bold, numberSpan.item.fontWeight)
-            assertTrue(
-                "Expected ORD (${ordSpan.item.fontSize}) smaller than number suffix (${numberSpan.item.fontSize})",
-                ordSpan.item.fontSize < numberSpan.item.fontSize
-            )
+            assertNull(findNodeByTag(root, "order_detail_production_stage_start_stg-u1"))
+            assertNull(findNodeByTag(root, "order_detail_production_stage_complete_stg-u1"))
+            assertNull(findNodeByTag(root, "order_detail_production_stage_start_stg-u3"))
+            assertNull(findNodeByTag(root, "order_detail_production_stage_start_stg-u5"))
+            assertNull(findNodeByTag(root, "order_detail_production_stage_start_stg-u6"))
 
-            val orderNumLayout = getTextLayoutResult(orderNumNode)
-            assertEquals("ORD-202504-000207", orderNumLayout.layoutInput.text.text)
+            // No forbidden out-of-scope buttons
+            val allText = collectAllText(root)
+            assertFalse(allText.any { it.contains("Buka Ulang", ignoreCase = true) })
+            assertFalse(allText.any { it.contains("Konfirmasi Siap Ambil", ignoreCase = true) })
+            assertFalse(allText.any { it.contains("Serahkan Pesanan", ignoreCase = true) })
+        }
+    }
 
-            // 10: Other typography elements & global typography scale remain unchanged
-            val titleNode = findNodeByTag(root, "order_detail_title")!!
-            val titleLayout = getTextLayoutResult(titleNode)
-            assertEquals(capturedTypography.headlineSmall.fontSize, titleLayout.layoutInput.style.fontSize)
+    @Test
+    fun `ui_act_2_end_to_end_start_and_complete_stages_show_loading_and_update_status_without_leaving_detail`() {
+        val summary = sampleSummary(id = "ord-ui-act-2", orderNumber = "ORD-202504-000311", status = OrderStatus.RECEIVED)
+        val detail = sampleOrderDetail(summary.id, summary.orderNumber, orderStatus = OrderStatus.RECEIVED)
+        val stage1 = sampleStage(id = "stg-e2e-1", orderId = detail.id, orderItemId = "item-1-${detail.id}", seq = 1, name = "Diterima", status = OrderItemStageStatus.PENDING)
+        val stage2 = sampleStage(id = "stg-e2e-2", orderId = detail.id, orderItemId = "item-1-${detail.id}", seq = 2, name = "Pencucian", status = OrderItemStageStatus.PENDING)
 
-            val grandTotalNode = findNodeByTag(root, "order_detail_grand_total")!!
-            val grandTotalLayout = getTextLayoutResult(grandTotalNode)
-            assertEquals(capturedTypography.headlineSmall.fontSize, grandTotalLayout.layoutInput.style.fontSize)
+        var currentStages = listOf(stage1, stage2)
+        var currentOrderStatus = OrderStatus.RECEIVED
+        var currentEvents = emptyMap<String, List<ProductionStageEventModel>>()
+        val gate = CompletableDeferred<StageTransitionResult>()
 
-            assertEquals(16.sp, capturedTypography.titleMedium.fontSize)
-            assertEquals(14.sp, capturedTypography.bodyMedium.fontSize)
-            assertEquals(12.sp, capturedTypography.labelMedium.fontSize)
-            assertEquals(24.sp, capturedTypography.headlineSmall.fontSize)
+        val readRepo = FakeOrderReadRepository(
+            listHandler = { _, _ -> OrderListResult.Success(listOf(summary)) },
+            detailHandler = { OrderDetailResult.Success(detail) }
+        )
+        val prodRepo = FakeProductionStageRepository(
+            detailHandler = { orderId ->
+                OrderProductionDetailResult.Success(orderId, currentOrderStatus, currentStages, currentEvents)
+            },
+            startHandler = { gate.await() },
+            completeHandler = {
+                val completed = currentStages.first { it.id == "stg-e2e-1" }.copy(
+                    status = OrderItemStageStatus.COMPLETED,
+                    completedAt = baseMillis + 10_000L
+                )
+                val ev = sampleEvent(id = "ev-c", stageId = "stg-e2e-1", type = ProductionStageEventType.COMPLETED, newStatus = OrderItemStageStatus.COMPLETED)
+                currentStages = listOf(completed, stage2)
+                currentEvents = mapOf("stg-e2e-1" to listOf(ev))
+                StageTransitionResult.Success(completed, ev, OrderStatus.IN_PROGRESS)
+            }
+        )
+        val permRepo = FakeUserPermissionRepository(allowed = true)
+
+        withAppShell(readRepo = readRepo, prodRepo = prodRepo, permRepo = permRepo) { activity, composeView, appShellVm, orderVm ->
+            clickNode(getUnmergedRoot(composeView), "orders_list_item_${summary.id}")
+            idleCompose(composeView)
+
+            val rootReady = getUnmergedRoot(composeView)
+            assertNotNull(findNodeByTag(rootReady, "order_detail_production_stage_start_stg-e2e-1"))
+            assertNull(findNodeByTag(rootReady, "order_detail_production_stage_start_stg-e2e-2"))
+
+            // Click Start -> verify loading state & disabled button before gate resolves
+            clickNode(rootReady, "order_detail_production_stage_start_stg-e2e-1")
+            idleCompose(composeView)
+
+            val rootLoading = getUnmergedRoot(composeView)
+            val mutatingStartBtn = findNodeByTag(rootLoading, "order_detail_production_stage_start_stg-e2e-1")
+            assertNotNull(mutatingStartBtn)
+            assertNotNull(mutatingStartBtn!!.config.getOrNull(SemanticsProperties.Disabled))
+            assertNotNull(findNodeByTag(rootLoading, "order_detail_production_stage_mutating_stg-e2e-1"))
+            assertTrue(collectAllText(rootLoading).any { it.contains("Memulai") })
+
+            // Resolve Start -> stage 1 becomes IN_PROGRESS & Selesai Tahap appears
+            val inProgStage1 = stage1.copy(status = OrderItemStageStatus.IN_PROGRESS, startedAt = baseMillis + 5_000L)
+            val startEv = sampleEvent(id = "ev-s", stageId = "stg-e2e-1", type = ProductionStageEventType.STARTED, newStatus = OrderItemStageStatus.IN_PROGRESS)
+            currentStages = listOf(inProgStage1, stage2)
+            currentOrderStatus = OrderStatus.IN_PROGRESS
+            currentEvents = mapOf("stg-e2e-1" to listOf(startEv))
+            gate.complete(StageTransitionResult.Success(inProgStage1, startEv, OrderStatus.IN_PROGRESS))
+            idleCompose(composeView)
+
+            val rootStarted = getUnmergedRoot(composeView)
+            assertNotNull(findNodeByTag(rootStarted, "order_detail_screen"))
+            assertNotNull(findNodeByTag(rootStarted, "order_detail_production_action_success"))
+            assertNotNull(findNodeByTag(rootStarted, "order_detail_production_stage_complete_stg-e2e-1"))
+            assertNull(findNodeByTag(rootStarted, "order_detail_production_stage_start_stg-e2e-2"))
+
+            // Click Complete -> stage 1 becomes COMPLETED & stage 2 unlocks Mulai Tahap
+            clickNode(rootStarted, "order_detail_production_stage_complete_stg-e2e-1")
+            idleCompose(composeView)
+
+            val rootCompleted = getUnmergedRoot(composeView)
+            assertTrue(collectAllText(findNodeByTag(rootCompleted, "order_detail_production_stage_status_stg-e2e-1")!!).contains("Selesai"))
+            assertNotNull(findNodeByTag(rootCompleted, "order_detail_production_stage_start_stg-e2e-2"))
+            assertNull(findNodeByTag(rootCompleted, "order_detail_production_stage_complete_stg-e2e-1"))
+
+            // M5-UI-01 Back navigation still returns cleanly to PESANAN list
+            activity.onBackPressedDispatcher.onBackPressed()
+            idleCompose(composeView)
+            assertEquals(MainDestination.PESANAN, appShellVm.selectedDestination.value)
+            assertFalse(orderVm.uiState.value.isOrderDetailVisible)
+            assertNotNull(findNodeByTag(getUnmergedRoot(composeView), "orders_list_item_${summary.id}"))
+        }
+    }
+
+    @Test
+    fun `ui_act_3_permission_denied_hides_stage_action_buttons_and_error_banner_retries_cleanly`() {
+        val summary = sampleSummary(id = "ord-ui-act-3", orderNumber = "ORD-202504-000312")
+        val detail = sampleOrderDetail(summary.id, summary.orderNumber)
+        val stage1 = sampleStage(id = "stg-u3-1", orderId = detail.id, orderItemId = "item-1-${detail.id}", seq = 1, name = "Diterima", status = OrderItemStageStatus.PENDING)
+        var currentStages = listOf(stage1)
+        var failWrite = true
+
+        val readRepo = FakeOrderReadRepository(
+            listHandler = { _, _ -> OrderListResult.Success(listOf(summary)) },
+            detailHandler = { OrderDetailResult.Success(detail) }
+        )
+        val prodRepo = FakeProductionStageRepository(
+            detailHandler = { orderId ->
+                OrderProductionDetailResult.Success(orderId, OrderStatus.IN_PROGRESS, currentStages, emptyMap())
+            },
+            startHandler = {
+                if (failWrite) {
+                    StageTransitionResult.DatabaseError("Write timeout")
+                } else {
+                    val updated = stage1.copy(status = OrderItemStageStatus.IN_PROGRESS, startedAt = baseMillis + 2_000L)
+                    val ev = sampleEvent(id = "ev-r", stageId = "stg-u3-1", type = ProductionStageEventType.STARTED, newStatus = OrderItemStageStatus.IN_PROGRESS)
+                    currentStages = listOf(updated)
+                    StageTransitionResult.Success(updated, ev, OrderStatus.IN_PROGRESS)
+                }
+            }
+        )
+
+        // First: Permission denied -> stages visible read-only, zero action buttons
+        withAppShell(
+            readRepo = readRepo,
+            prodRepo = prodRepo,
+            permRepo = FakeUserPermissionRepository(allowed = false)
+        ) { _, composeView, _, _ ->
+            clickNode(getUnmergedRoot(composeView), "orders_list_item_${summary.id}")
+            idleCompose(composeView)
+
+            val root = getUnmergedRoot(composeView)
+            assertNotNull(findNodeByTag(root, "order_detail_production_stage_stg-u3-1"))
+            assertNull(findNodeByTag(root, "order_detail_production_stage_start_stg-u3-1"))
+            assertFalse(collectAllText(root).any { it.equals("Mulai Tahap", ignoreCase = true) })
+        }
+
+        // Second: Permission allowed, write fails -> error banner + retry recovers
+        withAppShell(
+            readRepo = readRepo,
+            prodRepo = prodRepo,
+            permRepo = FakeUserPermissionRepository(allowed = true)
+        ) { _, composeView, _, _ ->
+            clickNode(getUnmergedRoot(composeView), "orders_list_item_${summary.id}")
+            idleCompose(composeView)
+
+            clickNode(getUnmergedRoot(composeView), "order_detail_production_stage_start_stg-u3-1")
+            idleCompose(composeView)
+
+            val errorRoot = getUnmergedRoot(composeView)
+            assertNotNull(findNodeByTag(errorRoot, "order_detail_production_action_error"))
+            assertNotNull(findNodeByTag(errorRoot, "order_detail_production_stage_stg-u3-1"))
+            val retryBtn = findNodeByTag(errorRoot, "order_detail_production_action_retry_button")
+            assertNotNull(retryBtn)
+            assertTrue(retryBtn!!.boundsInRoot.height >= 48f)
+
+            failWrite = false
+            clickNode(errorRoot, "order_detail_production_action_retry_button")
+            idleCompose(composeView)
+
+            val recoveredRoot = getUnmergedRoot(composeView)
+            assertNull(findNodeByTag(recoveredRoot, "order_detail_production_action_error"))
+            assertNotNull(findNodeByTag(recoveredRoot, "order_detail_production_action_success"))
+            assertNotNull(findNodeByTag(recoveredRoot, "order_detail_production_stage_complete_stg-u3-1"))
         }
     }
 
@@ -948,15 +1586,16 @@ class OrderDetailProductionProgressTest {
 
     @Test
     @Config(sdk = [36], qualifiers = "w1280dp-h1200dp")
-    fun `ui_prod_11_tablet_layout_renders_production_progress_cleanly_in_two_columns`() {
+    fun `ui_prod_11_tablet_layout_renders_production_progress_and_stage_actions_cleanly_in_two_columns`() {
         val detail = sampleOrderDetail("ord-tab-prod", "ORD-202504-000209")
-        val stage = sampleStage(id = "stg-tab", orderId = detail.id, orderItemId = "item-1-${detail.id}", seq = 1, name = "Finishing")
+        val stage = sampleStage(id = "stg-tab", orderId = detail.id, orderItemId = "item-1-${detail.id}", seq = 1, name = "Finishing", status = OrderItemStageStatus.PENDING)
         renderCompose(content = {
             OrderDetailScreen(
                 uiState = OrderCreationUiState(
                     isOrderDetailVisible = true,
                     selectedOrderId = detail.id,
                     selectedOrderDetail = detail,
+                    canUpdateProductionStage = true,
                     productionStages = listOf(stage),
                     productionDataLoadedForOrderId = detail.id
                 ),
@@ -969,6 +1608,7 @@ class OrderDetailProductionProgressTest {
             assertNotNull(prodCard)
             assertNotNull(costCard)
             assertNotNull(findNodeByTag(prodCard!!, "order_detail_production_stage_stg-tab"))
+            assertNotNull(findNodeByTag(prodCard, "order_detail_production_stage_start_stg-tab"))
             assertTrue(
                 "Expected production card in left column and cost card in right column on tablet",
                 costCard!!.boundsInRoot.left > prodCard.boundsInRoot.left
@@ -989,7 +1629,8 @@ class OrderDetailProductionProgressTest {
     private fun createViewModel(
         readRepo: OrderReadRepository,
         prodRepo: ProductionStageRepository?,
-        createRepo: OrderCreationRepository = StubOrderCreationRepository()
+        createRepo: OrderCreationRepository = StubOrderCreationRepository(),
+        permRepo: UserPermissionRepository? = null
     ): OrderCreationViewModel {
         val calculator = OrderCreationCalculator(
             payloadHasher = OrderCanonicalPayloadHasher(jcsCanonicalizer = Rfc8785JcsCanonicalizer()),
@@ -1002,20 +1643,22 @@ class OrderDetailProductionProgressTest {
             orderCreationRepository = createRepo,
             orderReadRepository = readRepo,
             uuidProvider = { "uuid-prod-test-${System.nanoTime()}" },
-            productionStageRepository = prodRepo
+            productionStageRepository = prodRepo,
+            userPermissionRepository = permRepo
         )
     }
 
     private fun withAppShell(
         readRepo: FakeOrderReadRepository,
         prodRepo: FakeProductionStageRepository,
+        permRepo: UserPermissionRepository? = null,
         initialFilter: OrderFilter = OrderFilter.ALL,
         block: (ComponentActivity, ComposeView, AppShellViewModel, OrderCreationViewModel) -> Unit
     ) {
         val appShellVm = AppShellViewModel().apply {
             openOrdersWithFilter(initialFilter)
         }
-        val orderVm = createViewModel(readRepo, prodRepo).apply {
+        val orderVm = createViewModel(readRepo, prodRepo, permRepo = permRepo).apply {
             syncSessionContext(ownerBiz1)
         }
         val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup()
@@ -1034,7 +1677,11 @@ class OrderDetailProductionProgressTest {
                         onOpenOrderDetail = orderVm::openOrderDetail,
                         onCloseOrderDetail = orderVm::closeOrderDetail,
                         onRetryOrderDetail = orderVm::retryOrderDetail,
-                        onRetryOrderProductionProgress = orderVm::retryOrderProductionProgress
+                        onRetryOrderProductionProgress = orderVm::retryOrderProductionProgress,
+                        onStartProductionStage = orderVm::startProductionStage,
+                        onCompleteProductionStage = orderVm::completeProductionStage,
+                        onRetryFailedProductionStageAction = orderVm::retryFailedProductionStageAction,
+                        onDismissProductionActionFeedback = orderVm::dismissProductionActionFeedback
                     )
                 }
                 LaundryManagementTheme {
@@ -1190,12 +1837,13 @@ class OrderDetailProductionProgressTest {
 
     private fun sampleOrderDetail(
         id: String,
-        orderNumber: String
+        orderNumber: String,
+        orderStatus: OrderStatus = OrderStatus.IN_PROGRESS
     ): OrderDetail = OrderDetail(
         id = id,
         businessId = biz1Id,
         orderNumber = orderNumber,
-        orderStatus = OrderStatus.IN_PROGRESS,
+        orderStatus = orderStatus,
         paymentStatus = PaymentStatus.UNPAID,
         createdAt = baseMillis,
         estimatedCompletionAt = baseMillis + 86_400_000L,
@@ -1259,6 +1907,7 @@ class OrderDetailProductionProgressTest {
         orderItemId: String,
         seq: Int,
         name: String,
+        stageCode: String = "STAGE_$seq",
         isRequired: Boolean = true,
         status: OrderItemStageStatus = OrderItemStageStatus.PENDING,
         startedAt: Long? = null,
@@ -1271,7 +1920,7 @@ class OrderDetailProductionProgressTest {
         productionStageId = "wf-stg-$seq",
         workflowId = "wf-1",
         workflowVersion = 1L,
-        stageCodeSnapshot = "STAGE_$seq",
+        stageCodeSnapshot = stageCode,
         stageNameSnapshot = name,
         sequenceNumber = seq,
         isRequiredSnapshot = isRequired,
@@ -1303,9 +1952,13 @@ class OrderDetailProductionProgressTest {
     )
 
     private class FakeProductionStageRepository(
-        var detailHandler: suspend (String) -> OrderProductionDetailResult = { OrderProductionDetailResult.NotFound }
+        var detailHandler: suspend (String) -> OrderProductionDetailResult = { OrderProductionDetailResult.NotFound },
+        var startHandler: (suspend (StageTransitionRequest) -> StageTransitionResult)? = null,
+        var completeHandler: (suspend (StageTransitionRequest) -> StageTransitionResult)? = null
     ) : ProductionStageRepository {
         val requestedOrderIds = mutableListOf<String>()
+        val startedStageIds = mutableListOf<String>()
+        val completedStageIds = mutableListOf<String>()
         var writeCalls = 0
 
         override suspend fun listProductionQueue(
@@ -1313,7 +1966,7 @@ class OrderDetailProductionProgressTest {
             stageCodeFilter: String?,
             limit: Int,
             offset: Int
-        ): ProductionQueueResult = error("Unused in M5-UI-02A")
+        ): ProductionQueueResult = error("Unused in M5-UI-02B")
 
         override suspend fun getOrderProductionDetail(orderId: String): OrderProductionDetailResult {
             requestedOrderIds.add(orderId)
@@ -1322,18 +1975,58 @@ class OrderDetailProductionProgressTest {
 
         override suspend fun startStage(request: StageTransitionRequest): StageTransitionResult {
             writeCalls++
-            error("Read-only M5-UI-02A must never call startStage")
+            startedStageIds.add(request.orderItemProductionStageId)
+            return startHandler?.invoke(request)
+                ?: error("Read-only test must never call startStage")
         }
 
         override suspend fun completeStage(request: StageTransitionRequest): StageTransitionResult {
             writeCalls++
-            error("Read-only M5-UI-02A must never call completeStage")
+            completedStageIds.add(request.orderItemProductionStageId)
+            return completeHandler?.invoke(request)
+                ?: error("Read-only test must never call completeStage")
         }
 
         override suspend fun reopenStage(request: ReopenStageRequest): StageTransitionResult {
             writeCalls++
-            error("Read-only M5-UI-02A must never call reopenStage")
+            error("M5-UI-02B must never call reopenStage")
         }
+    }
+
+    private class FakeUserPermissionRepository(
+        var allowed: Boolean = false
+    ) : UserPermissionRepository {
+        val checkedPermissions = mutableListOf<PermissionCode>()
+
+        override suspend fun checkPermission(
+            businessId: String,
+            userId: String,
+            permissionCode: PermissionCode
+        ): PermissionCheckResult {
+            checkedPermissions.add(permissionCode)
+            return if (allowed) {
+                PermissionCheckResult.Allowed(permissionCode, UserRole.OWNER)
+            } else {
+                PermissionCheckResult.Denied(PermissionDenyReason.PERMISSION_NOT_GRANTED)
+            }
+        }
+
+        override suspend fun checkPermission(
+            businessId: String,
+            userId: String,
+            rawPermissionCode: String
+        ): PermissionCheckResult {
+            val code = PermissionCode.fromCodeOrNull(rawPermissionCode)
+                ?: return PermissionCheckResult.Denied(PermissionDenyReason.UNKNOWN_PERMISSION_CODE)
+            return checkPermission(businessId, userId, code)
+        }
+
+        override suspend fun setPermission(businessId: String, targetUserId: String, permissionCode: PermissionCode, isAllowed: Boolean): PermissionMutationResult = error("Unused")
+        override suspend fun setPermission(businessId: String, targetUserId: String, rawPermissionCode: String, isAllowed: Boolean): PermissionMutationResult = error("Unused")
+        override suspend fun revokePermission(businessId: String, targetUserId: String, permissionCode: PermissionCode): PermissionMutationResult = error("Unused")
+        override suspend fun revokePermission(businessId: String, targetUserId: String, rawPermissionCode: String): PermissionMutationResult = error("Unused")
+        override suspend fun getPermissionsForUser(businessId: String, userId: String): PermissionListResult = error("Unused")
+        override fun observePermissionsForUser(businessId: String, userId: String): Flow<List<UserPermission>> = emptyFlow()
     }
 
     private class FakeOrderReadRepository(
