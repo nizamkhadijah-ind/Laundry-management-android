@@ -492,3 +492,12 @@ Audit source read-only pada `main`, commit acuan `cd569c5f0aa2c4940570c78a1988c3
 Dengan demikian, status M5 bukan “schema belum ada”. Status yang tepat adalah **schema/constraint tersedia; application data layer dan UI belum terintegrasi**. Jangan membuat schema pembayaran baru tanpa gap konkret yang dibuktikan audit. M5-UI-03 menunggu DAO/repository/use case yang teruji; M5-UI-04 tetap acceptance fisik setelah integrasi.
 
 Laporan rinci: [M5_PAY_01_PAYMENT_AUDIT.md](M5_PAY_01_PAYMENT_AUDIT.md). Audit ini hanya mengubah dokumen; tidak ada source code, schema, migration, test, konfigurasi, atau CI yang disentuh.
+
+
+## Addendum M5-UI-03 — audit integrasi Finance dan nota (17 Desember 2026)
+
+Audit source read-only menghasilkan status **M5-UI-03 NOT READY**. `FinanceScreen` masih placeholder tanpa ViewModel/data; `MainDestination.KEUANGAN` sudah ada tetapi seluruh destination ditampilkan tanpa filter permission pada komponen navigasi. Payment/Finance DAO dan repository/use case tetap belum tersedia.
+
+Koreksi penting: infrastruktur G4/G5/G6 receipt document/template sudah tersedia, termasuk DAO/repository, payment-confirmed gate, snapshot historis, immutable reprint, dan test source. Namun UI receipt preview/history/template settings serta integrasi PDF/WhatsApp/Bluetooth belum dibuktikan. Permission-specific enforcement untuk penerbitan nota juga perlu dipastikan sebelum dipakai UI; session/active-user check saja tidak boleh diasumsikan menggantikan permission gate.
+
+Rincian bukti, gap, kontrak integrasi, dan acceptance: [M5_UI_03_INTEGRATION_AUDIT.md](M5_UI_03_INTEGRATION_AUDIT.md). Tidak ada source code atau CI yang diubah/dijalankan.
