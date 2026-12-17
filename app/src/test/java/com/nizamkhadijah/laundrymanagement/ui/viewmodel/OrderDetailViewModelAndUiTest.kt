@@ -147,10 +147,10 @@ class OrderDetailViewModelAndUiTest {
 
     @After
     fun tearDown() {
+        testDispatcher.scheduler.advanceUntilIdle()
+        Shadows.shadowOf(Looper.getMainLooper()).idle()
         ShadowChoreographer.reset()
         Dispatchers.resetMain()
-        Shadows.shadowOf(Looper.getMainLooper()).idle()
-        testDispatcher.scheduler.advanceUntilIdle()
     }
 
     // ==================== SECTION 12.B: VIEWMODEL TESTS ====================
@@ -486,109 +486,191 @@ class OrderDetailViewModelAndUiTest {
     }
 
     @Test
-    fun `ui_4a_ticking_order_card_opens_order_detail_in_app_shell`() {
-        val summary = sampleSummary(id = "ord-nav-1", orderNumber = "ORD-202504-000777")
-        val detail = sampleOrderDetail(id = summary.id, orderNumber = summary.orderNumber)
+    fun `ui_4a_clicking_order_card_opens_matching_order_detail_in_app_shell`() {
+        val summary1 = sampleSummary(id = "ord-nav-1a", orderNumber = "ORD-202504-000701")
+        val summary2 = sampleSummary(id = "ord-nav-1b", orderNumber = "ORD-202504-000702")
+        val detail1 = sampleOrderDetail(id = summary1.id, orderNumber = summary1.orderNumber)
+        val detail2 = sampleOrderDetail(id = summary2.id, orderNumber = summary2.orderNumber)
 
-        renderCompose(content = {
-            LaundryAppShell(
-                selectedDestination = MainDestination.PESANAN,
-                onSelectDestination = {},
-                homeUiState = HomeUiState(),
-                selectedOrderFilter = OrderFilter.ALL,
-                onSelectOrderFilter = {},
-                onOpenOrdersWithFilter = {},
-                customerSearchQuery = "",
-                onCustomerSearchQueryChange = {},
-                activeUser = ownerBiz1,
-                orderCreationUiState = OrderCreationUiState(
-                    hasLoadedOrders = true,
-                    ordersList = listOf(summary),
-                    isOrderDetailVisible = true,
-                    selectedOrderId = summary.id,
-                    selectedOrderDetail = detail
-                ),
-                orderCreationUiActions = OrderCreationUiActions()
-            )
-        }) { root, _ ->
-            assertNotNull(findNodeByTag(root, "order_detail_screen"))
+        val fakeRepo = FakeOrderReadRepository(
+            listHandler = { _, _ -> OrderListResult.Success(listOf(summary1, summary2)) },
+            detailHandler = { orderId ->
+                when (orderId) {
+                    summary1.id -> OrderDetailResult.Success(detail1)
+                    summary2.id -> OrderDetailResult.Success(detail2)
+                    else -> OrderDetailResult.OrderNotFound
+                }
+            }
+        )
+
+        withAppShell(fakeRepo = fakeRepo, initialFilter = OrderFilter.ALL) { activity, composeView, appShellVm, orderVm ->
+            val unmergedBefore = getUnmergedRoot(composeView)
+            val mergedBefore = getMergedRoot(composeView)
+            assertNull(findNodeByTag(unmergedBefore, "order_detail_screen"))
+            assertNotNull(findNodeByTag(unmergedBefore, "orders_list_item_${summary1.id}"))
+            assertNotNull(findNodeByTag(mergedBefore, "orders_list_item_${summary1.id}"))
+            assertNotNull(findNodeByTag(unmergedBefore, "orders_list_item_${summary2.id}"))
+            assertNotNull(findNodeByTag(mergedBefore, "orders_list_item_${summary2.id}"))
+
+            clickNode(unmergedBefore, "orders_list_item_${summary2.id}")
+            idleCompose(composeView)
+
+            val unmergedAfter = getUnmergedRoot(composeView)
+            val mergedAfter = getMergedRoot(composeView)
+            assertEquals(MainDestination.PESANAN, appShellVm.selectedDestination.value)
+            assertTrue(orderVm.uiState.value.isOrderDetailVisible)
+            assertEquals(summary2.id, orderVm.uiState.value.selectedOrderId)
+            assertEquals(detail2, orderVm.uiState.value.selectedOrderDetail)
+            assertEquals(listOf(summary2.id), fakeRepo.requestedDetailIds)
+            assertNotNull(findNodeByTag(unmergedAfter, "order_detail_screen"))
+            assertNotNull(findNodeByTag(mergedAfter, "order_detail_screen"))
+            val orderNumNode = findNodeByTag(unmergedAfter, "order_detail_order_number")
+            assertNotNull(orderNumNode)
+            assertTrue(collectAllText(orderNumNode!!).any { it.contains(summary2.orderNumber) })
+            assertNull(findNodeByTag(unmergedAfter, "orders_list_item_${summary2.id}"))
+            assertFalse(activity.isFinishing)
         }
     }
 
     @Test
     fun `ui_4b_system_back_handler_closes_order_detail_to_orders_list_not_beranda`() {
-        val summary = sampleSummary(id = "ord-nav-2", orderNumber = "ORD-202504-000888")
-        val detail = sampleOrderDetail(id = summary.id, orderNumber = summary.orderNumber)
-
-        var selectedDestination by mutableStateOf(MainDestination.PESANAN)
-        var uiState by mutableStateOf(
-            OrderCreationUiState(
-                hasLoadedOrders = true,
-                ordersList = listOf(summary),
-                isOrderDetailVisible = true,
-                selectedOrderId = summary.id,
-                selectedOrderDetail = detail
-            )
+        val summaryInProgress = sampleSummary(
+            id = "ord-nav-2",
+            orderNumber = "ORD-202504-000888",
+            status = OrderStatus.IN_PROGRESS
+        )
+        val summaryReceived = sampleSummary(
+            id = "ord-nav-2-other",
+            orderNumber = "ORD-202504-000889",
+            status = OrderStatus.RECEIVED
+        )
+        val detail = sampleOrderDetail(id = summaryInProgress.id, orderNumber = summaryInProgress.orderNumber)
+        val fakeRepo = FakeOrderReadRepository(
+            listHandler = { _, _ -> OrderListResult.Success(listOf(summaryInProgress, summaryReceived)) },
+            detailHandler = { orderId ->
+                if (orderId == summaryInProgress.id) OrderDetailResult.Success(detail) else OrderDetailResult.OrderNotFound
+            }
         )
 
-        val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup()
-        try {
-            val activity = controller.get()
-            val composeView = ComposeView(activity)
-            composeView.setContent {
-                LaundryManagementTheme {
-                    LaundryAppShell(
-                        selectedDestination = selectedDestination,
-                        onSelectDestination = { dest -> selectedDestination = dest },
-                        homeUiState = HomeUiState(),
-                        selectedOrderFilter = OrderFilter.ALL,
-                        onSelectOrderFilter = {},
-                        onOpenOrdersWithFilter = {},
-                        customerSearchQuery = "",
-                        onCustomerSearchQueryChange = {},
-                        activeUser = ownerBiz1,
-                        orderCreationUiState = uiState,
-                        orderCreationUiActions = OrderCreationUiActions(
-                            onCloseOrderDetail = {
-                                uiState = uiState.copy(
-                                    isOrderDetailVisible = false,
-                                    selectedOrderId = null,
-                                    selectedOrderDetail = null
-                                )
-                            }
-                        )
-                    )
-                }
-            }
-            activity.setContentView(composeView)
+        withAppShell(fakeRepo = fakeRepo, initialFilter = OrderFilter.IN_PROGRESS) { activity, composeView, appShellVm, orderVm ->
+            val unmergedList = getUnmergedRoot(composeView)
+            assertNotNull(findNodeByTag(unmergedList, "orders_list_item_${summaryInProgress.id}"))
+            assertNull(findNodeByTag(unmergedList, "orders_list_item_${summaryReceived.id}"))
+            assertEquals(1, fakeRepo.listCalls)
+
+            // Open detail by clicking card
+            clickNode(unmergedList, "orders_list_item_${summaryInProgress.id}")
             idleCompose(composeView)
 
+            val unmergedDetail = getUnmergedRoot(composeView)
+            val mergedDetail = getMergedRoot(composeView)
+            assertTrue(orderVm.uiState.value.isOrderDetailVisible)
+            assertEquals(summaryInProgress.id, orderVm.uiState.value.selectedOrderId)
+            assertNotNull(findNodeByTag(unmergedDetail, "order_detail_screen"))
+            assertNotNull(findNodeByTag(mergedDetail, "order_detail_screen"))
+            assertNull(findNodeByTag(unmergedDetail, "orders_list_item_${summaryInProgress.id}"))
+
+            // Press Android system Back
             activity.onBackPressedDispatcher.onBackPressed()
             idleCompose(composeView)
 
-            val rootAfterBack = findRootForTest(composeView)!!.semanticsOwner.unmergedRootSemanticsNode
-            assertEquals(MainDestination.PESANAN, selectedDestination)
-            assertFalse(uiState.isOrderDetailVisible)
-            assertNotNull(findNodeByTag(rootAfterBack, "orders_list_item_${summary.id}"))
-        } finally {
-            controller.pause().stop().destroy()
-            Shadows.shadowOf(Looper.getMainLooper()).idle()
+            val unmergedAfterBack = getUnmergedRoot(composeView)
+            val mergedAfterBack = getMergedRoot(composeView)
+            assertEquals(MainDestination.PESANAN, appShellVm.selectedDestination.value)
+            assertEquals(OrderFilter.IN_PROGRESS, appShellVm.selectedOrderFilter.value)
+            assertFalse(orderVm.uiState.value.isOrderDetailVisible)
+            assertNull(orderVm.uiState.value.selectedOrderId)
+            assertNull(orderVm.uiState.value.selectedOrderDetail)
+            assertEquals(1, fakeRepo.listCalls)
+            assertNull(findNodeByTag(unmergedAfterBack, "order_detail_screen"))
+            assertNull(findNodeByTag(mergedAfterBack, "order_detail_screen"))
+            assertNotNull(
+                "Expected orders_list_item_${summaryInProgress.id} in unmerged tree after system back, tags=${collectAllTags(unmergedAfterBack)}",
+                findNodeByTag(unmergedAfterBack, "orders_list_item_${summaryInProgress.id}")
+            )
+            assertNotNull(
+                "Expected orders_list_item_${summaryInProgress.id} in merged tree after system back, tags=${collectAllTags(mergedAfterBack)}",
+                findNodeByTag(mergedAfterBack, "orders_list_item_${summaryInProgress.id}")
+            )
+            assertNull(findNodeByTag(unmergedAfterBack, "orders_list_item_${summaryReceived.id}"))
         }
     }
 
     @Test
     fun `ui_4c_top_bar_back_button_closes_order_detail_to_orders_list`() {
-        val summary = sampleSummary(id = "ord-nav-3", orderNumber = "ORD-202504-000999")
-        val detail = sampleOrderDetail(id = summary.id, orderNumber = summary.orderNumber)
+        val summaryNew = sampleSummary(
+            id = "ord-nav-3",
+            orderNumber = "ORD-202504-000999",
+            status = OrderStatus.RECEIVED
+        )
+        val summaryInProgress = sampleSummary(
+            id = "ord-nav-3-other",
+            orderNumber = "ORD-202504-000998",
+            status = OrderStatus.IN_PROGRESS
+        )
+        val detail = sampleOrderDetail(id = summaryNew.id, orderNumber = summaryNew.orderNumber)
+        val fakeRepo = FakeOrderReadRepository(
+            listHandler = { _, _ -> OrderListResult.Success(listOf(summaryNew, summaryInProgress)) },
+            detailHandler = { orderId ->
+                if (orderId == summaryNew.id) OrderDetailResult.Success(detail) else OrderDetailResult.OrderNotFound
+            }
+        )
 
+        withAppShell(fakeRepo = fakeRepo, initialFilter = OrderFilter.NEW) { _, composeView, appShellVm, orderVm ->
+            val unmergedList = getUnmergedRoot(composeView)
+            assertNotNull(findNodeByTag(unmergedList, "orders_list_item_${summaryNew.id}"))
+            assertEquals(1, fakeRepo.listCalls)
+
+            // Open detail by clicking card
+            clickNode(unmergedList, "orders_list_item_${summaryNew.id}")
+            idleCompose(composeView)
+
+            val unmergedDetail = getUnmergedRoot(composeView)
+            val mergedDetail = getMergedRoot(composeView)
+            assertTrue(orderVm.uiState.value.isOrderDetailVisible)
+            assertNotNull(findNodeByTag(unmergedDetail, "order_detail_screen"))
+            assertNotNull(findNodeByTag(mergedDetail, "order_detail_screen"))
+            assertNotNull(findNodeByTag(unmergedDetail, "order_detail_back_button"))
+            assertNotNull(findNodeByTag(mergedDetail, "order_detail_back_button"))
+
+            // Click top bar Back button
+            clickNode(unmergedDetail, "order_detail_back_button")
+            idleCompose(composeView)
+
+            val unmergedAfterClick = getUnmergedRoot(composeView)
+            val mergedAfterClick = getMergedRoot(composeView)
+            assertEquals(MainDestination.PESANAN, appShellVm.selectedDestination.value)
+            assertEquals(OrderFilter.NEW, appShellVm.selectedOrderFilter.value)
+            assertFalse(orderVm.uiState.value.isOrderDetailVisible)
+            assertNull(orderVm.uiState.value.selectedOrderId)
+            assertNull(orderVm.uiState.value.selectedOrderDetail)
+            assertEquals(1, fakeRepo.listCalls)
+            assertNull(findNodeByTag(unmergedAfterClick, "order_detail_screen"))
+            assertNull(findNodeByTag(mergedAfterClick, "order_detail_screen"))
+            assertNotNull(
+                "Expected orders_list_item_${summaryNew.id} in unmerged tree after top bar back, tags=${collectAllTags(unmergedAfterClick)}",
+                findNodeByTag(unmergedAfterClick, "orders_list_item_${summaryNew.id}")
+            )
+            assertNotNull(
+                "Expected orders_list_item_${summaryNew.id} in merged tree after top bar back, tags=${collectAllTags(mergedAfterClick)}",
+                findNodeByTag(mergedAfterClick, "orders_list_item_${summaryNew.id}")
+            )
+            assertNull(findNodeByTag(unmergedAfterClick, "orders_list_item_${summaryInProgress.id}"))
+        }
+    }
+
+    @Test
+    fun `ui_4d_shell_rendering_states_for_detail_visibility_and_null_selection`() {
+        val summary = sampleSummary(id = "ord-nav-4", orderNumber = "ORD-202504-000444")
+        val staleDetail = sampleOrderDetail(id = summary.id, orderNumber = summary.orderNumber)
         var selectedDestination by mutableStateOf(MainDestination.PESANAN)
         var uiState by mutableStateOf(
             OrderCreationUiState(
                 hasLoadedOrders = true,
                 ordersList = listOf(summary),
                 isOrderDetailVisible = true,
-                selectedOrderId = summary.id,
-                selectedOrderDetail = detail
+                selectedOrderId = null,
+                selectedOrderDetail = null
             )
         )
 
@@ -600,7 +682,7 @@ class OrderDetailViewModelAndUiTest {
                 LaundryManagementTheme {
                     LaundryAppShell(
                         selectedDestination = selectedDestination,
-                        onSelectDestination = { dest -> selectedDestination = dest },
+                        onSelectDestination = { selectedDestination = it },
                         homeUiState = HomeUiState(),
                         selectedOrderFilter = OrderFilter.ALL,
                         onSelectOrderFilter = {},
@@ -624,15 +706,43 @@ class OrderDetailViewModelAndUiTest {
             activity.setContentView(composeView)
             idleCompose(composeView)
 
-            val root = findRootForTest(composeView)!!.semanticsOwner.unmergedRootSemanticsNode
-            clickNode(root, "order_detail_back_button")
+            // 1. isOrderDetailVisible = true, selectedOrderId = null, selectedOrderDetail = null -> empty detail screen + back works
+            val unmergedEmpty = getUnmergedRoot(composeView)
+            val mergedEmpty = getMergedRoot(composeView)
+            assertNotNull(findNodeByTag(unmergedEmpty, "order_detail_screen"))
+            assertNotNull(findNodeByTag(mergedEmpty, "order_detail_screen"))
+            assertNotNull(findNodeByTag(unmergedEmpty, "order_detail_empty"))
+            assertNotNull(findNodeByTag(mergedEmpty, "order_detail_empty"))
+            assertNull(findNodeByTag(unmergedEmpty, "orders_list_item_${summary.id}"))
+
+            clickNode(unmergedEmpty, "order_detail_back_button")
             idleCompose(composeView)
 
-            val rootAfterClick = findRootForTest(composeView)!!.semanticsOwner.unmergedRootSemanticsNode
+            // 2. isOrderDetailVisible = false, selectedOrderId = null, selectedOrderDetail = null -> orders list rendered
+            val unmergedAfterBack = getUnmergedRoot(composeView)
+            val mergedAfterBack = getMergedRoot(composeView)
             assertEquals(MainDestination.PESANAN, selectedDestination)
-            assertNotNull(findNodeByTag(rootAfterClick, "orders_list_item_${summary.id}"))
+            assertFalse(uiState.isOrderDetailVisible)
+            assertNull(findNodeByTag(unmergedAfterBack, "order_detail_screen"))
+            assertNotNull(findNodeByTag(unmergedAfterBack, "orders_list_item_${summary.id}"))
+            assertNotNull(findNodeByTag(mergedAfterBack, "orders_list_item_${summary.id}"))
+
+            // 3. isOrderDetailVisible = false even if selectedOrderId/selectedOrderDetail non-null -> orders list remains rendered
+            uiState = uiState.copy(
+                isOrderDetailVisible = false,
+                selectedOrderId = summary.id,
+                selectedOrderDetail = staleDetail
+            )
+            idleCompose(composeView)
+
+            val unmergedStillList = getUnmergedRoot(composeView)
+            val mergedStillList = getMergedRoot(composeView)
+            assertNull(findNodeByTag(unmergedStillList, "order_detail_screen"))
+            assertNotNull(findNodeByTag(unmergedStillList, "orders_list_item_${summary.id}"))
+            assertNotNull(findNodeByTag(mergedStillList, "orders_list_item_${summary.id}"))
         } finally {
             controller.pause().stop().destroy()
+            testDispatcher.scheduler.advanceUntilIdle()
             Shadows.shadowOf(Looper.getMainLooper()).idle()
         }
     }
@@ -1073,13 +1183,76 @@ class OrderDetailViewModelAndUiTest {
         return tags
     }
 
+    private fun withAppShell(
+        fakeRepo: FakeOrderReadRepository,
+        initialFilter: OrderFilter,
+        block: (ComponentActivity, ComposeView, AppShellViewModel, OrderCreationViewModel) -> Unit
+    ) {
+        val appShellViewModel = AppShellViewModel().apply {
+            openOrdersWithFilter(initialFilter)
+        }
+        val orderCreationViewModel = createViewModel(fakeRepo).apply {
+            syncSessionContext(ownerBiz1)
+        }
+        val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup()
+        try {
+            val activity = controller.get()
+            val composeView = ComposeView(activity)
+            composeView.setContent {
+                val selectedDestination by appShellViewModel.selectedDestination.collectAsState()
+                val selectedOrderFilter by appShellViewModel.selectedOrderFilter.collectAsState()
+                val customerSearchQuery by appShellViewModel.customerSearchQuery.collectAsState()
+                val orderState by orderCreationViewModel.uiState.collectAsState()
+                val orderActions = remember {
+                    OrderCreationUiActions(
+                        onEnsureOrdersLoaded = orderCreationViewModel::ensureOrdersLoaded,
+                        onRefreshOrders = orderCreationViewModel::refreshOrdersList,
+                        onOpenOrderDetail = orderCreationViewModel::openOrderDetail,
+                        onCloseOrderDetail = orderCreationViewModel::closeOrderDetail,
+                        onRetryOrderDetail = orderCreationViewModel::retryOrderDetail
+                    )
+                }
+                LaundryManagementTheme {
+                    LaundryAppShell(
+                        selectedDestination = selectedDestination,
+                        onSelectDestination = appShellViewModel::selectDestination,
+                        homeUiState = HomeUiState(),
+                        selectedOrderFilter = selectedOrderFilter,
+                        onSelectOrderFilter = appShellViewModel::selectOrderFilter,
+                        onOpenOrdersWithFilter = appShellViewModel::openOrdersWithFilter,
+                        customerSearchQuery = customerSearchQuery,
+                        onCustomerSearchQueryChange = appShellViewModel::updateCustomerSearchQuery,
+                        activeUser = ownerBiz1,
+                        orderCreationUiState = orderState,
+                        orderCreationUiActions = orderActions
+                    )
+                }
+            }
+            activity.setContentView(composeView)
+            idleCompose(composeView)
+            block(activity, composeView, appShellViewModel, orderCreationViewModel)
+        } finally {
+            controller.pause().stop().destroy()
+            testDispatcher.scheduler.advanceUntilIdle()
+            Shadows.shadowOf(Looper.getMainLooper()).idle()
+        }
+    }
+
+    private fun getUnmergedRoot(composeView: ComposeView): SemanticsNode =
+        findRootForTest(composeView)!!.semanticsOwner.unmergedRootSemanticsNode
+
+    private fun getMergedRoot(composeView: ComposeView): SemanticsNode =
+        findRootForTest(composeView)!!.semanticsOwner.rootSemanticsNode
+
     private class FakeOrderReadRepository(
         var listHandler: suspend (Int, Int) -> OrderListResult = { _, _ -> OrderListResult.Success(emptyList()) },
         var detailHandler: suspend (String) -> OrderDetailResult = { OrderDetailResult.OrderNotFound }
     ) : OrderReadRepository {
+        var listCalls = 0
         val requestedDetailIds = mutableListOf<String>()
 
         override suspend fun listOrders(limit: Int, offset: Int): OrderListResult {
+            listCalls++
             return listHandler(limit, offset)
         }
 

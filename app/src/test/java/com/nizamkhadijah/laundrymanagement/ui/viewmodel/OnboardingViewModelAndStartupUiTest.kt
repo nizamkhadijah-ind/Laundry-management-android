@@ -80,6 +80,8 @@ class OnboardingViewModelAndStartupUiTest {
 
     @After
     fun tearDown() {
+        testDispatcher.scheduler.advanceUntilIdle()
+        Shadows.shadowOf(Looper.getMainLooper()).idle()
         Dispatchers.resetMain()
     }
 
@@ -337,80 +339,86 @@ class OnboardingViewModelAndStartupUiTest {
 
     private fun renderAndCollectTestTags(state: StartupUiState): Set<String> {
         val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup()
-        val activity = controller.get()
-        val composeView = ComposeView(activity)
-        composeView.setContent {
-            LaundryManagementTheme {
-                when (state) {
-                    StartupUiState.Loading -> StartupLoadingScreen()
-                    is StartupUiState.Error -> StartupErrorScreen(
-                        message = state.message,
-                        onRetry = {}
-                    )
-                    is StartupUiState.NeedsFullSetup -> SetupScreen(
-                        formState = state.form,
-                        existingBusiness = null,
-                        onBusinessNameChange = {},
-                        onBusinessAddressChange = {},
-                        onBusinessTimezoneChange = {},
-                        onOwnerNameChange = {},
-                        onOwnerPhoneChange = {},
-                        onPinChange = {},
-                        onConfirmPinChange = {},
-                        onSubmit = {}
-                    )
-                    is StartupUiState.NeedsOwnerSetup -> SetupScreen(
-                        formState = state.form,
-                        existingBusiness = state.existingBusiness,
-                        onBusinessNameChange = {},
-                        onBusinessAddressChange = {},
-                        onBusinessTimezoneChange = {},
-                        onOwnerNameChange = {},
-                        onOwnerPhoneChange = {},
-                        onPinChange = {},
-                        onConfirmPinChange = {},
-                        onSubmit = {}
-                    )
-                    is StartupUiState.NeedsPinLogin -> PinLoginScreen(
-                        business = state.business,
-                        owner = state.owner,
-                        loginState = state.loginState,
-                        onDigitPress = {},
-                        onBackspace = {},
-                        onClear = {},
-                        onConfirm = {}
-                    )
-                    is StartupUiState.MustChangePin -> ForcePinChangeScreen(
-                        business = state.business,
-                        user = state.user,
-                        formState = state.form,
-                        onNewPinChange = {},
-                        onConfirmPinChange = {},
-                        onSubmit = {},
-                        onLogout = {}
-                    )
-                    is StartupUiState.Ready -> LaundryAppShell(
-                        selectedDestination = MainDestination.BERANDA,
-                        onSelectDestination = {},
-                        homeUiState = HomeUiState(configuredBusinessName = state.business.businessName),
-                        selectedOrderFilter = OrderFilter.ALL,
-                        onSelectOrderFilter = {},
-                        onOpenOrdersWithFilter = {},
-                        customerSearchQuery = "",
-                        onCustomerSearchQueryChange = {}
-                    )
+        try {
+            val activity = controller.get()
+            val composeView = ComposeView(activity)
+            composeView.setContent {
+                LaundryManagementTheme {
+                    when (state) {
+                        StartupUiState.Loading -> StartupLoadingScreen()
+                        is StartupUiState.Error -> StartupErrorScreen(
+                            message = state.message,
+                            onRetry = {}
+                        )
+                        is StartupUiState.NeedsFullSetup -> SetupScreen(
+                            formState = state.form,
+                            existingBusiness = null,
+                            onBusinessNameChange = {},
+                            onBusinessAddressChange = {},
+                            onBusinessTimezoneChange = {},
+                            onOwnerNameChange = {},
+                            onOwnerPhoneChange = {},
+                            onPinChange = {},
+                            onConfirmPinChange = {},
+                            onSubmit = {}
+                        )
+                        is StartupUiState.NeedsOwnerSetup -> SetupScreen(
+                            formState = state.form,
+                            existingBusiness = state.existingBusiness,
+                            onBusinessNameChange = {},
+                            onBusinessAddressChange = {},
+                            onBusinessTimezoneChange = {},
+                            onOwnerNameChange = {},
+                            onOwnerPhoneChange = {},
+                            onPinChange = {},
+                            onConfirmPinChange = {},
+                            onSubmit = {}
+                        )
+                        is StartupUiState.NeedsPinLogin -> PinLoginScreen(
+                            business = state.business,
+                            owner = state.owner,
+                            loginState = state.loginState,
+                            onDigitPress = {},
+                            onBackspace = {},
+                            onClear = {},
+                            onConfirm = {}
+                        )
+                        is StartupUiState.MustChangePin -> ForcePinChangeScreen(
+                            business = state.business,
+                            user = state.user,
+                            formState = state.form,
+                            onNewPinChange = {},
+                            onConfirmPinChange = {},
+                            onSubmit = {},
+                            onLogout = {}
+                        )
+                        is StartupUiState.Ready -> LaundryAppShell(
+                            selectedDestination = MainDestination.BERANDA,
+                            onSelectDestination = {},
+                            homeUiState = HomeUiState(configuredBusinessName = state.business.businessName),
+                            selectedOrderFilter = OrderFilter.ALL,
+                            onSelectOrderFilter = {},
+                            onOpenOrdersWithFilter = {},
+                            customerSearchQuery = "",
+                            onCustomerSearchQueryChange = {}
+                        )
+                    }
                 }
             }
+            activity.setContentView(composeView)
+            Shadows.shadowOf(Looper.getMainLooper()).idle()
+
+            val rootForTest = findRootForTest(composeView)
+            assertNotNull("Expected Compose RootForTest to be attached", rootForTest)
+
+            val tags = mutableSetOf<String>()
+            collectTags(rootForTest!!.semanticsOwner.unmergedRootSemanticsNode, tags)
+            return tags
+        } finally {
+            controller.pause().stop().destroy()
+            testDispatcher.scheduler.advanceUntilIdle()
+            Shadows.shadowOf(Looper.getMainLooper()).idle()
         }
-        activity.setContentView(composeView)
-        Shadows.shadowOf(Looper.getMainLooper()).idle()
-
-        val rootForTest = findRootForTest(composeView)
-        assertNotNull("Expected Compose RootForTest to be attached", rootForTest)
-
-        val tags = mutableSetOf<String>()
-        collectTags(rootForTest!!.semanticsOwner.unmergedRootSemanticsNode, tags)
-        return tags
     }
 
     private fun findRootForTest(view: View): RootForTest? {

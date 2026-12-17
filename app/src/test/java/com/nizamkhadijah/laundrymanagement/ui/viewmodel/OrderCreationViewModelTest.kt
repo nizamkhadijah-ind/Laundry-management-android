@@ -212,6 +212,8 @@ class OrderCreationViewModelTest {
 
     @After
     fun tearDown() {
+        testDispatcher.scheduler.advanceUntilIdle()
+        Shadows.shadowOf(Looper.getMainLooper()).idle()
         db.close()
         Dispatchers.resetMain()
     }
@@ -1031,8 +1033,9 @@ class OrderCreationViewModelTest {
                 val root = findRootForTest(composeView)!!.semanticsOwner.unmergedRootSemanticsNode
                 return block(root)
             } finally {
-                Shadows.shadowOf(Looper.getMainLooper()).idle()
                 controller.pause().stop().destroy()
+                testDispatcher.scheduler.advanceUntilIdle()
+                Shadows.shadowOf(Looper.getMainLooper()).idle()
             }
         }
 

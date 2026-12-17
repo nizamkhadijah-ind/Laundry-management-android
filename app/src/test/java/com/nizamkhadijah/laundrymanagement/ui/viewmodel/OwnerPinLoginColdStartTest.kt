@@ -83,6 +83,8 @@ class OwnerPinLoginColdStartTest {
 
     @After
     fun tearDown() {
+        testDispatcher.scheduler.advanceUntilIdle()
+        Shadows.shadowOf(Looper.getMainLooper()).idle()
         Dispatchers.resetMain()
     }
 
@@ -225,8 +227,11 @@ class OwnerPinLoginColdStartTest {
         // Empty PIN: confirm button is disabled in UI and calling submitPinLogin does not hit repository
         val emptyState = viewModel.startupState.value as StartupUiState.NeedsPinLogin
         assertFalse(emptyState.loginState.isConfirmEnabled)
-        val emptyConfirmNode = findNodeByTag(renderViewModelRoot(viewModel), "pin_login_confirm_button")!!
-        assertTrue(emptyConfirmNode.config.getOrNull(SemanticsProperties.Disabled) != null)
+        val emptyConfirmDisabled = withViewModelRoot(viewModel) { root ->
+            findNodeByTag(root, "pin_login_confirm_button")!!
+                .config.getOrNull(SemanticsProperties.Disabled) != null
+        }
+        assertTrue(emptyConfirmDisabled)
         viewModel.submitPinLogin()
         advanceUntilIdle()
         assertEquals(0, fakeRepo.verifyCalls.get())
@@ -250,8 +255,11 @@ class OwnerPinLoginColdStartTest {
         "123456".forEach { viewModel.onLoginPinDigitPressed(it) }
         val fullState = viewModel.startupState.value as StartupUiState.NeedsPinLogin
         assertTrue(fullState.loginState.isConfirmEnabled)
-        val enabledConfirmNode = findNodeByTag(renderViewModelRoot(viewModel), "pin_login_confirm_button")!!
-        assertTrue(enabledConfirmNode.config.getOrNull(SemanticsProperties.Disabled) == null)
+        val enabledConfirmDisabled = withViewModelRoot(viewModel) { root ->
+            findNodeByTag(root, "pin_login_confirm_button")!!
+                .config.getOrNull(SemanticsProperties.Disabled) != null
+        }
+        assertFalse(enabledConfirmDisabled)
     }
 
     @Test
@@ -335,49 +343,55 @@ class OwnerPinLoginColdStartTest {
         advanceUntilIdle()
 
         val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup()
-        val activity = controller.get()
-        val composeView = ComposeView(activity)
-        composeView.setContent {
-            val state by viewModel.startupState.collectAsState()
-            LaundryManagementTheme {
-                when (val s = state) {
-                    is StartupUiState.NeedsPinLogin -> PinLoginScreen(
-                        business = s.business,
-                        owner = s.owner,
-                        loginState = s.loginState,
-                        onDigitPress = viewModel::onLoginPinDigitPressed,
-                        onBackspace = viewModel::onLoginPinBackspace,
-                        onClear = viewModel::onLoginPinClear,
-                        onConfirm = viewModel::submitPinLogin
-                    )
-                    is StartupUiState.Ready -> LaundryAppShell(
-                        selectedDestination = MainDestination.BERANDA,
-                        onSelectDestination = {},
-                        homeUiState = HomeUiState(),
-                        selectedOrderFilter = OrderFilter.ALL,
-                        onSelectOrderFilter = {},
-                        onOpenOrdersWithFilter = {},
-                        customerSearchQuery = "",
-                        onCustomerSearchQueryChange = {}
-                    )
-                    else -> StartupLoadingScreen()
+        try {
+            val activity = controller.get()
+            val composeView = ComposeView(activity)
+            composeView.setContent {
+                val state by viewModel.startupState.collectAsState()
+                LaundryManagementTheme {
+                    when (val s = state) {
+                        is StartupUiState.NeedsPinLogin -> PinLoginScreen(
+                            business = s.business,
+                            owner = s.owner,
+                            loginState = s.loginState,
+                            onDigitPress = viewModel::onLoginPinDigitPressed,
+                            onBackspace = viewModel::onLoginPinBackspace,
+                            onClear = viewModel::onLoginPinClear,
+                            onConfirm = viewModel::submitPinLogin
+                        )
+                        is StartupUiState.Ready -> LaundryAppShell(
+                            selectedDestination = MainDestination.BERANDA,
+                            onSelectDestination = {},
+                            homeUiState = HomeUiState(),
+                            selectedOrderFilter = OrderFilter.ALL,
+                            onSelectOrderFilter = {},
+                            onOpenOrdersWithFilter = {},
+                            customerSearchQuery = "",
+                            onCustomerSearchQueryChange = {}
+                        )
+                        else -> StartupLoadingScreen()
+                    }
                 }
             }
+            activity.setContentView(composeView)
+            Shadows.shadowOf(Looper.getMainLooper()).idle()
+
+            // Press hardware/system Back button
+            activity.onBackPressedDispatcher.onBackPressed()
+            Shadows.shadowOf(Looper.getMainLooper()).idle()
+
+            assertFalse(activity.isFinishing)
+            assertTrue(viewModel.startupState.value is StartupUiState.NeedsPinLogin)
+            val root = findRootForTest(composeView)!!
+            val tags = mutableSetOf<String>()
+            collectTags(root.semanticsOwner.unmergedRootSemanticsNode, tags)
+            assertTrue(tags.contains("pin_login_screen"))
+            assertFalse(tags.contains("dashboard_hero_header"))
+        } finally {
+            controller.pause().stop().destroy()
+            testDispatcher.scheduler.advanceUntilIdle()
+            Shadows.shadowOf(Looper.getMainLooper()).idle()
         }
-        activity.setContentView(composeView)
-        Shadows.shadowOf(Looper.getMainLooper()).idle()
-
-        // Press hardware/system Back button
-        activity.onBackPressedDispatcher.onBackPressed()
-        Shadows.shadowOf(Looper.getMainLooper()).idle()
-
-        assertFalse(activity.isFinishing)
-        assertTrue(viewModel.startupState.value is StartupUiState.NeedsPinLogin)
-        val root = findRootForTest(composeView)!!
-        val tags = mutableSetOf<String>()
-        collectTags(root.semanticsOwner.unmergedRootSemanticsNode, tags)
-        assertTrue(tags.contains("pin_login_screen"))
-        assertFalse(tags.contains("dashboard_hero_header"))
     }
 
     @Test
@@ -415,9 +429,10 @@ class OwnerPinLoginColdStartTest {
             assertFalse(loginState.toString().contains(secretPin))
 
             // Verify masked dots semantics never contain raw digits
-            val root = renderViewModelRoot(vmLogin)
-            val dotsNode = findNodeByTag(root, "pin_login_dots_display")!!
-            val cd = dotsNode.config.getOrNull(SemanticsProperties.ContentDescription)?.joinToString(" ").orEmpty()
+            val cd = withViewModelRoot(vmLogin) { root ->
+                val dotsNode = findNodeByTag(root, "pin_login_dots_display")!!
+                dotsNode.config.getOrNull(SemanticsProperties.ContentDescription)?.joinToString(" ").orEmpty()
+            }
             assertFalse(cd.contains(secretPin))
 
             // Verify wrong + right PIN logs never contain raw PIN
@@ -457,82 +472,92 @@ class OwnerPinLoginColdStartTest {
     }
 
     private fun renderViewModelTags(viewModel: OnboardingViewModel): Set<String> {
-        val root = renderViewModelRoot(viewModel)
-        val tags = mutableSetOf<String>()
-        collectTags(root, tags)
-        return tags
+        return withViewModelRoot(viewModel) { root ->
+            val tags = mutableSetOf<String>()
+            collectTags(root, tags)
+            tags
+        }
     }
 
-    private fun renderViewModelRoot(viewModel: OnboardingViewModel): SemanticsNode {
+    private fun <T> withViewModelRoot(
+        viewModel: OnboardingViewModel,
+        block: (SemanticsNode) -> T
+    ): T {
         val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup()
-        val activity = controller.get()
-        val composeView = ComposeView(activity)
-        composeView.setContent {
-            val state by viewModel.startupState.collectAsState()
-            LaundryManagementTheme {
-                when (val s = state) {
-                    StartupUiState.Loading -> StartupLoadingScreen()
-                    is StartupUiState.Error -> StartupErrorScreen(message = s.message, onRetry = {})
-                    is StartupUiState.NeedsFullSetup -> SetupScreen(
-                        formState = s.form,
-                        existingBusiness = null,
-                        onBusinessNameChange = {},
-                        onBusinessAddressChange = {},
-                        onBusinessTimezoneChange = {},
-                        onOwnerNameChange = {},
-                        onOwnerPhoneChange = {},
-                        onPinChange = {},
-                        onConfirmPinChange = {},
-                        onSubmit = {}
-                    )
-                    is StartupUiState.NeedsOwnerSetup -> SetupScreen(
-                        formState = s.form,
-                        existingBusiness = s.existingBusiness,
-                        onBusinessNameChange = {},
-                        onBusinessAddressChange = {},
-                        onBusinessTimezoneChange = {},
-                        onOwnerNameChange = {},
-                        onOwnerPhoneChange = {},
-                        onPinChange = {},
-                        onConfirmPinChange = {},
-                        onSubmit = {}
-                    )
-                    is StartupUiState.NeedsPinLogin -> PinLoginScreen(
-                        business = s.business,
-                        owner = s.owner,
-                        loginState = s.loginState,
-                        onDigitPress = viewModel::onLoginPinDigitPressed,
-                        onBackspace = viewModel::onLoginPinBackspace,
-                        onClear = viewModel::onLoginPinClear,
-                        onConfirm = viewModel::submitPinLogin
-                    )
-                    is StartupUiState.MustChangePin -> ForcePinChangeScreen(
-                        business = s.business,
-                        user = s.user,
-                        formState = s.form,
-                        onNewPinChange = viewModel::onForceNewPinChanged,
-                        onConfirmPinChange = viewModel::onForceConfirmPinChanged,
-                        onSubmit = viewModel::submitForcePinChange,
-                        onLogout = viewModel::logoutFromForcePinChange
-                    )
-                    is StartupUiState.Ready -> LaundryAppShell(
-                        selectedDestination = MainDestination.BERANDA,
-                        onSelectDestination = {},
-                        homeUiState = HomeUiState(configuredBusinessName = s.business.businessName),
-                        selectedOrderFilter = OrderFilter.ALL,
-                        onSelectOrderFilter = {},
-                        onOpenOrdersWithFilter = {},
-                        customerSearchQuery = "",
-                        onCustomerSearchQueryChange = {}
-                    )
+        try {
+            val activity = controller.get()
+            val composeView = ComposeView(activity)
+            composeView.setContent {
+                val state by viewModel.startupState.collectAsState()
+                LaundryManagementTheme {
+                    when (val s = state) {
+                        StartupUiState.Loading -> StartupLoadingScreen()
+                        is StartupUiState.Error -> StartupErrorScreen(message = s.message, onRetry = {})
+                        is StartupUiState.NeedsFullSetup -> SetupScreen(
+                            formState = s.form,
+                            existingBusiness = null,
+                            onBusinessNameChange = {},
+                            onBusinessAddressChange = {},
+                            onBusinessTimezoneChange = {},
+                            onOwnerNameChange = {},
+                            onOwnerPhoneChange = {},
+                            onPinChange = {},
+                            onConfirmPinChange = {},
+                            onSubmit = {}
+                        )
+                        is StartupUiState.NeedsOwnerSetup -> SetupScreen(
+                            formState = s.form,
+                            existingBusiness = s.existingBusiness,
+                            onBusinessNameChange = {},
+                            onBusinessAddressChange = {},
+                            onBusinessTimezoneChange = {},
+                            onOwnerNameChange = {},
+                            onOwnerPhoneChange = {},
+                            onPinChange = {},
+                            onConfirmPinChange = {},
+                            onSubmit = {}
+                        )
+                        is StartupUiState.NeedsPinLogin -> PinLoginScreen(
+                            business = s.business,
+                            owner = s.owner,
+                            loginState = s.loginState,
+                            onDigitPress = viewModel::onLoginPinDigitPressed,
+                            onBackspace = viewModel::onLoginPinBackspace,
+                            onClear = viewModel::onLoginPinClear,
+                            onConfirm = viewModel::submitPinLogin
+                        )
+                        is StartupUiState.MustChangePin -> ForcePinChangeScreen(
+                            business = s.business,
+                            user = s.user,
+                            formState = s.form,
+                            onNewPinChange = viewModel::onForceNewPinChanged,
+                            onConfirmPinChange = viewModel::onForceConfirmPinChanged,
+                            onSubmit = viewModel::submitForcePinChange,
+                            onLogout = viewModel::logoutFromForcePinChange
+                        )
+                        is StartupUiState.Ready -> LaundryAppShell(
+                            selectedDestination = MainDestination.BERANDA,
+                            onSelectDestination = {},
+                            homeUiState = HomeUiState(configuredBusinessName = s.business.businessName),
+                            selectedOrderFilter = OrderFilter.ALL,
+                            onSelectOrderFilter = {},
+                            onOpenOrdersWithFilter = {},
+                            customerSearchQuery = "",
+                            onCustomerSearchQueryChange = {}
+                        )
+                    }
                 }
             }
+            activity.setContentView(composeView)
+            Shadows.shadowOf(Looper.getMainLooper()).idle()
+            val rootForTest = findRootForTest(composeView)
+            assertNotNull(rootForTest)
+            return block(rootForTest!!.semanticsOwner.unmergedRootSemanticsNode)
+        } finally {
+            controller.pause().stop().destroy()
+            testDispatcher.scheduler.advanceUntilIdle()
+            Shadows.shadowOf(Looper.getMainLooper()).idle()
         }
-        activity.setContentView(composeView)
-        Shadows.shadowOf(Looper.getMainLooper()).idle()
-        val rootForTest = findRootForTest(composeView)
-        assertNotNull(rootForTest)
-        return rootForTest!!.semanticsOwner.unmergedRootSemanticsNode
     }
 
     private fun findRootForTest(view: View): RootForTest? {

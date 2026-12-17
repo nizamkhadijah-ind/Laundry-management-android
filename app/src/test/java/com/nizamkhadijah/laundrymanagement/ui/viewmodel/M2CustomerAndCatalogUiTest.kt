@@ -82,6 +82,8 @@ class M2CustomerAndCatalogUiTest {
 
     @After
     fun tearDown() {
+        testDispatcher.scheduler.advanceUntilIdle()
+        Shadows.shadowOf(Looper.getMainLooper()).idle()
         Dispatchers.resetMain()
     }
 
@@ -616,6 +618,8 @@ class M2CustomerAndCatalogUiTest {
             return RenderedTree(tags = tags, texts = texts)
         } finally {
             controller.pause().stop().destroy()
+            testDispatcher.scheduler.advanceUntilIdle()
+            Shadows.shadowOf(Looper.getMainLooper()).idle()
         }
     }
 
