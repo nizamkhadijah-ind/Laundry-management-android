@@ -25,6 +25,7 @@ import com.nizamkhadijah.laundrymanagement.data.repository.OnboardingProgressRep
 import com.nizamkhadijah.laundrymanagement.data.repository.OnboardingProgressRepositoryImpl
 import com.nizamkhadijah.laundrymanagement.data.repository.OnboardingRepository
 import com.nizamkhadijah.laundrymanagement.data.repository.OnboardingRepositoryImpl
+import com.nizamkhadijah.laundrymanagement.data.repository.PaymentRepositoryImpl
 import com.nizamkhadijah.laundrymanagement.data.repository.ReceiptDocumentRepository
 import com.nizamkhadijah.laundrymanagement.data.repository.ReceiptDocumentRepositoryImpl
 import com.nizamkhadijah.laundrymanagement.data.repository.ReceiptTemplateRepository
@@ -90,6 +91,7 @@ import com.nizamkhadijah.laundrymanagement.domain.partner.SystemPartnerClock
 import com.nizamkhadijah.laundrymanagement.domain.partner.UncontractedCreditRuleBusinessValidator
 import com.nizamkhadijah.laundrymanagement.domain.partner.UnprovisionedPartnerProgramRuleSyncAuthenticator
 import com.nizamkhadijah.laundrymanagement.domain.partner.UtcCalendarCreditExpiryCalculator
+import com.nizamkhadijah.laundrymanagement.domain.payment.PaymentRepository
 import com.nizamkhadijah.laundrymanagement.domain.production.DataStoreHandoverPolicyStore
 import com.nizamkhadijah.laundrymanagement.domain.production.DomainCCanonicalPayloadHasher
 import com.nizamkhadijah.laundrymanagement.domain.production.HandoverPolicyStore
@@ -256,6 +258,15 @@ class AppContainer(context: Context) {
 
     val customerDepositTransferRepository: CustomerDepositTransferRepository by lazy {
         CustomerDepositTransferRepositoryImpl(
+            database = database,
+            sessionStore = processAuthSessionStore,
+            documentNumberSequenceAllocator = documentNumberSequenceAllocator,
+            jcsCanonicalizer = h2JcsCanonicalizer
+        )
+    }
+
+    val paymentRepository: PaymentRepository by lazy {
+        PaymentRepositoryImpl(
             database = database,
             sessionStore = processAuthSessionStore,
             documentNumberSequenceAllocator = documentNumberSequenceAllocator,

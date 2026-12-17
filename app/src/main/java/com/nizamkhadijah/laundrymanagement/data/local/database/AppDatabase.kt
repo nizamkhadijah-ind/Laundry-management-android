@@ -6,6 +6,7 @@ import androidx.room.Room
 import androidx.room.RoomDatabase
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
+import com.nizamkhadijah.laundrymanagement.data.local.dao.AccountTransactionDao
 import com.nizamkhadijah.laundrymanagement.data.local.dao.AttachmentDao
 import com.nizamkhadijah.laundrymanagement.data.local.dao.AuditLogDao
 import com.nizamkhadijah.laundrymanagement.data.local.dao.BusinessDao
@@ -18,6 +19,8 @@ import com.nizamkhadijah.laundrymanagement.data.local.dao.CustomerFollowUpDao
 import com.nizamkhadijah.laundrymanagement.data.local.dao.CustomerNoteDao
 import com.nizamkhadijah.laundrymanagement.data.local.dao.CustomerPreferenceDao
 import com.nizamkhadijah.laundrymanagement.data.local.dao.DocumentNumberSequenceDao
+import com.nizamkhadijah.laundrymanagement.data.local.dao.FinancialAccountDao
+import com.nizamkhadijah.laundrymanagement.data.local.dao.FinancialTransactionDao
 import com.nizamkhadijah.laundrymanagement.data.local.dao.LicenseCacheDao
 import com.nizamkhadijah.laundrymanagement.data.local.dao.OnboardingProgressDao
 import com.nizamkhadijah.laundrymanagement.data.local.dao.OrderDao
@@ -26,6 +29,12 @@ import com.nizamkhadijah.laundrymanagement.data.local.dao.PartnerCreditLotDao
 import com.nizamkhadijah.laundrymanagement.data.local.dao.PartnerCreditTransactionDao
 import com.nizamkhadijah.laundrymanagement.data.local.dao.PartnerCreditUsageAllocationDao
 import com.nizamkhadijah.laundrymanagement.data.local.dao.PartnerProgramRuleDao
+import com.nizamkhadijah.laundrymanagement.data.local.dao.PaymentCreditAllocationDao
+import com.nizamkhadijah.laundrymanagement.data.local.dao.PaymentDao
+import com.nizamkhadijah.laundrymanagement.data.local.dao.PaymentDepositAllocationDao
+import com.nizamkhadijah.laundrymanagement.data.local.dao.PaymentMethodDao
+import com.nizamkhadijah.laundrymanagement.data.local.dao.PaymentOrderAllocationDao
+import com.nizamkhadijah.laundrymanagement.data.local.dao.PaymentSettlementDao
 import com.nizamkhadijah.laundrymanagement.data.local.dao.PerfumePartnerProfileDao
 import com.nizamkhadijah.laundrymanagement.data.local.dao.ReceiptDocumentDao
 import com.nizamkhadijah.laundrymanagement.data.local.dao.ReceiptTemplateDao
@@ -276,6 +285,15 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun receiptTemplateVersionDao(): ReceiptTemplateVersionDao
     abstract fun receiptDocumentDao(): ReceiptDocumentDao
     abstract fun customerDepositTransferDao(): CustomerDepositTransferDao
+    abstract fun financialAccountDao(): FinancialAccountDao
+    abstract fun paymentMethodDao(): PaymentMethodDao
+    abstract fun paymentSettlementDao(): PaymentSettlementDao
+    abstract fun paymentDao(): PaymentDao
+    abstract fun paymentOrderAllocationDao(): PaymentOrderAllocationDao
+    abstract fun paymentDepositAllocationDao(): PaymentDepositAllocationDao
+    abstract fun paymentCreditAllocationDao(): PaymentCreditAllocationDao
+    abstract fun financialTransactionDao(): FinancialTransactionDao
+    abstract fun accountTransactionDao(): AccountTransactionDao
 
     companion object {
         const val DATABASE_NAME = "zamira_wash_local.db"

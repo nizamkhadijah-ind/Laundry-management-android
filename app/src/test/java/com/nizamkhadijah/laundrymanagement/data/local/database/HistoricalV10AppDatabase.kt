@@ -8,6 +8,15 @@ import androidx.room.util.TableInfo
 import androidx.room.util.dropFtsSyncTriggers
 import androidx.sqlite.SQLiteConnection
 import androidx.sqlite.execSQL
+import com.nizamkhadijah.laundrymanagement.data.local.dao.AccountTransactionDao
+import com.nizamkhadijah.laundrymanagement.data.local.dao.FinancialAccountDao
+import com.nizamkhadijah.laundrymanagement.data.local.dao.FinancialTransactionDao
+import com.nizamkhadijah.laundrymanagement.data.local.dao.PaymentCreditAllocationDao
+import com.nizamkhadijah.laundrymanagement.data.local.dao.PaymentDao
+import com.nizamkhadijah.laundrymanagement.data.local.dao.PaymentDepositAllocationDao
+import com.nizamkhadijah.laundrymanagement.data.local.dao.PaymentMethodDao
+import com.nizamkhadijah.laundrymanagement.data.local.dao.PaymentOrderAllocationDao
+import com.nizamkhadijah.laundrymanagement.data.local.dao.PaymentSettlementDao
 import com.nizamkhadijah.laundrymanagement.data.local.dao.AttachmentDao
 import com.nizamkhadijah.laundrymanagement.data.local.dao.AuditLogDao
 import com.nizamkhadijah.laundrymanagement.data.local.dao.AuditLogDao_Impl
@@ -418,6 +427,15 @@ class HistoricalV10AppDatabase_Impl : HistoricalV10AppDatabase() {
     override fun receiptTemplateVersionDao(): ReceiptTemplateVersionDao = error("receiptTemplateVersionDao is not available in HistoricalV10AppDatabase")
     override fun receiptDocumentDao(): ReceiptDocumentDao = error("receiptDocumentDao is not available in HistoricalV10AppDatabase")
     override fun customerDepositTransferDao(): CustomerDepositTransferDao = error("customerDepositTransferDao is not available in HistoricalV10AppDatabase")
+    override fun financialAccountDao(): FinancialAccountDao = error("financialAccountDao is not available in HistoricalV10AppDatabase")
+    override fun paymentMethodDao(): PaymentMethodDao = error("paymentMethodDao is not available in HistoricalV10AppDatabase")
+    override fun paymentSettlementDao(): PaymentSettlementDao = error("paymentSettlementDao is not available in HistoricalV10AppDatabase")
+    override fun paymentDao(): PaymentDao = error("paymentDao is not available in HistoricalV10AppDatabase")
+    override fun paymentOrderAllocationDao(): PaymentOrderAllocationDao = error("paymentOrderAllocationDao is not available in HistoricalV10AppDatabase")
+    override fun paymentDepositAllocationDao(): PaymentDepositAllocationDao = error("paymentDepositAllocationDao is not available in HistoricalV10AppDatabase")
+    override fun paymentCreditAllocationDao(): PaymentCreditAllocationDao = error("paymentCreditAllocationDao is not available in HistoricalV10AppDatabase")
+    override fun financialTransactionDao(): FinancialTransactionDao = error("financialTransactionDao is not available in HistoricalV10AppDatabase")
+    override fun accountTransactionDao(): AccountTransactionDao = error("accountTransactionDao is not available in HistoricalV10AppDatabase")
 }
 
 private fun JSONArray.toStringList(): List<String> = buildList(length()) {
