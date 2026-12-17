@@ -358,7 +358,7 @@ Peta berikut mengatur urutan dependency yang sudah dinyatakan pada ERD/Data Dict
 | M2 | PARTIALLY IMPLEMENTED — Room v7 B1–B4/B6–B9, DAO, repository, ViewModel, UI Customers/Service Catalog dan unit/UI test source tersedia; CI run #282 lulus unit tests. Uji fisik M2 belum VERIFIED. |
 | M3 | IMPLEMENTED — order creation, calculation, M2 integration, Room v9 H2/E11–E15 and automated regression gates PASS on commit `e0c3cd44d297fabc234befcabfb044b82cae3585` / CI #489. M3-B8 physical acceptance on Lenovo Idea Tab TB336FU remains PENDING; production activation BLOCKED. |
 | M4 | NOT IMPLEMENTED — belum ada slice entity/DAO/schema/test operasional C. |
-| M5 | NOT IMPLEMENTED — Domain D belum memiliki entity/DAO/schema/test operasional. |
+| M5 | PARTIALLY IMPLEMENTED — Entity/schema Domain D v12–v14 dan trigger/constraint serta migration SQL tests tersedia; Payment/Finance DAO, repository/use case, UI integration, repository-level tests, dan physical acceptance belum tersedia. Lihat addendum M5-PAY-01 (17 Des 2026). |
 | M6 | NOT IMPLEMENTED — belum ada implementasi dan test backup/restore lokal pada source tree yang diaudit. |
 
 Status hanya boleh diperbarui berdasarkan commit, hasil CI, dan bukti uji perangkat yang benar-benar tersedia.
@@ -477,3 +477,18 @@ Status dokumentasi M5-A: specification-resolved melalui DEC-157/158/159 dan adde
 
 
 Tambahan dependency M5: D7.supplier_payment_id tetap reserved dan DB-guarded NULL sampai F6/D20 tersedia; D20 tidak dibuat sebagai placeholder. Migration v11→v12 menyiapkan akun CASH_MAIN dan metode CASH default per business; v13→v14 menyiapkan template nota ORDER_RECEIPT dan PAYMENT_RECEIPT version 1. Seed tersebut adalah konfigurasi sistem minimum, bukan transaksi dummy.
+
+
+## Addendum M5-PAY-01 — audit source pembayaran (17 Desember 2026)
+
+Audit source read-only pada `main`, commit acuan `cd569c5f0aa2c4940570c78a1988c3ca493f9a50`, menghasilkan putusan: **schema Domain D tersedia, tetapi implementasi pembayaran operasional belum siap**.
+
+- Entity Domain D, settlement/payment/allocation, financial posting, canonical indexes, dan trigger tersedia pada schema Room v12 yang berlanjut ke v14.
+- Migration v11→v12 membangun 25 tabel Domain D. Test `DomainDMigration11To12Test` memeriksa migration/rollback, constraint, dan satu lifecycle SQL payment → D7/D8 → D4 → CONFIRMED → settlement COMPLETED.
+- Tidak ditemukan Payment/Finance DAO atau repository/use case; `AppDatabase` belum mengekspos DAO keuangan.
+- `FinanceScreen` masih placeholder tanpa data keuangan.
+- Belum ada bukti repository-level atomicity/retry, UI integration, atau end-to-end payment.
+
+Dengan demikian, status M5 bukan “schema belum ada”. Status yang tepat adalah **schema/constraint tersedia; application data layer dan UI belum terintegrasi**. Jangan membuat schema pembayaran baru tanpa gap konkret yang dibuktikan audit. M5-UI-03 menunggu DAO/repository/use case yang teruji; M5-UI-04 tetap acceptance fisik setelah integrasi.
+
+Laporan rinci: [M5_PAY_01_PAYMENT_AUDIT.md](M5_PAY_01_PAYMENT_AUDIT.md). Audit ini hanya mengubah dokumen; tidak ada source code, schema, migration, test, konfigurasi, atau CI yang disentuh.
