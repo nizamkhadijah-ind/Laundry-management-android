@@ -9,7 +9,10 @@ import com.nizamkhadijah.laundrymanagement.data.local.entity.OrderEntity
 import com.nizamkhadijah.laundrymanagement.data.local.entity.OrderItemEntity
 import com.nizamkhadijah.laundrymanagement.data.repository.B10OrderDaoWriteAccess
 import com.nizamkhadijah.laundrymanagement.data.repository.DomainCOrderStatusWriteAccess
+import com.nizamkhadijah.laundrymanagement.data.repository.DomainDOrderPaymentStatusWriteAccess
 import com.nizamkhadijah.laundrymanagement.data.repository.OrderCreationRepositoryImpl
+import com.nizamkhadijah.laundrymanagement.data.repository.PaymentRepositoryImpl
+import com.nizamkhadijah.laundrymanagement.domain.order.PaymentStatus
 
 /**
  * Room DAO for B10 `orders`, B11 `order_items`, and B12 `order_adjustments`.
@@ -47,6 +50,22 @@ abstract class OrderDao {
         orderStatus: String,
         actualCompletedAt: Long?,
         handedOverAt: Long?,
+        updatedAt: Long
+    ): Int
+
+    @Query(
+        """
+        UPDATE orders
+        SET payment_status = :paymentStatus,
+            updated_at = :updatedAt
+        WHERE business_id = :businessId
+          AND id = :orderId
+        """
+    )
+    protected abstract fun updateOrderPaymentStatusRawSync(
+        businessId: String,
+        orderId: String,
+        paymentStatus: String,
         updatedAt: Long
     ): Int
 
@@ -105,6 +124,26 @@ abstract class OrderDao {
             orderStatus = orderStatus,
             actualCompletedAt = actualCompletedAt,
             handedOverAt = handedOverAt,
+            updatedAt = updatedAt
+        )
+    }
+
+    @RepositoryOnlyDomainDOrderPaymentStatusWrite
+    @OptIn(RepositoryOnlyDomainDOrderPaymentStatusWrite::class)
+    internal fun updateOrderPaymentStatusSync(
+        access: DomainDOrderPaymentStatusWriteAccess,
+        businessId: String,
+        orderId: String,
+        paymentStatus: PaymentStatus,
+        updatedAt: Long
+    ): Int {
+        check(PaymentRepositoryImpl.isAuthorizedOrderPaymentStatusWriteAccess(access)) {
+            "Unauthorized direct call to OrderDao.updateOrderPaymentStatusSync."
+        }
+        return updateOrderPaymentStatusRawSync(
+            businessId = businessId,
+            orderId = orderId,
+            paymentStatus = paymentStatus.name,
             updatedAt = updatedAt
         )
     }

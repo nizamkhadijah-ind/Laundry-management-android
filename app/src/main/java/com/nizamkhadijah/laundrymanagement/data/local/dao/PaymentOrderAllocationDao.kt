@@ -9,7 +9,7 @@ import com.nizamkhadijah.laundrymanagement.data.repository.DomainDPaymentDaoWrit
 import com.nizamkhadijah.laundrymanagement.data.repository.PaymentRepositoryImpl
 
 /**
- * Room DAO for D4 `payment_order_allocations` and atomic DEC-149 `orders.payment_status` updates.
+ * Room DAO for D4 `payment_order_allocations` and net-paid aggregation queries.
  */
 @Dao
 abstract class PaymentOrderAllocationDao {
@@ -36,22 +36,6 @@ abstract class PaymentOrderAllocationDao {
         approvedByUserId: String,
         approvedAt: Long,
         approvalReason: String
-    ): Int
-
-    @Query(
-        """
-        UPDATE orders
-        SET payment_status = :paymentStatus,
-            updated_at = :updatedAt
-        WHERE business_id = :businessId
-          AND id = :orderId
-        """
-    )
-    protected abstract fun updateOrderPaymentStatusRawSync(
-        businessId: String,
-        orderId: String,
-        paymentStatus: String,
-        updatedAt: Long
     ): Int
 
     @RepositoryOnlyPaymentDaoWrite
@@ -90,26 +74,6 @@ abstract class PaymentOrderAllocationDao {
             approvedByUserId = approvedByUserId,
             approvedAt = approvedAt,
             approvalReason = approvalReason
-        )
-    }
-
-    @RepositoryOnlyPaymentDaoWrite
-    @OptIn(RepositoryOnlyPaymentDaoWrite::class)
-    internal fun updateOrderPaymentStatusSync(
-        access: DomainDPaymentDaoWriteAccess,
-        businessId: String,
-        orderId: String,
-        paymentStatus: String,
-        updatedAt: Long
-    ): Int {
-        check(PaymentRepositoryImpl.isAuthorizedWriteAccess(access)) {
-            "Unauthorized direct call to PaymentOrderAllocationDao.updateOrderPaymentStatusSync."
-        }
-        return updateOrderPaymentStatusRawSync(
-            businessId = businessId,
-            orderId = orderId,
-            paymentStatus = paymentStatus,
-            updatedAt = updatedAt
         )
     }
 

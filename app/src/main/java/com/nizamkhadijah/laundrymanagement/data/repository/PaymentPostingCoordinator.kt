@@ -3,11 +3,13 @@ package com.nizamkhadijah.laundrymanagement.data.repository
 import com.nizamkhadijah.laundrymanagement.data.local.dao.AccountTransactionDao
 import com.nizamkhadijah.laundrymanagement.data.local.dao.FinancialAccountDao
 import com.nizamkhadijah.laundrymanagement.data.local.dao.FinancialTransactionDao
+import com.nizamkhadijah.laundrymanagement.data.local.dao.OrderDao
 import com.nizamkhadijah.laundrymanagement.data.local.dao.PaymentCreditAllocationDao
 import com.nizamkhadijah.laundrymanagement.data.local.dao.PaymentDao
 import com.nizamkhadijah.laundrymanagement.data.local.dao.PaymentDepositAllocationDao
 import com.nizamkhadijah.laundrymanagement.data.local.dao.PaymentOrderAllocationDao
 import com.nizamkhadijah.laundrymanagement.data.local.dao.PaymentSettlementDao
+import com.nizamkhadijah.laundrymanagement.data.local.dao.RepositoryOnlyDomainDOrderPaymentStatusWrite
 import com.nizamkhadijah.laundrymanagement.data.local.dao.RepositoryOnlyPaymentDaoWrite
 import com.nizamkhadijah.laundrymanagement.data.local.entity.AccountTransactionEntity
 import com.nizamkhadijah.laundrymanagement.data.local.entity.CustomerCreditTransactionEntity
@@ -34,9 +36,11 @@ internal class PaymentPostingAbortException(
  * Allocations (D4 / D16+D5 / D19+D6) -> D3 `PENDING -> CONFIRMED` ->
  * DEC-149 `orders.payment_status` recalculation -> D3A `OPEN -> COMPLETED` when eligible.
  */
-@OptIn(RepositoryOnlyPaymentDaoWrite::class)
+@OptIn(RepositoryOnlyPaymentDaoWrite::class, RepositoryOnlyDomainDOrderPaymentStatusWrite::class)
 internal class PaymentPostingCoordinator(
     private val writeAccess: DomainDPaymentDaoWriteAccess,
+    private val orderPaymentStatusWriteAccess: DomainDOrderPaymentStatusWriteAccess,
+    private val orderDao: OrderDao,
     private val financialAccountDao: FinancialAccountDao,
     private val paymentSettlementDao: PaymentSettlementDao,
     private val paymentDao: PaymentDao,
@@ -336,11 +340,11 @@ internal class PaymentPostingCoordinator(
         }
         if (order.paymentStatus != newStatus.name || order.updatedAt < updatedAtUtcMillis) {
             val effectiveUpdatedAt = maxOf(order.updatedAt, updatedAtUtcMillis)
-            paymentOrderAllocationDao.updateOrderPaymentStatusSync(
-                access = writeAccess,
+            orderDao.updateOrderPaymentStatusSync(
+                access = orderPaymentStatusWriteAccess,
                 businessId = businessId,
                 orderId = orderId,
-                paymentStatus = newStatus.name,
+                paymentStatus = newStatus,
                 updatedAt = effectiveUpdatedAt
             )
         }

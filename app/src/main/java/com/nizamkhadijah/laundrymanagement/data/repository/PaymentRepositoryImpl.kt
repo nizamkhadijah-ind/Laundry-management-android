@@ -2,6 +2,7 @@ package com.nizamkhadijah.laundrymanagement.data.repository
 
 import android.database.sqlite.SQLiteConstraintException
 import android.database.sqlite.SQLiteException
+import com.nizamkhadijah.laundrymanagement.data.local.dao.RepositoryOnlyDomainDOrderPaymentStatusWrite
 import com.nizamkhadijah.laundrymanagement.data.local.dao.RepositoryOnlyPaymentDaoWrite
 import com.nizamkhadijah.laundrymanagement.data.local.database.AppDatabase
 import com.nizamkhadijah.laundrymanagement.data.local.entity.PaymentEntity
@@ -67,7 +68,7 @@ import org.jetbrains.annotations.VisibleForTesting
  * All mutations run inside ONE Room `runInTransaction` protected by [ProcessAuthSessionStore]
  * lease verification and serialize through [writeMutex] + post-rollback idempotency resolution.
  */
-@OptIn(RepositoryOnlyPaymentDaoWrite::class)
+@OptIn(RepositoryOnlyPaymentDaoWrite::class, RepositoryOnlyDomainDOrderPaymentStatusWrite::class)
 class PaymentRepositoryImpl internal constructor(
     private val database: AppDatabase,
     private val sessionStore: ProcessAuthSessionStore,
@@ -99,7 +100,9 @@ class PaymentRepositoryImpl internal constructor(
     )
 
     private object RepoWriteAccess : DomainDPaymentDaoWriteAccess
+    private object OrderPaymentStatusWriteAccess : DomainDOrderPaymentStatusWriteAccess
 
+    private val orderDao = database.orderDao()
     private val financialAccountDao = database.financialAccountDao()
     private val paymentMethodDao = database.paymentMethodDao()
     private val paymentSettlementDao = database.paymentSettlementDao()
@@ -128,6 +131,8 @@ class PaymentRepositoryImpl internal constructor(
     )
     private val coordinator = PaymentPostingCoordinator(
         writeAccess = RepoWriteAccess,
+        orderPaymentStatusWriteAccess = OrderPaymentStatusWriteAccess,
+        orderDao = orderDao,
         financialAccountDao = financialAccountDao,
         paymentSettlementDao = paymentSettlementDao,
         paymentDao = paymentDao,
@@ -1524,6 +1529,11 @@ class PaymentRepositoryImpl internal constructor(
         @RepositoryOnlyPaymentDaoWrite
         internal fun isAuthorizedWriteAccess(access: DomainDPaymentDaoWriteAccess): Boolean =
             access === RepoWriteAccess
+
+        @RepositoryOnlyDomainDOrderPaymentStatusWrite
+        internal fun isAuthorizedOrderPaymentStatusWriteAccess(
+            access: DomainDOrderPaymentStatusWriteAccess
+        ): Boolean = access === OrderPaymentStatusWriteAccess
 
         @RepositoryOnlyPaymentDaoWrite
         @VisibleForTesting

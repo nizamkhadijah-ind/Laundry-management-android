@@ -10,6 +10,7 @@ import com.nizamkhadijah.laundrymanagement.data.local.dao.PaymentDepositAllocati
 import com.nizamkhadijah.laundrymanagement.data.local.dao.PaymentMethodDao
 import com.nizamkhadijah.laundrymanagement.data.local.dao.PaymentOrderAllocationDao
 import com.nizamkhadijah.laundrymanagement.data.local.dao.PaymentSettlementDao
+import com.nizamkhadijah.laundrymanagement.data.local.dao.RepositoryOnlyDomainDOrderPaymentStatusWrite
 import com.nizamkhadijah.laundrymanagement.data.local.dao.RepositoryOnlyPaymentDaoWrite
 import com.nizamkhadijah.laundrymanagement.data.local.dao.UserDao
 import com.nizamkhadijah.laundrymanagement.data.local.dao.UserPermissionDao
@@ -67,6 +68,14 @@ import com.nizamkhadijah.laundrymanagement.domain.security.SessionInvalidationRe
  */
 @RepositoryOnlyPaymentDaoWrite
 sealed interface DomainDPaymentDaoWriteAccess
+
+/**
+ * Narrow package-sealed capability witness restricting `OrderDao.updateOrderPaymentStatusSync`
+ * strictly to `PaymentRepositoryImpl` / `PaymentPostingCoordinator`.
+ * Grants zero access to `B10OrderDaoWriteAccess` or any general order/item/adjustment mutation.
+ */
+@RepositoryOnlyDomainDOrderPaymentStatusWrite
+sealed interface DomainDOrderPaymentStatusWriteAccess
 
 internal enum class PaymentWriteCheckpoint {
     AFTER_SETTLEMENT_INSERT,

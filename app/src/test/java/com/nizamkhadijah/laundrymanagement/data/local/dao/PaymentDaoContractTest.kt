@@ -18,6 +18,7 @@ import com.nizamkhadijah.laundrymanagement.data.repository.PaymentRepositoryImpl
 import com.nizamkhadijah.laundrymanagement.data.repository.PaymentTestFixture.DEFAULT_TIME_MS
 import com.nizamkhadijah.laundrymanagement.data.repository.PaymentTestFixture.openInMemoryDb
 import com.nizamkhadijah.laundrymanagement.data.repository.PaymentTestFixture.seedStandardPaymentTenant
+import java.lang.reflect.Modifier
 import java.util.concurrent.Callable
 import kotlin.reflect.KClass
 import org.junit.After
@@ -776,6 +777,26 @@ class PaymentDaoContractTest {
                 .filter { it.contains("update", ignoreCase = true) }
             assertFalse("Append-only ${ledgerDao.simpleName} must not expose update: $updateNames", updateNames.isNotEmpty())
         }
+
+        // Verify orders.payment_status mutation lives on OrderDao (protected raw primitive + private witness)
+        // and NOT on PaymentOrderAllocationDao.
+        val d4OrderUpdateMethods = PaymentOrderAllocationDao::class.java.declaredMethods
+            .map { it.name }
+            .filter { it.contains("order", ignoreCase = true) && it.contains("update", ignoreCase = true) }
+        assertTrue("PaymentOrderAllocationDao must not mutate orders table: $d4OrderUpdateMethods", d4OrderUpdateMethods.isEmpty())
+
+        val orderRawMethod = OrderDao::class.java.declaredMethods
+            .single { it.name.substringBefore('$') == "updateOrderPaymentStatusRawSync" }
+        assertTrue(Modifier.isProtected(orderRawMethod.modifiers))
+        assertFalse(Modifier.isPublic(orderRawMethod.modifiers))
+
+        assertTrue(Modifier.isFinal(PaymentRepositoryImpl::class.java.modifiers))
+        val orderStatusWitnessClass = Class.forName(
+            "com.nizamkhadijah.laundrymanagement.data.repository.DomainDOrderPaymentStatusWriteAccess"
+        )
+        val paymentOrderStatusWitness = PaymentRepositoryImpl::class.java.declaredClasses
+            .single { orderStatusWitnessClass.isAssignableFrom(it) }
+        assertTrue(Modifier.isPrivate(paymentOrderStatusWitness.modifiers))
     }
 
     private fun assertAborted(label: String, block: () -> Unit) {
