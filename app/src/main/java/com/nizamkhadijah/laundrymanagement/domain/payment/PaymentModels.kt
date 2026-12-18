@@ -187,38 +187,38 @@ data class PaymentMethodSummary(
 
 data class PaymentOrderAllocationModel(
     val id: String,
-    val businessId: String,
-    val paymentId: String,
+    val businessId: String?,
+    val paymentId: String?,
     val orderId: String,
     val allocatedAmount: Long,
     val allocationStatus: OrderAllocationStatus,
     val approvalRequired: Boolean,
-    val requestedByUserId: String,
+    val requestedByUserId: String?,
     val approvedByUserId: String?,
     val approvedAt: Long?,
     val approvalReason: String?,
     val reversalReason: String?,
-    val createdAt: Long
+    val createdAt: Long?
 )
 
 data class PaymentDepositAllocationModel(
     val id: String,
-    val businessId: String,
-    val paymentId: String,
-    val depositTransactionId: String,
+    val businessId: String?,
+    val paymentId: String?,
+    val depositTransactionId: String?,
     val depositId: String,
     val allocatedAmount: Long,
-    val createdAt: Long
+    val createdAt: Long?
 )
 
 data class PaymentCreditAllocationModel(
     val id: String,
-    val businessId: String,
-    val paymentId: String,
-    val creditTransactionId: String,
+    val businessId: String?,
+    val paymentId: String?,
+    val creditTransactionId: String?,
     val creditId: String,
     val allocatedAmount: Long,
-    val createdAt: Long
+    val createdAt: Long?
 )
 
 data class FinancialTransactionSummary(
@@ -246,14 +246,15 @@ data class AccountTransactionSummary(
 
 data class PaymentComponentDetail(
     val id: String,
-    val businessId: String,
+    val businessId: String?,
     val paymentNumber: String,
-    val idempotencyKey: String,
-    val payloadHash: String,
-    val settlementId: String,
+    val idempotencyKey: String?,
+    val payloadHash: String?,
+    val settlementId: String?,
     val payerCustomerId: String?,
     val paymentMethodId: String,
-    val financialAccountId: String,
+    val paymentMethodLabel: String = "",
+    val financialAccountId: String?,
     val payerName: String?,
     val payerType: PaymentPayerType,
     val receivedAmount: Long,
@@ -263,7 +264,7 @@ data class PaymentComponentDetail(
     val referenceNumber: String?,
     val confirmedByUserId: String?,
     val confirmedAt: Long?,
-    val receivedByUserId: String,
+    val receivedByUserId: String?,
     val receivedAt: Long,
     val notes: String?,
     val orderAllocations: List<PaymentOrderAllocationModel>,
@@ -275,16 +276,16 @@ data class PaymentComponentDetail(
 
 data class PaymentSettlementDetail(
     val id: String,
-    val businessId: String,
+    val businessId: String?,
     val settlementNumber: String,
-    val idempotencyKey: String,
-    val payloadHash: String,
+    val idempotencyKey: String?,
+    val payloadHash: String?,
     val settlementStatus: SettlementStatus,
-    val createdByUserId: String,
+    val createdByUserId: String?,
     val completedByUserId: String?,
     val completedAt: Long?,
     val notes: String?,
-    val createdAt: Long,
+    val createdAt: Long?,
     val payments: List<PaymentComponentDetail>
 )
 

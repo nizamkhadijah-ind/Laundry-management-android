@@ -29,11 +29,14 @@ import com.nizamkhadijah.laundrymanagement.domain.payment.PaymentAuthFailureReas
 import com.nizamkhadijah.laundrymanagement.domain.payment.PaymentAuthorizationActor
 import com.nizamkhadijah.laundrymanagement.domain.payment.PaymentCanonicalPayloadHasher
 import com.nizamkhadijah.laundrymanagement.domain.payment.PaymentComponentDetail
+import com.nizamkhadijah.laundrymanagement.domain.payment.PaymentCreditAllocationModel
+import com.nizamkhadijah.laundrymanagement.domain.payment.PaymentDepositAllocationModel
 import com.nizamkhadijah.laundrymanagement.domain.payment.PaymentHistoryPage
 import com.nizamkhadijah.laundrymanagement.domain.payment.PaymentHistoryQuery
 import com.nizamkhadijah.laundrymanagement.domain.payment.PaymentMethodSummary
 import com.nizamkhadijah.laundrymanagement.domain.payment.PaymentMethodType
 import com.nizamkhadijah.laundrymanagement.domain.payment.PaymentMutationResult
+import com.nizamkhadijah.laundrymanagement.domain.payment.PaymentOrderAllocationModel
 import com.nizamkhadijah.laundrymanagement.domain.payment.PaymentPayerType
 import com.nizamkhadijah.laundrymanagement.domain.payment.PaymentReadResult
 import com.nizamkhadijah.laundrymanagement.domain.payment.PaymentRecordStatus
@@ -49,15 +52,17 @@ import com.nizamkhadijah.laundrymanagement.domain.security.SessionInvalidationRe
 import com.nizamkhadijah.laundrymanagement.domain.security.SessionMutationLease
 import java.util.UUID
 import java.util.concurrent.Callable
+import kotlin.coroutines.coroutineContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flow
-import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.transformWhile
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -125,6 +130,7 @@ class PaymentRepositoryImpl internal constructor(
     private val assembler = PaymentDomainAssembler(
         settlementDao = paymentSettlementDao,
         paymentDao = paymentDao,
+        paymentMethodDao = paymentMethodDao,
         orderAllocationDao = paymentOrderAllocationDao,
         depositAllocationDao = paymentDepositAllocationDao,
         creditAllocationDao = paymentCreditAllocationDao,
@@ -151,47 +157,11 @@ class PaymentRepositoryImpl internal constructor(
 
     override fun observeActivePaymentMethods(
         requestedBusinessId: String?
-    ): Flow<PaymentReadResult<List<PaymentMethodSummary>>> = flow {
-        val initialCheck = listActivePaymentMethods(requestedBusinessId)
-        if (initialCheck !is PaymentReadResult.Success) {
-            emit(initialCheck)
-            return@flow
-        }
-        val currentSession = sessionStore.getAuthenticatedSession()
-        val businessId = currentSession?.businessId?.trim()
-        if (businessId.isNullOrEmpty()) {
-            emit(
-                PaymentReadResult.AuthorizationFailure(
-                    reason = PaymentAuthFailureReason.UNAUTHENTICATED_SESSION,
-                    message = "Sesi pengguna belum aktif."
-                )
-            )
-            return@flow
-        }
-        emitAll(
-            paymentMethodDao.observeActiveByBusiness(businessId).map { entities ->
-                val sessionCheck = sessionStore.getAuthenticatedSession()
-                if (sessionCheck == null) {
-                    PaymentReadResult.AuthorizationFailure(
-                        reason = PaymentAuthFailureReason.UNAUTHENTICATED_SESSION,
-                        message = "Sesi pengguna telah berakhir."
-                    )
-                } else if (sessionCheck.businessId != businessId) {
-                    PaymentReadResult.AuthorizationFailure(
-                        reason = PaymentAuthFailureReason.TENANT_MISMATCH,
-                        message = "Tenant sesi telah berpindah."
-                    )
-                } else {
-                    val revalidated = listActivePaymentMethods(requestedBusinessId)
-                    when (revalidated) {
-                        is PaymentReadResult.Success ->
-                            PaymentReadResult.Success(entities.map { it.toSummary() })
-                        else -> revalidated
-                    }
-                }
-            }
-        )
-    }.flowOn(ioDispatcher)
+    ): Flow<PaymentReadResult<List<PaymentMethodSummary>>> = observeTenantScopedActiveList(
+        requestedBusinessId = requestedBusinessId,
+        daoFlowFactory = { businessId -> paymentMethodDao.observeActiveByBusiness(businessId) },
+        mapper = { it.toSummary() }
+    )
 
     override suspend fun listActivePaymentMethods(
         requestedBusinessId: String?
@@ -206,47 +176,11 @@ class PaymentRepositoryImpl internal constructor(
 
     override fun observeActivePaymentAccounts(
         requestedBusinessId: String?
-    ): Flow<PaymentReadResult<List<FinancialAccountSummary>>> = flow {
-        val initialCheck = listActivePaymentAccounts(requestedBusinessId)
-        if (initialCheck !is PaymentReadResult.Success) {
-            emit(initialCheck)
-            return@flow
-        }
-        val currentSession = sessionStore.getAuthenticatedSession()
-        val businessId = currentSession?.businessId?.trim()
-        if (businessId.isNullOrEmpty()) {
-            emit(
-                PaymentReadResult.AuthorizationFailure(
-                    reason = PaymentAuthFailureReason.UNAUTHENTICATED_SESSION,
-                    message = "Sesi pengguna belum aktif."
-                )
-            )
-            return@flow
-        }
-        emitAll(
-            financialAccountDao.observeActiveByBusiness(businessId).map { entities ->
-                val sessionCheck = sessionStore.getAuthenticatedSession()
-                if (sessionCheck == null) {
-                    PaymentReadResult.AuthorizationFailure(
-                        reason = PaymentAuthFailureReason.UNAUTHENTICATED_SESSION,
-                        message = "Sesi pengguna telah berakhir."
-                    )
-                } else if (sessionCheck.businessId != businessId) {
-                    PaymentReadResult.AuthorizationFailure(
-                        reason = PaymentAuthFailureReason.TENANT_MISMATCH,
-                        message = "Tenant sesi telah berpindah."
-                    )
-                } else {
-                    val revalidated = listActivePaymentAccounts(requestedBusinessId)
-                    when (revalidated) {
-                        is PaymentReadResult.Success ->
-                            PaymentReadResult.Success(entities.map { it.toSummary() })
-                        else -> revalidated
-                    }
-                }
-            }
-        )
-    }.flowOn(ioDispatcher)
+    ): Flow<PaymentReadResult<List<FinancialAccountSummary>>> = observeTenantScopedActiveList(
+        requestedBusinessId = requestedBusinessId,
+        daoFlowFactory = { businessId -> financialAccountDao.observeActiveByBusiness(businessId) },
+        mapper = { it.toSummary() }
+    )
 
     override suspend fun listActivePaymentAccounts(
         requestedBusinessId: String?
@@ -1608,21 +1542,246 @@ class PaymentRepositoryImpl internal constructor(
         return id
     }
 
-    private fun PaymentSettlementDetail.sanitizeForActor(actor: PaymentAuthorizationActor): PaymentSettlementDetail {
-        return if (actor is PaymentAuthorizationActor.Employee) {
-            this.copy(
-                payloadHash = "",
-                payments = payments.map { payment ->
-                    payment.copy(
-                        payloadHash = "",
-                        financialTransaction = null,
-                        accountTransaction = null
+    private fun <E, D> observeTenantScopedActiveList(
+        requestedBusinessId: String?,
+        daoFlowFactory: (businessId: String) -> Flow<List<E>>,
+        mapper: (E) -> D
+    ): Flow<PaymentReadResult<List<D>>> = flow {
+        val lease = sessionStore.acquireMutationLease()
+        if (lease == null) {
+            emit(
+                PaymentReadResult.AuthorizationFailure(
+                    reason = PaymentAuthFailureReason.UNAUTHENTICATED_SESSION,
+                    message = "Sesi pengguna belum aktif."
+                )
+            )
+            return@flow
+        }
+        val pinnedBusinessId = lease.session.businessId.trim()
+        try {
+            val initialFailure = withContext(ioDispatcher) {
+                coroutineContext.ensureActive()
+                authorizeObservationStepSync(
+                    lease = lease,
+                    pinnedBusinessId = pinnedBusinessId,
+                    requestedBusinessId = requestedBusinessId
+                )
+            }
+            if (initialFailure != null) {
+                emit(initialFailure)
+                return@flow
+            }
+
+            emitAll(
+                daoFlowFactory(pinnedBusinessId)
+                    .map { entities ->
+                        withContext(ioDispatcher) {
+                            coroutineContext.ensureActive()
+                            val failure = authorizeObservationStepSync(
+                                lease = lease,
+                                pinnedBusinessId = pinnedBusinessId,
+                                requestedBusinessId = requestedBusinessId
+                            )
+                            if (failure != null) {
+                                failure
+                            } else {
+                                PaymentReadResult.Success(entities.map(mapper))
+                            }
+                        }
+                    }
+                    .catch { throwable ->
+                        if (throwable is CancellationException) throw throwable
+                        emit(
+                            when (throwable) {
+                                is SQLiteException -> PaymentReadResult.DatabaseFailure(
+                                    "Gagal membaca data pembayaran dari basis data."
+                                )
+                                else -> PaymentReadResult.DatabaseFailure(
+                                    "Terjadi kesalahan saat mengamati data pembayaran."
+                                )
+                            }
+                        )
+                    }
+                    .transformWhile { candidate ->
+                        coroutineContext.ensureActive()
+                        val finalResult = if (candidate is PaymentReadResult.Success) {
+                            val invalidation = lease.invalidationReasonOrNull()
+                            if (invalidation != null) {
+                                invalidation.toFlowAuthFailure(pinnedBusinessId)
+                            } else {
+                                candidate
+                            }
+                        } else {
+                            candidate
+                        }
+                        emit(finalResult)
+                        finalResult is PaymentReadResult.Success
+                    }
+            )
+        } catch (e: CancellationException) {
+            throw e
+        } finally {
+            lease.close()
+        }
+    }
+
+    private fun authorizeObservationStepSync(
+        lease: SessionMutationLease,
+        pinnedBusinessId: String,
+        requestedBusinessId: String?
+    ): PaymentReadResult<Nothing>? {
+        lease.invalidationReasonOrNull()?.let { reason ->
+            return reason.toFlowAuthFailure(pinnedBusinessId)
+        }
+        return try {
+            val execution = sessionStore.executeWithVerifiedLease(lease) {
+                database.runInTransaction(
+                    Callable {
+                        when (
+                            val auth = authSupport.authorizeSync(
+                                session = lease.session,
+                                requestedBusinessId = requestedBusinessId,
+                                policy = PaymentAccessPolicy.RECEIVE_PAYMENT
+                            )
+                        ) {
+                            is PaymentAuthOutcome.Denied -> PaymentReadResult.AuthorizationFailure(
+                                reason = auth.reason,
+                                message = auth.message
+                            )
+                            is PaymentAuthOutcome.Authorized -> null
+                        }
+                    }
+                )
+            }
+            when (execution) {
+                is LeaseExecutionResult.Executed -> execution.value
+                is LeaseExecutionResult.Invalidated -> execution.reason.toFlowAuthFailure(pinnedBusinessId)
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: SQLiteException) {
+            PaymentReadResult.DatabaseFailure("Gagal membaca data pembayaran dari basis data.")
+        } catch (_: Exception) {
+            PaymentReadResult.DatabaseFailure("Terjadi kesalahan saat memvalidasi sesi pengamatan pembayaran.")
+        }
+    }
+
+    private fun SessionInvalidationReason.toFlowAuthFailure(
+        pinnedBusinessId: String
+    ): PaymentReadResult.AuthorizationFailure {
+        return when (this) {
+            SessionInvalidationReason.CLEARED -> PaymentReadResult.AuthorizationFailure(
+                reason = PaymentAuthFailureReason.UNAUTHENTICATED_SESSION,
+                message = "Sesi pengguna telah berakhir. Silakan masuk kembali."
+            )
+            SessionInvalidationReason.REPLACED -> {
+                val current = sessionStore.getAuthenticatedSession()
+                when {
+                    current == null -> PaymentReadResult.AuthorizationFailure(
+                        reason = PaymentAuthFailureReason.UNAUTHENTICATED_SESSION,
+                        message = "Sesi pengguna telah berakhir. Silakan masuk kembali."
+                    )
+                    current.businessId.trim() != pinnedBusinessId -> PaymentReadResult.AuthorizationFailure(
+                        reason = PaymentAuthFailureReason.TENANT_MISMATCH,
+                        message = "Tenant sesi telah berpindah."
+                    )
+                    else -> PaymentReadResult.AuthorizationFailure(
+                        reason = PaymentAuthFailureReason.INVALID_SESSION,
+                        message = "Sesi pengguna telah digantikan."
                     )
                 }
-            )
-        } else {
-            this
+            }
         }
+    }
+
+    private fun PaymentSettlementDetail.sanitizeForActor(actor: PaymentAuthorizationActor): PaymentSettlementDetail {
+        return when (actor) {
+            is PaymentAuthorizationActor.Owner -> this
+            is PaymentAuthorizationActor.Employee -> toEmployeeAllowlistProjection()
+        }
+    }
+
+    private fun PaymentSettlementDetail.toEmployeeAllowlistProjection(): PaymentSettlementDetail {
+        return PaymentSettlementDetail(
+            id = id,
+            businessId = null,
+            settlementNumber = settlementNumber,
+            idempotencyKey = null,
+            payloadHash = null,
+            settlementStatus = settlementStatus,
+            createdByUserId = null,
+            completedByUserId = null,
+            completedAt = null,
+            notes = notes,
+            createdAt = null,
+            payments = payments.map { payment ->
+                PaymentComponentDetail(
+                    id = payment.id,
+                    businessId = null,
+                    paymentNumber = payment.paymentNumber,
+                    idempotencyKey = null,
+                    payloadHash = null,
+                    settlementId = null,
+                    payerCustomerId = payment.payerCustomerId,
+                    paymentMethodId = payment.paymentMethodId,
+                    paymentMethodLabel = payment.paymentMethodLabel,
+                    financialAccountId = null,
+                    payerName = payment.payerName,
+                    payerType = payment.payerType,
+                    receivedAmount = payment.receivedAmount,
+                    changeAmount = payment.changeAmount,
+                    netReceivedAmount = payment.netReceivedAmount,
+                    paymentStatus = payment.paymentStatus,
+                    referenceNumber = payment.referenceNumber,
+                    confirmedByUserId = null,
+                    confirmedAt = null,
+                    receivedByUserId = null,
+                    receivedAt = payment.receivedAt,
+                    notes = payment.notes,
+                    orderAllocations = payment.orderAllocations.map { alloc ->
+                        PaymentOrderAllocationModel(
+                            id = alloc.id,
+                            businessId = null,
+                            paymentId = null,
+                            orderId = alloc.orderId,
+                            allocatedAmount = alloc.allocatedAmount,
+                            allocationStatus = alloc.allocationStatus,
+                            approvalRequired = alloc.approvalRequired,
+                            requestedByUserId = null,
+                            approvedByUserId = null,
+                            approvedAt = null,
+                            approvalReason = null,
+                            reversalReason = null,
+                            createdAt = null
+                        )
+                    },
+                    depositAllocations = payment.depositAllocations.map { alloc ->
+                        PaymentDepositAllocationModel(
+                            id = alloc.id,
+                            businessId = null,
+                            paymentId = null,
+                            depositTransactionId = null,
+                            depositId = alloc.depositId,
+                            allocatedAmount = alloc.allocatedAmount,
+                            createdAt = null
+                        )
+                    },
+                    creditAllocations = payment.creditAllocations.map { alloc ->
+                        PaymentCreditAllocationModel(
+                            id = alloc.id,
+                            businessId = null,
+                            paymentId = null,
+                            creditTransactionId = null,
+                            creditId = alloc.creditId,
+                            allocatedAmount = alloc.allocatedAmount,
+                            createdAt = null
+                        )
+                    },
+                    financialTransaction = null,
+                    accountTransaction = null
+                )
+            }
+        )
     }
 
     private fun PaymentMutationResult<PaymentSettlementDetail>.sanitizeForActor(actor: PaymentAuthorizationActor): PaymentMutationResult<PaymentSettlementDetail> {

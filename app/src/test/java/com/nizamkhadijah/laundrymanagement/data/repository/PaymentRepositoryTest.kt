@@ -2,6 +2,7 @@ package com.nizamkhadijah.laundrymanagement.data.repository
 
 import android.content.Context
 import android.database.sqlite.SQLiteConstraintException
+import androidx.room.RoomDatabase
 import androidx.test.core.app.ApplicationProvider
 import com.nizamkhadijah.laundrymanagement.data.local.database.AppDatabase
 import com.nizamkhadijah.laundrymanagement.data.repository.PaymentTestFixture.DEFAULT_TIME_MS
@@ -9,7 +10,9 @@ import com.nizamkhadijah.laundrymanagement.data.repository.PaymentTestFixture.op
 import com.nizamkhadijah.laundrymanagement.data.repository.PaymentTestFixture.queryTableCountForBusiness
 import com.nizamkhadijah.laundrymanagement.data.repository.PaymentTestFixture.seedBusiness
 import com.nizamkhadijah.laundrymanagement.data.repository.PaymentTestFixture.seedCustomerDeposit
+import com.nizamkhadijah.laundrymanagement.data.repository.PaymentTestFixture.seedFinancialAccount
 import com.nizamkhadijah.laundrymanagement.data.repository.PaymentTestFixture.seedOrder
+import com.nizamkhadijah.laundrymanagement.data.repository.PaymentTestFixture.seedPaymentMethod
 import com.nizamkhadijah.laundrymanagement.data.repository.PaymentTestFixture.seedPermission
 import com.nizamkhadijah.laundrymanagement.data.repository.PaymentTestFixture.seedSession
 import com.nizamkhadijah.laundrymanagement.data.repository.PaymentTestFixture.seedStandardPaymentTenant
@@ -34,28 +37,36 @@ import com.nizamkhadijah.laundrymanagement.domain.payment.CreatePaymentComponent
 import com.nizamkhadijah.laundrymanagement.domain.payment.CreateSettlementWithPaymentsRequest
 import com.nizamkhadijah.laundrymanagement.domain.payment.CreditAllocationInput
 import com.nizamkhadijah.laundrymanagement.domain.payment.DepositAllocationInput
+import com.nizamkhadijah.laundrymanagement.domain.payment.FinancialAccountSummary
 import com.nizamkhadijah.laundrymanagement.domain.payment.OrderAllocationInput
 import com.nizamkhadijah.laundrymanagement.domain.payment.OrderAllocationStatus
 import com.nizamkhadijah.laundrymanagement.domain.payment.PaymentAllocationsInput
 import com.nizamkhadijah.laundrymanagement.domain.payment.PaymentAuthFailureReason
 import com.nizamkhadijah.laundrymanagement.domain.payment.PaymentCanonicalPayloadHasher
 import com.nizamkhadijah.laundrymanagement.domain.payment.PaymentHistoryQuery
+import com.nizamkhadijah.laundrymanagement.domain.payment.PaymentMethodSummary
 import com.nizamkhadijah.laundrymanagement.domain.payment.PaymentMutationResult
 import com.nizamkhadijah.laundrymanagement.domain.payment.PaymentPayerType
 import com.nizamkhadijah.laundrymanagement.domain.payment.PaymentReadResult
 import com.nizamkhadijah.laundrymanagement.domain.payment.PaymentRecordStatus
-import com.nizamkhadijah.laundrymanagement.domain.payment.PaymentMethodSummary
+import com.nizamkhadijah.laundrymanagement.domain.payment.PaymentSettlementDetail
 import com.nizamkhadijah.laundrymanagement.domain.payment.RejectPendingPaymentRequest
 import com.nizamkhadijah.laundrymanagement.domain.payment.SettlementStatus
 import com.nizamkhadijah.laundrymanagement.domain.security.AuditPayloadSerializer
 import com.nizamkhadijah.laundrymanagement.domain.security.ProcessAuthSessionStore
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicLong
+import java.util.concurrent.atomic.AtomicReference
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -111,7 +122,7 @@ class PaymentRepositoryTest {
     @Test
     fun `01 cash payment confirms settlement atomically, updates D7 D8 D4 G3 and order payment_status`() = runBlocking {
         val t = seedStandardPaymentTenant(db, suffix = "01", orderGrandTotal = 100_000L, cashOpeningBalance = 500_000L)
-        sessionStore.markAuthenticated(t.businessId, t.ownerId, UserRole.OWNER, t.ownerSessionId)
+        sessionStore.markAuthenticated(t.businessId, t.cashierUserId, UserRole.EMPLOYEE, t.cashierSessionId)
 
         // Partial cash payment with change: 70k received, 10k change -> 60k net
         val partialResult = repo.createSettlementWithPayments(
@@ -138,20 +149,32 @@ class PaymentRepositoryTest {
         val stl1 = (partialResult as PaymentMutationResult.Success).data
         assertFalse(partialResult.replayed)
         assertEquals(SettlementStatus.COMPLETED, stl1.settlementStatus)
-        assertEquals(t.cashierUserId, stl1.completedByUserId)
         assertTrue(stl1.settlementNumber.startsWith("STL-"))
         assertEquals(1, stl1.payments.size)
+        assertEmployeeRedaction(stl1)
 
         val pay1 = stl1.payments.single()
         assertEquals(PaymentRecordStatus.CONFIRMED, pay1.paymentStatus)
         assertEquals(70_000L, pay1.receivedAmount)
         assertEquals(10_000L, pay1.changeAmount)
         assertEquals(60_000L, pay1.netReceivedAmount)
+        assertEquals("Tunai", pay1.paymentMethodLabel)
+        assertEquals(clockMillis.get(), pay1.receivedAt)
         assertTrue(pay1.paymentNumber.startsWith("PAY-"))
-        assertEquals(60_000L, pay1.financialTransaction?.amount)
-        assertEquals(60_000L, pay1.accountTransaction?.amount)
-        assertEquals(560_000L, pay1.accountTransaction?.balanceAfter)
+        assertEquals(t.orderId, pay1.orderAllocations.single().orderId)
+        assertEquals(60_000L, pay1.orderAllocations.single().allocatedAmount)
         assertEquals(OrderAllocationStatus.CONFIRMED, pay1.orderAllocations.single().allocationStatus)
+
+        // Verify settlement actor, D7 ledger, D8 balance_after, and order payment_status directly in DB/DAO
+        val dbStl1 = db.paymentSettlementDao().getByIdInBusinessSync(t.businessId, stl1.id)!!
+        assertEquals(t.cashierUserId, dbStl1.createdByUserId)
+        assertEquals(t.cashierUserId, dbStl1.completedByUserId)
+        val dbFt1 = db.financialTransactionDao().getByPaymentIdSync(t.businessId, pay1.id)!!
+        assertEquals(60_000L, dbFt1.amount)
+        assertEquals("POSTED", dbFt1.status)
+        val dbAt1 = db.accountTransactionDao().listByFinancialTransactionSync(t.businessId, dbFt1.id).single()
+        assertEquals(60_000L, dbAt1.amount)
+        assertEquals(560_000L, dbAt1.balanceAfter)
         assertEquals(PaymentStatus.PARTIAL.name, db.paymentDao().getOrderByIdInBusinessSync(t.businessId, t.orderId)?.paymentStatus)
 
         // Second cash payment settles remaining 40k -> order becomes PAID
@@ -176,10 +199,31 @@ class PaymentRepositoryTest {
             )
         ) as PaymentMutationResult.Success
         assertEquals(SettlementStatus.COMPLETED, finalResult.data.settlementStatus)
-        assertEquals(600_000L, finalResult.data.payments.single().accountTransaction?.balanceAfter)
+        assertEmployeeRedaction(finalResult.data)
+
+        val pay2 = finalResult.data.payments.single()
+        assertEquals(40_000L, pay2.netReceivedAmount)
+        assertEquals("Tunai", pay2.paymentMethodLabel)
+        val dbStl2 = db.paymentSettlementDao().getByIdInBusinessSync(t.businessId, finalResult.data.id)!!
+        assertEquals(t.cashierUserId, dbStl2.completedByUserId)
+        val dbFt2 = db.financialTransactionDao().getByPaymentIdSync(t.businessId, pay2.id)!!
+        assertEquals(40_000L, dbFt2.amount)
+        val dbAt2 = db.accountTransactionDao().listByFinancialTransactionSync(t.businessId, dbFt2.id).single()
+        assertEquals(40_000L, dbAt2.amount)
+        assertEquals(600_000L, dbAt2.balanceAfter)
         assertEquals(PaymentStatus.PAID.name, db.paymentDao().getOrderByIdInBusinessSync(t.businessId, t.orderId)?.paymentStatus)
         assertEquals(0, queryTableCountForBusiness(db, "receipt_documents", t.businessId))
         assertEquals(100_000L, db.financialAccountDao().computePostedLedgerDeltaSync(t.businessId, t.cashAccountId))
+
+        // Verify OWNER still receives complete unredacted details for both settlements
+        sessionStore.markAuthenticated(t.businessId, t.ownerId, UserRole.OWNER, t.ownerSessionId)
+        val ownerView1 = repo.getSettlementDetail(stl1.id) as PaymentReadResult.Success
+        assertOwnerFullDetail(ownerView1.data, expectedAccountId = t.cashAccountId, expectedBalanceAfter = 560_000L)
+        assertEquals(t.cashierUserId, ownerView1.data.completedByUserId)
+
+        val ownerView2 = repo.getSettlementDetail(finalResult.data.id) as PaymentReadResult.Success
+        assertOwnerFullDetail(ownerView2.data, expectedAccountId = t.cashAccountId, expectedBalanceAfter = 600_000L)
+        assertEquals(t.cashierUserId, ownerView2.data.completedByUserId)
     }
 
     @Test
@@ -1623,100 +1667,475 @@ class PaymentRepositoryTest {
     }
 
     @Test
-    fun `19 payment response minimization for employees and tenant flow isolation`() = runBlocking {
-        val t1 = seedStandardPaymentTenant(db, suffix = "t1", orderGrandTotal = 50_000L, secondOrderGrandTotal = 40_000L)
-        val t2 = seedStandardPaymentTenant(db, suffix = "t2", orderGrandTotal = 50_000L)
+    fun `19 employee response allowlist redaction across creation, addPaymentToSettlement, and cross-actor replay`() = runBlocking {
+        val t1 = seedStandardPaymentTenant(db, suffix = "19", orderGrandTotal = 50_000L, secondOrderGrandTotal = 40_000L)
 
-        // 1. Employee records payment -> minimized response (no financialTransaction, accountTransaction, or payloadHash)
+        // 1. Employee creates settlement with order + deposit + credit allocations -> strict allowlist projection
         sessionStore.markAuthenticated(t1.businessId, t1.cashierUserId, UserRole.EMPLOYEE, t1.cashierSessionId)
-        val empResult = repo.createSettlementWithPayments(
-            CreateSettlementWithPaymentsRequest(
-                settlementIdempotencyKey = "stl-emp-min",
-                components = listOf(
-                    CreatePaymentComponentInput(
-                        idempotencyKey = "pay-emp-min",
-                        paymentMethodId = t1.cashMethodId,
-                        financialAccountId = t1.cashAccountId,
-                        payerType = PaymentPayerType.CUSTOMER,
-                        payerCustomerId = t1.customerId,
-                        receivedAmount = 50_000L,
-                        allocations = PaymentAllocationsInput(orderAllocations = listOf(OrderAllocationInput(t1.orderId, 50_000L)))
+        val empRequest = CreateSettlementWithPaymentsRequest(
+            settlementIdempotencyKey = "stl-emp-min",
+            notes = "Pembayaran kasir",
+            components = listOf(
+                CreatePaymentComponentInput(
+                    idempotencyKey = "pay-emp-min",
+                    paymentMethodId = t1.cashMethodId,
+                    financialAccountId = t1.cashAccountId,
+                    payerType = PaymentPayerType.CUSTOMER,
+                    payerCustomerId = t1.customerId,
+                    receivedAmount = 85_000L,
+                    changeAmount = 5_000L,
+                    referenceNumber = "CASH-REF-01",
+                    notes = "Komponen tunai",
+                    allocations = PaymentAllocationsInput(
+                        orderAllocations = listOf(OrderAllocationInput(t1.orderId, 50_000L)),
+                        depositAllocations = listOf(DepositAllocationInput(t1.depositId, 20_000L)),
+                        creditAllocations = listOf(CreditAllocationInput(t1.creditId, 10_000L))
                     )
                 )
             )
         )
+        val empResult = repo.createSettlementWithPayments(empRequest)
         assertTrue("Expected Success, got $empResult", empResult is PaymentMutationResult.Success)
         val empData = (empResult as PaymentMutationResult.Success).data
-        assertTrue(empData.payloadHash.isEmpty())
+        assertFalse(empResult.replayed)
+        assertEmployeeRedaction(empData)
         val empPay = empData.payments.single()
-        assertTrue(empPay.payloadHash.isEmpty())
-        assertNull(empPay.financialTransaction)
-        assertNull(empPay.accountTransaction)
+        assertEquals("Tunai", empPay.paymentMethodLabel)
+        assertEquals("CASH-REF-01", empPay.referenceNumber)
+        assertEquals(85_000L, empPay.receivedAmount)
+        assertEquals(5_000L, empPay.changeAmount)
+        assertEquals(80_000L, empPay.netReceivedAmount)
+        assertEquals(clockMillis.get(), empPay.receivedAt)
+        assertEquals(50_000L, empPay.orderAllocations.single().allocatedAmount)
+        assertEquals(20_000L, empPay.depositAllocations.single().allocatedAmount)
+        assertEquals(10_000L, empPay.creditAllocations.single().allocatedAmount)
 
-        // Idempotency replay by employee produces the same minimized response
-        val empReplay = repo.createSettlementWithPayments(
-            CreateSettlementWithPaymentsRequest(
-                settlementIdempotencyKey = "stl-emp-min",
-                components = listOf(
-                    CreatePaymentComponentInput(
-                        idempotencyKey = "pay-emp-min",
-                        paymentMethodId = t1.cashMethodId,
-                        financialAccountId = t1.cashAccountId,
-                        payerType = PaymentPayerType.CUSTOMER,
-                        payerCustomerId = t1.customerId,
-                        receivedAmount = 50_000L,
-                        allocations = PaymentAllocationsInput(orderAllocations = listOf(OrderAllocationInput(t1.orderId, 50_000L)))
-                    )
-                )
-            )
-        ) as PaymentMutationResult.Success
+        // 2. Employee replay of own settlement remains strictly redacted
+        val empReplay = repo.createSettlementWithPayments(empRequest) as PaymentMutationResult.Success
         assertTrue(empReplay.replayed)
-        assertTrue(empReplay.data.payloadHash.isEmpty())
-        assertNull(empReplay.data.payments.single().financialTransaction)
+        assertEmployeeRedaction(empReplay.data)
 
-        // 2. Owner records payment -> full detail
+        // 3. Owner replay of employee-created settlement receives full unredacted detail
         sessionStore.markAuthenticated(t1.businessId, t1.ownerId, UserRole.OWNER, t1.ownerSessionId)
-        val ownerResult = repo.createSettlementWithPayments(
+        val ownerReplayOfEmp = repo.createSettlementWithPayments(empRequest) as PaymentMutationResult.Success
+        assertTrue(ownerReplayOfEmp.replayed)
+        assertOwnerFullDetail(ownerReplayOfEmp.data, expectedAccountId = t1.cashAccountId, expectedBalanceAfter = 580_000L)
+        assertEquals(t1.cashierUserId, ownerReplayOfEmp.data.completedByUserId)
+
+        // 4. Owner creates settlement -> receives full detail; Employee replay of OWNER settlement MUST be redacted
+        val ownerRequest = CreateSettlementWithPaymentsRequest(
+            settlementIdempotencyKey = "stl-owner-full",
+            components = listOf(
+                CreatePaymentComponentInput(
+                    idempotencyKey = "pay-owner-full",
+                    paymentMethodId = t1.cashMethodId,
+                    financialAccountId = t1.cashAccountId,
+                    payerType = PaymentPayerType.CUSTOMER,
+                    payerCustomerId = t1.customerId,
+                    receivedAmount = 40_000L,
+                    allocations = PaymentAllocationsInput(orderAllocations = listOf(OrderAllocationInput(t1.secondOrderId, 40_000L)))
+                )
+            )
+        )
+        val ownerResult = repo.createSettlementWithPayments(ownerRequest) as PaymentMutationResult.Success
+        assertFalse(ownerResult.replayed)
+        assertOwnerFullDetail(ownerResult.data, expectedAccountId = t1.cashAccountId, expectedBalanceAfter = 620_000L)
+
+        sessionStore.markAuthenticated(t1.businessId, t1.cashierUserId, UserRole.EMPLOYEE, t1.cashierSessionId)
+        val empReplayOfOwner = repo.createSettlementWithPayments(ownerRequest) as PaymentMutationResult.Success
+        assertTrue(empReplayOfOwner.replayed)
+        assertEmployeeRedaction(empReplayOfOwner.data)
+
+        // 5. addPaymentToSettlement: Employee intake & replay redacted; Owner replay full; Employee replay of Owner component redacted
+        val thirdOrderId = "ord-3-19"
+        seedOrder(db, thirdOrderId, t1.businessId, t1.customerId, t1.ownerId, grandTotal = 60_000L)
+        sessionStore.markAuthenticated(t1.businessId, t1.ownerId, UserRole.OWNER, t1.ownerSessionId)
+        val openSettlement = (repo.createSettlementWithPayments(
             CreateSettlementWithPaymentsRequest(
-                settlementIdempotencyKey = "stl-owner-full",
+                settlementIdempotencyKey = "stl-open-add-19",
                 components = listOf(
                     CreatePaymentComponentInput(
-                        idempotencyKey = "pay-owner-full",
-                        paymentMethodId = t1.cashMethodId,
-                        financialAccountId = t1.cashAccountId,
+                        idempotencyKey = "pay-open-qris-19",
+                        paymentMethodId = t1.qrisMethodId,
+                        financialAccountId = t1.bankAccountId,
                         payerType = PaymentPayerType.CUSTOMER,
                         payerCustomerId = t1.customerId,
-                        receivedAmount = 40_000L,
-                        allocations = PaymentAllocationsInput(orderAllocations = listOf(OrderAllocationInput(t1.secondOrderId, 40_000L)))
+                        receivedAmount = 25_000L,
+                        referenceNumber = "QRIS-19"
                     )
                 )
             )
-        ) as PaymentMutationResult.Success
-        assertTrue(ownerResult.data.payloadHash.isNotEmpty())
-        assertNotNull(ownerResult.data.payments.single().financialTransaction)
-        assertNotNull(ownerResult.data.payments.single().accountTransaction)
+        ) as PaymentMutationResult.Success).data
 
-        // 3. Tenant Flow isolation: observe payment methods and accounts while session shifts from t1 to t2
+        sessionStore.markAuthenticated(t1.businessId, t1.cashierUserId, UserRole.EMPLOYEE, t1.cashierSessionId)
+        val empAddRequest = AddPaymentToSettlementRequest(
+            settlementId = openSettlement.id,
+            component = CreatePaymentComponentInput(
+                idempotencyKey = "pay-add-emp-19",
+                paymentMethodId = t1.cashMethodId,
+                financialAccountId = t1.cashAccountId,
+                payerType = PaymentPayerType.CUSTOMER,
+                payerCustomerId = t1.customerId,
+                receivedAmount = 30_000L,
+                allocations = PaymentAllocationsInput(orderAllocations = listOf(OrderAllocationInput(thirdOrderId, 30_000L)))
+            )
+        )
+        val empAddResult = repo.addPaymentToSettlement(empAddRequest) as PaymentMutationResult.Success
+        assertFalse(empAddResult.replayed)
+        assertEquals(2, empAddResult.data.payments.size)
+        assertEmployeeRedaction(empAddResult.data)
+
+        val empAddReplay = repo.addPaymentToSettlement(empAddRequest) as PaymentMutationResult.Success
+        assertTrue(empAddReplay.replayed)
+        assertEmployeeRedaction(empAddReplay.data)
+
         sessionStore.markAuthenticated(t1.businessId, t1.ownerId, UserRole.OWNER, t1.ownerSessionId)
-        val methodsFlow = repo.observeActivePaymentMethods()
-        val collectedEmissions = mutableListOf<PaymentReadResult<List<PaymentMethodSummary>>>()
+        val ownerAddReplay = repo.addPaymentToSettlement(empAddRequest) as PaymentMutationResult.Success
+        assertTrue(ownerAddReplay.replayed)
+        assertEquals(t1.cashAccountId, ownerAddReplay.data.payments[1].financialAccountId)
+        assertNotNull(ownerAddReplay.data.payments[1].financialTransaction)
+        assertEquals(650_000L, ownerAddReplay.data.payments[1].accountTransaction?.balanceAfter)
 
-        val job = kotlinx.coroutines.CoroutineScope(Dispatchers.IO).launch {
-            methodsFlow.collect { res ->
-                collectedEmissions.add(res)
+        val ownerAddRequest = AddPaymentToSettlementRequest(
+            settlementId = openSettlement.id,
+            component = CreatePaymentComponentInput(
+                idempotencyKey = "pay-add-owner-19",
+                paymentMethodId = t1.cashMethodId,
+                financialAccountId = t1.cashAccountId,
+                payerType = PaymentPayerType.CUSTOMER,
+                payerCustomerId = t1.customerId,
+                receivedAmount = 30_000L,
+                allocations = PaymentAllocationsInput(orderAllocations = listOf(OrderAllocationInput(thirdOrderId, 30_000L)))
+            )
+        )
+        val ownerAddResult = repo.addPaymentToSettlement(ownerAddRequest) as PaymentMutationResult.Success
+        assertEquals(3, ownerAddResult.data.payments.size)
+        assertEquals(680_000L, ownerAddResult.data.payments[2].accountTransaction?.balanceAfter)
+
+        sessionStore.markAuthenticated(t1.businessId, t1.cashierUserId, UserRole.EMPLOYEE, t1.cashierSessionId)
+        val empReplayOwnerAdd = repo.addPaymentToSettlement(ownerAddRequest) as PaymentMutationResult.Success
+        assertTrue(empReplayOwnerAdd.replayed)
+        assertEmployeeRedaction(empReplayOwnerAdd.data)
+    }
+
+    private data class QueryGate(
+        val sqlTableFragment: String,
+        val entered: CountDownLatch = CountDownLatch(1),
+        val release: CountDownLatch = CountDownLatch(1)
+    )
+
+    @Test
+    fun `20 deterministic flow tenant and session isolation for payment methods and financial accounts`() = runBlocking {
+        val activeGate = AtomicReference<QueryGate?>(null)
+        val gatedDb = openInMemoryDb(
+            context = context,
+            queryCallback = RoomDatabase.QueryCallback { sqlQuery, _ ->
+                val gate = activeGate.get() ?: return@QueryCallback
+                if (sqlQuery.contains(gate.sqlTableFragment, ignoreCase = true) &&
+                    sqlQuery.contains("WHERE business_id", ignoreCase = true) &&
+                    activeGate.compareAndSet(gate, null)
+                ) {
+                    gate.entered.countDown()
+                    check(gate.release.await(5, TimeUnit.SECONDS)) {
+                        "Timed out waiting for QueryGate release on ${gate.sqlTableFragment}"
+                    }
+                }
+            }
+        )
+        try {
+            val gatedRepo = createRepository(targetDb = gatedDb)
+            val t1 = seedStandardPaymentTenant(gatedDb, suffix = "flow1")
+            val t2 = seedStandardPaymentTenant(gatedDb, suffix = "flow2")
+
+            runDeterministicFlowIsolationChecks(
+                flowFactory = { gatedRepo.observeActivePaymentMethods() },
+                sqlTableFragment = "FROM payment_methods",
+                extractBusinessIds = { list -> list.map { it.businessId } },
+                triggerTenantChange = { idx ->
+                    gatedDb.runInTransaction {
+                        seedPaymentMethod(
+                            db = gatedDb,
+                            methodId = "pm-dyn-$idx",
+                            businessId = t1.businessId,
+                            methodCode = "EWALLET_$idx",
+                            methodName = "E-Wallet $idx",
+                            methodType = "EWALLET",
+                            requiresManualConfirmation = 1,
+                            defaultAccountId = t1.bankAccountId
+                        )
+                    }
+                },
+                gatedDb = gatedDb,
+                activeGate = activeGate,
+                t1 = t1,
+                t2 = t2
+            )
+
+            runDeterministicFlowIsolationChecks(
+                flowFactory = { gatedRepo.observeActivePaymentAccounts() },
+                sqlTableFragment = "FROM financial_accounts",
+                extractBusinessIds = { list -> list.map { it.businessId } },
+                triggerTenantChange = { idx ->
+                    gatedDb.runInTransaction {
+                        seedFinancialAccount(
+                            db = gatedDb,
+                            accountId = "acc-dyn-$idx",
+                            businessId = t1.businessId,
+                            accountCode = "ACC_$idx",
+                            accountName = "Rekening $idx",
+                            accountType = "EWALLET",
+                            openingBalance = 0L
+                        )
+                    }
+                },
+                gatedDb = gatedDb,
+                activeGate = activeGate,
+                t1 = t1,
+                t2 = t2
+            )
+        } finally {
+            activeGate.getAndSet(null)?.release?.countDown()
+            gatedDb.close()
+        }
+    }
+
+    private suspend fun <T> runDeterministicFlowIsolationChecks(
+        flowFactory: () -> kotlinx.coroutines.flow.Flow<PaymentReadResult<List<T>>>,
+        sqlTableFragment: String,
+        extractBusinessIds: (List<T>) -> List<String>,
+        triggerTenantChange: (Int) -> Unit,
+        gatedDb: AppDatabase,
+        activeGate: AtomicReference<QueryGate?>,
+        t1: PaymentTestFixture.PaymentTenantSeed,
+        t2: PaymentTestFixture.PaymentTenantSeed
+    ) = kotlinx.coroutines.coroutineScope {
+        // 1. Active Tenant A receives Tenant A items only
+        // 2. Delayed Tenant A query finishes AFTER switch to Tenant B -> discarded, TENANT_MISMATCH emitted, flow terminates
+        sessionStore.markAuthenticated(t1.businessId, t1.cashierUserId, UserRole.EMPLOYEE, t1.cashierSessionId)
+        val tenantSwitchChannel = Channel<PaymentReadResult<List<T>>>(Channel.UNLIMITED)
+        val tenantSwitchJob = launch(Dispatchers.IO) {
+            flowFactory().collect { tenantSwitchChannel.send(it) }
+        }
+        val initialA = withTimeout(5_000L) { tenantSwitchChannel.receive() }
+        assertTrue("Expected initial Success, got $initialA", initialA is PaymentReadResult.Success)
+        val initialAIds = extractBusinessIds((initialA as PaymentReadResult.Success).data)
+        assertTrue(initialAIds.isNotEmpty() && initialAIds.all { it == t1.businessId })
+
+        val gateSwitchTenant = QueryGate(sqlTableFragment)
+        activeGate.set(gateSwitchTenant)
+        try {
+            triggerTenantChange(1)
+            assertTrue(gateSwitchTenant.entered.await(5, TimeUnit.SECONDS))
+            sessionStore.markAuthenticated(t2.businessId, t2.ownerId, UserRole.OWNER, t2.ownerSessionId)
+        } finally {
+            gateSwitchTenant.release.countDown()
+            activeGate.compareAndSet(gateSwitchTenant, null)
+        }
+        val afterTenantSwitch = withTimeout(5_000L) { tenantSwitchChannel.receive() }
+        assertTrue("Expected TENANT_MISMATCH, got $afterTenantSwitch", afterTenantSwitch is PaymentReadResult.AuthorizationFailure)
+        assertEquals(PaymentAuthFailureReason.TENANT_MISMATCH, (afterTenantSwitch as PaymentReadResult.AuthorizationFailure).reason)
+        withTimeout(5_000L) { tenantSwitchJob.join() }
+        assertTrue("No delayed Tenant A data may remain in channel", tenantSwitchChannel.tryReceive().isFailure)
+
+        // 3. Delayed Tenant A query finishes AFTER session clear -> discarded, UNAUTHENTICATED_SESSION emitted, flow terminates
+        sessionStore.markAuthenticated(t1.businessId, t1.cashierUserId, UserRole.EMPLOYEE, t1.cashierSessionId)
+        val clearChannel = Channel<PaymentReadResult<List<T>>>(Channel.UNLIMITED)
+        val clearJob = launch(Dispatchers.IO) {
+            flowFactory().collect { clearChannel.send(it) }
+        }
+        assertTrue(withTimeout(5_000L) { clearChannel.receive() } is PaymentReadResult.Success)
+
+        val gateClear = QueryGate(sqlTableFragment)
+        activeGate.set(gateClear)
+        try {
+            triggerTenantChange(2)
+            assertTrue(gateClear.entered.await(5, TimeUnit.SECONDS))
+            sessionStore.clear()
+        } finally {
+            gateClear.release.countDown()
+            activeGate.compareAndSet(gateClear, null)
+        }
+        val afterClear = withTimeout(5_000L) { clearChannel.receive() }
+        assertTrue("Expected UNAUTHENTICATED_SESSION, got $afterClear", afterClear is PaymentReadResult.AuthorizationFailure)
+        assertEquals(PaymentAuthFailureReason.UNAUTHENTICATED_SESSION, (afterClear as PaymentReadResult.AuthorizationFailure).reason)
+        withTimeout(5_000L) { clearJob.join() }
+        assertTrue(clearChannel.tryReceive().isFailure)
+
+        // 4a. Delayed Tenant A query finishes AFTER user switch within SAME tenant -> INVALID_SESSION, flow terminates
+        sessionStore.markAuthenticated(t1.businessId, t1.cashierUserId, UserRole.EMPLOYEE, t1.cashierSessionId)
+        val sameTenantUserChannel = Channel<PaymentReadResult<List<T>>>(Channel.UNLIMITED)
+        val sameTenantUserJob = launch(Dispatchers.IO) {
+            flowFactory().collect { sameTenantUserChannel.send(it) }
+        }
+        assertTrue(withTimeout(5_000L) { sameTenantUserChannel.receive() } is PaymentReadResult.Success)
+
+        val gateUserSwitch = QueryGate(sqlTableFragment)
+        activeGate.set(gateUserSwitch)
+        try {
+            triggerTenantChange(3)
+            assertTrue(gateUserSwitch.entered.await(5, TimeUnit.SECONDS))
+            sessionStore.markAuthenticated(t1.businessId, t1.ownerId, UserRole.OWNER, t1.ownerSessionId)
+        } finally {
+            gateUserSwitch.release.countDown()
+            activeGate.compareAndSet(gateUserSwitch, null)
+        }
+        val afterUserSwitch = withTimeout(5_000L) { sameTenantUserChannel.receive() }
+        assertTrue("Expected INVALID_SESSION, got $afterUserSwitch", afterUserSwitch is PaymentReadResult.AuthorizationFailure)
+        assertEquals(PaymentAuthFailureReason.INVALID_SESSION, (afterUserSwitch as PaymentReadResult.AuthorizationFailure).reason)
+        withTimeout(5_000L) { sameTenantUserJob.join() }
+        assertTrue(sameTenantUserChannel.tryReceive().isFailure)
+
+        // 4b. Delayed Tenant A query finishes AFTER sessionId rotation for SAME user & tenant -> INVALID_SESSION, flow terminates
+        val rotatedCashierSessionId = "sess-cashier-rot-${t1.businessId}-$sqlTableFragment"
+        seedSession(gatedDb, rotatedCashierSessionId, t1.businessId, t1.cashierUserId)
+        sessionStore.markAuthenticated(t1.businessId, t1.cashierUserId, UserRole.EMPLOYEE, t1.cashierSessionId)
+        val rotatedSessChannel = Channel<PaymentReadResult<List<T>>>(Channel.UNLIMITED)
+        val rotatedSessJob = launch(Dispatchers.IO) {
+            flowFactory().collect { rotatedSessChannel.send(it) }
+        }
+        assertTrue(withTimeout(5_000L) { rotatedSessChannel.receive() } is PaymentReadResult.Success)
+
+        val gateSessionRotate = QueryGate(sqlTableFragment)
+        activeGate.set(gateSessionRotate)
+        try {
+            triggerTenantChange(4)
+            assertTrue(gateSessionRotate.entered.await(5, TimeUnit.SECONDS))
+            sessionStore.markAuthenticated(t1.businessId, t1.cashierUserId, UserRole.EMPLOYEE, rotatedCashierSessionId)
+        } finally {
+            gateSessionRotate.release.countDown()
+            activeGate.compareAndSet(gateSessionRotate, null)
+        }
+        val afterSessionRotate = withTimeout(5_000L) { rotatedSessChannel.receive() }
+        assertTrue("Expected INVALID_SESSION, got $afterSessionRotate", afterSessionRotate is PaymentReadResult.AuthorizationFailure)
+        assertEquals(PaymentAuthFailureReason.INVALID_SESSION, (afterSessionRotate as PaymentReadResult.AuthorizationFailure).reason)
+        withTimeout(5_000L) { rotatedSessJob.join() }
+        assertTrue(rotatedSessChannel.tryReceive().isFailure)
+
+        // 5. User deactivated while Flow is active -> rejected with INACTIVE_USER and terminates
+        sessionStore.markAuthenticated(t1.businessId, t1.cashierUserId, UserRole.EMPLOYEE, rotatedCashierSessionId)
+        val inactiveChannel = Channel<PaymentReadResult<List<T>>>(Channel.UNLIMITED)
+        val inactiveJob = launch(Dispatchers.IO) {
+            flowFactory().collect { inactiveChannel.send(it) }
+        }
+        assertTrue(withTimeout(5_000L) { inactiveChannel.receive() } is PaymentReadResult.Success)
+        gatedDb.openHelper.writableDatabase.execSQL(
+            "UPDATE users SET status = 'INACTIVE' WHERE business_id = ? AND id = ?",
+            arrayOf<Any?>(t1.businessId, t1.cashierUserId)
+        )
+        triggerTenantChange(5)
+        val afterDeactivate = withTimeout(5_000L) { inactiveChannel.receive() }
+        assertTrue("Expected INACTIVE_USER, got $afterDeactivate", afterDeactivate is PaymentReadResult.AuthorizationFailure)
+        assertEquals(PaymentAuthFailureReason.INACTIVE_USER, (afterDeactivate as PaymentReadResult.AuthorizationFailure).reason)
+        withTimeout(5_000L) { inactiveJob.join() }
+        assertTrue(inactiveChannel.tryReceive().isFailure)
+        gatedDb.openHelper.writableDatabase.execSQL(
+            "UPDATE users SET status = 'ACTIVE' WHERE business_id = ? AND id = ?",
+            arrayOf<Any?>(t1.businessId, t1.cashierUserId)
+        )
+
+        // 6. PAYMENT_RECEIVE revoked while Flow is active -> rejected with PERMISSION_REVOKED and terminates
+        sessionStore.markAuthenticated(t1.businessId, t1.cashierUserId, UserRole.EMPLOYEE, rotatedCashierSessionId)
+        val revokedPermChannel = Channel<PaymentReadResult<List<T>>>(Channel.UNLIMITED)
+        val revokedPermJob = launch(Dispatchers.IO) {
+            flowFactory().collect { revokedPermChannel.send(it) }
+        }
+        assertTrue(withTimeout(5_000L) { revokedPermChannel.receive() } is PaymentReadResult.Success)
+        updatePermissionAllowed(gatedDb, t1.businessId, t1.cashierUserId, PermissionCode.PAYMENT_RECEIVE, isAllowed = 0)
+        triggerTenantChange(6)
+        val afterPermRevoke = withTimeout(5_000L) { revokedPermChannel.receive() }
+        assertTrue("Expected PERMISSION_REVOKED, got $afterPermRevoke", afterPermRevoke is PaymentReadResult.AuthorizationFailure)
+        assertEquals(PaymentAuthFailureReason.PERMISSION_REVOKED, (afterPermRevoke as PaymentReadResult.AuthorizationFailure).reason)
+        withTimeout(5_000L) { revokedPermJob.join() }
+        assertTrue(revokedPermChannel.tryReceive().isFailure)
+        updatePermissionAllowed(gatedDb, t1.businessId, t1.cashierUserId, PermissionCode.PAYMENT_RECEIVE, isAllowed = 1)
+
+        // 7. Re-login with valid new session (Tenant B and restored Tenant A) receives only current tenant's data
+        sessionStore.markAuthenticated(t2.businessId, t2.ownerId, UserRole.OWNER, t2.ownerSessionId)
+        val tenantBResult = withTimeout(5_000L) { flowFactory().first() }
+        assertTrue("Expected Tenant B Success, got $tenantBResult", tenantBResult is PaymentReadResult.Success)
+        val tenantBIds = extractBusinessIds((tenantBResult as PaymentReadResult.Success).data)
+        assertTrue(tenantBIds.isNotEmpty() && tenantBIds.all { it == t2.businessId })
+
+        sessionStore.markAuthenticated(t1.businessId, t1.cashierUserId, UserRole.EMPLOYEE, rotatedCashierSessionId)
+        val restoredTenantAResult = withTimeout(5_000L) { flowFactory().first() }
+        assertTrue("Expected restored Tenant A Success, got $restoredTenantAResult", restoredTenantAResult is PaymentReadResult.Success)
+        val restoredAIds = extractBusinessIds((restoredTenantAResult as PaymentReadResult.Success).data)
+        assertTrue(restoredAIds.isNotEmpty() && restoredAIds.all { it == t1.businessId })
+    }
+
+    private fun assertEmployeeRedaction(detail: PaymentSettlementDetail) {
+        assertNull(detail.businessId)
+        assertNull(detail.idempotencyKey)
+        assertNull(detail.payloadHash)
+        assertNull(detail.createdByUserId)
+        assertNull(detail.completedByUserId)
+        assertNull(detail.completedAt)
+        assertNull(detail.createdAt)
+        assertTrue(detail.settlementNumber.startsWith("STL-"))
+        assertTrue(detail.payments.isNotEmpty())
+        detail.payments.forEach { pay ->
+            assertNull(pay.businessId)
+            assertNull(pay.idempotencyKey)
+            assertNull(pay.payloadHash)
+            assertNull(pay.settlementId)
+            assertNull(pay.financialAccountId)
+            assertNull(pay.confirmedByUserId)
+            assertNull(pay.confirmedAt)
+            assertNull(pay.receivedByUserId)
+            assertNull(pay.financialTransaction)
+            assertNull(pay.accountTransaction)
+            assertTrue(pay.paymentNumber.startsWith("PAY-"))
+            assertTrue(pay.paymentMethodLabel.isNotBlank())
+            pay.orderAllocations.forEach { alloc ->
+                assertNull(alloc.businessId)
+                assertNull(alloc.paymentId)
+                assertNull(alloc.requestedByUserId)
+                assertNull(alloc.approvedByUserId)
+                assertNull(alloc.approvedAt)
+                assertNull(alloc.approvalReason)
+                assertNull(alloc.reversalReason)
+                assertNull(alloc.createdAt)
+            }
+            pay.depositAllocations.forEach { alloc ->
+                assertNull(alloc.businessId)
+                assertNull(alloc.paymentId)
+                assertNull(alloc.depositTransactionId)
+                assertNull(alloc.createdAt)
+            }
+            pay.creditAllocations.forEach { alloc ->
+                assertNull(alloc.businessId)
+                assertNull(alloc.paymentId)
+                assertNull(alloc.creditTransactionId)
+                assertNull(alloc.createdAt)
             }
         }
+    }
 
-        kotlinx.coroutines.delay(100L)
-        // Shift session to t2 while flow is active
-        sessionStore.markAuthenticated(t2.businessId, t2.ownerId, UserRole.OWNER, t2.ownerSessionId)
-        kotlinx.coroutines.delay(100L)
-
-        // Clear session
-        sessionStore.clear()
-        kotlinx.coroutines.delay(100L)
-
-        job.cancel()
-        assertTrue(collectedEmissions.isNotEmpty())
+    private fun assertOwnerFullDetail(
+        detail: PaymentSettlementDetail,
+        expectedAccountId: String,
+        expectedBalanceAfter: Long
+    ) {
+        assertFalse(detail.businessId.isNullOrBlank())
+        assertFalse(detail.idempotencyKey.isNullOrBlank())
+        assertFalse(detail.payloadHash.isNullOrBlank())
+        assertFalse(detail.createdByUserId.isNullOrBlank())
+        assertNotNull(detail.createdAt)
+        val pay = detail.payments.single()
+        assertFalse(pay.businessId.isNullOrBlank())
+        assertFalse(pay.idempotencyKey.isNullOrBlank())
+        assertFalse(pay.payloadHash.isNullOrBlank())
+        assertEquals(detail.id, pay.settlementId)
+        assertEquals(expectedAccountId, pay.financialAccountId)
+        assertFalse(pay.receivedByUserId.isNullOrBlank())
+        assertNotNull(pay.financialTransaction)
+        assertNotNull(pay.accountTransaction)
+        assertEquals(expectedBalanceAfter, pay.accountTransaction?.balanceAfter)
+        pay.depositAllocations.forEach { alloc ->
+            assertFalse(alloc.depositTransactionId.isNullOrBlank())
+        }
+        pay.creditAllocations.forEach { alloc ->
+            assertFalse(alloc.creditTransactionId.isNullOrBlank())
+        }
     }
 }

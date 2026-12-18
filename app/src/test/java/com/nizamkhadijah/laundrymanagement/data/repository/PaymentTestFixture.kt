@@ -2,6 +2,7 @@ package com.nizamkhadijah.laundrymanagement.data.repository
 
 import android.content.Context
 import androidx.room.Room
+import androidx.room.RoomDatabase
 import com.nizamkhadijah.laundrymanagement.data.local.database.AppDatabase
 import com.nizamkhadijah.laundrymanagement.domain.model.BusinessStatus
 import com.nizamkhadijah.laundrymanagement.domain.model.PermissionCode
@@ -13,16 +14,23 @@ import com.nizamkhadijah.laundrymanagement.domain.order.OrderStatus
 import com.nizamkhadijah.laundrymanagement.domain.order.PaymentStatus
 import com.nizamkhadijah.laundrymanagement.domain.security.PinHasher
 import java.util.UUID
+import java.util.concurrent.Executor
 
 internal object PaymentTestFixture {
     const val DEFAULT_TIME_MS = 1767225600000L // 2026-01-01T00:00:00Z
     private val pinHasher = PinHasher.createForTesting(defaultIterations = 10_000, minAllowedIterations = 10_000)
 
-    fun openInMemoryDb(context: Context): AppDatabase {
-        return Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java)
+    fun openInMemoryDb(
+        context: Context,
+        queryCallback: RoomDatabase.QueryCallback? = null
+    ): AppDatabase {
+        val builder = Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java)
             .addCallback(AppDatabase.constraintCallback)
             .allowMainThreadQueries()
-            .build()
+        if (queryCallback != null) {
+            builder.setQueryCallback(queryCallback, Executor { it.run() })
+        }
+        return builder.build()
     }
 
     fun seedBusiness(

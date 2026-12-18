@@ -478,6 +478,7 @@ internal object PaymentInputValidator {
 internal class PaymentDomainAssembler(
     private val settlementDao: PaymentSettlementDao,
     private val paymentDao: PaymentDao,
+    private val paymentMethodDao: PaymentMethodDao,
     private val orderAllocationDao: PaymentOrderAllocationDao,
     private val depositAllocationDao: PaymentDepositAllocationDao,
     private val creditAllocationDao: PaymentCreditAllocationDao,
@@ -512,6 +513,7 @@ internal class PaymentDomainAssembler(
         businessId: String,
         entity: PaymentEntity
     ): PaymentComponentDetail {
+        val methodLabel = paymentMethodDao.getByIdInBusinessSync(businessId, entity.paymentMethodId)?.methodName.orEmpty()
         val orderAllocations = orderAllocationDao.listByPaymentSync(businessId, entity.id).map { it.toDomain() }
         val depositTxById = depositAllocationDao.listTopUpTransactionsByPaymentSync(businessId, entity.id)
             .associateBy { it.id }
@@ -561,6 +563,7 @@ internal class PaymentDomainAssembler(
             settlementId = entity.settlementId,
             payerCustomerId = entity.payerCustomerId,
             paymentMethodId = entity.paymentMethodId,
+            paymentMethodLabel = methodLabel,
             financialAccountId = entity.financialAccountId,
             payerName = entity.payerName,
             payerType = PaymentPayerType.fromStorage(entity.payerType),
