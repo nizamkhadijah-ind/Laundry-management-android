@@ -91,6 +91,14 @@ internal fun interface PaymentWriteFailureInjectionHook {
     fun onCheckpoint(checkpoint: PaymentWriteCheckpoint)
 }
 
+internal enum class PaymentObservationCheckpoint {
+    AFTER_MAP_AUTH_CHECK
+}
+
+internal fun interface PaymentObservationCheckpointHook {
+    fun onCheckpoint(checkpoint: PaymentObservationCheckpoint)
+}
+
 internal enum class PaymentAccessPolicy {
     OWNER_ONLY,
     RECEIVE_PAYMENT
@@ -514,19 +522,31 @@ internal class PaymentDomainAssembler(
         entity: PaymentEntity
     ): PaymentComponentDetail {
         val methodLabel = paymentMethodDao.getByIdInBusinessSync(businessId, entity.paymentMethodId)?.methodName.orEmpty()
-        val orderAllocations = orderAllocationDao.listByPaymentSync(businessId, entity.id).map { it.toDomain() }
+        val rawOrderAllocations = orderAllocationDao.listByPaymentSync(businessId, entity.id)
+        val orderNumberById = mutableMapOf<String, String?>()
+        val orderAllocations = rawOrderAllocations.map { alloc ->
+            val orderNumber = orderNumberById.getOrPut(alloc.orderId) {
+                paymentDao.getOrderByIdInBusinessSync(businessId, alloc.orderId)?.orderNumber
+            }
+            alloc.toDomain(orderNumber = orderNumber)
+        }
         val depositTxById = depositAllocationDao.listTopUpTransactionsByPaymentSync(businessId, entity.id)
             .associateBy { it.id }
+        val depositNumberById = mutableMapOf<String, String?>()
         val depositAllocations = depositAllocationDao.listByPaymentSync(businessId, entity.id).map { alloc ->
             val tx = depositTxById[alloc.depositTransactionId]
                 ?: depositAllocationDao.getDepositTransactionByIdInBusinessSync(businessId, alloc.depositTransactionId)
                 ?: error("D16 ledger transaction missing for deposit allocation ${alloc.id}")
+            val depositNumber = depositNumberById.getOrPut(tx.depositId) {
+                depositAllocationDao.getDepositByIdInBusinessSync(businessId, tx.depositId)?.depositNumber
+            }
             PaymentDepositAllocationModel(
                 id = alloc.id,
                 businessId = alloc.businessId,
                 paymentId = alloc.paymentId,
                 depositTransactionId = alloc.depositTransactionId,
                 depositId = tx.depositId,
+                depositNumber = depositNumber,
                 allocatedAmount = alloc.allocatedAmount,
                 createdAt = alloc.createdAt
             )
@@ -534,16 +554,21 @@ internal class PaymentDomainAssembler(
 
         val creditTxById = creditAllocationDao.listTopUpTransactionsByPaymentSync(businessId, entity.id)
             .associateBy { it.id }
+        val creditNumberById = mutableMapOf<String, String?>()
         val creditAllocations = creditAllocationDao.listByPaymentSync(businessId, entity.id).map { alloc ->
             val tx = creditTxById[alloc.creditTransactionId]
                 ?: creditAllocationDao.getCreditTransactionByIdInBusinessSync(businessId, alloc.creditTransactionId)
                 ?: error("D19 ledger transaction missing for credit allocation ${alloc.id}")
+            val creditNumber = creditNumberById.getOrPut(tx.creditId) {
+                creditAllocationDao.getCreditByIdInBusinessSync(businessId, tx.creditId)?.creditNumber
+            }
             PaymentCreditAllocationModel(
                 id = alloc.id,
                 businessId = alloc.businessId,
                 paymentId = alloc.paymentId,
                 creditTransactionId = alloc.creditTransactionId,
                 creditId = tx.creditId,
+                creditNumber = creditNumber,
                 allocatedAmount = alloc.allocatedAmount,
                 createdAt = alloc.createdAt
             )
@@ -613,12 +638,13 @@ internal fun PaymentMethodEntity.toSummary(): PaymentMethodSummary {
     )
 }
 
-internal fun PaymentOrderAllocationEntity.toDomain(): PaymentOrderAllocationModel {
+internal fun PaymentOrderAllocationEntity.toDomain(orderNumber: String? = null): PaymentOrderAllocationModel {
     return PaymentOrderAllocationModel(
         id = id,
         businessId = businessId,
         paymentId = paymentId,
         orderId = orderId,
+        orderNumber = orderNumber,
         allocatedAmount = allocatedAmount,
         allocationStatus = OrderAllocationStatus.fromStorage(allocationStatus),
         approvalRequired = approvalRequired == 1,

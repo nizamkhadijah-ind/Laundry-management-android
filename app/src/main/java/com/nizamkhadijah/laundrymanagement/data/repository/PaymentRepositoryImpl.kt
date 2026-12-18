@@ -22,6 +22,11 @@ import com.nizamkhadijah.laundrymanagement.domain.payment.ApproveOrRejectOrderAl
 import com.nizamkhadijah.laundrymanagement.domain.payment.CancelSettlementRequest
 import com.nizamkhadijah.laundrymanagement.domain.payment.ConfirmNonCashPaymentRequest
 import com.nizamkhadijah.laundrymanagement.domain.payment.CreateSettlementWithPaymentsRequest
+import com.nizamkhadijah.laundrymanagement.domain.payment.EmployeeCreditAllocationProjection
+import com.nizamkhadijah.laundrymanagement.domain.payment.EmployeeDepositAllocationProjection
+import com.nizamkhadijah.laundrymanagement.domain.payment.EmployeeOrderAllocationProjection
+import com.nizamkhadijah.laundrymanagement.domain.payment.EmployeePaymentComponentProjection
+import com.nizamkhadijah.laundrymanagement.domain.payment.EmployeePaymentSettlementProjection
 import com.nizamkhadijah.laundrymanagement.domain.payment.FinancialAccountBalance
 import com.nizamkhadijah.laundrymanagement.domain.payment.FinancialAccountSummary
 import com.nizamkhadijah.laundrymanagement.domain.payment.OrderAllocationStatus
@@ -83,7 +88,8 @@ class PaymentRepositoryImpl internal constructor(
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
     private val utcTimeProvider: () -> Long = { System.currentTimeMillis() },
     private val uuidGenerator: () -> String = { UUID.randomUUID().toString() },
-    private val failureInjectionHook: PaymentWriteFailureInjectionHook = PaymentWriteFailureInjectionHook {}
+    private val failureInjectionHook: PaymentWriteFailureInjectionHook = PaymentWriteFailureInjectionHook {},
+    private val observationCheckpointHook: PaymentObservationCheckpointHook = PaymentObservationCheckpointHook {}
 ) : PaymentRepository {
 
     constructor(
@@ -102,7 +108,8 @@ class PaymentRepositoryImpl internal constructor(
         ioDispatcher = ioDispatcher,
         utcTimeProvider = utcTimeProvider,
         uuidGenerator = uuidGenerator,
-        failureInjectionHook = PaymentWriteFailureInjectionHook {}
+        failureInjectionHook = PaymentWriteFailureInjectionHook {},
+        observationCheckpointHook = PaymentObservationCheckpointHook {}
     )
 
     private object RepoWriteAccess : DomainDPaymentDaoWriteAccess
@@ -258,13 +265,14 @@ class PaymentRepositoryImpl internal constructor(
         return executeAuthorizedMutation(
             requestedBusinessId = request.businessId,
             policy = PaymentAccessPolicy.RECEIVE_PAYMENT,
+            resultSanitizer = { actor, result -> result.sanitizeForActor(actor) },
             onConstraintRace = { actor ->
-                val expectedHash = payloadHasher.hashCreateSettlement(
-                    businessId = actor.businessId,
-                    notes = trimmedNotes,
-                    components = validatedComponents.map { it.toCanonical() }
+                resolveCreateSettlementConstraintRaceSync(
+                    actor = actor,
+                    settlementKey = settlementKey,
+                    trimmedNotes = trimmedNotes,
+                    validatedComponents = validatedComponents
                 )
-                resolveSettlementRaceSync(actor.businessId, settlementKey, expectedHash)?.sanitizeForActor(actor)
             }
         ) { actor, leaseInvalidationCheck ->
             val settlementHash = payloadHasher.hashCreateSettlement(
@@ -291,7 +299,7 @@ class PaymentRepositoryImpl internal constructor(
                         idempotencyKey = component.idempotencyKey,
                         existingResourceId = existingPayment.id,
                         message = "Idempotency key komponen pembayaran sudah dipakai pada transaksi lain."
-                    )
+                    ).sanitizeForActor(actor)
                 }
             }
 
@@ -384,18 +392,13 @@ class PaymentRepositoryImpl internal constructor(
         return executeAuthorizedMutation(
             requestedBusinessId = request.businessId,
             policy = PaymentAccessPolicy.RECEIVE_PAYMENT,
+            resultSanitizer = { actor, result -> result.sanitizeForActor(actor) },
             onConstraintRace = { actor ->
-                val expectedHash = payloadHasher.hashPaymentComponent(
-                    businessId = actor.businessId,
-                    settlementId = settlementId,
-                    component = validatedComponent.toCanonical()
-                )
-                resolvePaymentComponentRaceSync(
-                    businessId = actor.businessId,
+                resolveAddPaymentConstraintRaceSync(
+                    actor = actor,
                     targetSettlementId = settlementId,
-                    componentKey = validatedComponent.idempotencyKey,
-                    expectedHash = expectedHash
-                )?.sanitizeForActor(actor)
+                    validatedComponent = validatedComponent
+                )
             }
         ) { actor, leaseInvalidationCheck ->
             val componentHash = payloadHasher.hashPaymentComponent(
@@ -1032,6 +1035,7 @@ class PaymentRepositoryImpl internal constructor(
     private suspend fun <T> executeAuthorizedMutation(
         requestedBusinessId: String?,
         policy: PaymentAccessPolicy,
+        resultSanitizer: (PaymentAuthorizationActor, PaymentMutationResult<T>) -> PaymentMutationResult<T> = { _, res -> res },
         onConstraintRace: ((PaymentAuthorizationActor) -> PaymentMutationResult<T>?)? = null,
         block: (
             actor: PaymentAuthorizationActor,
@@ -1067,8 +1071,11 @@ class PaymentRepositoryImpl internal constructor(
                                             reason = auth.reason,
                                             message = auth.message
                                         )
-                                        is PaymentAuthOutcome.Authorized -> block(auth.actor) {
-                                            lease.invalidationReasonOrNull()
+                                        is PaymentAuthOutcome.Authorized -> {
+                                            val rawResult = block(auth.actor) {
+                                                lease.invalidationReasonOrNull()
+                                            }
+                                            resultSanitizer(auth.actor, rawResult)
                                         }
                                     }
                                 }
@@ -1092,7 +1099,9 @@ class PaymentRepositoryImpl internal constructor(
                                 lease = lease,
                                 requestedBusinessId = requestedBusinessId,
                                 policy = policy,
-                                handler = handler
+                                handler = { actor ->
+                                    handler(actor)?.let { res -> resultSanitizer(actor, res) }
+                                }
                             )
                         }
                         raced ?: PaymentMutationResult.LifecycleRejected(
@@ -1375,6 +1384,43 @@ class PaymentRepositoryImpl internal constructor(
         }
     }
 
+    @VisibleForTesting
+    internal fun resolveCreateSettlementConstraintRaceSync(
+        actor: PaymentAuthorizationActor,
+        settlementKey: String,
+        trimmedNotes: String?,
+        validatedComponents: List<ValidatedComponentInput>
+    ): PaymentMutationResult<PaymentSettlementDetail>? {
+        val expectedHash = payloadHasher.hashCreateSettlement(
+            businessId = actor.businessId,
+            notes = trimmedNotes,
+            components = validatedComponents.map { it.toCanonical() }
+        )
+        val result = resolveSettlementRaceSync(actor.businessId, settlementKey, expectedHash)
+            ?: resolveAnyComponentConflictRaceSync(actor.businessId, validatedComponents)
+        return result?.sanitizeForActor(actor)
+    }
+
+    @VisibleForTesting
+    internal fun resolveAddPaymentConstraintRaceSync(
+        actor: PaymentAuthorizationActor,
+        targetSettlementId: String,
+        validatedComponent: ValidatedComponentInput
+    ): PaymentMutationResult<PaymentSettlementDetail>? {
+        val expectedHash = payloadHasher.hashPaymentComponent(
+            businessId = actor.businessId,
+            settlementId = targetSettlementId,
+            component = validatedComponent.toCanonical()
+        )
+        val result = resolvePaymentComponentRaceSync(
+            businessId = actor.businessId,
+            targetSettlementId = targetSettlementId,
+            componentKey = validatedComponent.idempotencyKey,
+            expectedHash = expectedHash
+        )
+        return result?.sanitizeForActor(actor)
+    }
+
     private fun resolveSettlementRaceSync(
         businessId: String,
         settlementKey: String,
@@ -1383,6 +1429,24 @@ class PaymentRepositoryImpl internal constructor(
         val existing = paymentSettlementDao.getByIdempotencyKeySync(businessId, settlementKey)
             ?: return null
         return evaluateSettlementIdempotency(businessId, existing, expectedHash, settlementKey)
+    }
+
+    private fun resolveAnyComponentConflictRaceSync(
+        businessId: String,
+        components: List<ValidatedComponentInput>
+    ): PaymentMutationResult<PaymentSettlementDetail>? {
+        components.forEach { component ->
+            val existingPayment = paymentDao.getByIdempotencyKeySync(businessId, component.idempotencyKey)
+            if (existingPayment != null) {
+                return PaymentMutationResult.IdempotencyConflict(
+                    businessId = businessId,
+                    idempotencyKey = component.idempotencyKey,
+                    existingResourceId = existingPayment.id,
+                    message = "Idempotency key komponen pembayaran sudah dipakai pada transaksi lain."
+                )
+            }
+        }
+        return null
     }
 
     private fun evaluatePaymentComponentIdempotency(
@@ -1542,6 +1606,15 @@ class PaymentRepositoryImpl internal constructor(
         return id
     }
 
+    /**
+     * Observes active tenant-scoped payment data while re-checking session lease validity,
+     * tenant match, active user status, DB session status, and `PAYMENT_RECEIVE` permission
+     * both during mapping and immediately before emitting each [PaymentReadResult.Success].
+     *
+     * Note: re-checking immediately before `emit()` shrinks the stale-emission window to the
+     * emission boundary, though Kotlin Flow emissions across dispatchers are not globally atomic
+     * against out-of-band DB mutations occurring after the final check returns.
+     */
     private fun <E, D> observeTenantScopedActiveList(
         requestedBusinessId: String?,
         daoFlowFactory: (businessId: String) -> Flow<List<E>>,
@@ -1585,7 +1658,11 @@ class PaymentRepositoryImpl internal constructor(
                             if (failure != null) {
                                 failure
                             } else {
-                                PaymentReadResult.Success(entities.map(mapper))
+                                val mapped = entities.map(mapper)
+                                observationCheckpointHook.onCheckpoint(
+                                    PaymentObservationCheckpoint.AFTER_MAP_AUTH_CHECK
+                                )
+                                PaymentReadResult.Success(mapped)
                             }
                         }
                     }
@@ -1605,11 +1682,19 @@ class PaymentRepositoryImpl internal constructor(
                     .transformWhile { candidate ->
                         coroutineContext.ensureActive()
                         val finalResult = if (candidate is PaymentReadResult.Success) {
-                            val invalidation = lease.invalidationReasonOrNull()
-                            if (invalidation != null) {
-                                invalidation.toFlowAuthFailure(pinnedBusinessId)
+                            val preEmitFailure = withContext(ioDispatcher) {
+                                coroutineContext.ensureActive()
+                                authorizeObservationStepSync(
+                                    lease = lease,
+                                    pinnedBusinessId = pinnedBusinessId,
+                                    requestedBusinessId = requestedBusinessId
+                                )
+                            }
+                            if (preEmitFailure != null) {
+                                preEmitFailure
                             } else {
-                                candidate
+                                lease.invalidationReasonOrNull()?.toFlowAuthFailure(pinnedBusinessId)
+                                    ?: candidate
                             }
                         } else {
                             candidate
@@ -1632,6 +1717,12 @@ class PaymentRepositoryImpl internal constructor(
     ): PaymentReadResult<Nothing>? {
         lease.invalidationReasonOrNull()?.let { reason ->
             return reason.toFlowAuthFailure(pinnedBusinessId)
+        }
+        if (lease.session.businessId.trim() != pinnedBusinessId) {
+            return PaymentReadResult.AuthorizationFailure(
+                reason = PaymentAuthFailureReason.TENANT_MISMATCH,
+                message = "Tenant sesi telah berpindah."
+            )
         }
         return try {
             val execution = sessionStore.executeWithVerifiedLease(lease) {
@@ -1701,31 +1792,17 @@ class PaymentRepositoryImpl internal constructor(
         }
     }
 
-    private fun PaymentSettlementDetail.toEmployeeAllowlistProjection(): PaymentSettlementDetail {
-        return PaymentSettlementDetail(
+    private fun PaymentSettlementDetail.toEmployeeSettlementProjection(): EmployeePaymentSettlementProjection {
+        return EmployeePaymentSettlementProjection(
             id = id,
-            businessId = null,
             settlementNumber = settlementNumber,
-            idempotencyKey = null,
-            payloadHash = null,
             settlementStatus = settlementStatus,
-            createdByUserId = null,
-            completedByUserId = null,
-            completedAt = null,
             notes = notes,
-            createdAt = null,
             payments = payments.map { payment ->
-                PaymentComponentDetail(
+                EmployeePaymentComponentProjection(
                     id = payment.id,
-                    businessId = null,
                     paymentNumber = payment.paymentNumber,
-                    idempotencyKey = null,
-                    payloadHash = null,
-                    settlementId = null,
-                    payerCustomerId = payment.payerCustomerId,
-                    paymentMethodId = payment.paymentMethodId,
                     paymentMethodLabel = payment.paymentMethodLabel,
-                    financialAccountId = null,
                     payerName = payment.payerName,
                     payerType = payment.payerType,
                     receivedAmount = payment.receivedAmount,
@@ -1733,17 +1810,78 @@ class PaymentRepositoryImpl internal constructor(
                     netReceivedAmount = payment.netReceivedAmount,
                     paymentStatus = payment.paymentStatus,
                     referenceNumber = payment.referenceNumber,
-                    confirmedByUserId = null,
-                    confirmedAt = null,
-                    receivedByUserId = null,
                     receivedAt = payment.receivedAt,
                     notes = payment.notes,
                     orderAllocations = payment.orderAllocations.map { alloc ->
+                        EmployeeOrderAllocationProjection(
+                            orderNumber = alloc.orderNumber,
+                            allocatedAmount = alloc.allocatedAmount,
+                            allocationStatus = alloc.allocationStatus,
+                            approvalRequired = alloc.approvalRequired
+                        )
+                    },
+                    depositAllocations = payment.depositAllocations.map { alloc ->
+                        EmployeeDepositAllocationProjection(
+                            depositNumber = alloc.depositNumber,
+                            allocatedAmount = alloc.allocatedAmount
+                        )
+                    },
+                    creditAllocations = payment.creditAllocations.map { alloc ->
+                        EmployeeCreditAllocationProjection(
+                            creditNumber = alloc.creditNumber,
+                            allocatedAmount = alloc.allocatedAmount
+                        )
+                    }
+                )
+            }
+        )
+    }
+
+    private fun PaymentSettlementDetail.toEmployeeAllowlistProjection(): PaymentSettlementDetail {
+        val employeeDto = toEmployeeSettlementProjection()
+        return PaymentSettlementDetail(
+            id = employeeDto.id ?: id,
+            businessId = null,
+            settlementNumber = employeeDto.settlementNumber,
+            idempotencyKey = null,
+            payloadHash = null,
+            settlementStatus = employeeDto.settlementStatus,
+            createdByUserId = null,
+            completedByUserId = null,
+            completedAt = null,
+            notes = employeeDto.notes,
+            createdAt = null,
+            payments = employeeDto.payments.map { comp ->
+                PaymentComponentDetail(
+                    id = comp.id ?: "",
+                    businessId = null,
+                    paymentNumber = comp.paymentNumber,
+                    idempotencyKey = null,
+                    payloadHash = null,
+                    settlementId = null,
+                    payerCustomerId = null,
+                    paymentMethodId = null,
+                    paymentMethodLabel = comp.paymentMethodLabel,
+                    financialAccountId = null,
+                    payerName = comp.payerName,
+                    payerType = comp.payerType,
+                    receivedAmount = comp.receivedAmount,
+                    changeAmount = comp.changeAmount,
+                    netReceivedAmount = comp.netReceivedAmount,
+                    paymentStatus = comp.paymentStatus,
+                    referenceNumber = comp.referenceNumber,
+                    confirmedByUserId = null,
+                    confirmedAt = null,
+                    receivedByUserId = null,
+                    receivedAt = comp.receivedAt,
+                    notes = comp.notes,
+                    orderAllocations = comp.orderAllocations.map { alloc ->
                         PaymentOrderAllocationModel(
-                            id = alloc.id,
+                            id = null,
                             businessId = null,
                             paymentId = null,
-                            orderId = alloc.orderId,
+                            orderId = null,
+                            orderNumber = alloc.orderNumber,
                             allocatedAmount = alloc.allocatedAmount,
                             allocationStatus = alloc.allocationStatus,
                             approvalRequired = alloc.approvalRequired,
@@ -1755,24 +1893,26 @@ class PaymentRepositoryImpl internal constructor(
                             createdAt = null
                         )
                     },
-                    depositAllocations = payment.depositAllocations.map { alloc ->
+                    depositAllocations = comp.depositAllocations.map { alloc ->
                         PaymentDepositAllocationModel(
-                            id = alloc.id,
+                            id = null,
                             businessId = null,
                             paymentId = null,
                             depositTransactionId = null,
-                            depositId = alloc.depositId,
+                            depositId = null,
+                            depositNumber = alloc.depositNumber,
                             allocatedAmount = alloc.allocatedAmount,
                             createdAt = null
                         )
                     },
-                    creditAllocations = payment.creditAllocations.map { alloc ->
+                    creditAllocations = comp.creditAllocations.map { alloc ->
                         PaymentCreditAllocationModel(
-                            id = alloc.id,
+                            id = null,
                             businessId = null,
                             paymentId = null,
                             creditTransactionId = null,
-                            creditId = alloc.creditId,
+                            creditId = null,
+                            creditNumber = alloc.creditNumber,
                             allocatedAmount = alloc.allocatedAmount,
                             createdAt = null
                         )
@@ -1780,13 +1920,20 @@ class PaymentRepositoryImpl internal constructor(
                     financialTransaction = null,
                     accountTransaction = null
                 )
-            }
+            },
+            employeeProjection = employeeDto
         )
     }
 
     private fun PaymentMutationResult<PaymentSettlementDetail>.sanitizeForActor(actor: PaymentAuthorizationActor): PaymentMutationResult<PaymentSettlementDetail> {
+        if (actor is PaymentAuthorizationActor.Owner) return this
         return when (this) {
-            is PaymentMutationResult.Success -> this.copy(data = data.sanitizeForActor(actor))
+            is PaymentMutationResult.Success -> copy(data = data.toEmployeeAllowlistProjection())
+            is PaymentMutationResult.IdempotencyConflict -> copy(
+                businessId = null,
+                idempotencyKey = null,
+                existingResourceId = null
+            )
             else -> this
         }
     }

@@ -186,10 +186,11 @@ data class PaymentMethodSummary(
 }
 
 data class PaymentOrderAllocationModel(
-    val id: String,
+    val id: String?,
     val businessId: String?,
     val paymentId: String?,
-    val orderId: String,
+    val orderId: String?,
+    val orderNumber: String? = null,
     val allocatedAmount: Long,
     val allocationStatus: OrderAllocationStatus,
     val approvalRequired: Boolean,
@@ -202,21 +203,23 @@ data class PaymentOrderAllocationModel(
 )
 
 data class PaymentDepositAllocationModel(
-    val id: String,
+    val id: String?,
     val businessId: String?,
     val paymentId: String?,
     val depositTransactionId: String?,
-    val depositId: String,
+    val depositId: String?,
+    val depositNumber: String? = null,
     val allocatedAmount: Long,
     val createdAt: Long?
 )
 
 data class PaymentCreditAllocationModel(
-    val id: String,
+    val id: String?,
     val businessId: String?,
     val paymentId: String?,
     val creditTransactionId: String?,
-    val creditId: String,
+    val creditId: String?,
+    val creditNumber: String? = null,
     val allocatedAmount: Long,
     val createdAt: Long?
 )
@@ -244,6 +247,49 @@ data class AccountTransactionSummary(
     val createdAt: Long
 )
 
+data class EmployeeOrderAllocationProjection(
+    val orderNumber: String?,
+    val allocatedAmount: Long,
+    val allocationStatus: OrderAllocationStatus,
+    val approvalRequired: Boolean
+)
+
+data class EmployeeDepositAllocationProjection(
+    val depositNumber: String?,
+    val allocatedAmount: Long
+)
+
+data class EmployeeCreditAllocationProjection(
+    val creditNumber: String?,
+    val allocatedAmount: Long
+)
+
+data class EmployeePaymentComponentProjection(
+    val id: String?,
+    val paymentNumber: String,
+    val paymentMethodLabel: String,
+    val payerName: String?,
+    val payerType: PaymentPayerType,
+    val receivedAmount: Long,
+    val changeAmount: Long,
+    val netReceivedAmount: Long,
+    val paymentStatus: PaymentRecordStatus,
+    val referenceNumber: String?,
+    val receivedAt: Long,
+    val notes: String?,
+    val orderAllocations: List<EmployeeOrderAllocationProjection>,
+    val depositAllocations: List<EmployeeDepositAllocationProjection>,
+    val creditAllocations: List<EmployeeCreditAllocationProjection>
+)
+
+data class EmployeePaymentSettlementProjection(
+    val id: String?,
+    val settlementNumber: String,
+    val settlementStatus: SettlementStatus,
+    val notes: String?,
+    val payments: List<EmployeePaymentComponentProjection>
+)
+
 data class PaymentComponentDetail(
     val id: String,
     val businessId: String?,
@@ -252,7 +298,7 @@ data class PaymentComponentDetail(
     val payloadHash: String?,
     val settlementId: String?,
     val payerCustomerId: String?,
-    val paymentMethodId: String,
+    val paymentMethodId: String?,
     val paymentMethodLabel: String = "",
     val financialAccountId: String?,
     val payerName: String?,
@@ -286,7 +332,8 @@ data class PaymentSettlementDetail(
     val completedAt: Long?,
     val notes: String?,
     val createdAt: Long?,
-    val payments: List<PaymentComponentDetail>
+    val payments: List<PaymentComponentDetail>,
+    val employeeProjection: EmployeePaymentSettlementProjection? = null
 )
 
 data class PaymentHistoryPage(
@@ -481,9 +528,9 @@ sealed interface PaymentMutationResult<out T> {
     ) : PaymentMutationResult<Nothing>
 
     data class IdempotencyConflict(
-        val businessId: String,
-        val idempotencyKey: String,
-        val existingResourceId: String,
+        val businessId: String?,
+        val idempotencyKey: String?,
+        val existingResourceId: String?,
         val message: String
     ) : PaymentMutationResult<Nothing>
 
