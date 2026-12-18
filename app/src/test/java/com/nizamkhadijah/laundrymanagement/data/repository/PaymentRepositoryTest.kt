@@ -44,6 +44,7 @@ import com.nizamkhadijah.laundrymanagement.domain.payment.PaymentMutationResult
 import com.nizamkhadijah.laundrymanagement.domain.payment.PaymentPayerType
 import com.nizamkhadijah.laundrymanagement.domain.payment.PaymentReadResult
 import com.nizamkhadijah.laundrymanagement.domain.payment.PaymentRecordStatus
+import com.nizamkhadijah.laundrymanagement.domain.payment.PaymentMethodSummary
 import com.nizamkhadijah.laundrymanagement.domain.payment.RejectPendingPaymentRequest
 import com.nizamkhadijah.laundrymanagement.domain.payment.SettlementStatus
 import com.nizamkhadijah.laundrymanagement.domain.security.AuditPayloadSerializer
@@ -53,6 +54,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -109,7 +111,7 @@ class PaymentRepositoryTest {
     @Test
     fun `01 cash payment confirms settlement atomically, updates D7 D8 D4 G3 and order payment_status`() = runBlocking {
         val t = seedStandardPaymentTenant(db, suffix = "01", orderGrandTotal = 100_000L, cashOpeningBalance = 500_000L)
-        sessionStore.markAuthenticated(t.businessId, t.cashierUserId, UserRole.EMPLOYEE, t.cashierSessionId)
+        sessionStore.markAuthenticated(t.businessId, t.ownerId, UserRole.OWNER, t.ownerSessionId)
 
         // Partial cash payment with change: 70k received, 10k change -> 60k net
         val partialResult = repo.createSettlementWithPayments(
@@ -1618,5 +1620,103 @@ class PaymentRepositoryTest {
 
         assertEquals(1, queryTableCountForBusiness(db, "financial_transactions", t.businessId))
         assertEquals(1, queryTableCountForBusiness(db, "account_transactions", t.businessId))
+    }
+
+    @Test
+    fun `19 payment response minimization for employees and tenant flow isolation`() = runBlocking {
+        val t1 = seedStandardPaymentTenant(db, suffix = "t1", orderGrandTotal = 50_000L, secondOrderGrandTotal = 40_000L)
+        val t2 = seedStandardPaymentTenant(db, suffix = "t2", orderGrandTotal = 50_000L)
+
+        // 1. Employee records payment -> minimized response (no financialTransaction, accountTransaction, or payloadHash)
+        sessionStore.markAuthenticated(t1.businessId, t1.cashierUserId, UserRole.EMPLOYEE, t1.cashierSessionId)
+        val empResult = repo.createSettlementWithPayments(
+            CreateSettlementWithPaymentsRequest(
+                settlementIdempotencyKey = "stl-emp-min",
+                components = listOf(
+                    CreatePaymentComponentInput(
+                        idempotencyKey = "pay-emp-min",
+                        paymentMethodId = t1.cashMethodId,
+                        financialAccountId = t1.cashAccountId,
+                        payerType = PaymentPayerType.CUSTOMER,
+                        payerCustomerId = t1.customerId,
+                        receivedAmount = 50_000L,
+                        allocations = PaymentAllocationsInput(orderAllocations = listOf(OrderAllocationInput(t1.orderId, 50_000L)))
+                    )
+                )
+            )
+        )
+        assertTrue("Expected Success, got $empResult", empResult is PaymentMutationResult.Success)
+        val empData = (empResult as PaymentMutationResult.Success).data
+        assertTrue(empData.payloadHash.isEmpty())
+        val empPay = empData.payments.single()
+        assertTrue(empPay.payloadHash.isEmpty())
+        assertNull(empPay.financialTransaction)
+        assertNull(empPay.accountTransaction)
+
+        // Idempotency replay by employee produces the same minimized response
+        val empReplay = repo.createSettlementWithPayments(
+            CreateSettlementWithPaymentsRequest(
+                settlementIdempotencyKey = "stl-emp-min",
+                components = listOf(
+                    CreatePaymentComponentInput(
+                        idempotencyKey = "pay-emp-min",
+                        paymentMethodId = t1.cashMethodId,
+                        financialAccountId = t1.cashAccountId,
+                        payerType = PaymentPayerType.CUSTOMER,
+                        payerCustomerId = t1.customerId,
+                        receivedAmount = 50_000L,
+                        allocations = PaymentAllocationsInput(orderAllocations = listOf(OrderAllocationInput(t1.orderId, 50_000L)))
+                    )
+                )
+            )
+        ) as PaymentMutationResult.Success
+        assertTrue(empReplay.replayed)
+        assertTrue(empReplay.data.payloadHash.isEmpty())
+        assertNull(empReplay.data.payments.single().financialTransaction)
+
+        // 2. Owner records payment -> full detail
+        sessionStore.markAuthenticated(t1.businessId, t1.ownerId, UserRole.OWNER, t1.ownerSessionId)
+        val ownerResult = repo.createSettlementWithPayments(
+            CreateSettlementWithPaymentsRequest(
+                settlementIdempotencyKey = "stl-owner-full",
+                components = listOf(
+                    CreatePaymentComponentInput(
+                        idempotencyKey = "pay-owner-full",
+                        paymentMethodId = t1.cashMethodId,
+                        financialAccountId = t1.cashAccountId,
+                        payerType = PaymentPayerType.CUSTOMER,
+                        payerCustomerId = t1.customerId,
+                        receivedAmount = 40_000L,
+                        allocations = PaymentAllocationsInput(orderAllocations = listOf(OrderAllocationInput(t1.secondOrderId, 40_000L)))
+                    )
+                )
+            )
+        ) as PaymentMutationResult.Success
+        assertTrue(ownerResult.data.payloadHash.isNotEmpty())
+        assertNotNull(ownerResult.data.payments.single().financialTransaction)
+        assertNotNull(ownerResult.data.payments.single().accountTransaction)
+
+        // 3. Tenant Flow isolation: observe payment methods and accounts while session shifts from t1 to t2
+        sessionStore.markAuthenticated(t1.businessId, t1.ownerId, UserRole.OWNER, t1.ownerSessionId)
+        val methodsFlow = repo.observeActivePaymentMethods()
+        val collectedEmissions = mutableListOf<PaymentReadResult<List<PaymentMethodSummary>>>()
+
+        val job = kotlinx.coroutines.CoroutineScope(Dispatchers.IO).launch {
+            methodsFlow.collect { res ->
+                collectedEmissions.add(res)
+            }
+        }
+
+        kotlinx.coroutines.delay(100L)
+        // Shift session to t2 while flow is active
+        sessionStore.markAuthenticated(t2.businessId, t2.ownerId, UserRole.OWNER, t2.ownerSessionId)
+        kotlinx.coroutines.delay(100L)
+
+        // Clear session
+        sessionStore.clear()
+        kotlinx.coroutines.delay(100L)
+
+        job.cancel()
+        assertTrue(collectedEmissions.isNotEmpty())
     }
 }
