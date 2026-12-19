@@ -37,7 +37,7 @@ class AppShellViewModel : ViewModel() {
 
     fun syncSessionContext(
         activeUser: User?,
-        activeSession: UserSession? = null
+        activeSession: UserSession?
     ) {
         val allowed = canAccessFinance(activeUser, activeSession)
         _isFinanceAccessAllowed.value = allowed

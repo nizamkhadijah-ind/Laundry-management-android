@@ -113,18 +113,33 @@ class AppShellViewModelTest {
         val inactiveOwner = testUser(id = "usr-owner-off", role = UserRole.OWNER, status = UserStatus.INACTIVE)
         val inactiveOwnerSession = testSession(userId = inactiveOwner.id, businessId = inactiveOwner.businessId)
         val activeOwner = testUser(id = "usr-owner", role = UserRole.OWNER, status = UserStatus.ACTIVE)
+        val matchingActiveSession = testSession(userId = activeOwner.id, businessId = activeOwner.businessId, status = UserSessionStatus.ACTIVE)
         val endedSession = testSession(userId = activeOwner.id, businessId = activeOwner.businessId, status = UserSessionStatus.ENDED)
+        val lockedSession = testSession(userId = activeOwner.id, businessId = activeOwner.businessId, status = UserSessionStatus.LOCKED)
+        val mismatchedUserSession = testSession(userId = "usr-other", businessId = activeOwner.businessId)
         val mismatchedTenantSession = testSession(userId = activeOwner.id, businessId = "biz-b")
+        val blankSessionId = testSession(id = "   ", userId = activeOwner.id, businessId = activeOwner.businessId)
+
+        assertTrue(canAccessFinance(activeOwner, matchingActiveSession))
+        assertTrue(visibleDestinationsFor(activeOwner, matchingActiveSession).contains(MainDestination.KEUANGAN))
 
         assertFalse(canAccessFinance(null, null))
+        assertFalse(canAccessFinance(activeOwner, null))
         assertFalse(canAccessFinance(employee, employeeSession))
         assertFalse(canAccessFinance(inactiveOwner, inactiveOwnerSession))
-        assertFalse(canAccessFinance(activeOwner, endedSession))
+        assertFalse(canAccessFinance(activeOwner, mismatchedUserSession))
         assertFalse(canAccessFinance(activeOwner, mismatchedTenantSession))
+        assertFalse(canAccessFinance(activeOwner, endedSession))
+        assertFalse(canAccessFinance(activeOwner, lockedSession))
+        assertFalse(canAccessFinance(activeOwner, blankSessionId))
 
+        assertFalse(visibleDestinationsFor(activeOwner, null).contains(MainDestination.KEUANGAN))
         assertFalse(visibleDestinationsFor(employee, employeeSession).contains(MainDestination.KEUANGAN))
         assertFalse(visibleDestinationsFor(inactiveOwner, inactiveOwnerSession).contains(MainDestination.KEUANGAN))
+        assertFalse(visibleDestinationsFor(activeOwner, mismatchedUserSession).contains(MainDestination.KEUANGAN))
+        assertFalse(visibleDestinationsFor(activeOwner, mismatchedTenantSession).contains(MainDestination.KEUANGAN))
         assertFalse(visibleDestinationsFor(activeOwner, endedSession).contains(MainDestination.KEUANGAN))
+        assertFalse(visibleDestinationsFor(activeOwner, lockedSession).contains(MainDestination.KEUANGAN))
         assertFalse(visibleDestinationsFor(null, null).contains(MainDestination.KEUANGAN))
 
         assertEquals(MainDestination.BERANDA, resolveGuardedDestination(MainDestination.KEUANGAN, isFinanceAllowed = false))
@@ -135,6 +150,35 @@ class AppShellViewModelTest {
         viewModel.selectDestination(MainDestination.KEUANGAN)
         assertEquals(MainDestination.BERANDA, viewModel.selectedDestination.value)
         assertFalse(viewModel.isFinanceAccessAllowed.value)
+
+        // OWNER + null session MUST be denied
+        viewModel.syncSessionContext(activeOwner, null)
+        assertFalse(viewModel.isFinanceAccessAllowed.value)
+        viewModel.selectDestination(MainDestination.KEUANGAN)
+        assertEquals(MainDestination.BERANDA, viewModel.selectedDestination.value)
+
+        // OWNER + matching ACTIVE session is allowed
+        viewModel.syncSessionContext(activeOwner, matchingActiveSession)
+        assertTrue(viewModel.isFinanceAccessAllowed.value)
+        viewModel.selectDestination(MainDestination.KEUANGAN)
+        assertEquals(MainDestination.KEUANGAN, viewModel.selectedDestination.value)
+
+        // OWNER + mismatched user/tenant or ENDED session bounces to BERANDA
+        viewModel.syncSessionContext(activeOwner, mismatchedUserSession)
+        assertFalse(viewModel.isFinanceAccessAllowed.value)
+        assertEquals(MainDestination.BERANDA, viewModel.selectedDestination.value)
+
+        viewModel.syncSessionContext(activeOwner, matchingActiveSession)
+        viewModel.selectDestination(MainDestination.KEUANGAN)
+        viewModel.syncSessionContext(activeOwner, mismatchedTenantSession)
+        assertFalse(viewModel.isFinanceAccessAllowed.value)
+        assertEquals(MainDestination.BERANDA, viewModel.selectedDestination.value)
+
+        viewModel.syncSessionContext(activeOwner, matchingActiveSession)
+        viewModel.selectDestination(MainDestination.KEUANGAN)
+        viewModel.syncSessionContext(activeOwner, endedSession)
+        assertFalse(viewModel.isFinanceAccessAllowed.value)
+        assertEquals(MainDestination.BERANDA, viewModel.selectedDestination.value)
 
         // Employee attempting direct route is blocked
         viewModel.syncSessionContext(employee, employeeSession)

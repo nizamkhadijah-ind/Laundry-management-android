@@ -653,6 +653,134 @@ class ReceiptAndFinanceAuthorizationTest {
                 assertEquals(IssueReceiptResult.InvalidSession, docRepo.issueOrderReceipt(tenantA.businessId, tenantA.orderId))
                 assertEquals(ReceiptDocumentReadResult.InvalidSession, docRepo.getReceiptForReprint(tenantA.businessId, ownerPayDoc.id))
                 assertEquals(ReceiptDocumentListResult.InvalidSession, docRepo.listPaymentReceipts(tenantA.businessId, tenantA.confirmedPaymentId))
+
+                // Restore tenant A owner DB session to ACTIVE for strict session-ID checks below
+                db.openHelper.writableDatabase.execSQL(
+                    "UPDATE user_sessions SET status = 'ACTIVE', ended_at = NULL, locked_at = NULL WHERE id = ?",
+                    arrayOf<Any?>(tenantA.ownerSessionId)
+                )
+
+                val docsBeforeStrictChecks = countTable(db, "receipt_documents")
+
+                // S1: userSessionId = null => DENY on issuance, read, and list
+                sessionStore.markAuthenticated(
+                    businessId = tenantA.businessId,
+                    userId = tenantA.ownerId,
+                    role = UserRole.OWNER,
+                    userSessionId = null,
+                    deviceId = tenantA.ownerDeviceId
+                )
+                assertEquals(IssueReceiptResult.InvalidSession, docRepo.issueOrderReceipt(tenantA.businessId, tenantA.orderId))
+                assertEquals(IssueReceiptResult.InvalidSession, docRepo.issuePaymentReceipt(tenantA.businessId, tenantA.confirmedPaymentId))
+                assertEquals(ReceiptDocumentReadResult.InvalidSession, docRepo.getReceiptForReprint(tenantA.businessId, ownerPayDoc.id))
+                assertEquals(ReceiptDocumentListResult.InvalidSession, docRepo.listOrderReceipts(tenantA.businessId, tenantA.orderId))
+                assertEquals(ReceiptDocumentListResult.InvalidSession, docRepo.listPaymentReceipts(tenantA.businessId, tenantA.confirmedPaymentId))
+
+                // S2: userSessionId blank => DENY
+                sessionStore.markAuthenticated(
+                    businessId = tenantA.businessId,
+                    userId = tenantA.ownerId,
+                    role = UserRole.OWNER,
+                    userSessionId = "   ",
+                    deviceId = tenantA.ownerDeviceId
+                )
+                assertEquals(IssueReceiptResult.InvalidSession, docRepo.issueOrderReceipt(tenantA.businessId, tenantA.orderId))
+                assertEquals(ReceiptDocumentReadResult.InvalidSession, docRepo.getReceiptForReprint(tenantA.businessId, ownerPayDoc.id))
+
+                // S3: userSessionId not found in user_sessions => DENY
+                sessionStore.markAuthenticated(
+                    businessId = tenantA.businessId,
+                    userId = tenantA.ownerId,
+                    role = UserRole.OWNER,
+                    userSessionId = "sess-does-not-exist",
+                    deviceId = tenantA.ownerDeviceId
+                )
+                assertEquals(IssueReceiptResult.InvalidSession, docRepo.issueOrderReceipt(tenantA.businessId, tenantA.orderId))
+                assertEquals(IssueReceiptResult.InvalidSession, docRepo.issuePaymentReceipt(tenantA.businessId, tenantA.confirmedPaymentId))
+                assertEquals(ReceiptDocumentReadResult.InvalidSession, docRepo.getReceiptForReprint(tenantA.businessId, ownerPayDoc.id))
+                assertEquals(ReceiptDocumentListResult.InvalidSession, docRepo.listOrderReceipts(tenantA.businessId, tenantA.orderId))
+                assertEquals(ReceiptDocumentListResult.InvalidSession, docRepo.listPaymentReceipts(tenantA.businessId, tenantA.confirmedPaymentId))
+
+                // S4: userSessionId LOCKED => DENY
+                db.openHelper.writableDatabase.execSQL(
+                    "UPDATE user_sessions SET status = 'LOCKED', locked_at = ? WHERE id = ?",
+                    arrayOf<Any?>(clock.incrementAndGet(), tenantA.ownerSessionId)
+                )
+                sessionStore.markAuthenticated(
+                    businessId = tenantA.businessId,
+                    userId = tenantA.ownerId,
+                    role = UserRole.OWNER,
+                    userSessionId = tenantA.ownerSessionId,
+                    deviceId = tenantA.ownerDeviceId
+                )
+                assertEquals(IssueReceiptResult.InvalidSession, docRepo.issueOrderReceipt(tenantA.businessId, tenantA.orderId))
+                assertEquals(IssueReceiptResult.InvalidSession, docRepo.issuePaymentReceipt(tenantA.businessId, tenantA.confirmedPaymentId))
+                assertEquals(ReceiptDocumentReadResult.InvalidSession, docRepo.getReceiptForReprint(tenantA.businessId, ownerPayDoc.id))
+                assertEquals(ReceiptDocumentListResult.InvalidSession, docRepo.listOrderReceipts(tenantA.businessId, tenantA.orderId))
+                assertEquals(ReceiptDocumentListResult.InvalidSession, docRepo.listPaymentReceipts(tenantA.businessId, tenantA.confirmedPaymentId))
+
+                // Restore owner session to ACTIVE and test session user/tenant mismatch
+                db.openHelper.writableDatabase.execSQL(
+                    "UPDATE user_sessions SET status = 'ACTIVE', locked_at = NULL WHERE id = ?",
+                    arrayOf<Any?>(tenantA.ownerSessionId)
+                )
+                sessionStore.markAuthenticated(
+                    businessId = tenantA.businessId,
+                    userId = tenantA.ownerId,
+                    role = UserRole.OWNER,
+                    userSessionId = tenantA.employeeSessionId, // belongs to employee, not owner
+                    deviceId = tenantA.ownerDeviceId
+                )
+                assertEquals(IssueReceiptResult.InvalidSession, docRepo.issueOrderReceipt(tenantA.businessId, tenantA.orderId))
+                assertEquals(ReceiptDocumentReadResult.InvalidSession, docRepo.getReceiptForReprint(tenantA.businessId, ownerPayDoc.id))
+                sessionStore.markAuthenticated(
+                    businessId = tenantA.businessId,
+                    userId = tenantA.ownerId,
+                    role = UserRole.OWNER,
+                    userSessionId = tenantB.ownerSessionId, // belongs to tenant B, not tenant A
+                    deviceId = tenantA.ownerDeviceId
+                )
+                assertEquals(IssueReceiptResult.InvalidSession, docRepo.issueOrderReceipt(tenantA.businessId, tenantA.orderId))
+                assertEquals(ReceiptDocumentListResult.InvalidSession, docRepo.listOrderReceipts(tenantA.businessId, tenantA.orderId))
+
+                // S5: EMPLOYEE with valid ORDER_CREATE and PAYMENT_RECEIVE but invalid session => DENY
+                setPermission(db, tenantA.businessId, tenantA.employeeId, PermissionCode.ORDER_CREATE, allowed = true, now = clock.incrementAndGet())
+                setPermission(db, tenantA.businessId, tenantA.employeeId, PermissionCode.PAYMENT_RECEIVE, allowed = true, now = clock.incrementAndGet())
+
+                sessionStore.markAuthenticated(
+                    businessId = tenantA.businessId,
+                    userId = tenantA.employeeId,
+                    role = UserRole.EMPLOYEE,
+                    userSessionId = null,
+                    deviceId = tenantA.employeeDeviceId
+                )
+                assertEquals(IssueReceiptResult.InvalidSession, docRepo.issueOrderReceipt(tenantA.businessId, tenantA.orderId))
+                assertEquals(IssueReceiptResult.InvalidSession, docRepo.issuePaymentReceipt(tenantA.businessId, tenantA.confirmedPaymentId))
+
+                sessionStore.markAuthenticated(
+                    businessId = tenantA.businessId,
+                    userId = tenantA.employeeId,
+                    role = UserRole.EMPLOYEE,
+                    userSessionId = "sess-missing-emp",
+                    deviceId = tenantA.employeeDeviceId
+                )
+                assertEquals(IssueReceiptResult.InvalidSession, docRepo.issueOrderReceipt(tenantA.businessId, tenantA.orderId))
+
+                db.openHelper.writableDatabase.execSQL(
+                    "UPDATE user_sessions SET status = 'ENDED', ended_at = ? WHERE id = ?",
+                    arrayOf<Any?>(clock.incrementAndGet(), tenantA.employeeSessionId)
+                )
+                sessionStore.markAuthenticated(
+                    businessId = tenantA.businessId,
+                    userId = tenantA.employeeId,
+                    role = UserRole.EMPLOYEE,
+                    userSessionId = tenantA.employeeSessionId,
+                    deviceId = tenantA.employeeDeviceId
+                )
+                assertEquals(IssueReceiptResult.InvalidSession, docRepo.issueOrderReceipt(tenantA.businessId, tenantA.orderId))
+                assertEquals(IssueReceiptResult.InvalidSession, docRepo.issuePaymentReceipt(tenantA.businessId, tenantA.confirmedPaymentId))
+
+                assertEquals(docsBeforeStrictChecks, countTable(db, "receipt_documents"))
             } finally {
                 db.close()
             }

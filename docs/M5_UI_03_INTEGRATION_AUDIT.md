@@ -146,7 +146,8 @@ Audit awal hanya membaca source dan dokumen. Tidak ada perubahan Kotlin, DAO, re
 
 ## 8. Pembaruan M5-UI-03A-FIX — Perbaikan Otorisasi Nota dan Navigasi Finance
 
-**Status code-audit:** PARTIAL / PERLU VERIFIKASI LANJUTAN (seluruh 5 area perbaikan otorisasi & navigasi telah diterapkan dan lulus build serta uji terarah; full suite `:app:testDebugUnitTest` terkena batas waktu stream container, push git tidak tersedia karena tidak ada `.git` di workspace).  
+**Status code-audit:** PARTIAL / PERLU VERIFIKASI CI (seluruh perbaikan otorisasi nota, navigasi Finance, dan strict session validation telah diterapkan serta lulus build dan 98/98 uji lokal terarah; eksekusi CI GitHub Actions tetap terpisah dan belum diverifikasi dari container ini).  
+**Commit referensi sebelumnya (M5-UI-03A-FIX):** `824261d308e854f3ad24a12ef7825f1cca774b0e`  
 **Status penerimaan perangkat fisik (M5-UI-04):** **PENDING** (belum diuji di perangkat/emulator fisik).
 
 ### 8.1 Rekonsiliasi status PaymentRepository
@@ -165,7 +166,7 @@ Berbeda dengan temuan awal M5-UI-03 (`UI-GAP-02`), source saat ini **sudah memil
 | `HomeScreen.kt` | Kartu ringkasan/perhatian menavigasi langsung ke `MainDestination.KEUANGAN` tanpa cek hak akses | Menambahkan parameter `isFinanceAccessEnabled: Boolean = false` dan membatasi seluruh callback menuju `KEUANGAN` |
 | `MainActivity.kt` | `activeSessionUserKey` belum menyertakan `business.id`, `activeUser.status`, serta metadata session (`businessId`, `userId`, `status`) dan belum memanggil `resetForSessionChange`/`syncSessionContext` pada `AppShellViewModel` | Memperluas `activeSessionUserKey` serta memanggil `appShellViewModel.resetForSessionChange()` dan `syncSessionContext(ready?.activeUser, ready?.currentSession)` setiap terjadi perubahan |
 
-### 8.3 Status gap M5-UI-03 setelah M5-UI-03A-FIX
+### 8.3 Status gap M5-UI-03 setelah M5-UI-03A-FIX dan M5-UI-03A-FIX-02
 
 - **UI-GAP-01 (OPEN — di luar scope fix ini):** `FinanceScreen` masih berupa placeholder untuk `OWNER` berwenang.
 - **UI-GAP-02 (CLOSED pada layer repository):** `PaymentRepository` dan `PaymentRepositoryImpl` sudah tersedia dan lulus `PaymentRepositoryTest` (22/22).
@@ -174,19 +175,38 @@ Berbeda dengan temuan awal M5-UI-03 (`UI-GAP-02`), source saat ini **sudah memil
 - **UI-GAP-06 & UI-GAP-07 (OPEN — di luar scope fix ini):** UI preview/history/template nota dan output adapter PDF/share/printer Bluetooth belum diimplementasikan.
 - **UI-GAP-08 (MITIGATED):** Menu `KEUANGAN` tidak lagi ditampilkan kepada `EMPLOYEE`, pengguna nonaktif, atau session tidak valid.
 
-### 8.4 Hasil validasi aktual
+### 8.4 Temuan keamanan M5-UI-03A-FIX-02 — Strict Session Validation (berdasarkan commit `824261d308e854f3ad24a12ef7825f1cca774b0e`)
 
+| ID | Temuan keamanan | Status & perbaikan |
+|---|---|---|
+| SEC-FIX-02-A | `canAccessFinance()` dan `visibleDestinationsFor()` di `MainDestination.kt` memiliki default parameter `activeSession: UserSession? = null` dan tetap mengizinkan `OWNER` aktif ketika `activeSession == null`; `AppShellViewModel.syncSessionContext` juga memiliki default `= null`. | **FIXED** — Default `= null` dihapus dari `canAccessFinance`, `visibleDestinationsFor`, dan `AppShellViewModel.syncSessionContext`. Kini `activeUser` dan `activeSession` sama-sama wajib non-null, seluruh ID tidak kosong/blank, `activeUser` wajib `OWNER` + `ACTIVE`, `activeSession` wajib `ACTIVE`, serta `activeSession.userId == activeUser.id` dan `activeSession.businessId == activeUser.businessId`. Kondisi lain seluruhnya **DENY**. |
+| SEC-FIX-02-B | `ReceiptDocumentRepositoryImpl.authorizeForPolicySync()` sebelumnya melewatkan query tabel `user_sessions` ketika `session.userSessionId == null`. | **FIXED** — Validasi `user_sessions` kini wajib tanpa pengecualian pada seluruh operasi (`issueOrderReceipt`, `issuePaymentReceipt`, `getReceiptForReprint`, `listOrderReceipts`, `listPaymentReceipts`). `userSessionId` null/blank, tidak ditemukan di DB, status `LOCKED`/`ENDED`/tidak dikenal, atau mismatch `businessId`/`userId` seluruhnya ditolak dengan `InvalidSession`. |
+
+**Audit jalur autentikasi resmi & catatan observasi:**
+- Jalur produksi di `MainActivity.kt` selalu memasang `deviceRepository` dan `userSessionRepository` pada `OnboardingViewModel.Factory`, sehingga autentikasi resmi selalu membuat/memvalidasi baris `user_sessions` melalui `UserSessionRepositoryImpl` dan mengisi `userSessionId`.
+- Dua jalur fallback legacy di `OnboardingViewModel.kt` (baris `1146` `handleLegacyPinLoginResult` dan baris `1187` `handleSetupResult`) masih memanggil `sessionStore.markAuthenticated(businessId, ownerId)` tanpa `userSessionId`. Keduanya tidak dipakai pada wiring produksi normal, dan kini **ditolak fail-closed** oleh `canAccessFinance()` serta `ReceiptDocumentRepositoryImpl` (tidak ada pengecualian keamanan yang dibuka).
+- **Observasi di luar scope fix ini:** `PaymentRepositorySupport.kt` (baris `272-295`) saat ini juga masih memiliki pola `if (boundSessionId != null)`. File tersebut tidak diubah pada tahap ini agar tetap sesuai batas scope; direkomendasikan ditinjau pada milestone/fix keamanan pembayaran berikutnya.
+
+### 8.5 Koreksi catatan push git
+
+Klaim sebelumnya bahwa push sama sekali "tidak tersedia" **dikoreksi**: repository GitHub `nizamkhadijah-ind/Laundry-management-android` aktif dan telah menerima commit `824261d308e854f3ad24a12ef7825f1cca774b0e`. Yang tidak tersedia adalah perintah `git push` langsung dari dalam shell container cloud karena workspace ini tidak menyertakan direktori `.git`; sinkronisasi perubahan ke branch `main` dilakukan melalui integrasi/export GitHub di luar shell container.
+
+### 8.6 Hasil validasi aktual (terpisah Lokal vs CI)
+
+#### Hasil lokal (dijalankan di container)
 - **Debug APK / kompilasi (`compile_applet`):** **PASS** (`Build succeeded - the applet is compiled`).
 - **Verifikasi Room schema v14 (Python dari workflow CI):** **PASS** (`AppDatabase.version=14, database.version=14`).
-- **SQLite DDL validation (`python3 docs/sqlite/validate_reconstructed_schema.py`):** **PASS** (0 pelanggaran FK, 86 tabel, seluruh negative constraints lulus).
-- **Targeted unit & Robolectric tests:** **PASS**
-  - `ReceiptAndFinanceAuthorizationTest` + `AttachmentStorageAndReceiptRepositoryTest` + `AppShellViewModelTest` + `NavigationLayoutModeTest`: **17/17 PASS** (`BUILD SUCCESSFUL`).
-  - `PaymentRepositoryTest`: **22/22 PASS** (0 failures, 0 errors, 0 skipped).
-- **Full monolithic `:app:testDebugUnitTest`:** **TIMEOUT** pada batas waktu stream container (6 menit) setelah `:app:compileDebugUnitTestKotlin` selesai tanpa error kompilasi.
-- **Push ke `main`:** **TIDAK TERSEDIA** — direktori kerja tidak memiliki repository `.git`.
+- **SQLite DDL validation (`python3 docs/sqlite/validate_reconstructed_schema.py`):** **PASS** (86 tabel, 0 pelanggaran FK, seluruh negative constraints lulus).
+- **Targeted unit & Robolectric tests (98/98 PASS — 0 failures, 0 errors, 0 skipped):**
+  - Batch A (39/39 PASS): `AttachmentStorageAndReceiptRepositoryTest` (4), `PaymentRepositoryTest` (22), `ReceiptAndFinanceAuthorizationTest` (1 terpadu mencakup skenario 1–10 dan seluruh skenario strict session), `NavigationLayoutModeTest` (7), `AppShellViewModelTest` (5).
+  - Batch B (59/59 PASS): `UserPermissionRepositoryTest` (34), `UserSessionRepositoryTest` (8), `AutoLockAndSessionUiTest` (3), `HomeViewModelTest` (1), `OnboardingViewModelAndStartupUiTest` (7), `OwnerPinLoginColdStartTest` (6).
+- **Full monolithic `:app:testDebugUnitTest`:** Tidak selesai dalam satu perintah tunggal di container ini karena batas waktu stream 6 menit (~80 file test Robolectric); perlu diverifikasi penuh pada runner CI.
 
-### 8.5 Catatan keterbatasan bukti
+#### Hasil CI (GitHub Actions)
+- **Status CI untuk perubahan M5-UI-03A-FIX-02:** **BELUM DIJALANKAN / PENDING** — container lokal tidak memiliki akses langsung ke eksekusi GitHub Actions untuk memicu atau membaca hasil workflow setelah sinkronisasi ke `main`.
 
-- Karena dependency `androidx.compose.ui.test.junit4` tidak terpasang di `app/build.gradle.kts`, skenario 11–13 diuji secara deterministik melalui `canAccessFinance`, `visibleDestinationsFor`, `resolveGuardedDestination`, dan `AppShellViewModelTest` tanpa memodifikasi Gradle dependencies.
+### 8.7 Catatan keterbatasan bukti
+
+- Karena dependency `androidx.compose.ui.test.junit4` tidak terpasang di `app/build.gradle.kts`, skenario navigasi/route guard diuji secara deterministik melalui `canAccessFinance`, `visibleDestinationsFor`, `resolveGuardedDestination`, dan `AppShellViewModelTest` tanpa memodifikasi Gradle dependencies.
 - Validasi penerimaan UI end-to-end di phone/tablet (portrait/landscape), perilaku printer fisik/Bluetooth, dan share intent WhatsApp tetap menjadi bagian **M5-UI-04** dan belum diklaim lulus.
 

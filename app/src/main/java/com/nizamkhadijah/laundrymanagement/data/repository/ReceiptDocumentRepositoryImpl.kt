@@ -673,25 +673,22 @@ class ReceiptDocumentRepositoryImpl(
             return UserAuthSyncResult.Denied(AuthFailureReason.ACTOR_NOT_AUTHORIZED)
         }
 
-        var boundDeviceId: String? = null
         val boundSessionId = session.userSessionId?.trim()
-        if (boundSessionId != null) {
-            if (boundSessionId.isEmpty()) {
-                return UserAuthSyncResult.Denied(AuthFailureReason.INVALID_SESSION)
-            }
-            val dbSession = userSessionDao.getSessionByIdSync(boundSessionId)
-                ?: return UserAuthSyncResult.Denied(AuthFailureReason.INVALID_SESSION)
-            val dbSessionStatus = runCatching {
-                UserSessionStatus.fromStorage(dbSession.status)
-            }.getOrNull()
-            if (dbSession.businessId != business.id ||
-                dbSession.userId != actor.id ||
-                dbSessionStatus != UserSessionStatus.ACTIVE
-            ) {
-                return UserAuthSyncResult.Denied(AuthFailureReason.INVALID_SESSION)
-            }
-            boundDeviceId = dbSession.deviceId
+        if (boundSessionId.isNullOrEmpty()) {
+            return UserAuthSyncResult.Denied(AuthFailureReason.INVALID_SESSION)
         }
+        val dbSession = userSessionDao.getSessionByIdSync(boundSessionId)
+            ?: return UserAuthSyncResult.Denied(AuthFailureReason.INVALID_SESSION)
+        val dbSessionStatus = runCatching {
+            UserSessionStatus.fromStorage(dbSession.status)
+        }.getOrNull()
+        if (dbSession.businessId != business.id ||
+            dbSession.userId != actor.id ||
+            dbSessionStatus != UserSessionStatus.ACTIVE
+        ) {
+            return UserAuthSyncResult.Denied(AuthFailureReason.INVALID_SESSION)
+        }
+        val boundDeviceId = dbSession.deviceId
 
         if (role == UserRole.EMPLOYEE) {
             val requiredPermission = when (policy) {

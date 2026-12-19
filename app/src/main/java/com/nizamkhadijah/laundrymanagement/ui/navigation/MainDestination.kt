@@ -60,22 +60,21 @@ enum class MainDestination(
 
 fun canAccessFinance(
     activeUser: User?,
-    activeSession: UserSession? = null
+    activeSession: UserSession?
 ): Boolean {
-    if (activeUser == null) return false
-    if (activeUser.businessId.isBlank() || activeUser.id.isBlank()) return false
+    if (activeUser == null || activeSession == null) return false
+    if (activeUser.id.isBlank() || activeUser.businessId.isBlank()) return false
+    if (activeSession.id.isBlank() || activeSession.userId.isBlank() || activeSession.businessId.isBlank()) return false
     if (activeUser.role != UserRole.OWNER || activeUser.status != UserStatus.ACTIVE) return false
-    if (activeSession != null) {
-        if (activeSession.status != UserSessionStatus.ACTIVE) return false
-        if (activeSession.userId != activeUser.id) return false
-        if (activeSession.businessId != activeUser.businessId) return false
-    }
+    if (activeSession.status != UserSessionStatus.ACTIVE) return false
+    if (activeSession.userId != activeUser.id) return false
+    if (activeSession.businessId != activeUser.businessId) return false
     return true
 }
 
 fun visibleDestinationsFor(
     activeUser: User?,
-    activeSession: UserSession? = null
+    activeSession: UserSession?
 ): List<MainDestination> {
     val financeAllowed = canAccessFinance(activeUser, activeSession)
     return MainDestination.entries.filter { destination ->
