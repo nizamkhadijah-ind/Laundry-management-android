@@ -29,6 +29,7 @@ import com.nizamkhadijah.laundrymanagement.domain.payment.EmployeePaymentCompone
 import com.nizamkhadijah.laundrymanagement.domain.payment.EmployeePaymentSettlementProjection
 import com.nizamkhadijah.laundrymanagement.domain.payment.FinancialAccountBalance
 import com.nizamkhadijah.laundrymanagement.domain.payment.FinancialAccountSummary
+import com.nizamkhadijah.laundrymanagement.domain.payment.FinancialAccountType
 import com.nizamkhadijah.laundrymanagement.domain.order.OrderStatus
 import com.nizamkhadijah.laundrymanagement.domain.order.PaymentStatus
 import com.nizamkhadijah.laundrymanagement.domain.payment.OrderAllocationStatus
@@ -1324,6 +1325,17 @@ class PaymentRepositoryImpl internal constructor(
             }
 
             if (method.isImmediateCash) {
+                val accountType = runCatching {
+                    FinancialAccountType.fromStorage(accountEntity.accountType)
+                }.getOrNull()
+                if (accountType != FinancialAccountType.CASH) {
+                    throw PaymentPostingAbortException(
+                        PaymentMutationResult.ValidationFailure(
+                            field = "components[$idx].financial_account_id",
+                            message = "Pembayaran tunai hanya dapat menggunakan akun keuangan bertipe CASH."
+                        )
+                    )
+                }
                 if (component.allocations.isEmpty) {
                     throw PaymentPostingAbortException(
                         PaymentMutationResult.ValidationFailure(

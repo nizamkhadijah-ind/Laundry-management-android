@@ -38,6 +38,7 @@ import com.nizamkhadijah.laundrymanagement.domain.order.OrderStatus
 import com.nizamkhadijah.laundrymanagement.domain.order.PaymentStatus
 import com.nizamkhadijah.laundrymanagement.domain.payment.CreatePaymentComponentInput
 import com.nizamkhadijah.laundrymanagement.domain.payment.CreateSettlementWithPaymentsRequest
+import com.nizamkhadijah.laundrymanagement.domain.payment.FinancialAccountType
 import com.nizamkhadijah.laundrymanagement.domain.payment.OrderAllocationInput
 import com.nizamkhadijah.laundrymanagement.domain.payment.PaymentAllocationsInput
 import com.nizamkhadijah.laundrymanagement.domain.payment.PaymentAuthFailureReason
@@ -578,6 +579,287 @@ class OrderDetailCashPaymentTest {
         val cancelledSummary = (paymentRepo.getOrderPaymentSummary("ord-cancel-can") as PaymentReadResult.Success).data
         assertEquals(0L, cancelledSummary.outstandingAmount)
         assertFalse(cancelledSummary.canReceivePayment)
+    }
+
+    @Test
+    fun `cash method with null defaultAccountId exposes only active CASH accounts in UI and excludes BANK EWALLET OTHER`() = runTest {
+        val t = PaymentTestFixture.seedStandardPaymentTenant(db, suffix = "cashonly", orderGrandTotal = 100_000L)
+        val ewalletId = "acc-ewallet-cashonly"
+        val otherId = "acc-other-cashonly"
+        val inactiveCashId = "acc-cash-inactive-cashonly"
+        val flexibleCashMethodId = "pm-cash-flex-cashonly"
+        PaymentTestFixture.seedFinancialAccount(
+            db = db,
+            accountId = ewalletId,
+            businessId = t.businessId,
+            accountCode = "EWALLET_OVO",
+            accountName = "OVO",
+            accountType = "EWALLET",
+            openingBalance = 100_000L
+        )
+        PaymentTestFixture.seedFinancialAccount(
+            db = db,
+            accountId = otherId,
+            businessId = t.businessId,
+            accountCode = "OTHER_MISC",
+            accountName = "Lainnya",
+            accountType = "OTHER",
+            openingBalance = 50_000L
+        )
+        PaymentTestFixture.seedFinancialAccount(
+            db = db,
+            accountId = inactiveCashId,
+            businessId = t.businessId,
+            accountCode = "CASH_OLD",
+            accountName = "Kas Nonaktif",
+            accountType = "CASH",
+            status = "INACTIVE"
+        )
+        db.openHelper.writableDatabase.execSQL(
+            "UPDATE payment_methods SET status = 'INACTIVE' WHERE id = ?",
+            arrayOf(t.cashMethodId)
+        )
+        PaymentTestFixture.seedPaymentMethod(
+            db = db,
+            methodId = flexibleCashMethodId,
+            businessId = t.businessId,
+            methodCode = "CASH_FLEX",
+            methodName = "Tunai Fleksibel",
+            methodType = "CASH",
+            requiresManualConfirmation = 0,
+            defaultAccountId = null
+        )
+        sessionStore.markAuthenticated(t.businessId, t.ownerId, UserRole.OWNER, t.ownerSessionId)
+
+        val vm = createViewModel()
+        vm.syncSessionContext(makeUser(t.ownerId, t.businessId, UserRole.OWNER))
+        vm.openOrderDetail(t.orderId)
+        advanceUntilIdle()
+        vm.openReceiveCashPaymentDialog()
+        advanceUntilIdle()
+
+        val dialog = vm.uiState.value.receiveCashPaymentDialog
+        assertNotNull(dialog)
+        assertNull(dialog!!.optionsErrorMessage)
+        assertEquals(listOf(t.cashAccountId), dialog.compatibleAccounts.map { it.id })
+        assertTrue(dialog.compatibleAccounts.all { it.accountType == FinancialAccountType.CASH })
+        assertEquals(t.cashAccountId, dialog.selectedAccountId)
+        assertTrue(dialog.canSubmit)
+
+        val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup()
+        val composeView = ComposeView(controller.get()).apply {
+            setContent {
+                val state by vm.uiState.collectAsState()
+                LaundryManagementTheme {
+                    OrderDetailScreen(uiState = state, onBack = {}, onRetry = {})
+                }
+            }
+        }
+        controller.get().setContentView(composeView)
+        pumpFrames(count = 6)
+
+        assertNotNull(findNodeByTestTag(composeView, "receive_payment_account_${t.cashAccountId}"))
+        assertNull(findNodeByTestTag(composeView, "receive_payment_account_${t.bankAccountId}"))
+        assertNull(findNodeByTestTag(composeView, "receive_payment_account_$ewalletId"))
+        assertNull(findNodeByTestTag(composeView, "receive_payment_account_$otherId"))
+        assertNull(findNodeByTestTag(composeView, "receive_payment_account_$inactiveCashId"))
+
+        // Attempting to force-select a non-CASH account is ignored
+        vm.selectPaymentAccount(t.bankAccountId)
+        assertEquals(t.cashAccountId, vm.uiState.value.receiveCashPaymentDialog?.selectedAccountId)
+
+        // Paying with the active CASH account succeeds
+        vm.submitCashPayment()
+        advanceUntilIdle()
+        assertNull(vm.uiState.value.receiveCashPaymentDialog)
+        assertEquals(PaymentStatus.PAID, vm.uiState.value.selectedOrderDetail?.paymentStatus)
+        controller.pause().stop().destroy()
+    }
+
+    @Test
+    fun `repository rejects BANK EWALLET and OTHER accounts for immediate cash with zero partial records`() = runTest {
+        val t = PaymentTestFixture.seedStandardPaymentTenant(
+            db,
+            suffix = "noncashacc",
+            orderGrandTotal = 100_000L,
+            cashOpeningBalance = 200_000L,
+            bankOpeningBalance = 1_000_000L
+        )
+        val ewalletId = "acc-ewallet-nc"
+        val otherId = "acc-other-nc"
+        val flexCashMethodId = "pm-cash-flex-nc"
+        PaymentTestFixture.seedFinancialAccount(
+            db = db,
+            accountId = ewalletId,
+            businessId = t.businessId,
+            accountCode = "EWALLET_DANA",
+            accountName = "DANA",
+            accountType = "EWALLET",
+            openingBalance = 300_000L
+        )
+        PaymentTestFixture.seedFinancialAccount(
+            db = db,
+            accountId = otherId,
+            businessId = t.businessId,
+            accountCode = "OTHER_VAULT",
+            accountName = "Lainnya",
+            accountType = "OTHER",
+            openingBalance = 150_000L
+        )
+        PaymentTestFixture.seedPaymentMethod(
+            db = db,
+            methodId = flexCashMethodId,
+            businessId = t.businessId,
+            methodCode = "CASH_FLEX",
+            methodName = "Tunai Fleksibel",
+            methodType = "CASH",
+            requiresManualConfirmation = 0,
+            defaultAccountId = null
+        )
+        sessionStore.markAuthenticated(t.businessId, t.ownerId, UserRole.OWNER, t.ownerSessionId)
+
+        listOf(t.bankAccountId, ewalletId, otherId).forEach { nonCashAccountId ->
+            val res = paymentRepo.createSettlementWithPayments(
+                cashPaymentRequest(
+                    orderId = t.orderId,
+                    customerId = t.customerId,
+                    cashMethodId = flexCashMethodId,
+                    cashAccountId = nonCashAccountId,
+                    receivedAmount = 40_000L
+                )
+            )
+            assertTrue("Expected ValidationFailure for $nonCashAccountId, got $res", res is PaymentMutationResult.ValidationFailure)
+        }
+
+        assertEquals(0, PaymentTestFixture.queryTableCountForBusiness(db, "payment_settlements", t.businessId))
+        assertEquals(0, PaymentTestFixture.queryTableCountForBusiness(db, "payments", t.businessId))
+        assertEquals(0, PaymentTestFixture.queryTableCountForBusiness(db, "financial_transactions", t.businessId))
+        assertEquals(0, PaymentTestFixture.queryTableCountForBusiness(db, "account_transactions", t.businessId))
+        assertEquals(0, PaymentTestFixture.queryTableCountForBusiness(db, "payment_order_allocations", t.businessId))
+
+        val balances = (paymentRepo.listFinancialAccountsWithBalances() as PaymentReadResult.Success).data
+            .associateBy { it.account.id }
+        assertEquals(0L, balances.getValue(t.cashAccountId).postedLedgerDelta)
+        assertEquals(0L, balances.getValue(t.bankAccountId).postedLedgerDelta)
+        assertEquals(0L, balances.getValue(ewalletId).postedLedgerDelta)
+        assertEquals(0L, balances.getValue(otherId).postedLedgerDelta)
+    }
+
+    @Test
+    fun `cash method with defaultAccountId pointing to non-CASH account is rejected in repository and UI`() = runTest {
+        val t = PaymentTestFixture.seedStandardPaymentTenant(
+            db,
+            suffix = "baddef",
+            orderGrandTotal = 80_000L,
+            cashOpeningBalance = 200_000L,
+            bankOpeningBalance = 500_000L
+        )
+        val badCashMethodId = "pm-cash-bad-def"
+        db.openHelper.writableDatabase.execSQL(
+            "UPDATE payment_methods SET status = 'INACTIVE' WHERE id = ?",
+            arrayOf(t.cashMethodId)
+        )
+        PaymentTestFixture.seedPaymentMethod(
+            db = db,
+            methodId = badCashMethodId,
+            businessId = t.businessId,
+            methodCode = "CASH_BAD_DEFAULT",
+            methodName = "Tunai Salah Default",
+            methodType = "CASH",
+            requiresManualConfirmation = 0,
+            defaultAccountId = t.bankAccountId
+        )
+        sessionStore.markAuthenticated(t.businessId, t.ownerId, UserRole.OWNER, t.ownerSessionId)
+
+        // Direct repository request using the non-CASH defaultAccountId is rejected
+        val usingDefaultRes = paymentRepo.createSettlementWithPayments(
+            cashPaymentRequest(
+                orderId = t.orderId,
+                customerId = t.customerId,
+                cashMethodId = badCashMethodId,
+                cashAccountId = t.bankAccountId,
+                receivedAmount = 30_000L
+            )
+        )
+        assertTrue("Expected ValidationFailure, got $usingDefaultRes", usingDefaultRes is PaymentMutationResult.ValidationFailure)
+
+        // Trying to bypass the defaultAccountId with a CASH account is also rejected
+        val bypassRes = paymentRepo.createSettlementWithPayments(
+            cashPaymentRequest(
+                orderId = t.orderId,
+                customerId = t.customerId,
+                cashMethodId = badCashMethodId,
+                cashAccountId = t.cashAccountId,
+                receivedAmount = 30_000L
+            )
+        )
+        assertTrue("Expected ValidationFailure, got $bypassRes", bypassRes is PaymentMutationResult.ValidationFailure)
+
+        assertEquals(0, PaymentTestFixture.queryTableCountForBusiness(db, "payment_settlements", t.businessId))
+        assertEquals(0, PaymentTestFixture.queryTableCountForBusiness(db, "payments", t.businessId))
+        assertEquals(0, PaymentTestFixture.queryTableCountForBusiness(db, "account_transactions", t.businessId))
+
+        // UI shows clear error and prevents submission
+        val vm = createViewModel()
+        vm.syncSessionContext(makeUser(t.ownerId, t.businessId, UserRole.OWNER))
+        vm.openOrderDetail(t.orderId)
+        advanceUntilIdle()
+        vm.openReceiveCashPaymentDialog()
+        advanceUntilIdle()
+
+        val dialog = vm.uiState.value.receiveCashPaymentDialog
+        assertNotNull(dialog)
+        assertTrue(dialog!!.compatibleAccounts.isEmpty())
+        assertNull(dialog.selectedAccountId)
+        assertNotNull(dialog.optionsErrorMessage)
+        assertFalse(dialog.canSubmit)
+
+        vm.submitCashPayment()
+        advanceUntilIdle()
+        assertEquals(0, PaymentTestFixture.queryTableCountForBusiness(db, "payments", t.businessId))
+    }
+
+    @Test
+    fun `switching to cash method with non-CASH default clears selection and blocks submit`() = runTest {
+        val t = PaymentTestFixture.seedStandardPaymentTenant(db, suffix = "switchbad", orderGrandTotal = 80_000L)
+        val badCashMethodId = "pm-cash-switch-bad"
+        PaymentTestFixture.seedPaymentMethod(
+            db = db,
+            methodId = badCashMethodId,
+            businessId = t.businessId,
+            methodCode = "CASH_BAD_SWITCH",
+            methodName = "Tunai Default Bank",
+            methodType = "CASH",
+            requiresManualConfirmation = 0,
+            defaultAccountId = t.bankAccountId
+        )
+        sessionStore.markAuthenticated(t.businessId, t.ownerId, UserRole.OWNER, t.ownerSessionId)
+
+        val vm = createViewModel()
+        vm.syncSessionContext(makeUser(t.ownerId, t.businessId, UserRole.OWNER))
+        vm.openOrderDetail(t.orderId)
+        advanceUntilIdle()
+        vm.openReceiveCashPaymentDialog()
+        advanceUntilIdle()
+
+        // First method (CASH -> CASH account) is valid
+        assertEquals(t.cashMethodId, vm.uiState.value.receiveCashPaymentDialog?.selectedMethodId)
+        assertEquals(t.cashAccountId, vm.uiState.value.receiveCashPaymentDialog?.selectedAccountId)
+        assertTrue(vm.uiState.value.receiveCashPaymentDialog!!.canSubmit)
+
+        // Switching to misconfigured method (CASH -> BANK default) clears account and blocks submit
+        vm.selectPaymentMethod(badCashMethodId)
+        val updated = vm.uiState.value.receiveCashPaymentDialog
+        assertNotNull(updated)
+        assertEquals(badCashMethodId, updated!!.selectedMethodId)
+        assertNull(updated.selectedAccountId)
+        assertTrue(updated.compatibleAccounts.isEmpty())
+        assertNotNull(updated.validationErrorMessage)
+        assertFalse(updated.canSubmit)
+
+        vm.submitCashPayment()
+        advanceUntilIdle()
+        assertEquals(0, PaymentTestFixture.queryTableCountForBusiness(db, "payments", t.businessId))
     }
 
     private fun pumpFrames(count: Int = 4) {

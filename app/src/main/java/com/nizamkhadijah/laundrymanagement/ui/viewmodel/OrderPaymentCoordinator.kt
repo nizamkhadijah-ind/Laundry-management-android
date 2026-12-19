@@ -4,9 +4,13 @@ import com.nizamkhadijah.laundrymanagement.domain.order.OrderDetailResult
 import com.nizamkhadijah.laundrymanagement.domain.order.OrderReadRepository
 import com.nizamkhadijah.laundrymanagement.domain.payment.CreatePaymentComponentInput
 import com.nizamkhadijah.laundrymanagement.domain.payment.CreateSettlementWithPaymentsRequest
+import com.nizamkhadijah.laundrymanagement.domain.payment.FinancialAccountStatus
+import com.nizamkhadijah.laundrymanagement.domain.payment.FinancialAccountSummary
+import com.nizamkhadijah.laundrymanagement.domain.payment.FinancialAccountType
 import com.nizamkhadijah.laundrymanagement.domain.payment.OrderAllocationInput
 import com.nizamkhadijah.laundrymanagement.domain.payment.PaymentAllocationsInput
 import com.nizamkhadijah.laundrymanagement.domain.payment.PaymentAuthFailureReason
+import com.nizamkhadijah.laundrymanagement.domain.payment.PaymentMethodSummary
 import com.nizamkhadijah.laundrymanagement.domain.payment.PaymentMutationResult
 import com.nizamkhadijah.laundrymanagement.domain.payment.PaymentPayerType
 import com.nizamkhadijah.laundrymanagement.domain.payment.PaymentReadResult
@@ -144,11 +148,7 @@ internal class OrderPaymentCoordinator(
         uiState.update { current ->
             val dialog = current.receiveCashPaymentDialog ?: return@update current
             val selectedMethod = dialog.cashMethods.firstOrNull { it.id == methodId } ?: return@update current
-            val compatible = if (selectedMethod.defaultAccountId != null) {
-                dialog.activeAccounts.filter { it.id == selectedMethod.defaultAccountId }
-            } else {
-                dialog.activeAccounts
-            }
+            val compatible = compatibleCashAccountsFor(selectedMethod, dialog.activeAccounts)
             val nextAccountId = compatible.firstOrNull { it.id == dialog.selectedAccountId }?.id
                 ?: compatible.firstOrNull()?.id
             val updated = dialog.copy(
@@ -259,6 +259,8 @@ internal class OrderPaymentCoordinator(
             method == null ||
             !method.isImmediateCash ||
             account == null ||
+            account.status != FinancialAccountStatus.ACTIVE ||
+            account.accountType != FinancialAccountType.CASH ||
             receivedAmount == null ||
             changeAmount == null ||
             netAllocated == null
@@ -405,7 +407,10 @@ internal class OrderPaymentCoordinator(
                     }
                     methodsResult is PaymentReadResult.Success && accountsResult is PaymentReadResult.Success -> {
                         val cashOnlyMethods = methodsResult.data.filter { it.isImmediateCash }
-                        val activeAccounts = accountsResult.data
+                        val activeCashAccounts = accountsResult.data.filter {
+                            it.status == FinancialAccountStatus.ACTIVE &&
+                                it.accountType == FinancialAccountType.CASH
+                        }
                         if (cashOnlyMethods.isEmpty()) {
                             uiState.update { current ->
                                 val dialog = current.receiveCashPaymentDialog?.takeIf { it.orderId == orderId }
@@ -414,7 +419,7 @@ internal class OrderPaymentCoordinator(
                                     receiveCashPaymentDialog = dialog.copy(
                                         isOptionsLoading = false,
                                         cashMethods = emptyList(),
-                                        activeAccounts = activeAccounts,
+                                        activeAccounts = activeCashAccounts,
                                         selectedMethodId = null,
                                         selectedAccountId = null,
                                         optionsErrorMessage = "Metode pembayaran tunai aktif belum tersedia."
@@ -424,39 +429,25 @@ internal class OrderPaymentCoordinator(
                             return@launch
                         }
                         val firstMethod = cashOnlyMethods.first()
-                        val compatible = if (firstMethod.defaultAccountId != null) {
-                            activeAccounts.filter { it.id == firstMethod.defaultAccountId }
-                        } else {
-                            activeAccounts
-                        }
-                        val errorMsg = if (compatible.isEmpty()) {
-                            "Akun kas aktif yang sesuai metode tunai belum tersedia."
-                        } else {
-                            null
-                        }
                         uiState.update { current ->
                             val dialog = current.receiveCashPaymentDialog?.takeIf { it.orderId == orderId }
                                 ?: return@update current
                             val chosenMethod = cashOnlyMethods.firstOrNull { it.id == dialog.selectedMethodId }
                                 ?: firstMethod
-                            val chosenCompatible = if (chosenMethod.defaultAccountId != null) {
-                                activeAccounts.filter { it.id == chosenMethod.defaultAccountId }
-                            } else {
-                                activeAccounts
-                            }
+                            val chosenCompatible = compatibleCashAccountsFor(chosenMethod, activeCashAccounts)
                             val chosenAccount = chosenCompatible.firstOrNull { it.id == dialog.selectedAccountId }
                                 ?: chosenCompatible.firstOrNull()
                             current.copy(
                                 receiveCashPaymentDialog = dialog.copy(
                                     isOptionsLoading = false,
                                     cashMethods = cashOnlyMethods,
-                                    activeAccounts = activeAccounts,
+                                    activeAccounts = activeCashAccounts,
                                     selectedMethodId = chosenMethod.id,
                                     selectedAccountId = chosenAccount?.id,
                                     optionsErrorMessage = if (chosenCompatible.isEmpty()) {
-                                        "Akun kas aktif yang sesuai metode tunai belum tersedia."
+                                        NO_COMPATIBLE_CASH_ACCOUNT_MESSAGE
                                     } else {
-                                        errorMsg.takeIf { chosenCompatible.isEmpty() }
+                                        null
                                     }
                                 ).withComputedValidation()
                             )
@@ -803,8 +794,25 @@ internal class OrderPaymentCoordinator(
         }
     }
 
+    private fun compatibleCashAccountsFor(
+        method: PaymentMethodSummary,
+        accounts: List<FinancialAccountSummary>
+    ): List<FinancialAccountSummary> {
+        val activeCash = accounts.filter {
+            it.status == FinancialAccountStatus.ACTIVE &&
+                it.accountType == FinancialAccountType.CASH
+        }
+        return if (method.defaultAccountId != null) {
+            activeCash.filter { it.id == method.defaultAccountId }
+        } else {
+            activeCash
+        }
+    }
+
     private fun ReceiveCashPaymentDialogState.withComputedValidation(): ReceiveCashPaymentDialogState {
         val error = when {
+            selectedMethod != null && compatibleAccounts.isEmpty() ->
+                NO_COMPATIBLE_CASH_ACCOUNT_MESSAGE
             receivedAmountInput.isBlank() -> "Nominal yang diterima wajib diisi."
             parsedReceivedAmount == null || parsedReceivedAmount!! <= 0L ->
                 "Nominal yang diterima harus lebih besar dari nol."
@@ -845,5 +853,10 @@ internal class OrderPaymentCoordinator(
             lower.contains("stack") ||
             lower.contains("error (code")
         return if (hasInternalDetail) fallback else trimmed
+    }
+
+    private companion object {
+        const val NO_COMPATIBLE_CASH_ACCOUNT_MESSAGE =
+            "Akun kas aktif bertipe CASH yang sesuai metode tunai belum tersedia."
     }
 }

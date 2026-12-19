@@ -1,6 +1,8 @@
 package com.nizamkhadijah.laundrymanagement.ui.viewmodel
 
+import com.nizamkhadijah.laundrymanagement.domain.payment.FinancialAccountStatus
 import com.nizamkhadijah.laundrymanagement.domain.payment.FinancialAccountSummary
+import com.nizamkhadijah.laundrymanagement.domain.payment.FinancialAccountType
 import com.nizamkhadijah.laundrymanagement.domain.payment.PaymentMethodSummary
 
 data class ReceiveCashPaymentDialogState(
@@ -30,10 +32,14 @@ data class ReceiveCashPaymentDialogState(
     val compatibleAccounts: List<FinancialAccountSummary>
         get() {
             val method = selectedMethod ?: return emptyList()
+            val cashAccounts = activeAccounts.filter {
+                it.status == FinancialAccountStatus.ACTIVE &&
+                    it.accountType == FinancialAccountType.CASH
+            }
             return if (method.defaultAccountId != null) {
-                activeAccounts.filter { it.id == method.defaultAccountId }
+                cashAccounts.filter { it.id == method.defaultAccountId }
             } else {
-                activeAccounts
+                cashAccounts
             }
         }
 
@@ -63,6 +69,8 @@ data class ReceiveCashPaymentDialogState(
             !isIdempotencyConflict &&
             selectedMethod != null &&
             selectedAccount != null &&
+            selectedAccount?.status == FinancialAccountStatus.ACTIVE &&
+            selectedAccount?.accountType == FinancialAccountType.CASH &&
             computedNetAllocatedAmount != null &&
             (computedNetAllocatedAmount ?: 0L) <= outstandingAmount &&
             validationErrorMessage == null
