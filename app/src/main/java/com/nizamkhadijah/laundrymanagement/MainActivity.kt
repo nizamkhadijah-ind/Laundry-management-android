@@ -28,6 +28,7 @@ import com.nizamkhadijah.laundrymanagement.ui.theme.LaundryManagementTheme
 import com.nizamkhadijah.laundrymanagement.ui.viewmodel.AppShellViewModel
 import com.nizamkhadijah.laundrymanagement.ui.viewmodel.CustomerManagementViewModel
 import com.nizamkhadijah.laundrymanagement.ui.viewmodel.EmployeeManagementViewModel
+import com.nizamkhadijah.laundrymanagement.ui.viewmodel.FinanceViewModel
 import com.nizamkhadijah.laundrymanagement.ui.viewmodel.HomeViewModel
 import com.nizamkhadijah.laundrymanagement.ui.viewmodel.LicenseStatusViewModel
 import com.nizamkhadijah.laundrymanagement.ui.viewmodel.OnboardingProgressViewModel
@@ -99,6 +100,10 @@ class MainActivity : ComponentActivity() {
         val container = (application as ZamiraWashApplication).appContainer
         LicenseStatusViewModel.Factory { container.h2LicenseProvisioningService }
     }
+    private val financeViewModel: FinanceViewModel by viewModels {
+        val container = (application as ZamiraWashApplication).appContainer
+        FinanceViewModel.Factory { container.paymentRepository }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -119,6 +124,7 @@ class MainActivity : ComponentActivity() {
             val selectedOrderFilter by appShellViewModel.selectedOrderFilter.collectAsStateWithLifecycle()
             val customerSearchQuery by appShellViewModel.customerSearchQuery.collectAsStateWithLifecycle()
             val licenseUiState by licenseStatusViewModel.uiState.collectAsStateWithLifecycle()
+            val financeUiState by financeViewModel.uiState.collectAsStateWithLifecycle()
 
             val activeSessionUserKey = (startupState as? StartupUiState.Ready)?.let {
                 "${it.business.id}:${it.activeUser.id}:${it.activeUser.role}:${it.activeUser.status}:" +
@@ -137,6 +143,7 @@ class MainActivity : ComponentActivity() {
                 serviceCatalogViewModel.resetForSessionChange()
                 orderCreationViewModel.resetForSessionChange()
                 orderCreationViewModel.syncSessionContext(ready?.activeUser)
+                financeViewModel.resetForSessionChange()
                 licenseStatusViewModel.resetForSessionChange()
                 ready?.let {
                     licenseStatusViewModel.refresh(it.business.id)
@@ -778,6 +785,10 @@ class MainActivity : ComponentActivity() {
                             serviceCatalogUiActions = serviceCatalogUiActions,
                             orderCreationUiState = orderCreationState,
                             orderCreationUiActions = orderCreationUiActions,
+                            financeUiState = financeUiState,
+                            onEnsureFinanceLoaded = financeViewModel::ensureLoaded,
+                            onRetryFinanceCashBalance = financeViewModel::retryCashBalance,
+                            onRetryFinancePendingPayments = financeViewModel::retryPendingPayments,
                             databaseProvider = {
                                 (application as? ZamiraWashApplication)?.appContainer?.database
                             },

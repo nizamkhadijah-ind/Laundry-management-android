@@ -75,6 +75,22 @@
     <string name="finance_empty_title">Belum Ada Transaksi Keuangan</string>
     <string name="finance_empty_desc">Pencatatan penerimaan tunai/non-tunai, uang muka, dan pelunasan pesanan akan tersedia pada milestone keuangan berikutnya.</string>
     <string name="finance_currency_note">Mata uang: IDR • Zona waktu tampilan: Asia/Jakarta (WIB)</string>
+    <string name="finance_subtitle_readonly">Saldo kas aktif dan pembayaran menunggu konfirmasi (baca-saja)</string>
+    <string name="finance_metric_cash_balance_label">Saldo Kas Saat Ini</string>
+    <string name="finance_metric_cash_balance_supporting_active">Total saldo %1$d akun kas aktif</string>
+    <string name="finance_metric_cash_balance_supporting_empty">Belum ada akun kas aktif</string>
+    <string name="finance_metric_cash_balance_loading">Memuat saldo kas…</string>
+    <string name="finance_metric_pending_payments_label">Pembayaran Menunggu Konfirmasi</string>
+    <string name="finance_metric_pending_payments_supporting_count">Jumlah seluruh pembayaran yang menunggu konfirmasi</string>
+    <string name="finance_metric_pending_payments_supporting_empty">Tidak ada pembayaran yang menunggu konfirmasi</string>
+    <string name="finance_metric_pending_payments_loading">Memuat jumlah pembayaran…</string>
+    <string name="finance_metric_error_title">Gagal memuat data</string>
+    <string name="finance_metric_auth_error_title">Akses ditolak</string>
+    <string name="finance_metric_auth_error_desc">Data hanya tersedia untuk akun Pemilik (Owner) aktif dengan sesi sah.</string>
+    <string name="finance_metric_error_database_fallback">Gagal membaca data keuangan dari database lokal.</string>
+    <string name="finance_metric_retry">Coba Lagi</string>
+    <string name="finance_readonly_empty_title">Fitur Transaksi Keuangan Belum Aktif</string>
+    <string name="finance_readonly_empty_desc">Ringkasan saldo kas dan pembayaran menunggu konfirmasi ditampilkan secara baca-saja. Pencatatan pengeluaran, laporan, grafik, ekspor, dan konfirmasi pembayaran non-tunai belum tersedia pada tahap ini.</string>
 
     <!-- Lainnya & Pengaturan -->
     <string name="more_title">Lainnya</string>

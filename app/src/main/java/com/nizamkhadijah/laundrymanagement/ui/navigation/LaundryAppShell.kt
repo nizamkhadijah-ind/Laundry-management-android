@@ -96,6 +96,7 @@ import com.nizamkhadijah.laundrymanagement.domain.model.UserStatus
 import com.nizamkhadijah.laundrymanagement.ui.theme.LaundryTheme
 import com.nizamkhadijah.laundrymanagement.ui.viewmodel.CustomerManagementUiState
 import com.nizamkhadijah.laundrymanagement.ui.viewmodel.EmployeeManagementUiState
+import com.nizamkhadijah.laundrymanagement.ui.viewmodel.FinanceUiState
 import com.nizamkhadijah.laundrymanagement.ui.viewmodel.HomeUiState
 import com.nizamkhadijah.laundrymanagement.ui.viewmodel.LocalLicenseUiState
 import com.nizamkhadijah.laundrymanagement.ui.viewmodel.OnboardingProgressUiState
@@ -178,6 +179,10 @@ fun LaundryAppShell(
     serviceCatalogUiActions: ServiceCatalogUiActions = ServiceCatalogUiActions(),
     orderCreationUiState: OrderCreationUiState = OrderCreationUiState(),
     orderCreationUiActions: OrderCreationUiActions = OrderCreationUiActions(),
+    financeUiState: FinanceUiState = FinanceUiState(),
+    onEnsureFinanceLoaded: () -> Unit = {},
+    onRetryFinanceCashBalance: () -> Unit = {},
+    onRetryFinancePendingPayments: () -> Unit = {},
     databaseProvider: () -> AppDatabase? = { null },
     h2LicenseVerificationServiceProvider: () -> H2LicenseVerificationService? = { null },
     h2JcsCanonicalizerProvider: () -> H2JcsCanonicalizer? = { null },
@@ -482,6 +487,10 @@ fun LaundryAppShell(
                         serviceCatalogUiActions = serviceCatalogUiActions,
                         orderCreationUiState = orderCreationUiState,
                         orderCreationUiActions = orderCreationUiActions,
+                        financeUiState = financeUiState,
+                        onEnsureFinanceLoaded = onEnsureFinanceLoaded,
+                        onRetryFinanceCashBalance = onRetryFinanceCashBalance,
+                        onRetryFinancePendingPayments = onRetryFinancePendingPayments,
                         isSqliteDiagnosticsOpen = isSqliteDiagnosticsVisible,
                         onOpenSqliteDiagnostics = {
                             onUserInteraction()
@@ -590,6 +599,10 @@ fun LaundryAppShell(
                             serviceCatalogUiActions = serviceCatalogUiActions,
                             orderCreationUiState = orderCreationUiState,
                             orderCreationUiActions = orderCreationUiActions,
+                            financeUiState = financeUiState,
+                            onEnsureFinanceLoaded = onEnsureFinanceLoaded,
+                            onRetryFinanceCashBalance = onRetryFinanceCashBalance,
+                            onRetryFinancePendingPayments = onRetryFinancePendingPayments,
                             isSqliteDiagnosticsOpen = isSqliteDiagnosticsVisible,
                             onOpenSqliteDiagnostics = {
                                 onUserInteraction()
@@ -699,6 +712,10 @@ fun LaundryAppShell(
                             serviceCatalogUiActions = serviceCatalogUiActions,
                             orderCreationUiState = orderCreationUiState,
                             orderCreationUiActions = orderCreationUiActions,
+                            financeUiState = financeUiState,
+                            onEnsureFinanceLoaded = onEnsureFinanceLoaded,
+                            onRetryFinanceCashBalance = onRetryFinanceCashBalance,
+                            onRetryFinancePendingPayments = onRetryFinancePendingPayments,
                             isSqliteDiagnosticsOpen = isSqliteDiagnosticsVisible,
                             onOpenSqliteDiagnostics = {
                                 onUserInteraction()
@@ -1024,6 +1041,10 @@ private fun DestinationContentHost(
     serviceCatalogUiActions: ServiceCatalogUiActions,
     orderCreationUiState: OrderCreationUiState,
     orderCreationUiActions: OrderCreationUiActions,
+    financeUiState: FinanceUiState,
+    onEnsureFinanceLoaded: () -> Unit,
+    onRetryFinanceCashBalance: () -> Unit,
+    onRetryFinancePendingPayments: () -> Unit,
     isSqliteDiagnosticsOpen: Boolean,
     onOpenSqliteDiagnostics: () -> Unit,
     onCloseSqliteDiagnostics: () -> Unit,
@@ -1147,7 +1168,21 @@ private fun DestinationContentHost(
             )
             MainDestination.KEUANGAN -> {
                 if (isFinanceAllowed) {
-                    FinanceScreen()
+                    FinanceScreen(
+                        uiState = financeUiState,
+                        onEnsureLoaded = {
+                            onUserInteraction()
+                            onEnsureFinanceLoaded()
+                        },
+                        onRetryCashBalance = {
+                            onUserInteraction()
+                            onRetryFinanceCashBalance()
+                        },
+                        onRetryPendingPayments = {
+                            onUserInteraction()
+                            onRetryFinancePendingPayments()
+                        }
+                    )
                 } else {
                     FinanceAccessDeniedScreen(
                         onBackToHome = { onSelectDestination(MainDestination.BERANDA) }
