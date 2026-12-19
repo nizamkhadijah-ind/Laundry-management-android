@@ -140,6 +140,53 @@ Batas bukti:
 - Printer Bluetooth tidak tersedia/permission ditolak tidak merusak payment atau snapshot.
 - Tampilan phone/tablet, portrait/landscape, font scaling, dan daftar besar tetap dapat digunakan.
 
-## 7. Batas audit
+## 7. Batas audit awal
 
-Audit ini hanya membaca source dan dokumen. Tidak ada perubahan Kotlin, DAO, repository, schema, migration, test, UI, permission code, atau konfigurasi. Tidak ada CI/test run dan tidak ada klaim uji fisik baru.
+Audit awal hanya membaca source dan dokumen. Tidak ada perubahan Kotlin, DAO, repository, schema, migration, test, UI, permission code, atau konfigurasi pada putaran audit awal.
+
+## 8. Pembaruan M5-UI-03A-FIX — Perbaikan Otorisasi Nota dan Navigasi Finance
+
+**Status code-audit:** PARTIAL / PERLU VERIFIKASI LANJUTAN (seluruh 5 area perbaikan otorisasi & navigasi telah diterapkan dan lulus build serta uji terarah; full suite `:app:testDebugUnitTest` terkena batas waktu stream container, push git tidak tersedia karena tidak ada `.git` di workspace).  
+**Status penerimaan perangkat fisik (M5-UI-04):** **PENDING** (belum diuji di perangkat/emulator fisik).
+
+### 8.1 Rekonsiliasi status PaymentRepository
+
+Berbeda dengan temuan awal M5-UI-03 (`UI-GAP-02`), source saat ini **sudah memiliki** `PaymentRepository`, `PaymentRepositoryImpl`, dan wiring pada `AppContainer.kt`. `PaymentRepositoryImpl` sudah menegakkan `PaymentAccessPolicy.OWNER_ONLY` untuk `listFinancialAccountsWithBalances`, `getSettlementDetail`, `getPaymentHistory`, `confirmNonCashPayment`, `rejectPendingPayment`, `cancelSettlement`, dan `approveOrRejectOrderAllocation`, serta menolak `REPORT_VIEW` pada operasi pembayaran.
+
+### 8.2 Celah otorisasi yang ditemukan dan diperbaiki
+
+| Area | Celah yang ditemukan | Perbaikan yang diterapkan |
+|---|---|---|
+| `ReceiptDocumentModels.kt` | Tidak ada varian hasil `PermissionDenied` pada `IssueReceiptResult`, `ReceiptDocumentReadResult`, dan `ReceiptDocumentListResult` | Menambahkan `data object PermissionDenied` pada ketiga sealed interface domain tanpa menyentuh schema/Entity/DAO |
+| `ReceiptDocumentRepositoryImpl.kt` | `authorizeActiveUserSync` tidak memeriksa `UserRole` maupun `user_permissions`; `EMPLOYEE` tanpa permission dapat menerbitkan nota, menerbitkan ulang nota pembayaran, serta membaca/mencetak ulang riwayat nota | Mengganti pemeriksaan dengan `authorizeForPolicySync` + `UserPermissionDao.getPermissionSync`: `issueOrderReceipt` memerlukan `ORDER_CREATE` (`is_allowed == 1`) untuk `EMPLOYEE`; `issuePaymentReceipt` memerlukan `PAYMENT_RECEIVE` (`is_allowed == 1`), status sumber `CONFIRMED`, dan hanya mengizinkan penerbitan nota pembayaran pertama untuk `EMPLOYEE`; `getReceiptForReprint`, `listOrderReceipts`, dan `listPaymentReceipts` menjadi `OWNER`-only pada baseline (fail-closed sebelum query sumber) |
+| `MainDestination.kt` | Tidak ada helper policy akses Finance dan filter destinasi | Menambahkan `canAccessFinance`, `visibleDestinationsFor`, dan `resolveGuardedDestination` (hanya `OWNER` aktif dengan session aktif yang cocok `userId` dan `businessId`) |
+| `AppShellViewModel.kt` | Tidak menyimpan status izin Finance, `selectDestination(KEUANGAN)` selalu lolos, tidak ada `resetForSessionChange` / `syncSessionContext` | Default fail-closed (`isFinanceAccessAllowed = false`), menambahkan `syncSessionContext` dan `resetForSessionChange`, menolak perpindahan ke `KEUANGAN` bila tidak berwenang, serta mengembalikan ke `BERANDA` saat izin dicabut |
+| `LaundryAppShell.kt` | Phone Bottom Bar, Tablet Rail, dan Extended Tablet Rail menampilkan seluruh `MainDestination.entries`; `DestinationContentHost` merender `FinanceScreen()` tanpa route guard | Menyaring ketiga komponen navigasi memakai `visibleDestinationsFor`, memblokir `handleSelectDestination` untuk `KEUANGAN` bila tidak berwenang, menambahkan `LaunchedEffect` pengalihan ke `BERANDA` saat role/session/tenant/status berubah, serta menampilkan `FinanceAccessDeniedScreen` (`finance_access_denied`) bila route dibuka langsung tanpa hak |
+| `HomeScreen.kt` | Kartu ringkasan/perhatian menavigasi langsung ke `MainDestination.KEUANGAN` tanpa cek hak akses | Menambahkan parameter `isFinanceAccessEnabled: Boolean = false` dan membatasi seluruh callback menuju `KEUANGAN` |
+| `MainActivity.kt` | `activeSessionUserKey` belum menyertakan `business.id`, `activeUser.status`, serta metadata session (`businessId`, `userId`, `status`) dan belum memanggil `resetForSessionChange`/`syncSessionContext` pada `AppShellViewModel` | Memperluas `activeSessionUserKey` serta memanggil `appShellViewModel.resetForSessionChange()` dan `syncSessionContext(ready?.activeUser, ready?.currentSession)` setiap terjadi perubahan |
+
+### 8.3 Status gap M5-UI-03 setelah M5-UI-03A-FIX
+
+- **UI-GAP-01 (OPEN — di luar scope fix ini):** `FinanceScreen` masih berupa placeholder untuk `OWNER` berwenang.
+- **UI-GAP-02 (CLOSED pada layer repository):** `PaymentRepository` dan `PaymentRepositoryImpl` sudah tersedia dan lulus `PaymentRepositoryTest` (22/22).
+- **UI-GAP-03 (CLOSED pada level kode/policy):** Navigasi phone/tablet dan route guard Finance telah memfilter serta menolak akses `KEUANGAN` untuk role/session yang tidak sah.
+- **UI-GAP-04 & UI-GAP-05 (CLOSED pada baseline):** Enforcement permission nota mengikuti `M5_FINANCE_PERMISSION_CONTRACT.md` tanpa menambah permission code baru.
+- **UI-GAP-06 & UI-GAP-07 (OPEN — di luar scope fix ini):** UI preview/history/template nota dan output adapter PDF/share/printer Bluetooth belum diimplementasikan.
+- **UI-GAP-08 (MITIGATED):** Menu `KEUANGAN` tidak lagi ditampilkan kepada `EMPLOYEE`, pengguna nonaktif, atau session tidak valid.
+
+### 8.4 Hasil validasi aktual
+
+- **Debug APK / kompilasi (`compile_applet`):** **PASS** (`Build succeeded - the applet is compiled`).
+- **Verifikasi Room schema v14 (Python dari workflow CI):** **PASS** (`AppDatabase.version=14, database.version=14`).
+- **SQLite DDL validation (`python3 docs/sqlite/validate_reconstructed_schema.py`):** **PASS** (0 pelanggaran FK, 86 tabel, seluruh negative constraints lulus).
+- **Targeted unit & Robolectric tests:** **PASS**
+  - `ReceiptAndFinanceAuthorizationTest` + `AttachmentStorageAndReceiptRepositoryTest` + `AppShellViewModelTest` + `NavigationLayoutModeTest`: **17/17 PASS** (`BUILD SUCCESSFUL`).
+  - `PaymentRepositoryTest`: **22/22 PASS** (0 failures, 0 errors, 0 skipped).
+- **Full monolithic `:app:testDebugUnitTest`:** **TIMEOUT** pada batas waktu stream container (6 menit) setelah `:app:compileDebugUnitTestKotlin` selesai tanpa error kompilasi.
+- **Push ke `main`:** **TIDAK TERSEDIA** — direktori kerja tidak memiliki repository `.git`.
+
+### 8.5 Catatan keterbatasan bukti
+
+- Karena dependency `androidx.compose.ui.test.junit4` tidak terpasang di `app/build.gradle.kts`, skenario 11–13 diuji secara deterministik melalui `canAccessFinance`, `visibleDestinationsFor`, `resolveGuardedDestination`, dan `AppShellViewModelTest` tanpa memodifikasi Gradle dependencies.
+- Validasi penerimaan UI end-to-end di phone/tablet (portrait/landscape), perilaku printer fisik/Bluetooth, dan share intent WhatsApp tetap menjadi bagian **M5-UI-04** dan belum diklaim lulus.
+

@@ -14,6 +14,11 @@ import androidx.compose.material.icons.outlined.People
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.ui.graphics.vector.ImageVector
 import com.nizamkhadijah.laundrymanagement.R
+import com.nizamkhadijah.laundrymanagement.domain.model.User
+import com.nizamkhadijah.laundrymanagement.domain.model.UserRole
+import com.nizamkhadijah.laundrymanagement.domain.model.UserSession
+import com.nizamkhadijah.laundrymanagement.domain.model.UserSessionStatus
+import com.nizamkhadijah.laundrymanagement.domain.model.UserStatus
 
 enum class MainDestination(
     @StringRes val labelRes: Int,
@@ -51,4 +56,40 @@ enum class MainDestination(
         unselectedIcon = Icons.Outlined.Tune,
         testTag = "nav_lainnya"
     )
+}
+
+fun canAccessFinance(
+    activeUser: User?,
+    activeSession: UserSession? = null
+): Boolean {
+    if (activeUser == null) return false
+    if (activeUser.businessId.isBlank() || activeUser.id.isBlank()) return false
+    if (activeUser.role != UserRole.OWNER || activeUser.status != UserStatus.ACTIVE) return false
+    if (activeSession != null) {
+        if (activeSession.status != UserSessionStatus.ACTIVE) return false
+        if (activeSession.userId != activeUser.id) return false
+        if (activeSession.businessId != activeUser.businessId) return false
+    }
+    return true
+}
+
+fun visibleDestinationsFor(
+    activeUser: User?,
+    activeSession: UserSession? = null
+): List<MainDestination> {
+    val financeAllowed = canAccessFinance(activeUser, activeSession)
+    return MainDestination.entries.filter { destination ->
+        destination != MainDestination.KEUANGAN || financeAllowed
+    }
+}
+
+fun resolveGuardedDestination(
+    requestedDestination: MainDestination,
+    isFinanceAllowed: Boolean
+): MainDestination {
+    return if (requestedDestination == MainDestination.KEUANGAN && !isFinanceAllowed) {
+        MainDestination.BERANDA
+    } else {
+        requestedDestination
+    }
 }

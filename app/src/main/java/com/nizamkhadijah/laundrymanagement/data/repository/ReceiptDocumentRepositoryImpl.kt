@@ -13,6 +13,7 @@ import com.nizamkhadijah.laundrymanagement.domain.model.BusinessStatus
 import com.nizamkhadijah.laundrymanagement.domain.model.DocumentNumberAllocationRequest
 import com.nizamkhadijah.laundrymanagement.domain.model.DocumentType
 import com.nizamkhadijah.laundrymanagement.domain.model.IssueReceiptResult
+import com.nizamkhadijah.laundrymanagement.domain.model.PermissionCode
 import com.nizamkhadijah.laundrymanagement.domain.model.ReceiptDocument
 import com.nizamkhadijah.laundrymanagement.domain.model.ReceiptDocumentListResult
 import com.nizamkhadijah.laundrymanagement.domain.model.ReceiptDocumentReadResult
@@ -55,6 +56,7 @@ class ReceiptDocumentRepositoryImpl(
 
     private val businessDao = database.businessDao()
     private val userDao = database.userDao()
+    private val userPermissionDao = database.userPermissionDao()
     private val userSessionDao = database.userSessionDao()
     private val registeredDeviceDao = database.registeredDeviceDao()
     private val customerDao = database.customerDao()
@@ -78,7 +80,10 @@ class ReceiptDocumentRepositoryImpl(
             return IssueReceiptResult.ValidationError("ID usaha dan ID pesanan wajib diisi.")
         }
 
-        return executeIssue(trimmedBusinessId) { auth ->
+        return executeIssue(
+            targetBusinessId = trimmedBusinessId,
+            policy = ReceiptAccessPolicy.ISSUE_ORDER_RECEIPT
+        ) { auth ->
             val order = orderDao.getByIdInBusinessSync(auth.business.id, trimmedOrderId)
                 ?: return@executeIssue IssueReceiptResult.SourceNotFound
             val customer = customerDao.getByIdSync(auth.business.id, order.customerId)
@@ -168,12 +173,21 @@ class ReceiptDocumentRepositoryImpl(
             return IssueReceiptResult.ValidationError("ID usaha dan ID pembayaran wajib diisi.")
         }
 
-        return executeIssue(trimmedBusinessId) { auth ->
+        return executeIssue(
+            targetBusinessId = trimmedBusinessId,
+            policy = ReceiptAccessPolicy.ISSUE_PAYMENT_RECEIPT
+        ) { auth ->
             val payment = receiptDocumentDao.getPaymentByBusinessAndIdSync(auth.business.id, trimmedPaymentId)
                 ?: return@executeIssue IssueReceiptResult.SourceNotFound
 
             if (payment.paymentStatus != CONFIRMED_PAYMENT_STATUS) {
                 return@executeIssue IssueReceiptResult.PaymentNotConfirmed
+            }
+
+            if (auth.actorRole == UserRole.EMPLOYEE &&
+                receiptDocumentDao.listByPaymentSync(auth.business.id, payment.id).isNotEmpty()
+            ) {
+                return@executeIssue IssueReceiptResult.PermissionDenied
             }
 
             val paymentMethod = receiptDocumentDao.getPaymentMethodByBusinessAndIdSync(
@@ -283,11 +297,18 @@ class ReceiptDocumentRepositoryImpl(
                     val execution = sessionStore.executeWithVerifiedLease(lease) {
                         database.runInTransaction(
                             Callable {
-                                val auth = when (val res = authorizeActiveUserSync(lease.session, trimmedBusinessId)) {
+                                val auth = when (
+                                    val res = authorizeForPolicySync(
+                                        session = lease.session,
+                                        targetBusinessId = trimmedBusinessId,
+                                        policy = ReceiptAccessPolicy.OWNER_ONLY_RECEIPT_HISTORY
+                                    )
+                                ) {
                                     is UserAuthSyncResult.Authorized -> res
                                     is UserAuthSyncResult.Denied -> return@Callable when (res.reason) {
                                         AuthFailureReason.INVALID_SESSION -> ReceiptDocumentReadResult.InvalidSession
                                         AuthFailureReason.ACTOR_NOT_AUTHORIZED -> ReceiptDocumentReadResult.ActorNotActiveUser
+                                        AuthFailureReason.PERMISSION_DENIED -> ReceiptDocumentReadResult.PermissionDenied
                                         AuthFailureReason.TENANT_MISMATCH -> ReceiptDocumentReadResult.TenantMismatch
                                     }
                                 }
@@ -371,11 +392,18 @@ class ReceiptDocumentRepositoryImpl(
                     val execution = sessionStore.executeWithVerifiedLease(lease) {
                         database.runInTransaction(
                             Callable {
-                                val auth = when (val res = authorizeActiveUserSync(lease.session, trimmedBusinessId)) {
+                                val auth = when (
+                                    val res = authorizeForPolicySync(
+                                        session = lease.session,
+                                        targetBusinessId = trimmedBusinessId,
+                                        policy = ReceiptAccessPolicy.OWNER_ONLY_RECEIPT_HISTORY
+                                    )
+                                ) {
                                     is UserAuthSyncResult.Authorized -> res
                                     is UserAuthSyncResult.Denied -> return@Callable when (res.reason) {
                                         AuthFailureReason.INVALID_SESSION -> ReceiptDocumentListResult.InvalidSession
                                         AuthFailureReason.ACTOR_NOT_AUTHORIZED -> ReceiptDocumentListResult.ActorNotActiveUser
+                                        AuthFailureReason.PERMISSION_DENIED -> ReceiptDocumentListResult.PermissionDenied
                                         AuthFailureReason.TENANT_MISMATCH -> ReceiptDocumentListResult.TenantMismatch
                                     }
                                 }
@@ -414,6 +442,7 @@ class ReceiptDocumentRepositoryImpl(
 
     private suspend fun executeIssue(
         targetBusinessId: String,
+        policy: ReceiptAccessPolicy,
         block: (UserAuthSyncResult.Authorized) -> IssueReceiptResult
     ): IssueReceiptResult {
         val lease = sessionStore.acquireMutationLease()
@@ -430,7 +459,13 @@ class ReceiptDocumentRepositoryImpl(
                         val execution = sessionStore.executeWithVerifiedLease(lease) {
                             database.runInTransaction(
                                 Callable {
-                                    val auth = when (val res = authorizeActiveUserSync(lease.session, targetBusinessId)) {
+                                    val auth = when (
+                                        val res = authorizeForPolicySync(
+                                            session = lease.session,
+                                            targetBusinessId = targetBusinessId,
+                                            policy = policy
+                                        )
+                                    ) {
                                         is UserAuthSyncResult.Authorized -> res
                                         is UserAuthSyncResult.Denied -> return@Callable res.reason.toIssueRejection()
                                     }
@@ -604,9 +639,10 @@ class ReceiptDocumentRepositoryImpl(
         )
     }
 
-    private fun authorizeActiveUserSync(
+    private fun authorizeForPolicySync(
         session: AuthenticatedOwnerSession,
-        targetBusinessId: String
+        targetBusinessId: String,
+        policy: ReceiptAccessPolicy
     ): UserAuthSyncResult {
         val sessionBusinessId = session.businessId.trim()
         val sessionActorId = session.ownerId.trim()
@@ -657,6 +693,24 @@ class ReceiptDocumentRepositoryImpl(
             boundDeviceId = dbSession.deviceId
         }
 
+        if (role == UserRole.EMPLOYEE) {
+            val requiredPermission = when (policy) {
+                ReceiptAccessPolicy.ISSUE_ORDER_RECEIPT -> PermissionCode.ORDER_CREATE
+                ReceiptAccessPolicy.ISSUE_PAYMENT_RECEIPT -> PermissionCode.PAYMENT_RECEIVE
+                ReceiptAccessPolicy.OWNER_ONLY_RECEIPT_HISTORY -> {
+                    return UserAuthSyncResult.Denied(AuthFailureReason.PERMISSION_DENIED)
+                }
+            }
+            val permissionRow = userPermissionDao.getPermissionSync(
+                businessId = business.id,
+                userId = actor.id,
+                permissionCode = requiredPermission.name
+            )
+            if (permissionRow?.isAllowed != 1) {
+                return UserAuthSyncResult.Denied(AuthFailureReason.PERMISSION_DENIED)
+            }
+        }
+
         val candidateDeviceId = session.deviceId?.trim()?.takeIf { it.isNotEmpty() } ?: boundDeviceId
         val resolvedDeviceId = candidateDeviceId?.let { devId ->
             registeredDeviceDao.getDeviceByIdSync(devId)
@@ -667,6 +721,7 @@ class ReceiptDocumentRepositoryImpl(
         return UserAuthSyncResult.Authorized(
             business = business,
             actorId = actor.id,
+            actorRole = role,
             actorDisplayName = actor.displayName,
             deviceId = resolvedDeviceId
         )
@@ -683,6 +738,7 @@ class ReceiptDocumentRepositoryImpl(
         return when (this) {
             AuthFailureReason.INVALID_SESSION -> IssueReceiptResult.InvalidSession
             AuthFailureReason.ACTOR_NOT_AUTHORIZED -> IssueReceiptResult.ActorNotActiveUser
+            AuthFailureReason.PERMISSION_DENIED -> IssueReceiptResult.PermissionDenied
             AuthFailureReason.TENANT_MISMATCH -> IssueReceiptResult.TenantMismatch
         }
     }
@@ -694,9 +750,16 @@ class ReceiptDocumentRepositoryImpl(
         val parsedConfig: com.nizamkhadijah.laundrymanagement.domain.model.ReceiptTemplateConfig
     )
 
+    private enum class ReceiptAccessPolicy {
+        ISSUE_ORDER_RECEIPT,
+        ISSUE_PAYMENT_RECEIPT,
+        OWNER_ONLY_RECEIPT_HISTORY
+    }
+
     private enum class AuthFailureReason {
         INVALID_SESSION,
         ACTOR_NOT_AUTHORIZED,
+        PERMISSION_DENIED,
         TENANT_MISMATCH
     }
 
@@ -704,6 +767,7 @@ class ReceiptDocumentRepositoryImpl(
         data class Authorized(
             val business: BusinessEntity,
             val actorId: String,
+            val actorRole: UserRole,
             val actorDisplayName: String,
             val deviceId: String?
         ) : UserAuthSyncResult

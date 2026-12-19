@@ -80,6 +80,7 @@ fun HomeScreen(
     onNavigateToOrders: (OrderFilter) -> Unit,
     onNavigateToDestination: (MainDestination) -> Unit,
     modifier: Modifier = Modifier,
+    isFinanceAccessEnabled: Boolean = false,
     isOwnerOnboardingAccessEnabled: Boolean = false,
     onboardingProgressSummary: OnboardingProgressSummary? = null,
     onOpenOnboardingProgress: (() -> Unit)? = null
@@ -203,7 +204,11 @@ fun HomeScreen(
                             ) {
                                 SummaryHighlightsSection(
                                     cashTodayItem = cashTodayItem,
-                                    onOpenFinance = { onNavigateToDestination(MainDestination.KEUANGAN) },
+                                    onOpenFinance = {
+                                        if (isFinanceAccessEnabled) {
+                                            onNavigateToDestination(MainDestination.KEUANGAN)
+                                        }
+                                    },
                                     onOpenOrders = { onNavigateToOrders(OrderFilter.ALL) }
                                 )
 
@@ -224,7 +229,11 @@ fun HomeScreen(
                                     notPickedUpItem = notPickedUpItem,
                                     pendingPaymentItem = pendingPaymentItem,
                                     onOpenReadyOrders = { onNavigateToOrders(OrderFilter.READY) },
-                                    onOpenFinance = { onNavigateToDestination(MainDestination.KEUANGAN) }
+                                    onOpenFinance = {
+                                        if (isFinanceAccessEnabled) {
+                                            onNavigateToDestination(MainDestination.KEUANGAN)
+                                        }
+                                    }
                                 )
 
                                 RecentActivitySection()
@@ -249,7 +258,11 @@ fun HomeScreen(
                     item(key = "summary_highlights") {
                         SummaryHighlightsSection(
                             cashTodayItem = cashTodayItem,
-                            onOpenFinance = { onNavigateToDestination(MainDestination.KEUANGAN) },
+                            onOpenFinance = {
+                                if (isFinanceAccessEnabled) {
+                                    onNavigateToDestination(MainDestination.KEUANGAN)
+                                }
+                            },
                             onOpenOrders = { onNavigateToOrders(OrderFilter.ALL) },
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -291,7 +304,11 @@ fun HomeScreen(
                             notPickedUpItem = notPickedUpItem,
                             pendingPaymentItem = pendingPaymentItem,
                             onOpenReadyOrders = { onNavigateToOrders(OrderFilter.READY) },
-                            onOpenFinance = { onNavigateToDestination(MainDestination.KEUANGAN) },
+                            onOpenFinance = {
+                                if (isFinanceAccessEnabled) {
+                                    onNavigateToDestination(MainDestination.KEUANGAN)
+                                }
+                            },
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .widthIn(max = 1040.dp)

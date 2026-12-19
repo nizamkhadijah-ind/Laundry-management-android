@@ -55,6 +55,7 @@ sealed interface IssueReceiptResult {
     data object UnauthenticatedSession : IssueReceiptResult
     data object InvalidSession : IssueReceiptResult
     data object ActorNotActiveUser : IssueReceiptResult
+    data object PermissionDenied : IssueReceiptResult
     data object TenantMismatch : IssueReceiptResult
     data class DatabaseError(val message: String, val cause: Throwable? = null) : IssueReceiptResult
 }
@@ -66,6 +67,7 @@ sealed interface ReceiptDocumentReadResult {
     data object UnauthenticatedSession : ReceiptDocumentReadResult
     data object InvalidSession : ReceiptDocumentReadResult
     data object ActorNotActiveUser : ReceiptDocumentReadResult
+    data object PermissionDenied : ReceiptDocumentReadResult
     data object TenantMismatch : ReceiptDocumentReadResult
     data class DatabaseError(val message: String, val cause: Throwable? = null) : ReceiptDocumentReadResult
 }
@@ -76,6 +78,7 @@ sealed interface ReceiptDocumentListResult {
     data object UnauthenticatedSession : ReceiptDocumentListResult
     data object InvalidSession : ReceiptDocumentListResult
     data object ActorNotActiveUser : ReceiptDocumentListResult
+    data object PermissionDenied : ReceiptDocumentListResult
     data object TenantMismatch : ReceiptDocumentListResult
     data class DatabaseError(val message: String, val cause: Throwable? = null) : ReceiptDocumentListResult
 }

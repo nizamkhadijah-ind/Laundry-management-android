@@ -8,6 +8,7 @@ import androidx.test.core.app.ApplicationProvider
 import com.nizamkhadijah.laundrymanagement.data.local.database.AppDatabase
 import com.nizamkhadijah.laundrymanagement.data.local.entity.RegisteredDeviceEntity
 import com.nizamkhadijah.laundrymanagement.data.local.entity.UserEntity
+import com.nizamkhadijah.laundrymanagement.data.local.entity.UserPermissionEntity
 import com.nizamkhadijah.laundrymanagement.data.local.entity.UserSessionEntity
 import com.nizamkhadijah.laundrymanagement.domain.attachment.AttachmentStorageManager
 import com.nizamkhadijah.laundrymanagement.domain.model.AttachmentAccessResult
@@ -25,6 +26,7 @@ import com.nizamkhadijah.laundrymanagement.domain.model.DeviceType
 import com.nizamkhadijah.laundrymanagement.domain.model.InitialSetupInput
 import com.nizamkhadijah.laundrymanagement.domain.model.InitialSetupResult
 import com.nizamkhadijah.laundrymanagement.domain.model.IssueReceiptResult
+import com.nizamkhadijah.laundrymanagement.domain.model.PermissionCode
 import com.nizamkhadijah.laundrymanagement.domain.model.ReceiptDocumentListResult
 import com.nizamkhadijah.laundrymanagement.domain.model.ReceiptDocumentReadResult
 import com.nizamkhadijah.laundrymanagement.domain.model.ReceiptDocumentType
@@ -742,7 +744,52 @@ class AttachmentStorageAndReceiptRepositoryTest {
                     templateRepo.setTemplateStatus(fixture.businessId, defaultOrderTpl.template.id, ReceiptTemplateStatus.INACTIVE)
                 )
 
-                // Employee CAN issue ORDER_RECEIPT at t1 (using default template v1)
+                // Employee WITHOUT explicit ORDER_CREATE / PAYMENT_RECEIVE MUST be denied
+                assertEquals(
+                    IssueReceiptResult.PermissionDenied,
+                    docRepo.issueOrderReceipt(
+                        businessId = fixture.businessId,
+                        orderId = orderId,
+                        templateId = null,
+                        fileAttachmentId = att.id
+                    )
+                )
+                assertEquals(
+                    IssueReceiptResult.PermissionDenied,
+                    docRepo.issuePaymentReceipt(
+                        businessId = fixture.businessId,
+                        paymentId = confirmedPayId
+                    )
+                )
+
+                // Grant ORDER_CREATE and PAYMENT_RECEIVE explicitly (matching contract baseline)
+                db.withTransaction {
+                    val nowGrant = clock.get()
+                    db.userPermissionDao().insertSync(
+                        UserPermissionEntity(
+                            id = "perm-ord-${UUID.randomUUID()}",
+                            businessId = fixture.businessId,
+                            userId = fixture.employeeId,
+                            permissionCode = PermissionCode.ORDER_CREATE.name,
+                            isAllowed = 1,
+                            createdAt = nowGrant,
+                            updatedAt = nowGrant
+                        )
+                    )
+                    db.userPermissionDao().insertSync(
+                        UserPermissionEntity(
+                            id = "perm-pay-${UUID.randomUUID()}",
+                            businessId = fixture.businessId,
+                            userId = fixture.employeeId,
+                            permissionCode = PermissionCode.PAYMENT_RECEIVE.name,
+                            isAllowed = 1,
+                            createdAt = nowGrant,
+                            updatedAt = nowGrant
+                        )
+                    )
+                }
+
+                // Employee WITH explicit ORDER_CREATE CAN issue ORDER_RECEIPT at t1 (using default template v1)
                 val t1 = clock.addAndGet(5_000L)
                 val orderIssue = docRepo.issueOrderReceipt(
                     businessId = fixture.businessId,

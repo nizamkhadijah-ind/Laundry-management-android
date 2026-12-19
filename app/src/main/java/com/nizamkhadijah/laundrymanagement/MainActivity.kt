@@ -120,20 +120,26 @@ class MainActivity : ComponentActivity() {
             val licenseUiState by licenseStatusViewModel.uiState.collectAsStateWithLifecycle()
 
             val activeSessionUserKey = (startupState as? StartupUiState.Ready)?.let {
-                "${it.activeUser.id}:${it.activeUser.role}:${it.currentSession?.id}"
+                "${it.business.id}:${it.activeUser.id}:${it.activeUser.role}:${it.activeUser.status}:" +
+                    "${it.currentSession?.id}:${it.currentSession?.businessId}:${it.currentSession?.userId}:${it.currentSession?.status}"
             }
             LaunchedEffect(activeSessionUserKey) {
+                val ready = startupState as? StartupUiState.Ready
+                appShellViewModel.resetForSessionChange()
+                appShellViewModel.syncSessionContext(
+                    activeUser = ready?.activeUser,
+                    activeSession = ready?.currentSession
+                )
                 employeeManagementViewModel.resetForSessionChange()
                 onboardingProgressViewModel.resetForSessionChange()
                 customerManagementViewModel.resetForSessionChange()
                 serviceCatalogViewModel.resetForSessionChange()
                 orderCreationViewModel.resetForSessionChange()
-                orderCreationViewModel.syncSessionContext((startupState as? StartupUiState.Ready)?.activeUser)
+                orderCreationViewModel.syncSessionContext(ready?.activeUser)
                 licenseStatusViewModel.resetForSessionChange()
-                (startupState as? StartupUiState.Ready)?.let { ready ->
-                    licenseStatusViewModel.refresh(ready.business.id)
+                ready?.let {
+                    licenseStatusViewModel.refresh(it.business.id)
                 }
-                appShellViewModel.updateCustomerSearchQuery("")
             }
             LaunchedEffect(
                 activeSessionUserKey,

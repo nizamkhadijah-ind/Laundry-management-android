@@ -28,8 +28,14 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.LocalLaundryService
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -184,7 +190,25 @@ fun LaundryAppShell(
         isDeveloperToolsOpen = false
     }
 
+    val isFinanceAllowed = canAccessFinance(activeUser, activeSession)
+    val visibleDestinations = visibleDestinationsFor(activeUser, activeSession)
     val isActiveOwner = activeUser?.role == UserRole.OWNER && activeUser.status == UserStatus.ACTIVE
+
+    LaunchedEffect(
+        activeUser?.id,
+        activeUser?.businessId,
+        activeUser?.role,
+        activeUser?.status,
+        activeSession?.id,
+        activeSession?.businessId,
+        activeSession?.userId,
+        activeSession?.status,
+        selectedDestination
+    ) {
+        if (selectedDestination == MainDestination.KEUANGAN && !isFinanceAllowed) {
+            onSelectDestination(MainDestination.BERANDA)
+        }
+    }
     val isOrderCreationVisible = selectedDestination == MainDestination.PESANAN &&
         orderCreationUiState.isCreatingOrder
     val isOrderDetailVisible = selectedDestination == MainDestination.PESANAN &&
@@ -229,22 +253,28 @@ fun LaundryAppShell(
 
     val handleSelectDestination: (MainDestination) -> Unit = { dest ->
         onUserInteraction()
-        if (onboardingProgressUiState.isOpen) {
-            onCloseOnboardingProgress()
+        if (dest == MainDestination.KEUANGAN && !isFinanceAllowed) {
+            if (selectedDestination == MainDestination.KEUANGAN) {
+                onSelectDestination(MainDestination.BERANDA)
+            }
+        } else {
+            if (onboardingProgressUiState.isOpen) {
+                onCloseOnboardingProgress()
+            }
+            if (dest != MainDestination.LAINNYA && employeeManagementUiState.isOpen) {
+                onCloseEmployeeManagement()
+            }
+            if (dest != MainDestination.LAINNYA && serviceCatalogUiState.isOpen) {
+                serviceCatalogUiActions.onCloseCatalog()
+            }
+            if (dest != MainDestination.LAINNYA && isSqliteDiagnosticsOpen) {
+                isSqliteDiagnosticsOpen = false
+            }
+            if (dest != MainDestination.LAINNYA && isDeveloperToolsOpen) {
+                isDeveloperToolsOpen = false
+            }
+            onSelectDestination(dest)
         }
-        if (dest != MainDestination.LAINNYA && employeeManagementUiState.isOpen) {
-            onCloseEmployeeManagement()
-        }
-        if (dest != MainDestination.LAINNYA && serviceCatalogUiState.isOpen) {
-            serviceCatalogUiActions.onCloseCatalog()
-        }
-        if (dest != MainDestination.LAINNYA && isSqliteDiagnosticsOpen) {
-            isSqliteDiagnosticsOpen = false
-        }
-        if (dest != MainDestination.LAINNYA && isDeveloperToolsOpen) {
-            isDeveloperToolsOpen = false
-        }
-        onSelectDestination(dest)
     }
     val handleSelectOrderFilter: (OrderFilter) -> Unit = { filter ->
         onUserInteraction()
@@ -394,6 +424,7 @@ fun LaundryAppShell(
                     },
                     bottomBar = {
                         PhoneBottomNavigationBar(
+                            destinations = visibleDestinations,
                             selectedDestination = selectedDestination,
                             onSelectDestination = handleSelectDestination
                         )
@@ -484,6 +515,7 @@ fun LaundryAppShell(
             NavigationLayoutMode.RAIL -> {
                 Row(modifier = Modifier.fillMaxSize()) {
                     TabletNavigationRail(
+                        destinations = visibleDestinations,
                         selectedDestination = selectedDestination,
                         onSelectDestination = handleSelectDestination
                     )
@@ -592,6 +624,7 @@ fun LaundryAppShell(
             NavigationLayoutMode.EXTENDED_RAIL -> {
                 Row(modifier = Modifier.fillMaxSize()) {
                     ExtendedTabletRail(
+                        destinations = visibleDestinations,
                         selectedDestination = selectedDestination,
                         onSelectDestination = handleSelectDestination
                     )
@@ -723,6 +756,7 @@ private fun ShellTopBar(
 
 @Composable
 private fun PhoneBottomNavigationBar(
+    destinations: List<MainDestination>,
     selectedDestination: MainDestination,
     onSelectDestination: (MainDestination) -> Unit
 ) {
@@ -733,7 +767,7 @@ private fun PhoneBottomNavigationBar(
             containerColor = semantic.navBackground,
             tonalElevation = LaundryTheme.elevation.none
         ) {
-            MainDestination.entries.forEach { destination ->
+            destinations.forEach { destination ->
                 val isSelected = destination == selectedDestination
                 val label = stringResource(destination.labelRes)
                 NavigationBarItem(
@@ -777,6 +811,7 @@ private fun PhoneBottomNavigationBar(
 
 @Composable
 private fun TabletNavigationRail(
+    destinations: List<MainDestination>,
     selectedDestination: MainDestination,
     onSelectDestination: (MainDestination) -> Unit
 ) {
@@ -793,7 +828,7 @@ private fun TabletNavigationRail(
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Spacer(modifier = Modifier.height(12.dp))
-            MainDestination.entries.forEach { destination ->
+            destinations.forEach { destination ->
                 val isSelected = destination == selectedDestination
                 val label = stringResource(destination.labelRes)
                 NavigationRailItem(
@@ -836,6 +871,7 @@ private fun TabletNavigationRail(
 
 @Composable
 private fun ExtendedTabletRail(
+    destinations: List<MainDestination>,
     selectedDestination: MainDestination,
     onSelectDestination: (MainDestination) -> Unit
 ) {
@@ -893,7 +929,7 @@ private fun ExtendedTabletRail(
                 modifier = Modifier.padding(vertical = 6.dp)
             )
 
-            MainDestination.entries.forEach { destination ->
+            destinations.forEach { destination ->
                 val isSelected = destination == selectedDestination
                 val label = stringResource(destination.labelRes)
                 NavigationDrawerItem(
@@ -1001,6 +1037,7 @@ private fun DestinationContentHost(
     onUserInteraction: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val isFinanceAllowed = canAccessFinance(activeUser, activeSession)
     val isActiveOwner = activeUser?.role == UserRole.OWNER && activeUser.status == UserStatus.ACTIVE
 
     if (onboardingProgressUiState.isOpen && isActiveOwner) {
@@ -1033,6 +1070,7 @@ private fun DestinationContentHost(
                 uiState = homeUiState,
                 onNavigateToOrders = onOpenOrdersWithFilter,
                 onNavigateToDestination = onSelectDestination,
+                isFinanceAccessEnabled = isFinanceAllowed,
                 isOwnerOnboardingAccessEnabled = isActiveOwner,
                 onboardingProgressSummary = onboardingProgressUiState.summary,
                 onOpenOnboardingProgress = if (isActiveOwner) onOpenOnboardingProgress else null
@@ -1107,7 +1145,15 @@ private fun DestinationContentHost(
                 onCancelFollowUp = customerUiActions.onCancelFollowUp,
                 onDismissFeedback = customerUiActions.onDismissFeedback
             )
-            MainDestination.KEUANGAN -> FinanceScreen()
+            MainDestination.KEUANGAN -> {
+                if (isFinanceAllowed) {
+                    FinanceScreen()
+                } else {
+                    FinanceAccessDeniedScreen(
+                        onBackToHome = { onSelectDestination(MainDestination.BERANDA) }
+                    )
+                }
+            }
             MainDestination.LAINNYA -> {
                 if (serviceCatalogUiState.isOpen) {
                     ServiceCatalogScreen(
@@ -1231,6 +1277,56 @@ private fun DestinationContentHost(
                         onOpenSqliteDiagnostics = onOpenSqliteDiagnostics,
                         onOpenDeveloperTools = onOpenDeveloperTools
                     )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun FinanceAccessDeniedScreen(
+    onBackToHome: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .padding(20.dp)
+            .testTag("finance_access_denied"),
+        contentAlignment = Alignment.Center
+    ) {
+        Card(
+            modifier = Modifier.widthIn(max = 460.dp),
+            shape = LaundryTheme.shapes.card,
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+            border = BorderStroke(1.dp, LaundryTheme.colors.border)
+        ) {
+            Column(
+                modifier = Modifier.padding(20.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.Lock,
+                    contentDescription = stringResource(R.string.finance_access_denied_title),
+                    tint = MaterialTheme.colorScheme.error,
+                    modifier = Modifier.size(32.dp)
+                )
+                Text(
+                    text = stringResource(R.string.finance_access_denied_title),
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Text(
+                    text = stringResource(R.string.finance_access_denied_desc),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Button(
+                    onClick = onBackToHome,
+                    modifier = Modifier.testTag("finance_access_denied_back_button")
+                ) {
+                    Text(text = stringResource(R.string.finance_access_denied_back))
                 }
             }
         }

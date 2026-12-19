@@ -1023,4 +1023,8 @@
     <string name="order_detail_handover_cancel_reason_placeholder">Tuliskan alasan pembatalan serah terima ini…</string>
     <string name="order_detail_handover_cancel_confirm_cta">Konfirmasi Pembatalan</string>
     <string name="order_detail_handover_cancel_submitting">Membatalkan…</string>
+
+    <string name="finance_access_denied_title">Akses Keuangan Ditolak</string>
+    <string name="finance_access_denied_desc">Menu Keuangan hanya tersedia untuk akun Pemilik (Owner) aktif dengan sesi yang sah.</string>
+    <string name="finance_access_denied_back">Kembali ke Beranda</string>
 </resources>
