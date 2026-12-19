@@ -89,7 +89,8 @@ class MainActivity : ComponentActivity() {
             userPermissionRepositoryProvider = { container.userPermissionRepository },
             qualityControlRepositoryProvider = { container.qualityControlRepository },
             orderHandoverRepositoryProvider = { container.orderHandoverRepository },
-            handoverPolicyStoreProvider = { container.handoverPolicyStore }
+            handoverPolicyStoreProvider = { container.handoverPolicyStore },
+            paymentRepositoryProvider = { container.paymentRepository }
         )
     }
     private val appShellViewModel: AppShellViewModel by viewModels()
@@ -580,6 +581,54 @@ class MainActivity : ComponentActivity() {
                                 onDismissHandoverFeedback = {
                                     onboardingViewModel.onUserInteraction()
                                     orderCreationViewModel.dismissHandoverFeedback()
+                                },
+                                onRetryOrderPaymentSummary = {
+                                    onboardingViewModel.onUserInteraction()
+                                    orderCreationViewModel.retryOrderPaymentSummary()
+                                },
+                                onOpenReceiveCashPaymentDialog = {
+                                    onboardingViewModel.onUserInteraction()
+                                    orderCreationViewModel.openReceiveCashPaymentDialog()
+                                },
+                                onRetryLoadCashPaymentOptions = {
+                                    onboardingViewModel.onUserInteraction()
+                                    orderCreationViewModel.retryLoadCashPaymentOptions()
+                                },
+                                onDismissReceiveCashPaymentDialog = {
+                                    onboardingViewModel.onUserInteraction()
+                                    orderCreationViewModel.dismissReceiveCashPaymentDialog()
+                                },
+                                onSelectPaymentMethod = { methodId ->
+                                    onboardingViewModel.onUserInteraction()
+                                    orderCreationViewModel.selectPaymentMethod(methodId)
+                                },
+                                onSelectPaymentAccount = { accountId ->
+                                    onboardingViewModel.onUserInteraction()
+                                    orderCreationViewModel.selectPaymentAccount(accountId)
+                                },
+                                onUpdatePaymentReceivedAmount = { raw ->
+                                    onboardingViewModel.onUserInteraction()
+                                    orderCreationViewModel.updatePaymentReceivedAmount(raw)
+                                },
+                                onUpdatePaymentChangeAmount = { raw ->
+                                    onboardingViewModel.onUserInteraction()
+                                    orderCreationViewModel.updatePaymentChangeAmount(raw)
+                                },
+                                onUpdatePaymentNotes = { raw ->
+                                    onboardingViewModel.onUserInteraction()
+                                    orderCreationViewModel.updatePaymentNotes(raw)
+                                },
+                                onRegeneratePaymentIdempotencyKey = {
+                                    onboardingViewModel.onUserInteraction()
+                                    orderCreationViewModel.regeneratePaymentIdempotencyKey()
+                                },
+                                onSubmitCashPayment = {
+                                    onboardingViewModel.onUserInteraction()
+                                    orderCreationViewModel.submitCashPayment()
+                                },
+                                onDismissPaymentFeedback = {
+                                    onboardingViewModel.onUserInteraction()
+                                    orderCreationViewModel.dismissPaymentFeedback()
                                 },
                                 onOpenCreateOrder = {
                                     onboardingViewModel.onUserInteraction()

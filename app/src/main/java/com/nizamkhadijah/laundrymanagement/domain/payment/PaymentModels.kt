@@ -1,6 +1,8 @@
 package com.nizamkhadijah.laundrymanagement.domain.payment
 
 import com.nizamkhadijah.laundrymanagement.domain.model.UserRole
+import com.nizamkhadijah.laundrymanagement.domain.order.OrderStatus
+import com.nizamkhadijah.laundrymanagement.domain.order.PaymentStatus
 
 enum class FinancialAccountType {
     CASH,
@@ -436,6 +438,38 @@ data class PaymentHistoryQuery(
         const val DEFAULT_HISTORY_PAGE_SIZE = 50
         const val MAX_HISTORY_PAGE_SIZE = 200
     }
+}
+
+/**
+ * Authoritative per-order payment summary resolved inside an authorized Room transaction.
+ *
+ * Formulas match `PaymentPostingCoordinator` and `PaymentOrderAllocationDao`:
+ * - [netPaidAmount]: `computeNetPaidForOrderSync` (`CONFIRMED` allocations on `CONFIRMED` payments
+ *   minus `PAID` refunds linked to allocations).
+ * - [activeReservedAmount]: `sumActiveReservedForOrderSync` (`PENDING` + `CONFIRMED` allocations
+ *   on `PENDING` + `CONFIRMED` payments).
+ * - [paidRefundsAmount]: `sumPaidRefundsForOrderSync` (all `PAID` refunds for the order).
+ * - [collectibleCeilingAmount]: `grandTotal + paidRefundsAmount` (ceiling enforced in
+ *   `PaymentPostingCoordinator.validateAllocationTargetsSync`).
+ * - [outstandingAmount]: `0L` when [orderStatus] is `CANCELLED`; otherwise
+ *   `(collectibleCeilingAmount - activeReservedAmount).coerceAtLeast(0L)`.
+ */
+data class OrderPaymentSummary(
+    val orderId: String,
+    val businessId: String,
+    val orderStatus: OrderStatus,
+    val paymentStatus: PaymentStatus,
+    val grandTotal: Long,
+    val netPaidAmount: Long,
+    val activeReservedAmount: Long,
+    val paidRefundsAmount: Long,
+    val collectibleCeilingAmount: Long,
+    val outstandingAmount: Long
+) {
+    val canReceivePayment: Boolean
+        get() = orderStatus != OrderStatus.CANCELLED &&
+            paymentStatus != PaymentStatus.PAID &&
+            outstandingAmount > 0L
 }
 
 enum class PaymentAuthFailureReason {

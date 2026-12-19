@@ -36,6 +36,7 @@ import com.nizamkhadijah.laundrymanagement.domain.order.OrderReadRepository
 import com.nizamkhadijah.laundrymanagement.domain.order.OrderStatus
 import com.nizamkhadijah.laundrymanagement.domain.order.OrderSummaryItem
 import com.nizamkhadijah.laundrymanagement.domain.order.ResolvedOrderItemMaster
+import com.nizamkhadijah.laundrymanagement.domain.payment.PaymentRepository
 import com.nizamkhadijah.laundrymanagement.domain.production.CanonicalMediumStage
 import com.nizamkhadijah.laundrymanagement.domain.production.HandoverPolicyStore
 import com.nizamkhadijah.laundrymanagement.domain.production.OrderHandoverModel
@@ -75,7 +76,8 @@ class OrderCreationViewModel(
     private val userPermissionRepository: UserPermissionRepository? = null,
     private val qualityControlRepository: QualityControlRepository? = null,
     private val orderHandoverRepository: OrderHandoverRepository? = null,
-    private val handoverPolicyStore: HandoverPolicyStore? = null
+    private val handoverPolicyStore: HandoverPolicyStore? = null,
+    private val paymentRepository: PaymentRepository? = null
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(OrderCreationUiState())
@@ -132,6 +134,17 @@ class OrderCreationViewModel(
                     handoverCoordinator.loadHandoverSummaryForOrder(mutatedOrderId)
                 }
             }
+        )
+    }
+
+    private val paymentCoordinator by lazy {
+        OrderPaymentCoordinator(
+            scope = viewModelScope,
+            uiState = _uiState,
+            paymentRepository = paymentRepository,
+            orderReadRepository = orderReadRepository,
+            uuidProvider = uuidProvider,
+            onOrdersListRefreshNeeded = { refreshOrdersList() }
         )
     }
 
@@ -244,10 +257,12 @@ class OrderCreationViewModel(
         stageMutationInFlight = false
         qcCoordinator.cancelMutationsForOrderSwitch()
         handoverCoordinator.cancelMutationsForOrderSwitch()
+        paymentCoordinator.cancelMutationsForOrderSwitch()
         loadOrderDetail(orderId)
         loadOrderProductionProgress(orderId)
         qcCoordinator.loadQualityChecksForOrder(orderId)
         handoverCoordinator.loadHandoverSummaryForOrder(orderId)
+        paymentCoordinator.loadPaymentSummaryForOrder(orderId)
     }
 
     fun closeOrderDetail() {
@@ -260,6 +275,7 @@ class OrderCreationViewModel(
         stageMutationInFlight = false
         qcCoordinator.cancelAndResetAll()
         handoverCoordinator.cancelAndResetAll()
+        paymentCoordinator.cancelAndResetAll()
         _uiState.update {
             it.copy(
                 selectedOrderId = null,
@@ -319,7 +335,18 @@ class OrderCreationViewModel(
                 cancellingHandoverId = null,
                 handoverActionError = null,
                 handoverActionSuccessMessage = null,
-                lastFailedHandoverAction = null
+                lastFailedHandoverAction = null,
+                isPaymentAvailable = false,
+                orderPaymentSummary = null,
+                isPaymentSummaryLoading = false,
+                paymentSummaryLoadError = null,
+                isPaymentPermissionDenied = false,
+                paymentSummaryLoadedForOrderId = null,
+                canReceivePayment = false,
+                receiveCashPaymentDialog = null,
+                isSubmittingPayment = false,
+                paymentActionError = null,
+                paymentActionSuccessMessage = null
             )
         }
     }
@@ -327,6 +354,7 @@ class OrderCreationViewModel(
     fun retryOrderDetail() {
         val orderId = _uiState.value.selectedOrderId ?: return
         loadOrderDetail(orderId)
+        paymentCoordinator.loadPaymentSummaryForOrder(orderId)
     }
 
     fun retryOrderProductionProgress() {
@@ -409,6 +437,25 @@ class OrderCreationViewModel(
 
     fun retryFailedHandoverAction() = handoverCoordinator.retryFailedHandoverAction()
     fun dismissHandoverFeedback() = handoverCoordinator.dismissHandoverFeedback()
+
+    fun retryOrderPaymentSummary() {
+        val current = _uiState.value
+        if (!current.isOrderDetailVisible) return
+        val orderId = current.selectedOrderId?.takeIf { it.isNotBlank() } ?: return
+        paymentCoordinator.loadPaymentSummaryForOrder(orderId)
+    }
+
+    fun openReceiveCashPaymentDialog() = paymentCoordinator.openReceiveCashPaymentDialog()
+    fun retryLoadCashPaymentOptions() = paymentCoordinator.retryLoadCashPaymentOptions()
+    fun dismissReceiveCashPaymentDialog() = paymentCoordinator.dismissReceiveCashPaymentDialog()
+    fun selectPaymentMethod(methodId: String) = paymentCoordinator.selectPaymentMethod(methodId)
+    fun selectPaymentAccount(accountId: String) = paymentCoordinator.selectPaymentAccount(accountId)
+    fun updatePaymentReceivedAmount(raw: String) = paymentCoordinator.updateReceivedAmount(raw)
+    fun updatePaymentChangeAmount(raw: String) = paymentCoordinator.updateChangeAmount(raw)
+    fun updatePaymentNotes(raw: String) = paymentCoordinator.updatePaymentNotes(raw)
+    fun regeneratePaymentIdempotencyKey() = paymentCoordinator.regeneratePaymentIdempotencyKey()
+    fun submitCashPayment() = paymentCoordinator.submitCashPayment()
+    fun dismissPaymentFeedback() = paymentCoordinator.dismissPaymentFeedback()
 
     fun startProductionStage(stageId: String) {
         executeProductionStageTransition(
@@ -1967,6 +2014,7 @@ class OrderCreationViewModel(
         stageMutationInFlight = false
         qcCoordinator.cancelAndResetAll()
         handoverCoordinator.cancelAndResetAll()
+        paymentCoordinator.cancelAndResetAll()
         _uiState.value = OrderCreationUiState()
     }
 
@@ -1983,6 +2031,7 @@ class OrderCreationViewModel(
         stageMutationInFlight = false
         qcCoordinator.cancelAndResetAll()
         handoverCoordinator.cancelAndResetAll()
+        paymentCoordinator.cancelAndResetAll()
         super.onCleared()
     }
 
@@ -2530,7 +2579,8 @@ class OrderCreationViewModel(
         private val userPermissionRepositoryProvider: (() -> UserPermissionRepository)? = null,
         private val qualityControlRepositoryProvider: (() -> QualityControlRepository)? = null,
         private val orderHandoverRepositoryProvider: (() -> OrderHandoverRepository)? = null,
-        private val handoverPolicyStoreProvider: (() -> HandoverPolicyStore)? = null
+        private val handoverPolicyStoreProvider: (() -> HandoverPolicyStore)? = null,
+        private val paymentRepositoryProvider: (() -> PaymentRepository)? = null
     ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T {
@@ -2547,7 +2597,8 @@ class OrderCreationViewModel(
                 userPermissionRepository = userPermissionRepositoryProvider?.invoke(),
                 qualityControlRepository = qualityControlRepositoryProvider?.invoke(),
                 orderHandoverRepository = orderHandoverRepositoryProvider?.invoke(),
-                handoverPolicyStore = handoverPolicyStoreProvider?.invoke()
+                handoverPolicyStore = handoverPolicyStoreProvider?.invoke(),
+                paymentRepository = paymentRepositoryProvider?.invoke()
             ) as T
         }
     }

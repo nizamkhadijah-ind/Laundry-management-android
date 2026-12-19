@@ -171,6 +171,13 @@ fun OrderDetailScreen(
                         uiState.canCancelHandover ||
                         uiState.handoverActionError != null ||
                         uiState.handoverActionSuccessMessage != null
+                    val showPaymentSection = uiState.isPaymentAvailable ||
+                        uiState.isPaymentSummaryLoading ||
+                        uiState.paymentSummaryLoadError != null ||
+                        uiState.isPaymentPermissionDenied ||
+                        uiState.orderPaymentSummary != null ||
+                        uiState.paymentActionError != null ||
+                        uiState.paymentActionSuccessMessage != null
                     if (isWideTablet) {
                         item(key = "order_detail_tablet_body") {
                             Row(
@@ -226,6 +233,13 @@ fun OrderDetailScreen(
                                         )
                                     }
                                     CostSummaryCard(detail = detail)
+                                    if (showPaymentSection) {
+                                        OrderPaymentSummaryCard(
+                                            detail = detail,
+                                            uiState = uiState,
+                                            actions = qcActions
+                                        )
+                                    }
                                     OrderNotesCard(notes = detail.notes)
                                     OrderTimestampsCard(detail = detail)
                                 }
@@ -281,6 +295,15 @@ fun OrderDetailScreen(
                         }
                         item(key = "order_detail_cost") {
                             CostSummaryCard(detail = detail)
+                        }
+                        if (showPaymentSection) {
+                            item(key = "order_detail_payment") {
+                                OrderPaymentSummaryCard(
+                                    detail = detail,
+                                    uiState = uiState,
+                                    actions = qcActions
+                                )
+                            }
                         }
                         item(key = "order_detail_notes") {
                             OrderNotesCard(notes = detail.notes)
@@ -341,6 +364,14 @@ fun OrderDetailScreen(
         CancelHandoverDialog(
             dialog = cancelDialog,
             isCancelling = uiState.cancellingHandoverId != null,
+            actions = qcActions
+        )
+    }
+
+    uiState.receiveCashPaymentDialog?.let { paymentDialog ->
+        ReceiveCashPaymentDialog(
+            dialog = paymentDialog,
+            isSubmitting = uiState.isSubmittingPayment,
             actions = qcActions
         )
     }

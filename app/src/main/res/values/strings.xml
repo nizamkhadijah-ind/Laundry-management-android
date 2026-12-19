@@ -1027,4 +1027,42 @@
     <string name="finance_access_denied_title">Akses Keuangan Ditolak</string>
     <string name="finance_access_denied_desc">Menu Keuangan hanya tersedia untuk akun Pemilik (Owner) aktif dengan sesi yang sah.</string>
     <string name="finance_access_denied_back">Kembali ke Beranda</string>
+
+    <!-- M5-PAY-02 Penerimaan Pembayaran Tunai pada Detail Pesanan -->
+    <string name="order_detail_payment_section_title">Pembayaran</string>
+    <string name="order_detail_payment_loading">Memuat ringkasan pembayaran…</string>
+    <string name="order_detail_payment_error_title">Gagal Memuat Pembayaran</string>
+    <string name="order_detail_payment_grand_total_label">Total Tagihan</string>
+    <string name="order_detail_payment_net_paid_label">Sudah Dibayar (Bersih)</string>
+    <string name="order_detail_payment_reserved_label">Alokasi Aktif</string>
+    <string name="order_detail_payment_refunded_label">Refund Dibayar</string>
+    <string name="order_detail_payment_outstanding_label">Sisa Tagihan</string>
+    <string name="order_detail_payment_paid_badge">Pesanan sudah lunas.</string>
+    <string name="order_detail_payment_cancelled_badge">Pesanan dibatalkan dan tidak dapat menerima pembayaran.</string>
+    <string name="order_detail_payment_receive_cta">Terima Pembayaran</string>
+    <string name="order_detail_payment_dismiss_feedback">Tutup</string>
+    <string name="order_detail_payment_permission_note">Anda tidak memiliki izin menerima pembayaran.</string>
+
+    <string name="receive_payment_dialog_title">Terima Pembayaran Tunai</string>
+    <string name="receive_payment_cash_only_badge">Tunai Saja</string>
+    <string name="receive_payment_cash_only_notice">Untuk saat ini hanya pembayaran tunai yang tersedia pada Detail Pesanan.</string>
+    <string name="receive_payment_outstanding_info">Sisa tagihan (info): %1$s</string>
+    <string name="receive_payment_options_loading">Memuat metode &amp; akun kas aktif…</string>
+    <string name="receive_payment_method_label">Metode Pembayaran Tunai *</string>
+    <string name="receive_payment_account_label">Akun Kas Tujuan *</string>
+    <string name="receive_payment_amount_label">Nominal Diterima (Rp) *</string>
+    <string name="receive_payment_amount_placeholder">Contoh: 50000</string>
+    <string name="receive_payment_change_label">Nominal Kembalian (Rp, Opsional)</string>
+    <string name="receive_payment_change_placeholder">0</string>
+    <string name="receive_payment_notes_label">Catatan (Opsional)</string>
+    <string name="receive_payment_notes_placeholder">Contoh: Diterima di kasir…</string>
+    <string name="receive_payment_preview_title">Ringkasan Alokasi</string>
+    <string name="receive_payment_preview_net_allocated">Diterapkan ke pesanan (bersih)</string>
+    <string name="receive_payment_preview_change">Kembalian (tidak masuk alokasi)</string>
+    <string name="receive_payment_preview_remaining">Perkiraan sisa setelah bayar</string>
+    <string name="receive_payment_submit_cta">Simpan Pembayaran</string>
+    <string name="receive_payment_submitting">Menyimpan…</string>
+    <string name="receive_payment_cancel_cta">Batal</string>
+    <string name="receive_payment_retry_options">Coba Muat Ulang</string>
+    <string name="receive_payment_regen_key">Gunakan Kunci Baru</string>
 </resources>

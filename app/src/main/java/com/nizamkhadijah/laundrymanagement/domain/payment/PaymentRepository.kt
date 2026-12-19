@@ -31,6 +31,11 @@ interface PaymentRepository {
         requestedBusinessId: String? = null
     ): PaymentReadResult<List<FinancialAccountBalance>>
 
+    suspend fun getOrderPaymentSummary(
+        orderId: String,
+        requestedBusinessId: String? = null
+    ): PaymentReadResult<OrderPaymentSummary>
+
     suspend fun createSettlementWithPayments(
         request: CreateSettlementWithPaymentsRequest
     ): PaymentMutationResult<PaymentSettlementDetail>

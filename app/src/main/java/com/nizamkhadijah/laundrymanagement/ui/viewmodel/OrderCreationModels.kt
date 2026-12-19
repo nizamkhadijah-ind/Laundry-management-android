@@ -12,6 +12,8 @@ import com.nizamkhadijah.laundrymanagement.domain.order.CreatedOrder
 import com.nizamkhadijah.laundrymanagement.domain.order.OrderDetail
 import com.nizamkhadijah.laundrymanagement.domain.order.OrderStatus
 import com.nizamkhadijah.laundrymanagement.domain.order.OrderSummaryItem
+import com.nizamkhadijah.laundrymanagement.domain.order.PaymentStatus
+import com.nizamkhadijah.laundrymanagement.domain.payment.OrderPaymentSummary
 import com.nizamkhadijah.laundrymanagement.domain.production.OrderHandoverModel
 import com.nizamkhadijah.laundrymanagement.domain.production.OrderItemHandoverRemaining
 import com.nizamkhadijah.laundrymanagement.domain.production.OrderItemProductionStageModel
@@ -114,6 +116,17 @@ data class OrderCreationUiState(
     val handoverActionError: String? = null,
     val handoverActionSuccessMessage: String? = null,
     val lastFailedHandoverAction: HandoverRetryableAction? = null,
+    val isPaymentAvailable: Boolean = false,
+    val orderPaymentSummary: OrderPaymentSummary? = null,
+    val isPaymentSummaryLoading: Boolean = false,
+    val paymentSummaryLoadError: String? = null,
+    val isPaymentPermissionDenied: Boolean = false,
+    val paymentSummaryLoadedForOrderId: String? = null,
+    val canReceivePayment: Boolean = false,
+    val receiveCashPaymentDialog: ReceiveCashPaymentDialogState? = null,
+    val isSubmittingPayment: Boolean = false,
+    val paymentActionError: String? = null,
+    val paymentActionSuccessMessage: String? = null,
     val activeBusinessId: String = "",
     val activeActorId: String = "",
     val activeActorRole: UserRole? = null,
@@ -159,4 +172,19 @@ data class OrderCreationUiState(
             draftItems.all { it.serviceId != null && it.inputErrorMessage == null } &&
             previewPlan != null &&
             previewErrorMessage == null
+
+    val canShowReceivePaymentButton: Boolean
+        get() {
+            val detail = selectedOrderDetail ?: return false
+            val summary = orderPaymentSummary ?: return false
+            return isOrderDetailVisible &&
+                !isOrderDetailLoading &&
+                !isPaymentSummaryLoading &&
+                !isPaymentPermissionDenied &&
+                canReceivePayment &&
+                summary.orderId == detail.id &&
+                detail.orderStatus != OrderStatus.CANCELLED &&
+                detail.paymentStatus != PaymentStatus.PAID &&
+                summary.canReceivePayment
+        }
 }

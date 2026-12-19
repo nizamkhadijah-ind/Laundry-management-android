@@ -29,7 +29,10 @@ import com.nizamkhadijah.laundrymanagement.domain.payment.EmployeePaymentCompone
 import com.nizamkhadijah.laundrymanagement.domain.payment.EmployeePaymentSettlementProjection
 import com.nizamkhadijah.laundrymanagement.domain.payment.FinancialAccountBalance
 import com.nizamkhadijah.laundrymanagement.domain.payment.FinancialAccountSummary
+import com.nizamkhadijah.laundrymanagement.domain.order.OrderStatus
+import com.nizamkhadijah.laundrymanagement.domain.order.PaymentStatus
 import com.nizamkhadijah.laundrymanagement.domain.payment.OrderAllocationStatus
+import com.nizamkhadijah.laundrymanagement.domain.payment.OrderPaymentSummary
 import com.nizamkhadijah.laundrymanagement.domain.payment.PaymentAuthFailureReason
 import com.nizamkhadijah.laundrymanagement.domain.payment.PaymentAuthorizationActor
 import com.nizamkhadijah.laundrymanagement.domain.payment.PaymentCanonicalPayloadHasher
@@ -217,6 +220,72 @@ class PaymentRepositoryImpl internal constructor(
             )
         }
         PaymentReadResult.Success(balances)
+    }
+
+    override suspend fun getOrderPaymentSummary(
+        orderId: String,
+        requestedBusinessId: String?
+    ): PaymentReadResult<OrderPaymentSummary> {
+        val normalizedOrderId = orderId.trim()
+        if (normalizedOrderId.isEmpty()) {
+            return PaymentReadResult.ValidationFailure(
+                field = "order_id",
+                message = "ID pesanan wajib diisi."
+            )
+        }
+        return executeAuthorizedRead(
+            requestedBusinessId = requestedBusinessId,
+            policy = PaymentAccessPolicy.RECEIVE_PAYMENT
+        ) { actor ->
+            val order = paymentDao.getOrderByIdInBusinessSync(actor.businessId, normalizedOrderId)
+                ?: return@executeAuthorizedRead PaymentReadResult.NotFound(
+                    entityType = "order",
+                    entityId = normalizedOrderId,
+                    message = "Pesanan tidak ditemukan pada bisnis ini."
+                )
+            val orderStatus = runCatching { OrderStatus.fromStorage(order.orderStatus) }.getOrElse {
+                return@executeAuthorizedRead PaymentReadResult.DatabaseFailure(
+                    message = "Status pesanan tidak valid."
+                )
+            }
+            val paymentStatus = runCatching { PaymentStatus.fromStorage(order.paymentStatus) }.getOrElse {
+                return@executeAuthorizedRead PaymentReadResult.DatabaseFailure(
+                    message = "Status pembayaran pesanan tidak valid."
+                )
+            }
+            val activeReserved = paymentOrderAllocationDao.sumActiveReservedForOrderSync(
+                businessId = actor.businessId,
+                orderId = order.id
+            )
+            val paidRefunds = paymentOrderAllocationDao.sumPaidRefundsForOrderSync(
+                businessId = actor.businessId,
+                orderId = order.id
+            )
+            val netPaid = paymentOrderAllocationDao.computeNetPaidForOrderSync(
+                businessId = actor.businessId,
+                orderId = order.id
+            )
+            val collectibleCeiling = order.grandTotal + paidRefunds
+            val outstanding = if (orderStatus == OrderStatus.CANCELLED) {
+                0L
+            } else {
+                (collectibleCeiling - activeReserved).coerceAtLeast(0L)
+            }
+            PaymentReadResult.Success(
+                OrderPaymentSummary(
+                    orderId = order.id,
+                    businessId = actor.businessId,
+                    orderStatus = orderStatus,
+                    paymentStatus = paymentStatus,
+                    grandTotal = order.grandTotal,
+                    netPaidAmount = netPaid,
+                    activeReservedAmount = activeReserved,
+                    paidRefundsAmount = paidRefunds,
+                    collectibleCeilingAmount = collectibleCeiling,
+                    outstandingAmount = outstanding
+                )
+            )
+        }
     }
 
     override suspend fun createSettlementWithPayments(
