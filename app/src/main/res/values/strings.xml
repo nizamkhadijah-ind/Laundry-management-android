@@ -89,8 +89,12 @@
     <string name="finance_metric_auth_error_desc">Data hanya tersedia untuk akun Pemilik (Owner) aktif dengan sesi sah.</string>
     <string name="finance_metric_error_database_fallback">Gagal membaca data keuangan dari database lokal.</string>
     <string name="finance_metric_retry">Coba Lagi</string>
-    <string name="finance_readonly_empty_title">Fitur Transaksi Keuangan Belum Aktif</string>
-    <string name="finance_readonly_empty_desc">Ringkasan saldo kas dan pembayaran menunggu konfirmasi ditampilkan secara baca-saja. Pencatatan pengeluaran, laporan, grafik, ekspor, dan konfirmasi pembayaran non-tunai belum tersedia pada tahap ini.</string>
+    <string name="finance_info_summary_title">Penjelasan Ringkasan Keuangan</string>
+    <string name="finance_info_cash_label">Saldo Kas Saat Ini</string>
+    <string name="finance_info_cash_desc">Jumlah saldo akhir dari seluruh akun kas aktif bertipe tunai (CASH) berdasarkan buku kas lokal. Akun bank dan jenis akun lainnya tidak dimasukkan.</string>
+    <string name="finance_info_pending_label">Pembayaran Menunggu Konfirmasi</string>
+    <string name="finance_info_pending_desc">Jumlah seluruh catatan pembayaran berstatus menunggu konfirmasi (PENDING) yang belum dibukukan ke saldo akhir.</string>
+    <string name="finance_info_readonly_note">Ringkasan ini bersifat baca-saja dan dimuat ulang otomatis saat halaman Keuangan dibuka atau aplikasi kembali aktif. Pencatatan pembayaran dilakukan melalui alur pesanan.</string>
 
     <!-- Lainnya & Pengaturan -->
     <string name="more_title">Lainnya</string>

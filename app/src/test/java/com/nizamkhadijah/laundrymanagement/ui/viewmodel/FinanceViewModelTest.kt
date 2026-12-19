@@ -70,7 +70,7 @@ class FinanceViewModelTest {
         )
         val viewModel = FinanceViewModel(repo)
 
-        viewModel.ensureLoaded()
+        viewModel.refresh()
         advanceUntilIdle()
 
         assertEquals(
@@ -92,7 +92,7 @@ class FinanceViewModelTest {
         )
         val viewModel = FinanceViewModel(repo)
 
-        viewModel.ensureLoaded()
+        viewModel.refresh()
         advanceUntilIdle()
 
         assertEquals(
@@ -122,7 +122,7 @@ class FinanceViewModelTest {
         )
         val viewModel = FinanceViewModel(repo)
 
-        viewModel.ensureLoaded()
+        viewModel.refresh()
         advanceUntilIdle()
 
         assertEquals(
@@ -142,7 +142,7 @@ class FinanceViewModelTest {
         )
         val viewModel = FinanceViewModel(repo)
 
-        viewModel.ensureLoaded()
+        viewModel.refresh()
         advanceUntilIdle()
 
         assertEquals(
@@ -163,7 +163,7 @@ class FinanceViewModelTest {
         )
         val viewModel = FinanceViewModel(repo)
 
-        viewModel.ensureLoaded()
+        viewModel.refresh()
         advanceUntilIdle()
 
         assertEquals(
@@ -182,7 +182,7 @@ class FinanceViewModelTest {
         )
         val viewModel = FinanceViewModel(repo)
 
-        viewModel.ensureLoaded()
+        viewModel.refresh()
         advanceUntilIdle()
 
         val state = viewModel.uiState.value.cashBalanceState
@@ -202,7 +202,7 @@ class FinanceViewModelTest {
         )
         val viewModel = FinanceViewModel(repo)
 
-        viewModel.ensureLoaded()
+        viewModel.refresh()
         advanceUntilIdle()
 
         val state = viewModel.uiState.value.cashBalanceState
@@ -235,7 +235,7 @@ class FinanceViewModelTest {
             )
             val viewModel = FinanceViewModel(repo)
 
-            viewModel.ensureLoaded()
+            viewModel.refresh()
             advanceUntilIdle()
 
             assertEquals(1, repo.historyQueries.size)
@@ -259,7 +259,7 @@ class FinanceViewModelTest {
             )
         )
         val authVm = FinanceViewModel(authRepo)
-        authVm.ensureLoaded()
+        authVm.refresh()
         advanceUntilIdle()
 
         val authState = authVm.uiState.value.pendingPaymentsState
@@ -270,7 +270,7 @@ class FinanceViewModelTest {
             historyResult = PaymentReadResult.DatabaseFailure("DB error pending")
         )
         val dbVm = FinanceViewModel(dbRepo)
-        dbVm.ensureLoaded()
+        dbVm.refresh()
         advanceUntilIdle()
 
         val dbState = dbVm.uiState.value.pendingPaymentsState
@@ -288,7 +288,7 @@ class FinanceViewModelTest {
         )
         val viewModel = FinanceViewModel(repo)
 
-        viewModel.ensureLoaded()
+        viewModel.refresh()
         advanceUntilIdle()
 
         assertEquals(
@@ -324,35 +324,216 @@ class FinanceViewModelTest {
     }
 
     @Test
-    fun `ensureLoaded prevents duplicate queries and resetForSessionChange clears state`() = runTest(testDispatcher) {
-        val gate = CompletableDeferred<Unit>()
+    fun `retryCashBalance reloads only cash metric without touching pending metric`() = runTest(testDispatcher) {
         val repo = FakeFinancePaymentRepository(
-            accountsGate = gate,
-            accountsResult = PaymentReadResult.Success(
-                listOf(accountBalance("acc-1", FinancialAccountType.CASH, currentBalance = 10_000L))
+            accountsResult = PaymentReadResult.DatabaseFailure("Cash read failed"),
+            historyResult = PaymentReadResult.Success(
+                PaymentHistoryPage(
+                    businessId = "biz-1",
+                    limit = 1,
+                    offset = 0,
+                    totalCount = 4,
+                    items = listOf(fakePendingPayment("p-4"))
+                )
             )
         )
         val viewModel = FinanceViewModel(repo)
 
-        viewModel.ensureLoaded()
-        viewModel.ensureLoaded()
-        viewModel.ensureLoaded()
+        viewModel.refresh()
+        advanceUntilIdle()
+
+        assertTrue(viewModel.uiState.value.cashBalanceState is CashBalanceMetricState.Error)
+        assertEquals(
+            PendingPaymentsMetricState.Success(totalCount = 4),
+            viewModel.uiState.value.pendingPaymentsState
+        )
+        assertEquals(1, repo.accountsCallCount)
+        assertEquals(1, repo.historyQueries.size)
+
+        repo.accountsResult = PaymentReadResult.Success(
+            listOf(accountBalance("acc-1", FinancialAccountType.CASH, currentBalance = 225_000L))
+        )
+        viewModel.retryCashBalance()
+        advanceUntilIdle()
+
+        assertEquals(2, repo.accountsCallCount)
+        assertEquals(1, repo.historyQueries.size)
+        assertEquals(
+            CashBalanceMetricState.Success(totalCashBalance = 225_000L, activeCashAccountCount = 1),
+            viewModel.uiState.value.cashBalanceState
+        )
+        assertEquals(
+            PendingPaymentsMetricState.Success(totalCount = 4),
+            viewModel.uiState.value.pendingPaymentsState
+        )
+    }
+
+    @Test
+    fun `refresh reloads both metrics shows Loading instead of stale values and resetForSessionChange clears state`() = runTest(testDispatcher) {
+        val secondAccountsGate = CompletableDeferred<Unit>()
+        val secondPendingGate = CompletableDeferred<Unit>()
+        var accountsAttempt = 0
+        var pendingAttempt = 0
+
+        val repo = FakeFinancePaymentRepository(
+            accountsHandler = {
+                accountsAttempt += 1
+                if (accountsAttempt == 2) {
+                    secondAccountsGate.await()
+                    PaymentReadResult.Success(
+                        listOf(accountBalance("acc-1", FinancialAccountType.CASH, currentBalance = 175_000L))
+                    )
+                } else {
+                    PaymentReadResult.Success(
+                        listOf(accountBalance("acc-1", FinancialAccountType.CASH, currentBalance = 100_000L))
+                    )
+                }
+            },
+            historyHandler = {
+                pendingAttempt += 1
+                if (pendingAttempt == 2) {
+                    secondPendingGate.await()
+                    PaymentReadResult.Success(
+                        PaymentHistoryPage(
+                            businessId = "biz-1",
+                            limit = 1,
+                            offset = 0,
+                            totalCount = 3,
+                            items = listOf(fakePendingPayment("p-3"))
+                        )
+                    )
+                } else {
+                    PaymentReadResult.Success(
+                        PaymentHistoryPage(
+                            businessId = "biz-1",
+                            limit = 1,
+                            offset = 0,
+                            totalCount = 1,
+                            items = listOf(fakePendingPayment("p-1"))
+                        )
+                    )
+                }
+            }
+        )
+        val viewModel = FinanceViewModel(repo)
+
+        viewModel.refresh()
+        advanceUntilIdle()
+        assertEquals(
+            CashBalanceMetricState.Success(totalCashBalance = 100_000L, activeCashAccountCount = 1),
+            viewModel.uiState.value.cashBalanceState
+        )
+        assertEquals(
+            PendingPaymentsMetricState.Success(totalCount = 1),
+            viewModel.uiState.value.pendingPaymentsState
+        )
+
+        // Second refresh must clear stale success values to Loading while in-flight.
+        viewModel.refresh()
         assertEquals(CashBalanceMetricState.Loading, viewModel.uiState.value.cashBalanceState)
         assertEquals(PendingPaymentsMetricState.Loading, viewModel.uiState.value.pendingPaymentsState)
 
-        gate.complete(Unit)
+        secondAccountsGate.complete(Unit)
+        secondPendingGate.complete(Unit)
         advanceUntilIdle()
-        assertEquals(1, repo.accountsCallCount)
-        assertEquals(1, repo.historyQueries.size)
+        assertEquals(2, repo.accountsCallCount)
+        assertEquals(2, repo.historyQueries.size)
+        assertEquals(
+            CashBalanceMetricState.Success(totalCashBalance = 175_000L, activeCashAccountCount = 1),
+            viewModel.uiState.value.cashBalanceState
+        )
+        assertEquals(
+            PendingPaymentsMetricState.Success(totalCount = 3),
+            viewModel.uiState.value.pendingPaymentsState
+        )
 
         viewModel.resetForSessionChange()
         assertEquals(CashBalanceMetricState.Loading, viewModel.uiState.value.cashBalanceState)
         assertEquals(PendingPaymentsMetricState.Loading, viewModel.uiState.value.pendingPaymentsState)
 
-        viewModel.ensureLoaded()
+        viewModel.refresh()
         advanceUntilIdle()
-        assertEquals(2, repo.accountsCallCount)
-        assertEquals(2, repo.historyQueries.size)
+        assertEquals(3, repo.accountsCallCount)
+        assertEquals(3, repo.historyQueries.size)
+    }
+
+    @Test
+    fun `stale slow query result never overwrites newer refresh result`() = runTest(testDispatcher) {
+        val slowCashGate = CompletableDeferred<Unit>()
+        val slowPendingGate = CompletableDeferred<Unit>()
+        var cashCall = 0
+        var pendingCall = 0
+
+        val repo = FakeFinancePaymentRepository(
+            accountsHandler = {
+                val callIndex = ++cashCall
+                if (callIndex == 1) {
+                    slowCashGate.await()
+                    PaymentReadResult.Success(
+                        listOf(accountBalance("acc-1", FinancialAccountType.CASH, currentBalance = 50_000L))
+                    )
+                } else {
+                    PaymentReadResult.Success(
+                        listOf(accountBalance("acc-1", FinancialAccountType.CASH, currentBalance = 350_000L))
+                    )
+                }
+            },
+            historyHandler = {
+                val callIndex = ++pendingCall
+                if (callIndex == 1) {
+                    slowPendingGate.await()
+                    PaymentReadResult.Success(
+                        PaymentHistoryPage(
+                            businessId = "biz-1",
+                            limit = 1,
+                            offset = 0,
+                            totalCount = 9,
+                            items = listOf(fakePendingPayment("old-9"))
+                        )
+                    )
+                } else {
+                    PaymentReadResult.Success(
+                        PaymentHistoryPage(
+                            businessId = "biz-1",
+                            limit = 1,
+                            offset = 0,
+                            totalCount = 2,
+                            items = listOf(fakePendingPayment("new-2"))
+                        )
+                    )
+                }
+            }
+        )
+        val viewModel = FinanceViewModel(repo)
+
+        // Start slow first request, then immediately trigger newer refresh.
+        viewModel.refresh()
+        testDispatcher.scheduler.runCurrent()
+        viewModel.refresh()
+        advanceUntilIdle()
+
+        assertEquals(
+            CashBalanceMetricState.Success(totalCashBalance = 350_000L, activeCashAccountCount = 1),
+            viewModel.uiState.value.cashBalanceState
+        )
+        assertEquals(
+            PendingPaymentsMetricState.Success(totalCount = 2),
+            viewModel.uiState.value.pendingPaymentsState
+        )
+
+        // Even if the stale first call finishes afterwards, newer state must stay intact.
+        slowCashGate.complete(Unit)
+        slowPendingGate.complete(Unit)
+        advanceUntilIdle()
+
+        assertEquals(
+            CashBalanceMetricState.Success(totalCashBalance = 350_000L, activeCashAccountCount = 1),
+            viewModel.uiState.value.cashBalanceState
+        )
+        assertEquals(
+            PendingPaymentsMetricState.Success(totalCount = 2),
+            viewModel.uiState.value.pendingPaymentsState
+        )
     }
 
     private fun accountBalance(
@@ -422,7 +603,9 @@ class FinanceViewModelTest {
                     items = emptyList()
                 )
             ),
-        private val accountsGate: CompletableDeferred<Unit>? = null
+        private val accountsGate: CompletableDeferred<Unit>? = null,
+        private val accountsHandler: (suspend () -> PaymentReadResult<List<FinancialAccountBalance>>)? = null,
+        private val historyHandler: (suspend (PaymentHistoryQuery) -> PaymentReadResult<PaymentHistoryPage>)? = null
     ) : PaymentRepository {
 
         var accountsCallCount: Int = 0
@@ -435,14 +618,14 @@ class FinanceViewModelTest {
         ): PaymentReadResult<List<FinancialAccountBalance>> {
             accountsCallCount += 1
             accountsGate?.await()
-            return accountsResult
+            return accountsHandler?.invoke() ?: accountsResult
         }
 
         override suspend fun getPaymentHistory(
             query: PaymentHistoryQuery
         ): PaymentReadResult<PaymentHistoryPage> {
             historyQueries.add(query)
-            return historyResult
+            return historyHandler?.invoke(query) ?: historyResult
         }
 
         override fun observeActivePaymentMethods(requestedBusinessId: String?): Flow<PaymentReadResult<List<PaymentMethodSummary>>> =

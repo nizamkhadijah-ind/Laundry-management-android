@@ -86,11 +86,13 @@ class FinanceViewModel(
 
     private var cashLoadJob: Job? = null
     private var pendingLoadJob: Job? = null
-    private var hasRequestedInitialLoad: Boolean = false
 
-    fun ensureLoaded() {
-        if (hasRequestedInitialLoad) return
-        hasRequestedInitialLoad = true
+    /**
+     * Reloads both Finance dashboard metrics whenever the Finance screen becomes active
+     * or returns to foreground. Cancels prior in-flight work and clears visible stale values
+     * by transitioning each metric back to [Loading].
+     */
+    fun refresh() {
         loadAllMetrics()
     }
 
@@ -100,17 +102,14 @@ class FinanceViewModel(
     }
 
     fun retryCashBalance() {
-        hasRequestedInitialLoad = true
         loadCashBalance()
     }
 
     fun retryPendingPayments() {
-        hasRequestedInitialLoad = true
         loadPendingPaymentsCount()
     }
 
     fun resetForSessionChange() {
-        hasRequestedInitialLoad = false
         cashLoadVersion.incrementAndGet()
         pendingLoadVersion.incrementAndGet()
         cashLoadJob?.cancel()

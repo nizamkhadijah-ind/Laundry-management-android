@@ -180,7 +180,7 @@ fun LaundryAppShell(
     orderCreationUiState: OrderCreationUiState = OrderCreationUiState(),
     orderCreationUiActions: OrderCreationUiActions = OrderCreationUiActions(),
     financeUiState: FinanceUiState = FinanceUiState(),
-    onEnsureFinanceLoaded: () -> Unit = {},
+    onRefreshFinance: () -> Unit = {},
     onRetryFinanceCashBalance: () -> Unit = {},
     onRetryFinancePendingPayments: () -> Unit = {},
     databaseProvider: () -> AppDatabase? = { null },
@@ -488,7 +488,7 @@ fun LaundryAppShell(
                         orderCreationUiState = orderCreationUiState,
                         orderCreationUiActions = orderCreationUiActions,
                         financeUiState = financeUiState,
-                        onEnsureFinanceLoaded = onEnsureFinanceLoaded,
+                        onRefreshFinance = onRefreshFinance,
                         onRetryFinanceCashBalance = onRetryFinanceCashBalance,
                         onRetryFinancePendingPayments = onRetryFinancePendingPayments,
                         isSqliteDiagnosticsOpen = isSqliteDiagnosticsVisible,
@@ -600,7 +600,7 @@ fun LaundryAppShell(
                             orderCreationUiState = orderCreationUiState,
                             orderCreationUiActions = orderCreationUiActions,
                             financeUiState = financeUiState,
-                            onEnsureFinanceLoaded = onEnsureFinanceLoaded,
+                            onRefreshFinance = onRefreshFinance,
                             onRetryFinanceCashBalance = onRetryFinanceCashBalance,
                             onRetryFinancePendingPayments = onRetryFinancePendingPayments,
                             isSqliteDiagnosticsOpen = isSqliteDiagnosticsVisible,
@@ -713,7 +713,7 @@ fun LaundryAppShell(
                             orderCreationUiState = orderCreationUiState,
                             orderCreationUiActions = orderCreationUiActions,
                             financeUiState = financeUiState,
-                            onEnsureFinanceLoaded = onEnsureFinanceLoaded,
+                            onRefreshFinance = onRefreshFinance,
                             onRetryFinanceCashBalance = onRetryFinanceCashBalance,
                             onRetryFinancePendingPayments = onRetryFinancePendingPayments,
                             isSqliteDiagnosticsOpen = isSqliteDiagnosticsVisible,
@@ -1042,7 +1042,7 @@ private fun DestinationContentHost(
     orderCreationUiState: OrderCreationUiState,
     orderCreationUiActions: OrderCreationUiActions,
     financeUiState: FinanceUiState,
-    onEnsureFinanceLoaded: () -> Unit,
+    onRefreshFinance: () -> Unit,
     onRetryFinanceCashBalance: () -> Unit,
     onRetryFinancePendingPayments: () -> Unit,
     isSqliteDiagnosticsOpen: Boolean,
@@ -1170,10 +1170,7 @@ private fun DestinationContentHost(
                 if (isFinanceAllowed) {
                     FinanceScreen(
                         uiState = financeUiState,
-                        onEnsureLoaded = {
-                            onUserInteraction()
-                            onEnsureFinanceLoaded()
-                        },
+                        onRefresh = onRefreshFinance,
                         onRetryCashBalance = {
                             onUserInteraction()
                             onRetryFinanceCashBalance()

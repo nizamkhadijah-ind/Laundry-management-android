@@ -786,7 +786,7 @@ class MainActivity : ComponentActivity() {
                             orderCreationUiState = orderCreationState,
                             orderCreationUiActions = orderCreationUiActions,
                             financeUiState = financeUiState,
-                            onEnsureFinanceLoaded = financeViewModel::ensureLoaded,
+                            onRefreshFinance = financeViewModel::refresh,
                             onRetryFinanceCashBalance = financeViewModel::retryCashBalance,
                             onRetryFinancePendingPayments = financeViewModel::retryPendingPayments,
                             databaseProvider = {

@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -20,6 +21,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AccountBalanceWallet
 import androidx.compose.material.icons.outlined.ErrorOutline
+import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.PendingActions
 import androidx.compose.material.icons.outlined.Refresh
@@ -34,7 +36,10 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -43,8 +48,10 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.nizamkhadijah.laundrymanagement.R
-import com.nizamkhadijah.laundrymanagement.ui.components.EmptyStateCard
 import com.nizamkhadijah.laundrymanagement.ui.components.MetricDisplay
 import com.nizamkhadijah.laundrymanagement.ui.theme.LaundryTheme
 import com.nizamkhadijah.laundrymanagement.ui.theme.LocalSemanticColors
@@ -58,12 +65,38 @@ import com.nizamkhadijah.laundrymanagement.ui.viewmodel.PendingPaymentsMetricSta
 fun FinanceScreen(
     modifier: Modifier = Modifier,
     uiState: FinanceUiState = FinanceUiState(),
-    onEnsureLoaded: () -> Unit = {},
+    onRefresh: () -> Unit = {},
     onRetryCashBalance: () -> Unit = {},
     onRetryPendingPayments: () -> Unit = {}
 ) {
+    val currentOnRefresh by rememberUpdatedState(onRefresh)
+    val lifecycleOwner = LocalLifecycleOwner.current
+
+    // Reload once whenever Finance enters composition (initial open or returning from another screen).
     LaunchedEffect(Unit) {
-        onEnsureLoaded()
+        currentOnRefresh()
+    }
+
+    // Reload when the app returns to foreground while Finance is active, without double-fetching on initial resume.
+    DisposableEffect(lifecycleOwner) {
+        var hasLeftForeground = false
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_PAUSE,
+                Lifecycle.Event.ON_STOP -> hasLeftForeground = true
+                Lifecycle.Event.ON_RESUME -> {
+                    if (hasLeftForeground) {
+                        hasLeftForeground = false
+                        currentOnRefresh()
+                    }
+                }
+                else -> Unit
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+        }
     }
 
     BoxWithConstraints(
@@ -152,12 +185,8 @@ fun FinanceScreen(
                 }
             }
 
-            item(key = "finance_empty") {
-                EmptyStateCard(
-                    title = stringResource(R.string.finance_readonly_empty_title),
-                    description = stringResource(R.string.finance_readonly_empty_desc),
-                    icon = Icons.Outlined.AccountBalanceWallet
-                )
+            item(key = "finance_metrics_info") {
+                FinanceMetricsInfoCard()
             }
 
             item(key = "finance_note") {
@@ -424,7 +453,9 @@ private fun MetricErrorContent(
                 OutlinedButton(
                     onClick = onRetry,
                     shape = LaundryTheme.shapes.button,
-                    modifier = Modifier.testTag(retryTestTag)
+                    modifier = Modifier
+                        .heightIn(min = 48.dp)
+                        .testTag(retryTestTag)
                 ) {
                     Icon(
                         imageVector = Icons.Outlined.Refresh,
@@ -436,5 +467,133 @@ private fun MetricErrorContent(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun FinanceMetricsInfoCard() {
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("finance_metrics_info_card"),
+        shape = MaterialTheme.shapes.medium,
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.Info,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(20.dp)
+                )
+                Text(
+                    text = stringResource(R.string.finance_info_summary_title),
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+            }
+
+            BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                val sideBySide = maxWidth >= 520.dp
+                if (sideBySide) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(16.dp),
+                        verticalAlignment = Alignment.Top
+                    ) {
+                        MetricExplanationItem(
+                            icon = Icons.Outlined.AccountBalanceWallet,
+                            iconTint = MaterialTheme.colorScheme.secondary,
+                            label = stringResource(R.string.finance_info_cash_label),
+                            description = stringResource(R.string.finance_info_cash_desc),
+                            modifier = Modifier.weight(1f)
+                        )
+                        VerticalDivider(
+                            color = MaterialTheme.colorScheme.outlineVariant,
+                            modifier = Modifier.height(72.dp)
+                        )
+                        MetricExplanationItem(
+                            icon = Icons.Outlined.PendingActions,
+                            iconTint = LocalSemanticColors.current.warning,
+                            label = stringResource(R.string.finance_info_pending_label),
+                            description = stringResource(R.string.finance_info_pending_desc),
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                } else {
+                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        MetricExplanationItem(
+                            icon = Icons.Outlined.AccountBalanceWallet,
+                            iconTint = MaterialTheme.colorScheme.secondary,
+                            label = stringResource(R.string.finance_info_cash_label),
+                            description = stringResource(R.string.finance_info_cash_desc),
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                        MetricExplanationItem(
+                            icon = Icons.Outlined.PendingActions,
+                            iconTint = LocalSemanticColors.current.warning,
+                            label = stringResource(R.string.finance_info_pending_label),
+                            description = stringResource(R.string.finance_info_pending_desc),
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+                }
+            }
+
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+
+            Text(
+                text = stringResource(R.string.finance_info_readonly_note),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+    }
+}
+
+@Composable
+private fun MetricExplanationItem(
+    icon: ImageVector,
+    iconTint: Color,
+    label: String,
+    description: String,
+    modifier: Modifier = Modifier
+) {
+    Column(
+        modifier = modifier,
+        verticalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = iconTint,
+                modifier = Modifier.size(16.dp)
+            )
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+        }
+        Text(
+            text = description,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
     }
 }
