@@ -241,6 +241,20 @@ abstract class OrderDao {
     @Query("SELECT COUNT(*) FROM orders WHERE business_id = :businessId")
     abstract fun countByBusinessSync(businessId: String): Int
 
+    @Query(
+        """
+        SELECT COUNT(*) FROM orders
+        WHERE business_id = :businessId
+          AND created_at >= :startUtcMillis
+          AND created_at < :endUtcMillis
+        """
+    )
+    abstract fun countCreatedInRangeSync(
+        businessId: String,
+        startUtcMillis: Long,
+        endUtcMillis: Long
+    ): Int
+
     @Query("SELECT COUNT(*) FROM orders")
     abstract suspend fun countAll(): Int
 }

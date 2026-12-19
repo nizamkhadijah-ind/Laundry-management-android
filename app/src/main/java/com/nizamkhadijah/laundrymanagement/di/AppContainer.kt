@@ -21,6 +21,7 @@ import com.nizamkhadijah.laundrymanagement.data.repository.CustomerRepository
 import com.nizamkhadijah.laundrymanagement.data.repository.CustomerRepositoryImpl
 import com.nizamkhadijah.laundrymanagement.data.repository.DeviceRepository
 import com.nizamkhadijah.laundrymanagement.data.repository.DeviceRepositoryImpl
+import com.nizamkhadijah.laundrymanagement.data.repository.HomeDashboardRepositoryImpl
 import com.nizamkhadijah.laundrymanagement.data.repository.OnboardingProgressRepository
 import com.nizamkhadijah.laundrymanagement.data.repository.OnboardingProgressRepositoryImpl
 import com.nizamkhadijah.laundrymanagement.data.repository.OnboardingRepository
@@ -55,6 +56,7 @@ import com.nizamkhadijah.laundrymanagement.data.repository.ProductionTaskReposit
 import com.nizamkhadijah.laundrymanagement.data.repository.ProductionWorkflowRepositoryImpl
 import com.nizamkhadijah.laundrymanagement.data.repository.QualityControlRepositoryImpl
 import com.nizamkhadijah.laundrymanagement.domain.attachment.AttachmentStorageManager
+import com.nizamkhadijah.laundrymanagement.domain.dashboard.HomeDashboardRepository
 import com.nizamkhadijah.laundrymanagement.domain.deposit.CustomerDepositTransferRepository
 import com.nizamkhadijah.laundrymanagement.domain.license.AppPinnedPublicKeyRegistry
 import com.nizamkhadijah.laundrymanagement.domain.license.DefaultH2ClaimsValidator
@@ -271,6 +273,13 @@ class AppContainer(context: Context) {
             sessionStore = processAuthSessionStore,
             documentNumberSequenceAllocator = documentNumberSequenceAllocator,
             jcsCanonicalizer = h2JcsCanonicalizer
+        )
+    }
+
+    val homeDashboardRepository: HomeDashboardRepository by lazy {
+        HomeDashboardRepositoryImpl(
+            database = database,
+            sessionStore = processAuthSessionStore
         )
     }
 

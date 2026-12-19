@@ -234,6 +234,22 @@ abstract class PaymentDao {
 
     @Query(
         """
+        SELECT COALESCE(SUM(net_received_amount), 0) FROM payments
+        WHERE business_id = :businessId
+          AND payment_status = 'CONFIRMED'
+          AND confirmed_at IS NOT NULL
+          AND confirmed_at >= :startUtcMillis
+          AND confirmed_at < :endUtcMillis
+        """
+    )
+    abstract fun sumConfirmedNetReceivedInRangeSync(
+        businessId: String,
+        startUtcMillis: Long,
+        endUtcMillis: Long
+    ): Long
+
+    @Query(
+        """
         SELECT * FROM customers
         WHERE business_id = :businessId
           AND id = :customerId

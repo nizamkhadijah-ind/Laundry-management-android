@@ -36,9 +36,12 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -50,6 +53,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.size
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.nizamkhadijah.laundrymanagement.R
 import com.nizamkhadijah.laundrymanagement.domain.model.DashboardMetricType
 import com.nizamkhadijah.laundrymanagement.domain.model.DashboardSummaryItem
@@ -66,6 +72,9 @@ import com.nizamkhadijah.laundrymanagement.ui.components.StatusIndicator
 import com.nizamkhadijah.laundrymanagement.ui.components.StatusTone
 import com.nizamkhadijah.laundrymanagement.ui.navigation.MainDestination
 import com.nizamkhadijah.laundrymanagement.ui.theme.LaundryTheme
+import com.nizamkhadijah.laundrymanagement.ui.util.M2Formatting
+import com.nizamkhadijah.laundrymanagement.ui.viewmodel.HomeCashInMetricState
+import com.nizamkhadijah.laundrymanagement.ui.viewmodel.HomeOrdersTodayMetricState
 import com.nizamkhadijah.laundrymanagement.ui.viewmodel.HomeUiState
 import com.nizamkhadijah.laundrymanagement.ui.viewmodel.OrderFilter
 import java.time.LocalDate
@@ -83,9 +92,42 @@ fun HomeScreen(
     isFinanceAccessEnabled: Boolean = false,
     isOwnerOnboardingAccessEnabled: Boolean = false,
     onboardingProgressSummary: OnboardingProgressSummary? = null,
-    onOpenOnboardingProgress: (() -> Unit)? = null
+    onOpenOnboardingProgress: (() -> Unit)? = null,
+    refreshSessionKey: String = "",
+    onRefresh: () -> Unit = {},
+    onRetryCashInToday: () -> Unit = {},
+    onRetryOrdersToday: () -> Unit = {}
 ) {
     var showUpcomingOrderDialog by remember { mutableStateOf(false) }
+    val currentOnRefresh by rememberUpdatedState(onRefresh)
+    val lifecycleOwner = LocalLifecycleOwner.current
+
+    // Reload once when Home enters composition or when the active session key changes.
+    LaunchedEffect(refreshSessionKey) {
+        currentOnRefresh()
+    }
+
+    // Reload when the app returns to foreground while Home is active, without double-fetching on initial resume.
+    DisposableEffect(lifecycleOwner) {
+        var hasLeftForeground = false
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_PAUSE,
+                Lifecycle.Event.ON_STOP -> hasLeftForeground = true
+                Lifecycle.Event.ON_RESUME -> {
+                    if (hasLeftForeground) {
+                        hasLeftForeground = false
+                        currentOnRefresh()
+                    }
+                }
+                else -> Unit
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+        }
+    }
 
     val jakartaZone = remember { ZoneId.of("Asia/Jakarta") }
     val formattedDate = remember {
@@ -204,12 +246,16 @@ fun HomeScreen(
                             ) {
                                 SummaryHighlightsSection(
                                     cashTodayItem = cashTodayItem,
+                                    cashInTodayState = uiState.cashInTodayState,
+                                    ordersTodayState = uiState.ordersTodayState,
                                     onOpenFinance = {
                                         if (isFinanceAccessEnabled) {
                                             onNavigateToDestination(MainDestination.KEUANGAN)
                                         }
                                     },
-                                    onOpenOrders = { onNavigateToOrders(OrderFilter.ALL) }
+                                    onOpenOrders = { onNavigateToOrders(OrderFilter.ALL) },
+                                    onRetryCashInToday = onRetryCashInToday,
+                                    onRetryOrdersToday = onRetryOrdersToday
                                 )
 
                                 QuickOrderActionCard(
@@ -258,12 +304,16 @@ fun HomeScreen(
                     item(key = "summary_highlights") {
                         SummaryHighlightsSection(
                             cashTodayItem = cashTodayItem,
+                            cashInTodayState = uiState.cashInTodayState,
+                            ordersTodayState = uiState.ordersTodayState,
                             onOpenFinance = {
                                 if (isFinanceAccessEnabled) {
                                     onNavigateToDestination(MainDestination.KEUANGAN)
                                 }
                             },
                             onOpenOrders = { onNavigateToOrders(OrderFilter.ALL) },
+                            onRetryCashInToday = onRetryCashInToday,
+                            onRetryOrdersToday = onRetryOrdersToday,
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .widthIn(max = 1040.dp)
@@ -418,8 +468,12 @@ private fun OwnerOnboardingProgressEntryCard(
 @Composable
 private fun SummaryHighlightsSection(
     cashTodayItem: DashboardSummaryItem,
+    cashInTodayState: HomeCashInMetricState,
+    ordersTodayState: HomeOrdersTodayMetricState,
     onOpenFinance: () -> Unit,
     onOpenOrders: () -> Unit,
+    onRetryCashInToday: () -> Unit,
+    onRetryOrdersToday: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     Column(
@@ -437,59 +491,124 @@ private fun SummaryHighlightsSection(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    GradientSummaryCard(
-                        label = stringResource(R.string.summary_revenue_today_label),
-                        value = stringResource(R.string.placeholder_currency_dash),
-                        supportingText = stringResource(R.string.placeholder_no_db),
-                        icon = Icons.Outlined.AccountBalanceWallet,
-                        gradient = LaundryTheme.gradients.primaryBlue,
-                        onClick = onOpenFinance,
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag("card_${cashTodayItem.type.name.lowercase()}")
+                    CashInTodaySummaryCard(
+                        cashTodayItem = cashTodayItem,
+                        state = cashInTodayState,
+                        onOpenFinance = onOpenFinance,
+                        onRetry = onRetryCashInToday,
+                        modifier = Modifier.weight(1f)
                     )
-
-                    GradientSummaryCard(
-                        label = stringResource(R.string.summary_orders_today_label),
-                        value = stringResource(R.string.placeholder_value_dash),
-                        supportingText = stringResource(R.string.placeholder_no_db),
-                        icon = Icons.AutoMirrored.Outlined.ReceiptLong,
-                        gradient = LaundryTheme.gradients.secondaryViolet,
-                        onClick = onOpenOrders,
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag("card_orders_today")
+                    OrdersTodaySummaryCard(
+                        state = ordersTodayState,
+                        onOpenOrders = onOpenOrders,
+                        onRetry = onRetryOrdersToday,
+                        modifier = Modifier.weight(1f)
                     )
                 }
             } else {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    GradientSummaryCard(
-                        label = stringResource(R.string.summary_revenue_today_label),
-                        value = stringResource(R.string.placeholder_currency_dash),
-                        supportingText = stringResource(R.string.placeholder_no_db),
-                        icon = Icons.Outlined.AccountBalanceWallet,
-                        gradient = LaundryTheme.gradients.primaryBlue,
-                        onClick = onOpenFinance,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("card_${cashTodayItem.type.name.lowercase()}")
+                    CashInTodaySummaryCard(
+                        cashTodayItem = cashTodayItem,
+                        state = cashInTodayState,
+                        onOpenFinance = onOpenFinance,
+                        onRetry = onRetryCashInToday,
+                        modifier = Modifier.fillMaxWidth()
                     )
-
-                    GradientSummaryCard(
-                        label = stringResource(R.string.summary_orders_today_label),
-                        value = stringResource(R.string.placeholder_value_dash),
-                        supportingText = stringResource(R.string.placeholder_no_db),
-                        icon = Icons.AutoMirrored.Outlined.ReceiptLong,
-                        gradient = LaundryTheme.gradients.secondaryViolet,
-                        onClick = onOpenOrders,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("card_orders_today")
+                    OrdersTodaySummaryCard(
+                        state = ordersTodayState,
+                        onOpenOrders = onOpenOrders,
+                        onRetry = onRetryOrdersToday,
+                        modifier = Modifier.fillMaxWidth()
                     )
                 }
             }
         }
     }
+}
+
+@Composable
+private fun CashInTodaySummaryCard(
+    cashTodayItem: DashboardSummaryItem,
+    state: HomeCashInMetricState,
+    onOpenFinance: () -> Unit,
+    onRetry: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val label = stringResource(R.string.summary_revenue_today_label)
+    val value = when (state) {
+        HomeCashInMetricState.Loading -> ""
+        is HomeCashInMetricState.Success -> M2Formatting.formatRupiah(state.totalNetReceived)
+        is HomeCashInMetricState.Error -> stringResource(R.string.home_metric_error_value)
+    }
+    val supportingText = when (state) {
+        HomeCashInMetricState.Loading -> stringResource(R.string.home_metric_loading)
+        is HomeCashInMetricState.Success -> if (state.totalNetReceived == 0L) {
+            stringResource(R.string.home_metric_cash_in_empty)
+        } else {
+            stringResource(R.string.home_metric_cash_in_supporting)
+        }
+        is HomeCashInMetricState.Error -> stringResource(R.string.home_metric_error_retry_hint)
+    }
+    val statusTestTag = when (state) {
+        HomeCashInMetricState.Loading -> "home_cash_in_loading"
+        is HomeCashInMetricState.Error -> "home_cash_in_error"
+        is HomeCashInMetricState.Success -> null
+    }
+
+    GradientSummaryCard(
+        label = label,
+        value = value,
+        supportingText = supportingText,
+        icon = Icons.Outlined.AccountBalanceWallet,
+        gradient = LaundryTheme.gradients.primaryBlue,
+        onClick = if (state is HomeCashInMetricState.Error) onRetry else onOpenFinance,
+        isLoading = state is HomeCashInMetricState.Loading,
+        isError = state is HomeCashInMetricState.Error,
+        statusTestTag = statusTestTag,
+        modifier = modifier.testTag("card_${cashTodayItem.type.name.lowercase()}")
+    )
+}
+
+@Composable
+private fun OrdersTodaySummaryCard(
+    state: HomeOrdersTodayMetricState,
+    onOpenOrders: () -> Unit,
+    onRetry: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val label = stringResource(R.string.summary_orders_today_label)
+    val value = when (state) {
+        HomeOrdersTodayMetricState.Loading -> ""
+        is HomeOrdersTodayMetricState.Success -> state.totalCount.toString()
+        is HomeOrdersTodayMetricState.Error -> stringResource(R.string.home_metric_error_value)
+    }
+    val supportingText = when (state) {
+        HomeOrdersTodayMetricState.Loading -> stringResource(R.string.home_metric_loading)
+        is HomeOrdersTodayMetricState.Success -> if (state.totalCount == 0) {
+            stringResource(R.string.home_metric_orders_empty)
+        } else {
+            stringResource(R.string.home_metric_orders_supporting)
+        }
+        is HomeOrdersTodayMetricState.Error -> stringResource(R.string.home_metric_error_retry_hint)
+    }
+    val statusTestTag = when (state) {
+        HomeOrdersTodayMetricState.Loading -> "home_orders_today_loading"
+        is HomeOrdersTodayMetricState.Error -> "home_orders_today_error"
+        is HomeOrdersTodayMetricState.Success -> null
+    }
+
+    GradientSummaryCard(
+        label = label,
+        value = value,
+        supportingText = supportingText,
+        icon = Icons.AutoMirrored.Outlined.ReceiptLong,
+        gradient = LaundryTheme.gradients.secondaryViolet,
+        onClick = if (state is HomeOrdersTodayMetricState.Error) onRetry else onOpenOrders,
+        isLoading = state is HomeOrdersTodayMetricState.Loading,
+        isError = state is HomeOrdersTodayMetricState.Error,
+        statusTestTag = statusTestTag,
+        modifier = modifier.testTag("card_orders_today")
+    )
 }
 
 @Composable

@@ -23,9 +23,12 @@ import androidx.compose.material.icons.automirrored.outlined.ArrowForward
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.AddCircleOutline
 import androidx.compose.material.icons.outlined.CloudDone
+import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material.icons.outlined.LocalLaundryService
+import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -259,7 +262,10 @@ fun GradientSummaryCard(
     icon: ImageVector,
     gradient: Brush,
     onClick: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    isLoading: Boolean = false,
+    isError: Boolean = false,
+    statusTestTag: String? = null
 ) {
     Card(
         onClick = onClick,
@@ -309,8 +315,14 @@ fun GradientSummaryCard(
                     }
 
                     Icon(
-                        imageVector = Icons.AutoMirrored.Outlined.KeyboardArrowRight,
-                        contentDescription = stringResource(R.string.cd_open_section),
+                        imageVector = if (isError) {
+                            Icons.Outlined.Refresh
+                        } else {
+                            Icons.AutoMirrored.Outlined.KeyboardArrowRight
+                        },
+                        contentDescription = stringResource(
+                            if (isError) R.string.home_metric_retry_cd else R.string.cd_open_section
+                        ),
                         tint = Color.White.copy(alpha = 0.85f),
                         modifier = Modifier.size(18.dp)
                     )
@@ -324,13 +336,63 @@ fun GradientSummaryCard(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
-                    Text(
-                        text = value,
-                        style = MetricNumberTextStyle,
-                        color = Color.White,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
+                    when {
+                        isLoading -> {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                modifier = if (statusTestTag != null) {
+                                    Modifier
+                                        .heightIn(min = 28.dp)
+                                        .testTag(statusTestTag)
+                                } else {
+                                    Modifier.heightIn(min = 28.dp)
+                                }
+                            ) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(18.dp),
+                                    strokeWidth = 2.dp,
+                                    color = Color.White
+                                )
+                            }
+                        }
+                        isError -> {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                modifier = if (statusTestTag != null) {
+                                    Modifier
+                                        .heightIn(min = 28.dp)
+                                        .testTag(statusTestTag)
+                                } else {
+                                    Modifier.heightIn(min = 28.dp)
+                                }
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.ErrorOutline,
+                                    contentDescription = null,
+                                    tint = Color.White,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Text(
+                                    text = value,
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = Color.White,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                        else -> {
+                            Text(
+                                text = value,
+                                style = MetricNumberTextStyle,
+                                color = Color.White,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
                     Text(
                         text = supportingText,
                         style = MaterialTheme.typography.bodySmall,

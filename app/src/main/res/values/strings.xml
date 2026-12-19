@@ -24,9 +24,17 @@
     <string name="home_section_attention_title">Perlu Perhatian</string>
     <string name="home_section_activity_title">Aktivitas Terbaru</string>
 
-    <string name="summary_revenue_today_label">Omzet Hari Ini</string>
+    <string name="summary_revenue_today_label">Uang Masuk Hari Ini</string>
     <string name="summary_orders_today_label">Pesanan Hari Ini</string>
     <string name="summary_empty_hint">Menunggu data transaksi</string>
+    <string name="home_metric_loading">Memuat data…</string>
+    <string name="home_metric_cash_in_supporting">Pembayaran terkonfirmasi</string>
+    <string name="home_metric_cash_in_empty">Belum ada pembayaran</string>
+    <string name="home_metric_orders_supporting">Total pesanan dibuat</string>
+    <string name="home_metric_orders_empty">Belum ada pesanan</string>
+    <string name="home_metric_error_value">Gagal</string>
+    <string name="home_metric_error_retry_hint">Ketuk untuk coba lagi</string>
+    <string name="home_metric_retry_cd">Coba muat ulang metrik</string>
 
     <string name="action_create_order">Buat Pesanan Baru</string>
     <string name="action_create_order_desc">Pencatatan order kiloan dan satuan akan aktif setelah penyimpanan lokal tersedia.</string>

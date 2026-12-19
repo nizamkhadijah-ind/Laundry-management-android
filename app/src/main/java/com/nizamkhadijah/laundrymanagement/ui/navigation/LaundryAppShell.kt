@@ -130,6 +130,9 @@ fun LaundryAppShell(
     selectedDestination: MainDestination,
     onSelectDestination: (MainDestination) -> Unit,
     homeUiState: HomeUiState,
+    onRefreshHome: () -> Unit = {},
+    onRetryHomeCashInToday: () -> Unit = {},
+    onRetryHomeOrdersToday: () -> Unit = {},
     selectedOrderFilter: OrderFilter,
     onSelectOrderFilter: (OrderFilter) -> Unit,
     onOpenOrdersWithFilter: (OrderFilter) -> Unit,
@@ -439,6 +442,9 @@ fun LaundryAppShell(
                         selectedDestination = selectedDestination,
                         onSelectDestination = handleSelectDestination,
                         homeUiState = homeUiState,
+                        onRefreshHome = onRefreshHome,
+                        onRetryHomeCashInToday = onRetryHomeCashInToday,
+                        onRetryHomeOrdersToday = onRetryHomeOrdersToday,
                         selectedOrderFilter = selectedOrderFilter,
                         onSelectOrderFilter = handleSelectOrderFilter,
                         onOpenOrdersWithFilter = handleOpenOrdersWithFilter,
@@ -551,6 +557,9 @@ fun LaundryAppShell(
                             selectedDestination = selectedDestination,
                             onSelectDestination = handleSelectDestination,
                             homeUiState = homeUiState,
+                            onRefreshHome = onRefreshHome,
+                            onRetryHomeCashInToday = onRetryHomeCashInToday,
+                            onRetryHomeOrdersToday = onRetryHomeOrdersToday,
                             selectedOrderFilter = selectedOrderFilter,
                             onSelectOrderFilter = handleSelectOrderFilter,
                             onOpenOrdersWithFilter = handleOpenOrdersWithFilter,
@@ -664,6 +673,9 @@ fun LaundryAppShell(
                             selectedDestination = selectedDestination,
                             onSelectDestination = handleSelectDestination,
                             homeUiState = homeUiState,
+                            onRefreshHome = onRefreshHome,
+                            onRetryHomeCashInToday = onRetryHomeCashInToday,
+                            onRetryHomeOrdersToday = onRetryHomeOrdersToday,
                             selectedOrderFilter = selectedOrderFilter,
                             onSelectOrderFilter = handleSelectOrderFilter,
                             onOpenOrdersWithFilter = handleOpenOrdersWithFilter,
@@ -993,6 +1005,9 @@ private fun DestinationContentHost(
     selectedDestination: MainDestination,
     onSelectDestination: (MainDestination) -> Unit,
     homeUiState: HomeUiState,
+    onRefreshHome: () -> Unit,
+    onRetryHomeCashInToday: () -> Unit,
+    onRetryHomeOrdersToday: () -> Unit,
     selectedOrderFilter: OrderFilter,
     onSelectOrderFilter: (OrderFilter) -> Unit,
     onOpenOrdersWithFilter: (OrderFilter) -> Unit,
@@ -1094,7 +1109,17 @@ private fun DestinationContentHost(
                 isFinanceAccessEnabled = isFinanceAllowed,
                 isOwnerOnboardingAccessEnabled = isActiveOwner,
                 onboardingProgressSummary = onboardingProgressUiState.summary,
-                onOpenOnboardingProgress = if (isActiveOwner) onOpenOnboardingProgress else null
+                onOpenOnboardingProgress = if (isActiveOwner) onOpenOnboardingProgress else null,
+                refreshSessionKey = "${activeUser?.businessId.orEmpty()}:${activeUser?.id.orEmpty()}:${activeSession?.id.orEmpty()}",
+                onRefresh = onRefreshHome,
+                onRetryCashInToday = {
+                    onUserInteraction()
+                    onRetryHomeCashInToday()
+                },
+                onRetryOrdersToday = {
+                    onUserInteraction()
+                    onRetryHomeOrdersToday()
+                }
             )
             MainDestination.PESANAN -> OrdersScreen(
                 selectedFilter = selectedOrderFilter,

@@ -95,7 +95,10 @@ class MainActivity : ComponentActivity() {
         )
     }
     private val appShellViewModel: AppShellViewModel by viewModels()
-    private val homeViewModel: HomeViewModel by viewModels()
+    private val homeViewModel: HomeViewModel by viewModels {
+        val container = (application as ZamiraWashApplication).appContainer
+        HomeViewModel.Factory { container.homeDashboardRepository }
+    }
     private val licenseStatusViewModel: LicenseStatusViewModel by viewModels {
         val container = (application as ZamiraWashApplication).appContainer
         LicenseStatusViewModel.Factory { container.h2LicenseProvisioningService }
@@ -143,6 +146,7 @@ class MainActivity : ComponentActivity() {
                 serviceCatalogViewModel.resetForSessionChange()
                 orderCreationViewModel.resetForSessionChange()
                 orderCreationViewModel.syncSessionContext(ready?.activeUser)
+                homeViewModel.resetForSessionChange()
                 financeViewModel.resetForSessionChange()
                 licenseStatusViewModel.resetForSessionChange()
                 ready?.let {
@@ -729,6 +733,9 @@ class MainActivity : ComponentActivity() {
                             homeUiState = homeUiState.copy(
                                 configuredBusinessName = currentStartup.business.businessName
                             ),
+                            onRefreshHome = homeViewModel::refresh,
+                            onRetryHomeCashInToday = homeViewModel::retryCashInToday,
+                            onRetryHomeOrdersToday = homeViewModel::retryOrdersToday,
                             selectedOrderFilter = selectedOrderFilter,
                             onSelectOrderFilter = appShellViewModel::selectOrderFilter,
                             onOpenOrdersWithFilter = appShellViewModel::openOrdersWithFilter,
