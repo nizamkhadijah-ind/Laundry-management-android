@@ -451,7 +451,6 @@ class OrderCreationViewModel(
     fun selectPaymentMethod(methodId: String) = paymentCoordinator.selectPaymentMethod(methodId)
     fun selectPaymentAccount(accountId: String) = paymentCoordinator.selectPaymentAccount(accountId)
     fun updatePaymentReceivedAmount(raw: String) = paymentCoordinator.updateReceivedAmount(raw)
-    fun updatePaymentChangeAmount(raw: String) = paymentCoordinator.updateChangeAmount(raw)
     fun updatePaymentNotes(raw: String) = paymentCoordinator.updatePaymentNotes(raw)
     fun regeneratePaymentIdempotencyKey() = paymentCoordinator.regeneratePaymentIdempotencyKey()
     fun submitCashPayment() = paymentCoordinator.submitCashPayment()

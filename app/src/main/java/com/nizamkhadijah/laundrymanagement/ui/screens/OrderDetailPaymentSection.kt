@@ -393,56 +393,41 @@ internal fun ReceiveCashPaymentDialog(
                                 .testTag("receive_payment_amount_input")
                         )
 
-                        OutlinedTextField(
-                            value = dialog.changeAmountInput,
-                            onValueChange = actions.onUpdatePaymentChangeAmount,
-                            enabled = !isSubmitting,
-                            singleLine = true,
-                            label = { Text(stringResource(R.string.receive_payment_change_label)) },
-                            placeholder = { Text(stringResource(R.string.receive_payment_change_placeholder)) },
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        val netAllocated = dialog.computedNetAllocatedAmount ?: 0L
+                        val change = dialog.computedChangeAmount ?: 0L
+                        val remainingAfter = (dialog.outstandingAmount - netAllocated).coerceAtLeast(0L)
+                        Surface(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .testTag("receive_payment_change_input")
-                        )
-
-                        dialog.computedNetAllocatedAmount?.let { netAllocated ->
-                            val change = dialog.parsedChangeAmount ?: 0L
-                            val remainingAfter = (dialog.outstandingAmount - netAllocated).coerceAtLeast(0L)
-                            Surface(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .testTag("receive_payment_net_preview"),
-                                shape = LaundryTheme.shapes.card,
-                                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.25f),
-                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f))
+                                .testTag("receive_payment_net_preview"),
+                            shape = LaundryTheme.shapes.card,
+                            color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.25f),
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f))
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(10.dp),
+                                verticalArrangement = Arrangement.spacedBy(4.dp)
                             ) {
-                                Column(
-                                    modifier = Modifier.padding(10.dp),
-                                    verticalArrangement = Arrangement.spacedBy(4.dp)
-                                ) {
-                                    Text(
-                                        text = stringResource(R.string.receive_payment_preview_title),
-                                        style = MaterialTheme.typography.labelLarge,
-                                        color = MaterialTheme.colorScheme.onSurface
-                                    )
-                                    SummaryAmountRow(
-                                        label = stringResource(R.string.receive_payment_preview_net_allocated),
-                                        value = M2Formatting.formatRupiah(netAllocated)
-                                    )
-                                    if (change > 0L) {
-                                        SummaryAmountRow(
-                                            label = stringResource(R.string.receive_payment_preview_change),
-                                            value = M2Formatting.formatRupiah(change)
-                                        )
-                                    }
-                                    if (netAllocated <= dialog.outstandingAmount) {
-                                        SummaryAmountRow(
-                                            label = stringResource(R.string.receive_payment_preview_remaining),
-                                            value = M2Formatting.formatRupiah(remainingAfter)
-                                        )
-                                    }
-                                }
+                                Text(
+                                    text = stringResource(R.string.receive_payment_preview_title),
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                SummaryAmountRow(
+                                    label = stringResource(R.string.receive_payment_preview_net_allocated),
+                                    value = M2Formatting.formatRupiah(netAllocated),
+                                    modifier = Modifier.testTag("receive_payment_net_allocated_preview")
+                                )
+                                SummaryAmountRow(
+                                    label = stringResource(R.string.receive_payment_preview_change),
+                                    value = M2Formatting.formatRupiah(change),
+                                    modifier = Modifier.testTag("receive_payment_change_preview")
+                                )
+                                SummaryAmountRow(
+                                    label = stringResource(R.string.receive_payment_preview_remaining),
+                                    value = M2Formatting.formatRupiah(remainingAfter),
+                                    modifier = Modifier.testTag("receive_payment_remaining_preview")
+                                )
                             }
                         }
 

@@ -220,7 +220,6 @@ data class OrderCreationUiActions(
     val onSelectPaymentMethod: (String) -> Unit = {},
     val onSelectPaymentAccount: (String) -> Unit = {},
     val onUpdatePaymentReceivedAmount: (String) -> Unit = {},
-    val onUpdatePaymentChangeAmount: (String) -> Unit = {},
     val onUpdatePaymentNotes: (String) -> Unit = {},
     val onRegeneratePaymentIdempotencyKey: () -> Unit = {},
     val onSubmitCashPayment: () -> Unit = {},

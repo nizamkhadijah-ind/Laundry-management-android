@@ -1052,13 +1052,11 @@
     <string name="receive_payment_account_label">Akun Kas Tujuan *</string>
     <string name="receive_payment_amount_label">Nominal Diterima (Rp) *</string>
     <string name="receive_payment_amount_placeholder">Contoh: 50000</string>
-    <string name="receive_payment_change_label">Nominal Kembalian (Rp, Opsional)</string>
-    <string name="receive_payment_change_placeholder">0</string>
     <string name="receive_payment_notes_label">Catatan (Opsional)</string>
     <string name="receive_payment_notes_placeholder">Contoh: Diterima di kasir…</string>
     <string name="receive_payment_preview_title">Ringkasan Alokasi</string>
     <string name="receive_payment_preview_net_allocated">Diterapkan ke pesanan (bersih)</string>
-    <string name="receive_payment_preview_change">Kembalian (tidak masuk alokasi)</string>
+    <string name="receive_payment_preview_change">Kembalian (otomatis, tidak masuk alokasi)</string>
     <string name="receive_payment_preview_remaining">Perkiraan sisa setelah bayar</string>
     <string name="receive_payment_submit_cta">Simpan Pembayaran</string>
     <string name="receive_payment_submitting">Menyimpan…</string>

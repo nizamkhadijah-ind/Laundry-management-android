@@ -296,9 +296,10 @@ class OrderDetailCashPaymentTest {
         assertTrue(dialog.cashMethods.all { it.methodType == PaymentMethodType.CASH && !it.requiresManualConfirmation })
         assertTrue(dialog.cashMethods.none { it.id == t.transferMethodId || it.id == t.qrisMethodId })
 
-        // Pay partial 40k -> PARTIAL
+        // Pay partial 40k -> PARTIAL with auto change 0
         vm.updatePaymentReceivedAmount("40000")
-        vm.updatePaymentChangeAmount("")
+        assertEquals(40_000L, vm.uiState.value.receiveCashPaymentDialog?.computedNetAllocatedAmount)
+        assertEquals(0L, vm.uiState.value.receiveCashPaymentDialog?.computedChangeAmount)
         vm.submitCashPayment()
         advanceUntilIdle()
 
@@ -348,7 +349,8 @@ class OrderDetailCashPaymentTest {
         )
         assertTrue(exceedRes is PaymentMutationResult.ValidationFailure)
 
-        // ViewModel validation rejects zero and over-outstanding before calling repo
+        // ViewModel validation rejects blank and zero before calling repo,
+        // while received > outstanding calculates automatic change and caps allocation at outstanding.
         val vm = createViewModel()
         vm.syncSessionContext(makeUser(t.ownerId, t.businessId, UserRole.OWNER))
         vm.openOrderDetail(t.orderId)
@@ -356,19 +358,26 @@ class OrderDetailCashPaymentTest {
         vm.openReceiveCashPaymentDialog()
         advanceUntilIdle()
 
+        vm.updatePaymentReceivedAmount("")
+        assertNotNull(vm.uiState.value.receiveCashPaymentDialog?.validationErrorMessage)
+        assertFalse(vm.uiState.value.receiveCashPaymentDialog!!.canSubmit)
+
         vm.updatePaymentReceivedAmount("0")
         assertNotNull(vm.uiState.value.receiveCashPaymentDialog?.validationErrorMessage)
         assertFalse(vm.uiState.value.receiveCashPaymentDialog!!.canSubmit)
 
         vm.updatePaymentReceivedAmount("50001")
-        assertNotNull(vm.uiState.value.receiveCashPaymentDialog?.validationErrorMessage)
-        assertFalse(vm.uiState.value.receiveCashPaymentDialog!!.canSubmit)
+        val overpayDialog = vm.uiState.value.receiveCashPaymentDialog!!
+        assertNull(overpayDialog.validationErrorMessage)
+        assertEquals(50_000L, overpayDialog.computedNetAllocatedAmount)
+        assertEquals(1L, overpayDialog.computedChangeAmount)
+        assertTrue(overpayDialog.canSubmit)
 
         assertEquals(0, PaymentTestFixture.queryTableCountForBusiness(db, "payments", t.businessId))
     }
 
     @Test
-    fun `07 change amount is excluded from allocation and ledger balance`() = runTest {
+    fun `07 automatic change updates live and is excluded from allocation and ledger balance`() = runTest {
         val t = PaymentTestFixture.seedStandardPaymentTenant(
             db,
             suffix = "chg",
@@ -384,24 +393,39 @@ class OrderDetailCashPaymentTest {
 
         vm.openReceiveCashPaymentDialog()
         advanceUntilIdle()
-        vm.updatePaymentReceivedAmount("70000")
-        vm.updatePaymentChangeAmount("20000")
-        assertEquals(50_000L, vm.uiState.value.receiveCashPaymentDialog?.computedNetAllocatedAmount)
+
+        // Partial: 40k on 100k outstanding -> allocated 40k, change 0
+        vm.updatePaymentReceivedAmount("40000")
+        assertEquals(40_000L, vm.uiState.value.receiveCashPaymentDialog?.computedNetAllocatedAmount)
+        assertEquals(0L, vm.uiState.value.receiveCashPaymentDialog?.computedChangeAmount)
         assertTrue(vm.uiState.value.receiveCashPaymentDialog!!.canSubmit)
 
+        // Exact: 100k on 100k outstanding -> allocated 100k, change 0
+        vm.updatePaymentReceivedAmount("100000")
+        assertEquals(100_000L, vm.uiState.value.receiveCashPaymentDialog?.computedNetAllocatedAmount)
+        assertEquals(0L, vm.uiState.value.receiveCashPaymentDialog?.computedChangeAmount)
+        assertTrue(vm.uiState.value.receiveCashPaymentDialog!!.canSubmit)
+
+        // Overpay: 120k on 100k outstanding -> allocated 100k, auto change 20k
+        vm.updatePaymentReceivedAmount("120000")
+        assertEquals(100_000L, vm.uiState.value.receiveCashPaymentDialog?.computedNetAllocatedAmount)
+        assertEquals(20_000L, vm.uiState.value.receiveCashPaymentDialog?.computedChangeAmount)
+        assertTrue(vm.uiState.value.receiveCashPaymentDialog!!.canSubmit)
+
+        // Submit 120k -> only 100k is allocated and posted to cash ledger; 20k change is excluded
         vm.submitCashPayment()
         advanceUntilIdle()
 
         val summary = (paymentRepo.getOrderPaymentSummary(t.orderId) as PaymentReadResult.Success).data
-        assertEquals(50_000L, summary.netPaidAmount)
-        assertEquals(50_000L, summary.activeReservedAmount)
-        assertEquals(50_000L, summary.outstandingAmount)
-        assertEquals(PaymentStatus.PARTIAL, summary.paymentStatus)
+        assertEquals(100_000L, summary.netPaidAmount)
+        assertEquals(100_000L, summary.activeReservedAmount)
+        assertEquals(0L, summary.outstandingAmount)
+        assertEquals(PaymentStatus.PAID, summary.paymentStatus)
 
         val balances = (paymentRepo.listFinancialAccountsWithBalances() as PaymentReadResult.Success).data
         val cashBalance = balances.first { it.account.id == t.cashAccountId }
-        assertEquals(50_000L, cashBalance.postedLedgerDelta)
-        assertEquals(250_000L, cashBalance.currentBalance)
+        assertEquals(100_000L, cashBalance.postedLedgerDelta)
+        assertEquals(300_000L, cashBalance.currentBalance)
     }
 
     @Test
@@ -549,8 +573,35 @@ class OrderDetailCashPaymentTest {
         assertNotNull(findNodeByTestTag(composeView, "receive_payment_method_${t.cashMethodId}"))
         assertNull(findNodeByTestTag(composeView, "receive_payment_method_${t.transferMethodId}"))
         assertNull(findNodeByTestTag(composeView, "receive_payment_method_${t.qrisMethodId}"))
+        assertNull(findNodeByTestTag(composeView, "receive_payment_change_input"))
 
-        // Submit full cash payment via VM -> button disappears once PAID
+        // Initial exact amount (100k) -> read-only auto change shows Rp 0
+        val exactChangeNode = findNodeByTestTag(composeView, "receive_payment_change_preview")
+        assertNotNull(exactChangeNode)
+        assertTrue(collectTexts(exactChangeNode!!).any { it.contains("Rp 0") })
+
+        // Updating received amount to 120k updates read-only change preview live to Rp 20.000
+        vm.updatePaymentReceivedAmount("120000")
+        pumpFrames(count = 6)
+        val overpayChangeNode = findNodeByTestTag(composeView, "receive_payment_change_preview")
+        assertNotNull(overpayChangeNode)
+        assertTrue(collectTexts(overpayChangeNode!!).any { it.contains("Rp 20.000") })
+        val overpayAllocNode = findNodeByTestTag(composeView, "receive_payment_net_allocated_preview")
+        assertNotNull(overpayAllocNode)
+        assertTrue(collectTexts(overpayAllocNode!!).any { it.contains("Rp 100.000") })
+
+        // Updating received amount to 40k resets read-only change preview live to Rp 0 and allocation to Rp 40.000
+        vm.updatePaymentReceivedAmount("40000")
+        pumpFrames(count = 6)
+        val partialChangeNode = findNodeByTestTag(composeView, "receive_payment_change_preview")
+        assertNotNull(partialChangeNode)
+        assertTrue(collectTexts(partialChangeNode!!).any { it.contains("Rp 0") })
+        val partialAllocNode = findNodeByTestTag(composeView, "receive_payment_net_allocated_preview")
+        assertNotNull(partialAllocNode)
+        assertTrue(collectTexts(partialAllocNode!!).any { it.contains("Rp 40.000") })
+
+        // Restore exact amount and submit full cash payment via VM -> button disappears once PAID
+        vm.updatePaymentReceivedAmount("100000")
         vm.submitCashPayment()
         advanceUntilIdle()
         pumpFrames(count = 6)
@@ -902,5 +953,12 @@ class OrderDetailCashPaymentTest {
             if (found != null) return found
         }
         return null
+    }
+
+    private fun collectTexts(node: SemanticsNode): List<String> {
+        val result = mutableListOf<String>()
+        node.config.getOrNull(SemanticsProperties.Text)?.forEach { result.add(it.text) }
+        node.children.forEach { child -> result.addAll(collectTexts(child)) }
+        return result
     }
 }

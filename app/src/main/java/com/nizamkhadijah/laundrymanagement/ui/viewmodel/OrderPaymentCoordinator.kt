@@ -115,8 +115,7 @@ internal class OrderPaymentCoordinator(
             outstandingAmount = summary.outstandingAmount,
             settlementIdempotencyKey = "pay-settle-${uuidProvider()}",
             componentIdempotencyKey = "pay-comp-${uuidProvider()}",
-            receivedAmountInput = summary.outstandingAmount.toString(),
-            changeAmountInput = ""
+            receivedAmountInput = summary.outstandingAmount.toString()
         )
         uiState.update {
             it.copy(
@@ -189,20 +188,6 @@ internal class OrderPaymentCoordinator(
         }
     }
 
-    fun updateChangeAmount(raw: String) {
-        if (submitInFlight) return
-        val digitsOnly = raw.filter { it.isDigit() }
-        uiState.update { current ->
-            val dialog = current.receiveCashPaymentDialog ?: return@update current
-            val updated = dialog.copy(
-                changeAmountInput = digitsOnly,
-                submitErrorMessage = null,
-                isIdempotencyConflict = false
-            )
-            current.copy(receiveCashPaymentDialog = updated.withComputedValidation())
-        }
-    }
-
     fun updatePaymentNotes(raw: String) {
         if (submitInFlight) return
         uiState.update { current ->
@@ -253,7 +238,7 @@ internal class OrderPaymentCoordinator(
         val method = validatedDialog.selectedMethod
         val account = validatedDialog.selectedAccount
         val receivedAmount = validatedDialog.parsedReceivedAmount
-        val changeAmount = validatedDialog.parsedChangeAmount
+        val changeAmount = validatedDialog.computedChangeAmount
         val netAllocated = validatedDialog.computedNetAllocatedAmount
         if (validatedDialog.validationErrorMessage != null ||
             method == null ||
@@ -813,15 +798,13 @@ internal class OrderPaymentCoordinator(
         val error = when {
             selectedMethod != null && compatibleAccounts.isEmpty() ->
                 NO_COMPATIBLE_CASH_ACCOUNT_MESSAGE
+            outstandingAmount <= 0L ->
+                "Pesanan sudah lunas atau tidak memiliki sisa tagihan."
             receivedAmountInput.isBlank() -> "Nominal yang diterima wajib diisi."
             parsedReceivedAmount == null || parsedReceivedAmount!! <= 0L ->
                 "Nominal yang diterima harus lebih besar dari nol."
-            changeAmountInput.isNotBlank() && (parsedChangeAmount == null || parsedChangeAmount!! < 0L) ->
-                "Nominal kembalian tidak valid."
-            (parsedChangeAmount ?: 0L) >= (parsedReceivedAmount ?: 0L) ->
-                "Nominal kembalian harus lebih kecil dari nominal diterima."
-            computedNetAllocatedAmount == null ->
-                "Nominal bersih pembayaran tidak valid."
+            computedNetAllocatedAmount == null || computedChangeAmount == null ->
+                "Nominal pembayaran tidak valid."
             computedNetAllocatedAmount!! > outstandingAmount ->
                 "Nominal bersih tidak boleh melebihi sisa tagihan (${M2Formatting.formatRupiah(outstandingAmount)})."
             else -> null

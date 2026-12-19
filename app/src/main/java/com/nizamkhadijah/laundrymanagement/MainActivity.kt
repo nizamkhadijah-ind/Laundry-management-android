@@ -610,10 +610,6 @@ class MainActivity : ComponentActivity() {
                                     onboardingViewModel.onUserInteraction()
                                     orderCreationViewModel.updatePaymentReceivedAmount(raw)
                                 },
-                                onUpdatePaymentChangeAmount = { raw ->
-                                    onboardingViewModel.onUserInteraction()
-                                    orderCreationViewModel.updatePaymentChangeAmount(raw)
-                                },
                                 onUpdatePaymentNotes = { raw ->
                                     onboardingViewModel.onUserInteraction()
                                     orderCreationViewModel.updatePaymentNotes(raw)

@@ -20,7 +20,6 @@ data class ReceiveCashPaymentDialogState(
     val selectedMethodId: String? = null,
     val selectedAccountId: String? = null,
     val receivedAmountInput: String = "",
-    val changeAmountInput: String = "",
     val notesInput: String = "",
     val validationErrorMessage: String? = null,
     val submitErrorMessage: String? = null,
@@ -49,18 +48,18 @@ data class ReceiveCashPaymentDialogState(
     val parsedReceivedAmount: Long?
         get() = receivedAmountInput.trim().takeIf { it.isNotEmpty() }?.toLongOrNull()
 
-    val parsedChangeAmount: Long?
-        get() {
-            val trimmed = changeAmountInput.trim()
-            return if (trimmed.isEmpty()) 0L else trimmed.toLongOrNull()
-        }
-
     val computedNetAllocatedAmount: Long?
         get() {
             val received = parsedReceivedAmount ?: return null
-            val change = parsedChangeAmount ?: return null
-            if (received <= 0L || change < 0L || change >= received) return null
-            return received - change
+            if (received <= 0L || outstandingAmount <= 0L) return null
+            return minOf(received, outstandingAmount)
+        }
+
+    val computedChangeAmount: Long?
+        get() {
+            val received = parsedReceivedAmount ?: return null
+            if (received <= 0L || outstandingAmount <= 0L) return null
+            return (received - outstandingAmount).coerceAtLeast(0L)
         }
 
     val canSubmit: Boolean
@@ -72,6 +71,7 @@ data class ReceiveCashPaymentDialogState(
             selectedAccount?.status == FinancialAccountStatus.ACTIVE &&
             selectedAccount?.accountType == FinancialAccountType.CASH &&
             computedNetAllocatedAmount != null &&
+            computedChangeAmount != null &&
             (computedNetAllocatedAmount ?: 0L) <= outstandingAmount &&
             validationErrorMessage == null
 }
