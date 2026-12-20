@@ -693,7 +693,8 @@ class AttachmentStorageAndReceiptRepositoryTest {
                     database = db,
                     sessionStore = sessionStore,
                     ioDispatcher = Dispatchers.IO,
-                    utcTimeProvider = { clock.get() }
+                    utcTimeProvider = { clock.get() },
+                    databaseOperationCoordinator = DatabaseOperationCoordinator(isMainThread = { false })
                 )
                 val docRepo = ReceiptDocumentRepositoryImpl(
                     database = db,

@@ -2,6 +2,7 @@ package com.nizamkhadijah.laundrymanagement.data.repository
 
 import com.nizamkhadijah.laundrymanagement.data.local.dao.RepositoryOnlyDomainGDaoWrite
 import com.nizamkhadijah.laundrymanagement.data.local.database.AppDatabase
+import com.nizamkhadijah.laundrymanagement.data.local.database.DatabaseOperationCoordinator
 import com.nizamkhadijah.laundrymanagement.data.local.entity.AuditLogEntity
 import com.nizamkhadijah.laundrymanagement.data.local.entity.ReceiptTemplateEntity
 import com.nizamkhadijah.laundrymanagement.data.local.entity.ReceiptTemplateVersionEntity
@@ -36,13 +37,31 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
+/**
+ * Implements [ReceiptTemplateRepository] with mandatory [DatabaseOperationCoordinator]
+ * admission control (M6-01B-05).
+ *
+ * All 7 public operations acquire a DB operation lease before touching Room:
+ * - Reads: [listTemplates], [getEffectiveTemplateVersionAt]
+ *   Order: input validation -> session lease -> ioDispatcher -> cancellation/session check ->
+ *   DB lease -> session verification -> Room transaction.
+ * - Mutations: [createTemplate], [publishNewVersion], [setDefaultTemplate],
+ *   [updateTemplateName], [setTemplateStatus] (via [executeOwnerMutation])
+ *   Order: input validation -> session lease -> ioDispatcher -> cancellation/session check ->
+ *   DB lease -> writeMutex -> cancellation/session re-check -> session verification -> Room transaction.
+ *
+ * [withDatabaseOperation] sits outside Room `try/catch` blocks so
+ * `DatabaseMaintenanceInProgressException` propagates to callers instead of being mapped to
+ * `DatabaseError`.
+ */
 @OptIn(RepositoryOnlyDomainGDaoWrite::class)
 class ReceiptTemplateRepositoryImpl(
     private val database: AppDatabase,
     private val sessionStore: ProcessAuthSessionStore,
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
     private val utcTimeProvider: () -> Long = { System.currentTimeMillis() },
-    private val uuidGenerator: () -> String = { UUID.randomUUID().toString() }
+    private val uuidGenerator: () -> String = { UUID.randomUUID().toString() },
+    private val databaseOperationCoordinator: DatabaseOperationCoordinator
 ) : ReceiptTemplateRepository {
 
     private val businessDao = database.businessDao()
@@ -76,67 +95,69 @@ class ReceiptTemplateRepositoryImpl(
                     }
                 }
 
-                try {
-                    val execution = sessionStore.executeWithVerifiedLease(lease) {
-                        database.runInTransaction(
-                            Callable {
-                                val auth = when (
-                                    val res = authorizeActiveUserSync(
-                                        session = lease.session,
-                                        targetBusinessId = trimmedBusinessId,
-                                        requireOwner = false
-                                    )
-                                ) {
-                                    is UserAuthSyncResult.Authorized -> res
-                                    is UserAuthSyncResult.Denied -> {
-                                        return@Callable when (res.reason) {
-                                            AuthFailureReason.INVALID_SESSION -> ReceiptTemplateListResult.InvalidSession
-                                            AuthFailureReason.ACTOR_NOT_AUTHORIZED -> ReceiptTemplateListResult.ActorNotActiveUser
-                                            AuthFailureReason.TENANT_MISMATCH -> ReceiptTemplateListResult.TenantMismatch
+                databaseOperationCoordinator.withDatabaseOperation {
+                    try {
+                        val execution = sessionStore.executeWithVerifiedLease(lease) {
+                            database.runInTransaction(
+                                Callable {
+                                    val auth = when (
+                                        val res = authorizeActiveUserSync(
+                                            session = lease.session,
+                                            targetBusinessId = trimmedBusinessId,
+                                            requireOwner = false
+                                        )
+                                    ) {
+                                        is UserAuthSyncResult.Authorized -> res
+                                        is UserAuthSyncResult.Denied -> {
+                                            return@Callable when (res.reason) {
+                                                AuthFailureReason.INVALID_SESSION -> ReceiptTemplateListResult.InvalidSession
+                                                AuthFailureReason.ACTOR_NOT_AUTHORIZED -> ReceiptTemplateListResult.ActorNotActiveUser
+                                                AuthFailureReason.TENANT_MISMATCH -> ReceiptTemplateListResult.TenantMismatch
+                                            }
                                         }
                                     }
-                                }
 
-                                val templateEntities = if (documentType != null) {
-                                    templateDao.listByBusinessAndTypeSync(auth.businessId, documentType.name)
-                                } else {
-                                    templateDao.listByBusinessSync(auth.businessId)
-                                }
+                                    val templateEntities = if (documentType != null) {
+                                        templateDao.listByBusinessAndTypeSync(auth.businessId, documentType.name)
+                                    } else {
+                                        templateDao.listByBusinessSync(auth.businessId)
+                                    }
 
-                                val mapped = templateEntities.map { templateEntity ->
-                                    val latestVersion = versionDao.getLatestByBusinessAndTemplateSync(
-                                        businessId = auth.businessId,
-                                        templateId = templateEntity.id
-                                    ) ?: return@Callable ReceiptTemplateListResult.DatabaseError(
-                                        message = "Template '${templateEntity.id}' tidak memiliki versi G5."
-                                    )
-                                    val parsedVersion = latestVersion.toDomainOrError()
-                                        ?: return@Callable ReceiptTemplateListResult.DatabaseError(
-                                            message = "Konfigurasi versi '${latestVersion.id}' tidak valid."
+                                    val mapped = templateEntities.map { templateEntity ->
+                                        val latestVersion = versionDao.getLatestByBusinessAndTemplateSync(
+                                            businessId = auth.businessId,
+                                            templateId = templateEntity.id
+                                        ) ?: return@Callable ReceiptTemplateListResult.DatabaseError(
+                                            message = "Template '${templateEntity.id}' tidak memiliki versi G5."
                                         )
-                                    ReceiptTemplateWithCurrentVersion(
-                                        template = templateEntity.toDomain(),
-                                        currentVersion = parsedVersion
-                                    )
+                                        val parsedVersion = latestVersion.toDomainOrError()
+                                            ?: return@Callable ReceiptTemplateListResult.DatabaseError(
+                                                message = "Konfigurasi versi '${latestVersion.id}' tidak valid."
+                                            )
+                                        ReceiptTemplateWithCurrentVersion(
+                                            template = templateEntity.toDomain(),
+                                            currentVersion = parsedVersion
+                                        )
+                                    }
+                                    ReceiptTemplateListResult.Success(mapped)
                                 }
-                                ReceiptTemplateListResult.Success(mapped)
+                            )
+                        }
+                        when (execution) {
+                            is LeaseExecutionResult.Executed -> execution.value
+                            is LeaseExecutionResult.Invalidated -> when (execution.reason) {
+                                SessionInvalidationReason.CLEARED -> ReceiptTemplateListResult.UnauthenticatedSession
+                                SessionInvalidationReason.REPLACED -> ReceiptTemplateListResult.InvalidSession
                             }
+                        }
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        ReceiptTemplateListResult.DatabaseError(
+                            message = "Gagal memuat daftar template nota.",
+                            cause = e
                         )
                     }
-                    when (execution) {
-                        is LeaseExecutionResult.Executed -> execution.value
-                        is LeaseExecutionResult.Invalidated -> when (execution.reason) {
-                            SessionInvalidationReason.CLEARED -> ReceiptTemplateListResult.UnauthenticatedSession
-                            SessionInvalidationReason.REPLACED -> ReceiptTemplateListResult.InvalidSession
-                        }
-                    }
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    ReceiptTemplateListResult.DatabaseError(
-                        message = "Gagal memuat daftar template nota.",
-                        cause = e
-                    )
                 }
             }
         } finally {
@@ -168,58 +189,60 @@ class ReceiptTemplateRepositoryImpl(
                     }
                 }
 
-                try {
-                    val execution = sessionStore.executeWithVerifiedLease(lease) {
-                        database.runInTransaction(
-                            Callable {
-                                val auth = when (
-                                    val res = authorizeActiveUserSync(
-                                        session = lease.session,
-                                        targetBusinessId = trimmedBusinessId,
-                                        requireOwner = false
-                                    )
-                                ) {
-                                    is UserAuthSyncResult.Authorized -> res
-                                    is UserAuthSyncResult.Denied -> {
-                                        return@Callable when (res.reason) {
-                                            AuthFailureReason.INVALID_SESSION -> ReceiptTemplateVersionAtResult.InvalidSession
-                                            AuthFailureReason.ACTOR_NOT_AUTHORIZED -> ReceiptTemplateVersionAtResult.ActorNotActiveUser
-                                            AuthFailureReason.TENANT_MISMATCH -> ReceiptTemplateVersionAtResult.TenantMismatch
+                databaseOperationCoordinator.withDatabaseOperation {
+                    try {
+                        val execution = sessionStore.executeWithVerifiedLease(lease) {
+                            database.runInTransaction(
+                                Callable {
+                                    val auth = when (
+                                        val res = authorizeActiveUserSync(
+                                            session = lease.session,
+                                            targetBusinessId = trimmedBusinessId,
+                                            requireOwner = false
+                                        )
+                                    ) {
+                                        is UserAuthSyncResult.Authorized -> res
+                                        is UserAuthSyncResult.Denied -> {
+                                            return@Callable when (res.reason) {
+                                                AuthFailureReason.INVALID_SESSION -> ReceiptTemplateVersionAtResult.InvalidSession
+                                                AuthFailureReason.ACTOR_NOT_AUTHORIZED -> ReceiptTemplateVersionAtResult.ActorNotActiveUser
+                                                AuthFailureReason.TENANT_MISMATCH -> ReceiptTemplateVersionAtResult.TenantMismatch
+                                            }
                                         }
                                     }
+
+                                    templateDao.getByBusinessAndIdSync(auth.businessId, trimmedTemplateId)
+                                        ?: return@Callable ReceiptTemplateVersionAtResult.TemplateNotFound
+
+                                    val versionEntity = versionDao.getEffectiveAtTimestampSync(
+                                        businessId = auth.businessId,
+                                        templateId = trimmedTemplateId,
+                                        atUtcMillis = atUtcMillis
+                                    ) ?: return@Callable ReceiptTemplateVersionAtResult.NotEffectiveAtTimestamp
+
+                                    val domain = versionEntity.toDomainOrError()
+                                        ?: return@Callable ReceiptTemplateVersionAtResult.DatabaseError(
+                                            message = "Snapshot konfigurasi versi template tidak valid."
+                                        )
+                                    ReceiptTemplateVersionAtResult.Found(domain)
                                 }
-
-                                templateDao.getByBusinessAndIdSync(auth.businessId, trimmedTemplateId)
-                                    ?: return@Callable ReceiptTemplateVersionAtResult.TemplateNotFound
-
-                                val versionEntity = versionDao.getEffectiveAtTimestampSync(
-                                    businessId = auth.businessId,
-                                    templateId = trimmedTemplateId,
-                                    atUtcMillis = atUtcMillis
-                                ) ?: return@Callable ReceiptTemplateVersionAtResult.NotEffectiveAtTimestamp
-
-                                val domain = versionEntity.toDomainOrError()
-                                    ?: return@Callable ReceiptTemplateVersionAtResult.DatabaseError(
-                                        message = "Snapshot konfigurasi versi template tidak valid."
-                                    )
-                                ReceiptTemplateVersionAtResult.Found(domain)
+                            )
+                        }
+                        when (execution) {
+                            is LeaseExecutionResult.Executed -> execution.value
+                            is LeaseExecutionResult.Invalidated -> when (execution.reason) {
+                                SessionInvalidationReason.CLEARED -> ReceiptTemplateVersionAtResult.UnauthenticatedSession
+                                SessionInvalidationReason.REPLACED -> ReceiptTemplateVersionAtResult.InvalidSession
                             }
+                        }
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        ReceiptTemplateVersionAtResult.DatabaseError(
+                            message = "Gagal mencari versi template nota efektif pada timestamp target.",
+                            cause = e
                         )
                     }
-                    when (execution) {
-                        is LeaseExecutionResult.Executed -> execution.value
-                        is LeaseExecutionResult.Invalidated -> when (execution.reason) {
-                            SessionInvalidationReason.CLEARED -> ReceiptTemplateVersionAtResult.UnauthenticatedSession
-                            SessionInvalidationReason.REPLACED -> ReceiptTemplateVersionAtResult.InvalidSession
-                        }
-                    }
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    ReceiptTemplateVersionAtResult.DatabaseError(
-                        message = "Gagal mencari versi template nota efektif pada timestamp target.",
-                        cause = e
-                    )
                 }
             }
         } finally {
@@ -775,43 +798,49 @@ class ReceiptTemplateRepositoryImpl(
             ?: return ReceiptTemplateMutationResult.UnauthenticatedSession
 
         return try {
-            writeMutex.withLock {
-                withContext(ioDispatcher) {
-                    coroutineContext.ensureActive()
-                    lease.invalidationReasonOrNull()?.let { reason ->
-                        return@withContext reason.toMutationRejection()
-                    }
-                    try {
-                        val execution = sessionStore.executeWithVerifiedLease(lease) {
-                            database.runInTransaction(
-                                Callable {
-                                    val auth = when (
-                                        val res = authorizeActiveUserSync(
-                                            session = lease.session,
-                                            targetBusinessId = targetBusinessId,
-                                            requireOwner = true
-                                        )
-                                    ) {
-                                        is UserAuthSyncResult.Authorized -> res
-                                        is UserAuthSyncResult.Denied -> {
-                                            return@Callable res.reason.toMutationRejection()
+            withContext(ioDispatcher) {
+                coroutineContext.ensureActive()
+                lease.invalidationReasonOrNull()?.let { reason ->
+                    return@withContext reason.toMutationRejection()
+                }
+                databaseOperationCoordinator.withDatabaseOperation {
+                    writeMutex.withLock {
+                        coroutineContext.ensureActive()
+                        lease.invalidationReasonOrNull()?.let { reason ->
+                            return@withLock reason.toMutationRejection()
+                        }
+                        try {
+                            val execution = sessionStore.executeWithVerifiedLease(lease) {
+                                database.runInTransaction(
+                                    Callable {
+                                        val auth = when (
+                                            val res = authorizeActiveUserSync(
+                                                session = lease.session,
+                                                targetBusinessId = targetBusinessId,
+                                                requireOwner = true
+                                            )
+                                        ) {
+                                            is UserAuthSyncResult.Authorized -> res
+                                            is UserAuthSyncResult.Denied -> {
+                                                return@Callable res.reason.toMutationRejection()
+                                            }
                                         }
+                                        block(auth)
                                     }
-                                    block(auth)
-                                }
+                                )
+                            }
+                            when (execution) {
+                                is LeaseExecutionResult.Executed -> execution.value
+                                is LeaseExecutionResult.Invalidated -> execution.reason.toMutationRejection()
+                            }
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            ReceiptTemplateMutationResult.DatabaseError(
+                                message = "Gagal menyimpan perubahan template nota.",
+                                cause = e
                             )
                         }
-                        when (execution) {
-                            is LeaseExecutionResult.Executed -> execution.value
-                            is LeaseExecutionResult.Invalidated -> execution.reason.toMutationRejection()
-                        }
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (e: Exception) {
-                        ReceiptTemplateMutationResult.DatabaseError(
-                            message = "Gagal menyimpan perubahan template nota.",
-                            cause = e
-                        )
                     }
                 }
             }

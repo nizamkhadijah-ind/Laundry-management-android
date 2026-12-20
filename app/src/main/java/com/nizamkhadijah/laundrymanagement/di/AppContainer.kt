@@ -182,7 +182,8 @@ class AppContainer(context: Context) {
     val receiptTemplateRepository: ReceiptTemplateRepository by lazy {
         ReceiptTemplateRepositoryImpl(
             database = database,
-            sessionStore = processAuthSessionStore
+            sessionStore = processAuthSessionStore,
+            databaseOperationCoordinator = databaseOperationCoordinator
         )
     }
 

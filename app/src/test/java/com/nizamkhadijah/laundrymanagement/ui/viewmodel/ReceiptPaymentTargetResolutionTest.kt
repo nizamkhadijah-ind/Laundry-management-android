@@ -5,6 +5,7 @@ import androidx.room.Room
 import androidx.room.withTransaction
 import androidx.test.core.app.ApplicationProvider
 import com.nizamkhadijah.laundrymanagement.data.local.database.AppDatabase
+import com.nizamkhadijah.laundrymanagement.data.local.database.DatabaseOperationCoordinator
 import com.nizamkhadijah.laundrymanagement.data.local.entity.RegisteredDeviceEntity
 import com.nizamkhadijah.laundrymanagement.data.local.entity.UserEntity
 import com.nizamkhadijah.laundrymanagement.data.local.entity.UserPermissionEntity
@@ -408,7 +409,8 @@ class ReceiptPaymentTargetResolutionTest {
             database = db,
             sessionStore = sessionStore,
             ioDispatcher = Dispatchers.Unconfined,
-            utcTimeProvider = { clock.get() }
+            utcTimeProvider = { clock.get() },
+            databaseOperationCoordinator = DatabaseOperationCoordinator(isMainThread = { false })
         )
         val permissionRepo = UserPermissionRepositoryImpl(
             database = db,
