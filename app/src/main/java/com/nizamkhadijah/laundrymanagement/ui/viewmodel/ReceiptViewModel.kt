@@ -833,41 +833,78 @@ class ReceiptViewModel(
                                     receivedAt = item.receivedAt
                                 )
                             }
+                        var applied = false
+                        var selectedChanged = false
+                        var nextSelectedForHistory: String? = null
                         _uiState.update { state ->
+                            applied = false
+                            selectedChanged = false
+                            nextSelectedForHistory = null
                             if (state.activeBusinessId != businessId || state.currentOrderId != orderId) {
                                 return@update state
                             }
-                            val merged = mergeTargets(state.paymentTargets, targets)
-                            val nextSelected = state.selectedPaymentIdForHistory
-                                ?.takeIf { sel -> merged.any { it.paymentId == sel && it.paymentStatus == PaymentRecordStatus.CONFIRMED } }
-                                ?: merged.firstOrNull { it.paymentStatus == PaymentRecordStatus.CONFIRMED }?.paymentId
+                            applied = true
+                            val previousSelected = state.selectedPaymentIdForHistory
+                            val nextSelected = previousSelected
+                                ?.takeIf { sel -> targets.any { it.paymentId == sel } }
+                                ?: targets.firstOrNull()?.paymentId
+                            selectedChanged = previousSelected != nextSelected
+                            nextSelectedForHistory = nextSelected
+                            val nextPaymentHistoryState = if (selectedChanged) {
+                                ReceiptHistoryUiState.Idle
+                            } else {
+                                state.paymentReceiptHistoryState
+                            }
                             state.copy(
-                                paymentTargets = merged,
+                                paymentTargets = targets,
                                 isLoadingPaymentTargets = false,
                                 paymentTargetsError = null,
-                                selectedPaymentIdForHistory = nextSelected
+                                selectedPaymentIdForHistory = nextSelected,
+                                paymentReceiptHistoryState = nextPaymentHistoryState
                             )
                         }
-                        val firstConfirmed = _uiState.value.selectedPaymentIdForHistory
-                        if (!firstConfirmed.isNullOrBlank() &&
-                            _uiState.value.paymentReceiptHistoryState is ReceiptHistoryUiState.Idle
+                        if (!applied) return@launch
+                        if (selectedChanged) {
+                            paymentHistoryVersion.incrementAndGet()
+                            paymentHistoryJob?.cancel()
+                        }
+                        if (paymentTargetsVersion.get() != version) return@launch
+                        val currentState = _uiState.value
+                        if (currentState.activeBusinessId == businessId &&
+                            currentState.currentOrderId == orderId &&
+                            !nextSelectedForHistory.isNullOrBlank() &&
+                            (selectedChanged || currentState.paymentReceiptHistoryState is ReceiptHistoryUiState.Idle)
                         ) {
-                            loadPaymentReceiptHistory(firstConfirmed)
+                            loadPaymentReceiptHistory(nextSelectedForHistory!!)
                         }
                     }
                     is PaymentReadResult.AuthorizationFailure -> {
                         // Do not crash or leak; employee does not call this path.
+                        var applied = false
                         _uiState.update { state ->
-                            if (state.currentOrderId != orderId) return@update state
+                            applied = false
+                            if (state.activeBusinessId != businessId || state.currentOrderId != orderId) {
+                                return@update state
+                            }
+                            applied = true
                             state.copy(
+                                paymentTargets = emptyList(),
                                 isLoadingPaymentTargets = false,
-                                paymentTargetsError = null
+                                paymentTargetsError = null,
+                                selectedPaymentIdForHistory = null,
+                                paymentReceiptHistoryState = ReceiptHistoryUiState.Idle
                             )
+                        }
+                        if (applied) {
+                            paymentHistoryVersion.incrementAndGet()
+                            paymentHistoryJob?.cancel()
                         }
                     }
                     is PaymentReadResult.DatabaseFailure -> {
                         _uiState.update { state ->
-                            if (state.currentOrderId != orderId) return@update state
+                            if (state.activeBusinessId != businessId || state.currentOrderId != orderId) {
+                                return@update state
+                            }
                             state.copy(
                                 isLoadingPaymentTargets = false,
                                 paymentTargetsError = "Gagal memuat daftar pembayaran terkonfirmasi."
@@ -877,7 +914,9 @@ class ReceiptViewModel(
                     is PaymentReadResult.NotFound,
                     is PaymentReadResult.ValidationFailure -> {
                         _uiState.update { state ->
-                            if (state.currentOrderId != orderId) return@update state
+                            if (state.activeBusinessId != businessId || state.currentOrderId != orderId) {
+                                return@update state
+                            }
                             state.copy(
                                 isLoadingPaymentTargets = false,
                                 paymentTargetsError = null
@@ -890,7 +929,9 @@ class ReceiptViewModel(
             } catch (_: Exception) {
                 if (paymentTargetsVersion.get() == version) {
                     _uiState.update { state ->
-                        if (state.currentOrderId != orderId) return@update state
+                        if (state.activeBusinessId != businessId || state.currentOrderId != orderId) {
+                            return@update state
+                        }
                         state.copy(
                             isLoadingPaymentTargets = false,
                             paymentTargetsError = "Gagal memuat daftar pembayaran terkonfirmasi."
