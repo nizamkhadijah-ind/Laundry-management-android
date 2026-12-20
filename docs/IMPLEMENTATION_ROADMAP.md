@@ -271,30 +271,54 @@ Uji fisik:
 
 ## M6 — Backup, pengingat, dan laporan dasar
 
-Ruang lingkup:
+M6 dibagi menjadi **tepat empat bagian** berdasarkan dependency teknis. Urutan bagian wajib dipertahankan; jangan menggabungkan atau menambah bagian tanpa keputusan baru.
+
+### M6-01 — Backup Lokal dan Fondasi Pemulihan
 - Backup manual dan otomatis lokal.
-- Backup menyertakan DB, metadata, file lampiran, dan manifest.
-- Validasi integritas dan versi.
-- Restore staging dan pemulihan aman.
-- Pengingat operasional dan komunikasi WhatsApp manual.
-- Dashboard/laporan operasional dasar.
+- FULL backup memuat database Room, metadata, seluruh attachment ACTIVE, dan manifest.
+- Backup otomatis maksimal 7 arsip harian di penyimpanan privat aplikasi.
+- Backup manual diekspor melalui SAF dan tidak ikut retensi otomatis.
+- Arsip memakai password buatan pengguna, AES-256-GCM, PBKDF2-HMAC-SHA256, salt/nonce unik, format versioned, manifest, dan checksum.
+- Parameter iterasi KDF wajib ditentukan melalui benchmark pada perangkat Android minimum.
+- Backup gagal tidak boleh mengganti/menghapus backup valid terakhir. Jika ada attachment ACTIVE MISSING/tidak dapat diverifikasi, FULL backup gagal secara jelas.
 
-Kriteria penerimaan:
-- Backup gagal tidak menimpa backup valid.
-- File lampiran dan metadata cocok.
-- Restore gagal tidak merusak database aktif.
-- Restore mempertahankan ID dan histori.
-- Pengingat tidak terus berjalan setelah kondisi selesai.
+### M6-02 — Restore dan Pemulihan Aman
+- Validasi password, autentisitas, manifest, checksum, versi format, versi schema, dan kelengkapan attachment sebelum aktivasi.
+- Restore schema sama atau lebih lama hanya jika seluruh migration tersedia; schema lebih baru/migration tidak tersedia ditolak.
+- Restore ke staging/temp, verifikasi DB dan attachment, lalu swap aman/atomik bila memungkinkan.
+- Kegagalan pada tahap apa pun mempertahankan database aktif sebelumnya.
+- Pertahankan UUID, relasi, ledger, dan histori; dukung pemulihan lintas perangkat tanpa Android Keystore perangkat asal.
+
+### M6-03 — Pengingat Pelanggan dan Template WhatsApp
+- Pengingat operasional/pelanggan berdasarkan kondisi nyata dan status pemicu.
+- Pengingat dihentikan/diubah ketika kondisi pemicu selesai.
+- Template WhatsApp dapat ditinjau dan diedit staf sebelum dibagikan.
+- WhatsApp tetap manual; membuka WhatsApp tidak berarti pesan terkirim. Tidak ada integrasi WhatsApp API otomatis pada M6.
+- Pengelolaan dan penjadwalan lokal harus memiliki perilaku offline yang jelas.
+
+### M6-04 — Laporan dan Ekspor
+- Laporan operasional, keuangan, dan pelanggan berdasarkan data nyata.
+- Filter periode dan cakupan sesuai role/permission.
+- Ekspor melalui mekanisme Android yang sesuai, dengan penanganan pembatalan dan storage penuh.
+- Bedakan nilai order, pembayaran uang nyata, penggunaan deposit/saldo, piutang, refund, dan saldo kas; jangan menganggap nilai order sebagai kas diterima.
+
+Kriteria penerimaan lintas M6:
+- Backup gagal tidak menimpa backup valid; FULL backup mencakup semua attachment ACTIVE.
+- Restore gagal tidak merusak database aktif dan ID/histori tetap utuh.
+- Password, key material, dan PII tidak bocor ke log.
+- Pengingat berhenti/berubah setelah kondisi pemicu selesai.
 - Membuka WhatsApp tidak dianggap pesan terkirim.
-- Laporan membedakan nilai transaksi dari kas yang benar-benar diterima.
+- Laporan membedakan nilai transaksi dari kas yang benar-benar diterima dan tidak memakai dummy data.
 
-Uji fisik:
-- Backup dan restore pada perangkat yang sama.
-- Simulasi ruang penyimpanan rendah.
-- Uji file lampiran hilang/tidak dapat diakses.
-- Uji restore setelah reinstall/perangkat pengganti sesuai skema kunci pemulihan.
-- Uji pengingat saat offline.
-- Periksa performa dan penggunaan memori.
+Uji fisik wajib pada Lenovo Idea Tab TB336FU dan minimal satu perangkat Android pengganti:
+- Backup/restore same-device dan cross-device dengan password yang sama.
+- Password salah, arsip korup/terpotong, schema lebih baru, migration hilang, attachment MISSING, dan force close.
+- Storage penuh, pembatalan SAF, serta verifikasi backup valid terakhir tetap tersedia.
+- Reinstall: buktikan backup privat hilang sesuai platform dan backup SAF tetap dapat dipulihkan.
+- Pengingat saat offline, perubahan kondisi pemicu, WhatsApp manual, filter/ekspor laporan.
+- Periksa performa, waktu KDF, penggunaan RAM, dan tidak ada operasi berat di main thread.
+
+**Gerbang keamanan terpisah:** recovery Owner PIN/device revoke (R-SEC-05) dan kebijakan retensi PII/data operasional (R-SEC-06) belum diselesaikan oleh keputusan backup; keduanya tetap wajib ditutup sebelum rilis luas.
 
 ## Tahap lanjutan — setelah M0–M6 stabil
 
@@ -340,7 +364,7 @@ Peta berikut mengatur urutan dependency yang sudah dinyatakan pada ERD/Data Dict
 
 - DEC-OPEN-01 dan DEC-OPEN-11 telah ditutup melalui DEC-092/DEC-093. M4 memakai preset Medium; tahap dapat diaktifkan/nonaktifkan oleh Owner, tanpa editor workflow bebas pada MVP. Partial handover nonaktif secara default dan dapat diaktifkan Owner. Snapshot workflow order lama wajib dipertahankan.
 - DEC-OPEN-04 (FIFO vs weighted average) dan DEC-OPEN-05 (konversi satuan) membatasi valuation/purchasing inventory Domain F; tidak menjadi blocker M1–M5 lokal.
-- DEC-OPEN-08 (enkripsi DB lokal/backup) dan DEC-OPEN-09 (retensi/penghapusan) harus diselesaikan sesuai kebutuhan sebelum backup aman dan rilis luas.
+- DEC-OPEN-08/09 untuk ruang lingkup backup ditutup melalui DEC-164/165; enkripsi database aktif tingkat aplikasi tidak ditambahkan pada M6. Retensi/penghapusan PII dan data operasional tetap OPEN, demikian pula recovery Owner PIN/device revoke.
 - DEC-058, DEC-OPEN-06, dan DEC-OPEN-07 hanya memblokir desain server/H/sync; bukan alasan menunda slice lokal yang tidak memerlukan server.
 
 ### Temuan scope dan bukti
@@ -370,7 +394,7 @@ Sebelum implementasi UI pada setiap milestone, gunakan `docs/UI_UX_SPECIFICATION
 
 ## Acuan lintas milestone — NFR dan keamanan
 
-Gunakan [Non-Functional Requirements](./NON_FUNCTIONAL_REQUIREMENTS.md) (DOC-016) bersama [Security, Privacy & Backup](./SECURITY_PRIVACY_BACKUP.md) sebelum merancang acceptance atau implementasi slice. DOC-013 membedakan baseline yang sudah disepakati dari kontrol usulan dan keputusan TBD. Angka performa, parameter keamanan, retensi, enkripsi, dan kompatibilitas yang belum disetujui tidak boleh dijadikan asumsi kode. Setiap slice hanya mengambil requirement yang relevan dengan milestone aktif.
+Gunakan [Non-Functional Requirements](./NON_FUNCTIONAL_REQUIREMENTS.md) (DOC-016) bersama [Security, Privacy & Backup](./SECURITY_PRIVACY_BACKUP.md) sebelum merancang acceptance atau implementasi slice. DOC-013 membedakan baseline yang sudah disepakati dari kontrol usulan dan keputusan TBD. Parameter implementasi yang belum disetujui/diukur (termasuk iterasi KDF) tidak boleh ditebak oleh implementasi. Setiap slice hanya mengambil requirement yang relevan dengan milestone aktif.
 
 
 
