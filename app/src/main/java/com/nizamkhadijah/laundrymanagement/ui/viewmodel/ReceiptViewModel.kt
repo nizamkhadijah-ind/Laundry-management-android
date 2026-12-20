@@ -353,15 +353,26 @@ class ReceiptViewModel(
                     emptyCheck = { it.isEmpty() }
                 )
                 _uiState.update { state ->
-                    if (state.activeBusinessId != businessId) return@update state
+                    if (state.activeBusinessId != businessId ||
+                        state.selectedPaymentIdForHistory != targetPaymentId ||
+                        paymentHistoryVersion.get() != version
+                    ) {
+                        return@update state
+                    }
                     state.copy(paymentReceiptHistoryState = nextState)
                 }
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
                 if (paymentHistoryVersion.get() == version) {
-                    _uiState.update {
-                        it.copy(
+                    _uiState.update { state ->
+                        if (state.activeBusinessId != businessId ||
+                            state.selectedPaymentIdForHistory != targetPaymentId ||
+                            paymentHistoryVersion.get() != version
+                        ) {
+                            return@update state
+                        }
+                        state.copy(
                             paymentReceiptHistoryState = ReceiptHistoryUiState.Error(
                                 "Gagal memuat riwayat bukti pembayaran. Silakan coba lagi."
                             )
@@ -913,14 +924,27 @@ class ReceiptViewModel(
                     }
                     is PaymentReadResult.NotFound,
                     is PaymentReadResult.ValidationFailure -> {
+                        var applied = false
                         _uiState.update { state ->
-                            if (state.activeBusinessId != businessId || state.currentOrderId != orderId) {
+                            applied = false
+                            if (paymentTargetsVersion.get() != version ||
+                                state.activeBusinessId != businessId ||
+                                state.currentOrderId != orderId
+                            ) {
                                 return@update state
                             }
+                            applied = true
                             state.copy(
+                                paymentTargets = emptyList(),
                                 isLoadingPaymentTargets = false,
-                                paymentTargetsError = null
+                                paymentTargetsError = null,
+                                selectedPaymentIdForHistory = null,
+                                paymentReceiptHistoryState = ReceiptHistoryUiState.Idle
                             )
+                        }
+                        if (applied) {
+                            paymentHistoryVersion.incrementAndGet()
+                            paymentHistoryJob?.cancel()
                         }
                     }
                 }

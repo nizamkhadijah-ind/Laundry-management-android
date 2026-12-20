@@ -16,8 +16,12 @@ import com.nizamkhadijah.laundrymanagement.domain.model.DeviceType
 import com.nizamkhadijah.laundrymanagement.domain.model.InitialSetupInput
 import com.nizamkhadijah.laundrymanagement.domain.model.InitialSetupResult
 import com.nizamkhadijah.laundrymanagement.domain.model.IssueReceiptResult
+import com.nizamkhadijah.laundrymanagement.domain.model.ReceiptDocument
 import com.nizamkhadijah.laundrymanagement.domain.model.ReceiptDocumentListResult
 import com.nizamkhadijah.laundrymanagement.domain.model.ReceiptDocumentReadResult
+import com.nizamkhadijah.laundrymanagement.domain.model.ReceiptDocumentType
+import com.nizamkhadijah.laundrymanagement.domain.model.ReceiptSnapshot
+import com.nizamkhadijah.laundrymanagement.domain.model.ReceiptTemplateDefaults
 import com.nizamkhadijah.laundrymanagement.domain.model.User
 import com.nizamkhadijah.laundrymanagement.domain.model.UserRole
 import com.nizamkhadijah.laundrymanagement.domain.model.UserSessionStatus
@@ -55,6 +59,7 @@ import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -63,6 +68,7 @@ import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
+import kotlinx.coroutines.withContext
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -547,5 +553,365 @@ class ReceiptPaymentTargetRefreshSyncTest {
         assertEquals("b2", vm.uiState.value.activeBusinessId)
         assertEquals("o2", vm.uiState.value.currentOrderId)
         assertTrue(vm.uiState.value.paymentTargets.isEmpty())
+    }
+
+    private fun samplePaymentReceipt(
+        docId: String,
+        paymentId: String,
+        businessId: String = "b1",
+        orderId: String = "o1"
+    ): ReceiptDocument = ReceiptDocument(
+        id = docId,
+        businessId = businessId,
+        documentNumber = "RCP-${docId.uppercase()}",
+        documentType = ReceiptDocumentType.PAYMENT_RECEIPT,
+        templateVersionId = "tpl-v1",
+        orderId = orderId,
+        paymentId = paymentId,
+        documentSnapshotJson = "{}",
+        parsedSnapshot = ReceiptSnapshot(
+            documentType = ReceiptDocumentType.PAYMENT_RECEIPT,
+            documentNumber = "RCP-${docId.uppercase()}",
+            sourceId = paymentId,
+            sourceNumber = "PAY-${paymentId.uppercase()}",
+            templateId = "tpl-1",
+            templateVersionId = "tpl-v1",
+            templateVersionNumber = 1L,
+            businessId = businessId,
+            businessName = "Zamira",
+            businessAddress = null,
+            businessPhone = null,
+            customerId = "c1",
+            customerName = "Budi",
+            customerPhone = null,
+            subtotalAmount = 25_000L,
+            discountAmount = 0L,
+            additionalFeeAmount = 0L,
+            grandTotalAmount = 25_000L,
+            receivedAmount = 25_000L,
+            changeAmount = 0L,
+            netReceivedAmount = 25_000L,
+            paymentMethodName = "Tunai",
+            cashierUserId = "u1",
+            cashierDisplayName = "Owner",
+            issuedAtUtcMillis = 1_000L,
+            templateConfig = ReceiptTemplateDefaults.DEFAULT_PAYMENT_CONFIG
+        ),
+        fileAttachmentId = null,
+        issuedAt = 1_000L,
+        createdByUserId = "u1"
+    )
+
+    @Test
+    fun `notFound and validationFailure clear stale payment targets selection and history while databaseFailure stays explicit`() = runTest {
+        var nextReadResult: PaymentReadResult<List<PaymentComponentDetail>> =
+            PaymentReadResult.Success(listOf(paymentDetail("pay-1")))
+        val doc1 = samplePaymentReceipt("doc-1", "pay-1")
+        val doc2 = samplePaymentReceipt("doc-2", "pay-2")
+        val docRepo = object : ReceiptDocumentRepository {
+            override suspend fun issueOrderReceipt(businessId: String, orderId: String, templateId: String?, fileAttachmentId: String?): IssueReceiptResult =
+                IssueReceiptResult.SourceNotFound
+            override suspend fun issuePaymentReceipt(businessId: String, paymentId: String, templateId: String?, fileAttachmentId: String?): IssueReceiptResult =
+                IssueReceiptResult.PaymentNotConfirmed
+            override suspend fun getReceiptForReprint(businessId: String, documentId: String): ReceiptDocumentReadResult =
+                ReceiptDocumentReadResult.NotFound
+            override suspend fun listOrderReceipts(businessId: String, orderId: String): ReceiptDocumentListResult =
+                ReceiptDocumentListResult.Success(emptyList())
+            override suspend fun listPaymentReceipts(businessId: String, paymentId: String): ReceiptDocumentListResult =
+                when (paymentId) {
+                    "pay-1" -> ReceiptDocumentListResult.Success(listOf(doc1))
+                    "pay-2" -> ReceiptDocumentListResult.Success(listOf(doc2))
+                    else -> ReceiptDocumentListResult.Success(emptyList())
+                }
+        }
+        val payRepo = FakePaymentRepo { _, _, _ -> nextReadResult }
+        val vm = ReceiptViewModel(receiptDocumentRepository = docRepo, paymentRepository = payRepo)
+        val owner = sampleOwner()
+
+        // 1. Success loads valid target and its payment receipt history
+        vm.syncSessionAndOrderContext(owner, "o1")
+        advanceUntilIdle()
+        assertFalse(vm.uiState.value.isLoadingPaymentTargets)
+        assertNull(vm.uiState.value.paymentTargetsError)
+        assertEquals(listOf("pay-1"), vm.uiState.value.paymentTargets.map { it.paymentId })
+        assertEquals("pay-1", vm.uiState.value.selectedPaymentIdForHistory)
+        assertEquals(ReceiptHistoryUiState.Success(listOf(doc1)), vm.uiState.value.paymentReceiptHistoryState)
+
+        // 2. NotFound clears all stale targets, selection, and payment history
+        nextReadResult = PaymentReadResult.NotFound("ORDER", "o1", "Pesanan tidak ditemukan")
+        vm.refreshAllHistory()
+        advanceUntilIdle()
+        assertFalse(vm.uiState.value.isLoadingPaymentTargets)
+        assertNull(vm.uiState.value.paymentTargetsError)
+        assertTrue(vm.uiState.value.paymentTargets.isEmpty())
+        assertNull(vm.uiState.value.selectedPaymentIdForHistory)
+        assertEquals(ReceiptHistoryUiState.Idle, vm.uiState.value.paymentReceiptHistoryState)
+
+        // 3. Success still loads valid confirmed payments after NotFound
+        nextReadResult = PaymentReadResult.Success(listOf(paymentDetail("pay-2")))
+        vm.refreshAllHistory()
+        advanceUntilIdle()
+        assertFalse(vm.uiState.value.isLoadingPaymentTargets)
+        assertNull(vm.uiState.value.paymentTargetsError)
+        assertEquals(listOf("pay-2"), vm.uiState.value.paymentTargets.map { it.paymentId })
+        assertEquals("pay-2", vm.uiState.value.selectedPaymentIdForHistory)
+        assertEquals(ReceiptHistoryUiState.Success(listOf(doc2)), vm.uiState.value.paymentReceiptHistoryState)
+
+        // 4. ValidationFailure clears all stale targets, selection, and payment history
+        nextReadResult = PaymentReadResult.ValidationFailure("orderId", "orderId tidak valid")
+        vm.refreshAllHistory()
+        advanceUntilIdle()
+        assertFalse(vm.uiState.value.isLoadingPaymentTargets)
+        assertNull(vm.uiState.value.paymentTargetsError)
+        assertTrue(vm.uiState.value.paymentTargets.isEmpty())
+        assertNull(vm.uiState.value.selectedPaymentIdForHistory)
+        assertEquals(ReceiptHistoryUiState.Idle, vm.uiState.value.paymentReceiptHistoryState)
+
+        // 5. DatabaseFailure keeps explicit error message (never masked as success/empty)
+        nextReadResult = PaymentReadResult.DatabaseFailure("SQLite unavailable")
+        vm.refreshAllHistory()
+        advanceUntilIdle()
+        assertFalse(vm.uiState.value.isLoadingPaymentTargets)
+        assertEquals("Gagal memuat daftar pembayaran terkonfirmasi.", vm.uiState.value.paymentTargetsError)
+    }
+
+    @Test
+    fun `stale in-flight payment history cannot overwrite cleared state after notFound or validationFailure`() = runTest {
+        var nextReadResult: PaymentReadResult<List<PaymentComponentDetail>> =
+            PaymentReadResult.Success(listOf(paymentDetail("pay-1")))
+        var targetGate: CompletableDeferred<Unit>? = null
+        var historyGate: CompletableDeferred<Unit>? = null
+        var holdHistoryWithNonCancellable = false
+        val historyStarted = AtomicInteger(0)
+        val doc1 = samplePaymentReceipt("doc-1", "pay-1")
+        val docRepo = object : ReceiptDocumentRepository {
+            override suspend fun issueOrderReceipt(businessId: String, orderId: String, templateId: String?, fileAttachmentId: String?): IssueReceiptResult =
+                IssueReceiptResult.SourceNotFound
+            override suspend fun issuePaymentReceipt(businessId: String, paymentId: String, templateId: String?, fileAttachmentId: String?): IssueReceiptResult =
+                IssueReceiptResult.PaymentNotConfirmed
+            override suspend fun getReceiptForReprint(businessId: String, documentId: String): ReceiptDocumentReadResult =
+                ReceiptDocumentReadResult.NotFound
+            override suspend fun listOrderReceipts(businessId: String, orderId: String): ReceiptDocumentListResult =
+                ReceiptDocumentListResult.Success(emptyList())
+            override suspend fun listPaymentReceipts(businessId: String, paymentId: String): ReceiptDocumentListResult {
+                historyStarted.incrementAndGet()
+                val gate = historyGate
+                if (gate != null) {
+                    if (holdHistoryWithNonCancellable) {
+                        withContext(NonCancellable) { gate.await() }
+                    } else {
+                        gate.await()
+                    }
+                }
+                return ReceiptDocumentListResult.Success(listOf(doc1))
+            }
+        }
+        val payRepo = FakePaymentRepo { _, _, _ ->
+            targetGate?.await()
+            nextReadResult
+        }
+        val vm = ReceiptViewModel(receiptDocumentRepository = docRepo, paymentRepository = payRepo)
+        val owner = sampleOwner()
+
+        // Seed valid target and history
+        vm.syncSessionAndOrderContext(owner, "o1")
+        advanceUntilIdle()
+        assertEquals(listOf("pay-1"), vm.uiState.value.paymentTargets.map { it.paymentId })
+        assertEquals(ReceiptHistoryUiState.Success(listOf(doc1)), vm.uiState.value.paymentReceiptHistoryState)
+
+        // Start refresh with BOTH target read and payment history actively in-flight
+        val notFoundTargetGate = CompletableDeferred<Unit>()
+        val notFoundHistoryGate = CompletableDeferred<Unit>()
+        targetGate = notFoundTargetGate
+        historyGate = notFoundHistoryGate
+        holdHistoryWithNonCancellable = true
+        nextReadResult = PaymentReadResult.NotFound("ORDER", "o1", "Order hilang")
+        vm.refreshAllHistory()
+        runCurrent()
+        assertTrue(historyStarted.get() >= 2)
+        assertTrue(vm.uiState.value.isLoadingPaymentTargets)
+        assertEquals(ReceiptHistoryUiState.Loading, vm.uiState.value.paymentReceiptHistoryState)
+
+        // Resolve NotFound while payment history is still suspended -> clears state immediately
+        notFoundTargetGate.complete(Unit)
+        runCurrent()
+        assertTrue(vm.uiState.value.paymentTargets.isEmpty())
+        assertNull(vm.uiState.value.selectedPaymentIdForHistory)
+        assertEquals(ReceiptHistoryUiState.Idle, vm.uiState.value.paymentReceiptHistoryState)
+
+        // Even when the suspended history ignores cancellation and returns Success, version guard blocks overwrite
+        notFoundHistoryGate.complete(Unit)
+        advanceUntilIdle()
+        assertTrue(vm.uiState.value.paymentTargets.isEmpty())
+        assertNull(vm.uiState.value.selectedPaymentIdForHistory)
+        assertEquals(ReceiptHistoryUiState.Idle, vm.uiState.value.paymentReceiptHistoryState)
+
+        // Repeat the same check with ValidationFailure
+        targetGate = null
+        historyGate = null
+        nextReadResult = PaymentReadResult.Success(listOf(paymentDetail("pay-1")))
+        vm.refreshAllHistory()
+        advanceUntilIdle()
+        assertEquals(ReceiptHistoryUiState.Success(listOf(doc1)), vm.uiState.value.paymentReceiptHistoryState)
+
+        val validationTargetGate = CompletableDeferred<Unit>()
+        val validationHistoryGate = CompletableDeferred<Unit>()
+        val startedBeforeValidation = historyStarted.get()
+        targetGate = validationTargetGate
+        historyGate = validationHistoryGate
+        holdHistoryWithNonCancellable = true
+        nextReadResult = PaymentReadResult.ValidationFailure("orderId", "ID pesanan tidak valid")
+        vm.refreshAllHistory()
+        runCurrent()
+        assertTrue(historyStarted.get() > startedBeforeValidation)
+
+        validationTargetGate.complete(Unit)
+        runCurrent()
+        assertTrue(vm.uiState.value.paymentTargets.isEmpty())
+        assertNull(vm.uiState.value.selectedPaymentIdForHistory)
+        assertEquals(ReceiptHistoryUiState.Idle, vm.uiState.value.paymentReceiptHistoryState)
+
+        validationHistoryGate.complete(Unit)
+        advanceUntilIdle()
+        assertTrue(vm.uiState.value.paymentTargets.isEmpty())
+        assertNull(vm.uiState.value.selectedPaymentIdForHistory)
+        assertEquals(ReceiptHistoryUiState.Idle, vm.uiState.value.paymentReceiptHistoryState)
+    }
+
+    @Test
+    fun `stale notFound and validationFailure from previous order session or earlier request do not alter active state`() = runTest {
+        val oldOrderNotFoundGate = CompletableDeferred<Unit>()
+        val oldSessionValidationGate = CompletableDeferred<Unit>()
+        val sameOrderStaleNotFoundGate = CompletableDeferred<Unit>()
+        val docO2 = samplePaymentReceipt("doc-o2", "pay-o2", businessId = "b1", orderId = "o2")
+        val docB2 = samplePaymentReceipt("doc-b2", "pay-b2", businessId = "b2", orderId = "o3")
+        val o3CallCount = AtomicInteger(0)
+
+        val docRepo = object : ReceiptDocumentRepository {
+            override suspend fun issueOrderReceipt(businessId: String, orderId: String, templateId: String?, fileAttachmentId: String?): IssueReceiptResult =
+                IssueReceiptResult.SourceNotFound
+            override suspend fun issuePaymentReceipt(businessId: String, paymentId: String, templateId: String?, fileAttachmentId: String?): IssueReceiptResult =
+                IssueReceiptResult.PaymentNotConfirmed
+            override suspend fun getReceiptForReprint(businessId: String, documentId: String): ReceiptDocumentReadResult =
+                ReceiptDocumentReadResult.NotFound
+            override suspend fun listOrderReceipts(businessId: String, orderId: String): ReceiptDocumentListResult =
+                ReceiptDocumentListResult.Success(emptyList())
+            override suspend fun listPaymentReceipts(businessId: String, paymentId: String): ReceiptDocumentListResult =
+                when (paymentId) {
+                    "pay-o2" -> ReceiptDocumentListResult.Success(listOf(docO2))
+                    "pay-b2" -> ReceiptDocumentListResult.Success(listOf(docB2))
+                    else -> ReceiptDocumentListResult.Success(emptyList())
+                }
+        }
+        val payRepo = FakePaymentRepo { orderId, businessId, _ ->
+            when {
+                businessId == "b1" && orderId == "o1" -> {
+                    withContext(NonCancellable) { oldOrderNotFoundGate.await() }
+                    PaymentReadResult.NotFound("ORDER", "o1", "o1 tidak ditemukan")
+                }
+                businessId == "b1" && orderId == "o2" -> {
+                    withContext(NonCancellable) { oldSessionValidationGate.await() }
+                    PaymentReadResult.Success(listOf(paymentDetail("pay-o2", orderId = "o2", businessId = "b1")))
+                }
+                businessId == "b2" && orderId == "o3" -> {
+                    if (o3CallCount.incrementAndGet() == 1) {
+                        withContext(NonCancellable) { sameOrderStaleNotFoundGate.await() }
+                        PaymentReadResult.NotFound("ORDER", "o3", "stale o3 not found")
+                    } else {
+                        PaymentReadResult.Success(listOf(paymentDetail("pay-b2", orderId = "o3", businessId = "b2")))
+                    }
+                }
+                else -> PaymentReadResult.ValidationFailure("orderId", "unexpected")
+            }
+        }
+        val vm = ReceiptViewModel(receiptDocumentRepository = docRepo, paymentRepository = payRepo)
+        val ownerB1 = sampleOwner(businessId = "b1", userId = "u1")
+        val ownerB2 = sampleOwner(businessId = "b2", userId = "u2")
+
+        // Start slow NotFound for (b1, o1), then switch to (b1, o2) which succeeds
+        vm.syncSessionAndOrderContext(ownerB1, "o1")
+        runCurrent()
+        vm.syncSessionAndOrderContext(ownerB1, "o2")
+        oldSessionValidationGate.complete(Unit)
+        advanceUntilIdle()
+        assertEquals(listOf("pay-o2"), vm.uiState.value.paymentTargets.map { it.paymentId })
+        assertEquals("pay-o2", vm.uiState.value.selectedPaymentIdForHistory)
+        assertEquals(ReceiptHistoryUiState.Success(listOf(docO2)), vm.uiState.value.paymentReceiptHistoryState)
+
+        // Release stale NotFound for (b1, o1) -> must NOT clear (b1, o2)
+        oldOrderNotFoundGate.complete(Unit)
+        advanceUntilIdle()
+        assertEquals("o2", vm.uiState.value.currentOrderId)
+        assertEquals(listOf("pay-o2"), vm.uiState.value.paymentTargets.map { it.paymentId })
+        assertEquals("pay-o2", vm.uiState.value.selectedPaymentIdForHistory)
+        assertEquals(ReceiptHistoryUiState.Success(listOf(docO2)), vm.uiState.value.paymentReceiptHistoryState)
+
+        // Start slow stale NotFound for (b2, o3), then trigger newer refresh returning Success
+        vm.syncSessionAndOrderContext(ownerB2, "o3")
+        runCurrent()
+        vm.refreshAllHistory()
+        advanceUntilIdle()
+        assertEquals("b2", vm.uiState.value.activeBusinessId)
+        assertEquals("o3", vm.uiState.value.currentOrderId)
+        assertEquals(listOf("pay-b2"), vm.uiState.value.paymentTargets.map { it.paymentId })
+        assertEquals("pay-b2", vm.uiState.value.selectedPaymentIdForHistory)
+        assertEquals(ReceiptHistoryUiState.Success(listOf(docB2)), vm.uiState.value.paymentReceiptHistoryState)
+
+        // Release stale NotFound from first (b2, o3) request -> must NOT clear newer Success
+        sameOrderStaleNotFoundGate.complete(Unit)
+        advanceUntilIdle()
+        assertEquals(listOf("pay-b2"), vm.uiState.value.paymentTargets.map { it.paymentId })
+        assertEquals("pay-b2", vm.uiState.value.selectedPaymentIdForHistory)
+        assertEquals(ReceiptHistoryUiState.Success(listOf(docB2)), vm.uiState.value.paymentReceiptHistoryState)
+    }
+
+    @Test
+    fun `stale validationFailure from previous session does not clear active session state`() = runTest {
+        val oldSessionValidationGate = CompletableDeferred<Unit>()
+        val docB2 = samplePaymentReceipt("doc-b2", "pay-b2", businessId = "b2", orderId = "o2")
+        val docRepo = object : ReceiptDocumentRepository {
+            override suspend fun issueOrderReceipt(businessId: String, orderId: String, templateId: String?, fileAttachmentId: String?): IssueReceiptResult =
+                IssueReceiptResult.SourceNotFound
+            override suspend fun issuePaymentReceipt(businessId: String, paymentId: String, templateId: String?, fileAttachmentId: String?): IssueReceiptResult =
+                IssueReceiptResult.PaymentNotConfirmed
+            override suspend fun getReceiptForReprint(businessId: String, documentId: String): ReceiptDocumentReadResult =
+                ReceiptDocumentReadResult.NotFound
+            override suspend fun listOrderReceipts(businessId: String, orderId: String): ReceiptDocumentListResult =
+                ReceiptDocumentListResult.Success(emptyList())
+            override suspend fun listPaymentReceipts(businessId: String, paymentId: String): ReceiptDocumentListResult =
+                if (paymentId == "pay-b2") ReceiptDocumentListResult.Success(listOf(docB2))
+                else ReceiptDocumentListResult.Success(emptyList())
+        }
+        val payRepo = FakePaymentRepo { orderId, businessId, _ ->
+            if (businessId == "b1" && orderId == "o1") {
+                withContext(NonCancellable) { oldSessionValidationGate.await() }
+                PaymentReadResult.ValidationFailure("session", "Sesi lama tidak valid")
+            } else {
+                PaymentReadResult.Success(listOf(paymentDetail("pay-b2", orderId = "o2", businessId = "b2")))
+            }
+        }
+        val vm = ReceiptViewModel(receiptDocumentRepository = docRepo, paymentRepository = payRepo)
+
+        // Start delayed ValidationFailure for (b1, o1)
+        vm.syncSessionAndOrderContext(sampleOwner(businessId = "b1", userId = "u1"), "o1")
+        runCurrent()
+
+        // Switch session to (b2, o2) which succeeds
+        vm.syncSessionAndOrderContext(sampleOwner(businessId = "b2", userId = "u2"), "o2")
+        advanceUntilIdle()
+        assertEquals("b2", vm.uiState.value.activeBusinessId)
+        assertEquals("o2", vm.uiState.value.currentOrderId)
+        assertEquals(listOf("pay-b2"), vm.uiState.value.paymentTargets.map { it.paymentId })
+        assertEquals("pay-b2", vm.uiState.value.selectedPaymentIdForHistory)
+        assertEquals(ReceiptHistoryUiState.Success(listOf(docB2)), vm.uiState.value.paymentReceiptHistoryState)
+
+        // Release old ValidationFailure -> must NOT clear active session (b2, o2)
+        oldSessionValidationGate.complete(Unit)
+        advanceUntilIdle()
+        assertEquals("b2", vm.uiState.value.activeBusinessId)
+        assertEquals("o2", vm.uiState.value.currentOrderId)
+        assertEquals(listOf("pay-b2"), vm.uiState.value.paymentTargets.map { it.paymentId })
+        assertEquals("pay-b2", vm.uiState.value.selectedPaymentIdForHistory)
+        assertEquals(ReceiptHistoryUiState.Success(listOf(docB2)), vm.uiState.value.paymentReceiptHistoryState)
     }
 }
