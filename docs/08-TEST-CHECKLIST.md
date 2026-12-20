@@ -100,12 +100,18 @@
 - [ ] NOT RUN — Seluruh 12 kasus M5-D pada acceptance matrix.
 
 ## 10. Backup, Ekspor, dan Laporan
-- [ ] NOT RUN — Backup terenkripsi berhasil.
-- [ ] NOT RUN — Restore berhasil dan data cocok.
-- [ ] NOT RUN — Backup rusak/password salah/versi tidak kompatibel ditolak aman.
-- [ ] NOT RUN — Restore gagal tidak merusak database aktif.
-- [ ] NOT RUN — CSV/XLSX/PDF sesuai format.
-- [ ] NOT RUN — Laporan operasional, keuangan, dan pelanggan cocok dengan ledger.
+- [ ] NOT RUN — FULL backup mencakup DB, metadata, manifest, dan seluruh attachment ACTIVE.
+- [ ] NOT RUN — Attachment ACTIVE MISSING/tidak dapat dibaca menyebabkan FULL backup gagal; backup valid sebelumnya tetap utuh.
+- [ ] NOT RUN — Password buatan pengguna dapat membuka arsip pada perangkat Android lain tanpa Keystore perangkat asal.
+- [ ] NOT RUN — AES-256-GCM/PBKDF2-HMAC-SHA256; salt/nonce per arsip; parameter KDF lolos benchmark pada perangkat minimum.
+- [ ] NOT RUN — Password salah, arsip dimodifikasi/terpotong, manifest/checksum salah, dan schema lebih baru ditolak aman.
+- [ ] NOT RUN — Restore staging berhasil; UUID, relasi, ledger, histori, dan attachment cocok.
+- [ ] NOT RUN — Restore gagal/force close/cancel tidak mengubah database aktif.
+- [ ] NOT RUN — Backup otomatis maksimal 7 harian; backup manual SAF tidak ikut retensi otomatis.
+- [ ] NOT RUN — Storage penuh tidak menghapus backup valid terakhir; backup lama baru dihapus setelah pengganti terverifikasi.
+- [ ] NOT RUN — Uninstall menghilangkan private backup sesuai platform; SAF backup tetap dapat dipulihkan.
+- [ ] NOT RUN — CSV/XLSX/PDF sesuai format; cancel/storage full ditangani aman.
+- [ ] NOT RUN — Laporan operasional, keuangan, dan pelanggan cocok dengan ledger dan membedakan nilai order/kas masuk/deposit/piutang/refund.
 
 ## 11. Uji Fisik Wajib
 Perangkat target: Lenovo Idea Tab TB336FU, RAM 4 GB, Android.
@@ -116,7 +122,7 @@ Perangkat target: Lenovo Idea Tab TB336FU, RAM 4 GB, Android.
 - [ ] NOT RUN — Keyboard virtual, input angka/desimal, rotasi layar.
 - [ ] NOT RUN — PDF/share WhatsApp.
 - [ ] NOT RUN — Pairing dan cetak printer Bluetooth yang benar-benar digunakan.
-- [ ] NOT RUN — Backup/restore dengan file nyata.
+- [ ] NOT RUN — Backup/restore same-device dan cross-device dengan file nyata, termasuk lampiran ACTIVE.
 - [ ] NOT RUN — Pantau lag, crash, dan penggunaan memori.
 
 ## 12. Gate Kelulusan
