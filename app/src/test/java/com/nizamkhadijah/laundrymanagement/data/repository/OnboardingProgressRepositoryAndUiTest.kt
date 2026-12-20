@@ -144,7 +144,13 @@ class OnboardingProgressRepositoryAndUiTest {
                 database = db,
                 sessionStore = sessionStore
             )
-            progressRepo = OnboardingProgressRepositoryImpl(db, sessionStore, Dispatchers.IO, timeProvider)
+            progressRepo = OnboardingProgressRepositoryImpl(
+                database = db,
+                sessionStore = sessionStore,
+                ioDispatcher = Dispatchers.IO,
+                utcTimeProvider = timeProvider,
+                databaseOperationCoordinator = DatabaseOperationCoordinator(isMainThread = { false })
+            )
         }
 
         fun closeAndDelete() {
@@ -189,7 +195,13 @@ class OnboardingProgressRepositoryAndUiTest {
             database = db,
             sessionStore = sessionStore
         )
-        val progressRepo = OnboardingProgressRepositoryImpl(db, sessionStore, Dispatchers.IO, timeProvider)
+        val progressRepo = OnboardingProgressRepositoryImpl(
+            database = db,
+            sessionStore = sessionStore,
+            ioDispatcher = Dispatchers.IO,
+            utcTimeProvider = timeProvider,
+            databaseOperationCoordinator = DatabaseOperationCoordinator(isMainThread = { false })
+        )
         return TestEnv(
             dbFile = dbFile,
             db = db,

@@ -254,7 +254,8 @@ class AppContainer(context: Context) {
     val onboardingProgressRepository: OnboardingProgressRepository by lazy {
         OnboardingProgressRepositoryImpl(
             database = database,
-            sessionStore = processAuthSessionStore
+            sessionStore = processAuthSessionStore,
+            databaseOperationCoordinator = databaseOperationCoordinator
         )
     }
 

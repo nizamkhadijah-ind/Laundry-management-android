@@ -2,6 +2,7 @@ package com.nizamkhadijah.laundrymanagement.data.repository
 
 import com.nizamkhadijah.laundrymanagement.data.local.dao.computeNextUpdatedAt
 import com.nizamkhadijah.laundrymanagement.data.local.database.AppDatabase
+import com.nizamkhadijah.laundrymanagement.data.local.database.DatabaseOperationCoordinator
 import com.nizamkhadijah.laundrymanagement.data.local.entity.AuditLogEntity
 import com.nizamkhadijah.laundrymanagement.data.local.entity.BusinessEntity
 import com.nizamkhadijah.laundrymanagement.data.local.entity.OnboardingProgressEntity
@@ -37,12 +38,24 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
+/**
+ * Room-backed [OnboardingProgressRepository] implementation.
+ *
+ * Maintenance coordination coverage (M6-01B-03):
+ * - Protected by [databaseOperationCoordinator]: [ensureStepsInitialized], [getProgress],
+ *   [startStep], [completeStep], [skipStep], and [resumeSkippedStep] (the four transition
+ *   methods share [transitionStep]).
+ * - NOT yet protected: [observeProgress] (reactive Room [Flow] can re-execute queries on
+ *   table invalidation and must not hold a lease for its collection lifetime; deferred to a
+ *   dedicated Flow maintenance design).
+ */
 class OnboardingProgressRepositoryImpl(
     private val database: AppDatabase,
     private val sessionStore: ProcessAuthSessionStore,
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
     private val utcTimeProvider: () -> Long = { System.currentTimeMillis() },
-    private val uuidGenerator: () -> String = { UUID.randomUUID().toString() }
+    private val uuidGenerator: () -> String = { UUID.randomUUID().toString() },
+    private val databaseOperationCoordinator: DatabaseOperationCoordinator
 ) : OnboardingProgressRepository {
 
     private val businessDao = database.businessDao()
@@ -63,54 +76,59 @@ class OnboardingProgressRepositoryImpl(
                 return OnboardingProgressListResult.InvalidSession
             }
 
-            writeMutex.withLock {
-                withContext(ioDispatcher) {
-                    coroutineContext.ensureActive()
-                    lease.invalidationReasonOrNull()?.let { reason ->
-                        return@withContext reason.toListRejection()
-                    }
-
-                    try {
-                        val nowUtcMillis = utcTimeProvider()
+            // Lock order: session lease -> ioDispatcher -> DB lease -> writeMutex -> sessionStore API -> Room transaction.
+            // withDatabaseOperation stays outside the Room error catch so DatabaseMaintenanceInProgressException propagates.
+            withContext(ioDispatcher) {
+                coroutineContext.ensureActive()
+                databaseOperationCoordinator.withDatabaseOperation {
+                    writeMutex.withLock {
                         coroutineContext.ensureActive()
-                        when (
-                            val execution = sessionStore.executeWithVerifiedLease(lease) {
-                                database.runInTransaction(
-                                    Callable {
-                                        val auth = validateAuthorizedOwnerSessionSync(session)
-                                        if (auth.rejection != null) {
-                                            return@Callable auth.rejection.toListResult()
-                                        }
-                                        val business = auth.business!!
-
-                                        OnboardingStepCode.entries.forEach { stepCode ->
-                                            val entity = OnboardingProgressEntity(
-                                                id = uuidGenerator(),
-                                                businessId = business.id,
-                                                stepCode = stepCode.name,
-                                                status = OnboardingStepStatus.NOT_STARTED.name,
-                                                completedAt = null,
-                                                updatedAt = nowUtcMillis
-                                            )
-                                            onboardingProgressDao.insertOrIgnoreSync(entity)
-                                        }
-
-                                        val summary = buildSummarySync(business)
-                                        OnboardingProgressListResult.Success(summary)
-                                    }
-                                )
-                            }
-                        ) {
-                            is LeaseExecutionResult.Executed -> execution.value
-                            is LeaseExecutionResult.Invalidated -> execution.reason.toListRejection()
+                        lease.invalidationReasonOrNull()?.let { reason ->
+                            return@withLock reason.toListRejection()
                         }
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (e: Exception) {
-                        OnboardingProgressListResult.DatabaseError(
-                            message = "Gagal menyiapkan daftar progres onboarding usaha.",
-                            cause = e
-                        )
+
+                        try {
+                            val nowUtcMillis = utcTimeProvider()
+                            coroutineContext.ensureActive()
+                            when (
+                                val execution = sessionStore.executeWithVerifiedLease(lease) {
+                                    database.runInTransaction(
+                                        Callable {
+                                            val auth = validateAuthorizedOwnerSessionSync(session)
+                                            if (auth.rejection != null) {
+                                                return@Callable auth.rejection.toListResult()
+                                            }
+                                            val business = auth.business!!
+
+                                            OnboardingStepCode.entries.forEach { stepCode ->
+                                                val entity = OnboardingProgressEntity(
+                                                    id = uuidGenerator(),
+                                                    businessId = business.id,
+                                                    stepCode = stepCode.name,
+                                                    status = OnboardingStepStatus.NOT_STARTED.name,
+                                                    completedAt = null,
+                                                    updatedAt = nowUtcMillis
+                                                )
+                                                onboardingProgressDao.insertOrIgnoreSync(entity)
+                                            }
+
+                                            val summary = buildSummarySync(business)
+                                            OnboardingProgressListResult.Success(summary)
+                                        }
+                                    )
+                                }
+                            ) {
+                                is LeaseExecutionResult.Executed -> execution.value
+                                is LeaseExecutionResult.Invalidated -> execution.reason.toListRejection()
+                            }
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            OnboardingProgressListResult.DatabaseError(
+                                message = "Gagal menyiapkan daftar progres onboarding usaha.",
+                                cause = e
+                            )
+                        }
                     }
                 }
             }
@@ -129,32 +147,37 @@ class OnboardingProgressRepositoryImpl(
                 return OnboardingProgressListResult.InvalidSession
             }
 
+            // Lock order: session lease -> ioDispatcher -> DB lease -> sessionStore API -> Room transaction.
+            // withDatabaseOperation stays outside the Room error catch so DatabaseMaintenanceInProgressException propagates.
             withContext(ioDispatcher) {
                 coroutineContext.ensureActive()
-                try {
-                    when (
-                        val execution = sessionStore.executeWithVerifiedLease(lease) {
-                            database.runInTransaction(
-                                Callable {
-                                    val auth = validateAuthorizedOwnerSessionSync(session)
-                                    if (auth.rejection != null) {
-                                        return@Callable auth.rejection.toListResult()
+                databaseOperationCoordinator.withDatabaseOperation {
+                    coroutineContext.ensureActive()
+                    try {
+                        when (
+                            val execution = sessionStore.executeWithVerifiedLease(lease) {
+                                database.runInTransaction(
+                                    Callable {
+                                        val auth = validateAuthorizedOwnerSessionSync(session)
+                                        if (auth.rejection != null) {
+                                            return@Callable auth.rejection.toListResult()
+                                        }
+                                        OnboardingProgressListResult.Success(buildSummarySync(auth.business!!))
                                     }
-                                    OnboardingProgressListResult.Success(buildSummarySync(auth.business!!))
-                                }
-                            )
+                                )
+                            }
+                        ) {
+                            is LeaseExecutionResult.Executed -> execution.value
+                            is LeaseExecutionResult.Invalidated -> execution.reason.toListRejection()
                         }
-                    ) {
-                        is LeaseExecutionResult.Executed -> execution.value
-                        is LeaseExecutionResult.Invalidated -> execution.reason.toListRejection()
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        OnboardingProgressListResult.DatabaseError(
+                            message = "Gagal membaca progres onboarding usaha.",
+                            cause = e
+                        )
                     }
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    OnboardingProgressListResult.DatabaseError(
-                        message = "Gagal membaca progres onboarding usaha.",
-                        cause = e
-                    )
                 }
             }
         } finally {
@@ -162,6 +185,14 @@ class OnboardingProgressRepositoryImpl(
         }
     }
 
+    /**
+     * Observes onboarding progress reactively from Room.
+     *
+     * NOTE (M6-01B-03): This [Flow] is intentionally NOT wrapped in
+     * [DatabaseOperationCoordinator.withDatabaseOperation] because Room Flows re-execute
+     * queries after invalidation and must not hold a lease across the collection lifetime.
+     * This path remains unprotected and will be addressed by a dedicated Flow design.
+     */
     override fun observeProgress(businessId: String): Flow<List<OnboardingStepProgress>> {
         val trimmedBusinessId = businessId.trim()
         if (trimmedBusinessId.isEmpty()) {
@@ -254,151 +285,156 @@ class OnboardingProgressRepositoryImpl(
                 return OnboardingStepMutationResult.InvalidSession
             }
 
-            writeMutex.withLock {
-                withContext(ioDispatcher) {
-                    coroutineContext.ensureActive()
-                    lease.invalidationReasonOrNull()?.let { reason ->
-                        return@withContext reason.toMutationRejection()
-                    }
-
-                    try {
-                        val nowUtcMillis = utcTimeProvider()
+            // Lock order: session lease -> ioDispatcher -> DB lease -> writeMutex -> sessionStore API -> Room transaction.
+            // withDatabaseOperation stays outside the Room error catch so DatabaseMaintenanceInProgressException propagates.
+            withContext(ioDispatcher) {
+                coroutineContext.ensureActive()
+                databaseOperationCoordinator.withDatabaseOperation {
+                    writeMutex.withLock {
                         coroutineContext.ensureActive()
+                        lease.invalidationReasonOrNull()?.let { reason ->
+                            return@withLock reason.toMutationRejection()
+                        }
 
-                        when (
-                            val execution = sessionStore.executeWithVerifiedLease(lease) {
-                                database.runInTransaction(
-                                    Callable {
-                                        val auth = validateAuthorizedOwnerSessionSync(session)
-                                        if (auth.rejection != null) {
-                                            return@Callable auth.rejection.toMutationResult()
-                                        }
-                                        val business = auth.business!!
+                        try {
+                            val nowUtcMillis = utcTimeProvider()
+                            coroutineContext.ensureActive()
 
-                                        if (targetStatus == OnboardingStepStatus.SKIPPED && !stepCode.isOptional) {
-                                            return@Callable OnboardingStepMutationResult.StepNotOptional
-                                        }
+                            when (
+                                val execution = sessionStore.executeWithVerifiedLease(lease) {
+                                    database.runInTransaction(
+                                        Callable {
+                                            val auth = validateAuthorizedOwnerSessionSync(session)
+                                            if (auth.rejection != null) {
+                                                return@Callable auth.rejection.toMutationResult()
+                                            }
+                                            val business = auth.business!!
 
-                                        val existing = onboardingProgressDao.getByBusinessAndStepSync(
-                                            businessId = business.id,
-                                            stepCode = stepCode.name
-                                        ) ?: return@Callable OnboardingStepMutationResult.StepNotFound
+                                            if (targetStatus == OnboardingStepStatus.SKIPPED && !stepCode.isOptional) {
+                                                return@Callable OnboardingStepMutationResult.StepNotOptional
+                                            }
 
-                                        val currentStatus = runCatching {
-                                            OnboardingStepStatus.fromStorage(existing.status)
-                                        }.getOrNull()
-                                            ?: return@Callable OnboardingStepMutationResult.InvalidTransition
+                                            val existing = onboardingProgressDao.getByBusinessAndStepSync(
+                                                businessId = business.id,
+                                                stepCode = stepCode.name
+                                            ) ?: return@Callable OnboardingStepMutationResult.StepNotFound
 
-                                        if (currentStatus !in allowedFromStatuses) {
-                                            return@Callable OnboardingStepMutationResult.InvalidTransition
-                                        }
+                                            val currentStatus = runCatching {
+                                                OnboardingStepStatus.fromStorage(existing.status)
+                                            }.getOrNull()
+                                                ?: return@Callable OnboardingStepMutationResult.InvalidTransition
 
-                                        if (targetStatus == OnboardingStepStatus.COMPLETED && !stepCode.isModuleAvailable) {
-                                            return@Callable OnboardingStepMutationResult.ModuleNotAvailable
-                                        }
+                                            if (currentStatus !in allowedFromStatuses) {
+                                                return@Callable OnboardingStepMutationResult.InvalidTransition
+                                            }
 
-                                        val activeOwnerCount = userDao.countUsersByRoleAndStatusSync(
-                                            business.id,
-                                            UserRole.OWNER.name,
-                                            UserStatus.ACTIVE.name
-                                        )
-                                        val employeeCount = userDao.countUsersByRoleSync(
-                                            business.id,
-                                            UserRole.EMPLOYEE.name
-                                        )
-                                        val isConfigSatisfied = isConfigurationSatisfiedSync(
-                                            business = business,
-                                            activeOwnerCount = activeOwnerCount,
-                                            employeeCount = employeeCount,
-                                            stepCode = stepCode
-                                        )
+                                            if (targetStatus == OnboardingStepStatus.COMPLETED && !stepCode.isModuleAvailable) {
+                                                return@Callable OnboardingStepMutationResult.ModuleNotAvailable
+                                            }
 
-                                        if (targetStatus == OnboardingStepStatus.COMPLETED && !isConfigSatisfied) {
-                                            return@Callable OnboardingStepMutationResult.PrerequisitesNotMet
-                                        }
+                                            val activeOwnerCount = userDao.countUsersByRoleAndStatusSync(
+                                                business.id,
+                                                UserRole.OWNER.name,
+                                                UserStatus.ACTIVE.name
+                                            )
+                                            val employeeCount = userDao.countUsersByRoleSync(
+                                                business.id,
+                                                UserRole.EMPLOYEE.name
+                                            )
+                                            val isConfigSatisfied = isConfigurationSatisfiedSync(
+                                                business = business,
+                                                activeOwnerCount = activeOwnerCount,
+                                                employeeCount = employeeCount,
+                                                stepCode = stepCode
+                                            )
 
-                                        val completedAt: Long? = if (targetStatus.requiresCompletedTimestamp()) {
-                                            nowUtcMillis
-                                        } else {
-                                            null
-                                        }
-                                        val nextUpdatedAt = computeNextUpdatedAt(
-                                            previousUpdatedAt = existing.updatedAt,
-                                            nowUtcMillis = nowUtcMillis
-                                        )
+                                            if (targetStatus == OnboardingStepStatus.COMPLETED && !isConfigSatisfied) {
+                                                return@Callable OnboardingStepMutationResult.PrerequisitesNotMet
+                                            }
 
-                                        val affectedRows = onboardingProgressDao.updateStepStatusConditionallySync(
-                                            businessId = business.id,
-                                            stepCode = stepCode.name,
-                                            expectedStatus = currentStatus.name,
-                                            newStatus = targetStatus.name,
-                                            completedAt = completedAt,
-                                            updatedAt = nextUpdatedAt
-                                        )
-                                        if (affectedRows != 1) {
-                                            return@Callable OnboardingStepMutationResult.ConcurrentModification
-                                        }
+                                            val completedAt: Long? = if (targetStatus.requiresCompletedTimestamp()) {
+                                                nowUtcMillis
+                                            } else {
+                                                null
+                                            }
+                                            val nextUpdatedAt = computeNextUpdatedAt(
+                                                previousUpdatedAt = existing.updatedAt,
+                                                nowUtcMillis = nowUtcMillis
+                                            )
 
-                                        val updatedEntity = onboardingProgressDao.getByBusinessAndStepSync(
-                                            businessId = business.id,
-                                            stepCode = stepCode.name
-                                        ) ?: return@Callable OnboardingStepMutationResult.DatabaseError(
-                                            message = "Status langkah onboarding gagal dibaca kembali setelah pembaruan."
-                                        )
+                                            val affectedRows = onboardingProgressDao.updateStepStatusConditionallySync(
+                                                businessId = business.id,
+                                                stepCode = stepCode.name,
+                                                expectedStatus = currentStatus.name,
+                                                newStatus = targetStatus.name,
+                                                completedAt = completedAt,
+                                                updatedAt = nextUpdatedAt
+                                            )
+                                            if (affectedRows != 1) {
+                                                return@Callable OnboardingStepMutationResult.ConcurrentModification
+                                            }
 
-                                        if (auditAction != null) {
-                                            auditLogDao.insertSync(
-                                                AuditLogEntity(
-                                                    id = uuidGenerator(),
-                                                    businessId = business.id,
-                                                    actorUserId = session.ownerId.trim(),
-                                                    actorType = AuditActorType.USER.name,
-                                                    action = auditAction,
-                                                    entityType = AuditEntityType.ONBOARDING_PROGRESS,
-                                                    entityId = updatedEntity.id,
-                                                    beforeData = AuditPayloadSerializer.serializeForAction(
+                                            val updatedEntity = onboardingProgressDao.getByBusinessAndStepSync(
+                                                businessId = business.id,
+                                                stepCode = stepCode.name
+                                            ) ?: return@Callable OnboardingStepMutationResult.DatabaseError(
+                                                message = "Status langkah onboarding gagal dibaca kembali setelah pembaruan."
+                                            )
+
+                                            if (auditAction != null) {
+                                                auditLogDao.insertSync(
+                                                    AuditLogEntity(
+                                                        id = uuidGenerator(),
+                                                        businessId = business.id,
+                                                        actorUserId = session.ownerId.trim(),
+                                                        actorType = AuditActorType.USER.name,
                                                         action = auditAction,
-                                                        fields = mapOf(
-                                                            "step_code" to stepCode.name,
-                                                            "status" to currentStatus.name,
-                                                            "is_optional" to stepCode.isOptional,
-                                                            "completed_at" to existing.completedAt
-                                                        )
-                                                    ),
-                                                    afterData = AuditPayloadSerializer.serializeForAction(
-                                                        action = auditAction,
-                                                        fields = mapOf(
-                                                            "step_code" to stepCode.name,
-                                                            "status" to targetStatus.name,
-                                                            "is_optional" to stepCode.isOptional,
-                                                            "completed_at" to completedAt
-                                                        )
-                                                    ),
-                                                    reason = null,
-                                                    deviceId = resolveValidatedDeviceIdSync(business.id, session),
-                                                    correlationId = null,
-                                                    createdAt = nowUtcMillis
+                                                        entityType = AuditEntityType.ONBOARDING_PROGRESS,
+                                                        entityId = updatedEntity.id,
+                                                        beforeData = AuditPayloadSerializer.serializeForAction(
+                                                            action = auditAction,
+                                                            fields = mapOf(
+                                                                "step_code" to stepCode.name,
+                                                                "status" to currentStatus.name,
+                                                                "is_optional" to stepCode.isOptional,
+                                                                "completed_at" to existing.completedAt
+                                                            )
+                                                        ),
+                                                        afterData = AuditPayloadSerializer.serializeForAction(
+                                                            action = auditAction,
+                                                            fields = mapOf(
+                                                                "step_code" to stepCode.name,
+                                                                "status" to targetStatus.name,
+                                                                "is_optional" to stepCode.isOptional,
+                                                                "completed_at" to completedAt
+                                                            )
+                                                        ),
+                                                        reason = null,
+                                                        deviceId = resolveValidatedDeviceIdSync(business.id, session),
+                                                        correlationId = null,
+                                                        createdAt = nowUtcMillis
+                                                    )
                                                 )
+                                            }
+
+                                            OnboardingStepMutationResult.Updated(
+                                                updatedEntity.toDomain(isConfigurationSatisfied = isConfigSatisfied)
                                             )
                                         }
-
-                                        OnboardingStepMutationResult.Updated(
-                                            updatedEntity.toDomain(isConfigurationSatisfied = isConfigSatisfied)
-                                        )
-                                    }
-                                )
+                                    )
+                                }
+                            ) {
+                                is LeaseExecutionResult.Executed -> execution.value
+                                is LeaseExecutionResult.Invalidated -> execution.reason.toMutationRejection()
                             }
-                        ) {
-                            is LeaseExecutionResult.Executed -> execution.value
-                            is LeaseExecutionResult.Invalidated -> execution.reason.toMutationRejection()
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            OnboardingStepMutationResult.DatabaseError(
+                                message = "Gagal memperbarui progres onboarding usaha.",
+                                cause = e
+                            )
                         }
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (e: Exception) {
-                        OnboardingStepMutationResult.DatabaseError(
-                            message = "Gagal memperbarui progres onboarding usaha.",
-                            cause = e
-                        )
                     }
                 }
             }
