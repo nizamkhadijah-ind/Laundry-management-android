@@ -6,6 +6,7 @@ import androidx.room.Room
 import androidx.room.withTransaction
 import androidx.test.core.app.ApplicationProvider
 import com.nizamkhadijah.laundrymanagement.data.local.database.AppDatabase
+import com.nizamkhadijah.laundrymanagement.data.local.database.DatabaseOperationCoordinator
 import com.nizamkhadijah.laundrymanagement.data.local.entity.BusinessEntity
 import com.nizamkhadijah.laundrymanagement.data.local.entity.CustomerEntity
 import com.nizamkhadijah.laundrymanagement.data.local.entity.RegisteredDeviceEntity
@@ -295,7 +296,8 @@ class BusinessSettingsRepositoryAndOperatingHoursTest {
                     businessDao = db3.businessDao(),
                     ioDispatcher = Dispatchers.IO,
                     utcTimeProvider = { clock.get() },
-                    database = db3
+                    database = db3,
+                    databaseOperationCoordinator = DatabaseOperationCoordinator(isMainThread = { false })
                 )
                 val created = (bizRepo.createPrimaryBusiness(
                     CreateBusinessInput(businessName = "Zamira Direct", ownerName = "Owner")

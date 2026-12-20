@@ -8,6 +8,7 @@ import com.nizamkhadijah.laundrymanagement.ZamiraWashApplication
 import com.nizamkhadijah.laundrymanagement.data.local.dao.BusinessDao
 import com.nizamkhadijah.laundrymanagement.data.local.dao.UserDao
 import com.nizamkhadijah.laundrymanagement.data.local.database.AppDatabase
+import com.nizamkhadijah.laundrymanagement.data.local.database.DatabaseOperationCoordinator
 import com.nizamkhadijah.laundrymanagement.data.local.entity.UserEntity
 import com.nizamkhadijah.laundrymanagement.domain.model.BusinessResult
 import com.nizamkhadijah.laundrymanagement.domain.model.CreateBusinessInput
@@ -68,7 +69,8 @@ class UserRepositoryAndPinSecurityTest {
         businessRepository = BusinessRepositoryImpl(
             businessDao = businessDao,
             ioDispatcher = Dispatchers.IO,
-            utcTimeProvider = { clockMillis.get() }
+            utcTimeProvider = { clockMillis.get() },
+            databaseOperationCoordinator = DatabaseOperationCoordinator(isMainThread = { false })
         )
         userRepository = UserRepositoryImpl(
             userDao = userDao,
@@ -145,7 +147,8 @@ class UserRepositoryAndPinSecurityTest {
             val businessRepo1 = BusinessRepositoryImpl(
                 businessDao = dbFirst.businessDao(),
                 ioDispatcher = Dispatchers.IO,
-                utcTimeProvider = { 1_735_689_600_000L }
+                utcTimeProvider = { 1_735_689_600_000L },
+                databaseOperationCoordinator = DatabaseOperationCoordinator(isMainThread = { false })
             )
             val userRepo1 = UserRepositoryImpl(
                 userDao = dbFirst.userDao(),
@@ -376,7 +379,8 @@ class UserRepositoryAndPinSecurityTest {
             try {
                 val bizRepo = BusinessRepositoryImpl(
                     businessDao = sharedDb.businessDao(),
-                    ioDispatcher = Dispatchers.IO
+                    ioDispatcher = Dispatchers.IO,
+                    databaseOperationCoordinator = DatabaseOperationCoordinator(isMainThread = { false })
                 )
                 val business = (bizRepo.createPrimaryBusiness(
                     CreateBusinessInput(
@@ -698,7 +702,11 @@ class UserRepositoryAndPinSecurityTest {
 
         try {
             val fastHasher = PinHasher.createForTesting(defaultIterations = 10_000, minAllowedIterations = 10_000)
-            val bizRepo = BusinessRepositoryImpl(businessDao = dbFirst.businessDao(), ioDispatcher = Dispatchers.IO)
+            val bizRepo = BusinessRepositoryImpl(
+                businessDao = dbFirst.businessDao(),
+                ioDispatcher = Dispatchers.IO,
+                databaseOperationCoordinator = DatabaseOperationCoordinator(isMainThread = { false })
+            )
             val business = (bizRepo.createPrimaryBusiness(
                 CreateBusinessInput(
                     businessName = "Zamira Wash",

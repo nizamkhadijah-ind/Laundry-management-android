@@ -40,7 +40,7 @@ class BusinessRepositoryImpl(
     private val utcTimeProvider: () -> Long = { System.currentTimeMillis() },
     private val uuidGenerator: () -> String = { UUID.randomUUID().toString() },
     private val database: AppDatabase? = null,
-    private val databaseOperationCoordinator: DatabaseOperationCoordinator = DatabaseOperationCoordinator()
+    private val databaseOperationCoordinator: DatabaseOperationCoordinator
 ) : BusinessRepository {
 
     private val writeMutex = Mutex()

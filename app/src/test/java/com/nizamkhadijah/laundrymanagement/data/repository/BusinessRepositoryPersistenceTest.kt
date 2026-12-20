@@ -54,6 +54,7 @@ class BusinessRepositoryPersistenceTest {
     private lateinit var database: AppDatabase
     private lateinit var businessDao: BusinessDao
     private lateinit var clockMillis: AtomicLong
+    private lateinit var coordinator: DatabaseOperationCoordinator
     private lateinit var repository: BusinessRepositoryImpl
 
     @Before
@@ -65,10 +66,12 @@ class BusinessRepositoryPersistenceTest {
         ).build()
         businessDao = database.businessDao()
         clockMillis = AtomicLong(1_735_689_600_000L) // 2025-01-01T00:00:00Z
+        coordinator = DatabaseOperationCoordinator(isMainThread = { false })
         repository = BusinessRepositoryImpl(
             businessDao = businessDao,
             ioDispatcher = Dispatchers.IO,
-            utcTimeProvider = { clockMillis.get() }
+            utcTimeProvider = { clockMillis.get() },
+            databaseOperationCoordinator = coordinator
         )
     }
 
@@ -351,7 +354,8 @@ class BusinessRepositoryPersistenceTest {
             val repoFirstSession = BusinessRepositoryImpl(
                 businessDao = dbFirstSession.businessDao(),
                 ioDispatcher = Dispatchers.IO,
-                utcTimeProvider = { 1_735_700_000_000L }
+                utcTimeProvider = { 1_735_700_000_000L },
+                databaseOperationCoordinator = DatabaseOperationCoordinator(isMainThread = { false })
             )
 
             val created = (repoFirstSession.createPrimaryBusiness(
@@ -375,7 +379,8 @@ class BusinessRepositoryPersistenceTest {
             try {
                 val repoSecondSession = BusinessRepositoryImpl(
                     businessDao = dbSecondSession.businessDao(),
-                    ioDispatcher = Dispatchers.IO
+                    ioDispatcher = Dispatchers.IO,
+                    databaseOperationCoordinator = DatabaseOperationCoordinator(isMainThread = { false })
                 )
 
                 assertEquals(PrimaryBusinessCheckResult.Found, repoSecondSession.hasPrimaryBusiness())
@@ -448,7 +453,8 @@ class BusinessRepositoryPersistenceTest {
         }
         val failingRepository = BusinessRepositoryImpl(
             businessDao = failingDao,
-            ioDispatcher = Dispatchers.IO
+            ioDispatcher = Dispatchers.IO,
+            databaseOperationCoordinator = DatabaseOperationCoordinator(isMainThread = { false })
         )
 
         val checkErrorResult = failingRepository.hasPrimaryBusiness()
@@ -483,7 +489,8 @@ class BusinessRepositoryPersistenceTest {
         }
         val cancellingRepository = BusinessRepositoryImpl(
             businessDao = cancellingDao,
-            ioDispatcher = Dispatchers.IO
+            ioDispatcher = Dispatchers.IO,
+            databaseOperationCoordinator = DatabaseOperationCoordinator(isMainThread = { false })
         )
 
         var caughtCancellation = false
@@ -583,7 +590,8 @@ class BusinessRepositoryPersistenceTest {
         val secondRepository = BusinessRepositoryImpl(
             businessDao = database.businessDao(),
             ioDispatcher = Dispatchers.IO,
-            utcTimeProvider = { clockMillis.get() }
+            utcTimeProvider = { clockMillis.get() },
+            databaseOperationCoordinator = coordinator
         )
 
         val startGate = CompletableDeferred<Unit>()
@@ -627,13 +635,16 @@ class BusinessRepositoryPersistenceTest {
             ).build()
 
             try {
+                val sharedCoordinator = DatabaseOperationCoordinator(isMainThread = { false })
                 val repoInstanceA = BusinessRepositoryImpl(
                     businessDao = sharedDb.businessDao(),
-                    ioDispatcher = Dispatchers.IO
+                    ioDispatcher = Dispatchers.IO,
+                    databaseOperationCoordinator = sharedCoordinator
                 )
                 val repoInstanceB = BusinessRepositoryImpl(
                     businessDao = sharedDb.businessDao(),
-                    ioDispatcher = Dispatchers.IO
+                    ioDispatcher = Dispatchers.IO,
+                    databaseOperationCoordinator = sharedCoordinator
                 )
 
                 val startGate = CompletableDeferred<Unit>()
@@ -1086,6 +1097,43 @@ class BusinessRepositoryPersistenceTest {
         releaseMaint.complete(Unit)
         maintJob.join()
         assertEquals(DatabaseMaintenancePhase.IDLE, container.databaseOperationCoordinator.maintenanceState.value.phase)
+    }
+
+    @Test
+    fun `M6_01B_01_FIX_constructor_requires_explicit_databaseOperationCoordinator_without_default`() {
+        val nonSyntheticConstructors = BusinessRepositoryImpl::class.java.declaredConstructors
+            .filterNot { it.isSynthetic }
+        assertTrue(
+            "Expected exactly one non-synthetic constructor on BusinessRepositoryImpl",
+            nonSyntheticConstructors.size == 1
+        )
+        val primaryConstructor = nonSyntheticConstructors.single()
+        assertTrue(
+            "Primary constructor must require DatabaseOperationCoordinator",
+            primaryConstructor.parameterTypes.contains(DatabaseOperationCoordinator::class.java)
+        )
+        assertFalse(
+            "No constructor overload may omit DatabaseOperationCoordinator",
+            nonSyntheticConstructors.any { !it.parameterTypes.contains(DatabaseOperationCoordinator::class.java) }
+        )
+        // Confirm Kotlin rejects omitting databaseOperationCoordinator via the synthetic bridge
+        // (no default branch is emitted for a required parameter, so null fails non-null check).
+        val defaultBridge = BusinessRepositoryImpl::class.java.declaredConstructors
+            .singleOrNull { it.isSynthetic }
+        assertNotNull(defaultBridge)
+        val args = arrayOfNulls<Any>(defaultBridge!!.parameterTypes.size)
+        args[0] = businessDao
+        // Bit 1..4 represent defaulted optional parameters; bit 5 (coordinator) has no default.
+        args[defaultBridge.parameterTypes.size - 2] = 0b011110 or (1 shl 5)
+        try {
+            defaultBridge.newInstance(*args)
+            fail("Expected failure when databaseOperationCoordinator is omitted")
+        } catch (e: java.lang.reflect.InvocationTargetException) {
+            assertTrue(
+                "Expected NullPointerException for required coordinator parameter, got ${e.targetException}",
+                e.targetException is NullPointerException
+            )
+        }
     }
 
     private fun queryInt(sql: String): Int {

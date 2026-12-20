@@ -14,6 +14,7 @@ import androidx.compose.ui.semantics.getOrNull
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.nizamkhadijah.laundrymanagement.data.local.database.AppDatabase
+import com.nizamkhadijah.laundrymanagement.data.local.database.DatabaseOperationCoordinator
 import com.nizamkhadijah.laundrymanagement.data.repository.BusinessRepositoryImpl
 import com.nizamkhadijah.laundrymanagement.data.repository.OnboardingRepository
 import com.nizamkhadijah.laundrymanagement.data.repository.OnboardingRepositoryImpl
@@ -268,7 +269,8 @@ class OnboardingViewModelAndStartupUiTest {
             )
             val businessRepo = BusinessRepositoryImpl(
                 businessDao = db.businessDao(),
-                ioDispatcher = Dispatchers.IO
+                ioDispatcher = Dispatchers.IO,
+                databaseOperationCoordinator = DatabaseOperationCoordinator(isMainThread = { false })
             )
             val existingBusiness = (businessRepo.createPrimaryBusiness(
                 CreateBusinessInput(

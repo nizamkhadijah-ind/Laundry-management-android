@@ -7,6 +7,7 @@ import androidx.test.core.app.ApplicationProvider
 import com.nizamkhadijah.laundrymanagement.data.local.dao.BusinessDao
 import com.nizamkhadijah.laundrymanagement.data.local.dao.UserDao
 import com.nizamkhadijah.laundrymanagement.data.local.database.AppDatabase
+import com.nizamkhadijah.laundrymanagement.data.local.database.DatabaseOperationCoordinator
 import com.nizamkhadijah.laundrymanagement.data.local.entity.UserEntity
 import com.nizamkhadijah.laundrymanagement.domain.model.BusinessResult
 import com.nizamkhadijah.laundrymanagement.domain.model.BusinessStatus
@@ -318,7 +319,11 @@ class OnboardingRepositoryTransactionTest {
 
     @Test
     fun `10_existing business without active OWNER creates OWNER only without creating second business`() = runBlocking {
-        val businessRepo = BusinessRepositoryImpl(businessDao = businessDao, ioDispatcher = Dispatchers.IO)
+        val businessRepo = BusinessRepositoryImpl(
+            businessDao = businessDao,
+            ioDispatcher = Dispatchers.IO,
+            databaseOperationCoordinator = DatabaseOperationCoordinator(isMainThread = { false })
+        )
         val existingBusiness = (businessRepo.createPrimaryBusiness(
             CreateBusinessInput(
                 businessName = "Zamira Wash Existing",

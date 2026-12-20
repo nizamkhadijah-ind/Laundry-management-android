@@ -6,6 +6,7 @@ import androidx.room.Room
 import androidx.room.withTransaction
 import androidx.test.core.app.ApplicationProvider
 import com.nizamkhadijah.laundrymanagement.data.local.database.AppDatabase
+import com.nizamkhadijah.laundrymanagement.data.local.database.DatabaseOperationCoordinator
 import com.nizamkhadijah.laundrymanagement.data.local.entity.RegisteredDeviceEntity
 import com.nizamkhadijah.laundrymanagement.data.local.entity.UserEntity
 import com.nizamkhadijah.laundrymanagement.data.local.entity.UserPermissionEntity
@@ -401,7 +402,8 @@ class AttachmentStorageAndReceiptRepositoryTest {
                     businessDao = db2.businessDao(),
                     ioDispatcher = Dispatchers.IO,
                     utcTimeProvider = { clock.get() },
-                    database = db2
+                    database = db2,
+                    databaseOperationCoordinator = DatabaseOperationCoordinator(isMainThread = { false })
                 )
                 val created = (bizRepo.createPrimaryBusiness(
                     CreateBusinessInput(
