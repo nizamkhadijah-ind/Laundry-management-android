@@ -9,7 +9,6 @@ import com.nizamkhadijah.laundrymanagement.domain.model.ReceiptDocumentListResul
 import com.nizamkhadijah.laundrymanagement.domain.model.ReceiptDocumentReadResult
 import com.nizamkhadijah.laundrymanagement.domain.model.User
 import com.nizamkhadijah.laundrymanagement.domain.model.UserRole
-import com.nizamkhadijah.laundrymanagement.domain.payment.PaymentHistoryQuery
 import com.nizamkhadijah.laundrymanagement.domain.payment.PaymentReadResult
 import com.nizamkhadijah.laundrymanagement.domain.payment.PaymentRecordStatus
 import com.nizamkhadijah.laundrymanagement.domain.payment.PaymentRepository
@@ -809,22 +808,20 @@ class ReceiptViewModel(
 
         paymentTargetsJob = viewModelScope.launch {
             try {
-                val result = payRepo.getPaymentHistory(
-                    PaymentHistoryQuery(
-                        businessId = businessId,
-                        statusFilter = PaymentRecordStatus.CONFIRMED,
-                        limit = PaymentHistoryQuery.MAX_HISTORY_PAGE_SIZE,
-                        offset = 0
-                    )
+                val result = payRepo.listPaymentsForOrder(
+                    orderId = orderId,
+                    requestedBusinessId = businessId,
+                    statusFilter = PaymentRecordStatus.CONFIRMED
                 )
                 if (paymentTargetsVersion.get() != version) return@launch
                 when (result) {
                     is PaymentReadResult.Success -> {
-                        val targets = result.data.items
+                        val targets = result.data
                             .filter { item ->
                                 item.paymentStatus == PaymentRecordStatus.CONFIRMED &&
                                     item.orderAllocations.any { it.orderId == orderId }
                             }
+                            .distinctBy { it.id }
                             .map { item ->
                                 ReceiptPaymentTarget(
                                     orderId = orderId,

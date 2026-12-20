@@ -994,6 +994,53 @@ class PaymentRepositoryImpl internal constructor(
         }
     }
 
+    override suspend fun listPaymentsForOrder(
+        orderId: String,
+        requestedBusinessId: String?,
+        statusFilter: PaymentRecordStatus?
+    ): PaymentReadResult<List<PaymentComponentDetail>> {
+        val normalizedOrderId = orderId.trim()
+        if (normalizedOrderId.isEmpty()) {
+            return PaymentReadResult.ValidationFailure(
+                field = "order_id",
+                message = "ID pesanan wajib diisi."
+            )
+        }
+        return executeAuthorizedRead(
+            requestedBusinessId = requestedBusinessId,
+            policy = PaymentAccessPolicy.OWNER_ONLY
+        ) { actor ->
+            val order = paymentDao.getOrderByIdInBusinessSync(actor.businessId, normalizedOrderId)
+                ?: return@executeAuthorizedRead PaymentReadResult.NotFound(
+                    entityType = "order",
+                    entityId = normalizedOrderId,
+                    message = "Pesanan tidak ditemukan pada bisnis ini."
+                )
+            val distinctPaymentIds = paymentOrderAllocationDao
+                .listByOrderSync(actor.businessId, order.id)
+                .map { it.paymentId }
+                .distinct()
+            if (distinctPaymentIds.isEmpty()) {
+                return@executeAuthorizedRead PaymentReadResult.Success(emptyList())
+            }
+            val entities = distinctPaymentIds
+                .mapNotNull { paymentId ->
+                    paymentDao.getByIdInBusinessSync(actor.businessId, paymentId)
+                }
+                .filter { entity ->
+                    statusFilter == null || entity.paymentStatus == statusFilter.name
+                }
+                .sortedWith(
+                    compareByDescending<PaymentEntity> { it.receivedAt }
+                        .thenByDescending { it.id }
+                )
+            val items: List<PaymentComponentDetail> = entities.map { entity ->
+                assembler.loadPaymentComponentDetailSync(actor.businessId, entity)
+            }
+            PaymentReadResult.Success(items)
+        }
+    }
+
     @VisibleForTesting
     internal suspend fun verifyPermissionBoundaryForTesting(
         rawPermissionCode: String,

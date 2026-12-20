@@ -673,5 +673,11 @@ class FinanceViewModelTest {
             settlementId: String,
             requestedBusinessId: String?
         ): PaymentReadResult<PaymentSettlementDetail> = error("Unused")
+
+        override suspend fun listPaymentsForOrder(
+            orderId: String,
+            requestedBusinessId: String?,
+            statusFilter: PaymentRecordStatus?
+        ): PaymentReadResult<List<PaymentComponentDetail>> = error("Unused")
     }
 }

@@ -68,4 +68,10 @@ interface PaymentRepository {
     suspend fun getPaymentHistory(
         query: PaymentHistoryQuery = PaymentHistoryQuery()
     ): PaymentReadResult<PaymentHistoryPage>
+
+    suspend fun listPaymentsForOrder(
+        orderId: String,
+        requestedBusinessId: String? = null,
+        statusFilter: PaymentRecordStatus? = null
+    ): PaymentReadResult<List<PaymentComponentDetail>>
 }
