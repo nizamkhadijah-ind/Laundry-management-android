@@ -59,7 +59,7 @@ Input kosong/format salah/negatif/batas; save failure; force close saat operasi;
 **M3:** multi-item calculation, idempotency, revision/cancel history, offline/restart.
 **M4:** state transition, QC/rework, partial/full handover cap, point timing.
 **M5:** all configurable methods; mixed-method settlement grouping; partial/full; cross-order/cross-customer and third-party payer; receivable limit/due date/write-off; deposit/saldo titipan and transfers; refunds; multiple cash/bank/e-wallet accounts; expenses; inter-account transfers/deposit/withdrawal; audited adjustment; receipt snapshot, PDF/WhatsApp/printer.
-**M6:** backup lokal DB+attachment, manifest/checksum, valid/invalid restore, staging restore, dan bukti bahwa restore gagal tidak merusak DB aktif. Sinkronisasi/anti-duplicate sync bukan acceptance M6; TC-SYNC-001 dipindahkan ke milestone sync/H setelah keputusan backend, auth, API, dan platform final.
+**M6:** FULL backup DB+metadata+manifest+seluruh attachment ACTIVE; attachment MISSING harus menggagalkan backup; arsip AES-256-GCM/PBKDF2-HMAC-SHA256 dengan password lintas perangkat; KDF benchmark; 7 backup otomatis harian dan SAF manual di luar retensi; valid/invalid restore, schema compatibility, staging/safe swap, storage full, force close/cancel, dan bukti DB aktif tidak rusak. Uji reminder offline/stop-on-resolve, WhatsApp manual, laporan dan ekspor. Sinkronisasi/anti-duplicate sync bukan acceptance M6; TC-SYNC-001 tetap pada milestone sync/H.
 
 ## Pelaporan
 Catat commit SHA, APK version, device/Android, langkah, expected/actual, PASS/FAIL/BLOCKED/NOT RUN, logs/artifacts, severity. Jangan menyebut PASS hanya karena test source ada; jangan klaim CI lulus tanpa workflow run aktual; uji fisik tidak digantikan unit test.
@@ -92,7 +92,7 @@ Blocker: kehilangan/korupsi data, tenant leak, duplicate ledger, bypass security
 | M4 | Memerlukan orders/order_items; workflow→stages→item-stage snapshot→events; QC/rework dan handover | DEC-092/093 sudah disahkan. Test wajib: preset Medium awal; toggle tahap oleh Owner; snapshot order lama tidak berubah setelah konfigurasi diubah; partial handover default OFF; ON hanya oleh Owner; alokasi parsial berulang/idempotent; kuantitas kumulatif tidak melebihi order; status konsisten. Test source/run belum tersedia. | NOT READY |
 | M5-A | Memerlukan order/customer M3, settlement/payment, metode pembayaran, receipt snapshot/template | Test operasional finance belum tersedia; Domain D belum diimplementasikan | NOT READY |
 | M5-B/C/D | M5-A dan M3; alokasi, ledger, transfer, refund, akun, expense, adjustment | TC-FIN-003–010 belum menjadi test source; Domain D belum diimplementasikan | NOT READY |
-| M6 | Memerlukan DB lokal dan attachment; enkripsi/retensi perlu final sebelum release aman | Test backup/restore belum tersedia | NOT READY |
+| M6 | Memerlukan DB lokal dan attachment; keputusan backup DEC-164/165/166 sudah ditetapkan, tetapi schema/implementasi/test operasional M6 belum tersedia | Belum ada test source dan bukti backup/restore operasional | NOT READY |
 | H / Sync lanjutan | Backend, auth, deployment, API, conflict policy | TC-SYNC-001 belum executable dan bukan prasyarat M6 lokal | DEFERRED |
 
 ### Aturan pemakaian test ID
