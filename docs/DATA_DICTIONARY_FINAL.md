@@ -4062,7 +4062,7 @@ created_at INTEGER Wajib
 Pemulihan wajib melewati tahapan:
 Validasi identitas usaha dan versi backup.
 Verifikasi checksum dan kelengkapan file.
-Verifikasi kunci pemulihan.
+Verifikasi password pengguna dan autentisitas arsip.
 Konfirmasi pengguna.
 Pemulihan ke lingkungan sementara.
 Pemeriksaan integritas.
@@ -5251,6 +5251,7 @@ D16/D19 tidak membuat D7/D8. TOP_UP hanya mereferensikan D3 payment yang sudah d
 - D5.payment_deposit_allocations.deposit_transaction_id dan D6.payment_credit_allocations.credit_transaction_id harus UNIQUE per tenant dan FK DEFERRABLE INITIALLY DEFERRED ke D16/D19 agar pasangan allocation+TOP_UP satu transaksi.
 - D20 supplier_payments ditunda sampai F6 suppliers tersedia. D7 supplier_payment_id dicadangkan, tetapi posting SUPPLIER_PAYMENT ditolak sampai FK D20 ditambahkan melalui migration rebuild.
 - G22 backup_files memperoleh attachment_id nullable dengan composite FK ke G14 attachments. Baris file_category ATTACHMENT wajib menunjuk attachment_id; kategori lain wajib NULL. Ini membuat kelengkapan backup FULL dapat diverifikasi.
+- G21–G23 backup/restore mengikuti DEC-164/165/166: arsip lintas perangkat memakai password pengguna, AES-256-GCM + PBKDF2-HMAC-SHA256; iterasi KDF ditentukan melalui benchmark perangkat minimum. Password tidak disimpan aplikasi. Backup otomatis maksimal 7 harian; SAF manual dikecualikan dari retensi otomatis. Restore hanya menerima schema sama/lebih lama dengan migration lengkap dan wajib staging/safe activation. Ini keputusan kebijakan; Room entity/DDL, migration, dan test M6 tetap harus diverifikasi/diimplementasikan.
 - G13 promotion_communication_id tetap NULL sampai E26 tersedia; tidak boleh menyimpan ID tanpa FK.
 - G18/G19 ditunda sampai parent F19/F22 tersedia.
 - G3 sequence: increment dan insert source document satu transaksi; implementasi tidak boleh bergantung pada SQLite RETURNING sebelum versi SQLite minimum perangkat dibuktikan.
