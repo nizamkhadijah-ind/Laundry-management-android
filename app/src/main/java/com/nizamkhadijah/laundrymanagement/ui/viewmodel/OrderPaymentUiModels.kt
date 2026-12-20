@@ -4,6 +4,17 @@ import com.nizamkhadijah.laundrymanagement.domain.payment.FinancialAccountStatus
 import com.nizamkhadijah.laundrymanagement.domain.payment.FinancialAccountSummary
 import com.nizamkhadijah.laundrymanagement.domain.payment.FinancialAccountType
 import com.nizamkhadijah.laundrymanagement.domain.payment.PaymentMethodSummary
+import com.nizamkhadijah.laundrymanagement.domain.payment.PaymentRecordStatus
+
+data class CreatedOrderPaymentRef(
+    val orderId: String,
+    val paymentId: String,
+    val paymentNumber: String,
+    val paymentStatus: PaymentRecordStatus,
+    val netReceivedAmount: Long,
+    val paymentMethodLabel: String = "",
+    val receivedAt: Long? = null
+)
 
 data class ReceiveCashPaymentDialogState(
     val orderId: String,

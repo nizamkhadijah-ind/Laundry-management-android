@@ -1091,4 +1091,66 @@
     <string name="receive_payment_cancel_cta">Batal</string>
     <string name="receive_payment_retry_options">Coba Muat Ulang</string>
     <string name="receive_payment_regen_key">Gunakan Kunci Baru</string>
+
+    <!-- M5-UI-03C Integrasi UI Nota Menggunakan Snapshot G6 -->
+    <string name="receipt_section_title">Nota &amp; Bukti Pembayaran</string>
+    <string name="receipt_order_issue_title">Nota Pesanan</string>
+    <string name="receipt_order_issue_desc">Terbitkan dokumen nota pesanan berdasarkan snapshot permanen G6.</string>
+    <string name="receipt_issue_order_cta">Terbitkan Nota Pesanan</string>
+    <string name="receipt_payment_issue_title">Bukti Pembayaran</string>
+    <string name="receipt_issue_payment_cta">Terbitkan Bukti Pembayaran</string>
+    <string name="receipt_issuing_progress">Menerbitkan…</string>
+    <string name="receipt_payment_targets_loading">Memuat daftar pembayaran terkonfirmasi…</string>
+    <string name="receipt_payment_status_confirmed">CONFIRMED</string>
+    <string name="receipt_payment_no_confirmed_hint">Belum ada catatan pembayaran terkonfirmasi (CONFIRMED) yang tersedia untuk pesanan ini. Bukti pembayaran hanya dapat diterbitkan dari pembayaran yang sudah terkonfirmasi.</string>
+    <string name="receipt_payment_pending_blocked_note">Terdapat pembayaran berstatus menunggu konfirmasi (PENDING). Bukti pembayaran tidak dapat diterbitkan sebelum pembayaran dikonfirmasi.</string>
+
+    <string name="receipt_type_order">NOTA PESANAN</string>
+    <string name="receipt_type_payment">BUKTI PEMBAYARAN</string>
+
+    <string name="receipt_history_title">Riwayat Nota</string>
+    <string name="receipt_history_refresh">Muat Ulang</string>
+    <string name="receipt_history_order_subtitle">Riwayat Nota Pesanan</string>
+    <string name="receipt_history_payment_subtitle">Riwayat Bukti Pembayaran</string>
+    <string name="receipt_history_idle_hint">Belum dimuat. Tekan Muat Ulang untuk memeriksa riwayat dokumen.</string>
+    <string name="receipt_history_loading">Memuat riwayat nota…</string>
+    <string name="receipt_history_order_empty_title">Belum Ada Nota Pesanan</string>
+    <string name="receipt_history_order_empty_desc">Nota pesanan yang pernah diterbitkan akan tampil di sini sebagai salinan historis.</string>
+    <string name="receipt_history_payment_empty_title">Belum Ada Bukti Pembayaran</string>
+    <string name="receipt_history_payment_empty_desc">Bukti pembayaran yang diterbitkan untuk pembayaran ini akan tampil di sini.</string>
+    <string name="receipt_history_error_title">Gagal Memuat Riwayat Nota</string>
+    <string name="receipt_history_open_reprint_cta">Lihat / Cetak Ulang</string>
+
+    <string name="receipt_permission_denied_title">Akses Ditolak</string>
+    <string name="receipt_permission_denied_history_fallback">Riwayat nota dan cetak ulang hanya tersedia untuk akun Pemilik (Owner) aktif.</string>
+
+    <string name="receipt_preview_title">Pratinjau Nota</string>
+    <string name="receipt_preview_loading">Memuat snapshot dokumen nota…</string>
+    <string name="receipt_preview_error_title">Snapshot Nota Tidak Dapat Dibuka</string>
+    <string name="receipt_preview_paper_width_badge">%1$d mm</string>
+    <string name="receipt_preview_historical_badge">Salinan Riwayat</string>
+    <string name="receipt_preview_doc_number_label">No. Dokumen</string>
+    <string name="receipt_preview_source_number_label">No. Sumber</string>
+    <string name="receipt_preview_issued_at_label">Tanggal Terbit</string>
+    <string name="receipt_preview_template_version_label">Versi Template</string>
+    <string name="receipt_preview_cashier_label">Kasir</string>
+    <string name="receipt_preview_customer_name_label">Pelanggan</string>
+    <string name="receipt_preview_customer_phone_label">No. HP Pelanggan</string>
+    <string name="receipt_preview_items_not_in_snapshot">Rincian item tidak tersimpan pada snapshot dokumen ini.</string>
+    <string name="receipt_preview_notes_not_in_snapshot">Catatan tidak tersimpan pada snapshot dokumen ini.</string>
+    <string name="receipt_preview_subtotal_label">Subtotal</string>
+    <string name="receipt_preview_discount_label">Diskon</string>
+    <string name="receipt_preview_additional_fee_label">Biaya Tambahan</string>
+    <string name="receipt_preview_grand_total_label">Total</string>
+    <string name="receipt_preview_payment_method_label">Metode Bayar</string>
+    <string name="receipt_preview_received_label">Diterima</string>
+    <string name="receipt_preview_change_label">Kembalian</string>
+    <string name="receipt_preview_net_received_label">Bersih Diterima</string>
+
+    <string name="receipt_output_section_title">Output Dokumen Nota</string>
+    <string name="receipt_output_unavailable_badge">Belum tersedia</string>
+    <string name="receipt_output_section_desc">Penerbitan dokumen dipisahkan dari ekspor PDF, kirim WhatsApp, dan printer thermal. Kegagalan output tidak mengubah nota maupun pembayaran.</string>
+    <string name="receipt_output_pdf_cta">PDF</string>
+    <string name="receipt_output_whatsapp_cta">WhatsApp</string>
+    <string name="receipt_output_printer_cta">Printer</string>
 </resources>

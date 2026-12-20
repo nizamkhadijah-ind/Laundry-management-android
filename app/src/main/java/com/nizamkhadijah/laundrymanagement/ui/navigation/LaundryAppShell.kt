@@ -102,6 +102,7 @@ import com.nizamkhadijah.laundrymanagement.ui.viewmodel.LocalLicenseUiState
 import com.nizamkhadijah.laundrymanagement.ui.viewmodel.OnboardingProgressUiState
 import com.nizamkhadijah.laundrymanagement.ui.viewmodel.OrderCreationUiState
 import com.nizamkhadijah.laundrymanagement.ui.viewmodel.OrderFilter
+import com.nizamkhadijah.laundrymanagement.ui.viewmodel.ReceiptUiState
 import com.nizamkhadijah.laundrymanagement.ui.viewmodel.ServiceCatalogUiState
 
 internal enum class NavigationLayoutMode {
@@ -182,6 +183,8 @@ fun LaundryAppShell(
     serviceCatalogUiActions: ServiceCatalogUiActions = ServiceCatalogUiActions(),
     orderCreationUiState: OrderCreationUiState = OrderCreationUiState(),
     orderCreationUiActions: OrderCreationUiActions = OrderCreationUiActions(),
+    receiptUiState: ReceiptUiState = ReceiptUiState(),
+    receiptUiActions: ReceiptUiActions = ReceiptUiActions(),
     financeUiState: FinanceUiState = FinanceUiState(),
     onRefreshFinance: () -> Unit = {},
     onRetryFinanceCashBalance: () -> Unit = {},
@@ -493,6 +496,8 @@ fun LaundryAppShell(
                         serviceCatalogUiActions = serviceCatalogUiActions,
                         orderCreationUiState = orderCreationUiState,
                         orderCreationUiActions = orderCreationUiActions,
+                        receiptUiState = receiptUiState,
+                        receiptUiActions = receiptUiActions,
                         financeUiState = financeUiState,
                         onRefreshFinance = onRefreshFinance,
                         onRetryFinanceCashBalance = onRetryFinanceCashBalance,
@@ -608,6 +613,8 @@ fun LaundryAppShell(
                             serviceCatalogUiActions = serviceCatalogUiActions,
                             orderCreationUiState = orderCreationUiState,
                             orderCreationUiActions = orderCreationUiActions,
+                            receiptUiState = receiptUiState,
+                            receiptUiActions = receiptUiActions,
                             financeUiState = financeUiState,
                             onRefreshFinance = onRefreshFinance,
                             onRetryFinanceCashBalance = onRetryFinanceCashBalance,
@@ -724,6 +731,8 @@ fun LaundryAppShell(
                             serviceCatalogUiActions = serviceCatalogUiActions,
                             orderCreationUiState = orderCreationUiState,
                             orderCreationUiActions = orderCreationUiActions,
+                            receiptUiState = receiptUiState,
+                            receiptUiActions = receiptUiActions,
                             financeUiState = financeUiState,
                             onRefreshFinance = onRefreshFinance,
                             onRetryFinanceCashBalance = onRetryFinanceCashBalance,
@@ -1056,6 +1065,8 @@ private fun DestinationContentHost(
     serviceCatalogUiActions: ServiceCatalogUiActions,
     orderCreationUiState: OrderCreationUiState,
     orderCreationUiActions: OrderCreationUiActions,
+    receiptUiState: ReceiptUiState = ReceiptUiState(),
+    receiptUiActions: ReceiptUiActions = ReceiptUiActions(),
     financeUiState: FinanceUiState,
     onRefreshFinance: () -> Unit,
     onRetryFinanceCashBalance: () -> Unit,
@@ -1126,7 +1137,9 @@ private fun DestinationContentHost(
                 onSelectFilter = onSelectOrderFilter,
                 activeUser = activeUser,
                 orderCreationUiState = orderCreationUiState,
-                orderCreationUiActions = orderCreationUiActions
+                orderCreationUiActions = orderCreationUiActions,
+                receiptUiState = receiptUiState,
+                receiptUiActions = receiptUiActions
             )
             MainDestination.PELANGGAN -> CustomersScreen(
                 searchQuery = customerSearchQuery,

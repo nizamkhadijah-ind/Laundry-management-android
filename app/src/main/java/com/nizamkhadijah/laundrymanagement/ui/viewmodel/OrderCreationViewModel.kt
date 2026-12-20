@@ -346,7 +346,8 @@ class OrderCreationViewModel(
                 receiveCashPaymentDialog = null,
                 isSubmittingPayment = false,
                 paymentActionError = null,
-                paymentActionSuccessMessage = null
+                paymentActionSuccessMessage = null,
+                createdOrderPayments = emptyList()
             )
         }
     }

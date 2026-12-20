@@ -127,6 +127,7 @@ data class OrderCreationUiState(
     val isSubmittingPayment: Boolean = false,
     val paymentActionError: String? = null,
     val paymentActionSuccessMessage: String? = null,
+    val createdOrderPayments: List<CreatedOrderPaymentRef> = emptyList(),
     val activeBusinessId: String = "",
     val activeActorId: String = "",
     val activeActorRole: UserRole? = null,

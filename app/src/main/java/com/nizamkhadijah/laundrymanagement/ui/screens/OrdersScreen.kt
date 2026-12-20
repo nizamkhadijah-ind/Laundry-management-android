@@ -57,10 +57,12 @@ import com.nizamkhadijah.laundrymanagement.ui.components.LoadingStateCard
 import com.nizamkhadijah.laundrymanagement.ui.components.StatusIndicator
 import com.nizamkhadijah.laundrymanagement.ui.components.StatusTone
 import com.nizamkhadijah.laundrymanagement.ui.navigation.OrderCreationUiActions
+import com.nizamkhadijah.laundrymanagement.ui.navigation.ReceiptUiActions
 import com.nizamkhadijah.laundrymanagement.ui.theme.LaundryTheme
 import com.nizamkhadijah.laundrymanagement.ui.util.M2Formatting
 import com.nizamkhadijah.laundrymanagement.ui.viewmodel.OrderCreationUiState
 import com.nizamkhadijah.laundrymanagement.ui.viewmodel.OrderFilter
+import com.nizamkhadijah.laundrymanagement.ui.viewmodel.ReceiptUiState
 
 @Composable
 fun OrdersScreen(
@@ -69,7 +71,9 @@ fun OrdersScreen(
     modifier: Modifier = Modifier,
     activeUser: User? = null,
     orderCreationUiState: OrderCreationUiState = OrderCreationUiState(),
-    orderCreationUiActions: OrderCreationUiActions = OrderCreationUiActions()
+    orderCreationUiActions: OrderCreationUiActions = OrderCreationUiActions(),
+    receiptUiState: ReceiptUiState = ReceiptUiState(),
+    receiptUiActions: ReceiptUiActions = ReceiptUiActions()
 ) {
     if (orderCreationUiState.isCreatingOrder) {
         OrderCreationFormScreen(
@@ -91,6 +95,8 @@ fun OrdersScreen(
             onRetryFailedProductionStageAction = orderCreationUiActions.onRetryFailedProductionStageAction,
             onDismissProductionActionFeedback = orderCreationUiActions.onDismissProductionActionFeedback,
             qcActions = orderCreationUiActions,
+            receiptUiState = receiptUiState,
+            receiptUiActions = receiptUiActions,
             modifier = modifier
         )
         return

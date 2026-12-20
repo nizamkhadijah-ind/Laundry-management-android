@@ -18,6 +18,7 @@ import com.nizamkhadijah.laundrymanagement.ui.navigation.CustomerUiActions
 import com.nizamkhadijah.laundrymanagement.ui.navigation.LaundryAppShell
 import com.nizamkhadijah.laundrymanagement.ui.navigation.MainDestination
 import com.nizamkhadijah.laundrymanagement.ui.navigation.OrderCreationUiActions
+import com.nizamkhadijah.laundrymanagement.ui.navigation.ReceiptUiActions
 import com.nizamkhadijah.laundrymanagement.ui.navigation.ServiceCatalogUiActions
 import com.nizamkhadijah.laundrymanagement.ui.screens.ForcePinChangeScreen
 import com.nizamkhadijah.laundrymanagement.ui.screens.PinLoginScreen
@@ -34,6 +35,7 @@ import com.nizamkhadijah.laundrymanagement.ui.viewmodel.LicenseStatusViewModel
 import com.nizamkhadijah.laundrymanagement.ui.viewmodel.OnboardingProgressViewModel
 import com.nizamkhadijah.laundrymanagement.ui.viewmodel.OnboardingViewModel
 import com.nizamkhadijah.laundrymanagement.ui.viewmodel.OrderCreationViewModel
+import com.nizamkhadijah.laundrymanagement.ui.viewmodel.ReceiptViewModel
 import com.nizamkhadijah.laundrymanagement.ui.viewmodel.ServiceCatalogViewModel
 import com.nizamkhadijah.laundrymanagement.ui.viewmodel.StartupUiState
 
@@ -107,6 +109,13 @@ class MainActivity : ComponentActivity() {
         val container = (application as ZamiraWashApplication).appContainer
         FinanceViewModel.Factory { container.paymentRepository }
     }
+    private val receiptViewModel: ReceiptViewModel by viewModels {
+        val container = (application as ZamiraWashApplication).appContainer
+        ReceiptViewModel.Factory(
+            receiptDocumentRepositoryProvider = { container.receiptDocumentRepository },
+            paymentRepositoryProvider = { container.paymentRepository }
+        )
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -128,6 +137,7 @@ class MainActivity : ComponentActivity() {
             val customerSearchQuery by appShellViewModel.customerSearchQuery.collectAsStateWithLifecycle()
             val licenseUiState by licenseStatusViewModel.uiState.collectAsStateWithLifecycle()
             val financeUiState by financeViewModel.uiState.collectAsStateWithLifecycle()
+            val receiptUiState by receiptViewModel.uiState.collectAsStateWithLifecycle()
 
             val activeSessionUserKey = (startupState as? StartupUiState.Ready)?.let {
                 "${it.business.id}:${it.activeUser.id}:${it.activeUser.role}:${it.activeUser.status}:" +
@@ -148,10 +158,29 @@ class MainActivity : ComponentActivity() {
                 orderCreationViewModel.syncSessionContext(ready?.activeUser)
                 homeViewModel.resetForSessionChange()
                 financeViewModel.resetForSessionChange()
+                receiptViewModel.resetForSessionChange()
                 licenseStatusViewModel.resetForSessionChange()
                 ready?.let {
                     licenseStatusViewModel.refresh(it.business.id)
                 }
+            }
+            LaunchedEffect(
+                activeSessionUserKey,
+                orderCreationState.isOrderDetailVisible,
+                orderCreationState.selectedOrderId,
+                orderCreationState.createdOrderPayments
+            ) {
+                val ready = startupState as? StartupUiState.Ready
+                val activeOrderId = if (orderCreationState.isOrderDetailVisible) {
+                    orderCreationState.selectedOrderId
+                } else {
+                    null
+                }
+                receiptViewModel.syncSessionAndOrderContext(
+                    activeUser = ready?.activeUser,
+                    orderId = activeOrderId,
+                    createdPaymentsForOrder = orderCreationState.createdOrderPayments
+                )
             }
             LaunchedEffect(
                 activeSessionUserKey,
@@ -727,6 +756,50 @@ class MainActivity : ComponentActivity() {
                                 }
                             )
                         }
+                        val receiptUiActions = remember(activeSessionUserKey) {
+                            ReceiptUiActions(
+                                onIssueOrderReceipt = { orderId ->
+                                    onboardingViewModel.onUserInteraction()
+                                    receiptViewModel.issueOrderReceipt(orderId)
+                                },
+                                onIssuePaymentReceipt = { paymentId ->
+                                    onboardingViewModel.onUserInteraction()
+                                    receiptViewModel.issuePaymentReceipt(paymentId)
+                                },
+                                onLoadOrderReceiptHistory = { orderId ->
+                                    onboardingViewModel.onUserInteraction()
+                                    receiptViewModel.loadOrderReceiptHistory(orderId)
+                                },
+                                onLoadPaymentReceiptHistory = { paymentId ->
+                                    onboardingViewModel.onUserInteraction()
+                                    receiptViewModel.loadPaymentReceiptHistory(paymentId)
+                                },
+                                onRefreshHistory = {
+                                    onboardingViewModel.onUserInteraction()
+                                    receiptViewModel.refreshAllHistory()
+                                },
+                                onOpenHistoricalReceipt = { documentId ->
+                                    onboardingViewModel.onUserInteraction()
+                                    receiptViewModel.openHistoricalReceiptForPreview(documentId)
+                                },
+                                onDismissPreview = {
+                                    onboardingViewModel.onUserInteraction()
+                                    receiptViewModel.dismissPreview()
+                                },
+                                onRequestOutput = { channel ->
+                                    onboardingViewModel.onUserInteraction()
+                                    receiptViewModel.requestOutput(channel)
+                                },
+                                onDismissOutputFeedback = {
+                                    onboardingViewModel.onUserInteraction()
+                                    receiptViewModel.dismissOutputFeedback()
+                                },
+                                onDismissIssueFeedback = {
+                                    onboardingViewModel.onUserInteraction()
+                                    receiptViewModel.dismissIssueFeedback()
+                                }
+                            )
+                        }
                         LaundryAppShell(
                             selectedDestination = selectedDestination,
                             onSelectDestination = appShellViewModel::selectDestination,
@@ -792,6 +865,8 @@ class MainActivity : ComponentActivity() {
                             serviceCatalogUiActions = serviceCatalogUiActions,
                             orderCreationUiState = orderCreationState,
                             orderCreationUiActions = orderCreationUiActions,
+                            receiptUiState = receiptUiState,
+                            receiptUiActions = receiptUiActions,
                             financeUiState = financeUiState,
                             onRefreshFinance = financeViewModel::refresh,
                             onRetryFinanceCashBalance = financeViewModel::retryCashBalance,

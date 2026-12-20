@@ -65,9 +65,11 @@ import com.nizamkhadijah.laundrymanagement.ui.components.LoadingStateCard
 import com.nizamkhadijah.laundrymanagement.ui.components.StatusIndicator
 import com.nizamkhadijah.laundrymanagement.ui.components.StatusTone
 import com.nizamkhadijah.laundrymanagement.ui.navigation.OrderCreationUiActions
+import com.nizamkhadijah.laundrymanagement.ui.navigation.ReceiptUiActions
 import com.nizamkhadijah.laundrymanagement.ui.theme.LaundryTheme
 import com.nizamkhadijah.laundrymanagement.ui.util.M2Formatting
 import com.nizamkhadijah.laundrymanagement.ui.viewmodel.OrderCreationUiState
+import com.nizamkhadijah.laundrymanagement.ui.viewmodel.ReceiptUiState
 
 @Composable
 fun OrderDetailScreen(
@@ -80,7 +82,9 @@ fun OrderDetailScreen(
     onCompleteProductionStage: (String) -> Unit = {},
     onRetryFailedProductionStageAction: () -> Unit = {},
     onDismissProductionActionFeedback: () -> Unit = {},
-    qcActions: OrderCreationUiActions = OrderCreationUiActions()
+    qcActions: OrderCreationUiActions = OrderCreationUiActions(),
+    receiptUiState: ReceiptUiState = ReceiptUiState(),
+    receiptUiActions: ReceiptUiActions = ReceiptUiActions()
 ) {
     BackHandler(enabled = uiState.isOrderDetailVisible && !uiState.isCreatingOrder) {
         onBack()
@@ -240,6 +244,11 @@ fun OrderDetailScreen(
                                             actions = qcActions
                                         )
                                     }
+                                    OrderDetailReceiptCard(
+                                        detail = detail,
+                                        receiptUiState = receiptUiState,
+                                        actions = receiptUiActions
+                                    )
                                     OrderNotesCard(notes = detail.notes)
                                     OrderTimestampsCard(detail = detail)
                                 }
@@ -304,6 +313,13 @@ fun OrderDetailScreen(
                                     actions = qcActions
                                 )
                             }
+                        }
+                        item(key = "order_detail_receipt") {
+                            OrderDetailReceiptCard(
+                                detail = detail,
+                                receiptUiState = receiptUiState,
+                                actions = receiptUiActions
+                            )
                         }
                         item(key = "order_detail_notes") {
                             OrderNotesCard(notes = detail.notes)
@@ -373,6 +389,13 @@ fun OrderDetailScreen(
             dialog = paymentDialog,
             isSubmitting = uiState.isSubmittingPayment,
             actions = qcActions
+        )
+    }
+
+    if (receiptUiState.isPreviewVisible) {
+        ReceiptPreviewDialog(
+            uiState = receiptUiState,
+            actions = receiptUiActions
         )
     }
 }

@@ -248,3 +248,17 @@ data class OrderCreationUiActions(
     val onSubmitOrder: () -> Unit = {}
 )
 
+@Immutable
+data class ReceiptUiActions(
+    val onIssueOrderReceipt: (String) -> Unit = {},
+    val onIssuePaymentReceipt: (String) -> Unit = {},
+    val onLoadOrderReceiptHistory: (String) -> Unit = {},
+    val onLoadPaymentReceiptHistory: (String) -> Unit = {},
+    val onRefreshHistory: () -> Unit = {},
+    val onOpenHistoricalReceipt: (String) -> Unit = {},
+    val onDismissPreview: () -> Unit = {},
+    val onRequestOutput: (com.nizamkhadijah.laundrymanagement.domain.receipt.ReceiptOutputChannel) -> Unit = {},
+    val onDismissOutputFeedback: () -> Unit = {},
+    val onDismissIssueFeedback: () -> Unit = {}
+)
+

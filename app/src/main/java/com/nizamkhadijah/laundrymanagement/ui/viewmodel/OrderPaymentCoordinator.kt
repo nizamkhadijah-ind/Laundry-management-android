@@ -15,6 +15,7 @@ import com.nizamkhadijah.laundrymanagement.domain.payment.PaymentMutationResult
 import com.nizamkhadijah.laundrymanagement.domain.payment.PaymentPayerType
 import com.nizamkhadijah.laundrymanagement.domain.payment.PaymentReadResult
 import com.nizamkhadijah.laundrymanagement.domain.payment.PaymentRepository
+import com.nizamkhadijah.laundrymanagement.domain.payment.PaymentSettlementDetail
 import com.nizamkhadijah.laundrymanagement.ui.util.M2Formatting
 import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.CancellationException
@@ -347,7 +348,8 @@ internal class OrderPaymentCoordinator(
                 receiveCashPaymentDialog = null,
                 isSubmittingPayment = false,
                 paymentActionError = null,
-                paymentActionSuccessMessage = null
+                paymentActionSuccessMessage = null,
+                createdOrderPayments = emptyList()
             )
         }
     }
@@ -602,10 +604,25 @@ internal class OrderPaymentCoordinator(
         targetOrderId: String,
         changeAmount: Long,
         netAllocated: Long,
-        result: PaymentMutationResult<*>
+        result: PaymentMutationResult<PaymentSettlementDetail>
     ) {
         when (result) {
             is PaymentMutationResult.Success -> {
+                val createdRefs = result.data.payments
+                    .filter { payment ->
+                        payment.orderAllocations.any { it.orderId == targetOrderId }
+                    }
+                    .map { payment ->
+                        CreatedOrderPaymentRef(
+                            orderId = targetOrderId,
+                            paymentId = payment.id,
+                            paymentNumber = payment.paymentNumber,
+                            paymentStatus = payment.paymentStatus,
+                            netReceivedAmount = payment.netReceivedAmount,
+                            paymentMethodLabel = payment.paymentMethodLabel,
+                            receivedAt = payment.receivedAt
+                        )
+                    }
                 val baseMsg = if (result.replayed) {
                     "Pembayaran tunai sudah tercatat sebelumnya (${M2Formatting.formatRupiah(netAllocated)})."
                 } else if (changeAmount > 0L) {
@@ -620,11 +637,19 @@ internal class OrderPaymentCoordinator(
                             receiveCashPaymentDialog = null
                         )
                     }
+                    val mergedById = LinkedHashMap<String, CreatedOrderPaymentRef>()
+                    for (ref in current.createdOrderPayments.filter { it.orderId == targetOrderId }) {
+                        mergedById[ref.paymentId] = ref
+                    }
+                    for (ref in createdRefs) {
+                        mergedById[ref.paymentId] = ref
+                    }
                     current.copy(
                         isSubmittingPayment = false,
                         receiveCashPaymentDialog = null,
                         paymentActionError = null,
-                        paymentActionSuccessMessage = baseMsg
+                        paymentActionSuccessMessage = baseMsg,
+                        createdOrderPayments = mergedById.values.toList()
                     )
                 }
                 reloadOrderAndSummary(targetOrderId)
