@@ -1,6 +1,6 @@
 # DOC-010 — Security, Privacy & Backup Specification
 
-**Status:** RECOVERED / SECURITY BASELINE. Parameter numerik, enkripsi backup, retensi dan recovery belum final.
+**Status:** SECURITY BASELINE; keputusan arsip backup M6 ditetapkan melalui DEC-164/165/166. Retensi PII/data operasional, recovery Owner PIN, dan beberapa parameter implementasi tetap OPEN.
 
 ## Prinsip
 Tenant isolation wajib. Permission diperiksa di use case/repository, bukan hanya UI. Ledger/histori tidak dihapus untuk mengubah saldo. Rahasia tidak disimpan/log plaintext. Aksi sensitif memiliki otorisasi dan audit. Backup/export tidak diblokir status paket/kredit.
@@ -16,11 +16,15 @@ Perubahan harga, diskon/koreksi, pembatalan, refund, adjustment stok, approval, 
 Klasifikasi: credential; PII (nama/telepon/alamat); transaksi; catatan operasional/QC/foto; device/sync metadata. Kumpulkan seperlunya, batasi akses, redaksi log. Consent membership dan marketing terpisah; revoke mempertahankan histori. Retensi/penghapusan legal belum ditetapkan.
 
 ## Penyimpanan Android
-Room/SQLite untuk data; jangan menyimpan credential di SharedPreferences biasa. Android Keystore dapat dipakai untuk kunci setelah kompatibilitas/threat model dinilai. HTTPS/TLS untuk jaringan. Lampiran di luar DB dengan metadata/checksum/relasi. SAF URI permission ditangani bila file eksternal. Logcat tidak memuat PIN/token/PII sensitif. SQLCipher/enkripsi DB lokal belum diputuskan.
+Room/SQLite untuk data; jangan menyimpan credential di SharedPreferences biasa. Database aktif berada di direktori privat aplikasi dan mengandalkan enkripsi penyimpanan Android; M6 tidak menambahkan SQLCipher. Ini bukan perlindungan terhadap perangkat yang telah di-root/dikompromikan. HTTPS/TLS untuk jaringan. Lampiran di luar DB dengan metadata/checksum/relasi. SAF URI permission ditangani bila file eksternal. Logcat tidak memuat PIN/token/PII sensitif.
 
 ## Backup dan restore
-Backup mencakup DB, lampiran, manifest versi aplikasi/schema, timestamp, checksum/integrity metadata dan business identity untuk validasi. Restore: validasi arsip → cek versi/checksum/ruang → pulihkan ke staging → integritas DB/relasi lampiran → konfirmasi → aktivasi. Kegagalan tidak boleh merusak DB aktif. Setelah restore, operation IDs/outbox diperiksa agar tidak replay ganda.
-Belum final: format arsip, enkripsi, passphrase/key recovery, jadwal, retensi, lokasi cloud dan backup saat perangkat hilang.
+- Arsip backup dienkripsi dengan password buatan pengguna agar dapat dipulihkan lintas perangkat tanpa Android Keystore perangkat asal. Primitif yang disetujui: AES-256-GCM (tag 128-bit) dan PBKDF2-HMAC-SHA256 dengan salt acak unik per arsip; nonce GCM acak/unik per arsip. Iterasi KDF ditentukan melalui benchmark pada perangkat Android minimum, bukan angka asumsi.
+- Password tidak disimpan aplikasi; password hilang berarti arsip tidak dapat dipulihkan. Password/key material/PII tidak boleh masuk log, crash report, analytics, atau nama file sementara.
+- Manifest versioned memuat versi format, aplikasi/schema, business identity, timestamp, daftar entry, ukuran, parameter KDF, salt, nonce, dan checksum/integrity metadata.
+- FULL backup wajib mencakup seluruh attachment ACTIVE. Jika ada attachment ACTIVE MISSING atau gagal diverifikasi, FULL backup harus gagal.
+- Restore schema sama atau lebih lama hanya bila seluruh migration tersedia. Schema lebih baru/migration tidak tersedia ditolak. Restore: validasi arsip → staging → verifikasi DB/relasi/attachment → konfirmasi → safe/atomic activation. Kegagalan tidak boleh merusak DB aktif. Pertahankan UUID dan histori.
+- Backup otomatis maksimal 7 arsip harian di private app storage; backup manual SAF tidak ikut retensi otomatis. Hapus backup lama hanya setelah backup pengganti sukses dan terverifikasi. Storage penuh tidak boleh menghapus backup valid terakhir. Uninstall dapat menghapus backup privat; pengguna perlu ekspor manual untuk jangka panjang.
 
 ## Threat/control minimum
 | Ancaman | Kontrol |
@@ -72,13 +76,13 @@ Bagian ini memperjelas cara memverifikasi prinsip yang sudah ada. Bagian ini **t
 - Format backup harus memiliki manifest eksplisit: versi format, versi aplikasi/schema, business identity, waktu pembuatan, daftar file, ukuran, dan checksum/integrity metadata.
 - Restore wajib menolak arsip yang korup, tidak lengkap, berasal dari business yang tidak sesuai, atau tidak kompatibel; alasan penolakan disampaikan tanpa mengubah database aktif.
 - Restore harus menggunakan staging dan validasi relasi lampiran sebelum aktivasi; rollback tersedia jika aktivasi gagal.
-- Backup terenkripsi AES-GCM masih berupa rencana arsitektur, bukan keputusan implementasi final. Nonce/IV, derivasi kunci, autentikasi metadata, format versi, passphrase, dan recovery harus disepakati dan diuji sebelum dipakai.
-- Uji restore pada perangkat pengganti tidak boleh dijanjikan sampai strategi pemulihan kunci diputuskan.
+- DEC-164 menetapkan AES-256-GCM + PBKDF2-HMAC-SHA256; jumlah iterasi KDF masih harus dikalibrasi dan diuji pada perangkat Android minimum.
+- Pemulihan pada perangkat pengganti didukung dengan password arsip; jangan gunakan Android Keystore perangkat asal sebagai satu-satunya kunci arsip.
 
 ### 8.6 Privasi, retensi, dan penghapusan
 - Pisahkan kebutuhan mempertahankan histori transaksi dari data pribadi yang dapat dihapus/anonimkan.
 - Revoke consent marketing tidak menghapus histori transaksi yang harus dipertahankan.
-- Retensi, legal hold, penghapusan akun, penghapusan lampiran, dan penghapusan backup belum memiliki periode final; implementasi harus menunggu kebijakan yang disetujui.
+- Retensi backup otomatis diatur DEC-165 (maksimal 7 harian; SAF manual dikecualikan). Periode retensi PII, legal hold, penghapusan akun, lampiran, dan data operasional masih OPEN; jangan menyamakan retensi backup dengan kebijakan retensi PII.
 - Penghapusan harus mencakup salinan relevan (database aktif, backup, lampiran, cache, dan log) sesuai kebijakan final; jangan mengklaim penghapusan menyeluruh bila salinan masih ada.
 
 ### 8.7 Matriks verifikasi minimum
