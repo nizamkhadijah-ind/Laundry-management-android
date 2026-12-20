@@ -60,7 +60,7 @@ Tambahan test wajib setelah koreksi rekonstruksi:
 - G6 template/type/time compatibility, ORDER_RECEIPT source B10, PAYMENT_RECEIPT hanya D3 CONFIRMED, snapshot immutability, duplicate number.
 - G3 seluruh DEC-157 allowlist di fresh schema dan migration v13→v14; migration v7→v8 historical parity.
 - G14 SAF URI, absolute path, traversal/dot path, Windows separator, URI scheme, whitespace tepi, separator ganda, uppercase/invalid checksum, missing file dan checksum mismatch.
-- G21–G25 harus diuji terpisah setelah DEC-OPEN-08/09 ditutup; jangan menganggap trigger completeness sebagai bukti enkripsi/restore aman.
+- G21–G25 harus diuji terpisah sesuai DEC-164/165/166; keputusan backup sudah disahkan, tetapi trigger completeness bukan bukti implementasi enkripsi, retensi, atau restore aman. Uji AES-256-GCM/PBKDF2, password lintas perangkat, 7 backup otomatis, SAF manual, staging/safe swap, dan negative cases tetap REQUIRED/NOT RUN sampai ada bukti.
 
 Seluruh case baru berstatus REQUIRED / NOT RUN sampai hasil eksekusi dan bukti CI dicatat. Uji Android fisik tetap gate terpisah.
 
