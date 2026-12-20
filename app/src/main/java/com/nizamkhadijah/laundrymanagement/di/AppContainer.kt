@@ -240,7 +240,8 @@ class AppContainer(context: Context) {
     val auditLogRepository: AuditLogRepository by lazy {
         AuditLogRepositoryImpl(
             database = database,
-            sessionStore = processAuthSessionStore
+            sessionStore = processAuthSessionStore,
+            databaseOperationCoordinator = databaseOperationCoordinator
         )
     }
 

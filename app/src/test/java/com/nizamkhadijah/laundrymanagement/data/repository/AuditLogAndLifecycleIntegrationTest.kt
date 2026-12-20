@@ -116,7 +116,12 @@ class AuditLogAndLifecycleIntegrationTest {
         )
         val permRepo = UserPermissionRepositoryImpl(db, sessionStore, Dispatchers.IO, { clock.getAndIncrement() })
         val settingsRepo = SecuritySettingsRepositoryImpl(db, sessionStore, Dispatchers.IO, { clock.getAndIncrement() })
-        val auditRepo = AuditLogRepositoryImpl(db, sessionStore, Dispatchers.IO)
+        val auditRepo = AuditLogRepositoryImpl(
+            database = db,
+            sessionStore = sessionStore,
+            ioDispatcher = Dispatchers.IO,
+            databaseOperationCoordinator = DatabaseOperationCoordinator(isMainThread = { false })
+        )
 
         val setup = onboardingRepo.submitInitialSetup(
             InitialSetupInput(

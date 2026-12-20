@@ -2,6 +2,7 @@ package com.nizamkhadijah.laundrymanagement.data.repository
 
 import com.nizamkhadijah.laundrymanagement.data.local.dao.AuditLogDao
 import com.nizamkhadijah.laundrymanagement.data.local.database.AppDatabase
+import com.nizamkhadijah.laundrymanagement.data.local.database.DatabaseOperationCoordinator
 import com.nizamkhadijah.laundrymanagement.data.local.entity.AuditLogEntity
 import com.nizamkhadijah.laundrymanagement.domain.model.AuditActorType
 import com.nizamkhadijah.laundrymanagement.domain.model.AuditLog
@@ -20,10 +21,19 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 
+/**
+ * Room-backed [AuditLogRepository] implementation.
+ *
+ * Maintenance coordination coverage (M6-01B-04):
+ * - All three read operations ([getAuditLogsForCurrentBusiness], [getAuditLogsForEntity],
+ *   and [getAuditLogsForActor]) route through [queryWithActiveOwnerGuard] and acquire a
+ *   shared lease from [databaseOperationCoordinator].
+ */
 class AuditLogRepositoryImpl(
     private val database: AppDatabase,
     private val sessionStore: ProcessAuthSessionStore,
-    private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO
+    private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
+    private val databaseOperationCoordinator: DatabaseOperationCoordinator
 ) : AuditLogRepository {
 
     private val auditLogDao = database.auditLogDao()
@@ -100,40 +110,45 @@ class AuditLogRepositoryImpl(
                 return AuditLogQueryResult.InvalidSession
             }
 
+            // Lock order: session lease -> ioDispatcher -> DB lease -> session invalidation check -> Room validation/query.
+            // withDatabaseOperation stays outside the Room error catch so DatabaseMaintenanceInProgressException propagates.
             withContext(ioDispatcher) {
                 coroutineContext.ensureActive()
-                lease.invalidationReasonOrNull()?.let { reason ->
-                    return@withContext reason.toQueryRejection()
-                }
+                databaseOperationCoordinator.withDatabaseOperation {
+                    coroutineContext.ensureActive()
+                    lease.invalidationReasonOrNull()?.let { reason ->
+                        return@withDatabaseOperation reason.toQueryRejection()
+                    }
 
-                try {
-                    val failure = database.runInTransaction(
-                        Callable {
-                            validateActiveOwnerSessionSync(
-                                session = session,
-                                requestedBusinessId = requestedBusinessId
-                            )
+                    try {
+                        val failure = database.runInTransaction(
+                            Callable {
+                                validateActiveOwnerSessionSync(
+                                    session = session,
+                                    requestedBusinessId = requestedBusinessId
+                                )
+                            }
+                        )
+                        lease.invalidationReasonOrNull()?.let { reason ->
+                            return@withDatabaseOperation reason.toQueryRejection()
                         }
-                    )
-                    lease.invalidationReasonOrNull()?.let { reason ->
-                        return@withContext reason.toQueryRejection()
-                    }
-                    if (failure != null) {
-                        return@withContext failure
-                    }
+                        if (failure != null) {
+                            return@withDatabaseOperation failure
+                        }
 
-                    val logs = fetcher(requestedBusinessId)
-                    lease.invalidationReasonOrNull()?.let { reason ->
-                        return@withContext reason.toQueryRejection()
+                        val logs = fetcher(requestedBusinessId)
+                        lease.invalidationReasonOrNull()?.let { reason ->
+                            return@withDatabaseOperation reason.toQueryRejection()
+                        }
+                        AuditLogQueryResult.Success(logs)
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        AuditLogQueryResult.DatabaseError(
+                            message = "Gagal membaca log audit lokal",
+                            cause = e
+                        )
                     }
-                    AuditLogQueryResult.Success(logs)
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    AuditLogQueryResult.DatabaseError(
-                        message = "Gagal membaca log audit lokal",
-                        cause = e
-                    )
                 }
             }
         } finally {
