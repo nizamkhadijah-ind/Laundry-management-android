@@ -68,9 +68,9 @@ Bagian ini memperjelas cara memverifikasi prinsip yang sudah ada. Bagian ini **t
 
 ### 8.4 Penyimpanan dan kunci
 - Credential tidak disimpan di SharedPreferences biasa.
-- Android Keystore adalah kandidat proteksi material kunci, tetapi desain key lifecycle, backup/restore, device migration, invalidation, dan recovery belum disahkan.
-- Enkripsi database lokal/SQLCipher atau alternatif belum dipilih. Pilihan harus diuji terhadap kompatibilitas Room, migration, ukuran database, performa, dan perangkat sasaran.
-- Jangan menganggap Keystore otomatis membuat backup dapat dipulihkan di perangkat lain; kunci yang terikat perangkat dapat membuat arsip tidak dapat dibuka setelah kehilangan perangkat.
+- Android Keystore bukan satu-satunya atau sumber kunci arsip backup; password arsip dibuat pengguna agar pemulihan lintas perangkat tidak terikat perangkat asal.
+- M6 tidak menambahkan SQLCipher/enkripsi tingkat aplikasi pada database aktif. Proteksi database aktif mengandalkan direktori privat dan enkripsi penyimpanan Android; perangkat root/terkompromi tetap di luar jaminan ini.
+- Jangan menyimpan password backup atau material kunci di Android Keystore sebagai satu-satunya jalur pemulihan.
 
 ### 8.5 Backup dan restore
 - Format backup harus memiliki manifest eksplisit: versi format, versi aplikasi/schema, business identity, waktu pembuatan, daftar file, ukuran, dan checksum/integrity metadata.
