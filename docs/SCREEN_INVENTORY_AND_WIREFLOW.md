@@ -281,7 +281,7 @@ Setiap layar harus menentukan state yang relevan berikut. Tidak semua state haru
 | Paket/entitlement | DEC-OPEN-02 | Jangan tampilkan harga/batas paket sebagai nilai final. |
 | Rasio kredit/poin mitra | DEC-OPEN-03 | Jangan menampilkan kalkulator/konversi final. |
 | FIFO/weighted average dan konversi unit | DEC-OPEN-04/05 | Layar inventory lanjutan belum dirancang rinci. |
-| Enkripsi/retensi/recovery | DEC-OPEN-08/09 | Jangan menjanjikan pemulihan atau penghapusan tertentu sebelum kebijakan disahkan. |
+| Enkripsi/retensi arsip backup | DEC-164/165/166 | Password arsip lintas perangkat dan retensi 7 backup harian sudah ditetapkan; jangan menjanjikan pemulihan bila password hilang. Retensi PII dan recovery Owner PIN tetap OPEN. |
 | Backend/API/conflict | DEC-OPEN-06/07 | Layar sync/approval hanya konsep target; bukan persetujuan implementasi server. |
 
 ## 10. Kriteria penerimaan UI/UX per milestone
@@ -318,10 +318,13 @@ Setiap layar harus menentukan state yang relevan berikut. Tidak semua state haru
 - Piutang/saldo/akun dibedakan dan tidak dicampur pada dashboard/laporan.
 
 ### M6
-- Backup dan restore memiliki validasi dan jalur gagal yang aman.
-- Restore tidak merusak database aktif jika validasi gagal.
-- Reminder berhenti saat kondisi selesai.
-- Laporan menampilkan definisi angka yang benar dan bukan data dummy.
+- Backup FULL memuat DB, metadata, manifest, dan seluruh attachment ACTIVE; attachment MISSING menyebabkan backup gagal.
+- Arsip dienkripsi dengan password pengguna dan dapat dipulihkan pada perangkat pengganti; password salah/arsip korup/schema tak didukung ditolak.
+- Backup otomatis maksimal 7 harian; backup manual SAF tidak dihapus oleh retensi otomatis.
+- Restore staging gagal tidak merusak database aktif; UUID dan histori dipertahankan.
+- Reminder berhenti/berubah saat kondisi pemicu selesai; perilaku offline jelas.
+- WhatsApp manual: membuka aplikasi tidak berarti pesan terkirim.
+- Laporan menampilkan definisi angka yang benar, memisahkan nilai order dari kas diterima, dan bukan data dummy.
 
 ## 11. Prosedur desain sebelum implementasi layar
 
