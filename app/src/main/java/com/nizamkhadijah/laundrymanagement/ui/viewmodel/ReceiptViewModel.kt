@@ -106,9 +106,11 @@ class ReceiptViewModel(
             }
 
             if (orderChanged || sessionChanged) {
-                if (nextRole == UserRole.OWNER && nextBiz.isNotEmpty()) {
-                    loadOwnerConfirmedPaymentTargets(nextBiz, nextOrderId)
-                    loadOrderReceiptHistory(nextOrderId)
+                if (nextBiz.isNotEmpty() && nextRole != null) {
+                    loadConfirmedPaymentTargets(nextBiz, nextOrderId)
+                    if (nextRole == UserRole.OWNER) {
+                        loadOrderReceiptHistory(nextOrderId)
+                    }
                 }
             }
         }
@@ -387,15 +389,19 @@ class ReceiptViewModel(
         val current = _uiState.value
         val orderId = current.currentOrderId
         if (!orderId.isNullOrBlank()) {
-            if (current.activeActorRole == UserRole.OWNER && current.activeBusinessId.isNotBlank()) {
-                loadOwnerConfirmedPaymentTargets(current.activeBusinessId, orderId)
+            if (current.activeBusinessId.isNotBlank() && current.activeActorRole != null) {
+                loadConfirmedPaymentTargets(current.activeBusinessId, orderId)
             }
-            loadOrderReceiptHistory(orderId)
+            if (current.activeActorRole == UserRole.OWNER) {
+                loadOrderReceiptHistory(orderId)
+            }
         }
-        val selectedPaymentId = current.selectedPaymentIdForHistory
-            ?: current.confirmedPaymentTargets.firstOrNull()?.paymentId
-        if (!selectedPaymentId.isNullOrBlank()) {
-            loadPaymentReceiptHistory(selectedPaymentId)
+        if (current.activeActorRole == UserRole.OWNER) {
+            val selectedPaymentId = current.selectedPaymentIdForHistory
+                ?: current.confirmedPaymentTargets.firstOrNull()?.paymentId
+            if (!selectedPaymentId.isNullOrBlank()) {
+                loadPaymentReceiptHistory(selectedPaymentId)
+            }
         }
     }
 
@@ -806,7 +812,7 @@ class ReceiptViewModel(
         }
     }
 
-    private fun loadOwnerConfirmedPaymentTargets(businessId: String, orderId: String) {
+    private fun loadConfirmedPaymentTargets(businessId: String, orderId: String) {
         val payRepo = paymentRepository ?: return
         val version = paymentTargetsVersion.incrementAndGet()
         paymentTargetsJob?.cancel()
@@ -851,16 +857,24 @@ class ReceiptViewModel(
                             applied = false
                             selectedChanged = false
                             nextSelectedForHistory = null
-                            if (state.activeBusinessId != businessId || state.currentOrderId != orderId) {
+                            if (paymentTargetsVersion.get() != version ||
+                                state.activeBusinessId != businessId ||
+                                state.currentOrderId != orderId
+                            ) {
                                 return@update state
                             }
                             applied = true
+                            val isOwner = state.activeActorRole == UserRole.OWNER
                             val previousSelected = state.selectedPaymentIdForHistory
-                            val nextSelected = previousSelected
-                                ?.takeIf { sel -> targets.any { it.paymentId == sel } }
-                                ?: targets.firstOrNull()?.paymentId
+                            val nextSelected = if (isOwner) {
+                                previousSelected
+                                    ?.takeIf { sel -> targets.any { it.paymentId == sel } }
+                                    ?: targets.firstOrNull()?.paymentId
+                            } else {
+                                null
+                            }
                             selectedChanged = previousSelected != nextSelected
-                            nextSelectedForHistory = nextSelected
+                            nextSelectedForHistory = if (isOwner) nextSelected else null
                             val nextPaymentHistoryState = if (selectedChanged) {
                                 ReceiptHistoryUiState.Idle
                             } else {
@@ -881,7 +895,8 @@ class ReceiptViewModel(
                         }
                         if (paymentTargetsVersion.get() != version) return@launch
                         val currentState = _uiState.value
-                        if (currentState.activeBusinessId == businessId &&
+                        if (currentState.activeActorRole == UserRole.OWNER &&
+                            currentState.activeBusinessId == businessId &&
                             currentState.currentOrderId == orderId &&
                             !nextSelectedForHistory.isNullOrBlank() &&
                             (selectedChanged || currentState.paymentReceiptHistoryState is ReceiptHistoryUiState.Idle)
@@ -890,11 +905,13 @@ class ReceiptViewModel(
                         }
                     }
                     is PaymentReadResult.AuthorizationFailure -> {
-                        // Do not crash or leak; employee does not call this path.
                         var applied = false
                         _uiState.update { state ->
                             applied = false
-                            if (state.activeBusinessId != businessId || state.currentOrderId != orderId) {
+                            if (paymentTargetsVersion.get() != version ||
+                                state.activeBusinessId != businessId ||
+                                state.currentOrderId != orderId
+                            ) {
                                 return@update state
                             }
                             applied = true
@@ -913,7 +930,10 @@ class ReceiptViewModel(
                     }
                     is PaymentReadResult.DatabaseFailure -> {
                         _uiState.update { state ->
-                            if (state.activeBusinessId != businessId || state.currentOrderId != orderId) {
+                            if (paymentTargetsVersion.get() != version ||
+                                state.activeBusinessId != businessId ||
+                                state.currentOrderId != orderId
+                            ) {
                                 return@update state
                             }
                             state.copy(
@@ -953,7 +973,10 @@ class ReceiptViewModel(
             } catch (_: Exception) {
                 if (paymentTargetsVersion.get() == version) {
                     _uiState.update { state ->
-                        if (state.activeBusinessId != businessId || state.currentOrderId != orderId) {
+                        if (paymentTargetsVersion.get() != version ||
+                            state.activeBusinessId != businessId ||
+                            state.currentOrderId != orderId
+                        ) {
                             return@update state
                         }
                         state.copy(
@@ -970,9 +993,13 @@ class ReceiptViewModel(
         _uiState.update { state ->
             if (state.currentOrderId != orderId) return@update state
             val merged = mergeTargets(state.paymentTargets, additions)
-            val nextSelected = state.selectedPaymentIdForHistory
-                ?.takeIf { sel -> merged.any { it.paymentId == sel && it.paymentStatus == PaymentRecordStatus.CONFIRMED } }
-                ?: merged.firstOrNull { it.paymentStatus == PaymentRecordStatus.CONFIRMED }?.paymentId
+            val nextSelected = if (state.activeActorRole == UserRole.OWNER) {
+                state.selectedPaymentIdForHistory
+                    ?.takeIf { sel -> merged.any { it.paymentId == sel && it.paymentStatus == PaymentRecordStatus.CONFIRMED } }
+                    ?: merged.firstOrNull { it.paymentStatus == PaymentRecordStatus.CONFIRMED }?.paymentId
+            } else {
+                null
+            }
             state.copy(
                 paymentTargets = merged,
                 selectedPaymentIdForHistory = nextSelected

@@ -1008,7 +1008,7 @@ class PaymentRepositoryImpl internal constructor(
         }
         return executeAuthorizedRead(
             requestedBusinessId = requestedBusinessId,
-            policy = PaymentAccessPolicy.OWNER_ONLY
+            policy = PaymentAccessPolicy.RECEIVE_PAYMENT
         ) { actor ->
             val order = paymentDao.getOrderByIdInBusinessSync(actor.businessId, normalizedOrderId)
                 ?: return@executeAuthorizedRead PaymentReadResult.NotFound(
@@ -1028,7 +1028,10 @@ class PaymentRepositoryImpl internal constructor(
                     paymentDao.getByIdInBusinessSync(actor.businessId, paymentId)
                 }
                 .filter { entity ->
-                    statusFilter == null || entity.paymentStatus == statusFilter.name
+                    val matchesRequestedStatus = statusFilter == null || entity.paymentStatus == statusFilter.name
+                    val matchesActorStatus = actor !is PaymentAuthorizationActor.Employee ||
+                        entity.paymentStatus == PaymentRecordStatus.CONFIRMED.name
+                    matchesRequestedStatus && matchesActorStatus
                 }
                 .sortedWith(
                     compareByDescending<PaymentEntity> { it.receivedAt }

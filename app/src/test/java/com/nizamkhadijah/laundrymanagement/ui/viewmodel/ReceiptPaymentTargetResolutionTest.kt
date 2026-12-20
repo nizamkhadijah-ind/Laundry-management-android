@@ -942,9 +942,19 @@ class ReceiptPaymentTargetResolutionTest {
     }
 
     @Test
-    fun `rejects business mismatch invalid session missing order and employee access`() = runTest {
+    fun `rejects business mismatch invalid session missing order and employee access without payment receive`() = runTest {
         val fixture = createFixture()
         try {
+            val t = fixture.clock.get()
+            seedPaymentWithAllocations(
+                fixture = fixture,
+                paymentId = "pay-emp-conf",
+                paymentNumber = "PAY-EMP-001",
+                status = PaymentRecordStatus.CONFIRMED,
+                amount = 45_000L,
+                receivedAt = t + 1_000L,
+                allocations = listOf(fixture.targetOrderId to 45_000L)
+            )
             // Unauthenticated session rejected
             val unauthRes = fixture.paymentRepo.listPaymentsForOrder(
                 orderId = fixture.targetOrderId,
@@ -957,19 +967,18 @@ class ReceiptPaymentTargetResolutionTest {
                 (unauthRes as PaymentReadResult.AuthorizationFailure).reason
             )
 
-            // Employee (even with PAYMENT_RECEIVE & REPORT_VIEW) denied OWNER-only targeted read
-            grantEmployeePermission(fixture, PermissionCode.PAYMENT_RECEIVE)
+            // Employee WITHOUT PAYMENT_RECEIVE (even with REPORT_VIEW) denied targeted read
             grantEmployeePermission(fixture, PermissionCode.REPORT_VIEW)
             fixture.loginEmployee()
-            val empRes = fixture.paymentRepo.listPaymentsForOrder(
+            val empNoPermRes = fixture.paymentRepo.listPaymentsForOrder(
                 orderId = fixture.targetOrderId,
                 requestedBusinessId = fixture.businessId,
                 statusFilter = PaymentRecordStatus.CONFIRMED
             )
-            assertTrue(empRes is PaymentReadResult.AuthorizationFailure)
+            assertTrue(empNoPermRes is PaymentReadResult.AuthorizationFailure)
             assertEquals(
-                PaymentAuthFailureReason.OWNER_ONLY_REQUIRED,
-                (empRes as PaymentReadResult.AuthorizationFailure).reason
+                PaymentAuthFailureReason.PERMISSION_DENIED,
+                (empNoPermRes as PaymentReadResult.AuthorizationFailure).reason
             )
 
             val empVm = ReceiptViewModel(
@@ -980,6 +989,8 @@ class ReceiptPaymentTargetResolutionTest {
             advanceUntilIdle()
             assertTrue(empVm.uiState.value.confirmedPaymentTargets.isEmpty())
             assertFalse(empVm.uiState.value.isReceiptHistoryAvailable)
+            assertEquals(ReceiptHistoryUiState.Idle, empVm.uiState.value.orderReceiptHistoryState)
+            assertEquals(ReceiptHistoryUiState.Idle, empVm.uiState.value.paymentReceiptHistoryState)
             empVm.loadOrderReceiptHistory(fixture.targetOrderId)
             advanceUntilIdle()
             assertTrue(empVm.uiState.value.orderReceiptHistoryState is ReceiptHistoryUiState.PermissionDenied)
@@ -1026,6 +1037,249 @@ class ReceiptPaymentTargetResolutionTest {
                 PaymentAuthFailureReason.INVALID_SESSION,
                 (invalidSessionRes as PaymentReadResult.AuthorizationFailure).reason
             )
+        } finally {
+            fixture.closeAndDelete(context)
+        }
+    }
+
+    @Test
+    fun `employee with payment receive loads only confirmed targets for active order including old payments and keeps history owner only`() = runTest {
+        val fixture = createFixture()
+        try {
+            val baseTime = fixture.clock.get()
+            val oldTargetPayId = "pay-emp-old-target"
+
+            // Seed old CONFIRMED payment allocated to BOTH targetOrderId and secondOrderId
+            seedPaymentWithAllocations(
+                fixture = fixture,
+                paymentId = oldTargetPayId,
+                paymentNumber = "PAY-EMP-OLD-001",
+                status = PaymentRecordStatus.CONFIRMED,
+                amount = 60_000L,
+                receivedAt = baseTime,
+                allocations = listOf(
+                    fixture.targetOrderId to 40_000L,
+                    fixture.secondOrderId to 20_000L
+                )
+            )
+            // Seed PENDING, REJECTED, REVERSED payments for targetOrderId
+            seedPaymentWithAllocations(
+                fixture = fixture,
+                paymentId = "pay-emp-pending",
+                paymentNumber = "PAY-EMP-PEND-001",
+                status = PaymentRecordStatus.PENDING,
+                amount = 15_000L,
+                receivedAt = baseTime + 500L,
+                allocations = listOf(fixture.targetOrderId to 15_000L)
+            )
+            seedPaymentWithAllocations(
+                fixture = fixture,
+                paymentId = "pay-emp-rejected",
+                paymentNumber = "PAY-EMP-REJ-001",
+                status = PaymentRecordStatus.REJECTED,
+                amount = 12_000L,
+                receivedAt = baseTime + 600L,
+                allocations = listOf(fixture.targetOrderId to 12_000L)
+            )
+            seedPaymentWithAllocations(
+                fixture = fixture,
+                paymentId = "pay-emp-reversed",
+                paymentNumber = "PAY-EMP-REV-001",
+                status = PaymentRecordStatus.REVERSED,
+                amount = 18_000L,
+                receivedAt = baseTime + 700L,
+                allocations = listOf(fixture.targetOrderId to 18_000L)
+            )
+            // Seed 205 newer CONFIRMED payments for secondOrderId so oldTargetPayId is beyond top 200
+            fixture.db.runInTransaction {
+                for (i in 1..205) {
+                    seedPaymentWithAllocations(
+                        fixture = fixture,
+                        paymentId = "pay-emp-newer-$i",
+                        paymentNumber = "PAY-EMP-NEW-${i.toString().padStart(3, '0')}",
+                        status = PaymentRecordStatus.CONFIRMED,
+                        amount = 5_000L,
+                        receivedAt = baseTime + (i * 1_000L),
+                        allocations = listOf(fixture.secondOrderId to 5_000L)
+                    )
+                }
+            }
+
+            // Grant PAYMENT_RECEIVE and REPORT_VIEW to employee
+            grantEmployeePermission(fixture, PermissionCode.PAYMENT_RECEIVE)
+            grantEmployeePermission(fixture, PermissionCode.REPORT_VIEW)
+            fixture.loginEmployee()
+
+            // Even with statusFilter = null, EMPLOYEE only receives CONFIRMED payments allocated to targetOrderId (no dupes, no other order)
+            val empUnfiltered = fixture.paymentRepo.listPaymentsForOrder(
+                orderId = fixture.targetOrderId,
+                requestedBusinessId = fixture.businessId,
+                statusFilter = null
+            ) as PaymentReadResult.Success
+            assertEquals(listOf(oldTargetPayId), empUnfiltered.data.map { it.id })
+
+            // Requesting PENDING explicitly as EMPLOYEE returns empty list (never leaks PENDING)
+            val empPendingReq = fixture.paymentRepo.listPaymentsForOrder(
+                orderId = fixture.targetOrderId,
+                requestedBusinessId = fixture.businessId,
+                statusFilter = PaymentRecordStatus.PENDING
+            ) as PaymentReadResult.Success
+            assertTrue(empPendingReq.data.isEmpty())
+
+            // Foreign tenant order still rejected as NotFound
+            val foreignOrderRes = fixture.paymentRepo.listPaymentsForOrder(
+                orderId = fixture.otherOrderId,
+                requestedBusinessId = fixture.businessId,
+                statusFilter = PaymentRecordStatus.CONFIRMED
+            )
+            assertTrue(foreignOrderRes is PaymentReadResult.NotFound)
+
+            // General business payment history remains OWNER-only even with PAYMENT_RECEIVE & REPORT_VIEW
+            val historyRes = fixture.paymentRepo.getPaymentHistory(
+                PaymentHistoryQuery(businessId = fixture.businessId)
+            )
+            assertTrue(historyRes is PaymentReadResult.AuthorizationFailure)
+            assertEquals(
+                PaymentAuthFailureReason.OWNER_ONLY_REQUIRED,
+                (historyRes as PaymentReadResult.AuthorizationFailure).reason
+            )
+
+            // ReceiptViewModel loads old confirmed target for EMPLOYEE without triggering receipt history calls
+            val vm = ReceiptViewModel(
+                receiptDocumentRepository = fixture.docRepo,
+                paymentRepository = fixture.paymentRepo
+            )
+            vm.syncSessionAndOrderContext(fixture.employeeUser, fixture.targetOrderId)
+            advanceUntilIdle()
+            assertEquals(listOf(oldTargetPayId), vm.uiState.value.confirmedPaymentTargets.map { it.paymentId })
+            assertTrue(vm.uiState.value.pendingPaymentTargets.isEmpty())
+            assertNull(vm.uiState.value.selectedPaymentIdForHistory)
+            assertFalse(vm.uiState.value.isReceiptHistoryAvailable)
+            assertEquals(ReceiptHistoryUiState.Idle, vm.uiState.value.orderReceiptHistoryState)
+            assertEquals(ReceiptHistoryUiState.Idle, vm.uiState.value.paymentReceiptHistoryState)
+
+            // Refresh keeps targets valid and still does not load history
+            vm.refreshAllHistory()
+            advanceUntilIdle()
+            assertEquals(listOf(oldTargetPayId), vm.uiState.value.confirmedPaymentTargets.map { it.paymentId })
+            assertEquals(ReceiptHistoryUiState.Idle, vm.uiState.value.orderReceiptHistoryState)
+            assertEquals(ReceiptHistoryUiState.Idle, vm.uiState.value.paymentReceiptHistoryState)
+
+            // First PAYMENT_RECEIPT issuance succeeds for EMPLOYEE on reopened old payment
+            vm.issuePaymentReceipt(oldTargetPayId)
+            advanceUntilIdle()
+            val firstReceipt = vm.uiState.value.previewDocument
+            assertNotNull(firstReceipt)
+            assertEquals(ReceiptDocumentType.PAYMENT_RECEIPT, firstReceipt!!.documentType)
+            assertFalse(vm.uiState.value.isIssuePermissionDenied)
+
+            // Second PAYMENT_RECEIPT issuance by EMPLOYEE is still blocked by repository
+            vm.dismissPreview()
+            vm.issuePaymentReceipt(oldTargetPayId)
+            advanceUntilIdle()
+            assertNull(vm.uiState.value.previewDocument)
+            assertTrue(vm.uiState.value.isIssuePermissionDenied)
+
+            // Receipt history & reprint remain blocked for EMPLOYEE (even with REPORT_VIEW)
+            vm.loadOrderReceiptHistory(fixture.targetOrderId)
+            vm.loadPaymentReceiptHistory(oldTargetPayId)
+            vm.openHistoricalReceiptForPreview(firstReceipt.id)
+            advanceUntilIdle()
+            assertTrue(vm.uiState.value.orderReceiptHistoryState is ReceiptHistoryUiState.PermissionDenied)
+            assertTrue(vm.uiState.value.paymentReceiptHistoryState is ReceiptHistoryUiState.PermissionDenied)
+            assertTrue(vm.uiState.value.isPreviewPermissionDenied)
+            assertNull(vm.uiState.value.previewDocument)
+
+            // Revoking PAYMENT_RECEIVE mid-session blocks new reads and clears stale targets
+            fixture.db.openHelper.writableDatabase.execSQL(
+                "UPDATE user_permissions SET is_allowed = 0, updated_at = ? WHERE business_id = ? AND user_id = ? AND permission_code = ?",
+                arrayOf<Any?>(baseTime + 9_999L, fixture.businessId, fixture.employeeUser.id, PermissionCode.PAYMENT_RECEIVE.name)
+            )
+            val revokedRes = fixture.paymentRepo.listPaymentsForOrder(
+                orderId = fixture.targetOrderId,
+                requestedBusinessId = fixture.businessId,
+                statusFilter = PaymentRecordStatus.CONFIRMED
+            )
+            assertTrue(revokedRes is PaymentReadResult.AuthorizationFailure)
+            assertEquals(
+                PaymentAuthFailureReason.PERMISSION_REVOKED,
+                (revokedRes as PaymentReadResult.AuthorizationFailure).reason
+            )
+            vm.refreshAllHistory()
+            advanceUntilIdle()
+            assertTrue(vm.uiState.value.paymentTargets.isEmpty())
+            assertTrue(vm.uiState.value.confirmedPaymentTargets.isEmpty())
+            assertNull(vm.uiState.value.selectedPaymentIdForHistory)
+            assertNull(vm.uiState.value.paymentTargetsError)
+        } finally {
+            fixture.closeAndDelete(context)
+        }
+    }
+
+    @Test
+    fun `employee switching order business logout or invalid session clears stale payment targets`() = runTest {
+        val fixture = createFixture()
+        try {
+            val baseTime = fixture.clock.get()
+            seedPaymentWithAllocations(
+                fixture = fixture,
+                paymentId = "pay-ord1-conf",
+                paymentNumber = "PAY-ORD1-001",
+                status = PaymentRecordStatus.CONFIRMED,
+                amount = 40_000L,
+                receivedAt = baseTime,
+                allocations = listOf(fixture.targetOrderId to 40_000L)
+            )
+            grantEmployeePermission(fixture, PermissionCode.PAYMENT_RECEIVE)
+            fixture.loginEmployee()
+
+            val vm = ReceiptViewModel(
+                receiptDocumentRepository = fixture.docRepo,
+                paymentRepository = fixture.paymentRepo
+            )
+            vm.syncSessionAndOrderContext(fixture.employeeUser, fixture.targetOrderId)
+            advanceUntilIdle()
+            assertEquals(listOf("pay-ord1-conf"), vm.uiState.value.confirmedPaymentTargets.map { it.paymentId })
+
+            // Switch to another order with zero payments -> clears old target cleanly
+            vm.syncSessionAndOrderContext(fixture.employeeUser, fixture.secondOrderId)
+            advanceUntilIdle()
+            assertEquals(fixture.secondOrderId, vm.uiState.value.currentOrderId)
+            assertTrue(vm.uiState.value.confirmedPaymentTargets.isEmpty())
+
+            // Re-open targetOrderId -> reloads target
+            vm.syncSessionAndOrderContext(fixture.employeeUser, fixture.targetOrderId)
+            advanceUntilIdle()
+            assertEquals(listOf("pay-ord1-conf"), vm.uiState.value.confirmedPaymentTargets.map { it.paymentId })
+
+            // Switch business -> clears target and rejects cross-tenant read
+            vm.syncSessionAndOrderContext(
+                fixture.employeeUser.copy(businessId = fixture.otherBusinessId),
+                fixture.otherOrderId
+            )
+            advanceUntilIdle()
+            assertEquals(fixture.otherBusinessId, vm.uiState.value.activeBusinessId)
+            assertTrue(vm.uiState.value.confirmedPaymentTargets.isEmpty())
+
+            // Reload targetOrderId then invalidate DB session -> refresh clears targets
+            vm.syncSessionAndOrderContext(fixture.employeeUser, fixture.targetOrderId)
+            advanceUntilIdle()
+            assertEquals(listOf("pay-ord1-conf"), vm.uiState.value.confirmedPaymentTargets.map { it.paymentId })
+            fixture.db.openHelper.writableDatabase.execSQL(
+                "UPDATE user_sessions SET status = 'ENDED', ended_at = ? WHERE id = ?",
+                arrayOf<Any?>(baseTime + 2_000L, fixture.employeeSessionId)
+            )
+            vm.refreshAllHistory()
+            advanceUntilIdle()
+            assertTrue(vm.uiState.value.confirmedPaymentTargets.isEmpty())
+
+            // Logout clears all session/order state
+            fixture.sessionStore.clear()
+            vm.resetForSessionChange()
+            assertEquals("", vm.uiState.value.activeBusinessId)
+            assertNull(vm.uiState.value.currentOrderId)
+            assertTrue(vm.uiState.value.paymentTargets.isEmpty())
+            assertNull(vm.uiState.value.selectedPaymentIdForHistory)
         } finally {
             fixture.closeAndDelete(context)
         }
