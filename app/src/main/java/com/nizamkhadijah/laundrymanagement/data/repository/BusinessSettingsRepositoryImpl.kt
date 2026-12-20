@@ -3,6 +3,7 @@ package com.nizamkhadijah.laundrymanagement.data.repository
 import com.nizamkhadijah.laundrymanagement.data.local.dao.BusinessSettingVersionWithEffectiveUntil
 import com.nizamkhadijah.laundrymanagement.data.local.dao.RepositoryOnlyDomainGDaoWrite
 import com.nizamkhadijah.laundrymanagement.data.local.database.AppDatabase
+import com.nizamkhadijah.laundrymanagement.data.local.database.DatabaseOperationCoordinator
 import com.nizamkhadijah.laundrymanagement.data.local.entity.AuditLogEntity
 import com.nizamkhadijah.laundrymanagement.data.local.entity.BusinessSettingEntity
 import com.nizamkhadijah.laundrymanagement.data.local.entity.BusinessSettingVersionEntity
@@ -39,10 +40,27 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
+/**
+ * Implements [BusinessSettingsRepository] with mandatory [DatabaseOperationCoordinator]
+ * admission control (M6-01B-06).
+ *
+ * All 5 public operations acquire a DB operation lease before touching Room:
+ * - Reads: [getOperatingHours], [getOperatingHoursHistory], [getOperatingHoursEffectiveAt]
+ *   Order: input validation -> session lease -> ioDispatcher -> cancellation/session check ->
+ *   DB lease -> session verification -> Room transaction.
+ * - Mutations: [updateOperatingHours], [updateOperatingHoursSchedule] (via [commitCanonicalOperatingHours])
+ *   Order: input/JSON validation -> session lease -> ioDispatcher -> cancellation/session check ->
+ *   DB lease -> writeMutex -> cancellation/session re-check -> session verification -> Room transaction.
+ *
+ * [withDatabaseOperation] sits outside Room `try/catch` blocks so
+ * `DatabaseMaintenanceInProgressException` propagates to callers instead of being mapped to
+ * `DatabaseError`.
+ */
 @OptIn(RepositoryOnlyDomainGDaoWrite::class)
 class BusinessSettingsRepositoryImpl internal constructor(
     private val database: AppDatabase,
     private val sessionStore: ProcessAuthSessionStore,
+    private val databaseOperationCoordinator: DatabaseOperationCoordinator,
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
     private val utcTimeProvider: () -> Long = { System.currentTimeMillis() },
     private val uuidGenerator: () -> String = { UUID.randomUUID().toString() },
@@ -75,12 +93,14 @@ class BusinessSettingsRepositoryImpl internal constructor(
     constructor(
         database: AppDatabase,
         sessionStore: ProcessAuthSessionStore,
+        databaseOperationCoordinator: DatabaseOperationCoordinator,
         ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
         utcTimeProvider: () -> Long = { System.currentTimeMillis() },
         uuidGenerator: () -> String = { UUID.randomUUID().toString() }
     ) : this(
         database = database,
         sessionStore = sessionStore,
+        databaseOperationCoordinator = databaseOperationCoordinator,
         ioDispatcher = ioDispatcher,
         utcTimeProvider = utcTimeProvider,
         uuidGenerator = uuidGenerator,
@@ -134,51 +154,53 @@ class BusinessSettingsRepositoryImpl internal constructor(
                         SessionInvalidationReason.REPLACED -> BusinessSettingReadResult.InvalidSession
                     }
                 }
-                try {
-                    val execution = sessionStore.executeWithVerifiedLease(lease) {
-                        database.runInTransaction(
-                            Callable {
-                                when (val auth = authorizeActiveOwnerSync(lease.session, trimmedBusinessId)) {
-                                    is OwnerAuthSyncResult.Authorized -> Unit
-                                    is OwnerAuthSyncResult.Denied -> return@Callable when (auth.reason) {
-                                        AuthFailureReason.INVALID_SESSION -> BusinessSettingReadResult.InvalidSession
-                                        AuthFailureReason.ACTOR_NOT_ACTIVE_OWNER -> BusinessSettingReadResult.ActorNotActiveOwner
-                                        AuthFailureReason.TENANT_MISMATCH -> BusinessSettingReadResult.TenantMismatch
+                databaseOperationCoordinator.withDatabaseOperation {
+                    try {
+                        val execution = sessionStore.executeWithVerifiedLease(lease) {
+                            database.runInTransaction(
+                                Callable {
+                                    when (val auth = authorizeActiveOwnerSync(lease.session, trimmedBusinessId)) {
+                                        is OwnerAuthSyncResult.Authorized -> Unit
+                                        is OwnerAuthSyncResult.Denied -> return@Callable when (auth.reason) {
+                                            AuthFailureReason.INVALID_SESSION -> BusinessSettingReadResult.InvalidSession
+                                            AuthFailureReason.ACTOR_NOT_ACTIVE_OWNER -> BusinessSettingReadResult.ActorNotActiveOwner
+                                            AuthFailureReason.TENANT_MISMATCH -> BusinessSettingReadResult.TenantMismatch
+                                        }
                                     }
-                                }
 
-                                val entity = settingDao.getByBusinessAndKeySync(trimmedBusinessId, settingKey)
-                                    ?: return@Callable BusinessSettingReadResult.SettingNotFound
-                                val scheduleResult = OperatingHoursJsonCodec.validateAndCanonicalize(entity.settingValue)
-                                val parsedSchedule = when (scheduleResult) {
-                                    is OperatingHoursCanonicalResult.Valid -> scheduleResult.schedule
-                                    is OperatingHoursCanonicalResult.Invalid -> {
-                                        return@Callable BusinessSettingReadResult.DatabaseError(
-                                            message = "Data jam operasional tersimpan korup atau tidak sesuai schema: ${scheduleResult.message}"
-                                        )
+                                    val entity = settingDao.getByBusinessAndKeySync(trimmedBusinessId, settingKey)
+                                        ?: return@Callable BusinessSettingReadResult.SettingNotFound
+                                    val scheduleResult = OperatingHoursJsonCodec.validateAndCanonicalize(entity.settingValue)
+                                    val parsedSchedule = when (scheduleResult) {
+                                        is OperatingHoursCanonicalResult.Valid -> scheduleResult.schedule
+                                        is OperatingHoursCanonicalResult.Invalid -> {
+                                            return@Callable BusinessSettingReadResult.DatabaseError(
+                                                message = "Data jam operasional tersimpan korup atau tidak sesuai schema: ${scheduleResult.message}"
+                                            )
+                                        }
                                     }
+                                    BusinessSettingReadResult.Success(
+                                        setting = entity.toDomain(),
+                                        parsedSchedule = parsedSchedule
+                                    )
                                 }
-                                BusinessSettingReadResult.Success(
-                                    setting = entity.toDomain(),
-                                    parsedSchedule = parsedSchedule
-                                )
+                            )
+                        }
+                        when (execution) {
+                            is LeaseExecutionResult.Executed -> execution.value
+                            is LeaseExecutionResult.Invalidated -> when (execution.reason) {
+                                SessionInvalidationReason.CLEARED -> BusinessSettingReadResult.UnauthenticatedSession
+                                SessionInvalidationReason.REPLACED -> BusinessSettingReadResult.InvalidSession
                             }
+                        }
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        BusinessSettingReadResult.DatabaseError(
+                            message = "Gagal membaca pengaturan jam operasional usaha",
+                            cause = e
                         )
                     }
-                    when (execution) {
-                        is LeaseExecutionResult.Executed -> execution.value
-                        is LeaseExecutionResult.Invalidated -> when (execution.reason) {
-                            SessionInvalidationReason.CLEARED -> BusinessSettingReadResult.UnauthenticatedSession
-                            SessionInvalidationReason.REPLACED -> BusinessSettingReadResult.InvalidSession
-                        }
-                    }
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    BusinessSettingReadResult.DatabaseError(
-                        message = "Gagal membaca pengaturan jam operasional usaha",
-                        cause = e
-                    )
                 }
             }
         } finally {
@@ -210,41 +232,43 @@ class BusinessSettingsRepositoryImpl internal constructor(
                         SessionInvalidationReason.REPLACED -> BusinessSettingHistoryResult.InvalidSession
                     }
                 }
-                try {
-                    val execution = sessionStore.executeWithVerifiedLease(lease) {
-                        database.runInTransaction(
-                            Callable {
-                                when (val auth = authorizeActiveOwnerSync(lease.session, trimmedBusinessId)) {
-                                    is OwnerAuthSyncResult.Authorized -> Unit
-                                    is OwnerAuthSyncResult.Denied -> return@Callable when (auth.reason) {
-                                        AuthFailureReason.INVALID_SESSION -> BusinessSettingHistoryResult.InvalidSession
-                                        AuthFailureReason.ACTOR_NOT_ACTIVE_OWNER -> BusinessSettingHistoryResult.ActorNotActiveOwner
-                                        AuthFailureReason.TENANT_MISMATCH -> BusinessSettingHistoryResult.TenantMismatch
+                databaseOperationCoordinator.withDatabaseOperation {
+                    try {
+                        val execution = sessionStore.executeWithVerifiedLease(lease) {
+                            database.runInTransaction(
+                                Callable {
+                                    when (val auth = authorizeActiveOwnerSync(lease.session, trimmedBusinessId)) {
+                                        is OwnerAuthSyncResult.Authorized -> Unit
+                                        is OwnerAuthSyncResult.Denied -> return@Callable when (auth.reason) {
+                                            AuthFailureReason.INVALID_SESSION -> BusinessSettingHistoryResult.InvalidSession
+                                            AuthFailureReason.ACTOR_NOT_ACTIVE_OWNER -> BusinessSettingHistoryResult.ActorNotActiveOwner
+                                            AuthFailureReason.TENANT_MISMATCH -> BusinessSettingHistoryResult.TenantMismatch
+                                        }
                                     }
-                                }
 
-                                val rows = versionDao.listHistoryWithDerivedEffectiveUntilSync(
-                                    businessId = trimmedBusinessId,
-                                    settingKey = settingKey
-                                )
-                                BusinessSettingHistoryResult.Success(rows.map { it.toDomain() })
+                                    val rows = versionDao.listHistoryWithDerivedEffectiveUntilSync(
+                                        businessId = trimmedBusinessId,
+                                        settingKey = settingKey
+                                    )
+                                    BusinessSettingHistoryResult.Success(rows.map { it.toDomain() })
+                                }
+                            )
+                        }
+                        when (execution) {
+                            is LeaseExecutionResult.Executed -> execution.value
+                            is LeaseExecutionResult.Invalidated -> when (execution.reason) {
+                                SessionInvalidationReason.CLEARED -> BusinessSettingHistoryResult.UnauthenticatedSession
+                                SessionInvalidationReason.REPLACED -> BusinessSettingHistoryResult.InvalidSession
                             }
+                        }
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        BusinessSettingHistoryResult.DatabaseError(
+                            message = "Gagal membaca histori versi pengaturan usaha",
+                            cause = e
                         )
                     }
-                    when (execution) {
-                        is LeaseExecutionResult.Executed -> execution.value
-                        is LeaseExecutionResult.Invalidated -> when (execution.reason) {
-                            SessionInvalidationReason.CLEARED -> BusinessSettingHistoryResult.UnauthenticatedSession
-                            SessionInvalidationReason.REPLACED -> BusinessSettingHistoryResult.InvalidSession
-                        }
-                    }
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    BusinessSettingHistoryResult.DatabaseError(
-                        message = "Gagal membaca histori versi pengaturan usaha",
-                        cause = e
-                    )
                 }
             }
         } finally {
@@ -277,51 +301,53 @@ class BusinessSettingsRepositoryImpl internal constructor(
                         SessionInvalidationReason.REPLACED -> BusinessSettingVersionAtResult.InvalidSession
                     }
                 }
-                try {
-                    val execution = sessionStore.executeWithVerifiedLease(lease) {
-                        database.runInTransaction(
-                            Callable {
-                                when (val auth = authorizeActiveOwnerSync(lease.session, trimmedBusinessId)) {
-                                    is OwnerAuthSyncResult.Authorized -> Unit
-                                    is OwnerAuthSyncResult.Denied -> return@Callable when (auth.reason) {
-                                        AuthFailureReason.INVALID_SESSION -> BusinessSettingVersionAtResult.InvalidSession
-                                        AuthFailureReason.ACTOR_NOT_ACTIVE_OWNER -> BusinessSettingVersionAtResult.ActorNotActiveOwner
-                                        AuthFailureReason.TENANT_MISMATCH -> BusinessSettingVersionAtResult.TenantMismatch
+                databaseOperationCoordinator.withDatabaseOperation {
+                    try {
+                        val execution = sessionStore.executeWithVerifiedLease(lease) {
+                            database.runInTransaction(
+                                Callable {
+                                    when (val auth = authorizeActiveOwnerSync(lease.session, trimmedBusinessId)) {
+                                        is OwnerAuthSyncResult.Authorized -> Unit
+                                        is OwnerAuthSyncResult.Denied -> return@Callable when (auth.reason) {
+                                            AuthFailureReason.INVALID_SESSION -> BusinessSettingVersionAtResult.InvalidSession
+                                            AuthFailureReason.ACTOR_NOT_ACTIVE_OWNER -> BusinessSettingVersionAtResult.ActorNotActiveOwner
+                                            AuthFailureReason.TENANT_MISMATCH -> BusinessSettingVersionAtResult.TenantMismatch
+                                        }
+                                    }
+
+                                    val row = versionDao.getEffectiveAtTimestampSync(
+                                        businessId = trimmedBusinessId,
+                                        settingKey = settingKey,
+                                        atUtcMillis = atUtcMillis
+                                    ) ?: return@Callable BusinessSettingVersionAtResult.NotEffectiveAtTimestamp
+
+                                    when (val parsed = OperatingHoursJsonCodec.validateAndCanonicalize(row.settingValueSnapshot)) {
+                                        is OperatingHoursCanonicalResult.Valid -> BusinessSettingVersionAtResult.Found(
+                                            version = row.toDomain(),
+                                            parsedSchedule = parsed.schedule
+                                        )
+                                        is OperatingHoursCanonicalResult.Invalid -> BusinessSettingVersionAtResult.DatabaseError(
+                                            message = "Snapshot versi pengaturan tidak valid: ${parsed.message}"
+                                        )
                                     }
                                 }
-
-                                val row = versionDao.getEffectiveAtTimestampSync(
-                                    businessId = trimmedBusinessId,
-                                    settingKey = settingKey,
-                                    atUtcMillis = atUtcMillis
-                                ) ?: return@Callable BusinessSettingVersionAtResult.NotEffectiveAtTimestamp
-
-                                when (val parsed = OperatingHoursJsonCodec.validateAndCanonicalize(row.settingValueSnapshot)) {
-                                    is OperatingHoursCanonicalResult.Valid -> BusinessSettingVersionAtResult.Found(
-                                        version = row.toDomain(),
-                                        parsedSchedule = parsed.schedule
-                                    )
-                                    is OperatingHoursCanonicalResult.Invalid -> BusinessSettingVersionAtResult.DatabaseError(
-                                        message = "Snapshot versi pengaturan tidak valid: ${parsed.message}"
-                                    )
-                                }
+                            )
+                        }
+                        when (execution) {
+                            is LeaseExecutionResult.Executed -> execution.value
+                            is LeaseExecutionResult.Invalidated -> when (execution.reason) {
+                                SessionInvalidationReason.CLEARED -> BusinessSettingVersionAtResult.UnauthenticatedSession
+                                SessionInvalidationReason.REPLACED -> BusinessSettingVersionAtResult.InvalidSession
                             }
+                        }
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        BusinessSettingVersionAtResult.DatabaseError(
+                            message = "Gagal membaca versi pengaturan efektif pada waktu target",
+                            cause = e
                         )
                     }
-                    when (execution) {
-                        is LeaseExecutionResult.Executed -> execution.value
-                        is LeaseExecutionResult.Invalidated -> when (execution.reason) {
-                            SessionInvalidationReason.CLEARED -> BusinessSettingVersionAtResult.UnauthenticatedSession
-                            SessionInvalidationReason.REPLACED -> BusinessSettingVersionAtResult.InvalidSession
-                        }
-                    }
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    BusinessSettingVersionAtResult.DatabaseError(
-                        message = "Gagal membaca versi pengaturan efektif pada waktu target",
-                        cause = e
-                    )
                 }
             }
         } finally {
@@ -397,149 +423,155 @@ class BusinessSettingsRepositoryImpl internal constructor(
             ?: return BusinessSettingUpdateResult.UnauthenticatedSession
 
         return try {
-            writeMutex.withLock {
-                withContext(ioDispatcher) {
-                    coroutineContext.ensureActive()
-                    lease.invalidationReasonOrNull()?.let { reason ->
-                        return@withContext reason.toUpdateRejection()
-                    }
+            withContext(ioDispatcher) {
+                coroutineContext.ensureActive()
+                lease.invalidationReasonOrNull()?.let { reason ->
+                    return@withContext reason.toUpdateRejection()
+                }
+                databaseOperationCoordinator.withDatabaseOperation {
+                    writeMutex.withLock {
+                        coroutineContext.ensureActive()
+                        lease.invalidationReasonOrNull()?.let { reason ->
+                            return@withLock reason.toUpdateRejection()
+                        }
 
-                    try {
-                        val execution = sessionStore.executeWithVerifiedLease(lease) {
-                            database.runInTransaction(
-                                Callable {
-                                    val auth = when (val res = authorizeActiveOwnerSync(lease.session, trimmedBusinessId)) {
-                                        is OwnerAuthSyncResult.Authorized -> res
-                                        is OwnerAuthSyncResult.Denied -> return@Callable when (res.reason) {
-                                            AuthFailureReason.INVALID_SESSION -> BusinessSettingUpdateResult.InvalidSession
-                                            AuthFailureReason.ACTOR_NOT_ACTIVE_OWNER -> BusinessSettingUpdateResult.ActorNotActiveOwner
-                                            AuthFailureReason.TENANT_MISMATCH -> BusinessSettingUpdateResult.TenantMismatch
+                        try {
+                            val execution = sessionStore.executeWithVerifiedLease(lease) {
+                                database.runInTransaction(
+                                    Callable {
+                                        val auth = when (val res = authorizeActiveOwnerSync(lease.session, trimmedBusinessId)) {
+                                            is OwnerAuthSyncResult.Authorized -> res
+                                            is OwnerAuthSyncResult.Denied -> return@Callable when (res.reason) {
+                                                AuthFailureReason.INVALID_SESSION -> BusinessSettingUpdateResult.InvalidSession
+                                                AuthFailureReason.ACTOR_NOT_ACTIVE_OWNER -> BusinessSettingUpdateResult.ActorNotActiveOwner
+                                                AuthFailureReason.TENANT_MISMATCH -> BusinessSettingUpdateResult.TenantMismatch
+                                            }
                                         }
-                                    }
 
-                                    val currentSetting = settingDao.getByBusinessAndKeySync(
-                                        businessId = auth.businessId,
-                                        settingKey = settingKey
-                                    ) ?: return@Callable BusinessSettingUpdateResult.SettingNotFound
+                                        val currentSetting = settingDao.getByBusinessAndKeySync(
+                                            businessId = auth.businessId,
+                                            settingKey = settingKey
+                                        ) ?: return@Callable BusinessSettingUpdateResult.SettingNotFound
 
-                                    val latestVersion = versionDao.getLatestByBusinessAndKeySync(
-                                        businessId = auth.businessId,
-                                        settingKey = settingKey
-                                    ) ?: throw IllegalStateException(
-                                        "Inconsistent Domain G state: row business_settings tanpa histori G2 untuk business=${auth.businessId}"
-                                    )
+                                        val latestVersion = versionDao.getLatestByBusinessAndKeySync(
+                                            businessId = auth.businessId,
+                                            settingKey = settingKey
+                                        ) ?: throw IllegalStateException(
+                                            "Inconsistent Domain G state: row business_settings tanpa histori G2 untuk business=${auth.businessId}"
+                                        )
 
-                                    if (currentSetting.settingValue == canonical.canonicalJson) {
-                                        return@Callable BusinessSettingUpdateResult.NoOp(
-                                            setting = currentSetting.toDomain(),
-                                            latestVersion = latestVersion.toDomain(effectiveUntil = null),
+                                        if (currentSetting.settingValue == canonical.canonicalJson) {
+                                            return@Callable BusinessSettingUpdateResult.NoOp(
+                                                setting = currentSetting.toDomain(),
+                                                latestVersion = latestVersion.toDomain(effectiveUntil = null),
+                                                parsedSchedule = canonical.schedule
+                                            )
+                                        }
+
+                                        val nowUtcMillis = utcTimeProvider()
+                                        if (nowUtcMillis < 0L || nowUtcMillis <= latestVersion.effectiveFrom) {
+                                            return@Callable BusinessSettingUpdateResult.ClockRegression(
+                                                currentEffectiveFrom = latestVersion.effectiveFrom,
+                                                attemptedEffectiveFrom = nowUtcMillis,
+                                                message = "Timestamp perubahan ($nowUtcMillis) tidak lebih besar dari effective_from versi sebelumnya (${latestVersion.effectiveFrom}). Periksa jam sistem sebelum mencoba ulang."
+                                            )
+                                        }
+
+                                        check(latestVersion.versionNumber < Long.MAX_VALUE) {
+                                            "Nomor versi G2 mencapai batas maksimum Long."
+                                        }
+                                        val nextVersionNumber = latestVersion.versionNumber + 1L
+                                        val normalizedReason = changeReason?.trim()?.takeIf { it.isNotEmpty() }
+
+                                        val newVersionEntity = BusinessSettingVersionEntity(
+                                            id = uuidGenerator(),
+                                            businessId = auth.businessId,
+                                            settingKey = settingKey,
+                                            versionNumber = nextVersionNumber,
+                                            settingValueSnapshot = canonical.canonicalJson,
+                                            effectiveFrom = nowUtcMillis,
+                                            changedByUserId = auth.actorId,
+                                            changeReason = normalizedReason,
+                                            createdAt = nowUtcMillis
+                                        )
+                                        insertVersionAction(newVersionEntity)
+
+                                        val updatedCount = updateSettingAction(
+                                            currentSetting,
+                                            canonical.canonicalJson,
+                                            BusinessSettingConstants.VALUE_TYPE_JSON,
+                                            auth.actorId,
+                                            nowUtcMillis
+                                        )
+                                        check(updatedCount == 1) {
+                                            "Gagal memperbarui row G1 business_settings untuk business=${auth.businessId}, key=$settingKey"
+                                        }
+
+                                        val updatedSettingEntity = currentSetting.copy(
+                                            settingValue = canonical.canonicalJson,
+                                            valueType = BusinessSettingConstants.VALUE_TYPE_JSON,
+                                            updatedByUserId = auth.actorId,
+                                            updatedAt = nowUtcMillis
+                                        )
+
+                                        val auditBefore = AuditPayloadSerializer.serializeForAction(
+                                            action = AuditAction.BUSINESS_SETTING_CHANGED,
+                                            fields = mapOf(
+                                                "setting_key" to settingKey,
+                                                "value_type" to currentSetting.valueType,
+                                                "version_number" to latestVersion.versionNumber,
+                                                "previous_value" to currentSetting.settingValue
+                                            )
+                                        )
+                                        val auditAfter = AuditPayloadSerializer.serializeForAction(
+                                            action = AuditAction.BUSINESS_SETTING_CHANGED,
+                                            fields = mapOf(
+                                                "setting_key" to settingKey,
+                                                "value_type" to BusinessSettingConstants.VALUE_TYPE_JSON,
+                                                "version_id" to newVersionEntity.id,
+                                                "version_number" to nextVersionNumber,
+                                                "new_value" to canonical.canonicalJson,
+                                                "effective_from" to nowUtcMillis
+                                            )
+                                        )
+                                        insertAuditLogAction(
+                                            AuditLogEntity(
+                                                id = uuidGenerator(),
+                                                businessId = auth.businessId,
+                                                actorUserId = auth.actorId,
+                                                actorType = AuditActorType.USER.name,
+                                                action = AuditAction.BUSINESS_SETTING_CHANGED,
+                                                entityType = AuditEntityType.BUSINESS_SETTING,
+                                                entityId = currentSetting.id,
+                                                beforeData = auditBefore,
+                                                afterData = auditAfter,
+                                                reason = normalizedReason,
+                                                deviceId = auth.deviceId,
+                                                correlationId = null,
+                                                createdAt = nowUtcMillis
+                                            )
+                                        )
+
+                                        BusinessSettingUpdateResult.Updated(
+                                            setting = updatedSettingEntity.toDomain(),
+                                            version = newVersionEntity.toDomain(effectiveUntil = null),
                                             parsedSchedule = canonical.schedule
                                         )
                                     }
-
-                                    val nowUtcMillis = utcTimeProvider()
-                                    if (nowUtcMillis < 0L || nowUtcMillis <= latestVersion.effectiveFrom) {
-                                        return@Callable BusinessSettingUpdateResult.ClockRegression(
-                                            currentEffectiveFrom = latestVersion.effectiveFrom,
-                                            attemptedEffectiveFrom = nowUtcMillis,
-                                            message = "Timestamp perubahan ($nowUtcMillis) tidak lebih besar dari effective_from versi sebelumnya (${latestVersion.effectiveFrom}). Periksa jam sistem sebelum mencoba ulang."
-                                        )
-                                    }
-
-                                    check(latestVersion.versionNumber < Long.MAX_VALUE) {
-                                        "Nomor versi G2 mencapai batas maksimum Long."
-                                    }
-                                    val nextVersionNumber = latestVersion.versionNumber + 1L
-                                    val normalizedReason = changeReason?.trim()?.takeIf { it.isNotEmpty() }
-
-                                    val newVersionEntity = BusinessSettingVersionEntity(
-                                        id = uuidGenerator(),
-                                        businessId = auth.businessId,
-                                        settingKey = settingKey,
-                                        versionNumber = nextVersionNumber,
-                                        settingValueSnapshot = canonical.canonicalJson,
-                                        effectiveFrom = nowUtcMillis,
-                                        changedByUserId = auth.actorId,
-                                        changeReason = normalizedReason,
-                                        createdAt = nowUtcMillis
-                                    )
-                                    insertVersionAction(newVersionEntity)
-
-                                    val updatedCount = updateSettingAction(
-                                        currentSetting,
-                                        canonical.canonicalJson,
-                                        BusinessSettingConstants.VALUE_TYPE_JSON,
-                                        auth.actorId,
-                                        nowUtcMillis
-                                    )
-                                    check(updatedCount == 1) {
-                                        "Gagal memperbarui row G1 business_settings untuk business=${auth.businessId}, key=$settingKey"
-                                    }
-
-                                    val updatedSettingEntity = currentSetting.copy(
-                                        settingValue = canonical.canonicalJson,
-                                        valueType = BusinessSettingConstants.VALUE_TYPE_JSON,
-                                        updatedByUserId = auth.actorId,
-                                        updatedAt = nowUtcMillis
-                                    )
-
-                                    val auditBefore = AuditPayloadSerializer.serializeForAction(
-                                        action = AuditAction.BUSINESS_SETTING_CHANGED,
-                                        fields = mapOf(
-                                            "setting_key" to settingKey,
-                                            "value_type" to currentSetting.valueType,
-                                            "version_number" to latestVersion.versionNumber,
-                                            "previous_value" to currentSetting.settingValue
-                                        )
-                                    )
-                                    val auditAfter = AuditPayloadSerializer.serializeForAction(
-                                        action = AuditAction.BUSINESS_SETTING_CHANGED,
-                                        fields = mapOf(
-                                            "setting_key" to settingKey,
-                                            "value_type" to BusinessSettingConstants.VALUE_TYPE_JSON,
-                                            "version_id" to newVersionEntity.id,
-                                            "version_number" to nextVersionNumber,
-                                            "new_value" to canonical.canonicalJson,
-                                            "effective_from" to nowUtcMillis
-                                        )
-                                    )
-                                    insertAuditLogAction(
-                                        AuditLogEntity(
-                                            id = uuidGenerator(),
-                                            businessId = auth.businessId,
-                                            actorUserId = auth.actorId,
-                                            actorType = AuditActorType.USER.name,
-                                            action = AuditAction.BUSINESS_SETTING_CHANGED,
-                                            entityType = AuditEntityType.BUSINESS_SETTING,
-                                            entityId = currentSetting.id,
-                                            beforeData = auditBefore,
-                                            afterData = auditAfter,
-                                            reason = normalizedReason,
-                                            deviceId = auth.deviceId,
-                                            correlationId = null,
-                                            createdAt = nowUtcMillis
-                                        )
-                                    )
-
-                                    BusinessSettingUpdateResult.Updated(
-                                        setting = updatedSettingEntity.toDomain(),
-                                        version = newVersionEntity.toDomain(effectiveUntil = null),
-                                        parsedSchedule = canonical.schedule
-                                    )
-                                }
+                                )
+                            }
+                            when (execution) {
+                                is LeaseExecutionResult.Executed -> execution.value
+                                is LeaseExecutionResult.Invalidated -> execution.reason.toUpdateRejection()
+                            }
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            BusinessSettingUpdateResult.DatabaseError(
+                                message = "Gagal menyimpan perubahan pengaturan jam operasional usaha",
+                                cause = e
                             )
                         }
-                        when (execution) {
-                            is LeaseExecutionResult.Executed -> execution.value
-                            is LeaseExecutionResult.Invalidated -> execution.reason.toUpdateRejection()
-                        }
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (e: Exception) {
-                        BusinessSettingUpdateResult.DatabaseError(
-                            message = "Gagal menyimpan perubahan pengaturan jam operasional usaha",
-                            cause = e
-                        )
                     }
                 }
             }

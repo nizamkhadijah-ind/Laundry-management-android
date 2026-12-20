@@ -347,6 +347,7 @@ class BusinessSettingsRepositoryAndOperatingHoursTest {
                 val repo = BusinessSettingsRepositoryImpl(
                     database = db,
                     sessionStore = sessionStore,
+                    databaseOperationCoordinator = DatabaseOperationCoordinator(isMainThread = { false }),
                     ioDispatcher = Dispatchers.IO,
                     utcTimeProvider = { clock.get() }
                 )
@@ -472,6 +473,7 @@ class BusinessSettingsRepositoryAndOperatingHoursTest {
                 val repo2 = BusinessSettingsRepositoryImpl(
                     database = reopened,
                     sessionStore = sessionStore,
+                    databaseOperationCoordinator = DatabaseOperationCoordinator(isMainThread = { false }),
                     ioDispatcher = Dispatchers.IO
                 )
                 val readAfterReopen = repo2.getOperatingHours(bizId) as BusinessSettingReadResult.Success
@@ -505,6 +507,7 @@ class BusinessSettingsRepositoryAndOperatingHoursTest {
                 val repoFailG2 = BusinessSettingsRepositoryImpl(
                     database = db,
                     sessionStore = sessionStore,
+                    databaseOperationCoordinator = DatabaseOperationCoordinator(isMainThread = { false }),
                     ioDispatcher = Dispatchers.IO,
                     utcTimeProvider = { clock.get() },
                     insertVersionAction = { throw IllegalStateException("Injected G2 failure") }
@@ -520,6 +523,7 @@ class BusinessSettingsRepositoryAndOperatingHoursTest {
                 val repoFailG1 = BusinessSettingsRepositoryImpl(
                     database = db,
                     sessionStore = sessionStore,
+                    databaseOperationCoordinator = DatabaseOperationCoordinator(isMainThread = { false }),
                     ioDispatcher = Dispatchers.IO,
                     utcTimeProvider = { clock.get() },
                     updateSettingAction = { _, _, _, _, _ -> throw IllegalStateException("Injected G1 failure") }
@@ -535,6 +539,7 @@ class BusinessSettingsRepositoryAndOperatingHoursTest {
                 val repoFailAudit = BusinessSettingsRepositoryImpl(
                     database = db,
                     sessionStore = sessionStore,
+                    databaseOperationCoordinator = DatabaseOperationCoordinator(isMainThread = { false }),
                     ioDispatcher = Dispatchers.IO,
                     utcTimeProvider = { clock.get() },
                     insertAuditLogAction = { throw IllegalStateException("Injected A6 audit failure") }
@@ -552,6 +557,7 @@ class BusinessSettingsRepositoryAndOperatingHoursTest {
                 val repoOk = BusinessSettingsRepositoryImpl(
                     database = db,
                     sessionStore = sessionStore,
+                    databaseOperationCoordinator = DatabaseOperationCoordinator(isMainThread = { false }),
                     ioDispatcher = Dispatchers.IO,
                     utcTimeProvider = { clock.get() }
                 )
@@ -582,6 +588,7 @@ class BusinessSettingsRepositoryAndOperatingHoursTest {
                 val repo = BusinessSettingsRepositoryImpl(
                     database = db,
                     sessionStore = sessionStore,
+                    databaseOperationCoordinator = DatabaseOperationCoordinator(isMainThread = { false }),
                     ioDispatcher = Dispatchers.IO,
                     utcTimeProvider = { clock.incrementAndGet() }
                 )
@@ -811,6 +818,7 @@ class BusinessSettingsRepositoryAndOperatingHoursTest {
                 val repo = BusinessSettingsRepositoryImpl(
                     database = db,
                     sessionStore = sessionStore,
+                    databaseOperationCoordinator = DatabaseOperationCoordinator(isMainThread = { false }),
                     ioDispatcher = Dispatchers.IO,
                     utcTimeProvider = { clock.incrementAndGet() }
                 )
@@ -1064,6 +1072,7 @@ class BusinessSettingsRepositoryAndOperatingHoursTest {
                 val repo = BusinessSettingsRepositoryImpl(
                     database = db,
                     sessionStore = sessionStore,
+                    databaseOperationCoordinator = DatabaseOperationCoordinator(isMainThread = { false }),
                     ioDispatcher = Dispatchers.IO,
                     utcTimeProvider = { monotonicClock.addAndGet(1_000L) }
                 )
@@ -1088,6 +1097,7 @@ class BusinessSettingsRepositoryAndOperatingHoursTest {
                 val regressingRepo = BusinessSettingsRepositoryImpl(
                     database = db,
                     sessionStore = sessionStore,
+                    databaseOperationCoordinator = DatabaseOperationCoordinator(isMainThread = { false }),
                     ioDispatcher = Dispatchers.IO,
                     utcTimeProvider = { baseClock } // strictly <= latest effective_from
                 )

@@ -162,7 +162,8 @@ class AppContainer(context: Context) {
     val businessSettingsRepository: BusinessSettingsRepository by lazy {
         BusinessSettingsRepositoryImpl(
             database = database,
-            sessionStore = processAuthSessionStore
+            sessionStore = processAuthSessionStore,
+            databaseOperationCoordinator = databaseOperationCoordinator
         )
     }
 
