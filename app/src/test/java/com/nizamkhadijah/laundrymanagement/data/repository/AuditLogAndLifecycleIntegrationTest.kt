@@ -6,6 +6,7 @@ import androidx.room.RoomDatabase
 import androidx.sqlite.db.SupportSQLiteDatabase
 import androidx.test.core.app.ApplicationProvider
 import com.nizamkhadijah.laundrymanagement.data.local.database.AppDatabase
+import com.nizamkhadijah.laundrymanagement.data.local.database.DatabaseOperationCoordinator
 import com.nizamkhadijah.laundrymanagement.domain.model.AuditAction
 import com.nizamkhadijah.laundrymanagement.domain.model.AuditActorType
 import com.nizamkhadijah.laundrymanagement.domain.model.AuditEntityType
@@ -97,7 +98,13 @@ class AuditLogAndLifecycleIntegrationTest {
         val hasher = PinHasher.createForTesting(defaultIterations = 10_000, minAllowedIterations = 10_000)
         val sessionStore = ProcessAuthSessionStore()
         val onboardingRepo = OnboardingRepositoryImpl(db, hasher, Dispatchers.IO, { clock.getAndIncrement() })
-        val deviceRepo = DeviceRepositoryImpl(db, InMemoryInstallStore(), Dispatchers.IO, { clock.getAndIncrement() })
+        val deviceRepo = DeviceRepositoryImpl(
+            database = db,
+            installationIdentityStore = InMemoryInstallStore(),
+            ioDispatcher = Dispatchers.IO,
+            utcTimeProvider = { clock.getAndIncrement() },
+            databaseOperationCoordinator = DatabaseOperationCoordinator(isMainThread = { false })
+        )
         val sessionRepo = UserSessionRepositoryImpl(db, sessionStore, hasher, Dispatchers.IO, { clock.getAndIncrement() })
         val userRepo = UserRepositoryImpl(
             userDao = db.userDao(),

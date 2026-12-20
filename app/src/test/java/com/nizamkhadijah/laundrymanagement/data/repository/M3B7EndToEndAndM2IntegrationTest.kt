@@ -5,6 +5,7 @@ import android.database.sqlite.SQLiteConstraintException
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.nizamkhadijah.laundrymanagement.data.local.database.AppDatabase
+import com.nizamkhadijah.laundrymanagement.data.local.database.DatabaseOperationCoordinator
 import com.nizamkhadijah.laundrymanagement.data.local.entity.BusinessEntity
 import com.nizamkhadijah.laundrymanagement.data.local.entity.CustomerEntity
 import com.nizamkhadijah.laundrymanagement.data.local.entity.RegisteredDeviceEntity
@@ -253,7 +254,8 @@ class M3B7EndToEndAndM2IntegrationTest {
             database = db,
             installationIdentityStore = installationStore,
             ioDispatcher = testDispatcher,
-            utcTimeProvider = { clockMillis.get() }
+            utcTimeProvider = { clockMillis.get() },
+            databaseOperationCoordinator = DatabaseOperationCoordinator(isMainThread = { false })
         )
         val deviceRes = deviceRepo.ensureCurrentDeviceRegistered(
             businessId = setup.outcome.business.id,

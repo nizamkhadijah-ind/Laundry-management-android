@@ -217,7 +217,8 @@ class AppContainer(context: Context) {
     val deviceRepository: DeviceRepository by lazy {
         DeviceRepositoryImpl(
             database = database,
-            installationIdentityStore = installationIdentityStore
+            installationIdentityStore = installationIdentityStore,
+            databaseOperationCoordinator = databaseOperationCoordinator
         )
     }
 

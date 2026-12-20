@@ -15,6 +15,7 @@ import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.nizamkhadijah.laundrymanagement.R
 import com.nizamkhadijah.laundrymanagement.data.local.database.AppDatabase
+import com.nizamkhadijah.laundrymanagement.data.local.database.DatabaseOperationCoordinator
 import com.nizamkhadijah.laundrymanagement.data.local.entity.UserEntity
 import com.nizamkhadijah.laundrymanagement.data.repository.DeviceRepositoryImpl
 import com.nizamkhadijah.laundrymanagement.data.repository.OnboardingRepositoryImpl
@@ -148,7 +149,13 @@ class AutoLockAndSessionUiTest {
                 val fakeScheduler = FakeIdleTimerScheduler()
 
                 val onboardingRepo = OnboardingRepositoryImpl(db, fastHasher, Dispatchers.IO)
-                val deviceRepo = DeviceRepositoryImpl(db, installStore, Dispatchers.IO, { utcClock.getAndIncrement() })
+                val deviceRepo = DeviceRepositoryImpl(
+                    database = db,
+                    installationIdentityStore = installStore,
+                    ioDispatcher = Dispatchers.IO,
+                    utcTimeProvider = { utcClock.getAndIncrement() },
+                    databaseOperationCoordinator = DatabaseOperationCoordinator(isMainThread = { false })
+                )
                 val sessionRepo = UserSessionRepositoryImpl(db, sessionStore, fastHasher, Dispatchers.IO, { utcClock.getAndIncrement() })
                 val settingsRepo = SecuritySettingsRepositoryImpl(db, sessionStore, Dispatchers.IO, { utcClock.getAndIncrement() })
 
@@ -347,7 +354,13 @@ class AutoLockAndSessionUiTest {
                 val fakeScheduler = FakeIdleTimerScheduler()
 
                 val onboardingRepo = OnboardingRepositoryImpl(db, fastHasher, Dispatchers.IO)
-                val deviceRepo = DeviceRepositoryImpl(db, installStore, Dispatchers.IO, { utcClock.getAndIncrement() })
+                val deviceRepo = DeviceRepositoryImpl(
+                    database = db,
+                    installationIdentityStore = installStore,
+                    ioDispatcher = Dispatchers.IO,
+                    utcTimeProvider = { utcClock.getAndIncrement() },
+                    databaseOperationCoordinator = DatabaseOperationCoordinator(isMainThread = { false })
+                )
                 val realSessionRepo = UserSessionRepositoryImpl(db, sessionStore, fastHasher, Dispatchers.IO, { utcClock.getAndIncrement() })
                 val settingsRepo = SecuritySettingsRepositoryImpl(db, sessionStore, Dispatchers.IO, { utcClock.getAndIncrement() })
 

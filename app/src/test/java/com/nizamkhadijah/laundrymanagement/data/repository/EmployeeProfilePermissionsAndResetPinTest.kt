@@ -16,6 +16,7 @@ import androidx.compose.ui.semantics.getOrNull
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.nizamkhadijah.laundrymanagement.data.local.database.AppDatabase
+import com.nizamkhadijah.laundrymanagement.data.local.database.DatabaseOperationCoordinator
 import com.nizamkhadijah.laundrymanagement.data.local.entity.BusinessEntity
 import com.nizamkhadijah.laundrymanagement.data.local.entity.UserEntity
 import com.nizamkhadijah.laundrymanagement.domain.model.AuditAction
@@ -139,7 +140,13 @@ class EmployeeProfilePermissionsAndResetPinTest {
         val sessionStore = ProcessAuthSessionStore()
         val installStore = InMemoryInstallationIdentityStore { "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee" }
         val onboardingRepo = OnboardingRepositoryImpl(db, hasher, Dispatchers.IO, timeProvider)
-        val deviceRepo = DeviceRepositoryImpl(db, installStore, Dispatchers.IO, timeProvider)
+        val deviceRepo = DeviceRepositoryImpl(
+            database = db,
+            installationIdentityStore = installStore,
+            ioDispatcher = Dispatchers.IO,
+            utcTimeProvider = timeProvider,
+            databaseOperationCoordinator = DatabaseOperationCoordinator(isMainThread = { false })
+        )
         val sessionRepo = UserSessionRepositoryImpl(db, sessionStore, hasher, Dispatchers.IO, timeProvider)
         val userRepo = UserRepositoryImpl(
             userDao = db.userDao(),

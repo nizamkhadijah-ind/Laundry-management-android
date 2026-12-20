@@ -14,6 +14,7 @@ import androidx.compose.ui.semantics.getOrNull
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.nizamkhadijah.laundrymanagement.data.local.database.AppDatabase
+import com.nizamkhadijah.laundrymanagement.data.local.database.DatabaseOperationCoordinator
 import com.nizamkhadijah.laundrymanagement.data.local.entity.BusinessEntity
 import com.nizamkhadijah.laundrymanagement.data.local.entity.OnboardingProgressEntity
 import com.nizamkhadijah.laundrymanagement.data.local.entity.UserEntity
@@ -127,7 +128,13 @@ class OnboardingProgressRepositoryAndUiTest {
             val installStore = InMemoryInstallationIdentityStore { "dddddddd-dddd-4ddd-8ddd-dddddddddddd" }
             val timeProvider = { utcClock.getAndIncrement() }
             onboardingRepo = OnboardingRepositoryImpl(db, hasher, Dispatchers.IO, timeProvider)
-            deviceRepo = DeviceRepositoryImpl(db, installStore, Dispatchers.IO, timeProvider)
+            deviceRepo = DeviceRepositoryImpl(
+                database = db,
+                installationIdentityStore = installStore,
+                ioDispatcher = Dispatchers.IO,
+                utcTimeProvider = timeProvider,
+                databaseOperationCoordinator = DatabaseOperationCoordinator(isMainThread = { false })
+            )
             sessionRepo = UserSessionRepositoryImpl(db, sessionStore, hasher, Dispatchers.IO, timeProvider)
             userRepo = UserRepositoryImpl(
                 userDao = db.userDao(),
@@ -166,7 +173,13 @@ class OnboardingProgressRepositoryAndUiTest {
         val sessionStore = ProcessAuthSessionStore()
         val installStore = InMemoryInstallationIdentityStore { "dddddddd-dddd-4ddd-8ddd-dddddddddddd" }
         val onboardingRepo = OnboardingRepositoryImpl(db, hasher, Dispatchers.IO, timeProvider)
-        val deviceRepo = DeviceRepositoryImpl(db, installStore, Dispatchers.IO, timeProvider)
+        val deviceRepo = DeviceRepositoryImpl(
+            database = db,
+            installationIdentityStore = installStore,
+            ioDispatcher = Dispatchers.IO,
+            utcTimeProvider = timeProvider,
+            databaseOperationCoordinator = DatabaseOperationCoordinator(isMainThread = { false })
+        )
         val sessionRepo = UserSessionRepositoryImpl(db, sessionStore, hasher, Dispatchers.IO, timeProvider)
         val userRepo = UserRepositoryImpl(
             userDao = db.userDao(),
