@@ -674,6 +674,552 @@ class DatabaseOperationCoordinatorTest {
         assertEquals(0, coordA.activeOperationCount)
     }
 
+    @Test
+    fun `suspend operation runs nested blocking call via explicit access across dispatchers during draining`() = runBlocking {
+        val coordinator = DatabaseOperationCoordinator(isMainThread = { false })
+        val outerEntered = CompletableDeferred<Unit>()
+        val proceedToBlocking = CompletableDeferred<Unit>()
+        val blockingEntered = CompletableDeferred<Unit>()
+        val allowBlockingExit = CompletableDeferred<Unit>()
+        val maintEntered = CompletableDeferred<Unit>()
+        val blockingObservedCount = AtomicInteger(-1)
+        val outerThread = AtomicReference<String?>(null)
+        val blockingThread = AtomicReference<String?>(null)
+        val currentAccessBlockingResult = AtomicReference<String?>(null)
+
+        val outerJob = launch(Dispatchers.IO) {
+            coordinator.withDatabaseOperationWithAccess { access ->
+                outerThread.set(Thread.currentThread().name)
+                assertTrue(access.isActive)
+                assertEquals(1, coordinator.activeOperationCount)
+                outerEntered.complete(Unit)
+
+                proceedToBlocking.await()
+
+                // Gate is now DRAINING; standalone blocking call must be rejected.
+                assertEquals(DatabaseMaintenancePhase.DRAINING, coordinator.maintenanceState.value.phase)
+                assertThrowsMaintenanceInProgressBlocking {
+                    coordinator.withDatabaseOperationBlocking { "must-be-rejected" }
+                }
+
+                // Inherited blocking call via explicit access on another dispatcher must succeed
+                // without double-counting or deadlocking.
+                val blockingResult = withContext(Dispatchers.Default) {
+                    blockingThread.set(Thread.currentThread().name)
+                    coordinator.withDatabaseOperationBlocking(access) {
+                        blockingObservedCount.set(coordinator.activeOperationCount)
+                        blockingEntered.complete(Unit)
+                        allowBlockingExit.awaitBlocking(timeoutSeconds = 5)
+                        "nested-blocking-ok"
+                    }
+                }
+                assertEquals("nested-blocking-ok", blockingResult)
+
+                // Obtaining explicit access from existing coroutine context also works while draining.
+                val currentAccess = coordinator.currentOperationAccess()
+                val nestedSuspendResult = coordinator.withDatabaseOperation(currentAccess) {
+                    coordinator.withDatabaseOperationBlocking(currentAccess) {
+                        assertEquals(1, coordinator.activeOperationCount)
+                        "current-access-ok"
+                    }
+                }
+                currentAccessBlockingResult.set(nestedSuspendResult)
+                assertEquals(1, coordinator.activeOperationCount)
+            }
+        }
+        outerEntered.await()
+
+        val maintJob = launch(start = CoroutineStart.UNDISPATCHED) {
+            coordinator.withMaintenance(timeoutMillis = 5_000L) {
+                assertEquals(0, coordinator.activeOperationCount)
+                maintEntered.complete(Unit)
+            }
+        }
+        assertEquals(DatabaseMaintenancePhase.DRAINING, coordinator.maintenanceState.value.phase)
+        assertFalse(maintEntered.isCompleted)
+
+        proceedToBlocking.complete(Unit)
+        blockingEntered.await()
+
+        // While nested blocking call is active, maintenance must remain DRAINING.
+        assertEquals(1, blockingObservedCount.get())
+        assertEquals(DatabaseMaintenancePhase.DRAINING, coordinator.maintenanceState.value.phase)
+        assertFalse(maintEntered.isCompleted)
+
+        allowBlockingExit.complete(Unit)
+        outerJob.join()
+        maintEntered.await()
+        maintJob.join()
+
+        assertEquals("current-access-ok", currentAccessBlockingResult.get())
+        assertEquals(0, coordinator.activeOperationCount)
+        assertEquals(DatabaseMaintenancePhase.IDLE, coordinator.maintenanceState.value.phase)
+        assertTrue(coordinator.maintenanceState.value.isAcceptingOperations)
+    }
+
+    @Test
+    fun `maintenance with access supports nested blocking work and invalidates access on exit`() = runBlocking {
+        val coordinator = DatabaseOperationCoordinator(isMainThread = { false })
+        var leakedMaintAccess: DatabaseOperationAccess? = null
+
+        val result = coordinator.withMaintenanceWithAccess(timeoutMillis = 5_000L) { access ->
+            leakedMaintAccess = access
+            assertTrue(access.isActive)
+            assertEquals(DatabaseMaintenancePhase.MAINTENANCE_ACTIVE, coordinator.maintenanceState.value.phase)
+            assertThrowsMaintenanceInProgressBlocking {
+                coordinator.withDatabaseOperationBlocking { "standalone-must-fail" }
+            }
+            withContext(Dispatchers.IO) {
+                coordinator.withDatabaseOperationBlocking(access) {
+                    assertEquals(DatabaseMaintenancePhase.MAINTENANCE_ACTIVE, coordinator.maintenanceState.value.phase)
+                    "maint-blocking-ok"
+                }
+            }
+        }
+
+        assertEquals("maint-blocking-ok", result)
+        assertFalse(leakedMaintAccess!!.isActive)
+        assertThrowsLeaseExceptionBlocking {
+            coordinator.withDatabaseOperationBlocking(leakedMaintAccess!!) { "expired-maint-access" }
+        }
+        assertEquals(DatabaseMaintenancePhase.IDLE, coordinator.maintenanceState.value.phase)
+        assertTrue(coordinator.maintenanceState.value.isAcceptingOperations)
+    }
+
+    @Test
+    fun `expired access handles are rejected after normal exit exception cancellation and inner scope exit`() = runBlocking {
+        val coordinator = DatabaseOperationCoordinator(isMainThread = { false })
+
+        // 1. Expired after normal completion.
+        var normalAccess: DatabaseOperationAccess? = null
+        coordinator.withDatabaseOperationWithAccess { access ->
+            normalAccess = access
+            assertTrue(access.isActive)
+        }
+        assertFalse(normalAccess!!.isActive)
+        assertThrowsLeaseExceptionBlocking {
+            coordinator.withDatabaseOperationBlocking(normalAccess!!) { "must-fail" }
+        }
+        assertThrowsLeaseException {
+            coordinator.withDatabaseOperation(normalAccess!!) { "must-fail" }
+        }
+
+        // 2. Expired after exception.
+        var failedAccess: DatabaseOperationAccess? = null
+        try {
+            coordinator.withDatabaseOperationWithAccess<Unit> { access ->
+                failedAccess = access
+                throw IllegalStateException("parent-failed")
+            }
+            fail("Expected parent exception")
+        } catch (e: IllegalStateException) {
+            assertEquals("parent-failed", e.message)
+        }
+        assertFalse(failedAccess!!.isActive)
+        assertThrowsLeaseExceptionBlocking {
+            coordinator.withDatabaseOperationBlocking(failedAccess!!) { "must-fail" }
+        }
+
+        // 3. Expired after cancellation.
+        var cancelledAccess: DatabaseOperationAccess? = null
+        val enteredCancelled = CompletableDeferred<Unit>()
+        val job = launch(start = CoroutineStart.UNDISPATCHED) {
+            coordinator.withDatabaseOperationWithAccess { access ->
+                cancelledAccess = access
+                enteredCancelled.complete(Unit)
+                CompletableDeferred<Unit>().await()
+            }
+        }
+        enteredCancelled.await()
+        job.cancel()
+        job.join()
+        assertFalse(cancelledAccess!!.isActive)
+        assertThrowsLeaseExceptionBlocking {
+            coordinator.withDatabaseOperationBlocking(cancelledAccess!!) { "must-fail" }
+        }
+
+        // 4. Inner child access expires on inner exit while outer access remains valid.
+        coordinator.withDatabaseOperationWithAccess { outerAccess ->
+            var innerAccessRef: DatabaseOperationAccess? = null
+            coordinator.withDatabaseOperationWithAccess { innerAccess ->
+                innerAccessRef = innerAccess
+                assertTrue(innerAccess.isActive)
+                assertEquals("inner-ok", coordinator.withDatabaseOperationBlocking(innerAccess) { "inner-ok" })
+            }
+            assertFalse(innerAccessRef!!.isActive)
+            assertThrowsLeaseExceptionBlocking {
+                coordinator.withDatabaseOperationBlocking(innerAccessRef!!) { "inner-must-fail" }
+            }
+            assertTrue(outerAccess.isActive)
+            assertEquals("outer-still-ok", coordinator.withDatabaseOperationBlocking(outerAccess) { "outer-still-ok" })
+        }
+
+        // 5. currentOperationAccess() outside any active lease is rejected.
+        assertThrowsLeaseException {
+            coordinator.currentOperationAccess()
+        }
+        assertEquals(0, coordinator.activeOperationCount)
+    }
+
+    @Test
+    fun `access handle from another coordinator or operation is rejected`() = runBlocking {
+        val coordA = DatabaseOperationCoordinator(isMainThread = { false })
+        val coordB = DatabaseOperationCoordinator(isMainThread = { false })
+
+        // Cross-coordinator rejection (both while idle and during maintenance).
+        coordA.withDatabaseOperationWithAccess { accessA ->
+            assertThrowsLeaseExceptionBlocking {
+                coordB.withDatabaseOperationBlocking(accessA) { "cross-coord-must-fail" }
+            }
+            coordB.withDatabaseOperationWithAccess { _ ->
+                assertThrowsLeaseException {
+                    coordB.withDatabaseOperation(accessA) { "cross-coord-suspend-must-fail" }
+                }
+            }
+
+            val maintEntered = CompletableDeferred<Unit>()
+            val releaseMaint = CompletableDeferred<Unit>()
+            val maintJob = launch(start = CoroutineStart.UNDISPATCHED) {
+                coordB.withMaintenance(timeoutMillis = 5_000L) {
+                    maintEntered.complete(Unit)
+                    releaseMaint.await()
+                }
+            }
+            maintEntered.await()
+            assertThrowsLeaseExceptionBlocking {
+                coordB.withDatabaseOperationBlocking(accessA) { "must-not-bypass-coordB-maint" }
+            }
+            releaseMaint.complete(Unit)
+            maintJob.join()
+        }
+
+        // Cross-operation rejection on the SAME coordinator while both operations are active.
+        val op1Ready = CompletableDeferred<DatabaseOperationAccess>()
+        val releaseOp1 = CompletableDeferred<Unit>()
+        val op1 = launch(Dispatchers.IO) {
+            coordA.withDatabaseOperationWithAccess { access1 ->
+                op1Ready.complete(access1)
+                releaseOp1.await()
+            }
+        }
+        val access1 = op1Ready.await()
+
+        // Unleased coroutine cannot borrow op1's access in suspend mode.
+        assertThrowsLeaseException {
+            coordA.withDatabaseOperation(access1) { "unleased-must-fail" }
+        }
+
+        // Another active operation op2 cannot reuse op1's access in suspend mode.
+        coordA.withDatabaseOperationWithAccess { access2 ->
+            assertThrowsLeaseException {
+                coordA.withDatabaseOperation(access1) { "wrong-op-must-fail" }
+            }
+            assertEquals("own-op-ok", coordA.withDatabaseOperationBlocking(access2) { "own-op-ok" })
+        }
+
+        releaseOp1.complete(Unit)
+        op1.join()
+        assertEquals(0, coordA.activeOperationCount)
+    }
+
+    @Test
+    fun `blocking call with access fails immediately on main thread without affecting parent lease`() = runBlocking {
+        val coordinator = DatabaseOperationCoordinator(isMainThread = { true })
+
+        coordinator.withDatabaseOperationWithAccess { access ->
+            val blockRan = AtomicBoolean(false)
+            try {
+                coordinator.withDatabaseOperationBlocking(access) {
+                    blockRan.set(true)
+                }
+                fail("Expected DatabaseMainThreadAccessException")
+            } catch (_: DatabaseMainThreadAccessException) {
+                // Expected
+            }
+            assertFalse(blockRan.get())
+            assertEquals(1, coordinator.activeOperationCount)
+            assertTrue(access.isActive)
+        }
+        assertEquals(0, coordinator.activeOperationCount)
+    }
+
+    @Test
+    fun `exception and cancellation during nested blocking flow release lease and unblock maintenance`() = runBlocking {
+        val coordinator = DatabaseOperationCoordinator(isMainThread = { false })
+
+        // Exception thrown inside nested blocking call releases both borrow and parent lease.
+        var leakedAccess: DatabaseOperationAccess? = null
+        try {
+            coordinator.withDatabaseOperationWithAccess<Unit> { access ->
+                leakedAccess = access
+                coordinator.withDatabaseOperationBlocking<Unit>(access) {
+                    assertEquals(1, coordinator.activeOperationCount)
+                    throw IllegalStateException("nested-blocking-boom")
+                }
+            }
+            fail("Expected nested-blocking-boom")
+        } catch (e: IllegalStateException) {
+            assertEquals("nested-blocking-boom", e.message)
+        }
+        assertEquals(0, coordinator.activeOperationCount)
+        assertFalse(leakedAccess!!.isActive)
+        assertThrowsLeaseExceptionBlocking {
+            coordinator.withDatabaseOperationBlocking(leakedAccess!!) { "must-fail" }
+        }
+
+        // Parent cancellation after nested blocking work releases lease and unblocks waiting maintenance.
+        val opEntered = CompletableDeferred<Unit>()
+        val maintEntered = CompletableDeferred<Unit>()
+        val opJob = launch(start = CoroutineStart.UNDISPATCHED) {
+            coordinator.withDatabaseOperationWithAccess { access ->
+                val v = coordinator.withDatabaseOperationBlocking(access) { "step-1" }
+                assertEquals("step-1", v)
+                opEntered.complete(Unit)
+                CompletableDeferred<Unit>().await()
+            }
+        }
+        opEntered.await()
+
+        val maintJob = launch(start = CoroutineStart.UNDISPATCHED) {
+            coordinator.withMaintenance(timeoutMillis = 5_000L) {
+                assertEquals(0, coordinator.activeOperationCount)
+                maintEntered.complete(Unit)
+            }
+        }
+        assertEquals(DatabaseMaintenancePhase.DRAINING, coordinator.maintenanceState.value.phase)
+
+        opJob.cancel()
+        opJob.join()
+        maintEntered.await()
+        maintJob.join()
+        assertEquals(0, coordinator.activeOperationCount)
+        assertEquals(DatabaseMaintenancePhase.IDLE, coordinator.maintenanceState.value.phase)
+    }
+
+    @Test
+    fun `in-flight borrowed blocking call delays maintenance activation even if parent scope exits early`() = runBlocking {
+        val coordinator = DatabaseOperationCoordinator(isMainThread = { false })
+        val executor = Executors.newSingleThreadExecutor()
+        val borrowEntered = CountDownLatch(1)
+        val allowBorrowExit = CountDownLatch(1)
+        val borrowFinished = CountDownLatch(1)
+        val borrowError = AtomicReference<Throwable?>(null)
+        val maintEntered = CompletableDeferred<Unit>()
+
+        try {
+            var leakedAccess: DatabaseOperationAccess? = null
+            coordinator.withDatabaseOperationWithAccess { access ->
+                leakedAccess = access
+                executor.execute {
+                    try {
+                        coordinator.withDatabaseOperationBlocking(access) {
+                            borrowEntered.countDown()
+                            assertTrue(allowBorrowExit.await(5, TimeUnit.SECONDS))
+                        }
+                    } catch (t: Throwable) {
+                        borrowError.set(t)
+                    } finally {
+                        borrowFinished.countDown()
+                    }
+                }
+                assertTrue(borrowEntered.await(5, TimeUnit.SECONDS))
+                // Parent intentionally returns while the already-admitted borrow is still running.
+            }
+
+            // New borrows using leakedAccess must be rejected immediately after parent exit.
+            assertFalse(leakedAccess!!.isActive)
+            assertThrowsLeaseExceptionBlocking {
+                coordinator.withDatabaseOperationBlocking(leakedAccess!!) { "new-borrow-must-fail" }
+            }
+            // Lease must still remain counted until the in-flight borrow exits.
+            assertEquals(1, coordinator.activeOperationCount)
+
+            val maintJob = launch(start = CoroutineStart.UNDISPATCHED) {
+                coordinator.withMaintenance(timeoutMillis = 5_000L) {
+                    assertEquals(0, coordinator.activeOperationCount)
+                    maintEntered.complete(Unit)
+                }
+            }
+            assertEquals(DatabaseMaintenancePhase.DRAINING, coordinator.maintenanceState.value.phase)
+            assertFalse(maintEntered.isCompleted)
+
+            // Let the in-flight borrow finish -> lease is removed and maintenance activates.
+            allowBorrowExit.countDown()
+            assertTrue(borrowFinished.await(5, TimeUnit.SECONDS))
+            assertEquals(null, borrowError.get())
+
+            maintEntered.await()
+            maintJob.join()
+            assertEquals(0, coordinator.activeOperationCount)
+            assertEquals(DatabaseMaintenancePhase.IDLE, coordinator.maintenanceState.value.phase)
+        } finally {
+            allowBorrowExit.countDown()
+            executor.shutdownNow()
+        }
+    }
+
+    @Test
+    fun `drain timeout works when parent holds lease with active nested blocking call`() = runBlocking {
+        val coordinator = DatabaseOperationCoordinator(isMainThread = { false })
+        val blockingEntered = CountDownLatch(1)
+        val allowBlockingExit = CountDownLatch(1)
+        val opCompletedNormally = AtomicBoolean(false)
+        val maintBodyRan = AtomicBoolean(false)
+
+        val opJob = launch(Dispatchers.IO) {
+            coordinator.withDatabaseOperationWithAccess { access ->
+                coordinator.withDatabaseOperationBlocking(access) {
+                    blockingEntered.countDown()
+                    assertTrue(allowBlockingExit.await(5, TimeUnit.SECONDS))
+                }
+                opCompletedNormally.set(true)
+            }
+        }
+        assertTrue(blockingEntered.await(5, TimeUnit.SECONDS))
+
+        try {
+            coordinator.withMaintenance(timeoutMillis = 150L) {
+                maintBodyRan.set(true)
+            }
+            fail("Expected DatabaseMaintenanceTimeoutException")
+        } catch (_: DatabaseMaintenanceTimeoutException) {
+            // Expected
+        }
+        assertFalse(maintBodyRan.get())
+        assertEquals(DatabaseMaintenancePhase.IDLE, coordinator.maintenanceState.value.phase)
+        assertTrue(coordinator.maintenanceState.value.isAcceptingOperations)
+        assertEquals(1, coordinator.activeOperationCount)
+
+        // New operations must be accepted again while the original blocking op finishes.
+        assertEquals("accepted-again", coordinator.withDatabaseOperation { "accepted-again" })
+
+        allowBlockingExit.countDown()
+        opJob.join()
+        assertTrue(opCompletedNormally.get())
+        assertEquals(0, coordinator.activeOperationCount)
+    }
+
+    @Test
+    fun `concurrent stress test mixing nested suspend-to-blocking access and maintenance has no deadlock or overlap`() = runBlocking {
+        val coordinator = DatabaseOperationCoordinator(isMainThread = { false })
+        val workerCount = 6
+        val rounds = 30
+        val executor = Executors.newFixedThreadPool(workerCount + 1)
+        val violation = AtomicReference<String?>(null)
+        val activeOpCounter = AtomicInteger(0)
+        val maintenanceActiveFlag = AtomicBoolean(false)
+        val totalNestedCompleted = AtomicInteger(0)
+        val totalRejected = AtomicInteger(0)
+        val totalMaintenanceCompleted = AtomicInteger(0)
+
+        try {
+            repeat(rounds) {
+                val startBarrier = CyclicBarrier(workerCount + 1)
+                val doneLatch = CountDownLatch(workerCount + 1)
+
+                repeat(workerCount) { workerIdx ->
+                    executor.execute {
+                        try {
+                            startBarrier.await(5, TimeUnit.SECONDS)
+                            when (workerIdx % 3) {
+                                0 -> runBlocking {
+                                    coordinator.withDatabaseOperationWithAccess { access ->
+                                        activeOpCounter.incrementAndGet()
+                                        if (maintenanceActiveFlag.get()) {
+                                            violation.compareAndSet(null, "Nested suspend+blocking overlapped maintenance")
+                                        }
+                                        withContext(Dispatchers.Default) {
+                                            coordinator.withDatabaseOperationBlocking(access) {
+                                                if (maintenanceActiveFlag.get()) {
+                                                    violation.compareAndSet(null, "Nested blocking overlapped maintenance")
+                                                }
+                                                Thread.yield()
+                                            }
+                                        }
+                                        totalNestedCompleted.incrementAndGet()
+                                        activeOpCounter.decrementAndGet()
+                                    }
+                                }
+
+                                1 -> runBlocking {
+                                    coordinator.withDatabaseOperation {
+                                        activeOpCounter.incrementAndGet()
+                                        val access = coordinator.currentOperationAccess()
+                                        coordinator.withDatabaseOperationBlocking(access) {
+                                            if (maintenanceActiveFlag.get()) {
+                                                violation.compareAndSet(null, "Current-access blocking overlapped maintenance")
+                                            }
+                                            Thread.yield()
+                                        }
+                                        totalNestedCompleted.incrementAndGet()
+                                        activeOpCounter.decrementAndGet()
+                                    }
+                                }
+
+                                else -> {
+                                    coordinator.withDatabaseOperationBlocking {
+                                        activeOpCounter.incrementAndGet()
+                                        if (maintenanceActiveFlag.get()) {
+                                            violation.compareAndSet(null, "Standalone blocking overlapped maintenance")
+                                        }
+                                        Thread.yield()
+                                        totalNestedCompleted.incrementAndGet()
+                                        activeOpCounter.decrementAndGet()
+                                    }
+                                }
+                            }
+                        } catch (_: DatabaseMaintenanceInProgressException) {
+                            totalRejected.incrementAndGet()
+                        } catch (t: Throwable) {
+                            violation.compareAndSet(null, "Worker $workerIdx failed: $t")
+                        } finally {
+                            doneLatch.countDown()
+                        }
+                    }
+                }
+
+                executor.execute {
+                    try {
+                        startBarrier.await(5, TimeUnit.SECONDS)
+                        runBlocking {
+                            coordinator.withMaintenanceWithAccess(timeoutMillis = 5_000L) { maintAccess ->
+                                if (!maintenanceActiveFlag.compareAndSet(false, true)) {
+                                    violation.compareAndSet(null, "Concurrent maintenance active")
+                                }
+                                if (activeOpCounter.get() != 0) {
+                                    violation.compareAndSet(null, "Maintenance entered with activeOpCounter=${activeOpCounter.get()}")
+                                }
+                                coordinator.withDatabaseOperationBlocking(maintAccess) {
+                                    if (activeOpCounter.get() != 0) {
+                                        violation.compareAndSet(null, "Maintenance blocking overlapped active op")
+                                    }
+                                    Thread.yield()
+                                }
+                                maintenanceActiveFlag.set(false)
+                                totalMaintenanceCompleted.incrementAndGet()
+                            }
+                        }
+                    } catch (t: Throwable) {
+                        violation.compareAndSet(null, "Maintenance failed: $t")
+                    } finally {
+                        doneLatch.countDown()
+                    }
+                }
+
+                assertTrue("Round timed out — possible deadlock", doneLatch.await(10, TimeUnit.SECONDS))
+                assertEquals(null, violation.get())
+                assertEquals(0, coordinator.activeOperationCount)
+                assertEquals(DatabaseMaintenancePhase.IDLE, coordinator.maintenanceState.value.phase)
+                assertTrue(coordinator.maintenanceState.value.isAcceptingOperations)
+            }
+
+            assertEquals(rounds, totalMaintenanceCompleted.get())
+            assertEquals(rounds * workerCount, totalNestedCompleted.get() + totalRejected.get())
+        } finally {
+            executor.shutdownNow()
+        }
+    }
+
     private suspend fun assertThrowsMaintenanceInProgress(block: suspend () -> Unit) {
         try {
             block()
@@ -689,6 +1235,32 @@ class DatabaseOperationCoordinatorTest {
             fail("Expected DatabaseMaintenanceInProgressException")
         } catch (_: DatabaseMaintenanceInProgressException) {
             // Expected
+        }
+    }
+
+    private suspend fun assertThrowsLeaseException(block: suspend () -> Unit) {
+        try {
+            block()
+            fail("Expected DatabaseOperationLeaseException")
+        } catch (_: DatabaseOperationLeaseException) {
+            // Expected
+        }
+    }
+
+    private fun assertThrowsLeaseExceptionBlocking(block: () -> Unit) {
+        try {
+            block()
+            fail("Expected DatabaseOperationLeaseException")
+        } catch (_: DatabaseOperationLeaseException) {
+            // Expected
+        }
+    }
+
+    private fun CompletableDeferred<Unit>.awaitBlocking(timeoutSeconds: Long) {
+        runBlocking {
+            kotlinx.coroutines.withTimeout(TimeUnit.SECONDS.toMillis(timeoutSeconds)) {
+                await()
+            }
         }
     }
 }

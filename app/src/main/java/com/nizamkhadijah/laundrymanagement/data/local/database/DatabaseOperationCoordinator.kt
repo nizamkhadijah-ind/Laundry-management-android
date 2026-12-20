@@ -74,15 +74,47 @@ class DatabaseMainThreadAccessException(
 ) : IllegalStateException(message)
 
 /**
- * Coroutine-safe database access gate and exclusive maintenance coordinator (M6-01A).
+ * Thrown when an explicit [DatabaseOperationAccess] handle is invalid, belongs to a
+ * different [DatabaseOperationCoordinator] or operation, has expired, or is missing
+ * from the active coroutine context.
+ */
+class DatabaseOperationLeaseException(
+    message: String
+) : IllegalStateException(message)
+
+/**
+ * Opaque, non-releasable proof of an active lease owned by a specific
+ * [DatabaseOperationCoordinator] invocation.
+ *
+ * Pass this handle explicitly from a suspending operation to a nested blocking operation
+ * via [DatabaseOperationCoordinator.withDatabaseOperationBlocking] so the blocking call
+ * inherits the parent lease without acquiring a second lease or relying on [ThreadLocal].
+ *
+ * External callers cannot construct, forge, or manually release this handle. It is
+ * invalidated automatically when its issuing operation exits (normally, via exception,
+ * or via cancellation).
+ */
+sealed interface DatabaseOperationAccess {
+    /**
+     * Snapshot flag indicating whether this handle is currently valid for diagnostics.
+     * Authoritative admission checks are always performed under coordinator state locks.
+     */
+    val isActive: Boolean
+}
+
+/**
+ * Coroutine-safe database access gate and exclusive maintenance coordinator (M6-01A / M6-01A-FIX).
  *
  * Responsibilities:
- * - Tracks active database operation leases using unique, owner-bound tokens (never thread identity).
+ * - Tracks active database operation leases using unique, owner-bound tokens (never thread identity
+ *   or [ThreadLocal]).
+ * - Supports explicit, safe lease inheritance across suspend-to-blocking boundaries via opaque
+ *   [DatabaseOperationAccess] handles.
  * - Rejects new operations immediately once maintenance closes the admission gate, avoiding
  *   starvation from continuously arriving work.
- * - Drains all currently active operations before entering exclusive maintenance without
- *   interrupting active Room transactions, closing/reopening [AppDatabase], or changing
- *   SQLite drivers/compatibility mode.
+ * - Drains all currently active operations (including any in-flight borrowed blocking calls)
+ *   before entering exclusive maintenance without interrupting active Room transactions,
+ *   closing/reopening [AppDatabase], or changing SQLite drivers/compatibility mode.
  * - Reopens the admission gate reliably on normal completion, drain timeout, exception,
  *   or coroutine cancellation.
  *
@@ -103,11 +135,13 @@ class DatabaseMainThreadAccessException(
  * - Wrapping a Flow factory call does NOT protect reactive Room Flow queries, because Room
  *   re-executes queries upon invalidation outside the factory scope. Flow integration must
  *   be designed explicitly in a later milestone.
- * - [withDatabaseOperationBlocking] cannot inspect [CoroutineContext] elements, so callers
- *   must avoid nesting [withDatabaseOperationBlocking] inside an active
- *   [withDatabaseOperation] or [withMaintenance] call while maintenance might drain.
- * - Do not launch detached/unstructured coroutines that inherit the active lease context
- *   element beyond the lifetime of the enclosing [withDatabaseOperation] or [withMaintenance].
+ * - The zero-access overload [withDatabaseOperationBlocking] cannot inspect [CoroutineContext]
+ *   and therefore cannot inherit an enclosing lease automatically. When calling blocking work
+ *   from inside [withDatabaseOperation] or [withMaintenance], obtain a [DatabaseOperationAccess]
+ *   handle (via [withDatabaseOperationWithAccess], [withMaintenanceWithAccess], or
+ *   [currentOperationAccess]) and pass it explicitly to `withDatabaseOperationBlocking(access)`.
+ * - Do not launch detached/unstructured coroutines or retain [DatabaseOperationAccess] handles
+ *   beyond the lifetime of the enclosing operation block.
  */
 class DatabaseOperationCoordinator(
     private val defaultMaintenanceTimeoutMillis: Long = DEFAULT_MAINTENANCE_TIMEOUT_MILLIS,
@@ -153,34 +187,111 @@ class DatabaseOperationCoordinator(
 
         val lease = tryAcquireOperationLease()
             ?: throw DatabaseMaintenanceInProgressException()
+        val access = LeaseAccessHandle(owner = this, token = lease)
 
         return try {
-            withContext(
-                LeaseContextElement(
-                    key = contextKey,
-                    operationLease = lease,
-                    maintenanceToken = null
-                )
-            ) {
+            withContext(LeaseContextElement(key = contextKey, access = access)) {
                 block()
             }
         } finally {
+            invalidateAccess(access)
             releaseOperationLease(lease)
         }
     }
 
     /**
-     * Executes a synchronous database operation under a shared operation lease.
+     * Executes a suspending database operation and exposes an explicit, opaque
+     * [DatabaseOperationAccess] handle scoped strictly to [block]'s lifetime.
+     *
+     * Pass this handle explicitly to [withDatabaseOperationBlocking] when performing
+     * synchronous work nested inside [block] (including across dispatcher switches such
+     * as `withContext(Dispatchers.IO)`).
+     *
+     * If called inside an already active operation or maintenance block on this coordinator,
+     * a child handle bound to the enclosing lease is issued and invalidated when [block] exits
+     * without releasing the enclosing lease prematurely.
+     *
+     * @throws DatabaseMaintenanceInProgressException if maintenance has closed the admission gate.
+     */
+    suspend fun <T> withDatabaseOperationWithAccess(
+        block: suspend (DatabaseOperationAccess) -> T
+    ): T {
+        val existing = coroutineContext[contextKey]
+        if (existing != null && existing.isActive()) {
+            val childAccess = LeaseAccessHandle(owner = this, token = existing.token)
+            return try {
+                withContext(LeaseContextElement(key = contextKey, access = childAccess)) {
+                    block(childAccess)
+                }
+            } finally {
+                invalidateAccess(childAccess)
+            }
+        }
+
+        val lease = tryAcquireOperationLease()
+            ?: throw DatabaseMaintenanceInProgressException()
+        val access = LeaseAccessHandle(owner = this, token = lease)
+
+        return try {
+            withContext(LeaseContextElement(key = contextKey, access = access)) {
+                block(access)
+            }
+        } finally {
+            invalidateAccess(access)
+            releaseOperationLease(lease)
+        }
+    }
+
+    /**
+     * Executes a suspending database operation after verifying that [access] is valid,
+     * active, belongs to this coordinator, and matches the enclosing coroutine's active lease.
+     *
+     * Prevents cross-coordinator and cross-operation lease reuse at suspend boundaries.
+     *
+     * @throws DatabaseOperationLeaseException if [access] is invalid, expired, from another
+     *         coordinator, or does not match the current coroutine's active lease.
+     */
+    suspend fun <T> withDatabaseOperation(
+        access: DatabaseOperationAccess,
+        block: suspend () -> T
+    ): T {
+        val handle = validateAccessForSuspend(access)
+        val borrowed = beginBorrow(handle)
+        return try {
+            block()
+        } finally {
+            endBorrow(borrowed.token)
+        }
+    }
+
+    /**
+     * Returns the explicit [DatabaseOperationAccess] handle bound to the current coroutine's
+     * active operation or maintenance lease on this coordinator.
+     *
+     * @throws DatabaseOperationLeaseException if no active lease exists in the current
+     *         coroutine context for this coordinator.
+     */
+    suspend fun currentOperationAccess(): DatabaseOperationAccess {
+        val existing = coroutineContext[contextKey]
+        if (existing == null || !existing.isActive()) {
+            throw DatabaseOperationLeaseException(
+                "Tidak ada lease operasi database aktif pada coroutine ini."
+            )
+        }
+        return existing.access
+    }
+
+    /**
+     * Executes a synchronous standalone database operation under a new shared operation lease.
      *
      * Never performs a blocking wait on the admission gate or on the main thread:
      * - Throws [DatabaseMainThreadAccessException] immediately if called on the main thread.
      * - Throws [DatabaseMaintenanceInProgressException] immediately if maintenance has closed
      *   the admission gate.
      *
-     * Limitation: Because this function is non-suspending, it cannot inspect
-     * [CoroutineContext] elements and therefore does not perform automatic nested-lease
-     * reuse across suspend-to-blocking boundaries. Avoid invoking it inside an active
-     * [withDatabaseOperation] or [withMaintenance] block if maintenance may start draining.
+     * When calling blocking work from inside an active [withDatabaseOperation] or
+     * [withMaintenance] block, use the overload accepting an explicit
+     * [DatabaseOperationAccess] instead so the call inherits the parent lease safely.
      */
     fun <T> withDatabaseOperationBlocking(block: () -> T): T {
         if (isMainThread()) {
@@ -194,6 +305,41 @@ class DatabaseOperationCoordinator(
             block()
         } finally {
             releaseOperationLease(lease)
+        }
+    }
+
+    /**
+     * Executes a synchronous database operation by explicitly inheriting an active parent
+     * [DatabaseOperationAccess] lease instead of acquiring a new lease.
+     *
+     * This avoids rejection during maintenance draining and prevents double-counting without
+     * using [ThreadLocal] or relying on thread identity (safe across `withContext(Dispatchers.IO)`).
+     *
+     * Guarantees:
+     * - Rejects main-thread invocations immediately with [DatabaseMainThreadAccessException].
+     * - Rejects unrecognized, cross-coordinator, invalidated, or expired handles immediately
+     *   with [DatabaseOperationLeaseException].
+     * - Tracks the in-flight borrow atomically so maintenance cannot enter `MAINTENANCE_ACTIVE`
+     *   while [block] is still executing, even if the parent scope begins closing concurrently.
+     * - Releases the borrow reliably in `finally` on normal exit or exception.
+     *
+     * @throws DatabaseMainThreadAccessException if called on the main thread.
+     * @throws DatabaseOperationLeaseException if [access] is invalid, from another coordinator,
+     *         or no longer active.
+     */
+    fun <T> withDatabaseOperationBlocking(
+        access: DatabaseOperationAccess,
+        block: () -> T
+    ): T {
+        if (isMainThread()) {
+            throw DatabaseMainThreadAccessException()
+        }
+
+        val borrowed = beginBorrow(access)
+        return try {
+            block()
+        } finally {
+            endBorrow(borrowed.token)
         }
     }
 
@@ -215,6 +361,25 @@ class DatabaseOperationCoordinator(
     suspend fun <T> withMaintenance(
         timeoutMillis: Long = defaultMaintenanceTimeoutMillis,
         block: suspend () -> T
+    ): T = withMaintenanceWithAccess(timeoutMillis = timeoutMillis) { _ ->
+        block()
+    }
+
+    /**
+     * Acquires exclusive database maintenance access and exposes an explicit, opaque
+     * [DatabaseOperationAccess] handle scoped strictly to [block]'s lifetime so nested
+     * blocking maintenance steps can inherit exclusive ownership safely.
+     *
+     * @throws IllegalArgumentException if [timeoutMillis] is not positive.
+     * @throws DatabaseMaintenanceReentrantException if the current coroutine already holds
+     *         an active operation lease or maintenance token for this coordinator.
+     * @throws DatabaseMaintenanceInProgressException if another maintenance request is
+     *         already draining or active.
+     * @throws DatabaseMaintenanceTimeoutException if draining active operations times out.
+     */
+    suspend fun <T> withMaintenanceWithAccess(
+        timeoutMillis: Long = defaultMaintenanceTimeoutMillis,
+        block: suspend (DatabaseOperationAccess) -> T
     ): T {
         require(timeoutMillis > 0L) {
             "timeoutMillis must be > 0, got $timeoutMillis"
@@ -234,6 +399,7 @@ class DatabaseOperationCoordinator(
             ?: throw DatabaseMaintenanceInProgressException(
                 "Permintaan maintenance ditolak karena maintenance lain sedang berlangsung."
             )
+        val access = LeaseAccessHandle(owner = this, token = acquisition.token)
 
         return try {
             val deferred = acquisition.drainDeferred
@@ -252,17 +418,119 @@ class DatabaseOperationCoordinator(
                 promoteToMaintenanceActive(acquisition.token)
             }
 
-            withContext(
-                LeaseContextElement(
-                    key = contextKey,
-                    operationLease = null,
-                    maintenanceToken = acquisition.token
-                )
-            ) {
-                block()
+            withContext(LeaseContextElement(key = contextKey, access = access)) {
+                block(access)
             }
         } finally {
+            invalidateAccess(access)
             releaseMaintenanceToken(acquisition.token)
+        }
+    }
+
+    private suspend fun validateAccessForSuspend(access: DatabaseOperationAccess): LeaseAccessHandle {
+        if (access !is LeaseAccessHandle) {
+            throw DatabaseOperationLeaseException(
+                "Akses lease database tidak dikenali atau tidak berasal dari coordinator."
+            )
+        }
+        if (access.owner !== this) {
+            throw DatabaseOperationLeaseException(
+                "Akses lease berasal dari DatabaseOperationCoordinator yang berbeda."
+            )
+        }
+        val existing = coroutineContext[contextKey]
+        if (existing == null || !existing.isActive()) {
+            throw DatabaseOperationLeaseException(
+                "Akses lease tidak dapat digunakan di luar operasi induk yang aktif."
+            )
+        }
+        if (existing.token !== access.token) {
+            throw DatabaseOperationLeaseException(
+                "Akses lease berasal dari operasi lain dan tidak sesuai dengan coroutine ini."
+            )
+        }
+        return access
+    }
+
+    private fun beginBorrow(access: DatabaseOperationAccess): LeaseAccessHandle {
+        if (access !is LeaseAccessHandle) {
+            throw DatabaseOperationLeaseException(
+                "Akses lease database tidak dikenali atau tidak berasal dari coordinator."
+            )
+        }
+        if (access.owner !== this) {
+            throw DatabaseOperationLeaseException(
+                "Akses lease berasal dari DatabaseOperationCoordinator yang berbeda."
+            )
+        }
+        val token = access.token
+        stateLock.withLock {
+            if (!access.isScopeActive()) {
+                throw DatabaseOperationLeaseException(
+                    "Akses lease database sudah berakhir karena lingkup operasi induk telah selesai."
+                )
+            }
+            if (token.isClosing()) {
+                throw DatabaseOperationLeaseException(
+                    "Akses lease database sudah kedaluwarsa atau telah dilepas."
+                )
+            }
+            val isLive = when (token) {
+                is OperationLease -> activeLeases.contains(token)
+                is MaintenanceToken ->
+                    activeMaintenanceToken === token &&
+                        phase == DatabaseMaintenancePhase.MAINTENANCE_ACTIVE
+            }
+            if (!isLive) {
+                throw DatabaseOperationLeaseException(
+                    "Akses lease database tidak lagi aktif."
+                )
+            }
+            token.activeBorrowCount += 1
+        }
+        return access
+    }
+
+    private fun endBorrow(token: LeaseToken) {
+        var shouldPublish = false
+        var deferredToComplete: CompletableDeferred<Unit>? = null
+        stateLock.withLock {
+            if (token.activeBorrowCount > 0) {
+                token.activeBorrowCount -= 1
+            }
+            if (token.isClosing() && token.activeBorrowCount == 0) {
+                when (token) {
+                    is OperationLease -> {
+                        val removed = activeLeases.remove(token)
+                        if (removed) {
+                            shouldPublish = true
+                            if (phase == DatabaseMaintenancePhase.DRAINING && activeLeases.isEmpty()) {
+                                deferredToComplete = drainDeferred
+                            }
+                        }
+                    }
+
+                    is MaintenanceToken -> {
+                        if (activeMaintenanceToken === token) {
+                            activeMaintenanceToken = null
+                            drainDeferred = null
+                            phase = DatabaseMaintenancePhase.IDLE
+                            acceptingOperations = true
+                            shouldPublish = true
+                        }
+                    }
+                }
+            }
+        }
+        if (shouldPublish) {
+            publishCurrentState()
+        }
+        deferredToComplete?.complete(Unit)
+    }
+
+    private fun invalidateAccess(access: LeaseAccessHandle) {
+        stateLock.withLock {
+            access.markScopeInactive()
         }
     }
 
@@ -280,24 +548,31 @@ class DatabaseOperationCoordinator(
     }
 
     private fun releaseOperationLease(lease: OperationLease) {
-        if (!lease.belongsTo(this) || !lease.markReleased()) {
+        if (lease.owner !== this || !lease.markClosing()) {
             return
         }
+        var removed = false
         val deferredToComplete: CompletableDeferred<Unit>?
         stateLock.withLock {
-            if (!activeLeases.remove(lease)) {
+            if (lease.activeBorrowCount > 0) {
+                // Keep lease registered until already-admitted blocking borrows finish so
+                // exclusive maintenance cannot overlap with active work. New borrows are
+                // already rejected because lease.isClosing() is true.
                 return
             }
+            removed = activeLeases.remove(lease)
             deferredToComplete = if (
-                phase == DatabaseMaintenancePhase.DRAINING && activeLeases.isEmpty()
+                removed && phase == DatabaseMaintenancePhase.DRAINING && activeLeases.isEmpty()
             ) {
                 drainDeferred
             } else {
                 null
             }
         }
-        publishCurrentState()
-        deferredToComplete?.complete(Unit)
+        if (removed) {
+            publishCurrentState()
+            deferredToComplete?.complete(Unit)
+        }
     }
 
     private fun tryBeginMaintenance(): MaintenanceAcquisition? {
@@ -347,11 +622,15 @@ class DatabaseOperationCoordinator(
     }
 
     private fun releaseMaintenanceToken(token: MaintenanceToken) {
-        if (!token.belongsTo(this) || !token.markReleased()) {
+        if (token.owner !== this || !token.markClosing()) {
             return
         }
         var changed = false
         stateLock.withLock {
+            if (token.activeBorrowCount > 0) {
+                // Keep maintenance gate closed until already-admitted blocking borrows finish.
+                return
+            }
             if (activeMaintenanceToken === token) {
                 activeMaintenanceToken = null
                 drainDeferred = null
@@ -381,20 +660,37 @@ class DatabaseOperationCoordinator(
         isMaintenanceRequested = activeMaintenanceToken != null
     )
 
-    private class OperationLease(private val owner: DatabaseOperationCoordinator) {
-        private val released = AtomicBoolean(false)
+    private sealed class LeaseToken(val owner: DatabaseOperationCoordinator) {
+        private val closing = AtomicBoolean(false)
 
-        fun belongsTo(candidate: DatabaseOperationCoordinator): Boolean = owner === candidate
-        fun isActive(): Boolean = !released.get()
-        fun markReleased(): Boolean = released.compareAndSet(false, true)
+        // Guarded by owner.stateLock.
+        var activeBorrowCount: Int = 0
+
+        fun isClosing(): Boolean = closing.get()
+        fun isActive(): Boolean = !closing.get()
+        fun markClosing(): Boolean = closing.compareAndSet(false, true)
     }
 
-    private class MaintenanceToken(private val owner: DatabaseOperationCoordinator) {
-        private val released = AtomicBoolean(false)
+    private class OperationLease(owner: DatabaseOperationCoordinator) : LeaseToken(owner)
 
-        fun belongsTo(candidate: DatabaseOperationCoordinator): Boolean = owner === candidate
-        fun isActive(): Boolean = !released.get()
-        fun markReleased(): Boolean = released.compareAndSet(false, true)
+    private class MaintenanceToken(owner: DatabaseOperationCoordinator) : LeaseToken(owner)
+
+    private class LeaseAccessHandle(
+        val owner: DatabaseOperationCoordinator,
+        val token: LeaseToken
+    ) : DatabaseOperationAccess {
+        private val scopeActive = AtomicBoolean(true)
+
+        override val isActive: Boolean
+            get() = scopeActive.get() && token.isActive()
+
+        fun isScopeActive(): Boolean = scopeActive.get()
+
+        fun markScopeInactive() {
+            scopeActive.set(false)
+        }
+
+        override fun toString(): String = "DatabaseOperationAccess(active=$isActive)"
     }
 
     private class MaintenanceAcquisition(
@@ -404,17 +700,15 @@ class DatabaseOperationCoordinator(
 
     private class LeaseContextElement(
         override val key: CoroutineContext.Key<LeaseContextElement>,
-        val operationLease: OperationLease?,
-        val maintenanceToken: MaintenanceToken?
+        val access: LeaseAccessHandle
     ) : CoroutineContext.Element {
-        val isMaintenance: Boolean
-            get() = maintenanceToken != null
+        val token: LeaseToken
+            get() = access.token
 
-        fun isActive(): Boolean {
-            val opActive = operationLease?.isActive() == true
-            val maintActive = maintenanceToken?.isActive() == true
-            return opActive || maintActive
-        }
+        val isMaintenance: Boolean
+            get() = token is MaintenanceToken
+
+        fun isActive(): Boolean = access.isScopeActive() && token.isActive()
     }
 
     companion object {
