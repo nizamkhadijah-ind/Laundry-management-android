@@ -6,6 +6,9 @@ import androidx.test.core.app.ApplicationProvider
 import com.nizamkhadijah.laundrymanagement.ZamiraWashApplication
 import com.nizamkhadijah.laundrymanagement.data.local.dao.BusinessDao
 import com.nizamkhadijah.laundrymanagement.data.local.database.AppDatabase
+import com.nizamkhadijah.laundrymanagement.data.local.database.DatabaseMaintenanceInProgressException
+import com.nizamkhadijah.laundrymanagement.data.local.database.DatabaseMaintenancePhase
+import com.nizamkhadijah.laundrymanagement.data.local.database.DatabaseOperationCoordinator
 import com.nizamkhadijah.laundrymanagement.data.local.entity.BusinessEntity
 import com.nizamkhadijah.laundrymanagement.domain.model.BusinessResult
 import com.nizamkhadijah.laundrymanagement.domain.model.BusinessStatus
@@ -20,18 +23,23 @@ import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -665,6 +673,434 @@ class BusinessRepositoryPersistenceTest {
                 dbWalFile.delete()
                 dbShmFile.delete()
             }
+        }
+    }
+
+    @Test
+    fun `M6_01B_01_all_four_suspend_methods_acquire_single_lease_and_release_on_success`() = runBlocking {
+        val coordinator = DatabaseOperationCoordinator(isMainThread = { false })
+        val observedCounts = mutableMapOf<String, Int>()
+        val observingDao = object : BusinessDao by businessDao {
+            override suspend fun count(): Int {
+                observedCounts["count"] = coordinator.activeOperationCount
+                return businessDao.count()
+            }
+
+            override suspend fun insert(business: BusinessEntity) {
+                observedCounts["insert"] = coordinator.activeOperationCount
+                businessDao.insert(business)
+            }
+
+            override suspend fun insertIfEmpty(business: BusinessEntity): Boolean {
+                observedCounts["insertIfEmpty"] = coordinator.activeOperationCount
+                return businessDao.insertIfEmpty(business)
+            }
+
+            override suspend fun getPrimaryBusiness(): BusinessEntity? {
+                observedCounts["getPrimaryBusiness"] = coordinator.activeOperationCount
+                return businessDao.getPrimaryBusiness()
+            }
+
+            override suspend fun update(business: BusinessEntity): Int {
+                observedCounts["update"] = coordinator.activeOperationCount
+                return businessDao.update(business)
+            }
+
+            override suspend fun updatePrimaryBusinessProfileAtomically(
+                businessName: String,
+                ownerName: String,
+                ownerPhone: String?,
+                businessAddress: String?,
+                businessTimezone: String,
+                nowUtcMillisProvider: () -> Long
+            ): BusinessEntity? {
+                observedCounts["updateAtomically"] = coordinator.activeOperationCount
+                return businessDao.updatePrimaryBusinessProfileAtomically(
+                    businessName = businessName,
+                    ownerName = ownerName,
+                    ownerPhone = ownerPhone,
+                    businessAddress = businessAddress,
+                    businessTimezone = businessTimezone,
+                    nowUtcMillisProvider = nowUtcMillisProvider
+                )
+            }
+        }
+        val coordinatedRepo = BusinessRepositoryImpl(
+            businessDao = observingDao,
+            ioDispatcher = Dispatchers.IO,
+            utcTimeProvider = { clockMillis.get() },
+            database = database,
+            databaseOperationCoordinator = coordinator
+        )
+
+        val created = coordinatedRepo.createPrimaryBusiness(
+            CreateBusinessInput(businessName = "Zamira Coordinated", ownerName = "Nizam")
+        )
+        assertTrue(created is BusinessResult.Success)
+        assertEquals(1, observedCounts["insertIfEmpty"])
+        assertEquals(0, coordinator.activeOperationCount)
+
+        observedCounts.clear()
+        val exists = coordinatedRepo.hasPrimaryBusiness()
+        assertEquals(PrimaryBusinessCheckResult.Found, exists)
+        assertEquals(1, observedCounts["count"])
+        assertEquals(0, coordinator.activeOperationCount)
+
+        observedCounts.clear()
+        val loaded = coordinatedRepo.getPrimaryBusiness()
+        assertTrue(loaded is BusinessResult.Success && loaded.data != null)
+        assertEquals(1, observedCounts["getPrimaryBusiness"])
+        assertEquals(0, coordinator.activeOperationCount)
+
+        observedCounts.clear()
+        val updated = coordinatedRepo.updatePrimaryBusinessProfile(
+            UpdateBusinessProfileInput(businessName = "Zamira Updated", ownerName = "Nizam")
+        )
+        assertTrue(updated is BusinessResult.Success)
+        assertEquals(1, observedCounts["updateAtomically"])
+        assertEquals(0, coordinator.activeOperationCount)
+        assertEquals(DatabaseMaintenancePhase.IDLE, coordinator.maintenanceState.value.phase)
+    }
+
+    @Test
+    fun `M6_01B_01_exceptions_release_lease_and_preserve_database_error_mapping`() = runBlocking {
+        val coordinator = DatabaseOperationCoordinator(isMainThread = { false })
+        val failingDao = object : BusinessDao {
+            override suspend fun getPrimaryBusiness(): BusinessEntity? = throw IllegalStateException("fail-get")
+            override fun getBusinessByIdSync(id: String): BusinessEntity? = error("unused")
+            override fun observePrimaryBusiness(): Flow<BusinessEntity?> = error("unused")
+            override suspend fun count(): Int = throw IllegalStateException("fail-count")
+            override suspend fun insert(business: BusinessEntity) = throw IllegalStateException("fail-insert")
+            override suspend fun update(business: BusinessEntity): Int = throw IllegalStateException("fail-update")
+        }
+        val failingRepo = BusinessRepositoryImpl(
+            businessDao = failingDao,
+            ioDispatcher = Dispatchers.IO,
+            databaseOperationCoordinator = coordinator
+        )
+
+        assertTrue(
+            failingRepo.createPrimaryBusiness(
+                CreateBusinessInput(businessName = "Zamira", ownerName = "Nizam")
+            ) is BusinessResult.DatabaseError
+        )
+        assertEquals(0, coordinator.activeOperationCount)
+
+        assertTrue(failingRepo.getPrimaryBusiness() is BusinessResult.DatabaseError)
+        assertEquals(0, coordinator.activeOperationCount)
+
+        assertTrue(
+            failingRepo.updatePrimaryBusinessProfile(
+                UpdateBusinessProfileInput(businessName = "Zamira", ownerName = "Nizam")
+            ) is BusinessResult.DatabaseError
+        )
+        assertEquals(0, coordinator.activeOperationCount)
+
+        assertTrue(failingRepo.hasPrimaryBusiness() is PrimaryBusinessCheckResult.DatabaseError)
+        assertEquals(0, coordinator.activeOperationCount)
+
+        var maintRan = false
+        coordinator.withMaintenance(timeoutMillis = 2_000L) {
+            maintRan = true
+        }
+        assertTrue(maintRan)
+    }
+
+    @Test
+    fun `M6_01B_01_cancellation_releases_lease_and_unblocks_waiting_maintenance`() = runBlocking {
+        val coordinator = DatabaseOperationCoordinator(isMainThread = { false })
+        val daoEntered = CompletableDeferred<Unit>()
+        val neverCompletes = CompletableDeferred<Unit>()
+
+        val cancellingDao = object : BusinessDao by businessDao {
+            override suspend fun count(): Int {
+                daoEntered.complete(Unit)
+                neverCompletes.await()
+                return 0
+            }
+
+            override suspend fun getPrimaryBusiness(): BusinessEntity? {
+                daoEntered.complete(Unit)
+                neverCompletes.await()
+                return null
+            }
+        }
+        val repo = BusinessRepositoryImpl(
+            businessDao = cancellingDao,
+            ioDispatcher = Dispatchers.IO,
+            databaseOperationCoordinator = coordinator
+        )
+
+        val opJob = launch(start = CoroutineStart.UNDISPATCHED) {
+            repo.hasPrimaryBusiness()
+        }
+        daoEntered.await()
+        assertEquals(1, coordinator.activeOperationCount)
+
+        val maintEntered = CompletableDeferred<Unit>()
+        val maintJob = launch(start = CoroutineStart.UNDISPATCHED) {
+            coordinator.withMaintenance(timeoutMillis = 5_000L) {
+                assertEquals(0, coordinator.activeOperationCount)
+                maintEntered.complete(Unit)
+            }
+        }
+        assertEquals(DatabaseMaintenancePhase.DRAINING, coordinator.maintenanceState.value.phase)
+        assertFalse(maintEntered.isCompleted)
+
+        opJob.cancel()
+        opJob.join()
+        assertEquals(0, coordinator.activeOperationCount)
+
+        maintEntered.await()
+        maintJob.join()
+        assertEquals(DatabaseMaintenancePhase.IDLE, coordinator.maintenanceState.value.phase)
+    }
+
+    @Test
+    fun `M6_01B_01_maintenance_waits_for_active_repository_operation_to_finish`() = runBlocking {
+        withTimeout(10_000L) {
+            val coordinator = DatabaseOperationCoordinator(isMainThread = { false })
+            val createEntered = CompletableDeferred<Unit>()
+            val allowCreateFinish = CompletableDeferred<Unit>()
+
+            val gatedDao = object : BusinessDao by businessDao {
+                override suspend fun insertIfEmpty(business: BusinessEntity): Boolean {
+                    assertEquals(1, coordinator.activeOperationCount)
+                    createEntered.complete(Unit)
+                    allowCreateFinish.await()
+                    return businessDao.insertIfEmpty(business)
+                }
+            }
+            val repo = BusinessRepositoryImpl(
+                businessDao = gatedDao,
+                ioDispatcher = Dispatchers.IO,
+                utcTimeProvider = { clockMillis.get() },
+                database = database,
+                databaseOperationCoordinator = coordinator
+            )
+
+            val createDeferred = async(Dispatchers.IO) {
+                repo.createPrimaryBusiness(
+                    CreateBusinessInput(businessName = "Zamira Waiting", ownerName = "Nizam")
+                )
+            }
+            createEntered.await()
+            assertEquals(1, coordinator.activeOperationCount)
+
+            val maintEntered = CompletableDeferred<Unit>()
+            val maintJob = launch(start = CoroutineStart.UNDISPATCHED) {
+                coordinator.withMaintenance(timeoutMillis = 5_000L) {
+                    assertEquals(0, coordinator.activeOperationCount)
+                    maintEntered.complete(Unit)
+                }
+            }
+            assertEquals(DatabaseMaintenancePhase.DRAINING, coordinator.maintenanceState.value.phase)
+            assertFalse(maintEntered.isCompleted)
+
+            allowCreateFinish.complete(Unit)
+            val createResult = createDeferred.await()
+            assertTrue(createResult is BusinessResult.Success)
+
+            maintEntered.await()
+            maintJob.join()
+            assertEquals(0, coordinator.activeOperationCount)
+            assertEquals(DatabaseMaintenancePhase.IDLE, coordinator.maintenanceState.value.phase)
+        }
+    }
+
+    @Test
+    fun `M6_01B_01_new_operations_rejected_during_active_maintenance_while_validation_still_works`() = runBlocking {
+        val coordinator = DatabaseOperationCoordinator(isMainThread = { false })
+        val daoCallCount = AtomicInteger(0)
+        val countingDao = object : BusinessDao by businessDao {
+            override suspend fun count(): Int {
+                daoCallCount.incrementAndGet()
+                return businessDao.count()
+            }
+
+            override suspend fun getPrimaryBusiness(): BusinessEntity? {
+                daoCallCount.incrementAndGet()
+                return businessDao.getPrimaryBusiness()
+            }
+
+            override suspend fun insert(business: BusinessEntity) {
+                daoCallCount.incrementAndGet()
+                businessDao.insert(business)
+            }
+
+            override suspend fun insertIfEmpty(business: BusinessEntity): Boolean {
+                daoCallCount.incrementAndGet()
+                return businessDao.insertIfEmpty(business)
+            }
+
+            override suspend fun update(business: BusinessEntity): Int {
+                daoCallCount.incrementAndGet()
+                return businessDao.update(business)
+            }
+
+            override suspend fun updatePrimaryBusinessProfileAtomically(
+                businessName: String,
+                ownerName: String,
+                ownerPhone: String?,
+                businessAddress: String?,
+                businessTimezone: String,
+                nowUtcMillisProvider: () -> Long
+            ): BusinessEntity? {
+                daoCallCount.incrementAndGet()
+                return businessDao.updatePrimaryBusinessProfileAtomically(
+                    businessName = businessName,
+                    ownerName = ownerName,
+                    ownerPhone = ownerPhone,
+                    businessAddress = businessAddress,
+                    businessTimezone = businessTimezone,
+                    nowUtcMillisProvider = nowUtcMillisProvider
+                )
+            }
+        }
+        val repo = BusinessRepositoryImpl(
+            businessDao = countingDao,
+            ioDispatcher = Dispatchers.IO,
+            database = database,
+            databaseOperationCoordinator = coordinator
+        )
+
+        val maintEntered = CompletableDeferred<Unit>()
+        val releaseMaint = CompletableDeferred<Unit>()
+        val maintJob = launch(start = CoroutineStart.UNDISPATCHED) {
+            coordinator.withMaintenance(timeoutMillis = 5_000L) {
+                maintEntered.complete(Unit)
+                releaseMaint.await()
+            }
+        }
+        maintEntered.await()
+        assertEquals(DatabaseMaintenancePhase.MAINTENANCE_ACTIVE, coordinator.maintenanceState.value.phase)
+
+        // All four valid suspend DB operations must be rejected without touching DAO.
+        assertThrowsMaintenanceInProgress {
+            repo.createPrimaryBusiness(CreateBusinessInput(businessName = "Zamira", ownerName = "Nizam"))
+        }
+        assertThrowsMaintenanceInProgress {
+            repo.getPrimaryBusiness()
+        }
+        assertThrowsMaintenanceInProgress {
+            repo.updatePrimaryBusinessProfile(UpdateBusinessProfileInput(businessName = "Zamira", ownerName = "Nizam"))
+        }
+        assertThrowsMaintenanceInProgress {
+            repo.hasPrimaryBusiness()
+        }
+        assertEquals(0, daoCallCount.get())
+
+        // Non-database input validation still succeeds without acquiring a lease.
+        val invalidCreate = repo.createPrimaryBusiness(CreateBusinessInput(businessName = "  ", ownerName = "Nizam"))
+        assertTrue(invalidCreate is BusinessResult.ValidationError)
+        val invalidUpdate = repo.updatePrimaryBusinessProfile(UpdateBusinessProfileInput(businessName = "Zamira", ownerName = "  "))
+        assertTrue(invalidUpdate is BusinessResult.ValidationError)
+        assertEquals(0, daoCallCount.get())
+
+        releaseMaint.complete(Unit)
+        maintJob.join()
+        assertEquals(DatabaseMaintenancePhase.IDLE, coordinator.maintenanceState.value.phase)
+        assertEquals(PrimaryBusinessCheckResult.NotFound, repo.hasPrimaryBusiness())
+        assertEquals(1, daoCallCount.get())
+    }
+
+    @Test
+    fun `M6_01B_01_createPrimaryBusiness_remains_atomic_and_rolls_back_on_seed_failure_releasing_lease`() = runBlocking {
+        // 1. Success path commits business row + v13/v14 default seeds under one lease.
+        val coordinator = DatabaseOperationCoordinator(isMainThread = { false })
+        val coordinatedRepo = BusinessRepositoryImpl(
+            businessDao = businessDao,
+            ioDispatcher = Dispatchers.IO,
+            utcTimeProvider = { clockMillis.get() },
+            database = database,
+            databaseOperationCoordinator = coordinator
+        )
+        val created = coordinatedRepo.createPrimaryBusiness(
+            CreateBusinessInput(businessName = "Zamira Atomic", ownerName = "Nizam")
+        )
+        assertTrue(created is BusinessResult.Success)
+        assertEquals(1, businessDao.count())
+        assertEquals(0, coordinator.activeOperationCount)
+        val settingsCount = queryInt("SELECT COUNT(*) FROM business_settings")
+        val templatesCount = queryInt("SELECT COUNT(*) FROM receipt_templates")
+        assertTrue("Expected default operating hours seed", settingsCount > 0)
+        assertTrue("Expected default receipt templates seed", templatesCount > 0)
+
+        // 2. Rollback path: failing default receipt template seed rolls back business row and releases lease.
+        val rollbackDb = Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java).build()
+        try {
+            rollbackDb.openHelper.writableDatabase.execSQL(
+                """
+                CREATE TRIGGER fail_receipt_template_seed
+                BEFORE INSERT ON receipt_templates
+                BEGIN
+                    SELECT RAISE(ABORT, 'simulated_seed_failure');
+                END
+                """.trimIndent()
+            )
+            val rollbackCoordinator = DatabaseOperationCoordinator(isMainThread = { false })
+            val rollbackRepo = BusinessRepositoryImpl(
+                businessDao = rollbackDb.businessDao(),
+                ioDispatcher = Dispatchers.IO,
+                utcTimeProvider = { clockMillis.get() },
+                database = rollbackDb,
+                databaseOperationCoordinator = rollbackCoordinator
+            )
+
+            val failed = rollbackRepo.createPrimaryBusiness(
+                CreateBusinessInput(businessName = "Zamira Rollback", ownerName = "Nizam")
+            )
+            assertTrue(failed is BusinessResult.DatabaseError)
+            assertEquals(0, rollbackDb.businessDao().count())
+            assertEquals(0, rollbackCoordinator.activeOperationCount)
+
+            var maintSucceeded = false
+            rollbackCoordinator.withMaintenance(timeoutMillis = 2_000L) {
+                maintSucceeded = true
+            }
+            assertTrue(maintSucceeded)
+        } finally {
+            rollbackDb.close()
+        }
+    }
+
+    @Test
+    fun `M6_01B_01_appContainer_injects_singleton_coordinator_into_businessRepository`() = runBlocking {
+        val app = context as ZamiraWashApplication
+        val container = app.appContainer
+        val maintEntered = CompletableDeferred<Unit>()
+        val releaseMaint = CompletableDeferred<Unit>()
+
+        val maintJob = launch(start = CoroutineStart.UNDISPATCHED) {
+            container.databaseOperationCoordinator.withMaintenance(timeoutMillis = 5_000L) {
+                maintEntered.complete(Unit)
+                releaseMaint.await()
+            }
+        }
+        maintEntered.await()
+
+        assertThrowsMaintenanceInProgress {
+            container.businessRepository.hasPrimaryBusiness()
+        }
+
+        releaseMaint.complete(Unit)
+        maintJob.join()
+        assertEquals(DatabaseMaintenancePhase.IDLE, container.databaseOperationCoordinator.maintenanceState.value.phase)
+    }
+
+    private fun queryInt(sql: String): Int {
+        database.openHelper.writableDatabase.query(sql).use { cursor ->
+            assertTrue(cursor.moveToFirst())
+            return cursor.getInt(0)
+        }
+    }
+
+    private suspend fun assertThrowsMaintenanceInProgress(block: suspend () -> Unit) {
+        try {
+            block()
+            fail("Expected DatabaseMaintenanceInProgressException")
+        } catch (_: DatabaseMaintenanceInProgressException) {
+            // Expected
         }
     }
 }

@@ -154,7 +154,8 @@ class AppContainer(context: Context) {
     val businessRepository: BusinessRepository by lazy {
         BusinessRepositoryImpl(
             businessDao = database.businessDao(),
-            database = database
+            database = database,
+            databaseOperationCoordinator = databaseOperationCoordinator
         )
     }
 
