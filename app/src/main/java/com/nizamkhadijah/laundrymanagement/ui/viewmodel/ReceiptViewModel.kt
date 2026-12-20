@@ -4,7 +4,10 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.nizamkhadijah.laundrymanagement.data.repository.ReceiptDocumentRepository
+import com.nizamkhadijah.laundrymanagement.data.repository.UserPermissionRepository
 import com.nizamkhadijah.laundrymanagement.domain.model.IssueReceiptResult
+import com.nizamkhadijah.laundrymanagement.domain.model.PermissionCheckResult
+import com.nizamkhadijah.laundrymanagement.domain.model.PermissionCode
 import com.nizamkhadijah.laundrymanagement.domain.model.ReceiptDocumentListResult
 import com.nizamkhadijah.laundrymanagement.domain.model.ReceiptDocumentReadResult
 import com.nizamkhadijah.laundrymanagement.domain.model.User
@@ -36,7 +39,8 @@ import kotlinx.coroutines.launch
 class ReceiptViewModel(
     private val receiptDocumentRepository: ReceiptDocumentRepository,
     private val paymentRepository: PaymentRepository? = null,
-    private val receiptOutputHandler: ReceiptOutputHandler = UnavailableReceiptOutputHandler()
+    private val receiptOutputHandler: ReceiptOutputHandler = UnavailableReceiptOutputHandler(),
+    private val userPermissionRepository: UserPermissionRepository? = null
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(ReceiptUiState())
@@ -47,6 +51,7 @@ class ReceiptViewModel(
     private val orderHistoryVersion = AtomicLong(0L)
     private val paymentHistoryVersion = AtomicLong(0L)
     private val paymentTargetsVersion = AtomicLong(0L)
+    private val orderCreatePermissionVersion = AtomicLong(0L)
     private val outputVersion = AtomicLong(0L)
 
     private var issueJob: Job? = null
@@ -54,6 +59,7 @@ class ReceiptViewModel(
     private var orderHistoryJob: Job? = null
     private var paymentHistoryJob: Job? = null
     private var paymentTargetsJob: Job? = null
+    private var orderCreatePermissionJob: Job? = null
     private var outputJob: Job? = null
 
     @Volatile
@@ -95,6 +101,10 @@ class ReceiptViewModel(
                     isReceiptHistoryAvailable = nextRole == UserRole.OWNER
                 )
             }
+        }
+
+        if ((sessionChanged || orderChanged) && nextBiz.isNotEmpty() && nextActor.isNotEmpty() && nextRole != null) {
+            loadOrderCreatePermission(nextBiz, nextActor, nextRole)
         }
 
         if (nextOrderId != null) {
@@ -387,12 +397,16 @@ class ReceiptViewModel(
 
     fun refreshAllHistory() {
         val current = _uiState.value
+        val activeRole = current.activeActorRole
+        if (current.activeBusinessId.isNotBlank() && current.activeActorId.isNotBlank() && activeRole != null) {
+            loadOrderCreatePermission(current.activeBusinessId, current.activeActorId, activeRole)
+        }
         val orderId = current.currentOrderId
         if (!orderId.isNullOrBlank()) {
-            if (current.activeBusinessId.isNotBlank() && current.activeActorRole != null) {
+            if (current.activeBusinessId.isNotBlank() && activeRole != null) {
                 loadConfirmedPaymentTargets(current.activeBusinessId, orderId)
             }
-            if (current.activeActorRole == UserRole.OWNER) {
+            if (activeRole == UserRole.OWNER) {
                 loadOrderReceiptHistory(orderId)
             }
         }
@@ -655,12 +669,14 @@ class ReceiptViewModel(
         orderHistoryVersion.incrementAndGet()
         paymentHistoryVersion.incrementAndGet()
         paymentTargetsVersion.incrementAndGet()
+        orderCreatePermissionVersion.incrementAndGet()
         outputVersion.incrementAndGet()
         issueJob?.cancel()
         previewReadJob?.cancel()
         orderHistoryJob?.cancel()
         paymentHistoryJob?.cancel()
         paymentTargetsJob?.cancel()
+        orderCreatePermissionJob?.cancel()
         outputJob?.cancel()
         issueInFlight = false
         _uiState.update { current ->
@@ -679,12 +695,14 @@ class ReceiptViewModel(
         orderHistoryVersion.incrementAndGet()
         paymentHistoryVersion.incrementAndGet()
         paymentTargetsVersion.incrementAndGet()
+        orderCreatePermissionVersion.incrementAndGet()
         outputVersion.incrementAndGet()
         issueJob?.cancel()
         previewReadJob?.cancel()
         orderHistoryJob?.cancel()
         paymentHistoryJob?.cancel()
         paymentTargetsJob?.cancel()
+        orderCreatePermissionJob?.cancel()
         outputJob?.cancel()
         issueInFlight = false
         _uiState.value = ReceiptUiState()
@@ -781,6 +799,13 @@ class ReceiptViewModel(
                     "Anda tidak memiliki izin menerbitkan nota pesanan. Diperlukan akses Owner atau izin ORDER_CREATE."
                 }
                 setIssueError(message = message, isPermissionDenied = true)
+                if (paymentId == null) {
+                    val current = _uiState.value
+                    val role = current.activeActorRole
+                    if (current.activeBusinessId.isNotBlank() && current.activeActorId.isNotBlank() && role != null) {
+                        loadOrderCreatePermission(current.activeBusinessId, current.activeActorId, role)
+                    }
+                }
             }
             IssueReceiptResult.TenantMismatch -> {
                 setIssueError(
@@ -809,6 +834,50 @@ class ReceiptViewModel(
                 isIssuePermissionDenied = isPermissionDenied,
                 lastIssuedSuccessMessage = null
             )
+        }
+    }
+
+    private fun loadOrderCreatePermission(
+        businessId: String,
+        actorId: String,
+        actorRole: UserRole
+    ) {
+        val version = orderCreatePermissionVersion.incrementAndGet()
+        orderCreatePermissionJob?.cancel()
+        _uiState.update { state ->
+            if (state.activeBusinessId != businessId ||
+                state.activeActorId != actorId ||
+                state.activeActorRole != actorRole
+            ) {
+                return@update state
+            }
+            state.copy(canIssueOrderReceipt = false)
+        }
+        val permRepo = userPermissionRepository ?: return
+
+        orderCreatePermissionJob = viewModelScope.launch {
+            val allowed = try {
+                permRepo.checkPermission(
+                    businessId = businessId,
+                    userId = actorId,
+                    permissionCode = PermissionCode.ORDER_CREATE
+                ) is PermissionCheckResult.Allowed
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                false
+            }
+            if (orderCreatePermissionVersion.get() != version) return@launch
+            _uiState.update { state ->
+                if (orderCreatePermissionVersion.get() != version ||
+                    state.activeBusinessId != businessId ||
+                    state.activeActorId != actorId ||
+                    state.activeActorRole != actorRole
+                ) {
+                    return@update state
+                }
+                state.copy(canIssueOrderReceipt = allowed)
+            }
         }
     }
 
@@ -1088,7 +1157,8 @@ class ReceiptViewModel(
     class Factory(
         private val receiptDocumentRepositoryProvider: () -> ReceiptDocumentRepository,
         private val paymentRepositoryProvider: (() -> PaymentRepository)? = null,
-        private val receiptOutputHandlerProvider: (() -> ReceiptOutputHandler)? = null
+        private val receiptOutputHandlerProvider: (() -> ReceiptOutputHandler)? = null,
+        private val userPermissionRepositoryProvider: (() -> UserPermissionRepository)? = null
     ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T {
@@ -1099,7 +1169,8 @@ class ReceiptViewModel(
                 receiptDocumentRepository = receiptDocumentRepositoryProvider(),
                 paymentRepository = paymentRepositoryProvider?.invoke(),
                 receiptOutputHandler = receiptOutputHandlerProvider?.invoke()
-                    ?: UnavailableReceiptOutputHandler()
+                    ?: UnavailableReceiptOutputHandler(),
+                userPermissionRepository = userPermissionRepositoryProvider?.invoke()
             ) as T
         }
     }

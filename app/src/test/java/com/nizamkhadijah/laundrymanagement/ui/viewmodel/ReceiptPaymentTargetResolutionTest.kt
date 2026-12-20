@@ -14,17 +14,23 @@ import com.nizamkhadijah.laundrymanagement.data.repository.PaymentRepositoryImpl
 import com.nizamkhadijah.laundrymanagement.data.repository.ReceiptDocumentRepository
 import com.nizamkhadijah.laundrymanagement.data.repository.ReceiptDocumentRepositoryImpl
 import com.nizamkhadijah.laundrymanagement.data.repository.ReceiptTemplateRepositoryImpl
+import com.nizamkhadijah.laundrymanagement.data.repository.UserPermissionRepository
+import com.nizamkhadijah.laundrymanagement.data.repository.UserPermissionRepositoryImpl
 import com.nizamkhadijah.laundrymanagement.domain.model.DeviceStatus
 import com.nizamkhadijah.laundrymanagement.domain.model.DeviceType
 import com.nizamkhadijah.laundrymanagement.domain.model.InitialSetupInput
 import com.nizamkhadijah.laundrymanagement.domain.model.InitialSetupResult
 import com.nizamkhadijah.laundrymanagement.domain.model.IssueReceiptResult
+import com.nizamkhadijah.laundrymanagement.domain.model.PermissionCheckResult
 import com.nizamkhadijah.laundrymanagement.domain.model.PermissionCode
+import com.nizamkhadijah.laundrymanagement.domain.model.PermissionListResult
+import com.nizamkhadijah.laundrymanagement.domain.model.PermissionMutationResult
 import com.nizamkhadijah.laundrymanagement.domain.model.ReceiptDocumentListResult
 import com.nizamkhadijah.laundrymanagement.domain.model.ReceiptDocumentReadResult
 import com.nizamkhadijah.laundrymanagement.domain.model.ReceiptDocumentType
 import com.nizamkhadijah.laundrymanagement.domain.model.ReceiptTemplateListResult
 import com.nizamkhadijah.laundrymanagement.domain.model.ReceiptTemplateMutationResult
+import com.nizamkhadijah.laundrymanagement.domain.model.UserPermission
 import com.nizamkhadijah.laundrymanagement.domain.model.User
 import com.nizamkhadijah.laundrymanagement.domain.model.UserRole
 import com.nizamkhadijah.laundrymanagement.domain.model.UserSessionStatus
@@ -59,6 +65,7 @@ import java.io.File
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
@@ -112,6 +119,7 @@ class ReceiptPaymentTargetResolutionTest {
         val paymentRepo: PaymentRepositoryImpl,
         val docRepo: ReceiptDocumentRepositoryImpl,
         val templateRepo: ReceiptTemplateRepositoryImpl,
+        val permissionRepo: UserPermissionRepositoryImpl,
         val clock: AtomicLong,
         val businessId: String,
         val ownerUser: User,
@@ -402,6 +410,12 @@ class ReceiptPaymentTargetResolutionTest {
             ioDispatcher = Dispatchers.Unconfined,
             utcTimeProvider = { clock.get() }
         )
+        val permissionRepo = UserPermissionRepositoryImpl(
+            database = db,
+            sessionStore = sessionStore,
+            ioDispatcher = Dispatchers.Unconfined,
+            utcTimeProvider = { clock.get() }
+        )
 
         val ownerUser = User(
             id = ownerId,
@@ -433,6 +447,7 @@ class ReceiptPaymentTargetResolutionTest {
             paymentRepo = paymentRepo,
             docRepo = docRepo,
             templateRepo = templateRepo,
+            permissionRepo = permissionRepo,
             clock = clock,
             businessId = bizId,
             ownerUser = ownerUser,
@@ -1283,5 +1298,195 @@ class ReceiptPaymentTargetResolutionTest {
         } finally {
             fixture.closeAndDelete(context)
         }
+    }
+
+    @Test
+    fun `order receipt UI permission mirrors ORDER_CREATE fail-closed and repository remains authoritative`() = runTest {
+        val fixture = createFixture()
+        try {
+            val baseTime = fixture.clock.get()
+            seedPaymentWithAllocations(
+                fixture = fixture,
+                paymentId = "pay-03db-conf",
+                paymentNumber = "PAY-03DB-001",
+                status = PaymentRecordStatus.CONFIRMED,
+                amount = 35_000L,
+                receivedAt = baseTime,
+                allocations = listOf(fixture.targetOrderId to 35_000L)
+            )
+
+            val vm = ReceiptViewModel(
+                receiptDocumentRepository = fixture.docRepo,
+                paymentRepository = fixture.paymentRepo,
+                userPermissionRepository = fixture.permissionRepo
+            )
+
+            // 1. Active OWNER -> canIssueOrderReceipt == true
+            fixture.loginOwner()
+            vm.syncSessionAndOrderContext(fixture.ownerUser, fixture.targetOrderId)
+            advanceUntilIdle()
+            assertTrue(vm.uiState.value.canIssueOrderReceipt)
+
+            // 2. Switching to EMPLOYEE without ORDER_CREATE clears permission immediately and stays false
+            fixture.loginEmployee()
+            vm.syncSessionAndOrderContext(fixture.employeeUser, fixture.targetOrderId)
+            assertFalse(vm.uiState.value.canIssueOrderReceipt)
+            advanceUntilIdle()
+            assertFalse(vm.uiState.value.canIssueOrderReceipt)
+
+            // Repository MUST still reject order receipt issuance even if triggered directly
+            vm.issueOrderReceipt(fixture.targetOrderId)
+            advanceUntilIdle()
+            assertTrue(vm.uiState.value.isIssuePermissionDenied)
+            assertNull(vm.uiState.value.previewDocument)
+
+            // 3. EMPLOYEE with PAYMENT_RECEIVE only (no ORDER_CREATE): no regression on payment receipt issuance
+            grantEmployeePermission(fixture, PermissionCode.PAYMENT_RECEIVE)
+            vm.dismissIssueFeedback()
+            vm.refreshAllHistory()
+            advanceUntilIdle()
+            assertFalse(vm.uiState.value.canIssueOrderReceipt)
+            assertEquals(listOf("pay-03db-conf"), vm.uiState.value.confirmedPaymentTargets.map { it.paymentId })
+
+            vm.issuePaymentReceipt("pay-03db-conf")
+            advanceUntilIdle()
+            val payDoc = vm.uiState.value.previewDocument
+            assertNotNull(payDoc)
+            assertEquals(ReceiptDocumentType.PAYMENT_RECEIPT, payDoc!!.documentType)
+            assertFalse(vm.uiState.value.isIssuePermissionDenied)
+
+            // 4. Granting ORDER_CREATE enables order receipt UI flag after refresh
+            vm.dismissPreview()
+            grantEmployeePermission(fixture, PermissionCode.ORDER_CREATE)
+            vm.refreshAllHistory()
+            advanceUntilIdle()
+            assertTrue(vm.uiState.value.canIssueOrderReceipt)
+
+            // 5. Switching to another business clears permission and fails closed
+            vm.syncSessionAndOrderContext(
+                fixture.employeeUser.copy(businessId = fixture.otherBusinessId),
+                fixture.otherOrderId
+            )
+            assertFalse(vm.uiState.value.canIssueOrderReceipt)
+            advanceUntilIdle()
+            assertFalse(vm.uiState.value.canIssueOrderReceipt)
+
+            // 6. Returning to active business/employee then revoking ORDER_CREATE updates UI flag and repo rejects
+            vm.syncSessionAndOrderContext(fixture.employeeUser, fixture.targetOrderId)
+            advanceUntilIdle()
+            assertTrue(vm.uiState.value.canIssueOrderReceipt)
+            fixture.db.openHelper.writableDatabase.execSQL(
+                "UPDATE user_permissions SET is_allowed = 0, updated_at = ? WHERE business_id = ? AND user_id = ? AND permission_code = ?",
+                arrayOf<Any?>(baseTime + 5_000L, fixture.businessId, fixture.employeeUser.id, PermissionCode.ORDER_CREATE.name)
+            )
+            // Calling issueOrderReceipt before refresh hits repo PermissionDenied and refreshes UI flag to false
+            vm.issueOrderReceipt(fixture.targetOrderId)
+            advanceUntilIdle()
+            assertTrue(vm.uiState.value.isIssuePermissionDenied)
+            assertFalse(vm.uiState.value.canIssueOrderReceipt)
+
+            // 7. Missing permission repository fails closed even for active OWNER
+            val vmWithoutPermRepo = ReceiptViewModel(
+                receiptDocumentRepository = fixture.docRepo,
+                paymentRepository = fixture.paymentRepo,
+                userPermissionRepository = null
+            )
+            fixture.loginOwner()
+            vmWithoutPermRepo.syncSessionAndOrderContext(fixture.ownerUser, fixture.targetOrderId)
+            advanceUntilIdle()
+            assertFalse(vmWithoutPermRepo.uiState.value.canIssueOrderReceipt)
+        } finally {
+            fixture.closeAndDelete(context)
+        }
+    }
+
+    @Test
+    fun `stale async ORDER_CREATE permission result and errors fail closed without leaking across accounts`() = runTest {
+        val gate = CompletableDeferred<PermissionCheckResult>()
+        val mode = java.util.concurrent.atomic.AtomicReference("SUSPEND")
+        val fakePermRepo = object : UserPermissionRepository {
+            override suspend fun checkPermission(
+                businessId: String,
+                userId: String,
+                permissionCode: PermissionCode
+            ): PermissionCheckResult {
+                assertEquals(PermissionCode.ORDER_CREATE, permissionCode)
+                return when (mode.get()) {
+                    "SUSPEND" -> gate.await()
+                    "DB_ERROR" -> PermissionCheckResult.DatabaseError("sqlite error")
+                    "THROW" -> throw RuntimeException("unexpected failure")
+                    else -> PermissionCheckResult.Allowed(permissionCode, UserRole.EMPLOYEE)
+                }
+            }
+
+            override suspend fun checkPermission(businessId: String, userId: String, rawPermissionCode: String): PermissionCheckResult = error("Unused")
+            override suspend fun setPermission(businessId: String, targetUserId: String, permissionCode: PermissionCode, isAllowed: Boolean): PermissionMutationResult = error("Unused")
+            override suspend fun setPermission(businessId: String, targetUserId: String, rawPermissionCode: String, isAllowed: Boolean): PermissionMutationResult = error("Unused")
+            override suspend fun revokePermission(businessId: String, targetUserId: String, permissionCode: PermissionCode): PermissionMutationResult = error("Unused")
+            override suspend fun revokePermission(businessId: String, targetUserId: String, rawPermissionCode: String): PermissionMutationResult = error("Unused")
+            override suspend fun getPermissionsForUser(businessId: String, userId: String): PermissionListResult = error("Unused")
+            override fun observePermissionsForUser(businessId: String, userId: String): Flow<List<UserPermission>> = emptyFlow()
+        }
+        val fakeDocRepo = object : ReceiptDocumentRepository {
+            override suspend fun issueOrderReceipt(businessId: String, orderId: String, templateId: String?, fileAttachmentId: String?): IssueReceiptResult =
+                IssueReceiptResult.PermissionDenied
+            override suspend fun issuePaymentReceipt(businessId: String, paymentId: String, templateId: String?, fileAttachmentId: String?): IssueReceiptResult =
+                IssueReceiptResult.PermissionDenied
+            override suspend fun getReceiptForReprint(businessId: String, documentId: String): ReceiptDocumentReadResult =
+                ReceiptDocumentReadResult.NotFound
+            override suspend fun listOrderReceipts(businessId: String, orderId: String): ReceiptDocumentListResult =
+                ReceiptDocumentListResult.Success(emptyList())
+            override suspend fun listPaymentReceipts(businessId: String, paymentId: String): ReceiptDocumentListResult =
+                ReceiptDocumentListResult.Success(emptyList())
+        }
+
+        val empA = User(
+            id = "emp-a",
+            businessId = "biz-1",
+            displayName = "Emp A",
+            phone = null,
+            role = UserRole.EMPLOYEE,
+            status = UserStatus.ACTIVE,
+            createdAt = 1L,
+            lastLoginAt = 1L,
+            mustChangePin = false
+        )
+        val empB = empA.copy(id = "emp-b", displayName = "Emp B")
+
+        val vm = ReceiptViewModel(
+            receiptDocumentRepository = fakeDocRepo,
+            userPermissionRepository = fakePermRepo
+        )
+
+        // Start check for empA suspended on gate
+        vm.syncSessionAndOrderContext(empA, "ord-1")
+        testScheduler.runCurrent()
+        assertFalse(vm.uiState.value.canIssueOrderReceipt)
+
+        // Switch to empB whose check fails with DatabaseError
+        mode.set("DB_ERROR")
+        vm.syncSessionAndOrderContext(empB, "ord-1")
+        advanceUntilIdle()
+        assertFalse(vm.uiState.value.canIssueOrderReceipt)
+
+        // Completing stale gate for empA with Allowed MUST NOT grant empB access
+        gate.complete(PermissionCheckResult.Allowed(PermissionCode.ORDER_CREATE, UserRole.EMPLOYEE))
+        advanceUntilIdle()
+        assertFalse(vm.uiState.value.canIssueOrderReceipt)
+
+        // Thrown exception also fails closed
+        mode.set("THROW")
+        vm.refreshAllHistory()
+        advanceUntilIdle()
+        assertFalse(vm.uiState.value.canIssueOrderReceipt)
+
+        // Logout clears flag after an Allowed state
+        mode.set("ALLOW")
+        vm.refreshAllHistory()
+        advanceUntilIdle()
+        assertTrue(vm.uiState.value.canIssueOrderReceipt)
+
+        vm.resetForSessionChange()
+        assertFalse(vm.uiState.value.canIssueOrderReceipt)
     }
 }

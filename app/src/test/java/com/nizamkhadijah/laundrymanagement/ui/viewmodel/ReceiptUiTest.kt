@@ -273,6 +273,7 @@ class ReceiptUiTest {
                 receiptUiState = ReceiptUiState(
                     activeActorRole = UserRole.OWNER,
                     currentOrderId = detail.id,
+                    canIssueOrderReceipt = true,
                     paymentTargets = listOf(
                         ReceiptPaymentTarget(
                             orderId = detail.id,
@@ -297,6 +298,7 @@ class ReceiptUiTest {
             )
         }
 
+        assertTrue(ownerRendered.tags.contains("receipt_issue_order_button"))
         assertTrue(ownerRendered.tags.contains("receipt_history_section"))
         assertTrue(ownerRendered.tags.contains("receipt_order_history_list"))
         assertTrue(ownerRendered.tags.contains("receipt_history_open_doc-7"))
@@ -305,13 +307,14 @@ class ReceiptUiTest {
         assertFalse(ownerRendered.tags.contains("receipt_issue_payment_button_pay-wait"))
         assertTrue(ownerRendered.tags.contains("receipt_payment_pending_notice"))
 
-        // Employee view: no history section by default
+        // Employee view with ORDER_CREATE: no history section by default, order receipt button visible
         val empRendered = renderContent {
             OrderDetailReceiptCard(
                 detail = detail,
                 receiptUiState = ReceiptUiState(
                     activeActorRole = UserRole.EMPLOYEE,
-                    currentOrderId = detail.id
+                    currentOrderId = detail.id,
+                    canIssueOrderReceipt = true
                 ),
                 actions = ReceiptUiActions()
             )
@@ -336,6 +339,76 @@ class ReceiptUiTest {
             )
         }
         assertTrue(empDeniedRendered.tags.contains("receipt_order_history_permission_denied"))
+    }
+
+    @Test
+    fun `order receipt button respects canIssueOrderReceipt fail-closed visibility`() {
+        val detail = sampleOrderDetail()
+        val confirmedTarget = ReceiptPaymentTarget(
+            orderId = detail.id,
+            paymentId = "pay-ok",
+            paymentNumber = "PAY-OK-001",
+            paymentStatus = PaymentRecordStatus.CONFIRMED,
+            netReceivedAmount = 47_000L,
+            paymentMethodLabel = "Tunai"
+        )
+
+        // OWNER with resolved permission sees the button
+        val ownerAllowed = renderContent {
+            OrderDetailReceiptCard(
+                detail = detail,
+                receiptUiState = ReceiptUiState(
+                    activeActorRole = UserRole.OWNER,
+                    currentOrderId = detail.id,
+                    canIssueOrderReceipt = true
+                ),
+                actions = ReceiptUiActions()
+            )
+        }
+        assertTrue(ownerAllowed.tags.contains("receipt_issue_order_button"))
+
+        // EMPLOYEE with ORDER_CREATE sees the button
+        val empAllowed = renderContent {
+            OrderDetailReceiptCard(
+                detail = detail,
+                receiptUiState = ReceiptUiState(
+                    activeActorRole = UserRole.EMPLOYEE,
+                    currentOrderId = detail.id,
+                    canIssueOrderReceipt = true
+                ),
+                actions = ReceiptUiActions()
+            )
+        }
+        assertTrue(empAllowed.tags.contains("receipt_issue_order_button"))
+
+        // EMPLOYEE without ORDER_CREATE does NOT see the button, but still sees confirmed payment target
+        val empWithoutOrderCreate = renderContent {
+            OrderDetailReceiptCard(
+                detail = detail,
+                receiptUiState = ReceiptUiState(
+                    activeActorRole = UserRole.EMPLOYEE,
+                    currentOrderId = detail.id,
+                    canIssueOrderReceipt = false,
+                    paymentTargets = listOf(confirmedTarget)
+                ),
+                actions = ReceiptUiActions()
+            )
+        }
+        assertFalse(empWithoutOrderCreate.tags.contains("receipt_issue_order_button"))
+        assertTrue(empWithoutOrderCreate.tags.contains("receipt_issue_payment_button_pay-ok"))
+
+        // Unresolved / default permission state fails closed for EMPLOYEE
+        val empUnresolved = renderContent {
+            OrderDetailReceiptCard(
+                detail = detail,
+                receiptUiState = ReceiptUiState(
+                    activeActorRole = UserRole.EMPLOYEE,
+                    currentOrderId = detail.id
+                ),
+                actions = ReceiptUiActions()
+            )
+        }
+        assertFalse(empUnresolved.tags.contains("receipt_issue_order_button"))
     }
 
     @Test

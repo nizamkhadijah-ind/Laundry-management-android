@@ -94,50 +94,52 @@ internal fun OrderDetailReceiptCard(
             )
         }
 
-        // 1. Penerbitan Nota Pesanan (ORDER_RECEIPT)
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(
-                text = stringResource(R.string.receipt_order_issue_title),
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.onSurface
-            )
-            Text(
-                text = stringResource(R.string.receipt_order_issue_desc),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            Button(
-                onClick = { actions.onIssueOrderReceipt(detail.id) },
-                enabled = !receiptUiState.isAnyIssuing,
-                shape = LaundryTheme.shapes.button,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 48.dp)
-                    .minimumInteractiveComponentSize()
-                    .testTag("receipt_issue_order_button")
-            ) {
-                if (receiptUiState.isIssuingOrderReceipt) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(16.dp),
-                        strokeWidth = 2.dp,
-                        color = MaterialTheme.colorScheme.onPrimary
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(stringResource(R.string.receipt_issuing_progress))
-                } else {
-                    Icon(
-                        imageVector = Icons.Outlined.ReceiptLong,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(stringResource(R.string.receipt_issue_order_cta))
+        // 1. Penerbitan Nota Pesanan (ORDER_RECEIPT) — hanya OWNER atau EMPLOYEE dengan izin ORDER_CREATE
+        if (receiptUiState.canIssueOrderReceipt) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    text = stringResource(R.string.receipt_order_issue_title),
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Text(
+                    text = stringResource(R.string.receipt_order_issue_desc),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Button(
+                    onClick = { actions.onIssueOrderReceipt(detail.id) },
+                    enabled = !receiptUiState.isAnyIssuing,
+                    shape = LaundryTheme.shapes.button,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 48.dp)
+                        .minimumInteractiveComponentSize()
+                        .testTag("receipt_issue_order_button")
+                ) {
+                    if (receiptUiState.isIssuingOrderReceipt) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(16.dp),
+                            strokeWidth = 2.dp,
+                            color = MaterialTheme.colorScheme.onPrimary
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(stringResource(R.string.receipt_issuing_progress))
+                    } else {
+                        Icon(
+                            imageVector = Icons.Outlined.ReceiptLong,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(stringResource(R.string.receipt_issue_order_cta))
+                    }
                 }
             }
-        }
 
-        HorizontalDivider(color = semantic.divider)
+            HorizontalDivider(color = semantic.divider)
+        }
 
         // 2. Penerbitan Bukti Pembayaran (PAYMENT_RECEIPT) — hanya CONFIRMED
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {

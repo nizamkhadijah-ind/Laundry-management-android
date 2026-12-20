@@ -113,7 +113,8 @@ class MainActivity : ComponentActivity() {
         val container = (application as ZamiraWashApplication).appContainer
         ReceiptViewModel.Factory(
             receiptDocumentRepositoryProvider = { container.receiptDocumentRepository },
-            paymentRepositoryProvider = { container.paymentRepository }
+            paymentRepositoryProvider = { container.paymentRepository },
+            userPermissionRepositoryProvider = { container.userPermissionRepository }
         )
     }
 

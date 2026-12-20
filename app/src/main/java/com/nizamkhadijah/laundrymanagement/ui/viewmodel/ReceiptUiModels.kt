@@ -53,6 +53,7 @@ data class ReceiptUiState(
     val outputInFlightChannel: ReceiptOutputChannel? = null,
     val outputFeedback: ReceiptOutputFeedback? = null,
     val isReceiptHistoryAvailable: Boolean = false,
+    val canIssueOrderReceipt: Boolean = false,
     val orderReceiptHistoryState: ReceiptHistoryUiState = ReceiptHistoryUiState.Idle,
     val paymentReceiptHistoryState: ReceiptHistoryUiState = ReceiptHistoryUiState.Idle,
     val selectedPaymentIdForHistory: String? = null
