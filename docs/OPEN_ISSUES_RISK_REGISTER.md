@@ -55,10 +55,10 @@ P1 blocker: menghambat milestone aktif/berisiko data atau security. P2 high: tut
 |---|---|---|---|
 | R-SEC-01 | Parameter PBKDF2/backoff/auto-lock belum final | P2 | Threat review dan parameter test |
 | R-SEC-02 | Permission hanya di UI dapat dilewati | P1 | Enforce repository/use case; negative tests |
-| R-SEC-03 | Backup/file bocor atau korup | P1 | Encryption design, checksum, staging restore |
-| R-SEC-04 | Log membocorkan PIN/token/PII | P2 | Redaction + log audit |
-| R-SEC-05 | Perangkat hilang/owner lupa PIN belum punya recovery final | P2 | Recovery dan device revoke |
-| R-SEC-06 | Retensi/penghapusan PII belum final | P2 | Tetapkan sebelum rilis luas |
+| R-SEC-03 | Risiko kebocoran/korupsi arsip backup | P1 | SPECIFICATION-RESOLVED melalui DEC-164/166; IMPLEMENTATION/TEST OPEN: enkripsi authenticated, password lintas perangkat, manifest/checksum, FULL attachment coverage, staging/safe swap, failure preservation, dan negative tests. |
+| R-SEC-04 | Log membocorkan PIN/token/PII | P2 | OPEN — redaction + audit log review; M6 wajib memastikan password backup, key material, dan isi sensitif arsip tidak pernah dicatat. |
+| R-SEC-05 | Perangkat hilang/owner lupa PIN belum punya recovery final | P2 | PARTIALLY ADDRESSED — backup lintas perangkat dapat memulihkan data bila password arsip tersedia; recovery Owner PIN dan device revoke tetap OPEN dan bukan diselesaikan oleh password backup. |
+| R-SEC-06 | Retensi/penghapusan PII belum final | P2 | PARTIALLY RESOLVED — retensi arsip backup ditetapkan DEC-165; retensi/penghapusan PII dan data operasional di luar backup tetap OPEN. |
 
 ## Sync dan pusat
 | ID | Risiko/isu | Prioritas | Tindakan |
@@ -88,7 +88,7 @@ P1 blocker: menghambat milestone aktif/berisiko data atau security. P2 high: tut
 | R-EXP-01 | Ekspansi kafe/resto memperlebar scope | P3 | Tetap visi jangka panjang |
 
 ## Urutan penutupan
-Sebelum M2/M3: R-DB-01/02/06/07/08, R-PROD-01/03/04, R-SEC-02. Sebelum M4/M5: R-PROD-02/05/06/07/08/09/10. Sebelum M6: R-SEC-03/04/05/06. Sebelum sync: seluruh R-SYNC. Sebelum inventory: R-INV. Owner/target date diisi saat isu masuk milestone; jangan mengarang penanggung jawab.
+Sebelum M2/M3: R-DB-01/02/06/07/08, R-PROD-01/03/04, R-SEC-02. Sebelum M4/M5: R-PROD-02/05/06/07/08/09/10. Sebelum implementasi/acceptance backup M6: tutup implementasi dan test R-SEC-03; pastikan kontrol redaction R-SEC-04 untuk password/key material; R-SEC-05 (recovery Owner PIN/device revoke) dan R-SEC-06 (retensi PII/data operasional) tetap menjadi risiko terpisah yang wajib ditutup sebelum rilis luas, bukan diasumsikan selesai oleh keputusan backup. Sebelum sync: seluruh R-SYNC. Sebelum inventory: R-INV. Owner/target date diisi saat isu masuk milestone; jangan mengarang penanggung jawab.
 
 
 ## Konfigurasi proyek
