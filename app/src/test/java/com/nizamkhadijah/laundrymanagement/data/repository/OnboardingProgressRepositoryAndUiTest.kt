@@ -87,12 +87,16 @@ class OnboardingProgressRepositoryAndUiTest {
     @Before
     fun setUp() {
         Dispatchers.setMain(testDispatcher)
+        ShadowChoreographer.setPaused(true)
+        ShadowChoreographer.setFrameDelay(java.time.Duration.ofMillis(16))
         context = ApplicationProvider.getApplicationContext()
         ShadowLog.clear()
     }
 
     @After
     fun tearDown() {
+        Shadows.shadowOf(Looper.getMainLooper()).idle()
+        ShadowChoreographer.reset()
         Dispatchers.resetMain()
     }
 
@@ -609,16 +613,27 @@ class OnboardingProgressRepositoryAndUiTest {
         val texts: Set<String>
     )
 
+    private fun pumpFrames(count: Int = 4) {
+        repeat(count) {
+            androidx.compose.runtime.snapshots.Snapshot.sendApplyNotifications()
+            Shadows.shadowOf(Looper.getMainLooper()).idle()
+            Shadows.shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(16))
+            Shadows.shadowOf(Looper.getMainLooper()).idle()
+        }
+    }
+
     private fun renderShellTags(
         destination: MainDestination,
         activeUser: User,
         businessName: String
     ): Set<String> {
         val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup()
+        var composeView: ComposeView? = null
         try {
             val activity = controller.get()
-            val composeView = ComposeView(activity)
-            composeView.setContent {
+            val view = ComposeView(activity)
+            composeView = view
+            view.setContent {
                 LaundryManagementTheme {
                     LaundryAppShell(
                         selectedDestination = destination,
@@ -633,15 +648,17 @@ class OnboardingProgressRepositoryAndUiTest {
                     )
                 }
             }
-            activity.setContentView(composeView)
-            Shadows.shadowOf(Looper.getMainLooper()).idle()
-            val root = findRootForTest(composeView)!!.semanticsOwner.unmergedRootSemanticsNode
+            activity.setContentView(view)
+            pumpFrames()
+            val root = findRootForTest(view)!!.semanticsOwner.unmergedRootSemanticsNode
             val tags = mutableSetOf<String>()
             val texts = mutableSetOf<String>()
             collectTagsAndTexts(root, tags, texts)
             return tags
         } finally {
+            composeView?.disposeComposition()
             controller.pause().stop().destroy()
+            Shadows.shadowOf(Looper.getMainLooper()).idle()
         }
     }
 
@@ -650,16 +667,12 @@ class OnboardingProgressRepositoryAndUiTest {
         uiState: OnboardingProgressUiState
     ): RenderedTree {
         val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup()
-        val isLoadingSpinner = uiState.isLoading && uiState.summary == null
-        val previousFrameDelay = ShadowChoreographer.getFrameDelay()
-        val previousPaused = ShadowChoreographer.isPaused()
-        if (isLoadingSpinner) {
-            ShadowChoreographer.setFrameDelay(java.time.Duration.ofMillis(16))
-        }
+        var composeView: ComposeView? = null
         try {
             val activity = controller.get()
-            val composeView = ComposeView(activity)
-            composeView.setContent {
+            val view = ComposeView(activity)
+            composeView = view
+            view.setContent {
                 LaundryManagementTheme {
                     OnboardingProgressScreen(
                         activeUser = activeUser,
@@ -675,20 +688,11 @@ class OnboardingProgressRepositoryAndUiTest {
                     )
                 }
             }
-            activity.setContentView(composeView)
-            if (isLoadingSpinner) {
-                ShadowChoreographer.setPaused(true)
-                Shadows.shadowOf(Looper.getMainLooper()).idle()
-                val wSpec = View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY)
-                val hSpec = View.MeasureSpec.makeMeasureSpec(2400, View.MeasureSpec.EXACTLY)
-                composeView.measure(wSpec, hSpec)
-                composeView.layout(0, 0, 1080, 2400)
-            } else {
-                Shadows.shadowOf(Looper.getMainLooper()).idle()
-            }
+            activity.setContentView(view)
+            pumpFrames()
             val tags = mutableSetOf<String>()
             val texts = mutableSetOf<String>()
-            findRootForTest(composeView)?.let {
+            findRootForTest(view)?.let {
                 collectTagsAndTexts(it.semanticsOwner.unmergedRootSemanticsNode, tags, texts)
             }
             ShadowDialog.getLatestDialog()?.let { dialog ->
@@ -698,15 +702,13 @@ class OnboardingProgressRepositoryAndUiTest {
                     }
                 }
                 dialog.dismiss()
+                pumpFrames(count = 2)
             }
             return RenderedTree(tags = tags, texts = texts)
         } finally {
+            composeView?.disposeComposition()
             controller.pause().stop().destroy()
-            ShadowChoreographer.setPaused(previousPaused)
-            ShadowChoreographer.setFrameDelay(previousFrameDelay)
-            if (isLoadingSpinner) {
-                Shadows.shadowOf(Looper.getMainLooper()).idle()
-            }
+            Shadows.shadowOf(Looper.getMainLooper()).idle()
         }
     }
 

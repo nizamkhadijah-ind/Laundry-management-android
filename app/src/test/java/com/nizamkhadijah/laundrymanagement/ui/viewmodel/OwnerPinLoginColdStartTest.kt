@@ -8,6 +8,7 @@ import android.view.ViewGroup
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.node.RootForTest
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.semantics.SemanticsActions
@@ -41,6 +42,7 @@ import com.nizamkhadijah.laundrymanagement.ui.screens.StartupErrorScreen
 import com.nizamkhadijah.laundrymanagement.ui.screens.StartupLoadingScreen
 import com.nizamkhadijah.laundrymanagement.ui.theme.LaundryManagementTheme
 import java.io.File
+import java.time.Duration
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CompletableDeferred
@@ -64,6 +66,7 @@ import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowChoreographer
 import org.robolectric.shadows.ShadowLog
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -78,6 +81,8 @@ class OwnerPinLoginColdStartTest {
     fun setUp() {
         ShadowLog.clear()
         Dispatchers.setMain(testDispatcher)
+        ShadowChoreographer.setPaused(true)
+        ShadowChoreographer.setFrameDelay(Duration.ofMillis(16))
         context = ApplicationProvider.getApplicationContext()
     }
 
@@ -85,6 +90,7 @@ class OwnerPinLoginColdStartTest {
     fun tearDown() {
         testDispatcher.scheduler.advanceUntilIdle()
         Shadows.shadowOf(Looper.getMainLooper()).idle()
+        ShadowChoreographer.reset()
         Dispatchers.resetMain()
     }
 
@@ -343,10 +349,12 @@ class OwnerPinLoginColdStartTest {
         advanceUntilIdle()
 
         val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup()
+        var composeView: ComposeView? = null
         try {
             val activity = controller.get()
-            val composeView = ComposeView(activity)
-            composeView.setContent {
+            val view = ComposeView(activity)
+            composeView = view
+            view.setContent {
                 val state by viewModel.startupState.collectAsState()
                 LaundryManagementTheme {
                     when (val s = state) {
@@ -373,21 +381,22 @@ class OwnerPinLoginColdStartTest {
                     }
                 }
             }
-            activity.setContentView(composeView)
-            Shadows.shadowOf(Looper.getMainLooper()).idle()
+            activity.setContentView(view)
+            pumpFrames()
 
             // Press hardware/system Back button
             activity.onBackPressedDispatcher.onBackPressed()
-            Shadows.shadowOf(Looper.getMainLooper()).idle()
+            pumpFrames(count = 2)
 
             assertFalse(activity.isFinishing)
             assertTrue(viewModel.startupState.value is StartupUiState.NeedsPinLogin)
-            val root = findRootForTest(composeView)!!
+            val root = findRootForTest(view)!!
             val tags = mutableSetOf<String>()
             collectTags(root.semanticsOwner.unmergedRootSemanticsNode, tags)
             assertTrue(tags.contains("pin_login_screen"))
             assertFalse(tags.contains("dashboard_hero_header"))
         } finally {
+            composeView?.disposeComposition()
             controller.pause().stop().destroy()
             testDispatcher.scheduler.advanceUntilIdle()
             Shadows.shadowOf(Looper.getMainLooper()).idle()
@@ -484,10 +493,12 @@ class OwnerPinLoginColdStartTest {
         block: (SemanticsNode) -> T
     ): T {
         val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup()
+        var composeView: ComposeView? = null
         try {
             val activity = controller.get()
-            val composeView = ComposeView(activity)
-            composeView.setContent {
+            val view = ComposeView(activity)
+            composeView = view
+            view.setContent {
                 val state by viewModel.startupState.collectAsState()
                 LaundryManagementTheme {
                     when (val s = state) {
@@ -548,14 +559,24 @@ class OwnerPinLoginColdStartTest {
                     }
                 }
             }
-            activity.setContentView(composeView)
-            Shadows.shadowOf(Looper.getMainLooper()).idle()
-            val rootForTest = findRootForTest(composeView)
+            activity.setContentView(view)
+            pumpFrames()
+            val rootForTest = findRootForTest(view)
             assertNotNull(rootForTest)
             return block(rootForTest!!.semanticsOwner.unmergedRootSemanticsNode)
         } finally {
+            composeView?.disposeComposition()
             controller.pause().stop().destroy()
             testDispatcher.scheduler.advanceUntilIdle()
+            Shadows.shadowOf(Looper.getMainLooper()).idle()
+        }
+    }
+
+    private fun pumpFrames(count: Int = 4) {
+        repeat(count) {
+            Snapshot.sendApplyNotifications()
+            Shadows.shadowOf(Looper.getMainLooper()).idle()
+            Shadows.shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(16))
             Shadows.shadowOf(Looper.getMainLooper()).idle()
         }
     }

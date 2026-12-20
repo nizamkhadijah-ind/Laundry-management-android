@@ -5,6 +5,7 @@ import android.os.Looper
 import android.view.View
 import android.view.ViewGroup
 import androidx.activity.ComponentActivity
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.node.RootForTest
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.semantics.SemanticsNode
@@ -39,6 +40,7 @@ import com.nizamkhadijah.laundrymanagement.ui.screens.SetupScreen
 import com.nizamkhadijah.laundrymanagement.ui.screens.StartupErrorScreen
 import com.nizamkhadijah.laundrymanagement.ui.screens.StartupLoadingScreen
 import com.nizamkhadijah.laundrymanagement.ui.theme.LaundryManagementTheme
+import java.time.Duration
 import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
@@ -61,6 +63,7 @@ import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowChoreographer
 import org.robolectric.shadows.ShadowLog
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -75,6 +78,8 @@ class OnboardingViewModelAndStartupUiTest {
     fun setUp() {
         ShadowLog.clear()
         Dispatchers.setMain(testDispatcher)
+        ShadowChoreographer.setPaused(true)
+        ShadowChoreographer.setFrameDelay(Duration.ofMillis(16))
         context = ApplicationProvider.getApplicationContext()
     }
 
@@ -82,6 +87,7 @@ class OnboardingViewModelAndStartupUiTest {
     fun tearDown() {
         testDispatcher.scheduler.advanceUntilIdle()
         Shadows.shadowOf(Looper.getMainLooper()).idle()
+        ShadowChoreographer.reset()
         Dispatchers.resetMain()
     }
 
@@ -339,10 +345,12 @@ class OnboardingViewModelAndStartupUiTest {
 
     private fun renderAndCollectTestTags(state: StartupUiState): Set<String> {
         val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup()
+        var composeView: ComposeView? = null
         try {
             val activity = controller.get()
-            val composeView = ComposeView(activity)
-            composeView.setContent {
+            val view = ComposeView(activity)
+            composeView = view
+            view.setContent {
                 LaundryManagementTheme {
                     when (state) {
                         StartupUiState.Loading -> StartupLoadingScreen()
@@ -405,18 +413,28 @@ class OnboardingViewModelAndStartupUiTest {
                     }
                 }
             }
-            activity.setContentView(composeView)
-            Shadows.shadowOf(Looper.getMainLooper()).idle()
+            activity.setContentView(view)
+            pumpFrames()
 
-            val rootForTest = findRootForTest(composeView)
+            val rootForTest = findRootForTest(view)
             assertNotNull("Expected Compose RootForTest to be attached", rootForTest)
 
             val tags = mutableSetOf<String>()
             collectTags(rootForTest!!.semanticsOwner.unmergedRootSemanticsNode, tags)
             return tags
         } finally {
+            composeView?.disposeComposition()
             controller.pause().stop().destroy()
             testDispatcher.scheduler.advanceUntilIdle()
+            Shadows.shadowOf(Looper.getMainLooper()).idle()
+        }
+    }
+
+    private fun pumpFrames(count: Int = 4) {
+        repeat(count) {
+            Snapshot.sendApplyNotifications()
+            Shadows.shadowOf(Looper.getMainLooper()).idle()
+            Shadows.shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(16))
             Shadows.shadowOf(Looper.getMainLooper()).idle()
         }
     }
