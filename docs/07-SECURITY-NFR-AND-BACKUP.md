@@ -30,12 +30,16 @@
 - Audit harus mencatat siapa, kapan, tindakan, target, alasan, dan hasil sesuai kebutuhan domain.
 
 ## 4. Backup dan Pemulihan
-- Backup terenkripsi.
-- Kunci/password backup tidak boleh ditanam dalam source code.
-- Restore harus memverifikasi integritas dan versi sebelum aktivasi.
-- Terapkan proses aman: buat salinan pemulihan, validasi backup, restore ke staging/temp, verifikasi, lalu swap secara atomik bila platform memungkinkan.
-- Jika proses gagal, database sebelumnya harus tetap dapat digunakan.
-- Uji backup kosong, backup besar, file rusak, password salah, versi tidak kompatibel, penyimpanan penuh, dan force close.
+- Database Room aktif tetap berada di direktori privat aplikasi dan mengandalkan enkripsi penyimpanan Android; M6 tidak menambahkan SQLCipher. Ini bukan perlindungan terhadap perangkat yang telah di-root/dikompromikan.
+- Setiap arsip backup wajib dienkripsi terpisah menggunakan password yang dibuat pengguna dan dapat dipulihkan lintas perangkat tanpa Android Keystore perangkat asal.
+- Primitif yang disetujui: AES-256-GCM dengan tag 128-bit; derivasi kunci PBKDF2-HMAC-SHA256 menggunakan salt acak unik per arsip. Nonce GCM harus unik/acak per arsip. Jumlah iterasi KDF wajib dikalibrasi melalui benchmark pada perangkat Android minimum; jangan menetapkan angka tanpa pengukuran. Parameter kriptografi dan versi format disimpan di metadata arsip.
+- Password tidak disimpan oleh aplikasi dan tidak boleh masuk log, crash report, atau analytics. UI wajib memperingatkan bahwa password yang hilang tidak dapat dipulihkan.
+- Arsip wajib versioned dan memiliki manifest; checksum/integritas entry diverifikasi sebelum restore. FULL backup wajib memuat seluruh attachment ACTIVE; bila ada attachment ACTIVE berstatus MISSING atau gagal dibaca/diverifikasi, backup FULL harus gagal.
+- Restore hanya menerima schema sama atau lebih lama jika seluruh migration tersedia. Schema lebih baru atau migration yang tidak tersedia ditolak.
+- Terapkan proses aman: pertahankan salinan pemulihan, validasi arsip, restore ke staging/temp, verifikasi DB dan seluruh attachment, lalu swap aman/atomik bila platform memungkinkan.
+- Jika proses gagal, database aktif sebelumnya harus tetap dapat digunakan. ID dan histori harus dipertahankan.
+- Uji backup kosong/besar, file rusak/terpotong/diubah, password salah, versi tidak kompatibel, lampiran hilang/MISSING, penyimpanan penuh, force close, proses dibatalkan, dan pemulihan pada perangkat pengganti.
+- Backup otomatis menyimpan maksimal 7 arsip harian di penyimpanan privat aplikasi. Backup manual SAF tidak ikut retensi otomatis. Hapus backup lama hanya setelah backup pengganti berhasil dibuat dan diverifikasi. Jika storage penuh, jangan menghapus backup valid terakhir. Peringatkan bahwa uninstall dapat menghapus backup privat; ekspor manual diperlukan untuk penyimpanan jangka panjang.
 
 ## 5. Non-Functional Requirements
 ### Reliability
