@@ -157,7 +157,13 @@ class AutoLockAndSessionUiTest {
                     databaseOperationCoordinator = DatabaseOperationCoordinator(isMainThread = { false })
                 )
                 val sessionRepo = UserSessionRepositoryImpl(db, sessionStore, fastHasher, Dispatchers.IO, { utcClock.getAndIncrement() })
-                val settingsRepo = SecuritySettingsRepositoryImpl(db, sessionStore, Dispatchers.IO, { utcClock.getAndIncrement() })
+                val settingsRepo = SecuritySettingsRepositoryImpl(
+                    database = db,
+                    sessionStore = sessionStore,
+                    databaseOperationCoordinator = DatabaseOperationCoordinator(isMainThread = { false }),
+                    ioDispatcher = Dispatchers.IO,
+                    utcTimeProvider = { utcClock.getAndIncrement() }
+                )
 
                 val vm1 = OnboardingViewModel(
                     onboardingRepository = onboardingRepo,
@@ -208,7 +214,13 @@ class AutoLockAndSessionUiTest {
                 val coldSessionStore = ProcessAuthSessionStore()
                 val coldCoordinator = AppLockCoordinator(monotonicClockMillis = { monoClock.get() })
                 val coldSessionRepo = UserSessionRepositoryImpl(db, coldSessionStore, fastHasher, Dispatchers.IO, { utcClock.getAndIncrement() })
-                val coldSettingsRepo = SecuritySettingsRepositoryImpl(db, coldSessionStore, Dispatchers.IO, { utcClock.getAndIncrement() })
+                val coldSettingsRepo = SecuritySettingsRepositoryImpl(
+                    database = db,
+                    sessionStore = coldSessionStore,
+                    databaseOperationCoordinator = DatabaseOperationCoordinator(isMainThread = { false }),
+                    ioDispatcher = Dispatchers.IO,
+                    utcTimeProvider = { utcClock.getAndIncrement() }
+                )
                 val vmCold = OnboardingViewModel(
                     onboardingRepository = onboardingRepo,
                     sessionStore = coldSessionStore,
@@ -362,7 +374,13 @@ class AutoLockAndSessionUiTest {
                     databaseOperationCoordinator = DatabaseOperationCoordinator(isMainThread = { false })
                 )
                 val realSessionRepo = UserSessionRepositoryImpl(db, sessionStore, fastHasher, Dispatchers.IO, { utcClock.getAndIncrement() })
-                val settingsRepo = SecuritySettingsRepositoryImpl(db, sessionStore, Dispatchers.IO, { utcClock.getAndIncrement() })
+                val settingsRepo = SecuritySettingsRepositoryImpl(
+                    database = db,
+                    sessionStore = sessionStore,
+                    databaseOperationCoordinator = DatabaseOperationCoordinator(isMainThread = { false }),
+                    ioDispatcher = Dispatchers.IO,
+                    utcTimeProvider = { utcClock.getAndIncrement() }
+                )
 
                 var failLockWithError = false
                 var failLogoutWithError = false

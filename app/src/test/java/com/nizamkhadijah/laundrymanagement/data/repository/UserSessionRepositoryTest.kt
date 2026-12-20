@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.nizamkhadijah.laundrymanagement.data.local.database.AppDatabase
+import com.nizamkhadijah.laundrymanagement.data.local.database.DatabaseOperationCoordinator
 import com.nizamkhadijah.laundrymanagement.data.local.entity.BusinessEntity
 import com.nizamkhadijah.laundrymanagement.data.local.entity.RegisteredDeviceEntity
 import com.nizamkhadijah.laundrymanagement.data.local.entity.UserEntity
@@ -81,6 +82,7 @@ class UserSessionRepositoryTest {
         settingsRepo = SecuritySettingsRepositoryImpl(
             database = db,
             sessionStore = sessionStore,
+            databaseOperationCoordinator = DatabaseOperationCoordinator(isMainThread = { false }),
             ioDispatcher = Dispatchers.IO,
             utcTimeProvider = { clock.getAndIncrement() }
         )
@@ -353,6 +355,7 @@ class UserSessionRepositoryTest {
         val gatedSettingsRepo = SecuritySettingsRepositoryImpl(
             database = db,
             sessionStore = sessionStore,
+            databaseOperationCoordinator = DatabaseOperationCoordinator(isMainThread = { false }),
             ioDispatcher = Dispatchers.IO,
             utcTimeProvider = {
                 gateEntered.countDown()
@@ -394,6 +397,7 @@ class UserSessionRepositoryTest {
         val gatedSettingsRepo = SecuritySettingsRepositoryImpl(
             database = db,
             sessionStore = sessionStore,
+            databaseOperationCoordinator = DatabaseOperationCoordinator(isMainThread = { false }),
             ioDispatcher = Dispatchers.IO,
             utcTimeProvider = {
                 gateEntered.countDown()
@@ -430,6 +434,7 @@ class UserSessionRepositoryTest {
         val gated2Repo = SecuritySettingsRepositoryImpl(
             database = db,
             sessionStore = sessionStore,
+            databaseOperationCoordinator = DatabaseOperationCoordinator(isMainThread = { false }),
             ioDispatcher = Dispatchers.IO,
             utcTimeProvider = {
                 gate2Entered.countDown()

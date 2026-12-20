@@ -235,7 +235,8 @@ class AppContainer(context: Context) {
     val securitySettingsRepository: SecuritySettingsRepository by lazy {
         SecuritySettingsRepositoryImpl(
             database = database,
-            sessionStore = processAuthSessionStore
+            sessionStore = processAuthSessionStore,
+            databaseOperationCoordinator = databaseOperationCoordinator
         )
     }
 

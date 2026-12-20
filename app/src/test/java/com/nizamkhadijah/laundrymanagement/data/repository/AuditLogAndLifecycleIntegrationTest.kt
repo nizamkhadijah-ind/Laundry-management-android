@@ -115,7 +115,13 @@ class AuditLogAndLifecycleIntegrationTest {
             sessionStore = sessionStore
         )
         val permRepo = UserPermissionRepositoryImpl(db, sessionStore, Dispatchers.IO, { clock.getAndIncrement() })
-        val settingsRepo = SecuritySettingsRepositoryImpl(db, sessionStore, Dispatchers.IO, { clock.getAndIncrement() })
+        val settingsRepo = SecuritySettingsRepositoryImpl(
+            database = db,
+            sessionStore = sessionStore,
+            databaseOperationCoordinator = DatabaseOperationCoordinator(isMainThread = { false }),
+            ioDispatcher = Dispatchers.IO,
+            utcTimeProvider = { clock.getAndIncrement() }
+        )
         val auditRepo = AuditLogRepositoryImpl(
             database = db,
             sessionStore = sessionStore,
@@ -630,6 +636,7 @@ class AuditLogAndLifecycleIntegrationTest {
             val cancellingSettingsRepo = SecuritySettingsRepositoryImpl(
                 database = env.db,
                 sessionStore = env.sessionStore,
+                databaseOperationCoordinator = DatabaseOperationCoordinator(isMainThread = { false }),
                 ioDispatcher = Dispatchers.IO,
                 utcTimeProvider = {
                     throw CancellationException("Simulated cancellation from time provider")

@@ -1,6 +1,7 @@
 package com.nizamkhadijah.laundrymanagement.data.repository
 
 import com.nizamkhadijah.laundrymanagement.data.local.database.AppDatabase
+import com.nizamkhadijah.laundrymanagement.data.local.database.DatabaseOperationCoordinator
 import com.nizamkhadijah.laundrymanagement.data.local.entity.AuditLogEntity
 import com.nizamkhadijah.laundrymanagement.data.local.entity.BusinessSecuritySettingsEntity
 import com.nizamkhadijah.laundrymanagement.domain.model.AuditAction
@@ -32,9 +33,30 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
+/**
+ * Implements [SecuritySettingsRepository] with mandatory [DatabaseOperationCoordinator]
+ * admission control for suspending database operations (M6-01B-07).
+ *
+ * Protected operations:
+ * - [getAutoLockSettings]: input validation -> ioDispatcher -> cancellation check ->
+ *   DB operation lease -> Room DAO read.
+ * - [updateIdleAutoLock], [updateBackgroundAutoLock] (via [updateSetting]):
+ *   input validation -> session mutation lease -> in-memory session check -> ioDispatcher ->
+ *   cancellation/invalidation check -> DB operation lease -> writeMutex ->
+ *   cancellation/invalidation re-check -> executeWithVerifiedLease -> Room transaction.
+ *
+ * [withDatabaseOperation] sits outside the `try/catch` block that maps exceptions to
+ * [AutoLockSettingsResult.StorageError] so `DatabaseMaintenanceInProgressException` propagates
+ * directly to callers.
+ *
+ * NOTE: [observeAutoLockSettings] returns a reactive Room `Flow` and is intentionally NOT
+ * wrapped with [DatabaseOperationCoordinator] in M6-01B-07; Room Flow maintenance gating is
+ * deferred to a dedicated centralized Flow maintenance strategy milestone.
+ */
 class SecuritySettingsRepositoryImpl(
     private val database: AppDatabase,
     private val sessionStore: ProcessAuthSessionStore,
+    private val databaseOperationCoordinator: DatabaseOperationCoordinator,
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
     private val utcTimeProvider: () -> Long = { System.currentTimeMillis() },
     private val uuidGenerator: () -> String = { UUID.randomUUID().toString() }
@@ -52,7 +74,10 @@ class SecuritySettingsRepositoryImpl(
         val trimmed = businessId.trim()
         if (trimmed.isEmpty()) return AutoLockSettings()
         return withContext(ioDispatcher) {
-            settingsDao.getByBusinessId(trimmed)?.toDomain() ?: AutoLockSettings()
+            coroutineContext.ensureActive()
+            databaseOperationCoordinator.withDatabaseOperation {
+                settingsDao.getByBusinessId(trimmed)?.toDomain() ?: AutoLockSettings()
+            }
         }
     }
 
@@ -118,125 +143,131 @@ class SecuritySettingsRepositoryImpl(
                 return AutoLockSettingsResult.InvalidSession
             }
 
-            writeMutex.withLock {
-                withContext(ioDispatcher) {
-                    coroutineContext.ensureActive()
-                    lease.invalidationReasonOrNull()?.let { reason ->
-                        return@withContext reason.toRejection()
-                    }
-
-                    try {
-                        val nowUtcMillis = utcTimeProvider()
+            withContext(ioDispatcher) {
+                coroutineContext.ensureActive()
+                lease.invalidationReasonOrNull()?.let { reason ->
+                    return@withContext reason.toRejection()
+                }
+                databaseOperationCoordinator.withDatabaseOperation {
+                    writeMutex.withLock {
                         coroutineContext.ensureActive()
+                        lease.invalidationReasonOrNull()?.let { reason ->
+                            return@withLock reason.toRejection()
+                        }
 
-                        val execution = sessionStore.executeWithVerifiedLease(lease) {
-                            database.runInTransaction(
-                                Callable {
-                                    val business = businessDao.getBusinessByIdSync(sessionBusinessId)
-                                        ?: return@Callable AutoLockSettingsResult.InvalidSession
-                                    val businessStatus = runCatching {
-                                        BusinessStatus.fromStorage(business.businessStatus)
-                                    }.getOrNull()
-                                    if (businessStatus != BusinessStatus.ACTIVE) {
-                                        return@Callable AutoLockSettingsResult.InvalidSession
-                                    }
-                                    if (business.id != trimmedBusinessId) {
-                                        return@Callable AutoLockSettingsResult.TenantMismatch
-                                    }
+                        try {
+                            val nowUtcMillis = utcTimeProvider()
+                            coroutineContext.ensureActive()
 
-                                    val actor = userDao.getUserByIdSync(sessionActorId)
-                                        ?: return@Callable AutoLockSettingsResult.ActorNotActiveOwner
-                                    if (actor.businessId != business.id) {
-                                        return@Callable AutoLockSettingsResult.InvalidSession
-                                    }
-                                    val role = runCatching { UserRole.fromStorage(actor.role) }.getOrNull()
-                                    val status = runCatching { UserStatus.fromStorage(actor.status) }.getOrNull()
-                                    if (role != UserRole.OWNER || status != UserStatus.ACTIVE) {
-                                        return@Callable AutoLockSettingsResult.ActorNotActiveOwner
-                                    }
-
-                                    var resolvedDeviceId: String? = null
-                                    val boundUserSessionId = session.userSessionId?.trim()
-                                    if (boundUserSessionId != null) {
-                                        if (boundUserSessionId.isEmpty()) {
-                                            return@Callable AutoLockSettingsResult.InvalidSession
-                                        }
-                                        val dbSession = userSessionDao.getSessionByIdSync(boundUserSessionId)
+                            val execution = sessionStore.executeWithVerifiedLease(lease) {
+                                database.runInTransaction(
+                                    Callable {
+                                        val business = businessDao.getBusinessByIdSync(sessionBusinessId)
                                             ?: return@Callable AutoLockSettingsResult.InvalidSession
-                                        val dbSessionStatus = runCatching {
-                                            UserSessionStatus.fromStorage(dbSession.status)
+                                        val businessStatus = runCatching {
+                                            BusinessStatus.fromStorage(business.businessStatus)
                                         }.getOrNull()
-                                        if (dbSession.businessId != business.id ||
-                                            dbSession.userId != actor.id ||
-                                            dbSessionStatus != UserSessionStatus.ACTIVE
-                                        ) {
+                                        if (businessStatus != BusinessStatus.ACTIVE) {
                                             return@Callable AutoLockSettingsResult.InvalidSession
                                         }
-                                        resolvedDeviceId = dbSession.deviceId
-                                    }
+                                        if (business.id != trimmedBusinessId) {
+                                            return@Callable AutoLockSettingsResult.TenantMismatch
+                                        }
 
-                                    val existing = settingsDao.getByBusinessIdSync(business.id)
-                                    val updatedEntity = buildUpdatedEntity(existing, business.id, nowUtcMillis)
-                                    if (existing == null) {
-                                        settingsDao.insertSync(updatedEntity)
-                                    } else {
-                                        settingsDao.updateSync(updatedEntity)
-                                    }
-                                    val settingsChanged = existing == null ||
-                                        existing.idleTimeout != updatedEntity.idleTimeout ||
-                                        existing.backgroundTimeout != updatedEntity.backgroundTimeout
-                                    if (settingsChanged) {
-                                        auditLogDao.insertSync(
-                                            AuditLogEntity(
-                                                id = uuidGenerator(),
-                                                businessId = business.id,
-                                                actorUserId = actor.id,
-                                                actorType = AuditActorType.USER.name,
-                                                action = AuditAction.BUSINESS_SECURITY_SETTINGS_UPDATED,
-                                                entityType = AuditEntityType.BUSINESS_SECURITY_SETTINGS,
-                                                entityId = business.id,
-                                                beforeData = existing?.let { prev ->
-                                                    AuditPayloadSerializer.serializeForAction(
+                                        val actor = userDao.getUserByIdSync(sessionActorId)
+                                            ?: return@Callable AutoLockSettingsResult.ActorNotActiveOwner
+                                        if (actor.businessId != business.id) {
+                                            return@Callable AutoLockSettingsResult.InvalidSession
+                                        }
+                                        val role = runCatching { UserRole.fromStorage(actor.role) }.getOrNull()
+                                        val status = runCatching { UserStatus.fromStorage(actor.status) }.getOrNull()
+                                        if (role != UserRole.OWNER || status != UserStatus.ACTIVE) {
+                                            return@Callable AutoLockSettingsResult.ActorNotActiveOwner
+                                        }
+
+                                        var resolvedDeviceId: String? = null
+                                        val boundUserSessionId = session.userSessionId?.trim()
+                                        if (boundUserSessionId != null) {
+                                            if (boundUserSessionId.isEmpty()) {
+                                                return@Callable AutoLockSettingsResult.InvalidSession
+                                            }
+                                            val dbSession = userSessionDao.getSessionByIdSync(boundUserSessionId)
+                                                ?: return@Callable AutoLockSettingsResult.InvalidSession
+                                            val dbSessionStatus = runCatching {
+                                                UserSessionStatus.fromStorage(dbSession.status)
+                                            }.getOrNull()
+                                            if (dbSession.businessId != business.id ||
+                                                dbSession.userId != actor.id ||
+                                                dbSessionStatus != UserSessionStatus.ACTIVE
+                                            ) {
+                                                return@Callable AutoLockSettingsResult.InvalidSession
+                                            }
+                                            resolvedDeviceId = dbSession.deviceId
+                                        }
+
+                                        val existing = settingsDao.getByBusinessIdSync(business.id)
+                                        val updatedEntity = buildUpdatedEntity(existing, business.id, nowUtcMillis)
+                                        if (existing == null) {
+                                            settingsDao.insertSync(updatedEntity)
+                                        } else {
+                                            settingsDao.updateSync(updatedEntity)
+                                        }
+                                        val settingsChanged = existing == null ||
+                                            existing.idleTimeout != updatedEntity.idleTimeout ||
+                                            existing.backgroundTimeout != updatedEntity.backgroundTimeout
+                                        if (settingsChanged) {
+                                            auditLogDao.insertSync(
+                                                AuditLogEntity(
+                                                    id = uuidGenerator(),
+                                                    businessId = business.id,
+                                                    actorUserId = actor.id,
+                                                    actorType = AuditActorType.USER.name,
+                                                    action = AuditAction.BUSINESS_SECURITY_SETTINGS_UPDATED,
+                                                    entityType = AuditEntityType.BUSINESS_SECURITY_SETTINGS,
+                                                    entityId = business.id,
+                                                    beforeData = existing?.let { prev ->
+                                                        AuditPayloadSerializer.serializeForAction(
+                                                            action = AuditAction.BUSINESS_SECURITY_SETTINGS_UPDATED,
+                                                            fields = mapOf(
+                                                                "idle_timeout" to prev.idleTimeout,
+                                                                "background_timeout" to prev.backgroundTimeout
+                                                            )
+                                                        )
+                                                    },
+                                                    afterData = AuditPayloadSerializer.serializeForAction(
                                                         action = AuditAction.BUSINESS_SECURITY_SETTINGS_UPDATED,
                                                         fields = mapOf(
-                                                            "idle_timeout" to prev.idleTimeout,
-                                                            "background_timeout" to prev.backgroundTimeout
+                                                            "idle_timeout" to updatedEntity.idleTimeout,
+                                                            "background_timeout" to updatedEntity.backgroundTimeout
                                                         )
-                                                    )
-                                                },
-                                                afterData = AuditPayloadSerializer.serializeForAction(
-                                                    action = AuditAction.BUSINESS_SECURITY_SETTINGS_UPDATED,
-                                                    fields = mapOf(
-                                                        "idle_timeout" to updatedEntity.idleTimeout,
-                                                        "background_timeout" to updatedEntity.backgroundTimeout
-                                                    )
-                                                ),
-                                                reason = null,
-                                                deviceId = resolveValidatedDeviceIdSync(
-                                                    businessId = business.id,
-                                                    session = session,
-                                                    boundSessionDeviceId = resolvedDeviceId
-                                                ),
-                                                correlationId = null,
-                                                createdAt = nowUtcMillis
+                                                    ),
+                                                    reason = null,
+                                                    deviceId = resolveValidatedDeviceIdSync(
+                                                        businessId = business.id,
+                                                        session = session,
+                                                        boundSessionDeviceId = resolvedDeviceId
+                                                    ),
+                                                    correlationId = null,
+                                                    createdAt = nowUtcMillis
+                                                )
                                             )
-                                        )
+                                        }
+                                        AutoLockSettingsResult.Success(updatedEntity.toDomain())
                                     }
-                                    AutoLockSettingsResult.Success(updatedEntity.toDomain())
-                                }
+                                )
+                            }
+                            when (execution) {
+                                is LeaseExecutionResult.Executed -> execution.value
+                                is LeaseExecutionResult.Invalidated -> execution.reason.toRejection()
+                            }
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            AutoLockSettingsResult.StorageError(
+                                message = "Gagal menyimpan pengaturan auto-lock",
+                                cause = e
                             )
                         }
-                        when (execution) {
-                            is LeaseExecutionResult.Executed -> execution.value
-                            is LeaseExecutionResult.Invalidated -> execution.reason.toRejection()
-                        }
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (e: Exception) {
-                        AutoLockSettingsResult.StorageError(
-                            message = "Gagal menyimpan pengaturan auto-lock",
-                            cause = e
-                        )
                     }
                 }
             }

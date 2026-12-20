@@ -162,7 +162,13 @@ class EmployeeRegistrationAndPinChangeTest {
             database = db,
             sessionStore = sessionStore
         )
-        val settingsRepo = SecuritySettingsRepositoryImpl(db, sessionStore, Dispatchers.IO, timeProvider)
+        val settingsRepo = SecuritySettingsRepositoryImpl(
+            database = db,
+            sessionStore = sessionStore,
+            databaseOperationCoordinator = DatabaseOperationCoordinator(isMainThread = { false }),
+            ioDispatcher = Dispatchers.IO,
+            utcTimeProvider = timeProvider
+        )
         return TestEnv(
             db = db,
             dbFile = dbFile,
