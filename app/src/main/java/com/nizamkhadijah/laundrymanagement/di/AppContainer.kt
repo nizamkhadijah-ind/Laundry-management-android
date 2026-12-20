@@ -7,6 +7,7 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.preferencesDataStoreFile
 import com.nizamkhadijah.laundrymanagement.BuildConfig
 import com.nizamkhadijah.laundrymanagement.data.local.database.AppDatabase
+import com.nizamkhadijah.laundrymanagement.data.local.database.DatabaseOperationCoordinator
 import com.nizamkhadijah.laundrymanagement.debuglicense.DebugH2LicenseFeature
 import com.nizamkhadijah.laundrymanagement.data.repository.AttachmentRepository
 import com.nizamkhadijah.laundrymanagement.data.repository.AttachmentRepositoryImpl
@@ -144,6 +145,10 @@ class AppContainer(context: Context) {
 
     val appLockCoordinator: AppLockCoordinator by lazy {
         AppLockCoordinator()
+    }
+
+    val databaseOperationCoordinator: DatabaseOperationCoordinator by lazy {
+        DatabaseOperationCoordinator()
     }
 
     val businessRepository: BusinessRepository by lazy {
