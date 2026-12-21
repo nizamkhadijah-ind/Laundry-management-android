@@ -462,7 +462,8 @@ class AppContainer(context: Context) {
     val productionStageRepository: ProductionStageRepository by lazy {
         ProductionStageRepositoryImpl(
             database = database,
-            sessionStore = processAuthSessionStore
+            sessionStore = processAuthSessionStore,
+            databaseOperationCoordinator = databaseOperationCoordinator
         )
     }
 

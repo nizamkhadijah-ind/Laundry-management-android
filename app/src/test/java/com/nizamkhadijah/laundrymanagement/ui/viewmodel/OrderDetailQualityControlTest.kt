@@ -287,6 +287,7 @@ class OrderDetailQualityControlTest {
             val stageRepo = ProductionStageRepositoryImpl(
                 database = harness.db,
                 sessionStore = harness.sessionStore,
+                databaseOperationCoordinator = DatabaseOperationCoordinator(isMainThread = { false }),
                 ioDispatcher = testDispatcher,
                 utcTimeProvider = { harness.clockMillis.get() }
             )
@@ -388,6 +389,7 @@ class OrderDetailQualityControlTest {
             val stageRepo = ProductionStageRepositoryImpl(
                 database = harness.db,
                 sessionStore = harness.sessionStore,
+                databaseOperationCoordinator = DatabaseOperationCoordinator(isMainThread = { false }),
                 ioDispatcher = testDispatcher,
                 utcTimeProvider = { harness.clockMillis.get() }
             )

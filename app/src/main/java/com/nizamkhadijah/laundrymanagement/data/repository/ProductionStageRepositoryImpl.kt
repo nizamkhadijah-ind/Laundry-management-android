@@ -4,6 +4,7 @@ import android.database.sqlite.SQLiteException
 import com.nizamkhadijah.laundrymanagement.data.local.dao.RepositoryOnlyDomainCDaoWrite
 import com.nizamkhadijah.laundrymanagement.data.local.dao.RepositoryOnlyDomainCOrderStatusWrite
 import com.nizamkhadijah.laundrymanagement.data.local.database.AppDatabase
+import com.nizamkhadijah.laundrymanagement.data.local.database.DatabaseOperationCoordinator
 import com.nizamkhadijah.laundrymanagement.data.local.entity.ProductionStageEventEntity
 import com.nizamkhadijah.laundrymanagement.domain.model.AuditAction
 import com.nizamkhadijah.laundrymanagement.domain.model.AuditEntityType
@@ -36,6 +37,7 @@ import kotlinx.coroutines.withContext
 class ProductionStageRepositoryImpl(
     private val database: AppDatabase,
     private val sessionStore: ProcessAuthSessionStore,
+    private val databaseOperationCoordinator: DatabaseOperationCoordinator,
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
     private val utcTimeProvider: () -> Long = { System.currentTimeMillis() },
     private val uuidGenerator: () -> String = { UUID.randomUUID().toString() }
@@ -71,42 +73,45 @@ class ProductionStageRepositoryImpl(
 
             withContext(ioDispatcher) {
                 coroutineContext.ensureActive()
-                try {
-                    when (
-                        val execution = sessionStore.executeWithVerifiedLease(lease) {
-                            database.runInTransaction(
-                                Callable {
-                                    val auth = DomainCRepositorySupport.validateActorAndPermissionInTxSync(
-                                        database = database,
-                                        session = session,
-                                        requiredAnyOfPermissions = setOf(PermissionCode.PRODUCTION_QUEUE_VIEW)
-                                    )
-                                    if (auth is DomainCActorAuthResult.Denied) {
-                                        return@Callable ProductionQueueResult.AuthorizationFailure(auth.reason, auth.message)
+                databaseOperationCoordinator.withDatabaseOperation {
+                    coroutineContext.ensureActive()
+                    try {
+                        when (
+                            val execution = sessionStore.executeWithVerifiedLease(lease) {
+                                database.runInTransaction(
+                                    Callable {
+                                        val auth = DomainCRepositorySupport.validateActorAndPermissionInTxSync(
+                                            database = database,
+                                            session = session,
+                                            requiredAnyOfPermissions = setOf(PermissionCode.PRODUCTION_QUEUE_VIEW)
+                                        )
+                                        if (auth is DomainCActorAuthResult.Denied) {
+                                            return@Callable ProductionQueueResult.AuthorizationFailure(auth.reason, auth.message)
+                                        }
+                                        val businessId = (auth as DomainCActorAuthResult.Authorized).business.id
+                                        val rows = stageDao.listQueueSync(
+                                            businessId = businessId,
+                                            statusFilter = statusFilter?.name,
+                                            stageCodeFilter = normalizedStageFilter,
+                                            limit = safeLimit,
+                                            offset = safeOffset
+                                        )
+                                        ProductionQueueResult.Success(rows.map { it.toDomain() })
                                     }
-                                    val businessId = (auth as DomainCActorAuthResult.Authorized).business.id
-                                    val rows = stageDao.listQueueSync(
-                                        businessId = businessId,
-                                        statusFilter = statusFilter?.name,
-                                        stageCodeFilter = normalizedStageFilter,
-                                        limit = safeLimit,
-                                        offset = safeOffset
-                                    )
-                                    ProductionQueueResult.Success(rows.map { it.toDomain() })
-                                }
+                                )
+                            }
+                        ) {
+                            is LeaseExecutionResult.Executed -> execution.value
+                            is LeaseExecutionResult.Invalidated -> ProductionQueueResult.AuthorizationFailure(
+                                reason = mapInvalidationReason(execution.reason),
+                                message = "Sesi berakhir atau digantikan."
                             )
                         }
-                    ) {
-                        is LeaseExecutionResult.Executed -> execution.value
-                        is LeaseExecutionResult.Invalidated -> ProductionQueueResult.AuthorizationFailure(
-                            reason = mapInvalidationReason(execution.reason),
-                            message = "Sesi berakhir atau digantikan."
-                        )
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        ProductionQueueResult.DatabaseError("Gagal memuat antrean tahapan produksi.", e)
                     }
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    ProductionQueueResult.DatabaseError("Gagal memuat antrean tahapan produksi.", e)
                 }
             }
         } finally {
@@ -133,46 +138,49 @@ class ProductionStageRepositoryImpl(
             }
             withContext(ioDispatcher) {
                 coroutineContext.ensureActive()
-                try {
-                    when (
-                        val execution = sessionStore.executeWithVerifiedLease(lease) {
-                            database.runInTransaction(
-                                Callable {
-                                    val auth = DomainCRepositorySupport.validateActorAndPermissionInTxSync(
-                                        database = database,
-                                        session = session,
-                                        requiredAnyOfPermissions = setOf(PermissionCode.PRODUCTION_QUEUE_VIEW)
-                                    )
-                                    if (auth is DomainCActorAuthResult.Denied) {
-                                        return@Callable OrderProductionDetailResult.AuthorizationFailure(auth.reason, auth.message)
+                databaseOperationCoordinator.withDatabaseOperation {
+                    coroutineContext.ensureActive()
+                    try {
+                        when (
+                            val execution = sessionStore.executeWithVerifiedLease(lease) {
+                                database.runInTransaction(
+                                    Callable {
+                                        val auth = DomainCRepositorySupport.validateActorAndPermissionInTxSync(
+                                            database = database,
+                                            session = session,
+                                            requiredAnyOfPermissions = setOf(PermissionCode.PRODUCTION_QUEUE_VIEW)
+                                        )
+                                        if (auth is DomainCActorAuthResult.Denied) {
+                                            return@Callable OrderProductionDetailResult.AuthorizationFailure(auth.reason, auth.message)
+                                        }
+                                        val businessId = (auth as DomainCActorAuthResult.Authorized).business.id
+                                        val order = orderDao.getByIdInBusinessSync(businessId, trimmedOrderId)
+                                            ?: return@Callable OrderProductionDetailResult.NotFound
+                                        val stages = stageDao.listByOrderSync(businessId, trimmedOrderId).map { it.toDomain() }
+                                        val events = stageEventDao.listByOrderSync(businessId, trimmedOrderId)
+                                            .map { it.toDomain() }
+                                            .groupBy { it.orderItemProductionStageId }
+                                        OrderProductionDetailResult.Success(
+                                            orderId = order.id,
+                                            orderStatus = OrderStatus.fromStorage(order.orderStatus),
+                                            stages = stages,
+                                            eventsByStageId = events
+                                        )
                                     }
-                                    val businessId = (auth as DomainCActorAuthResult.Authorized).business.id
-                                    val order = orderDao.getByIdInBusinessSync(businessId, trimmedOrderId)
-                                        ?: return@Callable OrderProductionDetailResult.NotFound
-                                    val stages = stageDao.listByOrderSync(businessId, trimmedOrderId).map { it.toDomain() }
-                                    val events = stageEventDao.listByOrderSync(businessId, trimmedOrderId)
-                                        .map { it.toDomain() }
-                                        .groupBy { it.orderItemProductionStageId }
-                                    OrderProductionDetailResult.Success(
-                                        orderId = order.id,
-                                        orderStatus = OrderStatus.fromStorage(order.orderStatus),
-                                        stages = stages,
-                                        eventsByStageId = events
-                                    )
-                                }
+                                )
+                            }
+                        ) {
+                            is LeaseExecutionResult.Executed -> execution.value
+                            is LeaseExecutionResult.Invalidated -> OrderProductionDetailResult.AuthorizationFailure(
+                                reason = mapInvalidationReason(execution.reason),
+                                message = "Sesi berakhir atau digantikan."
                             )
                         }
-                    ) {
-                        is LeaseExecutionResult.Executed -> execution.value
-                        is LeaseExecutionResult.Invalidated -> OrderProductionDetailResult.AuthorizationFailure(
-                            reason = mapInvalidationReason(execution.reason),
-                            message = "Sesi berakhir atau digantikan."
-                        )
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        OrderProductionDetailResult.DatabaseError("Gagal memuat detail tahapan produksi pesanan.", e)
                     }
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    OrderProductionDetailResult.DatabaseError("Gagal memuat detail tahapan produksi pesanan.", e)
                 }
             }
         } finally {
@@ -246,13 +254,16 @@ class ProductionStageRepositoryImpl(
                 )
             }
 
-            writeMutex.withLock {
-                withContext(ioDispatcher) {
+            withContext(ioDispatcher) {
+                coroutineContext.ensureActive()
+                databaseOperationCoordinator.withDatabaseOperation {
                     coroutineContext.ensureActive()
-                    try {
-                        val execution = sessionStore.executeWithVerifiedLease(lease) {
-                            database.runInTransaction(
-                                Callable {
+                    writeMutex.withLock {
+                        coroutineContext.ensureActive()
+                        try {
+                            val execution = sessionStore.executeWithVerifiedLease(lease) {
+                                database.runInTransaction(
+                                    Callable {
                                         val requiredPerm = if (targetTransition == TransitionMode.REOPEN) {
                                             PermissionCode.PRODUCTION_STAGE_REOPEN
                                         } else {
@@ -446,12 +457,13 @@ class ProductionStageRepositoryImpl(
                                 message = "Sesi berakhir atau digantikan sebelum menyimpan transisi tahapan."
                             )
                         }
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (e: SQLiteException) {
-                        StageTransitionResult.DatabaseError("Gagal memperbarui tahapan produksi.", e)
-                    } catch (e: Exception) {
-                        StageTransitionResult.DatabaseError("Terjadi kesalahan saat mengubah status tahapan.", e)
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: SQLiteException) {
+                            StageTransitionResult.DatabaseError("Gagal memperbarui tahapan produksi.", e)
+                        } catch (e: Exception) {
+                            StageTransitionResult.DatabaseError("Terjadi kesalahan saat mengubah status tahapan.", e)
+                        }
                     }
                 }
             }

@@ -153,6 +153,7 @@ class OrderDetailHandoverTest {
         val stageRepo = ProductionStageRepositoryImpl(
             database = h.db,
             sessionStore = h.sessionStore,
+            databaseOperationCoordinator = DatabaseOperationCoordinator(isMainThread = { false }),
             ioDispatcher = testDispatcher,
             utcTimeProvider = { h.clockMillis.get() }
         )
