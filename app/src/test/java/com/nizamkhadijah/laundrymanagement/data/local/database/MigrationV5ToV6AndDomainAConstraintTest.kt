@@ -290,7 +290,11 @@ class MigrationV5ToV6AndDomainAConstraintTest {
                 assertEquals("NEVER", settings.backgroundTimeout)
 
                 // Existing PIN verification still succeeds after migration
-                val userRepo = UserRepositoryImpl(upgraded.userDao(), fastHasher)
+                val userRepo = UserRepositoryImpl(
+                    upgraded.userDao(),
+                    DatabaseOperationCoordinator(isMainThread = { false }),
+                    fastHasher
+                )
                 val ownerPinCheck = userRepo.verifyUserPin(ownerId, "123456")
                 assertTrue(ownerPinCheck is PinVerificationResult.Verified)
                 val empPinCheck = userRepo.verifyUserPin(empActiveId, "654321")

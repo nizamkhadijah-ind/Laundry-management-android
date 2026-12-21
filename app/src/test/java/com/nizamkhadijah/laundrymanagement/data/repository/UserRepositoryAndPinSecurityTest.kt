@@ -74,6 +74,7 @@ class UserRepositoryAndPinSecurityTest {
         )
         userRepository = UserRepositoryImpl(
             userDao = userDao,
+            databaseOperationCoordinator = DatabaseOperationCoordinator(isMainThread = { false }),
             pinHasher = pinHasher,
             ioDispatcher = Dispatchers.IO,
             utcTimeProvider = { clockMillis.get() }
@@ -152,6 +153,7 @@ class UserRepositoryAndPinSecurityTest {
             )
             val userRepo1 = UserRepositoryImpl(
                 userDao = dbFirst.userDao(),
+                databaseOperationCoordinator = DatabaseOperationCoordinator(isMainThread = { false }),
                 ioDispatcher = Dispatchers.IO,
                 utcTimeProvider = { 1_735_689_601_000L }
             )
@@ -175,6 +177,7 @@ class UserRepositoryAndPinSecurityTest {
             try {
                 val userRepo2 = UserRepositoryImpl(
                     userDao = dbSecond.userDao(),
+                    databaseOperationCoordinator = DatabaseOperationCoordinator(isMainThread = { false }),
                     ioDispatcher = Dispatchers.IO
                 )
                 val restored = (userRepo2.getUserById(owner.id) as UserResult.Success).data
@@ -395,11 +398,13 @@ class UserRepositoryAndPinSecurityTest {
                 )
                 val userRepoA = UserRepositoryImpl(
                     userDao = sharedDb.userDao(),
+                    databaseOperationCoordinator = DatabaseOperationCoordinator(isMainThread = { false }),
                     pinHasher = testFastHasher,
                     ioDispatcher = Dispatchers.IO
                 )
                 val userRepoB = UserRepositoryImpl(
                     userDao = sharedDb.userDao(),
+                    databaseOperationCoordinator = DatabaseOperationCoordinator(isMainThread = { false }),
                     pinHasher = testFastHasher,
                     ioDispatcher = Dispatchers.IO
                 )
@@ -730,8 +735,18 @@ class UserRepositoryAndPinSecurityTest {
             )
             dbFirst.userDao().insert(inactiveOwner)
 
-            val repoA = UserRepositoryImpl(userDao = dbFirst.userDao(), pinHasher = fastHasher, ioDispatcher = Dispatchers.IO)
-            val repoB = UserRepositoryImpl(userDao = dbFirst.userDao(), pinHasher = fastHasher, ioDispatcher = Dispatchers.IO)
+            val repoA = UserRepositoryImpl(
+                userDao = dbFirst.userDao(),
+                databaseOperationCoordinator = DatabaseOperationCoordinator(isMainThread = { false }),
+                pinHasher = fastHasher,
+                ioDispatcher = Dispatchers.IO
+            )
+            val repoB = UserRepositoryImpl(
+                userDao = dbFirst.userDao(),
+                databaseOperationCoordinator = DatabaseOperationCoordinator(isMainThread = { false }),
+                pinHasher = fastHasher,
+                ioDispatcher = Dispatchers.IO
+            )
 
             val gate = CompletableDeferred<Unit>()
             val callA = async(Dispatchers.IO) {
@@ -770,6 +785,7 @@ class UserRepositoryAndPinSecurityTest {
             try {
                 val repoReopened = UserRepositoryImpl(
                     userDao = dbReopened.userDao(),
+                    databaseOperationCoordinator = DatabaseOperationCoordinator(isMainThread = { false }),
                     pinHasher = fastHasher,
                     ioDispatcher = Dispatchers.IO
                 )

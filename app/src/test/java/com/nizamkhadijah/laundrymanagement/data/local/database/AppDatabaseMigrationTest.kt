@@ -1205,7 +1205,11 @@ class AppDatabaseMigrationTest {
                 assertEquals(0, migratedLegacyEmp.mustChangePin)
 
                 // Domain layer reports mustChangePin = false for both legacy accounts
-                val userRepo = UserRepositoryImpl(upgradedDb.userDao(), fastHasher)
+                val userRepo = UserRepositoryImpl(
+                    upgradedDb.userDao(),
+                    DatabaseOperationCoordinator(isMainThread = { false }),
+                    fastHasher
+                )
                 val ownerDomain = (userRepo.getUserById(ownerId) as UserResult.Success).data!!
                 val empDomain = (userRepo.getUserById(legacyEmployeeId) as UserResult.Success).data!!
                 assertFalse(ownerDomain.mustChangePin)

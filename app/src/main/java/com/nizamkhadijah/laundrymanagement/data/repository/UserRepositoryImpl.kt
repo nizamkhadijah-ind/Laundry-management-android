@@ -3,6 +3,7 @@ package com.nizamkhadijah.laundrymanagement.data.repository
 import com.nizamkhadijah.laundrymanagement.data.local.dao.CreateInitialOwnerDaoOutcome
 import com.nizamkhadijah.laundrymanagement.data.local.dao.UserDao
 import com.nizamkhadijah.laundrymanagement.data.local.database.AppDatabase
+import com.nizamkhadijah.laundrymanagement.data.local.database.DatabaseOperationCoordinator
 import com.nizamkhadijah.laundrymanagement.data.local.entity.AuditLogEntity
 import com.nizamkhadijah.laundrymanagement.data.local.entity.UserEntity
 import com.nizamkhadijah.laundrymanagement.domain.model.AuditAction
@@ -45,8 +46,32 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
+/**
+ * Implements [UserRepository] with mandatory [DatabaseOperationCoordinator]
+ * admission control for all 10 suspending database operations (M6-01B-09).
+ *
+ * Lock orders:
+ * - [getUserById], [getPrimaryBusinessOwner]:
+ *   `ioDispatcher -> ensureActive -> DB lease -> try/catch DAO read`.
+ * - [verifyUserPin]:
+ *   input validation -> `ioDispatcher -> ensureActive -> DB lease (DAO read only)` ->
+ *   release DB lease -> PIN status & PBKDF2 verification outside DB lease.
+ * - [createInitialOwner]:
+ *   PIN validation -> `createOwnerMutex -> ioDispatcher -> ensureActive -> hashPin (outside DB lease) -> ensureActive -> DB lease -> try/catch createInitialOwnerIfAbsent`.
+ * - [getEmployeesForCurrentBusiness]:
+ *   `sessionStore.acquireMutationLease -> in-memory session check -> ioDispatcher -> ensureActive/invalidation -> DB lease -> try/catch (owner validation tx + DAO read)`.
+ * - [createEmployee], [updateEmployee], [updateEmployeeStatus], [resetEmployeePin], [changeTemporaryPinOnFirstLogin]:
+ *   input validation -> `sessionStore.acquireMutationLease -> in-memory session check -> ioDispatcher -> ensureActive/invalidation -> DB lease -> writeMutex -> ensureActive/invalidation -> try/catch (pre-check where applicable -> executeWithVerifiedLease -> Room tx)`.
+ *
+ * [withDatabaseOperation] sits outside `try/catch` blocks so `DatabaseMaintenanceInProgressException`
+ * propagates directly to callers instead of being mapped to domain `DatabaseError`.
+ *
+ * NOTE: [observeUsers] and [observeEmployees] return reactive Room `Flow`s and are intentionally
+ * NOT modified in M6-01B-09; Flow maintenance gating belongs to a centralized Flow strategy milestone.
+ */
 class UserRepositoryImpl(
     private val userDao: UserDao,
+    private val databaseOperationCoordinator: DatabaseOperationCoordinator,
     private val pinHasher: PinHasher = PinHasher(),
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
     private val utcTimeProvider: () -> Long = { System.currentTimeMillis() },
@@ -68,33 +93,37 @@ class UserRepositoryImpl(
 
         return createOwnerMutex.withLock {
             withContext(ioDispatcher) {
-                try {
-                    val hashedPin = pinHasher.hashPin(pin)
-                    val nowUtcMillis = utcTimeProvider()
-                    val outcome = userDao.createInitialOwnerIfAbsent(
-                        userId = uuidGenerator(),
-                        pinHash = hashedPin.pinHash,
-                        pinSalt = hashedPin.pinSalt,
-                        createdAtUtcMillis = nowUtcMillis
-                    )
-                    when (outcome) {
-                        is CreateInitialOwnerDaoOutcome.Created -> {
-                            UserResult.Success(outcome.user.toDomain())
+                coroutineContext.ensureActive()
+                val hashedPin = pinHasher.hashPin(pin)
+                coroutineContext.ensureActive()
+                databaseOperationCoordinator.withDatabaseOperation {
+                    try {
+                        val nowUtcMillis = utcTimeProvider()
+                        val outcome = userDao.createInitialOwnerIfAbsent(
+                            userId = uuidGenerator(),
+                            pinHash = hashedPin.pinHash,
+                            pinSalt = hashedPin.pinSalt,
+                            createdAtUtcMillis = nowUtcMillis
+                        )
+                        when (outcome) {
+                            is CreateInitialOwnerDaoOutcome.Created -> {
+                                UserResult.Success(outcome.user.toDomain())
+                            }
+                            CreateInitialOwnerDaoOutcome.PrimaryBusinessNotFound -> {
+                                UserResult.PrimaryBusinessNotFound
+                            }
+                            CreateInitialOwnerDaoOutcome.OwnerAlreadyExists -> {
+                                UserResult.OwnerAlreadyExists
+                            }
                         }
-                        CreateInitialOwnerDaoOutcome.PrimaryBusinessNotFound -> {
-                            UserResult.PrimaryBusinessNotFound
-                        }
-                        CreateInitialOwnerDaoOutcome.OwnerAlreadyExists -> {
-                            UserResult.OwnerAlreadyExists
-                        }
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        UserResult.DatabaseError(
+                            message = "Gagal membuat akun pemilik lokal",
+                            cause = e
+                        )
                     }
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    UserResult.DatabaseError(
-                        message = "Gagal membuat akun pemilik lokal",
-                        cause = e
-                    )
                 }
             }
         }
@@ -111,10 +140,27 @@ class UserRepositoryImpl(
         }
 
         return withContext(ioDispatcher) {
-            try {
-                val userEntity = userDao.getUserById(trimmedUserId)
-                    ?: return@withContext PinVerificationResult.UserNotFound
+            coroutineContext.ensureActive()
+            val userRead = databaseOperationCoordinator.withDatabaseOperation {
+                try {
+                    Pair<UserEntity?, Exception?>(userDao.getUserById(trimmedUserId), null)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    Pair<UserEntity?, Exception?>(null, e)
+                }
+            }
+            if (userRead.second != null) {
+                return@withContext PinVerificationResult.DatabaseError(
+                    message = "Gagal memverifikasi PIN pengguna",
+                    cause = userRead.second!!
+                )
+            }
 
+            val userEntity = userRead.first
+                ?: return@withContext PinVerificationResult.UserNotFound
+
+            try {
                 val userStatus = UserStatus.fromStorage(userEntity.status)
                 if (userStatus != UserStatus.ACTIVE) {
                     return@withContext PinVerificationResult.UserInactive
@@ -158,37 +204,43 @@ class UserRepositoryImpl(
         }
 
         return withContext(ioDispatcher) {
-            try {
-                UserResult.Success(userDao.getUserById(trimmedUserId)?.toDomain())
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                UserResult.DatabaseError(
-                    message = "Gagal membaca data pengguna lokal",
-                    cause = e
-                )
+            coroutineContext.ensureActive()
+            databaseOperationCoordinator.withDatabaseOperation {
+                try {
+                    UserResult.Success(userDao.getUserById(trimmedUserId)?.toDomain())
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    UserResult.DatabaseError(
+                        message = "Gagal membaca data pengguna lokal",
+                        cause = e
+                    )
+                }
             }
         }
     }
 
     override suspend fun getPrimaryBusinessOwner(): UserResult<User?> {
         return withContext(ioDispatcher) {
-            try {
-                val business = userDao.getPrimaryBusinessForOwnerSetup()
-                    ?: return@withContext UserResult.Success(null)
-                val owner = userDao.getUsersByRoleAndStatus(
-                    businessId = business.id,
-                    role = UserRole.OWNER.name,
-                    status = UserStatus.ACTIVE.name
-                ).firstOrNull()
-                UserResult.Success(owner?.toDomain())
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                UserResult.DatabaseError(
-                    message = "Gagal membaca data pemilik usaha lokal",
-                    cause = e
-                )
+            coroutineContext.ensureActive()
+            databaseOperationCoordinator.withDatabaseOperation {
+                try {
+                    val business = userDao.getPrimaryBusinessForOwnerSetup()
+                        ?: return@withDatabaseOperation UserResult.Success(null)
+                    val owner = userDao.getUsersByRoleAndStatus(
+                        businessId = business.id,
+                        role = UserRole.OWNER.name,
+                        status = UserStatus.ACTIVE.name
+                    ).firstOrNull()
+                    UserResult.Success(owner?.toDomain())
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    UserResult.DatabaseError(
+                        message = "Gagal membaca data pemilik usaha lokal",
+                        cause = e
+                    )
+                }
             }
         }
     }
@@ -222,31 +274,36 @@ class UserRepositoryImpl(
                 return EmployeeCreationResult.InvalidSession
             }
 
-            writeMutex.withLock {
-                withContext(ioDispatcher) {
-                    coroutineContext.ensureActive()
-                    lease.invalidationReasonOrNull()?.let { reason ->
-                        return@withContext reason.toCreationRejection()
-                    }
-
-                    try {
-                        val preCheckFailure = db.runInTransaction(
-                            Callable {
-                                validateActiveOwnerSessionSync(db, session)
-                            }
-                        )
-                        lease.invalidationReasonOrNull()?.let { reason ->
-                            return@withContext reason.toCreationRejection()
-                        }
-                        if (preCheckFailure != null) {
-                            return@withContext preCheckFailure.toCreationRejection()
-                        }
-
-                        val temporaryPin = pinHasher.generateTemporarySixDigitPin()
-                        val hashedPin = pinHasher.hashPin(temporaryPin)
-                        val employeeId = uuidGenerator()
-                        val nowUtcMillis = utcTimeProvider()
+            withContext(ioDispatcher) {
+                coroutineContext.ensureActive()
+                lease.invalidationReasonOrNull()?.let { reason ->
+                    return@withContext reason.toCreationRejection()
+                }
+                databaseOperationCoordinator.withDatabaseOperation {
+                    writeMutex.withLock {
                         coroutineContext.ensureActive()
+                        lease.invalidationReasonOrNull()?.let { reason ->
+                            return@withLock reason.toCreationRejection()
+                        }
+
+                        try {
+                            val preCheckFailure = db.runInTransaction(
+                                Callable {
+                                    validateActiveOwnerSessionSync(db, session)
+                                }
+                            )
+                            lease.invalidationReasonOrNull()?.let { reason ->
+                                return@withLock reason.toCreationRejection()
+                            }
+                            if (preCheckFailure != null) {
+                                return@withLock preCheckFailure.toCreationRejection()
+                            }
+
+                            val temporaryPin = pinHasher.generateTemporarySixDigitPin()
+                            val hashedPin = pinHasher.hashPin(temporaryPin)
+                            val employeeId = uuidGenerator()
+                            val nowUtcMillis = utcTimeProvider()
+                            coroutineContext.ensureActive()
 
                         when (
                             val execution = store.executeWithVerifiedLease(lease) {
@@ -310,13 +367,14 @@ class UserRepositoryImpl(
                             is LeaseExecutionResult.Executed -> execution.value
                             is LeaseExecutionResult.Invalidated -> execution.reason.toCreationRejection()
                         }
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (e: Exception) {
-                        EmployeeCreationResult.DatabaseError(
-                            message = "Gagal mendaftarkan akun karyawan ke database lokal",
-                            cause = e
-                        )
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            EmployeeCreationResult.DatabaseError(
+                                message = "Gagal mendaftarkan akun karyawan ke database lokal",
+                                cause = e
+                            )
+                        }
                     }
                 }
             }
@@ -356,16 +414,21 @@ class UserRepositoryImpl(
                 return EmployeeUpdateResult.InvalidSession
             }
 
-            writeMutex.withLock {
-                withContext(ioDispatcher) {
-                    coroutineContext.ensureActive()
-                    lease.invalidationReasonOrNull()?.let { reason ->
-                        return@withContext reason.toUpdateRejection()
-                    }
-
-                    try {
-                        val nowUtcMillis = utcTimeProvider()
+            withContext(ioDispatcher) {
+                coroutineContext.ensureActive()
+                lease.invalidationReasonOrNull()?.let { reason ->
+                    return@withContext reason.toUpdateRejection()
+                }
+                databaseOperationCoordinator.withDatabaseOperation {
+                    writeMutex.withLock {
                         coroutineContext.ensureActive()
+                        lease.invalidationReasonOrNull()?.let { reason ->
+                            return@withLock reason.toUpdateRejection()
+                        }
+
+                        try {
+                            val nowUtcMillis = utcTimeProvider()
+                            coroutineContext.ensureActive()
 
                         when (
                             val execution = store.executeWithVerifiedLease(lease) {
@@ -439,13 +502,14 @@ class UserRepositoryImpl(
                             is LeaseExecutionResult.Executed -> execution.value
                             is LeaseExecutionResult.Invalidated -> execution.reason.toUpdateRejection()
                         }
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (e: Exception) {
-                        EmployeeUpdateResult.DatabaseError(
-                            message = "Gagal memperbarui profil karyawan",
-                            cause = e
-                        )
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            EmployeeUpdateResult.DatabaseError(
+                                message = "Gagal memperbarui profil karyawan",
+                                cause = e
+                            )
+                        }
                     }
                 }
             }
@@ -476,16 +540,21 @@ class UserRepositoryImpl(
                 return EmployeeStatusUpdateResult.InvalidSession
             }
 
-            writeMutex.withLock {
-                withContext(ioDispatcher) {
-                    coroutineContext.ensureActive()
-                    lease.invalidationReasonOrNull()?.let { reason ->
-                        return@withContext reason.toStatusUpdateRejection()
-                    }
-
-                    try {
-                        val nowUtcMillis = utcTimeProvider()
+            withContext(ioDispatcher) {
+                coroutineContext.ensureActive()
+                lease.invalidationReasonOrNull()?.let { reason ->
+                    return@withContext reason.toStatusUpdateRejection()
+                }
+                databaseOperationCoordinator.withDatabaseOperation {
+                    writeMutex.withLock {
                         coroutineContext.ensureActive()
+                        lease.invalidationReasonOrNull()?.let { reason ->
+                            return@withLock reason.toStatusUpdateRejection()
+                        }
+
+                        try {
+                            val nowUtcMillis = utcTimeProvider()
+                            coroutineContext.ensureActive()
 
                         when (
                             val execution = store.executeWithVerifiedLease(lease) {
@@ -573,13 +642,14 @@ class UserRepositoryImpl(
                             is LeaseExecutionResult.Executed -> execution.value
                             is LeaseExecutionResult.Invalidated -> execution.reason.toStatusUpdateRejection()
                         }
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (e: Exception) {
-                        EmployeeStatusUpdateResult.DatabaseError(
-                            message = "Gagal memperbarui status karyawan",
-                            cause = e
-                        )
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            EmployeeStatusUpdateResult.DatabaseError(
+                                message = "Gagal memperbarui status karyawan",
+                                cause = e
+                            )
+                        }
                     }
                 }
             }
@@ -607,42 +677,47 @@ class UserRepositoryImpl(
                 return EmployeePinResetResult.InvalidSession
             }
 
-            writeMutex.withLock {
-                withContext(ioDispatcher) {
-                    coroutineContext.ensureActive()
-                    lease.invalidationReasonOrNull()?.let { reason ->
-                        return@withContext reason.toPinResetRejection()
-                    }
-
-                    try {
-                        val preCheckRejection = db.runInTransaction(
-                            Callable {
-                                validateActiveOwnerSessionSync(db, session)?.let { failure ->
-                                    return@Callable failure.toPinResetRejection()
-                                }
-                                val target = db.userDao().getUserByIdSync(trimmedTargetId)
-                                    ?: return@Callable EmployeePinResetResult.TargetUserNotFound
-                                if (target.businessId != sessionBusinessId) {
-                                    return@Callable EmployeePinResetResult.TenantMismatch
-                                }
-                                val targetRole = runCatching { UserRole.fromStorage(target.role) }.getOrNull()
-                                if (targetRole != UserRole.EMPLOYEE) {
-                                    return@Callable EmployeePinResetResult.TargetNotEmployee
-                                }
-                                null
-                            }
-                        )
-                        lease.invalidationReasonOrNull()?.let { reason ->
-                            return@withContext reason.toPinResetRejection()
-                        }
-                        if (preCheckRejection != null) {
-                            return@withContext preCheckRejection
-                        }
-
-                        val temporaryPin = pinHasher.generateTemporarySixDigitPin()
-                        val hashedPin = pinHasher.hashPin(temporaryPin)
-                        val nowUtcMillis = utcTimeProvider()
+            withContext(ioDispatcher) {
+                coroutineContext.ensureActive()
+                lease.invalidationReasonOrNull()?.let { reason ->
+                    return@withContext reason.toPinResetRejection()
+                }
+                databaseOperationCoordinator.withDatabaseOperation {
+                    writeMutex.withLock {
                         coroutineContext.ensureActive()
+                        lease.invalidationReasonOrNull()?.let { reason ->
+                            return@withLock reason.toPinResetRejection()
+                        }
+
+                        try {
+                            val preCheckRejection = db.runInTransaction(
+                                Callable {
+                                    validateActiveOwnerSessionSync(db, session)?.let { failure ->
+                                        return@Callable failure.toPinResetRejection()
+                                    }
+                                    val target = db.userDao().getUserByIdSync(trimmedTargetId)
+                                        ?: return@Callable EmployeePinResetResult.TargetUserNotFound
+                                    if (target.businessId != sessionBusinessId) {
+                                        return@Callable EmployeePinResetResult.TenantMismatch
+                                    }
+                                    val targetRole = runCatching { UserRole.fromStorage(target.role) }.getOrNull()
+                                    if (targetRole != UserRole.EMPLOYEE) {
+                                        return@Callable EmployeePinResetResult.TargetNotEmployee
+                                    }
+                                    null
+                                }
+                            )
+                            lease.invalidationReasonOrNull()?.let { reason ->
+                                return@withLock reason.toPinResetRejection()
+                            }
+                            if (preCheckRejection != null) {
+                                return@withLock preCheckRejection
+                            }
+
+                            val temporaryPin = pinHasher.generateTemporarySixDigitPin()
+                            val hashedPin = pinHasher.hashPin(temporaryPin)
+                            val nowUtcMillis = utcTimeProvider()
+                            coroutineContext.ensureActive()
 
                         when (
                             val execution = store.executeWithVerifiedLease(lease) {
@@ -726,13 +801,14 @@ class UserRepositoryImpl(
                             is LeaseExecutionResult.Executed -> execution.value
                             is LeaseExecutionResult.Invalidated -> execution.reason.toPinResetRejection()
                         }
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (e: Exception) {
-                        EmployeePinResetResult.DatabaseError(
-                            message = "Gagal mereset PIN sementara karyawan",
-                            cause = e
-                        )
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            EmployeePinResetResult.DatabaseError(
+                                message = "Gagal mereset PIN sementara karyawan",
+                                cause = e
+                            )
+                        }
                     }
                 }
             }
@@ -757,25 +833,30 @@ class UserRepositoryImpl(
 
             withContext(ioDispatcher) {
                 coroutineContext.ensureActive()
-                try {
-                    val failure = db.runInTransaction(
-                        Callable { validateActiveOwnerSessionSync(db, session) }
-                    )
-                    lease.invalidationReasonOrNull()?.let { reason ->
-                        return@withContext reason.toListRejection()
+                lease.invalidationReasonOrNull()?.let { reason ->
+                    return@withContext reason.toListRejection()
+                }
+                databaseOperationCoordinator.withDatabaseOperation {
+                    try {
+                        val failure = db.runInTransaction(
+                            Callable { validateActiveOwnerSessionSync(db, session) }
+                        )
+                        lease.invalidationReasonOrNull()?.let { reason ->
+                            return@withDatabaseOperation reason.toListRejection()
+                        }
+                        if (failure != null) {
+                            return@withDatabaseOperation failure.toListRejection()
+                        }
+                        val employees = userDao.getEmployeesByBusiness(sessionBusinessId).map { it.toDomain() }
+                        EmployeeListResult.Success(employees)
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        EmployeeListResult.DatabaseError(
+                            message = "Gagal membaca daftar karyawan",
+                            cause = e
+                        )
                     }
-                    if (failure != null) {
-                        return@withContext failure.toListRejection()
-                    }
-                    val employees = userDao.getEmployeesByBusiness(sessionBusinessId).map { it.toDomain() }
-                    EmployeeListResult.Success(employees)
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    EmployeeListResult.DatabaseError(
-                        message = "Gagal membaca daftar karyawan",
-                        cause = e
-                    )
                 }
             }
         } finally {
@@ -815,42 +896,47 @@ class UserRepositoryImpl(
                 return FirstLoginPinChangeResult.InvalidSession
             }
 
-            writeMutex.withLock {
-                withContext(ioDispatcher) {
-                    coroutineContext.ensureActive()
-                    lease.invalidationReasonOrNull()?.let { reason ->
-                        return@withContext reason.toPinChangeRejection()
-                    }
-
-                    try {
-                        val preCheck = db.runInTransaction(
-                            Callable {
-                                validateSelfPinChangeSessionSync(db, session)
-                            }
-                        )
-                        lease.invalidationReasonOrNull()?.let { reason ->
-                            return@withContext reason.toPinChangeRejection()
-                        }
-                        if (preCheck is SelfPinValidation.Rejected) {
-                            return@withContext preCheck.result
-                        }
-                        val currentEntity = (preCheck as SelfPinValidation.Valid).user
-
-                        val tempPinOutcome = pinHasher.verifyPin(
-                            pin = newPin,
-                            storedPinHash = currentEntity.pinHash,
-                            storedPinSalt = currentEntity.pinSalt
-                        )
-                        if (
-                            tempPinOutcome == PinHashVerificationOutcome.Match ||
-                            tempPinOutcome == PinHashVerificationOutcome.ReauthenticationUpgradeRequired
-                        ) {
-                            return@withContext FirstLoginPinChangeResult.SameAsTemporaryPin
-                        }
-
-                        val newHashed = pinHasher.hashPin(newPin)
-                        val nowUtcMillis = utcTimeProvider()
+            withContext(ioDispatcher) {
+                coroutineContext.ensureActive()
+                lease.invalidationReasonOrNull()?.let { reason ->
+                    return@withContext reason.toPinChangeRejection()
+                }
+                databaseOperationCoordinator.withDatabaseOperation {
+                    writeMutex.withLock {
                         coroutineContext.ensureActive()
+                        lease.invalidationReasonOrNull()?.let { reason ->
+                            return@withLock reason.toPinChangeRejection()
+                        }
+
+                        try {
+                            val preCheck = db.runInTransaction(
+                                Callable {
+                                    validateSelfPinChangeSessionSync(db, session)
+                                }
+                            )
+                            lease.invalidationReasonOrNull()?.let { reason ->
+                                return@withLock reason.toPinChangeRejection()
+                            }
+                            if (preCheck is SelfPinValidation.Rejected) {
+                                return@withLock preCheck.result
+                            }
+                            val currentEntity = (preCheck as SelfPinValidation.Valid).user
+
+                            val tempPinOutcome = pinHasher.verifyPin(
+                                pin = newPin,
+                                storedPinHash = currentEntity.pinHash,
+                                storedPinSalt = currentEntity.pinSalt
+                            )
+                            if (
+                                tempPinOutcome == PinHashVerificationOutcome.Match ||
+                                tempPinOutcome == PinHashVerificationOutcome.ReauthenticationUpgradeRequired
+                            ) {
+                                return@withLock FirstLoginPinChangeResult.SameAsTemporaryPin
+                            }
+
+                            val newHashed = pinHasher.hashPin(newPin)
+                            val nowUtcMillis = utcTimeProvider()
+                            coroutineContext.ensureActive()
 
                         when (
                             val execution = store.executeWithVerifiedLease(lease) {
@@ -914,13 +1000,14 @@ class UserRepositoryImpl(
                             is LeaseExecutionResult.Executed -> execution.value
                             is LeaseExecutionResult.Invalidated -> execution.reason.toPinChangeRejection()
                         }
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (e: Exception) {
-                        FirstLoginPinChangeResult.DatabaseError(
-                            message = "Gagal memperbarui PIN baru pada login pertama",
-                            cause = e
-                        )
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            FirstLoginPinChangeResult.DatabaseError(
+                                message = "Gagal memperbarui PIN baru pada login pertama",
+                                cause = e
+                            )
+                        }
                     }
                 }
             }
