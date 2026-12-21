@@ -456,7 +456,8 @@ class AppContainer(context: Context) {
         ProductionWorkflowRepositoryImpl(
             database = database,
             sessionStore = processAuthSessionStore,
-            handoverPolicyStore = handoverPolicyStore
+            handoverPolicyStore = handoverPolicyStore,
+            databaseOperationCoordinator = databaseOperationCoordinator
         )
     }
 
