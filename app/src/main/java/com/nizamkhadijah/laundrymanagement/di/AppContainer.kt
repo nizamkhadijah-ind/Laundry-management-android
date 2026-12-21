@@ -192,7 +192,8 @@ class AppContainer(context: Context) {
         ReceiptDocumentRepositoryImpl(
             database = database,
             sessionStore = processAuthSessionStore,
-            documentNumberSequenceAllocator = documentNumberSequenceAllocator
+            documentNumberSequenceAllocator = documentNumberSequenceAllocator,
+            databaseOperationCoordinator = databaseOperationCoordinator
         )
     }
 

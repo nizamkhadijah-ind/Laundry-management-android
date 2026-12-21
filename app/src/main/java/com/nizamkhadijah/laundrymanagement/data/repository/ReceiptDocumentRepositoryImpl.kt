@@ -2,6 +2,7 @@ package com.nizamkhadijah.laundrymanagement.data.repository
 
 import com.nizamkhadijah.laundrymanagement.data.local.dao.RepositoryOnlyDomainGDaoWrite
 import com.nizamkhadijah.laundrymanagement.data.local.database.AppDatabase
+import com.nizamkhadijah.laundrymanagement.data.local.database.DatabaseOperationCoordinator
 import com.nizamkhadijah.laundrymanagement.data.local.entity.AuditLogEntity
 import com.nizamkhadijah.laundrymanagement.data.local.entity.BusinessEntity
 import com.nizamkhadijah.laundrymanagement.data.local.entity.ReceiptDocumentEntity
@@ -49,6 +50,7 @@ class ReceiptDocumentRepositoryImpl(
     private val database: AppDatabase,
     private val sessionStore: ProcessAuthSessionStore,
     private val documentNumberSequenceAllocator: DocumentNumberSequenceAllocator,
+    private val databaseOperationCoordinator: DatabaseOperationCoordinator,
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
     private val utcTimeProvider: () -> Long = { System.currentTimeMillis() },
     private val uuidGenerator: () -> String = { UUID.randomUUID().toString() }
@@ -285,61 +287,70 @@ class ReceiptDocumentRepositoryImpl(
             ?: return ReceiptDocumentReadResult.UnauthenticatedSession
 
         return try {
+            val session = lease.session
+            if (session.businessId.isBlank() || session.ownerId.isBlank()) {
+                return ReceiptDocumentReadResult.InvalidSession
+            }
             withContext(ioDispatcher) {
                 coroutineContext.ensureActive()
-                lease.invalidationReasonOrNull()?.let { reason ->
-                    return@withContext when (reason) {
-                        SessionInvalidationReason.CLEARED -> ReceiptDocumentReadResult.UnauthenticatedSession
-                        SessionInvalidationReason.REPLACED -> ReceiptDocumentReadResult.InvalidSession
-                    }
-                }
-                try {
-                    val execution = sessionStore.executeWithVerifiedLease(lease) {
-                        database.runInTransaction(
-                            Callable {
-                                val auth = when (
-                                    val res = authorizeForPolicySync(
-                                        session = lease.session,
-                                        targetBusinessId = trimmedBusinessId,
-                                        policy = ReceiptAccessPolicy.OWNER_ONLY_RECEIPT_HISTORY
-                                    )
-                                ) {
-                                    is UserAuthSyncResult.Authorized -> res
-                                    is UserAuthSyncResult.Denied -> return@Callable when (res.reason) {
-                                        AuthFailureReason.INVALID_SESSION -> ReceiptDocumentReadResult.InvalidSession
-                                        AuthFailureReason.ACTOR_NOT_AUTHORIZED -> ReceiptDocumentReadResult.ActorNotActiveUser
-                                        AuthFailureReason.PERMISSION_DENIED -> ReceiptDocumentReadResult.PermissionDenied
-                                        AuthFailureReason.TENANT_MISMATCH -> ReceiptDocumentReadResult.TenantMismatch
-                                    }
-                                }
-
-                                val entity = receiptDocumentDao.getByBusinessAndIdSync(
-                                    businessId = auth.business.id,
-                                    id = trimmedDocumentId
-                                ) ?: return@Callable ReceiptDocumentReadResult.NotFound
-
-                                val domain = entity.toDomainOrNull()
-                                    ?: return@Callable ReceiptDocumentReadResult.DatabaseError(
-                                        message = "Snapshot dokumen nota '${entity.id}' korup."
-                                    )
-                                ReceiptDocumentReadResult.Found(domain)
-                            }
-                        )
-                    }
-                    when (execution) {
-                        is LeaseExecutionResult.Executed -> execution.value
-                        is LeaseExecutionResult.Invalidated -> when (execution.reason) {
+                databaseOperationCoordinator.withDatabaseOperation {
+                    coroutineContext.ensureActive()
+                    val preCheckInvalidation = lease.invalidationReasonOrNull()
+                    if (preCheckInvalidation != null) {
+                        when (preCheckInvalidation) {
                             SessionInvalidationReason.CLEARED -> ReceiptDocumentReadResult.UnauthenticatedSession
                             SessionInvalidationReason.REPLACED -> ReceiptDocumentReadResult.InvalidSession
                         }
+                    } else {
+                        try {
+                            val execution = sessionStore.executeWithVerifiedLease(lease) {
+                                database.runInTransaction(
+                                    Callable {
+                                        val auth = when (
+                                            val res = authorizeForPolicySync(
+                                                session = session,
+                                                targetBusinessId = trimmedBusinessId,
+                                                policy = ReceiptAccessPolicy.OWNER_ONLY_RECEIPT_HISTORY
+                                            )
+                                        ) {
+                                            is UserAuthSyncResult.Authorized -> res
+                                            is UserAuthSyncResult.Denied -> return@Callable when (res.reason) {
+                                                AuthFailureReason.INVALID_SESSION -> ReceiptDocumentReadResult.InvalidSession
+                                                AuthFailureReason.ACTOR_NOT_AUTHORIZED -> ReceiptDocumentReadResult.ActorNotActiveUser
+                                                AuthFailureReason.PERMISSION_DENIED -> ReceiptDocumentReadResult.PermissionDenied
+                                                AuthFailureReason.TENANT_MISMATCH -> ReceiptDocumentReadResult.TenantMismatch
+                                            }
+                                        }
+
+                                        val entity = receiptDocumentDao.getByBusinessAndIdSync(
+                                            businessId = auth.business.id,
+                                            id = trimmedDocumentId
+                                        ) ?: return@Callable ReceiptDocumentReadResult.NotFound
+
+                                        val domain = entity.toDomainOrNull()
+                                            ?: return@Callable ReceiptDocumentReadResult.DatabaseError(
+                                                message = "Snapshot dokumen nota '${entity.id}' korup."
+                                            )
+                                        ReceiptDocumentReadResult.Found(domain)
+                                    }
+                                )
+                            }
+                            when (execution) {
+                                is LeaseExecutionResult.Executed -> execution.value
+                                is LeaseExecutionResult.Invalidated -> when (execution.reason) {
+                                    SessionInvalidationReason.CLEARED -> ReceiptDocumentReadResult.UnauthenticatedSession
+                                    SessionInvalidationReason.REPLACED -> ReceiptDocumentReadResult.InvalidSession
+                                }
+                            }
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            ReceiptDocumentReadResult.DatabaseError(
+                                message = "Gagal membaca dokumen nota untuk cetak ulang.",
+                                cause = e
+                            )
+                        }
                     }
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    ReceiptDocumentReadResult.DatabaseError(
-                        message = "Gagal membaca dokumen nota untuk cetak ulang.",
-                        cause = e
-                    )
                 }
             }
         } finally {
@@ -380,59 +391,68 @@ class ReceiptDocumentRepositoryImpl(
             ?: return ReceiptDocumentListResult.UnauthenticatedSession
 
         return try {
+            val session = lease.session
+            if (session.businessId.isBlank() || session.ownerId.isBlank()) {
+                return ReceiptDocumentListResult.InvalidSession
+            }
             withContext(ioDispatcher) {
                 coroutineContext.ensureActive()
-                lease.invalidationReasonOrNull()?.let { reason ->
-                    return@withContext when (reason) {
-                        SessionInvalidationReason.CLEARED -> ReceiptDocumentListResult.UnauthenticatedSession
-                        SessionInvalidationReason.REPLACED -> ReceiptDocumentListResult.InvalidSession
-                    }
-                }
-                try {
-                    val execution = sessionStore.executeWithVerifiedLease(lease) {
-                        database.runInTransaction(
-                            Callable {
-                                val auth = when (
-                                    val res = authorizeForPolicySync(
-                                        session = lease.session,
-                                        targetBusinessId = trimmedBusinessId,
-                                        policy = ReceiptAccessPolicy.OWNER_ONLY_RECEIPT_HISTORY
-                                    )
-                                ) {
-                                    is UserAuthSyncResult.Authorized -> res
-                                    is UserAuthSyncResult.Denied -> return@Callable when (res.reason) {
-                                        AuthFailureReason.INVALID_SESSION -> ReceiptDocumentListResult.InvalidSession
-                                        AuthFailureReason.ACTOR_NOT_AUTHORIZED -> ReceiptDocumentListResult.ActorNotActiveUser
-                                        AuthFailureReason.PERMISSION_DENIED -> ReceiptDocumentListResult.PermissionDenied
-                                        AuthFailureReason.TENANT_MISMATCH -> ReceiptDocumentListResult.TenantMismatch
-                                    }
-                                }
-
-                                val entities = queryBlock(auth.business.id, trimmedSourceId)
-                                val mapped = entities.map { entity ->
-                                    entity.toDomainOrNull()
-                                        ?: return@Callable ReceiptDocumentListResult.DatabaseError(
-                                            message = "Snapshot dokumen nota '${entity.id}' korup."
-                                        )
-                                }
-                                ReceiptDocumentListResult.Success(mapped)
-                            }
-                        )
-                    }
-                    when (execution) {
-                        is LeaseExecutionResult.Executed -> execution.value
-                        is LeaseExecutionResult.Invalidated -> when (execution.reason) {
+                databaseOperationCoordinator.withDatabaseOperation {
+                    coroutineContext.ensureActive()
+                    val preCheckInvalidation = lease.invalidationReasonOrNull()
+                    if (preCheckInvalidation != null) {
+                        when (preCheckInvalidation) {
                             SessionInvalidationReason.CLEARED -> ReceiptDocumentListResult.UnauthenticatedSession
                             SessionInvalidationReason.REPLACED -> ReceiptDocumentListResult.InvalidSession
                         }
+                    } else {
+                        try {
+                            val execution = sessionStore.executeWithVerifiedLease(lease) {
+                                database.runInTransaction(
+                                    Callable {
+                                        val auth = when (
+                                            val res = authorizeForPolicySync(
+                                                session = session,
+                                                targetBusinessId = trimmedBusinessId,
+                                                policy = ReceiptAccessPolicy.OWNER_ONLY_RECEIPT_HISTORY
+                                            )
+                                        ) {
+                                            is UserAuthSyncResult.Authorized -> res
+                                            is UserAuthSyncResult.Denied -> return@Callable when (res.reason) {
+                                                AuthFailureReason.INVALID_SESSION -> ReceiptDocumentListResult.InvalidSession
+                                                AuthFailureReason.ACTOR_NOT_AUTHORIZED -> ReceiptDocumentListResult.ActorNotActiveUser
+                                                AuthFailureReason.PERMISSION_DENIED -> ReceiptDocumentListResult.PermissionDenied
+                                                AuthFailureReason.TENANT_MISMATCH -> ReceiptDocumentListResult.TenantMismatch
+                                            }
+                                        }
+
+                                        val entities = queryBlock(auth.business.id, trimmedSourceId)
+                                        val mapped = entities.map { entity ->
+                                            entity.toDomainOrNull()
+                                                ?: return@Callable ReceiptDocumentListResult.DatabaseError(
+                                                    message = "Snapshot dokumen nota '${entity.id}' korup."
+                                                )
+                                        }
+                                        ReceiptDocumentListResult.Success(mapped)
+                                    }
+                                )
+                            }
+                            when (execution) {
+                                is LeaseExecutionResult.Executed -> execution.value
+                                is LeaseExecutionResult.Invalidated -> when (execution.reason) {
+                                    SessionInvalidationReason.CLEARED -> ReceiptDocumentListResult.UnauthenticatedSession
+                                    SessionInvalidationReason.REPLACED -> ReceiptDocumentListResult.InvalidSession
+                                }
+                            }
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            ReceiptDocumentListResult.DatabaseError(
+                                message = "Gagal memuat daftar dokumen nota.",
+                                cause = e
+                            )
+                        }
                     }
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    ReceiptDocumentListResult.DatabaseError(
-                        message = "Gagal memuat daftar dokumen nota.",
-                        cause = e
-                    )
                 }
             }
         } finally {
@@ -449,41 +469,51 @@ class ReceiptDocumentRepositoryImpl(
             ?: return IssueReceiptResult.UnauthenticatedSession
 
         return try {
-            writeMutex.withLock {
-                withContext(ioDispatcher) {
+            val session = lease.session
+            if (session.businessId.isBlank() || session.ownerId.isBlank()) {
+                return IssueReceiptResult.InvalidSession
+            }
+            withContext(ioDispatcher) {
+                coroutineContext.ensureActive()
+                databaseOperationCoordinator.withDatabaseOperation {
                     coroutineContext.ensureActive()
-                    lease.invalidationReasonOrNull()?.let { reason ->
-                        return@withContext reason.toIssueRejection()
-                    }
-                    try {
-                        val execution = sessionStore.executeWithVerifiedLease(lease) {
-                            database.runInTransaction(
-                                Callable {
-                                    val auth = when (
-                                        val res = authorizeForPolicySync(
-                                            session = lease.session,
-                                            targetBusinessId = targetBusinessId,
-                                            policy = policy
-                                        )
-                                    ) {
-                                        is UserAuthSyncResult.Authorized -> res
-                                        is UserAuthSyncResult.Denied -> return@Callable res.reason.toIssueRejection()
-                                    }
-                                    block(auth)
+                    writeMutex.withLock {
+                        coroutineContext.ensureActive()
+                        val preCheckInvalidation = lease.invalidationReasonOrNull()
+                        if (preCheckInvalidation != null) {
+                            preCheckInvalidation.toIssueRejection()
+                        } else {
+                            try {
+                                val execution = sessionStore.executeWithVerifiedLease(lease) {
+                                    database.runInTransaction(
+                                        Callable {
+                                            val auth = when (
+                                                val res = authorizeForPolicySync(
+                                                    session = session,
+                                                    targetBusinessId = targetBusinessId,
+                                                    policy = policy
+                                                )
+                                            ) {
+                                                is UserAuthSyncResult.Authorized -> res
+                                                is UserAuthSyncResult.Denied -> return@Callable res.reason.toIssueRejection()
+                                            }
+                                            block(auth)
+                                        }
+                                    )
                                 }
-                            )
+                                when (execution) {
+                                    is LeaseExecutionResult.Executed -> execution.value
+                                    is LeaseExecutionResult.Invalidated -> execution.reason.toIssueRejection()
+                                }
+                            } catch (e: CancellationException) {
+                                throw e
+                            } catch (e: Exception) {
+                                IssueReceiptResult.DatabaseError(
+                                    message = "Gagal menerbitkan dokumen nota.",
+                                    cause = e
+                                )
+                            }
                         }
-                        when (execution) {
-                            is LeaseExecutionResult.Executed -> execution.value
-                            is LeaseExecutionResult.Invalidated -> execution.reason.toIssueRejection()
-                        }
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (e: Exception) {
-                        IssueReceiptResult.DatabaseError(
-                            message = "Gagal menerbitkan dokumen nota.",
-                            cause = e
-                        )
                     }
                 }
             }

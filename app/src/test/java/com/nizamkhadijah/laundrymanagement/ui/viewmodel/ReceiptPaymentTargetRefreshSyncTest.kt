@@ -5,6 +5,7 @@ import androidx.room.Room
 import androidx.room.withTransaction
 import androidx.test.core.app.ApplicationProvider
 import com.nizamkhadijah.laundrymanagement.data.local.database.AppDatabase
+import com.nizamkhadijah.laundrymanagement.data.local.database.DatabaseOperationCoordinator
 import com.nizamkhadijah.laundrymanagement.data.local.entity.RegisteredDeviceEntity
 import com.nizamkhadijah.laundrymanagement.data.local.entity.UserSessionEntity
 import com.nizamkhadijah.laundrymanagement.data.repository.OnboardingRepositoryImpl
@@ -396,7 +397,7 @@ class ReceiptPaymentTargetRefreshSyncTest {
             sessionStore.markAuthenticated(bizId, ownerId, UserRole.OWNER, sessId, devId)
             val allocator = DocumentNumberSequenceAllocator(db)
             val paymentRepo = PaymentRepositoryImpl(db, sessionStore, allocator, ioDispatcher = Dispatchers.Unconfined, utcTimeProvider = { clock.get() })
-            val docRepo = ReceiptDocumentRepositoryImpl(db, sessionStore, allocator, ioDispatcher = Dispatchers.Unconfined, utcTimeProvider = { clock.get() })
+            val docRepo = ReceiptDocumentRepositoryImpl(db, sessionStore, allocator, DatabaseOperationCoordinator(isMainThread = { false }), ioDispatcher = Dispatchers.Unconfined, utcTimeProvider = { clock.get() })
             val owner = sampleOwner(bizId, ownerId)
 
             val vm = ReceiptViewModel(receiptDocumentRepository = docRepo, paymentRepository = paymentRepo)
