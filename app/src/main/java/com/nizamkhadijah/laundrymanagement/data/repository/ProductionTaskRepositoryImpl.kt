@@ -48,8 +48,9 @@ import kotlinx.coroutines.withContext
  *   session lease -> IO dispatcher -> DB lease -> [writeMutex] -> session verification -> Room transaction.
  *
  * In [createTask], CPU-intensive RFC 8785 JCS + SHA-256 payload hashing via [payloadHasher]
- * runs on [ioDispatcher] outside any DB lease or [writeMutex], followed by full transactional
- * re-validation of actor/permission, idempotency key, target references, and assignee status before commit.
+ * runs once on [ioDispatcher] before acquiring any DB lease or [writeMutex], followed by full
+ * transactional validation of actor/permission, business identity consistency, idempotency key,
+ * target references, and assignee status before commit.
  */
 @OptIn(RepositoryOnlyDomainCDaoWrite::class)
 class ProductionTaskRepositoryImpl(
@@ -162,28 +163,16 @@ class ProductionTaskRepositoryImpl(
                                             }
                                             val authorized = auth as DomainCActorAuthResult.Authorized
                                             val businessId = authorized.business.id
-                                            val effectivePayloadHash = if (businessId == hashedBusinessId) {
-                                                payloadHash
-                                            } else {
-                                                payloadHasher.hashTaskPayload(
-                                                    businessId = businessId,
-                                                    taskType = request.taskType,
-                                                    taskScope = request.taskScope,
-                                                    orderId = orderId,
-                                                    orderItemId = orderItemId,
-                                                    orderItemProductionStageId = stageId,
-                                                    incidentId = incidentId,
-                                                    title = title,
-                                                    description = description,
-                                                    priority = request.priority,
-                                                    dueAtUtcMillis = request.dueAtUtcMillis,
-                                                    initialAssigneeUserId = initialAssigneeId
+                                            if (businessId != hashedBusinessId) {
+                                                return@Callable TaskCreateResult.AuthorizationFailure(
+                                                    reason = ProductionAuthFailureReason.INVALID_SESSION,
+                                                    message = "Identitas usaha pada sesi tidak konsisten dengan data usaha aktif."
                                                 )
                                             }
 
                                             val existing = taskDao.getByIdempotencyKeySync(businessId, idempotencyKey)
                                             if (existing != null) {
-                                                return@Callable if (existing.payloadHash == effectivePayloadHash) {
+                                                return@Callable if (existing.payloadHash == payloadHash) {
                                                     val assignees = assigneeDao.listByTaskSync(businessId, existing.id)
                                                     TaskCreateResult.IdempotentReplay(existing.toDomain(assignees))
                                                 } else {
@@ -266,7 +255,7 @@ class ProductionTaskRepositoryImpl(
                                             businessId = businessId,
                                             taskCode = taskCode,
                                             idempotencyKey = idempotencyKey,
-                                            payloadHash = effectivePayloadHash,
+                                            payloadHash = payloadHash,
                                             taskType = request.taskType.name,
                                             taskScope = request.taskScope.name,
                                             orderId = if (request.taskScope == ProductionTaskScope.ORDER) orderId else null,

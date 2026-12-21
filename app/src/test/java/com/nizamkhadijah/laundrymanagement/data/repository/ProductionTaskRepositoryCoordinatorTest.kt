@@ -1580,6 +1580,179 @@ class ProductionTaskRepositoryCoordinatorTest {
         }
     }
 
+    @Test
+    fun `M6_01B_17_FIX_no_hashing_in_db_lease_or_transaction_and_business_mismatch_rejected`() = runBlocking {
+        withTimeout(20_000L) {
+            val coordinator = DatabaseOperationCoordinator(isMainThread = { false })
+            val db = createInMemoryDb()
+            createHarness(db).use { h ->
+                h.seedStandardTenants()
+                val hashSnapshots = Collections.synchronizedList(mutableListOf<Triple<Int, Boolean, String>>())
+                val onHashHook = AtomicReference<(() -> Unit)?>(null)
+                val ioThreadNamePrefix = "m6-fix-io-"
+                val customIo = Executor { runnable ->
+                    Thread(runnable, "$ioThreadNamePrefix${System.nanoTime()}").start()
+                }
+                val ioDispatcher = object : CoroutineDispatcher() {
+                    override fun dispatch(context: CoroutineContext, block: Runnable) {
+                        customIo.execute(block)
+                    }
+                }
+
+                val spyJcs = object : H2JcsCanonicalizer {
+                    private val delegate = Rfc8785JcsCanonicalizer()
+                    private fun recordAndHook() {
+                        hashSnapshots.add(
+                            Triple(
+                                coordinator.activeOperationCount,
+                                db.inTransaction(),
+                                Thread.currentThread().name
+                            )
+                        )
+                        onHashHook.getAndSet(null)?.invoke()
+                    }
+
+                    override fun canonicalize(rawJson: String): H2VerificationResult<ByteArray> {
+                        recordAndHook()
+                        return delegate.canonicalize(rawJson)
+                    }
+
+                    override fun canonicalizeToString(rawJson: String): H2VerificationResult<String> {
+                        recordAndHook()
+                        return delegate.canonicalizeToString(rawJson)
+                    }
+                }
+
+                val repo = ProductionTaskRepositoryImpl(
+                    database = db,
+                    sessionStore = h.sessionStore,
+                    databaseOperationCoordinator = coordinator,
+                    payloadHasher = DomainCCanonicalPayloadHasher(spyJcs),
+                    ioDispatcher = ioDispatcher,
+                    utcTimeProvider = { h.clockMillis.get() }
+                )
+
+                // 1. Unvalidated/nonexistent businessId in session -> hashed once outside lease/tx on IO dispatcher,
+                // rejected as INVALID_SESSION in tx without rehashing or inserting any row
+                h.sessionStore.markAuthenticated("nonexistent-biz", h.ownerAId, UserRole.OWNER)
+                hashSnapshots.clear()
+                val unknownBizRes = repo.createTask(validCreateRequest("k-fix-unknown-biz"))
+                assertEquals(
+                    ProductionAuthFailureReason.INVALID_SESSION,
+                    (unknownBizRes as TaskCreateResult.AuthorizationFailure).reason
+                )
+                assertEquals(1, hashSnapshots.size)
+                assertEquals(0, hashSnapshots.single().first)
+                assertFalse(hashSnapshots.single().second)
+                assertTrue(hashSnapshots.single().third.startsWith(ioThreadNamePrefix))
+                assertTrue(db.taskDao().listByBusinessSync(h.bizAId, null, null, 100, 0).isEmpty())
+                assertTrue(db.taskDao().listByBusinessSync("nonexistent-biz", null, null, 100, 0).isEmpty())
+
+                // 2. Cross-tenant actor mismatch (bizB in session, actor belongs to bizA) -> hashed once outside lease/tx,
+                // rejected in tx without rehashing or leaking rows
+                h.sessionStore.markAuthenticated(h.bizBId, h.ownerAId, UserRole.OWNER)
+                hashSnapshots.clear()
+                val crossActorRes = repo.createTask(validCreateRequest("k-fix-cross-actor"))
+                assertEquals(
+                    ProductionAuthFailureReason.INVALID_SESSION,
+                    (crossActorRes as TaskCreateResult.AuthorizationFailure).reason
+                )
+                assertEquals(1, hashSnapshots.size)
+                assertEquals(0, hashSnapshots.single().first)
+                assertFalse(hashSnapshots.single().second)
+                assertTrue(db.taskDao().listByBusinessSync(h.bizBId, null, null, 100, 0).isEmpty())
+
+                // 3. Session switched from Tenant A to Tenant B during hashing -> never rehashes in tx,
+                // returns INVALID_SESSION, and Tenant B's own createTask uses Tenant B's hash (not Tenant A's!)
+                h.switchToOwnerA()
+                hashSnapshots.clear()
+                onHashHook.set { h.switchToOwnerB() }
+                val swappedRes = repo.createTask(validCreateRequest("k-fix-swapped").copy(title = "Shared Title"))
+                assertEquals(
+                    ProductionAuthFailureReason.INVALID_SESSION,
+                    (swappedRes as TaskCreateResult.AuthorizationFailure).reason
+                )
+                assertEquals("Must hash only once outside lease and never rehash in tx", 1, hashSnapshots.size)
+                assertEquals(0, hashSnapshots.single().first)
+                assertFalse(hashSnapshots.single().second)
+                assertTrue(db.taskDao().listByBusinessSync(h.bizAId, null, null, 100, 0).isEmpty())
+                assertTrue(db.taskDao().listByBusinessSync(h.bizBId, null, null, 100, 0).isEmpty())
+
+                // Now Owner B legitimately creates with the same key & title -> must store Tenant B's canonical hash
+                hashSnapshots.clear()
+                val bizBCreated = repo.createTask(validCreateRequest("k-fix-swapped").copy(title = "Shared Title"))
+                assertTrue("Expected Created for Owner B, got $bizBCreated", bizBCreated is TaskCreateResult.Created)
+                val referenceHasher = DomainCCanonicalPayloadHasher(Rfc8785JcsCanonicalizer())
+                val expectedBizBHash = referenceHasher.hashTaskPayload(
+                    businessId = h.bizBId,
+                    taskType = ProductionTaskType.OTHER,
+                    taskScope = ProductionTaskScope.GENERAL,
+                    orderId = null,
+                    orderItemId = null,
+                    orderItemProductionStageId = null,
+                    incidentId = null,
+                    title = "Shared Title",
+                    description = null,
+                    priority = ProductionTaskPriority.NORMAL,
+                    dueAtUtcMillis = null,
+                    initialAssigneeUserId = null
+                )
+                assertEquals(expectedBizBHash, (bizBCreated as TaskCreateResult.Created).task.payloadHash)
+                assertEquals(1, hashSnapshots.size)
+                assertEquals(0, hashSnapshots.single().first)
+                assertFalse(hashSnapshots.single().second)
+
+                // 4. Tenant A replay & conflict still work accurately and never rehash inside DB lease or tx
+                h.switchToOwnerA()
+                hashSnapshots.clear()
+                val bizACreated = repo.createTask(validCreateRequest("k-fix-swapped").copy(title = "Shared Title")) as TaskCreateResult.Created
+                val bizAReplay = repo.createTask(validCreateRequest("k-fix-swapped").copy(title = "Shared Title"))
+                val bizAConflict = repo.createTask(validCreateRequest("k-fix-swapped").copy(title = "Different Title"))
+                assertTrue(bizAReplay is TaskCreateResult.IdempotentReplay)
+                assertEquals(bizACreated.task.id, (bizAReplay as TaskCreateResult.IdempotentReplay).task.id)
+                assertTrue(bizAConflict is TaskCreateResult.IdempotencyConflict)
+                assertEquals(3, hashSnapshots.size)
+                assertTrue(hashSnapshots.all { it.first == 0 && !it.second && it.third.startsWith(ioThreadNamePrefix) })
+
+                // 5. Cancellation during payload hashing releases session lease without acquiring DB lease or writeMutex
+                val hashEntered = CountDownLatch(1)
+                val releaseHash = CountDownLatch(1)
+                val cancelJobRef = AtomicReference<Job?>(null)
+                onHashHook.set {
+                    hashEntered.countDown()
+                    check(releaseHash.await(10, TimeUnit.SECONDS)) { "Timed out paused in payloadHasher" }
+                    if (cancelJobRef.get()?.isCancelled == true) {
+                        throw CancellationException("cancel-during-hashing")
+                    }
+                }
+                val cancelJob = launch(Dispatchers.IO) {
+                    repo.createTask(validCreateRequest("k-fix-cancel-hash"))
+                }
+                cancelJobRef.set(cancelJob)
+                try {
+                    assertTrue(hashEntered.await(10, TimeUnit.SECONDS))
+                    assertEquals(0, coordinator.activeOperationCount)
+                    cancelJob.cancel(CancellationException("cancel-during-hashing"))
+                    releaseHash.countDown()
+                    cancelJob.join()
+                    assertTrue(cancelJob.isCancelled)
+                    assertEquals(0, coordinator.activeOperationCount)
+                    assertEquals(0, h.sessionStore.activeMutationLeaseCount())
+                    assertEquals(null, db.taskDao().getByIdempotencyKeySync(h.bizAId, "k-fix-cancel-hash"))
+
+                    // Mutate right after cancellation to confirm writeMutex and leases are healthy
+                    val afterCancel = repo.createTask(validCreateRequest("k-fix-cancel-hash"))
+                    assertTrue(afterCancel is TaskCreateResult.Created)
+                    assertEquals(0, coordinator.activeOperationCount)
+                    assertEquals(0, h.sessionStore.activeMutationLeaseCount())
+                } finally {
+                    onHashHook.set(null)
+                    releaseHash.countDown()
+                }
+            }
+        }
+    }
+
     private fun validCreateRequest(idempotencyKey: String) = CreateProductionTaskRequest(
         idempotencyKey = idempotencyKey,
         taskType = ProductionTaskType.OTHER,
