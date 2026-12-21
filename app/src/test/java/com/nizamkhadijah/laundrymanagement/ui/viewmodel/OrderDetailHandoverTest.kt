@@ -176,7 +176,12 @@ class OrderDetailHandoverTest {
             serviceCatalogRepository = ServiceCatalogRepositoryImpl(h.db, h.sessionStore, testDispatcher, utcTimeProvider = { h.clockMillis.get() }),
             orderCreationCalculator = calculator,
             orderCreationRepository = h.createOrderCreationRepo(),
-            orderReadRepository = OrderReadRepositoryImpl(h.db, h.sessionStore, testDispatcher),
+            orderReadRepository = OrderReadRepositoryImpl(
+                database = h.db,
+                sessionStore = h.sessionStore,
+                databaseOperationCoordinator = DatabaseOperationCoordinator(isMainThread = { false }),
+                ioDispatcher = testDispatcher
+            ),
             uuidProvider = { "vm-ho-uuid-${java.util.UUID.randomUUID()}" },
             productionStageRepository = stageRepo,
             userPermissionRepository = permRepo,

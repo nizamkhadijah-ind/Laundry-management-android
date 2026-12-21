@@ -136,7 +136,12 @@ class OrderDetailCashPaymentTest {
         serviceCatalogRepository = ServiceCatalogRepositoryImpl(db, sessionStore, testDispatcher, utcTimeProvider = { clockMillis.get() }),
         orderCreationCalculator = OrderCreationCalculator(),
         orderCreationRepository = unusedOrderCreationRepo,
-        orderReadRepository = OrderReadRepositoryImpl(db, sessionStore, testDispatcher),
+        orderReadRepository = OrderReadRepositoryImpl(
+            database = db,
+            sessionStore = sessionStore,
+            databaseOperationCoordinator = DatabaseOperationCoordinator(isMainThread = { false }),
+            ioDispatcher = testDispatcher
+        ),
         uuidProvider = { "pay-ui-${UUID.randomUUID()}" },
         userPermissionRepository = UserPermissionRepositoryImpl(
             database = db,

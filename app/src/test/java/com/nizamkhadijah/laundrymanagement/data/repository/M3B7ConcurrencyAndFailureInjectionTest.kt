@@ -515,7 +515,12 @@ class M3B7ConcurrencyAndFailureInjectionTest {
             serviceCatalogRepository = ServiceCatalogRepositoryImpl(db, sessionStore, dispatcher),
             orderCreationCalculator = createCalculator(),
             orderCreationRepository = gatedRepo,
-            orderReadRepository = OrderReadRepositoryImpl(db, sessionStore, dispatcher),
+            orderReadRepository = OrderReadRepositoryImpl(
+                database = db,
+                sessionStore = sessionStore,
+                databaseOperationCoordinator = DatabaseOperationCoordinator(isMainThread = { false }),
+                ioDispatcher = dispatcher
+            ),
             uuidProvider = { "fixed-vm-id-${vmKeySeq.incrementAndGet()}" }
         )
 
@@ -576,7 +581,12 @@ class M3B7ConcurrencyAndFailureInjectionTest {
             serviceCatalogRepository = ServiceCatalogRepositoryImpl(db, sessionStore, dispatcher),
             orderCreationCalculator = createCalculator(),
             orderCreationRepository = realRepo,
-            orderReadRepository = OrderReadRepositoryImpl(db, sessionStore, dispatcher),
+            orderReadRepository = OrderReadRepositoryImpl(
+                database = db,
+                sessionStore = sessionStore,
+                databaseOperationCoordinator = DatabaseOperationCoordinator(isMainThread = { false }),
+                ioDispatcher = dispatcher
+            ),
             uuidProvider = { retryKey } // deliberately collides with committed retryKey
         )
         vmConflict.syncSessionContext(ownerUser)

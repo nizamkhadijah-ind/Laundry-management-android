@@ -1025,7 +1025,12 @@ class DebugTestLicenseProvisioningAndUiTest {
             serviceCatalogRepository = ServiceCatalogRepositoryImpl(db, sessionStore, testDispatcher, utcTimeProvider = { clockMillis.get() }),
             orderCreationCalculator = OrderCreationCalculator(OrderCanonicalPayloadHasher(jcs), jcs),
             orderCreationRepository = orderRepo,
-            orderReadRepository = OrderReadRepositoryImpl(db, sessionStore, testDispatcher)
+            orderReadRepository = OrderReadRepositoryImpl(
+                database = db,
+                sessionStore = sessionStore,
+                databaseOperationCoordinator = DatabaseOperationCoordinator(isMainThread = { false }),
+                ioDispatcher = testDispatcher
+            )
         )
 
         // 1. Before test license is installed -> fails cleanly with LICENSE_MISSING message

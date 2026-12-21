@@ -651,7 +651,12 @@ class M3B7MigrationV7ToV9RegressionTest {
                 assertEquals(1, migratedDb.auditLogDao().listByEntitySync(bizId, AuditAction.ORDER_CREATED, AuditEntityType.ORDER, pc.order.id).size)
 
                 // Read back all 3 orders (1 historical v7 + 2 new M3) via OrderReadRepositoryImpl
-                val readRes = OrderReadRepositoryImpl(migratedDb, sessionStore, Dispatchers.IO).listOrders() as OrderListResult.Success
+                val readRes = OrderReadRepositoryImpl(
+                    database = migratedDb,
+                    sessionStore = sessionStore,
+                    databaseOperationCoordinator = DatabaseOperationCoordinator(isMainThread = { false }),
+                    ioDispatcher = Dispatchers.IO
+                ).listOrders() as OrderListResult.Success
                 assertEquals(3, readRes.orders.size)
                 assertEquals(3L, migratedDb.documentNumberSequenceDao().getByKeySync(bizId, DocumentType.ORDER.name, "2025-03")!!.nextNumber)
                 migSql.query("PRAGMA foreign_key_check").use { c -> assertEquals(0, c.count) }

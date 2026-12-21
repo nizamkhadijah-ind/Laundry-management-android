@@ -437,7 +437,8 @@ class AppContainer(context: Context) {
     val orderReadRepository: OrderReadRepository by lazy {
         OrderReadRepositoryImpl(
             database = database,
-            sessionStore = processAuthSessionStore
+            sessionStore = processAuthSessionStore,
+            databaseOperationCoordinator = databaseOperationCoordinator
         )
     }
 

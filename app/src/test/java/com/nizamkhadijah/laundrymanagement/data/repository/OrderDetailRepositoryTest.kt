@@ -136,6 +136,7 @@ class OrderDetailRepositoryTest {
         readRepo = OrderReadRepositoryImpl(
             database = db,
             sessionStore = sessionStore,
+            databaseOperationCoordinator = DatabaseOperationCoordinator(isMainThread = { false }),
             ioDispatcher = testDispatcher
         )
         createRepo = createOrderCreationRepo()

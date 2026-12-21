@@ -691,6 +691,7 @@ class OrderCreationViewModelTest {
             orderReadRepository = OrderReadRepositoryImpl(
                 database = db,
                 sessionStore = sessionStore,
+                databaseOperationCoordinator = DatabaseOperationCoordinator(isMainThread = { false }),
                 ioDispatcher = testDispatcher
             ),
             uuidProvider = uuidSequence ?: { "uid-${counter.incrementAndGet()}" }
@@ -1333,6 +1334,7 @@ class OrderCreationViewModelTest {
         val readRepo = OrderReadRepositoryImpl(
             database = db,
             sessionStore = sessionStore,
+            databaseOperationCoordinator = DatabaseOperationCoordinator(isMainThread = { false }),
             ioDispatcher = testDispatcher
         )
 

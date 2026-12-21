@@ -272,7 +272,12 @@ class OrderDetailQualityControlTest {
             val created = kotlinx.coroutines.runBlocking { harness.createMixedOrder() }
             kotlinx.coroutines.runBlocking { harness.completeAllPreHandoverStages(created.id) }
 
-            val readRepo = OrderReadRepositoryImpl(harness.db, harness.sessionStore, ioDispatcher = testDispatcher)
+            val readRepo = OrderReadRepositoryImpl(
+                database = harness.db,
+                sessionStore = harness.sessionStore,
+                databaseOperationCoordinator = DatabaseOperationCoordinator(isMainThread = { false }),
+                ioDispatcher = testDispatcher
+            )
             val permRepo = UserPermissionRepositoryImpl(
                 database = harness.db,
                 sessionStore = harness.sessionStore,
@@ -368,7 +373,12 @@ class OrderDetailQualityControlTest {
             val created = kotlinx.coroutines.runBlocking { harness.createMixedOrder() }
             kotlinx.coroutines.runBlocking { harness.completeAllPreHandoverStages(created.id) }
 
-            val readRepo = OrderReadRepositoryImpl(harness.db, harness.sessionStore, ioDispatcher = testDispatcher)
+            val readRepo = OrderReadRepositoryImpl(
+                database = harness.db,
+                sessionStore = harness.sessionStore,
+                databaseOperationCoordinator = DatabaseOperationCoordinator(isMainThread = { false }),
+                ioDispatcher = testDispatcher
+            )
             val permRepo = UserPermissionRepositoryImpl(
                 database = harness.db,
                 sessionStore = harness.sessionStore,
