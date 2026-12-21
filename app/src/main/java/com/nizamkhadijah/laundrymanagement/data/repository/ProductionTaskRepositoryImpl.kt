@@ -3,6 +3,7 @@ package com.nizamkhadijah.laundrymanagement.data.repository
 import android.database.sqlite.SQLiteException
 import com.nizamkhadijah.laundrymanagement.data.local.dao.RepositoryOnlyDomainCDaoWrite
 import com.nizamkhadijah.laundrymanagement.data.local.database.AppDatabase
+import com.nizamkhadijah.laundrymanagement.data.local.database.DatabaseOperationCoordinator
 import com.nizamkhadijah.laundrymanagement.data.local.entity.TaskAssigneeEntity
 import com.nizamkhadijah.laundrymanagement.data.local.entity.TaskEntity
 import com.nizamkhadijah.laundrymanagement.domain.model.AuditAction
@@ -37,10 +38,24 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
+/**
+ * Room-backed [ProductionTaskRepository] coordinated via [DatabaseOperationCoordinator].
+ *
+ * Lock ordering contract:
+ * - Read ([getTask], [listTasks], [listTasksForAssignee]):
+ *   session lease -> IO dispatcher -> DB lease -> session verification -> Room transaction.
+ * - Mutation ([createTask], [updateTaskDetails], [changeTaskStatus], [assignUser], [removeAssignee]):
+ *   session lease -> IO dispatcher -> DB lease -> [writeMutex] -> session verification -> Room transaction.
+ *
+ * In [createTask], CPU-intensive RFC 8785 JCS + SHA-256 payload hashing via [payloadHasher]
+ * runs on [ioDispatcher] outside any DB lease or [writeMutex], followed by full transactional
+ * re-validation of actor/permission, idempotency key, target references, and assignee status before commit.
+ */
 @OptIn(RepositoryOnlyDomainCDaoWrite::class)
 class ProductionTaskRepositoryImpl(
     private val database: AppDatabase,
     private val sessionStore: ProcessAuthSessionStore,
+    private val databaseOperationCoordinator: DatabaseOperationCoordinator,
     private val payloadHasher: DomainCCanonicalPayloadHasher = DomainCCanonicalPayloadHasher(),
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
     private val utcTimeProvider: () -> Long = { System.currentTimeMillis() },
@@ -100,52 +115,84 @@ class ProductionTaskRepositoryImpl(
                 )
             }
 
-            writeMutex.withLock {
-                withContext(ioDispatcher) {
+            withContext(ioDispatcher) {
+                coroutineContext.ensureActive()
+                val hashedBusinessId = session.businessId.trim()
+                val payloadHash = try {
+                    payloadHasher.hashTaskPayload(
+                        businessId = hashedBusinessId,
+                        taskType = request.taskType,
+                        taskScope = request.taskScope,
+                        orderId = orderId,
+                        orderItemId = orderItemId,
+                        orderItemProductionStageId = stageId,
+                        incidentId = incidentId,
+                        title = title,
+                        description = description,
+                        priority = request.priority,
+                        dueAtUtcMillis = request.dueAtUtcMillis,
+                        initialAssigneeUserId = initialAssigneeId
+                    )
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    return@withContext TaskCreateResult.DatabaseError(
+                        "Terjadi kesalahan saat membuat tugas produksi.",
+                        e
+                    )
+                }
+                coroutineContext.ensureActive()
+
+                databaseOperationCoordinator.withDatabaseOperation {
                     coroutineContext.ensureActive()
-                    try {
-                        when (
-                            val execution = sessionStore.executeWithVerifiedLease(lease) {
-                                database.runInTransaction(
-                                    Callable {
-                                        val auth = DomainCRepositorySupport.validateActorAndPermissionInTxSync(
-                                            database = database,
-                                            session = session,
-                                            requiredAnyOfPermissions = setOf(PermissionCode.PRODUCTION_TASK_MANAGE)
-                                        )
-                                        if (auth is DomainCActorAuthResult.Denied) {
-                                            return@Callable TaskCreateResult.AuthorizationFailure(auth.reason, auth.message)
-                                        }
-                                        val authorized = auth as DomainCActorAuthResult.Authorized
-                                        val businessId = authorized.business.id
-
-                                        val payloadHash = payloadHasher.hashTaskPayload(
-                                            businessId = businessId,
-                                            taskType = request.taskType,
-                                            taskScope = request.taskScope,
-                                            orderId = orderId,
-                                            orderItemId = orderItemId,
-                                            orderItemProductionStageId = stageId,
-                                            incidentId = incidentId,
-                                            title = title,
-                                            description = description,
-                                            priority = request.priority,
-                                            dueAtUtcMillis = request.dueAtUtcMillis,
-                                            initialAssigneeUserId = initialAssigneeId
-                                        )
-
-                                        val existing = taskDao.getByIdempotencyKeySync(businessId, idempotencyKey)
-                                        if (existing != null) {
-                                            return@Callable if (existing.payloadHash == payloadHash) {
-                                                val assignees = assigneeDao.listByTaskSync(businessId, existing.id)
-                                                TaskCreateResult.IdempotentReplay(existing.toDomain(assignees))
+                    writeMutex.withLock {
+                        coroutineContext.ensureActive()
+                        try {
+                            when (
+                                val execution = sessionStore.executeWithVerifiedLease(lease) {
+                                    database.runInTransaction(
+                                        Callable {
+                                            val auth = DomainCRepositorySupport.validateActorAndPermissionInTxSync(
+                                                database = database,
+                                                session = session,
+                                                requiredAnyOfPermissions = setOf(PermissionCode.PRODUCTION_TASK_MANAGE)
+                                            )
+                                            if (auth is DomainCActorAuthResult.Denied) {
+                                                return@Callable TaskCreateResult.AuthorizationFailure(auth.reason, auth.message)
+                                            }
+                                            val authorized = auth as DomainCActorAuthResult.Authorized
+                                            val businessId = authorized.business.id
+                                            val effectivePayloadHash = if (businessId == hashedBusinessId) {
+                                                payloadHash
                                             } else {
-                                                TaskCreateResult.IdempotencyConflict(
-                                                    existingTaskId = existing.id,
-                                                    message = "Idempotency key tugas sudah digunakan untuk payload berbeda."
+                                                payloadHasher.hashTaskPayload(
+                                                    businessId = businessId,
+                                                    taskType = request.taskType,
+                                                    taskScope = request.taskScope,
+                                                    orderId = orderId,
+                                                    orderItemId = orderItemId,
+                                                    orderItemProductionStageId = stageId,
+                                                    incidentId = incidentId,
+                                                    title = title,
+                                                    description = description,
+                                                    priority = request.priority,
+                                                    dueAtUtcMillis = request.dueAtUtcMillis,
+                                                    initialAssigneeUserId = initialAssigneeId
                                                 )
                                             }
-                                        }
+
+                                            val existing = taskDao.getByIdempotencyKeySync(businessId, idempotencyKey)
+                                            if (existing != null) {
+                                                return@Callable if (existing.payloadHash == effectivePayloadHash) {
+                                                    val assignees = assigneeDao.listByTaskSync(businessId, existing.id)
+                                                    TaskCreateResult.IdempotentReplay(existing.toDomain(assignees))
+                                                } else {
+                                                    TaskCreateResult.IdempotencyConflict(
+                                                        existingTaskId = existing.id,
+                                                        message = "Idempotency key tugas sudah digunakan untuk payload berbeda."
+                                                    )
+                                                }
+                                            }
 
                                         // Verify target reference belongs to the active business
                                         when (request.taskScope) {
@@ -219,7 +266,7 @@ class ProductionTaskRepositoryImpl(
                                             businessId = businessId,
                                             taskCode = taskCode,
                                             idempotencyKey = idempotencyKey,
-                                            payloadHash = payloadHash,
+                                            payloadHash = effectivePayloadHash,
                                             taskType = request.taskType.name,
                                             taskScope = request.taskScope.name,
                                             orderId = if (request.taskScope == ProductionTaskScope.ORDER) orderId else null,
@@ -306,12 +353,13 @@ class ProductionTaskRepositoryImpl(
                                 message = "Sesi berakhir atau digantikan sebelum tugas dibuat."
                             )
                         }
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (e: SQLiteException) {
-                        TaskCreateResult.DatabaseError("Gagal menyimpan tugas produksi baru.", e)
-                    } catch (e: Exception) {
-                        TaskCreateResult.DatabaseError("Terjadi kesalahan saat membuat tugas produksi.", e)
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: SQLiteException) {
+                            TaskCreateResult.DatabaseError("Gagal menyimpan tugas produksi baru.", e)
+                        } catch (e: Exception) {
+                            TaskCreateResult.DatabaseError("Terjadi kesalahan saat membuat tugas produksi.", e)
+                        }
                     }
                 }
             }
@@ -338,37 +386,40 @@ class ProductionTaskRepositoryImpl(
             }
             withContext(ioDispatcher) {
                 coroutineContext.ensureActive()
-                try {
-                    when (
-                        val execution = sessionStore.executeWithVerifiedLease(lease) {
-                            database.runInTransaction(
-                                Callable {
-                                    val auth = DomainCRepositorySupport.validateActorAndPermissionInTxSync(
-                                        database = database,
-                                        session = session,
-                                        requiredAnyOfPermissions = setOf(PermissionCode.PRODUCTION_QUEUE_VIEW)
-                                    )
-                                    if (auth is DomainCActorAuthResult.Denied) {
-                                        return@Callable TaskMutationResult.AuthorizationFailure(auth.reason, auth.message)
+                databaseOperationCoordinator.withDatabaseOperation {
+                    coroutineContext.ensureActive()
+                    try {
+                        when (
+                            val execution = sessionStore.executeWithVerifiedLease(lease) {
+                                database.runInTransaction(
+                                    Callable {
+                                        val auth = DomainCRepositorySupport.validateActorAndPermissionInTxSync(
+                                            database = database,
+                                            session = session,
+                                            requiredAnyOfPermissions = setOf(PermissionCode.PRODUCTION_QUEUE_VIEW)
+                                        )
+                                        if (auth is DomainCActorAuthResult.Denied) {
+                                            return@Callable TaskMutationResult.AuthorizationFailure(auth.reason, auth.message)
+                                        }
+                                        val businessId = (auth as DomainCActorAuthResult.Authorized).business.id
+                                        val task = taskDao.getByIdSync(businessId, trimmedTaskId)
+                                            ?: return@Callable TaskMutationResult.NotFound
+                                        TaskMutationResult.Success(loadTaskModelSync(businessId, task))
                                     }
-                                    val businessId = (auth as DomainCActorAuthResult.Authorized).business.id
-                                    val task = taskDao.getByIdSync(businessId, trimmedTaskId)
-                                        ?: return@Callable TaskMutationResult.NotFound
-                                    TaskMutationResult.Success(loadTaskModelSync(businessId, task))
-                                }
+                                )
+                            }
+                        ) {
+                            is LeaseExecutionResult.Executed -> execution.value
+                            is LeaseExecutionResult.Invalidated -> TaskMutationResult.AuthorizationFailure(
+                                reason = mapInvalidationReason(execution.reason),
+                                message = "Sesi berakhir atau digantikan."
                             )
                         }
-                    ) {
-                        is LeaseExecutionResult.Executed -> execution.value
-                        is LeaseExecutionResult.Invalidated -> TaskMutationResult.AuthorizationFailure(
-                            reason = mapInvalidationReason(execution.reason),
-                            message = "Sesi berakhir atau digantikan."
-                        )
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        TaskMutationResult.DatabaseError("Gagal memuat detail tugas.", e)
                     }
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    TaskMutationResult.DatabaseError("Gagal memuat detail tugas.", e)
                 }
             }
         } finally {
@@ -401,47 +452,50 @@ class ProductionTaskRepositoryImpl(
 
             withContext(ioDispatcher) {
                 coroutineContext.ensureActive()
-                try {
-                    when (
-                        val execution = sessionStore.executeWithVerifiedLease(lease) {
-                            database.runInTransaction(
-                                Callable {
-                                    val auth = DomainCRepositorySupport.validateActorAndPermissionInTxSync(
-                                        database = database,
-                                        session = session,
-                                        requiredAnyOfPermissions = setOf(PermissionCode.PRODUCTION_QUEUE_VIEW)
-                                    )
-                                    if (auth is DomainCActorAuthResult.Denied) {
-                                        return@Callable TaskListResult.AuthorizationFailure(auth.reason, auth.message)
-                                    }
-                                    val businessId = (auth as DomainCActorAuthResult.Authorized).business.id
-                                    val entities = if (normalizedOrderId != null) {
-                                        taskDao.listByOrderSync(businessId, normalizedOrderId)
-                                            .filter { statusFilter == null || it.status == statusFilter.name }
-                                    } else {
-                                        taskDao.listByBusinessSync(
-                                            businessId = businessId,
-                                            statusFilter = statusFilter?.name,
-                                            scopeFilter = null,
-                                            limit = safeLimit,
-                                            offset = safeOffset
+                databaseOperationCoordinator.withDatabaseOperation {
+                    coroutineContext.ensureActive()
+                    try {
+                        when (
+                            val execution = sessionStore.executeWithVerifiedLease(lease) {
+                                database.runInTransaction(
+                                    Callable {
+                                        val auth = DomainCRepositorySupport.validateActorAndPermissionInTxSync(
+                                            database = database,
+                                            session = session,
+                                            requiredAnyOfPermissions = setOf(PermissionCode.PRODUCTION_QUEUE_VIEW)
                                         )
+                                        if (auth is DomainCActorAuthResult.Denied) {
+                                            return@Callable TaskListResult.AuthorizationFailure(auth.reason, auth.message)
+                                        }
+                                        val businessId = (auth as DomainCActorAuthResult.Authorized).business.id
+                                        val entities = if (normalizedOrderId != null) {
+                                            taskDao.listByOrderSync(businessId, normalizedOrderId)
+                                                .filter { statusFilter == null || it.status == statusFilter.name }
+                                        } else {
+                                            taskDao.listByBusinessSync(
+                                                businessId = businessId,
+                                                statusFilter = statusFilter?.name,
+                                                scopeFilter = null,
+                                                limit = safeLimit,
+                                                offset = safeOffset
+                                            )
+                                        }
+                                        TaskListResult.Success(entities.map { loadTaskModelSync(businessId, it) })
                                     }
-                                    TaskListResult.Success(entities.map { loadTaskModelSync(businessId, it) })
-                                }
+                                )
+                            }
+                        ) {
+                            is LeaseExecutionResult.Executed -> execution.value
+                            is LeaseExecutionResult.Invalidated -> TaskListResult.AuthorizationFailure(
+                                reason = mapInvalidationReason(execution.reason),
+                                message = "Sesi berakhir atau digantikan."
                             )
                         }
-                    ) {
-                        is LeaseExecutionResult.Executed -> execution.value
-                        is LeaseExecutionResult.Invalidated -> TaskListResult.AuthorizationFailure(
-                            reason = mapInvalidationReason(execution.reason),
-                            message = "Sesi berakhir atau digantikan."
-                        )
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        TaskListResult.DatabaseError("Gagal memuat daftar tugas produksi.", e)
                     }
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    TaskListResult.DatabaseError("Gagal memuat daftar tugas produksi.", e)
                 }
             }
         } finally {
@@ -474,43 +528,46 @@ class ProductionTaskRepositoryImpl(
 
             withContext(ioDispatcher) {
                 coroutineContext.ensureActive()
-                try {
-                    when (
-                        val execution = sessionStore.executeWithVerifiedLease(lease) {
-                            database.runInTransaction(
-                                Callable {
-                                    val auth = DomainCRepositorySupport.validateActorAndPermissionInTxSync(
-                                        database = database,
-                                        session = session,
-                                        requiredAnyOfPermissions = setOf(PermissionCode.PRODUCTION_QUEUE_VIEW)
-                                    )
-                                    if (auth is DomainCActorAuthResult.Denied) {
-                                        return@Callable TaskListResult.AuthorizationFailure(auth.reason, auth.message)
+                databaseOperationCoordinator.withDatabaseOperation {
+                    coroutineContext.ensureActive()
+                    try {
+                        when (
+                            val execution = sessionStore.executeWithVerifiedLease(lease) {
+                                database.runInTransaction(
+                                    Callable {
+                                        val auth = DomainCRepositorySupport.validateActorAndPermissionInTxSync(
+                                            database = database,
+                                            session = session,
+                                            requiredAnyOfPermissions = setOf(PermissionCode.PRODUCTION_QUEUE_VIEW)
+                                        )
+                                        if (auth is DomainCActorAuthResult.Denied) {
+                                            return@Callable TaskListResult.AuthorizationFailure(auth.reason, auth.message)
+                                        }
+                                        val businessId = (auth as DomainCActorAuthResult.Authorized).business.id
+                                        val taskIds = assigneeDao.listActiveByUserSync(businessId, targetUserId)
+                                            .map { it.taskId }
+                                            .distinct()
+                                            .drop(safeOffset)
+                                            .take(safeLimit)
+                                        val tasks = taskIds.mapNotNull { id ->
+                                            taskDao.getByIdSync(businessId, id)?.let { loadTaskModelSync(businessId, it) }
+                                        }
+                                        TaskListResult.Success(tasks)
                                     }
-                                    val businessId = (auth as DomainCActorAuthResult.Authorized).business.id
-                                    val taskIds = assigneeDao.listActiveByUserSync(businessId, targetUserId)
-                                        .map { it.taskId }
-                                        .distinct()
-                                        .drop(safeOffset)
-                                        .take(safeLimit)
-                                    val tasks = taskIds.mapNotNull { id ->
-                                        taskDao.getByIdSync(businessId, id)?.let { loadTaskModelSync(businessId, it) }
-                                    }
-                                    TaskListResult.Success(tasks)
-                                }
+                                )
+                            }
+                        ) {
+                            is LeaseExecutionResult.Executed -> execution.value
+                            is LeaseExecutionResult.Invalidated -> TaskListResult.AuthorizationFailure(
+                                reason = mapInvalidationReason(execution.reason),
+                                message = "Sesi berakhir atau digantikan."
                             )
                         }
-                    ) {
-                        is LeaseExecutionResult.Executed -> execution.value
-                        is LeaseExecutionResult.Invalidated -> TaskListResult.AuthorizationFailure(
-                            reason = mapInvalidationReason(execution.reason),
-                            message = "Sesi berakhir atau digantikan."
-                        )
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        TaskListResult.DatabaseError("Gagal memuat daftar tugas staf.", e)
                     }
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    TaskListResult.DatabaseError("Gagal memuat daftar tugas staf.", e)
                 }
             }
         } finally {
@@ -753,42 +810,46 @@ class ProductionTaskRepositoryImpl(
                     "Sesi pengguna tidak valid."
                 )
             }
-            writeMutex.withLock {
-                withContext(ioDispatcher) {
+            withContext(ioDispatcher) {
+                coroutineContext.ensureActive()
+                databaseOperationCoordinator.withDatabaseOperation {
                     coroutineContext.ensureActive()
-                    try {
-                        when (
-                            val execution = sessionStore.executeWithVerifiedLease(lease) {
-                                database.runInTransaction(
-                                    Callable {
-                                        val auth = DomainCRepositorySupport.validateActorAndPermissionInTxSync(
-                                            database = database,
-                                            session = session,
-                                            requiredAnyOfPermissions = setOf(PermissionCode.PRODUCTION_TASK_MANAGE)
-                                        )
-                                        if (auth is DomainCActorAuthResult.Denied) {
-                                            return@Callable TaskMutationResult.AuthorizationFailure(auth.reason, auth.message)
+                    writeMutex.withLock {
+                        coroutineContext.ensureActive()
+                        try {
+                            when (
+                                val execution = sessionStore.executeWithVerifiedLease(lease) {
+                                    database.runInTransaction(
+                                        Callable {
+                                            val auth = DomainCRepositorySupport.validateActorAndPermissionInTxSync(
+                                                database = database,
+                                                session = session,
+                                                requiredAnyOfPermissions = setOf(PermissionCode.PRODUCTION_TASK_MANAGE)
+                                            )
+                                            if (auth is DomainCActorAuthResult.Denied) {
+                                                return@Callable TaskMutationResult.AuthorizationFailure(auth.reason, auth.message)
+                                            }
+                                            val authorized = auth as DomainCActorAuthResult.Authorized
+                                            val task = taskDao.getByIdSync(authorized.business.id, taskId)
+                                                ?: return@Callable TaskMutationResult.NotFound
+                                            action(authorized, task, utcTimeProvider())
                                         }
-                                        val authorized = auth as DomainCActorAuthResult.Authorized
-                                        val task = taskDao.getByIdSync(authorized.business.id, taskId)
-                                            ?: return@Callable TaskMutationResult.NotFound
-                                        action(authorized, task, utcTimeProvider())
-                                    }
+                                    )
+                                }
+                            ) {
+                                is LeaseExecutionResult.Executed -> execution.value
+                                is LeaseExecutionResult.Invalidated -> TaskMutationResult.AuthorizationFailure(
+                                    reason = mapInvalidationReason(execution.reason),
+                                    message = "Sesi berakhir atau digantikan sebelum perubahan tugas disimpan."
                                 )
                             }
-                        ) {
-                            is LeaseExecutionResult.Executed -> execution.value
-                            is LeaseExecutionResult.Invalidated -> TaskMutationResult.AuthorizationFailure(
-                                reason = mapInvalidationReason(execution.reason),
-                                message = "Sesi berakhir atau digantikan sebelum perubahan tugas disimpan."
-                            )
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: SQLiteException) {
+                            TaskMutationResult.DatabaseError("Gagal memperbarui tugas produksi.", e)
+                        } catch (e: Exception) {
+                            TaskMutationResult.DatabaseError("Terjadi kesalahan saat memperbarui tugas produksi.", e)
                         }
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (e: SQLiteException) {
-                        TaskMutationResult.DatabaseError("Gagal memperbarui tugas produksi.", e)
-                    } catch (e: Exception) {
-                        TaskMutationResult.DatabaseError("Terjadi kesalahan saat memperbarui tugas produksi.", e)
                     }
                 }
             }

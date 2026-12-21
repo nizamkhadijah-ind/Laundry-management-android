@@ -473,6 +473,7 @@ class AppContainer(context: Context) {
         ProductionTaskRepositoryImpl(
             database = database,
             sessionStore = processAuthSessionStore,
+            databaseOperationCoordinator = databaseOperationCoordinator,
             payloadHasher = domainCCanonicalPayloadHasher
         )
     }

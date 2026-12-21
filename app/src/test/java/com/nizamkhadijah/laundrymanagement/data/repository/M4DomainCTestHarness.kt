@@ -107,6 +107,7 @@ internal class M4DomainCTestHarness(
     val taskRepo = ProductionTaskRepositoryImpl(
         database = db,
         sessionStore = sessionStore,
+        databaseOperationCoordinator = DatabaseOperationCoordinator(isMainThread = { false }),
         payloadHasher = payloadHasher,
         utcTimeProvider = { clockMillis.get() }
     )
