@@ -114,7 +114,13 @@ class AuditLogAndLifecycleIntegrationTest {
             database = db,
             sessionStore = sessionStore
         )
-        val permRepo = UserPermissionRepositoryImpl(db, sessionStore, Dispatchers.IO, { clock.getAndIncrement() })
+        val permRepo = UserPermissionRepositoryImpl(
+            database = db,
+            sessionStore = sessionStore,
+            databaseOperationCoordinator = DatabaseOperationCoordinator(isMainThread = { false }),
+            ioDispatcher = Dispatchers.IO,
+            utcTimeProvider = { clock.getAndIncrement() }
+        )
         val settingsRepo = SecuritySettingsRepositoryImpl(
             database = db,
             sessionStore = sessionStore,
@@ -606,6 +612,7 @@ class AuditLogAndLifecycleIntegrationTest {
             val blockingPermRepo = UserPermissionRepositoryImpl(
                 database = env.db,
                 sessionStore = env.sessionStore,
+                databaseOperationCoordinator = DatabaseOperationCoordinator(isMainThread = { false }),
                 ioDispatcher = Dispatchers.IO,
                 utcTimeProvider = {
                     entered.countDown()

@@ -159,6 +159,7 @@ class EmployeeProfilePermissionsAndResetPinTest {
         val permissionRepo = UserPermissionRepositoryImpl(
             database = db,
             sessionStore = sessionStore,
+            databaseOperationCoordinator = DatabaseOperationCoordinator(isMainThread = { false }),
             ioDispatcher = Dispatchers.IO,
             utcTimeProvider = timeProvider
         )

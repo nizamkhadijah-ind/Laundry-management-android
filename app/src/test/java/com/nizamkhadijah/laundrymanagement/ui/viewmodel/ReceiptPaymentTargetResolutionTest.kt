@@ -415,6 +415,7 @@ class ReceiptPaymentTargetResolutionTest {
         val permissionRepo = UserPermissionRepositoryImpl(
             database = db,
             sessionStore = sessionStore,
+            databaseOperationCoordinator = DatabaseOperationCoordinator(isMainThread = { false }),
             ioDispatcher = Dispatchers.Unconfined,
             utcTimeProvider = { clock.get() }
         )

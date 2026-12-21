@@ -8,6 +8,7 @@ import com.nizamkhadijah.laundrymanagement.data.local.dao.BusinessDao
 import com.nizamkhadijah.laundrymanagement.data.local.dao.UserDao
 import com.nizamkhadijah.laundrymanagement.data.local.dao.UserPermissionDao
 import com.nizamkhadijah.laundrymanagement.data.local.database.AppDatabase
+import com.nizamkhadijah.laundrymanagement.data.local.database.DatabaseOperationCoordinator
 import com.nizamkhadijah.laundrymanagement.data.local.entity.BusinessEntity
 import com.nizamkhadijah.laundrymanagement.data.local.entity.UserEntity
 import com.nizamkhadijah.laundrymanagement.data.local.entity.UserPermissionEntity
@@ -82,6 +83,7 @@ class UserPermissionRepositoryTest {
         repository = UserPermissionRepositoryImpl(
             database = database,
             sessionStore = sessionStore,
+            databaseOperationCoordinator = DatabaseOperationCoordinator(isMainThread = { false }),
             ioDispatcher = Dispatchers.IO,
             utcTimeProvider = { clockMillis.get() }
         )
@@ -722,6 +724,7 @@ class UserPermissionRepositoryTest {
         val gatedRepository = UserPermissionRepositoryImpl(
             database = database,
             sessionStore = sessionStore,
+            databaseOperationCoordinator = DatabaseOperationCoordinator(isMainThread = { false }),
             ioDispatcher = Dispatchers.IO,
             utcTimeProvider = {
                 gateEntered.countDown()
@@ -820,6 +823,7 @@ class UserPermissionRepositoryTest {
         val grantGatedRepo = UserPermissionRepositoryImpl(
             database = database,
             sessionStore = sessionStore,
+            databaseOperationCoordinator = DatabaseOperationCoordinator(isMainThread = { false }),
             ioDispatcher = Dispatchers.IO,
             utcTimeProvider = {
                 grantGateEntered.countDown()
@@ -871,6 +875,7 @@ class UserPermissionRepositoryTest {
         val revokeGatedRepo = UserPermissionRepositoryImpl(
             database = database,
             sessionStore = sessionStore,
+            databaseOperationCoordinator = DatabaseOperationCoordinator(isMainThread = { false }),
             ioDispatcher = Dispatchers.IO,
             utcTimeProvider = {
                 revokeGateEntered.countDown()
@@ -900,6 +905,7 @@ class UserPermissionRepositoryTest {
         val reloginGatedRepo = UserPermissionRepositoryImpl(
             database = database,
             sessionStore = sessionStore,
+            databaseOperationCoordinator = DatabaseOperationCoordinator(isMainThread = { false }),
             ioDispatcher = Dispatchers.IO,
             utcTimeProvider = {
                 reloginGateEntered.countDown()
@@ -977,6 +983,7 @@ class UserPermissionRepositoryTest {
         val midFlightInvalidOwnerRepo = UserPermissionRepositoryImpl(
             database = database,
             sessionStore = sessionStore,
+            databaseOperationCoordinator = DatabaseOperationCoordinator(isMainThread = { false }),
             ioDispatcher = Dispatchers.IO,
             utcTimeProvider = {
                 if (deactivatedMidFlight.compareAndSet(false, true)) {
@@ -1012,6 +1019,7 @@ class UserPermissionRepositoryTest {
         val gatedRepo = UserPermissionRepositoryImpl(
             database = database,
             sessionStore = sessionStore,
+            databaseOperationCoordinator = DatabaseOperationCoordinator(isMainThread = { false }),
             ioDispatcher = Dispatchers.IO,
             utcTimeProvider = {
                 gateEntered.countDown()
@@ -1058,6 +1066,7 @@ class UserPermissionRepositoryTest {
         val gatedRepo = UserPermissionRepositoryImpl(
             database = database,
             sessionStore = sessionStore,
+            databaseOperationCoordinator = DatabaseOperationCoordinator(isMainThread = { false }),
             ioDispatcher = Dispatchers.IO,
             utcTimeProvider = {
                 firstGateEntered.countDown()
@@ -1154,6 +1163,7 @@ class UserPermissionRepositoryTest {
             val boundaryRepo = UserPermissionRepositoryImpl(
                 database = database,
                 sessionStore = sessionStore,
+                databaseOperationCoordinator = DatabaseOperationCoordinator(isMainThread = { false }),
                 ioDispatcher = Dispatchers.IO,
                 utcTimeProvider = {
                     commitBoundaryBarrier.await(3, TimeUnit.SECONDS)
@@ -1227,6 +1237,7 @@ class UserPermissionRepositoryTest {
             val boundaryRepo = UserPermissionRepositoryImpl(
                 database = database,
                 sessionStore = sessionStore,
+                databaseOperationCoordinator = DatabaseOperationCoordinator(isMainThread = { false }),
                 ioDispatcher = Dispatchers.IO,
                 utcTimeProvider = {
                     commitBoundaryBarrier.await(3, TimeUnit.SECONDS)
@@ -1281,6 +1292,7 @@ class UserPermissionRepositoryTest {
         val gatedRepo = UserPermissionRepositoryImpl(
             database = database,
             sessionStore = sessionStore,
+            databaseOperationCoordinator = DatabaseOperationCoordinator(isMainThread = { false }),
             ioDispatcher = Dispatchers.IO,
             utcTimeProvider = {
                 firstGateEntered.countDown()
@@ -1333,6 +1345,7 @@ class UserPermissionRepositoryTest {
         val midFlightCancelRepo = UserPermissionRepositoryImpl(
             database = database,
             sessionStore = sessionStore,
+            databaseOperationCoordinator = DatabaseOperationCoordinator(isMainThread = { false }),
             ioDispatcher = Dispatchers.IO,
             utcTimeProvider = {
                 secondGateEntered.countDown()

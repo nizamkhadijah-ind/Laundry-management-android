@@ -15,6 +15,7 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.test.core.app.ApplicationProvider
 import com.nizamkhadijah.laundrymanagement.data.local.database.AppDatabase
+import com.nizamkhadijah.laundrymanagement.data.local.database.DatabaseOperationCoordinator
 import com.nizamkhadijah.laundrymanagement.data.repository.CustomerRepositoryImpl
 import com.nizamkhadijah.laundrymanagement.data.repository.OrderReadRepositoryImpl
 import com.nizamkhadijah.laundrymanagement.data.repository.PaymentRepositoryImpl
@@ -137,7 +138,12 @@ class OrderDetailCashPaymentTest {
         orderCreationRepository = unusedOrderCreationRepo,
         orderReadRepository = OrderReadRepositoryImpl(db, sessionStore, testDispatcher),
         uuidProvider = { "pay-ui-${UUID.randomUUID()}" },
-        userPermissionRepository = UserPermissionRepositoryImpl(db, sessionStore, testDispatcher),
+        userPermissionRepository = UserPermissionRepositoryImpl(
+            database = db,
+            sessionStore = sessionStore,
+            databaseOperationCoordinator = DatabaseOperationCoordinator(isMainThread = { false }),
+            ioDispatcher = testDispatcher
+        ),
         paymentRepository = repo
     )
 

@@ -17,6 +17,7 @@ import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
+import com.nizamkhadijah.laundrymanagement.data.local.database.DatabaseOperationCoordinator
 import com.nizamkhadijah.laundrymanagement.data.repository.CustomerRepository
 import com.nizamkhadijah.laundrymanagement.data.repository.M4DomainCTestHarness
 import com.nizamkhadijah.laundrymanagement.data.repository.OrderReadRepositoryImpl
@@ -272,7 +273,12 @@ class OrderDetailQualityControlTest {
             kotlinx.coroutines.runBlocking { harness.completeAllPreHandoverStages(created.id) }
 
             val readRepo = OrderReadRepositoryImpl(harness.db, harness.sessionStore, ioDispatcher = testDispatcher)
-            val permRepo = UserPermissionRepositoryImpl(harness.db, harness.sessionStore, ioDispatcher = testDispatcher)
+            val permRepo = UserPermissionRepositoryImpl(
+                database = harness.db,
+                sessionStore = harness.sessionStore,
+                databaseOperationCoordinator = DatabaseOperationCoordinator(isMainThread = { false }),
+                ioDispatcher = testDispatcher
+            )
             val stageRepo = ProductionStageRepositoryImpl(
                 database = harness.db,
                 sessionStore = harness.sessionStore,
@@ -363,7 +369,12 @@ class OrderDetailQualityControlTest {
             kotlinx.coroutines.runBlocking { harness.completeAllPreHandoverStages(created.id) }
 
             val readRepo = OrderReadRepositoryImpl(harness.db, harness.sessionStore, ioDispatcher = testDispatcher)
-            val permRepo = UserPermissionRepositoryImpl(harness.db, harness.sessionStore, ioDispatcher = testDispatcher)
+            val permRepo = UserPermissionRepositoryImpl(
+                database = harness.db,
+                sessionStore = harness.sessionStore,
+                databaseOperationCoordinator = DatabaseOperationCoordinator(isMainThread = { false }),
+                ioDispatcher = testDispatcher
+            )
             val stageRepo = ProductionStageRepositoryImpl(
                 database = harness.db,
                 sessionStore = harness.sessionStore,

@@ -17,6 +17,7 @@ import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
+import com.nizamkhadijah.laundrymanagement.data.local.database.DatabaseOperationCoordinator
 import com.nizamkhadijah.laundrymanagement.data.repository.CustomerRepositoryImpl
 import com.nizamkhadijah.laundrymanagement.data.repository.M4DomainCTestHarness
 import com.nizamkhadijah.laundrymanagement.data.repository.OrderHandoverRepositoryImpl
@@ -166,6 +167,7 @@ class OrderDetailHandoverTest {
         val permRepo = UserPermissionRepositoryImpl(
             database = h.db,
             sessionStore = h.sessionStore,
+            databaseOperationCoordinator = DatabaseOperationCoordinator(isMainThread = { false }),
             ioDispatcher = testDispatcher,
             utcTimeProvider = { h.clockMillis.get() }
         )
