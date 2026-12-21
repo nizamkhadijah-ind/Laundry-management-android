@@ -2,6 +2,7 @@ package com.nizamkhadijah.laundrymanagement.data.repository
 
 import android.database.sqlite.SQLiteException
 import com.nizamkhadijah.laundrymanagement.data.local.database.AppDatabase
+import com.nizamkhadijah.laundrymanagement.data.local.database.DatabaseOperationCoordinator
 import com.nizamkhadijah.laundrymanagement.domain.dashboard.HomeDashboardReadResult
 import com.nizamkhadijah.laundrymanagement.domain.dashboard.HomeDashboardRepository
 import com.nizamkhadijah.laundrymanagement.domain.dashboard.LocalDayUtcRange
@@ -25,15 +26,23 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 
 /**
- * Room-backed implementation of [HomeDashboardRepository] (M5-HOME-01).
+ * Room-backed implementation of [HomeDashboardRepository] (M5-HOME-01 / M6-01B-13).
  *
  * Enforces active business/user/session scoping via [ProcessAuthSessionStore] lease checks,
+ * protects all Room access through [DatabaseOperationCoordinator] in `executeScopedRead`,
  * allows both active OWNER and EMPLOYEE sessions to read today's summary numbers, and computes
  * half-open day boundaries `[startUtcMillis, endUtcMillis)` using `businesses.business_timezone`.
+ *
+ * Lock ordering contract in [executeScopedRead]:
+ * `sessionStore.acquireMutationLease() -> in-memory session check -> ioDispatcher ->`
+ * `ensureActive -> databaseOperationCoordinator.withDatabaseOperation ->`
+ * `ensureActive -> sessionStore.executeWithVerifiedLease -> single AppDatabase.runInTransaction`
+ * (`lease.close()` in `finally`).
  */
 class HomeDashboardRepositoryImpl(
     private val database: AppDatabase,
     private val sessionStore: ProcessAuthSessionStore,
+    private val databaseOperationCoordinator: DatabaseOperationCoordinator,
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
     private val utcTimeProvider: () -> Long = { System.currentTimeMillis() }
 ) : HomeDashboardRepository {
@@ -89,47 +98,50 @@ class HomeDashboardRepositoryImpl(
 
             withContext(ioDispatcher) {
                 coroutineContext.ensureActive()
-                try {
-                    when (
-                        val execution = sessionStore.executeWithVerifiedLease(lease) {
-                            database.runInTransaction(
-                                Callable<HomeDashboardReadResult<T>> {
-                                    val validBusiness = validateSessionAndResolveBusiness(
-                                        session = session,
-                                        businessId = businessId,
-                                        actorId = actorId
-                                    ) ?: return@Callable HomeDashboardReadResult.AuthorizationFailure(
-                                        message = "Sesi pengguna tidak sah untuk membaca ringkasan."
-                                    )
+                databaseOperationCoordinator.withDatabaseOperation {
+                    coroutineContext.ensureActive()
+                    try {
+                        when (
+                            val execution = sessionStore.executeWithVerifiedLease(lease) {
+                                database.runInTransaction(
+                                    Callable<HomeDashboardReadResult<T>> {
+                                        val validBusiness = validateSessionAndResolveBusiness(
+                                            session = session,
+                                            businessId = businessId,
+                                            actorId = actorId
+                                        ) ?: return@Callable HomeDashboardReadResult.AuthorizationFailure(
+                                            message = "Sesi pengguna tidak sah untuk membaca ringkasan."
+                                        )
 
-                                    val dayRange = resolveBusinessDayUtcRange(
-                                        rawTimezone = validBusiness.businessTimezone,
-                                        nowUtcMillis = utcTimeProvider()
-                                    ) ?: return@Callable HomeDashboardReadResult.DatabaseFailure(
-                                        message = "Zona waktu bisnis tidak valid."
-                                    )
+                                        val dayRange = resolveBusinessDayUtcRange(
+                                            rawTimezone = validBusiness.businessTimezone,
+                                            nowUtcMillis = utcTimeProvider()
+                                        ) ?: return@Callable HomeDashboardReadResult.DatabaseFailure(
+                                            message = "Zona waktu bisnis tidak valid."
+                                        )
 
-                                    HomeDashboardReadResult.Success(
-                                        query(validBusiness.id, dayRange)
-                                    )
-                                }
-                            )
+                                        HomeDashboardReadResult.Success(
+                                            query(validBusiness.id, dayRange)
+                                        )
+                                    }
+                                )
+                            }
+                        ) {
+                            is LeaseExecutionResult.Executed -> execution.value
+                            is LeaseExecutionResult.Invalidated -> when (execution.reason) {
+                                SessionInvalidationReason.CLEARED ->
+                                    HomeDashboardReadResult.AuthorizationFailure("Sesi pengguna telah berakhir.")
+                                SessionInvalidationReason.REPLACED ->
+                                    HomeDashboardReadResult.AuthorizationFailure("Sesi pengguna telah berubah.")
+                            }
                         }
-                    ) {
-                        is LeaseExecutionResult.Executed -> execution.value
-                        is LeaseExecutionResult.Invalidated -> when (execution.reason) {
-                            SessionInvalidationReason.CLEARED ->
-                                HomeDashboardReadResult.AuthorizationFailure("Sesi pengguna telah berakhir.")
-                            SessionInvalidationReason.REPLACED ->
-                                HomeDashboardReadResult.AuthorizationFailure("Sesi pengguna telah berubah.")
-                        }
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (_: SQLiteException) {
+                        HomeDashboardReadResult.DatabaseFailure(message = databaseErrorMessage)
+                    } catch (_: Exception) {
+                        HomeDashboardReadResult.DatabaseFailure(message = databaseErrorMessage)
                     }
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (_: SQLiteException) {
-                    HomeDashboardReadResult.DatabaseFailure(message = databaseErrorMessage)
-                } catch (_: Exception) {
-                    HomeDashboardReadResult.DatabaseFailure(message = databaseErrorMessage)
                 }
             }
         } finally {

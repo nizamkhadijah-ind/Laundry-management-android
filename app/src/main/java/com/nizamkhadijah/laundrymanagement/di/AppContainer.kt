@@ -294,7 +294,8 @@ class AppContainer(context: Context) {
     val homeDashboardRepository: HomeDashboardRepository by lazy {
         HomeDashboardRepositoryImpl(
             database = database,
-            sessionStore = processAuthSessionStore
+            sessionStore = processAuthSessionStore,
+            databaseOperationCoordinator = databaseOperationCoordinator
         )
     }
 

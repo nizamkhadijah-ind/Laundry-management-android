@@ -3,6 +3,7 @@ package com.nizamkhadijah.laundrymanagement.data.repository
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import com.nizamkhadijah.laundrymanagement.data.local.database.AppDatabase
+import com.nizamkhadijah.laundrymanagement.data.local.database.DatabaseOperationCoordinator
 import com.nizamkhadijah.laundrymanagement.domain.dashboard.HomeDashboardReadResult
 import com.nizamkhadijah.laundrymanagement.domain.model.UserRole
 import com.nizamkhadijah.laundrymanagement.domain.model.UserStatus
@@ -72,6 +73,7 @@ class HomeDashboardRepositoryImplTest {
         homeRepo = HomeDashboardRepositoryImpl(
             database = db,
             sessionStore = sessionStore,
+            databaseOperationCoordinator = DatabaseOperationCoordinator(isMainThread = { false }),
             ioDispatcher = testDispatcher,
             utcTimeProvider = { clockMillis.get() }
         )
