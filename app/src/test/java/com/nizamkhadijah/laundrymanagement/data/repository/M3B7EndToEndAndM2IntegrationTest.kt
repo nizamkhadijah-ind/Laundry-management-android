@@ -266,6 +266,7 @@ class M3B7EndToEndAndM2IntegrationTest {
         val userSessionRepo = UserSessionRepositoryImpl(
             database = db,
             sessionStore = sessionStore,
+            databaseOperationCoordinator = DatabaseOperationCoordinator(isMainThread = { false }),
             pinHasher = pinHasher,
             ioDispatcher = testDispatcher,
             utcTimeProvider = { clockMillis.get() }

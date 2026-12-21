@@ -135,7 +135,7 @@ class OnboardingProgressRepositoryAndUiTest {
                 utcTimeProvider = timeProvider,
                 databaseOperationCoordinator = DatabaseOperationCoordinator(isMainThread = { false })
             )
-            sessionRepo = UserSessionRepositoryImpl(db, sessionStore, hasher, Dispatchers.IO, timeProvider)
+            sessionRepo = UserSessionRepositoryImpl(db, sessionStore, DatabaseOperationCoordinator(isMainThread = { false }), hasher, Dispatchers.IO, timeProvider)
             userRepo = UserRepositoryImpl(
                 userDao = db.userDao(),
                 databaseOperationCoordinator = DatabaseOperationCoordinator(isMainThread = { false }),
@@ -187,7 +187,7 @@ class OnboardingProgressRepositoryAndUiTest {
             utcTimeProvider = timeProvider,
             databaseOperationCoordinator = DatabaseOperationCoordinator(isMainThread = { false })
         )
-        val sessionRepo = UserSessionRepositoryImpl(db, sessionStore, hasher, Dispatchers.IO, timeProvider)
+        val sessionRepo = UserSessionRepositoryImpl(db, sessionStore, DatabaseOperationCoordinator(isMainThread = { false }), hasher, Dispatchers.IO, timeProvider)
         val userRepo = UserRepositoryImpl(
             userDao = db.userDao(),
             databaseOperationCoordinator = DatabaseOperationCoordinator(isMainThread = { false }),

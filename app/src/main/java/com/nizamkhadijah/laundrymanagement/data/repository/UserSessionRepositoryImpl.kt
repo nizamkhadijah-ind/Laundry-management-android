@@ -1,6 +1,7 @@
 package com.nizamkhadijah.laundrymanagement.data.repository
 
 import com.nizamkhadijah.laundrymanagement.data.local.database.AppDatabase
+import com.nizamkhadijah.laundrymanagement.data.local.database.DatabaseOperationCoordinator
 import com.nizamkhadijah.laundrymanagement.data.local.entity.AuditLogEntity
 import com.nizamkhadijah.laundrymanagement.data.local.entity.RegisteredDeviceEntity
 import com.nizamkhadijah.laundrymanagement.data.local.entity.UserEntity
@@ -27,6 +28,7 @@ import java.util.concurrent.Callable
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
@@ -35,9 +37,32 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
+/**
+ * Implements [UserSessionRepository] with mandatory [DatabaseOperationCoordinator]
+ * admission control across all 15 suspending database operations (M6-01B-10).
+ *
+ * Lock orders:
+ * - Simple read / activity operations (`recordUserActivity`, `validateCurrentSessionIntegrity`,
+ *   `getSessionById`, `getActiveSessionOnDevice`, `getLatestNonEndedSession`,
+ *   `getActiveUsersForBusiness`, `getSessionsForBusiness`):
+ *   input validation -> `ioDispatcher -> ensureActive -> DB lease -> DAO / Room tx`.
+ * - Single-phase session mutations (`startSessionAfterSetup`, `lockSession`,
+ *   `lockActiveSessionOnDevice`, `logoutSession`, `reconcileColdStartSessions`):
+ *   input validation -> `sessionMutex -> ioDispatcher -> ensureActive -> DB lease -> try/catch (sessionStore.executeSerializedCommit -> Room tx)`.
+ * - Two-phase PIN authentication operations (`authenticateAndStartSession`,
+ *   `resumeLockedSession`, `switchUser`):
+ *   input validation -> `sessionMutex -> ioDispatcher -> ensureActive -> DB lease #1 (context/PIN snapshot)` ->
+ *   release DB lease #1 -> `verifyPinOutsideTransaction` (outside DB lease) -> `ensureActive` ->
+ *   `DB lease #2 -> try/catch (sessionStore.executeSerializedCommit -> Room tx repeating full validation)`.
+ *
+ * [withDatabaseOperation] is placed outside `try/catch` blocks so `DatabaseMaintenanceInProgressException`
+ * propagates directly to callers. `observeActiveSessionOnDevice` and `observeSessionsForBusiness`
+ * remain unmodified Room `Flow`s in this milestone.
+ */
 class UserSessionRepositoryImpl(
     private val database: AppDatabase,
     private val sessionStore: ProcessAuthSessionStore,
+    private val databaseOperationCoordinator: DatabaseOperationCoordinator,
     private val pinHasher: PinHasher = PinHasher(),
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
     private val utcTimeProvider: () -> Long = { System.currentTimeMillis() },
@@ -65,34 +90,38 @@ class UserSessionRepositoryImpl(
 
         return sessionMutex.withLock {
             withContext(ioDispatcher) {
-                try {
-                    val nowUtcMillis = utcTimeProvider()
-                    val newSessionId = uuidGenerator()
-                    sessionStore.executeSerializedCommit(
-                        block = {
-                            database.runInTransaction(
-                                Callable {
-                                    activateNewSessionSync(
-                                        businessId = trimmedBusinessId,
-                                        userId = trimmedUserId,
-                                        deviceId = trimmedDeviceId,
-                                        newSessionId = newSessionId,
-                                        nowUtcMillis = nowUtcMillis
-                                    )
-                                }
-                            )
-                        },
-                        onCommit = { committedResult ->
-                            syncMemorySessionAfterActivation(this, committedResult)
-                        }
-                    )
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    SessionActionResult.DatabaseError(
-                        message = "Gagal memulai sesi pengguna lokal",
-                        cause = e
-                    )
+                coroutineContext.ensureActive()
+                databaseOperationCoordinator.withDatabaseOperation {
+                    try {
+                        val nowUtcMillis = utcTimeProvider()
+                        val newSessionId = uuidGenerator()
+                        coroutineContext.ensureActive()
+                        sessionStore.executeSerializedCommit(
+                            block = {
+                                database.runInTransaction(
+                                    Callable {
+                                        activateNewSessionSync(
+                                            businessId = trimmedBusinessId,
+                                            userId = trimmedUserId,
+                                            deviceId = trimmedDeviceId,
+                                            newSessionId = newSessionId,
+                                            nowUtcMillis = nowUtcMillis
+                                        )
+                                    }
+                                )
+                            },
+                            onCommit = { committedResult ->
+                                syncMemorySessionAfterActivation(this, committedResult)
+                            }
+                        )
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        SessionActionResult.DatabaseError(
+                            message = "Gagal memulai sesi pengguna lokal",
+                            cause = e
+                        )
+                    }
                 }
             }
         }
@@ -116,53 +145,72 @@ class UserSessionRepositoryImpl(
 
         return sessionMutex.withLock {
             withContext(ioDispatcher) {
-                try {
-                    val precheckFailureOrUser = database.runInTransaction(
-                        Callable {
-                            validateTargetContextSync(
-                                businessId = trimmedBusinessId,
-                                userId = trimmedUserId,
-                                deviceId = trimmedDeviceId
+                coroutineContext.ensureActive()
+                val precheckFailureOrUser = databaseOperationCoordinator.withDatabaseOperation {
+                    try {
+                        database.runInTransaction(
+                            Callable {
+                                validateTargetContextSync(
+                                    businessId = trimmedBusinessId,
+                                    userId = trimmedUserId,
+                                    deviceId = trimmedDeviceId
+                                )
+                            }
+                        )
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        ContextValidation.Rejected(
+                            SessionActionResult.DatabaseError(
+                                message = "Gagal memverifikasi PIN dan membuat sesi pengguna",
+                                cause = e
                             )
-                        }
-                    )
-                    if (precheckFailureOrUser is ContextValidation.Rejected) {
-                        return@withContext precheckFailureOrUser.result
+                        )
                     }
-                    val targetUserEntity = (precheckFailureOrUser as ContextValidation.Valid).user
+                }
+                if (precheckFailureOrUser is ContextValidation.Rejected) {
+                    return@withContext precheckFailureOrUser.result
+                }
+                val targetUserEntity = (precheckFailureOrUser as ContextValidation.Valid).user
 
-                    val pinFailure = verifyPinOutsideTransaction(pin, targetUserEntity)
-                    if (pinFailure != null) {
-                        return@withContext pinFailure
+                coroutineContext.ensureActive()
+                val pinFailure = verifyPinOutsideTransaction(pin, targetUserEntity)
+                if (pinFailure != null) {
+                    return@withContext pinFailure
+                }
+                coroutineContext.ensureActive()
+
+                databaseOperationCoordinator.withDatabaseOperation {
+                    try {
+                        val nowUtcMillis = utcTimeProvider()
+                        val newSessionId = uuidGenerator()
+                        coroutineContext.ensureActive()
+                        sessionStore.executeSerializedCommit(
+                            block = {
+                                database.runInTransaction(
+                                    Callable {
+                                        activateNewSessionSync(
+                                            businessId = trimmedBusinessId,
+                                            userId = trimmedUserId,
+                                            deviceId = trimmedDeviceId,
+                                            newSessionId = newSessionId,
+                                            nowUtcMillis = nowUtcMillis
+                                        )
+                                    }
+                                )
+                            },
+                            onCommit = { committedResult ->
+                                syncMemorySessionAfterActivation(this, committedResult)
+                            }
+                        )
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        SessionActionResult.DatabaseError(
+                            message = "Gagal memverifikasi PIN dan membuat sesi pengguna",
+                            cause = e
+                        )
                     }
-
-                    val nowUtcMillis = utcTimeProvider()
-                    val newSessionId = uuidGenerator()
-                    sessionStore.executeSerializedCommit(
-                        block = {
-                            database.runInTransaction(
-                                Callable {
-                                    activateNewSessionSync(
-                                        businessId = trimmedBusinessId,
-                                        userId = trimmedUserId,
-                                        deviceId = trimmedDeviceId,
-                                        newSessionId = newSessionId,
-                                        nowUtcMillis = nowUtcMillis
-                                    )
-                                }
-                            )
-                        },
-                        onCommit = { committedResult ->
-                            syncMemorySessionAfterActivation(this, committedResult)
-                        }
-                    )
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    SessionActionResult.DatabaseError(
-                        message = "Gagal memverifikasi PIN dan membuat sesi pengguna",
-                        cause = e
-                    )
                 }
             }
         }
@@ -180,67 +228,71 @@ class UserSessionRepositoryImpl(
 
         return sessionMutex.withLock {
             withContext(ioDispatcher) {
-                try {
-                    val nowUtcMillis = utcTimeProvider()
-                    sessionStore.executeSerializedCommit(
-                        block = {
-                            database.runInTransaction(
-                                Callable {
-                                    val session = sessionDao.getSessionByIdSync(trimmedSessionId)
-                                        ?: return@Callable SessionActionResult.SessionNotFound
-                                    if (session.businessId != trimmedBusinessId) {
-                                        return@Callable SessionActionResult.TenantOrDeviceMismatch
-                                    }
-                                    when (runCatching { UserSessionStatus.fromStorage(session.status) }.getOrNull()) {
-                                        UserSessionStatus.ENDED -> SessionActionResult.SessionAlreadyEnded
-                                        UserSessionStatus.LOCKED -> SessionActionResult.Locked(session.toDomain())
-                                        UserSessionStatus.ACTIVE -> {
-                                            val lockedRows = sessionDao.lockActiveSessionSync(
-                                                sessionId = session.id,
-                                                businessId = trimmedBusinessId,
-                                                lockedAt = nowUtcMillis
-                                            )
-                                            if (lockedRows > 0) {
-                                                recordSessionTransitionAuditSync(
-                                                    businessId = trimmedBusinessId,
-                                                    preferredActorUserId = session.userId,
-                                                    action = AuditAction.SESSION_LOCKED,
+                coroutineContext.ensureActive()
+                databaseOperationCoordinator.withDatabaseOperation {
+                    try {
+                        val nowUtcMillis = utcTimeProvider()
+                        coroutineContext.ensureActive()
+                        sessionStore.executeSerializedCommit(
+                            block = {
+                                database.runInTransaction(
+                                    Callable {
+                                        val session = sessionDao.getSessionByIdSync(trimmedSessionId)
+                                            ?: return@Callable SessionActionResult.SessionNotFound
+                                        if (session.businessId != trimmedBusinessId) {
+                                            return@Callable SessionActionResult.TenantOrDeviceMismatch
+                                        }
+                                        when (runCatching { UserSessionStatus.fromStorage(session.status) }.getOrNull()) {
+                                            UserSessionStatus.ENDED -> SessionActionResult.SessionAlreadyEnded
+                                            UserSessionStatus.LOCKED -> SessionActionResult.Locked(session.toDomain())
+                                            UserSessionStatus.ACTIVE -> {
+                                                val lockedRows = sessionDao.lockActiveSessionSync(
                                                     sessionId = session.id,
-                                                    deviceId = session.deviceId,
-                                                    beforeStatus = UserSessionStatus.ACTIVE.name,
-                                                    afterStatus = UserSessionStatus.LOCKED.name,
-                                                    reason = null,
-                                                    correlationId = null,
-                                                    createdAt = nowUtcMillis
-                                                )
-                                            }
-                                            val updated = sessionDao.getSessionByIdSync(session.id)
-                                                ?: session.copy(
-                                                    status = UserSessionStatus.LOCKED.name,
+                                                    businessId = trimmedBusinessId,
                                                     lockedAt = nowUtcMillis
                                                 )
-                                            SessionActionResult.Locked(updated.toDomain())
+                                                if (lockedRows > 0) {
+                                                    recordSessionTransitionAuditSync(
+                                                        businessId = trimmedBusinessId,
+                                                        preferredActorUserId = session.userId,
+                                                        action = AuditAction.SESSION_LOCKED,
+                                                        sessionId = session.id,
+                                                        deviceId = session.deviceId,
+                                                        beforeStatus = UserSessionStatus.ACTIVE.name,
+                                                        afterStatus = UserSessionStatus.LOCKED.name,
+                                                        reason = null,
+                                                        correlationId = null,
+                                                        createdAt = nowUtcMillis
+                                                    )
+                                                }
+                                                val updated = sessionDao.getSessionByIdSync(session.id)
+                                                    ?: session.copy(
+                                                        status = UserSessionStatus.LOCKED.name,
+                                                        lockedAt = nowUtcMillis
+                                                    )
+                                                SessionActionResult.Locked(updated.toDomain())
+                                            }
+                                            null -> SessionActionResult.DatabaseError("Status sesi lokal tidak dikenali")
                                         }
-                                        null -> SessionActionResult.DatabaseError("Status sesi lokal tidak dikenali")
                                     }
+                                )
+                            },
+                            onCommit = { committedResult ->
+                                if (committedResult is SessionActionResult.Locked ||
+                                    committedResult is SessionActionResult.SessionAlreadyEnded
+                                ) {
+                                    clear()
                                 }
-                            )
-                        },
-                        onCommit = { committedResult ->
-                            if (committedResult is SessionActionResult.Locked ||
-                                committedResult is SessionActionResult.SessionAlreadyEnded
-                            ) {
-                                clear()
                             }
-                        }
-                    )
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    SessionActionResult.DatabaseError(
-                        message = "Gagal mengunci sesi pengguna",
-                        cause = e
-                    )
+                        )
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        SessionActionResult.DatabaseError(
+                            message = "Gagal mengunci sesi pengguna",
+                            cause = e
+                        )
+                    }
                 }
             }
         }
@@ -258,58 +310,62 @@ class UserSessionRepositoryImpl(
 
         return sessionMutex.withLock {
             withContext(ioDispatcher) {
-                try {
-                    val nowUtcMillis = utcTimeProvider()
-                    sessionStore.executeSerializedCommit(
-                        block = {
-                            database.runInTransaction(
-                                Callable {
-                                    val active = sessionDao.getActiveSessionOnDeviceSync(
-                                        businessId = trimmedBusinessId,
-                                        deviceId = trimmedDeviceId
-                                    ) ?: return@Callable null
-
-                                    val lockedRows = sessionDao.lockActiveSessionSync(
-                                        sessionId = active.id,
-                                        businessId = trimmedBusinessId,
-                                        lockedAt = nowUtcMillis
-                                    )
-                                    if (lockedRows > 0) {
-                                        recordSessionTransitionAuditSync(
+                coroutineContext.ensureActive()
+                databaseOperationCoordinator.withDatabaseOperation {
+                    try {
+                        val nowUtcMillis = utcTimeProvider()
+                        coroutineContext.ensureActive()
+                        sessionStore.executeSerializedCommit(
+                            block = {
+                                database.runInTransaction(
+                                    Callable {
+                                        val active = sessionDao.getActiveSessionOnDeviceSync(
                                             businessId = trimmedBusinessId,
-                                            preferredActorUserId = active.userId,
-                                            action = AuditAction.SESSION_LOCKED,
+                                            deviceId = trimmedDeviceId
+                                        ) ?: return@Callable null
+
+                                        val lockedRows = sessionDao.lockActiveSessionSync(
                                             sessionId = active.id,
-                                            deviceId = active.deviceId,
-                                            beforeStatus = UserSessionStatus.ACTIVE.name,
-                                            afterStatus = UserSessionStatus.LOCKED.name,
-                                            reason = null,
-                                            correlationId = null,
-                                            createdAt = nowUtcMillis
-                                        )
-                                    }
-                                    val updated = sessionDao.getSessionByIdSync(active.id)
-                                        ?: active.copy(
-                                            status = UserSessionStatus.LOCKED.name,
+                                            businessId = trimmedBusinessId,
                                             lockedAt = nowUtcMillis
                                         )
-                                    SessionActionResult.Locked(updated.toDomain())
+                                        if (lockedRows > 0) {
+                                            recordSessionTransitionAuditSync(
+                                                businessId = trimmedBusinessId,
+                                                preferredActorUserId = active.userId,
+                                                action = AuditAction.SESSION_LOCKED,
+                                                sessionId = active.id,
+                                                deviceId = active.deviceId,
+                                                beforeStatus = UserSessionStatus.ACTIVE.name,
+                                                afterStatus = UserSessionStatus.LOCKED.name,
+                                                reason = null,
+                                                correlationId = null,
+                                                createdAt = nowUtcMillis
+                                            )
+                                        }
+                                        val updated = sessionDao.getSessionByIdSync(active.id)
+                                            ?: active.copy(
+                                                status = UserSessionStatus.LOCKED.name,
+                                                lockedAt = nowUtcMillis
+                                            )
+                                        SessionActionResult.Locked(updated.toDomain())
+                                    }
+                                )
+                            },
+                            onCommit = { committedResult ->
+                                if (committedResult is SessionActionResult.Locked) {
+                                    clear()
                                 }
-                            )
-                        },
-                        onCommit = { committedResult ->
-                            if (committedResult is SessionActionResult.Locked) {
-                                clear()
                             }
-                        }
-                    )
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    SessionActionResult.DatabaseError(
-                        message = "Gagal mengunci sesi aktif pada perangkat",
-                        cause = e
-                    )
+                        )
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        SessionActionResult.DatabaseError(
+                            message = "Gagal mengunci sesi aktif pada perangkat",
+                            cause = e
+                        )
+                    }
                 }
             }
         }
@@ -333,165 +389,184 @@ class UserSessionRepositoryImpl(
 
         return sessionMutex.withLock {
             withContext(ioDispatcher) {
-                try {
-                    val snapshot = database.runInTransaction(
-                        Callable {
-                            val session = sessionDao.getSessionByIdSync(trimmedSessionId)
-                                ?: return@Callable ResumePrecheck.Rejected(SessionActionResult.SessionNotFound)
-                            if (session.businessId != trimmedBusinessId || session.deviceId != trimmedDeviceId) {
-                                return@Callable ResumePrecheck.Rejected(SessionActionResult.TenantOrDeviceMismatch)
-                            }
-                            val status = runCatching { UserSessionStatus.fromStorage(session.status) }.getOrNull()
-                                ?: return@Callable ResumePrecheck.Rejected(
-                                    SessionActionResult.DatabaseError("Status sesi tidak valid")
-                                )
-                            if (status == UserSessionStatus.ENDED) {
-                                return@Callable ResumePrecheck.Rejected(SessionActionResult.SessionAlreadyEnded)
-                            }
-                            when (
-                                val ctx = validateTargetContextSync(
-                                    businessId = trimmedBusinessId,
-                                    userId = session.userId,
-                                    deviceId = trimmedDeviceId
-                                )
-                            ) {
-                                is ContextValidation.Rejected -> ResumePrecheck.Rejected(ctx.result)
-                                is ContextValidation.Valid -> ResumePrecheck.Valid(ctx.user)
-                            }
-                        }
-                    )
-
-                    if (snapshot is ResumePrecheck.Rejected) {
-                        return@withContext snapshot.result
-                    }
-                    val targetUserEntity = (snapshot as ResumePrecheck.Valid).user
-
-                    val pinFailure = verifyPinOutsideTransaction(pin, targetUserEntity)
-                    if (pinFailure != null) {
-                        return@withContext pinFailure
-                    }
-
-                    val nowUtcMillis = utcTimeProvider()
-                    sessionStore.executeSerializedCommit(
-                        block = {
-                            database.runInTransaction(
-                                Callable {
-                                    val session = sessionDao.getSessionByIdSync(trimmedSessionId)
-                                        ?: return@Callable SessionActionResult.SessionNotFound
-                                    if (session.businessId != trimmedBusinessId || session.deviceId != trimmedDeviceId) {
-                                        return@Callable SessionActionResult.TenantOrDeviceMismatch
-                                    }
-                                    val currentStatus = runCatching { UserSessionStatus.fromStorage(session.status) }.getOrNull()
-                                        ?: return@Callable SessionActionResult.DatabaseError("Status sesi tidak valid")
-                                    if (currentStatus == UserSessionStatus.ENDED) {
-                                        return@Callable SessionActionResult.SessionAlreadyEnded
-                                    }
-
+                coroutineContext.ensureActive()
+                val snapshot = databaseOperationCoordinator.withDatabaseOperation {
+                    try {
+                        database.runInTransaction(
+                            Callable {
+                                val session = sessionDao.getSessionByIdSync(trimmedSessionId)
+                                    ?: return@Callable ResumePrecheck.Rejected(SessionActionResult.SessionNotFound)
+                                if (session.businessId != trimmedBusinessId || session.deviceId != trimmedDeviceId) {
+                                    return@Callable ResumePrecheck.Rejected(SessionActionResult.TenantOrDeviceMismatch)
+                                }
+                                val status = runCatching { UserSessionStatus.fromStorage(session.status) }.getOrNull()
+                                    ?: return@Callable ResumePrecheck.Rejected(
+                                        SessionActionResult.DatabaseError("Status sesi tidak valid")
+                                    )
+                                if (status == UserSessionStatus.ENDED) {
+                                    return@Callable ResumePrecheck.Rejected(SessionActionResult.SessionAlreadyEnded)
+                                }
+                                when (
                                     val ctx = validateTargetContextSync(
                                         businessId = trimmedBusinessId,
                                         userId = session.userId,
                                         deviceId = trimmedDeviceId
                                     )
-                                    if (ctx is ContextValidation.Rejected) {
-                                        return@Callable ctx.result
-                                    }
-                                    val validCtx = ctx as ContextValidation.Valid
+                                ) {
+                                    is ContextValidation.Rejected -> ResumePrecheck.Rejected(ctx.result)
+                                    is ContextValidation.Valid -> ResumePrecheck.Valid(ctx.user)
+                                }
+                            }
+                        )
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        ResumePrecheck.Rejected(
+                            SessionActionResult.DatabaseError(
+                                message = "Gagal membuka kembali sesi yang terkunci",
+                                cause = e
+                            )
+                        )
+                    }
+                }
 
-                                    if (currentStatus == UserSessionStatus.LOCKED) {
-                                        // Ensure no stale ACTIVE session exists on this device before unlocking
-                                        val conflictingActive = sessionDao.getActiveSessionsOnDeviceSync(
-                                            businessId = trimmedBusinessId,
-                                            deviceId = trimmedDeviceId
-                                        ).filter { it.id != session.id }
-                                        val correlationId = if (conflictingActive.isNotEmpty()) uuidGenerator() else null
-                                        if (conflictingActive.isNotEmpty()) {
-                                            sessionDao.lockAllActiveSessionsOnDeviceSync(
-                                                businessId = trimmedBusinessId,
-                                                deviceId = trimmedDeviceId,
-                                                lockedAt = nowUtcMillis
-                                            )
-                                            conflictingActive.forEach { priorSession ->
-                                                recordSessionTransitionAuditSync(
-                                                    businessId = trimmedBusinessId,
-                                                    preferredActorUserId = validCtx.user.id,
-                                                    action = AuditAction.SESSION_LOCKED,
-                                                    sessionId = priorSession.id,
-                                                    deviceId = priorSession.deviceId,
-                                                    beforeStatus = UserSessionStatus.ACTIVE.name,
-                                                    afterStatus = UserSessionStatus.LOCKED.name,
-                                                    reason = "AUTO_LOCKED_ON_SESSION_RESUME",
-                                                    correlationId = correlationId,
-                                                    createdAt = nowUtcMillis
-                                                )
-                                            }
+                if (snapshot is ResumePrecheck.Rejected) {
+                    return@withContext snapshot.result
+                }
+                val targetUserEntity = (snapshot as ResumePrecheck.Valid).user
+
+                coroutineContext.ensureActive()
+                val pinFailure = verifyPinOutsideTransaction(pin, targetUserEntity)
+                if (pinFailure != null) {
+                    return@withContext pinFailure
+                }
+                coroutineContext.ensureActive()
+
+                databaseOperationCoordinator.withDatabaseOperation {
+                    try {
+                        val nowUtcMillis = utcTimeProvider()
+                        coroutineContext.ensureActive()
+                        sessionStore.executeSerializedCommit(
+                            block = {
+                                database.runInTransaction(
+                                    Callable {
+                                        val session = sessionDao.getSessionByIdSync(trimmedSessionId)
+                                            ?: return@Callable SessionActionResult.SessionNotFound
+                                        if (session.businessId != trimmedBusinessId || session.deviceId != trimmedDeviceId) {
+                                            return@Callable SessionActionResult.TenantOrDeviceMismatch
                                         }
-                                        val resumedRows = sessionDao.resumeLockedSessionSync(
-                                            sessionId = session.id,
-                                            businessId = trimmedBusinessId,
-                                            nowUtcMillis = nowUtcMillis
-                                        )
-                                        if (resumedRows == 0) {
+                                        val currentStatus = runCatching { UserSessionStatus.fromStorage(session.status) }.getOrNull()
+                                            ?: return@Callable SessionActionResult.DatabaseError("Status sesi tidak valid")
+                                        if (currentStatus == UserSessionStatus.ENDED) {
                                             return@Callable SessionActionResult.SessionAlreadyEnded
                                         }
-                                        recordSessionTransitionAuditSync(
+
+                                        val ctx = validateTargetContextSync(
                                             businessId = trimmedBusinessId,
-                                            preferredActorUserId = validCtx.user.id,
-                                            action = AuditAction.SESSION_UNLOCKED,
-                                            sessionId = session.id,
-                                            deviceId = validCtx.device.id,
-                                            beforeStatus = UserSessionStatus.LOCKED.name,
-                                            afterStatus = UserSessionStatus.ACTIVE.name,
-                                            reason = null,
-                                            correlationId = correlationId,
-                                            createdAt = nowUtcMillis
+                                            userId = session.userId,
+                                            deviceId = trimmedDeviceId
                                         )
-                                    } else {
-                                        // Already ACTIVE; check no other session conflict
-                                        val active = sessionDao.getActiveSessionOnDeviceSync(trimmedBusinessId, trimmedDeviceId)
-                                        if (active != null && active.id != session.id) {
-                                            return@Callable SessionActionResult.ActiveSessionConflict
+                                        if (ctx is ContextValidation.Rejected) {
+                                            return@Callable ctx.result
                                         }
-                                    }
+                                        val validCtx = ctx as ContextValidation.Valid
 
-                                    userDao.updateLastLoginAtSync(
-                                        userId = validCtx.user.id,
-                                        businessId = trimmedBusinessId,
-                                        lastLoginAt = nowUtcMillis
-                                    )
-                                    deviceDao.updateLastSeenSync(
-                                        deviceId = trimmedDeviceId,
-                                        businessId = trimmedBusinessId,
-                                        lastSeenAt = nowUtcMillis
-                                    )
+                                        if (currentStatus == UserSessionStatus.LOCKED) {
+                                            // Ensure no stale ACTIVE session exists on this device before unlocking
+                                            val conflictingActive = sessionDao.getActiveSessionsOnDeviceSync(
+                                                businessId = trimmedBusinessId,
+                                                deviceId = trimmedDeviceId
+                                            ).filter { it.id != session.id }
+                                            val correlationId = if (conflictingActive.isNotEmpty()) uuidGenerator() else null
+                                            if (conflictingActive.isNotEmpty()) {
+                                                sessionDao.lockAllActiveSessionsOnDeviceSync(
+                                                    businessId = trimmedBusinessId,
+                                                    deviceId = trimmedDeviceId,
+                                                    lockedAt = nowUtcMillis
+                                                )
+                                                conflictingActive.forEach { priorSession ->
+                                                    recordSessionTransitionAuditSync(
+                                                        businessId = trimmedBusinessId,
+                                                        preferredActorUserId = validCtx.user.id,
+                                                        action = AuditAction.SESSION_LOCKED,
+                                                        sessionId = priorSession.id,
+                                                        deviceId = priorSession.deviceId,
+                                                        beforeStatus = UserSessionStatus.ACTIVE.name,
+                                                        afterStatus = UserSessionStatus.LOCKED.name,
+                                                        reason = "AUTO_LOCKED_ON_SESSION_RESUME",
+                                                        correlationId = correlationId,
+                                                        createdAt = nowUtcMillis
+                                                    )
+                                                }
+                                            }
+                                            val resumedRows = sessionDao.resumeLockedSessionSync(
+                                                sessionId = session.id,
+                                                businessId = trimmedBusinessId,
+                                                nowUtcMillis = nowUtcMillis
+                                            )
+                                            if (resumedRows == 0) {
+                                                return@Callable SessionActionResult.SessionAlreadyEnded
+                                            }
+                                            recordSessionTransitionAuditSync(
+                                                businessId = trimmedBusinessId,
+                                                preferredActorUserId = validCtx.user.id,
+                                                action = AuditAction.SESSION_UNLOCKED,
+                                                sessionId = session.id,
+                                                deviceId = validCtx.device.id,
+                                                beforeStatus = UserSessionStatus.LOCKED.name,
+                                                afterStatus = UserSessionStatus.ACTIVE.name,
+                                                reason = null,
+                                                correlationId = correlationId,
+                                                createdAt = nowUtcMillis
+                                            )
+                                        } else {
+                                            // Already ACTIVE; check no other session conflict
+                                            val active = sessionDao.getActiveSessionOnDeviceSync(trimmedBusinessId, trimmedDeviceId)
+                                            if (active != null && active.id != session.id) {
+                                                return@Callable SessionActionResult.ActiveSessionConflict
+                                            }
+                                        }
 
-                                    val updatedSession = sessionDao.getSessionByIdSync(session.id)
-                                        ?: session.copy(
-                                            status = UserSessionStatus.ACTIVE.name,
-                                            lockedAt = null,
-                                            lastActivityAt = nowUtcMillis
+                                        userDao.updateLastLoginAtSync(
+                                            userId = validCtx.user.id,
+                                            businessId = trimmedBusinessId,
+                                            lastLoginAt = nowUtcMillis
                                         )
-                                    val updatedDevice = deviceDao.getDeviceByIdSync(trimmedDeviceId) ?: validCtx.device
-                                    val updatedUser = userDao.getUserByIdSync(validCtx.user.id) ?: validCtx.user
+                                        deviceDao.updateLastSeenSync(
+                                            deviceId = trimmedDeviceId,
+                                            businessId = trimmedBusinessId,
+                                            lastSeenAt = nowUtcMillis
+                                        )
 
-                                    SessionActionResult.Active(
-                                        session = updatedSession.toDomain(),
-                                        user = updatedUser.toDomain(),
-                                        device = updatedDevice.toDomain()
-                                    )
-                                }
-                            )
-                        },
-                        onCommit = { committedResult ->
-                            syncMemorySessionAfterActivation(this, committedResult)
-                        }
-                    )
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    SessionActionResult.DatabaseError(
-                        message = "Gagal membuka kembali sesi yang terkunci",
-                        cause = e
-                    )
+                                        val updatedSession = sessionDao.getSessionByIdSync(session.id)
+                                            ?: session.copy(
+                                                status = UserSessionStatus.ACTIVE.name,
+                                                lockedAt = null,
+                                                lastActivityAt = nowUtcMillis
+                                            )
+                                        val updatedDevice = deviceDao.getDeviceByIdSync(trimmedDeviceId) ?: validCtx.device
+                                        val updatedUser = userDao.getUserByIdSync(validCtx.user.id) ?: validCtx.user
+
+                                        SessionActionResult.Active(
+                                            session = updatedSession.toDomain(),
+                                            user = updatedUser.toDomain(),
+                                            device = updatedDevice.toDomain()
+                                        )
+                                    }
+                                )
+                            },
+                            onCommit = { committedResult ->
+                                syncMemorySessionAfterActivation(this, committedResult)
+                            }
+                        )
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        SessionActionResult.DatabaseError(
+                            message = "Gagal membuka kembali sesi yang terkunci",
+                            cause = e
+                        )
+                    }
                 }
             }
         }
@@ -509,63 +584,67 @@ class UserSessionRepositoryImpl(
 
         return sessionMutex.withLock {
             withContext(ioDispatcher) {
-                try {
-                    val nowUtcMillis = utcTimeProvider()
-                    sessionStore.executeSerializedCommit(
-                        block = {
-                            database.runInTransaction(
-                                Callable {
-                                    val session = sessionDao.getSessionByIdSync(trimmedSessionId)
-                                        ?: return@Callable SessionActionResult.SessionNotFound
-                                    if (session.businessId != trimmedBusinessId) {
-                                        return@Callable SessionActionResult.TenantOrDeviceMismatch
-                                    }
-                                    val status = runCatching { UserSessionStatus.fromStorage(session.status) }.getOrNull()
-                                        ?: return@Callable SessionActionResult.DatabaseError("Status sesi tidak valid")
-                                    if (status == UserSessionStatus.ENDED) {
-                                        return@Callable SessionActionResult.Ended(session.toDomain())
-                                    }
-                                    val endedRows = sessionDao.endSessionSync(
-                                        sessionId = session.id,
-                                        businessId = trimmedBusinessId,
-                                        endedAt = nowUtcMillis
-                                    )
-                                    if (endedRows > 0) {
-                                        recordSessionTransitionAuditSync(
-                                            businessId = trimmedBusinessId,
-                                            preferredActorUserId = session.userId,
-                                            action = AuditAction.SESSION_ENDED,
+                coroutineContext.ensureActive()
+                databaseOperationCoordinator.withDatabaseOperation {
+                    try {
+                        val nowUtcMillis = utcTimeProvider()
+                        coroutineContext.ensureActive()
+                        sessionStore.executeSerializedCommit(
+                            block = {
+                                database.runInTransaction(
+                                    Callable {
+                                        val session = sessionDao.getSessionByIdSync(trimmedSessionId)
+                                            ?: return@Callable SessionActionResult.SessionNotFound
+                                        if (session.businessId != trimmedBusinessId) {
+                                            return@Callable SessionActionResult.TenantOrDeviceMismatch
+                                        }
+                                        val status = runCatching { UserSessionStatus.fromStorage(session.status) }.getOrNull()
+                                            ?: return@Callable SessionActionResult.DatabaseError("Status sesi tidak valid")
+                                        if (status == UserSessionStatus.ENDED) {
+                                            return@Callable SessionActionResult.Ended(session.toDomain())
+                                        }
+                                        val endedRows = sessionDao.endSessionSync(
                                             sessionId = session.id,
-                                            deviceId = session.deviceId,
-                                            beforeStatus = status.name,
-                                            afterStatus = UserSessionStatus.ENDED.name,
-                                            reason = null,
-                                            correlationId = null,
-                                            createdAt = nowUtcMillis
-                                        )
-                                    }
-                                    val ended = sessionDao.getSessionByIdSync(session.id)
-                                        ?: session.copy(
-                                            status = UserSessionStatus.ENDED.name,
+                                            businessId = trimmedBusinessId,
                                             endedAt = nowUtcMillis
                                         )
-                                    SessionActionResult.Ended(ended.toDomain())
+                                        if (endedRows > 0) {
+                                            recordSessionTransitionAuditSync(
+                                                businessId = trimmedBusinessId,
+                                                preferredActorUserId = session.userId,
+                                                action = AuditAction.SESSION_ENDED,
+                                                sessionId = session.id,
+                                                deviceId = session.deviceId,
+                                                beforeStatus = status.name,
+                                                afterStatus = UserSessionStatus.ENDED.name,
+                                                reason = null,
+                                                correlationId = null,
+                                                createdAt = nowUtcMillis
+                                            )
+                                        }
+                                        val ended = sessionDao.getSessionByIdSync(session.id)
+                                            ?: session.copy(
+                                                status = UserSessionStatus.ENDED.name,
+                                                endedAt = nowUtcMillis
+                                            )
+                                        SessionActionResult.Ended(ended.toDomain())
+                                    }
+                                )
+                            },
+                            onCommit = { committedResult ->
+                                if (committedResult is SessionActionResult.Ended) {
+                                    clear()
                                 }
-                            )
-                        },
-                        onCommit = { committedResult ->
-                            if (committedResult is SessionActionResult.Ended) {
-                                clear()
                             }
-                        }
-                    )
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    SessionActionResult.DatabaseError(
-                        message = "Gagal mengakhiri sesi pengguna",
-                        cause = e
-                    )
+                        )
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        SessionActionResult.DatabaseError(
+                            message = "Gagal mengakhiri sesi pengguna",
+                            cause = e
+                        )
+                    }
                 }
             }
         }
@@ -589,53 +668,72 @@ class UserSessionRepositoryImpl(
 
         return sessionMutex.withLock {
             withContext(ioDispatcher) {
-                try {
-                    val precheck = database.runInTransaction(
-                        Callable {
-                            validateTargetContextSync(
-                                businessId = trimmedBusinessId,
-                                userId = trimmedTargetUserId,
-                                deviceId = trimmedDeviceId
+                coroutineContext.ensureActive()
+                val precheck = databaseOperationCoordinator.withDatabaseOperation {
+                    try {
+                        database.runInTransaction(
+                            Callable {
+                                validateTargetContextSync(
+                                    businessId = trimmedBusinessId,
+                                    userId = trimmedTargetUserId,
+                                    deviceId = trimmedDeviceId
+                                )
+                            }
+                        )
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        ContextValidation.Rejected(
+                            SessionActionResult.DatabaseError(
+                                message = "Gagal mengganti sesi pengguna",
+                                cause = e
                             )
-                        }
-                    )
-                    if (precheck is ContextValidation.Rejected) {
-                        return@withContext precheck.result
+                        )
                     }
-                    val targetUserEntity = (precheck as ContextValidation.Valid).user
+                }
+                if (precheck is ContextValidation.Rejected) {
+                    return@withContext precheck.result
+                }
+                val targetUserEntity = (precheck as ContextValidation.Valid).user
 
-                    val pinFailure = verifyPinOutsideTransaction(pin, targetUserEntity)
-                    if (pinFailure != null) {
-                        return@withContext pinFailure
+                coroutineContext.ensureActive()
+                val pinFailure = verifyPinOutsideTransaction(pin, targetUserEntity)
+                if (pinFailure != null) {
+                    return@withContext pinFailure
+                }
+                coroutineContext.ensureActive()
+
+                databaseOperationCoordinator.withDatabaseOperation {
+                    try {
+                        val nowUtcMillis = utcTimeProvider()
+                        val newSessionId = uuidGenerator()
+                        coroutineContext.ensureActive()
+                        sessionStore.executeSerializedCommit(
+                            block = {
+                                database.runInTransaction(
+                                    Callable {
+                                        switchOrResumeUserSessionSync(
+                                            businessId = trimmedBusinessId,
+                                            targetUserId = trimmedTargetUserId,
+                                            deviceId = trimmedDeviceId,
+                                            fallbackNewSessionId = newSessionId,
+                                            nowUtcMillis = nowUtcMillis
+                                        )
+                                    }
+                                )
+                            },
+                            onCommit = { committedResult ->
+                                syncMemorySessionAfterActivation(this, committedResult)
+                            }
+                        )
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        SessionActionResult.DatabaseError(
+                            message = "Gagal mengganti sesi pengguna",
+                            cause = e
+                        )
                     }
-
-                    val nowUtcMillis = utcTimeProvider()
-                    val newSessionId = uuidGenerator()
-                    sessionStore.executeSerializedCommit(
-                        block = {
-                            database.runInTransaction(
-                                Callable {
-                                    switchOrResumeUserSessionSync(
-                                        businessId = trimmedBusinessId,
-                                        targetUserId = trimmedTargetUserId,
-                                        deviceId = trimmedDeviceId,
-                                        fallbackNewSessionId = newSessionId,
-                                        nowUtcMillis = nowUtcMillis
-                                    )
-                                }
-                            )
-                        },
-                        onCommit = { committedResult ->
-                            syncMemorySessionAfterActivation(this, committedResult)
-                        }
-                    )
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    SessionActionResult.DatabaseError(
-                        message = "Gagal mengganti sesi pengguna",
-                        cause = e
-                    )
                 }
             }
         }
@@ -649,41 +747,47 @@ class UserSessionRepositoryImpl(
         sessionMutex.withLock {
             withContext(ioDispatcher) {
                 if (sessionStore.getAuthenticatedSession() == null) {
-                    runCatching {
-                        val nowUtcMillis = utcTimeProvider()
-                        sessionStore.executeSerializedCommit(
-                            block = {
-                                if (sessionStore.getAuthenticatedSession() != null) return@executeSerializedCommit
-                                database.runInTransaction(
-                                    Callable {
-                                        val activeSessions = sessionDao.getActiveSessionsForBusinessSync(trimmedBusinessId)
-                                        if (activeSessions.isNotEmpty()) {
-                                            sessionDao.lockAllActiveSessionsForBusinessSync(
-                                                businessId = trimmedBusinessId,
-                                                lockedAt = nowUtcMillis
-                                            )
-                                            activeSessions.forEach { activeSession ->
-                                                recordSessionTransitionAuditSync(
+                    coroutineContext.ensureActive()
+                    databaseOperationCoordinator.withDatabaseOperation {
+                        try {
+                            val nowUtcMillis = utcTimeProvider()
+                            coroutineContext.ensureActive()
+                            sessionStore.executeSerializedCommit(
+                                block = {
+                                    if (sessionStore.getAuthenticatedSession() != null) return@executeSerializedCommit
+                                    database.runInTransaction(
+                                        Callable {
+                                            val activeSessions = sessionDao.getActiveSessionsForBusinessSync(trimmedBusinessId)
+                                            if (activeSessions.isNotEmpty()) {
+                                                sessionDao.lockAllActiveSessionsForBusinessSync(
                                                     businessId = trimmedBusinessId,
-                                                    preferredActorUserId = null,
-                                                    action = AuditAction.SESSION_LOCKED,
-                                                    sessionId = activeSession.id,
-                                                    deviceId = activeSession.deviceId,
-                                                    beforeStatus = UserSessionStatus.ACTIVE.name,
-                                                    afterStatus = UserSessionStatus.LOCKED.name,
-                                                    reason = "COLD_START_RECONCILIATION",
-                                                    correlationId = null,
-                                                    createdAt = nowUtcMillis
+                                                    lockedAt = nowUtcMillis
                                                 )
+                                                activeSessions.forEach { activeSession ->
+                                                    recordSessionTransitionAuditSync(
+                                                        businessId = trimmedBusinessId,
+                                                        preferredActorUserId = null,
+                                                        action = AuditAction.SESSION_LOCKED,
+                                                        sessionId = activeSession.id,
+                                                        deviceId = activeSession.deviceId,
+                                                        beforeStatus = UserSessionStatus.ACTIVE.name,
+                                                        afterStatus = UserSessionStatus.LOCKED.name,
+                                                        reason = "COLD_START_RECONCILIATION",
+                                                        correlationId = null,
+                                                        createdAt = nowUtcMillis
+                                                    )
+                                                }
                                             }
                                         }
-                                    }
-                                )
-                            },
-                            onCommit = { }
-                        )
-                    }.onFailure { throwable ->
-                        if (throwable is CancellationException) throw throwable
+                                    )
+                                },
+                                onCommit = { }
+                            )
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (_: Exception) {
+                            // Preserve non-fatal cold-start reconciliation behavior on ordinary DB errors.
+                        }
                     }
                 }
             }
@@ -695,14 +799,19 @@ class UserSessionRepositoryImpl(
         val trimmedBusinessId = businessId.trim()
         if (trimmedSessionId.isEmpty() || trimmedBusinessId.isEmpty()) return
         withContext(ioDispatcher) {
-            runCatching {
-                sessionDao.updateLastActivity(
-                    sessionId = trimmedSessionId,
-                    businessId = trimmedBusinessId,
-                    lastActivityAt = utcTimeProvider()
-                )
-            }.onFailure { throwable ->
-                if (throwable is CancellationException) throw throwable
+            coroutineContext.ensureActive()
+            databaseOperationCoordinator.withDatabaseOperation {
+                try {
+                    sessionDao.updateLastActivity(
+                        sessionId = trimmedSessionId,
+                        businessId = trimmedBusinessId,
+                        lastActivityAt = utcTimeProvider()
+                    )
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    // Best-effort activity tracking; ordinary DB errors remain non-fatal.
+                }
             }
         }
     }
@@ -721,26 +830,29 @@ class UserSessionRepositoryImpl(
             return false
         }
         return withContext(ioDispatcher) {
-            try {
-                database.runInTransaction(
-                    Callable {
-                        val ctx = validateTargetContextSync(
-                            businessId = trimmedBusinessId,
-                            userId = trimmedUserId,
-                            deviceId = trimmedDeviceId
-                        )
-                        if (ctx !is ContextValidation.Valid) return@Callable false
-                        val session = sessionDao.getSessionByIdSync(trimmedSessionId) ?: return@Callable false
-                        session.businessId == trimmedBusinessId &&
-                            session.userId == trimmedUserId &&
-                            session.deviceId == trimmedDeviceId &&
-                            runCatching { UserSessionStatus.fromStorage(session.status) }.getOrNull() == UserSessionStatus.ACTIVE
-                    }
-                )
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: Exception) {
-                false
+            coroutineContext.ensureActive()
+            databaseOperationCoordinator.withDatabaseOperation {
+                try {
+                    database.runInTransaction(
+                        Callable {
+                            val ctx = validateTargetContextSync(
+                                businessId = trimmedBusinessId,
+                                userId = trimmedUserId,
+                                deviceId = trimmedDeviceId
+                            )
+                            if (ctx !is ContextValidation.Valid) return@Callable false
+                            val session = sessionDao.getSessionByIdSync(trimmedSessionId) ?: return@Callable false
+                            session.businessId == trimmedBusinessId &&
+                                session.userId == trimmedUserId &&
+                                session.deviceId == trimmedDeviceId &&
+                                runCatching { UserSessionStatus.fromStorage(session.status) }.getOrNull() == UserSessionStatus.ACTIVE
+                        }
+                    )
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    false
+                }
             }
         }
     }
@@ -749,7 +861,10 @@ class UserSessionRepositoryImpl(
         val trimmed = sessionId.trim()
         if (trimmed.isEmpty()) return null
         return withContext(ioDispatcher) {
-            sessionDao.getSessionById(trimmed)?.toDomain()
+            coroutineContext.ensureActive()
+            databaseOperationCoordinator.withDatabaseOperation {
+                sessionDao.getSessionById(trimmed)?.toDomain()
+            }
         }
     }
 
@@ -761,7 +876,10 @@ class UserSessionRepositoryImpl(
         val trimmedDeviceId = deviceId.trim()
         if (trimmedBusinessId.isEmpty() || trimmedDeviceId.isEmpty()) return null
         return withContext(ioDispatcher) {
-            sessionDao.getActiveSessionOnDevice(trimmedBusinessId, trimmedDeviceId)?.toDomain()
+            coroutineContext.ensureActive()
+            databaseOperationCoordinator.withDatabaseOperation {
+                sessionDao.getActiveSessionOnDevice(trimmedBusinessId, trimmedDeviceId)?.toDomain()
+            }
         }
     }
 
@@ -773,7 +891,10 @@ class UserSessionRepositoryImpl(
         val trimmedDeviceId = deviceId.trim()
         if (trimmedBusinessId.isEmpty() || trimmedDeviceId.isEmpty()) return null
         return withContext(ioDispatcher) {
-            sessionDao.getLatestNonEndedSessionOnDevice(trimmedBusinessId, trimmedDeviceId)?.toDomain()
+            coroutineContext.ensureActive()
+            databaseOperationCoordinator.withDatabaseOperation {
+                sessionDao.getLatestNonEndedSessionOnDevice(trimmedBusinessId, trimmedDeviceId)?.toDomain()
+            }
         }
     }
 
@@ -781,7 +902,10 @@ class UserSessionRepositoryImpl(
         val trimmedBusinessId = businessId.trim()
         if (trimmedBusinessId.isEmpty()) return emptyList()
         return withContext(ioDispatcher) {
-            userDao.getActiveUsersByBusiness(trimmedBusinessId).map { it.toDomain() }
+            coroutineContext.ensureActive()
+            databaseOperationCoordinator.withDatabaseOperation {
+                userDao.getActiveUsersByBusiness(trimmedBusinessId).map { it.toDomain() }
+            }
         }
     }
 
@@ -789,7 +913,10 @@ class UserSessionRepositoryImpl(
         val trimmedBusinessId = businessId.trim()
         if (trimmedBusinessId.isEmpty()) return emptyList()
         return withContext(ioDispatcher) {
-            sessionDao.getSessionsForBusiness(trimmedBusinessId).map { it.toDomain() }
+            coroutineContext.ensureActive()
+            databaseOperationCoordinator.withDatabaseOperation {
+                sessionDao.getSessionsForBusiness(trimmedBusinessId).map { it.toDomain() }
+            }
         }
     }
 

@@ -230,6 +230,7 @@ class AppContainer(context: Context) {
         UserSessionRepositoryImpl(
             database = database,
             sessionStore = processAuthSessionStore,
+            databaseOperationCoordinator = databaseOperationCoordinator,
             pinHasher = pinHasher
         )
     }

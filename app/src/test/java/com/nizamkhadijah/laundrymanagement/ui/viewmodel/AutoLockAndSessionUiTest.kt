@@ -156,7 +156,7 @@ class AutoLockAndSessionUiTest {
                     utcTimeProvider = { utcClock.getAndIncrement() },
                     databaseOperationCoordinator = DatabaseOperationCoordinator(isMainThread = { false })
                 )
-                val sessionRepo = UserSessionRepositoryImpl(db, sessionStore, fastHasher, Dispatchers.IO, { utcClock.getAndIncrement() })
+                val sessionRepo = UserSessionRepositoryImpl(db, sessionStore, DatabaseOperationCoordinator(isMainThread = { false }), fastHasher, Dispatchers.IO, { utcClock.getAndIncrement() })
                 val settingsRepo = SecuritySettingsRepositoryImpl(
                     database = db,
                     sessionStore = sessionStore,
@@ -213,7 +213,7 @@ class AutoLockAndSessionUiTest {
                 // Cold start / fresh process STILL requires PIN even though both policies are NEVER
                 val coldSessionStore = ProcessAuthSessionStore()
                 val coldCoordinator = AppLockCoordinator(monotonicClockMillis = { monoClock.get() })
-                val coldSessionRepo = UserSessionRepositoryImpl(db, coldSessionStore, fastHasher, Dispatchers.IO, { utcClock.getAndIncrement() })
+                val coldSessionRepo = UserSessionRepositoryImpl(db, coldSessionStore, DatabaseOperationCoordinator(isMainThread = { false }), fastHasher, Dispatchers.IO, { utcClock.getAndIncrement() })
                 val coldSettingsRepo = SecuritySettingsRepositoryImpl(
                     database = db,
                     sessionStore = coldSessionStore,
@@ -373,7 +373,7 @@ class AutoLockAndSessionUiTest {
                     utcTimeProvider = { utcClock.getAndIncrement() },
                     databaseOperationCoordinator = DatabaseOperationCoordinator(isMainThread = { false })
                 )
-                val realSessionRepo = UserSessionRepositoryImpl(db, sessionStore, fastHasher, Dispatchers.IO, { utcClock.getAndIncrement() })
+                val realSessionRepo = UserSessionRepositoryImpl(db, sessionStore, DatabaseOperationCoordinator(isMainThread = { false }), fastHasher, Dispatchers.IO, { utcClock.getAndIncrement() })
                 val settingsRepo = SecuritySettingsRepositoryImpl(
                     database = db,
                     sessionStore = sessionStore,

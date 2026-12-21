@@ -105,7 +105,7 @@ class AuditLogAndLifecycleIntegrationTest {
             utcTimeProvider = { clock.getAndIncrement() },
             databaseOperationCoordinator = DatabaseOperationCoordinator(isMainThread = { false })
         )
-        val sessionRepo = UserSessionRepositoryImpl(db, sessionStore, hasher, Dispatchers.IO, { clock.getAndIncrement() })
+        val sessionRepo = UserSessionRepositoryImpl(db, sessionStore, DatabaseOperationCoordinator(isMainThread = { false }), hasher, Dispatchers.IO, { clock.getAndIncrement() })
         val userRepo = UserRepositoryImpl(
             userDao = db.userDao(),
             databaseOperationCoordinator = DatabaseOperationCoordinator(isMainThread = { false }),

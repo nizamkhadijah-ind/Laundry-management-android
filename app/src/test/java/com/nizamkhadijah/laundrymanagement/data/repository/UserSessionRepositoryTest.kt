@@ -75,6 +75,7 @@ class UserSessionRepositoryTest {
         sessionRepo = UserSessionRepositoryImpl(
             database = db,
             sessionStore = sessionStore,
+            databaseOperationCoordinator = DatabaseOperationCoordinator(isMainThread = { false }),
             pinHasher = fastHasher,
             ioDispatcher = Dispatchers.IO,
             utcTimeProvider = { clock.getAndIncrement() }
