@@ -1235,6 +1235,800 @@ class UserRepositoryCoordinatorTest {
         }
     }
 
+    @Test
+    fun `M6_01B_09_FIX_pin_hashing_runs_outside_db_lease_and_maintenance_drains_and_resumes_via_second_lease`() = runBlocking {
+        withTimeout(10_000L) {
+            val coordinator = DatabaseOperationCoordinator(isMainThread = { false })
+            val captureSql = AtomicBoolean(false)
+            val preCheckSqlLeases = Collections.synchronizedList(mutableListOf<Int>())
+            val writeSqlLeases = Collections.synchronizedList(mutableListOf<Pair<String, Int>>())
+            val inWritePhase = AtomicBoolean(false)
+
+            val db = createInMemoryDb { sqlQuery ->
+                if (captureSql.get() && isUserRepoSql(sqlQuery)) {
+                    val activeCount = coordinator.activeOperationCount
+                    val upper = sqlQuery.uppercase()
+                    if (inWritePhase.get() && (upper.contains("INSERT") || upper.contains("UPDATE"))) {
+                        writeSqlLeases.add(sqlQuery to activeCount)
+                    } else if (!inWritePhase.get()) {
+                        preCheckSqlLeases.add(activeCount)
+                    }
+                }
+            }
+            try {
+                val clock = AtomicLong(1_750_500_000_000L)
+                val sessionStore = ProcessAuthSessionStore()
+                val fixture = seedOwnerAndEmployeeFixture(db, sessionStore, fastHasher, clock.get())
+
+                val pauseNextInt = AtomicBoolean(false)
+                val nextIntEntered = AtomicReference<CountDownLatch?>(null)
+                val allowNextInt = AtomicReference<CountDownLatch?>(null)
+                val activeCountDuringTempPin = AtomicInteger(-1)
+
+                val pauseNextBytes = AtomicBoolean(false)
+                val nextBytesEntered = AtomicReference<CountDownLatch?>(null)
+                val allowNextBytes = AtomicReference<CountDownLatch?>(null)
+                val activeCountDuringHashPin = AtomicInteger(-1)
+
+                val trackedRandom = object : SecureRandom() {
+                    override fun nextInt(bound: Int): Int {
+                        val value = super.nextInt(bound)
+                        if (pauseNextInt.compareAndSet(true, false)) {
+                            activeCountDuringTempPin.set(coordinator.activeOperationCount)
+                            nextIntEntered.get()?.countDown()
+                            check(allowNextInt.get()!!.await(5, TimeUnit.SECONDS)) {
+                                "Timed out waiting inside nextInt gate"
+                            }
+                        }
+                        return value
+                    }
+
+                    override fun nextBytes(bytes: ByteArray) {
+                        super.nextBytes(bytes)
+                        if (pauseNextBytes.compareAndSet(true, false)) {
+                            activeCountDuringHashPin.set(coordinator.activeOperationCount)
+                            nextBytesEntered.get()?.countDown()
+                            check(allowNextBytes.get()!!.await(5, TimeUnit.SECONDS)) {
+                                "Timed out waiting inside nextBytes gate"
+                            }
+                        }
+                    }
+                }
+                val trackedHasher = PinHasher.createForTesting(
+                    secureRandom = trackedRandom,
+                    defaultIterations = 10_000,
+                    minAllowedIterations = 10_000
+                )
+                val repo = UserRepositoryImpl(
+                    userDao = db.userDao(),
+                    databaseOperationCoordinator = coordinator,
+                    pinHasher = trackedHasher,
+                    ioDispatcher = Dispatchers.IO,
+                    utcTimeProvider = { clock.addAndGet(1_000L) },
+                    database = db,
+                    sessionStore = sessionStore
+                )
+
+                // 1. createEmployee: DB lease #1 releases after pre-check; temp PIN + hashPin run with activeCount == 0; maintenance drains cleanly; DB lease #2 writes.
+                val createTempEntered = CountDownLatch(1)
+                val createTempRelease = CountDownLatch(1)
+                val createHashEntered = CountDownLatch(1)
+                val createHashRelease = CountDownLatch(1)
+                nextIntEntered.set(createTempEntered)
+                allowNextInt.set(createTempRelease)
+                nextBytesEntered.set(createHashEntered)
+                allowNextBytes.set(createHashRelease)
+                pauseNextInt.set(true)
+                pauseNextBytes.set(false)
+                preCheckSqlLeases.clear()
+                writeSqlLeases.clear()
+                inWritePhase.set(false)
+                captureSql.set(true)
+
+                val createJob = async(Dispatchers.IO) {
+                    repo.createEmployee("Kasir Dua Fase", "081211112222")
+                }
+                assertTrue(createTempEntered.await(5, TimeUnit.SECONDS))
+                assertEquals("createEmployee temp PIN must run outside DB lease", 0, activeCountDuringTempPin.get())
+                assertTrue("Pre-check SQL must run with DB lease #1 == 1", preCheckSqlLeases.isNotEmpty() && preCheckSqlLeases.all { it == 1 })
+                pauseNextBytes.set(true)
+                createTempRelease.countDown()
+
+                assertTrue(createHashEntered.await(5, TimeUnit.SECONDS))
+                assertEquals("createEmployee hashPin must run outside DB lease", 0, activeCountDuringHashPin.get())
+                assertEquals(0, coordinator.activeOperationCount)
+
+                var maintRanDuringCreateHash = false
+                coordinator.withMaintenance(timeoutMillis = 2_000L) {
+                    assertEquals(0, coordinator.activeOperationCount)
+                    maintRanDuringCreateHash = true
+                }
+                assertTrue(maintRanDuringCreateHash)
+
+                inWritePhase.set(true)
+                createHashRelease.countDown()
+                val createRes = createJob.await() as EmployeeCreationResult.Created
+                captureSql.set(false)
+                assertTrue("createEmployee write SQL must acquire DB lease #2", writeSqlLeases.isNotEmpty() && writeSqlLeases.all { it.second == 1 })
+                assertEquals(0, coordinator.activeOperationCount)
+                assertEquals(0, sessionStore.activeMutationLeaseCount())
+
+                // 2. resetEmployeePin: DB lease #1 releases; temp PIN + hashPin run with activeCount == 0; maintenance drains cleanly; DB lease #2 writes.
+                val resetTempEntered = CountDownLatch(1)
+                val resetTempRelease = CountDownLatch(1)
+                val resetHashEntered = CountDownLatch(1)
+                val resetHashRelease = CountDownLatch(1)
+                nextIntEntered.set(resetTempEntered)
+                allowNextInt.set(resetTempRelease)
+                nextBytesEntered.set(resetHashEntered)
+                allowNextBytes.set(resetHashRelease)
+                pauseNextInt.set(true)
+                pauseNextBytes.set(false)
+                preCheckSqlLeases.clear()
+                writeSqlLeases.clear()
+                inWritePhase.set(false)
+                captureSql.set(true)
+
+                val resetJob = async(Dispatchers.IO) {
+                    repo.resetEmployeePin(createRes.outcome.user.id)
+                }
+                assertTrue(resetTempEntered.await(5, TimeUnit.SECONDS))
+                assertEquals("resetEmployeePin temp PIN must run outside DB lease", 0, activeCountDuringTempPin.get())
+                assertTrue("Pre-check SQL must run with DB lease #1 == 1", preCheckSqlLeases.isNotEmpty() && preCheckSqlLeases.all { it == 1 })
+                pauseNextBytes.set(true)
+                resetTempRelease.countDown()
+
+                assertTrue(resetHashEntered.await(5, TimeUnit.SECONDS))
+                assertEquals("resetEmployeePin hashPin must run outside DB lease", 0, activeCountDuringHashPin.get())
+                assertEquals(0, coordinator.activeOperationCount)
+
+                var maintRanDuringResetHash = false
+                coordinator.withMaintenance(timeoutMillis = 2_000L) {
+                    assertEquals(0, coordinator.activeOperationCount)
+                    maintRanDuringResetHash = true
+                }
+                assertTrue(maintRanDuringResetHash)
+
+                inWritePhase.set(true)
+                resetHashRelease.countDown()
+                val resetRes = resetJob.await() as EmployeePinResetResult.Reset
+                captureSql.set(false)
+                assertTrue("resetEmployeePin write SQL must acquire DB lease #2", writeSqlLeases.isNotEmpty() && writeSqlLeases.all { it.second == 1 })
+                assertEquals(0, coordinator.activeOperationCount)
+                assertEquals(0, sessionStore.activeMutationLeaseCount())
+
+                // 3. changeTemporaryPinOnFirstLogin: DB lease #1 releases; verifyPin + hashPin run with activeCount == 0; maintenance drains cleanly; DB lease #2 writes.
+                val empDeviceId = "dev-emp-${UUID.randomUUID()}"
+                val empSessionId = "sess-emp-${UUID.randomUUID()}"
+                db.withTransaction {
+                    db.registeredDeviceDao().insertSync(
+                        RegisteredDeviceEntity(
+                            id = empDeviceId,
+                            businessId = fixture.businessId,
+                            deviceName = "Perangkat Kasir 2",
+                            deviceType = DeviceType.PHONE.name,
+                            appInstallationId = UUID.randomUUID().toString(),
+                            isPrimary = 0,
+                            status = DeviceStatus.ACTIVE.name,
+                            registeredAt = clock.get(),
+                            lastSeenAt = clock.get()
+                        )
+                    )
+                    db.userSessionDao().insertSync(
+                        UserSessionEntity(
+                            id = empSessionId,
+                            businessId = fixture.businessId,
+                            userId = createRes.outcome.user.id,
+                            deviceId = empDeviceId,
+                            status = UserSessionStatus.ACTIVE.name,
+                            startedAt = clock.get(),
+                            lastActivityAt = clock.get(),
+                            lockedAt = null,
+                            endedAt = null
+                        )
+                    )
+                }
+                sessionStore.markAuthenticated(
+                    businessId = fixture.businessId,
+                    userId = createRes.outcome.user.id,
+                    role = UserRole.EMPLOYEE,
+                    userSessionId = empSessionId,
+                    deviceId = empDeviceId
+                )
+
+                // SameAsTemporaryPin triggers inside verifyPin outside DB lease #1 and never touches write SQL or DB lease #2.
+                val tempPin = resetRes.outcome.temporaryPin
+                writeSqlLeases.clear()
+                inWritePhase.set(true)
+                captureSql.set(true)
+                assertEquals(
+                    FirstLoginPinChangeResult.SameAsTemporaryPin,
+                    repo.changeTemporaryPinOnFirstLogin(tempPin, tempPin)
+                )
+                captureSql.set(false)
+                assertEquals(0, writeSqlLeases.size)
+                assertEquals(0, coordinator.activeOperationCount)
+
+                val chosenNewPin = if (tempPin == "778899") "889900" else "778899"
+                val changeHashEntered = CountDownLatch(1)
+                val changeHashRelease = CountDownLatch(1)
+                nextBytesEntered.set(changeHashEntered)
+                allowNextBytes.set(changeHashRelease)
+                pauseNextBytes.set(true)
+                preCheckSqlLeases.clear()
+                writeSqlLeases.clear()
+                inWritePhase.set(false)
+                captureSql.set(true)
+
+                val changeJob = async(Dispatchers.IO) {
+                    repo.changeTemporaryPinOnFirstLogin(chosenNewPin, chosenNewPin)
+                }
+                assertTrue(changeHashEntered.await(5, TimeUnit.SECONDS))
+                assertEquals("changeTemporaryPinOnFirstLogin hashPin must run outside DB lease", 0, activeCountDuringHashPin.get())
+                assertTrue("Pre-check SQL must run with DB lease #1 == 1", preCheckSqlLeases.isNotEmpty() && preCheckSqlLeases.all { it == 1 })
+                assertEquals(0, coordinator.activeOperationCount)
+
+                var maintRanDuringChangeHash = false
+                coordinator.withMaintenance(timeoutMillis = 2_000L) {
+                    assertEquals(0, coordinator.activeOperationCount)
+                    maintRanDuringChangeHash = true
+                }
+                assertTrue(maintRanDuringChangeHash)
+
+                inWritePhase.set(true)
+                changeHashRelease.countDown()
+                val changeRes = changeJob.await()
+                captureSql.set(false)
+                assertTrue(changeRes is FirstLoginPinChangeResult.Success)
+                assertTrue("changeTemporaryPinOnFirstLogin write SQL must acquire DB lease #2", writeSqlLeases.isNotEmpty() && writeSqlLeases.all { it.second == 1 })
+                assertEquals(0, coordinator.activeOperationCount)
+                assertEquals(0, sessionStore.activeMutationLeaseCount())
+            } finally {
+                captureSql.set(false)
+                db.close()
+            }
+        }
+    }
+
+    @Test
+    fun `M6_01B_09_FIX_active_maintenance_during_hashing_rejects_second_db_lease_with_zero_write_sql`() = runBlocking {
+        withTimeout(10_000L) {
+            val coordinator = DatabaseOperationCoordinator(isMainThread = { false })
+            val trackWriteSql = AtomicBoolean(false)
+            val writeSqlCount = AtomicInteger(0)
+
+            val db = createInMemoryDb { sqlQuery ->
+                if (trackWriteSql.get() && isUserRepoSql(sqlQuery)) {
+                    val upper = sqlQuery.uppercase()
+                    if (upper.contains("INSERT") || upper.contains("UPDATE") || upper.contains("DELETE")) {
+                        writeSqlCount.incrementAndGet()
+                    }
+                }
+            }
+            try {
+                val clock = AtomicLong(1_750_500_100_000L)
+                val sessionStore = ProcessAuthSessionStore()
+                val fixture = seedOwnerAndEmployeeFixture(db, sessionStore, fastHasher, clock.get())
+
+                val pauseHash = AtomicBoolean(false)
+                val hashEntered = AtomicReference<CountDownLatch?>(null)
+                val releaseHash = AtomicReference<CountDownLatch?>(null)
+                val trackedRandom = object : SecureRandom() {
+                    override fun nextBytes(bytes: ByteArray) {
+                        super.nextBytes(bytes)
+                        if (pauseHash.compareAndSet(true, false)) {
+                            hashEntered.get()?.countDown()
+                            check(releaseHash.get()!!.await(5, TimeUnit.SECONDS)) {
+                                "Timed out waiting inside SecureRandom"
+                            }
+                        }
+                    }
+                }
+                val repo = UserRepositoryImpl(
+                    userDao = db.userDao(),
+                    databaseOperationCoordinator = coordinator,
+                    pinHasher = PinHasher.createForTesting(
+                        secureRandom = trackedRandom,
+                        defaultIterations = 10_000,
+                        minAllowedIterations = 10_000
+                    ),
+                    ioDispatcher = Dispatchers.IO,
+                    utcTimeProvider = { clock.addAndGet(1_000L) },
+                    database = db,
+                    sessionStore = sessionStore
+                )
+
+                suspend fun verifyRejectsSecondLeaseDuringMaintenance(
+                    op: suspend () -> Any?
+                ) {
+                    val entered = CountDownLatch(1)
+                    val release = CountDownLatch(1)
+                    hashEntered.set(entered)
+                    releaseHash.set(release)
+                    pauseHash.set(true)
+
+                    val job = async(Dispatchers.IO) {
+                        runCatching { op() }
+                    }
+                    assertTrue(entered.await(5, TimeUnit.SECONDS))
+                    assertEquals(0, coordinator.activeOperationCount)
+
+                    val maintEntered = CompletableDeferred<Unit>()
+                    val releaseMaint = CompletableDeferred<Unit>()
+                    val maintJob = launch(start = CoroutineStart.UNDISPATCHED) {
+                        coordinator.withMaintenance(timeoutMillis = 5_000L) {
+                            maintEntered.complete(Unit)
+                            releaseMaint.await()
+                        }
+                    }
+                    maintEntered.await()
+                    assertEquals(DatabaseMaintenancePhase.MAINTENANCE_ACTIVE, coordinator.maintenanceState.value.phase)
+
+                    writeSqlCount.set(0)
+                    trackWriteSql.set(true)
+                    release.countDown()
+                    val failure = job.await().exceptionOrNull()
+                    trackWriteSql.set(false)
+
+                    assertTrue(
+                        "Expected DatabaseMaintenanceInProgressException when asking for DB lease #2 during maintenance, got $failure",
+                        failure is DatabaseMaintenanceInProgressException
+                    )
+                    assertEquals("Zero write SQL allowed when DB lease #2 is rejected", 0, writeSqlCount.get())
+                    assertEquals(0, coordinator.activeOperationCount)
+                    assertEquals(0, sessionStore.activeMutationLeaseCount())
+
+                    releaseMaint.complete(Unit)
+                    maintJob.join()
+                    assertEquals(DatabaseMaintenancePhase.IDLE, coordinator.maintenanceState.value.phase)
+                }
+
+                // 1. createEmployee rejected at DB lease #2, then subsequent createEmployee succeeds (writeMutex released).
+                verifyRejectsSecondLeaseDuringMaintenance {
+                    repo.createEmployee("Kasir Maint Tolak", null)
+                }
+                assertTrue(repo.createEmployee("Kasir Lanjut", null) is EmployeeCreationResult.Created)
+
+                // 2. resetEmployeePin rejected at DB lease #2, then subsequent resetEmployeePin succeeds (writeMutex released).
+                verifyRejectsSecondLeaseDuringMaintenance {
+                    repo.resetEmployeePin(fixture.employeeId)
+                }
+                assertTrue(repo.resetEmployeePin(fixture.employeeId) is EmployeePinResetResult.Reset)
+
+                // 3. changeTemporaryPinOnFirstLogin rejected at DB lease #2, then subsequent call succeeds (writeMutex released).
+                val empDeviceId = "dev-emp-maint-${UUID.randomUUID()}"
+                val empSessionId = "sess-emp-maint-${UUID.randomUUID()}"
+                db.withTransaction {
+                    db.registeredDeviceDao().insertSync(
+                        RegisteredDeviceEntity(
+                            id = empDeviceId,
+                            businessId = fixture.businessId,
+                            deviceName = "Perangkat Kasir 3",
+                            deviceType = DeviceType.PHONE.name,
+                            appInstallationId = UUID.randomUUID().toString(),
+                            isPrimary = 0,
+                            status = DeviceStatus.ACTIVE.name,
+                            registeredAt = clock.get(),
+                            lastSeenAt = clock.get()
+                        )
+                    )
+                    db.userSessionDao().insertSync(
+                        UserSessionEntity(
+                            id = empSessionId,
+                            businessId = fixture.businessId,
+                            userId = fixture.employeeId,
+                            deviceId = empDeviceId,
+                            status = UserSessionStatus.ACTIVE.name,
+                            startedAt = clock.get(),
+                            lastActivityAt = clock.get(),
+                            lockedAt = null,
+                            endedAt = null
+                        )
+                    )
+                }
+                sessionStore.markAuthenticated(
+                    businessId = fixture.businessId,
+                    userId = fixture.employeeId,
+                    role = UserRole.EMPLOYEE,
+                    userSessionId = empSessionId,
+                    deviceId = empDeviceId
+                )
+
+                verifyRejectsSecondLeaseDuringMaintenance {
+                    repo.changeTemporaryPinOnFirstLogin("654987", "654987")
+                }
+                assertTrue(repo.changeTemporaryPinOnFirstLogin("654987", "654987") is FirstLoginPinChangeResult.Success)
+                assertEquals(0, coordinator.activeOperationCount)
+                assertEquals(0, sessionStore.activeMutationLeaseCount())
+            } finally {
+                trackWriteSql.set(false)
+                db.close()
+            }
+        }
+    }
+
+    @Test
+    fun `M6_01B_09_FIX_cancellation_during_hashing_releases_all_leases_and_writeMutex`() = runBlocking {
+        withTimeout(10_000L) {
+            val coordinator = DatabaseOperationCoordinator(isMainThread = { false })
+            val trackWriteSql = AtomicBoolean(false)
+            val writeSqlCount = AtomicInteger(0)
+
+            val db = createInMemoryDb { sqlQuery ->
+                if (trackWriteSql.get() && isUserRepoSql(sqlQuery)) {
+                    val upper = sqlQuery.uppercase()
+                    if (upper.contains("INSERT") || upper.contains("UPDATE")) {
+                        writeSqlCount.incrementAndGet()
+                    }
+                }
+            }
+            try {
+                val clock = AtomicLong(1_750_500_200_000L)
+                val sessionStore = ProcessAuthSessionStore()
+                val fixture = seedOwnerAndEmployeeFixture(db, sessionStore, fastHasher, clock.get())
+
+                val pauseHash = AtomicBoolean(false)
+                val hashEntered = AtomicReference<CountDownLatch?>(null)
+                val releaseHash = AtomicReference<CountDownLatch?>(null)
+                val trackedRandom = object : SecureRandom() {
+                    override fun nextBytes(bytes: ByteArray) {
+                        super.nextBytes(bytes)
+                        if (pauseHash.compareAndSet(true, false)) {
+                            hashEntered.get()?.countDown()
+                            check(releaseHash.get()!!.await(5, TimeUnit.SECONDS)) {
+                                "Timed out waiting inside SecureRandom"
+                            }
+                        }
+                    }
+                }
+                val repo = UserRepositoryImpl(
+                    userDao = db.userDao(),
+                    databaseOperationCoordinator = coordinator,
+                    pinHasher = PinHasher.createForTesting(
+                        secureRandom = trackedRandom,
+                        defaultIterations = 10_000,
+                        minAllowedIterations = 10_000
+                    ),
+                    ioDispatcher = Dispatchers.IO,
+                    utcTimeProvider = { clock.addAndGet(1_000L) },
+                    database = db,
+                    sessionStore = sessionStore
+                )
+
+                suspend fun verifyCancelDuringHash(op: suspend () -> Unit) {
+                    val entered = CountDownLatch(1)
+                    val release = CountDownLatch(1)
+                    hashEntered.set(entered)
+                    releaseHash.set(release)
+                    pauseHash.set(true)
+
+                    val job = launch(Dispatchers.IO) { op() }
+                    assertTrue(entered.await(5, TimeUnit.SECONDS))
+                    assertEquals(0, coordinator.activeOperationCount)
+                    assertEquals(1, sessionStore.activeMutationLeaseCount())
+
+                    writeSqlCount.set(0)
+                    trackWriteSql.set(true)
+                    job.cancel()
+                    release.countDown()
+                    job.join()
+                    trackWriteSql.set(false)
+
+                    assertTrue(job.isCancelled)
+                    assertEquals("Cancelled operation must not execute write SQL", 0, writeSqlCount.get())
+                    assertEquals(0, coordinator.activeOperationCount)
+                    assertEquals(0, sessionStore.activeMutationLeaseCount())
+
+                    var maintOk = false
+                    coordinator.withMaintenance(timeoutMillis = 2_000L) { maintOk = true }
+                    assertTrue(maintOk)
+                }
+
+                verifyCancelDuringHash { repo.createEmployee("Kasir Batal Hash", null) }
+                assertTrue(repo.createEmployee("Kasir Setelah Batal", null) is EmployeeCreationResult.Created)
+
+                verifyCancelDuringHash { repo.resetEmployeePin(fixture.employeeId) }
+                assertTrue(repo.resetEmployeePin(fixture.employeeId) is EmployeePinResetResult.Reset)
+
+                val empDeviceId = "dev-emp-cancel-${UUID.randomUUID()}"
+                val empSessionId = "sess-emp-cancel-${UUID.randomUUID()}"
+                db.withTransaction {
+                    db.registeredDeviceDao().insertSync(
+                        RegisteredDeviceEntity(
+                            id = empDeviceId,
+                            businessId = fixture.businessId,
+                            deviceName = "Perangkat Kasir 4",
+                            deviceType = DeviceType.PHONE.name,
+                            appInstallationId = UUID.randomUUID().toString(),
+                            isPrimary = 0,
+                            status = DeviceStatus.ACTIVE.name,
+                            registeredAt = clock.get(),
+                            lastSeenAt = clock.get()
+                        )
+                    )
+                    db.userSessionDao().insertSync(
+                        UserSessionEntity(
+                            id = empSessionId,
+                            businessId = fixture.businessId,
+                            userId = fixture.employeeId,
+                            deviceId = empDeviceId,
+                            status = UserSessionStatus.ACTIVE.name,
+                            startedAt = clock.get(),
+                            lastActivityAt = clock.get(),
+                            lockedAt = null,
+                            endedAt = null
+                        )
+                    )
+                }
+                sessionStore.markAuthenticated(
+                    businessId = fixture.businessId,
+                    userId = fixture.employeeId,
+                    role = UserRole.EMPLOYEE,
+                    userSessionId = empSessionId,
+                    deviceId = empDeviceId
+                )
+
+                verifyCancelDuringHash { repo.changeTemporaryPinOnFirstLogin("556644", "556644") }
+                assertTrue(repo.changeTemporaryPinOnFirstLogin("556644", "556644") is FirstLoginPinChangeResult.Success)
+                assertEquals(0, coordinator.activeOperationCount)
+                assertEquals(0, sessionStore.activeMutationLeaseCount())
+            } finally {
+                trackWriteSql.set(false)
+                db.close()
+            }
+        }
+    }
+
+    @Test
+    fun `M6_01B_09_FIX_final_transaction_revalidates_concurrent_state_and_commits_atomically`() = runBlocking {
+        withTimeout(10_000L) {
+            // Part A: Mid-hashing DB mutations between DB lease #1 and DB lease #2 are caught by final transaction re-validation.
+            val coordinator = DatabaseOperationCoordinator(isMainThread = { false })
+            val db = createInMemoryDb()
+            try {
+                val clock = AtomicLong(1_750_500_300_000L)
+                val sessionStore = ProcessAuthSessionStore()
+                val fixture = seedOwnerAndEmployeeFixture(db, sessionStore, fastHasher, clock.get())
+
+                val pauseHash = AtomicBoolean(false)
+                val hashEntered = AtomicReference<CountDownLatch?>(null)
+                val releaseHash = AtomicReference<CountDownLatch?>(null)
+                val trackedRandom = object : SecureRandom() {
+                    override fun nextBytes(bytes: ByteArray) {
+                        super.nextBytes(bytes)
+                        if (pauseHash.compareAndSet(true, false)) {
+                            hashEntered.get()?.countDown()
+                            check(releaseHash.get()!!.await(5, TimeUnit.SECONDS)) {
+                                "Timed out waiting inside SecureRandom"
+                            }
+                        }
+                    }
+                }
+                val repo = UserRepositoryImpl(
+                    userDao = db.userDao(),
+                    databaseOperationCoordinator = coordinator,
+                    pinHasher = PinHasher.createForTesting(
+                        secureRandom = trackedRandom,
+                        defaultIterations = 10_000,
+                        minAllowedIterations = 10_000
+                    ),
+                    ioDispatcher = Dispatchers.IO,
+                    utcTimeProvider = { clock.addAndGet(1_000L) },
+                    database = db,
+                    sessionStore = sessionStore
+                )
+
+                // A1. resetEmployeePin: target promoted to OWNER while hashing -> DB lease #2 rejects TargetNotEmployee with no mutation or audit log.
+                val resetEntered = CountDownLatch(1)
+                val resetRelease = CountDownLatch(1)
+                hashEntered.set(resetEntered)
+                releaseHash.set(resetRelease)
+                pauseHash.set(true)
+
+                val originalEmpBeforeReset = db.userDao().getUserByIdSync(fixture.employeeId)!!
+                val resetJob = async(Dispatchers.IO) { repo.resetEmployeePin(fixture.employeeId) }
+                assertTrue(resetEntered.await(5, TimeUnit.SECONDS))
+                db.openHelper.writableDatabase.execSQL(
+                    "UPDATE users SET role = ?, status = ? WHERE id = ?",
+                    arrayOf<Any>(UserRole.OWNER.name, UserStatus.INACTIVE.name, fixture.employeeId)
+                )
+                resetRelease.countDown()
+                assertEquals(EmployeePinResetResult.TargetNotEmployee, resetJob.await())
+                val empAfterRejectedReset = db.userDao().getUserByIdSync(fixture.employeeId)!!
+                assertEquals(originalEmpBeforeReset.pinHash, empAfterRejectedReset.pinHash)
+                assertEquals(0, db.auditLogDao().getByBusinessId(fixture.businessId, limit = 20).size)
+
+                // Restore target role back to EMPLOYEE for subsequent checks.
+                db.openHelper.writableDatabase.execSQL(
+                    "UPDATE users SET role = ?, status = ? WHERE id = ?",
+                    arrayOf<Any>(UserRole.EMPLOYEE.name, UserStatus.ACTIVE.name, fixture.employeeId)
+                )
+
+                // A2. createEmployee: owner DB session ended while hashing -> DB lease #2 rejects InvalidSession with no employee or audit log.
+                val createEntered = CountDownLatch(1)
+                val createRelease = CountDownLatch(1)
+                hashEntered.set(createEntered)
+                releaseHash.set(createRelease)
+                pauseHash.set(true)
+
+                val createJob = async(Dispatchers.IO) { repo.createEmployee("Kasir Session Revoked", null) }
+                assertTrue(createEntered.await(5, TimeUnit.SECONDS))
+                db.userSessionDao().endAllSessionsForUserSync(fixture.businessId, fixture.ownerId, clock.get())
+                createRelease.countDown()
+                assertEquals(EmployeeCreationResult.InvalidSession, createJob.await())
+                assertEquals(2, db.userDao().getEmployeesByBusiness(fixture.businessId).size)
+                assertEquals(0, db.auditLogDao().getByBusinessId(fixture.businessId, limit = 20).size)
+
+                // A3. changeTemporaryPinOnFirstLogin: user pinHash rotated concurrently while hashing -> DB lease #2 rejects InvalidSession and keeps mustChangePin == 1.
+                val empDeviceId = "dev-emp-race-${UUID.randomUUID()}"
+                val empSessionId = "sess-emp-race-${UUID.randomUUID()}"
+                db.withTransaction {
+                    db.registeredDeviceDao().insertSync(
+                        RegisteredDeviceEntity(
+                            id = empDeviceId,
+                            businessId = fixture.businessId,
+                            deviceName = "Perangkat Kasir 5",
+                            deviceType = DeviceType.PHONE.name,
+                            appInstallationId = UUID.randomUUID().toString(),
+                            isPrimary = 0,
+                            status = DeviceStatus.ACTIVE.name,
+                            registeredAt = clock.get(),
+                            lastSeenAt = clock.get()
+                        )
+                    )
+                    db.userSessionDao().insertSync(
+                        UserSessionEntity(
+                            id = empSessionId,
+                            businessId = fixture.businessId,
+                            userId = fixture.employeeId,
+                            deviceId = empDeviceId,
+                            status = UserSessionStatus.ACTIVE.name,
+                            startedAt = clock.get(),
+                            lastActivityAt = clock.get(),
+                            lockedAt = null,
+                            endedAt = null
+                        )
+                    )
+                }
+                sessionStore.markAuthenticated(
+                    businessId = fixture.businessId,
+                    userId = fixture.employeeId,
+                    role = UserRole.EMPLOYEE,
+                    userSessionId = empSessionId,
+                    deviceId = empDeviceId
+                )
+
+                val changeEntered = CountDownLatch(1)
+                val changeRelease = CountDownLatch(1)
+                hashEntered.set(changeEntered)
+                releaseHash.set(changeRelease)
+                pauseHash.set(true)
+
+                val changeJob = async(Dispatchers.IO) { repo.changeTemporaryPinOnFirstLogin("445566", "445566") }
+                assertTrue(changeEntered.await(5, TimeUnit.SECONDS))
+                val rotatedHash = fastHasher.hashPin("998877")
+                db.userDao().resetEmployeePinSync(
+                    userId = fixture.employeeId,
+                    businessId = fixture.businessId,
+                    pinHash = rotatedHash.pinHash,
+                    pinSalt = rotatedHash.pinSalt
+                )
+                changeRelease.countDown()
+                assertEquals(FirstLoginPinChangeResult.InvalidSession, changeJob.await())
+                val empAfterRace = db.userDao().getUserByIdSync(fixture.employeeId)!!
+                assertEquals(rotatedHash.pinHash, empAfterRace.pinHash)
+                assertEquals(1, empAfterRace.mustChangePin)
+                assertEquals(0, db.auditLogDao().getByBusinessId(fixture.businessId, limit = 20).size)
+            } finally {
+                db.close()
+            }
+
+            // Part B: Failure mid-transaction inside DB lease #2 rolls back user + session + audit writes atomically.
+            val atomCoordinator = DatabaseOperationCoordinator(isMainThread = { false })
+            val atomDb = createInMemoryDb()
+            try {
+                val atomClock = AtomicLong(1_750_500_400_000L)
+                val atomSessionStore = ProcessAuthSessionStore()
+                val atomFixture = seedOwnerAndEmployeeFixture(atomDb, atomSessionStore, fastHasher, atomClock.get())
+                val throwOnAuditUuidCall = AtomicInteger(-1)
+                val uuidCalls = AtomicInteger(0)
+
+                val atomRepo = UserRepositoryImpl(
+                    userDao = atomDb.userDao(),
+                    databaseOperationCoordinator = atomCoordinator,
+                    pinHasher = fastHasher,
+                    ioDispatcher = Dispatchers.IO,
+                    utcTimeProvider = { atomClock.addAndGet(1_000L) },
+                    uuidGenerator = {
+                        val callIndex = uuidCalls.incrementAndGet()
+                        if (throwOnAuditUuidCall.get() == callIndex) {
+                            throw IllegalStateException("Simulated atomic failure on audit log insert")
+                        }
+                        UUID.randomUUID().toString()
+                    },
+                    database = atomDb,
+                    sessionStore = atomSessionStore
+                )
+
+                // B1. createEmployee rolls back user insert when audit UUID throws (2nd uuidGenerator call inside Room tx).
+                uuidCalls.set(0)
+                throwOnAuditUuidCall.set(2)
+                assertTrue(atomRepo.createEmployee("Kasir Rollback", null) is EmployeeCreationResult.DatabaseError)
+                assertEquals(2, atomDb.userDao().getEmployeesByBusiness(atomFixture.businessId).size)
+                assertEquals(0, atomDb.auditLogDao().getByBusinessId(atomFixture.businessId, limit = 20).size)
+                assertEquals(0, atomCoordinator.activeOperationCount)
+                assertEquals(0, atomSessionStore.activeMutationLeaseCount())
+
+                throwOnAuditUuidCall.set(-1)
+                val createdEmp = (atomRepo.createEmployee("Kasir Atomik", null) as EmployeeCreationResult.Created).outcome.user
+
+                // B2. resetEmployeePin rolls back PIN update & session revocation when audit UUID throws (1st uuidGenerator call).
+                val empDeviceId = "dev-emp-atom-${UUID.randomUUID()}"
+                val empSessionId = "sess-emp-atom-${UUID.randomUUID()}"
+                atomDb.withTransaction {
+                    atomDb.registeredDeviceDao().insertSync(
+                        RegisteredDeviceEntity(
+                            id = empDeviceId,
+                            businessId = atomFixture.businessId,
+                            deviceName = "Perangkat Kasir Atom",
+                            deviceType = DeviceType.PHONE.name,
+                            appInstallationId = UUID.randomUUID().toString(),
+                            isPrimary = 0,
+                            status = DeviceStatus.ACTIVE.name,
+                            registeredAt = atomClock.get(),
+                            lastSeenAt = atomClock.get()
+                        )
+                    )
+                    atomDb.userSessionDao().insertSync(
+                        UserSessionEntity(
+                            id = empSessionId,
+                            businessId = atomFixture.businessId,
+                            userId = createdEmp.id,
+                            deviceId = empDeviceId,
+                            status = UserSessionStatus.ACTIVE.name,
+                            startedAt = atomClock.get(),
+                            lastActivityAt = atomClock.get(),
+                            lockedAt = null,
+                            endedAt = null
+                        )
+                    )
+                }
+                val beforeResetHash = atomDb.userDao().getUserByIdSync(createdEmp.id)!!.pinHash
+                val logsBeforeReset = atomDb.auditLogDao().getByBusinessId(atomFixture.businessId, limit = 20).size
+
+                uuidCalls.set(0)
+                throwOnAuditUuidCall.set(1)
+                assertTrue(atomRepo.resetEmployeePin(createdEmp.id) is EmployeePinResetResult.DatabaseError)
+                assertEquals(beforeResetHash, atomDb.userDao().getUserByIdSync(createdEmp.id)!!.pinHash)
+                assertEquals(UserSessionStatus.ACTIVE.name, atomDb.userSessionDao().getSessionByIdSync(empSessionId)?.status)
+                assertEquals(logsBeforeReset, atomDb.auditLogDao().getByBusinessId(atomFixture.businessId, limit = 20).size)
+
+                // B3. changeTemporaryPinOnFirstLogin rolls back PIN & mustChangePin=0 when audit UUID throws (1st uuidGenerator call).
+                atomSessionStore.markAuthenticated(
+                    businessId = atomFixture.businessId,
+                    userId = createdEmp.id,
+                    role = UserRole.EMPLOYEE,
+                    userSessionId = empSessionId,
+                    deviceId = empDeviceId
+                )
+                uuidCalls.set(0)
+                throwOnAuditUuidCall.set(1)
+                assertTrue(atomRepo.changeTemporaryPinOnFirstLogin("314159", "314159") is FirstLoginPinChangeResult.DatabaseError)
+                val afterChangeRollback = atomDb.userDao().getUserByIdSync(createdEmp.id)!!
+                assertEquals(beforeResetHash, afterChangeRollback.pinHash)
+                assertEquals(1, afterChangeRollback.mustChangePin)
+                assertEquals(logsBeforeReset, atomDb.auditLogDao().getByBusinessId(atomFixture.businessId, limit = 20).size)
+
+                throwOnAuditUuidCall.set(-1)
+                assertTrue(atomRepo.changeTemporaryPinOnFirstLogin("314159", "314159") is FirstLoginPinChangeResult.Success)
+                assertEquals(0, atomCoordinator.activeOperationCount)
+                assertEquals(0, atomSessionStore.activeMutationLeaseCount())
+            } finally {
+                atomDb.close()
+            }
+        }
+    }
+
     private data class SeededFixture(
         val businessId: String,
         val ownerId: String,
