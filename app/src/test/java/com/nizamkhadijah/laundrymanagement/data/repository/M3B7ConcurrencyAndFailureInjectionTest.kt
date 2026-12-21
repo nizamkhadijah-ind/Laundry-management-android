@@ -7,6 +7,7 @@ import androidx.sqlite.db.SupportSQLiteOpenHelper
 import androidx.sqlite.db.framework.FrameworkSQLiteOpenHelperFactory
 import androidx.test.core.app.ApplicationProvider
 import com.nizamkhadijah.laundrymanagement.data.local.database.AppDatabase
+import com.nizamkhadijah.laundrymanagement.data.local.database.DatabaseOperationCoordinator
 import com.nizamkhadijah.laundrymanagement.data.local.database.HistoricalV9AppDatabase
 import com.nizamkhadijah.laundrymanagement.data.local.entity.BusinessEntity
 import com.nizamkhadijah.laundrymanagement.data.local.entity.CustomerEntity
@@ -409,6 +410,7 @@ class M3B7ConcurrencyAndFailureInjectionTest {
             database = targetDb,
             grantVerifier = E13TestSigningFixture.createGrantVerifier(mapOf(e13KeyId to e13KeyPair), jcs)
         ),
+        databaseOperationCoordinator = DatabaseOperationCoordinator(isMainThread = { false }),
         calculator = createCalculator(),
         ioDispatcher = dispatcher,
         utcTimeProvider = { clockMillis.get() },

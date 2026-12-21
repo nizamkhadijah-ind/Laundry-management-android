@@ -429,6 +429,7 @@ class AppContainer(context: Context) {
             partnerProgramRuleRepository = partnerProgramRuleRepository,
             partnerCreditLotRepository = partnerCreditLotRepository,
             partnerCreditLedgerRepository = partnerCreditLedgerRepository,
+            databaseOperationCoordinator = databaseOperationCoordinator,
             calculator = orderCreationCalculator
         )
     }

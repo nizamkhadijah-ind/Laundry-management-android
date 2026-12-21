@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.nizamkhadijah.laundrymanagement.data.local.database.AppDatabase
+import com.nizamkhadijah.laundrymanagement.data.local.database.DatabaseOperationCoordinator
 import com.nizamkhadijah.laundrymanagement.data.local.entity.BusinessEntity
 import com.nizamkhadijah.laundrymanagement.data.local.entity.CustomerEntity
 import com.nizamkhadijah.laundrymanagement.data.local.entity.RegisteredDeviceEntity
@@ -523,6 +524,7 @@ class OrderDetailRepositoryTest {
             partnerProgramRuleRepository = partnerRuleRepo,
             partnerCreditLotRepository = partnerLotRepo,
             partnerCreditLedgerRepository = partnerLedgerRepo,
+            databaseOperationCoordinator = DatabaseOperationCoordinator(isMainThread = { false }),
             calculator = calculator,
             ioDispatcher = testDispatcher,
             utcTimeProvider = { clockMillis.get() }

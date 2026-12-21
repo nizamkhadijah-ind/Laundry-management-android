@@ -200,6 +200,7 @@ class M3B7EndToEndAndM2IntegrationTest {
             database = db,
             grantVerifier = E13TestSigningFixture.createGrantVerifier(mapOf(e13KeyId to e13KeyPair), jcs)
         ),
+        databaseOperationCoordinator = DatabaseOperationCoordinator(isMainThread = { false }),
         calculator = createCalculator(),
         ioDispatcher = testDispatcher,
         utcTimeProvider = { clockMillis.get() }

@@ -534,6 +534,7 @@ class M3B7MigrationV7ToV9RegressionTest {
                         database = migratedDb,
                         grantVerifier = E13TestSigningFixture.createGrantVerifier(mapOf(e13KeyId to e13KeyPair), jcs)
                     ),
+                    databaseOperationCoordinator = DatabaseOperationCoordinator(isMainThread = { false }),
                     calculator = OrderCreationCalculator(OrderCanonicalPayloadHasher(jcs), jcs),
                     ioDispatcher = Dispatchers.IO,
                     utcTimeProvider = { baseUtcMillis }
@@ -768,6 +769,7 @@ class M3B7MigrationV7ToV9RegressionTest {
                         database = migratedDb,
                         grantVerifier = E13TestSigningFixture.createGrantVerifier(emptyMap(), jcs)
                     ),
+                    databaseOperationCoordinator = DatabaseOperationCoordinator(isMainThread = { false }),
                     calculator = OrderCreationCalculator(OrderCanonicalPayloadHasher(jcs), jcs),
                     ioDispatcher = Dispatchers.IO,
                     utcTimeProvider = { baseUtcMillis }

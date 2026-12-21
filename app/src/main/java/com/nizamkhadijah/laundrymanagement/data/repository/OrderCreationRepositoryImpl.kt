@@ -5,6 +5,7 @@ import androidx.room.withTransaction
 import com.nizamkhadijah.laundrymanagement.data.local.dao.RepositoryOnlyDomainCDaoWrite
 import com.nizamkhadijah.laundrymanagement.data.local.dao.RepositoryOnlyOrderDaoWrite
 import com.nizamkhadijah.laundrymanagement.data.local.database.AppDatabase
+import com.nizamkhadijah.laundrymanagement.data.local.database.DatabaseOperationCoordinator
 import com.nizamkhadijah.laundrymanagement.data.local.entity.AuditLogEntity
 import com.nizamkhadijah.laundrymanagement.data.local.entity.OrderAdjustmentEntity
 import com.nizamkhadijah.laundrymanagement.data.local.entity.OrderEntity
@@ -132,6 +133,10 @@ internal fun interface OrderWriteFailureInjectionHook {
  *    E14/E15 (`recordUseAndAllocationInActiveTx`), verifies pre-commit E14/E15 cardinality and E13
  *    eligibility, consumes 1 credit via `PartnerCreditLotRepository.consumeOneCreditInActiveTx`, verifies
  *    post-debit E13/E15 ledger reconciliation, and records A6 audit inside the same Room transaction.
+ * Lock ordering contract in [createOrder]:
+ * `sessionStore.acquireMutationLease() -> session/tenant/pure validation -> ioDispatcher ->`
+ * `ensureActive -> databaseOperationCoordinator.withDatabaseOperation -> writeMutex.withLock ->`
+ * `session lease invalidation check -> single AppDatabase.withTransaction` (`lease.close()` in `finally`).
  */
 class OrderCreationRepositoryImpl internal constructor(
     private val database: AppDatabase,
@@ -142,6 +147,7 @@ class OrderCreationRepositoryImpl internal constructor(
     private val partnerProgramRuleRepository: PartnerProgramRuleRepository,
     private val partnerCreditLotRepository: PartnerCreditLotRepository,
     private val partnerCreditLedgerRepository: PartnerCreditLedgerRepository,
+    private val databaseOperationCoordinator: DatabaseOperationCoordinator,
     private val calculator: OrderCreationCalculator = OrderCreationCalculator(),
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
     private val utcTimeProvider: () -> Long = { System.currentTimeMillis() },
@@ -158,6 +164,7 @@ class OrderCreationRepositoryImpl internal constructor(
         partnerProgramRuleRepository: PartnerProgramRuleRepository,
         partnerCreditLotRepository: PartnerCreditLotRepository,
         partnerCreditLedgerRepository: PartnerCreditLedgerRepository,
+        databaseOperationCoordinator: DatabaseOperationCoordinator,
         calculator: OrderCreationCalculator = OrderCreationCalculator(),
         ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
         utcTimeProvider: () -> Long = { System.currentTimeMillis() },
@@ -171,6 +178,7 @@ class OrderCreationRepositoryImpl internal constructor(
         partnerProgramRuleRepository = partnerProgramRuleRepository,
         partnerCreditLotRepository = partnerCreditLotRepository,
         partnerCreditLedgerRepository = partnerCreditLedgerRepository,
+        databaseOperationCoordinator = databaseOperationCoordinator,
         calculator = calculator,
         ioDispatcher = ioDispatcher,
         utcTimeProvider = utcTimeProvider,
@@ -246,46 +254,49 @@ class OrderCreationRepositoryImpl internal constructor(
                 )
             }
 
-            writeMutex.withLock {
-                withContext(ioDispatcher) {
-                    coroutineContext.ensureActive()
-                    when (lease.invalidationReasonOrNull()) {
-                        SessionInvalidationReason.CLEARED ->
-                            return@withContext OrderCreationResult.AuthorizationFailure(
-                                reason = OrderAuthFailureReason.UNAUTHENTICATED_SESSION,
-                                message = "Sesi pengguna telah berakhir. Silakan masuk kembali."
-                            )
-                        SessionInvalidationReason.REPLACED ->
-                            return@withContext OrderCreationResult.AuthorizationFailure(
-                                reason = OrderAuthFailureReason.INVALID_SESSION,
-                                message = "Sesi pengguna telah digantikan. Silakan ulangi transaksi."
-                            )
-                        null -> Unit
-                    }
+            withContext(ioDispatcher) {
+                coroutineContext.ensureActive()
+                databaseOperationCoordinator.withDatabaseOperation {
+                    writeMutex.withLock {
+                        coroutineContext.ensureActive()
+                        when (lease.invalidationReasonOrNull()) {
+                            SessionInvalidationReason.CLEARED ->
+                                return@withLock OrderCreationResult.AuthorizationFailure(
+                                    reason = OrderAuthFailureReason.UNAUTHENTICATED_SESSION,
+                                    message = "Sesi pengguna telah berakhir. Silakan masuk kembali."
+                                )
+                            SessionInvalidationReason.REPLACED ->
+                                return@withLock OrderCreationResult.AuthorizationFailure(
+                                    reason = OrderAuthFailureReason.INVALID_SESSION,
+                                    message = "Sesi pengguna telah digantikan. Silakan ulangi transaksi."
+                                )
+                            null -> Unit
+                        }
 
-                    try {
-                        database.withTransaction {
-                            executeOrderCreateInActiveTransaction(
-                                session = session,
-                                leaseInvalidationCheck = { lease.invalidationReasonOrNull() },
-                                validated = validated,
-                                nowUtcMillis = nowUtcMillis
+                        try {
+                            database.withTransaction {
+                                executeOrderCreateInActiveTransaction(
+                                    session = session,
+                                    leaseInvalidationCheck = { lease.invalidationReasonOrNull() },
+                                    validated = validated,
+                                    nowUtcMillis = nowUtcMillis
+                                )
+                            }
+                        } catch (abort: OrderTransactionAbortException) {
+                            abort.failureResult
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (_: SQLiteException) {
+                            OrderCreationResult.TransactionFailure(
+                                reason = OrderTransactionFailureReason.PERSISTENCE_FAILED,
+                                message = "Gagal menyimpan pesanan ke basis data lokal. Seluruh perubahan telah dibatalkan."
+                            )
+                        } catch (_: Exception) {
+                            OrderCreationResult.TransactionFailure(
+                                reason = OrderTransactionFailureReason.PERSISTENCE_FAILED,
+                                message = "Terjadi kesalahan saat memproses transaksi pesanan. Seluruh perubahan telah dibatalkan."
                             )
                         }
-                    } catch (abort: OrderTransactionAbortException) {
-                        abort.failureResult
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (_: SQLiteException) {
-                        OrderCreationResult.TransactionFailure(
-                            reason = OrderTransactionFailureReason.PERSISTENCE_FAILED,
-                            message = "Gagal menyimpan pesanan ke basis data lokal. Seluruh perubahan telah dibatalkan."
-                        )
-                    } catch (_: Exception) {
-                        OrderCreationResult.TransactionFailure(
-                            reason = OrderTransactionFailureReason.PERSISTENCE_FAILED,
-                            message = "Terjadi kesalahan saat memproses transaksi pesanan. Seluruh perubahan telah dibatalkan."
-                        )
                     }
                 }
             }
