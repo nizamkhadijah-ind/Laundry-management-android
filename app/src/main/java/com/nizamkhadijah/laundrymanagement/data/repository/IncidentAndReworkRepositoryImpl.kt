@@ -4,6 +4,8 @@ import android.database.sqlite.SQLiteException
 import com.nizamkhadijah.laundrymanagement.data.local.dao.RepositoryOnlyDomainCDaoWrite
 import com.nizamkhadijah.laundrymanagement.data.local.dao.RepositoryOnlyDomainCOrderStatusWrite
 import com.nizamkhadijah.laundrymanagement.data.local.database.AppDatabase
+import com.nizamkhadijah.laundrymanagement.data.local.database.DatabaseMaintenanceInProgressException
+import com.nizamkhadijah.laundrymanagement.data.local.database.DatabaseOperationCoordinator
 import com.nizamkhadijah.laundrymanagement.data.local.entity.IncidentEntity
 import com.nizamkhadijah.laundrymanagement.data.local.entity.IncidentEventEntity
 import com.nizamkhadijah.laundrymanagement.data.local.entity.ReworkJobEntity
@@ -46,6 +48,7 @@ import kotlinx.coroutines.withContext
 class IncidentAndReworkRepositoryImpl(
     private val database: AppDatabase,
     private val sessionStore: ProcessAuthSessionStore,
+    private val databaseOperationCoordinator: DatabaseOperationCoordinator,
     private val payloadHasher: DomainCCanonicalPayloadHasher = DomainCCanonicalPayloadHasher(),
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
     private val utcTimeProvider: () -> Long = { System.currentTimeMillis() },
@@ -92,14 +95,16 @@ class IncidentAndReworkRepositoryImpl(
                 )
             }
 
-            writeMutex.withLock {
-                withContext(ioDispatcher) {
-                    coroutineContext.ensureActive()
-                    try {
-                        when (
-                            val execution = sessionStore.executeWithVerifiedLease(lease) {
-                                database.runInTransaction(
-                                    Callable {
+            withContext(ioDispatcher) {
+                coroutineContext.ensureActive()
+                try {
+                    databaseOperationCoordinator.withDatabaseOperation {
+                        writeMutex.withLock {
+                            coroutineContext.ensureActive()
+                            when (
+                                val execution = sessionStore.executeWithVerifiedLease(lease) {
+                                    database.runInTransaction(
+                                        Callable {
                                         val auth = DomainCRepositorySupport.validateActorAndPermissionInTxSync(
                                             database = database,
                                             session = session,
@@ -234,14 +239,17 @@ class IncidentAndReworkRepositoryImpl(
                                 reason = mapInvalidationReason(execution.reason),
                                 message = "Sesi berakhir atau digantikan sebelum laporan insiden disimpan."
                             )
+                            }
                         }
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (e: SQLiteException) {
-                        IncidentCreateResult.DatabaseError("Gagal menyimpan laporan insiden.", e)
-                    } catch (e: Exception) {
-                        IncidentCreateResult.DatabaseError("Terjadi kesalahan saat melaporkan insiden.", e)
                     }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: DatabaseMaintenanceInProgressException) {
+                    throw e
+                } catch (e: SQLiteException) {
+                    IncidentCreateResult.DatabaseError("Gagal menyimpan laporan insiden.", e)
+                } catch (e: Exception) {
+                    IncidentCreateResult.DatabaseError("Terjadi kesalahan saat melaporkan insiden.", e)
                 }
             }
         } finally {
@@ -268,33 +276,38 @@ class IncidentAndReworkRepositoryImpl(
             withContext(ioDispatcher) {
                 coroutineContext.ensureActive()
                 try {
-                    when (
-                        val execution = sessionStore.executeWithVerifiedLease(lease) {
-                            database.runInTransaction(
-                                Callable {
-                                    val auth = DomainCRepositorySupport.validateActorAndPermissionInTxSync(
-                                        database = database,
-                                        session = session,
-                                        requiredAnyOfPermissions = setOf(PermissionCode.PRODUCTION_QUEUE_VIEW)
-                                    )
-                                    if (auth is DomainCActorAuthResult.Denied) {
-                                        return@Callable IncidentMutationResult.AuthorizationFailure(auth.reason, auth.message)
+                    databaseOperationCoordinator.withDatabaseOperation {
+                        coroutineContext.ensureActive()
+                        when (
+                            val execution = sessionStore.executeWithVerifiedLease(lease) {
+                                database.runInTransaction(
+                                    Callable {
+                                        val auth = DomainCRepositorySupport.validateActorAndPermissionInTxSync(
+                                            database = database,
+                                            session = session,
+                                            requiredAnyOfPermissions = setOf(PermissionCode.PRODUCTION_QUEUE_VIEW)
+                                        )
+                                        if (auth is DomainCActorAuthResult.Denied) {
+                                            return@Callable IncidentMutationResult.AuthorizationFailure(auth.reason, auth.message)
+                                        }
+                                        val businessId = (auth as DomainCActorAuthResult.Authorized).business.id
+                                        val entity = incidentDao.getByIdSync(businessId, trimmedId)
+                                            ?: return@Callable IncidentMutationResult.NotFound
+                                        IncidentMutationResult.Success(loadIncidentModelSync(businessId, entity))
                                     }
-                                    val businessId = (auth as DomainCActorAuthResult.Authorized).business.id
-                                    val entity = incidentDao.getByIdSync(businessId, trimmedId)
-                                        ?: return@Callable IncidentMutationResult.NotFound
-                                    IncidentMutationResult.Success(loadIncidentModelSync(businessId, entity))
-                                }
+                                )
+                            }
+                        ) {
+                            is LeaseExecutionResult.Executed -> execution.value
+                            is LeaseExecutionResult.Invalidated -> IncidentMutationResult.AuthorizationFailure(
+                                reason = mapInvalidationReason(execution.reason),
+                                message = "Sesi berakhir atau digantikan."
                             )
                         }
-                    ) {
-                        is LeaseExecutionResult.Executed -> execution.value
-                        is LeaseExecutionResult.Invalidated -> IncidentMutationResult.AuthorizationFailure(
-                            reason = mapInvalidationReason(execution.reason),
-                            message = "Sesi berakhir atau digantikan."
-                        )
                     }
                 } catch (e: CancellationException) {
+                    throw e
+                } catch (e: DatabaseMaintenanceInProgressException) {
                     throw e
                 } catch (e: Exception) {
                     IncidentMutationResult.DatabaseError("Gagal memuat detail insiden.", e)
@@ -363,14 +376,16 @@ class IncidentAndReworkRepositoryImpl(
                     "Sesi pengguna tidak valid."
                 )
             }
-            writeMutex.withLock {
-                withContext(ioDispatcher) {
-                    coroutineContext.ensureActive()
-                    try {
-                        when (
-                            val execution = sessionStore.executeWithVerifiedLease(lease) {
-                                database.runInTransaction(
-                                    Callable {
+            withContext(ioDispatcher) {
+                coroutineContext.ensureActive()
+                try {
+                    databaseOperationCoordinator.withDatabaseOperation {
+                        writeMutex.withLock {
+                            coroutineContext.ensureActive()
+                            when (
+                                val execution = sessionStore.executeWithVerifiedLease(lease) {
+                                    database.runInTransaction(
+                                        Callable {
                                         val auth = DomainCRepositorySupport.validateActorAndPermissionInTxSync(
                                             database = database,
                                             session = session,
@@ -485,14 +500,17 @@ class IncidentAndReworkRepositoryImpl(
                                 reason = mapInvalidationReason(execution.reason),
                                 message = "Sesi berakhir atau digantikan sebelum perubahan insiden disimpan."
                             )
+                            }
                         }
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (e: SQLiteException) {
-                        IncidentMutationResult.DatabaseError("Gagal memperbarui status insiden.", e)
-                    } catch (e: Exception) {
-                        IncidentMutationResult.DatabaseError("Terjadi kesalahan saat mengubah status insiden.", e)
                     }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: DatabaseMaintenanceInProgressException) {
+                    throw e
+                } catch (e: SQLiteException) {
+                    IncidentMutationResult.DatabaseError("Gagal memperbarui status insiden.", e)
+                } catch (e: Exception) {
+                    IncidentMutationResult.DatabaseError("Terjadi kesalahan saat mengubah status insiden.", e)
                 }
             }
         } finally {
@@ -544,14 +562,16 @@ class IncidentAndReworkRepositoryImpl(
                 )
             }
 
-            writeMutex.withLock {
-                withContext(ioDispatcher) {
-                    coroutineContext.ensureActive()
-                    try {
-                        when (
-                            val execution = sessionStore.executeWithVerifiedLease(lease) {
-                                database.runInTransaction(
-                                    Callable {
+            withContext(ioDispatcher) {
+                coroutineContext.ensureActive()
+                try {
+                    databaseOperationCoordinator.withDatabaseOperation {
+                        writeMutex.withLock {
+                            coroutineContext.ensureActive()
+                            when (
+                                val execution = sessionStore.executeWithVerifiedLease(lease) {
+                                    database.runInTransaction(
+                                        Callable {
                                         val auth = DomainCRepositorySupport.validateActorAndPermissionInTxSync(
                                             database = database,
                                             session = session,
@@ -710,14 +730,17 @@ class IncidentAndReworkRepositoryImpl(
                                 reason = mapInvalidationReason(execution.reason),
                                 message = "Sesi berakhir atau digantikan sebelum pengerjaan ulang disimpan."
                             )
+                            }
                         }
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (e: SQLiteException) {
-                        ReworkCreateResult.DatabaseError("Gagal membuat pengerjaan ulang.", e)
-                    } catch (e: Exception) {
-                        ReworkCreateResult.DatabaseError("Terjadi kesalahan saat membuat pengerjaan ulang.", e)
                     }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: DatabaseMaintenanceInProgressException) {
+                    throw e
+                } catch (e: SQLiteException) {
+                    ReworkCreateResult.DatabaseError("Gagal membuat pengerjaan ulang.", e)
+                } catch (e: Exception) {
+                    ReworkCreateResult.DatabaseError("Terjadi kesalahan saat membuat pengerjaan ulang.", e)
                 }
             }
         } finally {
@@ -744,33 +767,38 @@ class IncidentAndReworkRepositoryImpl(
             withContext(ioDispatcher) {
                 coroutineContext.ensureActive()
                 try {
-                    when (
-                        val execution = sessionStore.executeWithVerifiedLease(lease) {
-                            database.runInTransaction(
-                                Callable {
-                                    val auth = DomainCRepositorySupport.validateActorAndPermissionInTxSync(
-                                        database = database,
-                                        session = session,
-                                        requiredAnyOfPermissions = setOf(PermissionCode.PRODUCTION_QUEUE_VIEW)
-                                    )
-                                    if (auth is DomainCActorAuthResult.Denied) {
-                                        return@Callable ReworkMutationResult.AuthorizationFailure(auth.reason, auth.message)
+                    databaseOperationCoordinator.withDatabaseOperation {
+                        coroutineContext.ensureActive()
+                        when (
+                            val execution = sessionStore.executeWithVerifiedLease(lease) {
+                                database.runInTransaction(
+                                    Callable {
+                                        val auth = DomainCRepositorySupport.validateActorAndPermissionInTxSync(
+                                            database = database,
+                                            session = session,
+                                            requiredAnyOfPermissions = setOf(PermissionCode.PRODUCTION_QUEUE_VIEW)
+                                        )
+                                        if (auth is DomainCActorAuthResult.Denied) {
+                                            return@Callable ReworkMutationResult.AuthorizationFailure(auth.reason, auth.message)
+                                        }
+                                        val businessId = (auth as DomainCActorAuthResult.Authorized).business.id
+                                        val entity = reworkDao.getByIdSync(businessId, trimmedId)
+                                            ?: return@Callable ReworkMutationResult.NotFound
+                                        ReworkMutationResult.Success(entity.toDomain())
                                     }
-                                    val businessId = (auth as DomainCActorAuthResult.Authorized).business.id
-                                    val entity = reworkDao.getByIdSync(businessId, trimmedId)
-                                        ?: return@Callable ReworkMutationResult.NotFound
-                                    ReworkMutationResult.Success(entity.toDomain())
-                                }
+                                )
+                            }
+                        ) {
+                            is LeaseExecutionResult.Executed -> execution.value
+                            is LeaseExecutionResult.Invalidated -> ReworkMutationResult.AuthorizationFailure(
+                                reason = mapInvalidationReason(execution.reason),
+                                message = "Sesi berakhir atau digantikan."
                             )
                         }
-                    ) {
-                        is LeaseExecutionResult.Executed -> execution.value
-                        is LeaseExecutionResult.Invalidated -> ReworkMutationResult.AuthorizationFailure(
-                            reason = mapInvalidationReason(execution.reason),
-                            message = "Sesi berakhir atau digantikan."
-                        )
                     }
                 } catch (e: CancellationException) {
+                    throw e
+                } catch (e: DatabaseMaintenanceInProgressException) {
                     throw e
                 } catch (e: Exception) {
                     ReworkMutationResult.DatabaseError("Gagal memuat detail pengerjaan ulang.", e)
@@ -799,36 +827,41 @@ class IncidentAndReworkRepositoryImpl(
             withContext(ioDispatcher) {
                 coroutineContext.ensureActive()
                 try {
-                    when (
-                        val execution = sessionStore.executeWithVerifiedLease(lease) {
-                            database.runInTransaction(
-                                Callable {
-                                    val auth = DomainCRepositorySupport.validateActorAndPermissionInTxSync(
-                                        database = database,
-                                        session = session,
-                                        requiredAnyOfPermissions = setOf(PermissionCode.PRODUCTION_QUEUE_VIEW)
-                                    )
-                                    if (auth is DomainCActorAuthResult.Denied) {
-                                        return@Callable ReworkListResult.AuthorizationFailure(auth.reason, auth.message)
+                    databaseOperationCoordinator.withDatabaseOperation {
+                        coroutineContext.ensureActive()
+                        when (
+                            val execution = sessionStore.executeWithVerifiedLease(lease) {
+                                database.runInTransaction(
+                                    Callable {
+                                        val auth = DomainCRepositorySupport.validateActorAndPermissionInTxSync(
+                                            database = database,
+                                            session = session,
+                                            requiredAnyOfPermissions = setOf(PermissionCode.PRODUCTION_QUEUE_VIEW)
+                                        )
+                                        if (auth is DomainCActorAuthResult.Denied) {
+                                            return@Callable ReworkListResult.AuthorizationFailure(auth.reason, auth.message)
+                                        }
+                                        val businessId = (auth as DomainCActorAuthResult.Authorized).business.id
+                                        val jobs = if (trimmedOrderId.isEmpty()) {
+                                            emptyList()
+                                        } else {
+                                            reworkDao.listByOrderSync(businessId, trimmedOrderId).map { it.toDomain() }
+                                        }
+                                        ReworkListResult.Success(jobs)
                                     }
-                                    val businessId = (auth as DomainCActorAuthResult.Authorized).business.id
-                                    val jobs = if (trimmedOrderId.isEmpty()) {
-                                        emptyList()
-                                    } else {
-                                        reworkDao.listByOrderSync(businessId, trimmedOrderId).map { it.toDomain() }
-                                    }
-                                    ReworkListResult.Success(jobs)
-                                }
+                                )
+                            }
+                        ) {
+                            is LeaseExecutionResult.Executed -> execution.value
+                            is LeaseExecutionResult.Invalidated -> ReworkListResult.AuthorizationFailure(
+                                reason = mapInvalidationReason(execution.reason),
+                                message = "Sesi berakhir atau digantikan."
                             )
                         }
-                    ) {
-                        is LeaseExecutionResult.Executed -> execution.value
-                        is LeaseExecutionResult.Invalidated -> ReworkListResult.AuthorizationFailure(
-                            reason = mapInvalidationReason(execution.reason),
-                            message = "Sesi berakhir atau digantikan."
-                        )
                     }
                 } catch (e: CancellationException) {
+                    throw e
+                } catch (e: DatabaseMaintenanceInProgressException) {
                     throw e
                 } catch (e: Exception) {
                     ReworkListResult.DatabaseError("Gagal memuat daftar pengerjaan ulang.", e)
@@ -858,14 +891,16 @@ class IncidentAndReworkRepositoryImpl(
                     "Sesi pengguna tidak valid."
                 )
             }
-            writeMutex.withLock {
-                withContext(ioDispatcher) {
-                    coroutineContext.ensureActive()
-                    try {
-                        when (
-                            val execution = sessionStore.executeWithVerifiedLease(lease) {
-                                database.runInTransaction(
-                                    Callable {
+            withContext(ioDispatcher) {
+                coroutineContext.ensureActive()
+                try {
+                    databaseOperationCoordinator.withDatabaseOperation {
+                        writeMutex.withLock {
+                            coroutineContext.ensureActive()
+                            when (
+                                val execution = sessionStore.executeWithVerifiedLease(lease) {
+                                    database.runInTransaction(
+                                        Callable {
                                         val auth = DomainCRepositorySupport.validateActorAndPermissionInTxSync(
                                             database = database,
                                             session = session,
@@ -944,14 +979,17 @@ class IncidentAndReworkRepositoryImpl(
                                 reason = mapInvalidationReason(execution.reason),
                                 message = "Sesi berakhir atau digantikan sebelum menyimpan perubahan pengerjaan ulang."
                             )
+                            }
                         }
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (e: SQLiteException) {
-                        ReworkMutationResult.DatabaseError("Gagal memperbarui status pengerjaan ulang.", e)
-                    } catch (e: Exception) {
-                        ReworkMutationResult.DatabaseError("Terjadi kesalahan saat mengubah status pengerjaan ulang.", e)
                     }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: DatabaseMaintenanceInProgressException) {
+                    throw e
+                } catch (e: SQLiteException) {
+                    ReworkMutationResult.DatabaseError("Gagal memperbarui status pengerjaan ulang.", e)
+                } catch (e: Exception) {
+                    ReworkMutationResult.DatabaseError("Terjadi kesalahan saat mengubah status pengerjaan ulang.", e)
                 }
             }
         } finally {
@@ -976,32 +1014,37 @@ class IncidentAndReworkRepositoryImpl(
             withContext(ioDispatcher) {
                 coroutineContext.ensureActive()
                 try {
-                    when (
-                        val execution = sessionStore.executeWithVerifiedLease(lease) {
-                            database.runInTransaction(
-                                Callable {
-                                    val auth = DomainCRepositorySupport.validateActorAndPermissionInTxSync(
-                                        database = database,
-                                        session = session,
-                                        requiredAnyOfPermissions = setOf(PermissionCode.PRODUCTION_QUEUE_VIEW)
-                                    )
-                                    if (auth is DomainCActorAuthResult.Denied) {
-                                        return@Callable IncidentListResult.AuthorizationFailure(auth.reason, auth.message)
+                    databaseOperationCoordinator.withDatabaseOperation {
+                        coroutineContext.ensureActive()
+                        when (
+                            val execution = sessionStore.executeWithVerifiedLease(lease) {
+                                database.runInTransaction(
+                                    Callable {
+                                        val auth = DomainCRepositorySupport.validateActorAndPermissionInTxSync(
+                                            database = database,
+                                            session = session,
+                                            requiredAnyOfPermissions = setOf(PermissionCode.PRODUCTION_QUEUE_VIEW)
+                                        )
+                                        if (auth is DomainCActorAuthResult.Denied) {
+                                            return@Callable IncidentListResult.AuthorizationFailure(auth.reason, auth.message)
+                                        }
+                                        val businessId = (auth as DomainCActorAuthResult.Authorized).business.id
+                                        val models = loader(businessId).map { loadIncidentModelSync(businessId, it) }
+                                        IncidentListResult.Success(models)
                                     }
-                                    val businessId = (auth as DomainCActorAuthResult.Authorized).business.id
-                                    val models = loader(businessId).map { loadIncidentModelSync(businessId, it) }
-                                    IncidentListResult.Success(models)
-                                }
+                                )
+                            }
+                        ) {
+                            is LeaseExecutionResult.Executed -> execution.value
+                            is LeaseExecutionResult.Invalidated -> IncidentListResult.AuthorizationFailure(
+                                reason = mapInvalidationReason(execution.reason),
+                                message = "Sesi berakhir atau digantikan."
                             )
                         }
-                    ) {
-                        is LeaseExecutionResult.Executed -> execution.value
-                        is LeaseExecutionResult.Invalidated -> IncidentListResult.AuthorizationFailure(
-                            reason = mapInvalidationReason(execution.reason),
-                            message = "Sesi berakhir atau digantikan."
-                        )
                     }
                 } catch (e: CancellationException) {
+                    throw e
+                } catch (e: DatabaseMaintenanceInProgressException) {
                     throw e
                 } catch (e: Exception) {
                     IncidentListResult.DatabaseError("Gagal memuat daftar insiden.", e)

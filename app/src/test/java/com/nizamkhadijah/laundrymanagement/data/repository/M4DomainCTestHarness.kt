@@ -114,12 +114,14 @@ internal class M4DomainCTestHarness(
     val qcRepo = QualityControlRepositoryImpl(
         database = db,
         sessionStore = sessionStore,
+        databaseOperationCoordinator = DatabaseOperationCoordinator(isMainThread = { false }),
         payloadHasher = payloadHasher,
         utcTimeProvider = { clockMillis.get() }
     )
     val incidentRepo = IncidentAndReworkRepositoryImpl(
         database = db,
         sessionStore = sessionStore,
+        databaseOperationCoordinator = DatabaseOperationCoordinator(isMainThread = { false }),
         payloadHasher = payloadHasher,
         utcTimeProvider = { clockMillis.get() }
     )

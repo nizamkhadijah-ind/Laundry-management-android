@@ -161,6 +161,7 @@ class OrderDetailHandoverTest {
         val qcRepo = QualityControlRepositoryImpl(
             database = h.db,
             sessionStore = h.sessionStore,
+            databaseOperationCoordinator = DatabaseOperationCoordinator(isMainThread = { false }),
             payloadHasher = h.payloadHasher,
             ioDispatcher = testDispatcher,
             utcTimeProvider = { h.clockMillis.get() }

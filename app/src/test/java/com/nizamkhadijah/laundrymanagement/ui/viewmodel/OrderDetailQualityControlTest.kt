@@ -294,6 +294,7 @@ class OrderDetailQualityControlTest {
             val qcRepo = QualityControlRepositoryImpl(
                 database = harness.db,
                 sessionStore = harness.sessionStore,
+                databaseOperationCoordinator = DatabaseOperationCoordinator(isMainThread = { false }),
                 payloadHasher = harness.payloadHasher,
                 ioDispatcher = testDispatcher,
                 utcTimeProvider = { harness.clockMillis.get() }
@@ -396,6 +397,7 @@ class OrderDetailQualityControlTest {
             val qcRepo = QualityControlRepositoryImpl(
                 database = harness.db,
                 sessionStore = harness.sessionStore,
+                databaseOperationCoordinator = DatabaseOperationCoordinator(isMainThread = { false }),
                 payloadHasher = harness.payloadHasher,
                 ioDispatcher = testDispatcher,
                 utcTimeProvider = { harness.clockMillis.get() }

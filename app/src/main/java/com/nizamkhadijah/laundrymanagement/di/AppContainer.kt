@@ -487,6 +487,7 @@ class AppContainer(context: Context) {
         QualityControlRepositoryImpl(
             database = database,
             sessionStore = processAuthSessionStore,
+            databaseOperationCoordinator = databaseOperationCoordinator,
             payloadHasher = domainCCanonicalPayloadHasher
         )
     }
@@ -495,6 +496,7 @@ class AppContainer(context: Context) {
         IncidentAndReworkRepositoryImpl(
             database = database,
             sessionStore = processAuthSessionStore,
+            databaseOperationCoordinator = databaseOperationCoordinator,
             payloadHasher = domainCCanonicalPayloadHasher
         )
     }

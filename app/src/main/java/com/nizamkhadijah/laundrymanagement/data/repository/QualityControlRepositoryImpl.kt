@@ -4,6 +4,8 @@ import android.database.sqlite.SQLiteException
 import com.nizamkhadijah.laundrymanagement.data.local.dao.RepositoryOnlyDomainCDaoWrite
 import com.nizamkhadijah.laundrymanagement.data.local.dao.RepositoryOnlyDomainCOrderStatusWrite
 import com.nizamkhadijah.laundrymanagement.data.local.database.AppDatabase
+import com.nizamkhadijah.laundrymanagement.data.local.database.DatabaseMaintenanceInProgressException
+import com.nizamkhadijah.laundrymanagement.data.local.database.DatabaseOperationCoordinator
 import com.nizamkhadijah.laundrymanagement.data.local.entity.QualityCheckEntity
 import com.nizamkhadijah.laundrymanagement.data.local.entity.QualityCheckFindingEntity
 import com.nizamkhadijah.laundrymanagement.domain.model.AuditAction
@@ -39,6 +41,7 @@ import kotlinx.coroutines.withContext
 class QualityControlRepositoryImpl(
     private val database: AppDatabase,
     private val sessionStore: ProcessAuthSessionStore,
+    private val databaseOperationCoordinator: DatabaseOperationCoordinator,
     private val payloadHasher: DomainCCanonicalPayloadHasher = DomainCCanonicalPayloadHasher(),
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
     private val utcTimeProvider: () -> Long = { System.currentTimeMillis() },
@@ -100,14 +103,16 @@ class QualityControlRepositoryImpl(
                 )
             }
 
-            writeMutex.withLock {
-                withContext(ioDispatcher) {
-                    coroutineContext.ensureActive()
-                    try {
-                        when (
-                            val execution = sessionStore.executeWithVerifiedLease(lease) {
-                                database.runInTransaction(
-                                    Callable {
+            withContext(ioDispatcher) {
+                coroutineContext.ensureActive()
+                try {
+                    databaseOperationCoordinator.withDatabaseOperation {
+                        writeMutex.withLock {
+                            coroutineContext.ensureActive()
+                            when (
+                                val execution = sessionStore.executeWithVerifiedLease(lease) {
+                                    database.runInTransaction(
+                                        Callable {
                                         val auth = DomainCRepositorySupport.validateActorAndPermissionInTxSync(
                                             database = database,
                                             session = session,
@@ -247,14 +252,17 @@ class QualityControlRepositoryImpl(
                                 reason = mapInvalidationReason(execution.reason),
                                 message = "Sesi berakhir atau digantikan sebelum QC disimpan."
                             )
+                            }
                         }
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (e: SQLiteException) {
-                        QualityCheckRecordResult.DatabaseError("Gagal menyimpan hasil quality check.", e)
-                    } catch (e: Exception) {
-                        QualityCheckRecordResult.DatabaseError("Terjadi kesalahan saat mencatat quality check.", e)
                     }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: DatabaseMaintenanceInProgressException) {
+                    throw e
+                } catch (e: SQLiteException) {
+                    QualityCheckRecordResult.DatabaseError("Gagal menyimpan hasil quality check.", e)
+                } catch (e: Exception) {
+                    QualityCheckRecordResult.DatabaseError("Terjadi kesalahan saat mencatat quality check.", e)
                 }
             }
         } finally {
@@ -340,14 +348,16 @@ class QualityControlRepositoryImpl(
                 )
             }
 
-            writeMutex.withLock {
-                withContext(ioDispatcher) {
-                    coroutineContext.ensureActive()
-                    try {
-                        when (
-                            val execution = sessionStore.executeWithVerifiedLease(lease) {
-                                database.runInTransaction(
-                                    Callable {
+            withContext(ioDispatcher) {
+                coroutineContext.ensureActive()
+                try {
+                    databaseOperationCoordinator.withDatabaseOperation {
+                        writeMutex.withLock {
+                            coroutineContext.ensureActive()
+                            when (
+                                val execution = sessionStore.executeWithVerifiedLease(lease) {
+                                    database.runInTransaction(
+                                        Callable {
                                         val auth = DomainCRepositorySupport.validateActorAndPermissionInTxSync(
                                             database = database,
                                             session = session,
@@ -425,14 +435,17 @@ class QualityControlRepositoryImpl(
                                 reason = mapInvalidationReason(execution.reason),
                                 message = "Sesi berakhir atau digantikan sebelum konfirmasi siap ambil."
                             )
+                            }
                         }
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (e: SQLiteException) {
-                        PackingConfirmationResult.DatabaseError("Gagal mengonfirmasi kesiapan packing pesanan.", e)
-                    } catch (e: Exception) {
-                        PackingConfirmationResult.DatabaseError("Terjadi kesalahan saat konfirmasi kesiapan packing.", e)
                     }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: DatabaseMaintenanceInProgressException) {
+                    throw e
+                } catch (e: SQLiteException) {
+                    PackingConfirmationResult.DatabaseError("Gagal mengonfirmasi kesiapan packing pesanan.", e)
+                } catch (e: Exception) {
+                    PackingConfirmationResult.DatabaseError("Terjadi kesalahan saat konfirmasi kesiapan packing.", e)
                 }
             }
         } finally {
@@ -459,35 +472,40 @@ class QualityControlRepositoryImpl(
             withContext(ioDispatcher) {
                 coroutineContext.ensureActive()
                 try {
-                    when (
-                        val execution = sessionStore.executeWithVerifiedLease(lease) {
-                            database.runInTransaction(
-                                Callable {
-                                    val auth = DomainCRepositorySupport.validateActorAndPermissionInTxSync(
-                                        database = database,
-                                        session = session,
-                                        requiredAnyOfPermissions = setOf(PermissionCode.PRODUCTION_QUEUE_VIEW)
-                                    )
-                                    if (auth is DomainCActorAuthResult.Denied) {
-                                        return@Callable QualityCheckListResult.AuthorizationFailure(auth.reason, auth.message)
+                    databaseOperationCoordinator.withDatabaseOperation {
+                        coroutineContext.ensureActive()
+                        when (
+                            val execution = sessionStore.executeWithVerifiedLease(lease) {
+                                database.runInTransaction(
+                                    Callable {
+                                        val auth = DomainCRepositorySupport.validateActorAndPermissionInTxSync(
+                                            database = database,
+                                            session = session,
+                                            requiredAnyOfPermissions = setOf(PermissionCode.PRODUCTION_QUEUE_VIEW)
+                                        )
+                                        if (auth is DomainCActorAuthResult.Denied) {
+                                            return@Callable QualityCheckListResult.AuthorizationFailure(auth.reason, auth.message)
+                                        }
+                                        val businessId = (auth as DomainCActorAuthResult.Authorized).business.id
+                                        val checks = loader(businessId).map { qc ->
+                                            val findings = findingDao.listByQualityCheckSync(businessId, qc.id)
+                                            qc.toDomain(findings)
+                                        }
+                                        QualityCheckListResult.Success(checks)
                                     }
-                                    val businessId = (auth as DomainCActorAuthResult.Authorized).business.id
-                                    val checks = loader(businessId).map { qc ->
-                                        val findings = findingDao.listByQualityCheckSync(businessId, qc.id)
-                                        qc.toDomain(findings)
-                                    }
-                                    QualityCheckListResult.Success(checks)
-                                }
+                                )
+                            }
+                        ) {
+                            is LeaseExecutionResult.Executed -> execution.value
+                            is LeaseExecutionResult.Invalidated -> QualityCheckListResult.AuthorizationFailure(
+                                reason = mapInvalidationReason(execution.reason),
+                                message = "Sesi berakhir atau digantikan."
                             )
                         }
-                    ) {
-                        is LeaseExecutionResult.Executed -> execution.value
-                        is LeaseExecutionResult.Invalidated -> QualityCheckListResult.AuthorizationFailure(
-                            reason = mapInvalidationReason(execution.reason),
-                            message = "Sesi berakhir atau digantikan."
-                        )
                     }
                 } catch (e: CancellationException) {
+                    throw e
+                } catch (e: DatabaseMaintenanceInProgressException) {
                     throw e
                 } catch (e: Exception) {
                     QualityCheckListResult.DatabaseError("Gagal memuat riwayat quality check.", e)
@@ -519,14 +537,16 @@ class QualityControlRepositoryImpl(
                     "Sesi pengguna tidak valid."
                 )
             }
-            writeMutex.withLock {
-                withContext(ioDispatcher) {
-                    coroutineContext.ensureActive()
-                    try {
-                        when (
-                            val execution = sessionStore.executeWithVerifiedLease(lease) {
-                                database.runInTransaction(
-                                    Callable {
+            withContext(ioDispatcher) {
+                coroutineContext.ensureActive()
+                try {
+                    databaseOperationCoordinator.withDatabaseOperation {
+                        writeMutex.withLock {
+                            coroutineContext.ensureActive()
+                            when (
+                                val execution = sessionStore.executeWithVerifiedLease(lease) {
+                                    database.runInTransaction(
+                                        Callable {
                                         val auth = DomainCRepositorySupport.validateActorAndPermissionInTxSync(
                                             database = database,
                                             session = session,
@@ -590,14 +610,17 @@ class QualityControlRepositoryImpl(
                                 reason = mapInvalidationReason(execution.reason),
                                 message = "Sesi berakhir atau digantikan sebelum menyimpan keputusan temuan QC."
                             )
+                            }
                         }
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (e: SQLiteException) {
-                        QcFindingMutationResult.DatabaseError("Gagal memperbarui temuan QC.", e)
-                    } catch (e: Exception) {
-                        QcFindingMutationResult.DatabaseError("Terjadi kesalahan saat memperbarui temuan QC.", e)
                     }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: DatabaseMaintenanceInProgressException) {
+                    throw e
+                } catch (e: SQLiteException) {
+                    QcFindingMutationResult.DatabaseError("Gagal memperbarui temuan QC.", e)
+                } catch (e: Exception) {
+                    QcFindingMutationResult.DatabaseError("Terjadi kesalahan saat memperbarui temuan QC.", e)
                 }
             }
         } finally {
