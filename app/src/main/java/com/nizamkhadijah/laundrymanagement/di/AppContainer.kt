@@ -305,7 +305,8 @@ class AppContainer(context: Context) {
     val serviceCatalogRepository: ServiceCatalogRepository by lazy {
         ServiceCatalogRepositoryImpl(
             database = database,
-            sessionStore = processAuthSessionStore
+            sessionStore = processAuthSessionStore,
+            databaseOperationCoordinator = databaseOperationCoordinator
         )
     }
 

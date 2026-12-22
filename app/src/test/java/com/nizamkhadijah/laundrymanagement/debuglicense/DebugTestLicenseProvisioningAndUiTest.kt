@@ -1028,7 +1028,13 @@ class DebugTestLicenseProvisioningAndUiTest {
                 ioDispatcher = testDispatcher,
                 utcTimeProvider = { clockMillis.get() }
             ),
-            serviceCatalogRepository = ServiceCatalogRepositoryImpl(db, sessionStore, testDispatcher, utcTimeProvider = { clockMillis.get() }),
+            serviceCatalogRepository = ServiceCatalogRepositoryImpl(
+                database = db,
+                sessionStore = sessionStore,
+                databaseOperationCoordinator = DatabaseOperationCoordinator(isMainThread = { false }),
+                ioDispatcher = testDispatcher,
+                utcTimeProvider = { clockMillis.get() }
+            ),
             orderCreationCalculator = OrderCreationCalculator(OrderCanonicalPayloadHasher(jcs), jcs),
             orderCreationRepository = orderRepo,
             orderReadRepository = OrderReadRepositoryImpl(

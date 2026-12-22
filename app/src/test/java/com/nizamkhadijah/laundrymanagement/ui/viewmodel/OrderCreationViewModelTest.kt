@@ -681,6 +681,7 @@ class OrderCreationViewModelTest {
             serviceCatalogRepository = ServiceCatalogRepositoryImpl(
                 database = db,
                 sessionStore = sessionStore,
+                databaseOperationCoordinator = DatabaseOperationCoordinator(isMainThread = { false }),
                 ioDispatcher = testDispatcher,
                 utcTimeProvider = { clockMillis.get() }
             ),

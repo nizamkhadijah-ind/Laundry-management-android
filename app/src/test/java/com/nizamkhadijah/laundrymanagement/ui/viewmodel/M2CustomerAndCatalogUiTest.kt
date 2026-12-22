@@ -449,8 +449,9 @@ class M2CustomerAndCatalogUiTest {
 
                 val catVm = ServiceCatalogViewModel(
                     ServiceCatalogRepositoryImpl(
-                        db,
-                        sessionStore,
+                        database = db,
+                        sessionStore = sessionStore,
+                        databaseOperationCoordinator = DatabaseOperationCoordinator(isMainThread = { false }),
                         ioDispatcher = testDispatcher,
                         utcTimeProvider = { clock.addAndGet(1000L) }
                     )

@@ -180,7 +180,13 @@ class OrderDetailHandoverTest {
                 ioDispatcher = testDispatcher,
                 utcTimeProvider = { h.clockMillis.get() }
             ),
-            serviceCatalogRepository = ServiceCatalogRepositoryImpl(h.db, h.sessionStore, testDispatcher, utcTimeProvider = { h.clockMillis.get() }),
+            serviceCatalogRepository = ServiceCatalogRepositoryImpl(
+                database = h.db,
+                sessionStore = h.sessionStore,
+                databaseOperationCoordinator = DatabaseOperationCoordinator(isMainThread = { false }),
+                ioDispatcher = testDispatcher,
+                utcTimeProvider = { h.clockMillis.get() }
+            ),
             orderCreationCalculator = calculator,
             orderCreationRepository = h.createOrderCreationRepo(),
             orderReadRepository = OrderReadRepositoryImpl(

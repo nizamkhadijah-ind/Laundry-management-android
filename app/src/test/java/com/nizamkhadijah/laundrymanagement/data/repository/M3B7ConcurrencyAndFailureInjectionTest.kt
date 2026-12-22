@@ -517,7 +517,12 @@ class M3B7ConcurrencyAndFailureInjectionTest {
                 databaseOperationCoordinator = DatabaseOperationCoordinator(isMainThread = { false }),
                 ioDispatcher = dispatcher
             ),
-            serviceCatalogRepository = ServiceCatalogRepositoryImpl(db, sessionStore, dispatcher),
+            serviceCatalogRepository = ServiceCatalogRepositoryImpl(
+                database = db,
+                sessionStore = sessionStore,
+                databaseOperationCoordinator = DatabaseOperationCoordinator(isMainThread = { false }),
+                ioDispatcher = dispatcher
+            ),
             orderCreationCalculator = createCalculator(),
             orderCreationRepository = gatedRepo,
             orderReadRepository = OrderReadRepositoryImpl(
@@ -588,7 +593,12 @@ class M3B7ConcurrencyAndFailureInjectionTest {
                 databaseOperationCoordinator = DatabaseOperationCoordinator(isMainThread = { false }),
                 ioDispatcher = dispatcher
             ),
-            serviceCatalogRepository = ServiceCatalogRepositoryImpl(db, sessionStore, dispatcher),
+            serviceCatalogRepository = ServiceCatalogRepositoryImpl(
+                database = db,
+                sessionStore = sessionStore,
+                databaseOperationCoordinator = DatabaseOperationCoordinator(isMainThread = { false }),
+                ioDispatcher = dispatcher
+            ),
             orderCreationCalculator = createCalculator(),
             orderCreationRepository = realRepo,
             orderReadRepository = OrderReadRepositoryImpl(

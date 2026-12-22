@@ -2,6 +2,8 @@ package com.nizamkhadijah.laundrymanagement.data.repository
 
 import com.nizamkhadijah.laundrymanagement.data.local.dao.computeNextUpdatedAt
 import com.nizamkhadijah.laundrymanagement.data.local.database.AppDatabase
+import com.nizamkhadijah.laundrymanagement.data.local.database.DatabaseMaintenanceInProgressException
+import com.nizamkhadijah.laundrymanagement.data.local.database.DatabaseOperationCoordinator
 import com.nizamkhadijah.laundrymanagement.data.local.entity.AuditLogEntity
 import com.nizamkhadijah.laundrymanagement.data.local.entity.BusinessEntity
 import com.nizamkhadijah.laundrymanagement.data.local.entity.ServiceAdditionalFeeEntity
@@ -55,6 +57,7 @@ import kotlinx.coroutines.withContext
 class ServiceCatalogRepositoryImpl(
     private val database: AppDatabase,
     private val sessionStore: ProcessAuthSessionStore,
+    private val databaseOperationCoordinator: DatabaseOperationCoordinator,
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
     private val utcTimeProvider: () -> Long = { System.currentTimeMillis() },
     private val uuidGenerator: () -> String = { UUID.randomUUID().toString() }
@@ -81,12 +84,28 @@ class ServiceCatalogRepositoryImpl(
             val session = lease.session
             if (isInvalidSessionShape(session)) return ServiceCatalogQueryResult.InvalidSession
 
-            writeMutex.withLock {
-                withContext(ioDispatcher) {
-                    coroutineContext.ensureActive()
-                    try {
-                        val nowUtcMillis = utcTimeProvider()
+            withContext(ioDispatcher) {
+                coroutineContext.ensureActive()
+                lease.invalidationReasonOrNull()?.let { reason ->
+                    return@withContext when (reason) {
+                        SessionInvalidationReason.CLEARED -> ServiceCatalogQueryResult.UnauthenticatedSession
+                        SessionInvalidationReason.REPLACED -> ServiceCatalogQueryResult.InvalidSession
+                    }
+                }
+
+                databaseOperationCoordinator.withDatabaseOperation {
+                    writeMutex.withLock {
                         coroutineContext.ensureActive()
+                        lease.invalidationReasonOrNull()?.let { reason ->
+                            return@withLock when (reason) {
+                                SessionInvalidationReason.CLEARED -> ServiceCatalogQueryResult.UnauthenticatedSession
+                                SessionInvalidationReason.REPLACED -> ServiceCatalogQueryResult.InvalidSession
+                            }
+                        }
+
+                        try {
+                            val nowUtcMillis = utcTimeProvider()
+                            coroutineContext.ensureActive()
                         when (
                             val execution = sessionStore.executeWithVerifiedLease(lease) {
                                 database.runInTransaction(
@@ -144,10 +163,13 @@ class ServiceCatalogRepositoryImpl(
                                 SessionInvalidationReason.REPLACED -> ServiceCatalogQueryResult.InvalidSession
                             }
                         }
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (e: Exception) {
-                        ServiceCatalogQueryResult.DatabaseError("Gagal memuat katalog layanan.", e)
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: DatabaseMaintenanceInProgressException) {
+                            throw e
+                        } catch (e: Exception) {
+                            ServiceCatalogQueryResult.DatabaseError("Gagal memuat katalog layanan.", e)
+                        }
                     }
                 }
             }
@@ -980,44 +1002,56 @@ class ServiceCatalogRepositoryImpl(
             val session = lease.session
             if (isInvalidSessionShape(session)) return onInvalidSession()
 
-            writeMutex.withLock {
-                withContext(ioDispatcher) {
-                    coroutineContext.ensureActive()
-                    lease.invalidationReasonOrNull()?.let { reason ->
-                        return@withContext when (reason) {
-                            SessionInvalidationReason.CLEARED -> onUnauthenticated()
-                            SessionInvalidationReason.REPLACED -> onInvalidSession()
-                        }
+            withContext(ioDispatcher) {
+                coroutineContext.ensureActive()
+                lease.invalidationReasonOrNull()?.let { reason ->
+                    return@withContext when (reason) {
+                        SessionInvalidationReason.CLEARED -> onUnauthenticated()
+                        SessionInvalidationReason.REPLACED -> onInvalidSession()
                     }
+                }
 
-                    try {
-                        val nowUtcMillis = utcTimeProvider()
+                databaseOperationCoordinator.withDatabaseOperation {
+                    writeMutex.withLock {
                         coroutineContext.ensureActive()
-                        when (
-                            val execution = sessionStore.executeWithVerifiedLease(lease) {
-                                database.runInTransaction(
-                                    Callable {
-                                        val auth = validateCatalogViewerSync(session)
-                                        if (!auth.isValid) return@Callable onInvalidSession()
-                                        if (!auth.canManageCatalog) return@Callable onPermissionDenied()
-                                        val businessId = auth.business!!.id
-                                        val actorId = auth.actor!!.id
-                                        val deviceId = resolveValidatedDeviceIdSync(businessId, session)
-                                        block(businessId, actorId, deviceId, nowUtcMillis)
-                                    }
-                                )
-                            }
-                        ) {
-                            is LeaseExecutionResult.Executed -> execution.value
-                            is LeaseExecutionResult.Invalidated -> when (execution.reason) {
+                        lease.invalidationReasonOrNull()?.let { reason ->
+                            return@withLock when (reason) {
                                 SessionInvalidationReason.CLEARED -> onUnauthenticated()
                                 SessionInvalidationReason.REPLACED -> onInvalidSession()
                             }
                         }
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (e: Exception) {
-                        onDatabaseError(e)
+
+                        try {
+                            val nowUtcMillis = utcTimeProvider()
+                            coroutineContext.ensureActive()
+                            when (
+                                val execution = sessionStore.executeWithVerifiedLease(lease) {
+                                    database.runInTransaction(
+                                        Callable {
+                                            val auth = validateCatalogViewerSync(session)
+                                            if (!auth.isValid) return@Callable onInvalidSession()
+                                            if (!auth.canManageCatalog) return@Callable onPermissionDenied()
+                                            val businessId = auth.business!!.id
+                                            val actorId = auth.actor!!.id
+                                            val deviceId = resolveValidatedDeviceIdSync(businessId, session)
+                                            block(businessId, actorId, deviceId, nowUtcMillis)
+                                        }
+                                    )
+                                }
+                            ) {
+                                is LeaseExecutionResult.Executed -> execution.value
+                                is LeaseExecutionResult.Invalidated -> when (execution.reason) {
+                                    SessionInvalidationReason.CLEARED -> onUnauthenticated()
+                                    SessionInvalidationReason.REPLACED -> onInvalidSession()
+                                }
+                            }
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: DatabaseMaintenanceInProgressException) {
+                            throw e
+                        } catch (e: Exception) {
+                            onDatabaseError(e)
+                        }
                     }
                 }
             }

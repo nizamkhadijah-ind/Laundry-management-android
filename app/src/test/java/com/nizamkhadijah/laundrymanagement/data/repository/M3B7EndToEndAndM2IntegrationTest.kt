@@ -166,6 +166,7 @@ class M3B7EndToEndAndM2IntegrationTest {
     private fun createCatalogRepo(): ServiceCatalogRepositoryImpl = ServiceCatalogRepositoryImpl(
         database = db,
         sessionStore = sessionStore,
+        databaseOperationCoordinator = DatabaseOperationCoordinator(isMainThread = { false }),
         ioDispatcher = testDispatcher,
         utcTimeProvider = { clockMillis.get() }
     )

@@ -139,7 +139,13 @@ class OrderDetailCashPaymentTest {
             ioDispatcher = testDispatcher,
             utcTimeProvider = { clockMillis.get() }
         ),
-        serviceCatalogRepository = ServiceCatalogRepositoryImpl(db, sessionStore, testDispatcher, utcTimeProvider = { clockMillis.get() }),
+        serviceCatalogRepository = ServiceCatalogRepositoryImpl(
+            database = db,
+            sessionStore = sessionStore,
+            databaseOperationCoordinator = DatabaseOperationCoordinator(isMainThread = { false }),
+            ioDispatcher = testDispatcher,
+            utcTimeProvider = { clockMillis.get() }
+        ),
         orderCreationCalculator = OrderCreationCalculator(),
         orderCreationRepository = unusedOrderCreationRepo,
         orderReadRepository = OrderReadRepositoryImpl(

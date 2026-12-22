@@ -495,7 +495,12 @@ class DomainBDomainLogicAndRepositoryTest {
                 seedBusinessAndStaff(db, bizA, ownerA, empA, emptySet())
                 val sessionStore = ProcessAuthSessionStore()
                 sessionStore.markAuthenticated(bizA, ownerA, role = UserRole.OWNER, userSessionId = "sess-own")
-                val repo = ServiceCatalogRepositoryImpl(db, sessionStore, utcTimeProvider = { clock.addAndGet(1000L) })
+                val repo = ServiceCatalogRepositoryImpl(
+                    database = db,
+                    sessionStore = sessionStore,
+                    databaseOperationCoordinator = DatabaseOperationCoordinator(isMainThread = { false }),
+                    utcTimeProvider = { clock.addAndGet(1000L) }
+                )
 
                 val initialSnap = (repo.getCatalogSnapshot() as ServiceCatalogQueryResult.Success).snapshot
                 assertEquals(
