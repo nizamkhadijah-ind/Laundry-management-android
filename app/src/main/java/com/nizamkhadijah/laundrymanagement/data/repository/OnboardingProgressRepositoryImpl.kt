@@ -41,13 +41,13 @@ import kotlinx.coroutines.withContext
 /**
  * Room-backed [OnboardingProgressRepository] implementation.
  *
- * Maintenance coordination coverage (M6-01B-03):
+ * Maintenance coordination coverage (M6-01B-03, M6-01B-27):
  * - Protected by [databaseOperationCoordinator]: [ensureStepsInitialized], [getProgress],
  *   [startStep], [completeStep], [skipStep], and [resumeSkippedStep] (the four transition
  *   methods share [transitionStep]).
- * - NOT yet protected: [observeProgress] (reactive Room [Flow] can re-execute queries on
- *   table invalidation and must not hold a lease for its collection lifetime; deferred to a
- *   dedicated Flow maintenance design).
+ * - Protected reactive Flow (M6-01B-27): [observeProgress] is wrapped in
+ *   [DatabaseOperationCoordinator.observeDatabaseFlow] so maintenance drains active collection
+ *   and pauses re-queries until maintenance completes.
  */
 class OnboardingProgressRepositoryImpl(
     private val database: AppDatabase,
@@ -186,12 +186,7 @@ class OnboardingProgressRepositoryImpl(
     }
 
     /**
-     * Observes onboarding progress reactively from Room.
-     *
-     * NOTE (M6-01B-03): This [Flow] is intentionally NOT wrapped in
-     * [DatabaseOperationCoordinator.withDatabaseOperation] because Room Flows re-execute
-     * queries after invalidation and must not hold a lease across the collection lifetime.
-     * This path remains unprotected and will be addressed by a dedicated Flow design.
+     * Observes onboarding progress reactively from Room using maintenance-aware coordination.
      */
     override fun observeProgress(businessId: String): Flow<List<OnboardingStepProgress>> {
         val trimmedBusinessId = businessId.trim()
@@ -199,33 +194,34 @@ class OnboardingProgressRepositoryImpl(
             return flowOf(emptyList())
         }
 
-        return onboardingProgressDao.observeByBusinessId(trimmedBusinessId)
-            .map { entities ->
-                val session = sessionStore.getAuthenticatedSession() ?: return@map emptyList()
-                if (session.businessId.trim() != trimmedBusinessId) return@map emptyList()
-                val auth = validateAuthorizedOwnerSessionSync(session)
-                if (auth.rejection != null || auth.business == null) {
-                    return@map emptyList()
-                }
-                val business = auth.business
-                val employeeCount = userDao.countUsersByRoleSync(business.id, UserRole.EMPLOYEE.name)
-                val ownerCount = userDao.countUsersByRoleAndStatusSync(
-                    business.id,
-                    UserRole.OWNER.name,
-                    UserStatus.ACTIVE.name
-                )
-                entities.mapNotNull { entity ->
-                    entity.toDomainOrNull(
-                        isConfigurationSatisfied = isConfigurationSatisfiedSync(
-                            business = business,
-                            activeOwnerCount = ownerCount,
-                            employeeCount = employeeCount,
-                            stepCode = OnboardingStepCode.fromCodeOrNull(entity.stepCode)
-                        )
+        return databaseOperationCoordinator.observeDatabaseFlow {
+            onboardingProgressDao.observeByBusinessId(trimmedBusinessId)
+                .map { entities ->
+                    val session = sessionStore.getAuthenticatedSession() ?: return@map emptyList()
+                    if (session.businessId.trim() != trimmedBusinessId) return@map emptyList()
+                    val auth = validateAuthorizedOwnerSessionSync(session)
+                    if (auth.rejection != null || auth.business == null) {
+                        return@map emptyList()
+                    }
+                    val business = auth.business
+                    val employeeCount = userDao.countUsersByRoleSync(business.id, UserRole.EMPLOYEE.name)
+                    val ownerCount = userDao.countUsersByRoleAndStatusSync(
+                        business.id,
+                        UserRole.OWNER.name,
+                        UserStatus.ACTIVE.name
                     )
-                }.sortedBy { it.stepCode.displayOrder }
-            }
-            .flowOn(ioDispatcher)
+                    entities.mapNotNull { entity ->
+                        entity.toDomainOrNull(
+                            isConfigurationSatisfied = isConfigurationSatisfiedSync(
+                                business = business,
+                                activeOwnerCount = ownerCount,
+                                employeeCount = employeeCount,
+                                stepCode = OnboardingStepCode.fromCodeOrNull(entity.stepCode)
+                            )
+                        )
+                    }.sortedBy { it.stepCode.displayOrder }
+                }
+        }.flowOn(ioDispatcher)
     }
 
     override suspend fun startStep(stepCode: OnboardingStepCode): OnboardingStepMutationResult {

@@ -57,7 +57,8 @@ import kotlinx.coroutines.withContext
  *
  * [withDatabaseOperation] is placed outside `try/catch` blocks so `DatabaseMaintenanceInProgressException`
  * propagates directly to callers. `observeActiveSessionOnDevice` and `observeSessionsForBusiness`
- * remain unmodified Room `Flow`s in this milestone.
+ * are wrapped with [DatabaseOperationCoordinator.observeDatabaseFlow] for maintenance-aware
+ * draining and automatic resubscription (M6-01B-27).
  */
 class UserSessionRepositoryImpl(
     private val database: AppDatabase,
@@ -927,17 +928,19 @@ class UserSessionRepositoryImpl(
         val trimmedBusinessId = businessId.trim()
         val trimmedDeviceId = deviceId.trim()
         if (trimmedBusinessId.isEmpty() || trimmedDeviceId.isEmpty()) return flowOf(null)
-        return sessionDao.observeActiveSessionOnDevice(trimmedBusinessId, trimmedDeviceId)
-            .map { it?.toDomain() }
-            .flowOn(ioDispatcher)
+        return databaseOperationCoordinator.observeDatabaseFlow {
+            sessionDao.observeActiveSessionOnDevice(trimmedBusinessId, trimmedDeviceId)
+                .map { it?.toDomain() }
+        }.flowOn(ioDispatcher)
     }
 
     override fun observeSessionsForBusiness(businessId: String): Flow<List<UserSession>> {
         val trimmedBusinessId = businessId.trim()
         if (trimmedBusinessId.isEmpty()) return flowOf(emptyList())
-        return sessionDao.observeSessionsForBusiness(trimmedBusinessId)
-            .map { entities -> entities.map { it.toDomain() } }
-            .flowOn(ioDispatcher)
+        return databaseOperationCoordinator.observeDatabaseFlow {
+            sessionDao.observeSessionsForBusiness(trimmedBusinessId)
+                .map { entities -> entities.map { it.toDomain() } }
+        }.flowOn(ioDispatcher)
     }
 
     private fun activateNewSessionSync(

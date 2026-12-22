@@ -70,8 +70,9 @@ import kotlinx.coroutines.withContext
  * [withDatabaseOperation] sits outside `try/catch` blocks so `DatabaseMaintenanceInProgressException`
  * propagates directly to callers instead of being mapped to domain `DatabaseError`.
  *
- * NOTE: [observeUsers] and [observeEmployees] return reactive Room `Flow`s and are intentionally
- * NOT modified in M6-01B-09; Flow maintenance gating belongs to a centralized Flow strategy milestone.
+ * Protected reactive Flows (M6-01B-27): [observeUsers] and [observeEmployees] are wrapped in
+ * [DatabaseOperationCoordinator.observeDatabaseFlow] for maintenance-aware draining and
+ * automatic resubscription.
  */
 class UserRepositoryImpl(
     private val userDao: UserDao,
@@ -250,9 +251,10 @@ class UserRepositoryImpl(
     }
 
     override fun observeUsers(businessId: String): Flow<List<User>> {
-        return userDao.observeUsersByBusiness(businessId)
-            .map { entities -> entities.map { it.toDomain() } }
-            .flowOn(ioDispatcher)
+        return databaseOperationCoordinator.observeDatabaseFlow {
+            userDao.observeUsersByBusiness(businessId)
+                .map { entities -> entities.map { it.toDomain() } }
+        }.flowOn(ioDispatcher)
     }
 
     override suspend fun createEmployee(displayName: String, phone: String?): EmployeeCreationResult {
@@ -923,9 +925,10 @@ class UserRepositoryImpl(
     override fun observeEmployees(businessId: String): Flow<List<User>> {
         val trimmed = businessId.trim()
         if (trimmed.isEmpty()) return flowOf(emptyList())
-        return userDao.observeEmployeesByBusiness(trimmed)
-            .map { entities -> entities.map { it.toDomain() } }
-            .flowOn(ioDispatcher)
+        return databaseOperationCoordinator.observeDatabaseFlow {
+            userDao.observeEmployeesByBusiness(trimmed)
+                .map { entities -> entities.map { it.toDomain() } }
+        }.flowOn(ioDispatcher)
     }
 
     override suspend fun changeTemporaryPinOnFirstLogin(

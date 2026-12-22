@@ -55,8 +55,9 @@ import kotlinx.coroutines.withContext
  * `DatabaseMaintenanceInProgressException` propagates to callers instead of being mapped to domain
  * `DatabaseError`.
  *
- * NOTE: [observePermissionsForUser] returns a reactive Room `Flow` and is intentionally NOT
- * wrapped in M6-01B-08; Flow maintenance gating belongs to a centralized Flow strategy milestone.
+ * Protected reactive Flow (M6-01B-27): [observePermissionsForUser] is wrapped in
+ * [DatabaseOperationCoordinator.observeDatabaseFlow] for maintenance-aware draining and
+ * automatic resubscription.
  */
 class UserPermissionRepositoryImpl(
     private val database: AppDatabase,
@@ -593,25 +594,26 @@ class UserPermissionRepositoryImpl(
             return flowOf(emptyList())
         }
 
-        return userPermissionDao.observePermissionsForUser(
-            businessId = trimmedBusinessId,
-            userId = trimmedUserId
-        )
-            .map { entities ->
-                val session = sessionStore.getAuthenticatedSession() ?: return@map emptyList()
-                if (session.businessId.trim() != trimmedBusinessId) return@map emptyList()
-                val actor = userDao.getUserByIdSync(session.ownerId.trim()) ?: return@map emptyList()
-                val actorRole = runCatching { UserRole.fromStorage(actor.role) }.getOrNull()
-                val actorStatus = runCatching { UserStatus.fromStorage(actor.status) }.getOrNull()
-                if (actor.businessId != trimmedBusinessId ||
-                    actorRole != UserRole.OWNER ||
-                    actorStatus != UserStatus.ACTIVE
-                ) {
-                    return@map emptyList()
+        return databaseOperationCoordinator.observeDatabaseFlow {
+            userPermissionDao.observePermissionsForUser(
+                businessId = trimmedBusinessId,
+                userId = trimmedUserId
+            )
+                .map { entities ->
+                    val session = sessionStore.getAuthenticatedSession() ?: return@map emptyList()
+                    if (session.businessId.trim() != trimmedBusinessId) return@map emptyList()
+                    val actor = userDao.getUserByIdSync(session.ownerId.trim()) ?: return@map emptyList()
+                    val actorRole = runCatching { UserRole.fromStorage(actor.role) }.getOrNull()
+                    val actorStatus = runCatching { UserStatus.fromStorage(actor.status) }.getOrNull()
+                    if (actor.businessId != trimmedBusinessId ||
+                        actorRole != UserRole.OWNER ||
+                        actorStatus != UserStatus.ACTIVE
+                    ) {
+                        return@map emptyList()
+                    }
+                    entities.mapNotNull { it.toDomainOrNull() }
                 }
-                entities.mapNotNull { it.toDomainOrNull() }
-            }
-            .flowOn(ioDispatcher)
+        }.flowOn(ioDispatcher)
     }
 
     private fun validateSessionShape(
