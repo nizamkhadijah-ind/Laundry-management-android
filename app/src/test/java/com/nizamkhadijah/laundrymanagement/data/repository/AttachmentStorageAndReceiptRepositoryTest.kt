@@ -448,6 +448,7 @@ class AttachmentStorageAndReceiptRepositoryTest {
                     sessionStore = sessionStore,
                     storageManager = storageManager,
                     contentResolver = context.contentResolver,
+                    databaseOperationCoordinator = DatabaseOperationCoordinator(isMainThread = { false }),
                     ioDispatcher = Dispatchers.IO,
                     utcTimeProvider = { clock.get() }
                 )
@@ -581,6 +582,7 @@ class AttachmentStorageAndReceiptRepositoryTest {
                     sessionStore = sessionStore,
                     storageManager = storageManager,
                     contentResolver = context.contentResolver,
+                    databaseOperationCoordinator = DatabaseOperationCoordinator(isMainThread = { false }),
                     ioDispatcher = Dispatchers.IO,
                     utcTimeProvider = { clock.get() }
                 )
@@ -638,6 +640,7 @@ class AttachmentStorageAndReceiptRepositoryTest {
                     sessionStore = sessionStore,
                     storageManager = storageManager,
                     contentResolver = context.contentResolver,
+                    databaseOperationCoordinator = DatabaseOperationCoordinator(isMainThread = { false }),
                     ioDispatcher = Dispatchers.IO,
                     utcTimeProvider = { clock.get() },
                     insertAttachmentAction = {
@@ -709,6 +712,7 @@ class AttachmentStorageAndReceiptRepositoryTest {
                     sessionStore = sessionStore,
                     storageManager = AttachmentStorageManager(managedRoot),
                     contentResolver = context.contentResolver,
+                    databaseOperationCoordinator = DatabaseOperationCoordinator(isMainThread = { false }),
                     ioDispatcher = Dispatchers.IO,
                     utcTimeProvider = { clock.get() }
                 )

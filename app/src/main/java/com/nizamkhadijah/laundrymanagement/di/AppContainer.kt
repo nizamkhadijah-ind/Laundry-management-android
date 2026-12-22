@@ -176,7 +176,8 @@ class AppContainer(context: Context) {
             database = database,
             sessionStore = processAuthSessionStore,
             storageManager = attachmentStorageManager,
-            contentResolver = appContext.contentResolver
+            contentResolver = appContext.contentResolver,
+            databaseOperationCoordinator = databaseOperationCoordinator
         )
     }
 
