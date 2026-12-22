@@ -13,6 +13,7 @@ import com.nizamkhadijah.laundrymanagement.data.local.entity.BusinessEntity
 import com.nizamkhadijah.laundrymanagement.data.local.entity.RegisteredDeviceEntity
 import com.nizamkhadijah.laundrymanagement.data.local.entity.UserEntity
 import com.nizamkhadijah.laundrymanagement.data.local.entity.UserSessionEntity
+import com.nizamkhadijah.laundrymanagement.domain.attachment.AttachmentOperationCoordinator
 import com.nizamkhadijah.laundrymanagement.domain.attachment.AttachmentStorageManager
 import com.nizamkhadijah.laundrymanagement.domain.model.AttachmentAccessResult
 import com.nizamkhadijah.laundrymanagement.domain.model.AttachmentImportResult
@@ -238,6 +239,7 @@ class AttachmentRepositoryCoordinatorTest {
                     storageManager = storageManager,
                     contentResolver = context.contentResolver,
                     databaseOperationCoordinator = coordinator,
+                    attachmentOperationCoordinator = AttachmentOperationCoordinator(),
                     ioDispatcher = Dispatchers.IO,
                     utcTimeProvider = { clock.addAndGet(1_000L) }
                 )
@@ -361,6 +363,7 @@ class AttachmentRepositoryCoordinatorTest {
                     storageManager = storageManager,
                     contentResolver = context.contentResolver,
                     databaseOperationCoordinator = coordinator,
+                    attachmentOperationCoordinator = AttachmentOperationCoordinator(),
                     ioDispatcher = Dispatchers.IO,
                     utcTimeProvider = { clock.addAndGet(1_000L) }
                 )
@@ -462,6 +465,7 @@ class AttachmentRepositoryCoordinatorTest {
                     storageManager = storageManager,
                     contentResolver = context.contentResolver,
                     databaseOperationCoordinator = coordinator,
+                    attachmentOperationCoordinator = AttachmentOperationCoordinator(),
                     ioDispatcher = Dispatchers.IO,
                     utcTimeProvider = {
                         if (pauseClock.compareAndSet(true, false)) {
@@ -625,6 +629,7 @@ class AttachmentRepositoryCoordinatorTest {
                     storageManager = AttachmentStorageManager(closedManagedRoot),
                     contentResolver = context.contentResolver,
                     databaseOperationCoordinator = closedCoordinator,
+                    attachmentOperationCoordinator = AttachmentOperationCoordinator(),
                     ioDispatcher = Dispatchers.IO
                 )
                 assertTrue(
@@ -682,6 +687,7 @@ class AttachmentRepositoryCoordinatorTest {
                     storageManager = AttachmentStorageManager(cancelPreRoot),
                     contentResolver = context.contentResolver,
                     databaseOperationCoordinator = cancelPreCoord,
+                    attachmentOperationCoordinator = AttachmentOperationCoordinator(),
                     ioDispatcher = pausedDispatcher
                 )
                 val cancelledJob = launch(start = CoroutineStart.UNDISPATCHED) {
@@ -728,6 +734,7 @@ class AttachmentRepositoryCoordinatorTest {
                     storageManager = cancelStorageManager,
                     contentResolver = context.contentResolver,
                     databaseOperationCoordinator = postCopyCoord,
+                    attachmentOperationCoordinator = AttachmentOperationCoordinator(),
                     ioDispatcher = Dispatchers.IO
                 )
                 jobRef = launch(Dispatchers.IO) {
@@ -769,6 +776,7 @@ class AttachmentRepositoryCoordinatorTest {
                     storageManager = AttachmentStorageManager(activeCancelRoot),
                     contentResolver = context.contentResolver,
                     databaseOperationCoordinator = activeCancelCoord,
+                    attachmentOperationCoordinator = AttachmentOperationCoordinator(),
                     ioDispatcher = Dispatchers.IO,
                     utcTimeProvider = {
                         if (pauseInsert.compareAndSet(true, false)) {
@@ -858,6 +866,7 @@ class AttachmentRepositoryCoordinatorTest {
                     storageManager = storageManager,
                     contentResolver = context.contentResolver,
                     databaseOperationCoordinator = coordinator,
+                    attachmentOperationCoordinator = AttachmentOperationCoordinator(),
                     ioDispatcher = Dispatchers.IO,
                     utcTimeProvider = { clock.addAndGet(1_000L) }
                 )
@@ -937,6 +946,7 @@ class AttachmentRepositoryCoordinatorTest {
                     storageManager = storageManager,
                     contentResolver = context.contentResolver,
                     databaseOperationCoordinator = coordinator,
+                    attachmentOperationCoordinator = AttachmentOperationCoordinator(),
                     ioDispatcher = Dispatchers.IO,
                     utcTimeProvider = { clock.addAndGet(1_000L) },
                     insertAttachmentAction = {
@@ -983,6 +993,7 @@ class AttachmentRepositoryCoordinatorTest {
                     storageManager = storageManager,
                     contentResolver = context.contentResolver,
                     databaseOperationCoordinator = coordinator,
+                    attachmentOperationCoordinator = AttachmentOperationCoordinator(),
                     ioDispatcher = Dispatchers.IO,
                     utcTimeProvider = { clock.addAndGet(1_000L) }
                 )

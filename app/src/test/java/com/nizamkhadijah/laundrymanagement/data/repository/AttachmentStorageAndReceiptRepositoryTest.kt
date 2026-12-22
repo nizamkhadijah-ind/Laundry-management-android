@@ -11,6 +11,7 @@ import com.nizamkhadijah.laundrymanagement.data.local.entity.RegisteredDeviceEnt
 import com.nizamkhadijah.laundrymanagement.data.local.entity.UserEntity
 import com.nizamkhadijah.laundrymanagement.data.local.entity.UserPermissionEntity
 import com.nizamkhadijah.laundrymanagement.data.local.entity.UserSessionEntity
+import com.nizamkhadijah.laundrymanagement.domain.attachment.AttachmentOperationCoordinator
 import com.nizamkhadijah.laundrymanagement.domain.attachment.AttachmentStorageManager
 import com.nizamkhadijah.laundrymanagement.domain.model.AttachmentAccessResult
 import com.nizamkhadijah.laundrymanagement.domain.model.AttachmentImportResult
@@ -451,6 +452,7 @@ class AttachmentStorageAndReceiptRepositoryTest {
                     storageManager = storageManager,
                     contentResolver = context.contentResolver,
                     databaseOperationCoordinator = DatabaseOperationCoordinator(isMainThread = { false }),
+                    attachmentOperationCoordinator = AttachmentOperationCoordinator(),
                     ioDispatcher = Dispatchers.IO,
                     utcTimeProvider = { clock.get() }
                 )
@@ -585,6 +587,7 @@ class AttachmentStorageAndReceiptRepositoryTest {
                     storageManager = storageManager,
                     contentResolver = context.contentResolver,
                     databaseOperationCoordinator = DatabaseOperationCoordinator(isMainThread = { false }),
+                    attachmentOperationCoordinator = AttachmentOperationCoordinator(),
                     ioDispatcher = Dispatchers.IO,
                     utcTimeProvider = { clock.get() }
                 )
@@ -643,6 +646,7 @@ class AttachmentStorageAndReceiptRepositoryTest {
                     storageManager = storageManager,
                     contentResolver = context.contentResolver,
                     databaseOperationCoordinator = DatabaseOperationCoordinator(isMainThread = { false }),
+                    attachmentOperationCoordinator = AttachmentOperationCoordinator(),
                     ioDispatcher = Dispatchers.IO,
                     utcTimeProvider = { clock.get() },
                     insertAttachmentAction = {
@@ -715,6 +719,7 @@ class AttachmentStorageAndReceiptRepositoryTest {
                     storageManager = AttachmentStorageManager(managedRoot),
                     contentResolver = context.contentResolver,
                     databaseOperationCoordinator = DatabaseOperationCoordinator(isMainThread = { false }),
+                    attachmentOperationCoordinator = AttachmentOperationCoordinator(),
                     ioDispatcher = Dispatchers.IO,
                     utcTimeProvider = { clock.get() }
                 )

@@ -56,6 +56,7 @@ import com.nizamkhadijah.laundrymanagement.data.repository.ProductionStageReposi
 import com.nizamkhadijah.laundrymanagement.data.repository.ProductionTaskRepositoryImpl
 import com.nizamkhadijah.laundrymanagement.data.repository.ProductionWorkflowRepositoryImpl
 import com.nizamkhadijah.laundrymanagement.data.repository.QualityControlRepositoryImpl
+import com.nizamkhadijah.laundrymanagement.domain.attachment.AttachmentOperationCoordinator
 import com.nizamkhadijah.laundrymanagement.domain.attachment.AttachmentStorageManager
 import com.nizamkhadijah.laundrymanagement.domain.dashboard.HomeDashboardRepository
 import com.nizamkhadijah.laundrymanagement.domain.deposit.CustomerDepositTransferRepository
@@ -167,6 +168,10 @@ class AppContainer(context: Context) {
         )
     }
 
+    val attachmentOperationCoordinator: AttachmentOperationCoordinator by lazy {
+        AttachmentOperationCoordinator()
+    }
+
     val attachmentStorageManager: AttachmentStorageManager by lazy {
         AttachmentStorageManager(appContext)
     }
@@ -177,7 +182,8 @@ class AppContainer(context: Context) {
             sessionStore = processAuthSessionStore,
             storageManager = attachmentStorageManager,
             contentResolver = appContext.contentResolver,
-            databaseOperationCoordinator = databaseOperationCoordinator
+            databaseOperationCoordinator = databaseOperationCoordinator,
+            attachmentOperationCoordinator = attachmentOperationCoordinator
         )
     }
 
