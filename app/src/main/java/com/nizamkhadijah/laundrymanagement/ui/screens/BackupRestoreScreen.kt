@@ -1,0 +1,692 @@
+package com.nizamkhadijah.laundrymanagement.ui.screens
+
+import android.net.Uri
+import android.text.format.Formatter
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.outlined.Backup
+import androidx.compose.material.icons.outlined.CheckCircleOutline
+import androidx.compose.material.icons.outlined.ErrorOutline
+import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material.icons.outlined.Shield
+import androidx.compose.material.icons.outlined.Visibility
+import androidx.compose.material.icons.outlined.VisibilityOff
+import androidx.compose.material.icons.outlined.WarningAmber
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.minimumInteractiveComponentSize
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import com.nizamkhadijah.laundrymanagement.R
+import com.nizamkhadijah.laundrymanagement.domain.backup.BackupJobStatus
+import com.nizamkhadijah.laundrymanagement.domain.backup.BackupStage
+import com.nizamkhadijah.laundrymanagement.domain.model.User
+import com.nizamkhadijah.laundrymanagement.ui.components.StatusIndicator
+import com.nizamkhadijah.laundrymanagement.ui.components.StatusTone
+import com.nizamkhadijah.laundrymanagement.ui.theme.LaundryTheme
+import com.nizamkhadijah.laundrymanagement.ui.util.M2Formatting
+import com.nizamkhadijah.laundrymanagement.ui.viewmodel.BackupUiState
+
+@Composable
+fun BackupRestoreScreen(
+    activeUser: User?,
+    uiState: BackupUiState,
+    onPasswordChange: (String) -> Unit,
+    onConfirmPasswordChange: (String) -> Unit,
+    onValidateBeforeSaf: () -> Boolean,
+    suggestBackupFileName: () -> String,
+    onSafExportUriSelected: (Uri?) -> Unit,
+    onDismissFeedback: () -> Unit,
+    onClose: () -> Unit,
+    modifier: Modifier = Modifier,
+    onUserInteraction: () -> Unit = {}
+) {
+    BackHandler(enabled = !uiState.isRunning) {
+        onUserInteraction()
+        onClose()
+    }
+
+    val context = LocalContext.current
+    var showPassword by rememberSaveable { mutableStateOf(false) }
+    var showConfirmPassword by rememberSaveable { mutableStateOf(false) }
+
+    val safCreateDocumentLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/octet-stream")
+    ) { selectedUri ->
+        onUserInteraction()
+        onSafExportUriSelected(selectedUri)
+    }
+
+    val isMaintenanceBannerVisible =
+        uiState.maintenanceState.isBlockingNewOperations || uiState.isRunning
+
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .testTag("backup_restore_screen"),
+        contentAlignment = Alignment.TopCenter
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .widthIn(max = 840.dp)
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp, vertical = 18.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                IconButton(
+                    onClick = {
+                        onUserInteraction()
+                        onClose()
+                    },
+                    enabled = !uiState.isRunning,
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .testTag("backup_screen_back_button")
+                ) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Outlined.ArrowBack,
+                        contentDescription = stringResource(R.string.backup_screen_back_cd),
+                        tint = MaterialTheme.colorScheme.onBackground
+                    )
+                }
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
+                    Text(
+                        text = stringResource(R.string.backup_screen_title),
+                        style = MaterialTheme.typography.headlineSmall,
+                        color = MaterialTheme.colorScheme.onBackground,
+                        modifier = Modifier.testTag("backup_screen_title")
+                    )
+                    Text(
+                        text = stringResource(R.string.backup_screen_subtitle),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                StatusIndicator(
+                    label = stringResource(R.string.more_autolock_owner_only_badge),
+                    tone = StatusTone.INFO
+                )
+            }
+
+            if (isMaintenanceBannerVisible) {
+                Surface(
+                    color = LaundryTheme.colors.infoContainer,
+                    shape = MaterialTheme.shapes.medium,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("backup_maintenance_banner")
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(18.dp),
+                                strokeWidth = 2.5.dp,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                            Text(
+                                text = stringResource(R.string.backup_maintenance_banner_title),
+                                style = MaterialTheme.typography.labelLarge,
+                                color = LaundryTheme.colors.onInfoContainer
+                            )
+                        }
+                        Text(
+                            text = uiState.progress.statusDetail.ifBlank {
+                                stringResource(R.string.backup_maintenance_banner_desc)
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = LaundryTheme.colors.onInfoContainer,
+                            modifier = Modifier.testTag("backup_progress_detail_text")
+                        )
+                        LinearProgressIndicator(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("backup_progress_indicator")
+                        )
+                    }
+                }
+            }
+
+            // Irrecoverable password security notice
+            Surface(
+                color = LaundryTheme.colors.warningContainer,
+                shape = MaterialTheme.shapes.medium,
+                border = BorderStroke(1.dp, LaundryTheme.colors.warning.copy(alpha = 0.45f)),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("backup_irrecoverable_warning_banner")
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(14.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalAlignment = Alignment.Top
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.WarningAmber,
+                        contentDescription = stringResource(R.string.backup_irrecoverable_warning_title),
+                        tint = LaundryTheme.colors.onWarningContainer,
+                        modifier = Modifier.size(20.dp)
+                    )
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(
+                            text = stringResource(R.string.backup_irrecoverable_warning_title),
+                            style = MaterialTheme.typography.labelLarge,
+                            color = LaundryTheme.colors.onWarningContainer
+                        )
+                        Text(
+                            text = stringResource(R.string.backup_irrecoverable_warning_desc),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = LaundryTheme.colors.onWarningContainer
+                        )
+                    }
+                }
+            }
+
+            // Feedback banners
+            if (uiState.feedbackSuccess != null) {
+                val formattedSize = Formatter.formatShortFileSize(
+                    context,
+                    uiState.feedbackSuccess.archiveSizeBytes
+                )
+                Surface(
+                    color = LaundryTheme.colors.successContainer,
+                    shape = MaterialTheme.shapes.medium,
+                    border = BorderStroke(1.dp, LaundryTheme.colors.success.copy(alpha = 0.45f)),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("backup_success_banner")
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.CheckCircleOutline,
+                                contentDescription = stringResource(R.string.backup_success_title),
+                                tint = LaundryTheme.colors.onSuccessContainer,
+                                modifier = Modifier.size(20.dp)
+                            )
+                            Text(
+                                text = stringResource(R.string.backup_success_title),
+                                style = MaterialTheme.typography.labelLarge,
+                                color = LaundryTheme.colors.onSuccessContainer
+                            )
+                        }
+                        Text(
+                            text = stringResource(
+                                R.string.backup_success_body,
+                                formattedSize,
+                                uiState.feedbackSuccess.attachmentCount
+                            ),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = LaundryTheme.colors.onSuccessContainer
+                        )
+                        TextButton(
+                            onClick = {
+                                onUserInteraction()
+                                onDismissFeedback()
+                            },
+                            modifier = Modifier
+                                .align(Alignment.End)
+                                .heightIn(min = 48.dp)
+                                .minimumInteractiveComponentSize()
+                                .testTag("backup_dismiss_feedback_button")
+                        ) {
+                            Text(text = stringResource(R.string.backup_dismiss_feedback_cta))
+                        }
+                    }
+                }
+            } else if (!uiState.feedbackError.isNullOrBlank()) {
+                Surface(
+                    color = LaundryTheme.colors.errorContainer,
+                    shape = MaterialTheme.shapes.medium,
+                    border = BorderStroke(1.dp, LaundryTheme.colors.error.copy(alpha = 0.45f)),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("backup_error_banner")
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.ErrorOutline,
+                                contentDescription = stringResource(R.string.backup_failure_title),
+                                tint = LaundryTheme.colors.onErrorContainer,
+                                modifier = Modifier.size(20.dp)
+                            )
+                            Text(
+                                text = stringResource(R.string.backup_failure_title),
+                                style = MaterialTheme.typography.labelLarge,
+                                color = LaundryTheme.colors.onErrorContainer
+                            )
+                        }
+                        Text(
+                            text = uiState.feedbackError,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = LaundryTheme.colors.onErrorContainer,
+                            modifier = Modifier.testTag("backup_error_message")
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.End
+                        ) {
+                            TextButton(
+                                onClick = {
+                                    onUserInteraction()
+                                    onDismissFeedback()
+                                },
+                                modifier = Modifier
+                                    .heightIn(min = 48.dp)
+                                    .minimumInteractiveComponentSize()
+                                    .testTag("backup_dismiss_error_button")
+                            ) {
+                                Text(text = stringResource(R.string.backup_dismiss_feedback_cta))
+                            }
+                        }
+                    }
+                }
+            } else if (uiState.wasSafPickerCancelled) {
+                Surface(
+                    color = MaterialTheme.colorScheme.surfaceVariant,
+                    shape = MaterialTheme.shapes.medium,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("backup_cancelled_banner")
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(14.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.Info,
+                            contentDescription = stringResource(R.string.backup_cancelled_message),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Text(
+                            text = stringResource(R.string.backup_cancelled_message),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
+            }
+
+            // Main Password + Export Card
+            Card(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("backup_form_card"),
+                shape = MaterialTheme.shapes.medium,
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.Lock,
+                            contentDescription = stringResource(R.string.backup_form_section_title),
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Text(
+                            text = stringResource(R.string.backup_form_section_title),
+                            style = MaterialTheme.typography.titleSmall,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                    }
+
+                    OutlinedTextField(
+                        value = uiState.passwordInput,
+                        onValueChange = {
+                            onUserInteraction()
+                            onPasswordChange(it)
+                        },
+                        enabled = !uiState.isRunning,
+                        singleLine = true,
+                        label = { Text(stringResource(R.string.backup_password_label)) },
+                        placeholder = { Text(stringResource(R.string.backup_password_placeholder)) },
+                        visualTransformation = if (showPassword) {
+                            VisualTransformation.None
+                        } else {
+                            PasswordVisualTransformation()
+                        },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                        trailingIcon = {
+                            IconButton(
+                                onClick = {
+                                    onUserInteraction()
+                                    showPassword = !showPassword
+                                },
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .testTag("backup_toggle_password_visibility")
+                            ) {
+                                Icon(
+                                    imageVector = if (showPassword) {
+                                        Icons.Outlined.VisibilityOff
+                                    } else {
+                                        Icons.Outlined.Visibility
+                                    },
+                                    contentDescription = stringResource(
+                                        if (showPassword) R.string.backup_password_hide_cd
+                                        else R.string.backup_password_show_cd
+                                    )
+                                )
+                            }
+                        },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("backup_password_input")
+                    )
+
+                    OutlinedTextField(
+                        value = uiState.confirmPasswordInput,
+                        onValueChange = {
+                            onUserInteraction()
+                            onConfirmPasswordChange(it)
+                        },
+                        enabled = !uiState.isRunning,
+                        singleLine = true,
+                        label = { Text(stringResource(R.string.backup_confirm_password_label)) },
+                        placeholder = { Text(stringResource(R.string.backup_confirm_password_placeholder)) },
+                        visualTransformation = if (showConfirmPassword) {
+                            VisualTransformation.None
+                        } else {
+                            PasswordVisualTransformation()
+                        },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                        trailingIcon = {
+                            IconButton(
+                                onClick = {
+                                    onUserInteraction()
+                                    showConfirmPassword = !showConfirmPassword
+                                },
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .testTag("backup_toggle_confirm_password_visibility")
+                            ) {
+                                Icon(
+                                    imageVector = if (showConfirmPassword) {
+                                        Icons.Outlined.VisibilityOff
+                                    } else {
+                                        Icons.Outlined.Visibility
+                                    },
+                                    contentDescription = stringResource(
+                                        if (showConfirmPassword) R.string.backup_password_hide_cd
+                                        else R.string.backup_password_show_cd
+                                    )
+                                )
+                            }
+                        },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("backup_confirm_password_input")
+                    )
+
+                    if (!uiState.validationError.isNullOrBlank()) {
+                        Text(
+                            text = uiState.validationError,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.error,
+                            modifier = Modifier.testTag("backup_validation_error_text")
+                        )
+                    }
+
+                    Button(
+                        onClick = {
+                            onUserInteraction()
+                            if (onValidateBeforeSaf()) {
+                                safCreateDocumentLauncher.launch(suggestBackupFileName())
+                            }
+                        },
+                        enabled = !uiState.isRunning && activeUser != null,
+                        shape = LaundryTheme.shapes.button,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                            .minimumInteractiveComponentSize()
+                            .testTag("backup_create_export_button")
+                    ) {
+                        if (uiState.isRunning) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(18.dp),
+                                strokeWidth = 2.5.dp,
+                                color = MaterialTheme.colorScheme.onPrimary
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(text = stringResource(R.string.backup_create_export_running_cta))
+                        } else {
+                            Icon(
+                                imageVector = Icons.Outlined.Backup,
+                                contentDescription = stringResource(R.string.backup_create_export_cta),
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(text = stringResource(R.string.backup_create_export_cta))
+                        }
+                    }
+
+                    if (!uiState.feedbackError.isNullOrBlank() && !uiState.isRunning) {
+                        OutlinedButton(
+                            onClick = {
+                                onUserInteraction()
+                                if (onValidateBeforeSaf()) {
+                                    safCreateDocumentLauncher.launch(suggestBackupFileName())
+                                }
+                            },
+                            shape = LaundryTheme.shapes.button,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 48.dp)
+                                .minimumInteractiveComponentSize()
+                                .testTag("backup_retry_button")
+                        ) {
+                            Text(text = stringResource(R.string.backup_retry_cta))
+                        }
+                    }
+                }
+            }
+
+            // Retention notice outside OS/app auto-backup
+            Surface(
+                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f),
+                shape = MaterialTheme.shapes.medium,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("backup_retention_notice_card")
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(14.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalAlignment = Alignment.Top
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.Shield,
+                        contentDescription = stringResource(R.string.backup_saf_retention_notice),
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(20.dp)
+                    )
+                    Text(
+                        text = stringResource(R.string.backup_saf_retention_notice),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+
+            // Last backup job metadata (strictly non-sensitive)
+            Card(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("backup_history_card"),
+                shape = MaterialTheme.shapes.medium,
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Text(
+                        text = stringResource(R.string.backup_history_section_title),
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                    BackupInfoRow(
+                        label = stringResource(R.string.backup_last_completed_label),
+                        value = uiState.lastCompletedAtUtcMillis?.let { M2Formatting.formatTimestamp(it) }
+                            ?: stringResource(R.string.backup_never_backed_up)
+                    )
+                    val lastJob = uiState.lastJobRecord
+                    if (lastJob != null) {
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                        BackupInfoRow(
+                            label = stringResource(R.string.backup_last_job_status_label),
+                            value = when (lastJob.status) {
+                                BackupJobStatus.RUNNING -> "BERJALAN"
+                                BackupJobStatus.COMPLETED -> "BERHASIL"
+                                BackupJobStatus.FAILED -> "GAGAL"
+                                BackupJobStatus.CANCELLED -> "DIBATALKAN"
+                            }
+                        )
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                        BackupInfoRow(
+                            label = stringResource(R.string.backup_last_job_attachments_label),
+                            value = lastJob.attachmentCount.toString()
+                        )
+                        if (lastJob.archiveSizeBytes > 0L) {
+                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                            BackupInfoRow(
+                                label = stringResource(R.string.backup_last_job_size_label),
+                                value = Formatter.formatShortFileSize(context, lastJob.archiveSizeBytes)
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun BackupInfoRow(
+    label: String,
+    value: String
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.weight(0.45f)
+        )
+        Text(
+            text = value,
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurface,
+            textAlign = TextAlign.End,
+            modifier = Modifier.weight(0.55f)
+        )
+    }
+}

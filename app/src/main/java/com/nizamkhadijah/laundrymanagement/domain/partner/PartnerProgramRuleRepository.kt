@@ -1,5 +1,7 @@
 package com.nizamkhadijah.laundrymanagement.domain.partner
 
+import com.nizamkhadijah.laundrymanagement.data.local.database.DatabaseOperationAccess
+
 /**
  * Domain repository boundary for E12 `partner_program_rules` (DEC-142).
  *
@@ -34,6 +36,18 @@ interface PartnerProgramRuleRepository {
         atUtcMillis: Long
     ): PartnerRuleResult<PartnerProgramRule>
 
+    fun selectEffectiveRule(
+        businessId: String,
+        ruleType: PartnerRuleType,
+        atUtcMillis: Long,
+        operationAccess: DatabaseOperationAccess
+    ): PartnerRuleResult<PartnerProgramRule> =
+        selectEffectiveRule(
+            businessId = businessId,
+            ruleType = ruleType,
+            atUtcMillis = atUtcMillis
+        )
+
     fun selectEffectiveCreditRule(
         businessId: String,
         atUtcMillis: Long
@@ -44,10 +58,32 @@ interface PartnerProgramRuleRepository {
             atUtcMillis = atUtcMillis
         )
 
+    fun selectEffectiveCreditRule(
+        businessId: String,
+        atUtcMillis: Long,
+        operationAccess: DatabaseOperationAccess
+    ): PartnerRuleResult<PartnerProgramRule> =
+        selectEffectiveRule(
+            businessId = businessId,
+            ruleType = PartnerRuleType.CREDIT,
+            atUtcMillis = atUtcMillis,
+            operationAccess = operationAccess
+        )
+
     fun selectOperationalCreditRule(
         businessId: String,
         atUtcMillis: Long
     ): PartnerRuleResult<PartnerProgramRule>
+
+    fun selectOperationalCreditRule(
+        businessId: String,
+        atUtcMillis: Long,
+        operationAccess: DatabaseOperationAccess
+    ): PartnerRuleResult<PartnerProgramRule> =
+        selectOperationalCreditRule(
+            businessId = businessId,
+            atUtcMillis = atUtcMillis
+        )
 
     fun getRuleById(
         businessId: String,

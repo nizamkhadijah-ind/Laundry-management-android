@@ -6,6 +6,8 @@ import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.preferencesDataStoreFile
 import com.nizamkhadijah.laundrymanagement.BuildConfig
+import com.nizamkhadijah.laundrymanagement.data.backup.BackupJobLedgerStore
+import com.nizamkhadijah.laundrymanagement.data.backup.FullBackupCoordinator
 import com.nizamkhadijah.laundrymanagement.data.local.database.AppDatabase
 import com.nizamkhadijah.laundrymanagement.data.local.database.DatabaseOperationCoordinator
 import com.nizamkhadijah.laundrymanagement.debuglicense.DebugH2LicenseFeature
@@ -58,6 +60,7 @@ import com.nizamkhadijah.laundrymanagement.data.repository.ProductionWorkflowRep
 import com.nizamkhadijah.laundrymanagement.data.repository.QualityControlRepositoryImpl
 import com.nizamkhadijah.laundrymanagement.domain.attachment.AttachmentOperationCoordinator
 import com.nizamkhadijah.laundrymanagement.domain.attachment.AttachmentStorageManager
+import com.nizamkhadijah.laundrymanagement.domain.backup.FullBackupRepository
 import com.nizamkhadijah.laundrymanagement.domain.dashboard.HomeDashboardRepository
 import com.nizamkhadijah.laundrymanagement.domain.deposit.CustomerDepositTransferRepository
 import com.nizamkhadijah.laundrymanagement.domain.license.AppPinnedPublicKeyRegistry
@@ -378,7 +381,8 @@ class AppContainer(context: Context) {
         RoomPerfumePartnerProfileRepository(
             database = database,
             syncAuthenticator = partnerProfileSyncAuthenticator,
-            clock = SystemPartnerClock
+            clock = SystemPartnerClock,
+            databaseOperationCoordinator = databaseOperationCoordinator
         )
     }
 
@@ -396,7 +400,8 @@ class AppContainer(context: Context) {
             jcsCanonicalizer = h2JcsCanonicalizer,
             centralSyncAuthenticator = partnerProgramRuleSyncAuthenticator,
             creditBusinessValidator = partnerCreditRuleBusinessValidator,
-            clock = SystemPartnerClock
+            clock = SystemPartnerClock,
+            databaseOperationCoordinator = databaseOperationCoordinator
         )
     }
 
@@ -417,14 +422,16 @@ class AppContainer(context: Context) {
             database = database,
             jcsCanonicalizer = h2JcsCanonicalizer,
             grantVerifier = partnerCreditGrantVerifier,
-            clock = SystemPartnerClock
+            clock = SystemPartnerClock,
+            databaseOperationCoordinator = databaseOperationCoordinator
         )
     }
 
     val partnerCreditLedgerRepository: PartnerCreditLedgerRepository by lazy {
         RoomPartnerCreditLedgerRepository(
             database = database,
-            grantVerifier = partnerCreditGrantVerifier
+            grantVerifier = partnerCreditGrantVerifier,
+            databaseOperationCoordinator = databaseOperationCoordinator
         )
     }
 
@@ -520,7 +527,30 @@ class AppContainer(context: Context) {
         )
     }
 
+    private val backupDataStore: DataStore<Preferences> by lazy {
+        PreferenceDataStoreFactory.create(
+            produceFile = { appContext.preferencesDataStoreFile(BACKUP_PREFS_NAME) }
+        )
+    }
+
+    val backupJobLedgerStore: BackupJobLedgerStore by lazy {
+        BackupJobLedgerStore(dataStore = backupDataStore)
+    }
+
+    val fullBackupRepository: FullBackupRepository by lazy {
+        FullBackupCoordinator(
+            context = appContext,
+            database = database,
+            sessionStore = processAuthSessionStore,
+            databaseOperationCoordinator = databaseOperationCoordinator,
+            attachmentOperationCoordinator = attachmentOperationCoordinator,
+            attachmentStorageManager = attachmentStorageManager,
+            jobLedgerStore = backupJobLedgerStore
+        )
+    }
+
     companion object {
         private const val SECURITY_PREFS_NAME = "zamira_wash_security_prefs"
+        private const val BACKUP_PREFS_NAME = "zamira_wash_backup_prefs"
     }
 }

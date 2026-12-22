@@ -4,6 +4,7 @@ import android.database.sqlite.SQLiteException
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import com.nizamkhadijah.laundrymanagement.data.local.database.DatabaseMaintenanceInProgressException
 import com.nizamkhadijah.laundrymanagement.domain.license.H2LocalLicenseStatusCategory
 import com.nizamkhadijah.laundrymanagement.domain.model.BusinessStatus
 import java.util.concurrent.atomic.AtomicLong
@@ -81,6 +82,17 @@ internal class DebugTestLicenseViewModel(
                 }
             } catch (e: CancellationException) {
                 throw e
+            } catch (_: DatabaseMaintenanceInProgressException) {
+                if (loadVersion.get() == version) {
+                    _uiState.update { current ->
+                        current.copy(
+                            isLoading = false,
+                            feedback = DebugProvisioningFeedback.Failure(
+                                "Pemeriksaan lisensi uji sementara ditunda karena maintenance/backup database sedang aktif."
+                            )
+                        )
+                    }
+                }
             } catch (_: SQLiteException) {
                 if (loadVersion.get() == version) {
                     _uiState.update { current ->
@@ -157,6 +169,18 @@ internal class DebugTestLicenseViewModel(
                 onLicenseStateChanged()
             } catch (e: CancellationException) {
                 throw e
+            } catch (_: DatabaseMaintenanceInProgressException) {
+                if (loadVersion.get() == version) {
+                    _uiState.update { current ->
+                        current.copy(
+                            isLoading = false,
+                            isIssuing = false,
+                            feedback = DebugProvisioningFeedback.Failure(
+                                "Penerbitan lisensi uji sementara ditolak karena maintenance/backup database sedang aktif."
+                            )
+                        )
+                    }
+                }
             } catch (_: SQLiteException) {
                 if (loadVersion.get() == version) {
                     _uiState.update { current ->

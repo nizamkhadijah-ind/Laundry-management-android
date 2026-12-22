@@ -102,4 +102,13 @@ abstract class AttachmentDao {
 
     @Query("SELECT COUNT(*) FROM attachments WHERE business_id = :businessId")
     abstract fun countByBusinessSync(businessId: String): Int
+
+    @Query(
+        """
+        SELECT * FROM attachments
+        WHERE status = :status
+        ORDER BY business_id ASC, created_at ASC, id ASC
+        """
+    )
+    abstract fun listAllByStatusSync(status: String): List<AttachmentEntity>
 }

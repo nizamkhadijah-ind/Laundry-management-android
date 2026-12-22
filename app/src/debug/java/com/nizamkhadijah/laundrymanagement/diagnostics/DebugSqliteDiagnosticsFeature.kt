@@ -48,6 +48,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.nizamkhadijah.laundrymanagement.R
 import com.nizamkhadijah.laundrymanagement.data.local.database.AppDatabase
+import com.nizamkhadijah.laundrymanagement.data.local.database.DatabaseOperationCoordinator
 import com.nizamkhadijah.laundrymanagement.ui.components.SectionHeader
 import com.nizamkhadijah.laundrymanagement.ui.components.StatusIndicator
 import com.nizamkhadijah.laundrymanagement.ui.components.StatusTone
@@ -141,12 +142,14 @@ internal object DebugSqliteDiagnosticsFeature {
         databaseProvider: () -> AppDatabase?,
         onClose: () -> Unit,
         onUserInteraction: () -> Unit = {},
+        databaseOperationCoordinatorProvider: () -> DatabaseOperationCoordinator? = { null },
         ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
         modifier: Modifier = Modifier
     ) {
         val diagnosticsViewModel: SqliteDiagnosticsViewModel = viewModel(
             factory = SqliteDiagnosticsViewModel.Factory(
                 databaseProvider = databaseProvider,
+                databaseOperationCoordinatorProvider = databaseOperationCoordinatorProvider,
                 ioDispatcher = ioDispatcher
             )
         )

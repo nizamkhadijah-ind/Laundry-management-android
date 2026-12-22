@@ -4,6 +4,8 @@ import android.database.sqlite.SQLiteConstraintException
 import android.database.sqlite.SQLiteException
 import com.nizamkhadijah.laundrymanagement.data.local.dao.RepositoryOnlyCreditLotDaoWrite
 import com.nizamkhadijah.laundrymanagement.data.local.database.AppDatabase
+import com.nizamkhadijah.laundrymanagement.data.local.database.DatabaseOperationAccess
+import com.nizamkhadijah.laundrymanagement.data.local.database.DatabaseOperationCoordinator
 import com.nizamkhadijah.laundrymanagement.data.local.entity.PartnerCreditLotEntity
 import com.nizamkhadijah.laundrymanagement.domain.license.H2JcsCanonicalizer
 import com.nizamkhadijah.laundrymanagement.domain.partner.DefaultPartnerCreditLotEligibilityEvaluator
@@ -41,7 +43,8 @@ class RoomPartnerCreditLotRepository(
     private val eligibilityEvaluator: PartnerCreditLotEligibilityEvaluator =
         DefaultPartnerCreditLotEligibilityEvaluator(),
     private val clock: PartnerClock = SystemPartnerClock,
-    private val uuidGenerator: () -> String = { UUID.randomUUID().toString() }
+    private val uuidGenerator: () -> String = { UUID.randomUUID().toString() },
+    private val databaseOperationCoordinator: DatabaseOperationCoordinator? = null
 ) : PartnerCreditLotRepository {
 
     @OptIn(RepositoryOnlyCreditLotDaoWrite::class)
@@ -51,6 +54,18 @@ class RoomPartnerCreditLotRepository(
     private val businessDao = database.businessDao()
     private val partnerProfileDao = database.perfumePartnerProfileDao()
     private val creditLotDao = database.partnerCreditLotDao()
+
+    private inline fun <T> withDbLease(
+        operationAccess: DatabaseOperationAccess? = null,
+        crossinline block: () -> T
+    ): T {
+        val coordinator = databaseOperationCoordinator ?: return block()
+        return if (operationAccess != null) {
+            coordinator.withDatabaseOperationBlocking(operationAccess) { block() }
+        } else {
+            coordinator.withDatabaseOperationBlocking { block() }
+        }
+    }
 
     @OptIn(RepositoryOnlyCreditLotDaoWrite::class)
     override fun ingestSignedGrant(
@@ -70,47 +85,49 @@ class RoomPartnerCreditLotRepository(
             )
         }
 
-        return synchronized(writeLock) {
-            try {
-                database.runInTransaction<E13CreditLotResult<E13GrantIngestionOutcome>> {
-                    if (businessDao.getBusinessByIdSync(verified.businessId) == null) {
-                        return@runInTransaction E13CreditLotResult.Rejected(
-                            E13CreditLotFailure.BusinessNotFound(verified.businessId)
-                        )
-                    }
-                    if (partnerProfileDao.getByIdInBusinessSync(
-                            verified.businessId,
-                            verified.partnerProfileId
-                        ) == null
-                    ) {
-                        return@runInTransaction E13CreditLotResult.Rejected(
-                            E13CreditLotFailure.PartnerProfileNotFound(
-                                businessId = verified.businessId,
-                                partnerProfileId = verified.partnerProfileId
+        return withDbLease {
+            synchronized(writeLock) {
+                try {
+                    database.runInTransaction<E13CreditLotResult<E13GrantIngestionOutcome>> {
+                        if (businessDao.getBusinessByIdSync(verified.businessId) == null) {
+                            return@runInTransaction E13CreditLotResult.Rejected(
+                                E13CreditLotFailure.BusinessNotFound(verified.businessId)
                             )
+                        }
+                        if (partnerProfileDao.getByIdInBusinessSync(
+                                verified.businessId,
+                                verified.partnerProfileId
+                            ) == null
+                        ) {
+                            return@runInTransaction E13CreditLotResult.Rejected(
+                                E13CreditLotFailure.PartnerProfileNotFound(
+                                    businessId = verified.businessId,
+                                    partnerProfileId = verified.partnerProfileId
+                                )
+                            )
+                        }
+
+                        creditLotDao.persistVerifiedGrantSync(
+                            access = RepoWriteAccess,
+                            verified = verified,
+                            candidateLotId = candidateLotId,
+                            jcsCanonicalizer = jcsCanonicalizer,
+                            grantVerifier = grantVerifier
                         )
                     }
-
-                    creditLotDao.persistVerifiedGrantSync(
-                        access = RepoWriteAccess,
-                        verified = verified,
-                        candidateLotId = candidateLotId,
-                        jcsCanonicalizer = jcsCanonicalizer,
-                        grantVerifier = grantVerifier
+                } catch (e: SQLiteConstraintException) {
+                    E13CreditLotResult.Rejected(
+                        E13CreditLotFailure.PersistenceRejected(
+                            "SQLite constraint rejected E13 credit lot grant '${verified.grantReferenceId}': ${e.message ?: "constraint violation"}"
+                        )
+                    )
+                } catch (e: SQLiteException) {
+                    E13CreditLotResult.Rejected(
+                        E13CreditLotFailure.PersistenceRejected(
+                            "SQLite rejected E13 credit lot grant '${verified.grantReferenceId}': ${e.message ?: "database error"}"
+                        )
                     )
                 }
-            } catch (e: SQLiteConstraintException) {
-                E13CreditLotResult.Rejected(
-                    E13CreditLotFailure.PersistenceRejected(
-                        "SQLite constraint rejected E13 credit lot grant '${verified.grantReferenceId}': ${e.message ?: "constraint violation"}"
-                    )
-                )
-            } catch (e: SQLiteException) {
-                E13CreditLotResult.Rejected(
-                    E13CreditLotFailure.PersistenceRejected(
-                        "SQLite rejected E13 credit lot grant '${verified.grantReferenceId}': ${e.message ?: "database error"}"
-                    )
-                )
             }
         }
     }
@@ -139,7 +156,9 @@ class RoomPartnerCreditLotRepository(
             )
         }
 
-        val entity = creditLotDao.getByIdInBusinessSync(businessId, lotId)
+        val entity = withDbLease {
+            creditLotDao.getByIdInBusinessSync(businessId, lotId)
+        }
             ?: return E13CreditLotResult.Rejected(
                 E13CreditLotFailure.LotNotFound(businessId = businessId, lotId = lotId)
             )
@@ -294,6 +313,32 @@ class RoomPartnerCreditLotRepository(
         businessId: String,
         partnerProfileId: String,
         atUtcMillis: Long
+    ): E13CreditLotResult<PartnerCreditLot> =
+        selectNextEligibleFefoLotInternal(
+            businessId = businessId,
+            partnerProfileId = partnerProfileId,
+            atUtcMillis = atUtcMillis,
+            operationAccess = null
+        )
+
+    override fun selectNextEligibleFefoLot(
+        businessId: String,
+        partnerProfileId: String,
+        atUtcMillis: Long,
+        operationAccess: DatabaseOperationAccess
+    ): E13CreditLotResult<PartnerCreditLot> =
+        selectNextEligibleFefoLotInternal(
+            businessId = businessId,
+            partnerProfileId = partnerProfileId,
+            atUtcMillis = atUtcMillis,
+            operationAccess = operationAccess
+        )
+
+    private fun selectNextEligibleFefoLotInternal(
+        businessId: String,
+        partnerProfileId: String,
+        atUtcMillis: Long,
+        operationAccess: DatabaseOperationAccess?
     ): E13CreditLotResult<PartnerCreditLot> {
         if (businessId.isBlank()) {
             return E13CreditLotResult.Rejected(
@@ -313,30 +358,38 @@ class RoomPartnerCreditLotRepository(
                 )
             )
         }
-        if (businessDao.getBusinessByIdSync(businessId) == null) {
-            return E13CreditLotResult.Rejected(E13CreditLotFailure.BusinessNotFound(businessId))
-        }
-        if (partnerProfileDao.getByIdInBusinessSync(businessId, partnerProfileId) == null) {
-            return E13CreditLotResult.Rejected(
-                E13CreditLotFailure.PartnerProfileNotFound(businessId, partnerProfileId)
-            )
-        }
 
-        val candidate = creditLotDao.findNextEligibleFefoLotSync(
-            businessId = businessId,
-            partnerProfileId = partnerProfileId,
-            atUtcMillis = atUtcMillis
-        ) ?: return E13CreditLotResult.Rejected(
-            E13CreditLotFailure.NoEligibleCreditLot(
+        val candidate = withDbLease(operationAccess) {
+            if (businessDao.getBusinessByIdSync(businessId) == null) {
+                return@withDbLease E13CreditLotResult.Rejected(E13CreditLotFailure.BusinessNotFound(businessId))
+            }
+            if (partnerProfileDao.getByIdInBusinessSync(businessId, partnerProfileId) == null) {
+                return@withDbLease E13CreditLotResult.Rejected(
+                    E13CreditLotFailure.PartnerProfileNotFound(businessId, partnerProfileId)
+                )
+            }
+            val found = creditLotDao.findNextEligibleFefoLotSync(
                 businessId = businessId,
                 partnerProfileId = partnerProfileId,
-                evaluatedAtUtcMillis = atUtcMillis
+                atUtcMillis = atUtcMillis
+            ) ?: return@withDbLease E13CreditLotResult.Rejected(
+                E13CreditLotFailure.NoEligibleCreditLot(
+                    businessId = businessId,
+                    partnerProfileId = partnerProfileId,
+                    evaluatedAtUtcMillis = atUtcMillis
+                )
             )
-        )
+            E13CreditLotResult.Verified(found)
+        }
+
+        val candidateEntity = when (candidate) {
+            is E13CreditLotResult.Verified -> candidate.value
+            is E13CreditLotResult.Rejected -> return candidate
+        }
 
         // Fail-closed: if the selected FEFO candidate fails persisted grant integrity verification,
         // reject immediately and never skip forward to a subsequent lot.
-        val validatedLot = when (val validation = validatePersistedLot(candidate)) {
+        val validatedLot = when (val validation = validatePersistedLot(candidateEntity)) {
             is E13CreditLotResult.Verified -> validation.value
             is E13CreditLotResult.Rejected -> return validation
         }
@@ -346,6 +399,20 @@ class RoomPartnerCreditLotRepository(
     override fun getLotById(
         businessId: String,
         lotId: String
+    ): E13CreditLotResult<PartnerCreditLot?> =
+        getLotByIdInternal(businessId = businessId, lotId = lotId, operationAccess = null)
+
+    override fun getLotById(
+        businessId: String,
+        lotId: String,
+        operationAccess: DatabaseOperationAccess
+    ): E13CreditLotResult<PartnerCreditLot?> =
+        getLotByIdInternal(businessId = businessId, lotId = lotId, operationAccess = operationAccess)
+
+    private fun getLotByIdInternal(
+        businessId: String,
+        lotId: String,
+        operationAccess: DatabaseOperationAccess?
     ): E13CreditLotResult<PartnerCreditLot?> {
         if (businessId.isBlank()) {
             return E13CreditLotResult.Rejected(
@@ -357,8 +424,9 @@ class RoomPartnerCreditLotRepository(
                 E13CreditLotFailure.InvalidInput("lot_id", "lot_id must not be blank.")
             )
         }
-        val entity = creditLotDao.getByIdInBusinessSync(businessId, lotId)
-            ?: return E13CreditLotResult.Verified(null)
+        val entity = withDbLease(operationAccess) {
+            creditLotDao.getByIdInBusinessSync(businessId, lotId)
+        } ?: return E13CreditLotResult.Verified(null)
         return validatePersistedLot(entity)
     }
 
@@ -376,8 +444,9 @@ class RoomPartnerCreditLotRepository(
                 E13CreditLotFailure.InvalidInput("grant_reference_id", "grant_reference_id must not be blank.")
             )
         }
-        val entity = creditLotDao.getByGrantReferenceSync(businessId, grantReferenceId)
-            ?: return E13CreditLotResult.Verified(null)
+        val entity = withDbLease {
+            creditLotDao.getByGrantReferenceSync(businessId, grantReferenceId)
+        } ?: return E13CreditLotResult.Verified(null)
         return validatePersistedLot(entity)
     }
 
@@ -395,7 +464,10 @@ class RoomPartnerCreditLotRepository(
                 E13CreditLotFailure.InvalidInput("partner_profile_id", "partner_profile_id must not be blank.")
             )
         }
-        return validateAndMapLotList(creditLotDao.listByPartnerSync(businessId, partnerProfileId))
+        val entities = withDbLease {
+            creditLotDao.listByPartnerSync(businessId, partnerProfileId)
+        }
+        return validateAndMapLotList(entities)
     }
 
     override fun listLotsForBusiness(
@@ -406,7 +478,10 @@ class RoomPartnerCreditLotRepository(
                 E13CreditLotFailure.InvalidInput("business_id", "business_id must not be blank.")
             )
         }
-        return validateAndMapLotList(creditLotDao.listByBusinessSync(businessId))
+        val entities = withDbLease {
+            creditLotDao.listByBusinessSync(businessId)
+        }
+        return validateAndMapLotList(entities)
     }
 
     private fun validateAndMapLotList(

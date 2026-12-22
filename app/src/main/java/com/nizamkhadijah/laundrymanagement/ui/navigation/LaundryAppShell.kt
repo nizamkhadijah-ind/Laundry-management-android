@@ -68,12 +68,14 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.nizamkhadijah.laundrymanagement.R
 import com.nizamkhadijah.laundrymanagement.data.local.database.AppDatabase
+import com.nizamkhadijah.laundrymanagement.data.local.database.DatabaseOperationCoordinator
 import com.nizamkhadijah.laundrymanagement.debuglicense.DebugH2LicenseFeature
 import com.nizamkhadijah.laundrymanagement.diagnostics.DebugSqliteDiagnosticsFeature
 import com.nizamkhadijah.laundrymanagement.domain.license.H2JcsCanonicalizer
 import com.nizamkhadijah.laundrymanagement.domain.license.H2LicenseVerificationService
 import com.nizamkhadijah.laundrymanagement.ui.components.AppTopBar
 import com.nizamkhadijah.laundrymanagement.ui.components.OfflineIndicator
+import com.nizamkhadijah.laundrymanagement.ui.screens.BackupRestoreScreen
 import com.nizamkhadijah.laundrymanagement.ui.screens.CustomersScreen
 import com.nizamkhadijah.laundrymanagement.ui.screens.EmployeeManagementScreen
 import com.nizamkhadijah.laundrymanagement.ui.screens.FinanceScreen
@@ -94,6 +96,7 @@ import com.nizamkhadijah.laundrymanagement.domain.model.UserRole
 import com.nizamkhadijah.laundrymanagement.domain.model.UserSession
 import com.nizamkhadijah.laundrymanagement.domain.model.UserStatus
 import com.nizamkhadijah.laundrymanagement.ui.theme.LaundryTheme
+import com.nizamkhadijah.laundrymanagement.ui.viewmodel.BackupUiState
 import com.nizamkhadijah.laundrymanagement.ui.viewmodel.CustomerManagementUiState
 import com.nizamkhadijah.laundrymanagement.ui.viewmodel.EmployeeManagementUiState
 import com.nizamkhadijah.laundrymanagement.ui.viewmodel.FinanceUiState
@@ -190,9 +193,12 @@ fun LaundryAppShell(
     onRetryFinanceCashBalance: () -> Unit = {},
     onRetryFinancePendingPayments: () -> Unit = {},
     databaseProvider: () -> AppDatabase? = { null },
+    databaseOperationCoordinatorProvider: () -> DatabaseOperationCoordinator? = { null },
     h2LicenseVerificationServiceProvider: () -> H2LicenseVerificationService? = { null },
     h2JcsCanonicalizerProvider: () -> H2JcsCanonicalizer? = { null },
-    onLicenseStateChanged: () -> Unit = {}
+    onLicenseStateChanged: () -> Unit = {},
+    backupUiState: BackupUiState = BackupUiState(),
+    backupUiActions: BackupUiActions = BackupUiActions()
 ) {
     var isSqliteDiagnosticsOpen by rememberSaveable { mutableStateOf(false) }
     var isDeveloperToolsOpen by rememberSaveable { mutableStateOf(false) }
@@ -234,17 +240,25 @@ fun LaundryAppShell(
         selectedDestination == MainDestination.LAINNYA &&
         employeeManagementUiState.isOpen &&
         isActiveOwner
+    val isBackupRestoreVisible = !isOnboardingProgressVisible &&
+        !isServiceCatalogVisible &&
+        !isEmployeeManagementVisible &&
+        selectedDestination == MainDestination.LAINNYA &&
+        backupUiState.isOpen &&
+        isActiveOwner
     val isSqliteDiagnosticsVisible = DebugSqliteDiagnosticsFeature.isAvailable &&
         isSqliteDiagnosticsOpen &&
         !isOnboardingProgressVisible &&
         !isServiceCatalogVisible &&
         !isEmployeeManagementVisible &&
+        !isBackupRestoreVisible &&
         selectedDestination == MainDestination.LAINNYA
     val isDeveloperToolsVisible = DebugH2LicenseFeature.isAvailable &&
         isDeveloperToolsOpen &&
         !isOnboardingProgressVisible &&
         !isServiceCatalogVisible &&
         !isEmployeeManagementVisible &&
+        !isBackupRestoreVisible &&
         !isSqliteDiagnosticsVisible &&
         selectedDestination == MainDestination.LAINNYA
 
@@ -254,6 +268,7 @@ fun LaundryAppShell(
             !isOrderDetailVisible &&
             !isEmployeeManagementVisible &&
             !isServiceCatalogVisible &&
+            !isBackupRestoreVisible &&
             !isOnboardingProgressVisible &&
             !isSqliteDiagnosticsVisible &&
             !isDeveloperToolsVisible
@@ -277,6 +292,9 @@ fun LaundryAppShell(
             }
             if (dest != MainDestination.LAINNYA && serviceCatalogUiState.isOpen) {
                 serviceCatalogUiActions.onCloseCatalog()
+            }
+            if (dest != MainDestination.LAINNYA && backupUiState.isOpen && !backupUiState.isRunning) {
+                backupUiActions.onCloseBackupRestore()
             }
             if (dest != MainDestination.LAINNYA && isSqliteDiagnosticsOpen) {
                 isSqliteDiagnosticsOpen = false
@@ -521,9 +539,12 @@ fun LaundryAppShell(
                             isDeveloperToolsOpen = false
                         },
                         databaseProvider = databaseProvider,
+                        databaseOperationCoordinatorProvider = databaseOperationCoordinatorProvider,
                         h2LicenseVerificationServiceProvider = h2LicenseVerificationServiceProvider,
                         h2JcsCanonicalizerProvider = h2JcsCanonicalizerProvider,
                         onLicenseStateChanged = onLicenseStateChanged,
+                        backupUiState = backupUiState,
+                        backupUiActions = backupUiActions,
                         onUserInteraction = onUserInteraction,
                         modifier = Modifier
                             .fillMaxSize()
@@ -638,9 +659,12 @@ fun LaundryAppShell(
                                 isDeveloperToolsOpen = false
                             },
                             databaseProvider = databaseProvider,
+                            databaseOperationCoordinatorProvider = databaseOperationCoordinatorProvider,
                             h2LicenseVerificationServiceProvider = h2LicenseVerificationServiceProvider,
                             h2JcsCanonicalizerProvider = h2JcsCanonicalizerProvider,
                             onLicenseStateChanged = onLicenseStateChanged,
+                            backupUiState = backupUiState,
+                            backupUiActions = backupUiActions,
                             onUserInteraction = onUserInteraction,
                             modifier = Modifier
                                 .fillMaxSize()
@@ -756,9 +780,12 @@ fun LaundryAppShell(
                                 isDeveloperToolsOpen = false
                             },
                             databaseProvider = databaseProvider,
+                            databaseOperationCoordinatorProvider = databaseOperationCoordinatorProvider,
                             h2LicenseVerificationServiceProvider = h2LicenseVerificationServiceProvider,
                             h2JcsCanonicalizerProvider = h2JcsCanonicalizerProvider,
                             onLicenseStateChanged = onLicenseStateChanged,
+                            backupUiState = backupUiState,
+                            backupUiActions = backupUiActions,
                             onUserInteraction = onUserInteraction,
                             modifier = Modifier
                                 .fillMaxSize()
@@ -1078,9 +1105,12 @@ private fun DestinationContentHost(
     onOpenDeveloperTools: () -> Unit,
     onCloseDeveloperTools: () -> Unit,
     databaseProvider: () -> AppDatabase?,
+    databaseOperationCoordinatorProvider: () -> DatabaseOperationCoordinator?,
     h2LicenseVerificationServiceProvider: () -> H2LicenseVerificationService?,
     h2JcsCanonicalizerProvider: () -> H2JcsCanonicalizer?,
     onLicenseStateChanged: () -> Unit,
+    backupUiState: BackupUiState = BackupUiState(),
+    backupUiActions: BackupUiActions = BackupUiActions(),
     onUserInteraction: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -1309,11 +1339,25 @@ private fun DestinationContentHost(
                         onDismissResetEmployeePinDialog = onDismissResetEmployeePinDialog,
                         onDismissResetTemporaryPin = onDismissResetTemporaryPin
                     )
+                } else if (backupUiState.isOpen && isActiveOwner) {
+                    BackupRestoreScreen(
+                        activeUser = activeUser,
+                        uiState = backupUiState,
+                        onPasswordChange = backupUiActions.onPasswordChange,
+                        onConfirmPasswordChange = backupUiActions.onConfirmPasswordChange,
+                        onValidateBeforeSaf = backupUiActions.onValidateBeforeSaf,
+                        suggestBackupFileName = backupUiActions.suggestBackupFileName,
+                        onSafExportUriSelected = backupUiActions.onSafExportUriSelected,
+                        onDismissFeedback = backupUiActions.onDismissFeedback,
+                        onClose = backupUiActions.onCloseBackupRestore,
+                        onUserInteraction = onUserInteraction
+                    )
                 } else if (isSqliteDiagnosticsOpen && DebugSqliteDiagnosticsFeature.isAvailable) {
                     DebugSqliteDiagnosticsFeature.Screen(
                         databaseProvider = databaseProvider,
                         onClose = onCloseSqliteDiagnostics,
-                        onUserInteraction = onUserInteraction
+                        onUserInteraction = onUserInteraction,
+                        databaseOperationCoordinatorProvider = databaseOperationCoordinatorProvider
                     )
                 } else if (isDeveloperToolsOpen && DebugH2LicenseFeature.isAvailable) {
                     DebugH2LicenseFeature.Host(
@@ -1323,7 +1367,8 @@ private fun DestinationContentHost(
                         h2JcsCanonicalizerProvider = h2JcsCanonicalizerProvider,
                         onLicenseStateChanged = onLicenseStateChanged,
                         onClose = onCloseDeveloperTools,
-                        onUserInteraction = onUserInteraction
+                        onUserInteraction = onUserInteraction,
+                        databaseOperationCoordinatorProvider = databaseOperationCoordinatorProvider
                     )
                 } else {
                     MoreScreen(
@@ -1343,6 +1388,10 @@ private fun DestinationContentHost(
                         onOpenServiceCatalog = {
                             onUserInteraction()
                             serviceCatalogUiActions.onOpenCatalog()
+                        },
+                        onOpenBackupRestore = {
+                            onUserInteraction()
+                            backupUiActions.onOpenBackupRestore()
                         },
                         onOpenSqliteDiagnostics = onOpenSqliteDiagnostics,
                         onOpenDeveloperTools = onOpenDeveloperTools

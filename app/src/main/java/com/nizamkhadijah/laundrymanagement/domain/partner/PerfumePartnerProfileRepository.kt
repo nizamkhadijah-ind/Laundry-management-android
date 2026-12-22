@@ -1,5 +1,7 @@
 package com.nizamkhadijah.laundrymanagement.domain.partner
 
+import com.nizamkhadijah.laundrymanagement.data.local.database.DatabaseOperationAccess
+
 /**
  * Domain repository boundary for E11 `perfume_partner_profiles` (DEC-141).
  *
@@ -45,6 +47,11 @@ interface PerfumePartnerProfileRepository {
     ): PartnerProfileResult<PerfumePartnerProfile>
 
     fun getActiveProfile(businessId: String): PartnerProfileResult<PerfumePartnerProfile?>
+
+    fun getActiveProfile(
+        businessId: String,
+        operationAccess: DatabaseOperationAccess
+    ): PartnerProfileResult<PerfumePartnerProfile?> = getActiveProfile(businessId)
 
     fun getProfileById(
         businessId: String,

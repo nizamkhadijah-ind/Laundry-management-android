@@ -2,6 +2,7 @@ package com.nizamkhadijah.laundrymanagement.debuglicense
 
 import android.database.sqlite.SQLiteException
 import com.nizamkhadijah.laundrymanagement.data.local.database.AppDatabase
+import com.nizamkhadijah.laundrymanagement.data.local.database.DatabaseOperationCoordinator
 import com.nizamkhadijah.laundrymanagement.data.local.entity.BusinessEntity
 import com.nizamkhadijah.laundrymanagement.data.local.entity.LicenseCacheEntity
 import com.nizamkhadijah.laundrymanagement.domain.license.H2ClaimsCanonicalEncoder
@@ -73,8 +74,14 @@ internal class DebugTestLicenseIssuer(
     private val verifierRegistry: H2PinnedPublicKeyRegistry = keyManager,
     private val clock: H2Clock = SystemH2Clock,
     private val validityDurationMillis: Long = DEFAULT_TEST_LICENSE_VALIDITY_MILLIS,
-    private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO
+    private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
+    private val databaseOperationCoordinator: DatabaseOperationCoordinator? = null
 ) {
+
+    private inline fun <T> withDbLease(crossinline block: () -> T): T {
+        val coordinator = databaseOperationCoordinator ?: return block()
+        return coordinator.withDatabaseOperationBlocking { block() }
+    }
 
     suspend fun inspectCurrentState(targetBusinessId: String? = null): DebugTestLicenseSnapshot =
         withContext(ioDispatcher) {
@@ -95,7 +102,9 @@ internal class DebugTestLicenseIssuer(
                 )
 
             val cachedRows = try {
-                database.licenseCacheDao().getAllByBusinessSync(business.id)
+                withDbLease {
+                    database.licenseCacheDao().getAllByBusinessSync(business.id)
+                }
             } catch (_: SQLiteException) {
                 emptyList()
             }
@@ -156,7 +165,9 @@ internal class DebugTestLicenseIssuer(
 
             val debugCentralLicenseId = buildDebugCentralLicenseId(business.id)
             val existingRows = try {
-                database.licenseCacheDao().getAllByBusinessSync(business.id)
+                withDbLease {
+                    database.licenseCacheDao().getAllByBusinessSync(business.id)
+                }
             } catch (e: SQLiteException) {
                 return@withContext DebugTestLicenseIssueResult.Rejected(
                     userSafeReason = "Gagal membaca cache lisensi lokal dari SQLite.",
@@ -289,10 +300,18 @@ internal class DebugTestLicenseIssuer(
     private suspend fun resolveBusinessFromDatabase(targetBusinessId: String?): BusinessEntity? {
         return try {
             val normalizedId = targetBusinessId?.trim()?.takeIf { it.isNotEmpty() }
-            if (normalizedId != null) {
-                database.businessDao().getBusinessByIdSync(normalizedId)
+            val queryBlock: suspend () -> BusinessEntity? = {
+                if (normalizedId != null) {
+                    database.businessDao().getBusinessByIdSync(normalizedId)
+                } else {
+                    database.businessDao().getPrimaryBusiness()
+                }
+            }
+            val coordinator = databaseOperationCoordinator
+            if (coordinator != null) {
+                coordinator.withDatabaseOperation { queryBlock() }
             } else {
-                database.businessDao().getPrimaryBusiness()
+                queryBlock()
             }
         } catch (_: SQLiteException) {
             null

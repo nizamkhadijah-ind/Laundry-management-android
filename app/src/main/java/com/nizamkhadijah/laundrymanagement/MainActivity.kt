@@ -26,7 +26,9 @@ import com.nizamkhadijah.laundrymanagement.ui.screens.SetupScreen
 import com.nizamkhadijah.laundrymanagement.ui.screens.StartupErrorScreen
 import com.nizamkhadijah.laundrymanagement.ui.screens.StartupLoadingScreen
 import com.nizamkhadijah.laundrymanagement.ui.theme.LaundryManagementTheme
+import com.nizamkhadijah.laundrymanagement.ui.navigation.BackupUiActions
 import com.nizamkhadijah.laundrymanagement.ui.viewmodel.AppShellViewModel
+import com.nizamkhadijah.laundrymanagement.ui.viewmodel.BackupViewModel
 import com.nizamkhadijah.laundrymanagement.ui.viewmodel.CustomerManagementViewModel
 import com.nizamkhadijah.laundrymanagement.ui.viewmodel.EmployeeManagementViewModel
 import com.nizamkhadijah.laundrymanagement.ui.viewmodel.FinanceViewModel
@@ -117,6 +119,13 @@ class MainActivity : ComponentActivity() {
             userPermissionRepositoryProvider = { container.userPermissionRepository }
         )
     }
+    private val backupViewModel: BackupViewModel by viewModels {
+        val container = (application as ZamiraWashApplication).appContainer
+        BackupViewModel.Factory(
+            fullBackupRepositoryProvider = { container.fullBackupRepository },
+            databaseOperationCoordinatorProvider = { container.databaseOperationCoordinator }
+        )
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -139,6 +148,7 @@ class MainActivity : ComponentActivity() {
             val licenseUiState by licenseStatusViewModel.uiState.collectAsStateWithLifecycle()
             val financeUiState by financeViewModel.uiState.collectAsStateWithLifecycle()
             val receiptUiState by receiptViewModel.uiState.collectAsStateWithLifecycle()
+            val backupUiState by backupViewModel.uiState.collectAsStateWithLifecycle()
 
             val activeSessionUserKey = (startupState as? StartupUiState.Ready)?.let {
                 "${it.business.id}:${it.activeUser.id}:${it.activeUser.role}:${it.activeUser.status}:" +
@@ -160,6 +170,7 @@ class MainActivity : ComponentActivity() {
                 homeViewModel.resetForSessionChange()
                 financeViewModel.resetForSessionChange()
                 receiptViewModel.resetForSessionChange()
+                backupViewModel.resetForSessionChange()
                 licenseStatusViewModel.resetForSessionChange()
                 ready?.let {
                     licenseStatusViewModel.refresh(it.business.id)
@@ -875,6 +886,9 @@ class MainActivity : ComponentActivity() {
                             databaseProvider = {
                                 (application as? ZamiraWashApplication)?.appContainer?.database
                             },
+                            databaseOperationCoordinatorProvider = {
+                                (application as? ZamiraWashApplication)?.appContainer?.databaseOperationCoordinator
+                            },
                             h2LicenseVerificationServiceProvider = {
                                 (application as? ZamiraWashApplication)?.appContainer?.h2LicenseVerificationService
                             },
@@ -883,6 +897,27 @@ class MainActivity : ComponentActivity() {
                             },
                             onLicenseStateChanged = {
                                 licenseStatusViewModel.refresh(currentStartup.business.id)
+                            },
+                            backupUiState = backupUiState,
+                            backupUiActions = remember(activeSessionUserKey) {
+                                BackupUiActions(
+                                    onOpenBackupRestore = {
+                                        backupViewModel.openScreen(currentStartup.activeUser)
+                                    },
+                                    onCloseBackupRestore = backupViewModel::closeScreen,
+                                    onPasswordChange = backupViewModel::onPasswordChanged,
+                                    onConfirmPasswordChange = backupViewModel::onConfirmPasswordChanged,
+                                    onValidateBeforeSaf = {
+                                        backupViewModel.validateReadyForSafPicker(currentStartup.activeUser)
+                                    },
+                                    suggestBackupFileName = {
+                                        backupViewModel.suggestBackupFileName()
+                                    },
+                                    onSafExportUriSelected = { uri ->
+                                        backupViewModel.onSafExportUriResult(uri, currentStartup.activeUser)
+                                    },
+                                    onDismissFeedback = backupViewModel::dismissFeedback
+                                )
                             }
                         )
                     }

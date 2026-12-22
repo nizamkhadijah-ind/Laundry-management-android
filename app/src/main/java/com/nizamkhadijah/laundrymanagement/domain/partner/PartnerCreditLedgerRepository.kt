@@ -1,5 +1,7 @@
 package com.nizamkhadijah.laundrymanagement.domain.partner
 
+import com.nizamkhadijah.laundrymanagement.data.local.database.DatabaseOperationAccess
+
 /**
  * Domain repository boundary for E14 `partner_credit_transactions` (DEC-144) and
  * E15 `partner_credit_usage_allocations` (DEC-145).
@@ -83,6 +85,13 @@ interface PartnerCreditLedgerRepository {
         orderId: String
     ): E14E15LedgerResult<PartnerCreditTransaction?>
 
+    fun getUseTransactionByOrder(
+        businessId: String,
+        orderId: String,
+        operationAccess: DatabaseOperationAccess
+    ): E14E15LedgerResult<PartnerCreditTransaction?> =
+        getUseTransactionByOrder(businessId = businessId, orderId = orderId)
+
     fun getTransactionById(
         businessId: String,
         transactionId: String
@@ -98,6 +107,13 @@ interface PartnerCreditLedgerRepository {
         orderId: String
     ): E14E15LedgerResult<PartnerCreditUsageAllocation?>
 
+    fun getAllocationByOrder(
+        businessId: String,
+        orderId: String,
+        operationAccess: DatabaseOperationAccess
+    ): E14E15LedgerResult<PartnerCreditUsageAllocation?> =
+        getAllocationByOrder(businessId = businessId, orderId = orderId)
+
     fun getAllocationByTransaction(
         businessId: String,
         creditTransactionId: String
@@ -112,4 +128,11 @@ interface PartnerCreditLedgerRepository {
         businessId: String,
         creditLotId: String
     ): E14E15LedgerResult<Long>
+
+    fun sumAllocatedCreditsForLot(
+        businessId: String,
+        creditLotId: String,
+        operationAccess: DatabaseOperationAccess
+    ): E14E15LedgerResult<Long> =
+        sumAllocatedCreditsForLot(businessId = businessId, creditLotId = creditLotId)
 }

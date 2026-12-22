@@ -4,6 +4,8 @@ import android.database.sqlite.SQLiteConstraintException
 import android.database.sqlite.SQLiteException
 import com.nizamkhadijah.laundrymanagement.data.local.dao.RepositoryOnlyPartnerDaoWrite
 import com.nizamkhadijah.laundrymanagement.data.local.database.AppDatabase
+import com.nizamkhadijah.laundrymanagement.data.local.database.DatabaseOperationAccess
+import com.nizamkhadijah.laundrymanagement.data.local.database.DatabaseOperationCoordinator
 import com.nizamkhadijah.laundrymanagement.data.local.entity.PartnerProgramRuleEntity
 import com.nizamkhadijah.laundrymanagement.domain.license.H2JcsCanonicalizer
 import com.nizamkhadijah.laundrymanagement.domain.license.H2VerificationResult
@@ -46,7 +48,8 @@ class RoomPartnerProgramRuleRepository(
     private val creditBusinessValidator: PartnerCreditRuleBusinessValidator =
         UncontractedCreditRuleBusinessValidator,
     private val clock: PartnerClock = SystemPartnerClock,
-    private val uuidGenerator: () -> String = { UUID.randomUUID().toString() }
+    private val uuidGenerator: () -> String = { UUID.randomUUID().toString() },
+    private val databaseOperationCoordinator: DatabaseOperationCoordinator? = null
 ) : PartnerProgramRuleRepository {
 
     @OptIn(RepositoryOnlyPartnerDaoWrite::class)
@@ -55,6 +58,18 @@ class RoomPartnerProgramRuleRepository(
     private val writeLock = Any()
     private val businessDao = database.businessDao()
     private val ruleDao = database.partnerProgramRuleDao()
+
+    private inline fun <T> withDbLease(
+        operationAccess: DatabaseOperationAccess? = null,
+        crossinline block: () -> T
+    ): T {
+        val coordinator = databaseOperationCoordinator ?: return block()
+        return if (operationAccess != null) {
+            coordinator.withDatabaseOperationBlocking(operationAccess) { block() }
+        } else {
+            coordinator.withDatabaseOperationBlocking { block() }
+        }
+    }
 
     @OptIn(RepositoryOnlyPartnerDaoWrite::class)
     override fun stageUnverifiedRule(
@@ -114,9 +129,10 @@ class RoomPartnerProgramRuleRepository(
             is PartnerRuleResult.Rejected -> return configValidation
         }
 
-        return synchronized(writeLock) {
-            try {
-                database.runInTransaction<PartnerRuleResult<PartnerProgramRule>> {
+        return withDbLease {
+            synchronized(writeLock) {
+                try {
+                    database.runInTransaction<PartnerRuleResult<PartnerProgramRule>> {
                     if (businessDao.getBusinessByIdSync(businessId) == null) {
                         return@runInTransaction PartnerRuleResult.Rejected(
                             PartnerRuleFailure.BusinessNotFound(businessId)
@@ -226,6 +242,7 @@ class RoomPartnerProgramRuleRepository(
                     )
                 )
             }
+            }
         }
     }
 
@@ -246,34 +263,36 @@ class RoomPartnerProgramRuleRepository(
             is PartnerRuleResult.Rejected -> return auth
         }
 
-        return synchronized(writeLock) {
-            try {
-                database.runInTransaction<PartnerRuleResult<PartnerRuleSyncOutcome>> {
-                    if (businessDao.getBusinessByIdSync(verified.businessId) == null) {
-                        return@runInTransaction PartnerRuleResult.Rejected(
-                            PartnerRuleFailure.BusinessNotFound(verified.businessId)
+        return withDbLease {
+            synchronized(writeLock) {
+                try {
+                    database.runInTransaction<PartnerRuleResult<PartnerRuleSyncOutcome>> {
+                        if (businessDao.getBusinessByIdSync(verified.businessId) == null) {
+                            return@runInTransaction PartnerRuleResult.Rejected(
+                                PartnerRuleFailure.BusinessNotFound(verified.businessId)
+                            )
+                        }
+                        ruleDao.persistVerifiedCentralRuleSync(
+                            access = RepoWriteAccess,
+                            verified = verified,
+                            createdAtUtcMillis = nowUtcMillis,
+                            jcsCanonicalizer = jcsCanonicalizer,
+                            rowIdGenerator = uuidGenerator
                         )
                     }
-                    ruleDao.persistVerifiedCentralRuleSync(
-                        access = RepoWriteAccess,
-                        verified = verified,
-                        createdAtUtcMillis = nowUtcMillis,
-                        jcsCanonicalizer = jcsCanonicalizer,
-                        rowIdGenerator = uuidGenerator
+                } catch (e: SQLiteConstraintException) {
+                    PartnerRuleResult.Rejected(
+                        PartnerRuleFailure.PersistenceRejected(
+                            "SQLite constraint rejected E12 rule sync: ${e.message ?: "constraint violation"}"
+                        )
+                    )
+                } catch (e: SQLiteException) {
+                    PartnerRuleResult.Rejected(
+                        PartnerRuleFailure.PersistenceRejected(
+                            "SQLite rejected E12 rule sync: ${e.message ?: "database error"}"
+                        )
                     )
                 }
-            } catch (e: SQLiteConstraintException) {
-                PartnerRuleResult.Rejected(
-                    PartnerRuleFailure.PersistenceRejected(
-                        "SQLite constraint rejected E12 rule sync: ${e.message ?: "constraint violation"}"
-                    )
-                )
-            } catch (e: SQLiteException) {
-                PartnerRuleResult.Rejected(
-                    PartnerRuleFailure.PersistenceRejected(
-                        "SQLite rejected E12 rule sync: ${e.message ?: "database error"}"
-                    )
-                )
             }
         }
     }
@@ -282,6 +301,32 @@ class RoomPartnerProgramRuleRepository(
         businessId: String,
         ruleType: PartnerRuleType,
         atUtcMillis: Long
+    ): PartnerRuleResult<PartnerProgramRule> =
+        selectEffectiveRuleInternal(
+            businessId = businessId,
+            ruleType = ruleType,
+            atUtcMillis = atUtcMillis,
+            operationAccess = null
+        )
+
+    override fun selectEffectiveRule(
+        businessId: String,
+        ruleType: PartnerRuleType,
+        atUtcMillis: Long,
+        operationAccess: DatabaseOperationAccess
+    ): PartnerRuleResult<PartnerProgramRule> =
+        selectEffectiveRuleInternal(
+            businessId = businessId,
+            ruleType = ruleType,
+            atUtcMillis = atUtcMillis,
+            operationAccess = operationAccess
+        )
+
+    private fun selectEffectiveRuleInternal(
+        businessId: String,
+        ruleType: PartnerRuleType,
+        atUtcMillis: Long,
+        operationAccess: DatabaseOperationAccess?
     ): PartnerRuleResult<PartnerProgramRule> {
         if (businessId.isBlank()) {
             return PartnerRuleResult.Rejected(
@@ -299,63 +344,65 @@ class RoomPartnerProgramRuleRepository(
             )
         }
 
-        return try {
-            val candidates = ruleDao.listSyncedEffectiveRulesAtSync(
-                businessId = businessId,
-                ruleType = ruleType.name,
-                atUtcMillis = atUtcMillis
-            )
+        return withDbLease(operationAccess) {
+            try {
+                val candidates = ruleDao.listSyncedEffectiveRulesAtSync(
+                    businessId = businessId,
+                    ruleType = ruleType.name,
+                    atUtcMillis = atUtcMillis
+                )
 
-            when {
-                candidates.isEmpty() -> {
-                    val unsynced = ruleDao.listUnsyncedEffectiveRulesAtSync(
-                        businessId = businessId,
-                        ruleType = ruleType.name,
-                        atUtcMillis = atUtcMillis
-                    )
-                    if (unsynced.isNotEmpty()) {
+                when {
+                    candidates.isEmpty() -> {
+                        val unsynced = ruleDao.listUnsyncedEffectiveRulesAtSync(
+                            businessId = businessId,
+                            ruleType = ruleType.name,
+                            atUtcMillis = atUtcMillis
+                        )
+                        if (unsynced.isNotEmpty()) {
+                            PartnerRuleResult.Rejected(
+                                PartnerRuleFailure.UnsyncedEffectiveRuleFound(
+                                    businessId = businessId,
+                                    ruleType = ruleType,
+                                    atUtcMillis = atUtcMillis,
+                                    unsyncedRuleIds = unsynced.map { it.id }
+                                )
+                            )
+                        } else {
+                            PartnerRuleResult.Rejected(
+                                PartnerRuleFailure.NoEffectiveRuleFound(
+                                    businessId = businessId,
+                                    ruleType = ruleType,
+                                    atUtcMillis = atUtcMillis
+                                )
+                            )
+                        }
+                    }
+                    candidates.size > 1 -> {
                         PartnerRuleResult.Rejected(
-                            PartnerRuleFailure.UnsyncedEffectiveRuleFound(
+                            PartnerRuleFailure.AmbiguousEffectiveRules(
                                 businessId = businessId,
                                 ruleType = ruleType,
                                 atUtcMillis = atUtcMillis,
-                                unsyncedRuleIds = unsynced.map { it.id }
-                            )
-                        )
-                    } else {
-                        PartnerRuleResult.Rejected(
-                            PartnerRuleFailure.NoEffectiveRuleFound(
-                                businessId = businessId,
-                                ruleType = ruleType,
-                                atUtcMillis = atUtcMillis
+                                candidateIds = candidates.map { it.id }
                             )
                         )
                     }
-                }
-                candidates.size > 1 -> {
-                    PartnerRuleResult.Rejected(
-                        PartnerRuleFailure.AmbiguousEffectiveRules(
-                            businessId = businessId,
-                            ruleType = ruleType,
-                            atUtcMillis = atUtcMillis,
-                            candidateIds = candidates.map { it.id }
+                    else -> {
+                        val chosen = candidates.single()
+                        verifyStoredRuleIntegrity(
+                            row = chosen,
+                            expectedBusinessId = businessId,
+                            expectedRuleType = ruleType,
+                            atUtcMillis = atUtcMillis
                         )
-                    )
+                    }
                 }
-                else -> {
-                    val chosen = candidates.single()
-                    verifyStoredRuleIntegrity(
-                        row = chosen,
-                        expectedBusinessId = businessId,
-                        expectedRuleType = ruleType,
-                        atUtcMillis = atUtcMillis
-                    )
-                }
+            } catch (e: SQLiteException) {
+                PartnerRuleResult.Rejected(
+                    PartnerRuleFailure.PersistenceRejected("SQLite read failed: ${e.message ?: "error"}")
+                )
             }
-        } catch (e: SQLiteException) {
-            PartnerRuleResult.Rejected(
-                PartnerRuleFailure.PersistenceRejected("SQLite read failed: ${e.message ?: "error"}")
-            )
         }
     }
 
@@ -364,6 +411,20 @@ class RoomPartnerProgramRuleRepository(
         atUtcMillis: Long
     ): PartnerRuleResult<PartnerProgramRule> {
         val effective = when (val selection = selectEffectiveCreditRule(businessId, atUtcMillis)) {
+            is PartnerRuleResult.Verified -> selection.value
+            is PartnerRuleResult.Rejected -> return selection
+        }
+        return creditBusinessValidator.validateCreditRuleForOperation(effective)
+    }
+
+    override fun selectOperationalCreditRule(
+        businessId: String,
+        atUtcMillis: Long,
+        operationAccess: DatabaseOperationAccess
+    ): PartnerRuleResult<PartnerProgramRule> {
+        val effective = when (
+            val selection = selectEffectiveCreditRule(businessId, atUtcMillis, operationAccess)
+        ) {
             is PartnerRuleResult.Verified -> selection.value
             is PartnerRuleResult.Rejected -> return selection
         }
@@ -384,29 +445,31 @@ class RoomPartnerProgramRuleRepository(
                 PartnerRuleFailure.InvalidInput("id", "rule_id must not be blank.")
             )
         }
-        return try {
-            val row = ruleDao.getByIdInBusinessSync(businessId, ruleId)
-                ?: return PartnerRuleResult.Verified(null)
-            val canonicalConfig = when (val res = validateAndCanonicalizeConfig(row.ruleConfig)) {
-                is PartnerRuleResult.Verified -> res.value
-                is PartnerRuleResult.Rejected -> {
-                    return PartnerRuleResult.Rejected(
-                        PartnerRuleFailure.CorruptedCachedRule(row.id, res.failure.reason)
-                    )
+        return withDbLease {
+            try {
+                val row = ruleDao.getByIdInBusinessSync(businessId, ruleId)
+                    ?: return@withDbLease PartnerRuleResult.Verified(null)
+                val canonicalConfig = when (val res = validateAndCanonicalizeConfig(row.ruleConfig)) {
+                    is PartnerRuleResult.Verified -> res.value
+                    is PartnerRuleResult.Rejected -> {
+                        return@withDbLease PartnerRuleResult.Rejected(
+                            PartnerRuleFailure.CorruptedCachedRule(row.id, res.failure.reason)
+                        )
+                    }
                 }
-            }
-            val mapped = row.toDomainOrNull(canonicalConfig)
-                ?: return PartnerRuleResult.Rejected(
-                    PartnerRuleFailure.CorruptedCachedRule(
-                        row.id,
-                        "Corrupted stored rule_type '${row.ruleType}'."
+                val mapped = row.toDomainOrNull(canonicalConfig)
+                    ?: return@withDbLease PartnerRuleResult.Rejected(
+                        PartnerRuleFailure.CorruptedCachedRule(
+                            row.id,
+                            "Corrupted stored rule_type '${row.ruleType}'."
+                        )
                     )
+                PartnerRuleResult.Verified(mapped)
+            } catch (e: SQLiteException) {
+                PartnerRuleResult.Rejected(
+                    PartnerRuleFailure.PersistenceRejected("SQLite read failed: ${e.message ?: "error"}")
                 )
-            PartnerRuleResult.Verified(mapped)
-        } catch (e: SQLiteException) {
-            PartnerRuleResult.Rejected(
-                PartnerRuleFailure.PersistenceRejected("SQLite read failed: ${e.message ?: "error"}")
-            )
+            }
         }
     }
 
@@ -416,32 +479,34 @@ class RoomPartnerProgramRuleRepository(
                 PartnerRuleFailure.InvalidInput("business_id", "business_id must not be blank.")
             )
         }
-        return try {
-            val rows = ruleDao.listByBusinessSync(businessId)
-            val result = mutableListOf<PartnerProgramRule>()
-            for (row in rows) {
-                val canonicalConfig = when (val res = validateAndCanonicalizeConfig(row.ruleConfig)) {
-                    is PartnerRuleResult.Verified -> res.value
-                    is PartnerRuleResult.Rejected -> {
-                        return PartnerRuleResult.Rejected(
-                            PartnerRuleFailure.CorruptedCachedRule(row.id, res.failure.reason)
-                        )
+        return withDbLease {
+            try {
+                val rows = ruleDao.listByBusinessSync(businessId)
+                val result = mutableListOf<PartnerProgramRule>()
+                for (row in rows) {
+                    val canonicalConfig = when (val res = validateAndCanonicalizeConfig(row.ruleConfig)) {
+                        is PartnerRuleResult.Verified -> res.value
+                        is PartnerRuleResult.Rejected -> {
+                            return@withDbLease PartnerRuleResult.Rejected(
+                                PartnerRuleFailure.CorruptedCachedRule(row.id, res.failure.reason)
+                            )
+                        }
                     }
-                }
-                val mapped = row.toDomainOrNull(canonicalConfig)
-                    ?: return PartnerRuleResult.Rejected(
-                        PartnerRuleFailure.CorruptedCachedRule(
-                            row.id,
-                            "Corrupted stored rule_type '${row.ruleType}'."
+                    val mapped = row.toDomainOrNull(canonicalConfig)
+                        ?: return@withDbLease PartnerRuleResult.Rejected(
+                            PartnerRuleFailure.CorruptedCachedRule(
+                                row.id,
+                                "Corrupted stored rule_type '${row.ruleType}'."
+                            )
                         )
-                    )
-                result.add(mapped)
+                    result.add(mapped)
+                }
+                PartnerRuleResult.Verified(result)
+            } catch (e: SQLiteException) {
+                PartnerRuleResult.Rejected(
+                    PartnerRuleFailure.PersistenceRejected("SQLite read failed: ${e.message ?: "error"}")
+                )
             }
-            PartnerRuleResult.Verified(result)
-        } catch (e: SQLiteException) {
-            PartnerRuleResult.Rejected(
-                PartnerRuleFailure.PersistenceRejected("SQLite read failed: ${e.message ?: "error"}")
-            )
         }
     }
 

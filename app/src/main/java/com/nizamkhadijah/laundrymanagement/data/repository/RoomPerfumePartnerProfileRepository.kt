@@ -6,6 +6,8 @@ import android.util.JsonReader
 import android.util.JsonToken
 import com.nizamkhadijah.laundrymanagement.data.local.dao.RepositoryOnlyPartnerDaoWrite
 import com.nizamkhadijah.laundrymanagement.data.local.database.AppDatabase
+import com.nizamkhadijah.laundrymanagement.data.local.database.DatabaseOperationAccess
+import com.nizamkhadijah.laundrymanagement.data.local.database.DatabaseOperationCoordinator
 import com.nizamkhadijah.laundrymanagement.data.local.entity.AuditLogEntity
 import com.nizamkhadijah.laundrymanagement.data.local.entity.PerfumePartnerProfileEntity
 import com.nizamkhadijah.laundrymanagement.domain.license.H2LicenseContract
@@ -46,7 +48,8 @@ class RoomPerfumePartnerProfileRepository(
     private val database: AppDatabase,
     private val syncAuthenticator: PartnerProfileSyncAuthenticator,
     private val clock: PartnerClock = SystemPartnerClock,
-    private val uuidGenerator: () -> String = { UUID.randomUUID().toString() }
+    private val uuidGenerator: () -> String = { UUID.randomUUID().toString() },
+    private val databaseOperationCoordinator: DatabaseOperationCoordinator? = null
 ) : PerfumePartnerProfileRepository {
 
     @OptIn(RepositoryOnlyPartnerDaoWrite::class)
@@ -56,6 +59,18 @@ class RoomPerfumePartnerProfileRepository(
     private val businessDao = database.businessDao()
     private val profileDao = database.perfumePartnerProfileDao()
     private val auditLogDao = database.auditLogDao()
+
+    private inline fun <T> withDbLease(
+        operationAccess: DatabaseOperationAccess? = null,
+        crossinline block: () -> T
+    ): T {
+        val coordinator = databaseOperationCoordinator ?: return block()
+        return if (operationAccess != null) {
+            coordinator.withDatabaseOperationBlocking(operationAccess) { block() }
+        } else {
+            coordinator.withDatabaseOperationBlocking { block() }
+        }
+    }
 
     @OptIn(RepositoryOnlyPartnerDaoWrite::class)
     override fun createPendingProfile(
@@ -910,37 +925,51 @@ class RoomPerfumePartnerProfileRepository(
         }
     }
 
-    override fun getActiveProfile(businessId: String): PartnerProfileResult<PerfumePartnerProfile?> {
+    override fun getActiveProfile(businessId: String): PartnerProfileResult<PerfumePartnerProfile?> =
+        getActiveProfileInternal(businessId = businessId, operationAccess = null)
+
+    override fun getActiveProfile(
+        businessId: String,
+        operationAccess: DatabaseOperationAccess
+    ): PartnerProfileResult<PerfumePartnerProfile?> =
+        getActiveProfileInternal(businessId = businessId, operationAccess = operationAccess)
+
+    private fun getActiveProfileInternal(
+        businessId: String,
+        operationAccess: DatabaseOperationAccess?
+    ): PartnerProfileResult<PerfumePartnerProfile?> {
         if (businessId.isBlank()) {
             return PartnerProfileResult.Rejected(
                 PartnerProfileFailure.InvalidInput("business_id", "business_id must not be blank.")
             )
         }
-        return try {
-            val activeList = profileDao.listActiveByBusinessSync(businessId)
-            if (activeList.size > 1) {
-                return PartnerProfileResult.Rejected(
-                    PartnerProfileFailure.ActiveProfileAlreadyExists(
-                        businessId = businessId,
-                        existingActiveProfileId = activeList.first().id,
-                        reason = "Invariant violation: ${activeList.size} ACTIVE partner profiles found for business '$businessId'."
+        return withDbLease(operationAccess) {
+            try {
+                val activeList = profileDao.listActiveByBusinessSync(businessId)
+                if (activeList.size > 1) {
+                    return@withDbLease PartnerProfileResult.Rejected(
+                        PartnerProfileFailure.ActiveProfileAlreadyExists(
+                            businessId = businessId,
+                            existingActiveProfileId = activeList.first().id,
+                            reason = "Invariant violation: ${activeList.size} ACTIVE partner profiles found for business '$businessId'."
+                        )
                     )
+                }
+                val single = activeList.firstOrNull()
+                    ?: return@withDbLease PartnerProfileResult.Verified(null)
+                val domain = single.toDomainOrNull()
+                    ?: return@withDbLease PartnerProfileResult.Rejected(
+                        PartnerProfileFailure.InvalidStatus(
+                            single.partnerStatus,
+                            "Corrupted stored partner_status '${single.partnerStatus}'."
+                        )
+                    )
+                PartnerProfileResult.Verified(domain)
+            } catch (e: SQLiteException) {
+                PartnerProfileResult.Rejected(
+                    PartnerProfileFailure.PersistenceRejected("SQLite read failed: ${e.message ?: "error"}")
                 )
             }
-            val single = activeList.firstOrNull()
-                ?: return PartnerProfileResult.Verified(null)
-            val domain = single.toDomainOrNull()
-                ?: return PartnerProfileResult.Rejected(
-                    PartnerProfileFailure.InvalidStatus(
-                        single.partnerStatus,
-                        "Corrupted stored partner_status '${single.partnerStatus}'."
-                    )
-                )
-            PartnerProfileResult.Verified(domain)
-        } catch (e: SQLiteException) {
-            PartnerProfileResult.Rejected(
-                PartnerProfileFailure.PersistenceRejected("SQLite read failed: ${e.message ?: "error"}")
-            )
         }
     }
 
@@ -958,21 +987,23 @@ class RoomPerfumePartnerProfileRepository(
                 PartnerProfileFailure.InvalidInput("id", "profile_id must not be blank.")
             )
         }
-        return try {
-            val row = profileDao.getByIdInBusinessSync(businessId, profileId)
-                ?: return PartnerProfileResult.Verified(null)
-            val domain = row.toDomainOrNull()
-                ?: return PartnerProfileResult.Rejected(
-                    PartnerProfileFailure.InvalidStatus(
-                        row.partnerStatus,
-                        "Corrupted stored partner_status '${row.partnerStatus}'."
+        return withDbLease {
+            try {
+                val row = profileDao.getByIdInBusinessSync(businessId, profileId)
+                    ?: return@withDbLease PartnerProfileResult.Verified(null)
+                val domain = row.toDomainOrNull()
+                    ?: return@withDbLease PartnerProfileResult.Rejected(
+                        PartnerProfileFailure.InvalidStatus(
+                            row.partnerStatus,
+                            "Corrupted stored partner_status '${row.partnerStatus}'."
+                        )
                     )
+                PartnerProfileResult.Verified(domain)
+            } catch (e: SQLiteException) {
+                PartnerProfileResult.Rejected(
+                    PartnerProfileFailure.PersistenceRejected("SQLite read failed: ${e.message ?: "error"}")
                 )
-            PartnerProfileResult.Verified(domain)
-        } catch (e: SQLiteException) {
-            PartnerProfileResult.Rejected(
-                PartnerProfileFailure.PersistenceRejected("SQLite read failed: ${e.message ?: "error"}")
-            )
+            }
         }
     }
 
@@ -991,21 +1022,23 @@ class RoomPerfumePartnerProfileRepository(
                 PartnerProfileFailure.InvalidInput("partner_code", "partner_code must not be blank.")
             )
         }
-        return try {
-            val row = profileDao.getByPartnerCodeSync(businessId, normalizedCode)
-                ?: return PartnerProfileResult.Verified(null)
-            val domain = row.toDomainOrNull()
-                ?: return PartnerProfileResult.Rejected(
-                    PartnerProfileFailure.InvalidStatus(
-                        row.partnerStatus,
-                        "Corrupted stored partner_status '${row.partnerStatus}'."
+        return withDbLease {
+            try {
+                val row = profileDao.getByPartnerCodeSync(businessId, normalizedCode)
+                    ?: return@withDbLease PartnerProfileResult.Verified(null)
+                val domain = row.toDomainOrNull()
+                    ?: return@withDbLease PartnerProfileResult.Rejected(
+                        PartnerProfileFailure.InvalidStatus(
+                            row.partnerStatus,
+                            "Corrupted stored partner_status '${row.partnerStatus}'."
+                        )
                     )
+                PartnerProfileResult.Verified(domain)
+            } catch (e: SQLiteException) {
+                PartnerProfileResult.Rejected(
+                    PartnerProfileFailure.PersistenceRejected("SQLite read failed: ${e.message ?: "error"}")
                 )
-            PartnerProfileResult.Verified(domain)
-        } catch (e: SQLiteException) {
-            PartnerProfileResult.Rejected(
-                PartnerProfileFailure.PersistenceRejected("SQLite read failed: ${e.message ?: "error"}")
-            )
+            }
         }
     }
 
@@ -1015,24 +1048,26 @@ class RoomPerfumePartnerProfileRepository(
                 PartnerProfileFailure.InvalidInput("business_id", "business_id must not be blank.")
             )
         }
-        return try {
-            val rows = profileDao.listByBusinessSync(businessId)
-            val mapped = mutableListOf<PerfumePartnerProfile>()
-            for (row in rows) {
-                val domain = row.toDomainOrNull()
-                    ?: return PartnerProfileResult.Rejected(
-                        PartnerProfileFailure.InvalidStatus(
-                            row.partnerStatus,
-                            "Corrupted stored partner_status '${row.partnerStatus}'."
+        return withDbLease {
+            try {
+                val rows = profileDao.listByBusinessSync(businessId)
+                val mapped = mutableListOf<PerfumePartnerProfile>()
+                for (row in rows) {
+                    val domain = row.toDomainOrNull()
+                        ?: return@withDbLease PartnerProfileResult.Rejected(
+                            PartnerProfileFailure.InvalidStatus(
+                                row.partnerStatus,
+                                "Corrupted stored partner_status '${row.partnerStatus}'."
+                            )
                         )
-                    )
-                mapped.add(domain)
+                    mapped.add(domain)
+                }
+                PartnerProfileResult.Verified(mapped)
+            } catch (e: SQLiteException) {
+                PartnerProfileResult.Rejected(
+                    PartnerProfileFailure.PersistenceRejected("SQLite read failed: ${e.message ?: "error"}")
+                )
             }
-            PartnerProfileResult.Verified(mapped)
-        } catch (e: SQLiteException) {
-            PartnerProfileResult.Rejected(
-                PartnerProfileFailure.PersistenceRejected("SQLite read failed: ${e.message ?: "error"}")
-            )
         }
     }
 
@@ -1041,37 +1076,39 @@ class RoomPerfumePartnerProfileRepository(
         partnerCode: String? = null,
         block: () -> PartnerProfileResult<T>
     ): PartnerProfileResult<T> {
-        return try {
-            database.runInTransaction<PartnerProfileResult<T>> {
-                block()
-            }
-        } catch (e: SQLiteConstraintException) {
-            val msg = e.message.orEmpty()
-            val failure = when {
-                msg.contains("ux_e11_partner_profiles_active_business") ->
-                    PartnerProfileFailure.ActiveProfileAlreadyExists(
-                        businessId = businessId,
-                        existingActiveProfileId = null,
-                        reason = "SQLite unique active partner constraint rejected concurrent ACTIVE profile."
-                    )
-                msg.contains("ux_e11_partner_profiles_business_partner_code") ->
-                    PartnerProfileFailure.DuplicatePartnerCode(
-                        businessId = businessId,
-                        partnerCode = partnerCode.orEmpty(),
-                        reason = "SQLite unique partner_code constraint rejected duplicate partner_code."
-                    )
-                else ->
+        return withDbLease {
+            try {
+                database.runInTransaction<PartnerProfileResult<T>> {
+                    block()
+                }
+            } catch (e: SQLiteConstraintException) {
+                val msg = e.message.orEmpty()
+                val failure = when {
+                    msg.contains("ux_e11_partner_profiles_active_business") ->
+                        PartnerProfileFailure.ActiveProfileAlreadyExists(
+                            businessId = businessId,
+                            existingActiveProfileId = null,
+                            reason = "SQLite unique active partner constraint rejected concurrent ACTIVE profile."
+                        )
+                    msg.contains("ux_e11_partner_profiles_business_partner_code") ->
+                        PartnerProfileFailure.DuplicatePartnerCode(
+                            businessId = businessId,
+                            partnerCode = partnerCode.orEmpty(),
+                            reason = "SQLite unique partner_code constraint rejected duplicate partner_code."
+                        )
+                    else ->
+                        PartnerProfileFailure.PersistenceRejected(
+                            "SQLite constraint rejected E11 write: ${e.message ?: "constraint violation"}"
+                        )
+                }
+                PartnerProfileResult.Rejected(failure)
+            } catch (e: SQLiteException) {
+                PartnerProfileResult.Rejected(
                     PartnerProfileFailure.PersistenceRejected(
-                        "SQLite constraint rejected E11 write: ${e.message ?: "constraint violation"}"
+                        "SQLite rejected E11 write: ${e.message ?: "database error"}"
                     )
-            }
-            PartnerProfileResult.Rejected(failure)
-        } catch (e: SQLiteException) {
-            PartnerProfileResult.Rejected(
-                PartnerProfileFailure.PersistenceRejected(
-                    "SQLite rejected E11 write: ${e.message ?: "database error"}"
                 )
-            )
+            }
         }
     }
 

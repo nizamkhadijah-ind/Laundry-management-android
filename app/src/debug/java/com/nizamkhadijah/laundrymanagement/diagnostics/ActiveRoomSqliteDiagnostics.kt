@@ -5,6 +5,9 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import androidx.room.RoomDatabase
 import androidx.sqlite.db.SupportSQLiteDatabase
+import com.nizamkhadijah.laundrymanagement.data.local.database.DatabaseMainThreadAccessException
+import com.nizamkhadijah.laundrymanagement.data.local.database.DatabaseMaintenanceInProgressException
+import com.nizamkhadijah.laundrymanagement.data.local.database.DatabaseOperationCoordinator
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
@@ -67,7 +70,10 @@ internal sealed interface SqliteInspectionResult {
 internal object ActiveRoomSqliteDiagnostics {
     const val SQLITE_VERSION_QUERY = "SELECT sqlite_version();"
 
-    fun inspect(databaseProvider: () -> RoomDatabase?): SqliteInspectionResult {
+    fun inspect(
+        databaseOperationCoordinator: DatabaseOperationCoordinator? = null,
+        databaseProvider: () -> RoomDatabase?
+    ): SqliteInspectionResult {
         val roomDatabase = try {
             databaseProvider()
         } catch (t: Throwable) {
@@ -88,24 +94,50 @@ internal object ActiveRoomSqliteDiagnostics {
 
         val dbName = runCatching { roomDatabase.openHelper.databaseName }.getOrNull()
 
-        val readableDatabase = try {
-            roomDatabase.openHelper.readableDatabase
-        } catch (t: Throwable) {
-            if (t is CancellationException) throw t
-            return SqliteInspectionResult.Failed(
-                errorMessage = formatThrowableError(
-                    prefix = "Database belum berhasil dibuka",
-                    throwable = t
-                ),
-                databaseName = dbName,
-                isOpen = false
+        fun inspectUnderConnection(): SqliteInspectionResult {
+            val readableDatabase = try {
+                roomDatabase.openHelper.readableDatabase
+            } catch (t: Throwable) {
+                if (t is CancellationException) throw t
+                return SqliteInspectionResult.Failed(
+                    errorMessage = formatThrowableError(
+                        prefix = "Database belum berhasil dibuka",
+                        throwable = t
+                    ),
+                    databaseName = dbName,
+                    isOpen = false
+                )
+            }
+
+            return inspectSupportDatabase(
+                db = readableDatabase,
+                databaseName = dbName
             )
         }
 
-        return inspectSupportDatabase(
-            db = readableDatabase,
-            databaseName = dbName
-        )
+        if (databaseOperationCoordinator == null) {
+            return inspectUnderConnection()
+        }
+
+        return try {
+            databaseOperationCoordinator.withDatabaseOperationBlocking {
+                inspectUnderConnection()
+            }
+        } catch (ce: CancellationException) {
+            throw ce
+        } catch (_: DatabaseMaintenanceInProgressException) {
+            SqliteInspectionResult.Failed(
+                errorMessage = "Diagnostik SQLite ditolak sementara karena maintenance/backup database sedang berlangsung.",
+                databaseName = dbName,
+                isOpen = null
+            )
+        } catch (_: DatabaseMainThreadAccessException) {
+            SqliteInspectionResult.Failed(
+                errorMessage = "Diagnostik SQLite blocking tidak boleh dijalankan pada main thread.",
+                databaseName = dbName,
+                isOpen = null
+            )
+        }
     }
 
     internal fun inspectSupportDatabase(
@@ -273,7 +305,8 @@ internal object ActiveRoomSqliteDiagnostics {
 
 internal class SqliteDiagnosticsViewModel(
     private val databaseProvider: () -> RoomDatabase?,
-    private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO
+    private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
+    private val databaseOperationCoordinatorProvider: () -> DatabaseOperationCoordinator? = { null }
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(SqliteDiagnosticsUiState())
@@ -306,7 +339,10 @@ internal class SqliteDiagnosticsViewModel(
         activeCheckJob = viewModelScope.launch {
             val result = try {
                 withContext(ioDispatcher) {
-                    ActiveRoomSqliteDiagnostics.inspect(databaseProvider)
+                    ActiveRoomSqliteDiagnostics.inspect(
+                        databaseProvider = databaseProvider,
+                        databaseOperationCoordinator = databaseOperationCoordinatorProvider()
+                    )
                 }
             } catch (ce: CancellationException) {
                 throw ce
@@ -346,13 +382,15 @@ internal class SqliteDiagnosticsViewModel(
 
     class Factory(
         private val databaseProvider: () -> RoomDatabase?,
-        private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO
+        private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
+        private val databaseOperationCoordinatorProvider: () -> DatabaseOperationCoordinator? = { null }
     ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T {
             return SqliteDiagnosticsViewModel(
                 databaseProvider = databaseProvider,
-                ioDispatcher = ioDispatcher
+                ioDispatcher = ioDispatcher,
+                databaseOperationCoordinatorProvider = databaseOperationCoordinatorProvider
             ) as T
         }
     }

@@ -3,6 +3,7 @@ package com.nizamkhadijah.laundrymanagement.debuglicense
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import com.nizamkhadijah.laundrymanagement.data.local.database.AppDatabase
+import com.nizamkhadijah.laundrymanagement.data.local.database.DatabaseOperationCoordinator
 import com.nizamkhadijah.laundrymanagement.domain.license.AppPinnedPublicKeyRegistry
 import com.nizamkhadijah.laundrymanagement.domain.license.H2JcsCanonicalizer
 import com.nizamkhadijah.laundrymanagement.domain.license.H2LicenseVerificationService
@@ -44,6 +45,7 @@ internal object DebugH2LicenseFeature {
         onLicenseStateChanged: () -> Unit,
         onClose: () -> Unit,
         onUserInteraction: () -> Unit = {},
+        databaseOperationCoordinatorProvider: () -> DatabaseOperationCoordinator? = { null },
         ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
         modifier: Modifier = Modifier
     ) {

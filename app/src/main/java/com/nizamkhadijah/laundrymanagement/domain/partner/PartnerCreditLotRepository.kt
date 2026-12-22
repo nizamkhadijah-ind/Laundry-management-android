@@ -1,5 +1,7 @@
 package com.nizamkhadijah.laundrymanagement.domain.partner
 
+import com.nizamkhadijah.laundrymanagement.data.local.database.DatabaseOperationAccess
+
 /**
  * Domain repository boundary for E13 `partner_credit_lots` (DEC-143).
  *
@@ -29,6 +31,18 @@ interface PartnerCreditLotRepository {
         atUtcMillis: Long
     ): E13CreditLotResult<PartnerCreditLot>
 
+    fun selectNextEligibleFefoLot(
+        businessId: String,
+        partnerProfileId: String,
+        atUtcMillis: Long,
+        operationAccess: DatabaseOperationAccess
+    ): E13CreditLotResult<PartnerCreditLot> =
+        selectNextEligibleFefoLot(
+            businessId = businessId,
+            partnerProfileId = partnerProfileId,
+            atUtcMillis = atUtcMillis
+        )
+
     fun consumeOneCreditInActiveTx(
         businessId: String,
         partnerProfileId: String,
@@ -40,6 +54,13 @@ interface PartnerCreditLotRepository {
         businessId: String,
         lotId: String
     ): E13CreditLotResult<PartnerCreditLot?>
+
+    fun getLotById(
+        businessId: String,
+        lotId: String,
+        operationAccess: DatabaseOperationAccess
+    ): E13CreditLotResult<PartnerCreditLot?> =
+        getLotById(businessId = businessId, lotId = lotId)
 
     fun getLotByGrantReference(
         businessId: String,

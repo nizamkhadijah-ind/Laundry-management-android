@@ -561,8 +561,13 @@ class OrderCreationRepositoryImpl internal constructor(
             H2OrderCreateMode.UNLIMITED -> null
             H2OrderCreateMode.PARTNER_CREDIT -> {
                 // Validate E11 ACTIVE partner profile, E12 operational CREDIT rule, and E13 FEFO lot
-                // BEFORE any mutation.
-                val activeProfile = when (val e11 = perfumePartnerProfileRepository.getActiveProfile(business.id)) {
+                // BEFORE any mutation while inheriting caller-held coordinator lease.
+                val activeProfile = when (
+                    val e11 = perfumePartnerProfileRepository.getActiveProfile(
+                        businessId = business.id,
+                        operationAccess = operationAccess
+                    )
+                ) {
                     is PartnerProfileResult.Verified -> e11.value
                         ?: return OrderCreationResult.EntitlementFailure(
                             reason = OrderEntitlementFailureReason.PARTNER_PROFILE_MISSING,
@@ -574,7 +579,8 @@ class OrderCreationRepositoryImpl internal constructor(
                 when (
                     val e12 = partnerProgramRuleRepository.selectOperationalCreditRule(
                         businessId = business.id,
-                        atUtcMillis = nowUtcMillis
+                        atUtcMillis = nowUtcMillis,
+                        operationAccess = operationAccess
                     )
                 ) {
                     is PartnerRuleResult.Verified -> Unit
@@ -585,7 +591,8 @@ class OrderCreationRepositoryImpl internal constructor(
                     val e13 = partnerCreditLotRepository.selectNextEligibleFefoLot(
                         businessId = business.id,
                         partnerProfileId = activeProfile.id,
-                        atUtcMillis = nowUtcMillis
+                        atUtcMillis = nowUtcMillis,
+                        operationAccess = operationAccess
                     )
                 ) {
                     is E13CreditLotResult.Verified -> e13.value

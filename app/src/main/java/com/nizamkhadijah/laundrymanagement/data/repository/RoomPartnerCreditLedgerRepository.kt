@@ -4,6 +4,8 @@ import android.database.sqlite.SQLiteConstraintException
 import android.database.sqlite.SQLiteException
 import com.nizamkhadijah.laundrymanagement.data.local.dao.RepositoryOnlyCreditLedgerDaoWrite
 import com.nizamkhadijah.laundrymanagement.data.local.database.AppDatabase
+import com.nizamkhadijah.laundrymanagement.data.local.database.DatabaseOperationAccess
+import com.nizamkhadijah.laundrymanagement.data.local.database.DatabaseOperationCoordinator
 import com.nizamkhadijah.laundrymanagement.data.local.entity.PartnerCreditLotEntity
 import com.nizamkhadijah.laundrymanagement.data.local.entity.PartnerCreditTransactionEntity
 import com.nizamkhadijah.laundrymanagement.data.local.entity.PartnerCreditUsageAllocationEntity
@@ -57,7 +59,8 @@ class RoomPartnerCreditLedgerRepository(
     private val database: AppDatabase,
     private val grantVerifier: PartnerCreditGrantVerifier,
     private val eligibilityEvaluator: PartnerCreditLotEligibilityEvaluator =
-        DefaultPartnerCreditLotEligibilityEvaluator()
+        DefaultPartnerCreditLotEligibilityEvaluator(),
+    private val databaseOperationCoordinator: DatabaseOperationCoordinator? = null
 ) : PartnerCreditLedgerRepository {
 
     @OptIn(RepositoryOnlyCreditLedgerDaoWrite::class)
@@ -69,6 +72,18 @@ class RoomPartnerCreditLedgerRepository(
     private val orderReferenceDao = database.orderReferenceDao()
     private val txDao = database.partnerCreditTransactionDao()
     private val allocDao = database.partnerCreditUsageAllocationDao()
+
+    private inline fun <T> withDbLease(
+        operationAccess: DatabaseOperationAccess? = null,
+        crossinline block: () -> T
+    ): T {
+        val coordinator = databaseOperationCoordinator ?: return block()
+        return if (operationAccess != null) {
+            coordinator.withDatabaseOperationBlocking(operationAccess) { block() }
+        } else {
+            coordinator.withDatabaseOperationBlocking { block() }
+        }
+    }
 
     @OptIn(RepositoryOnlyCreditLedgerDaoWrite::class)
     override fun recordUseTransactionInActiveTx(
@@ -678,6 +693,20 @@ class RoomPartnerCreditLedgerRepository(
     override fun getUseTransactionByOrder(
         businessId: String,
         orderId: String
+    ): E14E15LedgerResult<PartnerCreditTransaction?> =
+        getUseTransactionByOrderInternal(businessId = businessId, orderId = orderId, operationAccess = null)
+
+    override fun getUseTransactionByOrder(
+        businessId: String,
+        orderId: String,
+        operationAccess: DatabaseOperationAccess
+    ): E14E15LedgerResult<PartnerCreditTransaction?> =
+        getUseTransactionByOrderInternal(businessId = businessId, orderId = orderId, operationAccess = operationAccess)
+
+    private fun getUseTransactionByOrderInternal(
+        businessId: String,
+        orderId: String,
+        operationAccess: DatabaseOperationAccess?
     ): E14E15LedgerResult<PartnerCreditTransaction?> {
         if (businessId.isBlank()) {
             return E14E15LedgerResult.Rejected(
@@ -689,7 +718,9 @@ class RoomPartnerCreditLedgerRepository(
                 E14E15LedgerFailure.InvalidInput("order_id", "order_id must not be blank.")
             )
         }
-        val entity = txDao.getUseByOrderSync(businessId, orderId) ?: return E14E15LedgerResult.Verified(null)
+        val entity = withDbLease(operationAccess) {
+            txDao.getUseByOrderSync(businessId, orderId)
+        } ?: return E14E15LedgerResult.Verified(null)
         val domain = entity.toM3UseDomainOrNull()
             ?: return E14E15LedgerResult.Rejected(
                 E14E15LedgerFailure.CorruptedLedgerRecord(
@@ -714,8 +745,9 @@ class RoomPartnerCreditLedgerRepository(
                 E14E15LedgerFailure.InvalidInput("transaction_id", "transaction_id must not be blank.")
             )
         }
-        val entity = txDao.getByIdInBusinessSync(businessId, transactionId)
-            ?: return E14E15LedgerResult.Verified(null)
+        val entity = withDbLease {
+            txDao.getByIdInBusinessSync(businessId, transactionId)
+        } ?: return E14E15LedgerResult.Verified(null)
         val domain = entity.toM3UseDomainOrNull()
             ?: return E14E15LedgerResult.Rejected(
                 E14E15LedgerFailure.CorruptedLedgerRecord(
@@ -740,7 +772,9 @@ class RoomPartnerCreditLedgerRepository(
                 E14E15LedgerFailure.InvalidInput("partner_profile_id", "partner_profile_id must not be blank.")
             )
         }
-        val rows = txDao.listByPartnerSync(businessId, partnerProfileId)
+        val rows = withDbLease {
+            txDao.listByPartnerSync(businessId, partnerProfileId)
+        }
         val mapped = ArrayList<PartnerCreditTransaction>(rows.size)
         for (row in rows) {
             val domain = row.toM3UseDomainOrNull()
@@ -758,6 +792,20 @@ class RoomPartnerCreditLedgerRepository(
     override fun getAllocationByOrder(
         businessId: String,
         orderId: String
+    ): E14E15LedgerResult<PartnerCreditUsageAllocation?> =
+        getAllocationByOrderInternal(businessId = businessId, orderId = orderId, operationAccess = null)
+
+    override fun getAllocationByOrder(
+        businessId: String,
+        orderId: String,
+        operationAccess: DatabaseOperationAccess
+    ): E14E15LedgerResult<PartnerCreditUsageAllocation?> =
+        getAllocationByOrderInternal(businessId = businessId, orderId = orderId, operationAccess = operationAccess)
+
+    private fun getAllocationByOrderInternal(
+        businessId: String,
+        orderId: String,
+        operationAccess: DatabaseOperationAccess?
     ): E14E15LedgerResult<PartnerCreditUsageAllocation?> {
         if (businessId.isBlank()) {
             return E14E15LedgerResult.Rejected(
@@ -769,7 +817,9 @@ class RoomPartnerCreditLedgerRepository(
                 E14E15LedgerFailure.InvalidInput("order_id", "order_id must not be blank.")
             )
         }
-        val entity = allocDao.getByOrderSync(businessId, orderId) ?: return E14E15LedgerResult.Verified(null)
+        val entity = withDbLease(operationAccess) {
+            allocDao.getByOrderSync(businessId, orderId)
+        } ?: return E14E15LedgerResult.Verified(null)
         val domain = entity.toDomainOrNull()
             ?: return E14E15LedgerResult.Rejected(
                 E14E15LedgerFailure.CorruptedLedgerRecord(
@@ -794,8 +844,9 @@ class RoomPartnerCreditLedgerRepository(
                 E14E15LedgerFailure.InvalidInput("credit_transaction_id", "credit_transaction_id must not be blank.")
             )
         }
-        val entity = allocDao.getByTransactionSync(businessId, creditTransactionId)
-            ?: return E14E15LedgerResult.Verified(null)
+        val entity = withDbLease {
+            allocDao.getByTransactionSync(businessId, creditTransactionId)
+        } ?: return E14E15LedgerResult.Verified(null)
         val domain = entity.toDomainOrNull()
             ?: return E14E15LedgerResult.Rejected(
                 E14E15LedgerFailure.CorruptedLedgerRecord(
@@ -820,8 +871,9 @@ class RoomPartnerCreditLedgerRepository(
                 E14E15LedgerFailure.InvalidInput("allocation_id", "allocation_id must not be blank.")
             )
         }
-        val entity = allocDao.getByIdInBusinessSync(businessId, allocationId)
-            ?: return E14E15LedgerResult.Verified(null)
+        val entity = withDbLease {
+            allocDao.getByIdInBusinessSync(businessId, allocationId)
+        } ?: return E14E15LedgerResult.Verified(null)
         val domain = entity.toDomainOrNull()
             ?: return E14E15LedgerResult.Rejected(
                 E14E15LedgerFailure.CorruptedLedgerRecord(
@@ -835,6 +887,24 @@ class RoomPartnerCreditLedgerRepository(
     override fun sumAllocatedCreditsForLot(
         businessId: String,
         creditLotId: String
+    ): E14E15LedgerResult<Long> =
+        sumAllocatedCreditsForLotInternal(businessId = businessId, creditLotId = creditLotId, operationAccess = null)
+
+    override fun sumAllocatedCreditsForLot(
+        businessId: String,
+        creditLotId: String,
+        operationAccess: DatabaseOperationAccess
+    ): E14E15LedgerResult<Long> =
+        sumAllocatedCreditsForLotInternal(
+            businessId = businessId,
+            creditLotId = creditLotId,
+            operationAccess = operationAccess
+        )
+
+    private fun sumAllocatedCreditsForLotInternal(
+        businessId: String,
+        creditLotId: String,
+        operationAccess: DatabaseOperationAccess?
     ): E14E15LedgerResult<Long> {
         if (businessId.isBlank()) {
             return E14E15LedgerResult.Rejected(
@@ -846,7 +916,10 @@ class RoomPartnerCreditLedgerRepository(
                 E14E15LedgerFailure.InvalidInput("credit_lot_id", "credit_lot_id must not be blank.")
             )
         }
-        return E14E15LedgerResult.Verified(allocDao.sumAllocatedCreditsForLotSync(businessId, creditLotId))
+        val sum = withDbLease(operationAccess) {
+            allocDao.sumAllocatedCreditsForLotSync(businessId, creditLotId)
+        }
+        return E14E15LedgerResult.Verified(sum)
     }
 
     private fun verifyPreCommitCardinalityInternal(

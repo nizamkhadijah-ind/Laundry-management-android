@@ -96,6 +96,7 @@ fun MoreScreen(
     onOpenEmployeeManagement: () -> Unit = {},
     onOpenOnboardingProgress: () -> Unit = {},
     onOpenServiceCatalog: () -> Unit = {},
+    onOpenBackupRestore: () -> Unit = {},
     onOpenSqliteDiagnostics: () -> Unit = {},
     onOpenDeveloperTools: () -> Unit = {},
     modifier: Modifier = Modifier
@@ -179,6 +180,9 @@ fun MoreScreen(
                                 OwnerOnboardingProgressGroup(
                                     onOpenOnboardingProgress = onOpenOnboardingProgress
                                 )
+                                OwnerBackupRestoreGroup(
+                                    onOpenBackupRestore = onOpenBackupRestore
+                                )
                             }
                             AutoLockPolicyGroup(
                                 activeUser = activeUser,
@@ -214,6 +218,11 @@ fun MoreScreen(
                     item(key = "owner_onboarding_progress_group") {
                         OwnerOnboardingProgressGroup(
                             onOpenOnboardingProgress = onOpenOnboardingProgress
+                        )
+                    }
+                    item(key = "owner_backup_restore_group") {
+                        OwnerBackupRestoreGroup(
+                            onOpenBackupRestore = onOpenBackupRestore
                         )
                     }
                 }
@@ -912,6 +921,80 @@ private fun TeamPartnerModuleGroup() {
 }
 
 @Composable
+private fun OwnerBackupRestoreGroup(
+    onOpenBackupRestore: () -> Unit
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        SectionHeader(
+            title = stringResource(R.string.more_group_backup_title),
+            trailingLabel = stringResource(R.string.more_autolock_owner_only_badge)
+        )
+        Card(
+            onClick = onOpenBackupRestore,
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 64.dp)
+                .minimumInteractiveComponentSize()
+                .testTag("more_backup_restore_button"),
+            shape = MaterialTheme.shapes.medium,
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f))
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Surface(
+                    shape = MaterialTheme.shapes.small,
+                    color = MaterialTheme.colorScheme.primaryContainer,
+                    modifier = Modifier.size(40.dp)
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = Icons.Outlined.Backup,
+                            contentDescription = stringResource(R.string.more_item_backup_restore_title),
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                }
+
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
+                    Text(
+                        text = stringResource(R.string.more_item_backup_restore_title),
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Text(
+                        text = stringResource(R.string.more_item_backup_restore_desc),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+
+                StatusIndicator(
+                    label = stringResource(R.string.more_item_backup_restore_badge),
+                    tone = StatusTone.INFO
+                )
+
+                Icon(
+                    imageVector = Icons.AutoMirrored.Outlined.KeyboardArrowRight,
+                    contentDescription = stringResource(R.string.more_item_backup_restore_title),
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(20.dp)
+                )
+            }
+        }
+    }
+}
+
+@Composable
 private fun BusinessSettingsGroup() {
     ModuleGroupCard(
         groupTitle = stringResource(R.string.more_group_settings),
@@ -920,11 +1003,6 @@ private fun BusinessSettingsGroup() {
                 icon = Icons.Outlined.Storefront,
                 title = stringResource(R.string.more_item_business_profile),
                 description = stringResource(R.string.more_item_business_profile_desc)
-            ),
-            ModuleRowSpec(
-                icon = Icons.Outlined.Backup,
-                title = stringResource(R.string.more_item_device_backup),
-                description = stringResource(R.string.more_item_device_backup_desc)
             )
         )
     )
