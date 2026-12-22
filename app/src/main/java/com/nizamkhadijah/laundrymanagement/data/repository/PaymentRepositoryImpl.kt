@@ -72,6 +72,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.transformWhile
 import kotlinx.coroutines.sync.Mutex
@@ -1812,86 +1813,83 @@ class PaymentRepositoryImpl internal constructor(
         }
         val pinnedBusinessId = lease.session.businessId.trim()
         try {
-            val initialFailure = withContext(ioDispatcher) {
-                coroutineContext.ensureActive()
-                databaseOperationCoordinator.withDatabaseOperation {
-                    coroutineContext.ensureActive()
-                    authorizeObservationStepSync(
-                        lease = lease,
-                        pinnedBusinessId = pinnedBusinessId,
-                        requestedBusinessId = requestedBusinessId
-                    )
-                }
-            }
-            if (initialFailure != null) {
-                emit(initialFailure)
-                return@flow
-            }
-
             emitAll(
-                daoFlowFactory(pinnedBusinessId)
-                    .map { entities ->
-                        withContext(ioDispatcher) {
+                databaseOperationCoordinator.observeDatabaseFlow {
+                    flow {
+                        val initialFailure = withContext(ioDispatcher) {
                             coroutineContext.ensureActive()
-                            val failure = databaseOperationCoordinator.withDatabaseOperation {
-                                coroutineContext.ensureActive()
-                                authorizeObservationStepSync(
-                                    lease = lease,
-                                    pinnedBusinessId = pinnedBusinessId,
-                                    requestedBusinessId = requestedBusinessId
-                                )
-                            }
-                            if (failure != null) {
-                                failure
-                            } else {
-                                val mapped = entities.map(mapper)
-                                observationCheckpointHook.onCheckpoint(
-                                    PaymentObservationCheckpoint.AFTER_MAP_AUTH_CHECK
-                                )
-                                PaymentReadResult.Success(mapped)
-                            }
+                            authorizeObservationStepSync(
+                                lease = lease,
+                                pinnedBusinessId = pinnedBusinessId,
+                                requestedBusinessId = requestedBusinessId
+                            )
                         }
-                    }
-                    .catch { throwable ->
-                        if (throwable is CancellationException) throw throwable
-                        if (throwable is DatabaseMaintenanceInProgressException) throw throwable
-                        emit(
-                            when (throwable) {
-                                is SQLiteException -> PaymentReadResult.DatabaseFailure(
-                                    "Gagal membaca data pembayaran dari basis data."
-                                )
-                                else -> PaymentReadResult.DatabaseFailure(
-                                    "Terjadi kesalahan saat mengamati data pembayaran."
-                                )
-                            }
-                        )
-                    }
-                    .transformWhile { candidate ->
-                        coroutineContext.ensureActive()
-                        val finalResult = if (candidate is PaymentReadResult.Success) {
-                            val preEmitFailure = withContext(ioDispatcher) {
-                                coroutineContext.ensureActive()
-                                databaseOperationCoordinator.withDatabaseOperation {
-                                    coroutineContext.ensureActive()
-                                    authorizeObservationStepSync(
-                                        lease = lease,
-                                        pinnedBusinessId = pinnedBusinessId,
-                                        requestedBusinessId = requestedBusinessId
+                        if (initialFailure != null) {
+                            emit(initialFailure)
+                            return@flow
+                        }
+
+                        emitAll(
+                            daoFlowFactory(pinnedBusinessId)
+                                .map { entities ->
+                                    withContext(ioDispatcher) {
+                                        coroutineContext.ensureActive()
+                                        val failure = authorizeObservationStepSync(
+                                            lease = lease,
+                                            pinnedBusinessId = pinnedBusinessId,
+                                            requestedBusinessId = requestedBusinessId
+                                        )
+                                        if (failure != null) {
+                                            failure
+                                        } else {
+                                            val mapped = entities.map(mapper)
+                                            observationCheckpointHook.onCheckpoint(
+                                                PaymentObservationCheckpoint.AFTER_MAP_AUTH_CHECK
+                                            )
+                                            PaymentReadResult.Success(mapped)
+                                        }
+                                    }
+                                }
+                                .catch { throwable ->
+                                    if (throwable is CancellationException) throw throwable
+                                    if (throwable is DatabaseMaintenanceInProgressException) throw throwable
+                                    emit(
+                                        when (throwable) {
+                                            is SQLiteException -> PaymentReadResult.DatabaseFailure(
+                                                "Gagal membaca data pembayaran dari basis data."
+                                            )
+                                            else -> PaymentReadResult.DatabaseFailure(
+                                                "Terjadi kesalahan saat mengamati data pembayaran."
+                                            )
+                                        }
                                     )
                                 }
-                            }
-                            if (preEmitFailure != null) {
-                                preEmitFailure
-                            } else {
-                                lease.invalidationReasonOrNull()?.toFlowAuthFailure(pinnedBusinessId)
-                                    ?: candidate
-                            }
-                        } else {
-                            candidate
-                        }
-                        emit(finalResult)
-                        finalResult is PaymentReadResult.Success
+                                .transformWhile { candidate ->
+                                    coroutineContext.ensureActive()
+                                    val finalResult = if (candidate is PaymentReadResult.Success) {
+                                        val preEmitFailure = withContext(ioDispatcher) {
+                                            coroutineContext.ensureActive()
+                                            authorizeObservationStepSync(
+                                                lease = lease,
+                                                pinnedBusinessId = pinnedBusinessId,
+                                                requestedBusinessId = requestedBusinessId
+                                            )
+                                        }
+                                        if (preEmitFailure != null) {
+                                            preEmitFailure
+                                        } else {
+                                            lease.invalidationReasonOrNull()?.toFlowAuthFailure(pinnedBusinessId)
+                                                ?: candidate
+                                        }
+                                    } else {
+                                        candidate
+                                    }
+                                    emit(finalResult)
+                                    finalResult is PaymentReadResult.Success
+                                }
+                        )
                     }
+                }.flowOn(ioDispatcher)
             )
         } catch (e: CancellationException) {
             throw e
