@@ -65,11 +65,15 @@ import com.nizamkhadijah.laundrymanagement.domain.security.InMemoryInstallationI
 import com.nizamkhadijah.laundrymanagement.domain.security.InstallationIdentityStore
 import com.nizamkhadijah.laundrymanagement.domain.security.PinHasher
 import com.nizamkhadijah.laundrymanagement.domain.security.ProcessAuthSessionStore
+import com.nizamkhadijah.laundrymanagement.data.local.dao.LicenseCacheDao
+import java.io.File
 import java.lang.reflect.InvocationTargetException
 import java.security.KeyPair
 import java.util.Collections
+import java.util.UUID
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executor
+import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
@@ -220,13 +224,16 @@ class H2LicenseCoordinatorTest {
                 override fun canonicalize(rawJson: String): H2VerificationResult<ByteArray> {
                     if (captureSql.get()) {
                         eventCounts.add("jcs.canonicalize" to coordinator.activeOperationCount)
+                        assertFalse("jcs.canonicalize must not run inside Room tx", db.inTransaction())
                     }
                     return jcs.canonicalize(rawJson)
                 }
 
                 override fun canonicalizeToString(rawJson: String): H2VerificationResult<String> {
-                    // Note: LicenseCacheDao.persistVerifiedWriteSync invokes canonicalizeToString on
-                    // same-version refreshes inside its @Transaction (existing DAO constraint).
+                    if (captureSql.get()) {
+                        eventCounts.add("jcs.canonicalizeToString" to coordinator.activeOperationCount)
+                        assertFalse("jcs.canonicalizeToString must not run inside Room tx", db.inTransaction())
+                    }
                     return jcs.canonicalizeToString(rawJson)
                 }
             }
@@ -803,6 +810,654 @@ class H2LicenseCoordinatorTest {
             assertTrue(offlineExpired is H2VerificationResult.Rejected)
             assertTrue((offlineExpired as H2VerificationResult.Rejected).failure is H2VerificationFailure.OfflineValidationWindowExpired)
 
+            assertEquals(0, coordinator.activeOperationCount)
+        } finally {
+            db.close()
+        }
+    }
+
+    @Test
+    fun `M6_01B_24_fix_jcs_never_runs_under_db_lease_or_room_tx_even_on_non_canonical_same_version_refresh`() = runBlocking {
+        // Prove structurally that LicenseCacheDao has no H2JcsCanonicalizer dependency/parameter.
+        assertTrue(
+            "LicenseCacheDao methods must not accept H2JcsCanonicalizer",
+            LicenseCacheDao::class.java.declaredMethods.none { method ->
+                method.parameterTypes.any { it == H2JcsCanonicalizer::class.java }
+            }
+        )
+
+        val coordinator = DatabaseOperationCoordinator(isMainThread = { false })
+        val captureSql = AtomicBoolean(false)
+        val sqlActiveCounts = Collections.synchronizedList(mutableListOf<Pair<String, Int>>())
+        val savepointCount = AtomicInteger(0)
+        val jcsObservations = Collections.synchronizedList(mutableListOf<Triple<String, Int, Boolean>>())
+
+        lateinit var db: AppDatabase
+        db = createInMemoryDb { sql ->
+            if (captureSql.get() && !sql.startsWith("PRAGMA", ignoreCase = true)) {
+                sqlActiveCounts.add(sql to coordinator.activeOperationCount)
+                if (sql.contains("SAVEPOINT", ignoreCase = true)) {
+                    savepointCount.incrementAndGet()
+                }
+            }
+        }
+        try {
+            seedBaseBusinessAndCatalog(db)
+            val clockMillis = AtomicLong(baseUtcMillis)
+            val spyJcs = object : H2JcsCanonicalizer {
+                override fun canonicalize(rawJson: String): H2VerificationResult<ByteArray> {
+                    if (captureSql.get()) {
+                        jcsObservations.add(Triple("canonicalize", coordinator.activeOperationCount, db.inTransaction()))
+                    }
+                    return jcs.canonicalize(rawJson)
+                }
+
+                override fun canonicalizeToString(rawJson: String): H2VerificationResult<String> {
+                    if (captureSql.get()) {
+                        jcsObservations.add(Triple("canonicalizeToString", coordinator.activeOperationCount, db.inTransaction()))
+                    }
+                    return jcs.canonicalizeToString(rawJson)
+                }
+            }
+            val spyParser = StrictJsonH2ClaimsParser(spyJcs)
+            val h2 = DefaultH2LicenseVerificationService(
+                strictClaimsParser = spyParser,
+                jcsCanonicalizer = spyJcs,
+                signatureVerifier = EcdsaP256Sha256SignatureVerifier(createRegistry()),
+                claimsValidator = DefaultH2ClaimsValidator(spyParser),
+                offlineValidityEvaluator = DefaultH2OfflineValidityEvaluator(),
+                persistenceBoundary = RoomH2LicensePersistenceBoundary(db, spyJcs, coordinator),
+                clock = H2Clock { clockMillis.get() }
+            )
+
+            // Seed a legacy/non-canonical v1 row via raw SQL (different key ordering & whitespace)
+            val v1Claims = H2TestSigningFixture.buildClaimsJson(
+                businessId = bizId,
+                centralLicenseId = "cl-coord-1",
+                licenseStatus = "ACTIVE",
+                packageCode = "PRO_UNLIMITED",
+                licenseVersion = 1L,
+                issuedAt = baseUtcMillis - 10_000L,
+                validUntil = baseUtcMillis + 60L * 24L * 3600_000L,
+                lastValidatedAt = baseUtcMillis,
+                snapshotJson = """{"schema_version":1,"order_create":{"enabled":true,"mode":"UNLIMITED"}}"""
+            )
+            val v1Sig = H2TestSigningFixture.signRawJson(jcs, keyPair.private, v1Claims)
+            val nonCanonicalSnapshot = """{ "schema_version" : 1 , "order_create" : { "mode" : "UNLIMITED" , "enabled" : true } }"""
+            db.openHelper.writableDatabase.execSQL(
+                """
+                INSERT INTO license_cache (
+                    id, business_id, central_license_id, license_status, package_code,
+                    feature_entitlements_snapshot, license_version, issued_at, valid_until,
+                    last_validated_at, signature_payload, signature_algorithm, signing_key_id,
+                    created_at, updated_at
+                ) VALUES (?, ?, 'cl-coord-1', 'ACTIVE', 'PRO_UNLIMITED', ?, 1, ?, ?, ?, ?, ?, ?, ?, ?)
+                """.trimIndent(),
+                arrayOf<Any>(
+                    "lic-noncanonical-1",
+                    bizId,
+                    nonCanonicalSnapshot,
+                    baseUtcMillis - 10_000L,
+                    baseUtcMillis + 60L * 24L * 3600_000L,
+                    baseUtcMillis,
+                    v1Sig,
+                    H2LicenseContract.SIGNATURE_ALGORITHM_ECDSA_P256_SHA256,
+                    keyId,
+                    baseUtcMillis,
+                    baseUtcMillis
+                )
+            )
+
+            // 1. Same-version refresh against non-canonical existing snapshot must succeed AND run JCS outside lease/tx
+            clockMillis.set(baseUtcMillis + 5_000L)
+            val v1RefreshPayload = createSignedPayload(version = 1L, atMillis = baseUtcMillis + 5_000L).let {
+                // Keep identical issuedAt so only last_validated_at advances
+                val claims = H2TestSigningFixture.buildClaimsJson(
+                    businessId = bizId,
+                    centralLicenseId = "cl-coord-1",
+                    licenseStatus = "ACTIVE",
+                    packageCode = "PRO_UNLIMITED",
+                    licenseVersion = 1L,
+                    issuedAt = baseUtcMillis - 10_000L,
+                    validUntil = baseUtcMillis + 60L * 24L * 3600_000L,
+                    lastValidatedAt = baseUtcMillis + 5_000L,
+                    snapshotJson = """{"schema_version":1,"order_create":{"enabled":true,"mode":"UNLIMITED"}}"""
+                )
+                H2LicenseSignedPayload(
+                    rawClaimsJson = claims,
+                    signaturePayload = H2TestSigningFixture.signRawJson(jcs, keyPair.private, claims),
+                    signatureAlgorithm = H2LicenseContract.SIGNATURE_ALGORITHM_ECDSA_P256_SHA256,
+                    signingKeyId = keyId,
+                    centralLicenseId = "cl-coord-1"
+                )
+            }
+            val provisioning = RoomH2LicenseProvisioningService(
+                database = db,
+                h2LicenseVerificationService = h2,
+                remoteSource = singleRemote(v1RefreshPayload),
+                installationIdentityStore = InMemoryInstallationIdentityStore { "inst-jcs" },
+                isSigningKeyTrustConfigured = { true },
+                databaseOperationCoordinator = coordinator,
+                ioDispatcher = Dispatchers.IO
+            )
+
+            captureSql.set(true)
+            val refreshRes = provisioning.syncLocalBusinessLicense(bizId)
+            captureSql.set(false)
+
+            assertTrue("Expected Provisioned on non-canonical same-version refresh, got $refreshRes", refreshRes is H2LicenseProvisioningResult.Provisioned)
+            assertEquals(baseUtcMillis + 5_000L, db.licenseCacheDao().getByCentralLicenseIdSync(bizId, "cl-coord-1")!!.lastValidatedAt)
+            assertTrue("Expected canonicalizeToString to run", jcsObservations.any { it.first == "canonicalizeToString" })
+            assertTrue(
+                "All JCS calls must execute with activeOperationCount=0 and inTransaction=false, got $jcsObservations",
+                jcsObservations.all { it.second == 0 && !it.third }
+            )
+            assertTrue("All SQL must run under 1 DB lease", sqlActiveCounts.all { it.second == 1 })
+            assertEquals("Zero nested SAVEPOINT transactions allowed", 0, savepointCount.get())
+
+            // 2. Same-version payload mutation (UNLIMITED -> PARTNER_CREDIT) against non-canonical row rejected
+            jcsObservations.clear()
+            clockMillis.set(baseUtcMillis + 6_000L)
+            val mutatedClaims = H2TestSigningFixture.buildClaimsJson(
+                businessId = bizId,
+                centralLicenseId = "cl-coord-1",
+                licenseStatus = "ACTIVE",
+                packageCode = "PRO_UNLIMITED",
+                licenseVersion = 1L,
+                issuedAt = baseUtcMillis - 10_000L,
+                validUntil = baseUtcMillis + 60L * 24L * 3600_000L,
+                lastValidatedAt = baseUtcMillis + 6_000L,
+                snapshotJson = """{"schema_version":1,"order_create":{"enabled":true,"mode":"PARTNER_CREDIT"}}"""
+            )
+            captureSql.set(true)
+            val mutatedRes = withContext(Dispatchers.IO) {
+                h2.verifyAndPersist(
+                    H2LicenseWriteRequest(
+                        businessId = bizId,
+                        centralLicenseId = "cl-coord-1",
+                        rawClaimsJson = mutatedClaims,
+                        signaturePayload = H2TestSigningFixture.signRawJson(jcs, keyPair.private, mutatedClaims),
+                        signatureAlgorithm = H2LicenseContract.SIGNATURE_ALGORITHM_ECDSA_P256_SHA256,
+                        signingKeyId = keyId
+                    )
+                )
+            }
+            captureSql.set(false)
+            assertTrue((mutatedRes as H2VerificationResult.Rejected).failure is H2VerificationFailure.SameVersionPayloadMutation)
+            assertTrue(jcsObservations.all { it.second == 0 && !it.third })
+
+            // 3. Same-version validation timestamp rollback and clock rollback remain rejected
+            val tsRollbackClaims = H2TestSigningFixture.buildClaimsJson(
+                businessId = bizId,
+                centralLicenseId = "cl-coord-1",
+                licenseStatus = "ACTIVE",
+                packageCode = "PRO_UNLIMITED",
+                licenseVersion = 1L,
+                issuedAt = baseUtcMillis - 10_000L,
+                validUntil = baseUtcMillis + 60L * 24L * 3600_000L,
+                lastValidatedAt = baseUtcMillis + 4_000L,
+                snapshotJson = """{"schema_version":1,"order_create":{"enabled":true,"mode":"UNLIMITED"}}"""
+            )
+            val tsRollbackRes = withContext(Dispatchers.IO) {
+                h2.verifyAndPersist(
+                    H2LicenseWriteRequest(
+                        businessId = bizId,
+                        centralLicenseId = "cl-coord-1",
+                        rawClaimsJson = tsRollbackClaims,
+                        signaturePayload = H2TestSigningFixture.signRawJson(jcs, keyPair.private, tsRollbackClaims),
+                        signatureAlgorithm = H2LicenseContract.SIGNATURE_ALGORITHM_ECDSA_P256_SHA256,
+                        signingKeyId = keyId
+                    )
+                )
+            }
+            assertTrue((tsRollbackRes as H2VerificationResult.Rejected).failure is H2VerificationFailure.ValidationTimestampRollback)
+
+            clockMillis.set(baseUtcMillis + 4_000L) // earlier than stored updated_at = baseUtcMillis + 5_000L
+            val clockRollbackClaims = H2TestSigningFixture.buildClaimsJson(
+                businessId = bizId,
+                centralLicenseId = "cl-coord-1",
+                licenseStatus = "ACTIVE",
+                packageCode = "PRO_UNLIMITED",
+                licenseVersion = 1L,
+                issuedAt = baseUtcMillis - 10_000L,
+                validUntil = baseUtcMillis + 60L * 24L * 3600_000L,
+                lastValidatedAt = baseUtcMillis + 5_500L,
+                snapshotJson = """{"schema_version":1,"order_create":{"enabled":true,"mode":"UNLIMITED"}}"""
+            )
+            val clockRollbackRes = withContext(Dispatchers.IO) {
+                h2.verifyAndPersist(
+                    H2LicenseWriteRequest(
+                        businessId = bizId,
+                        centralLicenseId = "cl-coord-1",
+                        rawClaimsJson = clockRollbackClaims,
+                        signaturePayload = H2TestSigningFixture.signRawJson(jcs, keyPair.private, clockRollbackClaims),
+                        signatureAlgorithm = H2LicenseContract.SIGNATURE_ALGORITHM_ECDSA_P256_SHA256,
+                        signingKeyId = keyId
+                    )
+                )
+            }
+            assertTrue((clockRollbackRes as H2VerificationResult.Rejected).failure is H2VerificationFailure.ClockRollbackDetected)
+            assertEquals(0, coordinator.activeOperationCount)
+        } finally {
+            db.close()
+        }
+    }
+
+    @Test
+    fun `M6_01B_24_fix_concurrent_snapshot_change_during_jcs_retry_revalidates_safely`() = runBlocking {
+        val coordinator = DatabaseOperationCoordinator(isMainThread = { false })
+        val db = createInMemoryDb()
+        try {
+            seedBaseBusinessAndCatalog(db)
+            val v1Claims = H2TestSigningFixture.buildClaimsJson(
+                businessId = bizId,
+                centralLicenseId = "cl-coord-1",
+                licenseStatus = "ACTIVE",
+                packageCode = "PRO_UNLIMITED",
+                licenseVersion = 1L,
+                issuedAt = baseUtcMillis - 10_000L,
+                validUntil = baseUtcMillis + 60L * 24L * 3600_000L,
+                lastValidatedAt = baseUtcMillis,
+                snapshotJson = """{"schema_version":1,"order_create":{"enabled":true,"mode":"UNLIMITED"}}"""
+            )
+            val v1Sig = H2TestSigningFixture.signRawJson(jcs, keyPair.private, v1Claims)
+            val nonCanonical1 = """{ "schema_version": 1, "order_create": { "mode": "UNLIMITED", "enabled": true } }"""
+            db.openHelper.writableDatabase.execSQL(
+                """
+                INSERT INTO license_cache (
+                    id, business_id, central_license_id, license_status, package_code,
+                    feature_entitlements_snapshot, license_version, issued_at, valid_until,
+                    last_validated_at, signature_payload, signature_algorithm, signing_key_id,
+                    created_at, updated_at
+                ) VALUES (?, ?, 'cl-coord-1', 'ACTIVE', 'PRO_UNLIMITED', ?, 1, ?, ?, ?, ?, ?, ?, ?, ?)
+                """.trimIndent(),
+                arrayOf<Any>(
+                    "lic-retry-1",
+                    bizId,
+                    nonCanonical1,
+                    baseUtcMillis - 10_000L,
+                    baseUtcMillis + 60L * 24L * 3600_000L,
+                    baseUtcMillis,
+                    v1Sig,
+                    H2LicenseContract.SIGNATURE_ALGORITHM_ECDSA_P256_SHA256,
+                    keyId,
+                    baseUtcMillis,
+                    baseUtcMillis
+                )
+            )
+
+            // When boundary drops out of transaction to canonicalize nonCanonical1, concurrently upgrade
+            // the row to v2 in DB; on Attempt 2, boundary must re-read v2 and reject v1 with VersionRollback.
+            val injectedUpgrade = AtomicBoolean(false)
+            val interceptingJcs = object : H2JcsCanonicalizer {
+                override fun canonicalize(rawJson: String): H2VerificationResult<ByteArray> =
+                    jcs.canonicalize(rawJson)
+
+                override fun canonicalizeToString(rawJson: String): H2VerificationResult<String> {
+                    if (rawJson == nonCanonical1 && injectedUpgrade.compareAndSet(false, true)) {
+                        assertEquals(0, coordinator.activeOperationCount)
+                        assertFalse(db.inTransaction())
+                        db.openHelper.writableDatabase.execSQL(
+                            "UPDATE license_cache SET license_version = 2 WHERE business_id = ? AND central_license_id = 'cl-coord-1'",
+                            arrayOf(bizId)
+                        )
+                    }
+                    return jcs.canonicalizeToString(rawJson)
+                }
+            }
+
+            val h2 = DefaultH2LicenseVerificationService(
+                strictClaimsParser = parser,
+                jcsCanonicalizer = interceptingJcs,
+                signatureVerifier = EcdsaP256Sha256SignatureVerifier(createRegistry()),
+                claimsValidator = DefaultH2ClaimsValidator(parser),
+                offlineValidityEvaluator = DefaultH2OfflineValidityEvaluator(),
+                persistenceBoundary = RoomH2LicensePersistenceBoundary(db, interceptingJcs, coordinator),
+                clock = H2Clock { baseUtcMillis + 5_000L }
+            )
+
+            val refreshClaims = H2TestSigningFixture.buildClaimsJson(
+                businessId = bizId,
+                centralLicenseId = "cl-coord-1",
+                licenseStatus = "ACTIVE",
+                packageCode = "PRO_UNLIMITED",
+                licenseVersion = 1L,
+                issuedAt = baseUtcMillis - 10_000L,
+                validUntil = baseUtcMillis + 60L * 24L * 3600_000L,
+                lastValidatedAt = baseUtcMillis + 5_000L,
+                snapshotJson = """{"schema_version":1,"order_create":{"enabled":true,"mode":"UNLIMITED"}}"""
+            )
+            val res = withContext(Dispatchers.IO) {
+                h2.verifyAndPersist(
+                    H2LicenseWriteRequest(
+                        businessId = bizId,
+                        centralLicenseId = "cl-coord-1",
+                        rawClaimsJson = refreshClaims,
+                        signaturePayload = H2TestSigningFixture.signRawJson(jcs, keyPair.private, refreshClaims),
+                        signatureAlgorithm = H2LicenseContract.SIGNATURE_ALGORITHM_ECDSA_P256_SHA256,
+                        signingKeyId = keyId
+                    )
+                )
+            }
+            assertTrue(injectedUpgrade.get())
+            assertTrue((res as H2VerificationResult.Rejected).failure is H2VerificationFailure.VersionRollback)
+            assertEquals(2L, db.licenseCacheDao().getByCentralLicenseIdSync(bizId, "cl-coord-1")!!.licenseVersion)
+            assertEquals(0, coordinator.activeOperationCount)
+        } finally {
+            db.close()
+        }
+    }
+
+    @Test
+    fun `M6_01B_24_fix_business_status_and_central_id_drift_during_crypto_before_persist_rejected`() = runBlocking {
+        val coordinator = DatabaseOperationCoordinator(isMainThread = { false })
+        val db = createInMemoryDb()
+        try {
+            seedBaseBusinessAndCatalog(db)
+            val payload = createSignedPayload(version = 1L, atMillis = baseUtcMillis)
+
+            // 1. Business suspended AFTER remote fetch returns, DURING signature verification (before persist tx)
+            val mutateDuringCrypto = AtomicBoolean(false)
+            val onVerifyHook = AtomicBoolean(false)
+            val cryptoHookVerifier = object : H2SignatureVerifier {
+                private val real = EcdsaP256Sha256SignatureVerifier(createRegistry())
+                override fun verifyDetachedSignature(
+                    canonicalClaimsBytes: ByteArray,
+                    signaturePayloadBase64Der: String,
+                    signatureAlgorithm: String,
+                    signingKeyId: String
+                ): H2VerificationResult<Unit> {
+                    if (mutateDuringCrypto.compareAndSet(true, false)) {
+                        assertEquals(0, coordinator.activeOperationCount)
+                        db.openHelper.writableDatabase.execSQL(
+                            "UPDATE businesses SET business_status = 'SUSPENDED' WHERE id = '$bizId'"
+                        )
+                    } else if (onVerifyHook.compareAndSet(true, false)) {
+                        assertEquals(0, coordinator.activeOperationCount)
+                        db.openHelper.writableDatabase.execSQL(
+                            "UPDATE businesses SET central_business_id = 'central-drifted-after-fetch' WHERE id = '$bizId'"
+                        )
+                    }
+                    return real.verifyDetachedSignature(
+                        canonicalClaimsBytes,
+                        signaturePayloadBase64Der,
+                        signatureAlgorithm,
+                        signingKeyId
+                    )
+                }
+            }
+            val h2 = DefaultH2LicenseVerificationService(
+                strictClaimsParser = parser,
+                jcsCanonicalizer = jcs,
+                signatureVerifier = cryptoHookVerifier,
+                claimsValidator = DefaultH2ClaimsValidator(parser),
+                offlineValidityEvaluator = DefaultH2OfflineValidityEvaluator(),
+                persistenceBoundary = RoomH2LicensePersistenceBoundary(db, jcs, coordinator),
+                clock = H2Clock { baseUtcMillis }
+            )
+            val provisioning = RoomH2LicenseProvisioningService(
+                database = db,
+                h2LicenseVerificationService = h2,
+                remoteSource = singleRemote(payload),
+                installationIdentityStore = InMemoryInstallationIdentityStore { "inst-atomic-1" },
+                isSigningKeyTrustConfigured = { true },
+                databaseOperationCoordinator = coordinator,
+                ioDispatcher = Dispatchers.IO
+            )
+
+            mutateDuringCrypto.set(true)
+            val suspendRes = provisioning.syncLocalBusinessLicense(bizId)
+            assertTrue("Expected BusinessNotEligible when suspended during crypto, got $suspendRes", suspendRes is H2LicenseProvisioningResult.BusinessNotEligible)
+            assertEquals(0, db.licenseCacheDao().countAll())
+            assertEquals(0, coordinator.activeOperationCount)
+
+            // 2. Restore ACTIVE, then mutate central_business_id AFTER remote fetch, DURING crypto verification
+            db.openHelper.writableDatabase.execSQL(
+                "UPDATE businesses SET business_status = 'ACTIVE', central_business_id = 'central-orig' WHERE id = '$bizId'"
+            )
+            onVerifyHook.set(true)
+            val driftRes = provisioning.syncLocalBusinessLicense(bizId)
+            assertTrue("Expected BusinessNotEligible when central_business_id drifted during crypto, got $driftRes", driftRes is H2LicenseProvisioningResult.BusinessNotEligible)
+            assertEquals(0, db.licenseCacheDao().countAll())
+            assertEquals(0, coordinator.activeOperationCount)
+        } finally {
+            db.close()
+        }
+    }
+
+    @Test
+    fun `M6_01B_24_fix_final_business_revalidation_and_license_persist_are_atomic_and_uninterruptible`() = runBlocking {
+        val dbName = "h2_atomic_reval_${UUID.randomUUID()}.db"
+        val dbFile = context.getDatabasePath(dbName)
+        val coordinator = DatabaseOperationCoordinator(isMainThread = { false })
+        val capturePersistenceTx = AtomicBoolean(false)
+        val persistCommitObserved = AtomicBoolean(false)
+        val capturedSql = Collections.synchronizedList(mutableListOf<Pair<String, Int>>())
+        val orderingEvents = Collections.synchronizedList(mutableListOf<String>())
+        val businessSelectSeenInPersistTx = CountDownLatch(1)
+        val concurrentUpdateFinished = CountDownLatch(1)
+        val writerPool = Executors.newSingleThreadExecutor { runnable ->
+            Thread(runnable, "concurrent-business-writer")
+        }
+
+        lateinit var db: AppDatabase
+        db = Room.databaseBuilder(context, AppDatabase::class.java, dbName)
+            .allowMainThreadQueries()
+            .setQueryExecutor { it.run() }
+            .setTransactionExecutor { it.run() }
+            .addCallback(AppDatabase.constraintCallback)
+            .setQueryCallback(
+                { sql, _ ->
+                    val threadName = Thread.currentThread().name
+                    val isWriterThread = threadName.startsWith("concurrent-business-writer")
+                    if (capturePersistenceTx.get() &&
+                        !persistCommitObserved.get() &&
+                        !isWriterThread &&
+                        !sql.startsWith("PRAGMA", ignoreCase = true) &&
+                        !sql.contains("room_table_modification_log", ignoreCase = true)
+                    ) {
+                        capturedSql.add(sql to coordinator.activeOperationCount)
+                        val trimmed = sql.trim().uppercase()
+                        if (trimmed.startsWith("BEGIN EXCLUSIVE") || trimmed.startsWith("BEGIN IMMEDIATE")) {
+                            orderingEvents.add("persist:BEGIN")
+                        }
+                        if (sql.contains("FROM businesses", ignoreCase = true)) {
+                            orderingEvents.add("persist:SELECT_BUSINESS")
+                            businessSelectSeenInPersistTx.countDown()
+                        }
+                        if (sql.contains("INSERT", ignoreCase = true) && sql.contains("license_cache", ignoreCase = true)) {
+                            orderingEvents.add("persist:INSERT_LICENSE")
+                        }
+                        if (trimmed.startsWith("END TRANSACTION")) {
+                            orderingEvents.add("persist:END_TX")
+                            persistCommitObserved.set(true)
+                        }
+                    }
+                },
+                Executor { it.run() }
+            )
+            .build()
+
+        try {
+            seedBaseBusinessAndCatalog(db)
+            val h2 = createVerificationService(db, coordinator)
+            val payload = createSignedPayload(version = 1L, atMillis = baseUtcMillis)
+            val provisioning = RoomH2LicenseProvisioningService(
+                database = db,
+                h2LicenseVerificationService = h2,
+                remoteSource = object : H2LicenseRemoteSource {
+                    override val isEndpointConfigured: Boolean = true
+                    override suspend fun fetchSignedBusinessLicense(
+                        request: H2LicenseProvisioningRequest
+                    ): H2LicenseRemoteFetchResult {
+                        // Start capturing right before the persistence transaction runs
+                        capturePersistenceTx.set(true)
+                        return H2LicenseRemoteFetchResult.Available(payload)
+                    }
+                },
+                installationIdentityStore = InMemoryInstallationIdentityStore { "inst-atomic-lock" },
+                isSigningKeyTrustConfigured = { true },
+                databaseOperationCoordinator = coordinator,
+                ioDispatcher = Dispatchers.IO
+            )
+
+            // As soon as the final business SELECT executes inside the persistence transaction,
+            // attempt a concurrent business suspension on a separate thread/connection.
+            // Because business SELECT and license_cache INSERT share the SAME Room write
+            // transaction, the concurrent suspension cannot interleave between them.
+            val concurrentSuspendFuture = writerPool.submit {
+                assertTrue(businessSelectSeenInPersistTx.await(5, TimeUnit.SECONDS))
+                orderingEvents.add("writer:BEFORE_UPDATE")
+                db.openHelper.writableDatabase.execSQL(
+                    "UPDATE businesses SET business_status = 'SUSPENDED' WHERE id = ?",
+                    arrayOf(bizId)
+                )
+                orderingEvents.add("writer:AFTER_UPDATE")
+                concurrentUpdateFinished.countDown()
+            }
+
+            val syncRes = provisioning.syncLocalBusinessLicense(bizId)
+            capturePersistenceTx.set(false)
+            assertTrue(concurrentUpdateFinished.await(5, TimeUnit.SECONDS))
+            concurrentSuspendFuture.get()
+
+            assertTrue(
+                "Final business check and license_cache insert must commit atomically before concurrent suspension acquires lock, got $syncRes",
+                syncRes is H2LicenseProvisioningResult.Provisioned
+            )
+
+            val beginTxIndices = capturedSql.mapIndexedNotNull { index, entry ->
+                val trimmed = entry.first.trim().uppercase()
+                if (trimmed.startsWith("BEGIN EXCLUSIVE") || trimmed.startsWith("BEGIN IMMEDIATE")) index else null
+            }
+            val savepoints = capturedSql.filter { it.first.contains("SAVEPOINT", ignoreCase = true) }
+            val businessSelectIndex = capturedSql.indexOfFirst { it.first.contains("FROM businesses", ignoreCase = true) }
+            val licenseInsertIndex = capturedSql.indexOfFirst {
+                it.first.contains("INSERT", ignoreCase = true) && it.first.contains("license_cache", ignoreCase = true)
+            }
+            val endTxIndices = capturedSql.mapIndexedNotNull { index, entry ->
+                if (entry.first.trim().startsWith("END TRANSACTION", ignoreCase = true)) index else null
+            }
+
+            assertTrue(
+                "Expected all persistence SQL to hold exactly 1 DB lease, got $capturedSql",
+                capturedSql.isNotEmpty() && capturedSql.all { it.second == 1 }
+            )
+            assertEquals("Expected single persistence BEGIN transaction in $capturedSql", 1, beginTxIndices.size)
+            assertEquals("Expected zero nested SAVEPOINT transactions in $capturedSql", 0, savepoints.size)
+            assertTrue("Expected business SELECT inside persistence tx in $capturedSql", businessSelectIndex >= 0)
+            assertTrue("Expected license_cache INSERT inside persistence tx in $capturedSql", licenseInsertIndex > businessSelectIndex)
+            assertTrue(
+                "Business SELECT and license_cache INSERT must share the same tx with no END TRANSACTION between them: $capturedSql",
+                endTxIndices.none { it in (businessSelectIndex + 1) until licenseInsertIndex }
+            )
+
+            val insertEventIdx = orderingEvents.indexOf("persist:INSERT_LICENSE")
+            val endTxEventIdx = orderingEvents.indexOf("persist:END_TX")
+            val writerAfterIdx = orderingEvents.indexOf("writer:AFTER_UPDATE")
+            assertTrue(
+                "Concurrent business update must not complete before persistence END_TX commits license_cache: $orderingEvents",
+                insertEventIdx >= 0 && endTxEventIdx > insertEventIdx && writerAfterIdx > endTxEventIdx
+            )
+
+            assertEquals(1, db.licenseCacheDao().countAll())
+            assertEquals(0, coordinator.activeOperationCount)
+
+            // Subsequent sync attempt now observes SUSPENDED atomically and rejects v2 without writing
+            val v2Payload = createSignedPayload(version = 2L, atMillis = baseUtcMillis + 1_000L)
+            val provisioningV2 = RoomH2LicenseProvisioningService(
+                database = db,
+                h2LicenseVerificationService = h2,
+                remoteSource = singleRemote(v2Payload),
+                installationIdentityStore = InMemoryInstallationIdentityStore { "inst-atomic-lock" },
+                isSigningKeyTrustConfigured = { true },
+                databaseOperationCoordinator = coordinator,
+                ioDispatcher = Dispatchers.IO
+            )
+            val v2Res = provisioningV2.syncLocalBusinessLicense(bizId)
+            assertTrue(v2Res is H2LicenseProvisioningResult.BusinessNotEligible)
+            assertEquals(1L, db.licenseCacheDao().getByCentralLicenseIdSync(bizId, "cl-coord-1")!!.licenseVersion)
+            assertEquals(0, coordinator.activeOperationCount)
+        } finally {
+            writerPool.shutdownNow()
+            db.close()
+            dbFile.delete()
+            File("${dbFile.absolutePath}-wal").delete()
+            File("${dbFile.absolutePath}-shm").delete()
+        }
+    }
+
+    @Test
+    fun `M6_01B_24_fix_invalid_license_never_creates_active_entitlement_and_releases_lease_on_failures`() = runBlocking {
+        val coordinator = DatabaseOperationCoordinator(isMainThread = { false })
+        val db = createInMemoryDb()
+        try {
+            seedBaseBusinessAndCatalog(db)
+            val h2 = createVerificationService(db, coordinator)
+            val rogueKey = H2TestSigningFixture.generateP256KeyPair()
+
+            val invalidClaims = H2TestSigningFixture.buildClaimsJson(
+                businessId = bizId,
+                centralLicenseId = "cl-coord-invalid",
+                licenseStatus = "ACTIVE",
+                licenseVersion = 1L,
+                issuedAt = baseUtcMillis - 10_000L,
+                validUntil = baseUtcMillis + 30L * 24L * 3600_000L,
+                lastValidatedAt = baseUtcMillis,
+                snapshotJson = """{"schema_version":1,"order_create":{"enabled":true,"mode":"UNLIMITED"}}"""
+            )
+            val badSigPayload = H2LicenseSignedPayload(
+                rawClaimsJson = invalidClaims,
+                signaturePayload = H2TestSigningFixture.signRawJson(jcs, rogueKey.private, invalidClaims),
+                signatureAlgorithm = H2LicenseContract.SIGNATURE_ALGORITHM_ECDSA_P256_SHA256,
+                signingKeyId = keyId,
+                centralLicenseId = "cl-coord-invalid"
+            )
+            val disabledOrderClaims = H2TestSigningFixture.buildClaimsJson(
+                businessId = bizId,
+                centralLicenseId = "cl-coord-disabled",
+                licenseStatus = "ACTIVE",
+                licenseVersion = 1L,
+                issuedAt = baseUtcMillis - 10_000L,
+                validUntil = baseUtcMillis + 30L * 24L * 3600_000L,
+                lastValidatedAt = baseUtcMillis,
+                snapshotJson = """{"schema_version":1,"order_create":{"enabled":false,"mode":"UNLIMITED"}}"""
+            )
+            val disabledPayload = H2LicenseSignedPayload(
+                rawClaimsJson = disabledOrderClaims,
+                signaturePayload = H2TestSigningFixture.signRawJson(jcs, keyPair.private, disabledOrderClaims),
+                signatureAlgorithm = H2LicenseContract.SIGNATURE_ALGORITHM_ECDSA_P256_SHA256,
+                signingKeyId = keyId,
+                centralLicenseId = "cl-coord-disabled"
+            )
+
+            // 1. Bad signature rejected before write; zero rows and zero active entitlement
+            val badSync = RoomH2LicenseProvisioningService(
+                database = db,
+                h2LicenseVerificationService = h2,
+                remoteSource = singleRemote(badSigPayload),
+                installationIdentityStore = InMemoryInstallationIdentityStore { "inst-inv" },
+                isSigningKeyTrustConfigured = { true },
+                databaseOperationCoordinator = coordinator,
+                ioDispatcher = Dispatchers.IO
+            ).syncLocalBusinessLicense(bizId)
+            assertTrue(badSync is H2LicenseProvisioningResult.Rejected)
+            assertEquals(0, db.licenseCacheDao().countAll())
+            assertTrue(h2.getVerifiedEntitlement(bizId) is H2VerificationResult.Rejected)
+            assertEquals(0, coordinator.activeOperationCount)
+
+            // 2. Disabled order_create persists non-active or rejects without ever producing Provisioned / active entitlement
+            val disabledSync = RoomH2LicenseProvisioningService(
+                database = db,
+                h2LicenseVerificationService = h2,
+                remoteSource = singleRemote(disabledPayload),
+                installationIdentityStore = InMemoryInstallationIdentityStore { "inst-inv-2" },
+                isSigningKeyTrustConfigured = { true },
+                databaseOperationCoordinator = coordinator,
+                ioDispatcher = Dispatchers.IO
+            ).syncLocalBusinessLicense(bizId)
+            assertFalse("Disabled order_create must never produce Provisioned", disabledSync is H2LicenseProvisioningResult.Provisioned)
+            assertTrue(h2.getVerifiedEntitlement(bizId, "cl-coord-disabled") is H2VerificationResult.Rejected)
             assertEquals(0, coordinator.activeOperationCount)
         } finally {
             db.close()

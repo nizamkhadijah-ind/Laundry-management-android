@@ -94,6 +94,11 @@ data class H2ClaimsBindingExpectation(
     val expectedRow: H2ExpectedRowValues? = null
 )
 
+data class H2BusinessEligibilityExpectation(
+    val businessId: String,
+    val expectedCentralBusinessId: String?
+)
+
 data class H2LicenseWriteRequest(
     val businessId: String,
     val centralLicenseId: String? = null,
@@ -102,7 +107,8 @@ data class H2LicenseWriteRequest(
     val signatureAlgorithm: String,
     val signingKeyId: String,
     val expectedRow: H2ExpectedRowValues? = null,
-    val rowIdForInsert: String? = null
+    val rowIdForInsert: String? = null,
+    val businessEligibilityExpectation: H2BusinessEligibilityExpectation? = null
 )
 
 data class VerifiedOrderEntitlement(
@@ -184,6 +190,8 @@ sealed interface H2VerificationFailure {
         val storedLastValidatedAt: Long,
         override val reason: String = "Same-version last_validated_at rollback rejected: incoming=$incomingLastValidatedAt < stored=$storedLastValidatedAt"
     ) : H2VerificationFailure
+
+    data class BusinessNotEligible(override val reason: String) : H2VerificationFailure
 
     data class PersistenceRejected(override val reason: String) : H2VerificationFailure
 

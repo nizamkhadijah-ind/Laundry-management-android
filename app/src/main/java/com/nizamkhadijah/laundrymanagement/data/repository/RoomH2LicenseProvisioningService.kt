@@ -4,6 +4,7 @@ import android.database.sqlite.SQLiteException
 import com.nizamkhadijah.laundrymanagement.data.local.database.AppDatabase
 import com.nizamkhadijah.laundrymanagement.data.local.database.DatabaseMaintenanceInProgressException
 import com.nizamkhadijah.laundrymanagement.data.local.database.DatabaseOperationCoordinator
+import com.nizamkhadijah.laundrymanagement.domain.license.H2BusinessEligibilityExpectation
 import com.nizamkhadijah.laundrymanagement.domain.license.H2LicenseProvisioningRequest
 import com.nizamkhadijah.laundrymanagement.domain.license.H2LicenseProvisioningResult
 import com.nizamkhadijah.laundrymanagement.domain.license.H2LicenseProvisioningService
@@ -31,9 +32,10 @@ import kotlinx.coroutines.withContext
  * - Never writes directly to `license_cache`; all persistence goes through
  *   [H2LicenseVerificationService.verifyAndPersist].
  * - Never holds a [DatabaseOperationCoordinator] lease or Room transaction across
- *   DataStore reads, network/remote source calls, or H2 cryptographic verification.
- * - Revalidates business identity and `ACTIVE` status under a short DB lease after remote fetch
- *   before invoking verification/persistence.
+ *   DataStore reads, network/remote source calls, or H2 cryptographic/JCS verification.
+ * - Revalidates business identity (`business_id`, `central_business_id`) and `ACTIVE` status
+ *   atomically inside the same persistence transaction that writes `license_cache`, after
+ *   cryptographic/JCS verification succeeds outside any DB lease.
  * - Fails closed on missing/invalid/expired/revoked licenses and unconfigured server/key trust.
  */
 class RoomH2LicenseProvisioningService(
@@ -104,59 +106,39 @@ class RoomH2LicenseProvisioningService(
             }
         }
 
-        // Phase 3a: revalidate business identity and ACTIVE status under a short DB lease
-        // before running crypto verification and committing persistence.
-        val revalidatedBusiness = withContext(ioDispatcher) {
-            coroutineContext.ensureActive()
-            databaseOperationCoordinator.withDatabaseOperation {
-                try {
-                    database.businessDao().getBusinessByIdSync(normalizedBusinessId)
-                } catch (_: SQLiteException) {
-                    null
-                }
-            }
-        } ?: return H2LicenseProvisioningResult.BusinessNotEligible(
-            "Usaha lokal '$normalizedBusinessId' tidak lagi tersedia di database perangkat."
-        )
-
-        if (revalidatedBusiness.id != business.id ||
-            revalidatedBusiness.centralBusinessId != business.centralBusinessId
-        ) {
-            return H2LicenseProvisioningResult.BusinessNotEligible(
-                "Identitas usaha lokal berubah selama sinkronisasi lisensi."
-            )
-        }
-
-        if (revalidatedBusiness.businessStatus != BusinessStatus.ACTIVE.name) {
-            return H2LicenseProvisioningResult.BusinessNotEligible(
-                "Usaha '${revalidatedBusiness.businessName}' tidak lagi berstatus ACTIVE."
-            )
-        }
-
         val writeRequest = H2LicenseWriteRequest(
-            businessId = revalidatedBusiness.id,
+            businessId = business.id,
             centralLicenseId = signedPayload.centralLicenseId ?: normalizedCentralLicenseId,
             rawClaimsJson = signedPayload.rawClaimsJson,
             signaturePayload = signedPayload.signaturePayload,
             signatureAlgorithm = signedPayload.signatureAlgorithm,
-            signingKeyId = signedPayload.signingKeyId
+            signingKeyId = signedPayload.signingKeyId,
+            businessEligibilityExpectation = H2BusinessEligibilityExpectation(
+                businessId = business.id,
+                expectedCentralBusinessId = business.centralBusinessId
+            )
         )
 
-        // Phase 3b & 3c: verification service runs parsing/JCS/ECDSA outside DB leases and
-        // acquires DB leases solely inside persistenceBoundary for atomic write & row lookup.
+        // Phase 3: verification service runs parsing/JCS/ECDSA outside DB leases, then
+        // persistenceBoundary revalidates business_id/central_business_id/ACTIVE atomically
+        // inside the same Room write transaction as license_cache persistence.
         return withContext(ioDispatcher) {
             coroutineContext.ensureActive()
             val persisted = when (val writeResult = h2LicenseVerificationService.verifyAndPersist(writeRequest)) {
                 is H2VerificationResult.Verified -> writeResult.value
                 is H2VerificationResult.Rejected -> {
-                    return@withContext H2LicenseProvisioningResult.Rejected(writeResult.failure)
+                    return@withContext when (val failure = writeResult.failure) {
+                        is H2VerificationFailure.BusinessNotEligible ->
+                            H2LicenseProvisioningResult.BusinessNotEligible(failure.reason)
+                        else -> H2LicenseProvisioningResult.Rejected(failure)
+                    }
                 }
             }
 
             coroutineContext.ensureActive()
             when (
                 val entitlementResult = h2LicenseVerificationService.getVerifiedEntitlement(
-                    businessId = revalidatedBusiness.id,
+                    businessId = business.id,
                     centralLicenseId = persisted.centralLicenseId
                 )
             ) {

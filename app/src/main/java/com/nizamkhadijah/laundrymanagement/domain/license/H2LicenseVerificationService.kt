@@ -135,6 +135,13 @@ interface H2LicensePersistenceBoundary {
         nowUtcMillis: Long
     ): H2VerificationResult<LicenseCacheEntity>
 
+    fun persistVerifiedCache(
+        verifiedWrite: VerifiedLicenseWrite,
+        nowUtcMillis: Long,
+        businessEligibilityExpectation: H2BusinessEligibilityExpectation?
+    ): H2VerificationResult<LicenseCacheEntity> =
+        persistVerifiedCache(verifiedWrite = verifiedWrite, nowUtcMillis = nowUtcMillis)
+
     fun readLatestForVerification(
         businessId: String,
         centralLicenseId: String? = null
@@ -191,6 +198,15 @@ class DefaultH2LicenseVerificationService(
 ) : H2LicenseVerificationService {
 
     override fun verifyAndPersist(request: H2LicenseWriteRequest): H2VerificationResult<LicenseCacheEntity> {
+        val expectation = request.businessEligibilityExpectation
+        if (expectation != null && expectation.businessId != request.businessId) {
+            return H2VerificationResult.Rejected(
+                H2VerificationFailure.BusinessIdMismatch(
+                    "Business eligibility expectation '${expectation.businessId}' does not match request '${request.businessId}'."
+                )
+            )
+        }
+
         val nowUtcMillis = clock.nowUtcMillis()
         // All parsing, JCS canonicalization, ECDSA verification, claims binding, and offline
         // validity checks execute BEFORE any DB lease or Room write transaction is opened.
@@ -211,7 +227,8 @@ class DefaultH2LicenseVerificationService(
 
         return persistenceBoundary.persistVerifiedCache(
             verifiedWrite = verifiedWrite,
-            nowUtcMillis = nowUtcMillis
+            nowUtcMillis = nowUtcMillis,
+            businessEligibilityExpectation = expectation
         )
     }
 
