@@ -339,7 +339,8 @@ class AppContainer(context: Context) {
             offlineValidityEvaluator = DefaultH2OfflineValidityEvaluator(),
             persistenceBoundary = RoomH2LicensePersistenceBoundary(
                 database = database,
-                jcsCanonicalizer = h2JcsCanonicalizer
+                jcsCanonicalizer = h2JcsCanonicalizer,
+                databaseOperationCoordinator = databaseOperationCoordinator
             ),
             clock = SystemH2Clock
         )
@@ -355,7 +356,8 @@ class AppContainer(context: Context) {
             h2LicenseVerificationService = h2LicenseVerificationService,
             remoteSource = h2LicenseRemoteSource,
             installationIdentityStore = installationIdentityStore,
-            isSigningKeyTrustConfigured = { appH2PinnedPublicKeyRegistry.isConfigured }
+            isSigningKeyTrustConfigured = { appH2PinnedPublicKeyRegistry.isConfigured },
+            databaseOperationCoordinator = databaseOperationCoordinator
         )
     }
 

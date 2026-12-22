@@ -1,6 +1,7 @@
 package com.nizamkhadijah.laundrymanagement.domain.license
 
 import com.nizamkhadijah.laundrymanagement.data.local.database.AppDatabase
+import com.nizamkhadijah.laundrymanagement.data.local.database.DatabaseOperationCoordinator
 import com.nizamkhadijah.laundrymanagement.data.repository.RoomH2LicensePersistenceBoundary
 import java.security.KeyPair
 import java.security.KeyPairGenerator
@@ -66,6 +67,7 @@ object H2TestSigningFixture {
     fun createVerificationService(
         database: AppDatabase,
         pinnedKeys: Map<String, KeyPair>,
+        databaseOperationCoordinator: DatabaseOperationCoordinator = DatabaseOperationCoordinator(isMainThread = { false }),
         clockMillis: () -> Long
     ): H2LicenseVerificationService {
         val jcs = Rfc8785JcsCanonicalizer()
@@ -81,7 +83,11 @@ object H2TestSigningFixture {
             signatureVerifier = EcdsaP256Sha256SignatureVerifier(registry),
             claimsValidator = DefaultH2ClaimsValidator(parser),
             offlineValidityEvaluator = DefaultH2OfflineValidityEvaluator(),
-            persistenceBoundary = RoomH2LicensePersistenceBoundary(database, jcs),
+            persistenceBoundary = RoomH2LicensePersistenceBoundary(
+                database = database,
+                jcsCanonicalizer = jcs,
+                databaseOperationCoordinator = databaseOperationCoordinator
+            ),
             clock = H2Clock { clockMillis() }
         )
     }

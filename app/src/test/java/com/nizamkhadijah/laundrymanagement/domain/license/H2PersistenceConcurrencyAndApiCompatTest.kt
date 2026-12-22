@@ -455,7 +455,11 @@ class H2PersistenceConcurrencyAndApiCompatTest {
             val keyId = "pin-key-p1a"
             val t0 = 1_700_000_000_000L
             val clock = AtomicLong(t0)
-            val boundary = com.nizamkhadijah.laundrymanagement.data.repository.RoomH2LicensePersistenceBoundary(db, jcs)
+            val boundary = com.nizamkhadijah.laundrymanagement.data.repository.RoomH2LicensePersistenceBoundary(
+                database = db,
+                jcsCanonicalizer = jcs,
+                databaseOperationCoordinator = com.nizamkhadijah.laundrymanagement.data.local.database.DatabaseOperationCoordinator(isMainThread = { false })
+            )
             val service = H2TestSigningFixture.createVerificationService(
                 database = db,
                 pinnedKeys = mapOf(keyId to keyPair),

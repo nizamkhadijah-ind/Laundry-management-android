@@ -137,13 +137,16 @@ internal class M4DomainCTestHarness(
     fun createOrderCreationRepo(
         targetDb: AppDatabase = db,
         failureHook: OrderWriteFailureInjectionHook = OrderWriteFailureInjectionHook {}
-    ): OrderCreationRepositoryImpl = OrderCreationRepositoryImpl(
+    ): OrderCreationRepositoryImpl {
+        val coordinator = DatabaseOperationCoordinator(isMainThread = { false })
+        return OrderCreationRepositoryImpl(
         database = targetDb,
         sessionStore = sessionStore,
         documentNumberSequenceAllocator = DocumentNumberSequenceAllocator(targetDb),
         h2LicenseVerificationService = H2TestSigningFixture.createVerificationService(
             database = targetDb,
             pinnedKeys = mapOf(h2KeyId to h2KeyPair),
+            databaseOperationCoordinator = coordinator,
             clockMillis = { clockMillis.get() }
         ),
         perfumePartnerProfileRepository = RoomPerfumePartnerProfileRepository(
@@ -168,7 +171,7 @@ internal class M4DomainCTestHarness(
             database = targetDb,
             grantVerifier = E13TestSigningFixture.createGrantVerifier(mapOf(e13KeyId to e13KeyPair), jcs)
         ),
-        databaseOperationCoordinator = DatabaseOperationCoordinator(isMainThread = { false }),
+        databaseOperationCoordinator = coordinator,
         calculator = OrderCreationCalculator(
             payloadHasher = OrderCanonicalPayloadHasher(jcs),
             jcsCanonicalizer = jcs
@@ -177,6 +180,7 @@ internal class M4DomainCTestHarness(
         utcTimeProvider = { clockMillis.get() },
         failureInjectionHook = failureHook
     )
+    }
 
     fun seedStandardTenants(seedWorkflowForA: Boolean = true) {
         val now = clockMillis.get()

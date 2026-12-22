@@ -478,9 +478,11 @@ class M3B7MigrationV7ToV9RegressionTest {
                 val e13KeyPair = E13TestSigningFixture.generateKeyPair()
                 val h2KeyId = "mig-h2-key"
                 val e13KeyId = "mig-e13-key"
+                val coordinator = DatabaseOperationCoordinator(isMainThread = { false })
                 val h2Service = H2TestSigningFixture.createVerificationService(
                     database = migratedDb,
                     pinnedKeys = mapOf(h2KeyId to h2KeyPair),
+                    databaseOperationCoordinator = coordinator,
                     clockMillis = { baseUtcMillis }
                 )
 
@@ -534,7 +536,7 @@ class M3B7MigrationV7ToV9RegressionTest {
                         database = migratedDb,
                         grantVerifier = E13TestSigningFixture.createGrantVerifier(mapOf(e13KeyId to e13KeyPair), jcs)
                     ),
-                    databaseOperationCoordinator = DatabaseOperationCoordinator(isMainThread = { false }),
+                    databaseOperationCoordinator = coordinator,
                     calculator = OrderCreationCalculator(OrderCanonicalPayloadHasher(jcs), jcs),
                     ioDispatcher = Dispatchers.IO,
                     utcTimeProvider = { baseUtcMillis }
@@ -717,9 +719,11 @@ class M3B7MigrationV7ToV9RegressionTest {
 
                 val h2KeyPair = H2TestSigningFixture.generateP256KeyPair()
                 val h2KeyId = "v89-h2-key"
+                val coordinator = DatabaseOperationCoordinator(isMainThread = { false })
                 val h2Service = H2TestSigningFixture.createVerificationService(
                     database = migratedDb,
                     pinnedKeys = mapOf(h2KeyId to h2KeyPair),
+                    databaseOperationCoordinator = coordinator,
                     clockMillis = { baseUtcMillis }
                 )
                 val claims = H2TestSigningFixture.buildClaimsJson(
@@ -774,7 +778,7 @@ class M3B7MigrationV7ToV9RegressionTest {
                         database = migratedDb,
                         grantVerifier = E13TestSigningFixture.createGrantVerifier(emptyMap(), jcs)
                     ),
-                    databaseOperationCoordinator = DatabaseOperationCoordinator(isMainThread = { false }),
+                    databaseOperationCoordinator = coordinator,
                     calculator = OrderCreationCalculator(OrderCanonicalPayloadHasher(jcs), jcs),
                     ioDispatcher = Dispatchers.IO,
                     utcTimeProvider = { baseUtcMillis }

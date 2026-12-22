@@ -171,13 +171,16 @@ class M3B7EndToEndAndM2IntegrationTest {
         utcTimeProvider = { clockMillis.get() }
     )
 
-    private fun createOrderCreateRepo(): OrderCreationRepositoryImpl = OrderCreationRepositoryImpl(
+    private fun createOrderCreateRepo(): OrderCreationRepositoryImpl {
+        val coordinator = DatabaseOperationCoordinator(isMainThread = { false })
+        return OrderCreationRepositoryImpl(
         database = db,
         sessionStore = sessionStore,
         documentNumberSequenceAllocator = DocumentNumberSequenceAllocator(db),
         h2LicenseVerificationService = H2TestSigningFixture.createVerificationService(
             database = db,
             pinnedKeys = mapOf(h2KeyId to h2KeyPair),
+            databaseOperationCoordinator = coordinator,
             clockMillis = { clockMillis.get() }
         ),
         perfumePartnerProfileRepository = RoomPerfumePartnerProfileRepository(
@@ -202,11 +205,12 @@ class M3B7EndToEndAndM2IntegrationTest {
             database = db,
             grantVerifier = E13TestSigningFixture.createGrantVerifier(mapOf(e13KeyId to e13KeyPair), jcs)
         ),
-        databaseOperationCoordinator = DatabaseOperationCoordinator(isMainThread = { false }),
+        databaseOperationCoordinator = coordinator,
         calculator = createCalculator(),
         ioDispatcher = testDispatcher,
         utcTimeProvider = { clockMillis.get() }
     )
+    }
 
     private fun createOrderReadRepo(): OrderReadRepositoryImpl = OrderReadRepositoryImpl(
         database = db,

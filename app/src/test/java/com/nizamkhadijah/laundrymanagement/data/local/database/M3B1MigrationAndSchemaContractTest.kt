@@ -622,7 +622,11 @@ class M3B1MigrationAndSchemaContractTest {
             signatureVerifier = com.nizamkhadijah.laundrymanagement.domain.license.EcdsaP256Sha256SignatureVerifier(registry),
             claimsValidator = com.nizamkhadijah.laundrymanagement.domain.license.DefaultH2ClaimsValidator(parser),
             offlineValidityEvaluator = com.nizamkhadijah.laundrymanagement.domain.license.DefaultH2OfflineValidityEvaluator(),
-            persistenceBoundary = com.nizamkhadijah.laundrymanagement.data.repository.RoomH2LicensePersistenceBoundary(roomDb, jcs),
+            persistenceBoundary = com.nizamkhadijah.laundrymanagement.data.repository.RoomH2LicensePersistenceBoundary(
+                database = roomDb,
+                jcsCanonicalizer = jcs,
+                databaseOperationCoordinator = com.nizamkhadijah.laundrymanagement.data.local.database.DatabaseOperationCoordinator(isMainThread = { false })
+            ),
             clock = com.nizamkhadijah.laundrymanagement.domain.license.H2Clock { clockNow }
         )
 

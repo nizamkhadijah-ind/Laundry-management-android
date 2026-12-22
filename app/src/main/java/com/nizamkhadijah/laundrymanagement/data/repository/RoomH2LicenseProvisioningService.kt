@@ -2,6 +2,8 @@ package com.nizamkhadijah.laundrymanagement.data.repository
 
 import android.database.sqlite.SQLiteException
 import com.nizamkhadijah.laundrymanagement.data.local.database.AppDatabase
+import com.nizamkhadijah.laundrymanagement.data.local.database.DatabaseMaintenanceInProgressException
+import com.nizamkhadijah.laundrymanagement.data.local.database.DatabaseOperationCoordinator
 import com.nizamkhadijah.laundrymanagement.domain.license.H2LicenseProvisioningRequest
 import com.nizamkhadijah.laundrymanagement.domain.license.H2LicenseProvisioningResult
 import com.nizamkhadijah.laundrymanagement.domain.license.H2LicenseProvisioningService
@@ -16,8 +18,10 @@ import com.nizamkhadijah.laundrymanagement.domain.license.H2VerificationFailure
 import com.nizamkhadijah.laundrymanagement.domain.license.H2VerificationResult
 import com.nizamkhadijah.laundrymanagement.domain.model.BusinessStatus
 import com.nizamkhadijah.laundrymanagement.domain.security.InstallationIdentityStore
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 
 /**
@@ -26,7 +30,10 @@ import kotlinx.coroutines.withContext
  * Security invariants:
  * - Never writes directly to `license_cache`; all persistence goes through
  *   [H2LicenseVerificationService.verifyAndPersist].
- * - Never executes network/remote source calls inside a Room database transaction.
+ * - Never holds a [DatabaseOperationCoordinator] lease or Room transaction across
+ *   DataStore reads, network/remote source calls, or H2 cryptographic verification.
+ * - Revalidates business identity and `ACTIVE` status under a short DB lease after remote fetch
+ *   before invoking verification/persistence.
  * - Fails closed on missing/invalid/expired/revoked licenses and unconfigured server/key trust.
  */
 class RoomH2LicenseProvisioningService(
@@ -35,6 +42,7 @@ class RoomH2LicenseProvisioningService(
     private val remoteSource: H2LicenseRemoteSource,
     private val installationIdentityStore: InstallationIdentityStore,
     private val isSigningKeyTrustConfigured: () -> Boolean,
+    private val databaseOperationCoordinator: DatabaseOperationCoordinator,
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO
 ) : H2LicenseProvisioningService {
 
@@ -50,11 +58,15 @@ class RoomH2LicenseProvisioningService(
         }
         val normalizedCentralLicenseId = centralLicenseId?.trim()?.takeIf { it.isNotEmpty() }
 
+        // Phase 1: short DB lease to verify business existence and ACTIVE status.
         val business = withContext(ioDispatcher) {
-            try {
-                database.businessDao().getBusinessByIdSync(normalizedBusinessId)
-            } catch (e: SQLiteException) {
-                null
+            coroutineContext.ensureActive()
+            databaseOperationCoordinator.withDatabaseOperation {
+                try {
+                    database.businessDao().getBusinessByIdSync(normalizedBusinessId)
+                } catch (_: SQLiteException) {
+                    null
+                }
             }
         } ?: return H2LicenseProvisioningResult.BusinessNotEligible(
             "Usaha lokal '$normalizedBusinessId' belum tersedia di database perangkat."
@@ -66,9 +78,8 @@ class RoomH2LicenseProvisioningService(
             )
         }
 
+        // Phase 2: non-DB work (DataStore identity + remote/network fetch) strictly outside DB leases.
         val installationId = installationIdentityStore.getOrCreateInstallationId()
-
-        // Network/remote fetch stays strictly outside any Room transaction.
         val remoteResult = remoteSource.fetchSignedBusinessLicense(
             H2LicenseProvisioningRequest(
                 businessId = business.id,
@@ -93,8 +104,37 @@ class RoomH2LicenseProvisioningService(
             }
         }
 
+        // Phase 3a: revalidate business identity and ACTIVE status under a short DB lease
+        // before running crypto verification and committing persistence.
+        val revalidatedBusiness = withContext(ioDispatcher) {
+            coroutineContext.ensureActive()
+            databaseOperationCoordinator.withDatabaseOperation {
+                try {
+                    database.businessDao().getBusinessByIdSync(normalizedBusinessId)
+                } catch (_: SQLiteException) {
+                    null
+                }
+            }
+        } ?: return H2LicenseProvisioningResult.BusinessNotEligible(
+            "Usaha lokal '$normalizedBusinessId' tidak lagi tersedia di database perangkat."
+        )
+
+        if (revalidatedBusiness.id != business.id ||
+            revalidatedBusiness.centralBusinessId != business.centralBusinessId
+        ) {
+            return H2LicenseProvisioningResult.BusinessNotEligible(
+                "Identitas usaha lokal berubah selama sinkronisasi lisensi."
+            )
+        }
+
+        if (revalidatedBusiness.businessStatus != BusinessStatus.ACTIVE.name) {
+            return H2LicenseProvisioningResult.BusinessNotEligible(
+                "Usaha '${revalidatedBusiness.businessName}' tidak lagi berstatus ACTIVE."
+            )
+        }
+
         val writeRequest = H2LicenseWriteRequest(
-            businessId = business.id,
+            businessId = revalidatedBusiness.id,
             centralLicenseId = signedPayload.centralLicenseId ?: normalizedCentralLicenseId,
             rawClaimsJson = signedPayload.rawClaimsJson,
             signaturePayload = signedPayload.signaturePayload,
@@ -102,7 +142,10 @@ class RoomH2LicenseProvisioningService(
             signingKeyId = signedPayload.signingKeyId
         )
 
+        // Phase 3b & 3c: verification service runs parsing/JCS/ECDSA outside DB leases and
+        // acquires DB leases solely inside persistenceBoundary for atomic write & row lookup.
         return withContext(ioDispatcher) {
+            coroutineContext.ensureActive()
             val persisted = when (val writeResult = h2LicenseVerificationService.verifyAndPersist(writeRequest)) {
                 is H2VerificationResult.Verified -> writeResult.value
                 is H2VerificationResult.Rejected -> {
@@ -110,9 +153,10 @@ class RoomH2LicenseProvisioningService(
                 }
             }
 
+            coroutineContext.ensureActive()
             when (
                 val entitlementResult = h2LicenseVerificationService.getVerifiedEntitlement(
-                    businessId = business.id,
+                    businessId = revalidatedBusiness.id,
                     centralLicenseId = persisted.centralLicenseId
                 )
             ) {
@@ -146,7 +190,10 @@ class RoomH2LicenseProvisioningService(
         val normalizedCentralLicenseId = centralLicenseId?.trim()?.takeIf { it.isNotEmpty() }
 
         return withContext(ioDispatcher) {
+            coroutineContext.ensureActive()
             try {
+                // DB lease is acquired solely inside persistenceBoundary.readLatestForVerification;
+                // signature/claims/offline validity evaluation executes outside the lease.
                 when (
                     val result = h2LicenseVerificationService.getVerifiedEntitlement(
                         businessId = normalizedBusinessId,
@@ -181,6 +228,10 @@ class RoomH2LicenseProvisioningService(
                         )
                     }
                 }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: DatabaseMaintenanceInProgressException) {
+                throw e
             } catch (e: SQLiteException) {
                 H2LocalLicenseStatusSnapshot(
                     businessId = normalizedBusinessId,

@@ -379,13 +379,16 @@ class M3B7ConcurrencyAndFailureInjectionTest {
         dispatcher: CoroutineDispatcher = Dispatchers.IO,
         ledgerRepoOverride: PartnerCreditLedgerRepository? = null,
         failureHook: OrderWriteFailureInjectionHook = OrderWriteFailureInjectionHook {}
-    ): OrderCreationRepositoryImpl = OrderCreationRepositoryImpl(
+    ): OrderCreationRepositoryImpl {
+        val coordinator = DatabaseOperationCoordinator(isMainThread = { false })
+        return OrderCreationRepositoryImpl(
         database = targetDb,
         sessionStore = sessionStore,
         documentNumberSequenceAllocator = DocumentNumberSequenceAllocator(targetDb),
         h2LicenseVerificationService = H2TestSigningFixture.createVerificationService(
             database = targetDb,
             pinnedKeys = mapOf(h2KeyId to h2KeyPair),
+            databaseOperationCoordinator = coordinator,
             clockMillis = { clockMillis.get() }
         ),
         perfumePartnerProfileRepository = RoomPerfumePartnerProfileRepository(
@@ -410,12 +413,13 @@ class M3B7ConcurrencyAndFailureInjectionTest {
             database = targetDb,
             grantVerifier = E13TestSigningFixture.createGrantVerifier(mapOf(e13KeyId to e13KeyPair), jcs)
         ),
-        databaseOperationCoordinator = DatabaseOperationCoordinator(isMainThread = { false }),
+        databaseOperationCoordinator = coordinator,
         calculator = createCalculator(),
         ioDispatcher = dispatcher,
         utcTimeProvider = { clockMillis.get() },
         failureInjectionHook = failureHook
     )
+    }
 
     private fun defaultRequest(idempotencyKey: String, weightGrams: Long = 2_000L) = OrderCreateRequest(
         businessId = bizId,

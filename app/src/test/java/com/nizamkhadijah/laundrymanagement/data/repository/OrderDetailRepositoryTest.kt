@@ -483,9 +483,11 @@ class OrderDetailRepositoryTest {
     }
 
     private fun createOrderCreationRepo(): OrderCreationRepositoryImpl {
+        val coordinator = DatabaseOperationCoordinator(isMainThread = { false })
         val h2 = H2TestSigningFixture.createVerificationService(
             database = db,
             pinnedKeys = mapOf(h2KeyId to h2KeyPair),
+            databaseOperationCoordinator = coordinator,
             clockMillis = { clockMillis.get() }
         )
         val partnerAuth = PartnerTestSigningFixture.createAuthenticator(mapOf(h2KeyId to h2KeyPair), jcs)
@@ -525,7 +527,7 @@ class OrderDetailRepositoryTest {
             partnerProgramRuleRepository = partnerRuleRepo,
             partnerCreditLotRepository = partnerLotRepo,
             partnerCreditLedgerRepository = partnerLedgerRepo,
-            databaseOperationCoordinator = DatabaseOperationCoordinator(isMainThread = { false }),
+            databaseOperationCoordinator = coordinator,
             calculator = calculator,
             ioDispatcher = testDispatcher,
             utcTimeProvider = { clockMillis.get() }

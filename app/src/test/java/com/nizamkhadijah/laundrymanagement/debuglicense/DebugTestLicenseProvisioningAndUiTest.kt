@@ -345,6 +345,7 @@ class DebugTestLicenseProvisioningAndUiTest {
     private fun createVerificationService(
         database: AppDatabase = db,
         registry: H2PinnedPublicKeyRegistry = AppPinnedPublicKeyRegistry.fromConfiguration(BuildConfig.H2_PINNED_PUBLIC_KEYS),
+        coordinator: DatabaseOperationCoordinator = DatabaseOperationCoordinator(isMainThread = { false }),
         clock: H2Clock = H2Clock { clockMillis.get() }
     ): H2LicenseVerificationService {
         val parser = StrictJsonH2ClaimsParser(jcs)
@@ -354,14 +355,19 @@ class DebugTestLicenseProvisioningAndUiTest {
             signatureVerifier = EcdsaP256Sha256SignatureVerifier(registry),
             claimsValidator = DefaultH2ClaimsValidator(parser),
             offlineValidityEvaluator = DefaultH2OfflineValidityEvaluator(),
-            persistenceBoundary = RoomH2LicensePersistenceBoundary(database, jcs),
+            persistenceBoundary = RoomH2LicensePersistenceBoundary(
+                database = database,
+                jcsCanonicalizer = jcs,
+                databaseOperationCoordinator = coordinator
+            ),
             clock = clock
         )
     }
 
     private fun createOrderRepository(
         database: AppDatabase = db,
-        verificationService: H2LicenseVerificationService = createVerificationService(database = database)
+        coordinator: DatabaseOperationCoordinator = DatabaseOperationCoordinator(isMainThread = { false }),
+        verificationService: H2LicenseVerificationService = createVerificationService(database = database, coordinator = coordinator)
     ): OrderCreationRepositoryImpl {
         val dummyAuth = PartnerTestSigningFixture.createAuthenticator(emptyMap(), jcs)
         val partnerProfileRepo = RoomPerfumePartnerProfileRepository(
@@ -396,7 +402,7 @@ class DebugTestLicenseProvisioningAndUiTest {
             partnerProgramRuleRepository = partnerRuleRepo,
             partnerCreditLotRepository = partnerLotRepo,
             partnerCreditLedgerRepository = partnerLedgerRepo,
-            databaseOperationCoordinator = DatabaseOperationCoordinator(isMainThread = { false }),
+            databaseOperationCoordinator = coordinator,
             calculator = OrderCreationCalculator(
                 payloadHasher = OrderCanonicalPayloadHasher(jcs),
                 jcsCanonicalizer = jcs
@@ -524,8 +530,10 @@ class DebugTestLicenseProvisioningAndUiTest {
     fun `H2 crypto, key, binding, expiration, and non-debug conflict protections reject invalid licenses without persisting fake data`() = runTest(testDispatcher) {
         val keyManager = TestJvmDebugSigningProvider()
         val keyInfo = (keyManager.ensureInitialized() as DebugKeyInitResult.Ready).info
+        val coordinator = DatabaseOperationCoordinator(isMainThread = { false })
         val verification = createVerificationService(
-            registry = DebugCompositePinnedPublicKeyRegistry(AppPinnedPublicKeyRegistry(emptyList()), keyManager)
+            registry = DebugCompositePinnedPublicKeyRegistry(AppPinnedPublicKeyRegistry(emptyList()), keyManager),
+            coordinator = coordinator
         )
 
         val validSnapshotJson = H2ClaimsCanonicalEncoder.encodeSnapshotToJson(
@@ -622,7 +630,7 @@ class DebugTestLicenseProvisioningAndUiTest {
         assertTrue((expiredEntitlement as H2VerificationResult.Rejected).failure is H2VerificationFailure.LicenseExpiredValidUntil)
         assertEquals(H2LocalLicenseStatusCategory.EXPIRED, issuer.inspectCurrentState(bizId).statusCategory)
 
-        val orderRepo = createOrderRepository(verificationService = verification)
+        val orderRepo = createOrderRepository(coordinator = coordinator, verificationService = verification)
         val orderAfterExpiry = orderRepo.createOrder(
             OrderCreateRequest(
                 businessId = bizId,
@@ -938,14 +946,23 @@ class DebugTestLicenseProvisioningAndUiTest {
                         AppPinnedPublicKeyRegistry.fromConfiguration(BuildConfig.H2_PINNED_PUBLIC_KEYS),
                         keyManager2
                     )
-                    val debugVerification2 = createVerificationService(database = db2, registry = debugRegistry2)
+                    val debugCoordinator2 = DatabaseOperationCoordinator(isMainThread = { false })
+                    val debugVerification2 = createVerificationService(
+                        database = db2,
+                        registry = debugRegistry2,
+                        coordinator = debugCoordinator2
+                    )
                     val ent = debugVerification2.getVerifiedEntitlement(bizId)
                     assertTrue("Expected VALID after KeyManager/DB recreation, got $ent", ent is H2VerificationResult.Verified)
                     val verifiedEnt = (ent as H2VerificationResult.Verified).value
                     assertEquals(bizId, verifiedEnt.businessId)
                     assertEquals(H2OrderCreateMode.UNLIMITED, verifiedEnt.orderCreateMode)
 
-                    val debugOrderRepo = createOrderRepository(database = db2, verificationService = debugVerification2)
+                    val debugOrderRepo = createOrderRepository(
+                        database = db2,
+                        coordinator = debugCoordinator2,
+                        verificationService = debugVerification2
+                    )
                     val orderCreated = debugOrderRepo.createOrder(
                         OrderCreateRequest(
                             businessId = bizId,
@@ -965,9 +982,11 @@ class DebugTestLicenseProvisioningAndUiTest {
                     )
 
                 listOf(emptyProdRegistry, configuredProdRegistry).forEach { releaseRegistry ->
+                    val releaseCoordinator = DatabaseOperationCoordinator(isMainThread = { false })
                     val releaseVerification = createVerificationService(
                         database = db2,
-                        registry = releaseRegistry
+                        registry = releaseRegistry,
+                        coordinator = releaseCoordinator
                     )
                     val releaseEnt = releaseVerification.getVerifiedEntitlement(bizId)
                     assertTrue(
@@ -980,6 +999,7 @@ class DebugTestLicenseProvisioningAndUiTest {
 
                     val releaseOrderRepo = createOrderRepository(
                         database = db2,
+                        coordinator = releaseCoordinator,
                         verificationService = releaseVerification
                     )
                     val releaseOrderRes = releaseOrderRepo.createOrder(
@@ -1013,13 +1033,15 @@ class DebugTestLicenseProvisioningAndUiTest {
     @Test
     fun `OrderCreationViewModel blocks without license, succeeds after Debug test license, and still enforces permissions and tenant rules`() = runTest(testDispatcher) {
         val keyManager = TestJvmDebugSigningProvider()
+        val coordinator = DatabaseOperationCoordinator(isMainThread = { false })
         val verification = createVerificationService(
             registry = DebugCompositePinnedPublicKeyRegistry(
                 AppPinnedPublicKeyRegistry.fromConfiguration(BuildConfig.H2_PINNED_PUBLIC_KEYS),
                 keyManager
-            )
+            ),
+            coordinator = coordinator
         )
-        val orderRepo = createOrderRepository(verificationService = verification)
+        val orderRepo = createOrderRepository(coordinator = coordinator, verificationService = verification)
         val vm = OrderCreationViewModel(
             customerRepository = CustomerRepositoryImpl(
                 database = db,
@@ -1148,6 +1170,7 @@ class DebugTestLicenseProvisioningAndUiTest {
                 remoteSource = UnprovisionedH2LicenseRemoteSource(),
                 installationIdentityStore = DataStoreInstallationIdentityStore(dataStore),
                 isSigningKeyTrustConfigured = { appProdRegistry.isConfigured },
+                databaseOperationCoordinator = DatabaseOperationCoordinator(isMainThread = { false }),
                 ioDispatcher = unconfinedDispatcher
             )
             val licenseVm = LicenseStatusViewModel(provisioningService)

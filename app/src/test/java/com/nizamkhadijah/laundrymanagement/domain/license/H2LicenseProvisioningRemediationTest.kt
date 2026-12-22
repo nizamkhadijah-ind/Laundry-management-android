@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.nizamkhadijah.laundrymanagement.data.local.database.AppDatabase
+import com.nizamkhadijah.laundrymanagement.data.local.database.DatabaseOperationAccess
 import com.nizamkhadijah.laundrymanagement.data.local.database.DatabaseOperationCoordinator
 import com.nizamkhadijah.laundrymanagement.data.local.entity.BusinessEntity
 import com.nizamkhadijah.laundrymanagement.data.local.entity.CustomerEntity
@@ -132,7 +133,8 @@ class H2LicenseProvisioningRemediationTest {
             seedBaseBusinessAndCatalog(db)
             val clockMillis = AtomicLong(baseUtcMillis)
             val emptyRegistry = AppPinnedPublicKeyRegistry.fromConfiguration("")
-            val h2Service = buildVerificationService(db, emptyRegistry) { clockMillis.get() }
+            val coordinator = DatabaseOperationCoordinator(isMainThread = { false })
+            val h2Service = buildVerificationService(db, emptyRegistry, coordinator) { clockMillis.get() }
             val remoteSource = UnprovisionedH2LicenseRemoteSource()
             val provisioningService = RoomH2LicenseProvisioningService(
                 database = db,
@@ -140,6 +142,7 @@ class H2LicenseProvisioningRemediationTest {
                 remoteSource = remoteSource,
                 installationIdentityStore = InMemoryInstallationIdentityStore { "inst-1" },
                 isSigningKeyTrustConfigured = { emptyRegistry.isConfigured },
+                databaseOperationCoordinator = coordinator,
                 ioDispatcher = Dispatchers.IO
             )
 
@@ -152,7 +155,7 @@ class H2LicenseProvisioningRemediationTest {
             assertFalse(status.isSigningKeyTrustConfigured)
             assertFalse(status.isSyncEndpointConfigured)
 
-            val orderRepo = createOrderRepo(db, h2Service) { clockMillis.get() }
+            val orderRepo = createOrderRepo(db, h2Service, coordinator) { clockMillis.get() }
             val orderResult = orderRepo.createOrder(defaultOrderRequest())
             assertTrue(orderResult is OrderCreationResult.EntitlementFailure)
             val failure = orderResult as OrderCreationResult.EntitlementFailure
@@ -178,7 +181,8 @@ class H2LicenseProvisioningRemediationTest {
             val registry = AppPinnedPublicKeyRegistry.fromConfiguration("$keyId=$spki")
             assertTrue(registry.isConfigured)
 
-            val h2Service = buildVerificationService(db, registry) { clockMillis.get() }
+            val coordinator = DatabaseOperationCoordinator(isMainThread = { false })
+            val h2Service = buildVerificationService(db, registry, coordinator) { clockMillis.get() }
             val claims = H2TestSigningFixture.buildClaimsJson(
                 businessId = bizId,
                 centralLicenseId = "cl-prod-1",
@@ -213,6 +217,7 @@ class H2LicenseProvisioningRemediationTest {
                 remoteSource = fakeRemote,
                 installationIdentityStore = InMemoryInstallationIdentityStore { "inst-device-1" },
                 isSigningKeyTrustConfigured = { registry.isConfigured },
+                databaseOperationCoordinator = coordinator,
                 ioDispatcher = Dispatchers.IO
             )
 
@@ -228,7 +233,7 @@ class H2LicenseProvisioningRemediationTest {
             assertTrue(status.isSigningKeyTrustConfigured)
             assertTrue(status.isSyncEndpointConfigured)
 
-            val orderRepo = createOrderRepo(db, h2Service) { clockMillis.get() }
+            val orderRepo = createOrderRepo(db, h2Service, coordinator) { clockMillis.get() }
             val orderResult = orderRepo.createOrder(defaultOrderRequest("idem-valid-1"))
             assertTrue("Expected Created but got $orderResult", orderResult is OrderCreationResult.Created)
 
@@ -281,6 +286,7 @@ class H2LicenseProvisioningRemediationTest {
                     remoteSource = fakeRemote1,
                     installationIdentityStore = InMemoryInstallationIdentityStore { "inst-restart" },
                     isSigningKeyTrustConfigured = { registry1.isConfigured },
+                    databaseOperationCoordinator = DatabaseOperationCoordinator(isMainThread = { false }),
                     ioDispatcher = Dispatchers.IO
                 )
                 val res = provisioning1.syncLocalBusinessLicense(bizId)
@@ -295,13 +301,15 @@ class H2LicenseProvisioningRemediationTest {
             val db2 = openFileDb(dbName)
             try {
                 val registry2 = AppPinnedPublicKeyRegistry.fromConfiguration(configString)
-                val h2_2 = buildVerificationService(db2, registry2) { clockMillis.get() }
+                val coordinator2 = DatabaseOperationCoordinator(isMainThread = { false })
+                val h2_2 = buildVerificationService(db2, registry2, coordinator2) { clockMillis.get() }
                 val provisioning2 = RoomH2LicenseProvisioningService(
                     database = db2,
                     h2LicenseVerificationService = h2_2,
                     remoteSource = UnprovisionedH2LicenseRemoteSource(),
                     installationIdentityStore = InMemoryInstallationIdentityStore { "inst-restart" },
                     isSigningKeyTrustConfigured = { registry2.isConfigured },
+                    databaseOperationCoordinator = coordinator2,
                     ioDispatcher = Dispatchers.IO
                 )
                 val statusAfterRestart = provisioning2.inspectLocalLicenseStatus(bizId)
@@ -309,7 +317,7 @@ class H2LicenseProvisioningRemediationTest {
                 assertEquals(H2OrderCreateMode.UNLIMITED, statusAfterRestart.orderCreateMode)
                 assertEquals(1L, statusAfterRestart.licenseVersion)
 
-                val orderRepo2 = createOrderRepo(db2, h2_2) { clockMillis.get() }
+                val orderRepo2 = createOrderRepo(db2, h2_2, coordinator2) { clockMillis.get() }
                 val orderResult = orderRepo2.createOrder(defaultOrderRequest("idem-after-restart"))
                 assertTrue(
                     "Expected order creation to succeed after DB reopen, got $orderResult",
@@ -408,6 +416,7 @@ class H2LicenseProvisioningRemediationTest {
                 remoteSource = remote,
                 installationIdentityStore = InMemoryInstallationIdentityStore { "inst-1" },
                 isSigningKeyTrustConfigured = { registry.isConfigured },
+                databaseOperationCoordinator = DatabaseOperationCoordinator(isMainThread = { false }),
                 ioDispatcher = Dispatchers.IO
             )
 
@@ -446,7 +455,8 @@ class H2LicenseProvisioningRemediationTest {
             val registry = AppPinnedPublicKeyRegistry.fromConfiguration(
                 "trusted-k1=${Base64.getEncoder().encodeToString(trustedKey.public.encoded)}"
             )
-            val h2Service = buildVerificationService(db, registry) { clockMillis.get() }
+            val coordinator = DatabaseOperationCoordinator(isMainThread = { false })
+            val h2Service = buildVerificationService(db, registry, coordinator) { clockMillis.get() }
 
             val validClaims = H2TestSigningFixture.buildClaimsJson(
                 businessId = bizId,
@@ -504,6 +514,7 @@ class H2LicenseProvisioningRemediationTest {
                 remoteSource = remote,
                 installationIdentityStore = InMemoryInstallationIdentityStore { "inst-1" },
                 isSigningKeyTrustConfigured = { registry.isConfigured },
+                databaseOperationCoordinator = coordinator,
                 ioDispatcher = Dispatchers.IO
             )
 
@@ -523,7 +534,7 @@ class H2LicenseProvisioningRemediationTest {
             val row = db.licenseCacheDao().getAllByBusinessSync(bizId).single()
             assertEquals(1L, row.licenseVersion)
             assertEquals(H2LocalLicenseStatusCategory.VALID, provisioning.inspectLocalLicenseStatus(bizId).statusCategory)
-            val orderRes = createOrderRepo(db, h2Service) { clockMillis.get() }.createOrder(defaultOrderRequest("idem-preserved-1"))
+            val orderRes = createOrderRepo(db, h2Service, coordinator) { clockMillis.get() }.createOrder(defaultOrderRequest("idem-preserved-1"))
             assertTrue(orderRes is OrderCreationResult.Created)
         } finally {
             db.close()
@@ -541,7 +552,8 @@ class H2LicenseProvisioningRemediationTest {
             val registry = AppPinnedPublicKeyRegistry.fromConfiguration(
                 "$keyId=${Base64.getEncoder().encodeToString(keyPair.public.encoded)}"
             )
-            val h2Service = buildVerificationService(db, registry) { clockMillis.get() }
+            val coordinator = DatabaseOperationCoordinator(isMainThread = { false })
+            val h2Service = buildVerificationService(db, registry, coordinator) { clockMillis.get() }
 
             fun signedPayload(version: Long, status: String, validUntil: Long, lastValidatedAt: Long): H2LicenseSignedPayload {
                 val claims = H2TestSigningFixture.buildClaimsJson(
@@ -582,9 +594,10 @@ class H2LicenseProvisioningRemediationTest {
                 remoteSource = remote,
                 installationIdentityStore = InMemoryInstallationIdentityStore { "inst-1" },
                 isSigningKeyTrustConfigured = { registry.isConfigured },
+                databaseOperationCoordinator = coordinator,
                 ioDispatcher = Dispatchers.IO
             )
-            val orderRepo = createOrderRepo(db, h2Service) { clockMillis.get() }
+            val orderRepo = createOrderRepo(db, h2Service, coordinator) { clockMillis.get() }
 
             assertTrue(provisioning.syncLocalBusinessLicense(bizId) is H2LicenseProvisioningResult.Provisioned)
 
@@ -678,6 +691,14 @@ class H2LicenseProvisioningRemediationTest {
                 ): H2VerificationResult<LicenseCacheEntity> = H2VerificationResult.Rejected(
                     H2VerificationFailure.LicenseCacheMissing("missing")
                 )
+
+                override fun readLatestForVerification(
+                    businessId: String,
+                    centralLicenseId: String?,
+                    operationAccess: DatabaseOperationAccess
+                ): H2VerificationResult<LicenseCacheEntity> = H2VerificationResult.Rejected(
+                    H2VerificationFailure.LicenseCacheMissing("missing")
+                )
             }
             val h2Service = DefaultH2LicenseVerificationService(
                 strictClaimsParser = parser,
@@ -710,6 +731,7 @@ class H2LicenseProvisioningRemediationTest {
                 remoteSource = singlePayloadRemoteSource(payload),
                 installationIdentityStore = InMemoryInstallationIdentityStore { "inst-rb" },
                 isSigningKeyTrustConfigured = { registry.isConfigured },
+                databaseOperationCoordinator = DatabaseOperationCoordinator(isMainThread = { false }),
                 ioDispatcher = Dispatchers.IO
             )
 
@@ -737,6 +759,7 @@ class H2LicenseProvisioningRemediationTest {
     private fun buildVerificationService(
         db: AppDatabase,
         registry: H2PinnedPublicKeyRegistry,
+        coordinator: DatabaseOperationCoordinator = DatabaseOperationCoordinator(isMainThread = { false }),
         clockMillis: () -> Long
     ): H2LicenseVerificationService = DefaultH2LicenseVerificationService(
         strictClaimsParser = parser,
@@ -744,7 +767,11 @@ class H2LicenseProvisioningRemediationTest {
         signatureVerifier = EcdsaP256Sha256SignatureVerifier(registry),
         claimsValidator = DefaultH2ClaimsValidator(parser),
         offlineValidityEvaluator = DefaultH2OfflineValidityEvaluator(),
-        persistenceBoundary = RoomH2LicensePersistenceBoundary(db, jcs),
+        persistenceBoundary = RoomH2LicensePersistenceBoundary(
+            database = db,
+            jcsCanonicalizer = jcs,
+            databaseOperationCoordinator = coordinator
+        ),
         clock = H2Clock { clockMillis() }
     )
 
@@ -762,6 +789,7 @@ class H2LicenseProvisioningRemediationTest {
     private fun createOrderRepo(
         db: AppDatabase,
         h2Service: H2LicenseVerificationService,
+        coordinator: DatabaseOperationCoordinator = DatabaseOperationCoordinator(isMainThread = { false }),
         clockMillis: () -> Long
     ): OrderCreationRepositoryImpl {
         val partnerAuth = PartnerTestSigningFixture.createAuthenticator(emptyMap(), jcs)
@@ -798,7 +826,7 @@ class H2LicenseProvisioningRemediationTest {
             partnerProgramRuleRepository = partnerRuleRepo,
             partnerCreditLotRepository = partnerLotRepo,
             partnerCreditLedgerRepository = partnerLedgerRepo,
-            databaseOperationCoordinator = DatabaseOperationCoordinator(isMainThread = { false }),
+            databaseOperationCoordinator = coordinator,
             calculator = OrderCreationCalculator(jcsCanonicalizer = jcs),
             ioDispatcher = Dispatchers.IO,
             utcTimeProvider = clockMillis

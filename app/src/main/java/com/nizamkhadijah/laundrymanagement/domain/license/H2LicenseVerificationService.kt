@@ -1,5 +1,6 @@
 package com.nizamkhadijah.laundrymanagement.domain.license
 
+import com.nizamkhadijah.laundrymanagement.data.local.database.DatabaseOperationAccess
 import com.nizamkhadijah.laundrymanagement.data.local.entity.LicenseCacheEntity
 import java.nio.charset.StandardCharsets
 import java.util.UUID
@@ -138,6 +139,16 @@ interface H2LicensePersistenceBoundary {
         businessId: String,
         centralLicenseId: String? = null
     ): H2VerificationResult<LicenseCacheEntity>
+
+    /**
+     * Reads the latest cached license row while explicitly inheriting a caller-held
+     * [DatabaseOperationAccess] lease instead of acquiring a nested database lease.
+     */
+    fun readLatestForVerification(
+        businessId: String,
+        centralLicenseId: String? = null,
+        operationAccess: DatabaseOperationAccess
+    ): H2VerificationResult<LicenseCacheEntity>
 }
 
 /**
@@ -150,6 +161,16 @@ interface H2LicenseVerificationService {
     fun getVerifiedEntitlement(
         businessId: String,
         centralLicenseId: String? = null
+    ): H2VerificationResult<VerifiedOrderEntitlement>
+
+    /**
+     * Verifies the cached license entitlement while explicitly inheriting a caller-held
+     * [DatabaseOperationAccess] lease for the DAO lookup so no nested lease is acquired.
+     */
+    fun getVerifiedEntitlement(
+        businessId: String,
+        centralLicenseId: String? = null,
+        operationAccess: DatabaseOperationAccess
     ): H2VerificationResult<VerifiedOrderEntitlement>
 
     fun verifyRowWithoutPersistence(
@@ -172,7 +193,7 @@ class DefaultH2LicenseVerificationService(
     override fun verifyAndPersist(request: H2LicenseWriteRequest): H2VerificationResult<LicenseCacheEntity> {
         val nowUtcMillis = clock.nowUtcMillis()
         // All parsing, JCS canonicalization, ECDSA verification, claims binding, and offline
-        // validity checks execute BEFORE any Room write transaction is opened.
+        // validity checks execute BEFORE any DB lease or Room write transaction is opened.
         val verifiedWrite = when (
             val result = VerifiedLicenseWrite.verifyAndCreate(
                 strictClaimsParser = strictClaimsParser,
@@ -198,6 +219,52 @@ class DefaultH2LicenseVerificationService(
         businessId: String,
         centralLicenseId: String?
     ): H2VerificationResult<VerifiedOrderEntitlement> {
+        validateLookupIdentifiers(businessId, centralLicenseId)?.let { return it }
+        val row = when (
+            val lookup = persistenceBoundary.readLatestForVerification(
+                businessId = businessId,
+                centralLicenseId = centralLicenseId
+            )
+        ) {
+            is H2VerificationResult.Verified -> lookup.value
+            is H2VerificationResult.Rejected -> return lookup
+        }
+
+        return verifyRowWithoutPersistence(
+            row = row,
+            expectedBusinessId = businessId,
+            expectedCentralLicenseId = centralLicenseId
+        )
+    }
+
+    override fun getVerifiedEntitlement(
+        businessId: String,
+        centralLicenseId: String?,
+        operationAccess: DatabaseOperationAccess
+    ): H2VerificationResult<VerifiedOrderEntitlement> {
+        validateLookupIdentifiers(businessId, centralLicenseId)?.let { return it }
+        val row = when (
+            val lookup = persistenceBoundary.readLatestForVerification(
+                businessId = businessId,
+                centralLicenseId = centralLicenseId,
+                operationAccess = operationAccess
+            )
+        ) {
+            is H2VerificationResult.Verified -> lookup.value
+            is H2VerificationResult.Rejected -> return lookup
+        }
+
+        return verifyRowWithoutPersistence(
+            row = row,
+            expectedBusinessId = businessId,
+            expectedCentralLicenseId = centralLicenseId
+        )
+    }
+
+    private fun validateLookupIdentifiers(
+        businessId: String,
+        centralLicenseId: String?
+    ): H2VerificationResult.Rejected? {
         if (businessId.isBlank()) {
             return H2VerificationResult.Rejected(
                 H2VerificationFailure.InvalidFieldValue(
@@ -214,21 +281,7 @@ class DefaultH2LicenseVerificationService(
                 )
             )
         }
-        val row = when (
-            val lookup = persistenceBoundary.readLatestForVerification(
-                businessId = businessId,
-                centralLicenseId = centralLicenseId
-            )
-        ) {
-            is H2VerificationResult.Verified -> lookup.value
-            is H2VerificationResult.Rejected -> return lookup
-        }
-
-        return verifyRowWithoutPersistence(
-            row = row,
-            expectedBusinessId = businessId,
-            expectedCentralLicenseId = centralLicenseId
-        )
+        return null
     }
 
     override fun verifyRowWithoutPersistence(

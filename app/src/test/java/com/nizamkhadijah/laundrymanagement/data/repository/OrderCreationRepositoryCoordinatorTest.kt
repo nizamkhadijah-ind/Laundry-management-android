@@ -523,6 +523,7 @@ class OrderCreationRepositoryCoordinatorTest {
                     h2LicenseVerificationService = H2TestSigningFixture.createVerificationService(
                         database = db,
                         pinnedKeys = mapOf(h2KeyId to h2KeyPair),
+                        databaseOperationCoordinator = coordinator,
                         clockMillis = { baseUtcMillis }
                     ),
                     perfumePartnerProfileRepository = spyProfileRepo,
@@ -1363,6 +1364,7 @@ class OrderCreationRepositoryCoordinatorTest {
         h2LicenseVerificationService = H2TestSigningFixture.createVerificationService(
             database = targetDb,
             pinnedKeys = mapOf(h2KeyId to h2KeyPair),
+            databaseOperationCoordinator = coordinator,
             clockMillis = { baseUtcMillis }
         ),
         perfumePartnerProfileRepository = RoomPerfumePartnerProfileRepository(

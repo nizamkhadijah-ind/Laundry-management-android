@@ -5,6 +5,7 @@ import androidx.room.withTransaction
 import com.nizamkhadijah.laundrymanagement.data.local.dao.RepositoryOnlyDomainCDaoWrite
 import com.nizamkhadijah.laundrymanagement.data.local.dao.RepositoryOnlyOrderDaoWrite
 import com.nizamkhadijah.laundrymanagement.data.local.database.AppDatabase
+import com.nizamkhadijah.laundrymanagement.data.local.database.DatabaseOperationAccess
 import com.nizamkhadijah.laundrymanagement.data.local.database.DatabaseOperationCoordinator
 import com.nizamkhadijah.laundrymanagement.data.local.entity.AuditLogEntity
 import com.nizamkhadijah.laundrymanagement.data.local.entity.OrderAdjustmentEntity
@@ -256,7 +257,7 @@ class OrderCreationRepositoryImpl internal constructor(
 
             withContext(ioDispatcher) {
                 coroutineContext.ensureActive()
-                databaseOperationCoordinator.withDatabaseOperation {
+                databaseOperationCoordinator.withDatabaseOperationWithAccess { operationAccess ->
                     writeMutex.withLock {
                         coroutineContext.ensureActive()
                         when (lease.invalidationReasonOrNull()) {
@@ -279,7 +280,8 @@ class OrderCreationRepositoryImpl internal constructor(
                                     session = session,
                                     leaseInvalidationCheck = { lease.invalidationReasonOrNull() },
                                     validated = validated,
-                                    nowUtcMillis = nowUtcMillis
+                                    nowUtcMillis = nowUtcMillis,
+                                    operationAccess = operationAccess
                                 )
                             }
                         } catch (abort: OrderTransactionAbortException) {
@@ -310,7 +312,8 @@ class OrderCreationRepositoryImpl internal constructor(
         session: AuthenticatedOwnerSession,
         leaseInvalidationCheck: () -> SessionInvalidationReason?,
         validated: com.nizamkhadijah.laundrymanagement.domain.order.ValidatedOrderCreationInput,
-        nowUtcMillis: Long
+        nowUtcMillis: Long,
+        operationAccess: DatabaseOperationAccess
     ): OrderCreationResult {
         val businessId = validated.businessId
         val business = businessDao.getBusinessByIdSync(businessId)
@@ -542,11 +545,12 @@ class OrderCreationRepositoryImpl internal constructor(
             )
         }
 
-        // H2 license verification (read-only DAO + crypto verification inside caller tx, zero nested tx)
+        // H2 license verification (inherits caller-held DB lease via operationAccess; zero nested lease/tx)
         val entitlement = when (
             val h2 = h2LicenseVerificationService.getVerifiedEntitlement(
                 businessId = business.id,
-                centralLicenseId = validated.centralLicenseId
+                centralLicenseId = validated.centralLicenseId,
+                operationAccess = operationAccess
             )
         ) {
             is H2VerificationResult.Verified -> h2.value
