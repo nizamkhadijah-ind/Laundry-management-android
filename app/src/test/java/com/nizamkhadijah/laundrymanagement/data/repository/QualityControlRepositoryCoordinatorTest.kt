@@ -8,11 +8,16 @@ import com.nizamkhadijah.laundrymanagement.data.local.database.AppDatabase
 import com.nizamkhadijah.laundrymanagement.data.local.database.DatabaseMaintenanceInProgressException
 import com.nizamkhadijah.laundrymanagement.data.local.database.DatabaseMaintenancePhase
 import com.nizamkhadijah.laundrymanagement.data.local.database.DatabaseOperationCoordinator
+import com.nizamkhadijah.laundrymanagement.domain.license.H2JcsCanonicalizer
+import com.nizamkhadijah.laundrymanagement.domain.license.H2VerificationResult
+import com.nizamkhadijah.laundrymanagement.domain.license.Rfc8785JcsCanonicalizer
 import com.nizamkhadijah.laundrymanagement.domain.model.AuditAction
 import com.nizamkhadijah.laundrymanagement.domain.model.AuditEntityType
+import com.nizamkhadijah.laundrymanagement.domain.model.PermissionCode
 import com.nizamkhadijah.laundrymanagement.domain.model.UserRole
 import com.nizamkhadijah.laundrymanagement.domain.order.OrderStatus
 import com.nizamkhadijah.laundrymanagement.domain.production.AcceptQcFindingRequest
+import com.nizamkhadijah.laundrymanagement.domain.production.DomainCCanonicalPayloadHasher
 import com.nizamkhadijah.laundrymanagement.domain.production.InMemoryHandoverPolicyStore
 import com.nizamkhadijah.laundrymanagement.domain.production.PackingConfirmationResult
 import com.nizamkhadijah.laundrymanagement.domain.production.ProductionAuthFailureReason
@@ -652,6 +657,220 @@ class QualityControlRepositoryCoordinatorTest {
             }
         }
     }
+
+    @Test
+    fun `M6_01B_22_FIX_qc_recordQualityCheck_hashes_outside_db_lease_and_tx_once_and_revalidates_before_commit`() = runBlocking {
+        withTimeout(20_000L) {
+            M4DomainCTestHarness.openInMemory().use { h ->
+                h.seedStandardTenants()
+                val coordinator = DatabaseOperationCoordinator(isMainThread = { false })
+                val order = h.createMixedOrder("m6-qc-hash", kgGrams = 2_000L, pcsQty = 1)
+                val kgItem = order.items[0]
+
+                val delegateJcs = Rfc8785JcsCanonicalizer()
+                val observedActiveOps = Collections.synchronizedList(mutableListOf<Int>())
+                val observedInTx = Collections.synchronizedList(mutableListOf<Boolean>())
+                var onHashHook: (() -> Unit)? = null
+
+                val spyJcs = object : H2JcsCanonicalizer {
+                    override fun canonicalize(rawJson: String): H2VerificationResult<ByteArray> =
+                        delegateJcs.canonicalize(rawJson)
+
+                    override fun canonicalizeToString(rawJson: String): H2VerificationResult<String> {
+                        observedActiveOps.add(coordinator.activeOperationCount)
+                        observedInTx.add(h.db.inTransaction())
+                        onHashHook?.invoke()
+                        return delegateJcs.canonicalizeToString(rawJson)
+                    }
+                }
+
+                val repo = QualityControlRepositoryImpl(
+                    database = h.db,
+                    sessionStore = h.sessionStore,
+                    databaseOperationCoordinator = coordinator,
+                    payloadHasher = DomainCCanonicalPayloadHasher(spyJcs),
+                    ioDispatcher = Dispatchers.IO,
+                    utcTimeProvider = { h.clockMillis.addAndGet(1_000L) }
+                )
+
+                // A. Normal record hashes exactly once, outside DB lease and outside Room transaction
+                val req = RecordQualityCheckRequest(order.id, kgItem.id, "qc-hash-1", QualityCheckStatus.PASS, notes = "OK")
+                val recorded = repo.recordQualityCheck(req)
+                assertTrue("Expected Recorded, got $recorded", recorded is QualityCheckRecordResult.Recorded)
+                assertEquals(listOf(0), observedActiveOps)
+                assertEquals(listOf(false), observedInTx)
+                assertEquals(0, coordinator.activeOperationCount)
+                assertEquals(0, h.sessionStore.activeMutationLeaseCount())
+
+                // B. Idempotent replay still hashes once per call (never re-hashed inside commit tx)
+                val replay = repo.recordQualityCheck(req)
+                assertTrue("Expected IdempotentReplay, got $replay", replay is QualityCheckRecordResult.IdempotentReplay)
+                assertEquals(listOf(0, 0), observedActiveOps)
+                assertEquals(listOf(false, false), observedInTx)
+
+                val qcCountBeforeInvalidation = countTableRows(h.db, "quality_checks")
+                val auditCountBeforeInvalidation = countTableRows(h.db, "audit_logs")
+
+                // C. Session cleared between hashing and commit tx #2 -> rejected, zero writes
+                observedActiveOps.clear()
+                observedInTx.clear()
+                onHashHook = {
+                    onHashHook = null
+                    h.sessionStore.clear()
+                }
+                val clearedRes = repo.recordQualityCheck(
+                    RecordQualityCheckRequest(order.id, kgItem.id, "qc-hash-cleared", QualityCheckStatus.PASS)
+                )
+                assertTrue("Expected AuthorizationFailure, got $clearedRes", clearedRes is QualityCheckRecordResult.AuthorizationFailure)
+                assertEquals(
+                    ProductionAuthFailureReason.UNAUTHENTICATED_SESSION,
+                    (clearedRes as QualityCheckRecordResult.AuthorizationFailure).reason
+                )
+                assertEquals(listOf(0), observedActiveOps)
+                assertEquals(listOf(false), observedInTx)
+                assertEquals(qcCountBeforeInvalidation, countTableRows(h.db, "quality_checks"))
+                assertEquals(auditCountBeforeInvalidation, countTableRows(h.db, "audit_logs"))
+                assertEquals(0, coordinator.activeOperationCount)
+                assertEquals(0, h.sessionStore.activeMutationLeaseCount())
+
+                // D. Session replaced with Tenant B during hashing -> rejected, zero writes
+                h.switchToOwnerA()
+                observedActiveOps.clear()
+                observedInTx.clear()
+                onHashHook = {
+                    onHashHook = null
+                    h.switchToOwnerB()
+                }
+                val replacedRes = repo.recordQualityCheck(
+                    RecordQualityCheckRequest(order.id, kgItem.id, "qc-hash-replaced", QualityCheckStatus.PASS)
+                )
+                assertTrue("Expected AuthorizationFailure, got $replacedRes", replacedRes is QualityCheckRecordResult.AuthorizationFailure)
+                assertEquals(
+                    ProductionAuthFailureReason.INVALID_SESSION,
+                    (replacedRes as QualityCheckRecordResult.AuthorizationFailure).reason
+                )
+                assertEquals(listOf(0), observedActiveOps)
+                assertEquals(listOf(false), observedInTx)
+                assertEquals(qcCountBeforeInvalidation, countTableRows(h.db, "quality_checks"))
+                assertEquals(auditCountBeforeInvalidation, countTableRows(h.db, "audit_logs"))
+                assertEquals(0, coordinator.activeOperationCount)
+                assertEquals(0, h.sessionStore.activeMutationLeaseCount())
+
+                // E. Permission revoked in DB between pre-check and commit tx #2 -> rejected on revalidation
+                h.switchToProductionEmployee()
+                observedActiveOps.clear()
+                observedInTx.clear()
+                onHashHook = {
+                    onHashHook = null
+                    h.db.openHelper.writableDatabase.execSQL(
+                        "DELETE FROM user_permissions WHERE user_id = ? AND permission_code = ?",
+                        arrayOf(h.productionEmpId, PermissionCode.PRODUCTION_QC_RECORD.name)
+                    )
+                }
+                val revokedRes = repo.recordQualityCheck(
+                    RecordQualityCheckRequest(order.id, kgItem.id, "qc-hash-revoked", QualityCheckStatus.PASS)
+                )
+                assertTrue("Expected AuthorizationFailure, got $revokedRes", revokedRes is QualityCheckRecordResult.AuthorizationFailure)
+                assertEquals(
+                    ProductionAuthFailureReason.PERMISSION_DENIED,
+                    (revokedRes as QualityCheckRecordResult.AuthorizationFailure).reason
+                )
+                assertEquals(listOf(0), observedActiveOps)
+                assertEquals(listOf(false), observedInTx)
+                assertEquals(qcCountBeforeInvalidation, countTableRows(h.db, "quality_checks"))
+                assertEquals(auditCountBeforeInvalidation, countTableRows(h.db, "audit_logs"))
+                assertEquals(0, coordinator.activeOperationCount)
+                assertEquals(0, h.sessionStore.activeMutationLeaseCount())
+            }
+        }
+    }
+
+    @Test
+    fun `M6_01B_22_FIX_qc_recordQualityCheck_audit_failure_rolls_back_qc_findings_and_order_status`() = runBlocking {
+        withTimeout(20_000L) {
+            M4DomainCTestHarness.openInMemory().use { h ->
+                h.seedStandardTenants()
+                val coordinator = DatabaseOperationCoordinator(isMainThread = { false })
+                val order = h.createMixedOrder("m6-qc-rollback", kgGrams = 2_000L, pcsQty = 1)
+                val kgItem = order.items[0]
+                h.completeAllPreHandoverStages(order.id)
+
+                val repo = QualityControlRepositoryImpl(
+                    database = h.db,
+                    sessionStore = h.sessionStore,
+                    databaseOperationCoordinator = coordinator,
+                    payloadHasher = h.payloadHasher,
+                    ioDispatcher = Dispatchers.IO,
+                    utcTimeProvider = { h.clockMillis.addAndGet(1_000L) }
+                )
+
+                val packed = repo.confirmPackingReady(order.id)
+                assertTrue("Expected Confirmed, got $packed", packed is PackingConfirmationResult.Confirmed)
+                assertEquals(
+                    OrderStatus.READY_FOR_HANDOVER.name,
+                    h.db.orderDao().getByIdInBusinessSync(h.bizAId, order.id)!!.orderStatus
+                )
+
+                val qcBefore = countTableRows(h.db, "quality_checks")
+                val findingsBefore = countTableRows(h.db, "quality_check_findings")
+                val auditBefore = countTableRows(h.db, "audit_logs")
+
+                h.db.openHelper.writableDatabase.execSQL(
+                    """
+                    CREATE TRIGGER fail_audit_insert_qc
+                    BEFORE INSERT ON audit_logs
+                    BEGIN
+                        SELECT RAISE(ABORT, 'Simulated QC audit insert failure');
+                    END
+                    """.trimIndent()
+                )
+
+                val failReq = RecordQualityCheckRequest(
+                    orderId = order.id,
+                    orderItemId = kgItem.id,
+                    idempotencyKey = "qc-audit-rollback",
+                    checkStatus = QualityCheckStatus.FAIL,
+                    notes = "Cek gagal untuk uji rollback",
+                    findings = listOf(
+                        QcFindingInput("STN-RB", QcFindingType.STAIN, "Noda uji", QcFindingSeverity.HIGH),
+                        QcFindingInput("DMG-RB", QcFindingType.DAMAGE, "Sobek kecil", QcFindingSeverity.MEDIUM)
+                    )
+                )
+
+                val failedRes = repo.recordQualityCheck(failReq)
+                assertTrue("Expected DatabaseError, got $failedRes", failedRes is QualityCheckRecordResult.DatabaseError)
+                assertEquals("QC row must roll back", qcBefore, countTableRows(h.db, "quality_checks"))
+                assertEquals("Finding rows must roll back", findingsBefore, countTableRows(h.db, "quality_check_findings"))
+                assertEquals(
+                    "Order status revert must roll back to READY_FOR_HANDOVER",
+                    OrderStatus.READY_FOR_HANDOVER.name,
+                    h.db.orderDao().getByIdInBusinessSync(h.bizAId, order.id)!!.orderStatus
+                )
+                assertEquals("Audit row must not persist", auditBefore, countTableRows(h.db, "audit_logs"))
+                assertEquals(0, coordinator.activeOperationCount)
+                assertEquals(0, h.sessionStore.activeMutationLeaseCount())
+
+                // Drop trigger and confirm a subsequent retry succeeds cleanly
+                h.db.openHelper.writableDatabase.execSQL("DROP TRIGGER fail_audit_insert_qc")
+                val retryRes = repo.recordQualityCheck(failReq)
+                assertTrue("Expected Recorded after trigger drop, got $retryRes", retryRes is QualityCheckRecordResult.Recorded)
+                assertEquals(qcBefore + 1, countTableRows(h.db, "quality_checks"))
+                assertEquals(findingsBefore + 2, countTableRows(h.db, "quality_check_findings"))
+                assertEquals(
+                    OrderStatus.IN_PROGRESS.name,
+                    h.db.orderDao().getByIdInBusinessSync(h.bizAId, order.id)!!.orderStatus
+                )
+                assertEquals(auditBefore + 1, countTableRows(h.db, "audit_logs"))
+                assertEquals(0, coordinator.activeOperationCount)
+                assertEquals(0, h.sessionStore.activeMutationLeaseCount())
+            }
+        }
+    }
+
+    private fun countTableRows(db: AppDatabase, tableName: String): Int =
+        db.openHelper.readableDatabase.query("SELECT COUNT(*) FROM $tableName").use { cursor ->
+            if (cursor.moveToFirst()) cursor.getInt(0) else 0
+        }
 
     private suspend fun assertThrowsMaintenanceInProgress(block: suspend () -> Unit) {
         try {

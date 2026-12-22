@@ -105,153 +105,241 @@ class QualityControlRepositoryImpl(
 
             withContext(ioDispatcher) {
                 coroutineContext.ensureActive()
-                try {
+                lease.invalidationReasonOrNull()?.let { reason ->
+                    return@withContext QualityCheckRecordResult.AuthorizationFailure(
+                        reason = mapInvalidationReason(reason),
+                        message = "Sesi berakhir atau digantikan sebelum QC disimpan."
+                    )
+                }
+
+                val verifiedBusinessId = try {
                     databaseOperationCoordinator.withDatabaseOperation {
-                        writeMutex.withLock {
-                            coroutineContext.ensureActive()
-                            when (
-                                val execution = sessionStore.executeWithVerifiedLease(lease) {
-                                    database.runInTransaction(
-                                        Callable {
+                        coroutineContext.ensureActive()
+                        when (
+                            val execution = sessionStore.executeWithVerifiedLease(lease) {
+                                database.runInTransaction(
+                                    Callable {
                                         val auth = DomainCRepositorySupport.validateActorAndPermissionInTxSync(
                                             database = database,
                                             session = session,
                                             requiredAnyOfPermissions = setOf(PermissionCode.PRODUCTION_QC_RECORD)
                                         )
-                                        if (auth is DomainCActorAuthResult.Denied) {
-                                            return@Callable QualityCheckRecordResult.AuthorizationFailure(auth.reason, auth.message)
+                                        when (auth) {
+                                            is DomainCActorAuthResult.Denied ->
+                                                QcPreCheckResult.Denied(auth.reason, auth.message)
+                                            is DomainCActorAuthResult.Authorized ->
+                                                QcPreCheckResult.Authorized(auth.business.id)
                                         }
-                                        val authorized = auth as DomainCActorAuthResult.Authorized
-                                        val businessId = authorized.business.id
-
-                                        val payloadHash = payloadHasher.hashQualityCheckPayload(
-                                            businessId = businessId,
-                                            orderId = orderId,
-                                            orderItemId = orderItemId,
-                                            checkStatus = request.checkStatus,
-                                            notes = notes,
-                                            findings = request.findings
-                                        )
-
-                                        val existing = qcDao.getByIdempotencyKeySync(businessId, idempotencyKey)
-                                        if (existing != null) {
-                                            return@Callable if (existing.payloadHash == payloadHash) {
-                                                val findings = findingDao.listByQualityCheckSync(businessId, existing.id)
-                                                QualityCheckRecordResult.IdempotentReplay(existing.toDomain(findings))
-                                            } else {
-                                                QualityCheckRecordResult.IdempotencyConflict(
-                                                    existingQualityCheckId = existing.id,
-                                                    message = "Idempotency key QC sudah digunakan untuk payload berbeda."
-                                                )
-                                            }
-                                        }
-
-                                        val order = orderDao.getByIdInBusinessSync(businessId, orderId)
-                                            ?: return@Callable QualityCheckRecordResult.ValidationFailure(
-                                                "order_id",
-                                                "Pesanan tidak ditemukan pada usaha ini."
-                                            )
-                                        val currentOrderStatus = OrderStatus.fromStorage(order.orderStatus)
-                                        if (currentOrderStatus == OrderStatus.CANCELLED ||
-                                            currentOrderStatus == OrderStatus.HANDED_OVER
-                                        ) {
-                                            return@Callable QualityCheckRecordResult.StateConflict(
-                                                "Tidak dapat mencatat QC pada pesanan berstatus ${currentOrderStatus.name}."
-                                            )
-                                        }
-
-                                        val item = orderDao.getItemByIdSync(businessId, orderItemId)
-                                        if (item == null || item.orderId != order.id) {
-                                            return@Callable QualityCheckRecordResult.ValidationFailure(
-                                                "order_item_id",
-                                                "Item pesanan tidak ditemukan atau tidak cocok dengan pesanan."
-                                            )
-                                        }
-
-                                        val now = utcTimeProvider()
-                                        val nextAttempt = (qcDao.getMaxAttemptNumberSync(businessId, item.id) ?: 0L) + 1L
-                                        val qcEntity = QualityCheckEntity(
-                                            id = uuidGenerator(),
-                                            businessId = businessId,
-                                            orderId = order.id,
-                                            orderItemId = item.id,
-                                            idempotencyKey = idempotencyKey,
-                                            payloadHash = payloadHash,
-                                            attemptNumber = nextAttempt,
-                                            checkStatus = request.checkStatus.name,
-                                            checkedByUserId = authorized.actor.id,
-                                            checkedAt = now,
-                                            notes = notes,
-                                            createdAt = now
-                                        )
-                                        qcDao.insertSync(QualityControlWriteAccess, qcEntity)
-
-                                        val findingEntities = request.findings.map { f ->
-                                            QualityCheckFindingEntity(
-                                                id = uuidGenerator(),
-                                                businessId = businessId,
-                                                qualityCheckId = qcEntity.id,
-                                                findingCode = f.findingCode.trim(),
-                                                findingType = f.findingType.name,
-                                                description = f.description.trim(),
-                                                severity = f.severity.name,
-                                                resolutionStatus = QcFindingResolutionStatus.OPEN.name,
-                                                resolutionNotes = null,
-                                                resolvedByUserId = null,
-                                                resolvedAt = null,
-                                                createdAt = now
-                                            )
-                                        }
-                                        if (findingEntities.isNotEmpty()) {
-                                            findingDao.insertAllSync(QualityControlWriteAccess, findingEntities)
-                                        }
-
-                                        if (request.checkStatus == QualityCheckStatus.FAIL &&
-                                            currentOrderStatus == OrderStatus.READY_FOR_HANDOVER
-                                        ) {
-                                            orderDao.updateOrderStatusAndCompletionSync(
-                                                access = QualityControlOrderStatusAccess,
-                                                businessId = businessId,
-                                                orderId = order.id,
-                                                orderStatus = OrderStatus.IN_PROGRESS.name,
-                                                actualCompletedAt = null,
-                                                handedOverAt = order.handedOverAt,
-                                                updatedAt = maxOf(now, order.updatedAt)
-                                            )
-                                        }
-
-                                        DomainCRepositorySupport.insertAuditLogSync(
-                                            database = database,
-                                            businessId = businessId,
-                                            actorUserId = authorized.actor.id,
-                                            action = AuditAction.QC_RECORDED,
-                                            entityType = AuditEntityType.QUALITY_CHECK,
-                                            entityId = qcEntity.id,
-                                            afterFields = mapOf(
-                                                "order_id" to order.id,
-                                                "order_item_id" to item.id,
-                                                "attempt_number" to qcEntity.attemptNumber,
-                                                "check_status" to qcEntity.checkStatus,
-                                                "finding_count" to findingEntities.size,
-                                                "idempotency_key" to qcEntity.idempotencyKey,
-                                                "payload_hash" to qcEntity.payloadHash
-                                            ),
-                                            deviceId = authorized.deviceId,
-                                            correlationId = idempotencyKey,
-                                            createdAtUtcMillis = now,
-                                            uuidGenerator = uuidGenerator
-                                        )
-
-                                        QualityCheckRecordResult.Recorded(qcEntity.toDomain(findingEntities))
                                     }
                                 )
                             }
                         ) {
                             is LeaseExecutionResult.Executed -> execution.value
-                            is LeaseExecutionResult.Invalidated -> QualityCheckRecordResult.AuthorizationFailure(
+                            is LeaseExecutionResult.Invalidated -> QcPreCheckResult.Denied(
                                 reason = mapInvalidationReason(execution.reason),
                                 message = "Sesi berakhir atau digantikan sebelum QC disimpan."
                             )
+                        }
+                    }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: DatabaseMaintenanceInProgressException) {
+                    throw e
+                } catch (e: SQLiteException) {
+                    return@withContext QualityCheckRecordResult.DatabaseError("Gagal menyimpan hasil quality check.", e)
+                } catch (e: Exception) {
+                    return@withContext QualityCheckRecordResult.DatabaseError("Terjadi kesalahan saat mencatat quality check.", e)
+                }.let { outcome ->
+                    when (outcome) {
+                        is QcPreCheckResult.Authorized -> outcome.businessId
+                        is QcPreCheckResult.Denied ->
+                            return@withContext QualityCheckRecordResult.AuthorizationFailure(outcome.reason, outcome.message)
+                    }
+                }
+
+                coroutineContext.ensureActive()
+                lease.invalidationReasonOrNull()?.let { reason ->
+                    return@withContext QualityCheckRecordResult.AuthorizationFailure(
+                        reason = mapInvalidationReason(reason),
+                        message = "Sesi berakhir atau digantikan sebelum QC disimpan."
+                    )
+                }
+
+                val payloadHash = try {
+                    payloadHasher.hashQualityCheckPayload(
+                        businessId = verifiedBusinessId,
+                        orderId = orderId,
+                        orderItemId = orderItemId,
+                        checkStatus = request.checkStatus,
+                        notes = notes,
+                        findings = request.findings
+                    )
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: DatabaseMaintenanceInProgressException) {
+                    throw e
+                } catch (e: Exception) {
+                    return@withContext QualityCheckRecordResult.DatabaseError("Terjadi kesalahan saat mencatat quality check.", e)
+                }
+
+                coroutineContext.ensureActive()
+                lease.invalidationReasonOrNull()?.let { reason ->
+                    return@withContext QualityCheckRecordResult.AuthorizationFailure(
+                        reason = mapInvalidationReason(reason),
+                        message = "Sesi berakhir atau digantikan sebelum QC disimpan."
+                    )
+                }
+
+                try {
+                    databaseOperationCoordinator.withDatabaseOperation {
+                        writeMutex.withLock {
+                            coroutineContext.ensureActive()
+                            lease.invalidationReasonOrNull()?.let { reason ->
+                                return@withLock QualityCheckRecordResult.AuthorizationFailure(
+                                    reason = mapInvalidationReason(reason),
+                                    message = "Sesi berakhir atau digantikan sebelum QC disimpan."
+                                )
+                            }
+                            when (
+                                val execution = sessionStore.executeWithVerifiedLease(lease) {
+                                    database.runInTransaction(
+                                        Callable {
+                                            val auth = DomainCRepositorySupport.validateActorAndPermissionInTxSync(
+                                                database = database,
+                                                session = session,
+                                                requiredAnyOfPermissions = setOf(PermissionCode.PRODUCTION_QC_RECORD)
+                                            )
+                                            if (auth is DomainCActorAuthResult.Denied) {
+                                                return@Callable QualityCheckRecordResult.AuthorizationFailure(auth.reason, auth.message)
+                                            }
+                                            val authorized = auth as DomainCActorAuthResult.Authorized
+                                            val businessId = authorized.business.id
+                                            if (businessId != verifiedBusinessId) {
+                                                return@Callable QualityCheckRecordResult.AuthorizationFailure(
+                                                    reason = ProductionAuthFailureReason.INVALID_SESSION,
+                                                    message = "Konteks usaha berubah sebelum QC disimpan."
+                                                )
+                                            }
+
+                                            val existing = qcDao.getByIdempotencyKeySync(businessId, idempotencyKey)
+                                            if (existing != null) {
+                                                return@Callable if (existing.payloadHash == payloadHash) {
+                                                    val findings = findingDao.listByQualityCheckSync(businessId, existing.id)
+                                                    QualityCheckRecordResult.IdempotentReplay(existing.toDomain(findings))
+                                                } else {
+                                                    QualityCheckRecordResult.IdempotencyConflict(
+                                                        existingQualityCheckId = existing.id,
+                                                        message = "Idempotency key QC sudah digunakan untuk payload berbeda."
+                                                    )
+                                                }
+                                            }
+
+                                            val order = orderDao.getByIdInBusinessSync(businessId, orderId)
+                                                ?: return@Callable QualityCheckRecordResult.ValidationFailure(
+                                                    "order_id",
+                                                    "Pesanan tidak ditemukan pada usaha ini."
+                                                )
+                                            val currentOrderStatus = OrderStatus.fromStorage(order.orderStatus)
+                                            if (currentOrderStatus == OrderStatus.CANCELLED ||
+                                                currentOrderStatus == OrderStatus.HANDED_OVER
+                                            ) {
+                                                return@Callable QualityCheckRecordResult.StateConflict(
+                                                    "Tidak dapat mencatat QC pada pesanan berstatus ${currentOrderStatus.name}."
+                                                )
+                                            }
+
+                                            val item = orderDao.getItemByIdSync(businessId, orderItemId)
+                                            if (item == null || item.orderId != order.id) {
+                                                return@Callable QualityCheckRecordResult.ValidationFailure(
+                                                    "order_item_id",
+                                                    "Item pesanan tidak ditemukan atau tidak cocok dengan pesanan."
+                                                )
+                                            }
+
+                                            val now = utcTimeProvider()
+                                            val nextAttempt = (qcDao.getMaxAttemptNumberSync(businessId, item.id) ?: 0L) + 1L
+                                            val qcEntity = QualityCheckEntity(
+                                                id = uuidGenerator(),
+                                                businessId = businessId,
+                                                orderId = order.id,
+                                                orderItemId = item.id,
+                                                idempotencyKey = idempotencyKey,
+                                                payloadHash = payloadHash,
+                                                attemptNumber = nextAttempt,
+                                                checkStatus = request.checkStatus.name,
+                                                checkedByUserId = authorized.actor.id,
+                                                checkedAt = now,
+                                                notes = notes,
+                                                createdAt = now
+                                            )
+                                            qcDao.insertSync(QualityControlWriteAccess, qcEntity)
+
+                                            val findingEntities = request.findings.map { f ->
+                                                QualityCheckFindingEntity(
+                                                    id = uuidGenerator(),
+                                                    businessId = businessId,
+                                                    qualityCheckId = qcEntity.id,
+                                                    findingCode = f.findingCode.trim(),
+                                                    findingType = f.findingType.name,
+                                                    description = f.description.trim(),
+                                                    severity = f.severity.name,
+                                                    resolutionStatus = QcFindingResolutionStatus.OPEN.name,
+                                                    resolutionNotes = null,
+                                                    resolvedByUserId = null,
+                                                    resolvedAt = null,
+                                                    createdAt = now
+                                                )
+                                            }
+                                            if (findingEntities.isNotEmpty()) {
+                                                findingDao.insertAllSync(QualityControlWriteAccess, findingEntities)
+                                            }
+
+                                            if (request.checkStatus == QualityCheckStatus.FAIL &&
+                                                currentOrderStatus == OrderStatus.READY_FOR_HANDOVER
+                                            ) {
+                                                orderDao.updateOrderStatusAndCompletionSync(
+                                                    access = QualityControlOrderStatusAccess,
+                                                    businessId = businessId,
+                                                    orderId = order.id,
+                                                    orderStatus = OrderStatus.IN_PROGRESS.name,
+                                                    actualCompletedAt = null,
+                                                    handedOverAt = order.handedOverAt,
+                                                    updatedAt = maxOf(now, order.updatedAt)
+                                                )
+                                            }
+
+                                            DomainCRepositorySupport.insertAuditLogSync(
+                                                database = database,
+                                                businessId = businessId,
+                                                actorUserId = authorized.actor.id,
+                                                action = AuditAction.QC_RECORDED,
+                                                entityType = AuditEntityType.QUALITY_CHECK,
+                                                entityId = qcEntity.id,
+                                                afterFields = mapOf(
+                                                    "order_id" to order.id,
+                                                    "order_item_id" to item.id,
+                                                    "attempt_number" to qcEntity.attemptNumber,
+                                                    "check_status" to qcEntity.checkStatus,
+                                                    "finding_count" to findingEntities.size,
+                                                    "idempotency_key" to qcEntity.idempotencyKey,
+                                                    "payload_hash" to qcEntity.payloadHash
+                                                ),
+                                                deviceId = authorized.deviceId,
+                                                correlationId = idempotencyKey,
+                                                createdAtUtcMillis = now,
+                                                uuidGenerator = uuidGenerator
+                                            )
+
+                                            QualityCheckRecordResult.Recorded(qcEntity.toDomain(findingEntities))
+                                        }
+                                    )
+                                }
+                            ) {
+                                is LeaseExecutionResult.Executed -> execution.value
+                                is LeaseExecutionResult.Invalidated -> QualityCheckRecordResult.AuthorizationFailure(
+                                    reason = mapInvalidationReason(execution.reason),
+                                    message = "Sesi berakhir atau digantikan sebelum QC disimpan."
+                                )
                             }
                         }
                     }
@@ -626,6 +714,14 @@ class QualityControlRepositoryImpl(
         } finally {
             lease.close()
         }
+    }
+
+    private sealed interface QcPreCheckResult {
+        data class Authorized(val businessId: String) : QcPreCheckResult
+        data class Denied(
+            val reason: ProductionAuthFailureReason,
+            val message: String
+        ) : QcPreCheckResult
     }
 
     private fun mapInvalidationReason(reason: SessionInvalidationReason): ProductionAuthFailureReason =

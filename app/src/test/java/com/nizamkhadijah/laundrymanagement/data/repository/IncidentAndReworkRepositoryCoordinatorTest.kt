@@ -8,11 +8,17 @@ import com.nizamkhadijah.laundrymanagement.data.local.database.AppDatabase
 import com.nizamkhadijah.laundrymanagement.data.local.database.DatabaseMaintenanceInProgressException
 import com.nizamkhadijah.laundrymanagement.data.local.database.DatabaseMaintenancePhase
 import com.nizamkhadijah.laundrymanagement.data.local.database.DatabaseOperationCoordinator
+import com.nizamkhadijah.laundrymanagement.domain.license.H2JcsCanonicalizer
+import com.nizamkhadijah.laundrymanagement.domain.license.H2VerificationResult
+import com.nizamkhadijah.laundrymanagement.domain.license.Rfc8785JcsCanonicalizer
 import com.nizamkhadijah.laundrymanagement.domain.model.AuditAction
 import com.nizamkhadijah.laundrymanagement.domain.model.AuditEntityType
+import com.nizamkhadijah.laundrymanagement.domain.model.PermissionCode
 import com.nizamkhadijah.laundrymanagement.domain.model.UserRole
+import com.nizamkhadijah.laundrymanagement.domain.order.OrderStatus
 import com.nizamkhadijah.laundrymanagement.domain.production.ChangeReworkStatusRequest
 import com.nizamkhadijah.laundrymanagement.domain.production.CreateReworkJobRequest
+import com.nizamkhadijah.laundrymanagement.domain.production.DomainCCanonicalPayloadHasher
 import com.nizamkhadijah.laundrymanagement.domain.production.IncidentCreateResult
 import com.nizamkhadijah.laundrymanagement.domain.production.IncidentDecisionType
 import com.nizamkhadijah.laundrymanagement.domain.production.IncidentEventType
@@ -22,6 +28,7 @@ import com.nizamkhadijah.laundrymanagement.domain.production.IncidentSeverity
 import com.nizamkhadijah.laundrymanagement.domain.production.IncidentStatus
 import com.nizamkhadijah.laundrymanagement.domain.production.IncidentType
 import com.nizamkhadijah.laundrymanagement.domain.production.InMemoryHandoverPolicyStore
+import com.nizamkhadijah.laundrymanagement.domain.production.PackingConfirmationResult
 import com.nizamkhadijah.laundrymanagement.domain.production.ProductionAuthFailureReason
 import com.nizamkhadijah.laundrymanagement.domain.production.ReportIncidentRequest
 import com.nizamkhadijah.laundrymanagement.domain.production.ReworkCreateResult
@@ -724,6 +731,337 @@ class IncidentAndReworkRepositoryCoordinatorTest {
             }
         }
     }
+
+    @Test
+    fun `M6_01B_22_FIX_inc_reportIncident_and_createReworkJob_hash_outside_db_lease_and_tx_once_and_revalidate`() = runBlocking {
+        withTimeout(20_000L) {
+            M4DomainCTestHarness.openInMemory().use { h ->
+                h.seedStandardTenants()
+                val coordinator = DatabaseOperationCoordinator(isMainThread = { false })
+                val order = h.createMixedOrder("m6-inc-hash", kgGrams = 2_000L, pcsQty = 1)
+                val kgItem = order.items[0]
+
+                val delegateJcs = Rfc8785JcsCanonicalizer()
+                val observedActiveOps = Collections.synchronizedList(mutableListOf<Int>())
+                val observedInTx = Collections.synchronizedList(mutableListOf<Boolean>())
+                var onHashHook: (() -> Unit)? = null
+
+                val spyJcs = object : H2JcsCanonicalizer {
+                    override fun canonicalize(rawJson: String): H2VerificationResult<ByteArray> =
+                        delegateJcs.canonicalize(rawJson)
+
+                    override fun canonicalizeToString(rawJson: String): H2VerificationResult<String> {
+                        observedActiveOps.add(coordinator.activeOperationCount)
+                        observedInTx.add(h.db.inTransaction())
+                        onHashHook?.invoke()
+                        return delegateJcs.canonicalizeToString(rawJson)
+                    }
+                }
+
+                val repo = IncidentAndReworkRepositoryImpl(
+                    database = h.db,
+                    sessionStore = h.sessionStore,
+                    databaseOperationCoordinator = coordinator,
+                    payloadHasher = DomainCCanonicalPayloadHasher(spyJcs),
+                    ioDispatcher = Dispatchers.IO,
+                    utcTimeProvider = { h.clockMillis.addAndGet(1_000L) }
+                )
+
+                // --- reportIncident ---
+                val incReq = ReportIncidentRequest(
+                    order.id, kgItem.id, "inc-hash-1", IncidentType.STAIN, IncidentSeverity.MEDIUM, "Noda uji"
+                )
+                val incCreated = repo.reportIncident(incReq) as IncidentCreateResult.Created
+                val incReplay = repo.reportIncident(incReq)
+                assertTrue(incReplay is IncidentCreateResult.IdempotentReplay)
+                assertEquals(listOf(0, 0), observedActiveOps)
+                assertEquals(listOf(false, false), observedInTx)
+
+                val incCountBefore = countTableRows(h.db, "incidents")
+                val incEventCountBefore = countTableRows(h.db, "incident_events")
+                val auditAfterInc = countTableRows(h.db, "audit_logs")
+
+                // Session cleared during reportIncident hashing
+                observedActiveOps.clear()
+                observedInTx.clear()
+                onHashHook = {
+                    onHashHook = null
+                    h.sessionStore.clear()
+                }
+                val incCleared = repo.reportIncident(incReq.copy(idempotencyKey = "inc-hash-cleared"))
+                assertTrue(incCleared is IncidentCreateResult.AuthorizationFailure)
+                assertEquals(
+                    ProductionAuthFailureReason.UNAUTHENTICATED_SESSION,
+                    (incCleared as IncidentCreateResult.AuthorizationFailure).reason
+                )
+                assertEquals(listOf(0), observedActiveOps)
+                assertEquals(listOf(false), observedInTx)
+                assertEquals(incCountBefore, countTableRows(h.db, "incidents"))
+                assertEquals(incEventCountBefore, countTableRows(h.db, "incident_events"))
+                assertEquals(auditAfterInc, countTableRows(h.db, "audit_logs"))
+                assertEquals(0, coordinator.activeOperationCount)
+                assertEquals(0, h.sessionStore.activeMutationLeaseCount())
+
+                // Session replaced with Tenant B during reportIncident hashing
+                h.switchToOwnerA()
+                observedActiveOps.clear()
+                observedInTx.clear()
+                onHashHook = {
+                    onHashHook = null
+                    h.switchToOwnerB()
+                }
+                val incReplaced = repo.reportIncident(incReq.copy(idempotencyKey = "inc-hash-replaced"))
+                assertTrue(incReplaced is IncidentCreateResult.AuthorizationFailure)
+                assertEquals(
+                    ProductionAuthFailureReason.INVALID_SESSION,
+                    (incReplaced as IncidentCreateResult.AuthorizationFailure).reason
+                )
+                assertEquals(listOf(0), observedActiveOps)
+                assertEquals(listOf(false), observedInTx)
+                assertEquals(incCountBefore, countTableRows(h.db, "incidents"))
+                assertEquals(incEventCountBefore, countTableRows(h.db, "incident_events"))
+                assertEquals(auditAfterInc, countTableRows(h.db, "audit_logs"))
+
+                // --- createReworkJob ---
+                h.switchToOwnerA()
+                observedActiveOps.clear()
+                observedInTx.clear()
+                val rwkReq = CreateReworkJobRequest(
+                    orderId = order.id,
+                    orderItemId = kgItem.id,
+                    incidentId = incCreated.incident.id,
+                    idempotencyKey = "rwk-hash-1",
+                    reworkType = ReworkType.REWASH,
+                    description = "Cuci ulang uji"
+                )
+                val rwkCreated = repo.createReworkJob(rwkReq)
+                assertTrue(rwkCreated is ReworkCreateResult.Created)
+                val rwkReplay = repo.createReworkJob(rwkReq)
+                assertTrue(rwkReplay is ReworkCreateResult.IdempotentReplay)
+                assertEquals(listOf(0, 0), observedActiveOps)
+                assertEquals(listOf(false, false), observedInTx)
+
+                val rwkCountBefore = countTableRows(h.db, "rework_jobs")
+                val auditAfterRwk = countTableRows(h.db, "audit_logs")
+
+                // Session cleared during createReworkJob hashing
+                observedActiveOps.clear()
+                observedInTx.clear()
+                onHashHook = {
+                    onHashHook = null
+                    h.sessionStore.clear()
+                }
+                val rwkCleared = repo.createReworkJob(rwkReq.copy(idempotencyKey = "rwk-hash-cleared"))
+                assertTrue(rwkCleared is ReworkCreateResult.AuthorizationFailure)
+                assertEquals(
+                    ProductionAuthFailureReason.UNAUTHENTICATED_SESSION,
+                    (rwkCleared as ReworkCreateResult.AuthorizationFailure).reason
+                )
+                assertEquals(listOf(0), observedActiveOps)
+                assertEquals(listOf(false), observedInTx)
+                assertEquals(rwkCountBefore, countTableRows(h.db, "rework_jobs"))
+                assertEquals(auditAfterRwk, countTableRows(h.db, "audit_logs"))
+                assertEquals(0, coordinator.activeOperationCount)
+                assertEquals(0, h.sessionStore.activeMutationLeaseCount())
+
+                // Session replaced with Tenant B during createReworkJob hashing
+                h.switchToOwnerA()
+                observedActiveOps.clear()
+                observedInTx.clear()
+                onHashHook = {
+                    onHashHook = null
+                    h.switchToOwnerB()
+                }
+                val rwkReplaced = repo.createReworkJob(rwkReq.copy(idempotencyKey = "rwk-hash-replaced"))
+                assertTrue(rwkReplaced is ReworkCreateResult.AuthorizationFailure)
+                assertEquals(
+                    ProductionAuthFailureReason.INVALID_SESSION,
+                    (rwkReplaced as ReworkCreateResult.AuthorizationFailure).reason
+                )
+                assertEquals(listOf(0), observedActiveOps)
+                assertEquals(listOf(false), observedInTx)
+                assertEquals(rwkCountBefore, countTableRows(h.db, "rework_jobs"))
+                assertEquals(auditAfterRwk, countTableRows(h.db, "audit_logs"))
+
+                // Permission revoked in DB between pre-check and commit tx #2 for reportIncident
+                h.switchToProductionEmployee()
+                observedActiveOps.clear()
+                observedInTx.clear()
+                onHashHook = {
+                    onHashHook = null
+                    h.db.openHelper.writableDatabase.execSQL(
+                        "DELETE FROM user_permissions WHERE user_id = ? AND permission_code = ?",
+                        arrayOf(h.productionEmpId, PermissionCode.PRODUCTION_INCIDENT_REPORT.name)
+                    )
+                }
+                val deniedNoPerm = repo.reportIncident(incReq.copy(idempotencyKey = "inc-hash-noperm"))
+                assertTrue(deniedNoPerm is IncidentCreateResult.AuthorizationFailure)
+                assertEquals(
+                    ProductionAuthFailureReason.PERMISSION_DENIED,
+                    (deniedNoPerm as IncidentCreateResult.AuthorizationFailure).reason
+                )
+                assertEquals(listOf(0), observedActiveOps)
+                assertEquals(listOf(false), observedInTx)
+                assertEquals(incCountBefore, countTableRows(h.db, "incidents"))
+                assertEquals(incEventCountBefore, countTableRows(h.db, "incident_events"))
+                assertEquals(0, coordinator.activeOperationCount)
+                assertEquals(0, h.sessionStore.activeMutationLeaseCount())
+            }
+        }
+    }
+
+    @Test
+    fun `M6_01B_22_FIX_inc_reportIncident_audit_failure_rolls_back_incident_and_event`() = runBlocking {
+        withTimeout(20_000L) {
+            M4DomainCTestHarness.openInMemory().use { h ->
+                h.seedStandardTenants()
+                val coordinator = DatabaseOperationCoordinator(isMainThread = { false })
+                val order = h.createMixedOrder("m6-inc-rb", kgGrams = 2_000L, pcsQty = 1)
+                val kgItem = order.items[0]
+
+                val repo = IncidentAndReworkRepositoryImpl(
+                    database = h.db,
+                    sessionStore = h.sessionStore,
+                    databaseOperationCoordinator = coordinator,
+                    payloadHasher = h.payloadHasher,
+                    ioDispatcher = Dispatchers.IO,
+                    utcTimeProvider = { h.clockMillis.addAndGet(1_000L) }
+                )
+
+                val incBefore = countTableRows(h.db, "incidents")
+                val eventsBefore = countTableRows(h.db, "incident_events")
+                val auditBefore = countTableRows(h.db, "audit_logs")
+
+                h.db.openHelper.writableDatabase.execSQL(
+                    """
+                    CREATE TRIGGER fail_audit_insert_inc
+                    BEFORE INSERT ON audit_logs
+                    BEGIN
+                        SELECT RAISE(ABORT, 'Simulated incident audit insert failure');
+                    END
+                    """.trimIndent()
+                )
+
+                val req = ReportIncidentRequest(
+                    orderId = order.id,
+                    orderItemId = kgItem.id,
+                    idempotencyKey = "inc-audit-rollback",
+                    incidentType = IncidentType.DAMAGE,
+                    severity = IncidentSeverity.HIGH,
+                    description = "Robek saat uji rollback"
+                )
+                val failedRes = repo.reportIncident(req)
+                assertTrue("Expected DatabaseError, got $failedRes", failedRes is IncidentCreateResult.DatabaseError)
+                assertEquals("Incident row must roll back", incBefore, countTableRows(h.db, "incidents"))
+                assertEquals("Incident event row must roll back", eventsBefore, countTableRows(h.db, "incident_events"))
+                assertEquals("Audit row must not persist", auditBefore, countTableRows(h.db, "audit_logs"))
+                assertEquals(0, coordinator.activeOperationCount)
+                assertEquals(0, h.sessionStore.activeMutationLeaseCount())
+
+                h.db.openHelper.writableDatabase.execSQL("DROP TRIGGER fail_audit_insert_inc")
+                val retryRes = repo.reportIncident(req)
+                assertTrue("Expected Created after trigger drop, got $retryRes", retryRes is IncidentCreateResult.Created)
+                assertEquals(incBefore + 1, countTableRows(h.db, "incidents"))
+                assertEquals(eventsBefore + 1, countTableRows(h.db, "incident_events"))
+                assertEquals(auditBefore + 1, countTableRows(h.db, "audit_logs"))
+                assertEquals(0, coordinator.activeOperationCount)
+                assertEquals(0, h.sessionStore.activeMutationLeaseCount())
+            }
+        }
+    }
+
+    @Test
+    fun `M6_01B_22_FIX_inc_createReworkJob_audit_failure_rolls_back_rework_and_order_status`() = runBlocking {
+        withTimeout(20_000L) {
+            M4DomainCTestHarness.openInMemory().use { h ->
+                h.seedStandardTenants()
+                val coordinator = DatabaseOperationCoordinator(isMainThread = { false })
+                val order = h.createMixedOrder("m6-rwk-rb", kgGrams = 2_000L, pcsQty = 1)
+                val kgItem = order.items[0]
+                h.completeAllPreHandoverStages(order.id)
+
+                val qcRepo = QualityControlRepositoryImpl(
+                    database = h.db,
+                    sessionStore = h.sessionStore,
+                    databaseOperationCoordinator = coordinator,
+                    payloadHasher = h.payloadHasher,
+                    ioDispatcher = Dispatchers.IO,
+                    utcTimeProvider = { h.clockMillis.addAndGet(1_000L) }
+                )
+                val repo = IncidentAndReworkRepositoryImpl(
+                    database = h.db,
+                    sessionStore = h.sessionStore,
+                    databaseOperationCoordinator = coordinator,
+                    payloadHasher = h.payloadHasher,
+                    ioDispatcher = Dispatchers.IO,
+                    utcTimeProvider = { h.clockMillis.addAndGet(1_000L) }
+                )
+
+                val packed = qcRepo.confirmPackingReady(order.id)
+                assertTrue("Expected Confirmed, got $packed", packed is PackingConfirmationResult.Confirmed)
+                assertEquals(
+                    OrderStatus.READY_FOR_HANDOVER.name,
+                    h.db.orderDao().getByIdInBusinessSync(h.bizAId, order.id)!!.orderStatus
+                )
+
+                val sourceInc = repo.reportIncident(
+                    ReportIncidentRequest(
+                        order.id, kgItem.id, "inc-src-rwk-rb", IncidentType.STAIN, IncidentSeverity.MEDIUM, "Sumber rework"
+                    )
+                ) as IncidentCreateResult.Created
+
+                val rwkBefore = countTableRows(h.db, "rework_jobs")
+                val auditBefore = countTableRows(h.db, "audit_logs")
+
+                h.db.openHelper.writableDatabase.execSQL(
+                    """
+                    CREATE TRIGGER fail_audit_insert_rwk
+                    BEFORE INSERT ON audit_logs
+                    BEGIN
+                        SELECT RAISE(ABORT, 'Simulated rework audit insert failure');
+                    END
+                    """.trimIndent()
+                )
+
+                val rwkReq = CreateReworkJobRequest(
+                    orderId = order.id,
+                    orderItemId = kgItem.id,
+                    incidentId = sourceInc.incident.id,
+                    idempotencyKey = "rwk-audit-rollback",
+                    reworkType = ReworkType.REWASH,
+                    description = "Rework uji rollback"
+                )
+                val failedRes = repo.createReworkJob(rwkReq)
+                assertTrue("Expected DatabaseError, got $failedRes", failedRes is ReworkCreateResult.DatabaseError)
+                assertEquals("Rework row must roll back", rwkBefore, countTableRows(h.db, "rework_jobs"))
+                assertEquals(
+                    "Order status revert must roll back to READY_FOR_HANDOVER",
+                    OrderStatus.READY_FOR_HANDOVER.name,
+                    h.db.orderDao().getByIdInBusinessSync(h.bizAId, order.id)!!.orderStatus
+                )
+                assertEquals("Audit row must not persist", auditBefore, countTableRows(h.db, "audit_logs"))
+                assertEquals(0, coordinator.activeOperationCount)
+                assertEquals(0, h.sessionStore.activeMutationLeaseCount())
+
+                h.db.openHelper.writableDatabase.execSQL("DROP TRIGGER fail_audit_insert_rwk")
+                val retryRes = repo.createReworkJob(rwkReq)
+                assertTrue("Expected Created after trigger drop, got $retryRes", retryRes is ReworkCreateResult.Created)
+                assertEquals(rwkBefore + 1, countTableRows(h.db, "rework_jobs"))
+                assertEquals(
+                    OrderStatus.IN_PROGRESS.name,
+                    h.db.orderDao().getByIdInBusinessSync(h.bizAId, order.id)!!.orderStatus
+                )
+                assertEquals(auditBefore + 1, countTableRows(h.db, "audit_logs"))
+                assertEquals(0, coordinator.activeOperationCount)
+                assertEquals(0, h.sessionStore.activeMutationLeaseCount())
+            }
+        }
+    }
+
+    private fun countTableRows(db: AppDatabase, tableName: String): Int =
+        db.openHelper.readableDatabase.query("SELECT COUNT(*) FROM $tableName").use { cursor ->
+            if (cursor.moveToFirst()) cursor.getInt(0) else 0
+        }
 
     private suspend fun assertThrowsMaintenanceInProgress(block: suspend () -> Unit) {
         try {

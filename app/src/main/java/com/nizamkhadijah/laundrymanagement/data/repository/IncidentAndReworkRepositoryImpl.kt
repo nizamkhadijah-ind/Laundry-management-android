@@ -97,148 +97,236 @@ class IncidentAndReworkRepositoryImpl(
 
             withContext(ioDispatcher) {
                 coroutineContext.ensureActive()
-                try {
+                lease.invalidationReasonOrNull()?.let { reason ->
+                    return@withContext IncidentCreateResult.AuthorizationFailure(
+                        reason = mapInvalidationReason(reason),
+                        message = "Sesi berakhir atau digantikan sebelum laporan insiden disimpan."
+                    )
+                }
+
+                val verifiedBusinessId = try {
                     databaseOperationCoordinator.withDatabaseOperation {
-                        writeMutex.withLock {
-                            coroutineContext.ensureActive()
-                            when (
-                                val execution = sessionStore.executeWithVerifiedLease(lease) {
-                                    database.runInTransaction(
-                                        Callable {
+                        coroutineContext.ensureActive()
+                        when (
+                            val execution = sessionStore.executeWithVerifiedLease(lease) {
+                                database.runInTransaction(
+                                    Callable {
                                         val auth = DomainCRepositorySupport.validateActorAndPermissionInTxSync(
                                             database = database,
                                             session = session,
                                             requiredAnyOfPermissions = setOf(PermissionCode.PRODUCTION_INCIDENT_REPORT)
                                         )
-                                        if (auth is DomainCActorAuthResult.Denied) {
-                                            return@Callable IncidentCreateResult.AuthorizationFailure(auth.reason, auth.message)
+                                        when (auth) {
+                                            is DomainCActorAuthResult.Denied ->
+                                                ProductionPreCheckResult.Denied(auth.reason, auth.message)
+                                            is DomainCActorAuthResult.Authorized ->
+                                                ProductionPreCheckResult.Authorized(auth.business.id)
                                         }
-                                        val authorized = auth as DomainCActorAuthResult.Authorized
-                                        val businessId = authorized.business.id
-
-                                        val payloadHash = payloadHasher.hashIncidentPayload(
-                                            businessId = businessId,
-                                            orderId = orderId,
-                                            orderItemId = orderItemId,
-                                            incidentType = request.incidentType,
-                                            severity = request.severity,
-                                            description = description,
-                                            assignedToUserId = assignedToUserId
-                                        )
-
-                                        val existing = incidentDao.getByIdempotencyKeySync(businessId, idempotencyKey)
-                                        if (existing != null) {
-                                            return@Callable if (existing.payloadHash == payloadHash) {
-                                                IncidentCreateResult.IdempotentReplay(loadIncidentModelSync(businessId, existing))
-                                            } else {
-                                                IncidentCreateResult.IdempotencyConflict(
-                                                    existingIncidentId = existing.id,
-                                                    message = "Idempotency key insiden sudah digunakan untuk payload berbeda."
-                                                )
-                                            }
-                                        }
-
-                                        val order = orderDao.getByIdInBusinessSync(businessId, orderId)
-                                            ?: return@Callable IncidentCreateResult.ValidationFailure(
-                                                "order_id",
-                                                "Pesanan tidak ditemukan pada usaha ini."
-                                            )
-                                        if (orderItemId != null) {
-                                            val item = orderDao.getOrderItemByIdSync(businessId, orderItemId)
-                                            if (item == null || item.orderId != order.id) {
-                                                return@Callable IncidentCreateResult.ValidationFailure(
-                                                    "order_item_id",
-                                                    "Item pesanan tidak ditemukan atau tidak cocok dengan pesanan."
-                                                )
-                                            }
-                                        }
-                                        if (assignedToUserId != null) {
-                                            val assignee = userDao.getUserByIdSync(assignedToUserId)
-                                            if (assignee == null ||
-                                                assignee.businessId != businessId ||
-                                                assignee.status != UserStatus.ACTIVE.name
-                                            ) {
-                                                return@Callable IncidentCreateResult.ValidationFailure(
-                                                    "assigned_to_user_id",
-                                                    "Penanggung jawab insiden harus staf ACTIVE pada usaha ini."
-                                                )
-                                            }
-                                        }
-
-                                        val now = utcTimeProvider()
-                                        val incidentNumber = DomainCRepositorySupport.allocateSequentialPrefixCode(
-                                            existingCodes = incidentDao.listIncidentNumbersByBusinessSync(businessId),
-                                            prefix = INCIDENT_NUMBER_PREFIX
-                                        )
-                                        val incidentEntity = IncidentEntity(
-                                            id = uuidGenerator(),
-                                            businessId = businessId,
-                                            orderId = order.id,
-                                            orderItemId = orderItemId,
-                                            incidentNumber = incidentNumber,
-                                            idempotencyKey = idempotencyKey,
-                                            payloadHash = payloadHash,
-                                            incidentType = request.incidentType.name,
-                                            severity = request.severity.name,
-                                            status = IncidentStatus.OPEN.name,
-                                            description = description,
-                                            resolutionSummary = null,
-                                            reportedByUserId = authorized.actor.id,
-                                            assignedToUserId = assignedToUserId,
-                                            resolvedByUserId = null,
-                                            resolvedAt = null,
-                                            createdAt = now,
-                                            updatedAt = now
-                                        )
-                                        incidentDao.insertSync(IncidentAndReworkWriteAccess, incidentEntity)
-
-                                        val reportedEvent = IncidentEventEntity(
-                                            id = uuidGenerator(),
-                                            businessId = businessId,
-                                            incidentId = incidentEntity.id,
-                                            eventType = IncidentEventType.REPORTED.name,
-                                            previousStatus = null,
-                                            newStatus = IncidentStatus.OPEN.name,
-                                            decisionType = null,
-                                            performedByUserId = authorized.actor.id,
-                                            description = description,
-                                            createdAt = now
-                                        )
-                                        incidentEventDao.insertSync(IncidentAndReworkWriteAccess, reportedEvent)
-
-                                        DomainCRepositorySupport.insertAuditLogSync(
-                                            database = database,
-                                            businessId = businessId,
-                                            actorUserId = authorized.actor.id,
-                                            action = AuditAction.INCIDENT_REPORTED,
-                                            entityType = AuditEntityType.INCIDENT,
-                                            entityId = incidentEntity.id,
-                                            afterFields = mapOf(
-                                                "incident_number" to incidentEntity.incidentNumber,
-                                                "order_id" to incidentEntity.orderId,
-                                                "order_item_id" to incidentEntity.orderItemId,
-                                                "incident_type" to incidentEntity.incidentType,
-                                                "severity" to incidentEntity.severity,
-                                                "status" to incidentEntity.status,
-                                                "idempotency_key" to incidentEntity.idempotencyKey,
-                                                "payload_hash" to incidentEntity.payloadHash
-                                            ),
-                                            deviceId = authorized.deviceId,
-                                            correlationId = idempotencyKey,
-                                            createdAtUtcMillis = now,
-                                            uuidGenerator = uuidGenerator
-                                        )
-
-                                        IncidentCreateResult.Created(incidentEntity.toDomain(listOf(reportedEvent)))
                                     }
                                 )
                             }
                         ) {
                             is LeaseExecutionResult.Executed -> execution.value
-                            is LeaseExecutionResult.Invalidated -> IncidentCreateResult.AuthorizationFailure(
+                            is LeaseExecutionResult.Invalidated -> ProductionPreCheckResult.Denied(
                                 reason = mapInvalidationReason(execution.reason),
                                 message = "Sesi berakhir atau digantikan sebelum laporan insiden disimpan."
                             )
+                        }
+                    }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: DatabaseMaintenanceInProgressException) {
+                    throw e
+                } catch (e: SQLiteException) {
+                    return@withContext IncidentCreateResult.DatabaseError("Gagal menyimpan laporan insiden.", e)
+                } catch (e: Exception) {
+                    return@withContext IncidentCreateResult.DatabaseError("Terjadi kesalahan saat melaporkan insiden.", e)
+                }.let { outcome ->
+                    when (outcome) {
+                        is ProductionPreCheckResult.Authorized -> outcome.businessId
+                        is ProductionPreCheckResult.Denied ->
+                            return@withContext IncidentCreateResult.AuthorizationFailure(outcome.reason, outcome.message)
+                    }
+                }
+
+                coroutineContext.ensureActive()
+                lease.invalidationReasonOrNull()?.let { reason ->
+                    return@withContext IncidentCreateResult.AuthorizationFailure(
+                        reason = mapInvalidationReason(reason),
+                        message = "Sesi berakhir atau digantikan sebelum laporan insiden disimpan."
+                    )
+                }
+
+                val payloadHash = try {
+                    payloadHasher.hashIncidentPayload(
+                        businessId = verifiedBusinessId,
+                        orderId = orderId,
+                        orderItemId = orderItemId,
+                        incidentType = request.incidentType,
+                        severity = request.severity,
+                        description = description,
+                        assignedToUserId = assignedToUserId
+                    )
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: DatabaseMaintenanceInProgressException) {
+                    throw e
+                } catch (e: Exception) {
+                    return@withContext IncidentCreateResult.DatabaseError("Terjadi kesalahan saat melaporkan insiden.", e)
+                }
+
+                coroutineContext.ensureActive()
+                lease.invalidationReasonOrNull()?.let { reason ->
+                    return@withContext IncidentCreateResult.AuthorizationFailure(
+                        reason = mapInvalidationReason(reason),
+                        message = "Sesi berakhir atau digantikan sebelum laporan insiden disimpan."
+                    )
+                }
+
+                try {
+                    databaseOperationCoordinator.withDatabaseOperation {
+                        writeMutex.withLock {
+                            coroutineContext.ensureActive()
+                            lease.invalidationReasonOrNull()?.let { reason ->
+                                return@withLock IncidentCreateResult.AuthorizationFailure(
+                                    reason = mapInvalidationReason(reason),
+                                    message = "Sesi berakhir atau digantikan sebelum laporan insiden disimpan."
+                                )
+                            }
+                            when (
+                                val execution = sessionStore.executeWithVerifiedLease(lease) {
+                                    database.runInTransaction(
+                                        Callable {
+                                            val auth = DomainCRepositorySupport.validateActorAndPermissionInTxSync(
+                                                database = database,
+                                                session = session,
+                                                requiredAnyOfPermissions = setOf(PermissionCode.PRODUCTION_INCIDENT_REPORT)
+                                            )
+                                            if (auth is DomainCActorAuthResult.Denied) {
+                                                return@Callable IncidentCreateResult.AuthorizationFailure(auth.reason, auth.message)
+                                            }
+                                            val authorized = auth as DomainCActorAuthResult.Authorized
+                                            val businessId = authorized.business.id
+                                            if (businessId != verifiedBusinessId) {
+                                                return@Callable IncidentCreateResult.AuthorizationFailure(
+                                                    reason = ProductionAuthFailureReason.INVALID_SESSION,
+                                                    message = "Konteks usaha berubah sebelum laporan insiden disimpan."
+                                                )
+                                            }
+
+                                            val existing = incidentDao.getByIdempotencyKeySync(businessId, idempotencyKey)
+                                            if (existing != null) {
+                                                return@Callable if (existing.payloadHash == payloadHash) {
+                                                    IncidentCreateResult.IdempotentReplay(loadIncidentModelSync(businessId, existing))
+                                                } else {
+                                                    IncidentCreateResult.IdempotencyConflict(
+                                                        existingIncidentId = existing.id,
+                                                        message = "Idempotency key insiden sudah digunakan untuk payload berbeda."
+                                                    )
+                                                }
+                                            }
+
+                                            val order = orderDao.getByIdInBusinessSync(businessId, orderId)
+                                                ?: return@Callable IncidentCreateResult.ValidationFailure(
+                                                    "order_id",
+                                                    "Pesanan tidak ditemukan pada usaha ini."
+                                                )
+                                            if (orderItemId != null) {
+                                                val item = orderDao.getOrderItemByIdSync(businessId, orderItemId)
+                                                if (item == null || item.orderId != order.id) {
+                                                    return@Callable IncidentCreateResult.ValidationFailure(
+                                                        "order_item_id",
+                                                        "Item pesanan tidak ditemukan atau tidak cocok dengan pesanan."
+                                                    )
+                                                }
+                                            }
+                                            if (assignedToUserId != null) {
+                                                val assignee = userDao.getUserByIdSync(assignedToUserId)
+                                                if (assignee == null ||
+                                                    assignee.businessId != businessId ||
+                                                    assignee.status != UserStatus.ACTIVE.name
+                                                ) {
+                                                    return@Callable IncidentCreateResult.ValidationFailure(
+                                                        "assigned_to_user_id",
+                                                        "Penanggung jawab insiden harus staf ACTIVE pada usaha ini."
+                                                    )
+                                                }
+                                            }
+
+                                            val now = utcTimeProvider()
+                                            val incidentNumber = DomainCRepositorySupport.allocateSequentialPrefixCode(
+                                                existingCodes = incidentDao.listIncidentNumbersByBusinessSync(businessId),
+                                                prefix = INCIDENT_NUMBER_PREFIX
+                                            )
+                                            val incidentEntity = IncidentEntity(
+                                                id = uuidGenerator(),
+                                                businessId = businessId,
+                                                orderId = order.id,
+                                                orderItemId = orderItemId,
+                                                incidentNumber = incidentNumber,
+                                                idempotencyKey = idempotencyKey,
+                                                payloadHash = payloadHash,
+                                                incidentType = request.incidentType.name,
+                                                severity = request.severity.name,
+                                                status = IncidentStatus.OPEN.name,
+                                                description = description,
+                                                resolutionSummary = null,
+                                                reportedByUserId = authorized.actor.id,
+                                                assignedToUserId = assignedToUserId,
+                                                resolvedByUserId = null,
+                                                resolvedAt = null,
+                                                createdAt = now,
+                                                updatedAt = now
+                                            )
+                                            incidentDao.insertSync(IncidentAndReworkWriteAccess, incidentEntity)
+
+                                            val reportedEvent = IncidentEventEntity(
+                                                id = uuidGenerator(),
+                                                businessId = businessId,
+                                                incidentId = incidentEntity.id,
+                                                eventType = IncidentEventType.REPORTED.name,
+                                                previousStatus = null,
+                                                newStatus = IncidentStatus.OPEN.name,
+                                                decisionType = null,
+                                                performedByUserId = authorized.actor.id,
+                                                description = description,
+                                                createdAt = now
+                                            )
+                                            incidentEventDao.insertSync(IncidentAndReworkWriteAccess, reportedEvent)
+
+                                            DomainCRepositorySupport.insertAuditLogSync(
+                                                database = database,
+                                                businessId = businessId,
+                                                actorUserId = authorized.actor.id,
+                                                action = AuditAction.INCIDENT_REPORTED,
+                                                entityType = AuditEntityType.INCIDENT,
+                                                entityId = incidentEntity.id,
+                                                afterFields = mapOf(
+                                                    "incident_number" to incidentEntity.incidentNumber,
+                                                    "order_id" to incidentEntity.orderId,
+                                                    "order_item_id" to incidentEntity.orderItemId,
+                                                    "incident_type" to incidentEntity.incidentType,
+                                                    "severity" to incidentEntity.severity,
+                                                    "status" to incidentEntity.status,
+                                                    "idempotency_key" to incidentEntity.idempotencyKey,
+                                                    "payload_hash" to incidentEntity.payloadHash
+                                                ),
+                                                deviceId = authorized.deviceId,
+                                                correlationId = idempotencyKey,
+                                                createdAtUtcMillis = now,
+                                                uuidGenerator = uuidGenerator
+                                            )
+
+                                            IncidentCreateResult.Created(incidentEntity.toDomain(listOf(reportedEvent)))
+                                        }
+                                    )
+                                }
+                            ) {
+                                is LeaseExecutionResult.Executed -> execution.value
+                                is LeaseExecutionResult.Invalidated -> IncidentCreateResult.AuthorizationFailure(
+                                    reason = mapInvalidationReason(execution.reason),
+                                    message = "Sesi berakhir atau digantikan sebelum laporan insiden disimpan."
+                                )
                             }
                         }
                     }
@@ -564,172 +652,260 @@ class IncidentAndReworkRepositoryImpl(
 
             withContext(ioDispatcher) {
                 coroutineContext.ensureActive()
-                try {
+                lease.invalidationReasonOrNull()?.let { reason ->
+                    return@withContext ReworkCreateResult.AuthorizationFailure(
+                        reason = mapInvalidationReason(reason),
+                        message = "Sesi berakhir atau digantikan sebelum pengerjaan ulang disimpan."
+                    )
+                }
+
+                val verifiedBusinessId = try {
                     databaseOperationCoordinator.withDatabaseOperation {
-                        writeMutex.withLock {
-                            coroutineContext.ensureActive()
-                            when (
-                                val execution = sessionStore.executeWithVerifiedLease(lease) {
-                                    database.runInTransaction(
-                                        Callable {
+                        coroutineContext.ensureActive()
+                        when (
+                            val execution = sessionStore.executeWithVerifiedLease(lease) {
+                                database.runInTransaction(
+                                    Callable {
                                         val auth = DomainCRepositorySupport.validateActorAndPermissionInTxSync(
                                             database = database,
                                             session = session,
                                             requiredAnyOfPermissions = setOf(PermissionCode.PRODUCTION_REWORK_MANAGE)
                                         )
-                                        if (auth is DomainCActorAuthResult.Denied) {
-                                            return@Callable ReworkCreateResult.AuthorizationFailure(auth.reason, auth.message)
+                                        when (auth) {
+                                            is DomainCActorAuthResult.Denied ->
+                                                ProductionPreCheckResult.Denied(auth.reason, auth.message)
+                                            is DomainCActorAuthResult.Authorized ->
+                                                ProductionPreCheckResult.Authorized(auth.business.id)
                                         }
-                                        val authorized = auth as DomainCActorAuthResult.Authorized
-                                        val businessId = authorized.business.id
-
-                                        val payloadHash = payloadHasher.hashReworkPayload(
-                                            businessId = businessId,
-                                            orderId = orderId,
-                                            orderItemId = orderItemId,
-                                            incidentId = incidentId,
-                                            sourceQualityCheckId = sourceQcId,
-                                            reworkType = request.reworkType,
-                                            description = description,
-                                            assignedToUserId = assignedToUserId
-                                        )
-
-                                        val existing = reworkDao.getByIdempotencyKeySync(businessId, idempotencyKey)
-                                        if (existing != null) {
-                                            return@Callable if (existing.payloadHash == payloadHash) {
-                                                ReworkCreateResult.IdempotentReplay(existing.toDomain())
-                                            } else {
-                                                ReworkCreateResult.IdempotencyConflict(
-                                                    existingReworkJobId = existing.id,
-                                                    message = "Idempotency key pengerjaan ulang sudah digunakan untuk payload berbeda."
-                                                )
-                                            }
-                                        }
-
-                                        val order = orderDao.getByIdInBusinessSync(businessId, orderId)
-                                            ?: return@Callable ReworkCreateResult.ValidationFailure(
-                                                "order_id",
-                                                "Pesanan tidak ditemukan pada usaha ini."
-                                            )
-                                        val currentOrderStatus = OrderStatus.fromStorage(order.orderStatus)
-                                        if (currentOrderStatus == OrderStatus.CANCELLED ||
-                                            currentOrderStatus == OrderStatus.HANDED_OVER
-                                        ) {
-                                            return@Callable ReworkCreateResult.StateConflict(
-                                                "Tidak dapat membuat pengerjaan ulang untuk pesanan berstatus ${currentOrderStatus.name}."
-                                            )
-                                        }
-
-                                        val item = orderDao.getOrderItemByIdSync(businessId, orderItemId)
-                                        if (item == null || item.orderId != order.id) {
-                                            return@Callable ReworkCreateResult.ValidationFailure(
-                                                "order_item_id",
-                                                "Item pesanan tidak ditemukan atau tidak cocok dengan pesanan."
-                                            )
-                                        }
-
-                                        if (incidentId != null) {
-                                            val inc = incidentDao.getByIdSync(businessId, incidentId)
-                                            if (inc == null || inc.orderId != order.id) {
-                                                return@Callable ReworkCreateResult.ValidationFailure(
-                                                    "incident_id",
-                                                    "Insiden sumber tidak ditemukan atau bukan milik pesanan ini."
-                                                )
-                                            }
-                                            if (inc.orderItemId != null && inc.orderItemId != item.id) {
-                                                return@Callable ReworkCreateResult.ValidationFailure(
-                                                    "incident_id",
-                                                    "Insiden item-spesifik harus merujuk pada item pesanan yang sama."
-                                                )
-                                            }
-                                        }
-                                        if (sourceQcId != null) {
-                                            val qc = qcDao.getByIdSync(businessId, sourceQcId)
-                                            if (qc == null || qc.orderId != order.id || qc.orderItemId != item.id) {
-                                                return@Callable ReworkCreateResult.ValidationFailure(
-                                                    "source_quality_check_id",
-                                                    "Quality check sumber tidak ditemukan atau bukan milik item pesanan ini."
-                                                )
-                                            }
-                                        }
-                                        if (assignedToUserId != null) {
-                                            val assignee = userDao.getUserByIdSync(assignedToUserId)
-                                            if (assignee == null ||
-                                                assignee.businessId != businessId ||
-                                                assignee.status != UserStatus.ACTIVE.name
-                                            ) {
-                                                return@Callable ReworkCreateResult.ValidationFailure(
-                                                    "assigned_to_user_id",
-                                                    "Staf pelaksana rework harus berstatus ACTIVE pada usaha ini."
-                                                )
-                                            }
-                                        }
-
-                                        val now = utcTimeProvider()
-                                        val reworkEntity = ReworkJobEntity(
-                                            id = uuidGenerator(),
-                                            businessId = businessId,
-                                            orderId = order.id,
-                                            orderItemId = item.id,
-                                            incidentId = incidentId,
-                                            sourceQualityCheckId = sourceQcId,
-                                            idempotencyKey = idempotencyKey,
-                                            payloadHash = payloadHash,
-                                            reworkType = request.reworkType.name,
-                                            description = description,
-                                            status = ReworkStatus.PENDING.name,
-                                            assignedToUserId = assignedToUserId,
-                                            createdByUserId = authorized.actor.id,
-                                            completedAt = null,
-                                            createdAt = now
-                                        )
-                                        reworkDao.insertSync(IncidentAndReworkWriteAccess, reworkEntity)
-
-                                        if (currentOrderStatus == OrderStatus.READY_FOR_HANDOVER) {
-                                            orderDao.updateOrderStatusAndCompletionSync(
-                                                access = ProductionStageOrderStatusAccess,
-                                                businessId = businessId,
-                                                orderId = order.id,
-                                                orderStatus = OrderStatus.IN_PROGRESS.name,
-                                                actualCompletedAt = null,
-                                                handedOverAt = order.handedOverAt,
-                                                updatedAt = maxOf(now, order.updatedAt)
-                                            )
-                                        }
-
-                                        DomainCRepositorySupport.insertAuditLogSync(
-                                            database = database,
-                                            businessId = businessId,
-                                            actorUserId = authorized.actor.id,
-                                            action = AuditAction.REWORK_CREATED,
-                                            entityType = AuditEntityType.REWORK_JOB,
-                                            entityId = reworkEntity.id,
-                                            afterFields = mapOf(
-                                                "order_id" to reworkEntity.orderId,
-                                                "order_item_id" to reworkEntity.orderItemId,
-                                                "incident_id" to reworkEntity.incidentId,
-                                                "source_quality_check_id" to reworkEntity.sourceQualityCheckId,
-                                                "rework_type" to reworkEntity.reworkType,
-                                                "status" to reworkEntity.status,
-                                                "idempotency_key" to reworkEntity.idempotencyKey,
-                                                "payload_hash" to reworkEntity.payloadHash
-                                            ),
-                                            deviceId = authorized.deviceId,
-                                            correlationId = idempotencyKey,
-                                            createdAtUtcMillis = now,
-                                            uuidGenerator = uuidGenerator
-                                        )
-
-                                        ReworkCreateResult.Created(reworkEntity.toDomain())
                                     }
                                 )
                             }
                         ) {
                             is LeaseExecutionResult.Executed -> execution.value
-                            is LeaseExecutionResult.Invalidated -> ReworkCreateResult.AuthorizationFailure(
+                            is LeaseExecutionResult.Invalidated -> ProductionPreCheckResult.Denied(
                                 reason = mapInvalidationReason(execution.reason),
                                 message = "Sesi berakhir atau digantikan sebelum pengerjaan ulang disimpan."
                             )
+                        }
+                    }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: DatabaseMaintenanceInProgressException) {
+                    throw e
+                } catch (e: SQLiteException) {
+                    return@withContext ReworkCreateResult.DatabaseError("Gagal membuat pengerjaan ulang.", e)
+                } catch (e: Exception) {
+                    return@withContext ReworkCreateResult.DatabaseError("Terjadi kesalahan saat membuat pengerjaan ulang.", e)
+                }.let { outcome ->
+                    when (outcome) {
+                        is ProductionPreCheckResult.Authorized -> outcome.businessId
+                        is ProductionPreCheckResult.Denied ->
+                            return@withContext ReworkCreateResult.AuthorizationFailure(outcome.reason, outcome.message)
+                    }
+                }
+
+                coroutineContext.ensureActive()
+                lease.invalidationReasonOrNull()?.let { reason ->
+                    return@withContext ReworkCreateResult.AuthorizationFailure(
+                        reason = mapInvalidationReason(reason),
+                        message = "Sesi berakhir atau digantikan sebelum pengerjaan ulang disimpan."
+                    )
+                }
+
+                val payloadHash = try {
+                    payloadHasher.hashReworkPayload(
+                        businessId = verifiedBusinessId,
+                        orderId = orderId,
+                        orderItemId = orderItemId,
+                        incidentId = incidentId,
+                        sourceQualityCheckId = sourceQcId,
+                        reworkType = request.reworkType,
+                        description = description,
+                        assignedToUserId = assignedToUserId
+                    )
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: DatabaseMaintenanceInProgressException) {
+                    throw e
+                } catch (e: Exception) {
+                    return@withContext ReworkCreateResult.DatabaseError("Terjadi kesalahan saat membuat pengerjaan ulang.", e)
+                }
+
+                coroutineContext.ensureActive()
+                lease.invalidationReasonOrNull()?.let { reason ->
+                    return@withContext ReworkCreateResult.AuthorizationFailure(
+                        reason = mapInvalidationReason(reason),
+                        message = "Sesi berakhir atau digantikan sebelum pengerjaan ulang disimpan."
+                    )
+                }
+
+                try {
+                    databaseOperationCoordinator.withDatabaseOperation {
+                        writeMutex.withLock {
+                            coroutineContext.ensureActive()
+                            lease.invalidationReasonOrNull()?.let { reason ->
+                                return@withLock ReworkCreateResult.AuthorizationFailure(
+                                    reason = mapInvalidationReason(reason),
+                                    message = "Sesi berakhir atau digantikan sebelum pengerjaan ulang disimpan."
+                                )
+                            }
+                            when (
+                                val execution = sessionStore.executeWithVerifiedLease(lease) {
+                                    database.runInTransaction(
+                                        Callable {
+                                            val auth = DomainCRepositorySupport.validateActorAndPermissionInTxSync(
+                                                database = database,
+                                                session = session,
+                                                requiredAnyOfPermissions = setOf(PermissionCode.PRODUCTION_REWORK_MANAGE)
+                                            )
+                                            if (auth is DomainCActorAuthResult.Denied) {
+                                                return@Callable ReworkCreateResult.AuthorizationFailure(auth.reason, auth.message)
+                                            }
+                                            val authorized = auth as DomainCActorAuthResult.Authorized
+                                            val businessId = authorized.business.id
+                                            if (businessId != verifiedBusinessId) {
+                                                return@Callable ReworkCreateResult.AuthorizationFailure(
+                                                    reason = ProductionAuthFailureReason.INVALID_SESSION,
+                                                    message = "Konteks usaha berubah sebelum pengerjaan ulang disimpan."
+                                                )
+                                            }
+
+                                            val existing = reworkDao.getByIdempotencyKeySync(businessId, idempotencyKey)
+                                            if (existing != null) {
+                                                return@Callable if (existing.payloadHash == payloadHash) {
+                                                    ReworkCreateResult.IdempotentReplay(existing.toDomain())
+                                                } else {
+                                                    ReworkCreateResult.IdempotencyConflict(
+                                                        existingReworkJobId = existing.id,
+                                                        message = "Idempotency key pengerjaan ulang sudah digunakan untuk payload berbeda."
+                                                    )
+                                                }
+                                            }
+
+                                            val order = orderDao.getByIdInBusinessSync(businessId, orderId)
+                                                ?: return@Callable ReworkCreateResult.ValidationFailure(
+                                                    "order_id",
+                                                    "Pesanan tidak ditemukan pada usaha ini."
+                                                )
+                                            val currentOrderStatus = OrderStatus.fromStorage(order.orderStatus)
+                                            if (currentOrderStatus == OrderStatus.CANCELLED ||
+                                                currentOrderStatus == OrderStatus.HANDED_OVER
+                                            ) {
+                                                return@Callable ReworkCreateResult.StateConflict(
+                                                    "Tidak dapat membuat pengerjaan ulang untuk pesanan berstatus ${currentOrderStatus.name}."
+                                                )
+                                            }
+
+                                            val item = orderDao.getOrderItemByIdSync(businessId, orderItemId)
+                                            if (item == null || item.orderId != order.id) {
+                                                return@Callable ReworkCreateResult.ValidationFailure(
+                                                    "order_item_id",
+                                                    "Item pesanan tidak ditemukan atau tidak cocok dengan pesanan."
+                                                )
+                                            }
+
+                                            if (incidentId != null) {
+                                                val inc = incidentDao.getByIdSync(businessId, incidentId)
+                                                if (inc == null || inc.orderId != order.id) {
+                                                    return@Callable ReworkCreateResult.ValidationFailure(
+                                                        "incident_id",
+                                                        "Insiden sumber tidak ditemukan atau bukan milik pesanan ini."
+                                                    )
+                                                }
+                                                if (inc.orderItemId != null && inc.orderItemId != item.id) {
+                                                    return@Callable ReworkCreateResult.ValidationFailure(
+                                                        "incident_id",
+                                                        "Insiden item-spesifik harus merujuk pada item pesanan yang sama."
+                                                    )
+                                                }
+                                            }
+                                            if (sourceQcId != null) {
+                                                val qc = qcDao.getByIdSync(businessId, sourceQcId)
+                                                if (qc == null || qc.orderId != order.id || qc.orderItemId != item.id) {
+                                                    return@Callable ReworkCreateResult.ValidationFailure(
+                                                        "source_quality_check_id",
+                                                        "Quality check sumber tidak ditemukan atau bukan milik item pesanan ini."
+                                                    )
+                                                }
+                                            }
+                                            if (assignedToUserId != null) {
+                                                val assignee = userDao.getUserByIdSync(assignedToUserId)
+                                                if (assignee == null ||
+                                                    assignee.businessId != businessId ||
+                                                    assignee.status != UserStatus.ACTIVE.name
+                                                ) {
+                                                    return@Callable ReworkCreateResult.ValidationFailure(
+                                                        "assigned_to_user_id",
+                                                        "Staf pelaksana rework harus berstatus ACTIVE pada usaha ini."
+                                                    )
+                                                }
+                                            }
+
+                                            val now = utcTimeProvider()
+                                            val reworkEntity = ReworkJobEntity(
+                                                id = uuidGenerator(),
+                                                businessId = businessId,
+                                                orderId = order.id,
+                                                orderItemId = item.id,
+                                                incidentId = incidentId,
+                                                sourceQualityCheckId = sourceQcId,
+                                                idempotencyKey = idempotencyKey,
+                                                payloadHash = payloadHash,
+                                                reworkType = request.reworkType.name,
+                                                description = description,
+                                                status = ReworkStatus.PENDING.name,
+                                                assignedToUserId = assignedToUserId,
+                                                createdByUserId = authorized.actor.id,
+                                                completedAt = null,
+                                                createdAt = now
+                                            )
+                                            reworkDao.insertSync(IncidentAndReworkWriteAccess, reworkEntity)
+
+                                            if (currentOrderStatus == OrderStatus.READY_FOR_HANDOVER) {
+                                                orderDao.updateOrderStatusAndCompletionSync(
+                                                    access = ProductionStageOrderStatusAccess,
+                                                    businessId = businessId,
+                                                    orderId = order.id,
+                                                    orderStatus = OrderStatus.IN_PROGRESS.name,
+                                                    actualCompletedAt = null,
+                                                    handedOverAt = order.handedOverAt,
+                                                    updatedAt = maxOf(now, order.updatedAt)
+                                                )
+                                            }
+
+                                            DomainCRepositorySupport.insertAuditLogSync(
+                                                database = database,
+                                                businessId = businessId,
+                                                actorUserId = authorized.actor.id,
+                                                action = AuditAction.REWORK_CREATED,
+                                                entityType = AuditEntityType.REWORK_JOB,
+                                                entityId = reworkEntity.id,
+                                                afterFields = mapOf(
+                                                    "order_id" to reworkEntity.orderId,
+                                                    "order_item_id" to reworkEntity.orderItemId,
+                                                    "incident_id" to reworkEntity.incidentId,
+                                                    "source_quality_check_id" to reworkEntity.sourceQualityCheckId,
+                                                    "rework_type" to reworkEntity.reworkType,
+                                                    "status" to reworkEntity.status,
+                                                    "idempotency_key" to reworkEntity.idempotencyKey,
+                                                    "payload_hash" to reworkEntity.payloadHash
+                                                ),
+                                                deviceId = authorized.deviceId,
+                                                correlationId = idempotencyKey,
+                                                createdAtUtcMillis = now,
+                                                uuidGenerator = uuidGenerator
+                                            )
+
+                                            ReworkCreateResult.Created(reworkEntity.toDomain())
+                                        }
+                                    )
+                                }
+                            ) {
+                                is LeaseExecutionResult.Executed -> execution.value
+                                is LeaseExecutionResult.Invalidated -> ReworkCreateResult.AuthorizationFailure(
+                                    reason = mapInvalidationReason(execution.reason),
+                                    message = "Sesi berakhir atau digantikan sebelum pengerjaan ulang disimpan."
+                                )
                             }
                         }
                     }
@@ -1058,6 +1234,14 @@ class IncidentAndReworkRepositoryImpl(
     private fun loadIncidentModelSync(businessId: String, entity: IncidentEntity): IncidentModel {
         val events = incidentEventDao.listByIncidentSync(businessId, entity.id)
         return entity.toDomain(events)
+    }
+
+    private sealed interface ProductionPreCheckResult {
+        data class Authorized(val businessId: String) : ProductionPreCheckResult
+        data class Denied(
+            val reason: ProductionAuthFailureReason,
+            val message: String
+        ) : ProductionPreCheckResult
     }
 
     private fun mapInvalidationReason(reason: SessionInvalidationReason): ProductionAuthFailureReason =
