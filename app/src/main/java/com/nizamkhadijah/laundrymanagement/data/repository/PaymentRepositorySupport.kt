@@ -78,6 +78,7 @@ sealed interface DomainDPaymentDaoWriteAccess
 sealed interface DomainDOrderPaymentStatusWriteAccess
 
 internal enum class PaymentWriteCheckpoint {
+    BEFORE_VERIFIED_LEASE,
     AFTER_SETTLEMENT_INSERT,
     AFTER_PAYMENT_INSERT,
     AFTER_D7_INSERT,
