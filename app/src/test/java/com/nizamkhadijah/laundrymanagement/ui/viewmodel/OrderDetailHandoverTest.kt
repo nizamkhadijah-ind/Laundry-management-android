@@ -173,7 +173,13 @@ class OrderDetailHandoverTest {
             utcTimeProvider = { h.clockMillis.get() }
         )
         return OrderCreationViewModel(
-            customerRepository = CustomerRepositoryImpl(h.db, h.sessionStore, testDispatcher, utcTimeProvider = { h.clockMillis.get() }),
+            customerRepository = CustomerRepositoryImpl(
+                database = h.db,
+                sessionStore = h.sessionStore,
+                databaseOperationCoordinator = DatabaseOperationCoordinator(isMainThread = { false }),
+                ioDispatcher = testDispatcher,
+                utcTimeProvider = { h.clockMillis.get() }
+            ),
             serviceCatalogRepository = ServiceCatalogRepositoryImpl(h.db, h.sessionStore, testDispatcher, utcTimeProvider = { h.clockMillis.get() }),
             orderCreationCalculator = calculator,
             orderCreationRepository = h.createOrderCreationRepo(),

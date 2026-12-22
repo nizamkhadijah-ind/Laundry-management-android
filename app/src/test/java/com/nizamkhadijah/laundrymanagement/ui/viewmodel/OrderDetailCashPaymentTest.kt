@@ -132,7 +132,13 @@ class OrderDetailCashPaymentTest {
     private fun createViewModel(
         repo: PaymentRepositoryImpl = paymentRepo
     ): OrderCreationViewModel = OrderCreationViewModel(
-        customerRepository = CustomerRepositoryImpl(db, sessionStore, testDispatcher, utcTimeProvider = { clockMillis.get() }),
+        customerRepository = CustomerRepositoryImpl(
+            database = db,
+            sessionStore = sessionStore,
+            databaseOperationCoordinator = DatabaseOperationCoordinator(isMainThread = { false }),
+            ioDispatcher = testDispatcher,
+            utcTimeProvider = { clockMillis.get() }
+        ),
         serviceCatalogRepository = ServiceCatalogRepositoryImpl(db, sessionStore, testDispatcher, utcTimeProvider = { clockMillis.get() }),
         orderCreationCalculator = OrderCreationCalculator(),
         orderCreationRepository = unusedOrderCreationRepo,

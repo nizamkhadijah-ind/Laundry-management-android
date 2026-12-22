@@ -158,6 +158,7 @@ class M3B7EndToEndAndM2IntegrationTest {
     private fun createCustomerRepo(): CustomerRepositoryImpl = CustomerRepositoryImpl(
         database = db,
         sessionStore = sessionStore,
+        databaseOperationCoordinator = DatabaseOperationCoordinator(isMainThread = { false }),
         ioDispatcher = testDispatcher,
         utcTimeProvider = { clockMillis.get() }
     )

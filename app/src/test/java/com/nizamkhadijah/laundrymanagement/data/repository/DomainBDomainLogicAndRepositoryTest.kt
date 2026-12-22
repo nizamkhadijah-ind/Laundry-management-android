@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.nizamkhadijah.laundrymanagement.data.local.database.AppDatabase
+import com.nizamkhadijah.laundrymanagement.data.local.database.DatabaseOperationCoordinator
 import com.nizamkhadijah.laundrymanagement.data.local.entity.BusinessEntity
 import com.nizamkhadijah.laundrymanagement.data.local.entity.RegisteredDeviceEntity
 import com.nizamkhadijah.laundrymanagement.data.local.entity.UserEntity
@@ -347,7 +348,12 @@ class DomainBDomainLogicAndRepositoryTest {
 
                 val sessionStore = ProcessAuthSessionStore()
                 sessionStore.markAuthenticated(bizA, ownerA, role = UserRole.OWNER, userSessionId = "sess-1")
-                val repo = CustomerRepositoryImpl(db1, sessionStore, utcTimeProvider = { clock.addAndGet(1000L) })
+                val repo = CustomerRepositoryImpl(
+                    database = db1,
+                    sessionStore = sessionStore,
+                    databaseOperationCoordinator = DatabaseOperationCoordinator(isMainThread = { false }),
+                    utcTimeProvider = { clock.addAndGet(1000L) }
+                )
 
                 // Auto sequential numbering PEL-00001 & PEL-00002, nullable phone
                 val c1 = (repo.createCustomer("Budi Santoso", "0812-1111-2222", "Jl. Merdeka", "Catatan awal") as CustomerMutationResult.Success).customer
@@ -456,7 +462,11 @@ class DomainBDomainLogicAndRepositoryTest {
             try {
                 val sessionStore2 = ProcessAuthSessionStore()
                 sessionStore2.markAuthenticated(bizA, ownerA, role = UserRole.OWNER, userSessionId = "sess-2")
-                val repo2 = CustomerRepositoryImpl(db2, sessionStore2)
+                val repo2 = CustomerRepositoryImpl(
+                    database = db2,
+                    sessionStore = sessionStore2,
+                    databaseOperationCoordinator = DatabaseOperationCoordinator(isMainThread = { false })
+                )
                 val reloaded = (repo2.listCustomers(statusFilter = CustomerStatusFilter.ALL) as CustomerPageResult.Success).page
                 assertEquals(3, reloaded.totalInBusiness)
                 assertEquals(3, reloaded.items.size)

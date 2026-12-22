@@ -271,7 +271,8 @@ class AppContainer(context: Context) {
     val customerRepository: CustomerRepository by lazy {
         CustomerRepositoryImpl(
             database = database,
-            sessionStore = processAuthSessionStore
+            sessionStore = processAuthSessionStore,
+            databaseOperationCoordinator = databaseOperationCoordinator
         )
     }
 

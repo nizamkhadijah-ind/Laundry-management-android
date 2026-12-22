@@ -1021,7 +1021,13 @@ class DebugTestLicenseProvisioningAndUiTest {
         )
         val orderRepo = createOrderRepository(verificationService = verification)
         val vm = OrderCreationViewModel(
-            customerRepository = CustomerRepositoryImpl(db, sessionStore, testDispatcher, utcTimeProvider = { clockMillis.get() }),
+            customerRepository = CustomerRepositoryImpl(
+                database = db,
+                sessionStore = sessionStore,
+                databaseOperationCoordinator = DatabaseOperationCoordinator(isMainThread = { false }),
+                ioDispatcher = testDispatcher,
+                utcTimeProvider = { clockMillis.get() }
+            ),
             serviceCatalogRepository = ServiceCatalogRepositoryImpl(db, sessionStore, testDispatcher, utcTimeProvider = { clockMillis.get() }),
             orderCreationCalculator = OrderCreationCalculator(OrderCanonicalPayloadHasher(jcs), jcs),
             orderCreationRepository = orderRepo,

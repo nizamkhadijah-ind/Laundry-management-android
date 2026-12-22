@@ -14,6 +14,7 @@ import androidx.compose.ui.semantics.getOrNull
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.nizamkhadijah.laundrymanagement.data.local.database.AppDatabase
+import com.nizamkhadijah.laundrymanagement.data.local.database.DatabaseOperationCoordinator
 import com.nizamkhadijah.laundrymanagement.data.local.entity.BusinessEntity
 import com.nizamkhadijah.laundrymanagement.data.local.entity.RegisteredDeviceEntity
 import com.nizamkhadijah.laundrymanagement.data.local.entity.UserEntity
@@ -321,8 +322,9 @@ class M2CustomerAndCatalogUiTest {
                 val sessionStore = ProcessAuthSessionStore()
                 sessionStore.markAuthenticated(businessId, ownerId, role = UserRole.OWNER, userSessionId = "s1")
                 val repo = CustomerRepositoryImpl(
-                    db,
-                    sessionStore,
+                    database = db,
+                    sessionStore = sessionStore,
+                    databaseOperationCoordinator = DatabaseOperationCoordinator(isMainThread = { false }),
                     ioDispatcher = testDispatcher,
                     utcTimeProvider = { clock.addAndGet(1000L) }
                 )

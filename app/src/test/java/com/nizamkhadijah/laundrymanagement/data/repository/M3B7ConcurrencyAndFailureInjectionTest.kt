@@ -511,7 +511,12 @@ class M3B7ConcurrencyAndFailureInjectionTest {
             }
         }
         val vm = OrderCreationViewModel(
-            customerRepository = CustomerRepositoryImpl(db, sessionStore, dispatcher),
+            customerRepository = CustomerRepositoryImpl(
+                database = db,
+                sessionStore = sessionStore,
+                databaseOperationCoordinator = DatabaseOperationCoordinator(isMainThread = { false }),
+                ioDispatcher = dispatcher
+            ),
             serviceCatalogRepository = ServiceCatalogRepositoryImpl(db, sessionStore, dispatcher),
             orderCreationCalculator = createCalculator(),
             orderCreationRepository = gatedRepo,
@@ -577,7 +582,12 @@ class M3B7ConcurrencyAndFailureInjectionTest {
 
         // 3. IdempotencyConflict with same key & different payload -> zero debit/G3/row writes, UI flags conflict
         val vmConflict = OrderCreationViewModel(
-            customerRepository = CustomerRepositoryImpl(db, sessionStore, dispatcher),
+            customerRepository = CustomerRepositoryImpl(
+                database = db,
+                sessionStore = sessionStore,
+                databaseOperationCoordinator = DatabaseOperationCoordinator(isMainThread = { false }),
+                ioDispatcher = dispatcher
+            ),
             serviceCatalogRepository = ServiceCatalogRepositoryImpl(db, sessionStore, dispatcher),
             orderCreationCalculator = createCalculator(),
             orderCreationRepository = realRepo,

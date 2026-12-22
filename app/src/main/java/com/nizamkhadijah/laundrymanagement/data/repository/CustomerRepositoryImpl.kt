@@ -2,6 +2,8 @@ package com.nizamkhadijah.laundrymanagement.data.repository
 
 import com.nizamkhadijah.laundrymanagement.data.local.dao.computeNextUpdatedAt
 import com.nizamkhadijah.laundrymanagement.data.local.database.AppDatabase
+import com.nizamkhadijah.laundrymanagement.data.local.database.DatabaseMaintenanceInProgressException
+import com.nizamkhadijah.laundrymanagement.data.local.database.DatabaseOperationCoordinator
 import com.nizamkhadijah.laundrymanagement.data.local.entity.AuditLogEntity
 import com.nizamkhadijah.laundrymanagement.data.local.entity.BusinessEntity
 import com.nizamkhadijah.laundrymanagement.data.local.entity.CustomerEntity
@@ -67,6 +69,7 @@ import kotlinx.coroutines.withContext
 class CustomerRepositoryImpl(
     private val database: AppDatabase,
     private val sessionStore: ProcessAuthSessionStore,
+    private val databaseOperationCoordinator: DatabaseOperationCoordinator,
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
     private val utcTimeProvider: () -> Long = { System.currentTimeMillis() },
     private val uuidGenerator: () -> String = { UUID.randomUUID().toString() }
@@ -94,28 +97,13 @@ class CustomerRepositoryImpl(
         if (page < 0 || pageSize <= 0 || pageSize > MAX_PAGE_SIZE) {
             return CustomerPageResult.DatabaseError("Parameter halaman pelanggan tidak valid.")
         }
-        val lease = sessionStore.acquireMutationLease()
-            ?: return CustomerPageResult.UnauthenticatedSession
-
-        return try {
-            val session = lease.session
-            if (isInvalidSessionShape(session)) return CustomerPageResult.InvalidSession
-
-            withContext(ioDispatcher) {
-                coroutineContext.ensureActive()
-                try {
-                    when (
-                        val execution = sessionStore.executeWithVerifiedLease(lease) {
-                            database.runInTransaction(
-                                Callable {
-                                    val auth = validateAuthorizedCustomerActorSync(session)
-                                    if (auth.rejection != null) {
-                                        return@Callable when (auth.rejection) {
-                                            AuthRejection.INVALID_SESSION -> CustomerPageResult.InvalidSession
-                                            AuthRejection.PERMISSION_DENIED -> CustomerPageResult.PermissionDenied
-                                        }
-                                    }
-                                    val businessId = auth.business!!.id
+        return executeReadInCoordinator(
+            unauthenticated = { CustomerPageResult.UnauthenticatedSession },
+            invalidSession = { CustomerPageResult.InvalidSession },
+            permissionDenied = { CustomerPageResult.PermissionDenied },
+            onDatabaseError = { e -> CustomerPageResult.DatabaseError("Gagal memuat daftar pelanggan lokal.", e) }
+        ) { _, auth ->
+            val businessId = auth.business!!.id
                                     val dbStatusFilter = when (statusFilter) {
                                         CustomerStatusFilter.ALL -> null
                                         CustomerStatusFilter.ACTIVE -> CustomerStatus.ACTIVE.name
@@ -163,24 +151,6 @@ class CustomerRepositoryImpl(
                                             totalInBusiness = totalCount
                                         )
                                     )
-                                }
-                            )
-                        }
-                    ) {
-                        is LeaseExecutionResult.Executed -> execution.value
-                        is LeaseExecutionResult.Invalidated -> when (execution.reason) {
-                            SessionInvalidationReason.CLEARED -> CustomerPageResult.UnauthenticatedSession
-                            SessionInvalidationReason.REPLACED -> CustomerPageResult.InvalidSession
-                        }
-                    }
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    CustomerPageResult.DatabaseError("Gagal memuat daftar pelanggan lokal.", e)
-                }
-            }
-        } finally {
-            lease.close()
         }
     }
 
@@ -191,30 +161,15 @@ class CustomerRepositoryImpl(
         val trimmedId = customerId.trim()
         if (trimmedId.isEmpty()) return CustomerDetailResult.NotFound
 
-        val lease = sessionStore.acquireMutationLease()
-            ?: return CustomerDetailResult.UnauthenticatedSession
-
-        return try {
-            val session = lease.session
-            if (isInvalidSessionShape(session)) return CustomerDetailResult.InvalidSession
-
-            withContext(ioDispatcher) {
-                coroutineContext.ensureActive()
-                try {
-                    when (
-                        val execution = sessionStore.executeWithVerifiedLease(lease) {
-                            database.runInTransaction(
-                                Callable {
-                                    val auth = validateAuthorizedCustomerActorSync(session)
-                                    if (auth.rejection != null) {
-                                        return@Callable when (auth.rejection) {
-                                            AuthRejection.INVALID_SESSION -> CustomerDetailResult.InvalidSession
-                                            AuthRejection.PERMISSION_DENIED -> CustomerDetailResult.PermissionDenied
-                                        }
-                                    }
-                                    val businessId = auth.business!!.id
-                                    val entity = customerDao.getByIdSync(businessId, trimmedId)
-                                        ?: return@Callable CustomerDetailResult.NotFound
+        return executeReadInCoordinator(
+            unauthenticated = { CustomerDetailResult.UnauthenticatedSession },
+            invalidSession = { CustomerDetailResult.InvalidSession },
+            permissionDenied = { CustomerDetailResult.PermissionDenied },
+            onDatabaseError = { e -> CustomerDetailResult.DatabaseError("Gagal memuat detail pelanggan.", e) }
+        ) { _, auth ->
+            val businessId = auth.business!!.id
+            val entity = customerDao.getByIdSync(businessId, trimmedId)
+                ?: return@executeReadInCoordinator CustomerDetailResult.NotFound
 
                                     val notes = customerNoteDao.listByCustomerSync(
                                         businessId = businessId,
@@ -263,24 +218,6 @@ class CustomerRepositoryImpl(
                                             assignableStaff = assignableStaff
                                         )
                                     )
-                                }
-                            )
-                        }
-                    ) {
-                        is LeaseExecutionResult.Executed -> execution.value
-                        is LeaseExecutionResult.Invalidated -> when (execution.reason) {
-                            SessionInvalidationReason.CLEARED -> CustomerDetailResult.UnauthenticatedSession
-                            SessionInvalidationReason.REPLACED -> CustomerDetailResult.InvalidSession
-                        }
-                    }
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    CustomerDetailResult.DatabaseError("Gagal memuat detail pelanggan.", e)
-                }
-            }
-        } finally {
-            lease.close()
         }
     }
 
@@ -296,52 +233,19 @@ class CustomerRepositoryImpl(
             return CustomerDuplicateCheckResult.Success(emptyList())
         }
 
-        val lease = sessionStore.acquireMutationLease()
-            ?: return CustomerDuplicateCheckResult.UnauthenticatedSession
-
-        return try {
-            val session = lease.session
-            if (isInvalidSessionShape(session)) return CustomerDuplicateCheckResult.InvalidSession
-
-            withContext(ioDispatcher) {
-                coroutineContext.ensureActive()
-                try {
-                    when (
-                        val execution = sessionStore.executeWithVerifiedLease(lease) {
-                            database.runInTransaction(
-                                Callable {
-                                    val auth = validateAuthorizedCustomerActorSync(session)
-                                    if (auth.rejection != null) {
-                                        return@Callable when (auth.rejection) {
-                                            AuthRejection.INVALID_SESSION -> CustomerDuplicateCheckResult.InvalidSession
-                                            AuthRejection.PERMISSION_DENIED -> CustomerDuplicateCheckResult.PermissionDenied
-                                        }
-                                    }
-                                    val candidates = findDuplicatesSync(
-                                        businessId = auth.business!!.id,
-                                        normalizedName = normalizedName,
-                                        normalizedPhone = normalizedPhone,
-                                        excludeCustomerId = excludeCustomerId?.trim()?.takeIf { it.isNotEmpty() }
-                                    )
-                                    CustomerDuplicateCheckResult.Success(candidates)
-                                }
-                            )
-                        }
-                    ) {
-                        is LeaseExecutionResult.Executed -> execution.value
-                        is LeaseExecutionResult.Invalidated -> when (execution.reason) {
-                            SessionInvalidationReason.CLEARED -> CustomerDuplicateCheckResult.UnauthenticatedSession
-                            SessionInvalidationReason.REPLACED -> CustomerDuplicateCheckResult.InvalidSession
-                        }
-                    }
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    CustomerDuplicateCheckResult.DatabaseError("Gagal memeriksa duplikat pelanggan.", e)
-                }
-            }
-        } finally {
-            lease.close()
+        return executeReadInCoordinator(
+            unauthenticated = { CustomerDuplicateCheckResult.UnauthenticatedSession },
+            invalidSession = { CustomerDuplicateCheckResult.InvalidSession },
+            permissionDenied = { CustomerDuplicateCheckResult.PermissionDenied },
+            onDatabaseError = { e -> CustomerDuplicateCheckResult.DatabaseError("Gagal memeriksa duplikat pelanggan.", e) }
+        ) { _, auth ->
+            val candidates = findDuplicatesSync(
+                businessId = auth.business!!.id,
+                normalizedName = normalizedName,
+                normalizedPhone = normalizedPhone,
+                excludeCustomerId = excludeCustomerId?.trim()?.takeIf { it.isNotEmpty() }
+            )
+            CustomerDuplicateCheckResult.Success(candidates)
         }
     }
 
@@ -373,40 +277,23 @@ class CustomerRepositoryImpl(
         val cleanNotes = notes?.trim()?.takeIf { it.isNotEmpty() }
         val cleanCreditReason = creditLimitReason?.trim()?.takeIf { it.isNotEmpty() }
 
-        val lease = sessionStore.acquireMutationLease()
-            ?: return CustomerMutationResult.UnauthenticatedSession
+        return executeWriteInCoordinator(
+            unauthenticated = { CustomerMutationResult.UnauthenticatedSession },
+            invalidSession = { CustomerMutationResult.InvalidSession },
+            permissionDenied = { CustomerMutationResult.PermissionDenied },
+            onDatabaseError = { e -> CustomerMutationResult.DatabaseError("Gagal menyimpan pelanggan baru.", e) }
+        ) { session, auth, nowUtcMillis ->
+            val businessId = auth.business!!.id
+            val actor = auth.actor!!
 
-        return try {
-            val session = lease.session
-            if (isInvalidSessionShape(session)) return CustomerMutationResult.InvalidSession
-
-            writeMutex.withLock {
-                withContext(ioDispatcher) {
-                    coroutineContext.ensureActive()
-                    lease.invalidationReasonOrNull()?.let { return@withContext it.toCustomerMutationRejection() }
-
-                    try {
-                        val nowUtcMillis = utcTimeProvider()
-                        coroutineContext.ensureActive()
-                        when (
-                            val execution = sessionStore.executeWithVerifiedLease(lease) {
-                                database.runInTransaction(
-                                    Callable {
-                                        val auth = validateAuthorizedCustomerActorSync(session)
-                                        if (auth.rejection != null) {
-                                            return@Callable auth.rejection.toCustomerMutationResult()
-                                        }
-                                        val businessId = auth.business!!.id
-                                        val actor = auth.actor!!
-
-                                        if (creditLimitAmount != 0L) {
-                                            if (auth.actorRole != UserRole.OWNER) {
-                                                return@Callable CustomerMutationResult.OwnerRequiredForCreditLimit
-                                            }
-                                            if (cleanCreditReason == null) {
-                                                return@Callable CustomerMutationResult.ReasonRequired
-                                            }
-                                        }
+            if (creditLimitAmount != 0L) {
+                if (auth.actorRole != UserRole.OWNER) {
+                    return@executeWriteInCoordinator CustomerMutationResult.OwnerRequiredForCreditLimit
+                }
+                if (cleanCreditReason == null) {
+                    return@executeWriteInCoordinator CustomerMutationResult.ReasonRequired
+                }
+            }
 
                                         val duplicateWarnings = findDuplicatesSync(
                                             businessId = businessId,
@@ -468,22 +355,6 @@ class CustomerRepositoryImpl(
                                             customer = entity.toDomain(),
                                             duplicateWarnings = duplicateWarnings
                                         )
-                                    }
-                                )
-                            }
-                        ) {
-                            is LeaseExecutionResult.Executed -> execution.value
-                            is LeaseExecutionResult.Invalidated -> execution.reason.toCustomerMutationRejection()
-                        }
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (e: Exception) {
-                        CustomerMutationResult.DatabaseError("Gagal menyimpan pelanggan baru.", e)
-                    }
-                }
-            }
-        } finally {
-            lease.close()
         }
     }
 
@@ -512,33 +383,16 @@ class CustomerRepositoryImpl(
         val cleanAddress = address?.trim()?.takeIf { it.isNotEmpty() }
         val cleanNotes = notes?.trim()?.takeIf { it.isNotEmpty() }
 
-        val lease = sessionStore.acquireMutationLease()
-            ?: return CustomerMutationResult.UnauthenticatedSession
-
-        return try {
-            val session = lease.session
-            if (isInvalidSessionShape(session)) return CustomerMutationResult.InvalidSession
-
-            writeMutex.withLock {
-                withContext(ioDispatcher) {
-                    coroutineContext.ensureActive()
-                    lease.invalidationReasonOrNull()?.let { return@withContext it.toCustomerMutationRejection() }
-
-                    try {
-                        val nowUtcMillis = utcTimeProvider()
-                        coroutineContext.ensureActive()
-                        when (
-                            val execution = sessionStore.executeWithVerifiedLease(lease) {
-                                database.runInTransaction(
-                                    Callable {
-                                        val auth = validateAuthorizedCustomerActorSync(session)
-                                        if (auth.rejection != null) {
-                                            return@Callable auth.rejection.toCustomerMutationResult()
-                                        }
-                                        val businessId = auth.business!!.id
-                                        val actor = auth.actor!!
-                                        val existing = customerDao.getByIdSync(businessId, trimmedId)
-                                            ?: return@Callable CustomerMutationResult.NotFound
+        return executeWriteInCoordinator(
+            unauthenticated = { CustomerMutationResult.UnauthenticatedSession },
+            invalidSession = { CustomerMutationResult.InvalidSession },
+            permissionDenied = { CustomerMutationResult.PermissionDenied },
+            onDatabaseError = { e -> CustomerMutationResult.DatabaseError("Gagal memperbarui data pelanggan.", e) }
+        ) { session, auth, nowUtcMillis ->
+            val businessId = auth.business!!.id
+            val actor = auth.actor!!
+            val existing = customerDao.getByIdSync(businessId, trimmedId)
+                ?: return@executeWriteInCoordinator CustomerMutationResult.NotFound
 
                                         val duplicateWarnings = findDuplicatesSync(
                                             businessId = businessId,
@@ -600,22 +454,6 @@ class CustomerRepositoryImpl(
                                             customer = updated.toDomain(),
                                             duplicateWarnings = duplicateWarnings
                                         )
-                                    }
-                                )
-                            }
-                        ) {
-                            is LeaseExecutionResult.Executed -> execution.value
-                            is LeaseExecutionResult.Invalidated -> execution.reason.toCustomerMutationRejection()
-                        }
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (e: Exception) {
-                        CustomerMutationResult.DatabaseError("Gagal memperbarui data pelanggan.", e)
-                    }
-                }
-            }
-        } finally {
-            lease.close()
         }
     }
 
@@ -647,37 +485,20 @@ class CustomerRepositoryImpl(
         if (trimmedId.isEmpty()) return CustomerMutationResult.NotFound
         val cleanReason = reason?.trim()?.takeIf { it.isNotEmpty() }
 
-        val lease = sessionStore.acquireMutationLease()
-            ?: return CustomerMutationResult.UnauthenticatedSession
+        return executeWriteInCoordinator(
+            unauthenticated = { CustomerMutationResult.UnauthenticatedSession },
+            invalidSession = { CustomerMutationResult.InvalidSession },
+            permissionDenied = { CustomerMutationResult.PermissionDenied },
+            onDatabaseError = { e -> CustomerMutationResult.DatabaseError("Gagal mengubah status pelanggan.", e) }
+        ) { session, auth, nowUtcMillis ->
+            val businessId = auth.business!!.id
+            val actor = auth.actor!!
+            val existing = customerDao.getByIdSync(businessId, trimmedId)
+                ?: return@executeWriteInCoordinator CustomerMutationResult.NotFound
 
-        return try {
-            val session = lease.session
-            if (isInvalidSessionShape(session)) return CustomerMutationResult.InvalidSession
-
-            writeMutex.withLock {
-                withContext(ioDispatcher) {
-                    coroutineContext.ensureActive()
-                    lease.invalidationReasonOrNull()?.let { return@withContext it.toCustomerMutationRejection() }
-
-                    try {
-                        val nowUtcMillis = utcTimeProvider()
-                        coroutineContext.ensureActive()
-                        when (
-                            val execution = sessionStore.executeWithVerifiedLease(lease) {
-                                database.runInTransaction(
-                                    Callable {
-                                        val auth = validateAuthorizedCustomerActorSync(session)
-                                        if (auth.rejection != null) {
-                                            return@Callable auth.rejection.toCustomerMutationResult()
-                                        }
-                                        val businessId = auth.business!!.id
-                                        val actor = auth.actor!!
-                                        val existing = customerDao.getByIdSync(businessId, trimmedId)
-                                            ?: return@Callable CustomerMutationResult.NotFound
-
-                                        if (existing.status == targetStatus.name) {
-                                            return@Callable CustomerMutationResult.Success(existing.toDomain())
-                                        }
+            if (existing.status == targetStatus.name) {
+                return@executeWriteInCoordinator CustomerMutationResult.Success(existing.toDomain())
+            }
 
                                         val updated = existing.copy(
                                             status = targetStatus.name,
@@ -710,22 +531,6 @@ class CustomerRepositoryImpl(
                                         )
 
                                         CustomerMutationResult.Success(updated.toDomain())
-                                    }
-                                )
-                            }
-                        ) {
-                            is LeaseExecutionResult.Executed -> execution.value
-                            is LeaseExecutionResult.Invalidated -> execution.reason.toCustomerMutationRejection()
-                        }
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (e: Exception) {
-                        CustomerMutationResult.DatabaseError("Gagal mengubah status pelanggan.", e)
-                    }
-                }
-            }
-        } finally {
-            lease.close()
         }
     }
 
@@ -745,37 +550,20 @@ class CustomerRepositoryImpl(
             return CustomerMutationResult.ReasonRequired
         }
 
-        val lease = sessionStore.acquireMutationLease()
-            ?: return CustomerMutationResult.UnauthenticatedSession
+        return executeWriteInCoordinator(
+            unauthenticated = { CustomerMutationResult.UnauthenticatedSession },
+            invalidSession = { CustomerMutationResult.InvalidSession },
+            permissionDenied = { CustomerMutationResult.PermissionDenied },
+            onDatabaseError = { e -> CustomerMutationResult.DatabaseError("Gagal memperbarui batas kredit pelanggan.", e) }
+        ) { session, auth, nowUtcMillis ->
+            if (auth.actorRole != UserRole.OWNER) {
+                return@executeWriteInCoordinator CustomerMutationResult.OwnerRequiredForCreditLimit
+            }
 
-        return try {
-            val session = lease.session
-            if (isInvalidSessionShape(session)) return CustomerMutationResult.InvalidSession
-
-            writeMutex.withLock {
-                withContext(ioDispatcher) {
-                    coroutineContext.ensureActive()
-                    lease.invalidationReasonOrNull()?.let { return@withContext it.toCustomerMutationRejection() }
-
-                    try {
-                        val nowUtcMillis = utcTimeProvider()
-                        coroutineContext.ensureActive()
-                        when (
-                            val execution = sessionStore.executeWithVerifiedLease(lease) {
-                                database.runInTransaction(
-                                    Callable {
-                                        val auth = validateAuthorizedCustomerActorSync(session)
-                                        if (auth.rejection != null) {
-                                            return@Callable auth.rejection.toCustomerMutationResult()
-                                        }
-                                        if (auth.actorRole != UserRole.OWNER) {
-                                            return@Callable CustomerMutationResult.OwnerRequiredForCreditLimit
-                                        }
-
-                                        val businessId = auth.business!!.id
-                                        val actor = auth.actor!!
-                                        val existing = customerDao.getByIdSync(businessId, trimmedId)
-                                            ?: return@Callable CustomerMutationResult.NotFound
+            val businessId = auth.business!!.id
+            val actor = auth.actor!!
+            val existing = customerDao.getByIdSync(businessId, trimmedId)
+                ?: return@executeWriteInCoordinator CustomerMutationResult.NotFound
 
                                         val updated = existing.copy(
                                             creditLimitAmount = newCreditLimitAmount,
@@ -808,22 +596,6 @@ class CustomerRepositoryImpl(
                                         )
 
                                         CustomerMutationResult.Success(updated.toDomain())
-                                    }
-                                )
-                            }
-                        ) {
-                            is LeaseExecutionResult.Executed -> execution.value
-                            is LeaseExecutionResult.Invalidated -> execution.reason.toCustomerMutationRejection()
-                        }
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (e: Exception) {
-                        CustomerMutationResult.DatabaseError("Gagal memperbarui batas kredit pelanggan.", e)
-                    }
-                }
-            }
-        } finally {
-            lease.close()
         }
     }
 
@@ -839,33 +611,16 @@ class CustomerRepositoryImpl(
             return CustomerNoteMutationResult.InvalidInput("Isi catatan pelanggan wajib diisi.")
         }
 
-        val lease = sessionStore.acquireMutationLease()
-            ?: return CustomerNoteMutationResult.UnauthenticatedSession
-
-        return try {
-            val session = lease.session
-            if (isInvalidSessionShape(session)) return CustomerNoteMutationResult.InvalidSession
-
-            writeMutex.withLock {
-                withContext(ioDispatcher) {
-                    coroutineContext.ensureActive()
-                    lease.invalidationReasonOrNull()?.let { return@withContext it.toNoteMutationRejection() }
-
-                    try {
-                        val nowUtcMillis = utcTimeProvider()
-                        coroutineContext.ensureActive()
-                        when (
-                            val execution = sessionStore.executeWithVerifiedLease(lease) {
-                                database.runInTransaction(
-                                    Callable {
-                                        val auth = validateAuthorizedCustomerActorSync(session)
-                                        if (auth.rejection != null) {
-                                            return@Callable auth.rejection.toNoteMutationResult()
-                                        }
-                                        val businessId = auth.business!!.id
-                                        val actor = auth.actor!!
-                                        customerDao.getByIdSync(businessId, trimmedCustomerId)
-                                            ?: return@Callable CustomerNoteMutationResult.NotFound
+        return executeWriteInCoordinator(
+            unauthenticated = { CustomerNoteMutationResult.UnauthenticatedSession },
+            invalidSession = { CustomerNoteMutationResult.InvalidSession },
+            permissionDenied = { CustomerNoteMutationResult.PermissionDenied },
+            onDatabaseError = { e -> CustomerNoteMutationResult.DatabaseError("Gagal menambahkan catatan pelanggan.", e) }
+        ) { session, auth, nowUtcMillis ->
+            val businessId = auth.business!!.id
+            val actor = auth.actor!!
+            customerDao.getByIdSync(businessId, trimmedCustomerId)
+                ?: return@executeWriteInCoordinator CustomerNoteMutationResult.NotFound
 
                                         val entity = CustomerNoteEntity(
                                             id = uuidGenerator(),
@@ -908,22 +663,6 @@ class CustomerRepositoryImpl(
                                         )
 
                                         CustomerNoteMutationResult.Success(entity.toDomain())
-                                    }
-                                )
-                            }
-                        ) {
-                            is LeaseExecutionResult.Executed -> execution.value
-                            is LeaseExecutionResult.Invalidated -> execution.reason.toNoteMutationRejection()
-                        }
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (e: Exception) {
-                        CustomerNoteMutationResult.DatabaseError("Gagal menambahkan catatan pelanggan.", e)
-                    }
-                }
-            }
-        } finally {
-            lease.close()
         }
     }
 
@@ -939,33 +678,16 @@ class CustomerRepositoryImpl(
             return CustomerNoteMutationResult.InvalidInput("Isi catatan pelanggan wajib diisi.")
         }
 
-        val lease = sessionStore.acquireMutationLease()
-            ?: return CustomerNoteMutationResult.UnauthenticatedSession
-
-        return try {
-            val session = lease.session
-            if (isInvalidSessionShape(session)) return CustomerNoteMutationResult.InvalidSession
-
-            writeMutex.withLock {
-                withContext(ioDispatcher) {
-                    coroutineContext.ensureActive()
-                    lease.invalidationReasonOrNull()?.let { return@withContext it.toNoteMutationRejection() }
-
-                    try {
-                        val nowUtcMillis = utcTimeProvider()
-                        coroutineContext.ensureActive()
-                        when (
-                            val execution = sessionStore.executeWithVerifiedLease(lease) {
-                                database.runInTransaction(
-                                    Callable {
-                                        val auth = validateAuthorizedCustomerActorSync(session)
-                                        if (auth.rejection != null) {
-                                            return@Callable auth.rejection.toNoteMutationResult()
-                                        }
-                                        val businessId = auth.business!!.id
-                                        val actor = auth.actor!!
-                                        val existing = customerNoteDao.getByIdSync(businessId, trimmedNoteId)
-                                            ?: return@Callable CustomerNoteMutationResult.NotFound
+        return executeWriteInCoordinator(
+            unauthenticated = { CustomerNoteMutationResult.UnauthenticatedSession },
+            invalidSession = { CustomerNoteMutationResult.InvalidSession },
+            permissionDenied = { CustomerNoteMutationResult.PermissionDenied },
+            onDatabaseError = { e -> CustomerNoteMutationResult.DatabaseError("Gagal memperbarui catatan pelanggan.", e) }
+        ) { session, auth, nowUtcMillis ->
+            val businessId = auth.business!!.id
+            val actor = auth.actor!!
+            val existing = customerNoteDao.getByIdSync(businessId, trimmedNoteId)
+                ?: return@executeWriteInCoordinator CustomerNoteMutationResult.NotFound
 
                                         val updated = existing.copy(
                                             noteType = noteType.name,
@@ -1007,22 +729,6 @@ class CustomerRepositoryImpl(
                                         )
 
                                         CustomerNoteMutationResult.Success(updated.toDomain())
-                                    }
-                                )
-                            }
-                        ) {
-                            is LeaseExecutionResult.Executed -> execution.value
-                            is LeaseExecutionResult.Invalidated -> execution.reason.toNoteMutationRejection()
-                        }
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (e: Exception) {
-                        CustomerNoteMutationResult.DatabaseError("Gagal memperbarui catatan pelanggan.", e)
-                    }
-                }
-            }
-        } finally {
-            lease.close()
         }
     }
 
@@ -1030,36 +736,19 @@ class CustomerRepositoryImpl(
         val trimmedNoteId = noteId.trim()
         if (trimmedNoteId.isEmpty()) return CustomerNoteMutationResult.NotFound
 
-        val lease = sessionStore.acquireMutationLease()
-            ?: return CustomerNoteMutationResult.UnauthenticatedSession
-
-        return try {
-            val session = lease.session
-            if (isInvalidSessionShape(session)) return CustomerNoteMutationResult.InvalidSession
-
-            writeMutex.withLock {
-                withContext(ioDispatcher) {
-                    coroutineContext.ensureActive()
-                    lease.invalidationReasonOrNull()?.let { return@withContext it.toNoteMutationRejection() }
-
-                    try {
-                        val nowUtcMillis = utcTimeProvider()
-                        coroutineContext.ensureActive()
-                        when (
-                            val execution = sessionStore.executeWithVerifiedLease(lease) {
-                                database.runInTransaction(
-                                    Callable {
-                                        val auth = validateAuthorizedCustomerActorSync(session)
-                                        if (auth.rejection != null) {
-                                            return@Callable auth.rejection.toNoteMutationResult()
-                                        }
-                                        val businessId = auth.business!!.id
-                                        val actor = auth.actor!!
-                                        val existing = customerNoteDao.getByIdSync(businessId, trimmedNoteId)
-                                            ?: return@Callable CustomerNoteMutationResult.NotFound
-                                        if (existing.status == CustomerNoteStatus.ARCHIVED.name) {
-                                            return@Callable CustomerNoteMutationResult.Success(existing.toDomain())
-                                        }
+        return executeWriteInCoordinator(
+            unauthenticated = { CustomerNoteMutationResult.UnauthenticatedSession },
+            invalidSession = { CustomerNoteMutationResult.InvalidSession },
+            permissionDenied = { CustomerNoteMutationResult.PermissionDenied },
+            onDatabaseError = { e -> CustomerNoteMutationResult.DatabaseError("Gagal mengarsipkan catatan pelanggan.", e) }
+        ) { session, auth, nowUtcMillis ->
+            val businessId = auth.business!!.id
+            val actor = auth.actor!!
+            val existing = customerNoteDao.getByIdSync(businessId, trimmedNoteId)
+                ?: return@executeWriteInCoordinator CustomerNoteMutationResult.NotFound
+            if (existing.status == CustomerNoteStatus.ARCHIVED.name) {
+                return@executeWriteInCoordinator CustomerNoteMutationResult.Success(existing.toDomain())
+            }
 
                                         val updated = existing.copy(
                                             status = CustomerNoteStatus.ARCHIVED.name,
@@ -1092,22 +781,6 @@ class CustomerRepositoryImpl(
                                         )
 
                                         CustomerNoteMutationResult.Success(updated.toDomain())
-                                    }
-                                )
-                            }
-                        ) {
-                            is LeaseExecutionResult.Executed -> execution.value
-                            is LeaseExecutionResult.Invalidated -> execution.reason.toNoteMutationRejection()
-                        }
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (e: Exception) {
-                        CustomerNoteMutationResult.DatabaseError("Gagal mengarsipkan catatan pelanggan.", e)
-                    }
-                }
-            }
-        } finally {
-            lease.close()
         }
     }
 
@@ -1115,33 +788,16 @@ class CustomerRepositoryImpl(
         val trimmedNoteId = noteId.trim()
         if (trimmedNoteId.isEmpty()) return CustomerNoteMutationResult.NotFound
 
-        val lease = sessionStore.acquireMutationLease()
-            ?: return CustomerNoteMutationResult.UnauthenticatedSession
-
-        return try {
-            val session = lease.session
-            if (isInvalidSessionShape(session)) return CustomerNoteMutationResult.InvalidSession
-
-            writeMutex.withLock {
-                withContext(ioDispatcher) {
-                    coroutineContext.ensureActive()
-                    lease.invalidationReasonOrNull()?.let { return@withContext it.toNoteMutationRejection() }
-
-                    try {
-                        val nowUtcMillis = utcTimeProvider()
-                        coroutineContext.ensureActive()
-                        when (
-                            val execution = sessionStore.executeWithVerifiedLease(lease) {
-                                database.runInTransaction(
-                                    Callable {
-                                        val auth = validateAuthorizedCustomerActorSync(session)
-                                        if (auth.rejection != null) {
-                                            return@Callable auth.rejection.toNoteMutationResult()
-                                        }
-                                        val businessId = auth.business!!.id
-                                        val actor = auth.actor!!
-                                        val existing = customerNoteDao.getByIdSync(businessId, trimmedNoteId)
-                                            ?: return@Callable CustomerNoteMutationResult.NotFound
+        return executeWriteInCoordinator(
+            unauthenticated = { CustomerNoteMutationResult.UnauthenticatedSession },
+            invalidSession = { CustomerNoteMutationResult.InvalidSession },
+            permissionDenied = { CustomerNoteMutationResult.PermissionDenied },
+            onDatabaseError = { e -> CustomerNoteMutationResult.DatabaseError("Gagal menghapus catatan pelanggan.", e) }
+        ) { session, auth, nowUtcMillis ->
+            val businessId = auth.business!!.id
+            val actor = auth.actor!!
+            val existing = customerNoteDao.getByIdSync(businessId, trimmedNoteId)
+                ?: return@executeWriteInCoordinator CustomerNoteMutationResult.NotFound
 
                                         val snapshotBefore = mapOf(
                                             "id" to existing.id,
@@ -1182,22 +838,6 @@ class CustomerRepositoryImpl(
                                         }
 
                                         CustomerNoteMutationResult.Success(existing.toDomain())
-                                    }
-                                )
-                            }
-                        ) {
-                            is LeaseExecutionResult.Executed -> execution.value
-                            is LeaseExecutionResult.Invalidated -> execution.reason.toNoteMutationRejection()
-                        }
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (e: Exception) {
-                        CustomerNoteMutationResult.DatabaseError("Gagal menghapus catatan pelanggan.", e)
-                    }
-                }
-            }
-        } finally {
-            lease.close()
         }
     }
 
@@ -1219,33 +859,16 @@ class CustomerRepositoryImpl(
             }
         }
 
-        val lease = sessionStore.acquireMutationLease()
-            ?: return CustomerPreferenceMutationResult.UnauthenticatedSession
-
-        return try {
-            val session = lease.session
-            if (isInvalidSessionShape(session)) return CustomerPreferenceMutationResult.InvalidSession
-
-            writeMutex.withLock {
-                withContext(ioDispatcher) {
-                    coroutineContext.ensureActive()
-                    lease.invalidationReasonOrNull()?.let { return@withContext it.toPreferenceMutationRejection() }
-
-                    try {
-                        val nowUtcMillis = utcTimeProvider()
-                        coroutineContext.ensureActive()
-                        when (
-                            val execution = sessionStore.executeWithVerifiedLease(lease) {
-                                database.runInTransaction(
-                                    Callable {
-                                        val auth = validateAuthorizedCustomerActorSync(session)
-                                        if (auth.rejection != null) {
-                                            return@Callable auth.rejection.toPreferenceMutationResult()
-                                        }
-                                        val businessId = auth.business!!.id
-                                        val actor = auth.actor!!
-                                        customerDao.getByIdSync(businessId, trimmedCustomerId)
-                                            ?: return@Callable CustomerPreferenceMutationResult.NotFound
+        return executeWriteInCoordinator(
+            unauthenticated = { CustomerPreferenceMutationResult.UnauthenticatedSession },
+            invalidSession = { CustomerPreferenceMutationResult.InvalidSession },
+            permissionDenied = { CustomerPreferenceMutationResult.PermissionDenied },
+            onDatabaseError = { e -> CustomerPreferenceMutationResult.DatabaseError("Gagal menyimpan preferensi pelanggan.", e) }
+        ) { session, auth, nowUtcMillis ->
+            val businessId = auth.business!!.id
+            val actor = auth.actor!!
+            customerDao.getByIdSync(businessId, trimmedCustomerId)
+                ?: return@executeWriteInCoordinator CustomerPreferenceMutationResult.NotFound
 
                                         val existingList = customerPreferenceDao.listByCustomerSync(
                                             businessId = businessId,
@@ -1315,22 +938,6 @@ class CustomerRepositoryImpl(
                                         )
 
                                         CustomerPreferenceMutationResult.Success(saved.toDomain())
-                                    }
-                                )
-                            }
-                        ) {
-                            is LeaseExecutionResult.Executed -> execution.value
-                            is LeaseExecutionResult.Invalidated -> execution.reason.toPreferenceMutationRejection()
-                        }
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (e: Exception) {
-                        CustomerPreferenceMutationResult.DatabaseError("Gagal menyimpan preferensi pelanggan.", e)
-                    }
-                }
-            }
-        } finally {
-            lease.close()
         }
     }
 
@@ -1373,41 +980,16 @@ class CustomerRepositoryImpl(
             }
         }
 
-        val lease = sessionStore.acquireMutationLease()
-            ?: return OperationalPreferencesSaveResult.UnauthenticatedSession
-
-        return try {
-            val session = lease.session
-            if (isInvalidSessionShape(session)) return OperationalPreferencesSaveResult.InvalidSession
-
-            writeMutex.withLock {
-                withContext(ioDispatcher) {
-                    coroutineContext.ensureActive()
-                    lease.invalidationReasonOrNull()?.let { reason ->
-                        return@withContext when (reason) {
-                            SessionInvalidationReason.CLEARED -> OperationalPreferencesSaveResult.UnauthenticatedSession
-                            SessionInvalidationReason.REPLACED -> OperationalPreferencesSaveResult.InvalidSession
-                        }
-                    }
-
-                    try {
-                        val nowUtcMillis = utcTimeProvider()
-                        coroutineContext.ensureActive()
-                        when (
-                            val execution = sessionStore.executeWithVerifiedLease(lease) {
-                                database.runInTransaction(
-                                    Callable {
-                                        val auth = validateAuthorizedCustomerActorSync(session)
-                                        if (auth.rejection != null) {
-                                            return@Callable when (auth.rejection) {
-                                                AuthRejection.INVALID_SESSION -> OperationalPreferencesSaveResult.InvalidSession
-                                                AuthRejection.PERMISSION_DENIED -> OperationalPreferencesSaveResult.PermissionDenied
-                                            }
-                                        }
-                                        val businessId = auth.business!!.id
-                                        val actor = auth.actor!!
-                                        customerDao.getByIdSync(businessId, trimmedCustomerId)
-                                            ?: return@Callable OperationalPreferencesSaveResult.NotFound
+        return executeWriteInCoordinator(
+            unauthenticated = { OperationalPreferencesSaveResult.UnauthenticatedSession },
+            invalidSession = { OperationalPreferencesSaveResult.InvalidSession },
+            permissionDenied = { OperationalPreferencesSaveResult.PermissionDenied },
+            onDatabaseError = { e -> OperationalPreferencesSaveResult.DatabaseError("Gagal menyimpan preferensi pelanggan.", e) }
+        ) { session, auth, nowUtcMillis ->
+            val businessId = auth.business!!.id
+            val actor = auth.actor!!
+            customerDao.getByIdSync(businessId, trimmedCustomerId)
+                ?: return@executeWriteInCoordinator OperationalPreferencesSaveResult.NotFound
 
                                         val existingRows = customerPreferenceDao.listByCustomerSync(
                                             businessId = businessId,
@@ -1552,25 +1134,6 @@ class CustomerRepositoryImpl(
                                         }
 
                                         OperationalPreferencesSaveResult.Success(savedPreferences)
-                                    }
-                                )
-                            }
-                        ) {
-                            is LeaseExecutionResult.Executed -> execution.value
-                            is LeaseExecutionResult.Invalidated -> when (execution.reason) {
-                                SessionInvalidationReason.CLEARED -> OperationalPreferencesSaveResult.UnauthenticatedSession
-                                SessionInvalidationReason.REPLACED -> OperationalPreferencesSaveResult.InvalidSession
-                            }
-                        }
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (e: Exception) {
-                        OperationalPreferencesSaveResult.DatabaseError("Gagal menyimpan preferensi pelanggan.", e)
-                    }
-                }
-            }
-        } finally {
-            lease.close()
         }
     }
 
@@ -1578,41 +1141,16 @@ class CustomerRepositoryImpl(
         val trimmedId = preferenceId.trim()
         if (trimmedId.isEmpty()) return CustomerPreferenceDeleteResult.NotFound
 
-        val lease = sessionStore.acquireMutationLease()
-            ?: return CustomerPreferenceDeleteResult.UnauthenticatedSession
-
-        return try {
-            val session = lease.session
-            if (isInvalidSessionShape(session)) return CustomerPreferenceDeleteResult.InvalidSession
-
-            writeMutex.withLock {
-                withContext(ioDispatcher) {
-                    coroutineContext.ensureActive()
-                    lease.invalidationReasonOrNull()?.let { reason ->
-                        return@withContext when (reason) {
-                            SessionInvalidationReason.CLEARED -> CustomerPreferenceDeleteResult.UnauthenticatedSession
-                            SessionInvalidationReason.REPLACED -> CustomerPreferenceDeleteResult.InvalidSession
-                        }
-                    }
-
-                    try {
-                        val nowUtcMillis = utcTimeProvider()
-                        coroutineContext.ensureActive()
-                        when (
-                            val execution = sessionStore.executeWithVerifiedLease(lease) {
-                                database.runInTransaction(
-                                    Callable {
-                                        val auth = validateAuthorizedCustomerActorSync(session)
-                                        if (auth.rejection != null) {
-                                            return@Callable when (auth.rejection) {
-                                                AuthRejection.INVALID_SESSION -> CustomerPreferenceDeleteResult.InvalidSession
-                                                AuthRejection.PERMISSION_DENIED -> CustomerPreferenceDeleteResult.PermissionDenied
-                                            }
-                                        }
-                                        val businessId = auth.business!!.id
-                                        val actor = auth.actor!!
-                                        val existing = customerPreferenceDao.getByIdSync(businessId, trimmedId)
-                                            ?: return@Callable CustomerPreferenceDeleteResult.NotFound
+        return executeWriteInCoordinator(
+            unauthenticated = { CustomerPreferenceDeleteResult.UnauthenticatedSession },
+            invalidSession = { CustomerPreferenceDeleteResult.InvalidSession },
+            permissionDenied = { CustomerPreferenceDeleteResult.PermissionDenied },
+            onDatabaseError = { e -> CustomerPreferenceDeleteResult.DatabaseError("Gagal menghapus preferensi pelanggan.", e) }
+        ) { session, auth, nowUtcMillis ->
+            val businessId = auth.business!!.id
+            val actor = auth.actor!!
+            val existing = customerPreferenceDao.getByIdSync(businessId, trimmedId)
+                ?: return@executeWriteInCoordinator CustomerPreferenceDeleteResult.NotFound
 
                                         customerPreferenceDao.deleteByIdSync(businessId, trimmedId)
 
@@ -1643,25 +1181,6 @@ class CustomerRepositoryImpl(
                                         )
 
                                         CustomerPreferenceDeleteResult.Deleted
-                                    }
-                                )
-                            }
-                        ) {
-                            is LeaseExecutionResult.Executed -> execution.value
-                            is LeaseExecutionResult.Invalidated -> when (execution.reason) {
-                                SessionInvalidationReason.CLEARED -> CustomerPreferenceDeleteResult.UnauthenticatedSession
-                                SessionInvalidationReason.REPLACED -> CustomerPreferenceDeleteResult.InvalidSession
-                            }
-                        }
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (e: Exception) {
-                        CustomerPreferenceDeleteResult.DatabaseError("Gagal menghapus preferensi pelanggan.", e)
-                    }
-                }
-            }
-        } finally {
-            lease.close()
         }
     }
 
@@ -1680,43 +1199,26 @@ class CustomerRepositoryImpl(
         }
         val cleanAssignedId = assignedUserId?.trim()?.takeIf { it.isNotEmpty() }
 
-        val lease = sessionStore.acquireMutationLease()
-            ?: return CustomerFollowUpMutationResult.UnauthenticatedSession
+        return executeWriteInCoordinator(
+            unauthenticated = { CustomerFollowUpMutationResult.UnauthenticatedSession },
+            invalidSession = { CustomerFollowUpMutationResult.InvalidSession },
+            permissionDenied = { CustomerFollowUpMutationResult.PermissionDenied },
+            onDatabaseError = { e -> CustomerFollowUpMutationResult.DatabaseError("Gagal membuat tindak lanjut pelanggan.", e) }
+        ) { session, auth, nowUtcMillis ->
+            val businessId = auth.business!!.id
+            val actor = auth.actor!!
+            customerDao.getByIdSync(businessId, trimmedCustomerId)
+                ?: return@executeWriteInCoordinator CustomerFollowUpMutationResult.NotFound
 
-        return try {
-            val session = lease.session
-            if (isInvalidSessionShape(session)) return CustomerFollowUpMutationResult.InvalidSession
-
-            writeMutex.withLock {
-                withContext(ioDispatcher) {
-                    coroutineContext.ensureActive()
-                    lease.invalidationReasonOrNull()?.let { return@withContext it.toFollowUpMutationRejection() }
-
-                    try {
-                        val nowUtcMillis = utcTimeProvider()
-                        coroutineContext.ensureActive()
-                        when (
-                            val execution = sessionStore.executeWithVerifiedLease(lease) {
-                                database.runInTransaction(
-                                    Callable {
-                                        val auth = validateAuthorizedCustomerActorSync(session)
-                                        if (auth.rejection != null) {
-                                            return@Callable auth.rejection.toFollowUpMutationResult()
-                                        }
-                                        val businessId = auth.business!!.id
-                                        val actor = auth.actor!!
-                                        customerDao.getByIdSync(businessId, trimmedCustomerId)
-                                            ?: return@Callable CustomerFollowUpMutationResult.NotFound
-
-                                        if (cleanAssignedId != null) {
-                                            val assignee = userDao.getUserByIdSync(cleanAssignedId)
-                                            if (assignee == null ||
-                                                assignee.businessId != businessId ||
-                                                assignee.status != UserStatus.ACTIVE.name
-                                            ) {
-                                                return@Callable CustomerFollowUpMutationResult.AssignedUserNotFound
-                                            }
-                                        }
+            if (cleanAssignedId != null) {
+                val assignee = userDao.getUserByIdSync(cleanAssignedId)
+                if (assignee == null ||
+                    assignee.businessId != businessId ||
+                    assignee.status != UserStatus.ACTIVE.name
+                ) {
+                    return@executeWriteInCoordinator CustomerFollowUpMutationResult.AssignedUserNotFound
+                }
+            }
 
                                         val entity = CustomerFollowUpEntity(
                                             id = uuidGenerator(),
@@ -1762,22 +1264,6 @@ class CustomerRepositoryImpl(
                                         )
 
                                         CustomerFollowUpMutationResult.Success(entity.toDomain())
-                                    }
-                                )
-                            }
-                        ) {
-                            is LeaseExecutionResult.Executed -> execution.value
-                            is LeaseExecutionResult.Invalidated -> execution.reason.toFollowUpMutationRejection()
-                        }
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (e: Exception) {
-                        CustomerFollowUpMutationResult.DatabaseError("Gagal membuat tindak lanjut pelanggan.", e)
-                    }
-                }
-            }
-        } finally {
-            lease.close()
         }
     }
 
@@ -1805,38 +1291,21 @@ class CustomerRepositoryImpl(
         val trimmedId = followUpId.trim()
         if (trimmedId.isEmpty()) return CustomerFollowUpMutationResult.NotFound
 
-        val lease = sessionStore.acquireMutationLease()
-            ?: return CustomerFollowUpMutationResult.UnauthenticatedSession
+        return executeWriteInCoordinator(
+            unauthenticated = { CustomerFollowUpMutationResult.UnauthenticatedSession },
+            invalidSession = { CustomerFollowUpMutationResult.InvalidSession },
+            permissionDenied = { CustomerFollowUpMutationResult.PermissionDenied },
+            onDatabaseError = { e -> CustomerFollowUpMutationResult.DatabaseError("Gagal memperbarui status tindak lanjut.", e) }
+        ) { session, auth, nowUtcMillis ->
+            val businessId = auth.business!!.id
+            val actor = auth.actor!!
+            val existing = customerFollowUpDao.getByIdSync(businessId, trimmedId)
+                ?: return@executeWriteInCoordinator CustomerFollowUpMutationResult.NotFound
 
-        return try {
-            val session = lease.session
-            if (isInvalidSessionShape(session)) return CustomerFollowUpMutationResult.InvalidSession
-
-            writeMutex.withLock {
-                withContext(ioDispatcher) {
-                    coroutineContext.ensureActive()
-                    lease.invalidationReasonOrNull()?.let { return@withContext it.toFollowUpMutationRejection() }
-
-                    try {
-                        val nowUtcMillis = utcTimeProvider()
-                        coroutineContext.ensureActive()
-                        when (
-                            val execution = sessionStore.executeWithVerifiedLease(lease) {
-                                database.runInTransaction(
-                                    Callable {
-                                        val auth = validateAuthorizedCustomerActorSync(session)
-                                        if (auth.rejection != null) {
-                                            return@Callable auth.rejection.toFollowUpMutationResult()
-                                        }
-                                        val businessId = auth.business!!.id
-                                        val actor = auth.actor!!
-                                        val existing = customerFollowUpDao.getByIdSync(businessId, trimmedId)
-                                            ?: return@Callable CustomerFollowUpMutationResult.NotFound
-
-                                        val currentStatus = CustomerFollowUpStatus.fromStorageOrNull(existing.status)
-                                        if (currentStatus != CustomerFollowUpStatus.PENDING) {
-                                            return@Callable CustomerFollowUpMutationResult.InvalidTransition
-                                        }
+            val currentStatus = CustomerFollowUpStatus.fromStorageOrNull(existing.status)
+            if (currentStatus != CustomerFollowUpStatus.PENDING) {
+                return@executeWriteInCoordinator CustomerFollowUpMutationResult.InvalidTransition
+            }
 
                                         val updated = existing.copy(
                                             status = targetStatus.name,
@@ -1878,17 +1347,82 @@ class CustomerRepositoryImpl(
                                         )
 
                                         CustomerFollowUpMutationResult.Success(updated.toDomain())
+        }
+    }
+
+    override suspend fun listPendingFollowUps(limit: Int, offset: Int): PendingFollowUpListResult {
+        if (limit <= 0 || offset < 0) {
+            return PendingFollowUpListResult.Success(emptyList())
+        }
+        return executeReadInCoordinator(
+            unauthenticated = { PendingFollowUpListResult.UnauthenticatedSession },
+            invalidSession = { PendingFollowUpListResult.InvalidSession },
+            permissionDenied = { PendingFollowUpListResult.PermissionDenied },
+            onDatabaseError = { e -> PendingFollowUpListResult.DatabaseError("Gagal memuat daftar tindak lanjut tertunda.", e) }
+        ) { _, auth ->
+            val rows = customerFollowUpDao.listPendingByBusinessSync(
+                businessId = auth.business!!.id,
+                limit = limit,
+                offset = offset
+            ).map { it.toDomain() }
+            PendingFollowUpListResult.Success(rows)
+        }
+    }
+
+    private suspend fun <T> executeReadInCoordinator(
+        unauthenticated: () -> T,
+        invalidSession: () -> T,
+        permissionDenied: () -> T,
+        onDatabaseError: (Exception) -> T,
+        block: (session: AuthenticatedOwnerSession, auth: AuthorizedActorCheck) -> T
+    ): T {
+        val lease = sessionStore.acquireMutationLease()
+            ?: return unauthenticated()
+
+        return try {
+            val session = lease.session
+            if (isInvalidSessionShape(session)) return invalidSession()
+
+            withContext(ioDispatcher) {
+                coroutineContext.ensureActive()
+                lease.invalidationReasonOrNull()?.let { reason ->
+                    return@withContext when (reason) {
+                        SessionInvalidationReason.CLEARED -> unauthenticated()
+                        SessionInvalidationReason.REPLACED -> invalidSession()
+                    }
+                }
+
+                databaseOperationCoordinator.withDatabaseOperation {
+                    try {
+                        coroutineContext.ensureActive()
+                        when (
+                            val execution = sessionStore.executeWithVerifiedLease(lease) {
+                                database.runInTransaction(
+                                    Callable {
+                                        val auth = validateAuthorizedCustomerActorSync(session)
+                                        if (auth.rejection != null) {
+                                            return@Callable when (auth.rejection) {
+                                                AuthRejection.INVALID_SESSION -> invalidSession()
+                                                AuthRejection.PERMISSION_DENIED -> permissionDenied()
+                                            }
+                                        }
+                                        block(session, auth)
                                     }
                                 )
                             }
                         ) {
                             is LeaseExecutionResult.Executed -> execution.value
-                            is LeaseExecutionResult.Invalidated -> execution.reason.toFollowUpMutationRejection()
+                            is LeaseExecutionResult.Invalidated -> when (execution.reason) {
+                                SessionInvalidationReason.CLEARED -> unauthenticated()
+                                SessionInvalidationReason.REPLACED -> invalidSession()
+                            }
                         }
                     } catch (e: CancellationException) {
                         throw e
+                    } catch (e: DatabaseMaintenanceInProgressException) {
+                        throw e
                     } catch (e: Exception) {
-                        CustomerFollowUpMutationResult.DatabaseError("Gagal memperbarui status tindak lanjut.", e)
+                        onDatabaseError(e)
                     }
                 }
             }
@@ -1897,51 +1431,72 @@ class CustomerRepositoryImpl(
         }
     }
 
-    override suspend fun listPendingFollowUps(limit: Int, offset: Int): PendingFollowUpListResult {
-        if (limit <= 0 || offset < 0) {
-            return PendingFollowUpListResult.Success(emptyList())
-        }
+    private suspend fun <T> executeWriteInCoordinator(
+        unauthenticated: () -> T,
+        invalidSession: () -> T,
+        permissionDenied: () -> T,
+        onDatabaseError: (Exception) -> T,
+        block: (session: AuthenticatedOwnerSession, auth: AuthorizedActorCheck, nowUtcMillis: Long) -> T
+    ): T {
         val lease = sessionStore.acquireMutationLease()
-            ?: return PendingFollowUpListResult.UnauthenticatedSession
+            ?: return unauthenticated()
 
         return try {
             val session = lease.session
-            if (isInvalidSessionShape(session)) return PendingFollowUpListResult.InvalidSession
+            if (isInvalidSessionShape(session)) return invalidSession()
 
             withContext(ioDispatcher) {
                 coroutineContext.ensureActive()
-                try {
-                    when (
-                        val execution = sessionStore.executeWithVerifiedLease(lease) {
-                            database.runInTransaction(
-                                Callable {
-                                    val auth = validateAuthorizedCustomerActorSync(session)
-                                    if (auth.rejection != null) {
-                                        return@Callable when (auth.rejection) {
-                                            AuthRejection.INVALID_SESSION -> PendingFollowUpListResult.InvalidSession
-                                            AuthRejection.PERMISSION_DENIED -> PendingFollowUpListResult.PermissionDenied
-                                        }
-                                    }
-                                    val rows = customerFollowUpDao.listPendingByBusinessSync(
-                                        businessId = auth.business!!.id,
-                                        limit = limit,
-                                        offset = offset
-                                    ).map { it.toDomain() }
-                                    PendingFollowUpListResult.Success(rows)
-                                }
-                            )
+                lease.invalidationReasonOrNull()?.let { reason ->
+                    return@withContext when (reason) {
+                        SessionInvalidationReason.CLEARED -> unauthenticated()
+                        SessionInvalidationReason.REPLACED -> invalidSession()
+                    }
+                }
+
+                databaseOperationCoordinator.withDatabaseOperation {
+                    writeMutex.withLock {
+                        coroutineContext.ensureActive()
+                        lease.invalidationReasonOrNull()?.let { reason ->
+                            return@withLock when (reason) {
+                                SessionInvalidationReason.CLEARED -> unauthenticated()
+                                SessionInvalidationReason.REPLACED -> invalidSession()
+                            }
                         }
-                    ) {
-                        is LeaseExecutionResult.Executed -> execution.value
-                        is LeaseExecutionResult.Invalidated -> when (execution.reason) {
-                            SessionInvalidationReason.CLEARED -> PendingFollowUpListResult.UnauthenticatedSession
-                            SessionInvalidationReason.REPLACED -> PendingFollowUpListResult.InvalidSession
+
+                        try {
+                            val nowUtcMillis = utcTimeProvider()
+                            coroutineContext.ensureActive()
+                            when (
+                                val execution = sessionStore.executeWithVerifiedLease(lease) {
+                                    database.runInTransaction(
+                                        Callable {
+                                            val auth = validateAuthorizedCustomerActorSync(session)
+                                            if (auth.rejection != null) {
+                                                return@Callable when (auth.rejection) {
+                                                    AuthRejection.INVALID_SESSION -> invalidSession()
+                                                    AuthRejection.PERMISSION_DENIED -> permissionDenied()
+                                                }
+                                            }
+                                            block(session, auth, nowUtcMillis)
+                                        }
+                                    )
+                                }
+                            ) {
+                                is LeaseExecutionResult.Executed -> execution.value
+                                is LeaseExecutionResult.Invalidated -> when (execution.reason) {
+                                    SessionInvalidationReason.CLEARED -> unauthenticated()
+                                    SessionInvalidationReason.REPLACED -> invalidSession()
+                                }
+                            }
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: DatabaseMaintenanceInProgressException) {
+                            throw e
+                        } catch (e: Exception) {
+                            onDatabaseError(e)
                         }
                     }
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    PendingFollowUpListResult.DatabaseError("Gagal memuat daftar tindak lanjut tertunda.", e)
                 }
             }
         } finally {
