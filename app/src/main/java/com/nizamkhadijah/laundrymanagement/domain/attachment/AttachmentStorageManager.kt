@@ -31,6 +31,7 @@ sealed interface StagedAttachmentCopyOutcome {
 
 sealed interface StagedTempFileOutcome {
     data class Success(
+        val businessId: String,
         val normalizedStoragePath: String,
         val checksumSha256: String,
         val fileSizeBytes: Long,
@@ -51,22 +52,40 @@ sealed interface ManagedFileVerificationOutcome {
 }
 
 /**
- * Manages app-private attachment files stored strictly inside `<filesDir>/zamira_attachments/`.
+ * Manages app-private attachment files stored strictly inside `<filesDir>/zamira_attachments/`
+ * while isolating all temporary staging I/O inside a separate sibling staging directory
+ * (`<filesDir>/zamira_attachment_staging/`).
  *
- * All copies stage to a temporary file inside the tenant subdirectory, compute streaming SHA-256 + byte count,
- * verify expectations before promoting via move/rename, and clean up temporary/target artifacts on any failure.
+ * Active attachment files under [rootDir] are never created or mutated until staging validation
+ * succeeds and [promoteStagedFile] promotes the verified file from [stagingRootDir] under the
+ * caller's coordination locks.
  */
 class AttachmentStorageManager(
     managedRootDir: File,
     private val tempIdProvider: () -> String = { UUID.randomUUID().toString() },
     private val copyChunkObserver: ((totalBytesSoFar: Long) -> Unit)? = null,
-    private val verifyChunkObserver: ((totalBytesSoFar: Long) -> Unit)? = null
+    private val verifyChunkObserver: ((totalBytesSoFar: Long) -> Unit)? = null,
+    stagingRootDir: File? = null
 ) {
     constructor(context: Context) : this(
-        managedRootDir = File(context.applicationContext.filesDir, DEFAULT_ROOT_DIRECTORY_NAME)
+        managedRootDir = File(context.applicationContext.filesDir, DEFAULT_ROOT_DIRECTORY_NAME),
+        stagingRootDir = File(context.applicationContext.filesDir, DEFAULT_STAGING_DIRECTORY_NAME)
     )
 
     val rootDir: File = managedRootDir.canonicalFile
+    val stagingRootDir: File = (stagingRootDir ?: defaultStagingRootFor(managedRootDir)).canonicalFile
+
+    init {
+        val activePath = rootDir.path
+        val stagingPath = this.stagingRootDir.path
+        require(
+            stagingPath != activePath &&
+                !stagingPath.startsWith("$activePath${File.separator}") &&
+                !activePath.startsWith("$stagingPath${File.separator}")
+        ) {
+            "Direktori staging lampiran harus terpisah dari direktori attachment aktif."
+        }
+    }
 
     fun copyFromUri(
         contentResolver: ContentResolver,
@@ -129,6 +148,8 @@ class AttachmentStorageManager(
             ?: return StagedTempFileOutcome.InvalidInput("businessId tidak aman untuk path penyimpanan.")
         val safeAttachmentId = validateSafePathToken(attachmentId, "attachmentId")
             ?: return StagedTempFileOutcome.InvalidInput("attachmentId tidak aman untuk path penyimpanan.")
+        val safeTempId = validateSafePathToken(tempIdProvider(), "tempId")
+            ?: return StagedTempFileOutcome.InvalidInput("Identifier file staging tidak aman.")
 
         val normalizedExpectedSha = if (expectedSha256 == null) {
             null
@@ -148,28 +169,60 @@ class AttachmentStorageManager(
             return StagedTempFileOutcome.InvalidInput("Path relatif lampiran tidak valid.")
         }
 
-        val businessDir = try {
-            ensureCanonicalDirectory(File(rootDir, safeBusinessId), parentRoot = rootDir)
+        if (Files.isSymbolicLink(stagingRootDir.toPath())) {
+            return StagedTempFileOutcome.InvalidInput("Staging root tidak boleh berupa symbolic link.")
+        }
+        if (Files.isSymbolicLink(rootDir.toPath())) {
+            return StagedTempFileOutcome.InvalidInput("Attachment root tidak boleh berupa symbolic link.")
+        }
+
+        val rawStagingTenantDir = File(stagingRootDir, safeBusinessId)
+        if (Files.isSymbolicLink(rawStagingTenantDir.toPath())) {
+            return StagedTempFileOutcome.InvalidInput("Subdirektori tenant staging tidak boleh berupa symbolic link.")
+        }
+
+        val stagingBusinessDir = try {
+            ensureCanonicalDirectory(rawStagingTenantDir, parentRoot = stagingRootDir)
         } catch (t: SecurityException) {
-            return StagedTempFileOutcome.PermissionDenied(
-                message = "Akses direktori lampiran ditolak oleh sistem.",
-                cause = t
-            )
+            return StagedTempFileOutcome.InvalidInput(t.message ?: "Direktori staging keluar dari batas aman.")
         } catch (t: IOException) {
             return StagedTempFileOutcome.StorageWriteFailed(
-                message = "Gagal menyiapkan direktori penyimpanan lampiran.",
+                message = "Gagal menyiapkan direktori staging lampiran.",
                 cause = t
             )
         }
 
-        val tempFile = File(businessDir, ".tmp.$safeAttachmentId.${tempIdProvider()}").canonicalFile
-        val finalFile = File(businessDir, "$safeAttachmentId$sanitizedExt").canonicalFile
+        val rawTempFile = File(stagingBusinessDir, ".tmp.$safeAttachmentId.$safeTempId")
+        if (Files.isSymbolicLink(rawTempFile.toPath())) {
+            return StagedTempFileOutcome.InvalidInput("File staging tidak boleh berupa symbolic link.")
+        }
 
-        val canonicalBusinessPath = businessDir.canonicalFile.path
-        if (!tempFile.path.startsWith("$canonicalBusinessPath${File.separator}") ||
-            !finalFile.path.startsWith("$canonicalBusinessPath${File.separator}")
+        val rawActiveTenantDir = File(rootDir, safeBusinessId)
+        if (Files.isSymbolicLink(rawActiveTenantDir.toPath())) {
+            return StagedTempFileOutcome.InvalidInput("Subdirektori tenant aktif tidak boleh berupa symbolic link.")
+        }
+        val rawFinalFile = File(rawActiveTenantDir, "$safeAttachmentId$sanitizedExt")
+        if (Files.isSymbolicLink(rawFinalFile.toPath())) {
+            return StagedTempFileOutcome.InvalidInput("Target file aktif tidak boleh berupa symbolic link.")
+        }
+
+        val tempFile = rawTempFile.canonicalFile
+        val finalFile = rawFinalFile.canonicalFile
+        val expectedActiveTenantPath = rawActiveTenantDir.canonicalFile.path
+
+        if (tempFile.parentFile?.canonicalFile != stagingBusinessDir ||
+            !tempFile.path.startsWith("${stagingBusinessDir.path}${File.separator}") ||
+            !tempFile.path.startsWith("${stagingRootDir.path}${File.separator}") ||
+            tempFile.path.startsWith("${rootDir.path}${File.separator}")
         ) {
-            return StagedTempFileOutcome.InvalidInput("Target file keluar dari direktori tenant.")
+            return StagedTempFileOutcome.InvalidInput("File staging keluar dari direktori staging yang diizinkan.")
+        }
+
+        if (finalFile.parentFile?.canonicalFile?.path != expectedActiveTenantPath ||
+            !expectedActiveTenantPath.startsWith("${rootDir.path}${File.separator}") ||
+            !finalFile.path.startsWith("$expectedActiveTenantPath${File.separator}")
+        ) {
+            return StagedTempFileOutcome.InvalidInput("Target file aktif keluar dari direktori tenant.")
         }
 
         var keepTempFile = false
@@ -199,8 +252,8 @@ class AttachmentStorageManager(
                 }
             }
 
-            if (!tempFile.isFile || tempFile.length() != totalBytes) {
-                tempFile.delete()
+            if (Files.isSymbolicLink(tempFile.toPath()) || !tempFile.isFile || tempFile.length() != totalBytes) {
+                deleteRegularFileSafely(tempFile, expectedRoot = stagingRootDir)
                 return StagedTempFileOutcome.StorageWriteFailed(
                     message = "Verifikasi ukuran file staging lampiran gagal."
                 )
@@ -208,7 +261,7 @@ class AttachmentStorageManager(
 
             val actualSha256 = digest.digest().toLowerHex()
             if (normalizedExpectedSha != null && actualSha256 != normalizedExpectedSha) {
-                tempFile.delete()
+                deleteRegularFileSafely(tempFile, expectedRoot = stagingRootDir)
                 return StagedTempFileOutcome.ChecksumMismatch(
                     expectedSha256 = normalizedExpectedSha,
                     actualSha256 = actualSha256
@@ -217,6 +270,7 @@ class AttachmentStorageManager(
 
             keepTempFile = true
             return StagedTempFileOutcome.Success(
+                businessId = safeBusinessId,
                 normalizedStoragePath = relativePath,
                 checksumSha256 = actualSha256,
                 fileSizeBytes = totalBytes,
@@ -224,99 +278,170 @@ class AttachmentStorageManager(
                 finalFile = finalFile
             )
         } catch (t: SecurityException) {
-            tempFile.delete()
+            deleteRegularFileSafely(tempFile, expectedRoot = stagingRootDir)
             return StagedTempFileOutcome.PermissionDenied(
                 message = "Izin membaca sumber lampiran atau SAF ditolak.",
                 cause = t
             )
         } catch (t: IOException) {
-            tempFile.delete()
+            deleteRegularFileSafely(tempFile, expectedRoot = stagingRootDir)
             return StagedTempFileOutcome.StorageWriteFailed(
                 message = "Gagal menyalin file ke staging penyimpanan privat aplikasi.",
                 cause = t
             )
         } catch (t: Throwable) {
-            tempFile.delete()
+            deleteRegularFileSafely(tempFile, expectedRoot = stagingRootDir)
             throw t
         } finally {
-            if (!keepTempFile && tempFile.exists()) {
-                tempFile.delete()
+            if (!keepTempFile) {
+                deleteRegularFileSafely(tempFile, expectedRoot = stagingRootDir)
             }
         }
     }
 
     fun promoteStagedFile(staged: StagedTempFileOutcome.Success): StagedAttachmentCopyOutcome {
-        val tempFile = staged.tempFile.canonicalFile
-        val finalFile = staged.finalFile.canonicalFile
-        val rootPrefix = "${rootDir.path}${File.separator}"
-        if (!tempFile.path.startsWith(rootPrefix) || !finalFile.path.startsWith(rootPrefix)) {
-            return StagedAttachmentCopyOutcome.InvalidInput("Target file keluar dari direktori privat.")
+        val validatedPaths = validatePromotionPaths(staged)
+        if (validatedPaths == null) {
+            deleteRegularFileSafely(staged.tempFile, expectedRoot = stagingRootDir)
+            return StagedAttachmentCopyOutcome.InvalidInput(
+                "Path staging atau target promosi tidak valid atau keluar dari direktori yang diizinkan."
+            )
         }
 
-        try {
-            if (!tempFile.isFile || tempFile.length() != staged.fileSizeBytes) {
-                tempFile.delete()
-                return StagedAttachmentCopyOutcome.StorageWriteFailed(
-                    message = "File staging lampiran hilang atau berubah sebelum promosi."
-                )
-            }
+        val canonicalSource = validatedPaths.sourceFile
+        val rawTenantDir = validatedPaths.rawActiveTenantDir
+        val expectedTarget = validatedPaths.targetFile
 
-            moveStagingFileToFinal(tempFile = tempFile, finalFile = finalFile)
+        if (!canonicalSource.isFile || canonicalSource.length() != staged.fileSizeBytes) {
+            deleteRegularFileSafely(canonicalSource, expectedRoot = stagingRootDir)
+            return StagedAttachmentCopyOutcome.StorageWriteFailed(
+                message = "File staging lampiran hilang atau berubah sebelum promosi."
+            )
+        }
 
-            if (!finalFile.isFile || finalFile.length() != staged.fileSizeBytes) {
-                finalFile.delete()
+        val canonicalTenantDir = try {
+            ensureCanonicalDirectory(rawTenantDir, parentRoot = rootDir)
+        } catch (t: SecurityException) {
+            deleteRegularFileSafely(canonicalSource, expectedRoot = stagingRootDir)
+            return StagedAttachmentCopyOutcome.InvalidInput(
+                t.message ?: "Subdirektori tenant target tidak aman."
+            )
+        } catch (t: IOException) {
+            deleteRegularFileSafely(canonicalSource, expectedRoot = stagingRootDir)
+            return StagedAttachmentCopyOutcome.StorageWriteFailed(
+                message = "Gagal menyiapkan direktori tenant lampiran aktif.",
+                cause = t
+            )
+        }
+
+        val canonicalTarget = expectedTarget.canonicalFile
+        if (Files.isSymbolicLink(expectedTarget.toPath()) ||
+            canonicalTarget.parentFile?.canonicalFile != canonicalTenantDir ||
+            !canonicalTarget.path.startsWith("${canonicalTenantDir.path}${File.separator}")
+        ) {
+            deleteRegularFileSafely(canonicalSource, expectedRoot = stagingRootDir)
+            return StagedAttachmentCopyOutcome.InvalidInput(
+                "Target file aktif keluar dari subdirektori tenant yang benar."
+            )
+        }
+
+        var moveAttempted = false
+        return try {
+            moveAttempted = true
+            moveStagingFileToFinal(tempFile = canonicalSource, finalFile = canonicalTarget)
+
+            if (Files.isSymbolicLink(canonicalTarget.toPath()) ||
+                !canonicalTarget.isFile ||
+                canonicalTarget.length() != staged.fileSizeBytes
+            ) {
+                deleteRegularFileSafely(canonicalTarget, expectedRoot = rootDir)
                 return StagedAttachmentCopyOutcome.StorageWriteFailed(
                     message = "Verifikasi pasca-tulis file lampiran gagal."
                 )
             }
 
-            return StagedAttachmentCopyOutcome.Success(
+            StagedAttachmentCopyOutcome.Success(
                 normalizedStoragePath = staged.normalizedStoragePath,
                 checksumSha256 = staged.checksumSha256,
                 fileSizeBytes = staged.fileSizeBytes,
-                managedFile = finalFile
+                managedFile = canonicalTarget
             )
         } catch (t: SecurityException) {
-            tempFile.delete()
-            finalFile.delete()
-            return StagedAttachmentCopyOutcome.PermissionDenied(
+            deleteRegularFileSafely(canonicalSource, expectedRoot = stagingRootDir)
+            if (moveAttempted) {
+                deleteRegularFileSafely(canonicalTarget, expectedRoot = rootDir)
+            }
+            StagedAttachmentCopyOutcome.PermissionDenied(
                 message = "Izin memindahkan file staging ke penyimpanan aktif ditolak.",
                 cause = t
             )
         } catch (t: IOException) {
-            tempFile.delete()
-            finalFile.delete()
-            return StagedAttachmentCopyOutcome.StorageWriteFailed(
+            deleteRegularFileSafely(canonicalSource, expectedRoot = stagingRootDir)
+            if (moveAttempted) {
+                deleteRegularFileSafely(canonicalTarget, expectedRoot = rootDir)
+            }
+            StagedAttachmentCopyOutcome.StorageWriteFailed(
                 message = "Gagal mempromosikan file staging ke penyimpanan aktif aplikasi.",
                 cause = t
             )
         } catch (t: Throwable) {
-            tempFile.delete()
-            finalFile.delete()
+            deleteRegularFileSafely(canonicalSource, expectedRoot = stagingRootDir)
+            if (moveAttempted) {
+                deleteRegularFileSafely(canonicalTarget, expectedRoot = rootDir)
+            }
             throw t
         } finally {
-            if (tempFile.exists()) {
-                tempFile.delete()
-            }
+            deleteRegularFileSafely(canonicalSource, expectedRoot = stagingRootDir)
         }
     }
 
     fun cleanupStagedTempFile(staged: StagedTempFileOutcome.Success): Boolean {
-        val tempFile = staged.tempFile.canonicalFile
-        val rootPrefix = "${rootDir.path}${File.separator}"
-        if (!tempFile.path.startsWith(rootPrefix)) return false
-        return if (tempFile.exists()) tempFile.delete() else true
+        return deleteRegularFileSafely(staged.tempFile, expectedRoot = stagingRootDir)
     }
 
     fun cleanupStagedAndFinalTarget(staged: StagedTempFileOutcome.Success): Boolean {
         val tempDeleted = cleanupStagedTempFile(staged)
+        val parsed = parseNormalizedRelativePath(staged.normalizedStoragePath) ?: return false
+        if (parsed.businessId != staged.businessId) return false
         val finalDeleted = cleanupManagedRelativePath(staged.normalizedStoragePath)
         return tempDeleted && finalDeleted
     }
 
     fun cleanupManagedRelativePath(storagePath: String): Boolean {
         val target = resolveManagedFileOrNull(storagePath) ?: return false
+        if (Files.isSymbolicLink(target.toPath())) return false
         return if (target.exists()) target.delete() else true
+    }
+
+    /**
+     * Lists active managed attachment relative paths under [rootDir] only.
+     * Staging files under [stagingRootDir] and any `.tmp*` staging artifacts are strictly excluded.
+     */
+    fun listActiveManagedRelativePaths(): List<String> {
+        if (!rootDir.exists() || !rootDir.isDirectory || Files.isSymbolicLink(rootDir.toPath())) {
+            return emptyList()
+        }
+        val result = mutableListOf<String>()
+        val rootPrefix = "${rootDir.path}${File.separator}"
+        val tenantDirs = rootDir.listFiles()?.sortedBy { it.name }.orEmpty()
+        for (tenantDir in tenantDirs) {
+            if (!tenantDir.isDirectory || Files.isSymbolicLink(tenantDir.toPath())) continue
+            val tenantId = validateSafePathToken(tenantDir.name, "businessId") ?: continue
+            val canonicalTenant = tenantDir.canonicalFile
+            if (!canonicalTenant.path.startsWith(rootPrefix)) continue
+            val files = canonicalTenant.listFiles()?.sortedBy { it.name }.orEmpty()
+            for (file in files) {
+                if (!file.isFile || Files.isSymbolicLink(file.toPath())) continue
+                if (file.name.startsWith(STAGING_TEMP_FILE_PREFIX)) continue
+                val canonicalFile = file.canonicalFile
+                if (!canonicalFile.path.startsWith("${canonicalTenant.path}${File.separator}")) continue
+                val relPath = "$tenantId/${file.name}"
+                if (isValidManagedRelativePath(relPath)) {
+                    result.add(relPath)
+                }
+            }
+        }
+        return result
     }
 
     fun resolveAndVerifyExistingFile(
@@ -338,7 +463,7 @@ class AttachmentStorageManager(
         val target = resolveManagedFileOrNull(storagePath)
             ?: return ManagedFileVerificationOutcome.Corrupted("Lokasi file keluar dari sandbox penyimpanan privat.")
 
-        if (!target.exists() || !target.isFile) {
+        if (!target.exists() || !target.isFile || Files.isSymbolicLink(target.toPath())) {
             return ManagedFileVerificationOutcome.Missing("File fisik lampiran tidak ditemukan di penyimpanan privat.")
         }
 
@@ -381,7 +506,14 @@ class AttachmentStorageManager(
 
     fun resolveManagedFileOrNull(storagePath: String): File? {
         if (!isValidManagedRelativePath(storagePath)) return null
-        val candidate = File(rootDir, storagePath).canonicalFile
+        val rawCandidate = File(rootDir, storagePath)
+        if (Files.isSymbolicLink(rootDir.toPath()) ||
+            Files.isSymbolicLink(rawCandidate.toPath()) ||
+            rawCandidate.parentFile?.let { Files.isSymbolicLink(it.toPath()) } == true
+        ) {
+            return null
+        }
+        val candidate = rawCandidate.canonicalFile
         val rootPath = rootDir.path
         if (!candidate.path.startsWith("$rootPath${File.separator}")) {
             return null
@@ -389,11 +521,91 @@ class AttachmentStorageManager(
         return candidate
     }
 
+    private fun validatePromotionPaths(staged: StagedTempFileOutcome.Success): ValidatedPromotionPaths? {
+        val parsed = parseNormalizedRelativePath(staged.normalizedStoragePath) ?: return null
+        val declaredBusinessId = validateSafePathToken(staged.businessId, "businessId") ?: return null
+        if (declaredBusinessId != parsed.businessId) return null
+
+        if (Files.isSymbolicLink(stagingRootDir.toPath()) || Files.isSymbolicLink(rootDir.toPath())) {
+            return null
+        }
+        if (Files.isSymbolicLink(staged.tempFile.toPath()) || Files.isSymbolicLink(staged.finalFile.toPath())) {
+            return null
+        }
+
+        val rawStagingTenant = File(stagingRootDir, parsed.businessId)
+        if (Files.isSymbolicLink(rawStagingTenant.toPath())) return null
+        val canonicalStagingTenant = rawStagingTenant.canonicalFile
+        if (!canonicalStagingTenant.path.startsWith("${stagingRootDir.path}${File.separator}")) {
+            return null
+        }
+
+        val canonicalSource = staged.tempFile.canonicalFile
+        if (canonicalSource.parentFile?.canonicalFile != canonicalStagingTenant ||
+            !canonicalSource.path.startsWith("${canonicalStagingTenant.path}${File.separator}") ||
+            !canonicalSource.path.startsWith("${stagingRootDir.path}${File.separator}") ||
+            canonicalSource.path.startsWith("${rootDir.path}${File.separator}")
+        ) {
+            return null
+        }
+
+        val rawActiveTenant = File(rootDir, parsed.businessId)
+        if (Files.isSymbolicLink(rawActiveTenant.toPath())) return null
+        val canonicalActiveTenant = rawActiveTenant.canonicalFile
+        if (!canonicalActiveTenant.path.startsWith("${rootDir.path}${File.separator}")) {
+            return null
+        }
+
+        val rawExpectedFinal = File(rawActiveTenant, parsed.fileName)
+        if (Files.isSymbolicLink(rawExpectedFinal.toPath())) return null
+        val canonicalExpectedFinal = rawExpectedFinal.canonicalFile
+        val canonicalTarget = staged.finalFile.canonicalFile
+
+        if (canonicalTarget != canonicalExpectedFinal ||
+            canonicalTarget.parentFile?.canonicalFile != canonicalActiveTenant ||
+            !canonicalTarget.path.startsWith("${canonicalActiveTenant.path}${File.separator}") ||
+            !canonicalTarget.path.startsWith("${rootDir.path}${File.separator}")
+        ) {
+            return null
+        }
+
+        return ValidatedPromotionPaths(
+            sourceFile = canonicalSource,
+            rawActiveTenantDir = rawActiveTenant,
+            targetFile = canonicalTarget
+        )
+    }
+
+    private fun deleteRegularFileSafely(candidate: File, expectedRoot: File): Boolean {
+        if (Files.isSymbolicLink(candidate.toPath()) ||
+            candidate.parentFile?.let { Files.isSymbolicLink(it.toPath()) } == true ||
+            Files.isSymbolicLink(expectedRoot.toPath())
+        ) {
+            return false
+        }
+        val canonicalCandidate = candidate.canonicalFile
+        val canonicalRoot = expectedRoot.canonicalFile
+        if (!canonicalCandidate.path.startsWith("${canonicalRoot.path}${File.separator}")) {
+            return false
+        }
+        return if (canonicalCandidate.exists()) {
+            canonicalCandidate.isFile && canonicalCandidate.delete()
+        } else {
+            true
+        }
+    }
+
     private fun ensureCanonicalDirectory(dir: File, parentRoot: File): File {
+        if (Files.isSymbolicLink(parentRoot.toPath())) {
+            throw SecurityException("Root penyimpanan privat tidak boleh berupa symbolic link.")
+        }
         if (!parentRoot.exists() && !parentRoot.mkdirs() && !parentRoot.exists()) {
             throw IOException("Gagal membuat root direktori lampiran: ${parentRoot.path}")
         }
         val canonicalParent = parentRoot.canonicalFile
+        if (Files.isSymbolicLink(dir.toPath())) {
+            throw SecurityException("Subdirektori tenant tidak boleh berupa symbolic link.")
+        }
         if (!dir.exists() && !dir.mkdirs() && !dir.exists()) {
             throw IOException("Gagal membuat subdirektori tenant lampiran: ${dir.path}")
         }
@@ -426,12 +638,53 @@ class AttachmentStorageManager(
         }
     }
 
+    private data class ParsedRelativePath(
+        val businessId: String,
+        val fileName: String
+    )
+
+    private data class ValidatedPromotionPaths(
+        val sourceFile: File,
+        val rawActiveTenantDir: File,
+        val targetFile: File
+    )
+
     companion object {
         const val DEFAULT_ROOT_DIRECTORY_NAME = "zamira_attachments"
+        const val DEFAULT_STAGING_DIRECTORY_NAME = "zamira_attachment_staging"
+        private const val STAGING_TEMP_FILE_PREFIX = ".tmp."
         private const val COPY_BUFFER_SIZE_BYTES = 16 * 1024
         private val SHA256_HEX_REGEX = Regex("^[0-9a-f]{64}$")
         private val SAFE_TOKEN_REGEX = Regex("^[A-Za-z0-9_-]{1,128}$")
         private val SAFE_EXTENSION_REGEX = Regex("^[a-z0-9]{1,10}$")
+
+        private fun defaultStagingRootFor(managedRootDir: File): File {
+            val canonicalManaged = managedRootDir.canonicalFile
+            val parent = canonicalManaged.parentFile
+            val dirName = if (canonicalManaged.name == DEFAULT_ROOT_DIRECTORY_NAME) {
+                DEFAULT_STAGING_DIRECTORY_NAME
+            } else {
+                "${canonicalManaged.name}_staging"
+            }
+            return if (parent != null) File(parent, dirName) else File("${canonicalManaged.path}_staging")
+        }
+
+        private fun parseNormalizedRelativePath(path: String): ParsedRelativePath? {
+            if (!isValidManagedRelativePath(path)) return null
+            val slashIdx = path.indexOf('/')
+            if (slashIdx <= 0 || slashIdx >= path.length - 1) return null
+            if (path.indexOf('/', slashIdx + 1) >= 0) return null
+            val rawBusinessId = path.substring(0, slashIdx)
+            val businessId = validateSafePathToken(rawBusinessId, "businessId") ?: return null
+            val fileName = path.substring(slashIdx + 1)
+            if (fileName.isEmpty() || fileName == "." || fileName == ".." || fileName.contains('/') || fileName.contains('\\')) {
+                return null
+            }
+            if (fileName.startsWith(STAGING_TEMP_FILE_PREFIX)) {
+                return null
+            }
+            return ParsedRelativePath(businessId = businessId, fileName = fileName)
+        }
 
         fun isValidManagedRelativePath(path: String): Boolean {
             if (path.isEmpty() || path != path.trim()) return false

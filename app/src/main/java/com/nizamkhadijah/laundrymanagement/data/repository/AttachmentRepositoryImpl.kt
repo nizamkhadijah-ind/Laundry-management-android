@@ -56,11 +56,12 @@ import kotlinx.coroutines.withContext
  *
  * Lease & filesystem boundaries:
  * - [importFromUri] / [importFromStream]: Phase A (`DB -> Attachment`) authorizes active user/session
- *   before opening SAF streams. Phase B (`stageFromStream`) streams to an isolated temporary file
- *   and validates SHA-256 strictly outside DB and attachment coordinator leases without touching active
- *   files. Phase C (`DB -> Attachment -> writeMutex -> Room tx`) re-validates session, promotes the
- *   staged file into active storage, commits attachment + audit metadata, and rolls back promoted/staged
- *   files before releasing locks if metadata persistence fails.
+ *   before opening SAF streams. Phase B (`stageFromStream`) writes temporary files strictly to the
+ *   isolated staging root ([AttachmentStorageManager.stagingRootDir], outside active [AttachmentStorageManager.rootDir])
+ *   and validates SHA-256 outside DB and attachment coordinator leases without touching active files or
+ *   directories. Phase C (`DB -> Attachment -> writeMutex -> Room tx`) re-validates session, promotes
+ *   the staged file from staging root into active storage, commits attachment + audit metadata, and
+ *   rolls back promoted/staged files before releasing locks if metadata persistence fails.
  * - [openVerifiedAttachment]: Phase 1 (`DB -> Attachment`) loads metadata; Phase 2 (`Attachment` only,
  *   outside DB lease) verifies file existence, size, and SHA-256; Phase 3 (`DB -> Attachment -> writeMutex`)
  *   persists `ACTIVE -> MISSING` only when verification fails for an active attachment.
