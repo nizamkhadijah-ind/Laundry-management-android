@@ -5,6 +5,8 @@ import android.database.sqlite.SQLiteException
 import com.nizamkhadijah.laundrymanagement.data.local.dao.RepositoryOnlyDomainDOrderPaymentStatusWrite
 import com.nizamkhadijah.laundrymanagement.data.local.dao.RepositoryOnlyPaymentDaoWrite
 import com.nizamkhadijah.laundrymanagement.data.local.database.AppDatabase
+import com.nizamkhadijah.laundrymanagement.data.local.database.DatabaseMaintenanceInProgressException
+import com.nizamkhadijah.laundrymanagement.data.local.database.DatabaseOperationCoordinator
 import com.nizamkhadijah.laundrymanagement.data.local.entity.AuditLogEntity
 import com.nizamkhadijah.laundrymanagement.data.local.entity.PaymentEntity
 import com.nizamkhadijah.laundrymanagement.data.local.entity.PaymentSettlementEntity
@@ -88,6 +90,7 @@ class PaymentRepositoryImpl internal constructor(
     private val database: AppDatabase,
     private val sessionStore: ProcessAuthSessionStore,
     private val documentNumberSequenceAllocator: DocumentNumberSequenceAllocator,
+    private val databaseOperationCoordinator: DatabaseOperationCoordinator,
     jcsCanonicalizer: H2JcsCanonicalizer = Rfc8785JcsCanonicalizer(),
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
     private val utcTimeProvider: () -> Long = { System.currentTimeMillis() },
@@ -100,6 +103,7 @@ class PaymentRepositoryImpl internal constructor(
         database: AppDatabase,
         sessionStore: ProcessAuthSessionStore,
         documentNumberSequenceAllocator: DocumentNumberSequenceAllocator,
+        databaseOperationCoordinator: DatabaseOperationCoordinator,
         jcsCanonicalizer: H2JcsCanonicalizer = Rfc8785JcsCanonicalizer(),
         ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
         utcTimeProvider: () -> Long = { System.currentTimeMillis() },
@@ -108,6 +112,7 @@ class PaymentRepositoryImpl internal constructor(
         database = database,
         sessionStore = sessionStore,
         documentNumberSequenceAllocator = documentNumberSequenceAllocator,
+        databaseOperationCoordinator = databaseOperationCoordinator,
         jcsCanonicalizer = jcsCanonicalizer,
         ioDispatcher = ioDispatcher,
         utcTimeProvider = utcTimeProvider,
@@ -336,7 +341,22 @@ class PaymentRepositoryImpl internal constructor(
             requestedBusinessId = request.businessId,
             policy = PaymentAccessPolicy.RECEIVE_PAYMENT,
             resultSanitizer = { actor, result -> result.sanitizeForActor(actor) },
-            onConstraintRace = { actor ->
+            prepareBeforeDbLease = { sessionBusinessId ->
+                val settlementHash = payloadHasher.hashCreateSettlement(
+                    businessId = sessionBusinessId,
+                    notes = trimmedNotes,
+                    components = validatedComponents.map { it.toCanonical() }
+                )
+                val componentHashes = validatedComponents.map { component ->
+                    payloadHasher.hashPaymentComponent(
+                        businessId = sessionBusinessId,
+                        settlementId = null,
+                        component = component.toCanonical()
+                    )
+                }
+                settlementHash to componentHashes
+            },
+            onConstraintRace = { actor, _ ->
                 resolveCreateSettlementConstraintRaceSync(
                     actor = actor,
                     settlementKey = settlementKey,
@@ -344,12 +364,7 @@ class PaymentRepositoryImpl internal constructor(
                     validatedComponents = validatedComponents
                 )
             }
-        ) { actor, leaseInvalidationCheck ->
-            val settlementHash = payloadHasher.hashCreateSettlement(
-                businessId = actor.businessId,
-                notes = trimmedNotes,
-                components = validatedComponents.map { it.toCanonical() }
-            )
+        ) { actor, (settlementHash, componentHashes), leaseInvalidationCheck ->
 
             val existingSettlement = paymentSettlementDao.getByIdempotencyKeySync(actor.businessId, settlementKey)
             if (existingSettlement != null) {
@@ -402,11 +417,7 @@ class PaymentRepositoryImpl internal constructor(
 
             validatedComponents.forEachIndexed { idx, component ->
                 val method = resolvedMethods.getValue(idx)
-                val componentPayloadHash = payloadHasher.hashPaymentComponent(
-                    businessId = actor.businessId,
-                    settlementId = null,
-                    component = component.toCanonical()
-                )
+                val componentPayloadHash = componentHashes[idx]
                 insertAndProcessComponentSync(
                     actor = actor,
                     settlementId = settlementId,
@@ -463,19 +474,21 @@ class PaymentRepositoryImpl internal constructor(
             requestedBusinessId = request.businessId,
             policy = PaymentAccessPolicy.RECEIVE_PAYMENT,
             resultSanitizer = { actor, result -> result.sanitizeForActor(actor) },
-            onConstraintRace = { actor ->
+            prepareBeforeDbLease = { sessionBusinessId ->
+                payloadHasher.hashPaymentComponent(
+                    businessId = sessionBusinessId,
+                    settlementId = settlementId,
+                    component = validatedComponent.toCanonical()
+                )
+            },
+            onConstraintRace = { actor, _ ->
                 resolveAddPaymentConstraintRaceSync(
                     actor = actor,
                     targetSettlementId = settlementId,
                     validatedComponent = validatedComponent
                 )
             }
-        ) { actor, leaseInvalidationCheck ->
-            val componentHash = payloadHasher.hashPaymentComponent(
-                businessId = actor.businessId,
-                settlementId = settlementId,
-                component = validatedComponent.toCanonical()
-            )
+        ) { actor, componentHash, leaseInvalidationCheck ->
             val existingPayment = paymentDao.getByIdempotencyKeySync(
                 actor.businessId,
                 validatedComponent.idempotencyKey
@@ -573,13 +586,15 @@ class PaymentRepositoryImpl internal constructor(
         return executeAuthorizedMutation(
             requestedBusinessId = request.businessId,
             policy = PaymentAccessPolicy.OWNER_ONLY,
-            onConstraintRace = { actor ->
-                val incomingConfirmHash = payloadHasher.hashConfirmNonCash(
-                    businessId = actor.businessId,
+            prepareBeforeDbLease = { sessionBusinessId ->
+                payloadHasher.hashConfirmNonCash(
+                    businessId = sessionBusinessId,
                     paymentId = paymentId,
                     allocations = validatedAllocations.toCanonical(),
                     ownerApprovalReasonForCrossPayer = approvalReason
                 )
+            },
+            onConstraintRace = { actor, incomingConfirmHash ->
                 resolveConfirmRaceSync(
                     businessId = actor.businessId,
                     paymentId = paymentId,
@@ -588,13 +603,7 @@ class PaymentRepositoryImpl internal constructor(
                     incomingConfirmHash = incomingConfirmHash
                 )
             }
-        ) { actor, leaseInvalidationCheck ->
-            val incomingConfirmHash = payloadHasher.hashConfirmNonCash(
-                businessId = actor.businessId,
-                paymentId = paymentId,
-                allocations = validatedAllocations.toCanonical(),
-                ownerApprovalReasonForCrossPayer = approvalReason
-            )
+        ) { actor, incomingConfirmHash, leaseInvalidationCheck ->
 
             val existingFt = financialTransactionDao.getByIdempotencyKeySync(actor.businessId, scopedFtKey)
             if (existingFt != null) {
@@ -727,8 +736,9 @@ class PaymentRepositoryImpl internal constructor(
         }
         return executeAuthorizedMutation(
             requestedBusinessId = request.businessId,
-            policy = PaymentAccessPolicy.OWNER_ONLY
-        ) { actor, leaseInvalidationCheck ->
+            policy = PaymentAccessPolicy.OWNER_ONLY,
+            prepareBeforeDbLease = { Unit }
+        ) { actor, _, leaseInvalidationCheck ->
             val payment = paymentDao.getByIdInBusinessSync(actor.businessId, paymentId)
                 ?: return@executeAuthorizedMutation PaymentMutationResult.NotFound(
                     entityType = "payment",
@@ -778,8 +788,9 @@ class PaymentRepositoryImpl internal constructor(
         }
         return executeAuthorizedMutation(
             requestedBusinessId = request.businessId,
-            policy = PaymentAccessPolicy.OWNER_ONLY
-        ) { actor, leaseInvalidationCheck ->
+            policy = PaymentAccessPolicy.OWNER_ONLY,
+            prepareBeforeDbLease = { Unit }
+        ) { actor, _, leaseInvalidationCheck ->
             val settlement = paymentSettlementDao.getByIdInBusinessSync(actor.businessId, settlementId)
                 ?: return@executeAuthorizedMutation PaymentMutationResult.NotFound(
                     entityType = "payment_settlement",
@@ -844,8 +855,9 @@ class PaymentRepositoryImpl internal constructor(
 
         return executeAuthorizedMutation(
             requestedBusinessId = request.businessId,
-            policy = PaymentAccessPolicy.OWNER_ONLY
-        ) { actor, leaseInvalidationCheck ->
+            policy = PaymentAccessPolicy.OWNER_ONLY,
+            prepareBeforeDbLease = { Unit }
+        ) { actor, _, leaseInvalidationCheck ->
             val allocation = paymentOrderAllocationDao.getByIdInBusinessSync(actor.businessId, allocationId)
                 ?: return@executeAuthorizedMutation PaymentMutationResult.NotFound(
                     entityType = "payment_order_allocation",
@@ -1060,35 +1072,42 @@ class PaymentRepositoryImpl internal constructor(
                 lease.invalidationReasonOrNull()?.let { reason ->
                     return@withContext reason.toPaymentReadAuthFailure()
                 }
-                val execution = sessionStore.executeWithVerifiedLease(lease) {
-                    database.runInTransaction(
-                        Callable {
-                            when (
-                                val auth = authSupport.authorizeSync(
-                                    session = lease.session,
-                                    requestedBusinessId = requestedBusinessId,
-                                    policy = PaymentAccessPolicy.RECEIVE_PAYMENT,
-                                    requiredPermissionRaw = rawPermissionCode
-                                )
-                            ) {
-                                is PaymentAuthOutcome.Authorized -> PaymentReadResult.Success(Unit)
-                                is PaymentAuthOutcome.Denied -> PaymentReadResult.AuthorizationFailure(
-                                    reason = auth.reason,
-                                    message = auth.message
-                                )
-                            }
+                databaseOperationCoordinator.withDatabaseOperation {
+                    coroutineContext.ensureActive()
+                    try {
+                        val execution = sessionStore.executeWithVerifiedLease(lease) {
+                            database.runInTransaction(
+                                Callable {
+                                    when (
+                                        val auth = authSupport.authorizeSync(
+                                            session = lease.session,
+                                            requestedBusinessId = requestedBusinessId,
+                                            policy = PaymentAccessPolicy.RECEIVE_PAYMENT,
+                                            requiredPermissionRaw = rawPermissionCode
+                                        )
+                                    ) {
+                                        is PaymentAuthOutcome.Authorized -> PaymentReadResult.Success(Unit)
+                                        is PaymentAuthOutcome.Denied -> PaymentReadResult.AuthorizationFailure(
+                                            reason = auth.reason,
+                                            message = auth.message
+                                        )
+                                    }
+                                }
+                            )
                         }
-                    )
-                }
-                when (execution) {
-                    is LeaseExecutionResult.Executed -> execution.value
-                    is LeaseExecutionResult.Invalidated -> execution.reason.toPaymentReadAuthFailure()
+                        when (execution) {
+                            is LeaseExecutionResult.Executed -> execution.value
+                            is LeaseExecutionResult.Invalidated -> execution.reason.toPaymentReadAuthFailure()
+                        }
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: DatabaseMaintenanceInProgressException) {
+                        throw e
+                    } catch (_: SQLiteException) {
+                        PaymentReadResult.DatabaseFailure("Gagal memverifikasi otorisasi pada basis data.")
+                    }
                 }
             }
-        } catch (e: CancellationException) {
-            throw e
-        } catch (_: SQLiteException) {
-            PaymentReadResult.DatabaseFailure("Gagal memverifikasi otorisasi pada basis data.")
         } finally {
             lease.close()
         }
@@ -1110,41 +1129,46 @@ class PaymentRepositoryImpl internal constructor(
                 lease.invalidationReasonOrNull()?.let { reason ->
                     return@withContext reason.toPaymentReadAuthFailure()
                 }
-                try {
-                    val execution = sessionStore.executeWithVerifiedLease(lease) {
-                        database.runInTransaction(
-                            Callable {
-                                when (
-                                    val auth = authSupport.authorizeSync(
-                                        session = lease.session,
-                                        requestedBusinessId = requestedBusinessId,
-                                        policy = policy
-                                    )
-                                ) {
-                                    is PaymentAuthOutcome.Denied -> PaymentReadResult.AuthorizationFailure(
-                                        reason = auth.reason,
-                                        message = auth.message
-                                    )
-                                    is PaymentAuthOutcome.Authorized -> {
-                                        lease.invalidationReasonOrNull()?.let { reason ->
-                                            return@Callable reason.toPaymentReadAuthFailure()
+                databaseOperationCoordinator.withDatabaseOperation {
+                    coroutineContext.ensureActive()
+                    try {
+                        val execution = sessionStore.executeWithVerifiedLease(lease) {
+                            database.runInTransaction(
+                                Callable {
+                                    when (
+                                        val auth = authSupport.authorizeSync(
+                                            session = lease.session,
+                                            requestedBusinessId = requestedBusinessId,
+                                            policy = policy
+                                        )
+                                    ) {
+                                        is PaymentAuthOutcome.Denied -> PaymentReadResult.AuthorizationFailure(
+                                            reason = auth.reason,
+                                            message = auth.message
+                                        )
+                                        is PaymentAuthOutcome.Authorized -> {
+                                            lease.invalidationReasonOrNull()?.let { reason ->
+                                                return@Callable reason.toPaymentReadAuthFailure()
+                                            }
+                                            block(auth.actor)
                                         }
-                                        block(auth.actor)
                                     }
                                 }
-                            }
-                        )
+                            )
+                        }
+                        when (execution) {
+                            is LeaseExecutionResult.Executed -> execution.value
+                            is LeaseExecutionResult.Invalidated -> execution.reason.toPaymentReadAuthFailure()
+                        }
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: DatabaseMaintenanceInProgressException) {
+                        throw e
+                    } catch (_: SQLiteException) {
+                        PaymentReadResult.DatabaseFailure("Gagal membaca data pembayaran dari basis data.")
+                    } catch (_: Exception) {
+                        PaymentReadResult.DatabaseFailure("Terjadi kesalahan saat membaca data pembayaran.")
                     }
-                    when (execution) {
-                        is LeaseExecutionResult.Executed -> execution.value
-                        is LeaseExecutionResult.Invalidated -> execution.reason.toPaymentReadAuthFailure()
-                    }
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (_: SQLiteException) {
-                    PaymentReadResult.DatabaseFailure("Gagal membaca data pembayaran dari basis data.")
-                } catch (_: Exception) {
-                    PaymentReadResult.DatabaseFailure("Terjadi kesalahan saat membaca data pembayaran.")
                 }
             }
         } finally {
@@ -1152,13 +1176,15 @@ class PaymentRepositoryImpl internal constructor(
         }
     }
 
-    private suspend fun <T> executeAuthorizedMutation(
+    private suspend fun <T, P> executeAuthorizedMutation(
         requestedBusinessId: String?,
         policy: PaymentAccessPolicy,
         resultSanitizer: (PaymentAuthorizationActor, PaymentMutationResult<T>) -> PaymentMutationResult<T> = { _, res -> res },
-        onConstraintRace: ((PaymentAuthorizationActor) -> PaymentMutationResult<T>?)? = null,
+        prepareBeforeDbLease: (sessionBusinessId: String) -> P,
+        onConstraintRace: ((PaymentAuthorizationActor, P) -> PaymentMutationResult<T>?)? = null,
         block: (
             actor: PaymentAuthorizationActor,
+            prepared: P,
             leaseInvalidationCheck: () -> SessionInvalidationReason?
         ) -> PaymentMutationResult<T>
     ): PaymentMutationResult<T> {
@@ -1169,72 +1195,95 @@ class PaymentRepositoryImpl internal constructor(
             )
         return try {
             val session = lease.session
-            writeMutex.withLock {
-                withContext(ioDispatcher) {
-                    coroutineContext.ensureActive()
-                    lease.invalidationReasonOrNull()?.let { reason ->
-                        return@withContext reason.toPaymentMutationAuthFailure()
-                    }
+            withContext(ioDispatcher) {
+                coroutineContext.ensureActive()
+                lease.invalidationReasonOrNull()?.let { reason ->
+                    return@withContext reason.toPaymentMutationAuthFailure()
+                }
+                val prepared = try {
+                    prepareBeforeDbLease(session.businessId.trim())
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: DatabaseMaintenanceInProgressException) {
+                    throw e
+                } catch (_: Exception) {
+                    return@withContext PaymentMutationResult.DatabaseFailure(
+                        message = "Terjadi kesalahan saat memproses pembayaran. Seluruh perubahan dibatalkan."
+                    )
+                }
+                coroutineContext.ensureActive()
 
-                    try {
-                        val execution = sessionStore.executeWithVerifiedLease(lease) {
-                            database.runInTransaction(
-                                Callable {
-                                    when (
-                                        val auth = authSupport.authorizeSync(
-                                            session = session,
-                                            requestedBusinessId = requestedBusinessId,
-                                            policy = policy
-                                        )
-                                    ) {
-                                        is PaymentAuthOutcome.Denied -> PaymentMutationResult.AuthorizationFailure(
-                                            reason = auth.reason,
-                                            message = auth.message
-                                        )
-                                        is PaymentAuthOutcome.Authorized -> {
-                                            val rawResult = block(auth.actor) {
-                                                lease.invalidationReasonOrNull()
-                                            }
-                                            resultSanitizer(auth.actor, rawResult)
-                                        }
-                                    }
-                                }
-                            )
-                        }
-                        when (execution) {
-                            is LeaseExecutionResult.Executed -> execution.value
-                            is LeaseExecutionResult.Invalidated -> execution.reason.toPaymentMutationAuthFailure()
-                        }
-                    } catch (abort: PaymentPostingAbortException) {
-                        abort.failureResult
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (_: SQLiteConstraintException) {
+                databaseOperationCoordinator.withDatabaseOperation {
+                    coroutineContext.ensureActive()
+                    writeMutex.withLock {
                         coroutineContext.ensureActive()
                         lease.invalidationReasonOrNull()?.let { reason ->
-                            return@withContext reason.toPaymentMutationAuthFailure()
+                            return@withLock reason.toPaymentMutationAuthFailure()
                         }
-                        val raced = onConstraintRace?.let { handler ->
-                            resolvePostConstraintRace(
-                                lease = lease,
-                                requestedBusinessId = requestedBusinessId,
-                                policy = policy,
-                                handler = { actor ->
-                                    handler(actor)?.let { res -> resultSanitizer(actor, res) }
-                                }
+
+                        try {
+                            failureInjectionHook.onCheckpoint(PaymentWriteCheckpoint.BEFORE_VERIFIED_LEASE)
+                            val execution = sessionStore.executeWithVerifiedLease(lease) {
+                                database.runInTransaction(
+                                    Callable {
+                                        when (
+                                            val auth = authSupport.authorizeSync(
+                                                session = session,
+                                                requestedBusinessId = requestedBusinessId,
+                                                policy = policy
+                                            )
+                                        ) {
+                                            is PaymentAuthOutcome.Denied -> PaymentMutationResult.AuthorizationFailure(
+                                                reason = auth.reason,
+                                                message = auth.message
+                                            )
+                                            is PaymentAuthOutcome.Authorized -> {
+                                                val rawResult = block(auth.actor, prepared) {
+                                                    lease.invalidationReasonOrNull()
+                                                }
+                                                resultSanitizer(auth.actor, rawResult)
+                                            }
+                                        }
+                                    }
+                                )
+                            }
+                            when (execution) {
+                                is LeaseExecutionResult.Executed -> execution.value
+                                is LeaseExecutionResult.Invalidated -> execution.reason.toPaymentMutationAuthFailure()
+                            }
+                        } catch (abort: PaymentPostingAbortException) {
+                            abort.failureResult
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: DatabaseMaintenanceInProgressException) {
+                            throw e
+                        } catch (_: SQLiteConstraintException) {
+                            coroutineContext.ensureActive()
+                            lease.invalidationReasonOrNull()?.let { reason ->
+                                return@withLock reason.toPaymentMutationAuthFailure()
+                            }
+                            val raced = onConstraintRace?.let { handler ->
+                                resolvePostConstraintRace(
+                                    lease = lease,
+                                    requestedBusinessId = requestedBusinessId,
+                                    policy = policy,
+                                    handler = { actor ->
+                                        handler(actor, prepared)?.let { res -> resultSanitizer(actor, res) }
+                                    }
+                                )
+                            }
+                            raced ?: PaymentMutationResult.LifecycleRejected(
+                                message = "Operasi pembayaran ditolak oleh aturan integritas basis data."
+                            )
+                        } catch (_: SQLiteException) {
+                            PaymentMutationResult.DatabaseFailure(
+                                message = "Gagal memproses transaksi pembayaran pada basis data."
+                            )
+                        } catch (_: Exception) {
+                            PaymentMutationResult.DatabaseFailure(
+                                message = "Terjadi kesalahan saat memproses pembayaran. Seluruh perubahan dibatalkan."
                             )
                         }
-                        raced ?: PaymentMutationResult.LifecycleRejected(
-                            message = "Operasi pembayaran ditolak oleh aturan integritas basis data."
-                        )
-                    } catch (_: SQLiteException) {
-                        PaymentMutationResult.DatabaseFailure(
-                            message = "Gagal memproses transaksi pembayaran pada basis data."
-                        )
-                    } catch (_: Exception) {
-                        PaymentMutationResult.DatabaseFailure(
-                            message = "Terjadi kesalahan saat memproses pembayaran. Seluruh perubahan dibatalkan."
-                        )
                     }
                 }
             }
@@ -1765,11 +1814,14 @@ class PaymentRepositoryImpl internal constructor(
         try {
             val initialFailure = withContext(ioDispatcher) {
                 coroutineContext.ensureActive()
-                authorizeObservationStepSync(
-                    lease = lease,
-                    pinnedBusinessId = pinnedBusinessId,
-                    requestedBusinessId = requestedBusinessId
-                )
+                databaseOperationCoordinator.withDatabaseOperation {
+                    coroutineContext.ensureActive()
+                    authorizeObservationStepSync(
+                        lease = lease,
+                        pinnedBusinessId = pinnedBusinessId,
+                        requestedBusinessId = requestedBusinessId
+                    )
+                }
             }
             if (initialFailure != null) {
                 emit(initialFailure)
@@ -1781,11 +1833,14 @@ class PaymentRepositoryImpl internal constructor(
                     .map { entities ->
                         withContext(ioDispatcher) {
                             coroutineContext.ensureActive()
-                            val failure = authorizeObservationStepSync(
-                                lease = lease,
-                                pinnedBusinessId = pinnedBusinessId,
-                                requestedBusinessId = requestedBusinessId
-                            )
+                            val failure = databaseOperationCoordinator.withDatabaseOperation {
+                                coroutineContext.ensureActive()
+                                authorizeObservationStepSync(
+                                    lease = lease,
+                                    pinnedBusinessId = pinnedBusinessId,
+                                    requestedBusinessId = requestedBusinessId
+                                )
+                            }
                             if (failure != null) {
                                 failure
                             } else {
@@ -1799,6 +1854,7 @@ class PaymentRepositoryImpl internal constructor(
                     }
                     .catch { throwable ->
                         if (throwable is CancellationException) throw throwable
+                        if (throwable is DatabaseMaintenanceInProgressException) throw throwable
                         emit(
                             when (throwable) {
                                 is SQLiteException -> PaymentReadResult.DatabaseFailure(
@@ -1815,11 +1871,14 @@ class PaymentRepositoryImpl internal constructor(
                         val finalResult = if (candidate is PaymentReadResult.Success) {
                             val preEmitFailure = withContext(ioDispatcher) {
                                 coroutineContext.ensureActive()
-                                authorizeObservationStepSync(
-                                    lease = lease,
-                                    pinnedBusinessId = pinnedBusinessId,
-                                    requestedBusinessId = requestedBusinessId
-                                )
+                                databaseOperationCoordinator.withDatabaseOperation {
+                                    coroutineContext.ensureActive()
+                                    authorizeObservationStepSync(
+                                        lease = lease,
+                                        pinnedBusinessId = pinnedBusinessId,
+                                        requestedBusinessId = requestedBusinessId
+                                    )
+                                }
                             }
                             if (preEmitFailure != null) {
                                 preEmitFailure
@@ -1880,6 +1939,8 @@ class PaymentRepositoryImpl internal constructor(
                 is LeaseExecutionResult.Invalidated -> execution.reason.toFlowAuthFailure(pinnedBusinessId)
             }
         } catch (e: CancellationException) {
+            throw e
+        } catch (e: DatabaseMaintenanceInProgressException) {
             throw e
         } catch (_: SQLiteException) {
             PaymentReadResult.DatabaseFailure("Gagal membaca data pembayaran dari basis data.")

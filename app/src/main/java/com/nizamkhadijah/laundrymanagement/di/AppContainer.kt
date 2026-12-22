@@ -281,6 +281,7 @@ class AppContainer(context: Context) {
             database = database,
             sessionStore = processAuthSessionStore,
             documentNumberSequenceAllocator = documentNumberSequenceAllocator,
+            databaseOperationCoordinator = databaseOperationCoordinator,
             jcsCanonicalizer = h2JcsCanonicalizer
         )
     }
@@ -290,6 +291,7 @@ class AppContainer(context: Context) {
             database = database,
             sessionStore = processAuthSessionStore,
             documentNumberSequenceAllocator = documentNumberSequenceAllocator,
+            databaseOperationCoordinator = databaseOperationCoordinator,
             jcsCanonicalizer = h2JcsCanonicalizer
         )
     }
@@ -502,6 +504,7 @@ class AppContainer(context: Context) {
             database = database,
             sessionStore = processAuthSessionStore,
             handoverPolicyStore = handoverPolicyStore,
+            databaseOperationCoordinator = databaseOperationCoordinator,
             payloadHasher = domainCCanonicalPayloadHasher
         )
     }

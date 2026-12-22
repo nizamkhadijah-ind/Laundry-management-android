@@ -395,6 +395,7 @@ class ReceiptPaymentTargetResolutionTest {
             database = db,
             sessionStore = sessionStore,
             documentNumberSequenceAllocator = allocator,
+            databaseOperationCoordinator = DatabaseOperationCoordinator(isMainThread = { false }),
             ioDispatcher = Dispatchers.Unconfined,
             utcTimeProvider = { clock.get() }
         )

@@ -5,6 +5,7 @@ import android.database.sqlite.SQLiteConstraintException
 import androidx.room.RoomDatabase
 import androidx.test.core.app.ApplicationProvider
 import com.nizamkhadijah.laundrymanagement.data.local.database.AppDatabase
+import com.nizamkhadijah.laundrymanagement.data.local.database.DatabaseOperationCoordinator
 import com.nizamkhadijah.laundrymanagement.data.repository.PaymentTestFixture.DEFAULT_TIME_MS
 import com.nizamkhadijah.laundrymanagement.data.repository.PaymentTestFixture.openInMemoryDb
 import com.nizamkhadijah.laundrymanagement.data.repository.PaymentTestFixture.queryTableCountForBusiness
@@ -114,6 +115,7 @@ class PaymentRepositoryTest {
             database = targetDb,
             sessionStore = sessionStore,
             documentNumberSequenceAllocator = DocumentNumberSequenceAllocator(targetDb),
+            databaseOperationCoordinator = DatabaseOperationCoordinator(isMainThread = { false }),
             ioDispatcher = Dispatchers.IO,
             utcTimeProvider = { clockMillis.get() },
             failureInjectionHook = failureHook,

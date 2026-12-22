@@ -16,6 +16,7 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.test.core.app.ApplicationProvider
 import com.nizamkhadijah.laundrymanagement.R
+import com.nizamkhadijah.laundrymanagement.data.local.database.DatabaseOperationCoordinator
 import com.nizamkhadijah.laundrymanagement.data.repository.PaymentRepositoryImpl
 import com.nizamkhadijah.laundrymanagement.data.repository.PaymentTestFixture
 import com.nizamkhadijah.laundrymanagement.domain.model.User
@@ -397,6 +398,7 @@ class FinanceDashboardUiTest {
                 database = db,
                 sessionStore = sessionStore,
                 documentNumberSequenceAllocator = DocumentNumberSequenceAllocator(db),
+                databaseOperationCoordinator = DatabaseOperationCoordinator(isMainThread = { false }),
                 ioDispatcher = testDispatcher,
                 utcTimeProvider = { PaymentTestFixture.DEFAULT_TIME_MS + 60_000L }
             )

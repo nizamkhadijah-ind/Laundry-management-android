@@ -2,6 +2,7 @@ package com.nizamkhadijah.laundrymanagement.data.repository
 
 import android.database.sqlite.SQLiteConstraintException
 import android.database.sqlite.SQLiteException
+import com.nizamkhadijah.laundrymanagement.data.local.database.DatabaseOperationCoordinator
 import com.nizamkhadijah.laundrymanagement.data.local.entity.BusinessEntity
 import com.nizamkhadijah.laundrymanagement.data.local.entity.CustomerEntity
 import com.nizamkhadijah.laundrymanagement.data.local.entity.RegisteredDeviceEntity
@@ -445,8 +446,8 @@ class M4QcIncidentReworkAndHandoverRepositoryTest {
                 assertTrue(h.qcRepo.confirmPackingReady(order.id) is PackingConfirmationResult.Confirmed)
                 h.setOrderPaymentStatusForTest(order.id, PaymentStatus.PAID)
 
-                val repo1 = OrderHandoverRepositoryImpl(h.db, h.sessionStore, h.handoverPolicyStore, h.payloadHasher)
-                val repo2 = OrderHandoverRepositoryImpl(h.db, h.sessionStore, h.handoverPolicyStore, h.payloadHasher)
+                val repo1 = OrderHandoverRepositoryImpl(h.db, h.sessionStore, h.handoverPolicyStore, DatabaseOperationCoordinator(isMainThread = { false }), h.payloadHasher)
+                val repo2 = OrderHandoverRepositoryImpl(h.db, h.sessionStore, h.handoverPolicyStore, DatabaseOperationCoordinator(isMainThread = { false }), h.payloadHasher)
 
                 val results = listOf(
                     async(Dispatchers.Default) {
@@ -627,8 +628,8 @@ class M4QcIncidentReworkAndHandoverRepositoryTest {
                     )
                 ) as OrderHandoverExecuteResult.Executed).handover
 
-                val repo1 = OrderHandoverRepositoryImpl(h.db, h.sessionStore, h.handoverPolicyStore, h.payloadHasher)
-                val repo2 = OrderHandoverRepositoryImpl(h.db, h.sessionStore, h.handoverPolicyStore, h.payloadHasher)
+                val repo1 = OrderHandoverRepositoryImpl(h.db, h.sessionStore, h.handoverPolicyStore, DatabaseOperationCoordinator(isMainThread = { false }), h.payloadHasher)
+                val repo2 = OrderHandoverRepositoryImpl(h.db, h.sessionStore, h.handoverPolicyStore, DatabaseOperationCoordinator(isMainThread = { false }), h.payloadHasher)
 
                 val req = CancelOrderHandoverRequest(ho.id, "conc-same-key", "Batal serentak")
                 val results = listOf(
@@ -676,8 +677,8 @@ class M4QcIncidentReworkAndHandoverRepositoryTest {
                     )
                 ) as OrderHandoverExecuteResult.Executed).handover
 
-                val repo1 = OrderHandoverRepositoryImpl(h.db, h.sessionStore, h.handoverPolicyStore, h.payloadHasher)
-                val repo2 = OrderHandoverRepositoryImpl(h.db, h.sessionStore, h.handoverPolicyStore, h.payloadHasher)
+                val repo1 = OrderHandoverRepositoryImpl(h.db, h.sessionStore, h.handoverPolicyStore, DatabaseOperationCoordinator(isMainThread = { false }), h.payloadHasher)
+                val repo2 = OrderHandoverRepositoryImpl(h.db, h.sessionStore, h.handoverPolicyStore, DatabaseOperationCoordinator(isMainThread = { false }), h.payloadHasher)
 
                 val results = listOf(
                     async(Dispatchers.Default) {
@@ -729,6 +730,7 @@ class M4QcIncidentReworkAndHandoverRepositoryTest {
                     database = h.db,
                     sessionStore = h.sessionStore,
                     handoverPolicyStore = h.handoverPolicyStore,
+                    databaseOperationCoordinator = DatabaseOperationCoordinator(isMainThread = { false }),
                     payloadHasher = h.payloadHasher,
                     utcTimeProvider = { h.clockMillis.get() },
                     cancelFailureHook = HandoverCancelFailureInjectionHook { cp ->

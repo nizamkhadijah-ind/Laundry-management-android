@@ -4,6 +4,8 @@ import android.database.sqlite.SQLiteConstraintException
 import android.database.sqlite.SQLiteException
 import com.nizamkhadijah.laundrymanagement.data.local.dao.RepositoryOnlyCustomerDepositTransferDaoWrite
 import com.nizamkhadijah.laundrymanagement.data.local.database.AppDatabase
+import com.nizamkhadijah.laundrymanagement.data.local.database.DatabaseMaintenanceInProgressException
+import com.nizamkhadijah.laundrymanagement.data.local.database.DatabaseOperationCoordinator
 import com.nizamkhadijah.laundrymanagement.data.local.entity.BusinessEntity
 import com.nizamkhadijah.laundrymanagement.data.local.entity.CustomerDepositTransferEntity
 import com.nizamkhadijah.laundrymanagement.data.local.entity.UserEntity
@@ -46,6 +48,7 @@ import kotlinx.coroutines.withContext
 sealed interface D17CustomerDepositTransferDaoWriteAccess
 
 internal enum class DepositTransferWriteCheckpoint {
+    BEFORE_VERIFIED_LEASE,
     AFTER_G3_ALLOCATION,
     AFTER_TRANSFER_INSERT
 }
@@ -70,6 +73,7 @@ class CustomerDepositTransferRepositoryImpl internal constructor(
     private val database: AppDatabase,
     private val sessionStore: ProcessAuthSessionStore,
     private val documentNumberSequenceAllocator: DocumentNumberSequenceAllocator,
+    private val databaseOperationCoordinator: DatabaseOperationCoordinator,
     jcsCanonicalizer: H2JcsCanonicalizer = Rfc8785JcsCanonicalizer(),
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
     private val utcTimeProvider: () -> Long = { System.currentTimeMillis() },
@@ -81,6 +85,7 @@ class CustomerDepositTransferRepositoryImpl internal constructor(
         database: AppDatabase,
         sessionStore: ProcessAuthSessionStore,
         documentNumberSequenceAllocator: DocumentNumberSequenceAllocator,
+        databaseOperationCoordinator: DatabaseOperationCoordinator,
         jcsCanonicalizer: H2JcsCanonicalizer = Rfc8785JcsCanonicalizer(),
         ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
         utcTimeProvider: () -> Long = { System.currentTimeMillis() },
@@ -89,6 +94,7 @@ class CustomerDepositTransferRepositoryImpl internal constructor(
         database = database,
         sessionStore = sessionStore,
         documentNumberSequenceAllocator = documentNumberSequenceAllocator,
+        databaseOperationCoordinator = databaseOperationCoordinator,
         jcsCanonicalizer = jcsCanonicalizer,
         ioDispatcher = ioDispatcher,
         utcTimeProvider = utcTimeProvider,
@@ -174,49 +180,60 @@ class CustomerDepositTransferRepositoryImpl internal constructor(
                 )
             }
 
-            writeMutex.withLock {
-                withContext(ioDispatcher) {
-                    coroutineContext.ensureActive()
-                    lease.invalidationReasonOrNull()?.let { reason ->
-                        return@withContext reason.toAuthorizationFailure()
-                    }
+            withContext(ioDispatcher) {
+                coroutineContext.ensureActive()
+                lease.invalidationReasonOrNull()?.let { reason ->
+                    return@withContext reason.toAuthorizationFailure()
+                }
 
-                    try {
-                        val execution = sessionStore.executeWithVerifiedLease(lease) {
-                            database.runInTransaction(
-                                Callable {
-                                    executeCreateInActiveTransaction(
-                                        session = session,
-                                        leaseInvalidationCheck = { lease.invalidationReasonOrNull() },
-                                        validated = validated,
-                                        nowUtcMillis = nowUtcMillis
-                                    )
-                                }
+                databaseOperationCoordinator.withDatabaseOperation {
+                    coroutineContext.ensureActive()
+                    writeMutex.withLock {
+                        coroutineContext.ensureActive()
+                        lease.invalidationReasonOrNull()?.let { reason ->
+                            return@withLock reason.toAuthorizationFailure()
+                        }
+
+                        try {
+                            failureInjectionHook.onCheckpoint(DepositTransferWriteCheckpoint.BEFORE_VERIFIED_LEASE)
+                            val execution = sessionStore.executeWithVerifiedLease(lease) {
+                                database.runInTransaction(
+                                    Callable {
+                                        executeCreateInActiveTransaction(
+                                            session = session,
+                                            leaseInvalidationCheck = { lease.invalidationReasonOrNull() },
+                                            validated = validated,
+                                            nowUtcMillis = nowUtcMillis
+                                        )
+                                    }
+                                )
+                            }
+                            when (execution) {
+                                is LeaseExecutionResult.Executed -> execution.value
+                                is LeaseExecutionResult.Invalidated -> execution.reason.toAuthorizationFailure()
+                            }
+                        } catch (abort: TransferTransactionAbortException) {
+                            abort.failureResult
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: DatabaseMaintenanceInProgressException) {
+                            throw e
+                        } catch (_: SQLiteConstraintException) {
+                            resolvePostRollbackIdempotencyRaceOrFail(
+                                session = session,
+                                validated = validated
+                            )
+                        } catch (_: SQLiteException) {
+                            CreateCustomerDepositTransferResult.TransactionFailure(
+                                reason = CustomerDepositTransferTransactionFailureReason.PERSISTENCE_FAILED,
+                                message = "Gagal menyimpan header transfer deposit. Seluruh perubahan telah dibatalkan."
+                            )
+                        } catch (_: Exception) {
+                            CreateCustomerDepositTransferResult.TransactionFailure(
+                                reason = CustomerDepositTransferTransactionFailureReason.PERSISTENCE_FAILED,
+                                message = "Terjadi kesalahan saat membuat transfer deposit. Seluruh perubahan telah dibatalkan."
                             )
                         }
-                        when (execution) {
-                            is LeaseExecutionResult.Executed -> execution.value
-                            is LeaseExecutionResult.Invalidated -> execution.reason.toAuthorizationFailure()
-                        }
-                    } catch (abort: TransferTransactionAbortException) {
-                        abort.failureResult
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (_: SQLiteConstraintException) {
-                        resolvePostRollbackIdempotencyRaceOrFail(
-                            session = session,
-                            validated = validated
-                        )
-                    } catch (_: SQLiteException) {
-                        CreateCustomerDepositTransferResult.TransactionFailure(
-                            reason = CustomerDepositTransferTransactionFailureReason.PERSISTENCE_FAILED,
-                            message = "Gagal menyimpan header transfer deposit. Seluruh perubahan telah dibatalkan."
-                        )
-                    } catch (_: Exception) {
-                        CreateCustomerDepositTransferResult.TransactionFailure(
-                            reason = CustomerDepositTransferTransactionFailureReason.PERSISTENCE_FAILED,
-                            message = "Terjadi kesalahan saat membuat transfer deposit. Seluruh perubahan telah dibatalkan."
-                        )
                     }
                 }
             }
@@ -242,23 +259,27 @@ class CustomerDepositTransferRepositoryImpl internal constructor(
                 if (lease.invalidationReasonOrNull() != null) return@withContext null
                 if (lease.session.businessId.trim() != trimmedBusinessId) return@withContext null
 
-                val execution = sessionStore.executeWithVerifiedLease(lease) {
-                    database.runInTransaction(
-                        Callable {
-                            when (authorizeOwnerSync(lease.session, trimmedBusinessId)) {
-                                is AuthCheckResult.Authorized ->
-                                    depositTransferDao.getByIdInBusinessSync(
-                                        businessId = trimmedBusinessId,
-                                        transferId = trimmedTransferId
-                                    )?.toDomain()
-                                is AuthCheckResult.Denied -> null
+                databaseOperationCoordinator.withDatabaseOperation {
+                    coroutineContext.ensureActive()
+                    if (lease.invalidationReasonOrNull() != null) return@withDatabaseOperation null
+                    val execution = sessionStore.executeWithVerifiedLease(lease) {
+                        database.runInTransaction(
+                            Callable {
+                                when (authorizeOwnerSync(lease.session, trimmedBusinessId)) {
+                                    is AuthCheckResult.Authorized ->
+                                        depositTransferDao.getByIdInBusinessSync(
+                                            businessId = trimmedBusinessId,
+                                            transferId = trimmedTransferId
+                                        )?.toDomain()
+                                    is AuthCheckResult.Denied -> null
+                                }
                             }
-                        }
-                    )
-                }
-                when (execution) {
-                    is LeaseExecutionResult.Executed -> execution.value
-                    is LeaseExecutionResult.Invalidated -> null
+                        )
+                    }
+                    when (execution) {
+                        is LeaseExecutionResult.Executed -> execution.value
+                        is LeaseExecutionResult.Invalidated -> null
+                    }
                 }
             }
         } finally {
@@ -398,7 +419,7 @@ class CustomerDepositTransferRepositoryImpl internal constructor(
         session: AuthenticatedOwnerSession,
         validated: ValidatedTransferInput
     ): CreateCustomerDepositTransferResult {
-        val racedResult = runCatching {
+        val racedResult = try {
             database.runInTransaction(
                 Callable {
                     val auth = when (val res = authorizeOwnerSync(session, validated.businessId)) {
@@ -421,7 +442,13 @@ class CustomerDepositTransferRepositoryImpl internal constructor(
                     )
                 }
             )
-        }.getOrNull()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: DatabaseMaintenanceInProgressException) {
+            throw e
+        } catch (_: Exception) {
+            null
+        }
 
         return racedResult ?: CreateCustomerDepositTransferResult.TransactionFailure(
             reason = CustomerDepositTransferTransactionFailureReason.PERSISTENCE_FAILED,

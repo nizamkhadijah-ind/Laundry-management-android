@@ -2,6 +2,7 @@ package com.nizamkhadijah.laundrymanagement.data.repository
 
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
+import com.nizamkhadijah.laundrymanagement.data.local.database.DatabaseOperationCoordinator
 import com.nizamkhadijah.laundrymanagement.data.repository.DepositTransferTestFixture.deleteDbFiles
 import com.nizamkhadijah.laundrymanagement.data.repository.DepositTransferTestFixture.isolatedDbName
 import com.nizamkhadijah.laundrymanagement.data.repository.DepositTransferTestFixture.openFileBackedDb
@@ -55,6 +56,7 @@ class CustomerDepositTransferConcurrencyAndRollbackTest {
                 database = db,
                 sessionStore = sessionStore,
                 documentNumberSequenceAllocator = allocator,
+                databaseOperationCoordinator = DatabaseOperationCoordinator(isMainThread = { false }),
                 utcTimeProvider = { fixedTime },
                 failureInjectionHook = { cp ->
                     if (cp == DepositTransferWriteCheckpoint.AFTER_G3_ALLOCATION) {
@@ -86,6 +88,7 @@ class CustomerDepositTransferConcurrencyAndRollbackTest {
                 database = db,
                 sessionStore = sessionStore,
                 documentNumberSequenceAllocator = allocator,
+                databaseOperationCoordinator = DatabaseOperationCoordinator(isMainThread = { false }),
                 utcTimeProvider = { fixedTime },
                 failureInjectionHook = { cp ->
                     if (cp == DepositTransferWriteCheckpoint.AFTER_TRANSFER_INSERT) {
@@ -117,6 +120,7 @@ class CustomerDepositTransferConcurrencyAndRollbackTest {
                 database = db,
                 sessionStore = sessionStore,
                 documentNumberSequenceAllocator = allocator,
+                databaseOperationCoordinator = DatabaseOperationCoordinator(isMainThread = { false }),
                 utcTimeProvider = { fixedTime },
                 failureInjectionHook = { cp ->
                     if (cp == DepositTransferWriteCheckpoint.AFTER_TRANSFER_INSERT) {
@@ -149,6 +153,7 @@ class CustomerDepositTransferConcurrencyAndRollbackTest {
                 database = db,
                 sessionStore = sessionStore,
                 documentNumberSequenceAllocator = allocator,
+                databaseOperationCoordinator = DatabaseOperationCoordinator(isMainThread = { false }),
                 utcTimeProvider = { fixedTime }
             )
             val clean = cleanRepo.createTransferHeader(
@@ -194,6 +199,7 @@ class CustomerDepositTransferConcurrencyAndRollbackTest {
                 database = db,
                 sessionStore = sessionStore,
                 documentNumberSequenceAllocator = allocator,
+                databaseOperationCoordinator = DatabaseOperationCoordinator(isMainThread = { false }),
                 utcTimeProvider = { fixedTime },
                 failureInjectionHook = { cp ->
                     if (cp == DepositTransferWriteCheckpoint.AFTER_G3_ALLOCATION) {
@@ -229,6 +235,7 @@ class CustomerDepositTransferConcurrencyAndRollbackTest {
                 database = db,
                 sessionStore = sessionStore,
                 documentNumberSequenceAllocator = allocator,
+                databaseOperationCoordinator = DatabaseOperationCoordinator(isMainThread = { false }),
                 utcTimeProvider = { fixedTime },
                 failureInjectionHook = { cp ->
                     if (cp == DepositTransferWriteCheckpoint.AFTER_TRANSFER_INSERT) {
@@ -264,6 +271,7 @@ class CustomerDepositTransferConcurrencyAndRollbackTest {
                 database = db,
                 sessionStore = sessionStore,
                 documentNumberSequenceAllocator = allocator,
+                databaseOperationCoordinator = DatabaseOperationCoordinator(isMainThread = { false }),
                 utcTimeProvider = { fixedTime }
             )
             val clean = cleanRepo.createTransferHeader(
@@ -303,6 +311,7 @@ class CustomerDepositTransferConcurrencyAndRollbackTest {
                     database = db,
                     sessionStore = sessionStore,
                     documentNumberSequenceAllocator = DocumentNumberSequenceAllocator(db),
+                    databaseOperationCoordinator = DatabaseOperationCoordinator(isMainThread = { false }),
                     utcTimeProvider = { 1767225600000L }
                 )
 
@@ -369,12 +378,14 @@ class CustomerDepositTransferConcurrencyAndRollbackTest {
                     database = db,
                     sessionStore = sessionStore,
                     documentNumberSequenceAllocator = allocator,
+                    databaseOperationCoordinator = DatabaseOperationCoordinator(isMainThread = { false }),
                     utcTimeProvider = { 1767225600000L }
                 )
                 val repoB = CustomerDepositTransferRepositoryImpl(
                     database = db,
                     sessionStore = sessionStore,
                     documentNumberSequenceAllocator = allocator,
+                    databaseOperationCoordinator = DatabaseOperationCoordinator(isMainThread = { false }),
                     utcTimeProvider = { 1767225600000L }
                 )
 
@@ -457,6 +468,7 @@ class CustomerDepositTransferConcurrencyAndRollbackTest {
                     database = db1,
                     sessionStore = sessionStore1,
                     documentNumberSequenceAllocator = DocumentNumberSequenceAllocator(db1),
+                    databaseOperationCoordinator = DatabaseOperationCoordinator(isMainThread = { false }),
                     utcTimeProvider = { 1767225600000L }
                 )
                 val first = repo1.createTransferHeader(
@@ -485,6 +497,7 @@ class CustomerDepositTransferConcurrencyAndRollbackTest {
                     database = db2,
                     sessionStore = sessionStore2,
                     documentNumberSequenceAllocator = DocumentNumberSequenceAllocator(db2),
+                    databaseOperationCoordinator = DatabaseOperationCoordinator(isMainThread = { false }),
                     utcTimeProvider = { 1767225700000L }
                 )
 

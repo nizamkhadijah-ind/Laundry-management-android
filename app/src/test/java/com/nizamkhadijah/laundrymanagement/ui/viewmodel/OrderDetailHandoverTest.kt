@@ -135,6 +135,7 @@ class OrderDetailHandoverTest {
             database = h.db,
             sessionStore = h.sessionStore,
             handoverPolicyStore = h.handoverPolicyStore,
+            databaseOperationCoordinator = DatabaseOperationCoordinator(isMainThread = { false }),
             payloadHasher = h.payloadHasher,
             ioDispatcher = testDispatcher,
             utcTimeProvider = { h.clockMillis.get() }

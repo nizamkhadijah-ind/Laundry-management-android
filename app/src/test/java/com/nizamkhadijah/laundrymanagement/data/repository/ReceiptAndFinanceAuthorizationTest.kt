@@ -473,6 +473,7 @@ class ReceiptAndFinanceAuthorizationTest {
                     database = db,
                     sessionStore = sessionStore,
                     documentNumberSequenceAllocator = DocumentNumberSequenceAllocator(db),
+                    databaseOperationCoordinator = DatabaseOperationCoordinator(isMainThread = { false }),
                     ioDispatcher = Dispatchers.IO,
                     utcTimeProvider = { clock.incrementAndGet() }
                 )

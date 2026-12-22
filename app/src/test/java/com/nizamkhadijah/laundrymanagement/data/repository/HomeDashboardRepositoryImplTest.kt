@@ -67,6 +67,7 @@ class HomeDashboardRepositoryImplTest {
             database = db,
             sessionStore = sessionStore,
             documentNumberSequenceAllocator = DocumentNumberSequenceAllocator(db),
+            databaseOperationCoordinator = DatabaseOperationCoordinator(isMainThread = { false }),
             ioDispatcher = testDispatcher,
             utcTimeProvider = { clockMillis.get() }
         )

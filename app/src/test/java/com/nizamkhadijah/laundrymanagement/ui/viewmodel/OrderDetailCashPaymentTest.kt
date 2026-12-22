@@ -124,6 +124,7 @@ class OrderDetailCashPaymentTest {
         database = db,
         sessionStore = sessionStore,
         documentNumberSequenceAllocator = DocumentNumberSequenceAllocator(db),
+        databaseOperationCoordinator = DatabaseOperationCoordinator(isMainThread = { false }),
         ioDispatcher = testDispatcher,
         utcTimeProvider = { clockMillis.get() },
         failureInjectionHook = failureHook
@@ -459,6 +460,7 @@ class OrderDetailCashPaymentTest {
             database = db,
             sessionStore = sessionStore,
             documentNumberSequenceAllocator = DocumentNumberSequenceAllocator(db),
+            databaseOperationCoordinator = DatabaseOperationCoordinator(isMainThread = { false }),
             ioDispatcher = Dispatchers.IO,
             utcTimeProvider = { clockMillis.get() }
         )

@@ -3,6 +3,7 @@ package com.nizamkhadijah.laundrymanagement.data.repository
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import com.nizamkhadijah.laundrymanagement.data.local.database.AppDatabase
+import com.nizamkhadijah.laundrymanagement.data.local.database.DatabaseOperationCoordinator
 import com.nizamkhadijah.laundrymanagement.data.repository.DepositTransferTestFixture.openInMemoryDb
 import com.nizamkhadijah.laundrymanagement.data.repository.DepositTransferTestFixture.seedBusiness
 import com.nizamkhadijah.laundrymanagement.data.repository.DepositTransferTestFixture.seedCustomer
@@ -62,6 +63,7 @@ class CustomerDepositTransferRepositoryTest {
             database = db,
             sessionStore = sessionStore,
             documentNumberSequenceAllocator = allocator,
+            databaseOperationCoordinator = DatabaseOperationCoordinator(isMainThread = { false }),
             utcTimeProvider = { clockMillis.get() }
         )
     }
@@ -532,9 +534,11 @@ class CustomerDepositTransferRepositoryTest {
             database = db,
             sessionStore = sessionStore,
             documentNumberSequenceAllocator = allocator,
+            databaseOperationCoordinator = DatabaseOperationCoordinator(isMainThread = { false }),
             utcTimeProvider = { clockMillis.get() },
             failureInjectionHook = { checkpoint ->
                 when (checkpoint) {
+                    DepositTransferWriteCheckpoint.BEFORE_VERIFIED_LEASE -> Unit
                     DepositTransferWriteCheckpoint.AFTER_G3_ALLOCATION -> afterG3InTx.set(db.inTransaction())
                     DepositTransferWriteCheckpoint.AFTER_TRANSFER_INSERT -> afterInsertInTx.set(db.inTransaction())
                 }

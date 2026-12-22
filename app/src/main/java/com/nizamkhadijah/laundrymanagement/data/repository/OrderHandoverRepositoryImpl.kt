@@ -4,6 +4,8 @@ import android.database.sqlite.SQLiteException
 import com.nizamkhadijah.laundrymanagement.data.local.dao.RepositoryOnlyDomainCDaoWrite
 import com.nizamkhadijah.laundrymanagement.data.local.dao.RepositoryOnlyDomainCOrderStatusWrite
 import com.nizamkhadijah.laundrymanagement.data.local.database.AppDatabase
+import com.nizamkhadijah.laundrymanagement.data.local.database.DatabaseMaintenanceInProgressException
+import com.nizamkhadijah.laundrymanagement.data.local.database.DatabaseOperationCoordinator
 import com.nizamkhadijah.laundrymanagement.data.local.entity.OrderEntity
 import com.nizamkhadijah.laundrymanagement.data.local.entity.OrderHandoverCancellationEntity
 import com.nizamkhadijah.laundrymanagement.data.local.entity.OrderHandoverEntity
@@ -43,6 +45,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 internal enum class HandoverCancelCheckpoint {
+    BEFORE_VERIFIED_LEASE,
     BEFORE_C16_INSERT,
     AFTER_C16_INSERT,
     AFTER_C11_UPDATE,
@@ -59,6 +62,7 @@ class OrderHandoverRepositoryImpl internal constructor(
     private val database: AppDatabase,
     private val sessionStore: ProcessAuthSessionStore,
     private val handoverPolicyStore: HandoverPolicyStore,
+    private val databaseOperationCoordinator: DatabaseOperationCoordinator,
     private val payloadHasher: DomainCCanonicalPayloadHasher = DomainCCanonicalPayloadHasher(),
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
     private val utcTimeProvider: () -> Long = { System.currentTimeMillis() },
@@ -70,6 +74,7 @@ class OrderHandoverRepositoryImpl internal constructor(
         database: AppDatabase,
         sessionStore: ProcessAuthSessionStore,
         handoverPolicyStore: HandoverPolicyStore,
+        databaseOperationCoordinator: DatabaseOperationCoordinator,
         payloadHasher: DomainCCanonicalPayloadHasher = DomainCCanonicalPayloadHasher(),
         ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
         utcTimeProvider: () -> Long = { System.currentTimeMillis() },
@@ -78,6 +83,7 @@ class OrderHandoverRepositoryImpl internal constructor(
         database = database,
         sessionStore = sessionStore,
         handoverPolicyStore = handoverPolicyStore,
+        databaseOperationCoordinator = databaseOperationCoordinator,
         payloadHasher = payloadHasher,
         ioDispatcher = ioDispatcher,
         utcTimeProvider = utcTimeProvider,
@@ -149,14 +155,54 @@ class OrderHandoverRepositoryImpl internal constructor(
                 )
             }
 
-            writeMutex.withLock {
-                withContext(ioDispatcher) {
+            withContext(ioDispatcher) {
+                coroutineContext.ensureActive()
+                lease.invalidationReasonOrNull()?.let { reason ->
+                    return@withContext OrderHandoverExecuteResult.AuthorizationFailure(
+                        reason = mapInvalidationReason(reason),
+                        message = "Sesi berakhir atau digantikan sebelum serah terima disimpan."
+                    )
+                }
+
+                val precomputedBusinessId = session.businessId.trim()
+                val partialHandoverEnabled: Boolean
+                val payloadHash: String
+                try {
+                    partialHandoverEnabled = handoverPolicyStore.isPartialHandoverEnabled(precomputedBusinessId)
+                    payloadHash = payloadHasher.hashHandoverPayload(
+                        businessId = precomputedBusinessId,
+                        orderId = orderId,
+                        items = request.items,
+                        recipientName = recipientName,
+                        recipientRelation = recipientRelation,
+                        paymentOverrideUsed = request.paymentOverrideUsed,
+                        overrideReason = cleanOverrideReason,
+                        notes = notes
+                    )
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    return@withContext OrderHandoverExecuteResult.DatabaseError(
+                        "Terjadi kesalahan saat menyiapkan data serah terima.",
+                        e
+                    )
+                }
+                coroutineContext.ensureActive()
+
+                databaseOperationCoordinator.withDatabaseOperation {
                     coroutineContext.ensureActive()
-                    try {
-                        val partialHandoverEnabled = handoverPolicyStore.isPartialHandoverEnabled(session.businessId.trim())
-                        val execution = sessionStore.executeWithVerifiedLease(lease) {
-                            database.runInTransaction(
-                                Callable {
+                    writeMutex.withLock {
+                        coroutineContext.ensureActive()
+                        lease.invalidationReasonOrNull()?.let { reason ->
+                            return@withLock OrderHandoverExecuteResult.AuthorizationFailure(
+                                reason = mapInvalidationReason(reason),
+                                message = "Sesi berakhir atau digantikan sebelum serah terima disimpan."
+                            )
+                        }
+                        try {
+                            val execution = sessionStore.executeWithVerifiedLease(lease) {
+                                database.runInTransaction(
+                                    Callable {
                                         val auth = DomainCRepositorySupport.validateActorAndPermissionInTxSync(
                                             database = database,
                                             session = session,
@@ -188,17 +234,6 @@ class OrderHandoverRepositoryImpl internal constructor(
                                                 )
                                             }
                                         }
-
-                                        val payloadHash = payloadHasher.hashHandoverPayload(
-                                            businessId = businessId,
-                                            orderId = orderId,
-                                            items = request.items,
-                                            recipientName = recipientName,
-                                            recipientRelation = recipientRelation,
-                                            paymentOverrideUsed = request.paymentOverrideUsed,
-                                            overrideReason = cleanOverrideReason,
-                                            notes = notes
-                                        )
 
                                         val existing = handoverDao.getByIdempotencyKeySync(businessId, idempotencyKey)
                                         if (existing != null) {
@@ -500,19 +535,22 @@ class OrderHandoverRepositoryImpl internal constructor(
                                     }
                                 )
                             }
-                        when (execution) {
-                            is LeaseExecutionResult.Executed -> execution.value
-                            is LeaseExecutionResult.Invalidated -> OrderHandoverExecuteResult.AuthorizationFailure(
-                                reason = mapInvalidationReason(execution.reason),
-                                message = "Sesi berakhir atau digantikan sebelum serah terima disimpan."
-                            )
+                            when (execution) {
+                                is LeaseExecutionResult.Executed -> execution.value
+                                is LeaseExecutionResult.Invalidated -> OrderHandoverExecuteResult.AuthorizationFailure(
+                                    reason = mapInvalidationReason(execution.reason),
+                                    message = "Sesi berakhir atau digantikan sebelum serah terima disimpan."
+                                )
+                            }
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: DatabaseMaintenanceInProgressException) {
+                            throw e
+                        } catch (e: SQLiteException) {
+                            OrderHandoverExecuteResult.DatabaseError("Gagal menyimpan transaksi serah terima.", e)
+                        } catch (e: Exception) {
+                            OrderHandoverExecuteResult.DatabaseError("Terjadi kesalahan saat menjalankan serah terima.", e)
                         }
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (e: SQLiteException) {
-                        OrderHandoverExecuteResult.DatabaseError("Gagal menyimpan transaksi serah terima.", e)
-                    } catch (e: Exception) {
-                        OrderHandoverExecuteResult.DatabaseError("Terjadi kesalahan saat menjalankan serah terima.", e)
                     }
                 }
             }
@@ -550,35 +588,62 @@ class OrderHandoverRepositoryImpl internal constructor(
                 )
             }
 
-            writeMutex.withLock {
-                withContext(ioDispatcher) {
+            withContext(ioDispatcher) {
+                coroutineContext.ensureActive()
+                lease.invalidationReasonOrNull()?.let { invalidReason ->
+                    return@withContext OrderHandoverCancelResult.AuthorizationFailure(
+                        reason = mapInvalidationReason(invalidReason),
+                        message = "Sesi berakhir atau digantikan sebelum pembatalan serah terima disimpan."
+                    )
+                }
+
+                val payloadHash = try {
+                    payloadHasher.hashHandoverCancellationPayload(
+                        businessId = session.businessId.trim(),
+                        handoverId = handoverId,
+                        reason = reason
+                    )
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    return@withContext OrderHandoverCancelResult.DatabaseError(
+                        "Terjadi kesalahan saat menyiapkan pembatalan serah terima.",
+                        e
+                    )
+                }
+                coroutineContext.ensureActive()
+
+                databaseOperationCoordinator.withDatabaseOperation {
                     coroutineContext.ensureActive()
-                    try {
-                        when (
-                            val execution = sessionStore.executeWithVerifiedLease(lease) {
-                                database.runInTransaction(
-                                    Callable {
-                                        val auth = DomainCRepositorySupport.validateActorAndPermissionInTxSync(
-                                            database = database,
-                                            session = session,
-                                            requiredAnyOfPermissions = setOf(PermissionCode.HANDOVER_CANCEL)
-                                        )
-                                        if (auth is DomainCActorAuthResult.Denied) {
-                                            return@Callable OrderHandoverCancelResult.AuthorizationFailure(auth.reason, auth.message)
-                                        }
-                                        val authorized = auth as DomainCActorAuthResult.Authorized
-                                        val businessId = authorized.business.id
+                    writeMutex.withLock {
+                        coroutineContext.ensureActive()
+                        lease.invalidationReasonOrNull()?.let { invalidReason ->
+                            return@withLock OrderHandoverCancelResult.AuthorizationFailure(
+                                reason = mapInvalidationReason(invalidReason),
+                                message = "Sesi berakhir atau digantikan sebelum pembatalan serah terima disimpan."
+                            )
+                        }
+                        try {
+                            cancelFailureHook.onCheckpoint(HandoverCancelCheckpoint.BEFORE_VERIFIED_LEASE)
+                            when (
+                                val execution = sessionStore.executeWithVerifiedLease(lease) {
+                                    database.runInTransaction(
+                                        Callable {
+                                            val auth = DomainCRepositorySupport.validateActorAndPermissionInTxSync(
+                                                database = database,
+                                                session = session,
+                                                requiredAnyOfPermissions = setOf(PermissionCode.HANDOVER_CANCEL)
+                                            )
+                                            if (auth is DomainCActorAuthResult.Denied) {
+                                                return@Callable OrderHandoverCancelResult.AuthorizationFailure(auth.reason, auth.message)
+                                            }
+                                            val authorized = auth as DomainCActorAuthResult.Authorized
+                                            val businessId = authorized.business.id
 
-                                        val payloadHash = payloadHasher.hashHandoverCancellationPayload(
-                                            businessId = businessId,
-                                            handoverId = handoverId,
-                                            reason = reason
-                                        )
-
-                                        val existingCancellation = handoverCancellationDao.getByIdempotencyKeySync(
-                                            businessId = businessId,
-                                            idempotencyKey = idempotencyKey
-                                        )
+                                            val existingCancellation = handoverCancellationDao.getByIdempotencyKeySync(
+                                                businessId = businessId,
+                                                idempotencyKey = idempotencyKey
+                                            )
                                         if (existingCancellation != null) {
                                             return@Callable if (existingCancellation.payloadHash == payloadHash) {
                                                 val replayedHandover = handoverDao.getByIdSync(businessId, existingCancellation.handoverId)
@@ -769,12 +834,15 @@ class OrderHandoverRepositoryImpl internal constructor(
                                 message = "Sesi berakhir atau digantikan sebelum pembatalan serah terima disimpan."
                             )
                         }
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (e: SQLiteException) {
-                        OrderHandoverCancelResult.DatabaseError("Gagal membatalkan serah terima.", e)
-                    } catch (e: Exception) {
-                        OrderHandoverCancelResult.DatabaseError("Terjadi kesalahan saat membatalkan serah terima.", e)
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: DatabaseMaintenanceInProgressException) {
+                            throw e
+                        } catch (e: SQLiteException) {
+                            OrderHandoverCancelResult.DatabaseError("Gagal membatalkan serah terima.", e)
+                        } catch (e: Exception) {
+                            OrderHandoverCancelResult.DatabaseError("Terjadi kesalahan saat membatalkan serah terima.", e)
+                        }
                     }
                 }
             }
@@ -802,46 +870,63 @@ class OrderHandoverRepositoryImpl internal constructor(
             }
             withContext(ioDispatcher) {
                 coroutineContext.ensureActive()
-                try {
-                    when (
-                        val execution = sessionStore.executeWithVerifiedLease(lease) {
-                            database.runInTransaction(
-                                Callable {
-                                    val auth = DomainCRepositorySupport.validateActorAndPermissionInTxSync(
-                                        database = database,
-                                        session = session,
-                                        requiredAnyOfPermissions = setOf(PermissionCode.PRODUCTION_QUEUE_VIEW)
-                                    )
-                                    if (auth is DomainCActorAuthResult.Denied) {
-                                        return@Callable OrderHandoverListResult.AuthorizationFailure(auth.reason, auth.message)
-                                    }
-                                    val businessId = (auth as DomainCActorAuthResult.Authorized).business.id
-                                    val order = orderDao.getByIdInBusinessSync(businessId, trimmedOrderId)
-                                        ?: return@Callable OrderHandoverListResult.OrderNotFound
-                                    val orderItems = orderDao.listItemsByOrderSync(businessId, order.id)
-                                    val handovers = handoverDao.listByOrderSync(businessId, order.id).map { header ->
-                                        val items = handoverItemDao.listByHandoverSync(businessId, header.id)
-                                        header.toDomain(items)
-                                    }
-                                    val remaining = computeRemainingList(businessId, order, orderItems)
-                                    OrderHandoverListResult.Success(
-                                        handovers = handovers,
-                                        itemRemaining = remaining
-                                    )
-                                }
-                            )
-                        }
-                    ) {
-                        is LeaseExecutionResult.Executed -> execution.value
-                        is LeaseExecutionResult.Invalidated -> OrderHandoverListResult.AuthorizationFailure(
-                            reason = mapInvalidationReason(execution.reason),
+                lease.invalidationReasonOrNull()?.let { invalidReason ->
+                    return@withContext OrderHandoverListResult.AuthorizationFailure(
+                        reason = mapInvalidationReason(invalidReason),
+                        message = "Sesi berakhir atau digantikan."
+                    )
+                }
+                databaseOperationCoordinator.withDatabaseOperation {
+                    coroutineContext.ensureActive()
+                    lease.invalidationReasonOrNull()?.let { invalidReason ->
+                        return@withDatabaseOperation OrderHandoverListResult.AuthorizationFailure(
+                            reason = mapInvalidationReason(invalidReason),
                             message = "Sesi berakhir atau digantikan."
                         )
                     }
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    OrderHandoverListResult.DatabaseError("Gagal memuat ringkasan serah terima pesanan.", e)
+                    try {
+                        when (
+                            val execution = sessionStore.executeWithVerifiedLease(lease) {
+                                database.runInTransaction(
+                                    Callable {
+                                        val auth = DomainCRepositorySupport.validateActorAndPermissionInTxSync(
+                                            database = database,
+                                            session = session,
+                                            requiredAnyOfPermissions = setOf(PermissionCode.PRODUCTION_QUEUE_VIEW)
+                                        )
+                                        if (auth is DomainCActorAuthResult.Denied) {
+                                            return@Callable OrderHandoverListResult.AuthorizationFailure(auth.reason, auth.message)
+                                        }
+                                        val businessId = (auth as DomainCActorAuthResult.Authorized).business.id
+                                        val order = orderDao.getByIdInBusinessSync(businessId, trimmedOrderId)
+                                            ?: return@Callable OrderHandoverListResult.OrderNotFound
+                                        val orderItems = orderDao.listItemsByOrderSync(businessId, order.id)
+                                        val handovers = handoverDao.listByOrderSync(businessId, order.id).map { header ->
+                                            val items = handoverItemDao.listByHandoverSync(businessId, header.id)
+                                            header.toDomain(items)
+                                        }
+                                        val remaining = computeRemainingList(businessId, order, orderItems)
+                                        OrderHandoverListResult.Success(
+                                            handovers = handovers,
+                                            itemRemaining = remaining
+                                        )
+                                    }
+                                )
+                            }
+                        ) {
+                            is LeaseExecutionResult.Executed -> execution.value
+                            is LeaseExecutionResult.Invalidated -> OrderHandoverListResult.AuthorizationFailure(
+                                reason = mapInvalidationReason(execution.reason),
+                                message = "Sesi berakhir atau digantikan."
+                            )
+                        }
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: DatabaseMaintenanceInProgressException) {
+                        throw e
+                    } catch (e: Exception) {
+                        OrderHandoverListResult.DatabaseError("Gagal memuat ringkasan serah terima pesanan.", e)
+                    }
                 }
             }
         } finally {

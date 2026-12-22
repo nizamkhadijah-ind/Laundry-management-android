@@ -862,6 +862,7 @@ class HomeDashboardRepositoryCoordinatorTest {
             database = db,
             sessionStore = sessionStore,
             documentNumberSequenceAllocator = DocumentNumberSequenceAllocator(db),
+            databaseOperationCoordinator = DatabaseOperationCoordinator(isMainThread = { false }),
             ioDispatcher = Dispatchers.IO,
             utcTimeProvider = { timestampMillis }
         )
