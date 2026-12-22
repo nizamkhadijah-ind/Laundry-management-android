@@ -48,10 +48,8 @@ import kotlinx.coroutines.withContext
  * [withDatabaseOperation] sits outside the `try/catch` block that maps exceptions to
  * [AutoLockSettingsResult.StorageError] so `DatabaseMaintenanceInProgressException` propagates
  * directly to callers.
- *
- * NOTE: [observeAutoLockSettings] returns a reactive Room `Flow` and is intentionally NOT
- * wrapped with [DatabaseOperationCoordinator] in M6-01B-07; Room Flow maintenance gating is
- * deferred to a dedicated centralized Flow maintenance strategy milestone.
+ * - [observeAutoLockSettings]: protected via [DatabaseOperationCoordinator.observeDatabaseFlow]
+ *   (M6-01B-26) with structured drain cancellation and automatic re-subscription after maintenance.
  */
 class SecuritySettingsRepositoryImpl(
     private val database: AppDatabase,
@@ -84,9 +82,10 @@ class SecuritySettingsRepositoryImpl(
     override fun observeAutoLockSettings(businessId: String): Flow<AutoLockSettings> {
         val trimmed = businessId.trim()
         if (trimmed.isEmpty()) return flowOf(AutoLockSettings())
-        return settingsDao.observeByBusinessId(trimmed)
-            .map { entity -> entity?.toDomain() ?: AutoLockSettings() }
-            .flowOn(ioDispatcher)
+        return databaseOperationCoordinator.observeDatabaseFlow {
+            settingsDao.observeByBusinessId(trimmed)
+                .map { entity -> entity?.toDomain() ?: AutoLockSettings() }
+        }.flowOn(ioDispatcher)
     }
 
     override suspend fun updateIdleAutoLock(

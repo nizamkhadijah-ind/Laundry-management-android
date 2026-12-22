@@ -30,11 +30,9 @@ import kotlinx.coroutines.withContext
 /**
  * Room-backed [DeviceRepository] implementation.
  *
- * Maintenance coordination coverage (M6-01B-02):
+ * Maintenance coordination coverage (M6-01B-02 / M6-01B-26):
  * - Protected by [databaseOperationCoordinator]: [ensureCurrentDeviceRegistered],
- *   [getDeviceById], [getPrimaryActiveDevice], and [touchLastSeen].
- * - NOT yet protected: [observeDevices] (reactive Room [Flow] cannot hold an
- *   operation lease across its collection lifetime; deferred to a dedicated design).
+ *   [getDeviceById], [getPrimaryActiveDevice], [touchLastSeen], and [observeDevices].
  */
 class DeviceRepositoryImpl(
     private val database: AppDatabase,
@@ -247,20 +245,16 @@ class DeviceRepositoryImpl(
     }
 
     /**
-     * Observes registered devices reactively from Room.
-     *
-     * NOTE (M6-01B-02): This [Flow] is intentionally NOT wrapped in
-     * [DatabaseOperationCoordinator.withDatabaseOperation] because a lease must not
-     * remain held across the Flow's collection lifetime. Reactive Flow protection
-     * requires a dedicated maintenance design in a later milestone and currently
-     * remains unprotected.
+     * Observes registered devices reactively from Room under [DatabaseOperationCoordinator]
+     * maintenance-aware flow leases (M6-01B-26).
      */
     override fun observeDevices(businessId: String): Flow<List<RegisteredDevice>> {
         val trimmedBusinessId = businessId.trim()
         if (trimmedBusinessId.isEmpty()) return flowOf(emptyList())
-        return registeredDeviceDao.observeDevicesByBusiness(trimmedBusinessId)
-            .map { entities -> entities.map { it.toDomain() } }
-            .flowOn(ioDispatcher)
+        return databaseOperationCoordinator.observeDatabaseFlow {
+            registeredDeviceDao.observeDevicesByBusiness(trimmedBusinessId)
+                .map { entities -> entities.map { it.toDomain() } }
+        }.flowOn(ioDispatcher)
     }
 
     private fun RegisteredDeviceEntity.toDomain(): RegisteredDevice {

@@ -8,11 +8,22 @@ import java.util.concurrent.locks.ReentrantLock
 import kotlin.concurrent.withLock
 import kotlin.coroutines.CoroutineContext
 import kotlin.coroutines.coroutineContext
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.buffer
+import kotlinx.coroutines.flow.channelFlow
+import kotlinx.coroutines.job
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 
@@ -163,6 +174,7 @@ class DatabaseOperationCoordinator(
         Collections.newSetFromMap(IdentityHashMap())
     private var activeMaintenanceToken: MaintenanceToken? = null
     private var drainDeferred: CompletableDeferred<Unit>? = null
+    private var idleSignal: CompletableDeferred<Unit>? = null
 
     private val _maintenanceState = MutableStateFlow(DatabaseMaintenanceState())
     val maintenanceState: StateFlow<DatabaseMaintenanceState> = _maintenanceState.asStateFlow()
@@ -344,6 +356,82 @@ class DatabaseOperationCoordinator(
     }
 
     /**
+     * Collects a reactive database [Flow] (such as a Room `@Query` returning `Flow<T>`)
+     * under maintenance-aware operation leases (M6-01B-26).
+     *
+     * Lifecycle guarantees:
+     * - Waits without polling while maintenance is draining or active, subscribing only when
+     *   [DatabaseMaintenancePhase.IDLE] and the admission gate is open.
+     * - Holds an active operation lease across the entire subscription lifetime (including
+     *   Room invalidation re-queries) and exposes [LeaseContextElement] in context.
+     * - When maintenance transitions to [DatabaseMaintenancePhase.DRAINING], structurally cancels
+     *   the active upstream collection, blocks post-drain emissions, waits for upstream unwinding
+     *   to finish, and releases the lease in `finally`.
+     * - When maintenance completes and returns to [DatabaseMaintenancePhase.IDLE], re-subscribes
+     *   to [flowFactory] automatically to observe the latest database state.
+     * - Propagates outer collector cancellation and upstream exceptions without swallowing them,
+     *   always releasing any active lease in `finally`.
+     */
+    fun <T> observeDatabaseFlow(flowFactory: () -> Flow<T>): Flow<T> = channelFlow {
+        val existing = coroutineContext[contextKey]
+        if (existing != null && existing.isActive()) {
+            flowFactory().collect { value ->
+                send(value)
+            }
+            return@channelFlow
+        }
+
+        while (true) {
+            currentCoroutineContext().ensureActive()
+            val lease = acquireFlowLeaseOrWaitForIdle()
+            val access = LeaseAccessHandle(owner = this@DatabaseOperationCoordinator, token = lease)
+            var completedNormally = false
+
+            try {
+                withContext(LeaseContextElement(key = contextKey, access = access)) {
+                    try {
+                        coroutineScope {
+                            val scopeJob = coroutineContext.job
+                            val drainTriggered = AtomicBoolean(false)
+                            val drainWatcher = launch(start = CoroutineStart.UNDISPATCHED) {
+                                lease.awaitDrain()
+                                drainTriggered.set(true)
+                                scopeJob.cancel(DrainCancellationException())
+                            }
+                            try {
+                                if (drainTriggered.get() || lease.isDrainRequested()) {
+                                    throw DrainCancellationException()
+                                }
+                                flowFactory().collect { value ->
+                                    if (drainTriggered.get() || lease.isDrainRequested()) {
+                                        throw DrainCancellationException()
+                                    }
+                                    send(value)
+                                }
+                                completedNormally = true
+                            } finally {
+                                drainWatcher.cancel()
+                            }
+                        }
+                    } catch (e: CancellationException) {
+                        currentCoroutineContext().ensureActive()
+                        if (!isDrainCancellation(e)) {
+                            throw e
+                        }
+                    }
+                }
+            } finally {
+                invalidateAccess(access)
+                releaseOperationLease(lease)
+            }
+
+            if (completedNormally) {
+                return@channelFlow
+            }
+        }
+    }.buffer(Channel.RENDEZVOUS)
+
+    /**
      * Acquires exclusive database maintenance access by closing the admission gate and
      * waiting for all in-flight operation leases to finish.
      *
@@ -494,6 +582,7 @@ class DatabaseOperationCoordinator(
     private fun endBorrow(token: LeaseToken) {
         var shouldPublish = false
         var deferredToComplete: CompletableDeferred<Unit>? = null
+        var idleToComplete: CompletableDeferred<Unit>? = null
         stateLock.withLock {
             if (token.activeBorrowCount > 0) {
                 token.activeBorrowCount -= 1
@@ -516,6 +605,8 @@ class DatabaseOperationCoordinator(
                             drainDeferred = null
                             phase = DatabaseMaintenancePhase.IDLE
                             acceptingOperations = true
+                            idleToComplete = idleSignal
+                            idleSignal = null
                             shouldPublish = true
                         }
                     }
@@ -526,6 +617,7 @@ class DatabaseOperationCoordinator(
             publishCurrentState()
         }
         deferredToComplete?.complete(Unit)
+        idleToComplete?.complete(Unit)
     }
 
     private fun invalidateAccess(access: LeaseAccessHandle) {
@@ -575,7 +667,40 @@ class DatabaseOperationCoordinator(
         }
     }
 
+    private suspend fun acquireFlowLeaseOrWaitForIdle(): OperationLease {
+        while (true) {
+            currentCoroutineContext().ensureActive()
+            when (val attempt = tryAcquireFlowLeaseOrIdleSignal()) {
+                is FlowLeaseAcquisition.Acquired -> return attempt.lease
+                is FlowLeaseAcquisition.WaitForIdle -> attempt.idleSignal.await()
+            }
+        }
+    }
+
+    private fun tryAcquireFlowLeaseOrIdleSignal(): FlowLeaseAcquisition {
+        var acquiredLease: OperationLease? = null
+        val outcome = stateLock.withLock {
+            if (acceptingOperations && phase == DatabaseMaintenancePhase.IDLE) {
+                OperationLease(
+                    owner = this,
+                    drainSignal = CompletableDeferred()
+                ).also { created ->
+                    activeLeases.add(created)
+                    acquiredLease = created
+                }.let { FlowLeaseAcquisition.Acquired(it) }
+            } else {
+                val signal = idleSignal ?: CompletableDeferred<Unit>().also { idleSignal = it }
+                FlowLeaseAcquisition.WaitForIdle(signal)
+            }
+        }
+        if (acquiredLease != null) {
+            publishCurrentState()
+        }
+        return outcome
+    }
+
     private fun tryBeginMaintenance(): MaintenanceAcquisition? {
+        var leasesToDrain: List<OperationLease> = emptyList()
         val acquisition = stateLock.withLock {
             if (activeMaintenanceToken != null ||
                 phase != DatabaseMaintenancePhase.IDLE ||
@@ -586,17 +711,23 @@ class DatabaseOperationCoordinator(
             val token = MaintenanceToken(owner = this)
             activeMaintenanceToken = token
             acceptingOperations = false
+            if (idleSignal == null) {
+                idleSignal = CompletableDeferred()
+            }
             val deferred = if (activeLeases.isEmpty()) {
                 phase = DatabaseMaintenancePhase.MAINTENANCE_ACTIVE
                 drainDeferred = null
                 null
             } else {
                 phase = DatabaseMaintenancePhase.DRAINING
+                leasesToDrain = activeLeases.filter { it.drainSignal != null }
+                leasesToDrain.forEach { it.markDrainRequested() }
                 CompletableDeferred<Unit>().also { drainDeferred = it }
             }
             MaintenanceAcquisition(token = token, drainDeferred = deferred)
         }
         publishCurrentState()
+        leasesToDrain.forEach { it.drainSignal?.complete(Unit) }
         return acquisition
     }
 
@@ -626,6 +757,7 @@ class DatabaseOperationCoordinator(
             return
         }
         var changed = false
+        var idleToComplete: CompletableDeferred<Unit>? = null
         stateLock.withLock {
             if (token.activeBorrowCount > 0) {
                 // Keep maintenance gate closed until already-admitted blocking borrows finish.
@@ -636,11 +768,14 @@ class DatabaseOperationCoordinator(
                 drainDeferred = null
                 phase = DatabaseMaintenancePhase.IDLE
                 acceptingOperations = true
+                idleToComplete = idleSignal
+                idleSignal = null
                 changed = true
             }
         }
         if (changed) {
             publishCurrentState()
+            idleToComplete?.complete(Unit)
         }
     }
 
@@ -671,9 +806,43 @@ class DatabaseOperationCoordinator(
         fun markClosing(): Boolean = closing.compareAndSet(false, true)
     }
 
-    private class OperationLease(owner: DatabaseOperationCoordinator) : LeaseToken(owner)
+    private class OperationLease(
+        owner: DatabaseOperationCoordinator,
+        val drainSignal: CompletableDeferred<Unit>? = null
+    ) : LeaseToken(owner) {
+        private val drainRequested = AtomicBoolean(false)
+
+        fun isDrainRequested(): Boolean = drainRequested.get()
+
+        fun markDrainRequested() {
+            drainRequested.set(true)
+        }
+
+        suspend fun awaitDrain() {
+            drainSignal?.await()
+        }
+    }
 
     private class MaintenanceToken(owner: DatabaseOperationCoordinator) : LeaseToken(owner)
+
+    private sealed interface FlowLeaseAcquisition {
+        class Acquired(val lease: OperationLease) : FlowLeaseAcquisition
+        class WaitForIdle(val idleSignal: CompletableDeferred<Unit>) : FlowLeaseAcquisition
+    }
+
+    private class DrainCancellationException :
+        CancellationException("Koleksi Flow database dibatalkan sementara untuk maintenance.")
+
+    private fun isDrainCancellation(throwable: Throwable): Boolean {
+        var current: Throwable? = throwable
+        while (current != null) {
+            if (current is DrainCancellationException) {
+                return true
+            }
+            current = current.cause
+        }
+        return false
+    }
 
     private class LeaseAccessHandle(
         val owner: DatabaseOperationCoordinator,

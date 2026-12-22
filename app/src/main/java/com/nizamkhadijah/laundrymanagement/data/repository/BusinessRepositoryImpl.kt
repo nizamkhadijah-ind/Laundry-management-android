@@ -28,11 +28,10 @@ import kotlinx.coroutines.withContext
 /**
  * Room-backed [BusinessRepository] implementation.
  *
- * Maintenance coordination coverage (M6-01B-01):
+ * Maintenance coordination coverage (M6-01B-01 / M6-01B-26):
  * - Protected by [databaseOperationCoordinator]: [createPrimaryBusiness],
- *   [getPrimaryBusiness], [updatePrimaryBusinessProfile], and [hasPrimaryBusiness].
- * - NOT yet protected: [observePrimaryBusiness] (reactive Room [Flow] cannot hold an
- *   operation lease across its collection lifetime; deferred to a dedicated milestone).
+ *   [getPrimaryBusiness], [observePrimaryBusiness], [updatePrimaryBusinessProfile],
+ *   and [hasPrimaryBusiness].
  */
 class BusinessRepositoryImpl(
     private val businessDao: BusinessDao,
@@ -154,17 +153,14 @@ class BusinessRepositoryImpl(
     }
 
     /**
-     * Observes the primary business reactively from Room.
-     *
-     * NOTE (M6-01B-01): This [Flow] is intentionally NOT wrapped in
-     * [DatabaseOperationCoordinator.withDatabaseOperation] because a lease must not
-     * remain held across the Flow's collection lifetime. Reactive Flow protection is
-     * deferred to a later milestone, so this path remains unprotected against maintenance.
+     * Observes the primary business reactively from Room under [DatabaseOperationCoordinator]
+     * maintenance-aware flow leases (M6-01B-26).
      */
     override fun observePrimaryBusiness(): Flow<Business?> {
-        return businessDao.observePrimaryBusiness()
-            .map { entity -> entity?.toDomain() }
-            .flowOn(ioDispatcher)
+        return databaseOperationCoordinator.observeDatabaseFlow {
+            businessDao.observePrimaryBusiness()
+                .map { entity -> entity?.toDomain() }
+        }.flowOn(ioDispatcher)
     }
 
     override suspend fun updatePrimaryBusinessProfile(
