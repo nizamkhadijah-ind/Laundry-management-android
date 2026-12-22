@@ -18,6 +18,7 @@ import androidx.compose.ui.semantics.getOrNull
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.nizamkhadijah.laundrymanagement.data.local.database.AppDatabase
+import com.nizamkhadijah.laundrymanagement.data.local.database.DatabaseOperationCoordinator
 import com.nizamkhadijah.laundrymanagement.data.repository.OnboardingRepository
 import com.nizamkhadijah.laundrymanagement.data.repository.OnboardingRepositoryImpl
 import com.nizamkhadijah.laundrymanagement.domain.model.Business
@@ -112,7 +113,8 @@ class OwnerPinLoginColdStartTest {
                 val repo1 = OnboardingRepositoryImpl(
                     database = dbFirst,
                     pinHasher = fastHasher,
-                    ioDispatcher = Dispatchers.IO
+                    ioDispatcher = Dispatchers.IO,
+                    databaseOperationCoordinator = DatabaseOperationCoordinator(isMainThread = { false })
                 )
                 val vm1 = OnboardingViewModel(
                     onboardingRepository = repo1,
@@ -139,7 +141,8 @@ class OwnerPinLoginColdStartTest {
                 val repoColdStart = OnboardingRepositoryImpl(
                     database = dbColdStart,
                     pinHasher = fastHasher,
-                    ioDispatcher = Dispatchers.IO
+                    ioDispatcher = Dispatchers.IO,
+                    databaseOperationCoordinator = DatabaseOperationCoordinator(isMainThread = { false })
                 )
                 val vmColdStart = OnboardingViewModel(
                     onboardingRepository = repoColdStart,
@@ -200,7 +203,8 @@ class OwnerPinLoginColdStartTest {
                 val repoRestarted = OnboardingRepositoryImpl(
                     database = dbRestarted,
                     pinHasher = fastHasher,
-                    ioDispatcher = Dispatchers.IO
+                    ioDispatcher = Dispatchers.IO,
+                    databaseOperationCoordinator = DatabaseOperationCoordinator(isMainThread = { false })
                 )
                 val vmRestarted = OnboardingViewModel(
                     onboardingRepository = repoRestarted,
@@ -418,7 +422,8 @@ class OwnerPinLoginColdStartTest {
             val repo = OnboardingRepositoryImpl(
                 database = db,
                 pinHasher = fastHasher,
-                ioDispatcher = Dispatchers.IO
+                ioDispatcher = Dispatchers.IO,
+                databaseOperationCoordinator = DatabaseOperationCoordinator(isMainThread = { false })
             )
             val vmSeed = OnboardingViewModel(onboardingRepository = repo, sessionStore = ProcessAuthSessionStore())
             awaitCondition { vmSeed.startupState.value is StartupUiState.NeedsFullSetup }

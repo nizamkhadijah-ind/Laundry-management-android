@@ -226,7 +226,8 @@ class ReceiptPaymentTargetRefreshSyncTest {
                 database = db,
                 pinHasher = hasher,
                 ioDispatcher = Dispatchers.IO,
-                utcTimeProvider = { clock.get() }
+                utcTimeProvider = { clock.get() },
+                databaseOperationCoordinator = DatabaseOperationCoordinator(isMainThread = { false })
             ).submitInitialSetup(
                 InitialSetupInput(
                     businessName = "Zamira Refresh",

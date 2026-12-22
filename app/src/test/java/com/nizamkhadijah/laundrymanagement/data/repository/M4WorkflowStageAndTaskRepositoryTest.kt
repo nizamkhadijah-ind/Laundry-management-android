@@ -3,6 +3,7 @@ package com.nizamkhadijah.laundrymanagement.data.repository
 import android.content.Context
 import android.database.sqlite.SQLiteException
 import androidx.test.core.app.ApplicationProvider
+import com.nizamkhadijah.laundrymanagement.data.local.database.DatabaseOperationCoordinator
 import com.nizamkhadijah.laundrymanagement.data.local.entity.IncidentEntity
 import com.nizamkhadijah.laundrymanagement.domain.model.AuditAction
 import com.nizamkhadijah.laundrymanagement.domain.model.AuditEntityType
@@ -67,7 +68,8 @@ class M4WorkflowStageAndTaskRepositoryTest {
                 database = h.db,
                 pinHasher = h.pinHasher,
                 ioDispatcher = Dispatchers.IO,
-                utcTimeProvider = { h.clockMillis.get() }
+                utcTimeProvider = { h.clockMillis.get() },
+                databaseOperationCoordinator = DatabaseOperationCoordinator(isMainThread = { false })
             )
             val setup = onboarding.submitInitialSetup(
                 InitialSetupInput(

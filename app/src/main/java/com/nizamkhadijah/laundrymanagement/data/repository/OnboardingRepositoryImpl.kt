@@ -5,6 +5,8 @@ import com.nizamkhadijah.laundrymanagement.data.local.dao.BusinessDao
 import com.nizamkhadijah.laundrymanagement.data.local.dao.RepositoryOnlyDomainCDaoWrite
 import com.nizamkhadijah.laundrymanagement.data.local.dao.UserDao
 import com.nizamkhadijah.laundrymanagement.data.local.database.AppDatabase
+import com.nizamkhadijah.laundrymanagement.data.local.database.DatabaseMaintenanceInProgressException
+import com.nizamkhadijah.laundrymanagement.data.local.database.DatabaseOperationCoordinator
 import com.nizamkhadijah.laundrymanagement.data.local.database.DatabaseStartupDiagnostics
 import com.nizamkhadijah.laundrymanagement.data.local.entity.BusinessEntity
 import com.nizamkhadijah.laundrymanagement.data.local.entity.UserEntity
@@ -29,6 +31,7 @@ import java.util.UUID
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -41,7 +44,8 @@ class OnboardingRepositoryImpl internal constructor(
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
     private val utcTimeProvider: () -> Long = { System.currentTimeMillis() },
     private val uuidGenerator: () -> String = { UUID.randomUUID().toString() },
-    private val ownerEntityInserter: suspend (UserEntity) -> Unit = { entity -> userDao.insert(entity) }
+    private val ownerEntityInserter: suspend (UserEntity) -> Unit = { entity -> userDao.insert(entity) },
+    private val databaseOperationCoordinator: DatabaseOperationCoordinator
 ) : OnboardingRepository {
 
     constructor(
@@ -49,7 +53,8 @@ class OnboardingRepositoryImpl internal constructor(
         pinHasher: PinHasher = PinHasher(),
         ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
         utcTimeProvider: () -> Long = { System.currentTimeMillis() },
-        uuidGenerator: () -> String = { UUID.randomUUID().toString() }
+        uuidGenerator: () -> String = { UUID.randomUUID().toString() },
+        databaseOperationCoordinator: DatabaseOperationCoordinator
     ) : this(
         database = database,
         businessDao = database.businessDao(),
@@ -57,7 +62,8 @@ class OnboardingRepositoryImpl internal constructor(
         pinHasher = pinHasher,
         ioDispatcher = ioDispatcher,
         utcTimeProvider = utcTimeProvider,
-        uuidGenerator = uuidGenerator
+        uuidGenerator = uuidGenerator,
+        databaseOperationCoordinator = databaseOperationCoordinator
     )
 
     private val writeMutex = Mutex()
@@ -65,64 +71,72 @@ class OnboardingRepositoryImpl internal constructor(
 
     override suspend fun checkStartupStatus(): StartupSetupStatus {
         return withContext(ioDispatcher) {
-            DatabaseStartupDiagnostics.beginStartupAttempt()
-            try {
-                database.withTransaction {
-                    DatabaseStartupDiagnostics.markStartupQueryStarted()
-                    val openDbVersion = DatabaseStartupDiagnostics.resolveSafeDbVersion(database)
-                    DatabaseStartupDiagnostics.logStartupQueryStart(openDbVersion)
+            coroutineContext.ensureActive()
+            // Lock order: ioDispatcher -> DB lease -> Room transaction.
+            // withDatabaseOperation stays outside the Room error catch so maintenance rejections propagate.
+            databaseOperationCoordinator.withDatabaseOperation {
+                coroutineContext.ensureActive()
+                DatabaseStartupDiagnostics.beginStartupAttempt()
+                try {
+                    database.withTransaction {
+                        DatabaseStartupDiagnostics.markStartupQueryStarted()
+                        val openDbVersion = DatabaseStartupDiagnostics.resolveSafeDbVersion(database)
+                        DatabaseStartupDiagnostics.logStartupQueryStart(openDbVersion)
 
-                    val business = businessDao.getPrimaryBusiness()
-                    if (business == null) {
-                        DatabaseStartupDiagnostics.logStartupQueryResult(
-                            outcome = "NeedsFullSetup",
-                            hasPrimaryBusiness = false,
-                            hasActiveOwner = false,
-                            safeDbVersion = openDbVersion
-                        )
-                        return@withTransaction StartupSetupStatus.NeedsFullSetup
+                        val business = businessDao.getPrimaryBusiness()
+                        if (business == null) {
+                            DatabaseStartupDiagnostics.logStartupQueryResult(
+                                outcome = "NeedsFullSetup",
+                                hasPrimaryBusiness = false,
+                                hasActiveOwner = false,
+                                safeDbVersion = openDbVersion
+                            )
+                            return@withTransaction StartupSetupStatus.NeedsFullSetup
+                        }
+                        val activeOwner = userDao.getUsersByRoleAndStatus(
+                            businessId = business.id,
+                            role = UserRole.OWNER.name,
+                            status = UserStatus.ACTIVE.name
+                        ).firstOrNull()
+                        if (activeOwner == null) {
+                            DatabaseStartupDiagnostics.logStartupQueryResult(
+                                outcome = "NeedsOwnerSetup",
+                                hasPrimaryBusiness = true,
+                                hasActiveOwner = false,
+                                safeDbVersion = openDbVersion
+                            )
+                            StartupSetupStatus.NeedsOwnerSetup(business.toDomain())
+                        } else {
+                            DatabaseStartupDiagnostics.logStartupQueryResult(
+                                outcome = "Completed",
+                                hasPrimaryBusiness = true,
+                                hasActiveOwner = true,
+                                safeDbVersion = openDbVersion
+                            )
+                            StartupSetupStatus.Completed(
+                                business = business.toDomain(),
+                                owner = activeOwner.toDomain()
+                            )
+                        }
                     }
-                    val activeOwner = userDao.getUsersByRoleAndStatus(
-                        businessId = business.id,
-                        role = UserRole.OWNER.name,
-                        status = UserStatus.ACTIVE.name
-                    ).firstOrNull()
-                    if (activeOwner == null) {
-                        DatabaseStartupDiagnostics.logStartupQueryResult(
-                            outcome = "NeedsOwnerSetup",
-                            hasPrimaryBusiness = true,
-                            hasActiveOwner = false,
-                            safeDbVersion = openDbVersion
-                        )
-                        StartupSetupStatus.NeedsOwnerSetup(business.toDomain())
-                    } else {
-                        DatabaseStartupDiagnostics.logStartupQueryResult(
-                            outcome = "Completed",
-                            hasPrimaryBusiness = true,
-                            hasActiveOwner = true,
-                            safeDbVersion = openDbVersion
-                        )
-                        StartupSetupStatus.Completed(
-                            business = business.toDomain(),
-                            owner = activeOwner.toDomain()
-                        )
-                    }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: DatabaseMaintenanceInProgressException) {
+                    throw e
+                } catch (e: Exception) {
+                    val failedStage = DatabaseStartupDiagnostics.classifyOpenOrQueryFailure(e)
+                    val safeDbVersion = DatabaseStartupDiagnostics.resolveSafeDbVersion(database)
+                    DatabaseStartupDiagnostics.logFailureIfNeeded(
+                        stage = failedStage,
+                        throwable = e,
+                        safeDbVersion = safeDbVersion,
+                        extraContext = "origin=OnboardingRepositoryImpl.checkStartupStatus"
+                    )
+                    StartupSetupStatus.DatabaseError(
+                        message = buildSafeStartupErrorMessage(e),
+                        cause = e
+                    )
                 }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                val failedStage = DatabaseStartupDiagnostics.classifyOpenOrQueryFailure(e)
-                val safeDbVersion = DatabaseStartupDiagnostics.resolveSafeDbVersion(database)
-                DatabaseStartupDiagnostics.logFailureIfNeeded(
-                    stage = failedStage,
-                    throwable = e,
-                    safeDbVersion = safeDbVersion,
-                    extraContext = "origin=OnboardingRepositoryImpl.checkStartupStatus"
-                )
-                StartupSetupStatus.DatabaseError(
-                    message = buildSafeStartupErrorMessage(e),
-                    cause = e
-                )
             }
         }
     }
@@ -179,89 +193,127 @@ class OnboardingRepositoryImpl internal constructor(
         val normalizedAddress = input.businessAddress?.trim()?.takeIf { it.isNotEmpty() }
         val normalizedPhone = input.ownerPhone?.trim()?.takeIf { it.isNotEmpty() }
 
-        return writeMutex.withLock {
-            withContext(ioDispatcher) {
+        // Lock order: ioDispatcher -> DB lease #1 (pre-check) -> PBKDF2 hashing (no DB lease/mutex) -> DB lease #2 -> writeMutex -> Room transaction.
+        return withContext(ioDispatcher) {
+            coroutineContext.ensureActive()
+            val preCheckRejection = databaseOperationCoordinator.withDatabaseOperation {
+                coroutineContext.ensureActive()
                 try {
-                    // Fast check before heavy PBKDF2 hashing; re-checked inside DB transaction below.
                     if (businessDao.getPrimaryBusiness() != null) {
-                        return@withContext InitialSetupResult.BusinessAlreadyExists
-                    }
-
-                    // Hash PIN outside the SQLite write transaction so we do not hold DB locks during KDF.
-                    val hashedPin = pinHasher.hashPin(input.pin)
-
-                    database.withTransaction {
-                        if (businessDao.getPrimaryBusiness() != null) {
-                            return@withTransaction InitialSetupResult.BusinessAlreadyExists
-                        }
-
-                        val nowUtcMillis = utcTimeProvider()
-                        val businessEntity = BusinessEntity(
-                            id = uuidGenerator(),
-                            centralBusinessId = null,
-                            businessName = validatedBusinessName,
-                            ownerName = validatedOwnerName,
-                            ownerPhone = normalizedPhone,
-                            businessAddress = normalizedAddress,
-                            businessStatus = BusinessStatus.ACTIVE.name,
-                            registrationStatus = RegistrationStatus.LOCAL_ONLY.name,
-                            identityVerifiedAt = null,
-                            businessTimezone = validatedTimezone,
-                            createdAt = nowUtcMillis,
-                            updatedAt = nowUtcMillis
-                        )
-                        businessDao.insert(businessEntity)
-
-                        val ownerEntity = UserEntity(
-                            id = uuidGenerator(),
-                            businessId = businessEntity.id,
-                            displayName = businessEntity.ownerName,
-                            phone = businessEntity.ownerPhone,
-                            pinHash = hashedPin.pinHash,
-                            pinSalt = hashedPin.pinSalt,
-                            role = UserRole.OWNER.name,
-                            status = UserStatus.ACTIVE.name,
-                            createdAt = nowUtcMillis,
-                            lastLoginAt = null
-                        )
-                        ownerEntityInserter(ownerEntity)
-
-                        if (database.openHelper.writableDatabase.version >= 10) {
-                            seedDefaultMediumWorkflowInTx(
-                                businessId = businessEntity.id,
-                                ownerId = ownerEntity.id,
-                                nowUtcMillis = nowUtcMillis
-                            )
-                        }
-
-                        if (database.openHelper.writableDatabase.version >= 13) {
-                            seedDefaultOperatingHoursInTx(
-                                businessId = businessEntity.id,
-                                nowUtcMillis = nowUtcMillis
-                            )
-                        }
-
-                        if (database.openHelper.writableDatabase.version >= 14) {
-                            seedDefaultReceiptTemplatesInTx(
-                                businessId = businessEntity.id,
-                                nowUtcMillis = nowUtcMillis
-                            )
-                        }
-
-                        InitialSetupResult.Success(
-                            InitialSetupOutcome(
-                                business = businessEntity.toDomain(),
-                                owner = ownerEntity.toDomain()
-                            )
-                        )
+                        InitialSetupResult.BusinessAlreadyExists
+                    } else {
+                        null
                     }
                 } catch (e: CancellationException) {
+                    throw e
+                } catch (e: DatabaseMaintenanceInProgressException) {
                     throw e
                 } catch (e: Exception) {
                     InitialSetupResult.DatabaseError(
                         message = "Gagal menyimpan data usaha dan akun pemilik secara lokal",
                         cause = e
                     )
+                }
+            }
+            if (preCheckRejection != null) {
+                return@withContext preCheckRejection
+            }
+
+            coroutineContext.ensureActive()
+            // Hash PIN outside any DB lease, mutex, and SQLite write transaction.
+            val hashedPin = try {
+                pinHasher.hashPin(input.pin)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: DatabaseMaintenanceInProgressException) {
+                throw e
+            } catch (e: Exception) {
+                return@withContext InitialSetupResult.DatabaseError(
+                    message = "Gagal menyimpan data usaha dan akun pemilik secara lokal",
+                    cause = e
+                )
+            }
+
+            coroutineContext.ensureActive()
+            databaseOperationCoordinator.withDatabaseOperation {
+                writeMutex.withLock {
+                    coroutineContext.ensureActive()
+                    try {
+                        database.withTransaction {
+                            if (businessDao.getPrimaryBusiness() != null) {
+                                return@withTransaction InitialSetupResult.BusinessAlreadyExists
+                            }
+
+                            val nowUtcMillis = utcTimeProvider()
+                            val businessEntity = BusinessEntity(
+                                id = uuidGenerator(),
+                                centralBusinessId = null,
+                                businessName = validatedBusinessName,
+                                ownerName = validatedOwnerName,
+                                ownerPhone = normalizedPhone,
+                                businessAddress = normalizedAddress,
+                                businessStatus = BusinessStatus.ACTIVE.name,
+                                registrationStatus = RegistrationStatus.LOCAL_ONLY.name,
+                                identityVerifiedAt = null,
+                                businessTimezone = validatedTimezone,
+                                createdAt = nowUtcMillis,
+                                updatedAt = nowUtcMillis
+                            )
+                            businessDao.insert(businessEntity)
+
+                            val ownerEntity = UserEntity(
+                                id = uuidGenerator(),
+                                businessId = businessEntity.id,
+                                displayName = businessEntity.ownerName,
+                                phone = businessEntity.ownerPhone,
+                                pinHash = hashedPin.pinHash,
+                                pinSalt = hashedPin.pinSalt,
+                                role = UserRole.OWNER.name,
+                                status = UserStatus.ACTIVE.name,
+                                createdAt = nowUtcMillis,
+                                lastLoginAt = null
+                            )
+                            ownerEntityInserter(ownerEntity)
+
+                            if (database.openHelper.writableDatabase.version >= 10) {
+                                seedDefaultMediumWorkflowInTx(
+                                    businessId = businessEntity.id,
+                                    ownerId = ownerEntity.id,
+                                    nowUtcMillis = nowUtcMillis
+                                )
+                            }
+
+                            if (database.openHelper.writableDatabase.version >= 13) {
+                                seedDefaultOperatingHoursInTx(
+                                    businessId = businessEntity.id,
+                                    nowUtcMillis = nowUtcMillis
+                                )
+                            }
+
+                            if (database.openHelper.writableDatabase.version >= 14) {
+                                seedDefaultReceiptTemplatesInTx(
+                                    businessId = businessEntity.id,
+                                    nowUtcMillis = nowUtcMillis
+                                )
+                            }
+
+                            InitialSetupResult.Success(
+                                InitialSetupOutcome(
+                                    business = businessEntity.toDomain(),
+                                    owner = ownerEntity.toDomain()
+                                )
+                            )
+                        }
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: DatabaseMaintenanceInProgressException) {
+                        throw e
+                    } catch (e: Exception) {
+                        InitialSetupResult.DatabaseError(
+                            message = "Gagal menyimpan data usaha dan akun pemilik secara lokal",
+                            cause = e
+                        )
+                    }
                 }
             }
         }
@@ -284,11 +336,14 @@ class OnboardingRepositoryImpl internal constructor(
             )
         }
 
-        return writeMutex.withLock {
-            withContext(ioDispatcher) {
+        // Lock order: ioDispatcher -> DB lease #1 (pre-check) -> PBKDF2 hashing (no DB lease/mutex) -> DB lease #2 -> writeMutex -> Room transaction.
+        return withContext(ioDispatcher) {
+            coroutineContext.ensureActive()
+            val preCheckRejection = databaseOperationCoordinator.withDatabaseOperation {
+                coroutineContext.ensureActive()
                 try {
                     val precheckBusiness = businessDao.getPrimaryBusiness()
-                        ?: return@withContext InitialSetupResult.PrimaryBusinessNotFound
+                        ?: return@withDatabaseOperation InitialSetupResult.PrimaryBusinessNotFound
                     if (
                         userDao.countUsersByRoleAndStatus(
                             businessId = precheckBusiness.id,
@@ -296,76 +351,112 @@ class OnboardingRepositoryImpl internal constructor(
                             status = UserStatus.ACTIVE.name
                         ) > 0
                     ) {
-                        return@withContext InitialSetupResult.OwnerAlreadyExists
-                    }
-
-                    val hashedPin = pinHasher.hashPin(input.pin)
-
-                    database.withTransaction {
-                        val existingBusiness = businessDao.getPrimaryBusiness()
-                            ?: return@withTransaction InitialSetupResult.PrimaryBusinessNotFound
-
-                        if (
-                            userDao.countUsersByRoleAndStatus(
-                                businessId = existingBusiness.id,
-                                role = UserRole.OWNER.name,
-                                status = UserStatus.ACTIVE.name
-                            ) > 0
-                        ) {
-                            return@withTransaction InitialSetupResult.OwnerAlreadyExists
-                        }
-
-                        val nowUtcMillis = utcTimeProvider()
-                        val ownerEntity = UserEntity(
-                            id = uuidGenerator(),
-                            businessId = existingBusiness.id,
-                            displayName = existingBusiness.ownerName,
-                            phone = existingBusiness.ownerPhone,
-                            pinHash = hashedPin.pinHash,
-                            pinSalt = hashedPin.pinSalt,
-                            role = UserRole.OWNER.name,
-                            status = UserStatus.ACTIVE.name,
-                            createdAt = nowUtcMillis,
-                            lastLoginAt = null
-                        )
-                        ownerEntityInserter(ownerEntity)
-
-                        if (database.openHelper.writableDatabase.version >= 10) {
-                            seedDefaultMediumWorkflowInTx(
-                                businessId = existingBusiness.id,
-                                ownerId = ownerEntity.id,
-                                nowUtcMillis = nowUtcMillis
-                            )
-                        }
-
-                        if (database.openHelper.writableDatabase.version >= 13) {
-                            seedDefaultOperatingHoursInTx(
-                                businessId = existingBusiness.id,
-                                nowUtcMillis = nowUtcMillis
-                            )
-                        }
-
-                        if (database.openHelper.writableDatabase.version >= 14) {
-                            seedDefaultReceiptTemplatesInTx(
-                                businessId = existingBusiness.id,
-                                nowUtcMillis = nowUtcMillis
-                            )
-                        }
-
-                        InitialSetupResult.Success(
-                            InitialSetupOutcome(
-                                business = existingBusiness.toDomain(),
-                                owner = ownerEntity.toDomain()
-                            )
-                        )
+                        InitialSetupResult.OwnerAlreadyExists
+                    } else {
+                        null
                     }
                 } catch (e: CancellationException) {
+                    throw e
+                } catch (e: DatabaseMaintenanceInProgressException) {
                     throw e
                 } catch (e: Exception) {
                     InitialSetupResult.DatabaseError(
                         message = "Gagal menyimpan akun pemilik usaha lokal",
                         cause = e
                     )
+                }
+            }
+            if (preCheckRejection != null) {
+                return@withContext preCheckRejection
+            }
+
+            coroutineContext.ensureActive()
+            val hashedPin = try {
+                pinHasher.hashPin(input.pin)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: DatabaseMaintenanceInProgressException) {
+                throw e
+            } catch (e: Exception) {
+                return@withContext InitialSetupResult.DatabaseError(
+                    message = "Gagal menyimpan akun pemilik usaha lokal",
+                    cause = e
+                )
+            }
+
+            coroutineContext.ensureActive()
+            databaseOperationCoordinator.withDatabaseOperation {
+                writeMutex.withLock {
+                    coroutineContext.ensureActive()
+                    try {
+                        database.withTransaction {
+                            val existingBusiness = businessDao.getPrimaryBusiness()
+                                ?: return@withTransaction InitialSetupResult.PrimaryBusinessNotFound
+
+                            if (
+                                userDao.countUsersByRoleAndStatus(
+                                    businessId = existingBusiness.id,
+                                    role = UserRole.OWNER.name,
+                                    status = UserStatus.ACTIVE.name
+                                ) > 0
+                            ) {
+                                return@withTransaction InitialSetupResult.OwnerAlreadyExists
+                            }
+
+                            val nowUtcMillis = utcTimeProvider()
+                            val ownerEntity = UserEntity(
+                                id = uuidGenerator(),
+                                businessId = existingBusiness.id,
+                                displayName = existingBusiness.ownerName,
+                                phone = existingBusiness.ownerPhone,
+                                pinHash = hashedPin.pinHash,
+                                pinSalt = hashedPin.pinSalt,
+                                role = UserRole.OWNER.name,
+                                status = UserStatus.ACTIVE.name,
+                                createdAt = nowUtcMillis,
+                                lastLoginAt = null
+                            )
+                            ownerEntityInserter(ownerEntity)
+
+                            if (database.openHelper.writableDatabase.version >= 10) {
+                                seedDefaultMediumWorkflowInTx(
+                                    businessId = existingBusiness.id,
+                                    ownerId = ownerEntity.id,
+                                    nowUtcMillis = nowUtcMillis
+                                )
+                            }
+
+                            if (database.openHelper.writableDatabase.version >= 13) {
+                                seedDefaultOperatingHoursInTx(
+                                    businessId = existingBusiness.id,
+                                    nowUtcMillis = nowUtcMillis
+                                )
+                            }
+
+                            if (database.openHelper.writableDatabase.version >= 14) {
+                                seedDefaultReceiptTemplatesInTx(
+                                    businessId = existingBusiness.id,
+                                    nowUtcMillis = nowUtcMillis
+                                )
+                            }
+
+                            InitialSetupResult.Success(
+                                InitialSetupOutcome(
+                                    business = existingBusiness.toDomain(),
+                                    owner = ownerEntity.toDomain()
+                                )
+                            )
+                        }
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: DatabaseMaintenanceInProgressException) {
+                        throw e
+                    } catch (e: Exception) {
+                        InitialSetupResult.DatabaseError(
+                            message = "Gagal menyimpan akun pemilik usaha lokal",
+                            cause = e
+                        )
+                    }
                 }
             }
         }
@@ -376,60 +467,85 @@ class OnboardingRepositoryImpl internal constructor(
             return OwnerPinAuthResult.InvalidPinFormat
         }
 
-        return authMutex.withLock {
-            withContext(ioDispatcher) {
-                try {
-                    val snapshot = database.withTransaction {
-                        val business = businessDao.getPrimaryBusiness()
-                            ?: return@withTransaction null to null
-                        val activeOwner = userDao.getUsersByRoleAndStatus(
-                            businessId = business.id,
-                            role = UserRole.OWNER.name,
-                            status = UserStatus.ACTIVE.name
-                        ).firstOrNull()
-                        business to activeOwner
+        // Lock order: ioDispatcher -> DB lease -> authMutex -> Room transaction; PBKDF2 verify runs outside DB lease and mutex.
+        return withContext(ioDispatcher) {
+            coroutineContext.ensureActive()
+            val snapshotResult = databaseOperationCoordinator.withDatabaseOperation {
+                authMutex.withLock {
+                    coroutineContext.ensureActive()
+                    try {
+                        val loaded = database.withTransaction {
+                            val business = businessDao.getPrimaryBusiness()
+                                ?: return@withTransaction null to null
+                            val activeOwner = userDao.getUsersByRoleAndStatus(
+                                businessId = business.id,
+                                role = UserRole.OWNER.name,
+                                status = UserStatus.ACTIVE.name
+                            ).firstOrNull()
+                            business to activeOwner
+                        }
+                        OwnerPinSnapshotResult.Loaded(loaded.first, loaded.second)
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: DatabaseMaintenanceInProgressException) {
+                        throw e
+                    } catch (e: Exception) {
+                        OwnerPinSnapshotResult.Failed(e)
                     }
-
-                    val businessEntity = snapshot.first
-                        ?: return@withContext OwnerPinAuthResult.PrimaryBusinessNotFound
-                    val ownerEntity = snapshot.second
-                        ?: return@withContext OwnerPinAuthResult.ActiveOwnerNotFound
-
-                    if (UserStatus.fromStorage(ownerEntity.status) != UserStatus.ACTIVE) {
-                        return@withContext OwnerPinAuthResult.UserInactive
-                    }
-
-                    when (
-                        pinHasher.verifyPin(
-                            pin = pin,
-                            storedPinHash = ownerEntity.pinHash,
-                            storedPinSalt = ownerEntity.pinSalt
-                        )
-                    ) {
-                        PinHashVerificationOutcome.Match -> {
-                            OwnerPinAuthResult.Verified(
-                                business = businessEntity.toDomain(),
-                                owner = ownerEntity.toDomain()
-                            )
-                        }
-                        PinHashVerificationOutcome.Mismatch -> {
-                            OwnerPinAuthResult.InvalidCredentials
-                        }
-                        PinHashVerificationOutcome.ReauthenticationUpgradeRequired -> {
-                            OwnerPinAuthResult.ReauthenticationUpgradeRequired
-                        }
-                        PinHashVerificationOutcome.UnrecognizedFormat -> {
-                            OwnerPinAuthResult.UnrecognizedHashFormat
-                        }
-                    }
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    OwnerPinAuthResult.DatabaseError(
-                        message = "Gagal memverifikasi PIN pemilik dari database lokal",
-                        cause = e
-                    )
                 }
+            }
+
+            val snapshot = when (snapshotResult) {
+                is OwnerPinSnapshotResult.Loaded -> snapshotResult
+                is OwnerPinSnapshotResult.Failed -> return@withContext OwnerPinAuthResult.DatabaseError(
+                    message = "Gagal memverifikasi PIN pemilik dari database lokal",
+                    cause = snapshotResult.cause
+                )
+            }
+
+            val businessEntity = snapshot.business
+                ?: return@withContext OwnerPinAuthResult.PrimaryBusinessNotFound
+            val ownerEntity = snapshot.owner
+                ?: return@withContext OwnerPinAuthResult.ActiveOwnerNotFound
+
+            if (UserStatus.fromStorage(ownerEntity.status) != UserStatus.ACTIVE) {
+                return@withContext OwnerPinAuthResult.UserInactive
+            }
+
+            coroutineContext.ensureActive()
+            try {
+                when (
+                    pinHasher.verifyPin(
+                        pin = pin,
+                        storedPinHash = ownerEntity.pinHash,
+                        storedPinSalt = ownerEntity.pinSalt
+                    )
+                ) {
+                    PinHashVerificationOutcome.Match -> {
+                        OwnerPinAuthResult.Verified(
+                            business = businessEntity.toDomain(),
+                            owner = ownerEntity.toDomain()
+                        )
+                    }
+                    PinHashVerificationOutcome.Mismatch -> {
+                        OwnerPinAuthResult.InvalidCredentials
+                    }
+                    PinHashVerificationOutcome.ReauthenticationUpgradeRequired -> {
+                        OwnerPinAuthResult.ReauthenticationUpgradeRequired
+                    }
+                    PinHashVerificationOutcome.UnrecognizedFormat -> {
+                        OwnerPinAuthResult.UnrecognizedHashFormat
+                    }
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: DatabaseMaintenanceInProgressException) {
+                throw e
+            } catch (e: Exception) {
+                OwnerPinAuthResult.DatabaseError(
+                    message = "Gagal memverifikasi PIN pemilik dari database lokal",
+                    cause = e
+                )
             }
         }
     }
@@ -512,5 +628,10 @@ class OnboardingRepositoryImpl internal constructor(
             lastLoginAt = lastLoginAt,
             mustChangePin = mustChangePin == 1
         )
+    }
+
+    private sealed interface OwnerPinSnapshotResult {
+        data class Loaded(val business: BusinessEntity?, val owner: UserEntity?) : OwnerPinSnapshotResult
+        data class Failed(val cause: Exception) : OwnerPinSnapshotResult
     }
 }

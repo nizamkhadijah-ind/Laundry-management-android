@@ -118,7 +118,8 @@ class BusinessSettingsRepositoryAndOperatingHoursTest {
             database = db,
             pinHasher = hasher,
             ioDispatcher = Dispatchers.IO,
-            utcTimeProvider = { clock.get() }
+            utcTimeProvider = { clock.get() },
+            databaseOperationCoordinator = DatabaseOperationCoordinator(isMainThread = { false })
         )
         val setup = onboardingRepo.submitInitialSetup(
             InitialSetupInput(
@@ -191,7 +192,8 @@ class BusinessSettingsRepositoryAndOperatingHoursTest {
                     database = db1,
                     pinHasher = PinHasher.createForTesting(defaultIterations = 10_000, minAllowedIterations = 10_000),
                     ioDispatcher = Dispatchers.IO,
-                    utcTimeProvider = { clock.get() }
+                    utcTimeProvider = { clock.get() },
+                    databaseOperationCoordinator = DatabaseOperationCoordinator(isMainThread = { false })
                 )
                 val res = repo1.submitInitialSetup(
                     InitialSetupInput(
@@ -266,7 +268,8 @@ class BusinessSettingsRepositoryAndOperatingHoursTest {
                     database = db2,
                     pinHasher = PinHasher.createForTesting(defaultIterations = 10_000, minAllowedIterations = 10_000),
                     ioDispatcher = Dispatchers.IO,
-                    utcTimeProvider = { clock.get() }
+                    utcTimeProvider = { clock.get() },
+                    databaseOperationCoordinator = DatabaseOperationCoordinator(isMainThread = { false })
                 )
                 val res2 = repo2.completeOwnerSetupForExistingBusiness(
                     CompleteOwnerSetupInput(pin = "123456", confirmPin = "123456")

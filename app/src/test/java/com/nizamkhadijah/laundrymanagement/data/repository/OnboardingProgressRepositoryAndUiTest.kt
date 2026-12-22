@@ -127,7 +127,7 @@ class OnboardingProgressRepositoryAndUiTest {
                 .build()
             val installStore = InMemoryInstallationIdentityStore { "dddddddd-dddd-4ddd-8ddd-dddddddddddd" }
             val timeProvider = { utcClock.getAndIncrement() }
-            onboardingRepo = OnboardingRepositoryImpl(db, hasher, Dispatchers.IO, timeProvider)
+            onboardingRepo = OnboardingRepositoryImpl(db, hasher, Dispatchers.IO, timeProvider, databaseOperationCoordinator = DatabaseOperationCoordinator(isMainThread = { false }))
             deviceRepo = DeviceRepositoryImpl(
                 database = db,
                 installationIdentityStore = installStore,
@@ -179,7 +179,7 @@ class OnboardingProgressRepositoryAndUiTest {
         val hasher = PinHasher.createForTesting(defaultIterations = 10_000, minAllowedIterations = 10_000)
         val sessionStore = ProcessAuthSessionStore()
         val installStore = InMemoryInstallationIdentityStore { "dddddddd-dddd-4ddd-8ddd-dddddddddddd" }
-        val onboardingRepo = OnboardingRepositoryImpl(db, hasher, Dispatchers.IO, timeProvider)
+        val onboardingRepo = OnboardingRepositoryImpl(db, hasher, Dispatchers.IO, timeProvider, databaseOperationCoordinator = DatabaseOperationCoordinator(isMainThread = { false }))
         val deviceRepo = DeviceRepositoryImpl(
             database = db,
             installationIdentityStore = installStore,

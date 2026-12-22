@@ -74,7 +74,8 @@ class OnboardingRepositoryTransactionTest {
             database = database,
             pinHasher = pinHasher,
             ioDispatcher = Dispatchers.IO,
-            utcTimeProvider = { clockMillis.get() }
+            utcTimeProvider = { clockMillis.get() },
+            databaseOperationCoordinator = DatabaseOperationCoordinator(isMainThread = { false })
         )
     }
 
@@ -214,7 +215,8 @@ class OnboardingRepositoryTransactionTest {
             utcTimeProvider = { clockMillis.get() },
             ownerEntityInserter = {
                 throw SQLiteException("Simulasi kegagalan insert OWNER")
-            }
+            },
+            databaseOperationCoordinator = DatabaseOperationCoordinator(isMainThread = { false })
         )
 
         val result = failingRepository.submitInitialSetup(
@@ -248,12 +250,14 @@ class OnboardingRepositoryTransactionTest {
             val repoA = OnboardingRepositoryImpl(
                 database = sharedDb,
                 pinHasher = pinHasher,
-                ioDispatcher = Dispatchers.IO
+                ioDispatcher = Dispatchers.IO,
+                databaseOperationCoordinator = DatabaseOperationCoordinator(isMainThread = { false })
             )
             val repoB = OnboardingRepositoryImpl(
                 database = sharedDb,
                 pinHasher = pinHasher,
-                ioDispatcher = Dispatchers.IO
+                ioDispatcher = Dispatchers.IO,
+                databaseOperationCoordinator = DatabaseOperationCoordinator(isMainThread = { false })
             )
 
             val input = InitialSetupInput(

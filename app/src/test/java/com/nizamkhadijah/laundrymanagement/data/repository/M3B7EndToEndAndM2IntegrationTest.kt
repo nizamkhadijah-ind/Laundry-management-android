@@ -240,7 +240,8 @@ class M3B7EndToEndAndM2IntegrationTest {
             database = db,
             pinHasher = pinHasher,
             ioDispatcher = testDispatcher,
-            utcTimeProvider = { clockMillis.get() }
+            utcTimeProvider = { clockMillis.get() },
+            databaseOperationCoordinator = DatabaseOperationCoordinator(isMainThread = { false })
         )
         val setup = onboardingRepo.submitInitialSetup(
             InitialSetupInput(

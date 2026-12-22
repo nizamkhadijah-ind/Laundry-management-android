@@ -145,7 +145,7 @@ class EmployeeRegistrationAndPinChangeTest {
         val hasher = PinHasher.createForTesting(defaultIterations = 10_000, minAllowedIterations = 10_000)
         val sessionStore = ProcessAuthSessionStore()
         val installStore = InMemoryInstallationIdentityStore { "cccccccc-cccc-4ccc-8ccc-cccccccccccc" }
-        val onboardingRepo = OnboardingRepositoryImpl(db, hasher, Dispatchers.IO, timeProvider)
+        val onboardingRepo = OnboardingRepositoryImpl(db, hasher, Dispatchers.IO, timeProvider, databaseOperationCoordinator = DatabaseOperationCoordinator(isMainThread = { false }))
         val deviceRepo = DeviceRepositoryImpl(
             database = db,
             installationIdentityStore = installStore,

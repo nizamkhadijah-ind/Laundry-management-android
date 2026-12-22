@@ -148,7 +148,7 @@ class AutoLockAndSessionUiTest {
                 val coordinator = AppLockCoordinator(monotonicClockMillis = { monoClock.get() })
                 val fakeScheduler = FakeIdleTimerScheduler()
 
-                val onboardingRepo = OnboardingRepositoryImpl(db, fastHasher, Dispatchers.IO)
+                val onboardingRepo = OnboardingRepositoryImpl(db, fastHasher, Dispatchers.IO, databaseOperationCoordinator = DatabaseOperationCoordinator(isMainThread = { false }))
                 val deviceRepo = DeviceRepositoryImpl(
                     database = db,
                     installationIdentityStore = installStore,
@@ -365,7 +365,7 @@ class AutoLockAndSessionUiTest {
                 val coordinator = AppLockCoordinator(monotonicClockMillis = { monoClock.get() })
                 val fakeScheduler = FakeIdleTimerScheduler()
 
-                val onboardingRepo = OnboardingRepositoryImpl(db, fastHasher, Dispatchers.IO)
+                val onboardingRepo = OnboardingRepositoryImpl(db, fastHasher, Dispatchers.IO, databaseOperationCoordinator = DatabaseOperationCoordinator(isMainThread = { false }))
                 val deviceRepo = DeviceRepositoryImpl(
                     database = db,
                     installationIdentityStore = installStore,

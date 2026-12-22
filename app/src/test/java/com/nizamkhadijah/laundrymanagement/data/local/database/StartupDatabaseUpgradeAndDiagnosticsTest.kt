@@ -71,7 +71,8 @@ class StartupDatabaseUpgradeAndDiagnosticsTest {
         val db = AppDatabase.getInstance(context)
         val repo = OnboardingRepositoryImpl(
             database = db,
-            ioDispatcher = Dispatchers.IO
+            ioDispatcher = Dispatchers.IO,
+            databaseOperationCoordinator = DatabaseOperationCoordinator(isMainThread = { false })
         )
         val vm = OnboardingViewModel(onboardingRepository = repo)
         awaitCondition { vm.startupState.value is StartupUiState.NeedsFullSetup }
@@ -99,7 +100,8 @@ class StartupDatabaseUpgradeAndDiagnosticsTest {
             val db = AppDatabase.getInstance(context)
             val repo = OnboardingRepositoryImpl(
                 database = db,
-                ioDispatcher = Dispatchers.IO
+                ioDispatcher = Dispatchers.IO,
+                databaseOperationCoordinator = DatabaseOperationCoordinator(isMainThread = { false })
             )
             val status = repo.checkStartupStatus()
             assertEquals(
@@ -139,7 +141,8 @@ class StartupDatabaseUpgradeAndDiagnosticsTest {
             val repo = OnboardingRepositoryImpl(
                 database = db,
                 pinHasher = hasher,
-                ioDispatcher = Dispatchers.IO
+                ioDispatcher = Dispatchers.IO,
+                databaseOperationCoordinator = DatabaseOperationCoordinator(isMainThread = { false })
             )
             val status = repo.checkStartupStatus()
             if (fromVersion == 1) {
@@ -184,7 +187,8 @@ class StartupDatabaseUpgradeAndDiagnosticsTest {
         val repo = OnboardingRepositoryImpl(
             database = db,
             pinHasher = hasher,
-            ioDispatcher = Dispatchers.IO
+            ioDispatcher = Dispatchers.IO,
+            databaseOperationCoordinator = DatabaseOperationCoordinator(isMainThread = { false })
         )
         val vm = OnboardingViewModel(onboardingRepository = repo)
         awaitCondition { vm.startupState.value is StartupUiState.Error }
@@ -237,7 +241,8 @@ class StartupDatabaseUpgradeAndDiagnosticsTest {
         val recoveredRepo = OnboardingRepositoryImpl(
             database = recoveredDb,
             pinHasher = hasher,
-            ioDispatcher = Dispatchers.IO
+            ioDispatcher = Dispatchers.IO,
+            databaseOperationCoordinator = DatabaseOperationCoordinator(isMainThread = { false })
         )
         val retryVm = OnboardingViewModel(onboardingRepository = recoveredRepo, autoLoad = false)
         retryVm.loadStartupStatus()
@@ -325,7 +330,8 @@ class StartupDatabaseUpgradeAndDiagnosticsTest {
         val repo = OnboardingRepositoryImpl(
             database = db,
             pinHasher = hasher,
-            ioDispatcher = Dispatchers.IO
+            ioDispatcher = Dispatchers.IO,
+            databaseOperationCoordinator = DatabaseOperationCoordinator(isMainThread = { false })
         )
 
         repo.submitInitialSetup(

@@ -221,7 +221,8 @@ class OnboardingViewModelAndStartupUiTest {
             val onboardingRepo = OnboardingRepositoryImpl(
                 database = db,
                 pinHasher = fastHasher,
-                ioDispatcher = Dispatchers.IO
+                ioDispatcher = Dispatchers.IO,
+                databaseOperationCoordinator = DatabaseOperationCoordinator(isMainThread = { false })
             )
             val viewModel = OnboardingViewModel(onboardingRepository = onboardingRepo)
             awaitCondition { viewModel.startupState.value is StartupUiState.NeedsFullSetup }
@@ -284,7 +285,8 @@ class OnboardingViewModelAndStartupUiTest {
             val onboardingRepo = OnboardingRepositoryImpl(
                 database = db,
                 pinHasher = fastHasher,
-                ioDispatcher = Dispatchers.IO
+                ioDispatcher = Dispatchers.IO,
+                databaseOperationCoordinator = DatabaseOperationCoordinator(isMainThread = { false })
             )
             val viewModel = OnboardingViewModel(onboardingRepository = onboardingRepo)
             awaitCondition { viewModel.startupState.value is StartupUiState.NeedsOwnerSetup }

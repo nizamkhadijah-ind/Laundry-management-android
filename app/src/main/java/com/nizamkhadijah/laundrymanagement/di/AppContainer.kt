@@ -256,7 +256,8 @@ class AppContainer(context: Context) {
     val onboardingRepository: OnboardingRepository by lazy {
         OnboardingRepositoryImpl(
             database = database,
-            pinHasher = pinHasher
+            pinHasher = pinHasher,
+            databaseOperationCoordinator = databaseOperationCoordinator
         )
     }
 

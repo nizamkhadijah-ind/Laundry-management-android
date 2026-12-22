@@ -117,7 +117,8 @@ class AttachmentStorageAndReceiptRepositoryTest {
             database = db,
             pinHasher = hasher,
             ioDispatcher = Dispatchers.IO,
-            utcTimeProvider = { clock.get() }
+            utcTimeProvider = { clock.get() },
+            databaseOperationCoordinator = DatabaseOperationCoordinator(isMainThread = { false })
         )
         val setup = onboardingRepo.submitInitialSetup(
             InitialSetupInput(
@@ -364,7 +365,8 @@ class AttachmentStorageAndReceiptRepositoryTest {
                     database = db1,
                     pinHasher = PinHasher.createForTesting(defaultIterations = 10_000, minAllowedIterations = 10_000),
                     ioDispatcher = Dispatchers.IO,
-                    utcTimeProvider = { clock.get() }
+                    utcTimeProvider = { clock.get() },
+                    databaseOperationCoordinator = DatabaseOperationCoordinator(isMainThread = { false })
                 )
                 val res = onboarding.submitInitialSetup(
                     InitialSetupInput(

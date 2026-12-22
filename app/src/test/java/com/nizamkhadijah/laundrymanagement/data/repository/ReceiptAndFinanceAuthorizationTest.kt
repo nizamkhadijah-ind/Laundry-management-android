@@ -100,7 +100,8 @@ class ReceiptAndFinanceAuthorizationTest {
                 database = db,
                 pinHasher = hasher,
                 ioDispatcher = Dispatchers.IO,
-                utcTimeProvider = { clock.get() }
+                utcTimeProvider = { clock.get() },
+                databaseOperationCoordinator = DatabaseOperationCoordinator(isMainThread = { false })
             )
             val setup = onboardingRepo.submitInitialSetup(
                 InitialSetupInput(

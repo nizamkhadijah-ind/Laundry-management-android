@@ -139,7 +139,7 @@ class EmployeeProfilePermissionsAndResetPinTest {
         val hasher = PinHasher.createForTesting(defaultIterations = 10_000, minAllowedIterations = 10_000)
         val sessionStore = ProcessAuthSessionStore()
         val installStore = InMemoryInstallationIdentityStore { "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee" }
-        val onboardingRepo = OnboardingRepositoryImpl(db, hasher, Dispatchers.IO, timeProvider)
+        val onboardingRepo = OnboardingRepositoryImpl(db, hasher, Dispatchers.IO, timeProvider, databaseOperationCoordinator = DatabaseOperationCoordinator(isMainThread = { false }))
         val deviceRepo = DeviceRepositoryImpl(
             database = db,
             installationIdentityStore = installStore,

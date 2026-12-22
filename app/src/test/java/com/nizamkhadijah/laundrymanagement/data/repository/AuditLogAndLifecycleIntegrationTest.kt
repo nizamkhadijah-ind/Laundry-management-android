@@ -97,7 +97,7 @@ class AuditLogAndLifecycleIntegrationTest {
         val clock = AtomicLong(1_735_689_600_000L)
         val hasher = PinHasher.createForTesting(defaultIterations = 10_000, minAllowedIterations = 10_000)
         val sessionStore = ProcessAuthSessionStore()
-        val onboardingRepo = OnboardingRepositoryImpl(db, hasher, Dispatchers.IO, { clock.getAndIncrement() })
+        val onboardingRepo = OnboardingRepositoryImpl(db, hasher, Dispatchers.IO, { clock.getAndIncrement() }, databaseOperationCoordinator = DatabaseOperationCoordinator(isMainThread = { false }))
         val deviceRepo = DeviceRepositoryImpl(
             database = db,
             installationIdentityStore = InMemoryInstallStore(),
