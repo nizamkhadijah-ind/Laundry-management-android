@@ -20,7 +20,7 @@ import java.util.concurrent.atomic.AtomicReference
 internal object DatabaseStartupDiagnostics {
 
     const val TAG = "ZamiraDatabaseStartup"
-    const val TARGET_DATABASE_VERSION = 14
+    const val TARGET_DATABASE_VERSION = 15
 
     enum class Stage {
         DATABASE_INITIALIZATION,

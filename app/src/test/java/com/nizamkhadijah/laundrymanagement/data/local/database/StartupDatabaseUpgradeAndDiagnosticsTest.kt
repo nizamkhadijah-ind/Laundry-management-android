@@ -112,7 +112,7 @@ class StartupDatabaseUpgradeAndDiagnosticsTest {
 
             val logs = startupLogs()
             assertTrue(logs.any { it.msg.contains("[STAGE=MIGRATION]") && it.msg.contains("action=success") })
-            assertTrue(logs.any { it.msg.contains("[STAGE=DATABASE_OPEN]") && it.msg.contains("dbVersion=14") })
+            assertTrue(logs.any { it.msg.contains("[STAGE=DATABASE_OPEN]") && it.msg.contains("dbVersion=15") })
             assertTrue(logs.any { it.msg.contains("[STAGE=ROOM_SCHEMA_VALIDATION]") })
             assertTrue(logs.any { it.msg.contains("[STAGE=DATABASE_CALLBACK]") })
 
@@ -156,8 +156,8 @@ class StartupDatabaseUpgradeAndDiagnosticsTest {
             }
 
             val logs = startupLogs()
-            assertTrue(logs.any { it.msg.contains("[STAGE=MIGRATION]") && it.msg.contains("toVersion=14") })
-            assertTrue(logs.any { it.msg.contains("[STAGE=DATABASE_OPEN]") && it.msg.contains("dbVersion=14") })
+            assertTrue(logs.any { it.msg.contains("[STAGE=MIGRATION]") && it.msg.contains("toVersion=15") })
+            assertTrue(logs.any { it.msg.contains("[STAGE=DATABASE_OPEN]") && it.msg.contains("dbVersion=15") })
             assertTrue(logs.any { it.msg.contains("[STAGE=DATABASE_CALLBACK]") && it.msg.contains("action=success") })
 
             AppDatabase.resetInstanceForTesting()
@@ -359,7 +359,7 @@ class StartupDatabaseUpgradeAndDiagnosticsTest {
         DatabaseStartupDiagnostics.logFailure(
             stage = DatabaseStartupDiagnostics.Stage.STARTUP_QUERY,
             throwable = leakyException,
-            safeDbVersion = 14
+            safeDbVersion = 15
         )
 
         val allStartupMessages = startupLogs().joinToString("\n") { it.msg }

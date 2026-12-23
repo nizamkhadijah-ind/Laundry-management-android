@@ -426,6 +426,7 @@ class HistoricalV12AppDatabase_Impl : HistoricalV12AppDatabase() {
     override fun receiptTemplateDao(): ReceiptTemplateDao = error("receiptTemplateDao is not available in HistoricalV12AppDatabase")
     override fun receiptTemplateVersionDao(): ReceiptTemplateVersionDao = error("receiptTemplateVersionDao is not available in HistoricalV12AppDatabase")
     override fun receiptDocumentDao(): ReceiptDocumentDao = error("receiptDocumentDao is not available in HistoricalV12AppDatabase")
+    override fun backupJobDao(): com.nizamkhadijah.laundrymanagement.data.local.dao.BackupJobDao = error("backupJobDao is not available in HistoricalV12AppDatabase")
     override fun customerDepositTransferDao(): CustomerDepositTransferDao = error("customerDepositTransferDao is not available in HistoricalV12AppDatabase")
     override fun financialAccountDao(): FinancialAccountDao = error("financialAccountDao is not available in HistoricalV12AppDatabase")
     override fun paymentMethodDao(): PaymentMethodDao = error("paymentMethodDao is not available in HistoricalV12AppDatabase")

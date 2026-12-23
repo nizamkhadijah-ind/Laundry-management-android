@@ -8,10 +8,13 @@ import com.nizamkhadijah.laundrymanagement.data.local.database.DatabaseMaintenan
 import com.nizamkhadijah.laundrymanagement.data.local.database.DatabaseOperationCoordinator
 import com.nizamkhadijah.laundrymanagement.domain.backup.BackupExecutionResult
 import com.nizamkhadijah.laundrymanagement.domain.backup.BackupJobRecord
+import com.nizamkhadijah.laundrymanagement.domain.backup.BackupKdfBenchmark
 import com.nizamkhadijah.laundrymanagement.domain.backup.BackupProgress
 import com.nizamkhadijah.laundrymanagement.domain.backup.BackupStage
 import com.nizamkhadijah.laundrymanagement.domain.backup.EncryptedBackupArchiveCodec
 import com.nizamkhadijah.laundrymanagement.domain.backup.FullBackupRepository
+import com.nizamkhadijah.laundrymanagement.domain.backup.KdfCalibrationReport
+import com.nizamkhadijah.laundrymanagement.domain.backup.SafVerificationStatus
 import com.nizamkhadijah.laundrymanagement.domain.model.User
 import com.nizamkhadijah.laundrymanagement.domain.model.UserRole
 import com.nizamkhadijah.laundrymanagement.domain.model.UserStatus
@@ -20,17 +23,22 @@ import java.util.Arrays
 import java.util.Date
 import java.util.Locale
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 data class BackupSuccessFeedback(
     val archiveSizeBytes: Long,
     val attachmentCount: Int,
-    val completedAtUtcMillis: Long
+    val completedAtUtcMillis: Long,
+    val safVerificationStatus: SafVerificationStatus = SafVerificationStatus.VERIFIED_RE_READ,
+    val safVerificationDetail: String? = null
 )
 
 data class BackupUiState(
@@ -45,18 +53,24 @@ data class BackupUiState(
     val validationError: String? = null,
     val feedbackSuccess: BackupSuccessFeedback? = null,
     val feedbackError: String? = null,
-    val wasSafPickerCancelled: Boolean = false
+    val wasSafPickerCancelled: Boolean = false,
+    val isKdfBenchmarkRunning: Boolean = false,
+    val kdfBenchmarkReport: KdfCalibrationReport? = null,
+    val kdfBenchmarkError: String? = null
 )
 
 class BackupViewModel(
     private val fullBackupRepositoryProvider: () -> FullBackupRepository?,
-    private val databaseOperationCoordinatorProvider: () -> DatabaseOperationCoordinator? = { null }
+    private val databaseOperationCoordinatorProvider: () -> DatabaseOperationCoordinator? = { null },
+    private val kdfBenchmarkRunner: () -> KdfCalibrationReport = { BackupKdfBenchmark.calibrate() },
+    private val benchmarkDispatcher: CoroutineDispatcher = Dispatchers.Default
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(BackupUiState())
     val uiState: StateFlow<BackupUiState> = _uiState.asStateFlow()
 
     private var activeBackupJob: Job? = null
+    private var activeBenchmarkJob: Job? = null
 
     init {
         fullBackupRepositoryProvider()?.let { repo ->
@@ -263,7 +277,9 @@ class BackupViewModel(
                                     archiveSizeBytes = result.archiveSizeBytes,
                                     attachmentCount = result.manifest.attachments.size,
                                     completedAtUtcMillis = result.job.finishedAtUtcMillis
-                                        ?: System.currentTimeMillis()
+                                        ?: System.currentTimeMillis(),
+                                    safVerificationStatus = result.safVerificationStatus,
+                                    safVerificationDetail = result.safVerificationDetail
                                 ),
                                 feedbackError = null
                             )
@@ -301,9 +317,54 @@ class BackupViewModel(
         }
     }
 
+    fun runKdfBenchmark(activeUser: User?) {
+        val isActiveOwner = activeUser?.role == UserRole.OWNER && activeUser.status == UserStatus.ACTIVE
+        if (!isActiveOwner) {
+            _uiState.update {
+                it.copy(
+                    kdfBenchmarkError = "Uji kalibrasi KDF hanya tersedia untuk akun Pemilik (Owner) aktif."
+                )
+            }
+            return
+        }
+        if (_uiState.value.isKdfBenchmarkRunning || _uiState.value.isRunning) return
+
+        _uiState.update {
+            it.copy(
+                isKdfBenchmarkRunning = true,
+                kdfBenchmarkError = null
+            )
+        }
+        activeBenchmarkJob = viewModelScope.launch {
+            try {
+                val report = withContext(benchmarkDispatcher) {
+                    kdfBenchmarkRunner()
+                }
+                _uiState.update {
+                    it.copy(
+                        isKdfBenchmarkRunning = false,
+                        kdfBenchmarkReport = report,
+                        kdfBenchmarkError = report.abortedError
+                    )
+                }
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (t: Throwable) {
+                _uiState.update {
+                    it.copy(
+                        isKdfBenchmarkRunning = false,
+                        kdfBenchmarkError = t.message ?: "Gagal menjalankan kalibrasi KDF."
+                    )
+                }
+            }
+        }
+    }
+
     fun resetForSessionChange() {
         activeBackupJob?.cancel()
         activeBackupJob = null
+        activeBenchmarkJob?.cancel()
+        activeBenchmarkJob = null
         _uiState.update { current ->
             current.copy(
                 isOpen = false,
@@ -314,7 +375,10 @@ class BackupViewModel(
                 validationError = null,
                 feedbackSuccess = null,
                 feedbackError = null,
-                wasSafPickerCancelled = false
+                wasSafPickerCancelled = false,
+                isKdfBenchmarkRunning = false,
+                kdfBenchmarkReport = null,
+                kdfBenchmarkError = null
             )
         }
     }

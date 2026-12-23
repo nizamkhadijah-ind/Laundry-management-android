@@ -534,7 +534,11 @@ class AppContainer(context: Context) {
     }
 
     val backupJobLedgerStore: BackupJobLedgerStore by lazy {
-        BackupJobLedgerStore(dataStore = backupDataStore)
+        BackupJobLedgerStore(
+            database = database,
+            databaseOperationCoordinator = databaseOperationCoordinator,
+            dataStore = backupDataStore
+        )
     }
 
     val fullBackupRepository: FullBackupRepository by lazy {

@@ -916,7 +916,10 @@ class MainActivity : ComponentActivity() {
                                     onSafExportUriSelected = { uri ->
                                         backupViewModel.onSafExportUriResult(uri, currentStartup.activeUser)
                                     },
-                                    onDismissFeedback = backupViewModel::dismissFeedback
+                                    onDismissFeedback = backupViewModel::dismissFeedback,
+                                    onRunKdfBenchmark = {
+                                        backupViewModel.runKdfBenchmark(currentStartup.activeUser)
+                                    }
                                 )
                             }
                         )

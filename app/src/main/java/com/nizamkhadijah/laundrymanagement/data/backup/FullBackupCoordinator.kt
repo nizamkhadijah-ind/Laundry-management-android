@@ -24,6 +24,7 @@ import com.nizamkhadijah.laundrymanagement.domain.backup.BackupStage
 import com.nizamkhadijah.laundrymanagement.domain.backup.BackupVerificationSummary
 import com.nizamkhadijah.laundrymanagement.domain.backup.EncryptedBackupArchiveCodec
 import com.nizamkhadijah.laundrymanagement.domain.backup.FullBackupRepository
+import com.nizamkhadijah.laundrymanagement.domain.backup.SafVerificationStatus
 import com.nizamkhadijah.laundrymanagement.domain.model.UserRole
 import com.nizamkhadijah.laundrymanagement.domain.model.UserSessionStatus
 import com.nizamkhadijah.laundrymanagement.domain.model.UserStatus
@@ -149,7 +150,7 @@ class FullBackupCoordinator(
                         BackupFailureReason.UNAUTHORIZED_ROLE,
                         "Sesi pengguna tidak aktif. Masuk kembali sebagai Pemilik (Owner) untuk membuat backup."
                     )
-                try {
+                val (verifiedBusinessId, verifiedOwnerId) = try {
                     databaseOperationCoordinator.withDatabaseOperationWithAccess { dbAccess ->
                         databaseOperationCoordinator.withDatabaseOperationBlocking(dbAccess) {
                             verifyActiveOwnerWithLease(authLease)
@@ -163,6 +164,8 @@ class FullBackupCoordinator(
                 val startedAt = clock()
                 ledgerRecord = jobLedgerStore.markRunning(
                     jobId = jobId,
+                    businessId = verifiedBusinessId,
+                    initiatedByUserId = verifiedOwnerId,
                     startedAtUtcMillis = startedAt,
                     schemaVersion = AppDatabase.DATABASE_VERSION
                 )
@@ -310,9 +313,12 @@ class FullBackupCoordinator(
                     processedAttachments = recordedAttachments,
                     totalAttachments = recordedAttachments
                 )
-                val exportedBytes = safBackupExporter.exportToUri(
+                val exportOutcome = safBackupExporter.exportToUri(
                     encryptedArchiveFile = stagingEncryptedArchive,
                     targetUri = targetUri,
+                    passwordChars = workingPassword,
+                    expectedManifest = stagedPayload.manifest,
+                    verifyTempDir = File(jobStagingDir, "saf_verify_tmp"),
                     checkCancelled = checkCancelled
                 )
 
@@ -321,31 +327,42 @@ class FullBackupCoordinator(
                     jobId = jobId,
                     finishedAtUtcMillis = finishedAt,
                     attachmentCount = recordedAttachments,
-                    archiveSizeBytes = exportedBytes
+                    archiveSizeBytes = exportOutcome.exportedBytes,
+                    safVerificationStatus = exportOutcome.verificationStatus
                 )
+                val completionDetail = when (exportOutcome.verificationStatus) {
+                    SafVerificationStatus.VERIFIED_RE_READ ->
+                        "Backup penuh terenkripsi selesai dan lolos verifikasi baca ulang SAF."
+                    SafVerificationStatus.UNVERIFIABLE_PROVIDER_NO_READ ->
+                        "Backup diekspor, namun penyedia SAF tidak mendukung verifikasi baca ulang."
+                }
                 _progress.value = BackupProgress(
                     jobId = jobId,
                     stage = BackupStage.COMPLETED,
-                    statusDetail = "Backup penuh terenkripsi selesai dan terverifikasi.",
+                    statusDetail = completionDetail,
                     processedAttachments = recordedAttachments,
                     totalAttachments = recordedAttachments
                 )
                 BackupExecutionResult.Success(
                     job = completedJob,
                     manifest = stagedPayload.manifest,
-                    archiveSizeBytes = exportedBytes
+                    archiveSizeBytes = exportOutcome.exportedBytes,
+                    safVerificationStatus = exportOutcome.verificationStatus,
+                    safVerificationDetail = exportOutcome.verificationDetail
                 )
             }
         } catch (ce: CancellationException) {
             withContext(NonCancellable) {
                 val cancelledMessage = "Proses backup dibatalkan sebelum selesai."
-                jobLedgerStore.markTerminalFailure(
-                    jobId = jobId,
-                    status = BackupJobStatus.CANCELLED,
-                    finishedAtUtcMillis = clock(),
-                    errorSummary = cancelledMessage,
-                    attachmentCount = recordedAttachments
-                )
+                if (ledgerRecord != null) {
+                    jobLedgerStore.markTerminalFailure(
+                        jobId = jobId,
+                        status = BackupJobStatus.CANCELLED,
+                        finishedAtUtcMillis = clock(),
+                        errorSummary = cancelledMessage,
+                        attachmentCount = recordedAttachments
+                    )
+                }
                 _progress.value = BackupProgress(
                     jobId = jobId,
                     stage = BackupStage.CANCELLED,
@@ -357,14 +374,18 @@ class FullBackupCoordinator(
             throw ce
         } catch (t: Throwable) {
             val mapped = mapFailure(t)
-            val failedJob = withContext(NonCancellable) {
-                jobLedgerStore.markTerminalFailure(
-                    jobId = jobId,
-                    status = BackupJobStatus.FAILED,
-                    finishedAtUtcMillis = clock(),
-                    errorSummary = mapped.second,
-                    attachmentCount = recordedAttachments
-                )
+            val failedJob = if (ledgerRecord != null) {
+                withContext(NonCancellable) {
+                    jobLedgerStore.markTerminalFailure(
+                        jobId = jobId,
+                        status = BackupJobStatus.FAILED,
+                        finishedAtUtcMillis = clock(),
+                        errorSummary = mapped.second,
+                        attachmentCount = recordedAttachments
+                    )
+                }
+            } else {
+                null
             }
             _progress.value = BackupProgress(
                 jobId = jobId,
@@ -444,8 +465,8 @@ class FullBackupCoordinator(
         }
     }
 
-    private fun verifyActiveOwnerWithLease(lease: SessionMutationLease) {
-        when (val check = sessionStore.executeWithVerifiedLease(lease) {
+    private fun verifyActiveOwnerWithLease(lease: SessionMutationLease): Pair<String, String> {
+        return when (val check = sessionStore.executeWithVerifiedLease(lease) {
             val session = lease.session
             val business = database.businessDao().getBusinessByIdSync(session.businessId)
             if (business == null || business.businessStatus != "ACTIVE") {
@@ -479,8 +500,9 @@ class FullBackupCoordinator(
                     )
                 }
             }
+            session.businessId to session.ownerId
         }) {
-            is LeaseExecutionResult.Executed -> Unit
+            is LeaseExecutionResult.Executed -> check.value
             is LeaseExecutionResult.Invalidated -> {
                 throw BackupExecutionException(
                     BackupFailureReason.UNAUTHORIZED_ROLE,

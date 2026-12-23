@@ -1350,7 +1350,8 @@ private fun DestinationContentHost(
                         onSafExportUriSelected = backupUiActions.onSafExportUriSelected,
                         onDismissFeedback = backupUiActions.onDismissFeedback,
                         onClose = backupUiActions.onCloseBackupRestore,
-                        onUserInteraction = onUserInteraction
+                        onUserInteraction = onUserInteraction,
+                        onRunKdfBenchmark = backupUiActions.onRunKdfBenchmark
                     )
                 } else if (isSqliteDiagnosticsOpen && DebugSqliteDiagnosticsFeature.isAvailable) {
                     DebugSqliteDiagnosticsFeature.Screen(

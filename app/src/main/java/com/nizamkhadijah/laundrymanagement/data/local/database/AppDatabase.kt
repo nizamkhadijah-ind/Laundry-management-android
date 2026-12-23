@@ -9,6 +9,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 import com.nizamkhadijah.laundrymanagement.data.local.dao.AccountTransactionDao
 import com.nizamkhadijah.laundrymanagement.data.local.dao.AttachmentDao
 import com.nizamkhadijah.laundrymanagement.data.local.dao.AuditLogDao
+import com.nizamkhadijah.laundrymanagement.data.local.dao.BackupJobDao
 import com.nizamkhadijah.laundrymanagement.data.local.dao.BusinessDao
 import com.nizamkhadijah.laundrymanagement.data.local.dao.BusinessSecuritySettingsDao
 import com.nizamkhadijah.laundrymanagement.data.local.dao.BusinessSettingDao
@@ -66,6 +67,7 @@ import com.nizamkhadijah.laundrymanagement.data.local.entity.AccountTransactionE
 import com.nizamkhadijah.laundrymanagement.data.local.entity.AccountTransferEntity
 import com.nizamkhadijah.laundrymanagement.data.local.entity.AttachmentEntity
 import com.nizamkhadijah.laundrymanagement.data.local.entity.AuditLogEntity
+import com.nizamkhadijah.laundrymanagement.data.local.entity.BackupJobEntity
 import com.nizamkhadijah.laundrymanagement.data.local.entity.BusinessEntity
 import com.nizamkhadijah.laundrymanagement.data.local.entity.BusinessSecuritySettingsEntity
 import com.nizamkhadijah.laundrymanagement.data.local.entity.BusinessSettingEntity
@@ -207,9 +209,10 @@ import com.nizamkhadijah.laundrymanagement.data.local.entity.UserSessionEntity
         AttachmentEntity::class,
         ReceiptTemplateEntity::class,
         ReceiptTemplateVersionEntity::class,
-        ReceiptDocumentEntity::class
+        ReceiptDocumentEntity::class,
+        BackupJobEntity::class
     ],
-    version = 14,
+    version = 15,
     exportSchema = true
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -294,10 +297,11 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun paymentCreditAllocationDao(): PaymentCreditAllocationDao
     abstract fun financialTransactionDao(): FinancialTransactionDao
     abstract fun accountTransactionDao(): AccountTransactionDao
+    abstract fun backupJobDao(): BackupJobDao
 
     companion object {
         const val DATABASE_NAME = "zamira_wash_local.db"
-        const val DATABASE_VERSION = 14
+        const val DATABASE_VERSION = 15
 
         private inline fun runLoggedMigration(
             fromVersion: Int,
@@ -740,6 +744,42 @@ abstract class AppDatabase : RoomDatabase() {
                 )
 
                 assertForeignKeyCheckClean(db, "pasca migrasi v13 -> v14")
+                if (ownTransaction) {
+                    db.setTransactionSuccessful()
+                }
+            } finally {
+                if (ownTransaction) {
+                    db.endTransaction()
+                }
+            }
+        }
+
+        val MIGRATION_14_15 = object : Migration(14, 15) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                migrate14To15(db = db)
+            }
+        }
+
+        internal fun migrate14To15(
+            db: SupportSQLiteDatabase,
+            midMigrationHook: ((SupportSQLiteDatabase) -> Unit)? = null
+        ) = runLoggedMigration(14, 15, db) {
+            if (!db.inTransaction()) {
+                db.setForeignKeyConstraintsEnabled(true)
+            }
+            val ownTransaction = !db.inTransaction()
+            if (ownTransaction) {
+                db.beginTransaction()
+            }
+            try {
+                assertForeignKeyCheckClean(db, "preflight migrasi v14 -> v15")
+
+                DomainGDatabaseContract.execCreateTablesAndIndexes14To15(db)
+                midMigrationHook?.invoke(db)
+                installCanonicalPartialIndexes(db)
+                installConstraintTriggers(db)
+
+                assertForeignKeyCheckClean(db, "pasca migrasi v14 -> v15")
                 if (ownTransaction) {
                     db.setTransactionSuccessful()
                 }
@@ -1657,7 +1697,8 @@ abstract class AppDatabase : RoomDatabase() {
                                 MIGRATION_10_11,
                                 MIGRATION_11_12,
                                 MIGRATION_12_13,
-                                MIGRATION_13_14
+                                MIGRATION_13_14,
+                                MIGRATION_14_15
                             )
                             .addCallback(constraintCallback)
                             .build()

@@ -267,6 +267,63 @@ class EncryptedBackupCodecAndKdfBenchmarkTest {
     }
 
     @Test
+    fun `M6-01B KDF benchmark stops cleanly on tight time budget and enforces minimum safe floor`() {
+        val report = BackupKdfBenchmark.calibrate(
+            candidateIterations = listOf(100_000, 210_000, 310_000),
+            warmUpIterations = 1_000,
+            maxTotalDurationMillis = 1L
+        )
+        assertTrue("Expected at least 1 sample before budget cutoff", report.samples.isNotEmpty())
+        assertTrue(report.budgetExhausted || report.samples.size <= 3)
+        assertTrue(report.recommendedIterations >= BackupKdfParameters.MIN_PBKDF2_ITERATIONS)
+        assertTrue(report.hardwareCalibrationOnMinSdk26Pending)
+    }
+
+    @Test
+    fun `M6-01B decrypts and verifies archive encrypted with non-default historical KDF iteration count`() {
+        val workDir = createWorkDir("codec_legacy_kdf_")
+        val dbBytes = "SQLite historical KDF check".toByteArray(Charsets.UTF_8)
+        val historicalIterations = 105_000
+        val manifest = BackupManifest(
+            formatVersion = EncryptedBackupArchiveCodec.FORMAT_VERSION_1.toInt(),
+            backupId = "bkp-legacy-kdf",
+            createdAtUtcMillis = 1_767_225_600_000L,
+            appVersionName = "1.0.0",
+            schemaVersion = AppDatabase.DATABASE_VERSION,
+            kdfAlgorithm = "PBKDF2WithHmacSHA256",
+            kdfIterations = historicalIterations,
+            database = ManifestDatabaseEntry(
+                archiveEntryPath = EncryptedBackupArchiveCodec.DATABASE_ENTRY_NAME,
+                sizeBytes = dbBytes.size.toLong(),
+                sha256 = sha256Hex(dbBytes),
+                userVersion = AppDatabase.DATABASE_VERSION,
+                integrityCheckPassed = true
+            ),
+            attachments = emptyList()
+        )
+        val payloadZip = File(workDir, "legacy_payload.zip")
+        buildPayloadZip(payloadZip, manifest, dbBytes, emptyMap())
+
+        val codec = EncryptedBackupArchiveCodec()
+        val archive = File(workDir, "legacy_kdf.zmbk")
+        codec.encryptArchive(
+            payloadZipFile = payloadZip,
+            outputArchiveFile = archive,
+            passwordChars = "LegacyPass#2026".toCharArray(),
+            kdfParameters = BackupKdfParameters(iterations = historicalIterations)
+        )
+
+        val summary = codec.verifyEncryptedArchive(
+            archiveFile = archive,
+            passwordChars = "LegacyPass#2026".toCharArray(),
+            tempVerifyDir = File(workDir, "verify_legacy"),
+            expectedManifest = manifest
+        )
+        assertEquals(historicalIterations, summary.header.kdfIterations)
+        assertEquals(historicalIterations, summary.manifest.kdfIterations)
+    }
+
+    @Test
     fun `B32 decrypted database snapshot entry opens cleanly as SQLite`() {
         val workDir = createWorkDir("codec_sqlite_open_")
         val dbFile = File(workDir, "open_test.db")

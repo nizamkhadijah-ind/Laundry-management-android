@@ -32,6 +32,13 @@ enum class BackupJobStatus {
     CANCELLED
 }
 
+enum class SafVerificationStatus {
+    /** Re-read from SAF destination succeeded and passed size + AEAD + manifest verification. */
+    VERIFIED_RE_READ,
+    /** Export write completed, but the SAF provider refused/returned null for post-write read-back. */
+    UNVERIFIABLE_PROVIDER_NO_READ
+}
+
 data class BackupJobRecord(
     val jobId: String,
     val status: BackupJobStatus,
@@ -40,6 +47,7 @@ data class BackupJobRecord(
     val schemaVersion: Int = AppDatabase.DATABASE_VERSION,
     val attachmentCount: Int = 0,
     val archiveSizeBytes: Long = 0L,
+    val safVerificationStatus: SafVerificationStatus? = null,
     val errorSummary: String? = null
 )
 
@@ -58,6 +66,7 @@ enum class BackupFailureReason {
     ARCHIVE_VERIFICATION_FAILED,
     SAF_OPEN_FAILED,
     SAF_WRITE_FAILED,
+    SAF_VERIFICATION_FAILED,
     INSUFFICIENT_STORAGE,
     CANCELLED,
     UNEXPECTED_ERROR
@@ -278,7 +287,9 @@ sealed interface BackupExecutionResult {
     data class Success(
         val job: BackupJobRecord,
         val manifest: BackupManifest,
-        val archiveSizeBytes: Long
+        val archiveSizeBytes: Long,
+        val safVerificationStatus: SafVerificationStatus = SafVerificationStatus.VERIFIED_RE_READ,
+        val safVerificationDetail: String? = null
     ) : BackupExecutionResult
 
     data class Failure(

@@ -5,7 +5,6 @@ import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import com.nizamkhadijah.laundrymanagement.data.local.entity.AuditLogEntity
-import kotlinx.coroutines.flow.Flow
 
 /**
  * Append-only DAO for A6 `audit_logs`.
@@ -32,19 +31,6 @@ interface AuditLogDao {
         businessId: String,
         limit: Int = DEFAULT_QUERY_LIMIT
     ): List<AuditLogEntity>
-
-    @Query(
-        """
-        SELECT * FROM audit_logs
-        WHERE business_id = :businessId
-        ORDER BY created_at DESC, id DESC
-        LIMIT :limit
-        """
-    )
-    fun observeByBusinessId(
-        businessId: String,
-        limit: Int = DEFAULT_QUERY_LIMIT
-    ): Flow<List<AuditLogEntity>>
 
     @Query(
         """

@@ -44,6 +44,9 @@ import com.nizamkhadijah.laundrymanagement.domain.backup.BackupKdfParameters
 import com.nizamkhadijah.laundrymanagement.domain.backup.BackupProgress
 import com.nizamkhadijah.laundrymanagement.domain.backup.BackupStage
 import com.nizamkhadijah.laundrymanagement.domain.backup.EncryptedBackupArchiveCodec
+import com.nizamkhadijah.laundrymanagement.domain.backup.KdfBenchmarkSample
+import com.nizamkhadijah.laundrymanagement.domain.backup.KdfCalibrationReport
+import com.nizamkhadijah.laundrymanagement.domain.backup.SafVerificationStatus
 import com.nizamkhadijah.laundrymanagement.domain.model.AttachmentStatus
 import com.nizamkhadijah.laundrymanagement.domain.model.AttachmentType
 import com.nizamkhadijah.laundrymanagement.domain.model.BusinessStatus
@@ -66,6 +69,7 @@ import com.nizamkhadijah.laundrymanagement.ui.viewmodel.HomeUiState
 import com.nizamkhadijah.laundrymanagement.ui.viewmodel.OrderFilter
 import java.io.ByteArrayInputStream
 import java.io.File
+import java.io.FileInputStream
 import java.io.FileOutputStream
 import java.io.IOException
 import java.io.OutputStream
@@ -143,7 +147,11 @@ class SafExportAndBackupUiTest {
                     stagingRootDir = File(workDir, "zamira_attachment_staging")
                 )
                 val dataStore = createTestDataStore(File(workDir, "backup_prefs.preferences_pb"))
-                val ledger = BackupJobLedgerStore(dataStore)
+                val ledger = BackupJobLedgerStore(
+                    database = db,
+                    databaseOperationCoordinator = dbCoord,
+                    dataStore = dataStore
+                )
                 val now = 1_767_225_600_000L
                 val seeded = seedOwnerSession(db, sessionStore, now)
 
@@ -175,7 +183,8 @@ class SafExportAndBackupUiTest {
                 val safExporter = SafBackupExporter(
                     contentResolver = context.contentResolver,
                     appContext = context,
-                    openOutputStream = { _, _ -> FileOutputStream(exportedArchiveFile) }
+                    openOutputStream = { _, _ -> FileOutputStream(exportedArchiveFile) },
+                    openInputStream = { _, _ -> FileInputStream(exportedArchiveFile) }
                 )
                 val stagingParentDir = File(workDir, "zamira_backup_staging")
                 var gatesReleasedBeforeEncrypt = false
@@ -211,14 +220,23 @@ class SafExportAndBackupUiTest {
                 assertTrue(gatesReleasedBeforeEncrypt)
                 assertEquals(1, success.manifest.attachments.size)
                 assertEquals(BackupJobStatus.COMPLETED, success.job.status)
+                assertEquals(SafVerificationStatus.VERIFIED_RE_READ, success.safVerificationStatus)
+                assertEquals(SafVerificationStatus.VERIFIED_RE_READ, success.job.safVerificationStatus)
                 assertEquals(now + 500L, ledger.lastCompletedAtUtcMillis.first())
                 assertTrue(exportedArchiveFile.isFile)
                 assertEquals(exportedArchiveFile.length(), success.archiveSizeBytes)
 
+                // Live Room DB row must be COMPLETED with VERIFIED_RE_READ
+                val liveRow = db.backupJobDao().getByIdSync(success.job.jobId)
+                assertNotNull(liveRow)
+                assertEquals(BackupJobStatus.COMPLETED.name, liveRow!!.status)
+                assertEquals(SafVerificationStatus.VERIFIED_RE_READ.name, liveRow.safVerificationStatus)
+                assertNotNull(liveRow.finishedAtUtc)
+
                 // Verify staging folder was completely deleted
                 assertEquals(0, stagingParentDir.listFiles()?.size ?: 0)
 
-                // Independently verify exported archive through codec + inspect restored SQLite DB
+                // Independently verify exported archive through codec + inspect snapshotted SQLite DB
                 val verifySummary = EncryptedBackupArchiveCodec().verifyEncryptedArchive(
                     archiveFile = exportedArchiveFile,
                     passwordChars = "PasswordZamira#2026".toCharArray(),
@@ -226,6 +244,56 @@ class SafExportAndBackupUiTest {
                 )
                 assertEquals(1, verifySummary.verifiedAttachmentCount)
                 assertEquals(seeded.businessId, verifySummary.manifest.attachments.single().businessId)
+                assertEquals(success.job.jobId, verifySummary.manifest.backupId)
+
+                // Category A: Inside the snapshotted database.sqlite, backup_jobs row MUST still be RUNNING
+                val decryptedZip = File(workDir, "decrypted_payload.zip")
+                val header = EncryptedBackupArchiveCodec().readAndValidateHeader(exportedArchiveFile)
+                val derivedKey = javax.crypto.SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256")
+                    .generateSecret(
+                        javax.crypto.spec.PBEKeySpec(
+                            "PasswordZamira#2026".toCharArray(),
+                            header.salt,
+                            header.kdfIterations,
+                            256
+                        )
+                    ).encoded
+                val cipher = javax.crypto.Cipher.getInstance("AES/GCM/NoPadding").apply {
+                    init(
+                        javax.crypto.Cipher.DECRYPT_MODE,
+                        javax.crypto.spec.SecretKeySpec(derivedKey, "AES"),
+                        javax.crypto.spec.GCMParameterSpec(BackupKdfParameters.GCM_TAG_LENGTH_BITS, header.nonce)
+                    )
+                    updateAAD(header.rawHeaderBytes)
+                }
+                val archiveBytes = exportedArchiveFile.readBytes()
+                val plainZipBytes = cipher.doFinal(
+                    archiveBytes,
+                    header.rawHeaderBytes.size,
+                    archiveBytes.size - header.rawHeaderBytes.size
+                )
+                decryptedZip.writeBytes(plainZipBytes)
+                val snapDbFile = File(workDir, "snapshot_inspect.sqlite")
+                ZipFile(decryptedZip).use { zip ->
+                    val entry = zip.getEntry(EncryptedBackupArchiveCodec.DATABASE_ENTRY_NAME)
+                    assertNotNull(entry)
+                    zip.getInputStream(entry).use { input ->
+                        FileOutputStream(snapDbFile).use { output -> input.copyTo(output) }
+                    }
+                }
+                val roSnap = SQLiteDatabase.openDatabase(snapDbFile.path, null, SQLiteDatabase.OPEN_READONLY)
+                try {
+                    roSnap.rawQuery(
+                        "SELECT status, finished_at_utc FROM backup_jobs WHERE id = ?",
+                        arrayOf(success.manifest.backupId)
+                    ).use { cursor ->
+                        assertTrue("Snapshot must contain backup_jobs row for manifest.backupId", cursor.moveToFirst())
+                        assertEquals(BackupJobStatus.RUNNING.name, cursor.getString(0))
+                        assertTrue("finished_at_utc must be NULL inside snapshot", cursor.isNull(1))
+                    }
+                } finally {
+                    roSnap.close()
+                }
             }
         }
 
@@ -243,7 +311,11 @@ class SafExportAndBackupUiTest {
                     stagingRootDir = File(workDir, "zamira_attachment_staging")
                 )
                 val dataStore = createTestDataStore(File(workDir, "backup_prefs.preferences_pb"))
-                val ledger = BackupJobLedgerStore(dataStore)
+                val ledger = BackupJobLedgerStore(
+                    database = db,
+                    databaseOperationCoordinator = dbCoord,
+                    dataStore = dataStore
+                )
                 seedOwnerSession(db, sessionStore, 1_767_225_600_000L)
 
                 val dummyUri = Uri.parse("content://com.android.externalstorage.documents/document/fail.zmbk")
@@ -309,6 +381,79 @@ class SafExportAndBackupUiTest {
                 assertEquals(BackupFailureReason.INSUFFICIENT_STORAGE, (enospcResult as BackupExecutionResult.Failure).reason)
                 assertTrue(deleteCalled)
                 assertEquals(0, stagingDir.listFiles()?.size ?: 0)
+
+                // Case 3: Post-write re-read returns corrupted/truncated bytes -> SAF_VERIFICATION_FAILED + delete + ledger FAILED
+                val corruptExportFile = File(workDir, "corrupt_re_read.zmbk")
+                var corruptDeleteCalled = false
+                val corruptCoord = FullBackupCoordinator(
+                    context = context,
+                    database = db,
+                    sessionStore = sessionStore,
+                    databaseOperationCoordinator = dbCoord,
+                    attachmentOperationCoordinator = attCoord,
+                    attachmentStorageManager = storageManager,
+                    jobLedgerStore = ledger,
+                    safBackupExporter = SafBackupExporter(
+                        contentResolver = context.contentResolver,
+                        appContext = context,
+                        openOutputStream = { _, _ -> FileOutputStream(corruptExportFile) },
+                        openInputStream = { _, _ -> ByteArrayInputStream(byteArrayOf(0x01, 0x02, 0x03)) },
+                        deleteDocumentOnFailure = { _, _ -> corruptDeleteCalled = true }
+                    ),
+                    stagingParentDir = stagingDir
+                )
+                val corruptResult = corruptCoord.createAndExportFullBackup(
+                    passwordChars = "PasswordKu123".toCharArray(),
+                    targetUri = dummyUri,
+                    kdfParameters = BackupKdfParameters(iterations = 100_000)
+                )
+                assertTrue("Expected Failure on corrupted re-read, got $corruptResult", corruptResult is BackupExecutionResult.Failure)
+                assertEquals(
+                    BackupFailureReason.SAF_VERIFICATION_FAILED,
+                    (corruptResult as BackupExecutionResult.Failure).reason
+                )
+                assertTrue(corruptDeleteCalled)
+                assertEquals(BackupJobStatus.FAILED, corruptResult.job?.status)
+                assertNull(ledger.lastCompletedAtUtcMillis.first())
+                assertEquals(0, stagingDir.listFiles()?.size ?: 0)
+
+                // Case 4: Provider refuses read-back (returns null / throws UnsupportedOperationException)
+                // -> Success with honest UNVERIFIABLE_PROVIDER_NO_READ status and file preserved
+                val noReadExportFile = File(workDir, "no_read_provider.zmbk")
+                var noReadDeleteCalled = false
+                val noReadCoord = FullBackupCoordinator(
+                    context = context,
+                    database = db,
+                    sessionStore = sessionStore,
+                    databaseOperationCoordinator = dbCoord,
+                    attachmentOperationCoordinator = attCoord,
+                    attachmentStorageManager = storageManager,
+                    jobLedgerStore = ledger,
+                    safBackupExporter = SafBackupExporter(
+                        contentResolver = context.contentResolver,
+                        appContext = context,
+                        openOutputStream = { _, _ -> FileOutputStream(noReadExportFile) },
+                        openInputStream = { _, _ -> throw UnsupportedOperationException("No read-back") },
+                        deleteDocumentOnFailure = { _, _ -> noReadDeleteCalled = true }
+                    ),
+                    stagingParentDir = stagingDir
+                )
+                val noReadResult = noReadCoord.createAndExportFullBackup(
+                    passwordChars = "PasswordKu123".toCharArray(),
+                    targetUri = dummyUri,
+                    kdfParameters = BackupKdfParameters(iterations = 100_000)
+                )
+                assertTrue("Expected Success with UNVERIFIABLE_PROVIDER_NO_READ, got $noReadResult", noReadResult is BackupExecutionResult.Success)
+                val noReadSuccess = noReadResult as BackupExecutionResult.Success
+                assertEquals(SafVerificationStatus.UNVERIFIABLE_PROVIDER_NO_READ, noReadSuccess.safVerificationStatus)
+                assertFalse("Provider no-read must not delete the written export", noReadDeleteCalled)
+                val noReadDbRow = db.backupJobDao().getByIdSync(noReadSuccess.job.jobId)
+                assertNotNull(noReadDbRow)
+                assertEquals(BackupJobStatus.COMPLETED.name, noReadDbRow!!.status)
+                assertEquals(
+                    SafVerificationStatus.UNVERIFIABLE_PROVIDER_NO_READ.name,
+                    noReadDbRow.safVerificationStatus
+                )
             }
         }
 
@@ -322,15 +467,14 @@ class SafExportAndBackupUiTest {
             val sessionStore = ProcessAuthSessionStore()
             val storageManager = AttachmentStorageManager(File(workDir, "att"), stagingRootDir = File(workDir, "att_stg"))
             val dataStore = createTestDataStore(File(workDir, "prefs.preferences_pb"))
-            val ledger = BackupJobLedgerStore(dataStore)
+            val ledger = BackupJobLedgerStore(
+                database = db,
+                databaseOperationCoordinator = dbCoord,
+                dataStore = dataStore
+            )
             val now = 1_767_225_600_000L
 
-            // Simulate process crash leaving RUNNING state in DataStore
-            ledger.markRunning("crashed-job", startedAtUtcMillis = now - 5000L)
-            val reconciled = ledger.reconcileStaleRunningJob(now)
-            assertEquals(BackupJobStatus.FAILED, reconciled?.status)
-
-            // Seed EMPLOYEE session
+            // Seed business + EMPLOYEE first (backup_jobs enforces FK to businesses & users)
             db.businessDao().insert(
                 BusinessEntity(
                     id = "biz-emp",
@@ -362,6 +506,18 @@ class SafExportAndBackupUiTest {
                     mustChangePin = 0
                 )
             )
+
+            // Simulate process crash leaving RUNNING state in authoritative Room ledger
+            ledger.markRunning(
+                jobId = "crashed-job",
+                businessId = "biz-emp",
+                initiatedByUserId = "emp-1",
+                startedAtUtcMillis = now - 5000L
+            )
+            val reconciled = ledger.reconcileStaleRunningJob(now)
+            assertEquals(BackupJobStatus.FAILED, reconciled?.status)
+            assertEquals(BackupJobLedgerStore.STALE_RUNNING_ERROR_MESSAGE, reconciled?.errorSummary)
+
             sessionStore.markAuthenticated(
                 businessId = "biz-emp",
                 userId = "emp-1",
@@ -409,12 +565,42 @@ class SafExportAndBackupUiTest {
             assertFalse(empTags.contains("more_backup_restore_button"))
 
             // ViewModel guards non-owner open, validates passwords, handles SAF cancel, clears passwords
-            val vm = BackupViewModel(fullBackupRepositoryProvider = { null })
+            val fakeReport = KdfCalibrationReport(
+                samples = listOf(
+                    KdfBenchmarkSample(iterations = 100_000, durationMillis = 120L),
+                    KdfBenchmarkSample(iterations = 210_000, durationMillis = 260L)
+                ),
+                recommendedIterations = 210_000,
+                targetMinDurationMillis = 150L,
+                targetMaxDurationMillis = 600L,
+                hardwareCalibrationOnMinSdk26Pending = true,
+                totalElapsedMillis = 380L,
+                budgetExhausted = false,
+                deviceSummary = "Test Device (API 36)",
+                availableHeapBytes = 64L * 1024L * 1024L
+            )
+            val vm = BackupViewModel(
+                fullBackupRepositoryProvider = { null },
+                kdfBenchmarkRunner = { fakeReport },
+                benchmarkDispatcher = testDispatcher
+            )
             vm.openScreen(employeeUser)
             assertFalse(vm.uiState.value.isOpen)
 
+            // Non-owner cannot trigger KDF benchmark
+            vm.runKdfBenchmark(employeeUser)
+            advanceUntilIdle()
+            assertNull(vm.uiState.value.kdfBenchmarkReport)
+            assertNotNull(vm.uiState.value.kdfBenchmarkError)
+
             vm.openScreen(ownerUser)
             assertTrue(vm.uiState.value.isOpen)
+
+            // Owner triggers KDF benchmark cleanly
+            vm.runKdfBenchmark(ownerUser)
+            advanceUntilIdle()
+            assertEquals(fakeReport, vm.uiState.value.kdfBenchmarkReport)
+            assertNull(vm.uiState.value.kdfBenchmarkError)
 
             vm.onPasswordChanged("short")
             vm.onConfirmPasswordChanged("short")
@@ -432,19 +618,32 @@ class SafExportAndBackupUiTest {
             vm.onSafExportUriResult(null, ownerUser)
             assertTrue(vm.uiState.value.wasSafPickerCancelled)
 
-            // Confirm screen renders maintenance banner, irrecoverable warning, retention notice, error & retry, success banner
+            // Confirm screen renders maintenance banner, irrecoverable warning, retention notice, KDF diagnostic card for Owner
             val activeTree = renderBackupScreen(
                 ownerUser,
                 BackupUiState(
                     isOpen = true,
                     isRunning = true,
                     progress = BackupProgress(stage = BackupStage.DRAINING_AND_SNAPSHOT, statusDetail = "Menjeda transaksi..."),
-                    validationError = null
+                    validationError = null,
+                    kdfBenchmarkReport = fakeReport
                 )
             )
             assertTrue(activeTree.tags.contains("backup_maintenance_banner"))
             assertTrue(activeTree.tags.contains("backup_irrecoverable_warning_banner"))
             assertTrue(activeTree.tags.contains("backup_retention_notice_card"))
+            assertTrue(activeTree.tags.contains("backup_kdf_diagnostic_card"))
+            assertTrue(activeTree.tags.contains("backup_kdf_pending_notice"))
+
+            // Employee must not see KDF diagnostic card even if report exists
+            val empScreenTree = renderBackupScreen(
+                employeeUser,
+                BackupUiState(
+                    isOpen = true,
+                    kdfBenchmarkReport = fakeReport
+                )
+            )
+            assertFalse(empScreenTree.tags.contains("backup_kdf_diagnostic_card"))
 
             val errTree = renderBackupScreen(
                 ownerUser,
@@ -465,16 +664,34 @@ class SafExportAndBackupUiTest {
                     feedbackSuccess = BackupSuccessFeedback(
                         archiveSizeBytes = 2048L,
                         attachmentCount = 3,
-                        completedAtUtcMillis = 1_767_225_600_000L
+                        completedAtUtcMillis = 1_767_225_600_000L,
+                        safVerificationStatus = SafVerificationStatus.VERIFIED_RE_READ
                     )
                 )
             )
             assertTrue(successTree.tags.contains("backup_success_banner"))
 
+            val unverifiedSuccessTree = renderBackupScreen(
+                ownerUser,
+                BackupUiState(
+                    isOpen = true,
+                    isRunning = false,
+                    feedbackSuccess = BackupSuccessFeedback(
+                        archiveSizeBytes = 2048L,
+                        attachmentCount = 3,
+                        completedAtUtcMillis = 1_767_225_600_000L,
+                        safVerificationStatus = SafVerificationStatus.UNVERIFIABLE_PROVIDER_NO_READ,
+                        safVerificationDetail = "Provider tidak mendukung baca-ulang."
+                    )
+                )
+            )
+            assertTrue(unverifiedSuccessTree.tags.contains("backup_success_unverified_banner"))
+
             vm.resetForSessionChange()
             assertFalse(vm.uiState.value.isOpen)
             assertEquals("", vm.uiState.value.passwordInput)
             assertEquals("", vm.uiState.value.confirmPasswordInput)
+            assertNull(vm.uiState.value.kdfBenchmarkReport)
         }
 
     private data class OwnerFixture(

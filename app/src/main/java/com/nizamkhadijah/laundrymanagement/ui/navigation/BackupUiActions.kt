@@ -10,5 +10,6 @@ data class BackupUiActions(
     val onValidateBeforeSaf: () -> Boolean = { false },
     val suggestBackupFileName: () -> String = { "zamira-wash-backup.zmbk" },
     val onSafExportUriSelected: (Uri?) -> Unit = {},
-    val onDismissFeedback: () -> Unit = {}
+    val onDismissFeedback: () -> Unit = {},
+    val onRunKdfBenchmark: () -> Unit = {}
 )

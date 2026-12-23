@@ -399,7 +399,7 @@ class DomainGMigration13To14Test {
         try {
             createVersionDatabaseFromSchema(context, 13, dbName)
 
-            val upgraded = Room.databaseBuilder(context, AppDatabase::class.java, dbName)
+            val upgraded = Room.databaseBuilder(context, HistoricalV14AppDatabase::class.java, dbName)
                 .addMigrations(AppDatabase.MIGRATION_13_14)
                 .allowMainThreadQueries()
                 .build()
@@ -444,7 +444,7 @@ class DomainGMigration13To14Test {
                 )
             }
 
-            val upgraded = Room.databaseBuilder(context, AppDatabase::class.java, dbName)
+            val upgraded = Room.databaseBuilder(context, HistoricalV14AppDatabase::class.java, dbName)
                 .addMigrations(AppDatabase.MIGRATION_13_14)
                 .addCallback(AppDatabase.constraintCallback)
                 .allowMainThreadQueries()
@@ -531,7 +531,7 @@ class DomainGMigration13To14Test {
                 }
             }
 
-            val upgraded = Room.databaseBuilder(context, AppDatabase::class.java, dbName)
+            val upgraded = Room.databaseBuilder(context, HistoricalV14AppDatabase::class.java, dbName)
                 .addMigrations(AppDatabase.MIGRATION_13_14)
                 .addCallback(AppDatabase.constraintCallback)
                 .allowMainThreadQueries()
@@ -568,7 +568,7 @@ class DomainGMigration13To14Test {
                 upgraded.close()
             }
 
-            val reopened = Room.databaseBuilder(context, AppDatabase::class.java, dbName)
+            val reopened = Room.databaseBuilder(context, HistoricalV14AppDatabase::class.java, dbName)
                 .addCallback(AppDatabase.constraintCallback)
                 .allowMainThreadQueries()
                 .build()
@@ -608,11 +608,11 @@ class DomainGMigration13To14Test {
             }
 
             // Open WITHOUT constraintCallback to prove MIGRATION_13_14 installs partial indexes & triggers itself
-            val migratedDb = Room.databaseBuilder(context, AppDatabase::class.java, migratedDbName)
+            val migratedDb = Room.databaseBuilder(context, HistoricalV14AppDatabase::class.java, migratedDbName)
                 .addMigrations(AppDatabase.MIGRATION_13_14)
                 .allowMainThreadQueries()
                 .build()
-            val freshDb = Room.databaseBuilder(context, AppDatabase::class.java, freshDbName)
+            val freshDb = Room.databaseBuilder(context, HistoricalV14AppDatabase::class.java, freshDbName)
                 .addCallback(AppDatabase.constraintCallback)
                 .allowMainThreadQueries()
                 .build()
@@ -665,9 +665,9 @@ class DomainGMigration13To14Test {
 
                 val migTriggers = readTriggers(migSql)
                 val freshTriggers = readTriggers(freshSql)
-                assertEquals(AppDatabase.canonicalTriggerSpecs(useV14G3Allowlist = true).size, migTriggers.size)
+                assertEquals(HistoricalV14AppDatabase.canonicalTriggerSpecsV14().size, migTriggers.size)
                 assertEquals(freshTriggers, migTriggers)
-                DomainGDatabaseContract.canonicalTriggerSpecs(useV14G3Allowlist = true).forEach { spec ->
+                DomainGDatabaseContract.canonicalTriggerSpecsV14().forEach { spec ->
                     assertTrue("Missing Domain G v14 trigger `${spec.name}`", migTriggers.containsKey(spec.name))
                 }
 
@@ -711,7 +711,7 @@ class DomainGMigration13To14Test {
                 )
             }
 
-            val upgradedDb = Room.databaseBuilder(context, AppDatabase::class.java, chainDbName)
+            val upgradedDb = Room.databaseBuilder(context, HistoricalV14AppDatabase::class.java, chainDbName)
                 .addMigrations(
                     AppDatabase.MIGRATION_1_2,
                     AppDatabase.MIGRATION_2_3,
@@ -780,7 +780,7 @@ class DomainGMigration13To14Test {
                     seqId = "seq-nomig-14"
                 )
             }
-            val withoutMig = Room.databaseBuilder(context, AppDatabase::class.java, noMigDbName)
+            val withoutMig = Room.databaseBuilder(context, HistoricalV14AppDatabase::class.java, noMigDbName)
                 .allowMainThreadQueries()
                 .build()
             var threwMissing = false
@@ -814,7 +814,7 @@ class DomainGMigration13To14Test {
                 )
                 db13.execSQL("PRAGMA foreign_keys = ON")
             }
-            val preflightDb = Room.databaseBuilder(context, AppDatabase::class.java, preflightFailDbName)
+            val preflightDb = Room.databaseBuilder(context, HistoricalV14AppDatabase::class.java, preflightFailDbName)
                 .addMigrations(AppDatabase.MIGRATION_13_14)
                 .allowMainThreadQueries()
                 .build()
@@ -840,7 +840,7 @@ class DomainGMigration13To14Test {
             createVersionDatabaseFromSchema(context, 13, collisionDbName) { db13 ->
                 db13.execSQL("CREATE TABLE `receipt_templates` (`id` TEXT PRIMARY KEY NOT NULL)")
             }
-            val collisionDb = Room.databaseBuilder(context, AppDatabase::class.java, collisionDbName)
+            val collisionDb = Room.databaseBuilder(context, HistoricalV14AppDatabase::class.java, collisionDbName)
                 .addMigrations(AppDatabase.MIGRATION_13_14)
                 .allowMainThreadQueries()
                 .build()
@@ -901,7 +901,7 @@ class DomainGMigration13To14Test {
                     )
                 }
             }
-            val dbMidFail = Room.databaseBuilder(context, AppDatabase::class.java, midSeedFailDbName)
+            val dbMidFail = Room.databaseBuilder(context, HistoricalV14AppDatabase::class.java, midSeedFailDbName)
                 .addMigrations(midSeedFailMigration)
                 .allowMainThreadQueries()
                 .build()
@@ -967,7 +967,7 @@ class DomainGMigration13To14Test {
                     )
                 }
             }
-            val dbHalfFail = Room.databaseBuilder(context, AppDatabase::class.java, halfSeedFailDbName)
+            val dbHalfFail = Room.databaseBuilder(context, HistoricalV14AppDatabase::class.java, halfSeedFailDbName)
                 .addMigrations(halfSeedMigration)
                 .allowMainThreadQueries()
                 .build()
@@ -1103,7 +1103,7 @@ class DomainGMigration13To14Test {
                     seqId = "seq-g3-v14"
                 )
             }
-            val db14 = Room.databaseBuilder(context, AppDatabase::class.java, v14DbName)
+            val db14 = Room.databaseBuilder(context, HistoricalV14AppDatabase::class.java, v14DbName)
                 .addMigrations(AppDatabase.MIGRATION_13_14)
                 .addCallback(AppDatabase.constraintCallback)
                 .allowMainThreadQueries()
@@ -1119,7 +1119,7 @@ class DomainGMigration13To14Test {
             }
 
             // 1b. Fresh v14 install has identical G3 DEC-157 behavior
-            val freshV14 = Room.databaseBuilder(context, AppDatabase::class.java, freshV14DbName)
+            val freshV14 = Room.databaseBuilder(context, HistoricalV14AppDatabase::class.java, freshV14DbName)
                 .addCallback(AppDatabase.constraintCallback)
                 .allowMainThreadQueries()
                 .build()

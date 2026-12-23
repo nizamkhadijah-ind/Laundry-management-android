@@ -29,6 +29,7 @@ import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.Shield
+import androidx.compose.material.icons.outlined.Speed
 import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material.icons.outlined.WarningAmber
@@ -65,7 +66,10 @@ import androidx.compose.ui.unit.dp
 import com.nizamkhadijah.laundrymanagement.R
 import com.nizamkhadijah.laundrymanagement.domain.backup.BackupJobStatus
 import com.nizamkhadijah.laundrymanagement.domain.backup.BackupStage
+import com.nizamkhadijah.laundrymanagement.domain.backup.SafVerificationStatus
 import com.nizamkhadijah.laundrymanagement.domain.model.User
+import com.nizamkhadijah.laundrymanagement.domain.model.UserRole
+import com.nizamkhadijah.laundrymanagement.domain.model.UserStatus
 import com.nizamkhadijah.laundrymanagement.ui.components.StatusIndicator
 import com.nizamkhadijah.laundrymanagement.ui.components.StatusTone
 import com.nizamkhadijah.laundrymanagement.ui.theme.LaundryTheme
@@ -84,7 +88,8 @@ fun BackupRestoreScreen(
     onDismissFeedback: () -> Unit,
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
-    onUserInteraction: () -> Unit = {}
+    onUserInteraction: () -> Unit = {},
+    onRunKdfBenchmark: () -> Unit = {}
 ) {
     BackHandler(enabled = !uiState.isRunning) {
         onUserInteraction()
@@ -104,6 +109,8 @@ fun BackupRestoreScreen(
 
     val isMaintenanceBannerVisible =
         uiState.maintenanceState.isBlockingNewOperations || uiState.isRunning
+    val isActiveOwner =
+        activeUser?.role == UserRole.OWNER && activeUser.status == UserStatus.ACTIVE
 
     Box(
         modifier = modifier
@@ -248,17 +255,38 @@ fun BackupRestoreScreen(
 
             // Feedback banners
             if (uiState.feedbackSuccess != null) {
+                val success = uiState.feedbackSuccess
                 val formattedSize = Formatter.formatShortFileSize(
                     context,
-                    uiState.feedbackSuccess.archiveSizeBytes
+                    success.archiveSizeBytes
                 )
+                val isVerifiedReRead =
+                    success.safVerificationStatus == SafVerificationStatus.VERIFIED_RE_READ
+                val containerColor = if (isVerifiedReRead) {
+                    LaundryTheme.colors.successContainer
+                } else {
+                    LaundryTheme.colors.warningContainer
+                }
+                val contentColor = if (isVerifiedReRead) {
+                    LaundryTheme.colors.onSuccessContainer
+                } else {
+                    LaundryTheme.colors.onWarningContainer
+                }
+                val borderColor = if (isVerifiedReRead) {
+                    LaundryTheme.colors.success.copy(alpha = 0.45f)
+                } else {
+                    LaundryTheme.colors.warning.copy(alpha = 0.45f)
+                }
                 Surface(
-                    color = LaundryTheme.colors.successContainer,
+                    color = containerColor,
                     shape = MaterialTheme.shapes.medium,
-                    border = BorderStroke(1.dp, LaundryTheme.colors.success.copy(alpha = 0.45f)),
+                    border = BorderStroke(1.dp, borderColor),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .testTag("backup_success_banner")
+                        .testTag(
+                            if (isVerifiedReRead) "backup_success_banner"
+                            else "backup_success_unverified_banner"
+                        )
                 ) {
                     Column(
                         modifier = Modifier
@@ -271,26 +299,52 @@ fun BackupRestoreScreen(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Icon(
-                                imageVector = Icons.Outlined.CheckCircleOutline,
-                                contentDescription = stringResource(R.string.backup_success_title),
-                                tint = LaundryTheme.colors.onSuccessContainer,
+                                imageVector = if (isVerifiedReRead) {
+                                    Icons.Outlined.CheckCircleOutline
+                                } else {
+                                    Icons.Outlined.WarningAmber
+                                },
+                                contentDescription = stringResource(
+                                    if (isVerifiedReRead) R.string.backup_success_title
+                                    else R.string.backup_success_unverified_title
+                                ),
+                                tint = contentColor,
                                 modifier = Modifier.size(20.dp)
                             )
                             Text(
-                                text = stringResource(R.string.backup_success_title),
+                                text = stringResource(
+                                    if (isVerifiedReRead) R.string.backup_success_title
+                                    else R.string.backup_success_unverified_title
+                                ),
                                 style = MaterialTheme.typography.labelLarge,
-                                color = LaundryTheme.colors.onSuccessContainer
+                                color = contentColor
                             )
                         }
                         Text(
-                            text = stringResource(
-                                R.string.backup_success_body,
-                                formattedSize,
-                                uiState.feedbackSuccess.attachmentCount
-                            ),
+                            text = if (isVerifiedReRead) {
+                                stringResource(
+                                    R.string.backup_success_body,
+                                    formattedSize,
+                                    success.attachmentCount
+                                )
+                            } else {
+                                stringResource(
+                                    R.string.backup_success_unverified_body,
+                                    formattedSize,
+                                    success.attachmentCount
+                                )
+                            },
                             style = MaterialTheme.typography.bodySmall,
-                            color = LaundryTheme.colors.onSuccessContainer
+                            color = contentColor,
+                            modifier = Modifier.testTag("backup_success_body_text")
                         )
+                        if (!isVerifiedReRead && !success.safVerificationDetail.isNullOrBlank()) {
+                            Text(
+                                text = success.safVerificationDetail,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = contentColor
+                            )
+                        }
                         TextButton(
                             onClick = {
                                 onUserInteraction()
@@ -657,6 +711,134 @@ fun BackupRestoreScreen(
                                 label = stringResource(R.string.backup_last_job_size_label),
                                 value = Formatter.formatShortFileSize(context, lastJob.archiveSizeBytes)
                             )
+                        }
+                        if (lastJob.safVerificationStatus != null) {
+                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                            BackupInfoRow(
+                                label = stringResource(R.string.backup_saf_verification_label),
+                                value = stringResource(
+                                    when (lastJob.safVerificationStatus) {
+                                        SafVerificationStatus.VERIFIED_RE_READ ->
+                                            R.string.backup_saf_status_verified
+                                        SafVerificationStatus.UNVERIFIABLE_PROVIDER_NO_READ ->
+                                            R.string.backup_saf_status_unverifiable
+                                    }
+                                )
+                            )
+                        }
+                    }
+                }
+            }
+
+            if (isActiveOwner) {
+                Card(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("backup_kdf_diagnostic_card"),
+                    shape = MaterialTheme.shapes.medium,
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.Speed,
+                                contentDescription = stringResource(R.string.backup_kdf_diag_title),
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(20.dp)
+                            )
+                            Text(
+                                text = stringResource(R.string.backup_kdf_diag_title),
+                                style = MaterialTheme.typography.titleSmall,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                        }
+                        Text(
+                            text = stringResource(R.string.backup_kdf_diag_desc),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        OutlinedButton(
+                            onClick = {
+                                onUserInteraction()
+                                onRunKdfBenchmark()
+                            },
+                            enabled = !uiState.isRunning && !uiState.isKdfBenchmarkRunning,
+                            shape = LaundryTheme.shapes.button,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 48.dp)
+                                .minimumInteractiveComponentSize()
+                                .testTag("backup_run_kdf_benchmark_button")
+                        ) {
+                            if (uiState.isKdfBenchmarkRunning) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(16.dp),
+                                    strokeWidth = 2.dp
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(text = stringResource(R.string.backup_kdf_diag_running_cta))
+                            } else {
+                                Text(text = stringResource(R.string.backup_kdf_diag_cta))
+                            }
+                        }
+
+                        if (!uiState.kdfBenchmarkError.isNullOrBlank()) {
+                            Text(
+                                text = uiState.kdfBenchmarkError,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.error,
+                                modifier = Modifier.testTag("backup_kdf_benchmark_error_text")
+                            )
+                        }
+
+                        val report = uiState.kdfBenchmarkReport
+                        if (report != null) {
+                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                            if (report.deviceSummary.isNotBlank()) {
+                                BackupInfoRow(
+                                    label = stringResource(R.string.backup_kdf_diag_device_label),
+                                    value = report.deviceSummary
+                                )
+                            }
+                            BackupInfoRow(
+                                label = stringResource(R.string.backup_kdf_diag_recommended_label),
+                                value = "${report.recommendedIterations} iterasi"
+                            )
+                            BackupInfoRow(
+                                label = stringResource(R.string.backup_kdf_diag_elapsed_label),
+                                value = "${report.totalElapsedMillis} ms"
+                            )
+                            for (sample in report.samples) {
+                                BackupInfoRow(
+                                    label = "${sample.iterations} iterasi",
+                                    value = "${sample.durationMillis} ms"
+                                )
+                            }
+                            if (report.budgetExhausted) {
+                                Text(
+                                    text = stringResource(R.string.backup_kdf_diag_budget_notice),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = LaundryTheme.colors.warning,
+                                    modifier = Modifier.testTag("backup_kdf_budget_notice")
+                                )
+                            }
+                            if (report.hardwareCalibrationOnMinSdk26Pending) {
+                                Text(
+                                    text = stringResource(R.string.backup_kdf_diag_pending_notice),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.testTag("backup_kdf_pending_notice")
+                                )
+                            }
                         }
                     }
                 }

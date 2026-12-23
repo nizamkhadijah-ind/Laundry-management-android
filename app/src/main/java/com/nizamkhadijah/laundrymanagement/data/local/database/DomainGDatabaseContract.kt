@@ -649,18 +649,100 @@ internal object DomainGDatabaseContract {
         buildG3UpdateTriggerSpec(G3_ALLOWED_TYPES_V7_TO_V13)
     ) + sharedTriggerSpecs
 
+    private val backupJobsTriggerSpecs: List<ManagedTriggerSpec> = listOf(
+        ManagedTriggerSpec(
+            name = "trg_g21_backup_jobs_validate_insert",
+            tableName = "backup_jobs",
+            createSql = """
+                CREATE TRIGGER trg_g21_backup_jobs_validate_insert BEFORE INSERT ON backup_jobs
+                BEGIN
+                  SELECT CASE WHEN trim(NEW.id)=''
+                    THEN RAISE(ABORT,'G21 id cannot be blank') END;
+                  SELECT CASE WHEN NEW.backup_type NOT IN ('MANUAL')
+                    THEN RAISE(ABORT,'G21 invalid backup_type') END;
+                  SELECT CASE WHEN NEW.backup_scope NOT IN ('FULL')
+                    THEN RAISE(ABORT,'G21 invalid backup_scope') END;
+                  SELECT CASE WHEN NEW.status NOT IN ('RUNNING','FAILED','CANCELLED')
+                    THEN RAISE(ABORT,'G21 direct INSERT of COMPLETED backup job is forbidden; must transition from RUNNING') END;
+                  SELECT CASE WHEN typeof(NEW.started_at_utc)<>'integer' OR NEW.started_at_utc<0
+                    THEN RAISE(ABORT,'G21 started_at_utc must be non-negative INTEGER') END;
+                  SELECT CASE WHEN NEW.status='RUNNING' AND NEW.finished_at_utc IS NOT NULL
+                    THEN RAISE(ABORT,'G21 RUNNING backup job cannot have finished_at_utc') END;
+                  SELECT CASE WHEN NEW.status IN ('FAILED','CANCELLED')
+                    AND (NEW.finished_at_utc IS NULL OR typeof(NEW.finished_at_utc)<>'integer' OR NEW.finished_at_utc<NEW.started_at_utc)
+                    THEN RAISE(ABORT,'G21 terminal backup job requires valid finished_at_utc >= started_at_utc') END;
+                  SELECT CASE WHEN typeof(NEW.schema_version)<>'integer' OR NEW.schema_version<15
+                    THEN RAISE(ABORT,'G21 schema_version must be >= 15') END;
+                  SELECT CASE WHEN typeof(NEW.attachment_count)<>'integer' OR NEW.attachment_count<0
+                    THEN RAISE(ABORT,'G21 attachment_count must be non-negative INTEGER') END;
+                  SELECT CASE WHEN typeof(NEW.archive_size_bytes)<>'integer' OR NEW.archive_size_bytes<0
+                    THEN RAISE(ABORT,'G21 archive_size_bytes must be non-negative INTEGER') END;
+                  SELECT CASE WHEN NEW.saf_verification_status IS NOT NULL
+                    THEN RAISE(ABORT,'G21 saf_verification_status can only be set on COMPLETED transition') END;
+                  SELECT CASE WHEN typeof(NEW.created_at)<>'integer' OR NEW.created_at<0
+                    THEN RAISE(ABORT,'G21 created_at must be non-negative INTEGER') END;
+                END
+            """.trimIndent()
+        ),
+        ManagedTriggerSpec(
+            name = "trg_g21_backup_jobs_validate_update",
+            tableName = "backup_jobs",
+            createSql = """
+                CREATE TRIGGER trg_g21_backup_jobs_validate_update BEFORE UPDATE ON backup_jobs
+                BEGIN
+                  SELECT CASE WHEN NEW.id<>OLD.id OR NEW.business_id<>OLD.business_id
+                    OR NEW.created_by_user_id IS NOT OLD.created_by_user_id
+                    OR NEW.backup_type<>OLD.backup_type
+                    OR NEW.backup_scope<>OLD.backup_scope
+                    OR NEW.started_at_utc<>OLD.started_at_utc
+                    OR NEW.created_at<>OLD.created_at
+                    THEN RAISE(ABORT,'G21 backup job identity and start metadata are immutable') END;
+                  SELECT CASE WHEN OLD.status<>'RUNNING' OR NEW.status NOT IN ('COMPLETED','FAILED','CANCELLED')
+                    THEN RAISE(ABORT,'G21 invalid backup job status transition; only RUNNING -> COMPLETED|FAILED|CANCELLED is allowed') END;
+                  SELECT CASE WHEN NEW.finished_at_utc IS NULL OR typeof(NEW.finished_at_utc)<>'integer' OR NEW.finished_at_utc<OLD.started_at_utc
+                    THEN RAISE(ABORT,'G21 terminal backup job requires valid finished_at_utc >= started_at_utc') END;
+                  SELECT CASE WHEN typeof(NEW.schema_version)<>'integer' OR NEW.schema_version<15
+                    THEN RAISE(ABORT,'G21 schema_version must be >= 15') END;
+                  SELECT CASE WHEN typeof(NEW.attachment_count)<>'integer' OR NEW.attachment_count<0
+                    THEN RAISE(ABORT,'G21 attachment_count must be non-negative INTEGER') END;
+                  SELECT CASE WHEN typeof(NEW.archive_size_bytes)<>'integer' OR NEW.archive_size_bytes<0
+                    THEN RAISE(ABORT,'G21 archive_size_bytes must be non-negative INTEGER') END;
+                  SELECT CASE WHEN NEW.status='COMPLETED' AND NEW.archive_size_bytes<=0
+                    THEN RAISE(ABORT,'G21 COMPLETED backup job requires archive_size_bytes > 0') END;
+                  SELECT CASE WHEN NEW.status='COMPLETED'
+                    AND (NEW.saf_verification_status IS NULL OR NEW.saf_verification_status NOT IN ('VERIFIED_RE_READ','UNVERIFIABLE_PROVIDER_NO_READ'))
+                    THEN RAISE(ABORT,'G21 COMPLETED backup job requires valid saf_verification_status') END;
+                  SELECT CASE WHEN NEW.status IN ('FAILED','CANCELLED') AND NEW.saf_verification_status IS NOT NULL
+                    THEN RAISE(ABORT,'G21 non-COMPLETED backup job cannot carry saf_verification_status') END;
+                END
+            """.trimIndent()
+        ),
+        ManagedTriggerSpec(
+            name = "trg_g21_backup_jobs_no_delete",
+            tableName = "backup_jobs",
+            createSql = """
+                CREATE TRIGGER trg_g21_backup_jobs_no_delete BEFORE DELETE ON backup_jobs
+                BEGIN SELECT RAISE(ABORT,'G21 backup_jobs rows cannot be deleted'); END
+            """.trimIndent()
+        )
+    )
+
     private val triggerSpecsV14: List<ManagedTriggerSpec> = listOf(
         buildG3InsertTriggerSpec(G3_ALLOWED_TYPES_V14),
         buildG3UpdateTriggerSpec(G3_ALLOWED_TYPES_V14)
     ) + sharedTriggerSpecs
 
-    val canonicalTriggerSpecs: List<ManagedTriggerSpec> = triggerSpecsV14
+    private val triggerSpecsV15: List<ManagedTriggerSpec> = triggerSpecsV14 + backupJobsTriggerSpecs
+
+    val canonicalTriggerSpecs: List<ManagedTriggerSpec> = triggerSpecsV15
+
+    fun canonicalTriggerSpecsV14(): List<ManagedTriggerSpec> = triggerSpecsV14
 
     fun canonicalTriggerSpecs(useV14G3Allowlist: Boolean = true): List<ManagedTriggerSpec> =
-        if (useV14G3Allowlist) triggerSpecsV14 else triggerSpecsV7ToV13
+        if (useV14G3Allowlist) triggerSpecsV15 else triggerSpecsV7ToV13
 
     init {
-        val duplicateTriggers = triggerSpecsV14.groupingBy { it.name }.eachCount().filterValues { it > 1 }
+        val duplicateTriggers = triggerSpecsV15.groupingBy { it.name }.eachCount().filterValues { it > 1 }
         require(duplicateTriggers.isEmpty()) {
             "Duplicate Domain G trigger names detected: ${duplicateTriggers.keys}"
         }
@@ -894,6 +976,44 @@ internal object DomainGDatabaseContract {
         )
         db.execSQL(
             "CREATE INDEX `idx_g6_receipt_documents_created_by` ON `receipt_documents` (`business_id`, `created_by_user_id`)"
+        )
+    }
+
+    fun execCreateTablesAndIndexes14To15(db: SupportSQLiteDatabase) {
+        db.execSQL(
+            """
+            CREATE TABLE `backup_jobs` (
+                `id` TEXT NOT NULL,
+                `business_id` TEXT NOT NULL,
+                `created_by_user_id` TEXT,
+                `backup_type` TEXT NOT NULL,
+                `backup_scope` TEXT NOT NULL,
+                `status` TEXT NOT NULL,
+                `started_at_utc` INTEGER NOT NULL,
+                `finished_at_utc` INTEGER,
+                `schema_version` INTEGER NOT NULL,
+                `attachment_count` INTEGER NOT NULL,
+                `archive_size_bytes` INTEGER NOT NULL,
+                `saf_verification_status` TEXT,
+                `error_summary` TEXT,
+                `created_at` INTEGER NOT NULL,
+                PRIMARY KEY(`id`),
+                FOREIGN KEY(`business_id`) REFERENCES `businesses`(`id`) ON UPDATE NO ACTION ON DELETE RESTRICT,
+                FOREIGN KEY(`business_id`, `created_by_user_id`) REFERENCES `users`(`business_id`, `id`) ON UPDATE NO ACTION ON DELETE RESTRICT
+            )
+            """.trimIndent()
+        )
+        db.execSQL(
+            "CREATE UNIQUE INDEX `ux_g21_backup_jobs_business_id_id` ON `backup_jobs` (`business_id`, `id`)"
+        )
+        db.execSQL(
+            "CREATE INDEX `idx_g21_backup_jobs_business_started` ON `backup_jobs` (`business_id`, `started_at_utc`)"
+        )
+        db.execSQL(
+            "CREATE INDEX `idx_g21_backup_jobs_status_started` ON `backup_jobs` (`status`, `started_at_utc`)"
+        )
+        db.execSQL(
+            "CREATE INDEX `idx_g21_backup_jobs_created_by` ON `backup_jobs` (`business_id`, `created_by_user_id`)"
         )
     }
 

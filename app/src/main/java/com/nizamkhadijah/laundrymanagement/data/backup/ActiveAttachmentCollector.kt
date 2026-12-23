@@ -184,7 +184,7 @@ class ActiveAttachmentCollector(
             FileOutputStream(outputPayloadZipFile).use { rawOut ->
                 BufferedOutputStream(rawOut, STREAM_BUFFER_SIZE).use { bufOut ->
                     ZipOutputStream(bufOut).use { zip ->
-                        zip.setLevel(Deflater.DEFAULT_COMPRESSION)
+                        zip.setLevel(Deflater.BEST_SPEED)
 
                         checkCancelled()
                         zip.putNextEntry(ZipEntry(EncryptedBackupArchiveCodec.MANIFEST_ENTRY_NAME))

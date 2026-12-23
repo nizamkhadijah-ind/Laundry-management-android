@@ -3,22 +3,40 @@ package com.nizamkhadijah.laundrymanagement.data.backup
 import android.content.ContentResolver
 import android.content.Context
 import android.net.Uri
-import android.os.ParcelFileDescriptor
 import android.provider.DocumentsContract
 import android.system.ErrnoException
 import android.system.OsConstants
 import com.nizamkhadijah.laundrymanagement.domain.backup.BackupExecutionException
 import com.nizamkhadijah.laundrymanagement.domain.backup.BackupFailureReason
+import com.nizamkhadijah.laundrymanagement.domain.backup.BackupManifest
+import com.nizamkhadijah.laundrymanagement.domain.backup.EncryptedBackupArchiveCodec
+import com.nizamkhadijah.laundrymanagement.domain.backup.SafVerificationStatus
 import java.io.File
 import java.io.FileInputStream
 import java.io.FileOutputStream
 import java.io.IOException
+import java.io.InputStream
 import java.io.OutputStream
+import kotlinx.coroutines.CancellationException
+
+data class SafExportOutcome(
+    val exportedBytes: Long,
+    val verificationStatus: SafVerificationStatus,
+    val verificationDetail: String? = null
+)
 
 /**
  * Exports a verified `.zmbk` archive to an Android SAF destination [Uri] opened via
- * [ContentResolver.openOutputStream] with strict flush/sync/close guarantees and no partial
- * success reporting.
+ * [ContentResolver.openOutputStream] with flush/sync/close guarantees and post-write re-read
+ * verification via [openInputStream] when supported by the document provider.
+ *
+ * Honesty contract:
+ * - Returns [SafVerificationStatus.VERIFIED_RE_READ] only when the exported document was actually
+ *   re-read and matched exact byte length (+ AEAD/manifest verification when [passwordChars] is given).
+ * - Returns [SafVerificationStatus.UNVERIFIABLE_PROVIDER_NO_READ] when the SAF provider refuses
+ *   read-back (`null` stream, `UnsupportedOperationException`, or `SecurityException` on read).
+ * - Fails closed and deletes the SAF document if re-read succeeds and detects truncation,
+ *   corruption, AEAD mismatch, or manifest mismatch.
  */
 class SafBackupExporter(
     private val contentResolver: ContentResolver,
@@ -26,6 +44,10 @@ class SafBackupExporter(
     private val openOutputStream: (ContentResolver, Uri) -> OutputStream? = { cr, uri ->
         cr.openOutputStream(uri, "w")
     },
+    private val openInputStream: (ContentResolver, Uri) -> InputStream? = { cr, uri ->
+        cr.openInputStream(uri)
+    },
+    private val codec: EncryptedBackupArchiveCodec = EncryptedBackupArchiveCodec(),
     private val deleteDocumentOnFailure: (ContentResolver, Uri) -> Unit = { cr, uri ->
         try {
             if (appContext != null && DocumentsContract.isDocumentUri(appContext, uri)) {
@@ -43,8 +65,11 @@ class SafBackupExporter(
     fun exportToUri(
         encryptedArchiveFile: File,
         targetUri: Uri,
+        passwordChars: CharArray? = null,
+        expectedManifest: BackupManifest? = null,
+        verifyTempDir: File? = null,
         checkCancelled: () -> Unit = {}
-    ): Long {
+    ): SafExportOutcome {
         if (targetUri == Uri.EMPTY || targetUri.scheme.isNullOrBlank()) {
             throw BackupExecutionException(
                 BackupFailureReason.INVALID_EXPORT_URI,
@@ -109,8 +134,19 @@ class SafBackupExporter(
                     "Jumlah byte terekspor ($totalWritten) tidak sesuai ukuran arsip ($expectedSize)."
                 )
             }
+
+            val outcome = verifyExportedDocumentByReRead(
+                targetUri = targetUri,
+                expectedSize = expectedSize,
+                passwordChars = passwordChars,
+                expectedManifest = expectedManifest,
+                verifyTempDir = verifyTempDir,
+                checkCancelled = checkCancelled
+            )
             completedCleanly = true
-            return totalWritten
+            return outcome
+        } catch (ce: CancellationException) {
+            throw ce
         } catch (e: BackupExecutionException) {
             throw e
         } catch (se: SecurityException) {
@@ -129,6 +165,128 @@ class SafBackupExporter(
             if (!completedCleanly) {
                 deleteDocumentOnFailure(contentResolver, targetUri)
             }
+        }
+    }
+
+    private fun verifyExportedDocumentByReRead(
+        targetUri: Uri,
+        expectedSize: Long,
+        passwordChars: CharArray?,
+        expectedManifest: BackupManifest?,
+        verifyTempDir: File?,
+        checkCancelled: () -> Unit
+    ): SafExportOutcome {
+        val readStream = try {
+            openInputStream(contentResolver, targetUri)
+        } catch (_: UnsupportedOperationException) {
+            return SafExportOutcome(
+                exportedBytes = expectedSize,
+                verificationStatus = SafVerificationStatus.UNVERIFIABLE_PROVIDER_NO_READ,
+                verificationDetail = "Penyedia penyimpanan tidak mendukung pembacaan ulang untuk verifikasi akhir."
+            )
+        } catch (_: SecurityException) {
+            return SafExportOutcome(
+                exportedBytes = expectedSize,
+                verificationStatus = SafVerificationStatus.UNVERIFIABLE_PROVIDER_NO_READ,
+                verificationDetail = "Izin baca ulang tidak diberikan oleh penyedia penyimpanan; verifikasi akhir SAF tidak dapat dijalankan."
+            )
+        } catch (io: IOException) {
+            throw BackupExecutionException(
+                BackupFailureReason.SAF_VERIFICATION_FAILED,
+                "Gagal membaca ulang dokumen SAF untuk verifikasi akhir: ${io.message ?: "IO error"}",
+                io
+            )
+        }
+
+        if (readStream == null) {
+            return SafExportOutcome(
+                exportedBytes = expectedSize,
+                verificationStatus = SafVerificationStatus.UNVERIFIABLE_PROVIDER_NO_READ,
+                verificationDetail = "Penyedia penyimpanan tidak mengembalikan stream baca ulang; verifikasi akhir SAF tidak dapat dijalankan."
+            )
+        }
+
+        val ownsVerifyDir = verifyTempDir == null
+        val rootDir = verifyTempDir ?: File.createTempFile("saf_verify_root_", "").apply {
+            delete()
+            mkdirs()
+        }
+        if (!rootDir.exists() && !rootDir.mkdirs() && !rootDir.exists()) {
+            try {
+                readStream.close()
+            } catch (_: Throwable) {
+            }
+            throw BackupExecutionException(
+                BackupFailureReason.INSUFFICIENT_STORAGE,
+                "Gagal menyiapkan direktori sementara untuk verifikasi ulang SAF."
+            )
+        }
+
+        val reReadFile = File(rootDir, "saf_reread.tmp.zmbk")
+        val decryptTempDir = File(rootDir, "saf_decrypt_tmp")
+        return try {
+            var totalRead = 0L
+            readStream.use { input ->
+                FileOutputStream(reReadFile).use { out ->
+                    val buffer = ByteArray(EXPORT_BUFFER_SIZE)
+                    while (true) {
+                        checkCancelled()
+                        val read = input.read(buffer)
+                        if (read < 0) break
+                        if (read > 0) {
+                            out.write(buffer, 0, read)
+                            totalRead += read.toLong()
+                        }
+                    }
+                    out.flush()
+                }
+            }
+
+            if (totalRead != expectedSize) {
+                throw BackupExecutionException(
+                    BackupFailureReason.SAF_VERIFICATION_FAILED,
+                    "Ukuran file hasil baca ulang SAF ($totalRead byte) tidak cocok dengan arsip sumber ($expectedSize byte)."
+                )
+            }
+
+            if (passwordChars != null) {
+                codec.verifyEncryptedArchive(
+                    archiveFile = reReadFile,
+                    passwordChars = passwordChars,
+                    tempVerifyDir = decryptTempDir,
+                    expectedManifest = expectedManifest,
+                    checkCancelled = checkCancelled
+                )
+            } else {
+                codec.readAndValidateHeader(reReadFile)
+            }
+
+            SafExportOutcome(
+                exportedBytes = expectedSize,
+                verificationStatus = SafVerificationStatus.VERIFIED_RE_READ,
+                verificationDetail = null
+            )
+        } catch (ce: CancellationException) {
+            throw ce
+        } catch (e: BackupExecutionException) {
+            if (e.reason == BackupFailureReason.SAF_VERIFICATION_FAILED) {
+                throw e
+            }
+            throw BackupExecutionException(
+                BackupFailureReason.SAF_VERIFICATION_FAILED,
+                "Verifikasi ulang file SAF gagal: ${e.message ?: "arsip tidak valid"}",
+                e
+            )
+        } catch (io: IOException) {
+            throw BackupExecutionException(
+                BackupFailureReason.SAF_VERIFICATION_FAILED,
+                "Gagal membaca ulang atau memvalidasi arsip di lokasi SAF: ${io.message ?: "IO error"}",
+                io
+            )
+        } finally {
+            if (reReadFile.exists()) reReadFile.delete()
+            if (decryptTempDir.exists()) decryptTempDir.deleteRecursively()
+            if (ownsVerifyDir && rootDir.exists()) rootDir.deleteRecursively()
         }
     }
 

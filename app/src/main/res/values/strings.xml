@@ -1195,7 +1195,21 @@
     <string name="backup_never_backed_up">Belum pernah membuat backup</string>
 
     <string name="backup_success_title">Backup Penuh Berhasil Diekspor</string>
-    <string name="backup_success_body">Arsip terenkripsi (%1$s, %2$d lampiran) lolos verifikasi integritas dan selesai disimpan ke lokasi tujuan.</string>
+    <string name="backup_success_body">Arsip terenkripsi (%1$s, %2$d lampiran) lolos verifikasi integritas &amp; baca ulang SAF dan selesai disimpan ke lokasi tujuan.</string>
+    <string name="backup_success_unverified_title">Backup Diekspor (Baca Ulang Tidak Tersedia)</string>
+    <string name="backup_success_unverified_body">Arsip terenkripsi (%1$s, %2$d lampiran) selesai ditulis, tetapi penyedia penyimpanan SAF tidak mendukung pembacaan ulang untuk verifikasi akhir. Verifikasi file secara manual sebelum mengandalkannya.</string>
+    <string name="backup_saf_verification_label">Verifikasi Baca Ulang SAF</string>
+    <string name="backup_saf_status_verified">Terverifikasi baca ulang</string>
+    <string name="backup_saf_status_unverifiable">Tidak dapat dibaca ulang</string>
+    <string name="backup_kdf_diag_title">Kalibrasi KDF Perangkat (Diagnostik)</string>
+    <string name="backup_kdf_diag_desc">Ukur waktu derivasi PBKDF2-HMAC-SHA256 secara aman di perangkat ini. Batas minimum aman tetap 100.000 iterasi.</string>
+    <string name="backup_kdf_diag_cta">Uji Kalibrasi KDF</string>
+    <string name="backup_kdf_diag_running_cta">Mengukur KDF…</string>
+    <string name="backup_kdf_diag_pending_notice">Kalibrasi perangkat keras minSdk 26 fisik masih menunggu pengujian pada perangkat nyata.</string>
+    <string name="backup_kdf_diag_budget_notice">Pengujian dihentikan lebih awal karena batas waktu perangkat lambat tercapai.</string>
+    <string name="backup_kdf_diag_recommended_label">Rekomendasi Iterasi</string>
+    <string name="backup_kdf_diag_device_label">Perangkat</string>
+    <string name="backup_kdf_diag_elapsed_label">Total Durasi Uji</string>
     <string name="backup_failure_title">Proses Backup Gagal</string>
     <string name="backup_cancelled_message">Pemilihan lokasi penyimpanan dibatalkan. Tidak ada file backup yang dibuat.</string>
 </resources>
