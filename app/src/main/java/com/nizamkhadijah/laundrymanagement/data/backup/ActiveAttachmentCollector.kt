@@ -42,9 +42,30 @@ class ActiveAttachmentCollector(
     private val attachmentStorageManager: AttachmentStorageManager
 ) {
 
-    fun collectAndPackagePayload(
+    /**
+     * Phase A step (requires BOTH exclusive DB maintenance and attachment snapshot gates):
+     * snapshots all `ACTIVE` attachment metadata rows from Room so DB snapshot and attachment
+     * file list reflect the exact same transactional state.
+     */
+    fun collectActiveAttachmentMetadata(
         databaseAccess: DatabaseOperationAccess,
+        checkCancelled: () -> Unit = {}
+    ): List<AttachmentEntity> {
+        return databaseOperationCoordinator.withDatabaseOperationBlocking(databaseAccess) {
+            checkCancelled()
+            database.attachmentDao().listAllByStatusSync(STATUS_ACTIVE)
+        }
+    }
+
+    /**
+     * Phase B step (runs after DB maintenance is released, while holding the exclusive
+     * [AttachmentOperationCoordinator] snapshot gate so physical files and attachment statuses
+     * remain frozen): verifies every snapshotted `ACTIVE` attachment file and packages the
+     * DB snapshot, verified attachments, and `manifest.json` into [outputPayloadZipFile].
+     */
+    fun verifyAndPackageAttachmentsPayload(
         attachmentAccess: AttachmentOperationAccess,
+        activeEntities: List<AttachmentEntity>,
         backupId: String,
         createdAtUtcMillis: Long,
         appVersionName: String,
@@ -54,12 +75,6 @@ class ActiveAttachmentCollector(
         onAttachmentProcessed: (processed: Int, total: Int) -> Unit = { _, _ -> },
         checkCancelled: () -> Unit = {}
     ): CollectedBackupPayload {
-        val activeEntities: List<AttachmentEntity> =
-            databaseOperationCoordinator.withDatabaseOperationBlocking(databaseAccess) {
-                checkCancelled()
-                database.attachmentDao().listAllByStatusSync(STATUS_ACTIVE)
-            }
-
         return attachmentOperationCoordinator.withAttachmentOperationBlocking(attachmentAccess) {
             checkCancelled()
             val totalAttachments = activeEntities.size
@@ -168,6 +183,36 @@ class ActiveAttachmentCollector(
                 manifest = manifest
             )
         }
+    }
+
+    fun collectAndPackagePayload(
+        databaseAccess: DatabaseOperationAccess,
+        attachmentAccess: AttachmentOperationAccess,
+        backupId: String,
+        createdAtUtcMillis: Long,
+        appVersionName: String,
+        kdfParameters: BackupKdfParameters,
+        databaseSnapshot: DatabaseSnapshotResult,
+        outputPayloadZipFile: File,
+        onAttachmentProcessed: (processed: Int, total: Int) -> Unit = { _, _ -> },
+        checkCancelled: () -> Unit = {}
+    ): CollectedBackupPayload {
+        val activeEntities = collectActiveAttachmentMetadata(
+            databaseAccess = databaseAccess,
+            checkCancelled = checkCancelled
+        )
+        return verifyAndPackageAttachmentsPayload(
+            attachmentAccess = attachmentAccess,
+            activeEntities = activeEntities,
+            backupId = backupId,
+            createdAtUtcMillis = createdAtUtcMillis,
+            appVersionName = appVersionName,
+            kdfParameters = kdfParameters,
+            databaseSnapshot = databaseSnapshot,
+            outputPayloadZipFile = outputPayloadZipFile,
+            onAttachmentProcessed = onAttachmentProcessed,
+            checkCancelled = checkCancelled
+        )
     }
 
     private fun writePayloadZip(

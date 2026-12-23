@@ -4,6 +4,7 @@ import android.content.ContentResolver
 import android.content.Context
 import android.net.Uri
 import android.provider.DocumentsContract
+import android.provider.OpenableColumns
 import android.system.ErrnoException
 import android.system.OsConstants
 import com.nizamkhadijah.laundrymanagement.domain.backup.BackupExecutionException
@@ -48,11 +49,14 @@ class SafBackupExporter(
         cr.openInputStream(uri)
     },
     private val codec: EncryptedBackupArchiveCodec = EncryptedBackupArchiveCodec(),
+    private val provenNewEmptyDocumentChecker: ((ContentResolver, Uri) -> Boolean)? = null,
     private val deleteDocumentOnFailure: (ContentResolver, Uri) -> Unit = { cr, uri ->
         try {
             if (appContext != null && DocumentsContract.isDocumentUri(appContext, uri)) {
                 DocumentsContract.deleteDocument(cr, uri)
             }
+        } catch (ce: CancellationException) {
+            throw ce
         } catch (_: Throwable) {
         }
     }
@@ -68,6 +72,7 @@ class SafBackupExporter(
         passwordChars: CharArray? = null,
         expectedManifest: BackupManifest? = null,
         verifyTempDir: File? = null,
+        destinationCreatedForThisExport: Boolean = false,
         checkCancelled: () -> Unit = {}
     ): SafExportOutcome {
         if (targetUri == Uri.EMPTY || targetUri.scheme.isNullOrBlank()) {
@@ -84,6 +89,14 @@ class SafBackupExporter(
         }
 
         val expectedSize = encryptedArchiveFile.length()
+        // Inspect ownership BEFORE opening output stream ("w"): pre-existing non-empty
+        // documents or unverified URIs must never be auto-deleted on export failure.
+        val canDeleteOwnedDocumentOnFailure = if (destinationCreatedForThisExport) {
+            checkProvenNewEmptyDocument(targetUri)
+        } else {
+            false
+        }
+
         val outStream = try {
             openOutputStream(contentResolver, targetUri)
         } catch (se: SecurityException) {
@@ -162,7 +175,7 @@ class SafBackupExporter(
                 io
             )
         } finally {
-            if (!completedCleanly) {
+            if (!completedCleanly && canDeleteOwnedDocumentOnFailure) {
                 deleteDocumentOnFailure(contentResolver, targetUri)
             }
         }
@@ -308,7 +321,56 @@ class SafBackupExporter(
         return fallback
     }
 
+    private fun checkProvenNewEmptyDocument(uri: Uri): Boolean {
+        return try {
+            provenNewEmptyDocumentChecker?.invoke(contentResolver, uri)
+                ?: isProvenNewEmptySafDocument(contentResolver, appContext, uri)
+        } catch (ce: CancellationException) {
+            throw ce
+        } catch (_: Throwable) {
+            false
+        }
+    }
+
     companion object {
         private const val EXPORT_BUFFER_SIZE = 32 * 1024
+
+        internal fun isProvenNewEmptySafDocument(
+            contentResolver: ContentResolver,
+            context: Context?,
+            uri: Uri
+        ): Boolean {
+            if (context == null || !DocumentsContract.isDocumentUri(context, uri)) {
+                return false
+            }
+            return try {
+                contentResolver.query(
+                    uri,
+                    arrayOf(
+                        OpenableColumns.SIZE,
+                        DocumentsContract.Document.COLUMN_FLAGS
+                    ),
+                    null,
+                    null,
+                    null
+                )?.use { cursor ->
+                    if (!cursor.moveToFirst()) return@use false
+                    val sizeIdx = cursor.getColumnIndex(OpenableColumns.SIZE)
+                    if (sizeIdx < 0 || cursor.isNull(sizeIdx)) return@use false
+                    if (cursor.getLong(sizeIdx) != 0L) return@use false
+
+                    val flagsIdx = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_FLAGS)
+                    if (flagsIdx >= 0 && !cursor.isNull(flagsIdx)) {
+                        val flags = cursor.getInt(flagsIdx)
+                        if ((flags and DocumentsContract.Document.FLAG_SUPPORTS_DELETE) == 0) {
+                            return@use false
+                        }
+                    }
+                    true
+                } ?: false
+            } catch (_: Throwable) {
+                false
+            }
+        }
     }
 }

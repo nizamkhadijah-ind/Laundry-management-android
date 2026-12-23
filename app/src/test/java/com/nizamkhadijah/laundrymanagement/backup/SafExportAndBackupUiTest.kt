@@ -1,9 +1,12 @@
 package com.nizamkhadijah.laundrymanagement.backup
 
 import android.content.Context
+import android.database.MatrixCursor
 import android.database.sqlite.SQLiteDatabase
 import android.net.Uri
 import android.os.Looper
+import android.provider.DocumentsContract
+import android.provider.OpenableColumns
 import android.system.ErrnoException
 import android.system.OsConstants
 import android.view.View
@@ -39,11 +42,14 @@ import com.nizamkhadijah.laundrymanagement.domain.attachment.AttachmentStorageMa
 import com.nizamkhadijah.laundrymanagement.domain.attachment.StagedAttachmentCopyOutcome
 import com.nizamkhadijah.laundrymanagement.domain.backup.BackupExecutionResult
 import com.nizamkhadijah.laundrymanagement.domain.backup.BackupFailureReason
+import com.nizamkhadijah.laundrymanagement.domain.backup.BackupJobRecord
 import com.nizamkhadijah.laundrymanagement.domain.backup.BackupJobStatus
 import com.nizamkhadijah.laundrymanagement.domain.backup.BackupKdfParameters
 import com.nizamkhadijah.laundrymanagement.domain.backup.BackupProgress
 import com.nizamkhadijah.laundrymanagement.domain.backup.BackupStage
+import com.nizamkhadijah.laundrymanagement.domain.backup.BackupVerificationSummary
 import com.nizamkhadijah.laundrymanagement.domain.backup.EncryptedBackupArchiveCodec
+import com.nizamkhadijah.laundrymanagement.domain.backup.FullBackupRepository
 import com.nizamkhadijah.laundrymanagement.domain.backup.KdfBenchmarkSample
 import com.nizamkhadijah.laundrymanagement.domain.backup.KdfCalibrationReport
 import com.nizamkhadijah.laundrymanagement.domain.backup.SafVerificationStatus
@@ -348,6 +354,7 @@ class SafExportAndBackupUiTest {
                 assertNull(ledger.lastCompletedAtUtcMillis.first())
 
                 // Case 2: Storage full (ENOSPC) triggers INSUFFICIENT_STORAGE + deleteDocument cleanup
+                // ONLY when the destination was created for this export AND proven new empty doc.
                 var deleteCalled = false
                 val fullStream = object : OutputStream() {
                     private var written = 0
@@ -368,6 +375,7 @@ class SafExportAndBackupUiTest {
                         contentResolver = context.contentResolver,
                         appContext = context,
                         openOutputStream = { _, _ -> fullStream },
+                        provenNewEmptyDocumentChecker = { _, _ -> true },
                         deleteDocumentOnFailure = { _, _ -> deleteCalled = true }
                     ),
                     stagingParentDir = stagingDir
@@ -375,12 +383,49 @@ class SafExportAndBackupUiTest {
                 val enospcResult = enospcCoord.createAndExportFullBackup(
                     passwordChars = "PasswordKu123".toCharArray(),
                     targetUri = dummyUri,
-                    kdfParameters = BackupKdfParameters(iterations = 100_000)
+                    kdfParameters = BackupKdfParameters(iterations = 100_000),
+                    destinationCreatedForThisExport = true
                 )
                 assertTrue(enospcResult is BackupExecutionResult.Failure)
                 assertEquals(BackupFailureReason.INSUFFICIENT_STORAGE, (enospcResult as BackupExecutionResult.Failure).reason)
                 assertTrue(deleteCalled)
                 assertEquals(0, stagingDir.listFiles()?.size ?: 0)
+
+                // Case 2b: Same ENOSPC failure on unowned URI (destinationCreatedForThisExport = false)
+                // or non-empty document MUST NEVER auto-delete the destination file.
+                var unownedDeleteCalled = false
+                val fullStream2 = object : OutputStream() {
+                    private var written = 0
+                    override fun write(b: Int) {
+                        written++
+                        if (written > 32) throw IOException("Write error", ErrnoException("write", OsConstants.ENOSPC))
+                    }
+                }
+                val unownedEnospcCoord = FullBackupCoordinator(
+                    context = context,
+                    database = db,
+                    sessionStore = sessionStore,
+                    databaseOperationCoordinator = dbCoord,
+                    attachmentOperationCoordinator = attCoord,
+                    attachmentStorageManager = storageManager,
+                    jobLedgerStore = ledger,
+                    safBackupExporter = SafBackupExporter(
+                        contentResolver = context.contentResolver,
+                        appContext = context,
+                        openOutputStream = { _, _ -> fullStream2 },
+                        provenNewEmptyDocumentChecker = { _, _ -> true },
+                        deleteDocumentOnFailure = { _, _ -> unownedDeleteCalled = true }
+                    ),
+                    stagingParentDir = stagingDir
+                )
+                val unownedEnospcResult = unownedEnospcCoord.createAndExportFullBackup(
+                    passwordChars = "PasswordKu123".toCharArray(),
+                    targetUri = dummyUri,
+                    kdfParameters = BackupKdfParameters(iterations = 100_000),
+                    destinationCreatedForThisExport = false
+                )
+                assertTrue(unownedEnospcResult is BackupExecutionResult.Failure)
+                assertFalse("Unowned URI must never be auto-deleted on failure", unownedDeleteCalled)
 
                 // Case 3: Post-write re-read returns corrupted/truncated bytes -> SAF_VERIFICATION_FAILED + delete + ledger FAILED
                 val corruptExportFile = File(workDir, "corrupt_re_read.zmbk")
@@ -398,6 +443,7 @@ class SafExportAndBackupUiTest {
                         appContext = context,
                         openOutputStream = { _, _ -> FileOutputStream(corruptExportFile) },
                         openInputStream = { _, _ -> ByteArrayInputStream(byteArrayOf(0x01, 0x02, 0x03)) },
+                        provenNewEmptyDocumentChecker = { _, _ -> true },
                         deleteDocumentOnFailure = { _, _ -> corruptDeleteCalled = true }
                     ),
                     stagingParentDir = stagingDir
@@ -405,7 +451,8 @@ class SafExportAndBackupUiTest {
                 val corruptResult = corruptCoord.createAndExportFullBackup(
                     passwordChars = "PasswordKu123".toCharArray(),
                     targetUri = dummyUri,
-                    kdfParameters = BackupKdfParameters(iterations = 100_000)
+                    kdfParameters = BackupKdfParameters(iterations = 100_000),
+                    destinationCreatedForThisExport = true
                 )
                 assertTrue("Expected Failure on corrupted re-read, got $corruptResult", corruptResult is BackupExecutionResult.Failure)
                 assertEquals(
@@ -416,6 +463,63 @@ class SafExportAndBackupUiTest {
                 assertEquals(BackupJobStatus.FAILED, corruptResult.job?.status)
                 assertNull(ledger.lastCompletedAtUtcMillis.first())
                 assertEquals(0, stagingDir.listFiles()?.size ?: 0)
+
+                // Case 3b: Real ContentResolver metadata probe protects pre-existing non-empty SAF document
+                val safAuthority = "com.test.saf.provider"
+                val existingDocUri = DocumentsContract.buildDocumentUri(safAuthority, "existing-user-doc")
+                val existingCursorProvider = object : android.content.ContentProvider() {
+                    override fun onCreate() = true
+                    override fun query(
+                        uri: Uri,
+                        projection: Array<out String>?,
+                        selection: String?,
+                        selectionArgs: Array<out String>?,
+                        sortOrder: String?
+                    ): android.database.Cursor {
+                        return MatrixCursor(arrayOf(OpenableColumns.SIZE, DocumentsContract.Document.COLUMN_FLAGS)).apply {
+                            addRow(arrayOf<Any>(512L, DocumentsContract.Document.FLAG_SUPPORTS_DELETE))
+                        }
+                    }
+                    override fun getType(uri: Uri) = "application/octet-stream"
+                    override fun insert(uri: Uri, values: android.content.ContentValues?) = null
+                    override fun delete(uri: Uri, selection: String?, selectionArgs: Array<out String>?) = 0
+                    override fun update(uri: Uri, values: android.content.ContentValues?, selection: String?, selectionArgs: Array<out String>?) = 0
+                }
+                Shadows.shadowOf(context.contentResolver).apply {
+                    org.robolectric.shadows.ShadowContentResolver.registerProviderInternal(
+                        safAuthority,
+                        existingCursorProvider
+                    )
+                }
+                var existingDocDeleteCalled = false
+                val preExistingCoord = FullBackupCoordinator(
+                    context = context,
+                    database = db,
+                    sessionStore = sessionStore,
+                    databaseOperationCoordinator = dbCoord,
+                    attachmentOperationCoordinator = attCoord,
+                    attachmentStorageManager = storageManager,
+                    jobLedgerStore = ledger,
+                    safBackupExporter = SafBackupExporter(
+                        contentResolver = context.contentResolver,
+                        appContext = context,
+                        openOutputStream = { _, _ -> FileOutputStream(corruptExportFile) },
+                        openInputStream = { _, _ -> ByteArrayInputStream(byteArrayOf(0x01, 0x02)) },
+                        deleteDocumentOnFailure = { _, _ -> existingDocDeleteCalled = true }
+                    ),
+                    stagingParentDir = stagingDir
+                )
+                val preExistingResult = preExistingCoord.createAndExportFullBackup(
+                    passwordChars = "PasswordKu123".toCharArray(),
+                    targetUri = existingDocUri,
+                    kdfParameters = BackupKdfParameters(iterations = 100_000),
+                    destinationCreatedForThisExport = true
+                )
+                assertTrue(preExistingResult is BackupExecutionResult.Failure)
+                assertFalse(
+                    "Pre-existing non-empty SAF document (SIZE=512) must NEVER be deleted on failure",
+                    existingDocDeleteCalled
+                )
 
                 // Case 4: Provider refuses read-back (returns null / throws UnsupportedOperationException)
                 // -> Success with honest UNVERIFIABLE_PROVIDER_NO_READ status and file preserved
@@ -564,23 +668,48 @@ class SafExportAndBackupUiTest {
             val empTags = renderShellTags(employeeUser)
             assertFalse(empTags.contains("more_backup_restore_button"))
 
-            // ViewModel guards non-owner open, validates passwords, handles SAF cancel, clears passwords
+            // ViewModel guards non-owner open, validates passwords, handles SAF cancel, clears passwords,
+            // and never automatically applies diagnostic benchmark iterations to actual backups.
             val fakeReport = KdfCalibrationReport(
                 samples = listOf(
                     KdfBenchmarkSample(iterations = 100_000, durationMillis = 120L),
-                    KdfBenchmarkSample(iterations = 210_000, durationMillis = 260L)
+                    KdfBenchmarkSample(iterations = 350_000, durationMillis = 410L)
                 ),
-                recommendedIterations = 210_000,
+                recommendedIterations = 350_000,
                 targetMinDurationMillis = 150L,
                 targetMaxDurationMillis = 600L,
                 hardwareCalibrationOnMinSdk26Pending = true,
-                totalElapsedMillis = 380L,
+                totalElapsedMillis = 530L,
                 budgetExhausted = false,
                 deviceSummary = "Test Device (API 36)",
                 availableHeapBytes = 64L * 1024L * 1024L
             )
+            var capturedKdfParameters: BackupKdfParameters? = null
+            var capturedDestinationCreated = false
+            val recordingFakeRepo = object : FullBackupRepository {
+                override val progress = kotlinx.coroutines.flow.MutableStateFlow(BackupProgress())
+                override val lastJobRecord = kotlinx.coroutines.flow.MutableStateFlow<BackupJobRecord?>(null)
+                override val lastCompletedAtUtcMillis = kotlinx.coroutines.flow.MutableStateFlow<Long?>(null)
+                override suspend fun createAndExportFullBackup(
+                    passwordChars: CharArray,
+                    targetUri: Uri,
+                    kdfParameters: BackupKdfParameters,
+                    destinationCreatedForThisExport: Boolean
+                ): BackupExecutionResult {
+                    capturedKdfParameters = kdfParameters
+                    capturedDestinationCreated = destinationCreatedForThisExport
+                    return BackupExecutionResult.Cancelled(job = null, message = "Dibatalkan")
+                }
+
+                override suspend fun verifyEncryptedArchive(
+                    archiveUri: Uri,
+                    passwordChars: CharArray
+                ): BackupVerificationSummary {
+                    error("Unused in test")
+                }
+            }
             val vm = BackupViewModel(
-                fullBackupRepositoryProvider = { null },
+                fullBackupRepositoryProvider = { recordingFakeRepo },
                 kdfBenchmarkRunner = { fakeReport },
                 benchmarkDispatcher = testDispatcher
             )
@@ -596,10 +725,11 @@ class SafExportAndBackupUiTest {
             vm.openScreen(ownerUser)
             assertTrue(vm.uiState.value.isOpen)
 
-            // Owner triggers KDF benchmark cleanly
+            // Owner triggers KDF benchmark cleanly — activeKdfIterations MUST remain 210_000
             vm.runKdfBenchmark(ownerUser)
             advanceUntilIdle()
             assertEquals(fakeReport, vm.uiState.value.kdfBenchmarkReport)
+            assertEquals(BackupKdfParameters.DEFAULT_PBKDF2_ITERATIONS, vm.uiState.value.activeKdfIterations)
             assertNull(vm.uiState.value.kdfBenchmarkError)
 
             vm.onPasswordChanged("short")
@@ -618,6 +748,23 @@ class SafExportAndBackupUiTest {
             vm.onSafExportUriResult(null, ownerUser)
             assertTrue(vm.uiState.value.wasSafPickerCancelled)
 
+            // Even after KDF benchmark recommended 350_000, SAF export passes DEFAULT 210_000 + destinationCreated=true
+            vm.onSafExportUriResult(Uri.parse("content://com.android.externalstorage.documents/document/out.zmbk"), ownerUser)
+            advanceUntilIdle()
+            assertEquals(BackupKdfParameters.DEFAULT_PBKDF2_ITERATIONS, capturedKdfParameters?.iterations)
+            assertTrue(capturedDestinationCreated)
+
+            // Before benchmark runs, UI still displays active KDF param, minSdk 26 PENDING status, and non-auto-apply notice
+            val initialKdfTree = renderBackupScreen(
+                ownerUser,
+                BackupUiState(isOpen = true)
+            )
+            assertTrue(initialKdfTree.tags.contains("backup_kdf_active_param_row"))
+            assertTrue(initialKdfTree.tags.contains("backup_kdf_hardware_status_row"))
+            assertTrue(initialKdfTree.tags.contains("backup_kdf_pending_notice"))
+            assertTrue(initialKdfTree.texts.any { it.contains("210000") && it.contains("bawaan") })
+            assertTrue(initialKdfTree.texts.any { it.contains("PENDING") })
+
             // Confirm screen renders maintenance banner, irrecoverable warning, retention notice, KDF diagnostic card for Owner
             val activeTree = renderBackupScreen(
                 ownerUser,
@@ -633,7 +780,11 @@ class SafExportAndBackupUiTest {
             assertTrue(activeTree.tags.contains("backup_irrecoverable_warning_banner"))
             assertTrue(activeTree.tags.contains("backup_retention_notice_card"))
             assertTrue(activeTree.tags.contains("backup_kdf_diagnostic_card"))
+            assertTrue(activeTree.tags.contains("backup_kdf_active_param_row"))
+            assertTrue(activeTree.tags.contains("backup_kdf_hardware_status_row"))
             assertTrue(activeTree.tags.contains("backup_kdf_pending_notice"))
+            assertTrue(activeTree.texts.any { it.contains("tidak diterapkan otomatis") })
+            assertTrue(activeTree.texts.any { it.contains("210000") && it.contains("bawaan") })
 
             // Employee must not see KDF diagnostic card even if report exists
             val empScreenTree = renderBackupScreen(

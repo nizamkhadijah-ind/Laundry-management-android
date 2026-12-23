@@ -113,9 +113,18 @@ import com.nizamkhadijah.laundrymanagement.domain.security.DataStoreInstallation
 import com.nizamkhadijah.laundrymanagement.domain.security.InstallationIdentityStore
 import com.nizamkhadijah.laundrymanagement.domain.security.PinHasher
 import com.nizamkhadijah.laundrymanagement.domain.security.ProcessAuthSessionStore
+import java.util.concurrent.atomic.AtomicBoolean
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 
 class AppContainer(context: Context) {
     private val appContext = context.applicationContext
+    private val startupLedgerReconcileStarted = AtomicBoolean(false)
+    private val startupReconciliationScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     val database: AppDatabase by lazy {
         com.nizamkhadijah.laundrymanagement.data.local.database.DatabaseStartupDiagnostics.logContainerInitStart()
@@ -551,6 +560,21 @@ class AppContainer(context: Context) {
             attachmentStorageManager = attachmentStorageManager,
             jobLedgerStore = backupJobLedgerStore
         )
+    }
+
+    /**
+     * Runs once per process from app startup without blocking the main thread or interfering
+     * with an active backup job. Transitions any crashed RUNNING backup rows in Room -> FAILED.
+     */
+    fun scheduleStartupBackupLedgerReconciliation(
+        dispatcher: CoroutineDispatcher = Dispatchers.IO
+    ): Job? {
+        if (!startupLedgerReconcileStarted.compareAndSet(false, true)) {
+            return null
+        }
+        return startupReconciliationScope.launch(dispatcher) {
+            fullBackupRepository.reconcileStaleRunningJobsOnStartup()
+        }
     }
 
     companion object {

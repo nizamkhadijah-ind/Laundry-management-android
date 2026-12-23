@@ -9,6 +9,7 @@ import com.nizamkhadijah.laundrymanagement.data.local.database.DatabaseOperation
 import com.nizamkhadijah.laundrymanagement.domain.backup.BackupExecutionResult
 import com.nizamkhadijah.laundrymanagement.domain.backup.BackupJobRecord
 import com.nizamkhadijah.laundrymanagement.domain.backup.BackupKdfBenchmark
+import com.nizamkhadijah.laundrymanagement.domain.backup.BackupKdfParameters
 import com.nizamkhadijah.laundrymanagement.domain.backup.BackupProgress
 import com.nizamkhadijah.laundrymanagement.domain.backup.BackupStage
 import com.nizamkhadijah.laundrymanagement.domain.backup.EncryptedBackupArchiveCodec
@@ -56,7 +57,8 @@ data class BackupUiState(
     val wasSafPickerCancelled: Boolean = false,
     val isKdfBenchmarkRunning: Boolean = false,
     val kdfBenchmarkReport: KdfCalibrationReport? = null,
-    val kdfBenchmarkError: String? = null
+    val kdfBenchmarkError: String? = null,
+    val activeKdfIterations: Int = BackupKdfParameters.DEFAULT_PBKDF2_ITERATIONS
 )
 
 class BackupViewModel(
@@ -268,7 +270,16 @@ class BackupViewModel(
 
         activeBackupJob = viewModelScope.launch {
             try {
-                when (val result = repo.createAndExportFullBackup(passwordChars, targetUri)) {
+                when (
+                    val result = repo.createAndExportFullBackup(
+                        passwordChars = passwordChars,
+                        targetUri = targetUri,
+                        kdfParameters = BackupKdfParameters(
+                            iterations = _uiState.value.activeKdfIterations
+                        ),
+                        destinationCreatedForThisExport = true
+                    )
+                ) {
                     is BackupExecutionResult.Success -> {
                         _uiState.update {
                             it.copy(

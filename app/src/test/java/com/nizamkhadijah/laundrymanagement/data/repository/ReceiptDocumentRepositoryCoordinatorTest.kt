@@ -773,7 +773,7 @@ class ReceiptDocumentRepositoryCoordinatorTest {
                         }
                     )
 
-                    val op2Job = launch(start = CoroutineStart.UNDISPATCHED) {
+                    val op2Job = launch(Dispatchers.IO) {
                         sharedRepo.issuePaymentReceipt(fx.bizId, fx.confirmedPayId)
                     }
                     op2DispatchEntered.await()

@@ -405,6 +405,16 @@ class OrderCreationRepositoryCoordinatorTest {
                         partnerCallLog.add("E11.getActiveProfile")
                         return realProfileRepo.getActiveProfile(businessId)
                     }
+
+                    override fun getActiveProfile(
+                        businessId: String,
+                        operationAccess: com.nizamkhadijah.laundrymanagement.data.local.database.DatabaseOperationAccess
+                    ): PartnerProfileResult<PerfumePartnerProfile?> {
+                        assertTrue("E11 getActiveProfile must run inside caller tx", db.inTransaction())
+                        assertEquals(1, coordinator.activeOperationCount)
+                        partnerCallLog.add("E11.getActiveProfile")
+                        return realProfileRepo.getActiveProfile(businessId, operationAccess)
+                    }
                 }
 
                 val realRuleRepo = RoomPartnerProgramRuleRepository(
@@ -424,6 +434,17 @@ class OrderCreationRepositoryCoordinatorTest {
                         partnerCallLog.add("E12.selectOperationalCreditRule")
                         return realRuleRepo.selectOperationalCreditRule(businessId, atUtcMillis)
                     }
+
+                    override fun selectOperationalCreditRule(
+                        businessId: String,
+                        atUtcMillis: Long,
+                        operationAccess: com.nizamkhadijah.laundrymanagement.data.local.database.DatabaseOperationAccess
+                    ): PartnerRuleResult<PartnerProgramRule> {
+                        assertTrue("E12 selectOperationalCreditRule must run inside caller tx", db.inTransaction())
+                        assertEquals(1, coordinator.activeOperationCount)
+                        partnerCallLog.add("E12.selectOperationalCreditRule")
+                        return realRuleRepo.selectOperationalCreditRule(businessId, atUtcMillis, operationAccess)
+                    }
                 }
 
                 val realLotRepo = RoomPartnerCreditLotRepository(
@@ -442,6 +463,18 @@ class OrderCreationRepositoryCoordinatorTest {
                         assertEquals(1, coordinator.activeOperationCount)
                         partnerCallLog.add("E13.selectNextEligibleFefoLot")
                         return realLotRepo.selectNextEligibleFefoLot(businessId, partnerProfileId, atUtcMillis)
+                    }
+
+                    override fun selectNextEligibleFefoLot(
+                        businessId: String,
+                        partnerProfileId: String,
+                        atUtcMillis: Long,
+                        operationAccess: com.nizamkhadijah.laundrymanagement.data.local.database.DatabaseOperationAccess
+                    ): E13CreditLotResult<PartnerCreditLot> {
+                        assertTrue("E13 selectNextEligibleFefoLot must run inside caller tx", db.inTransaction())
+                        assertEquals(1, coordinator.activeOperationCount)
+                        partnerCallLog.add("E13.selectNextEligibleFefoLot")
+                        return realLotRepo.selectNextEligibleFefoLot(businessId, partnerProfileId, atUtcMillis, operationAccess)
                     }
 
                     override fun consumeOneCreditInActiveTx(

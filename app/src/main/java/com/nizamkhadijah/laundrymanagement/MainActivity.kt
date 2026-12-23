@@ -133,6 +133,7 @@ class MainActivity : ComponentActivity() {
             statusBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
             navigationBarStyle = SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT)
         )
+        (application as ZamiraWashApplication).appContainer.scheduleStartupBackupLedgerReconciliation()
 
         setContent {
             val startupState by onboardingViewModel.startupState.collectAsStateWithLifecycle()

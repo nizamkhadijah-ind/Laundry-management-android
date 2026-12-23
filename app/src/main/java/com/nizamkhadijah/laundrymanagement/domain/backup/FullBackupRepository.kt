@@ -19,8 +19,15 @@ interface FullBackupRepository {
     suspend fun createAndExportFullBackup(
         passwordChars: CharArray,
         targetUri: Uri,
-        kdfParameters: BackupKdfParameters = BackupKdfParameters()
+        kdfParameters: BackupKdfParameters = BackupKdfParameters(),
+        destinationCreatedForThisExport: Boolean = false
     ): BackupExecutionResult
+
+    /**
+     * Best-effort, non-overlapping startup reconciliation for any stale `RUNNING` backup job rows
+     * left by an interrupted process. Never races an active backup or alters terminal rows.
+     */
+    suspend fun reconcileStaleRunningJobsOnStartup(): BackupJobRecord? = null
 
     /**
      * Verifies an encrypted `.zmbk` archive against [passwordChars] using streaming GCM decryption

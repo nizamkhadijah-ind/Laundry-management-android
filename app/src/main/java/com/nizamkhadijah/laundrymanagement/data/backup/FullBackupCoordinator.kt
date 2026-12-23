@@ -47,6 +47,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 /**
@@ -91,19 +92,39 @@ class FullBackupCoordinator(
     private val attachmentDrainTimeoutMillis: Long = AttachmentOperationCoordinator.DEFAULT_SNAPSHOT_TIMEOUT_MILLIS,
     private val stagingParentDir: File = File(context.applicationContext.filesDir, BACKUP_STAGING_DIR_NAME),
     private val beforeSnapshotHook: (suspend () -> Unit)? = null,
+    private val postDatabaseMaintenanceReleasedHook: (suspend () -> Unit)? = null,
     private val postPayloadStagedHook: (suspend () -> Unit)? = null
 ) : FullBackupRepository {
 
     private val backupMutex = Mutex()
+    private val ledgerReconcileMutex = Mutex()
     private val _progress = MutableStateFlow(BackupProgress())
     override val progress: StateFlow<BackupProgress> = _progress.asStateFlow()
     override val lastJobRecord: Flow<BackupJobRecord?> = jobLedgerStore.lastJobRecord
     override val lastCompletedAtUtcMillis: Flow<Long?> = jobLedgerStore.lastCompletedAtUtcMillis
 
+    override suspend fun reconcileStaleRunningJobsOnStartup(): BackupJobRecord? {
+        return ledgerReconcileMutex.withLock {
+            if (backupMutex.isLocked) {
+                return@withLock null
+            }
+            try {
+                withContext(ioDispatcher) {
+                    jobLedgerStore.reconcileStaleRunningJob(clock())
+                }
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (_: Throwable) {
+                null
+            }
+        }
+    }
+
     override suspend fun createAndExportFullBackup(
         passwordChars: CharArray,
         targetUri: Uri,
-        kdfParameters: BackupKdfParameters
+        kdfParameters: BackupKdfParameters,
+        destinationCreatedForThisExport: Boolean
     ): BackupExecutionResult {
         val workingPassword = passwordChars.copyOf()
         Arrays.fill(passwordChars, '\u0000')
@@ -127,7 +148,9 @@ class FullBackupCoordinator(
                 val activeCoroutineContext = coroutineContext
                 val checkCancelled = { activeCoroutineContext.ensureActive() }
 
-                jobLedgerStore.reconcileStaleRunningJob(clock())
+                ledgerReconcileMutex.withLock {
+                    jobLedgerStore.reconcileStaleRunningJob(clock())
+                }
 
                 if (workingPassword.size < EncryptedBackupArchiveCodec.MIN_PASSWORD_LENGTH ||
                     workingPassword.all { it.isWhitespace() }
@@ -204,12 +227,15 @@ class FullBackupCoordinator(
                     beforeSnapshotHook?.invoke()
                     checkCancelled()
 
-                    databaseOperationCoordinator.withMaintenanceWithAccess(
+                    databaseOperationCoordinator.withMaintenanceEarlyRelease(
                         timeoutMillis = maintenanceDrainTimeoutMillis
-                    ) { dbAccess ->
+                    ) { dbAccess, releaseDbMaintenance ->
                         attachmentOperationCoordinator.withSnapshotOperationWithAccess(
                             timeoutMillis = attachmentDrainTimeoutMillis
                         ) { attAccess ->
+                            // FASE A (DB -> Attachment both exclusive):
+                            // Verify Owner session, capture SQLite snapshot, and read ACTIVE
+                            // attachment metadata from the exact same quiescent transactional state.
                             checkCancelled()
                             databaseOperationCoordinator.withDatabaseOperationBlocking(dbAccess) {
                                 verifyActiveOwnerWithLease(maintenanceSessionLease)
@@ -220,16 +246,28 @@ class FullBackupCoordinator(
                                 targetSnapshotFile = stagingDbFile,
                                 checkCancelled = checkCancelled
                             )
+                            val activeAttachmentEntities = collector.collectActiveAttachmentMetadata(
+                                databaseAccess = dbAccess,
+                                checkCancelled = checkCancelled
+                            )
 
+                            // Release DB maintenance & session lease immediately before attachment
+                            // file hashing and ZIP compression. AttachmentOperationCoordinator remains
+                            // in SNAPSHOT_ACTIVE so all attachment mutations/deletes stay blocked.
+                            releaseDbMaintenance()
+                            maintenanceSessionLease.close()
+                            postDatabaseMaintenanceReleasedHook?.invoke()
+
+                            // FASE B (Attachment gate only; DB maintenance is now IDLE):
                             _progress.value = BackupProgress(
                                 jobId = jobId,
                                 stage = BackupStage.COLLECTING_ATTACHMENTS,
                                 statusDetail = "Mengumpulkan & memverifikasi lampiran aktif..."
                             )
 
-                            collector.collectAndPackagePayload(
-                                databaseAccess = dbAccess,
+                            collector.verifyAndPackageAttachmentsPayload(
                                 attachmentAccess = attAccess,
+                                activeEntities = activeAttachmentEntities,
                                 backupId = jobId,
                                 createdAtUtcMillis = startedAt,
                                 appVersionName = appVersionName,
@@ -253,7 +291,7 @@ class FullBackupCoordinator(
                 } finally {
                     maintenanceSessionLease.close()
                 }
-                // DB maintenance and Attachment snapshot gates are now RELEASED cleanly!
+                // FASE C: Both DB maintenance and Attachment snapshot gates are now RELEASED cleanly!
 
                 recordedAttachments = stagedPayload.manifest.attachments.size
                 postPayloadStagedHook?.invoke()
@@ -319,6 +357,7 @@ class FullBackupCoordinator(
                     passwordChars = workingPassword,
                     expectedManifest = stagedPayload.manifest,
                     verifyTempDir = File(jobStagingDir, "saf_verify_tmp"),
+                    destinationCreatedForThisExport = destinationCreatedForThisExport,
                     checkCancelled = checkCancelled
                 )
 

@@ -13,6 +13,7 @@ import com.nizamkhadijah.laundrymanagement.data.local.entity.BackupJobEntity
 import com.nizamkhadijah.laundrymanagement.domain.backup.BackupJobRecord
 import com.nizamkhadijah.laundrymanagement.domain.backup.BackupJobStatus
 import com.nizamkhadijah.laundrymanagement.domain.backup.SafVerificationStatus
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
@@ -219,6 +220,8 @@ class BackupJobLedgerStore(
                     prefs[KEY_LAST_COMPLETED_AT] = completedAtOverride
                 }
             }
+        } catch (ce: CancellationException) {
+            throw ce
         } catch (_: Throwable) {
             // DataStore is strictly a secondary UI cache mirror; Room remains authoritative.
         }

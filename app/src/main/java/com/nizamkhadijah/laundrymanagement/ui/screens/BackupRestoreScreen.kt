@@ -764,8 +764,25 @@ fun BackupRestoreScreen(
                         Text(
                             text = stringResource(R.string.backup_kdf_diag_desc),
                             style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.testTag("backup_kdf_diag_desc_text")
                         )
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                        Box(modifier = Modifier.testTag("backup_kdf_active_param_row")) {
+                            BackupInfoRow(
+                                label = stringResource(R.string.backup_kdf_active_param_label),
+                                value = stringResource(
+                                    R.string.backup_kdf_active_param_value,
+                                    uiState.activeKdfIterations
+                                )
+                            )
+                        }
+                        Box(modifier = Modifier.testTag("backup_kdf_hardware_status_row")) {
+                            BackupInfoRow(
+                                label = stringResource(R.string.backup_kdf_hardware_status_label),
+                                value = stringResource(R.string.backup_kdf_hardware_status_pending)
+                            )
+                        }
                         OutlinedButton(
                             onClick = {
                                 onUserInteraction()
@@ -811,7 +828,10 @@ fun BackupRestoreScreen(
                             }
                             BackupInfoRow(
                                 label = stringResource(R.string.backup_kdf_diag_recommended_label),
-                                value = "${report.recommendedIterations} iterasi"
+                                value = stringResource(
+                                    R.string.backup_kdf_diag_recommended_value,
+                                    report.recommendedIterations
+                                )
                             )
                             BackupInfoRow(
                                 label = stringResource(R.string.backup_kdf_diag_elapsed_label),
@@ -831,14 +851,14 @@ fun BackupRestoreScreen(
                                     modifier = Modifier.testTag("backup_kdf_budget_notice")
                                 )
                             }
-                            if (report.hardwareCalibrationOnMinSdk26Pending) {
-                                Text(
-                                    text = stringResource(R.string.backup_kdf_diag_pending_notice),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.testTag("backup_kdf_pending_notice")
-                                )
-                            }
+                        }
+                        if (report == null || report.hardwareCalibrationOnMinSdk26Pending) {
+                            Text(
+                                text = stringResource(R.string.backup_kdf_diag_pending_notice),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.testTag("backup_kdf_pending_notice")
+                            )
                         }
                     }
                 }

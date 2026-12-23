@@ -515,6 +515,69 @@ class DatabaseOperationCoordinator(
         }
     }
 
+    /**
+     * Acquires exclusive database maintenance access and lets [block] release the database
+     * maintenance gate early via `releaseMaintenance()` once SQLite-consistent work completes
+     * (for example, after capturing a consistent DB snapshot + attachment metadata pair while
+     * holding an inner [AttachmentOperationCoordinator] snapshot gate, before continuing with
+     * attachment file packaging in Phase B).
+     *
+     * Calling `releaseMaintenance()` is idempotent and also happens unconditionally in `finally`
+     * on normal exit, drain timeout, exception, or coroutine cancellation.
+     */
+    suspend fun <T> withMaintenanceEarlyRelease(
+        timeoutMillis: Long = defaultMaintenanceTimeoutMillis,
+        block: suspend (access: DatabaseOperationAccess, releaseMaintenance: () -> Unit) -> T
+    ): T {
+        require(timeoutMillis > 0L) {
+            "timeoutMillis must be > 0, got $timeoutMillis"
+        }
+
+        val existing = coroutineContext[contextKey]
+        if (existing != null && existing.isActive()) {
+            val message = if (existing.isMaintenance) {
+                "Maintenance tidak dapat diambil ulang saat akses eksklusif masih aktif."
+            } else {
+                "Maintenance tidak dapat diambil saat coroutine masih memegang operation lease."
+            }
+            throw DatabaseMaintenanceReentrantException(message)
+        }
+
+        val acquisition = tryBeginMaintenance()
+            ?: throw DatabaseMaintenanceInProgressException(
+                "Permintaan maintenance ditolak karena maintenance lain sedang berlangsung."
+            )
+        val access = LeaseAccessHandle(owner = this, token = acquisition.token)
+        val releaseMaintenance: () -> Unit = {
+            invalidateAccess(access)
+            releaseMaintenanceToken(acquisition.token)
+        }
+
+        return try {
+            val deferred = acquisition.drainDeferred
+            if (deferred != null) {
+                try {
+                    withTimeout(timeoutMillis) {
+                        deferred.await()
+                    }
+                } catch (_: TimeoutCancellationException) {
+                    val remaining = activeOperationCount
+                    throw DatabaseMaintenanceTimeoutException(
+                        "Maintenance database dibatalkan setelah batas waktu ${timeoutMillis}ms " +
+                            "karena masih ada $remaining operasi aktif."
+                    )
+                }
+                promoteToMaintenanceActive(acquisition.token)
+            }
+
+            withContext(LeaseContextElement(key = contextKey, access = access)) {
+                block(access, releaseMaintenance)
+            }
+        } finally {
+            releaseMaintenance()
+        }
+    }
+
     private suspend fun validateAccessForSuspend(access: DatabaseOperationAccess): LeaseAccessHandle {
         if (access !is LeaseAccessHandle) {
             throw DatabaseOperationLeaseException(

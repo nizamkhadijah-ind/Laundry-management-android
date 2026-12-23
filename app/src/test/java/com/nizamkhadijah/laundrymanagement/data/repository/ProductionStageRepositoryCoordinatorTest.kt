@@ -771,7 +771,7 @@ class ProductionStageRepositoryCoordinatorTest {
                         }
                     )
 
-                    val op2Job = launch(start = CoroutineStart.UNDISPATCHED) {
+                    val op2Job = launch(Dispatchers.IO) {
                         sharedRepo.startStage(StageTransitionRequest(item2Stages.first().id, "Op2 queued on mutex"))
                     }
                     op2DispatchEntered.await()

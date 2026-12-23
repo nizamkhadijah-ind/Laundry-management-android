@@ -173,6 +173,8 @@ class ReceiptPaymentTargetResolutionTest {
         val db = Room.databaseBuilder(context, AppDatabase::class.java, dbName)
             .addCallback(AppDatabase.constraintCallback)
             .allowMainThreadQueries()
+            .setQueryExecutor { it.run() }
+            .setTransactionExecutor { it.run() }
             .build()
         val clock = AtomicLong(1_760_900_000_000L)
         val now = clock.get()
