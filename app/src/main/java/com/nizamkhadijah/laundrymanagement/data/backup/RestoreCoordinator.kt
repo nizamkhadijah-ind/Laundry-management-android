@@ -20,6 +20,7 @@ import com.nizamkhadijah.laundrymanagement.domain.backup.RestoreActivationState
 import com.nizamkhadijah.laundrymanagement.domain.backup.RestoreConfirmationResult
 import com.nizamkhadijah.laundrymanagement.domain.backup.RestoreExecutionException
 import com.nizamkhadijah.laundrymanagement.domain.backup.RestoreFailureReason
+import com.nizamkhadijah.laundrymanagement.domain.backup.RestoreJournalReadResult
 import com.nizamkhadijah.laundrymanagement.domain.backup.RestorePreparationResult
 import com.nizamkhadijah.laundrymanagement.domain.backup.RestoreProgress
 import com.nizamkhadijah.laundrymanagement.domain.backup.RestoreRepository
@@ -133,11 +134,16 @@ class RestoreCoordinator(
                 val activeCoroutineContext = coroutineContext
                 val checkCancelled = { activeCoroutineContext.ensureActive() }
 
-                if (activationManager.hasPendingJournal()) {
-                    throw RestoreExecutionException(
+                when (val journalCheck = journalStore.readJournalClassified()) {
+                    is RestoreJournalReadResult.Valid -> throw RestoreExecutionException(
                         RestoreFailureReason.RESTORE_ALREADY_IN_PROGRESS,
                         "Sudah ada pemulihan yang dijadwalkan untuk diaktifkan saat aplikasi dibuka ulang."
                     )
+                    is RestoreJournalReadResult.Corrupt -> throw RestoreExecutionException(
+                        RestoreFailureReason.CORRUPT_RESTORE_JOURNAL,
+                        "Jurnal pemulihan sebelumnya rusak (${journalCheck.reason}). Operasi restore baru diblokir demi keamanan data."
+                    )
+                    RestoreJournalReadResult.Absent -> Unit
                 }
                 if (databaseOperationCoordinator.maintenanceState.value.isBlockingNewOperations) {
                     throw RestoreExecutionException(
@@ -350,11 +356,16 @@ class RestoreCoordinator(
         }
         return try {
             withContext(ioDispatcher) {
-                if (activationManager.hasPendingJournal()) {
-                    throw RestoreExecutionException(
+                when (val journalCheck = journalStore.readJournalClassified()) {
+                    is RestoreJournalReadResult.Valid -> throw RestoreExecutionException(
                         RestoreFailureReason.RESTORE_ALREADY_IN_PROGRESS,
                         "Pemulihan lain sudah dijadwalkan untuk diaktifkan saat restart."
                     )
+                    is RestoreJournalReadResult.Corrupt -> throw RestoreExecutionException(
+                        RestoreFailureReason.CORRUPT_RESTORE_JOURNAL,
+                        "Jurnal pemulihan rusak (${journalCheck.reason}); jadwal aktivasi baru diblokir."
+                    )
+                    RestoreJournalReadResult.Absent -> Unit
                 }
                 val candidate = synchronized(candidateLock) { preparedCandidate }
                 if (candidate == null || candidate.summary.restoreId != restoreId) {
@@ -474,25 +485,30 @@ class RestoreCoordinator(
     override suspend fun cancelScheduledActivationBeforeRestart(): Boolean {
         return restoreMutex.withLock {
             withContext(ioDispatcher) {
-                val journal = journalStore.readJournalOrNull()
-                if (journal == null) {
-                    _hasPendingActivation.value = false
-                    return@withContext false
+                when (val readResult = journalStore.readJournalClassified()) {
+                    RestoreJournalReadResult.Absent,
+                    is RestoreJournalReadResult.Corrupt -> {
+                        _hasPendingActivation.value = false
+                        return@withContext false
+                    }
+                    is RestoreJournalReadResult.Valid -> {
+                        val journal = readResult.journal
+                        if (journal.state != RestoreActivationState.STAGED_AWAITING_COLD_START) {
+                            return@withContext false
+                        }
+                        val candidateDir = File(journalStore.candidatesDir, journal.restoreId)
+                        if (candidateDir.exists()) {
+                            candidateDir.deleteRecursively()
+                        }
+                        journalStore.clearJournal()
+                        _hasPendingActivation.value = false
+                        _progress.value = RestoreProgress(
+                            stage = RestoreStage.CANCELLED,
+                            statusDetail = "Jadwal aktivasi pemulihan dibatalkan sebelum restart. Data aktif tetap utuh."
+                        )
+                        true
+                    }
                 }
-                if (journal.state != RestoreActivationState.STAGED_AWAITING_COLD_START) {
-                    return@withContext false
-                }
-                val candidateDir = File(journalStore.candidatesDir, journal.restoreId)
-                if (candidateDir.exists()) {
-                    candidateDir.deleteRecursively()
-                }
-                journalStore.clearJournal()
-                _hasPendingActivation.value = false
-                _progress.value = RestoreProgress(
-                    stage = RestoreStage.CANCELLED,
-                    statusDetail = "Jadwal aktivasi pemulihan dibatalkan sebelum restart. Data aktif tetap utuh."
-                )
-                true
             }
         }
     }
@@ -543,10 +559,7 @@ class RestoreCoordinator(
                         }
                     }
                     out.flush()
-                    try {
-                        out.fd.sync()
-                    } catch (_: IOException) {
-                    }
+                    out.fd.sync()
                 }
             }
         } catch (ce: CancellationException) {

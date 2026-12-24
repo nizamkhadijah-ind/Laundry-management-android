@@ -14,6 +14,7 @@ import com.nizamkhadijah.laundrymanagement.data.repository.UserRepository
 import com.nizamkhadijah.laundrymanagement.data.repository.UserSessionRepository
 import com.nizamkhadijah.laundrymanagement.domain.backup.RestoreActivationJournal
 import com.nizamkhadijah.laundrymanagement.domain.backup.RestoreActivationState
+import com.nizamkhadijah.laundrymanagement.domain.backup.RestoreJournalReadResult
 import com.nizamkhadijah.laundrymanagement.domain.model.FirstLoginPinChangeResult
 import com.nizamkhadijah.laundrymanagement.domain.model.AutoLockDurationOption
 import com.nizamkhadijah.laundrymanagement.domain.model.AutoLockSettings
@@ -64,7 +65,11 @@ class OnboardingViewModel(
     private val postDatabaseOpenHealthCheck: (suspend () -> StartupHealthCheckResult)? = null,
     private val markRestoreRollbackOnStartupDbError: ((String) -> Unit)? = null,
     private val cancelScheduledRestoreProvider: (suspend () -> Boolean)? = null,
-    private val postRestoreOutcomeRefreshedHook: (() -> Unit)? = null
+    private val postRestoreOutcomeRefreshedHook: (() -> Unit)? = null,
+    private val pendingRestoreJournalResultProvider: () -> RestoreJournalReadResult = {
+        pendingRestoreJournalProvider()?.let { RestoreJournalReadResult.Valid(it) }
+            ?: RestoreJournalReadResult.Absent
+    }
 ) : ViewModel() {
 
     private val _startupState = MutableStateFlow<StartupUiState>(StartupUiState.Loading)
@@ -117,14 +122,39 @@ class OnboardingViewModel(
 
     private suspend fun refreshStartupStatus(bannerError: String? = null) {
         try {
-            val pendingJournal = pendingRestoreJournalProvider()
-            if (pendingJournal != null && pendingJournal.state == RestoreActivationState.STAGED_AWAITING_COLD_START) {
-                idleTimerScheduler?.cancel()
-                appLockCoordinator?.onSessionCleared()
-                sessionStore.clear()
-                _startupState.value = StartupUiState.PendingRestoreRestart(journal = pendingJournal)
-                DatabaseStartupDiagnostics.logStartupStatusResult(result = "PendingRestoreRestart")
-                return
+            when (val journalResult = pendingRestoreJournalResultProvider()) {
+                is RestoreJournalReadResult.Corrupt -> {
+                    idleTimerScheduler?.cancel()
+                    appLockCoordinator?.onSessionCleared()
+                    sessionStore.clear()
+                    _startupState.value = StartupUiState.Error(
+                        "Jurnal pemulihan backup rusak (${journalResult.reason}). Mulai ulang aplikasi untuk pemulihan aman."
+                    )
+                    DatabaseStartupDiagnostics.logStartupStatusResult(result = "BlockedCorruptRestoreJournal")
+                    return
+                }
+                is RestoreJournalReadResult.Valid -> {
+                    val pendingJournal = journalResult.journal
+                    if (pendingJournal.state == RestoreActivationState.STAGED_AWAITING_COLD_START) {
+                        idleTimerScheduler?.cancel()
+                        appLockCoordinator?.onSessionCleared()
+                        sessionStore.clear()
+                        _startupState.value = StartupUiState.PendingRestoreRestart(journal = pendingJournal)
+                        DatabaseStartupDiagnostics.logStartupStatusResult(result = "PendingRestoreRestart")
+                        return
+                    }
+                    if (pendingJournal.state != RestoreActivationState.AWAITING_STARTUP_HEALTH_CHECK) {
+                        idleTimerScheduler?.cancel()
+                        appLockCoordinator?.onSessionCleared()
+                        sessionStore.clear()
+                        _startupState.value = StartupUiState.Error(
+                            "Proses pemulihan atau rollback (${pendingJournal.state.name}) masih tertunda. Tutup dan buka ulang aplikasi untuk menyelesaikan pemulihan."
+                        )
+                        DatabaseStartupDiagnostics.logStartupStatusResult(result = "BlockedIncompleteRestoreState")
+                        return
+                    }
+                }
+                RestoreJournalReadResult.Absent -> Unit
             }
 
             when (val status = onboardingRepository.checkStartupStatus()) {
@@ -1333,7 +1363,11 @@ class OnboardingViewModel(
         private val postDatabaseOpenHealthCheck: (suspend () -> StartupHealthCheckResult)? = null,
         private val markRestoreRollbackOnStartupDbError: ((String) -> Unit)? = null,
         private val cancelScheduledRestoreProvider: (suspend () -> Boolean)? = null,
-        private val postRestoreOutcomeRefreshedHook: (() -> Unit)? = null
+        private val postRestoreOutcomeRefreshedHook: (() -> Unit)? = null,
+        private val pendingRestoreJournalResultProvider: () -> RestoreJournalReadResult = {
+            pendingRestoreJournalProvider()?.let { RestoreJournalReadResult.Valid(it) }
+                ?: RestoreJournalReadResult.Absent
+        }
     ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T {
@@ -1352,7 +1386,8 @@ class OnboardingViewModel(
                     postDatabaseOpenHealthCheck = postDatabaseOpenHealthCheck,
                     markRestoreRollbackOnStartupDbError = markRestoreRollbackOnStartupDbError,
                     cancelScheduledRestoreProvider = cancelScheduledRestoreProvider,
-                    postRestoreOutcomeRefreshedHook = postRestoreOutcomeRefreshedHook
+                    postRestoreOutcomeRefreshedHook = postRestoreOutcomeRefreshedHook,
+                    pendingRestoreJournalResultProvider = pendingRestoreJournalResultProvider
                 ) as T
             }
             throw IllegalArgumentException("Unknown ViewModel class: ${modelClass.name}")

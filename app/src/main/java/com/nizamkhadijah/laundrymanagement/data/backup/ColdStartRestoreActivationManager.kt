@@ -9,18 +9,24 @@ import com.nizamkhadijah.laundrymanagement.domain.backup.PostStartupRestoreOutco
 import com.nizamkhadijah.laundrymanagement.domain.backup.PostStartupRestoreOutcomeStatus
 import com.nizamkhadijah.laundrymanagement.domain.backup.RestoreActivationJournal
 import com.nizamkhadijah.laundrymanagement.domain.backup.RestoreActivationState
+import com.nizamkhadijah.laundrymanagement.domain.backup.RestoreJournalReadResult
 import java.io.File
 import java.io.FileInputStream
 import java.io.FileOutputStream
 import java.io.IOException
 import java.nio.file.Files
 import java.security.MessageDigest
-import java.util.Locale
 
 sealed interface ColdStartActivationOutcome {
     data object NoPendingActivation : ColdStartActivationOutcome
     data class ActivatedAwaitingHealthCheck(val journal: RestoreActivationJournal) : ColdStartActivationOutcome
     data class RolledBack(val outcome: PostStartupRestoreOutcome) : ColdStartActivationOutcome
+    data class TerminalCleanupCompleted(val outcome: PostStartupRestoreOutcome) : ColdStartActivationOutcome
+    data class BlockedCorruptJournal(val reason: String) : ColdStartActivationOutcome
+    data class BlockedSidecarWithoutPrimary(
+        val journal: RestoreActivationJournal,
+        val reason: String
+    ) : ColdStartActivationOutcome
     data class FailedRollbackError(val outcome: PostStartupRestoreOutcome, val cause: Throwable?) : ColdStartActivationOutcome
 }
 
@@ -30,16 +36,28 @@ sealed interface StartupHealthCheckResult {
     data class FailedRollbackScheduled(val message: String, val cause: Throwable? = null) : StartupHealthCheckResult
 }
 
+enum class ActiveDatabasePresence {
+    PRIMARY_AND_OPTIONAL_SIDECARS,
+    SIDECAR_WITHOUT_PRIMARY,
+    ABSENT
+}
+
+data class ActiveDatabaseInspection(
+    val presence: ActiveDatabasePresence,
+    val primaryFile: File,
+    val existingSidecarFiles: List<File>
+)
+
 /**
  * Room-independent and [AppContainer]-independent cold-start activation & rollback recovery engine.
  *
  * Executed at the very beginning of `ZamiraWashApplication.onCreate()` BEFORE `AppContainer` or
  * [AppDatabase] initializes. Ensures:
  * - No hot-swap of SQLite files or attachment directories in a live process.
- * - Active DB (`zamira_wash_local.db`, `-wal`, `-shm`, `-journal`) + `zamira_attachments` are backed
- *   up together and restored together as ONE unit on any failure or crash.
- * - Rollback files are preserved across `AWAITING_STARTUP_HEALTH_CHECK` until [AppDatabase] opens
- *   and passes post-open SQLite + business + attachment health checks.
+ * - Corrupt restore journals halt safely before opening Room and NEVER delete candidate/rollback files.
+ * - Orphaned SQLite sidecars without a primary DB halt activation safely without data destruction.
+ * - Terminal outcomes (`SUCCEEDED` / `ROLLED_BACK`) and durable terminal states (`COMMITTED` / `ROLLED_BACK`)
+ *   are persisted BEFORE rollback/candidate cleanup, and the journal is deleted ONLY after cleanup finishes.
  */
 class ColdStartRestoreActivationManager(
     context: Context,
@@ -56,15 +74,43 @@ class ColdStartRestoreActivationManager(
     private val onAfterJournalTransition: ((RestoreActivationState) -> Unit)? = null,
     private val onAfterDatabaseReplacedDuringActivation: (() -> Unit)? = null,
     private val onAfterAttachmentsReplacedDuringActivation: (() -> Unit)? = null,
-    private val onBeforeRollbackDeletesBackup: (() -> Unit)? = null
+    private val onBeforeRollbackDeletesBackup: (() -> Unit)? = null,
+    journalFileOps: JournalFileOps = DefaultJournalFileOps(),
+    private val fileSyncAction: (FileOutputStream) -> Unit = { it.fd.sync() },
+    private val onDuringTerminalCleanup: ((RestoreActivationState) -> Unit)? = null,
+    private val onBeforeJournalDeleteInTerminalState: ((RestoreActivationState) -> Unit)? = null
 ) {
-    val journalStore: PendingRestoreJournalStore = PendingRestoreJournalStore(workspaceDirProvider())
+    val journalStore: PendingRestoreJournalStore = PendingRestoreJournalStore(
+        workspaceDir = workspaceDirProvider(),
+        fileOps = journalFileOps
+    )
 
     fun hasUnstartedPendingActivation(): Boolean {
-        return journalStore.readJournalOrNull()?.state == RestoreActivationState.STAGED_AWAITING_COLD_START
+        val read = journalStore.readJournalClassified()
+        return read is RestoreJournalReadResult.Valid &&
+            read.journal.state == RestoreActivationState.STAGED_AWAITING_COLD_START
     }
 
-    fun hasPendingJournal(): Boolean = journalStore.readJournalOrNull() != null
+    fun hasPendingJournal(): Boolean {
+        return journalStore.readJournalClassified() !is RestoreJournalReadResult.Absent
+    }
+
+    fun inspectActiveDatabase(): ActiveDatabaseInspection {
+        val activeDbFile = activeDbFileProvider()
+        val sidecars = SQLITE_SIDECAR_SUFFIXES
+            .map { File("${activeDbFile.path}$it") }
+            .filter { it.exists() }
+        val presence = when {
+            activeDbFile.isFile -> ActiveDatabasePresence.PRIMARY_AND_OPTIONAL_SIDECARS
+            sidecars.isNotEmpty() -> ActiveDatabasePresence.SIDECAR_WITHOUT_PRIMARY
+            else -> ActiveDatabasePresence.ABSENT
+        }
+        return ActiveDatabaseInspection(
+            presence = presence,
+            primaryFile = activeDbFile,
+            existingSidecarFiles = sidecars
+        )
+    }
 
     /**
      * Executes pending restore activation or interrupted crash recovery synchronously on cold start
@@ -72,74 +118,117 @@ class ColdStartRestoreActivationManager(
      */
     @Synchronized
     fun executeOnApplicationCreate(): ColdStartActivationOutcome {
-        val existingJournal = journalStore.readJournalOrNull()
-        cleanupOrphanedCandidateDirectories(activeJournal = existingJournal)
+        return when (val readResult = journalStore.readJournalClassified()) {
+            is RestoreJournalReadResult.Absent -> {
+                cleanupOrphanedCandidateDirectories(keepRestoreId = null)
+                ColdStartActivationOutcome.NoPendingActivation
+            }
+            is RestoreJournalReadResult.Corrupt -> {
+                // CRITICAL: Never clean candidates/rollback directories or delete anything when journal is CORRUPT.
+                ColdStartActivationOutcome.BlockedCorruptJournal(readResult.reason)
+            }
+            is RestoreJournalReadResult.Valid -> {
+                val existingJournal = readResult.journal
+                cleanupOrphanedCandidateDirectories(keepRestoreId = existingJournal.restoreId)
+                if (readResult.recoveredFromBackup) {
+                    try {
+                        journalStore.writeJournalAtomically(existingJournal)
+                    } catch (e: Exception) {
+                        val outcome = PostStartupRestoreOutcome(
+                            restoreId = existingJournal.restoreId,
+                            backupId = existingJournal.backupId,
+                            status = PostStartupRestoreOutcomeStatus.ROLLBACK_FAILED,
+                            businessName = existingJournal.businessName,
+                            sourceSchemaVersion = existingJournal.sourceSchemaVersion,
+                            targetSchemaVersion = existingJournal.targetSchemaVersion,
+                            attachmentCount = existingJournal.attachmentCount,
+                            backupCreatedAtUtcMillis = existingJournal.backupCreatedAtUtcMillis,
+                            completedAtUtcMillis = clock(),
+                            message = "Gagal memulihkan jurnal dari cadangan terverifikasi (${e.message ?: "error"})."
+                        )
+                        return ColdStartActivationOutcome.FailedRollbackError(outcome, e)
+                    }
+                }
 
-        if (existingJournal == null) {
-            return ColdStartActivationOutcome.NoPendingActivation
-        }
-
-        return when (existingJournal.state) {
-            RestoreActivationState.STAGED_AWAITING_COLD_START -> {
-                executeStagedActivation(existingJournal)
-            }
-            RestoreActivationState.MOVING_ACTIVE_TO_ROLLBACK,
-            RestoreActivationState.ACTIVE_BACKED_UP -> {
-                // Active originals were not replaced before crash/kill; preserve originals cleanly.
-                val failureMessage = "Proses persiapan aktivasi restore terhenti sebelum penggantian data. Data asli perangkat tetap utuh."
-                cleanupRollbackAndCandidate(existingJournal)
-                val outcome = recordTerminalOutcome(
-                    journal = existingJournal,
-                    status = PostStartupRestoreOutcomeStatus.ROLLED_BACK,
-                    message = failureMessage
-                )
-                journalStore.clearJournal()
-                ColdStartActivationOutcome.RolledBack(outcome)
-            }
-            RestoreActivationState.ACTIVATING_STAGED_DATA -> {
-                recoverByRollingBack(
-                    journal = existingJournal,
-                    reasonMessage = "Aktivasi data restore terhenti sebelum selesai; database dan lampiran dikembalikan ke kondisi awal."
-                )
-            }
-            RestoreActivationState.AWAITING_STARTUP_HEALTH_CHECK -> {
-                recoverByRollingBack(
-                    journal = existingJournal,
-                    reasonMessage = "Pemeriksaan startup pasca-restore gagal atau terhenti; database dan lampiran otomatis dikembalikan ke kondisi sebelum restore."
-                )
-            }
-            RestoreActivationState.ROLLING_BACK -> {
-                recoverByRollingBack(
-                    journal = existingJournal,
-                    reasonMessage = existingJournal.failureMessage
-                        ?: "Melanjutkan pemulihan rollback data asli setelah proses sebelumnya terhenti."
-                )
+                when (existingJournal.state) {
+                    RestoreActivationState.STAGED_AWAITING_COLD_START -> {
+                        executeStagedActivation(existingJournal)
+                    }
+                    RestoreActivationState.MOVING_ACTIVE_TO_ROLLBACK,
+                    RestoreActivationState.ACTIVE_BACKED_UP -> {
+                        val failureMessage =
+                            "Proses persiapan aktivasi restore terhenti sebelum penggantian data. Data asli perangkat tetap utuh."
+                        completePreReplacementInterruptionAsRolledBack(existingJournal, failureMessage)
+                    }
+                    RestoreActivationState.ACTIVATING_STAGED_DATA -> {
+                        recoverByRollingBack(
+                            journal = existingJournal,
+                            reasonMessage =
+                                "Aktivasi data restore terhenti sebelum selesai; database dan lampiran dikembalikan ke kondisi awal."
+                        )
+                    }
+                    RestoreActivationState.AWAITING_STARTUP_HEALTH_CHECK -> {
+                        recoverByRollingBack(
+                            journal = existingJournal,
+                            reasonMessage =
+                                "Pemeriksaan startup pasca-restore gagal atau terhenti; database dan lampiran otomatis dikembalikan ke kondisi sebelum restore."
+                        )
+                    }
+                    RestoreActivationState.ROLLING_BACK -> {
+                        recoverByRollingBack(
+                            journal = existingJournal,
+                            reasonMessage = existingJournal.failureMessage
+                                ?: "Melanjutkan pemulihan rollback data asli setelah proses sebelumnya terhenti."
+                        )
+                    }
+                    RestoreActivationState.COMMITTED -> {
+                        resumeTerminalCleanup(
+                            journal = existingJournal,
+                            expectedStatus = PostStartupRestoreOutcomeStatus.SUCCEEDED
+                        )
+                    }
+                    RestoreActivationState.ROLLED_BACK -> {
+                        resumeTerminalCleanup(
+                            journal = existingJournal,
+                            expectedStatus = PostStartupRestoreOutcomeStatus.ROLLED_BACK
+                        )
+                    }
+                }
             }
         }
     }
 
     @Synchronized
     fun scheduleRollbackIfAwaitingHealthCheck(reason: String) {
-        val journal = journalStore.readJournalOrNull() ?: return
+        val valid = journalStore.readJournalClassified() as? RestoreJournalReadResult.Valid ?: return
+        val journal = valid.journal
         if (journal.state != RestoreActivationState.AWAITING_STARTUP_HEALTH_CHECK) return
-        val message = "Database pasca-restore gagal dibuka ($reason); rollback otomatis dijadwalkan saat aplikasi dibuka ulang."
-        transitionJournal(
-            journal.copy(
-                state = RestoreActivationState.ROLLING_BACK,
-                updatedAtUtcMillis = clock(),
-                failureMessage = message
+        val message =
+            "Database pasca-restore gagal dibuka ($reason); rollback otomatis dijadwalkan saat aplikasi dibuka ulang."
+        try {
+            transitionJournal(
+                journal.copy(
+                    state = RestoreActivationState.ROLLING_BACK,
+                    updatedAtUtcMillis = clock(),
+                    failureMessage = message
+                )
             )
-        )
+        } catch (_: IOException) {
+            // Even if scheduling journal update fails, AWAITING_STARTUP_HEALTH_CHECK still rolls back on next cold start.
+        }
     }
 
     /**
      * Executed ONLY AFTER [AppDatabase] opens cleanly and startup health checks verify DB integrity,
      * foreign keys, primary business/owner rows, and every ACTIVE attachment physical file.
-     * Rollback files are preserved until every assertion here passes.
+     * Terminal outcome (`SUCCEEDED`) and terminal state (`COMMITTED`) are durably persisted BEFORE
+     * deleting rollback/candidate directories, and the journal is cleared ONLY after cleanup succeeds.
      */
     @Synchronized
     fun verifyStartupHealthCheckAndComplete(database: AppDatabase): StartupHealthCheckResult {
-        val journal = journalStore.readJournalOrNull() ?: return StartupHealthCheckResult.NotApplicable
+        val valid = journalStore.readJournalClassified() as? RestoreJournalReadResult.Valid
+            ?: return StartupHealthCheckResult.NotApplicable
+        val journal = valid.journal
         if (journal.state != RestoreActivationState.AWAITING_STARTUP_HEALTH_CHECK) {
             return StartupHealthCheckResult.NotApplicable
         }
@@ -194,24 +283,38 @@ class ColdStartRestoreActivationManager(
                 }
             }
 
+            val successMessage =
+                "Data usaha '${journal.businessName}' berhasil dipulihkan (${journal.attachmentCount} lampiran, schema v${journal.sourceSchemaVersion} -> v${journal.targetSchemaVersion})."
             val committedOutcome = recordTerminalOutcome(
                 journal = journal,
                 status = PostStartupRestoreOutcomeStatus.SUCCEEDED,
-                message = "Data usaha '${journal.businessName}' berhasil dipulihkan (${journal.attachmentCount} lampiran, schema v${journal.sourceSchemaVersion} -> v${journal.targetSchemaVersion})."
+                message = successMessage
             )
-            cleanupRollbackAndCandidate(journal)
-            journalStore.clearJournal()
-            StartupHealthCheckResult.Committed(committedOutcome)
-        } catch (t: Throwable) {
-            val failReason = "Pemeriksaan kesehatan startup pasca-restore gagal (${t.message ?: "error"}); rollback otomatis dijadwalkan saat aplikasi dibuka ulang."
-            transitionJournal(
+            val committedJournal = transitionJournal(
                 journal.copy(
-                    state = RestoreActivationState.ROLLING_BACK,
+                    state = RestoreActivationState.COMMITTED,
                     updatedAtUtcMillis = clock(),
-                    failureMessage = failReason
+                    failureMessage = null
                 )
             )
-            StartupHealthCheckResult.FailedRollbackScheduled(message = failReason, cause = t)
+            cleanupRollbackAndCandidate(committedJournal, terminalState = RestoreActivationState.COMMITTED)
+            onBeforeJournalDeleteInTerminalState?.invoke(RestoreActivationState.COMMITTED)
+            journalStore.clearJournal()
+            StartupHealthCheckResult.Committed(committedOutcome)
+        } catch (e: Exception) {
+            val failReason =
+                "Pemeriksaan kesehatan startup pasca-restore gagal (${e.message ?: "error"}); rollback otomatis dijadwalkan saat aplikasi dibuka ulang."
+            try {
+                transitionJournal(
+                    journal.copy(
+                        state = RestoreActivationState.ROLLING_BACK,
+                        updatedAtUtcMillis = clock(),
+                        failureMessage = failReason
+                    )
+                )
+            } catch (_: IOException) {
+            }
+            StartupHealthCheckResult.FailedRollbackScheduled(message = failReason, cause = e)
         }
     }
 
@@ -221,31 +324,46 @@ class ColdStartRestoreActivationManager(
         val rollbackDir = journalStore.resolveInsideWorkspaceOrNull(initialJournal.rollbackRelativePath)
 
         if (stagedDb == null || !stagedDb.isFile || stagedAttachments == null || !stagedAttachments.isDirectory || rollbackDir == null) {
-            cleanupRollbackAndCandidate(initialJournal)
-            val outcome = recordTerminalOutcome(
-                journal = initialJournal,
-                status = PostStartupRestoreOutcomeStatus.ROLLED_BACK,
-                message = "File staging restore tidak lengkap sebelum aktivasi; data asli perangkat tetap utuh."
-            )
-            journalStore.clearJournal()
-            return ColdStartActivationOutcome.RolledBack(outcome)
+            val message = "File staging restore tidak lengkap sebelum aktivasi; data asli perangkat tetap utuh."
+            return completePreReplacementInterruptionAsRolledBack(initialJournal, message)
         }
 
         if (!isStandaloneSqliteIntegrityOk(stagedDb)) {
-            cleanupRollbackAndCandidate(initialJournal)
-            val outcome = recordTerminalOutcome(
-                journal = initialJournal,
-                status = PostStartupRestoreOutcomeStatus.ROLLED_BACK,
-                message = "Database staging gagal pemeriksaan integritas sebelum aktivasi; data asli perangkat tetap utuh."
-            )
-            journalStore.clearJournal()
-            return ColdStartActivationOutcome.RolledBack(outcome)
+            val message = "Database staging gagal pemeriksaan integritas sebelum aktivasi; data asli perangkat tetap utuh."
+            return completePreReplacementInterruptionAsRolledBack(initialJournal, message)
         }
 
-        val activeDbFile = activeDbFileProvider()
+        val dbInspection = inspectActiveDatabase()
+        if (dbInspection.presence == ActiveDatabasePresence.SIDECAR_WITHOUT_PRIMARY) {
+            val sidecarNames = dbInspection.existingSidecarFiles.joinToString(", ") { it.name }
+            val reason =
+                "File database utama tidak ditemukan sementara file sidecar SQLite ($sidecarNames) masih ada. " +
+                    "Aktivasi dihentikan sebelum mengganti data; seluruh file sidecar, staging, dan jurnal dipertahankan untuk pemulihan aman."
+            val blockedOutcome = PostStartupRestoreOutcome(
+                restoreId = initialJournal.restoreId,
+                backupId = initialJournal.backupId,
+                status = PostStartupRestoreOutcomeStatus.ROLLBACK_FAILED,
+                businessName = initialJournal.businessName,
+                sourceSchemaVersion = initialJournal.sourceSchemaVersion,
+                targetSchemaVersion = initialJournal.targetSchemaVersion,
+                attachmentCount = initialJournal.attachmentCount,
+                backupCreatedAtUtcMillis = initialJournal.backupCreatedAtUtcMillis,
+                completedAtUtcMillis = clock(),
+                message = reason
+            )
+            try {
+                journalStore.writeLastResultAtomically(blockedOutcome)
+            } catch (_: Exception) {
+            }
+            return ColdStartActivationOutcome.BlockedSidecarWithoutPrimary(
+                journal = initialJournal,
+                reason = reason
+            )
+        }
+
+        val activeDbFile = dbInspection.primaryFile
         val activeAttDir = activeAttachmentsDirProvider()
-        val hadOriginalDb = activeDbFile.exists() ||
-            SQLITE_SIDECAR_SUFFIXES.any { File("${activeDbFile.path}$it").exists() }
+        val hadOriginalDb = dbInspection.presence == ActiveDatabasePresence.PRIMARY_AND_OPTIONAL_SIDECARS
         val hadOriginalAttachments = activeAttDir.exists() &&
             activeAttDir.listFiles()?.isNotEmpty() == true
 
@@ -301,16 +419,129 @@ class ColdStartRestoreActivationManager(
             )
 
             ColdStartActivationOutcome.ActivatedAwaitingHealthCheck(currentJournal)
-        } catch (t: Exception) {
-            val message = "Aktivasi restore gagal (${t.message ?: t::class.java.simpleName}); database dan lampiran dikembalikan ke kondisi awal."
-            recoverByRollingBack(journal = currentJournal, reasonMessage = message, originalCause = t)
+        } catch (e: Exception) {
+            // If failure occurred BEFORE active originals were ever touched (still STAGED, MOVING_ACTIVE_TO_ROLLBACK,
+            // or ACTIVE_BACKED_UP) — e.g. fd.sync() error during backup or journal write — halt safely without
+            // deleting rollback or modifying active files.
+            if (currentJournal.state == RestoreActivationState.STAGED_AWAITING_COLD_START ||
+                currentJournal.state == RestoreActivationState.MOVING_ACTIVE_TO_ROLLBACK
+            ) {
+                val message =
+                    "Persiapan cadangan rollback aktivasi gagal (${e.message ?: e::class.java.simpleName}); data asli tetap utuh dan jurnal/cadangan dipertahankan."
+                val failedOutcome = PostStartupRestoreOutcome(
+                    restoreId = currentJournal.restoreId,
+                    backupId = currentJournal.backupId,
+                    status = PostStartupRestoreOutcomeStatus.ROLLBACK_FAILED,
+                    businessName = currentJournal.businessName,
+                    sourceSchemaVersion = currentJournal.sourceSchemaVersion,
+                    targetSchemaVersion = currentJournal.targetSchemaVersion,
+                    attachmentCount = currentJournal.attachmentCount,
+                    backupCreatedAtUtcMillis = currentJournal.backupCreatedAtUtcMillis,
+                    completedAtUtcMillis = clock(),
+                    message = message
+                )
+                try {
+                    journalStore.writeLastResultAtomically(failedOutcome)
+                } catch (_: Exception) {
+                }
+                ColdStartActivationOutcome.FailedRollbackError(failedOutcome, e)
+            } else {
+                val message =
+                    "Aktivasi restore gagal (${e.message ?: e::class.java.simpleName}); database dan lampiran dikembalikan ke kondisi awal."
+                recoverByRollingBack(journal = currentJournal, reasonMessage = message)
+            }
+        }
+    }
+
+    private fun completePreReplacementInterruptionAsRolledBack(
+        journal: RestoreActivationJournal,
+        reasonMessage: String
+    ): ColdStartActivationOutcome {
+        return try {
+            val outcome = recordTerminalOutcome(
+                journal = journal,
+                status = PostStartupRestoreOutcomeStatus.ROLLED_BACK,
+                message = reasonMessage
+            )
+            val terminalJournal = transitionJournal(
+                journal.copy(
+                    state = RestoreActivationState.ROLLED_BACK,
+                    updatedAtUtcMillis = clock(),
+                    failureMessage = reasonMessage
+                )
+            )
+            cleanupRollbackAndCandidate(terminalJournal, terminalState = RestoreActivationState.ROLLED_BACK)
+            onBeforeJournalDeleteInTerminalState?.invoke(RestoreActivationState.ROLLED_BACK)
+            journalStore.clearJournal()
+            ColdStartActivationOutcome.RolledBack(outcome)
+        } catch (e: Exception) {
+            val outcome = PostStartupRestoreOutcome(
+                restoreId = journal.restoreId,
+                backupId = journal.backupId,
+                status = PostStartupRestoreOutcomeStatus.ROLLBACK_FAILED,
+                businessName = journal.businessName,
+                sourceSchemaVersion = journal.sourceSchemaVersion,
+                targetSchemaVersion = journal.targetSchemaVersion,
+                attachmentCount = journal.attachmentCount,
+                backupCreatedAtUtcMillis = journal.backupCreatedAtUtcMillis,
+                completedAtUtcMillis = clock(),
+                message = "Gagal menyelesaikan pembatalan aktivasi (${e.message ?: "error"}); workspace dipertahankan."
+            )
+            ColdStartActivationOutcome.FailedRollbackError(outcome, e)
+        }
+    }
+
+    private fun resumeTerminalCleanup(
+        journal: RestoreActivationJournal,
+        expectedStatus: PostStartupRestoreOutcomeStatus
+    ): ColdStartActivationOutcome {
+        return try {
+            val existingResult = journalStore.readLastResultOrNull()
+            val outcome = if (existingResult != null &&
+                existingResult.restoreId == journal.restoreId &&
+                existingResult.status == expectedStatus
+            ) {
+                existingResult
+            } else {
+                val fallbackMessage = when (expectedStatus) {
+                    PostStartupRestoreOutcomeStatus.SUCCEEDED ->
+                        "Data usaha '${journal.businessName}' berhasil dipulihkan (${journal.attachmentCount} lampiran, schema v${journal.sourceSchemaVersion} -> v${journal.targetSchemaVersion})."
+                    PostStartupRestoreOutcomeStatus.ROLLED_BACK ->
+                        journal.failureMessage
+                            ?: "Pemulihan dibatalkan dan data asli dikembalikan ke kondisi sebelum restore."
+                    PostStartupRestoreOutcomeStatus.ROLLBACK_FAILED ->
+                        journal.failureMessage ?: "Pemulihan rollback gagal."
+                }
+                recordTerminalOutcome(
+                    journal = journal,
+                    status = expectedStatus,
+                    message = fallbackMessage
+                )
+            }
+            cleanupRollbackAndCandidate(journal, terminalState = journal.state)
+            onBeforeJournalDeleteInTerminalState?.invoke(journal.state)
+            journalStore.clearJournal()
+            ColdStartActivationOutcome.TerminalCleanupCompleted(outcome)
+        } catch (e: Exception) {
+            val outcome = PostStartupRestoreOutcome(
+                restoreId = journal.restoreId,
+                backupId = journal.backupId,
+                status = PostStartupRestoreOutcomeStatus.ROLLBACK_FAILED,
+                businessName = journal.businessName,
+                sourceSchemaVersion = journal.sourceSchemaVersion,
+                targetSchemaVersion = journal.targetSchemaVersion,
+                attachmentCount = journal.attachmentCount,
+                backupCreatedAtUtcMillis = journal.backupCreatedAtUtcMillis,
+                completedAtUtcMillis = clock(),
+                message = "Pembersihan akhir pemulihan gagal (${e.message ?: "error"}); jurnal dan file tetap dipertahankan."
+            )
+            ColdStartActivationOutcome.FailedRollbackError(outcome, e)
         }
     }
 
     private fun recoverByRollingBack(
         journal: RestoreActivationJournal,
-        reasonMessage: String,
-        originalCause: Throwable? = null
+        reasonMessage: String
     ): ColdStartActivationOutcome {
         return try {
             val rollbackJournal = transitionJournal(
@@ -326,14 +557,26 @@ class ColdStartRestoreActivationManager(
             val activeDbFile = activeDbFileProvider()
             val activeAttDir = activeAttachmentsDirProvider()
 
-            // 1. Restore original database (or clean partial active DB if none existed originally)
-            deleteDatabaseAndSidecars(activeDbFile)
+            // Verify rollback payload BEFORE clearing active files if original DB existed
             if (rollbackJournal.hadOriginalDatabase) {
                 val rollbackDbDir = File(rollbackDir, ROLLBACK_DB_SUBDIR)
                 val backupMainDb = File(rollbackDbDir, activeDbFile.name)
                 if (!backupMainDb.isFile) {
                     throw IOException("File rollback database asli hilang dari direktori rollback.")
                 }
+            }
+            if (rollbackJournal.hadOriginalAttachments) {
+                val rollbackAttDir = File(rollbackDir, ROLLBACK_ATTACHMENTS_SUBDIR)
+                if (!rollbackAttDir.isDirectory) {
+                    throw IOException("Direktori rollback lampiran asli hilang.")
+                }
+            }
+
+            // 1. Restore original database (or clean partial active DB if none existed originally)
+            deleteDatabaseAndSidecars(activeDbFile)
+            if (rollbackJournal.hadOriginalDatabase) {
+                val rollbackDbDir = File(rollbackDir, ROLLBACK_DB_SUBDIR)
+                val backupMainDb = File(rollbackDbDir, activeDbFile.name)
                 copyFileFsync(backupMainDb, activeDbFile)
                 for (suffix in SQLITE_SIDECAR_SUFFIXES) {
                     val backupSidecar = File(rollbackDbDir, "${activeDbFile.name}$suffix")
@@ -347,20 +590,26 @@ class ColdStartRestoreActivationManager(
             clearDirectoryContents(activeAttDir)
             if (rollbackJournal.hadOriginalAttachments) {
                 val rollbackAttDir = File(rollbackDir, ROLLBACK_ATTACHMENTS_SUBDIR)
-                if (!rollbackAttDir.isDirectory) {
-                    throw IOException("Direktori rollback lampiran asli hilang.")
-                }
                 copyDirectoryRecursively(rollbackAttDir, activeAttDir)
             }
 
             onBeforeRollbackDeletesBackup?.invoke()
 
+            // 3. Record terminal outcome & durable terminal state BEFORE cleaning rollback/candidate & deleting journal!
             val outcome = recordTerminalOutcome(
                 journal = rollbackJournal,
                 status = PostStartupRestoreOutcomeStatus.ROLLED_BACK,
                 message = reasonMessage
             )
-            cleanupRollbackAndCandidate(rollbackJournal)
+            val terminalJournal = transitionJournal(
+                rollbackJournal.copy(
+                    state = RestoreActivationState.ROLLED_BACK,
+                    updatedAtUtcMillis = clock(),
+                    failureMessage = reasonMessage
+                )
+            )
+            cleanupRollbackAndCandidate(terminalJournal, terminalState = RestoreActivationState.ROLLED_BACK)
+            onBeforeJournalDeleteInTerminalState?.invoke(RestoreActivationState.ROLLED_BACK)
             journalStore.clearJournal()
             ColdStartActivationOutcome.RolledBack(outcome)
         } catch (rollbackErr: Exception) {
@@ -404,9 +653,10 @@ class ColdStartRestoreActivationManager(
         }
 
         if (hadOriginalDb) {
-            if (activeDbFile.isFile) {
-                copyFileFsync(activeDbFile, File(rollbackDbDir, activeDbFile.name))
+            if (!activeDbFile.isFile) {
+                throw IOException("File database utama aktif tidak ditemukan saat membuat salinan rollback.")
             }
+            copyFileFsync(activeDbFile, File(rollbackDbDir, activeDbFile.name))
             for (suffix in SQLITE_SIDECAR_SUFFIXES) {
                 val sidecar = File("${activeDbFile.path}$suffix")
                 if (sidecar.isFile) {
@@ -467,25 +717,33 @@ class ColdStartRestoreActivationManager(
         }
     }
 
-    private fun cleanupRollbackAndCandidate(journal: RestoreActivationJournal) {
-        journalStore.resolveInsideWorkspaceOrNull(journal.rollbackRelativePath)?.let { rollbackDir ->
-            if (rollbackDir.exists()) rollbackDir.deleteRecursively()
-        }
+    private fun cleanupRollbackAndCandidate(
+        journal: RestoreActivationJournal,
+        terminalState: RestoreActivationState
+    ) {
         val stagedCandidateRoot = journalStore.resolveInsideWorkspaceOrNull(
             "${PendingRestoreJournalStore.CANDIDATES_DIR_NAME}/${journal.restoreId}"
         )
         if (stagedCandidateRoot != null && stagedCandidateRoot.exists()) {
-            stagedCandidateRoot.deleteRecursively()
+            if (!stagedCandidateRoot.deleteRecursively()) {
+                throw IOException("Gagal menghapus direktori staging kandidat restore.")
+            }
+        }
+        onDuringTerminalCleanup?.invoke(terminalState)
+        journalStore.resolveInsideWorkspaceOrNull(journal.rollbackRelativePath)?.let { rollbackDir ->
+            if (rollbackDir.exists() && !rollbackDir.deleteRecursively()) {
+                throw IOException("Gagal menghapus direktori rollback restore.")
+            }
         }
     }
 
-    private fun cleanupOrphanedCandidateDirectories(activeJournal: RestoreActivationJournal?) {
+    private fun cleanupOrphanedCandidateDirectories(keepRestoreId: String?) {
         val candidatesDir = journalStore.candidatesDir
-        if (!candidatesDir.isDirectory) return
-        val keepRestoreId = activeJournal?.restoreId
-        candidatesDir.listFiles()?.forEach { child ->
-            if (child.name != keepRestoreId) {
-                child.deleteRecursively()
+        if (candidatesDir.isDirectory) {
+            candidatesDir.listFiles()?.forEach { child ->
+                if (child.name != keepRestoreId) {
+                    child.deleteRecursively()
+                }
             }
         }
         val rollbackRoot = journalStore.rollbackRootDir
@@ -567,10 +825,7 @@ class ColdStartRestoreActivationManager(
                     }
                 }
                 output.flush()
-                try {
-                    output.fd.sync()
-                } catch (_: IOException) {
-                }
+                fileSyncAction(output)
             }
         }
         val srcHash = digest.digest().toLowerHex()

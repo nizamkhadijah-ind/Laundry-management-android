@@ -7,6 +7,7 @@ import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -26,6 +27,7 @@ import com.nizamkhadijah.laundrymanagement.ui.screens.PinLoginScreen
 import com.nizamkhadijah.laundrymanagement.ui.screens.SetupScreen
 import com.nizamkhadijah.laundrymanagement.ui.screens.StartupErrorScreen
 import com.nizamkhadijah.laundrymanagement.ui.screens.StartupLoadingScreen
+import com.nizamkhadijah.laundrymanagement.ui.screens.StartupRecoveryBlockedScreen
 import com.nizamkhadijah.laundrymanagement.ui.theme.LaundryManagementTheme
 import com.nizamkhadijah.laundrymanagement.ui.navigation.BackupUiActions
 import com.nizamkhadijah.laundrymanagement.ui.viewmodel.AppShellViewModel
@@ -80,6 +82,9 @@ class MainActivity : ComponentActivity() {
             },
             postRestoreOutcomeRefreshedHook = {
                 backupViewModel.refreshRestoreStateFromWorkspace()
+            },
+            pendingRestoreJournalResultProvider = {
+                container.coldStartRestoreActivationManager.journalStore.readJournalClassified()
             }
         )
     }
@@ -154,10 +159,40 @@ class MainActivity : ComponentActivity() {
             statusBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
             navigationBarStyle = SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT)
         )
-        (application as ZamiraWashApplication).appContainer.scheduleStartupBackupLedgerReconciliation()
-
         setContent {
-            val startupState by onboardingViewModel.startupState.collectAsStateWithLifecycle()
+            val zamiraApp = application as ZamiraWashApplication
+            val startupGateState by zamiraApp.startupGateState.collectAsStateWithLifecycle()
+
+            when (val currentGate = startupGateState) {
+                is ColdStartStartupGateState.Blocked -> {
+                    DisposableEffect(Unit) {
+                        enableEdgeToEdge(
+                            statusBarStyle = SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT),
+                            navigationBarStyle = SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT)
+                        )
+                        onDispose {}
+                    }
+                    LaundryManagementTheme {
+                        StartupRecoveryBlockedScreen(
+                            state = currentGate,
+                            onRetryRecovery = { zamiraApp.retryColdStartRecovery() },
+                            onCloseApp = { finishAndRemoveTask() }
+                        )
+                    }
+                }
+                is ColdStartStartupGateState.Ready -> {
+                    ReadyAppContent(zamiraApp = zamiraApp)
+                }
+            }
+        }
+    }
+
+    @Composable
+    private fun ReadyAppContent(zamiraApp: ZamiraWashApplication) {
+        LaunchedEffect(Unit) {
+            zamiraApp.appContainer.scheduleStartupBackupLedgerReconciliation()
+        }
+        val startupState by onboardingViewModel.startupState.collectAsStateWithLifecycle()
             val employeeManagementState by employeeManagementViewModel.uiState.collectAsStateWithLifecycle()
             val onboardingProgressState by onboardingProgressViewModel.uiState.collectAsStateWithLifecycle()
             val customerManagementState by customerManagementViewModel.uiState.collectAsStateWithLifecycle()
@@ -974,6 +1009,5 @@ class MainActivity : ComponentActivity() {
                     }
                 }
             }
-        }
     }
 }

@@ -1262,4 +1262,13 @@
     <string name="pending_restore_business_label">Usaha Tujuan Pemulihan</string>
     <string name="pending_restore_schema_label">Migrasi Skema Terverifikasi</string>
     <string name="pending_restore_attachments_label">Lampiran Siap Aktif</string>
+
+    <string name="startup_recovery_blocked_badge">Pemulihan Tertahan</string>
+    <string name="startup_recovery_corrupt_title">Jurnal Pemulihan Rusak</string>
+    <string name="startup_recovery_sidecar_title">Database Utama Tidak Lengkap</string>
+    <string name="startup_recovery_rollback_failed_title">Pemulihan Data Belum Selesai</string>
+    <string name="startup_recovery_preserved_notice">Database lokal, transaksi, dan login dinonaktifkan sementara sebelum pemulihan diverifikasi. File cadangan rollback, staging, sidecar, dan jurnal tetap dipertahankan di perangkat agar tidak hilang.</string>
+    <string name="startup_recovery_retry_cta">Coba Pulihkan Ulang</string>
+    <string name="startup_recovery_retrying_cta">Memulihkan Data…</string>
+    <string name="startup_recovery_close_cta">Tutup Aplikasi</string>
 </resources>

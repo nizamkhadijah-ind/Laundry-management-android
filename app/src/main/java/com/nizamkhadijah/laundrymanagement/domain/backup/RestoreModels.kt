@@ -61,6 +61,7 @@ enum class RestoreFailureReason {
     INSUFFICIENT_STORAGE,
     RESTORE_ALREADY_IN_PROGRESS,
     ACTIVATION_FAILED_ROLLED_BACK,
+    CORRUPT_RESTORE_JOURNAL,
     CANCELLED,
     UNEXPECTED_ERROR
 }
@@ -151,7 +152,28 @@ enum class RestoreActivationState {
     AWAITING_STARTUP_HEALTH_CHECK,
 
     /** Health check failed or was interrupted before completion; restoring original data from rollback. */
-    ROLLING_BACK
+    ROLLING_BACK,
+
+    /** Health check succeeded and terminal SUCCEEDED outcome is durable; only cleanup remains. */
+    COMMITTED,
+
+    /** Rollback succeeded and terminal ROLLED_BACK outcome is durable; only cleanup remains. */
+    ROLLED_BACK
+}
+
+sealed interface RestoreJournalReadResult {
+    data object Absent : RestoreJournalReadResult
+
+    data class Valid(
+        val journal: RestoreActivationJournal,
+        val recoveredFromBackup: Boolean = false
+    ) : RestoreJournalReadResult
+
+    data class Corrupt(
+        val reason: String,
+        val corruptedPrimary: Boolean = true,
+        val corruptedBackup: Boolean = false
+    ) : RestoreJournalReadResult
 }
 
 /**
@@ -205,26 +227,49 @@ data class RestoreActivationJournal(
 
     companion object {
         fun fromJsonString(json: String): RestoreActivationJournal {
-            val obj = JSONObject(json)
+            val trimmed = json.trim()
+            require(trimmed.startsWith("{") && trimmed.endsWith("}")) {
+                "Format JSON jurnal restore tidak lengkap atau terpotong."
+            }
+            val tokener = org.json.JSONTokener(trimmed)
+            val parsed = tokener.nextValue() as? JSONObject
+                ?: throw IllegalArgumentException("Root jurnal restore harus berupa objek JSON.")
+            require(!tokener.more()) {
+                "Terdapat karakter tambahan tidak valid setelah objek JSON jurnal restore."
+            }
+
+            fun reqNonBlank(key: String): String {
+                require(parsed.has(key) && !parsed.isNull(key)) { "Field '$key' jurnal tidak ditemukan." }
+                return parsed.getString(key).also {
+                    require(it.isNotBlank()) { "Field '$key' jurnal tidak boleh kosong." }
+                }
+            }
+
             return RestoreActivationJournal(
-                restoreId = obj.getString("restoreId"),
-                backupId = obj.getString("backupId"),
-                state = RestoreActivationState.valueOf(obj.getString("state")),
-                businessId = obj.getString("businessId"),
-                businessName = obj.getString("businessName"),
-                backupCreatedAtUtcMillis = obj.getLong("backupCreatedAtUtcMillis"),
-                appVersionName = obj.getString("appVersionName"),
-                sourceSchemaVersion = obj.getInt("sourceSchemaVersion"),
-                targetSchemaVersion = obj.getInt("targetSchemaVersion"),
-                attachmentCount = obj.getInt("attachmentCount"),
-                stagedDatabaseRelativePath = obj.getString("stagedDatabaseRelativePath"),
-                stagedAttachmentsRelativePath = obj.getString("stagedAttachmentsRelativePath"),
-                rollbackRelativePath = obj.getString("rollbackRelativePath"),
-                hadOriginalDatabase = obj.optBoolean("hadOriginalDatabase", false),
-                hadOriginalAttachments = obj.optBoolean("hadOriginalAttachments", false),
-                scheduledAtUtcMillis = obj.getLong("scheduledAtUtcMillis"),
-                updatedAtUtcMillis = obj.getLong("updatedAtUtcMillis"),
-                failureMessage = if (obj.isNull("failureMessage")) null else obj.optString("failureMessage").takeIf { it.isNotBlank() }
+                restoreId = reqNonBlank("restoreId"),
+                backupId = reqNonBlank("backupId"),
+                state = RestoreActivationState.valueOf(reqNonBlank("state")),
+                businessId = reqNonBlank("businessId"),
+                businessName = reqNonBlank("businessName"),
+                backupCreatedAtUtcMillis = parsed.getLong("backupCreatedAtUtcMillis"),
+                appVersionName = reqNonBlank("appVersionName"),
+                sourceSchemaVersion = parsed.getInt("sourceSchemaVersion"),
+                targetSchemaVersion = parsed.getInt("targetSchemaVersion"),
+                attachmentCount = parsed.getInt("attachmentCount").also {
+                    require(it >= 0) { "attachmentCount tidak boleh negatif." }
+                },
+                stagedDatabaseRelativePath = reqNonBlank("stagedDatabaseRelativePath"),
+                stagedAttachmentsRelativePath = reqNonBlank("stagedAttachmentsRelativePath"),
+                rollbackRelativePath = reqNonBlank("rollbackRelativePath"),
+                hadOriginalDatabase = parsed.optBoolean("hadOriginalDatabase", false),
+                hadOriginalAttachments = parsed.optBoolean("hadOriginalAttachments", false),
+                scheduledAtUtcMillis = parsed.getLong("scheduledAtUtcMillis"),
+                updatedAtUtcMillis = parsed.getLong("updatedAtUtcMillis"),
+                failureMessage = if (parsed.isNull("failureMessage")) {
+                    null
+                } else {
+                    parsed.optString("failureMessage").takeIf { it.isNotBlank() }
+                }
             )
         }
     }
