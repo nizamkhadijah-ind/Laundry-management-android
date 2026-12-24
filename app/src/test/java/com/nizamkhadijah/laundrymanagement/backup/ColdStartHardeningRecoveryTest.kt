@@ -847,6 +847,253 @@ class ColdStartHardeningRecoveryTest {
             }
         }
 
+    // 16. Kegagalan cleanup setelah COMMITTED tersimpan tidak boleh mengembalikan jurnal ke ROLLING_BACK
+    @Test
+    fun `16 cleanup failure after COMMITTED deletes candidates then keeps COMMITTED and resumes cleanup without rollback on restart`(): Unit =
+        runBlocking {
+            withTimeout(25_000L) {
+                val bundle = prepareScheduledPair("h16_committed_cleanup_fail_")
+                val failRollbackDelete = AtomicBoolean(true)
+                val firstManager = ColdStartRestoreActivationManager(
+                    context = context,
+                    activeDbFileProvider = { bundle.activeDbFile },
+                    activeAttachmentsDirProvider = { bundle.activeAttDir },
+                    workspaceDirProvider = { bundle.workspaceDir },
+                    directoryDeleteAction = { target ->
+                        if (failRollbackDelete.get() && target.parentFile?.name == PendingRestoreJournalStore.ROLLBACK_DIR_NAME) {
+                            false
+                        } else {
+                            target.deleteRecursively()
+                        }
+                    }
+                )
+
+                val activated = firstManager.executeOnApplicationCreate() as ColdStartActivationOutcome.ActivatedAwaitingHealthCheck
+                val restoreId = activated.journal.restoreId
+                val candidateDir = File(bundle.workspaceDir, "${PendingRestoreJournalStore.CANDIDATES_DIR_NAME}/$restoreId")
+                val rollbackDir = File(bundle.workspaceDir, activated.journal.rollbackRelativePath)
+                assertTrue(candidateDir.isDirectory)
+                assertTrue(rollbackDir.isDirectory)
+
+                val db = openRoom(bundle.activeDbFile)
+                val healthResult = firstManager.verifyStartupHealthCheckAndComplete(db)
+                db.close()
+                openDatabases.remove(db)
+
+                // Health check & COMMITTED succeeded; cleanup failed AFTER candidate deletion while deleting rollback
+                assertTrue("Expected Committed, got $healthResult", healthResult is StartupHealthCheckResult.Committed)
+                assertFalse("Candidate directory should have been deleted before rollback deletion failed", candidateDir.exists())
+                assertTrue("Rollback directory remained after cleanup failure", rollbackDir.exists())
+
+                val midRead = firstManager.journalStore.readJournalClassified()
+                assertTrue("Journal MUST remain preserved when cleanup did not finish, got $midRead", midRead is RestoreJournalReadResult.Valid)
+                assertEquals(
+                    "COMMITTED MUST NEVER revert to ROLLING_BACK on cleanup failure",
+                    RestoreActivationState.COMMITTED,
+                    (midRead as RestoreJournalReadResult.Valid).journal.state
+                )
+                assertEquals(
+                    PostStartupRestoreOutcomeStatus.SUCCEEDED,
+                    firstManager.journalStore.readLastResultOrNull()?.status
+                )
+                assertRestoredDataIntact(bundle)
+
+                // Restart app: COMMITTED journal resumes cleanup only, does NOT roll back, and clears journal only after cleanup succeeds
+                failRollbackDelete.set(false)
+                var syncCopiesOnRestart = 0
+                val restartManager = ColdStartRestoreActivationManager(
+                    context = context,
+                    activeDbFileProvider = { bundle.activeDbFile },
+                    activeAttachmentsDirProvider = { bundle.activeAttDir },
+                    workspaceDirProvider = { bundle.workspaceDir },
+                    fileSyncAction = { out ->
+                        syncCopiesOnRestart++
+                        out.fd.sync()
+                    }
+                )
+                val restartOutcome = restartManager.executeOnApplicationCreate()
+                assertTrue("Expected TerminalCleanupCompleted, got $restartOutcome", restartOutcome is ColdStartActivationOutcome.TerminalCleanupCompleted)
+                assertEquals(
+                    PostStartupRestoreOutcomeStatus.SUCCEEDED,
+                    (restartOutcome as ColdStartActivationOutcome.TerminalCleanupCompleted).outcome.status
+                )
+                assertEquals("Restart MUST NOT re-run rollback or replace active files", 0, syncCopiesOnRestart)
+                assertFalse("Rollback dir must now be cleaned up", rollbackDir.exists())
+                assertTrue("Journal may be deleted ONLY after cleanup succeeded", restartManager.journalStore.readJournalClassified() is RestoreJournalReadResult.Absent)
+                assertRestoredDataIntact(bundle)
+            }
+        }
+
+    // 17. Kegagalan cleanup setelah ROLLED_BACK tersimpan mempertahankan ROLLED_BACK dan tidak mengulang rollback
+    @Test
+    fun `17 cleanup failure after ROLLED_BACK keeps ROLLED_BACK terminal state and resumes cleanup without re-running rollback`(): Unit =
+        runBlocking {
+            withTimeout(25_000L) {
+                val bundle = prepareScheduledPair("h17_rolled_back_cleanup_fail_")
+                val prepManager = ColdStartRestoreActivationManager(
+                    context = context,
+                    activeDbFileProvider = { bundle.activeDbFile },
+                    activeAttachmentsDirProvider = { bundle.activeAttDir },
+                    workspaceDirProvider = { bundle.workspaceDir }
+                )
+                val activated = prepManager.executeOnApplicationCreate() as ColdStartActivationOutcome.ActivatedAwaitingHealthCheck
+                prepManager.scheduleRollbackIfAwaitingHealthCheck("forced rollback test")
+
+                val restoreId = activated.journal.restoreId
+                val candidateDir = File(bundle.workspaceDir, "${PendingRestoreJournalStore.CANDIDATES_DIR_NAME}/$restoreId")
+                val rollbackDir = File(bundle.workspaceDir, activated.journal.rollbackRelativePath)
+
+                val rollbackCleanupFailManager = ColdStartRestoreActivationManager(
+                    context = context,
+                    activeDbFileProvider = { bundle.activeDbFile },
+                    activeAttachmentsDirProvider = { bundle.activeAttDir },
+                    workspaceDirProvider = { bundle.workspaceDir },
+                    directoryDeleteAction = { target ->
+                        if (target.parentFile?.name == PendingRestoreJournalStore.ROLLBACK_DIR_NAME) {
+                            false
+                        } else {
+                            target.deleteRecursively()
+                        }
+                    }
+                )
+                val rollbackOutcome = rollbackCleanupFailManager.executeOnApplicationCreate()
+                assertTrue("Expected RolledBack even when cleanup failed afterwards, got $rollbackOutcome", rollbackOutcome is ColdStartActivationOutcome.RolledBack)
+                assertFalse("Candidate dir deleted before rollback dir failed", candidateDir.exists())
+                assertTrue("Rollback dir still exists after partial cleanup failure", rollbackDir.exists())
+
+                val midRead = rollbackCleanupFailManager.journalStore.readJournalClassified()
+                assertTrue("Journal MUST stay persisted as ROLLED_BACK", midRead is RestoreJournalReadResult.Valid)
+                assertEquals(RestoreActivationState.ROLLED_BACK, (midRead as RestoreJournalReadResult.Valid).journal.state)
+                assertEquals(
+                    PostStartupRestoreOutcomeStatus.ROLLED_BACK,
+                    rollbackCleanupFailManager.journalStore.readLastResultOrNull()?.status
+                )
+                assertOriginalDataIntact(bundle)
+
+                // Restart app: resumes cleanup only, does NOT re-execute rollback copy/replacement
+                var syncCopiesOnRestart = 0
+                val restartManager = ColdStartRestoreActivationManager(
+                    context = context,
+                    activeDbFileProvider = { bundle.activeDbFile },
+                    activeAttachmentsDirProvider = { bundle.activeAttDir },
+                    workspaceDirProvider = { bundle.workspaceDir },
+                    fileSyncAction = { out ->
+                        syncCopiesOnRestart++
+                        out.fd.sync()
+                    }
+                )
+                val restartOutcome = restartManager.executeOnApplicationCreate()
+                assertTrue("Expected TerminalCleanupCompleted, got $restartOutcome", restartOutcome is ColdStartActivationOutcome.TerminalCleanupCompleted)
+                assertEquals(
+                    PostStartupRestoreOutcomeStatus.ROLLED_BACK,
+                    (restartOutcome as ColdStartActivationOutcome.TerminalCleanupCompleted).outcome.status
+                )
+                assertEquals("Restart MUST NOT re-execute rollback file replacement", 0, syncCopiesOnRestart)
+                assertFalse(rollbackDir.exists())
+                assertTrue(restartManager.journalStore.readJournalClassified() is RestoreJournalReadResult.Absent)
+                assertOriginalDataIntact(bundle)
+            }
+        }
+
+    // 18. Kegagalan menulis hasil SUCCEEDED atau jurnal COMMITTED tidak dianggap commit berhasil
+    @Test
+    fun `18 failure persisting SUCCEEDED outcome or COMMITTED journal schedules ROLLING_BACK and never claims commit`(): Unit =
+        runBlocking {
+            withTimeout(25_000L) {
+                // Case A: Writing COMMITTED journal fails after SUCCEEDED outcome write
+                val bundle = prepareScheduledPair("h18_commit_journal_write_fail_")
+                val failCommitJournalWrite = AtomicBoolean(true)
+                val delegateOps = DefaultJournalFileOps()
+                val flakyJournalOps = object : JournalFileOps {
+                    override fun syncOutput(out: FileOutputStream) = delegateOps.syncOutput(out)
+                    override fun atomicMove(source: File, target: File) {
+                        if (failCommitJournalWrite.get() &&
+                            target.name == PendingRestoreJournalStore.JOURNAL_FILE_NAME
+                        ) {
+                            val payloadStr = org.json.JSONObject(source.readText(Charsets.UTF_8)).optString("payloadJson", "")
+                            val parsed = if (payloadStr.isNotEmpty()) RestoreActivationJournal.fromJsonString(payloadStr) else null
+                            if (parsed?.state == RestoreActivationState.COMMITTED) {
+                                throw SyncFailedException("Simulated disk failure writing terminal commit journal")
+                            }
+                        }
+                        delegateOps.atomicMove(source, target)
+                    }
+                    override fun copyFileSynced(source: File, target: File) = delegateOps.copyFileSynced(source, target)
+                }
+
+                val manager = ColdStartRestoreActivationManager(
+                    context = context,
+                    activeDbFileProvider = { bundle.activeDbFile },
+                    activeAttachmentsDirProvider = { bundle.activeAttDir },
+                    workspaceDirProvider = { bundle.workspaceDir },
+                    journalFileOps = flakyJournalOps
+                )
+                val activated = manager.executeOnApplicationCreate() as ColdStartActivationOutcome.ActivatedAwaitingHealthCheck
+                val rollbackDir = File(bundle.workspaceDir, activated.journal.rollbackRelativePath)
+
+                val db = openRoom(bundle.activeDbFile)
+                val healthResult = manager.verifyStartupHealthCheckAndComplete(db)
+                db.close()
+                openDatabases.remove(db)
+
+                assertTrue(
+                    "Commit MUST NOT succeed if writing COMMITTED journal fails; got $healthResult",
+                    healthResult is StartupHealthCheckResult.FailedRollbackScheduled
+                )
+                val postFailRead = manager.journalStore.readJournalClassified() as RestoreJournalReadResult.Valid
+                assertEquals(RestoreActivationState.ROLLING_BACK, postFailRead.journal.state)
+                assertEquals(
+                    "last_result must not falsely remain SUCCEEDED when COMMITTED write failed",
+                    PostStartupRestoreOutcomeStatus.ROLLBACK_FAILED,
+                    manager.journalStore.readLastResultOrNull()?.status
+                )
+                assertTrue("Rollback dir must stay preserved when commit fails", rollbackDir.exists())
+
+                // Next cold start rolls back cleanly to original data
+                failCommitJournalWrite.set(false)
+                val rollbackOutcome = manager.executeOnApplicationCreate()
+                assertTrue(rollbackOutcome is ColdStartActivationOutcome.RolledBack)
+                assertOriginalDataIntact(bundle)
+
+                // Case B: Writing SUCCEEDED last_result.json fails before COMMITTED journal is written
+                val bundleOutcomeFail = prepareScheduledPair("h18_succeeded_write_fail_")
+                val failOutcomeWrite = AtomicBoolean(true)
+                val flakyOutcomeOps = object : JournalFileOps {
+                    override fun syncOutput(out: FileOutputStream) = delegateOps.syncOutput(out)
+                    override fun atomicMove(source: File, target: File) {
+                        if (failOutcomeWrite.get() &&
+                            target.name == PendingRestoreJournalStore.LAST_RESULT_FILE_NAME &&
+                            source.readText(Charsets.UTF_8).contains("SUCCEEDED")
+                        ) {
+                            throw SyncFailedException("Simulated disk failure writing SUCCEEDED outcome")
+                        }
+                        delegateOps.atomicMove(source, target)
+                    }
+                    override fun copyFileSynced(source: File, target: File) = delegateOps.copyFileSynced(source, target)
+                }
+                val managerB = ColdStartRestoreActivationManager(
+                    context = context,
+                    activeDbFileProvider = { bundleOutcomeFail.activeDbFile },
+                    activeAttachmentsDirProvider = { bundleOutcomeFail.activeAttDir },
+                    workspaceDirProvider = { bundleOutcomeFail.workspaceDir },
+                    journalFileOps = flakyOutcomeOps
+                )
+                assertTrue(managerB.executeOnApplicationCreate() is ColdStartActivationOutcome.ActivatedAwaitingHealthCheck)
+                val dbB = openRoom(bundleOutcomeFail.activeDbFile)
+                val healthResultB = managerB.verifyStartupHealthCheckAndComplete(dbB)
+                dbB.close()
+                openDatabases.remove(dbB)
+
+                assertTrue(
+                    "Commit MUST NOT succeed if writing SUCCEEDED outcome fails; got $healthResultB",
+                    healthResultB is StartupHealthCheckResult.FailedRollbackScheduled
+                )
+                val postFailB = managerB.journalStore.readJournalClassified() as RestoreJournalReadResult.Valid
+                assertEquals(RestoreActivationState.ROLLING_BACK, postFailB.journal.state)
+                assertNull(managerB.journalStore.readLastResultOrNull())
+            }
+        }
+
     // -------------------------------------------------------------------------
     // Helpers
     // -------------------------------------------------------------------------

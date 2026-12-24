@@ -78,7 +78,8 @@ class ColdStartRestoreActivationManager(
     journalFileOps: JournalFileOps = DefaultJournalFileOps(),
     private val fileSyncAction: (FileOutputStream) -> Unit = { it.fd.sync() },
     private val onDuringTerminalCleanup: ((RestoreActivationState) -> Unit)? = null,
-    private val onBeforeJournalDeleteInTerminalState: ((RestoreActivationState) -> Unit)? = null
+    private val onBeforeJournalDeleteInTerminalState: ((RestoreActivationState) -> Unit)? = null,
+    private val directoryDeleteAction: (File) -> Boolean = { it.deleteRecursively() }
 ) {
     val journalStore: PendingRestoreJournalStore = PendingRestoreJournalStore(
         workspaceDir = workspaceDirProvider(),
@@ -221,8 +222,13 @@ class ColdStartRestoreActivationManager(
     /**
      * Executed ONLY AFTER [AppDatabase] opens cleanly and startup health checks verify DB integrity,
      * foreign keys, primary business/owner rows, and every ACTIVE attachment physical file.
-     * Terminal outcome (`SUCCEEDED`) and terminal state (`COMMITTED`) are durably persisted BEFORE
-     * deleting rollback/candidate directories, and the journal is cleared ONLY after cleanup succeeds.
+     *
+     * Separated into two distinct phases:
+     * 1. Verification & Commit: verify DB + attachments, then durably write `last_result = SUCCEEDED`
+     *    and `journal = COMMITTED`. Failures in this phase schedule `ROLLING_BACK`.
+     * 2. Terminal Cleanup: delete staging candidates + rollback backup, then clear the journal.
+     *    Once `COMMITTED` is saved, any cleanup failure NEVER reverts the journal to `ROLLING_BACK`
+     *    and NEVER deletes the journal; the next cold start finishes via [resumeTerminalCleanup].
      */
     @Synchronized
     fun verifyStartupHealthCheckAndComplete(database: AppDatabase): StartupHealthCheckResult {
@@ -233,7 +239,9 @@ class ColdStartRestoreActivationManager(
             return StartupHealthCheckResult.NotApplicable
         }
 
-        return try {
+        // Phase 1: Startup health verification and durable terminal commit.
+        var wroteSucceededOutcome = false
+        val committedPair: Pair<PostStartupRestoreOutcome, RestoreActivationJournal> = try {
             val writableDb = database.openHelper.writableDatabase
 
             val integrityOk = writableDb.query("PRAGMA integrity_check").use { cursor ->
@@ -290,20 +298,28 @@ class ColdStartRestoreActivationManager(
                 status = PostStartupRestoreOutcomeStatus.SUCCEEDED,
                 message = successMessage
             )
-            val committedJournal = transitionJournal(
-                journal.copy(
-                    state = RestoreActivationState.COMMITTED,
-                    updatedAtUtcMillis = clock(),
-                    failureMessage = null
-                )
+            wroteSucceededOutcome = true
+
+            val committedJournal = journal.copy(
+                state = RestoreActivationState.COMMITTED,
+                updatedAtUtcMillis = clock(),
+                failureMessage = null
             )
-            cleanupRollbackAndCandidate(committedJournal, terminalState = RestoreActivationState.COMMITTED)
-            onBeforeJournalDeleteInTerminalState?.invoke(RestoreActivationState.COMMITTED)
-            journalStore.clearJournal()
-            StartupHealthCheckResult.Committed(committedOutcome)
+            journalStore.writeJournalAtomically(committedJournal)
+            committedOutcome to committedJournal
         } catch (e: Exception) {
             val failReason =
                 "Pemeriksaan kesehatan startup pasca-restore gagal (${e.message ?: "error"}); rollback otomatis dijadwalkan saat aplikasi dibuka ulang."
+            if (wroteSucceededOutcome) {
+                try {
+                    recordTerminalOutcome(
+                        journal = journal,
+                        status = PostStartupRestoreOutcomeStatus.ROLLBACK_FAILED,
+                        message = failReason
+                    )
+                } catch (_: Exception) {
+                }
+            }
             try {
                 transitionJournal(
                     journal.copy(
@@ -312,9 +328,23 @@ class ColdStartRestoreActivationManager(
                         failureMessage = failReason
                     )
                 )
-            } catch (_: IOException) {
+            } catch (_: Exception) {
             }
-            StartupHealthCheckResult.FailedRollbackScheduled(message = failReason, cause = e)
+            return StartupHealthCheckResult.FailedRollbackScheduled(message = failReason, cause = e)
+        }
+
+        val (committedOutcome, committedJournal) = committedPair
+
+        // Phase 2: Cleanup and journal removal AFTER COMMITTED is durably persisted.
+        // Never revert COMMITTED -> ROLLING_BACK and never delete the journal if cleanup fails.
+        return try {
+            onAfterJournalTransition?.invoke(RestoreActivationState.COMMITTED)
+            cleanupRollbackAndCandidate(committedJournal, terminalState = RestoreActivationState.COMMITTED)
+            onBeforeJournalDeleteInTerminalState?.invoke(RestoreActivationState.COMMITTED)
+            journalStore.clearJournal()
+            StartupHealthCheckResult.Committed(committedOutcome)
+        } catch (_: Exception) {
+            StartupHealthCheckResult.Committed(committedOutcome)
         }
     }
 
@@ -457,25 +487,23 @@ class ColdStartRestoreActivationManager(
         journal: RestoreActivationJournal,
         reasonMessage: String
     ): ColdStartActivationOutcome {
-        return try {
+        var wroteRolledBackOutcome = false
+        val terminalPair: Pair<PostStartupRestoreOutcome, RestoreActivationJournal> = try {
             val outcome = recordTerminalOutcome(
                 journal = journal,
                 status = PostStartupRestoreOutcomeStatus.ROLLED_BACK,
                 message = reasonMessage
             )
-            val terminalJournal = transitionJournal(
-                journal.copy(
-                    state = RestoreActivationState.ROLLED_BACK,
-                    updatedAtUtcMillis = clock(),
-                    failureMessage = reasonMessage
-                )
+            wroteRolledBackOutcome = true
+            val terminalJournal = journal.copy(
+                state = RestoreActivationState.ROLLED_BACK,
+                updatedAtUtcMillis = clock(),
+                failureMessage = reasonMessage
             )
-            cleanupRollbackAndCandidate(terminalJournal, terminalState = RestoreActivationState.ROLLED_BACK)
-            onBeforeJournalDeleteInTerminalState?.invoke(RestoreActivationState.ROLLED_BACK)
-            journalStore.clearJournal()
-            ColdStartActivationOutcome.RolledBack(outcome)
+            journalStore.writeJournalAtomically(terminalJournal)
+            outcome to terminalJournal
         } catch (e: Exception) {
-            val outcome = PostStartupRestoreOutcome(
+            val failedOutcome = PostStartupRestoreOutcome(
                 restoreId = journal.restoreId,
                 backupId = journal.backupId,
                 status = PostStartupRestoreOutcomeStatus.ROLLBACK_FAILED,
@@ -487,7 +515,24 @@ class ColdStartRestoreActivationManager(
                 completedAtUtcMillis = clock(),
                 message = "Gagal menyelesaikan pembatalan aktivasi (${e.message ?: "error"}); workspace dipertahankan."
             )
-            ColdStartActivationOutcome.FailedRollbackError(outcome, e)
+            if (wroteRolledBackOutcome) {
+                try {
+                    journalStore.writeLastResultAtomically(failedOutcome)
+                } catch (_: Throwable) {
+                }
+            }
+            return ColdStartActivationOutcome.FailedRollbackError(failedOutcome, e)
+        }
+
+        val (rolledBackOutcome, terminalJournal) = terminalPair
+        return try {
+            onAfterJournalTransition?.invoke(RestoreActivationState.ROLLED_BACK)
+            cleanupRollbackAndCandidate(terminalJournal, terminalState = RestoreActivationState.ROLLED_BACK)
+            onBeforeJournalDeleteInTerminalState?.invoke(RestoreActivationState.ROLLED_BACK)
+            journalStore.clearJournal()
+            ColdStartActivationOutcome.RolledBack(rolledBackOutcome)
+        } catch (_: Exception) {
+            ColdStartActivationOutcome.RolledBack(rolledBackOutcome)
         }
     }
 
@@ -495,9 +540,9 @@ class ColdStartRestoreActivationManager(
         journal: RestoreActivationJournal,
         expectedStatus: PostStartupRestoreOutcomeStatus
     ): ColdStartActivationOutcome {
-        return try {
+        val outcome = try {
             val existingResult = journalStore.readLastResultOrNull()
-            val outcome = if (existingResult != null &&
+            if (existingResult != null &&
                 existingResult.restoreId == journal.restoreId &&
                 existingResult.status == expectedStatus
             ) {
@@ -518,12 +563,8 @@ class ColdStartRestoreActivationManager(
                     message = fallbackMessage
                 )
             }
-            cleanupRollbackAndCandidate(journal, terminalState = journal.state)
-            onBeforeJournalDeleteInTerminalState?.invoke(journal.state)
-            journalStore.clearJournal()
-            ColdStartActivationOutcome.TerminalCleanupCompleted(outcome)
         } catch (e: Exception) {
-            val outcome = PostStartupRestoreOutcome(
+            val failedOutcome = PostStartupRestoreOutcome(
                 restoreId = journal.restoreId,
                 backupId = journal.backupId,
                 status = PostStartupRestoreOutcomeStatus.ROLLBACK_FAILED,
@@ -535,7 +576,18 @@ class ColdStartRestoreActivationManager(
                 completedAtUtcMillis = clock(),
                 message = "Pembersihan akhir pemulihan gagal (${e.message ?: "error"}); jurnal dan file tetap dipertahankan."
             )
-            ColdStartActivationOutcome.FailedRollbackError(outcome, e)
+            return ColdStartActivationOutcome.FailedRollbackError(failedOutcome, e)
+        }
+
+        return try {
+            cleanupRollbackAndCandidate(journal, terminalState = journal.state)
+            onBeforeJournalDeleteInTerminalState?.invoke(journal.state)
+            journalStore.clearJournal()
+            ColdStartActivationOutcome.TerminalCleanupCompleted(outcome)
+        } catch (_: Exception) {
+            // Terminal journal (COMMITTED / ROLLED_BACK) remains intact and is NOT cleared;
+            // cleanup will be resumed idempotently on the next cold start.
+            ColdStartActivationOutcome.TerminalCleanupCompleted(outcome)
         }
     }
 
@@ -543,7 +595,7 @@ class ColdStartRestoreActivationManager(
         journal: RestoreActivationJournal,
         reasonMessage: String
     ): ColdStartActivationOutcome {
-        return try {
+        val terminalPair: Pair<PostStartupRestoreOutcome, RestoreActivationJournal> = try {
             val rollbackJournal = transitionJournal(
                 journal.copy(
                     state = RestoreActivationState.ROLLING_BACK,
@@ -601,17 +653,13 @@ class ColdStartRestoreActivationManager(
                 status = PostStartupRestoreOutcomeStatus.ROLLED_BACK,
                 message = reasonMessage
             )
-            val terminalJournal = transitionJournal(
-                rollbackJournal.copy(
-                    state = RestoreActivationState.ROLLED_BACK,
-                    updatedAtUtcMillis = clock(),
-                    failureMessage = reasonMessage
-                )
+            val terminalJournal = rollbackJournal.copy(
+                state = RestoreActivationState.ROLLED_BACK,
+                updatedAtUtcMillis = clock(),
+                failureMessage = reasonMessage
             )
-            cleanupRollbackAndCandidate(terminalJournal, terminalState = RestoreActivationState.ROLLED_BACK)
-            onBeforeJournalDeleteInTerminalState?.invoke(RestoreActivationState.ROLLED_BACK)
-            journalStore.clearJournal()
-            ColdStartActivationOutcome.RolledBack(outcome)
+            journalStore.writeJournalAtomically(terminalJournal)
+            outcome to terminalJournal
         } catch (rollbackErr: Exception) {
             val outcome = PostStartupRestoreOutcome(
                 restoreId = journal.restoreId,
@@ -629,7 +677,20 @@ class ColdStartRestoreActivationManager(
                 journalStore.writeLastResultAtomically(outcome)
             } catch (_: Throwable) {
             }
-            ColdStartActivationOutcome.FailedRollbackError(outcome, rollbackErr)
+            return ColdStartActivationOutcome.FailedRollbackError(outcome, rollbackErr)
+        }
+
+        val (rolledBackOutcome, terminalJournal) = terminalPair
+        // Phase 2: Cleanup after ROLLED_BACK is durably persisted.
+        // Never revert ROLLED_BACK -> ROLLING_BACK / ROLLBACK_FAILED and never clear journal on cleanup error.
+        return try {
+            onAfterJournalTransition?.invoke(RestoreActivationState.ROLLED_BACK)
+            cleanupRollbackAndCandidate(terminalJournal, terminalState = RestoreActivationState.ROLLED_BACK)
+            onBeforeJournalDeleteInTerminalState?.invoke(RestoreActivationState.ROLLED_BACK)
+            journalStore.clearJournal()
+            ColdStartActivationOutcome.RolledBack(rolledBackOutcome)
+        } catch (_: Exception) {
+            ColdStartActivationOutcome.RolledBack(rolledBackOutcome)
         }
     }
 
@@ -725,13 +786,13 @@ class ColdStartRestoreActivationManager(
             "${PendingRestoreJournalStore.CANDIDATES_DIR_NAME}/${journal.restoreId}"
         )
         if (stagedCandidateRoot != null && stagedCandidateRoot.exists()) {
-            if (!stagedCandidateRoot.deleteRecursively()) {
+            if (!directoryDeleteAction(stagedCandidateRoot)) {
                 throw IOException("Gagal menghapus direktori staging kandidat restore.")
             }
         }
         onDuringTerminalCleanup?.invoke(terminalState)
         journalStore.resolveInsideWorkspaceOrNull(journal.rollbackRelativePath)?.let { rollbackDir ->
-            if (rollbackDir.exists() && !rollbackDir.deleteRecursively()) {
+            if (rollbackDir.exists() && !directoryDeleteAction(rollbackDir)) {
                 throw IOException("Gagal menghapus direktori rollback restore.")
             }
         }
