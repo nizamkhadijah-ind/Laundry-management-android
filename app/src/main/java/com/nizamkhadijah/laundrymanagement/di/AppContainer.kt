@@ -7,7 +7,9 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.preferencesDataStoreFile
 import com.nizamkhadijah.laundrymanagement.BuildConfig
 import com.nizamkhadijah.laundrymanagement.data.backup.BackupJobLedgerStore
+import com.nizamkhadijah.laundrymanagement.data.backup.ColdStartRestoreActivationManager
 import com.nizamkhadijah.laundrymanagement.data.backup.FullBackupCoordinator
+import com.nizamkhadijah.laundrymanagement.data.backup.RestoreCoordinator
 import com.nizamkhadijah.laundrymanagement.data.local.database.AppDatabase
 import com.nizamkhadijah.laundrymanagement.data.local.database.DatabaseOperationCoordinator
 import com.nizamkhadijah.laundrymanagement.debuglicense.DebugH2LicenseFeature
@@ -61,6 +63,7 @@ import com.nizamkhadijah.laundrymanagement.data.repository.QualityControlReposit
 import com.nizamkhadijah.laundrymanagement.domain.attachment.AttachmentOperationCoordinator
 import com.nizamkhadijah.laundrymanagement.domain.attachment.AttachmentStorageManager
 import com.nizamkhadijah.laundrymanagement.domain.backup.FullBackupRepository
+import com.nizamkhadijah.laundrymanagement.domain.backup.RestoreRepository
 import com.nizamkhadijah.laundrymanagement.domain.dashboard.HomeDashboardRepository
 import com.nizamkhadijah.laundrymanagement.domain.deposit.CustomerDepositTransferRepository
 import com.nizamkhadijah.laundrymanagement.domain.license.AppPinnedPublicKeyRegistry
@@ -121,7 +124,10 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 
-class AppContainer(context: Context) {
+class AppContainer(
+    context: Context,
+    val coldStartRestoreActivationManager: ColdStartRestoreActivationManager = ColdStartRestoreActivationManager(context.applicationContext)
+) {
     private val appContext = context.applicationContext
     private val startupLedgerReconcileStarted = AtomicBoolean(false)
     private val startupReconciliationScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -558,7 +564,22 @@ class AppContainer(context: Context) {
             databaseOperationCoordinator = databaseOperationCoordinator,
             attachmentOperationCoordinator = attachmentOperationCoordinator,
             attachmentStorageManager = attachmentStorageManager,
-            jobLedgerStore = backupJobLedgerStore
+            jobLedgerStore = backupJobLedgerStore,
+            isRestoreBlockingProvider = {
+                restoreRepository.progress.value.isInProgress ||
+                    coldStartRestoreActivationManager.hasPendingJournal()
+            }
+        )
+    }
+
+    val restoreRepository: RestoreRepository by lazy {
+        RestoreCoordinator(
+            context = appContext,
+            database = database,
+            sessionStore = processAuthSessionStore,
+            databaseOperationCoordinator = databaseOperationCoordinator,
+            attachmentOperationCoordinator = attachmentOperationCoordinator,
+            activationManager = coldStartRestoreActivationManager
         )
     }
 
@@ -569,6 +590,9 @@ class AppContainer(context: Context) {
     fun scheduleStartupBackupLedgerReconciliation(
         dispatcher: CoroutineDispatcher = Dispatchers.IO
     ): Job? {
+        if (coldStartRestoreActivationManager.hasUnstartedPendingActivation()) {
+            return null
+        }
         if (!startupLedgerReconcileStarted.compareAndSet(false, true)) {
             return null
         }

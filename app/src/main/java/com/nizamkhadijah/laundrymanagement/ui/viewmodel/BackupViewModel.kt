@@ -15,6 +15,13 @@ import com.nizamkhadijah.laundrymanagement.domain.backup.BackupStage
 import com.nizamkhadijah.laundrymanagement.domain.backup.EncryptedBackupArchiveCodec
 import com.nizamkhadijah.laundrymanagement.domain.backup.FullBackupRepository
 import com.nizamkhadijah.laundrymanagement.domain.backup.KdfCalibrationReport
+import com.nizamkhadijah.laundrymanagement.domain.backup.PostStartupRestoreOutcome
+import com.nizamkhadijah.laundrymanagement.domain.backup.RestoreConfirmationResult
+import com.nizamkhadijah.laundrymanagement.domain.backup.RestorePreparationResult
+import com.nizamkhadijah.laundrymanagement.domain.backup.RestoreProgress
+import com.nizamkhadijah.laundrymanagement.domain.backup.RestoreRepository
+import com.nizamkhadijah.laundrymanagement.domain.backup.RestoreStage
+import com.nizamkhadijah.laundrymanagement.domain.backup.RestoreSummaryPreview
 import com.nizamkhadijah.laundrymanagement.domain.backup.SafVerificationStatus
 import com.nizamkhadijah.laundrymanagement.domain.model.User
 import com.nizamkhadijah.laundrymanagement.domain.model.UserRole
@@ -42,6 +49,22 @@ data class BackupSuccessFeedback(
     val safVerificationDetail: String? = null
 )
 
+data class RestoreUiState(
+    val passwordInput: String = "",
+    val isPreparing: Boolean = false,
+    val isConfirming: Boolean = false,
+    val progress: RestoreProgress = RestoreProgress(),
+    val preparedSummary: RestoreSummaryPreview? = null,
+    val hasPendingActivation: Boolean = false,
+    val postStartupOutcome: PostStartupRestoreOutcome? = null,
+    val validationError: String? = null,
+    val feedbackError: String? = null,
+    val wasSafPickerCancelled: Boolean = false
+) {
+    val isBusy: Boolean
+        get() = isPreparing || isConfirming || progress.isInProgress
+}
+
 data class BackupUiState(
     val isOpen: Boolean = false,
     val passwordInput: String = "",
@@ -58,14 +81,19 @@ data class BackupUiState(
     val isKdfBenchmarkRunning: Boolean = false,
     val kdfBenchmarkReport: KdfCalibrationReport? = null,
     val kdfBenchmarkError: String? = null,
-    val activeKdfIterations: Int = BackupKdfParameters.DEFAULT_PBKDF2_ITERATIONS
-)
+    val activeKdfIterations: Int = BackupKdfParameters.DEFAULT_PBKDF2_ITERATIONS,
+    val restoreState: RestoreUiState = RestoreUiState()
+) {
+    val isAnyTransferBusy: Boolean
+        get() = isRunning || restoreState.isBusy || restoreState.hasPendingActivation
+}
 
 class BackupViewModel(
     private val fullBackupRepositoryProvider: () -> FullBackupRepository?,
     private val databaseOperationCoordinatorProvider: () -> DatabaseOperationCoordinator? = { null },
     private val kdfBenchmarkRunner: () -> KdfCalibrationReport = { BackupKdfBenchmark.calibrate() },
-    private val benchmarkDispatcher: CoroutineDispatcher = Dispatchers.Default
+    private val benchmarkDispatcher: CoroutineDispatcher = Dispatchers.Default,
+    private val restoreRepositoryProvider: () -> RestoreRepository? = { null }
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(BackupUiState())
@@ -73,6 +101,7 @@ class BackupViewModel(
 
     private var activeBackupJob: Job? = null
     private var activeBenchmarkJob: Job? = null
+    private var activeRestoreJob: Job? = null
 
     init {
         fullBackupRepositoryProvider()?.let { repo ->
@@ -107,29 +136,76 @@ class BackupViewModel(
                 }
             }
         }
+        restoreRepositoryProvider()?.let { restoreRepo ->
+            viewModelScope.launch {
+                restoreRepo.progress.collect { restoreProgress ->
+                    _uiState.update { current ->
+                        current.copy(restoreState = current.restoreState.copy(progress = restoreProgress))
+                    }
+                }
+            }
+            viewModelScope.launch {
+                restoreRepo.preparedSummary.collect { summary ->
+                    _uiState.update { current ->
+                        current.copy(restoreState = current.restoreState.copy(preparedSummary = summary))
+                    }
+                }
+            }
+            viewModelScope.launch {
+                restoreRepo.hasPendingActivation.collect { pending ->
+                    _uiState.update { current ->
+                        current.copy(restoreState = current.restoreState.copy(hasPendingActivation = pending))
+                    }
+                }
+            }
+            viewModelScope.launch {
+                restoreRepo.postStartupOutcome.collect { outcome ->
+                    _uiState.update { current ->
+                        current.copy(restoreState = current.restoreState.copy(postStartupOutcome = outcome))
+                    }
+                }
+            }
+        }
     }
 
     fun openScreen(activeUser: User?) {
         val isActiveOwner = activeUser?.role == UserRole.OWNER && activeUser.status == UserStatus.ACTIVE
         if (!isActiveOwner) return
+        restoreRepositoryProvider()?.refreshStateFromWorkspace()
         _uiState.update {
             it.copy(
                 isOpen = true,
                 validationError = null,
-                wasSafPickerCancelled = false
+                wasSafPickerCancelled = false,
+                restoreState = it.restoreState.copy(
+                    validationError = null,
+                    wasSafPickerCancelled = false
+                )
             )
         }
     }
 
     fun closeScreen() {
-        if (_uiState.value.isRunning) return
+        val state = _uiState.value
+        if (state.isRunning || state.restoreState.isBusy) return
+        viewModelScope.launch {
+            if (_uiState.value.restoreState.preparedSummary != null) {
+                restoreRepositoryProvider()?.cancelPreparedRestore()
+            }
+        }
         _uiState.update {
             it.copy(
                 isOpen = false,
                 passwordInput = "",
                 confirmPasswordInput = "",
                 validationError = null,
-                wasSafPickerCancelled = false
+                wasSafPickerCancelled = false,
+                restoreState = it.restoreState.copy(
+                    passwordInput = "",
+                    validationError = null,
+                    feedbackError = null,
+                    wasSafPickerCancelled = false
+                )
             )
         }
     }
@@ -171,7 +247,7 @@ class BackupViewModel(
      */
     fun validateReadyForSafPicker(activeUser: User?): Boolean {
         val current = _uiState.value
-        if (current.isRunning) return false
+        if (current.isAnyTransferBusy) return false
 
         val isActiveOwner = activeUser?.role == UserRole.OWNER && activeUser.status == UserStatus.ACTIVE
         if (!isActiveOwner) {
@@ -328,6 +404,298 @@ class BackupViewModel(
         }
     }
 
+    // ---- M6-02 Restore Flow ----
+
+    fun onRestorePasswordChanged(value: String) {
+        _uiState.update {
+            it.copy(
+                restoreState = it.restoreState.copy(
+                    passwordInput = value,
+                    validationError = null,
+                    wasSafPickerCancelled = false
+                )
+            )
+        }
+    }
+
+    fun dismissRestoreFeedback() {
+        _uiState.update {
+            it.copy(
+                restoreState = it.restoreState.copy(
+                    validationError = null,
+                    feedbackError = null,
+                    wasSafPickerCancelled = false
+                )
+            )
+        }
+    }
+
+    fun dismissPostStartupRestoreOutcome() {
+        restoreRepositoryProvider()?.dismissPostStartupOutcome()
+        _uiState.update {
+            it.copy(restoreState = it.restoreState.copy(postStartupOutcome = null))
+        }
+    }
+
+    fun refreshRestoreStateFromWorkspace() {
+        restoreRepositoryProvider()?.refreshStateFromWorkspace()
+    }
+
+    fun validateReadyForRestoreSafPicker(activeUser: User?): Boolean {
+        val current = _uiState.value
+        if (current.isAnyTransferBusy) return false
+
+        val isActiveOwner = activeUser?.role == UserRole.OWNER && activeUser.status == UserStatus.ACTIVE
+        if (!isActiveOwner) {
+            _uiState.update {
+                it.copy(
+                    restoreState = it.restoreState.copy(
+                        validationError = "Fitur pemulihan backup hanya tersedia untuk akun Pemilik (Owner) aktif.",
+                        feedbackError = null,
+                        wasSafPickerCancelled = false
+                    )
+                )
+            }
+            return false
+        }
+
+        val pwd = current.restoreState.passwordInput
+        if (pwd.length < EncryptedBackupArchiveCodec.MIN_PASSWORD_LENGTH || pwd.isBlank()) {
+            _uiState.update {
+                it.copy(
+                    restoreState = it.restoreState.copy(
+                        validationError = "Kata sandi arsip minimal harus 8 karakter dan tidak boleh hanya spasi.",
+                        feedbackError = null,
+                        wasSafPickerCancelled = false
+                    )
+                )
+            }
+            return false
+        }
+
+        _uiState.update {
+            it.copy(
+                restoreState = it.restoreState.copy(
+                    validationError = null,
+                    feedbackError = null,
+                    wasSafPickerCancelled = false
+                )
+            )
+        }
+        return true
+    }
+
+    fun onSafRestoreUriResult(archiveUri: Uri?, activeUser: User?) {
+        if (archiveUri == null) {
+            _uiState.update {
+                it.copy(
+                    restoreState = it.restoreState.copy(
+                        wasSafPickerCancelled = true,
+                        validationError = null,
+                        feedbackError = null
+                    )
+                )
+            }
+            return
+        }
+
+        if (!validateReadyForRestoreSafPicker(activeUser)) {
+            return
+        }
+
+        val restoreRepo = restoreRepositoryProvider()
+        if (restoreRepo == null) {
+            _uiState.update {
+                it.copy(
+                    restoreState = it.restoreState.copy(
+                        passwordInput = "",
+                        feedbackError = "Layanan pemulihan tidak tersedia pada instance ini."
+                    )
+                )
+            }
+            return
+        }
+
+        val passwordChars = _uiState.value.restoreState.passwordInput.toCharArray()
+        _uiState.update {
+            it.copy(
+                restoreState = it.restoreState.copy(
+                    passwordInput = "",
+                    isPreparing = true,
+                    validationError = null,
+                    feedbackError = null,
+                    wasSafPickerCancelled = false
+                )
+            )
+        }
+
+        activeRestoreJob = viewModelScope.launch {
+            try {
+                when (val result = restoreRepo.prepareRestoreFromUri(archiveUri, passwordChars)) {
+                    is RestorePreparationResult.ReadyForConfirmation -> {
+                        _uiState.update {
+                            it.copy(
+                                restoreState = it.restoreState.copy(
+                                    isPreparing = false,
+                                    preparedSummary = result.summary,
+                                    feedbackError = null
+                                )
+                            )
+                        }
+                    }
+                    is RestorePreparationResult.Failure -> {
+                        _uiState.update {
+                            it.copy(
+                                restoreState = it.restoreState.copy(
+                                    isPreparing = false,
+                                    preparedSummary = null,
+                                    feedbackError = result.message
+                                )
+                            )
+                        }
+                    }
+                    is RestorePreparationResult.Cancelled -> {
+                        _uiState.update {
+                            it.copy(
+                                restoreState = it.restoreState.copy(
+                                    isPreparing = false,
+                                    preparedSummary = null,
+                                    wasSafPickerCancelled = true
+                                )
+                            )
+                        }
+                    }
+                }
+            } catch (_: CancellationException) {
+                _uiState.update {
+                    it.copy(
+                        restoreState = it.restoreState.copy(
+                            isPreparing = false,
+                            preparedSummary = null,
+                            wasSafPickerCancelled = true
+                        )
+                    )
+                }
+            } finally {
+                Arrays.fill(passwordChars, '\u0000')
+            }
+        }
+    }
+
+    fun cancelRestorePreparation() {
+        val job = activeRestoreJob ?: return
+        if (!job.isActive) return
+        job.cancel()
+    }
+
+    fun confirmScheduledRestore(activeUser: User?) {
+        val current = _uiState.value
+        val summary = current.restoreState.preparedSummary ?: return
+        if (current.isRunning || current.restoreState.isPreparing || current.restoreState.isConfirming) return
+
+        val isActiveOwner = activeUser?.role == UserRole.OWNER && activeUser.status == UserStatus.ACTIVE
+        if (!isActiveOwner) {
+            _uiState.update {
+                it.copy(
+                    restoreState = it.restoreState.copy(
+                        feedbackError = "Hanya akun Pemilik (Owner) aktif yang berhak mengonfirmasi pemulihan."
+                    )
+                )
+            }
+            return
+        }
+
+        val restoreRepo = restoreRepositoryProvider() ?: return
+        _uiState.update {
+            it.copy(
+                restoreState = it.restoreState.copy(
+                    isConfirming = true,
+                    feedbackError = null
+                )
+            )
+        }
+
+        activeRestoreJob = viewModelScope.launch {
+            try {
+                when (val result = restoreRepo.confirmAndScheduleRestore(summary.restoreId)) {
+                    is RestoreConfirmationResult.ScheduledAwaitingRestart -> {
+                        _uiState.update {
+                            it.copy(
+                                restoreState = it.restoreState.copy(
+                                    isConfirming = false,
+                                    preparedSummary = null,
+                                    hasPendingActivation = true,
+                                    feedbackError = null
+                                )
+                            )
+                        }
+                    }
+                    is RestoreConfirmationResult.Failure -> {
+                        _uiState.update {
+                            it.copy(
+                                restoreState = it.restoreState.copy(
+                                    isConfirming = false,
+                                    feedbackError = result.message
+                                )
+                            )
+                        }
+                    }
+                }
+            } catch (ce: CancellationException) {
+                _uiState.update {
+                    it.copy(restoreState = it.restoreState.copy(isConfirming = false))
+                }
+                throw ce
+            }
+        }
+    }
+
+    fun cancelPreparedRestore() {
+        val current = _uiState.value.restoreState
+        if (current.isPreparing || current.isConfirming) return
+        val restoreRepo = restoreRepositoryProvider() ?: return
+        viewModelScope.launch {
+            restoreRepo.cancelPreparedRestore()
+            _uiState.update {
+                it.copy(
+                    restoreState = it.restoreState.copy(
+                        preparedSummary = null,
+                        wasSafPickerCancelled = true,
+                        feedbackError = null
+                    )
+                )
+            }
+        }
+    }
+
+    fun cancelScheduledRestoreBeforeRestart() {
+        val current = _uiState.value.restoreState
+        if (current.isPreparing || current.isConfirming) return
+        val restoreRepo = restoreRepositoryProvider() ?: return
+        viewModelScope.launch {
+            val cancelled = restoreRepo.cancelScheduledActivationBeforeRestart()
+            if (cancelled) {
+                _uiState.update {
+                    it.copy(
+                        restoreState = it.restoreState.copy(
+                            hasPendingActivation = false,
+                            wasSafPickerCancelled = true,
+                            feedbackError = null
+                        )
+                    )
+                }
+            } else {
+                _uiState.update {
+                    it.copy(
+                        restoreState = it.restoreState.copy(
+                            feedbackError = "Jadwal aktivasi tidak dapat dibatalkan lagi."
+                        )
+                    )
+                }
+            }
+        }
+    }
+
     fun runKdfBenchmark(activeUser: User?) {
         val isActiveOwner = activeUser?.role == UserRole.OWNER && activeUser.status == UserStatus.ACTIVE
         if (!isActiveOwner) {
@@ -338,7 +706,7 @@ class BackupViewModel(
             }
             return
         }
-        if (_uiState.value.isKdfBenchmarkRunning || _uiState.value.isRunning) return
+        if (_uiState.value.isKdfBenchmarkRunning || _uiState.value.isAnyTransferBusy) return
 
         _uiState.update {
             it.copy(
@@ -376,6 +744,8 @@ class BackupViewModel(
         activeBackupJob = null
         activeBenchmarkJob?.cancel()
         activeBenchmarkJob = null
+        activeRestoreJob?.cancel()
+        activeRestoreJob = null
         _uiState.update { current ->
             current.copy(
                 isOpen = false,
@@ -389,20 +759,27 @@ class BackupViewModel(
                 wasSafPickerCancelled = false,
                 isKdfBenchmarkRunning = false,
                 kdfBenchmarkReport = null,
-                kdfBenchmarkError = null
+                kdfBenchmarkError = null,
+                restoreState = RestoreUiState(
+                    hasPendingActivation = current.restoreState.hasPendingActivation,
+                    postStartupOutcome = current.restoreState.postStartupOutcome,
+                    progress = RestoreProgress(stage = RestoreStage.IDLE)
+                )
             )
         }
     }
 
     class Factory(
         private val fullBackupRepositoryProvider: () -> FullBackupRepository?,
-        private val databaseOperationCoordinatorProvider: () -> DatabaseOperationCoordinator? = { null }
+        private val databaseOperationCoordinatorProvider: () -> DatabaseOperationCoordinator? = { null },
+        private val restoreRepositoryProvider: () -> RestoreRepository? = { null }
     ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T {
             return BackupViewModel(
                 fullBackupRepositoryProvider = fullBackupRepositoryProvider,
-                databaseOperationCoordinatorProvider = databaseOperationCoordinatorProvider
+                databaseOperationCoordinatorProvider = databaseOperationCoordinatorProvider,
+                restoreRepositoryProvider = restoreRepositoryProvider
             ) as T
         }
     }

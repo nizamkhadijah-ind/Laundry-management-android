@@ -37,6 +37,7 @@ import com.nizamkhadijah.laundrymanagement.domain.security.ProcessAuthSessionSto
 import com.nizamkhadijah.laundrymanagement.ui.navigation.LaundryAppShell
 import com.nizamkhadijah.laundrymanagement.ui.navigation.MainDestination
 import com.nizamkhadijah.laundrymanagement.ui.screens.ForcePinChangeScreen
+import com.nizamkhadijah.laundrymanagement.ui.screens.PendingRestoreRestartScreen
 import com.nizamkhadijah.laundrymanagement.ui.screens.PinLoginScreen
 import com.nizamkhadijah.laundrymanagement.ui.screens.SetupScreen
 import com.nizamkhadijah.laundrymanagement.ui.screens.StartupErrorScreen
@@ -508,6 +509,13 @@ class OwnerPinLoginColdStartTest {
                 LaundryManagementTheme {
                     when (val s = state) {
                         StartupUiState.Loading -> StartupLoadingScreen()
+                        is StartupUiState.PendingRestoreRestart -> PendingRestoreRestartScreen(
+                            journal = s.journal,
+                            isCancelling = s.isCancelling,
+                            errorMessage = s.errorMessage,
+                            onCloseAppForRestart = {},
+                            onCancelScheduledRestore = {}
+                        )
                         is StartupUiState.Error -> StartupErrorScreen(message = s.message, onRetry = {})
                         is StartupUiState.NeedsFullSetup -> SetupScreen(
                             formState = s.form,

@@ -1217,4 +1217,49 @@
     <string name="backup_kdf_diag_elapsed_label">Total Durasi Uji</string>
     <string name="backup_failure_title">Proses Backup Gagal</string>
     <string name="backup_cancelled_message">Pemilihan lokasi penyimpanan dibatalkan. Tidak ada file backup yang dibuat.</string>
+
+    <!-- M6-02 Pemulihan Aman (Restore .zmbk & Aktivasi Cold-Start) -->
+    <string name="more_item_backup_restore_desc_with_restore">Buat atau pulihkan satu arsip database &amp; lampiran terenkripsi via Android SAF</string>
+    <string name="restore_section_title">Pulihkan dari Backup (.zmbk)</string>
+    <string name="restore_section_desc">Pilih arsip .zmbk dan masukkan kata sandinya. Arsip akan didekripsi, diuji integritasnya di staging terisolasi, lalu siap menggantikan data lokal.</string>
+    <string name="restore_password_label">Kata Sandi Arsip Backup *</string>
+    <string name="restore_password_placeholder">Masukkan kata sandi file .zmbk…</string>
+    <string name="restore_pick_archive_cta">Pulihkan dari Backup</string>
+    <string name="restore_pick_archive_running_cta">Memvalidasi Arsip Backup…</string>
+    <string name="restore_cancel_prepare_cta">Batalkan Validasi</string>
+    <string name="restore_retry_cta">Pilih File Backup Lain</string>
+    <string name="restore_owner_only_error">Fitur pemulihan backup hanya tersedia untuk akun Pemilik (Owner) aktif.</string>
+    <string name="restore_password_min_length_error">Kata sandi arsip minimal harus 8 karakter dan tidak boleh hanya spasi.</string>
+    <string name="restore_picker_cancelled_message">Pemilihan file backup untuk pemulihan dibatalkan. Data aktif tidak berubah.</string>
+    <string name="restore_preparing_banner_title">Validasi &amp; Staging Pemulihan Berjalan</string>
+
+    <string name="restore_summary_title">Ringkasan Arsip Backup Terverifikasi</string>
+    <string name="restore_summary_business_label">Nama Usaha</string>
+    <string name="restore_summary_created_at_label">Waktu Dibuat Backup</string>
+    <string name="restore_summary_app_version_label">Versi Aplikasi Asal</string>
+    <string name="restore_summary_schema_label">Versi Skema Database</string>
+    <string name="restore_summary_attachments_label">Lampiran Terverifikasi</string>
+    <string name="restore_summary_db_size_label">Ukuran Database</string>
+
+    <string name="restore_destructive_warning_title">Peringatan Penggantian Data Total</string>
+    <string name="restore_destructive_warning_body">Seluruh data lokal saat ini (pelanggan, pesanan, pembayaran, kas, riwayat produksi, dan semua lampiran) akan diganti sepenuhnya dengan isi arsip backup ini. Proses aktivasi berjalan saat aplikasi dimulai ulang.</string>
+    <string name="restore_confirm_replace_cta">Konfirmasi Pulihkan &amp; Siapkan Restart</string>
+    <string name="restore_confirm_running_cta">Menyiapkan Aktivasi…</string>
+    <string name="restore_cancel_staged_cta">Batal &amp; Pertahankan Data Saat Ini</string>
+
+    <string name="restore_awaiting_restart_title">Siap Diaktifkan Saat Aplikasi Dibuka Ulang</string>
+    <string name="restore_awaiting_restart_desc">Data pemulihan telah diverifikasi dan dijadwalkan untuk menggantikan data lokal pada cold start berikutnya. Transaksi baru dan backup dijeda sampai proses restart selesai.</string>
+    <string name="restore_close_app_cta">Tutup Aplikasi untuk Aktivasi</string>
+    <string name="restore_cancel_scheduled_cta">Batalkan Jadwal Pemulihan</string>
+
+    <string name="restore_outcome_success_title">Pemulihan Backup Berhasil</string>
+    <string name="restore_outcome_rollback_title">Pemulihan Dibatalkan &amp; Rollback Otomatis</string>
+    <string name="restore_outcome_rollback_error_title">Gagal Aktivasi &amp; Rollback</string>
+    <string name="restore_failure_title">Validasi / Pemulihan Backup Gagal</string>
+
+    <string name="pending_restore_screen_title">Aktivasi Pemulihan Menunggu Restart Penuh</string>
+    <string name="pending_restore_screen_desc">Aplikasi perlu ditutup sepenuhnya dan dibuka kembali agar data backup baru dapat menggantikan database dan lampiran secara aman sebelum layanan database aktif.</string>
+    <string name="pending_restore_business_label">Usaha Tujuan Pemulihan</string>
+    <string name="pending_restore_schema_label">Migrasi Skema Terverifikasi</string>
+    <string name="pending_restore_attachments_label">Lampiran Siap Aktif</string>
 </resources>

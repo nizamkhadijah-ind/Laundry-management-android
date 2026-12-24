@@ -93,7 +93,8 @@ class FullBackupCoordinator(
     private val stagingParentDir: File = File(context.applicationContext.filesDir, BACKUP_STAGING_DIR_NAME),
     private val beforeSnapshotHook: (suspend () -> Unit)? = null,
     private val postDatabaseMaintenanceReleasedHook: (suspend () -> Unit)? = null,
-    private val postPayloadStagedHook: (suspend () -> Unit)? = null
+    private val postPayloadStagedHook: (suspend () -> Unit)? = null,
+    private val isRestoreBlockingProvider: () -> Boolean = { false }
 ) : FullBackupRepository {
 
     private val backupMutex = Mutex()
@@ -128,6 +129,15 @@ class FullBackupCoordinator(
     ): BackupExecutionResult {
         val workingPassword = passwordChars.copyOf()
         Arrays.fill(passwordChars, '\u0000')
+
+        if (isRestoreBlockingProvider()) {
+            Arrays.fill(workingPassword, '\u0000')
+            return BackupExecutionResult.Failure(
+                job = null,
+                reason = BackupFailureReason.DATABASE_MAINTENANCE_BUSY,
+                message = "Pemulihan backup sedang berlangsung atau menunggu restart. Selesaikan pemulihan terlebih dahulu."
+            )
+        }
 
         if (!backupMutex.tryLock()) {
             Arrays.fill(workingPassword, '\u0000')

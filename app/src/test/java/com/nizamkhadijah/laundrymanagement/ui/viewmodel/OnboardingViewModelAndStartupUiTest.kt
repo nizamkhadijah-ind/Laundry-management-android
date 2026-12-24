@@ -36,6 +36,7 @@ import com.nizamkhadijah.laundrymanagement.domain.security.PinHasher
 import com.nizamkhadijah.laundrymanagement.ui.navigation.LaundryAppShell
 import com.nizamkhadijah.laundrymanagement.ui.navigation.MainDestination
 import com.nizamkhadijah.laundrymanagement.ui.screens.ForcePinChangeScreen
+import com.nizamkhadijah.laundrymanagement.ui.screens.PendingRestoreRestartScreen
 import com.nizamkhadijah.laundrymanagement.ui.screens.PinLoginScreen
 import com.nizamkhadijah.laundrymanagement.ui.screens.SetupScreen
 import com.nizamkhadijah.laundrymanagement.ui.screens.StartupErrorScreen
@@ -358,6 +359,13 @@ class OnboardingViewModelAndStartupUiTest {
                 LaundryManagementTheme {
                     when (state) {
                         StartupUiState.Loading -> StartupLoadingScreen()
+                        is StartupUiState.PendingRestoreRestart -> PendingRestoreRestartScreen(
+                            journal = state.journal,
+                            isCancelling = state.isCancelling,
+                            errorMessage = state.errorMessage,
+                            onCloseAppForRestart = {},
+                            onCancelScheduledRestore = {}
+                        )
                         is StartupUiState.Error -> StartupErrorScreen(
                             message = state.message,
                             onRetry = {}

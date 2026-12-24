@@ -5,12 +5,15 @@ import android.os.SystemClock
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import com.nizamkhadijah.laundrymanagement.data.backup.StartupHealthCheckResult
 import com.nizamkhadijah.laundrymanagement.data.local.database.DatabaseStartupDiagnostics
 import com.nizamkhadijah.laundrymanagement.data.repository.DeviceRepository
 import com.nizamkhadijah.laundrymanagement.data.repository.OnboardingRepository
 import com.nizamkhadijah.laundrymanagement.data.repository.SecuritySettingsRepository
 import com.nizamkhadijah.laundrymanagement.data.repository.UserRepository
 import com.nizamkhadijah.laundrymanagement.data.repository.UserSessionRepository
+import com.nizamkhadijah.laundrymanagement.domain.backup.RestoreActivationJournal
+import com.nizamkhadijah.laundrymanagement.domain.backup.RestoreActivationState
 import com.nizamkhadijah.laundrymanagement.domain.model.FirstLoginPinChangeResult
 import com.nizamkhadijah.laundrymanagement.domain.model.AutoLockDurationOption
 import com.nizamkhadijah.laundrymanagement.domain.model.AutoLockSettings
@@ -56,7 +59,12 @@ class OnboardingViewModel(
     private val deviceNameProvider: () -> String = { defaultDeviceDisplayName() },
     private val deviceTypeProvider: () -> DeviceType = { DeviceType.PHONE },
     private val activityThrottleClockMillis: () -> Long = { SystemClock.elapsedRealtime() },
-    private val userRepository: UserRepository? = null
+    private val userRepository: UserRepository? = null,
+    private val pendingRestoreJournalProvider: () -> RestoreActivationJournal? = { null },
+    private val postDatabaseOpenHealthCheck: (suspend () -> StartupHealthCheckResult)? = null,
+    private val markRestoreRollbackOnStartupDbError: ((String) -> Unit)? = null,
+    private val cancelScheduledRestoreProvider: (suspend () -> Boolean)? = null,
+    private val postRestoreOutcomeRefreshedHook: (() -> Unit)? = null
 ) : ViewModel() {
 
     private val _startupState = MutableStateFlow<StartupUiState>(StartupUiState.Loading)
@@ -109,8 +117,29 @@ class OnboardingViewModel(
 
     private suspend fun refreshStartupStatus(bannerError: String? = null) {
         try {
+            val pendingJournal = pendingRestoreJournalProvider()
+            if (pendingJournal != null && pendingJournal.state == RestoreActivationState.STAGED_AWAITING_COLD_START) {
+                idleTimerScheduler?.cancel()
+                appLockCoordinator?.onSessionCleared()
+                sessionStore.clear()
+                _startupState.value = StartupUiState.PendingRestoreRestart(journal = pendingJournal)
+                DatabaseStartupDiagnostics.logStartupStatusResult(result = "PendingRestoreRestart")
+                return
+            }
+
             when (val status = onboardingRepository.checkStartupStatus()) {
                 StartupSetupStatus.NeedsFullSetup -> {
+                    val healthResult = postDatabaseOpenHealthCheck?.invoke()
+                    if (healthResult is StartupHealthCheckResult.FailedRollbackScheduled) {
+                        idleTimerScheduler?.cancel()
+                        appLockCoordinator?.onSessionCleared()
+                        sessionStore.clear()
+                        _startupState.value = StartupUiState.Error(healthResult.message)
+                        return
+                    }
+                    if (healthResult is StartupHealthCheckResult.Committed) {
+                        postRestoreOutcomeRefreshedHook?.invoke()
+                    }
                     idleTimerScheduler?.cancel()
                     appLockCoordinator?.onSessionCleared()
                     sessionStore.clear()
@@ -120,6 +149,17 @@ class OnboardingViewModel(
                     DatabaseStartupDiagnostics.logStartupStatusResult(result = "NeedsFullSetup")
                 }
                 is StartupSetupStatus.NeedsOwnerSetup -> {
+                    val healthResult = postDatabaseOpenHealthCheck?.invoke()
+                    if (healthResult is StartupHealthCheckResult.FailedRollbackScheduled) {
+                        idleTimerScheduler?.cancel()
+                        appLockCoordinator?.onSessionCleared()
+                        sessionStore.clear()
+                        _startupState.value = StartupUiState.Error(healthResult.message)
+                        return
+                    }
+                    if (healthResult is StartupHealthCheckResult.Committed) {
+                        postRestoreOutcomeRefreshedHook?.invoke()
+                    }
                     idleTimerScheduler?.cancel()
                     appLockCoordinator?.onSessionCleared()
                     sessionStore.clear()
@@ -137,11 +177,23 @@ class OnboardingViewModel(
                     DatabaseStartupDiagnostics.logStartupStatusResult(result = "NeedsOwnerSetup")
                 }
                 is StartupSetupStatus.Completed -> {
+                    val healthResult = postDatabaseOpenHealthCheck?.invoke()
+                    if (healthResult is StartupHealthCheckResult.FailedRollbackScheduled) {
+                        idleTimerScheduler?.cancel()
+                        appLockCoordinator?.onSessionCleared()
+                        sessionStore.clear()
+                        _startupState.value = StartupUiState.Error(healthResult.message)
+                        return
+                    }
+                    if (healthResult is StartupHealthCheckResult.Committed) {
+                        postRestoreOutcomeRefreshedHook?.invoke()
+                    }
                     handleCompletedStartup(status.business, status.owner)
                     val resolvedName = _startupState.value::class.java.simpleName
                     DatabaseStartupDiagnostics.logStartupStatusResult(result = "Completed->$resolvedName")
                 }
                 is StartupSetupStatus.DatabaseError -> {
+                    markRestoreRollbackOnStartupDbError?.invoke(status.message)
                     idleTimerScheduler?.cancel()
                     val cause = status.cause
                     val failedStage = DatabaseStartupDiagnostics.resolveLastKnownFailureStage()
@@ -179,6 +231,34 @@ class OnboardingViewModel(
             _startupState.value = StartupUiState.Error(
                 e.message ?: "Gagal memeriksa kondisi database lokal"
             )
+        }
+    }
+
+    fun cancelPendingRestoreBeforeRestart() {
+        val pendingState = _startupState.value as? StartupUiState.PendingRestoreRestart ?: return
+        if (pendingState.isCancelling) return
+        val provider = cancelScheduledRestoreProvider ?: return
+        _startupState.value = pendingState.copy(isCancelling = true, errorMessage = null)
+        viewModelScope.launch {
+            try {
+                val cancelled = provider()
+                if (cancelled) {
+                    postRestoreOutcomeRefreshedHook?.invoke()
+                    refreshStartupStatus()
+                } else {
+                    _startupState.value = pendingState.copy(
+                        isCancelling = false,
+                        errorMessage = "Aktivasi sudah berjalan dan tidak dapat dibatalkan."
+                    )
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (t: Throwable) {
+                _startupState.value = pendingState.copy(
+                    isCancelling = false,
+                    errorMessage = t.message ?: "Gagal membatalkan jadwal aktivasi restore."
+                )
+            }
         }
     }
 
@@ -1248,7 +1328,12 @@ class OnboardingViewModel(
         private val appLockCoordinatorProvider: () -> AppLockCoordinator? = { null },
         private val idleTimerSchedulerProvider: () -> IdleTimerScheduler? = { null },
         private val deviceTypeProvider: () -> DeviceType = { DeviceType.PHONE },
-        private val userRepositoryProvider: () -> UserRepository? = { null }
+        private val userRepositoryProvider: () -> UserRepository? = { null },
+        private val pendingRestoreJournalProvider: () -> RestoreActivationJournal? = { null },
+        private val postDatabaseOpenHealthCheck: (suspend () -> StartupHealthCheckResult)? = null,
+        private val markRestoreRollbackOnStartupDbError: ((String) -> Unit)? = null,
+        private val cancelScheduledRestoreProvider: (suspend () -> Boolean)? = null,
+        private val postRestoreOutcomeRefreshedHook: (() -> Unit)? = null
     ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T {
@@ -1262,7 +1347,12 @@ class OnboardingViewModel(
                     appLockCoordinator = appLockCoordinatorProvider(),
                     idleTimerScheduler = idleTimerSchedulerProvider(),
                     deviceTypeProvider = deviceTypeProvider,
-                    userRepository = userRepositoryProvider()
+                    userRepository = userRepositoryProvider(),
+                    pendingRestoreJournalProvider = pendingRestoreJournalProvider,
+                    postDatabaseOpenHealthCheck = postDatabaseOpenHealthCheck,
+                    markRestoreRollbackOnStartupDbError = markRestoreRollbackOnStartupDbError,
+                    cancelScheduledRestoreProvider = cancelScheduledRestoreProvider,
+                    postRestoreOutcomeRefreshedHook = postRestoreOutcomeRefreshedHook
                 ) as T
             }
             throw IllegalArgumentException("Unknown ViewModel class: ${modelClass.name}")

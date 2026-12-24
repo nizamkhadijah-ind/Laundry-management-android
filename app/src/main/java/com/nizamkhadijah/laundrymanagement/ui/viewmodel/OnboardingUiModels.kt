@@ -1,5 +1,6 @@
 package com.nizamkhadijah.laundrymanagement.ui.viewmodel
 
+import com.nizamkhadijah.laundrymanagement.domain.backup.RestoreActivationJournal
 import com.nizamkhadijah.laundrymanagement.domain.model.AutoLockSettings
 import com.nizamkhadijah.laundrymanagement.domain.model.Business
 import com.nizamkhadijah.laundrymanagement.domain.model.DEFAULT_BUSINESS_TIMEZONE
@@ -283,5 +284,10 @@ sealed interface StartupUiState {
     ) : StartupUiState {
         val activeUser: User get() = owner
     }
+    data class PendingRestoreRestart(
+        val journal: RestoreActivationJournal,
+        val isCancelling: Boolean = false,
+        val errorMessage: String? = null
+    ) : StartupUiState
     data class Error(val message: String) : StartupUiState
 }

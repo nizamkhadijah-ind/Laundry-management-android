@@ -1351,7 +1351,17 @@ private fun DestinationContentHost(
                         onDismissFeedback = backupUiActions.onDismissFeedback,
                         onClose = backupUiActions.onCloseBackupRestore,
                         onUserInteraction = onUserInteraction,
-                        onRunKdfBenchmark = backupUiActions.onRunKdfBenchmark
+                        onRunKdfBenchmark = backupUiActions.onRunKdfBenchmark,
+                        onRestorePasswordChange = backupUiActions.onRestorePasswordChange,
+                        onValidateRestoreBeforeSaf = backupUiActions.onValidateRestoreBeforeSaf,
+                        onSafRestoreUriSelected = backupUiActions.onSafRestoreUriSelected,
+                        onCancelRestorePrepare = backupUiActions.onCancelRestorePrepare,
+                        onConfirmScheduledRestore = backupUiActions.onConfirmScheduledRestore,
+                        onCancelPreparedRestore = backupUiActions.onCancelPreparedRestore,
+                        onCancelScheduledRestoreBeforeRestart = backupUiActions.onCancelScheduledRestoreBeforeRestart,
+                        onRequestCloseAppForRestart = backupUiActions.onRequestCloseAppForRestart,
+                        onDismissRestoreFeedback = backupUiActions.onDismissRestoreFeedback,
+                        onDismissPostStartupRestoreOutcome = backupUiActions.onDismissPostStartupRestoreOutcome
                     )
                 } else if (isSqliteDiagnosticsOpen && DebugSqliteDiagnosticsFeature.isAvailable) {
                     DebugSqliteDiagnosticsFeature.Screen(

@@ -21,6 +21,7 @@ import com.nizamkhadijah.laundrymanagement.ui.navigation.OrderCreationUiActions
 import com.nizamkhadijah.laundrymanagement.ui.navigation.ReceiptUiActions
 import com.nizamkhadijah.laundrymanagement.ui.navigation.ServiceCatalogUiActions
 import com.nizamkhadijah.laundrymanagement.ui.screens.ForcePinChangeScreen
+import com.nizamkhadijah.laundrymanagement.ui.screens.PendingRestoreRestartScreen
 import com.nizamkhadijah.laundrymanagement.ui.screens.PinLoginScreen
 import com.nizamkhadijah.laundrymanagement.ui.screens.SetupScreen
 import com.nizamkhadijah.laundrymanagement.ui.screens.StartupErrorScreen
@@ -60,6 +61,25 @@ class MainActivity : ComponentActivity() {
                 } else {
                     DeviceType.PHONE
                 }
+            },
+            pendingRestoreJournalProvider = {
+                container.coldStartRestoreActivationManager.journalStore.readJournalOrNull()
+            },
+            postDatabaseOpenHealthCheck = {
+                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    container.coldStartRestoreActivationManager.verifyStartupHealthCheckAndComplete(
+                        container.database
+                    )
+                }
+            },
+            markRestoreRollbackOnStartupDbError = { reason ->
+                container.coldStartRestoreActivationManager.scheduleRollbackIfAwaitingHealthCheck(reason)
+            },
+            cancelScheduledRestoreProvider = {
+                container.restoreRepository.cancelScheduledActivationBeforeRestart()
+            },
+            postRestoreOutcomeRefreshedHook = {
+                backupViewModel.refreshRestoreStateFromWorkspace()
             }
         )
     }
@@ -123,7 +143,8 @@ class MainActivity : ComponentActivity() {
         val container = (application as ZamiraWashApplication).appContainer
         BackupViewModel.Factory(
             fullBackupRepositoryProvider = { container.fullBackupRepository },
-            databaseOperationCoordinatorProvider = { container.databaseOperationCoordinator }
+            databaseOperationCoordinatorProvider = { container.databaseOperationCoordinator },
+            restoreRepositoryProvider = { container.restoreRepository }
         )
     }
 
@@ -215,6 +236,7 @@ class MainActivity : ComponentActivity() {
                 is StartupUiState.Ready -> selectedDestination == MainDestination.BERANDA &&
                     !onboardingProgressState.isOpen
                 StartupUiState.Loading,
+                is StartupUiState.PendingRestoreRestart,
                 is StartupUiState.Error -> false
             }
             DisposableEffect(isHeroHeaderActive) {
@@ -233,6 +255,15 @@ class MainActivity : ComponentActivity() {
                 when (val currentStartup = startupState) {
                     StartupUiState.Loading -> {
                         StartupLoadingScreen()
+                    }
+                    is StartupUiState.PendingRestoreRestart -> {
+                        PendingRestoreRestartScreen(
+                            journal = currentStartup.journal,
+                            isCancelling = currentStartup.isCancelling,
+                            errorMessage = currentStartup.errorMessage,
+                            onCloseAppForRestart = { finishAndRemoveTask() },
+                            onCancelScheduledRestore = onboardingViewModel::cancelPendingRestoreBeforeRestart
+                        )
                     }
                     is StartupUiState.Error -> {
                         StartupErrorScreen(
@@ -920,7 +951,23 @@ class MainActivity : ComponentActivity() {
                                     onDismissFeedback = backupViewModel::dismissFeedback,
                                     onRunKdfBenchmark = {
                                         backupViewModel.runKdfBenchmark(currentStartup.activeUser)
-                                    }
+                                    },
+                                    onRestorePasswordChange = backupViewModel::onRestorePasswordChanged,
+                                    onValidateRestoreBeforeSaf = {
+                                        backupViewModel.validateReadyForRestoreSafPicker(currentStartup.activeUser)
+                                    },
+                                    onSafRestoreUriSelected = { uri ->
+                                        backupViewModel.onSafRestoreUriResult(uri, currentStartup.activeUser)
+                                    },
+                                    onCancelRestorePrepare = backupViewModel::cancelRestorePreparation,
+                                    onConfirmScheduledRestore = {
+                                        backupViewModel.confirmScheduledRestore(currentStartup.activeUser)
+                                    },
+                                    onCancelPreparedRestore = backupViewModel::cancelPreparedRestore,
+                                    onCancelScheduledRestoreBeforeRestart = backupViewModel::cancelScheduledRestoreBeforeRestart,
+                                    onRequestCloseAppForRestart = { finishAndRemoveTask() },
+                                    onDismissRestoreFeedback = backupViewModel::dismissRestoreFeedback,
+                                    onDismissPostStartupRestoreOutcome = backupViewModel::dismissPostStartupRestoreOutcome
                                 )
                             }
                         )

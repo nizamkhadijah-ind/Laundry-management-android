@@ -11,5 +11,16 @@ data class BackupUiActions(
     val suggestBackupFileName: () -> String = { "zamira-wash-backup.zmbk" },
     val onSafExportUriSelected: (Uri?) -> Unit = {},
     val onDismissFeedback: () -> Unit = {},
-    val onRunKdfBenchmark: () -> Unit = {}
+    val onRunKdfBenchmark: () -> Unit = {},
+    // M6-02 Restore Actions
+    val onRestorePasswordChange: (String) -> Unit = {},
+    val onValidateRestoreBeforeSaf: () -> Boolean = { false },
+    val onSafRestoreUriSelected: (Uri?) -> Unit = {},
+    val onCancelRestorePrepare: () -> Unit = {},
+    val onConfirmScheduledRestore: () -> Unit = {},
+    val onCancelPreparedRestore: () -> Unit = {},
+    val onCancelScheduledRestoreBeforeRestart: () -> Unit = {},
+    val onRequestCloseAppForRestart: () -> Unit = {},
+    val onDismissRestoreFeedback: () -> Unit = {},
+    val onDismissPostStartupRestoreOutcome: () -> Unit = {}
 )

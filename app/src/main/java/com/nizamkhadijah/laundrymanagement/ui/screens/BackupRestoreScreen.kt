@@ -28,12 +28,15 @@ import androidx.compose.material.icons.outlined.CheckCircleOutline
 import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material.icons.outlined.RestartAlt
+import androidx.compose.material.icons.outlined.Restore
 import androidx.compose.material.icons.outlined.Shield
 import androidx.compose.material.icons.outlined.Speed
 import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material.icons.outlined.WarningAmber
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -65,7 +68,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.nizamkhadijah.laundrymanagement.R
 import com.nizamkhadijah.laundrymanagement.domain.backup.BackupJobStatus
-import com.nizamkhadijah.laundrymanagement.domain.backup.BackupStage
+import com.nizamkhadijah.laundrymanagement.domain.backup.PostStartupRestoreOutcomeStatus
+import com.nizamkhadijah.laundrymanagement.domain.backup.RestoreStage
 import com.nizamkhadijah.laundrymanagement.domain.backup.SafVerificationStatus
 import com.nizamkhadijah.laundrymanagement.domain.model.User
 import com.nizamkhadijah.laundrymanagement.domain.model.UserRole
@@ -89,9 +93,20 @@ fun BackupRestoreScreen(
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
     onUserInteraction: () -> Unit = {},
-    onRunKdfBenchmark: () -> Unit = {}
+    onRunKdfBenchmark: () -> Unit = {},
+    onRestorePasswordChange: (String) -> Unit = {},
+    onValidateRestoreBeforeSaf: () -> Boolean = { false },
+    onSafRestoreUriSelected: (Uri?) -> Unit = {},
+    onCancelRestorePrepare: () -> Unit = {},
+    onConfirmScheduledRestore: () -> Unit = {},
+    onCancelPreparedRestore: () -> Unit = {},
+    onCancelScheduledRestoreBeforeRestart: () -> Unit = {},
+    onRequestCloseAppForRestart: () -> Unit = {},
+    onDismissRestoreFeedback: () -> Unit = {},
+    onDismissPostStartupRestoreOutcome: () -> Unit = {}
 ) {
-    BackHandler(enabled = !uiState.isRunning) {
+    val isNavigationLocked = uiState.isRunning || uiState.restoreState.isBusy
+    BackHandler(enabled = !isNavigationLocked) {
         onUserInteraction()
         onClose()
     }
@@ -99,12 +114,20 @@ fun BackupRestoreScreen(
     val context = LocalContext.current
     var showPassword by rememberSaveable { mutableStateOf(false) }
     var showConfirmPassword by rememberSaveable { mutableStateOf(false) }
+    var showRestorePassword by rememberSaveable { mutableStateOf(false) }
 
     val safCreateDocumentLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument("application/octet-stream")
     ) { selectedUri ->
         onUserInteraction()
         onSafExportUriSelected(selectedUri)
+    }
+
+    val safOpenRestoreLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { selectedUri ->
+        onUserInteraction()
+        onSafRestoreUriSelected(selectedUri)
     }
 
     val isMaintenanceBannerVisible =
@@ -136,7 +159,7 @@ fun BackupRestoreScreen(
                         onUserInteraction()
                         onClose()
                     },
-                    enabled = !uiState.isRunning,
+                    enabled = !isNavigationLocked,
                     modifier = Modifier
                         .minimumInteractiveComponentSize()
                         .testTag("backup_screen_back_button")
@@ -167,6 +190,82 @@ fun BackupRestoreScreen(
                     label = stringResource(R.string.more_autolock_owner_only_badge),
                     tone = StatusTone.INFO
                 )
+            }
+
+            // Post-startup restore outcome banner
+            uiState.restoreState.postStartupOutcome?.let { outcome ->
+                val isSuccess = outcome.status == PostStartupRestoreOutcomeStatus.SUCCEEDED
+                val containerColor = if (isSuccess) {
+                    LaundryTheme.colors.successContainer
+                } else {
+                    LaundryTheme.colors.warningContainer
+                }
+                val contentColor = if (isSuccess) {
+                    LaundryTheme.colors.onSuccessContainer
+                } else {
+                    LaundryTheme.colors.onWarningContainer
+                }
+                val borderColor = if (isSuccess) {
+                    LaundryTheme.colors.success.copy(alpha = 0.45f)
+                } else {
+                    LaundryTheme.colors.warning.copy(alpha = 0.45f)
+                }
+                val titleRes = when (outcome.status) {
+                    PostStartupRestoreOutcomeStatus.SUCCEEDED -> R.string.restore_outcome_success_title
+                    PostStartupRestoreOutcomeStatus.ROLLED_BACK -> R.string.restore_outcome_rollback_title
+                    PostStartupRestoreOutcomeStatus.ROLLBACK_FAILED -> R.string.restore_outcome_rollback_error_title
+                }
+                Surface(
+                    color = containerColor,
+                    shape = MaterialTheme.shapes.medium,
+                    border = BorderStroke(1.dp, borderColor),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("restore_post_startup_banner")
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                imageVector = if (isSuccess) Icons.Outlined.CheckCircleOutline else Icons.Outlined.WarningAmber,
+                                contentDescription = stringResource(titleRes),
+                                tint = contentColor,
+                                modifier = Modifier.size(20.dp)
+                            )
+                            Text(
+                                text = stringResource(titleRes),
+                                style = MaterialTheme.typography.labelLarge,
+                                color = contentColor
+                            )
+                        }
+                        Text(
+                            text = outcome.message,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = contentColor,
+                            modifier = Modifier.testTag("restore_post_startup_message")
+                        )
+                        TextButton(
+                            onClick = {
+                                onUserInteraction()
+                                onDismissPostStartupRestoreOutcome()
+                            },
+                            modifier = Modifier
+                                .align(Alignment.End)
+                                .heightIn(min = 48.dp)
+                                .minimumInteractiveComponentSize()
+                                .testTag("restore_dismiss_outcome_button")
+                        ) {
+                            Text(text = stringResource(R.string.backup_dismiss_feedback_cta))
+                        }
+                    }
+                }
             }
 
             if (isMaintenanceBannerVisible) {
@@ -253,7 +352,7 @@ fun BackupRestoreScreen(
                 }
             }
 
-            // Feedback banners
+            // Backup Feedback banners
             if (uiState.feedbackSuccess != null) {
                 val success = uiState.feedbackSuccess
                 val formattedSize = Formatter.formatShortFileSize(
@@ -486,7 +585,7 @@ fun BackupRestoreScreen(
                             onUserInteraction()
                             onPasswordChange(it)
                         },
-                        enabled = !uiState.isRunning,
+                        enabled = !uiState.isAnyTransferBusy,
                         singleLine = true,
                         label = { Text(stringResource(R.string.backup_password_label)) },
                         placeholder = { Text(stringResource(R.string.backup_password_placeholder)) },
@@ -530,7 +629,7 @@ fun BackupRestoreScreen(
                             onUserInteraction()
                             onConfirmPasswordChange(it)
                         },
-                        enabled = !uiState.isRunning,
+                        enabled = !uiState.isAnyTransferBusy,
                         singleLine = true,
                         label = { Text(stringResource(R.string.backup_confirm_password_label)) },
                         placeholder = { Text(stringResource(R.string.backup_confirm_password_placeholder)) },
@@ -584,7 +683,7 @@ fun BackupRestoreScreen(
                                 safCreateDocumentLauncher.launch(suggestBackupFileName())
                             }
                         },
-                        enabled = !uiState.isRunning && activeUser != null,
+                        enabled = !uiState.isAnyTransferBusy && activeUser != null,
                         shape = LaundryTheme.shapes.button,
                         modifier = Modifier
                             .fillMaxWidth()
@@ -611,7 +710,7 @@ fun BackupRestoreScreen(
                         }
                     }
 
-                    if (!uiState.feedbackError.isNullOrBlank() && !uiState.isRunning) {
+                    if (!uiState.feedbackError.isNullOrBlank() && !uiState.isAnyTransferBusy) {
                         OutlinedButton(
                             onClick = {
                                 onUserInteraction()
@@ -630,6 +729,29 @@ fun BackupRestoreScreen(
                         }
                     }
                 }
+            }
+
+            // M6-02 Restore Section (Owner only)
+            if (isActiveOwner) {
+                RestoreSectionCard(
+                    activeUser = activeUser,
+                    uiState = uiState,
+                    showRestorePassword = showRestorePassword,
+                    onToggleRestorePasswordVisibility = { showRestorePassword = !showRestorePassword },
+                    onRestorePasswordChange = onRestorePasswordChange,
+                    onPickArchiveClick = {
+                        if (onValidateRestoreBeforeSaf()) {
+                            safOpenRestoreLauncher.launch(arrayOf("application/octet-stream", "*/*"))
+                        }
+                    },
+                    onCancelRestorePrepare = onCancelRestorePrepare,
+                    onConfirmScheduledRestore = onConfirmScheduledRestore,
+                    onCancelPreparedRestore = onCancelPreparedRestore,
+                    onCancelScheduledRestoreBeforeRestart = onCancelScheduledRestoreBeforeRestart,
+                    onRequestCloseAppForRestart = onRequestCloseAppForRestart,
+                    onDismissRestoreFeedback = onDismissRestoreFeedback,
+                    onUserInteraction = onUserInteraction
+                )
             }
 
             // Retention notice outside OS/app auto-backup
@@ -788,7 +910,7 @@ fun BackupRestoreScreen(
                                 onUserInteraction()
                                 onRunKdfBenchmark()
                             },
-                            enabled = !uiState.isRunning && !uiState.isKdfBenchmarkRunning,
+                            enabled = !uiState.isAnyTransferBusy && !uiState.isKdfBenchmarkRunning,
                             shape = LaundryTheme.shapes.button,
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -860,6 +982,494 @@ fun BackupRestoreScreen(
                                 modifier = Modifier.testTag("backup_kdf_pending_notice")
                             )
                         }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun RestoreSectionCard(
+    activeUser: User?,
+    uiState: BackupUiState,
+    showRestorePassword: Boolean,
+    onToggleRestorePasswordVisibility: () -> Unit,
+    onRestorePasswordChange: (String) -> Unit,
+    onPickArchiveClick: () -> Unit,
+    onCancelRestorePrepare: () -> Unit,
+    onConfirmScheduledRestore: () -> Unit,
+    onCancelPreparedRestore: () -> Unit,
+    onCancelScheduledRestoreBeforeRestart: () -> Unit,
+    onRequestCloseAppForRestart: () -> Unit,
+    onDismissRestoreFeedback: () -> Unit,
+    onUserInteraction: () -> Unit
+) {
+    val context = LocalContext.current
+    val restore = uiState.restoreState
+
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("restore_section_card"),
+        shape = MaterialTheme.shapes.medium,
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.Restore,
+                    contentDescription = stringResource(R.string.restore_section_title),
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(20.dp)
+                )
+                Text(
+                    text = stringResource(R.string.restore_section_title),
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+            }
+
+            Text(
+                text = stringResource(R.string.restore_section_desc),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+
+            // Active preparation progress
+            if (restore.isBusy) {
+                Surface(
+                    color = LaundryTheme.colors.infoContainer,
+                    shape = MaterialTheme.shapes.medium,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("restore_progress_banner")
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(18.dp),
+                                strokeWidth = 2.5.dp,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                            Text(
+                                text = stringResource(R.string.restore_preparing_banner_title),
+                                style = MaterialTheme.typography.labelLarge,
+                                color = LaundryTheme.colors.onInfoContainer
+                            )
+                        }
+                        Text(
+                            text = restore.progress.statusDetail,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = LaundryTheme.colors.onInfoContainer,
+                            modifier = Modifier.testTag("restore_progress_detail_text")
+                        )
+                        LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                        if (restore.isPreparing &&
+                            restore.progress.stage != RestoreStage.SCHEDULING_ACTIVATION
+                        ) {
+                            OutlinedButton(
+                                onClick = {
+                                    onUserInteraction()
+                                    onCancelRestorePrepare()
+                                },
+                                shape = LaundryTheme.shapes.button,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(min = 48.dp)
+                                    .minimumInteractiveComponentSize()
+                                    .testTag("restore_cancel_prepare_button")
+                            ) {
+                                Text(text = stringResource(R.string.restore_cancel_prepare_cta))
+                            }
+                        }
+                    }
+                }
+            }
+
+            // State 1: Awaiting Cold-Start Restart
+            if (restore.hasPendingActivation) {
+                Surface(
+                    color = LaundryTheme.colors.infoContainer,
+                    shape = MaterialTheme.shapes.medium,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("restore_awaiting_restart_card")
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.RestartAlt,
+                                contentDescription = stringResource(R.string.restore_awaiting_restart_title),
+                                tint = LaundryTheme.colors.onInfoContainer,
+                                modifier = Modifier.size(20.dp)
+                            )
+                            Text(
+                                text = stringResource(R.string.restore_awaiting_restart_title),
+                                style = MaterialTheme.typography.labelLarge,
+                                color = LaundryTheme.colors.onInfoContainer
+                            )
+                        }
+                        Text(
+                            text = stringResource(R.string.restore_awaiting_restart_desc),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = LaundryTheme.colors.onInfoContainer
+                        )
+                        Button(
+                            onClick = {
+                                onUserInteraction()
+                                onRequestCloseAppForRestart()
+                            },
+                            shape = LaundryTheme.shapes.button,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 48.dp)
+                                .minimumInteractiveComponentSize()
+                                .testTag("restore_close_app_button")
+                        ) {
+                            Text(text = stringResource(R.string.restore_close_app_cta))
+                        }
+                        OutlinedButton(
+                            onClick = {
+                                onUserInteraction()
+                                onCancelScheduledRestoreBeforeRestart()
+                            },
+                            shape = LaundryTheme.shapes.button,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 48.dp)
+                                .minimumInteractiveComponentSize()
+                                .testTag("restore_cancel_scheduled_button")
+                        ) {
+                            Text(text = stringResource(R.string.restore_cancel_scheduled_cta))
+                        }
+                    }
+                }
+            } else if (restore.preparedSummary != null) {
+                // State 2: Authenticated & Validated Summary + Destructive Replacement Confirmation
+                val summary = restore.preparedSummary
+                Surface(
+                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+                    shape = MaterialTheme.shapes.medium,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("restore_summary_card")
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(
+                            text = stringResource(R.string.restore_summary_title),
+                            style = MaterialTheme.typography.titleSmall,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                        BackupInfoRow(
+                            label = stringResource(R.string.restore_summary_business_label),
+                            value = summary.businessName
+                        )
+                        BackupInfoRow(
+                            label = stringResource(R.string.restore_summary_created_at_label),
+                            value = M2Formatting.formatTimestamp(summary.createdAtUtcMillis)
+                        )
+                        BackupInfoRow(
+                            label = stringResource(R.string.restore_summary_app_version_label),
+                            value = summary.appVersionName
+                        )
+                        BackupInfoRow(
+                            label = stringResource(R.string.restore_summary_schema_label),
+                            value = "v${summary.sourceSchemaVersion} -> v${summary.targetSchemaVersion}"
+                        )
+                        BackupInfoRow(
+                            label = stringResource(R.string.restore_summary_attachments_label),
+                            value = "${summary.attachmentCount} (${Formatter.formatShortFileSize(context, summary.totalAttachmentBytes)})"
+                        )
+                        BackupInfoRow(
+                            label = stringResource(R.string.restore_summary_db_size_label),
+                            value = Formatter.formatShortFileSize(context, summary.databaseSizeBytes)
+                        )
+                    }
+                }
+
+                Surface(
+                    color = LaundryTheme.colors.errorContainer,
+                    shape = MaterialTheme.shapes.medium,
+                    border = BorderStroke(1.dp, LaundryTheme.colors.error.copy(alpha = 0.45f)),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("restore_destructive_warning_banner")
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(14.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalAlignment = Alignment.Top
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.WarningAmber,
+                            contentDescription = stringResource(R.string.restore_destructive_warning_title),
+                            tint = LaundryTheme.colors.onErrorContainer,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(
+                                text = stringResource(R.string.restore_destructive_warning_title),
+                                style = MaterialTheme.typography.labelLarge,
+                                color = LaundryTheme.colors.onErrorContainer
+                            )
+                            Text(
+                                text = stringResource(R.string.restore_destructive_warning_body),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = LaundryTheme.colors.onErrorContainer
+                            )
+                        }
+                    }
+                }
+
+                Button(
+                    onClick = {
+                        onUserInteraction()
+                        onConfirmScheduledRestore()
+                    },
+                    enabled = !uiState.isAnyTransferBusy,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.error,
+                        contentColor = MaterialTheme.colorScheme.onError
+                    ),
+                    shape = LaundryTheme.shapes.button,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 48.dp)
+                        .minimumInteractiveComponentSize()
+                        .testTag("restore_confirm_replace_button")
+                ) {
+                    if (restore.isConfirming) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(18.dp),
+                            strokeWidth = 2.5.dp,
+                            color = MaterialTheme.colorScheme.onError
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(text = stringResource(R.string.restore_confirm_running_cta))
+                    } else {
+                        Text(text = stringResource(R.string.restore_confirm_replace_cta))
+                    }
+                }
+
+                OutlinedButton(
+                    onClick = {
+                        onUserInteraction()
+                        onCancelPreparedRestore()
+                    },
+                    enabled = !uiState.isAnyTransferBusy,
+                    shape = LaundryTheme.shapes.button,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 48.dp)
+                        .minimumInteractiveComponentSize()
+                        .testTag("restore_cancel_staged_button")
+                ) {
+                    Text(text = stringResource(R.string.restore_cancel_staged_cta))
+                }
+            } else {
+                // State 3: Idle restore input + SAF picker
+                if (!restore.feedbackError.isNullOrBlank()) {
+                    Surface(
+                        color = LaundryTheme.colors.errorContainer,
+                        shape = MaterialTheme.shapes.medium,
+                        border = BorderStroke(1.dp, LaundryTheme.colors.error.copy(alpha = 0.45f)),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("restore_error_banner")
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.ErrorOutline,
+                                    contentDescription = stringResource(R.string.restore_failure_title),
+                                    tint = LaundryTheme.colors.onErrorContainer,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                                Text(
+                                    text = stringResource(R.string.restore_failure_title),
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = LaundryTheme.colors.onErrorContainer
+                                )
+                            }
+                            Text(
+                                text = restore.feedbackError,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = LaundryTheme.colors.onErrorContainer,
+                                modifier = Modifier.testTag("restore_error_message")
+                            )
+                            TextButton(
+                                onClick = {
+                                    onUserInteraction()
+                                    onDismissRestoreFeedback()
+                                },
+                                modifier = Modifier
+                                    .align(Alignment.End)
+                                    .heightIn(min = 48.dp)
+                                    .minimumInteractiveComponentSize()
+                                    .testTag("restore_dismiss_error_button")
+                            ) {
+                                Text(text = stringResource(R.string.backup_dismiss_feedback_cta))
+                            }
+                        }
+                    }
+                } else if (restore.wasSafPickerCancelled) {
+                    Surface(
+                        color = MaterialTheme.colorScheme.surfaceVariant,
+                        shape = MaterialTheme.shapes.medium,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("restore_cancelled_banner")
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(14.dp),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.Info,
+                                contentDescription = stringResource(R.string.restore_picker_cancelled_message),
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(20.dp)
+                            )
+                            Text(
+                                text = stringResource(R.string.restore_picker_cancelled_message),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                    }
+                }
+
+                OutlinedTextField(
+                    value = restore.passwordInput,
+                    onValueChange = {
+                        onUserInteraction()
+                        onRestorePasswordChange(it)
+                    },
+                    enabled = !uiState.isAnyTransferBusy,
+                    singleLine = true,
+                    label = { Text(stringResource(R.string.restore_password_label)) },
+                    placeholder = { Text(stringResource(R.string.restore_password_placeholder)) },
+                    visualTransformation = if (showRestorePassword) {
+                        VisualTransformation.None
+                    } else {
+                        PasswordVisualTransformation()
+                    },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                    trailingIcon = {
+                        IconButton(
+                            onClick = {
+                                onUserInteraction()
+                                onToggleRestorePasswordVisibility()
+                            },
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .testTag("restore_toggle_password_visibility")
+                        ) {
+                            Icon(
+                                imageVector = if (showRestorePassword) {
+                                    Icons.Outlined.VisibilityOff
+                                } else {
+                                    Icons.Outlined.Visibility
+                                },
+                                contentDescription = stringResource(
+                                    if (showRestorePassword) R.string.backup_password_hide_cd
+                                    else R.string.backup_password_show_cd
+                                )
+                            )
+                        }
+                    },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("restore_password_input")
+                )
+
+                if (!restore.validationError.isNullOrBlank()) {
+                    Text(
+                        text = restore.validationError,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error,
+                        modifier = Modifier.testTag("restore_validation_error_text")
+                    )
+                }
+
+                OutlinedButton(
+                    onClick = {
+                        onUserInteraction()
+                        onPickArchiveClick()
+                    },
+                    enabled = !uiState.isAnyTransferBusy && activeUser != null,
+                    shape = LaundryTheme.shapes.button,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 48.dp)
+                        .minimumInteractiveComponentSize()
+                        .testTag("restore_pick_archive_button")
+                ) {
+                    if (restore.isPreparing) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(18.dp),
+                            strokeWidth = 2.dp
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(text = stringResource(R.string.restore_pick_archive_running_cta))
+                    } else {
+                        Icon(
+                            imageVector = Icons.Outlined.Restore,
+                            contentDescription = stringResource(R.string.restore_pick_archive_cta),
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(text = stringResource(R.string.restore_pick_archive_cta))
                     }
                 }
             }
