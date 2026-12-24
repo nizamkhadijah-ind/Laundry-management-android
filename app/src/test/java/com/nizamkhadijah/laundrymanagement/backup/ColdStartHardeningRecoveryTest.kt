@@ -1095,8 +1095,587 @@ class ColdStartHardeningRecoveryTest {
         }
 
     // -------------------------------------------------------------------------
+    // M6-02 Final Fix: Prevent Stale Journal Backup Resurrection (Tests 19-26)
+    // -------------------------------------------------------------------------
+
+    // 19. Primary COMMITTED valid + backup stale AWAITING_STARTUP_HEALTH_CHECK
+    @Test
+    fun `19 valid COMMITTED primary beats stale AWAITING_STARTUP_HEALTH_CHECK backup without rollback`(): Unit =
+        runBlocking {
+            withTimeout(25_000L) {
+                val bundle = prepareScheduledPair("h19_committed_stale_bak_")
+                val prep = ColdStartRestoreActivationManager(
+                    context = context,
+                    activeDbFileProvider = { bundle.activeDbFile },
+                    activeAttachmentsDirProvider = { bundle.activeAttDir },
+                    workspaceDirProvider = { bundle.workspaceDir }
+                )
+                val act = prep.executeOnApplicationCreate() as ColdStartActivationOutcome.ActivatedAwaitingHealthCheck
+                val rollbackDir = File(bundle.workspaceDir, act.journal.rollbackRelativePath)
+                assertTrue(rollbackDir.isDirectory)
+
+                // Simulate terminal primary COMMITTED + stale non-terminal backup AWAITING_STARTUP_HEALTH_CHECK
+                val committedJournal = act.journal.copy(
+                    state = RestoreActivationState.COMMITTED,
+                    updatedAtUtcMillis = act.journal.updatedAtUtcMillis + 5_000L
+                )
+                prep.journalStore.writeLastResultAtomically(
+                    PostStartupRestoreOutcome(
+                        restoreId = act.journal.restoreId,
+                        backupId = act.journal.backupId,
+                        status = PostStartupRestoreOutcomeStatus.SUCCEEDED,
+                        businessName = "Zamira Restored Clean",
+                        sourceSchemaVersion = 15,
+                        targetSchemaVersion = 15,
+                        attachmentCount = 1,
+                        backupCreatedAtUtcMillis = act.journal.backupCreatedAtUtcMillis,
+                        completedAtUtcMillis = committedJournal.updatedAtUtcMillis,
+                        message = "Committed"
+                    )
+                )
+                writeRawJournalEnvelope(prep.journalStore.journalFile, committedJournal)
+                writeRawJournalEnvelope(prep.journalStore.backupJournalFile, act.journal)
+
+                val read = prep.journalStore.readJournalClassified()
+                assertTrue("Expected Valid(COMMITTED), got $read", read is RestoreJournalReadResult.Valid)
+                val valid = read as RestoreJournalReadResult.Valid
+                assertFalse("Must NOT fall back to stale backup", valid.recoveredFromBackup)
+                assertEquals(RestoreActivationState.COMMITTED, valid.journal.state)
+
+                val deleteOrder = mutableListOf<String>()
+                var fileCopies = 0
+                val delegateOps = DefaultJournalFileOps()
+                val restartManager = ColdStartRestoreActivationManager(
+                    context = context,
+                    activeDbFileProvider = { bundle.activeDbFile },
+                    activeAttachmentsDirProvider = { bundle.activeAttDir },
+                    workspaceDirProvider = { bundle.workspaceDir },
+                    fileSyncAction = { out ->
+                        fileCopies++
+                        out.fd.sync()
+                    },
+                    journalFileOps = object : JournalFileOps {
+                        override fun syncOutput(out: FileOutputStream) = delegateOps.syncOutput(out)
+                        override fun atomicMove(source: File, target: File) = delegateOps.atomicMove(source, target)
+                        override fun copyFileSynced(source: File, target: File) = delegateOps.copyFileSynced(source, target)
+                        override fun deleteFile(file: File): Boolean {
+                            deleteOrder.add(file.name)
+                            return file.delete()
+                        }
+                    }
+                )
+                val outcome = restartManager.executeOnApplicationCreate()
+                assertTrue("Expected TerminalCleanupCompleted, got $outcome", outcome is ColdStartActivationOutcome.TerminalCleanupCompleted)
+                assertEquals(
+                    PostStartupRestoreOutcomeStatus.SUCCEEDED,
+                    (outcome as ColdStartActivationOutcome.TerminalCleanupCompleted).outcome.status
+                )
+                assertEquals("Must NOT re-run rollback copies", 0, fileCopies)
+                assertEquals(
+                    listOf(
+                        PendingRestoreJournalStore.JOURNAL_BACKUP_FILE_NAME,
+                        PendingRestoreJournalStore.JOURNAL_FILE_NAME
+                    ),
+                    deleteOrder.take(2)
+                )
+                assertFalse(restartManager.journalStore.backupJournalFile.exists())
+                assertFalse(restartManager.journalStore.journalFile.exists())
+                assertFalse(rollbackDir.exists())
+                assertTrue(restartManager.journalStore.readJournalClassified() is RestoreJournalReadResult.Absent)
+                assertRestoredDataIntact(bundle)
+            }
+        }
+
+    // 20. Primary ROLLED_BACK valid + backup stale ROLLING_BACK
+    @Test
+    fun `20 valid ROLLED_BACK primary beats stale ROLLING_BACK backup without re-running rollback`(): Unit =
+        runBlocking {
+            withTimeout(25_000L) {
+                val bundle = prepareScheduledPair("h20_rolled_back_stale_bak_")
+                val prep = ColdStartRestoreActivationManager(
+                    context = context,
+                    activeDbFileProvider = { bundle.activeDbFile },
+                    activeAttachmentsDirProvider = { bundle.activeAttDir },
+                    workspaceDirProvider = { bundle.workspaceDir }
+                )
+                val initial = (prep.journalStore.readJournalClassified() as RestoreJournalReadResult.Valid).journal
+                val rollbackDir = File(bundle.workspaceDir, initial.rollbackRelativePath).apply { mkdirs() }
+                val staleRollingBack = initial.copy(
+                    state = RestoreActivationState.ROLLING_BACK,
+                    updatedAtUtcMillis = initial.updatedAtUtcMillis + 1_000L,
+                    failureMessage = "Stale rollback attempt"
+                )
+                val terminalRolledBack = initial.copy(
+                    state = RestoreActivationState.ROLLED_BACK,
+                    updatedAtUtcMillis = initial.updatedAtUtcMillis + 5_000L,
+                    failureMessage = "Already rolled back"
+                )
+                prep.journalStore.writeLastResultAtomically(
+                    PostStartupRestoreOutcome(
+                        restoreId = initial.restoreId,
+                        backupId = initial.backupId,
+                        status = PostStartupRestoreOutcomeStatus.ROLLED_BACK,
+                        businessName = initial.businessName,
+                        sourceSchemaVersion = 15,
+                        targetSchemaVersion = 15,
+                        attachmentCount = 1,
+                        backupCreatedAtUtcMillis = initial.backupCreatedAtUtcMillis,
+                        completedAtUtcMillis = terminalRolledBack.updatedAtUtcMillis,
+                        message = "Already rolled back"
+                    )
+                )
+                writeRawJournalEnvelope(prep.journalStore.journalFile, terminalRolledBack)
+                writeRawJournalEnvelope(prep.journalStore.backupJournalFile, staleRollingBack)
+
+                val read = prep.journalStore.readJournalClassified() as RestoreJournalReadResult.Valid
+                assertFalse(read.recoveredFromBackup)
+                assertEquals(RestoreActivationState.ROLLED_BACK, read.journal.state)
+
+                val deleteOrder = mutableListOf<String>()
+                var fileCopies = 0
+                val delegateOps = DefaultJournalFileOps()
+                val restartManager = ColdStartRestoreActivationManager(
+                    context = context,
+                    activeDbFileProvider = { bundle.activeDbFile },
+                    activeAttachmentsDirProvider = { bundle.activeAttDir },
+                    workspaceDirProvider = { bundle.workspaceDir },
+                    fileSyncAction = { out ->
+                        fileCopies++
+                        out.fd.sync()
+                    },
+                    journalFileOps = object : JournalFileOps {
+                        override fun syncOutput(out: FileOutputStream) = delegateOps.syncOutput(out)
+                        override fun atomicMove(source: File, target: File) = delegateOps.atomicMove(source, target)
+                        override fun copyFileSynced(source: File, target: File) = delegateOps.copyFileSynced(source, target)
+                        override fun deleteFile(file: File): Boolean {
+                            deleteOrder.add(file.name)
+                            return file.delete()
+                        }
+                    }
+                )
+                val outcome = restartManager.executeOnApplicationCreate()
+                assertTrue(outcome is ColdStartActivationOutcome.TerminalCleanupCompleted)
+                assertEquals(
+                    PostStartupRestoreOutcomeStatus.ROLLED_BACK,
+                    (outcome as ColdStartActivationOutcome.TerminalCleanupCompleted).outcome.status
+                )
+                assertEquals("Must NOT re-run rollback copies", 0, fileCopies)
+                assertEquals(
+                    listOf(
+                        PendingRestoreJournalStore.JOURNAL_BACKUP_FILE_NAME,
+                        PendingRestoreJournalStore.JOURNAL_FILE_NAME
+                    ),
+                    deleteOrder.take(2)
+                )
+                assertFalse(restartManager.journalStore.backupJournalFile.exists())
+                assertFalse(restartManager.journalStore.journalFile.exists())
+                assertFalse(rollbackDir.exists())
+                assertOriginalDataIntact(bundle)
+            }
+        }
+
+    // 21. Penghapusan backup gagal: primary harus tetap tersedia (return false dan lying return true)
+    @Test
+    fun `21 clearJournal aborts and keeps primary when backup deletion fails or lies about return value`(): Unit =
+        runBlocking {
+            withTimeout(15_000L) {
+                val ws = createWorkDir("h21_bak_delete_fail_")
+                val delegateOps = DefaultJournalFileOps()
+                val primaryDeleteAttempts = mutableListOf<String>()
+                var lieReturnTrue = false
+                val store = PendingRestoreJournalStore(
+                    workspaceDir = ws,
+                    fileOps = object : JournalFileOps {
+                        override fun syncOutput(out: FileOutputStream) = delegateOps.syncOutput(out)
+                        override fun atomicMove(source: File, target: File) = delegateOps.atomicMove(source, target)
+                        override fun copyFileSynced(source: File, target: File) = delegateOps.copyFileSynced(source, target)
+                        override fun deleteFile(file: File): Boolean {
+                            if (file.name == PendingRestoreJournalStore.JOURNAL_BACKUP_FILE_NAME) {
+                                return lieReturnTrue // never actually deletes!
+                            }
+                            primaryDeleteAttempts.add(file.name)
+                            return file.delete()
+                        }
+                    }
+                )
+
+                val committed = sampleJournal("rst-21", RestoreActivationState.COMMITTED, 200L)
+                val staleBackup = committed.copy(state = RestoreActivationState.AWAITING_STARTUP_HEALTH_CHECK, updatedAtUtcMillis = 100L)
+                writeRawJournalEnvelope(store.journalFile, committed)
+                writeRawJournalEnvelope(store.backupJournalFile, staleBackup)
+
+                // Subcase A: deleteFile returns false
+                val threwFalse = try {
+                    store.clearJournal()
+                    false
+                } catch (_: IOException) {
+                    true
+                }
+                assertTrue("clearJournal() must throw IOException when backup deletion returns false", threwFalse)
+                assertTrue("Backup file must still exist", store.backupJournalFile.exists())
+                assertTrue("Primary file MUST remain intact when backup deletion failed", store.journalFile.exists())
+                assertTrue("Primary delete MUST NOT be attempted before backup is gone", primaryDeleteAttempts.isEmpty())
+                assertEquals(committed, (store.readJournalClassified() as RestoreJournalReadResult.Valid).journal)
+
+                // Subcase B: deleteFile lies and returns true without removing file from disk
+                lieReturnTrue = true
+                val threwLyingTrue = try {
+                    store.clearJournal()
+                    false
+                } catch (_: IOException) {
+                    true
+                }
+                assertTrue("clearJournal() must verify filesystem absence even if deleteFile returns true", threwLyingTrue)
+                assertTrue("Backup still exists on filesystem", store.backupJournalFile.exists())
+                assertTrue("Primary MUST stay intact when backup still exists", store.journalFile.exists())
+                assertTrue("Primary delete MUST NOT be attempted", primaryDeleteAttempts.isEmpty())
+            }
+        }
+
+    // 22. Penghapusan primary gagal: kegagalan harus dilaporkan, bukan dianggap sukses
+    @Test
+    fun `22 clearJournal throws explicitly when primary deletion fails or lies about return value`(): Unit =
+        runBlocking {
+            withTimeout(15_000L) {
+                val ws = createWorkDir("h22_primary_delete_fail_")
+                val delegateOps = DefaultJournalFileOps()
+                var lieReturnTrue = false
+                val store = PendingRestoreJournalStore(
+                    workspaceDir = ws,
+                    fileOps = object : JournalFileOps {
+                        override fun syncOutput(out: FileOutputStream) = delegateOps.syncOutput(out)
+                        override fun atomicMove(source: File, target: File) = delegateOps.atomicMove(source, target)
+                        override fun copyFileSynced(source: File, target: File) = delegateOps.copyFileSynced(source, target)
+                        override fun deleteFile(file: File): Boolean {
+                            if (file.name == PendingRestoreJournalStore.JOURNAL_FILE_NAME) {
+                                return lieReturnTrue // never removes file
+                            }
+                            return file.delete()
+                        }
+                    }
+                )
+
+                val committed = sampleJournal("rst-22", RestoreActivationState.COMMITTED, 200L)
+                val staleBackup = committed.copy(state = RestoreActivationState.AWAITING_STARTUP_HEALTH_CHECK, updatedAtUtcMillis = 100L)
+                writeRawJournalEnvelope(store.journalFile, committed)
+                writeRawJournalEnvelope(store.backupJournalFile, staleBackup)
+
+                // Subcase A: returns false
+                val threwFalse = try {
+                    store.clearJournal()
+                    false
+                } catch (_: IOException) {
+                    true
+                }
+                assertTrue("clearJournal() must throw IOException when primary deletion returns false", threwFalse)
+                assertFalse("Backup was deleted first and verified absent", store.backupJournalFile.exists())
+                assertTrue("Primary remains present on disk", store.journalFile.exists())
+                assertEquals(committed, (store.readJournalClassified() as RestoreJournalReadResult.Valid).journal)
+
+                // Subcase B: lies returning true while file remains on disk
+                lieReturnTrue = true
+                val threwLyingTrue = try {
+                    store.clearJournal()
+                    false
+                } catch (_: IOException) {
+                    true
+                }
+                assertTrue("clearJournal() must verify filesystem absence for primary", threwLyingTrue)
+                assertTrue("Primary file still present on disk", store.journalFile.exists())
+            }
+        }
+
+    // 23. Simulasi restart setelah kegagalan cleanup stale backup saat commit + resume setelah pulih
+    @Test
+    fun `23 restart after stale backup delete failure keeps COMMITTED intact and finishes cleanup after transient failure clears`(): Unit =
+        runBlocking {
+            withTimeout(25_000L) {
+                val bundle = prepareScheduledPair("h23_restart_after_bak_fail_")
+                val blockBackupDelete = AtomicBoolean(false)
+                val delegateOps = DefaultJournalFileOps()
+                val flakyOps = object : JournalFileOps {
+                    override fun syncOutput(out: FileOutputStream) = delegateOps.syncOutput(out)
+                    override fun atomicMove(source: File, target: File) {
+                        throw AtomicMoveNotSupportedException(source.path, target.path, "Force backup fallback")
+                    }
+                    override fun copyFileSynced(source: File, target: File) = delegateOps.copyFileSynced(source, target)
+                    override fun deleteFile(file: File): Boolean {
+                        if (blockBackupDelete.get() && file.name == PendingRestoreJournalStore.JOURNAL_BACKUP_FILE_NAME) {
+                            return false
+                        }
+                        return file.delete()
+                    }
+                }
+
+                val manager = ColdStartRestoreActivationManager(
+                    context = context,
+                    activeDbFileProvider = { bundle.activeDbFile },
+                    activeAttachmentsDirProvider = { bundle.activeAttDir },
+                    workspaceDirProvider = { bundle.workspaceDir },
+                    journalFileOps = flakyOps
+                )
+                assertTrue(manager.executeOnApplicationCreate() is ColdStartActivationOutcome.ActivatedAwaitingHealthCheck)
+
+                // Health check commits COMMITTED into journal.json, then deleting stale journal.bak.json fails!
+                blockBackupDelete.set(true)
+                val db = openRoom(bundle.activeDbFile)
+                val health = manager.verifyStartupHealthCheckAndComplete(db)
+                db.close()
+                openDatabases.remove(db)
+
+                assertTrue("Expected Committed even though stale backup deletion failed, got $health", health is StartupHealthCheckResult.Committed)
+                assertTrue("journal.json must stay COMMITTED", manager.journalStore.journalFile.exists())
+                assertTrue("Stale journal.bak.json remained due to FS failure", manager.journalStore.backupJournalFile.exists())
+                val midRead = manager.journalStore.readJournalClassified() as RestoreJournalReadResult.Valid
+                assertEquals(RestoreActivationState.COMMITTED, midRead.journal.state)
+                assertEquals(PostStartupRestoreOutcomeStatus.SUCCEEDED, manager.journalStore.readLastResultOrNull()?.status)
+                assertRestoredDataIntact(bundle)
+
+                // Restart 1: FS failure STILL active -> cleanup fails, COMMITTED and backup stay preserved, no rollback!
+                val restart1 = manager.executeOnApplicationCreate()
+                assertTrue(restart1 is ColdStartActivationOutcome.TerminalCleanupCompleted)
+                assertTrue(manager.journalStore.journalFile.exists())
+                assertTrue(manager.journalStore.backupJournalFile.exists())
+                assertEquals(RestoreActivationState.COMMITTED, (manager.journalStore.readJournalClassified() as RestoreJournalReadResult.Valid).journal.state)
+                assertRestoredDataIntact(bundle)
+
+                // Restart 2: transient FS failure resolved -> deletes backup, guard, primary, and completes cleanly!
+                blockBackupDelete.set(false)
+                val restart2 = manager.executeOnApplicationCreate()
+                assertTrue(restart2 is ColdStartActivationOutcome.TerminalCleanupCompleted)
+                assertEquals(PostStartupRestoreOutcomeStatus.SUCCEEDED, (restart2 as ColdStartActivationOutcome.TerminalCleanupCompleted).outcome.status)
+                assertFalse(manager.journalStore.backupJournalFile.exists())
+                assertFalse(manager.journalStore.journalFile.exists())
+                assertFalse(manager.journalStore.promoteGuardFile.exists())
+                assertTrue(manager.journalStore.readJournalClassified() is RestoreJournalReadResult.Absent)
+                assertRestoredDataIntact(bundle)
+            }
+        }
+
+    // 24. Kombinasi state ambigu atau konflik terminal fail-closed & memblokir startup
+    @Test
+    fun `24 ambiguous or conflicting primary and backup journal combinations fail closed and block startup`(): Unit =
+        runBlocking {
+            withTimeout(25_000L) {
+                val cases = listOf(
+                    "nonterminal_primary_with_terminal_backup" to (
+                        sampleJournal("rst-24a", RestoreActivationState.AWAITING_STARTUP_HEALTH_CHECK, 200L) to
+                            sampleJournal("rst-24a", RestoreActivationState.COMMITTED, 150L)
+                        ),
+                    "conflicting_terminals_same_restore" to (
+                        sampleJournal("rst-24b", RestoreActivationState.COMMITTED, 200L) to
+                            sampleJournal("rst-24b", RestoreActivationState.ROLLED_BACK, 190L)
+                        ),
+                    "different_restore_ids_nonterminal" to (
+                        sampleJournal("rst-24c-1", RestoreActivationState.AWAITING_STARTUP_HEALTH_CHECK, 200L) to
+                            sampleJournal("rst-24c-2", RestoreActivationState.ROLLING_BACK, 100L)
+                        ),
+                    "regressed_nonterminal_primary" to (
+                        sampleJournal("rst-24d", RestoreActivationState.MOVING_ACTIVE_TO_ROLLBACK, 200L) to
+                            sampleJournal("rst-24d", RestoreActivationState.ROLLING_BACK, 250L)
+                        )
+                )
+
+                for ((label, pair) in cases) {
+                    val ws = createWorkDir("h24_${label}_")
+                    val store = PendingRestoreJournalStore(ws)
+                    writeRawJournalEnvelope(store.journalFile, pair.first)
+                    writeRawJournalEnvelope(store.backupJournalFile, pair.second)
+
+                    val classified = store.readJournalClassified()
+                    assertTrue("Case '$label' must fail closed as Corrupt, got $classified", classified is RestoreJournalReadResult.Corrupt)
+
+                    val app = context as ZamiraWashApplication
+                    val manager = ColdStartRestoreActivationManager(
+                        context = context,
+                        activeDbFileProvider = { File(ws, "active.db") },
+                        activeAttachmentsDirProvider = { File(ws, "att") },
+                        workspaceDirProvider = { ws }
+                    )
+                    app.resetStartupGateForTesting(manager)
+                    assertTrue("Case '$label' must block startup gate", app.startupGateState.value is ColdStartStartupGateState.Blocked)
+                    assertFalse("AppContainer must stay uninitialized for case '$label'", app.isAppContainerInitialized())
+                    assertTrue("Primary file must be preserved for forensics ($label)", store.journalFile.exists())
+                    assertTrue("Backup file must be preserved for forensics ($label)", store.backupJournalFile.exists())
+                    app.resetStartupGateForTesting(null)
+                }
+            }
+        }
+
+    // 25. Pemulihan tetap dapat dilanjutkan setelah kegagalan filesystem sementara pada writeJournalAtomically()
+    @Test
+    fun `25 writeJournalAtomically backup-delete failure keeps newer primary valid and never leaves stale backup alone`(): Unit =
+        runBlocking {
+            withTimeout(15_000L) {
+                val ws = createWorkDir("h25_write_bak_del_fail_")
+                val failBackupDelete = AtomicBoolean(true)
+                val delegateOps = DefaultJournalFileOps()
+                val store = PendingRestoreJournalStore(
+                    workspaceDir = ws,
+                    fileOps = object : JournalFileOps {
+                        override fun syncOutput(out: FileOutputStream) = delegateOps.syncOutput(out)
+                        override fun atomicMove(source: File, target: File) {
+                            throw AtomicMoveNotSupportedException(source.path, target.path, "Non-atomic FS")
+                        }
+                        override fun copyFileSynced(source: File, target: File) = delegateOps.copyFileSynced(source, target)
+                        override fun deleteFile(file: File): Boolean {
+                            if (failBackupDelete.get() && file.name == PendingRestoreJournalStore.JOURNAL_BACKUP_FILE_NAME) {
+                                return false
+                            }
+                            return file.delete()
+                        }
+                    }
+                )
+
+                val j1 = sampleJournal("rst-25", RestoreActivationState.AWAITING_STARTUP_HEALTH_CHECK, 100L)
+                store.writeJournalAtomically(j1)
+                assertEquals(j1, (store.readJournalClassified() as RestoreJournalReadResult.Valid).journal)
+
+                val j2 = j1.copy(state = RestoreActivationState.COMMITTED, updatedAtUtcMillis = 200L)
+                val threw = try {
+                    store.writeJournalAtomically(j2)
+                    false
+                } catch (_: IOException) {
+                    true
+                }
+                assertTrue("Deletion failure of stale backup MUST propagate explicitly", threw)
+                assertTrue("Newer COMMITTED primary MUST remain on disk", store.journalFile.exists())
+                assertTrue("Stale backup remains on disk awaiting cleanup", store.backupJournalFile.exists())
+
+                val readAfterFailure = store.readJournalClassified() as RestoreJournalReadResult.Valid
+                assertFalse(readAfterFailure.recoveredFromBackup)
+                assertEquals("Terminal COMMITTED primary MUST win over stale backup", RestoreActivationState.COMMITTED, readAfterFailure.journal.state)
+
+                // Once transient FS issue resolves, clearJournal removes backup first then primary cleanly
+                failBackupDelete.set(false)
+                store.clearJournal()
+                assertFalse(store.backupJournalFile.exists())
+                assertFalse(store.journalFile.exists())
+                assertFalse(store.promoteGuardFile.exists())
+                assertTrue(store.readJournalClassified() is RestoreJournalReadResult.Absent)
+            }
+        }
+
+    // 26. Primary corrupt dengan backup valid mengikuti kebijakan recovery aman (guard & last_result)
+    @Test
+    fun `26 corrupt primary with valid backup recovers only with matching promote guard and never contradicts terminal result`(): Unit =
+        runBlocking {
+            withTimeout(15_000L) {
+                val delegateOps = DefaultJournalFileOps()
+
+                // Subcase A: Corrupt primary + valid backup WITHOUT matching promote guard -> FAIL CLOSED (Corrupt)
+                val wsA = createWorkDir("h26_unguarded_bak_")
+                val storeA = PendingRestoreJournalStore(wsA)
+                val staleBackup = sampleJournal("rst-26a", RestoreActivationState.AWAITING_STARTUP_HEALTH_CHECK, 100L)
+                storeA.journalFile.writeText("{ corrupted_primary", Charsets.UTF_8)
+                writeRawJournalEnvelope(storeA.backupJournalFile, staleBackup)
+                val readA = storeA.readJournalClassified()
+                assertTrue("Unguarded backup MUST fail closed as Corrupt, got $readA", readA is RestoreJournalReadResult.Corrupt)
+                assertTrue(storeA.journalFile.exists())
+                assertTrue(storeA.backupJournalFile.exists())
+
+                // Subcase B: Corrupt primary + valid backup WITH matching guard BUT contradicting SUCCEEDED last_result -> FAIL CLOSED
+                val wsB = createWorkDir("h26_contradicting_result_")
+                val failMidWriteB = AtomicBoolean(false)
+                val storeB = PendingRestoreJournalStore(
+                    workspaceDir = wsB,
+                    fileOps = object : JournalFileOps {
+                        override fun syncOutput(out: FileOutputStream) = delegateOps.syncOutput(out)
+                        override fun atomicMove(source: File, target: File) {
+                            throw AtomicMoveNotSupportedException(source.path, target.path, "Non-atomic FS")
+                        }
+                        override fun copyFileSynced(source: File, target: File) {
+                            if (failMidWriteB.get() && target.name == PendingRestoreJournalStore.JOURNAL_FILE_NAME) {
+                                target.writeText("{ truncated_mid_write", Charsets.UTF_8)
+                                throw IOException("Simulated crash mid overwrite")
+                            }
+                            delegateOps.copyFileSynced(source, target)
+                        }
+                    }
+                )
+                val jB1 = sampleJournal("rst-26b", RestoreActivationState.AWAITING_STARTUP_HEALTH_CHECK, 100L)
+                storeB.writeJournalAtomically(jB1)
+                failMidWriteB.set(true)
+                try {
+                    storeB.writeJournalAtomically(jB1.copy(state = RestoreActivationState.COMMITTED, updatedAtUtcMillis = 200L))
+                } catch (_: IOException) {
+                }
+                assertTrue(storeB.promoteGuardFile.exists())
+                storeB.writeLastResultAtomically(
+                    PostStartupRestoreOutcome(
+                        restoreId = jB1.restoreId,
+                        backupId = jB1.backupId,
+                        status = PostStartupRestoreOutcomeStatus.SUCCEEDED,
+                        businessName = jB1.businessName,
+                        sourceSchemaVersion = 15,
+                        targetSchemaVersion = 15,
+                        attachmentCount = 0,
+                        backupCreatedAtUtcMillis = jB1.backupCreatedAtUtcMillis,
+                        completedAtUtcMillis = 200L,
+                        message = "Succeeded"
+                    )
+                )
+                val readB = storeB.readJournalClassified()
+                assertTrue("Backup contradicting SUCCEEDED outcome MUST fail closed as Corrupt, got $readB", readB is RestoreJournalReadResult.Corrupt)
+
+                // Subcase C: Corrupt primary + valid backup WITH matching guard and NO contradicting terminal outcome -> safe recovery + self-heal
+                val wsC = createWorkDir("h26_verified_guard_recovery_")
+                val failMidWriteC = AtomicBoolean(false)
+                val storeC = PendingRestoreJournalStore(
+                    workspaceDir = wsC,
+                    fileOps = object : JournalFileOps {
+                        override fun syncOutput(out: FileOutputStream) = delegateOps.syncOutput(out)
+                        override fun atomicMove(source: File, target: File) {
+                            throw AtomicMoveNotSupportedException(source.path, target.path, "Non-atomic FS")
+                        }
+                        override fun copyFileSynced(source: File, target: File) {
+                            if (failMidWriteC.get() && target.name == PendingRestoreJournalStore.JOURNAL_FILE_NAME) {
+                                target.writeText("{ truncated_mid_write", Charsets.UTF_8)
+                                throw IOException("Simulated crash mid overwrite")
+                            }
+                            delegateOps.copyFileSynced(source, target)
+                        }
+                    }
+                )
+                val jC1 = sampleJournal("rst-26c", RestoreActivationState.STAGED_AWAITING_COLD_START, 100L)
+                storeC.writeJournalAtomically(jC1)
+                failMidWriteC.set(true)
+                try {
+                    storeC.writeJournalAtomically(jC1.copy(state = RestoreActivationState.MOVING_ACTIVE_TO_ROLLBACK, updatedAtUtcMillis = 200L))
+                } catch (_: IOException) {
+                }
+                val readC = storeC.readJournalClassified() as RestoreJournalReadResult.Valid
+                assertTrue(readC.recoveredFromBackup)
+                assertEquals(jC1, readC.journal)
+
+                // Self-heal once filesystem write recovers
+                failMidWriteC.set(false)
+                storeC.writeJournalAtomically(readC.journal)
+                assertFalse(storeC.backupJournalFile.exists())
+                assertFalse(storeC.promoteGuardFile.exists())
+                val healed = storeC.readJournalClassified() as RestoreJournalReadResult.Valid
+                assertFalse(healed.recoveredFromBackup)
+                assertEquals(jC1, healed.journal)
+            }
+        }
+
+    // -------------------------------------------------------------------------
     // Helpers
     // -------------------------------------------------------------------------
+
+    private fun writeRawJournalEnvelope(file: File, journal: RestoreActivationJournal) {
+        file.parentFile?.mkdirs()
+        val payloadJson = journal.toJsonString()
+        val sha = java.security.MessageDigest.getInstance("SHA-256")
+            .digest(payloadJson.toByteArray(Charsets.UTF_8))
+            .joinToString("") { "%02x".format(it) }
+        val envelope = org.json.JSONObject().apply {
+            put("envelopeVersion", 2)
+            put("checksumSha256", sha)
+            put("payloadJson", payloadJson)
+        }.toString(2)
+        file.writeText(envelope, Charsets.UTF_8)
+    }
 
     private fun sampleJournal(
         restoreId: String,

@@ -308,6 +308,23 @@ class ColdStartRestoreActivationManager(
             journalStore.writeJournalAtomically(committedJournal)
             committedOutcome to committedJournal
         } catch (e: Exception) {
+            val persisted = (journalStore.readJournalClassified() as? RestoreJournalReadResult.Valid)?.journal
+            if (persisted?.state == RestoreActivationState.COMMITTED) {
+                val existingOutcome = journalStore.readLastResultOrNull() ?: PostStartupRestoreOutcome(
+                    restoreId = persisted.restoreId,
+                    backupId = persisted.backupId,
+                    status = PostStartupRestoreOutcomeStatus.SUCCEEDED,
+                    businessName = persisted.businessName,
+                    sourceSchemaVersion = persisted.sourceSchemaVersion,
+                    targetSchemaVersion = persisted.targetSchemaVersion,
+                    attachmentCount = persisted.attachmentCount,
+                    backupCreatedAtUtcMillis = persisted.backupCreatedAtUtcMillis,
+                    completedAtUtcMillis = clock(),
+                    message = "Data usaha '${persisted.businessName}' berhasil dipulihkan."
+                )
+                return StartupHealthCheckResult.Committed(existingOutcome)
+            }
+
             val failReason =
                 "Pemeriksaan kesehatan startup pasca-restore gagal (${e.message ?: "error"}); rollback otomatis dijadwalkan saat aplikasi dibuka ulang."
             if (wroteSucceededOutcome) {
@@ -503,6 +520,23 @@ class ColdStartRestoreActivationManager(
             journalStore.writeJournalAtomically(terminalJournal)
             outcome to terminalJournal
         } catch (e: Exception) {
+            val persisted = (journalStore.readJournalClassified() as? RestoreJournalReadResult.Valid)?.journal
+            if (persisted?.state == RestoreActivationState.ROLLED_BACK) {
+                val existingOutcome = journalStore.readLastResultOrNull() ?: PostStartupRestoreOutcome(
+                    restoreId = persisted.restoreId,
+                    backupId = persisted.backupId,
+                    status = PostStartupRestoreOutcomeStatus.ROLLED_BACK,
+                    businessName = persisted.businessName,
+                    sourceSchemaVersion = persisted.sourceSchemaVersion,
+                    targetSchemaVersion = persisted.targetSchemaVersion,
+                    attachmentCount = persisted.attachmentCount,
+                    backupCreatedAtUtcMillis = persisted.backupCreatedAtUtcMillis,
+                    completedAtUtcMillis = clock(),
+                    message = reasonMessage
+                )
+                return ColdStartActivationOutcome.RolledBack(existingOutcome)
+            }
+
             val failedOutcome = PostStartupRestoreOutcome(
                 restoreId = journal.restoreId,
                 backupId = journal.backupId,
@@ -661,6 +695,23 @@ class ColdStartRestoreActivationManager(
             journalStore.writeJournalAtomically(terminalJournal)
             outcome to terminalJournal
         } catch (rollbackErr: Exception) {
+            val persisted = (journalStore.readJournalClassified() as? RestoreJournalReadResult.Valid)?.journal
+            if (persisted?.state == RestoreActivationState.ROLLED_BACK) {
+                val existingOutcome = journalStore.readLastResultOrNull() ?: PostStartupRestoreOutcome(
+                    restoreId = persisted.restoreId,
+                    backupId = persisted.backupId,
+                    status = PostStartupRestoreOutcomeStatus.ROLLED_BACK,
+                    businessName = persisted.businessName,
+                    sourceSchemaVersion = persisted.sourceSchemaVersion,
+                    targetSchemaVersion = persisted.targetSchemaVersion,
+                    attachmentCount = persisted.attachmentCount,
+                    backupCreatedAtUtcMillis = persisted.backupCreatedAtUtcMillis,
+                    completedAtUtcMillis = clock(),
+                    message = reasonMessage
+                )
+                return ColdStartActivationOutcome.RolledBack(existingOutcome)
+            }
+
             val outcome = PostStartupRestoreOutcome(
                 restoreId = journal.restoreId,
                 backupId = journal.backupId,

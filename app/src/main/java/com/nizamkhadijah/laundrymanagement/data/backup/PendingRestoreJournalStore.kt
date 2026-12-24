@@ -21,6 +21,7 @@ interface JournalFileOps {
     fun syncOutput(out: FileOutputStream)
     fun atomicMove(source: File, target: File)
     fun copyFileSynced(source: File, target: File)
+    fun deleteFile(file: File): Boolean = file.delete()
 }
 
 class DefaultJournalFileOps : JournalFileOps {
@@ -82,8 +83,9 @@ class DefaultJournalFileOps : JournalFileOps {
  *
  * Writes `journal.json` inside an integrity-checked SHA-256 envelope using temp file + `fd.sync()` +
  * `Files.move(..., ATOMIC_MOVE, REPLACE_EXISTING)`. If `ATOMIC_MOVE` is unsupported, uses a verified
- * backup-generation fallback (`journal.bak.json`) so any write or `fd.sync()` failure preserves the
- * previous valid journal intact without falsely claiming atomic move.
+ * backup-generation fallback (`journal.bak.json` + `.journal.promote.guard`) so any write or `fd.sync()`
+ * failure preserves the immediate predecessor journal without allowing stale backups to resurrect
+ * over terminal states or failing silently during `clearJournal()`.
  * Never persists passwords, encryption keys, or SAF URIs.
  */
 class PendingRestoreJournalStore(
@@ -94,13 +96,21 @@ class PendingRestoreJournalStore(
     val rollbackRootDir: File = File(workspaceDir, ROLLBACK_DIR_NAME)
     val journalFile: File = File(workspaceDir, JOURNAL_FILE_NAME)
     val backupJournalFile: File = File(workspaceDir, JOURNAL_BACKUP_FILE_NAME)
+    val promoteGuardFile: File = File(workspaceDir, JOURNAL_PROMOTE_GUARD_FILE_NAME)
     val lastResultFile: File = File(workspaceDir, LAST_RESULT_FILE_NAME)
 
     /**
      * Classifies persisted journal state explicitly into [RestoreJournalReadResult.Absent],
      * [RestoreJournalReadResult.Valid], or [RestoreJournalReadResult.Corrupt].
      *
-     * Never silently maps corruption/truncation to [RestoreJournalReadResult.Absent].
+     * Rules:
+     * - Valid terminal primary (`COMMITTED` / `ROLLED_BACK`) ALWAYS takes priority over a stale
+     *   non-terminal backup (`journal.bak.json`), unless both are conflicting terminal states.
+     * - Corrupt or missing primary NEVER automatically resurrects `journal.bak.json` unless a
+     *   verified in-flight promotion guard matches `journal.bak.json` AND does not contradict
+     *   any terminal `last_result.json`.
+     * - Ambiguous or inconsistent combinations fail closed as [RestoreJournalReadResult.Corrupt]
+     *   and preserve all journal files untouched.
      */
     fun readJournalClassified(): RestoreJournalReadResult {
         val primaryExists = journalFile.exists()
@@ -113,10 +123,23 @@ class PendingRestoreJournalStore(
         if (primaryExists) {
             when (val primaryCheck = inspectJournalFile(journalFile)) {
                 is FileParseResult.Valid -> {
-                    return RestoreJournalReadResult.Valid(
-                        journal = primaryCheck.journal,
-                        recoveredFromBackup = false
-                    )
+                    val primary = primaryCheck.journal
+                    if (!backupExists) {
+                        return RestoreJournalReadResult.Valid(
+                            journal = primary,
+                            recoveredFromBackup = false
+                        )
+                    }
+                    return when (val backupCheck = inspectJournalFile(backupJournalFile)) {
+                        is FileParseResult.Invalid -> RestoreJournalReadResult.Valid(
+                            journal = primary,
+                            recoveredFromBackup = false
+                        )
+                        is FileParseResult.Valid -> classifyValidPrimaryAndValidBackup(
+                            primary = primary,
+                            backup = backupCheck.journal
+                        )
+                    }
                 }
                 is FileParseResult.Invalid -> {
                     if (!backupExists) {
@@ -127,30 +150,32 @@ class PendingRestoreJournalStore(
                         )
                     }
                     return when (val backupCheck = inspectJournalFile(backupJournalFile)) {
-                        is FileParseResult.Valid -> RestoreJournalReadResult.Valid(
-                            journal = backupCheck.journal,
-                            recoveredFromBackup = true
-                        )
                         is FileParseResult.Invalid -> RestoreJournalReadResult.Corrupt(
                             reason = "Jurnal utama (${primaryCheck.reason}) dan cadangan jurnal (${backupCheck.reason}) keduanya rusak.",
                             corruptedPrimary = true,
                             corruptedBackup = true
+                        )
+                        is FileParseResult.Valid -> evaluateBackupRecovery(
+                            backup = backupCheck.journal,
+                            primaryFailureReason = primaryCheck.reason,
+                            corruptedPrimary = true
                         )
                     }
                 }
             }
         }
 
-        // Primary missing while verified generation backup exists (e.g. interruption during non-atomic promote)
+        // Primary missing while backup exists: NEVER resurrect stale backup unless verified in-flight guard matches.
         return when (val backupCheck = inspectJournalFile(backupJournalFile)) {
-            is FileParseResult.Valid -> RestoreJournalReadResult.Valid(
-                journal = backupCheck.journal,
-                recoveredFromBackup = true
-            )
             is FileParseResult.Invalid -> RestoreJournalReadResult.Corrupt(
                 reason = "File cadangan jurnal restore rusak (${backupCheck.reason}).",
                 corruptedPrimary = false,
                 corruptedBackup = true
+            )
+            is FileParseResult.Valid -> evaluateBackupRecovery(
+                backup = backupCheck.journal,
+                primaryFailureReason = "file jurnal utama tidak ada",
+                corruptedPrimary = false
             )
         }
     }
@@ -185,9 +210,8 @@ class PendingRestoreJournalStore(
             try {
                 fileOps.atomicMove(tempFile, journalFile)
                 syncDirectoryBestEffort(parent)
-                if (backupJournalFile.exists()) {
-                    backupJournalFile.delete()
-                }
+                deleteFileVerifiedIfExists(backupJournalFile)
+                deleteFileVerifiedIfExists(promoteGuardFile)
             } catch (_: AtomicMoveNotSupportedException) {
                 promoteJournalWithVerifiedBackupFallback(
                     tempFile = tempFile,
@@ -202,18 +226,51 @@ class PendingRestoreJournalStore(
         }
     }
 
+    /**
+     * Strictly removes `journal.bak.json` BEFORE `journal.json` and verifies filesystem absence after
+     * every deletion. If removing `journal.bak.json` fails, aborts immediately leaving `journal.json`
+     * intact and throws [IOException] so callers never assume cleanup succeeded.
+     */
     fun clearJournal() {
-        if (journalFile.exists()) {
-            journalFile.delete()
-        }
-        if (backupJournalFile.exists()) {
-            backupJournalFile.delete()
-        }
-        workspaceDir.listFiles()?.forEach { file ->
-            if (file.isFile && file.name.startsWith(".tmp.${JOURNAL_FILE_NAME}.")) {
-                file.delete()
+        val backupPresent = backupJournalFile.exists()
+        val primaryPresent = journalFile.exists()
+
+        if (backupPresent) {
+            val backupDeleted = fileOps.deleteFile(backupJournalFile)
+            if (!backupDeleted || backupJournalFile.exists()) {
+                throw IOException(
+                    "Gagal menghapus file cadangan jurnal (${backupJournalFile.name}); jurnal utama dipertahankan untuk mencegah kebangkitan state usang."
+                )
             }
         }
+
+        // Extra defense-in-depth: confirm backup is absent on filesystem before deleting primary.
+        if (backupJournalFile.exists()) {
+            throw IOException("File cadangan jurnal (${backupJournalFile.name}) masih ada; penghapusan jurnal utama dibatalkan.")
+        }
+
+        if (primaryPresent || journalFile.exists()) {
+            val primaryDeleted = fileOps.deleteFile(journalFile)
+            if (!primaryDeleted || journalFile.exists()) {
+                throw IOException("Gagal menghapus file jurnal utama (${journalFile.name}).")
+            }
+        }
+
+        if (promoteGuardFile.exists()) {
+            deleteFileVerifiedIfExists(promoteGuardFile)
+        }
+
+        workspaceDir.listFiles()?.forEach { file ->
+            if (file.isFile && (
+                    file.name.startsWith(".tmp.${JOURNAL_FILE_NAME}.") ||
+                        file.name.startsWith(".tmp.${JOURNAL_BACKUP_FILE_NAME}.") ||
+                        file.name.startsWith(".tmp.${JOURNAL_PROMOTE_GUARD_FILE_NAME}.")
+                    )
+            ) {
+                fileOps.deleteFile(file)
+            }
+        }
+        syncDirectoryBestEffort(workspaceDir)
     }
 
     fun readLastResultOrNull(): PostStartupRestoreOutcome? {
@@ -263,8 +320,11 @@ class PendingRestoreJournalStore(
         expectedJournal: RestoreActivationJournal,
         parentDir: File
     ) {
-        // 1. If a valid primary journal currently exists, save & verify it into journal.bak.json first.
-        if (journalFile.exists()) {
+        val primaryExists = journalFile.exists()
+        val backupExists = backupJournalFile.exists()
+
+        // 1. Protect valid predecessor into journal.bak.json + write verified promotion guard.
+        if (primaryExists) {
             when (val existingCheck = inspectJournalFile(journalFile)) {
                 is FileParseResult.Valid -> {
                     val bakTmp = File(parentDir, ".tmp.${JOURNAL_BACKUP_FILE_NAME}.${System.nanoTime()}")
@@ -279,13 +339,32 @@ class PendingRestoreJournalStore(
                         if (persistedBak !is FileParseResult.Valid || persistedBak.journal != existingCheck.journal) {
                             throw IOException("Verifikasi file journal.bak.json sebelum pembaruan gagal.")
                         }
+                        writePromoteGuard(existingCheck.journal, expectedJournal)
                     } finally {
                         if (bakTmp.exists()) bakTmp.delete()
                     }
                 }
                 is FileParseResult.Invalid -> {
-                    throw IOException("Menolak menimpa jurnal yang sudah rusak (${existingCheck.reason}).")
+                    // Only allow self-healing a corrupt primary if it matches an explicit verified promotion backup!
+                    val verifiedRecovery = backupExists &&
+                        inspectJournalFile(backupJournalFile).let { bak ->
+                            bak is FileParseResult.Valid &&
+                                bak.journal == expectedJournal &&
+                                isGuardMatchingBackup(bak.journal)
+                        }
+                    if (!verifiedRecovery) {
+                        throw IOException("Menolak menimpa jurnal yang sudah rusak (${existingCheck.reason}).")
+                    }
                 }
+            }
+        } else if (backupExists) {
+            // Do not allow an unguarded orphan backup to linger beside a fresh write.
+            val bakCheck = inspectJournalFile(backupJournalFile)
+            val verifiedRecovery = bakCheck is FileParseResult.Valid &&
+                bakCheck.journal == expectedJournal &&
+                isGuardMatchingBackup(bakCheck.journal)
+            if (!verifiedRecovery) {
+                throw IOException("Cadangan jurnal usang ditemukan tanpa jurnal utama; menolak menulis di atas state ambigu.")
             }
         }
 
@@ -297,10 +376,167 @@ class PendingRestoreJournalStore(
         }
         syncDirectoryBestEffort(parentDir)
 
-        // 3. Only remove generation backup AFTER new primary journal is synced & verified.
-        if (backupJournalFile.exists()) {
-            backupJournalFile.delete()
+        // 3. Remove generation backup & guard ONLY AFTER new primary journal is synced & verified.
+        // Never ignore deletion failure.
+        deleteFileVerifiedIfExists(backupJournalFile)
+        deleteFileVerifiedIfExists(promoteGuardFile)
+        syncDirectoryBestEffort(parentDir)
+    }
+
+    private fun classifyValidPrimaryAndValidBackup(
+        primary: RestoreActivationJournal,
+        backup: RestoreActivationJournal
+    ): RestoreJournalReadResult {
+        val primaryTerminal = isTerminalState(primary.state)
+        val backupTerminal = isTerminalState(backup.state)
+
+        // Rule A: Valid terminal primary ALWAYS beats stale non-terminal backup.
+        if (primaryTerminal) {
+            if (backupTerminal &&
+                backup.restoreId == primary.restoreId &&
+                backup.state != primary.state
+            ) {
+                return RestoreJournalReadResult.Corrupt(
+                    reason = "Kombinasi state terminal jurnal bertentangan antara ${primary.state} dan ${backup.state}.",
+                    corruptedPrimary = true,
+                    corruptedBackup = true
+                )
+            }
+            return RestoreJournalReadResult.Valid(
+                journal = primary,
+                recoveredFromBackup = false
+            )
         }
+
+        // Rule B: Non-terminal primary CANNOT override a terminal backup (impossible state regression).
+        if (backupTerminal &&
+            (backup.restoreId == primary.restoreId || backup.updatedAtUtcMillis >= primary.updatedAtUtcMillis)
+        ) {
+            return RestoreJournalReadResult.Corrupt(
+                reason = "Kombinasi state ambigu: jurnal utama non-terminal (${primary.state}) ditemukan bersama cadangan terminal (${backup.state}).",
+                corruptedPrimary = true,
+                corruptedBackup = false
+            )
+        }
+
+        // Rule C: Two valid non-terminal journals for different restoreIds is ambiguous.
+        if (backup.restoreId != primary.restoreId) {
+            return RestoreJournalReadResult.Corrupt(
+                reason = "Kombinasi jurnal ambigu dari restoreId berbeda (${primary.restoreId} vs ${backup.restoreId}).",
+                corruptedPrimary = true,
+                corruptedBackup = false
+            )
+        }
+
+        // Rule D: Within same restoreId, primary must not regress relative to backup.
+        if (stateRank(primary.state) < stateRank(backup.state) ||
+            primary.updatedAtUtcMillis < backup.updatedAtUtcMillis
+        ) {
+            return RestoreJournalReadResult.Corrupt(
+                reason = "Jurnal utama (${primary.state}) lebih lama daripada cadangan (${backup.state}).",
+                corruptedPrimary = true,
+                corruptedBackup = false
+            )
+        }
+
+        return RestoreJournalReadResult.Valid(
+            journal = primary,
+            recoveredFromBackup = false
+        )
+    }
+
+    private fun evaluateBackupRecovery(
+        backup: RestoreActivationJournal,
+        primaryFailureReason: String,
+        corruptedPrimary: Boolean
+    ): RestoreJournalReadResult {
+        val lastResult = readLastResultOrNull()
+        val contradictsTerminalOutcome = !isTerminalState(backup.state) &&
+            lastResult != null &&
+            lastResult.restoreId == backup.restoreId &&
+            (lastResult.status == com.nizamkhadijah.laundrymanagement.domain.backup.PostStartupRestoreOutcomeStatus.SUCCEEDED ||
+                lastResult.status == com.nizamkhadijah.laundrymanagement.domain.backup.PostStartupRestoreOutcomeStatus.ROLLED_BACK)
+
+        if (contradictsTerminalOutcome) {
+            return RestoreJournalReadResult.Corrupt(
+                reason = "Jurnal utama rusak ($primaryFailureReason) dan cadangan jurnal (${backup.state}) bertentangan dengan hasil terminal ${lastResult?.status}.",
+                corruptedPrimary = corruptedPrimary,
+                corruptedBackup = false
+            )
+        }
+
+        // Do NOT automatically pick journal.bak.json just because journal.json failed to read:
+        // require an explicit verified in-flight non-atomic promotion guard matching backup!
+        if (!isGuardMatchingBackup(backup)) {
+            return RestoreJournalReadResult.Corrupt(
+                reason = "Jurnal aktivasi restore bermasalah ($primaryFailureReason) dan cadangan jurnal tidak memiliki guard transisi terverifikasi; pemulihan diblokir secara aman.",
+                corruptedPrimary = corruptedPrimary,
+                corruptedBackup = false
+            )
+        }
+
+        return RestoreJournalReadResult.Valid(
+            journal = backup,
+            recoveredFromBackup = true
+        )
+    }
+
+    private fun writePromoteGuard(
+        previous: RestoreActivationJournal,
+        next: RestoreActivationJournal
+    ) {
+        val guardJson = JSONObject().apply {
+            put("guardVersion", 1)
+            put("backupRestoreId", previous.restoreId)
+            put("backupState", previous.state.name)
+            put("backupUpdatedAtUtcMillis", previous.updatedAtUtcMillis)
+            put("backupFileSha256", sha256FileHex(backupJournalFile))
+            put("targetRestoreId", next.restoreId)
+            put("targetState", next.state.name)
+        }.toString(2)
+        writeFileWithStrictSync(promoteGuardFile, guardJson)
+    }
+
+    private fun isGuardMatchingBackup(backup: RestoreActivationJournal): Boolean {
+        if (!promoteGuardFile.isFile || !backupJournalFile.isFile) return false
+        return try {
+            val trimmed = promoteGuardFile.readText(Charsets.UTF_8).trim()
+            val tokener = JSONTokener(trimmed)
+            val obj = tokener.nextValue() as? JSONObject ?: return false
+            if (tokener.more()) return false
+            if (obj.optInt("guardVersion", -1) != 1) return false
+            if (obj.optString("backupRestoreId", "") != backup.restoreId) return false
+            if (obj.optString("backupState", "") != backup.state.name) return false
+            if (obj.optLong("backupUpdatedAtUtcMillis", Long.MIN_VALUE) != backup.updatedAtUtcMillis) return false
+            val expectedSha = obj.optString("backupFileSha256", "")
+            expectedSha.isNotBlank() && expectedSha == sha256FileHex(backupJournalFile)
+        } catch (_: Throwable) {
+            false
+        }
+    }
+
+    private fun deleteFileVerifiedIfExists(file: File) {
+        if (!file.exists()) return
+        val deleted = fileOps.deleteFile(file)
+        if (!deleted || file.exists()) {
+            throw IOException("Gagal menghapus file '${file.name}' secara terverifikasi dari filesystem.")
+        }
+    }
+
+    private fun isTerminalState(state: com.nizamkhadijah.laundrymanagement.domain.backup.RestoreActivationState): Boolean {
+        return state == com.nizamkhadijah.laundrymanagement.domain.backup.RestoreActivationState.COMMITTED ||
+            state == com.nizamkhadijah.laundrymanagement.domain.backup.RestoreActivationState.ROLLED_BACK
+    }
+
+    private fun stateRank(state: com.nizamkhadijah.laundrymanagement.domain.backup.RestoreActivationState): Int = when (state) {
+        com.nizamkhadijah.laundrymanagement.domain.backup.RestoreActivationState.STAGED_AWAITING_COLD_START -> 0
+        com.nizamkhadijah.laundrymanagement.domain.backup.RestoreActivationState.MOVING_ACTIVE_TO_ROLLBACK -> 1
+        com.nizamkhadijah.laundrymanagement.domain.backup.RestoreActivationState.ACTIVE_BACKED_UP -> 2
+        com.nizamkhadijah.laundrymanagement.domain.backup.RestoreActivationState.ACTIVATING_STAGED_DATA -> 3
+        com.nizamkhadijah.laundrymanagement.domain.backup.RestoreActivationState.AWAITING_STARTUP_HEALTH_CHECK -> 4
+        com.nizamkhadijah.laundrymanagement.domain.backup.RestoreActivationState.ROLLING_BACK -> 5
+        com.nizamkhadijah.laundrymanagement.domain.backup.RestoreActivationState.COMMITTED,
+        com.nizamkhadijah.laundrymanagement.domain.backup.RestoreActivationState.ROLLED_BACK -> 6
     }
 
     private fun writeFileWithStrictSync(targetFile: File, content: String) {
@@ -400,12 +636,26 @@ class PendingRestoreJournalStore(
         return digest.digest(text.toByteArray(Charsets.UTF_8)).toLowerHex()
     }
 
+    private fun sha256FileHex(file: File): String {
+        val digest = MessageDigest.getInstance("SHA-256")
+        val buffer = ByteArray(16 * 1024)
+        FileInputStream(file).use { input ->
+            while (true) {
+                val read = input.read(buffer)
+                if (read < 0) break
+                if (read > 0) digest.update(buffer, 0, read)
+            }
+        }
+        return digest.digest().toLowerHex()
+    }
+
     companion object {
         const val DEFAULT_WORKSPACE_DIR_NAME = "zamira_restore_workspace"
         const val CANDIDATES_DIR_NAME = "candidates"
         const val ROLLBACK_DIR_NAME = "rollback"
         const val JOURNAL_FILE_NAME = "journal.json"
         const val JOURNAL_BACKUP_FILE_NAME = "journal.bak.json"
+        const val JOURNAL_PROMOTE_GUARD_FILE_NAME = ".journal.promote.guard"
         const val LAST_RESULT_FILE_NAME = "last_result.json"
 
         private const val ENVELOPE_VERSION = 2
