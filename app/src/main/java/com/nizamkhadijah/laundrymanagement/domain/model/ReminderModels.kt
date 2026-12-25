@@ -147,6 +147,79 @@ object ReminderTargetEntityTypes {
     const val ORDER_DELIVERY = "ORDER_DELIVERY"
 }
 
+/**
+ * Single domain source of truth for valid [ReminderTargetType] and [ReminderTriggerType]
+ * combinations based strictly on timestamp/status columns that actually exist in Room schema v16.
+ *
+ * Note on [ReminderTargetType.PAYMENT]:
+ * The `payments` table has `received_at` and `payment_status`, and NO `due_date`/`scheduled_at`
+ * column. Therefore `BEFORE_DUE` and `SCHEDULED` are rejected. `STATUS_BASED` is the primary
+ * trigger for pending confirmations; `AFTER_DUE` remains permitted solely for compatibility with
+ * the already-seeded default rule `PAYMENT_PENDING_FOLLOWUP` (evaluated as elapsed delay since
+ * `received_at` while `PENDING`, never surfaced as a due date).
+ */
+object ReminderRuleCompatibility {
+    private val supportedByTarget: Map<ReminderTargetType, List<ReminderTriggerType>> = mapOf(
+        ReminderTargetType.ORDER to listOf(
+            ReminderTriggerType.BEFORE_DUE,
+            ReminderTriggerType.AFTER_DUE,
+            ReminderTriggerType.STATUS_BASED,
+            ReminderTriggerType.SCHEDULED
+        ),
+        ReminderTargetType.PAYMENT to listOf(
+            ReminderTriggerType.STATUS_BASED,
+            ReminderTriggerType.AFTER_DUE
+        ),
+        ReminderTargetType.PICKUP to listOf(
+            ReminderTriggerType.STATUS_BASED
+        ),
+        ReminderTargetType.DELIVERY to listOf(
+            ReminderTriggerType.BEFORE_DUE,
+            ReminderTriggerType.AFTER_DUE,
+            ReminderTriggerType.SCHEDULED
+        ),
+        ReminderTargetType.OTHER to listOf(
+            ReminderTriggerType.BEFORE_DUE,
+            ReminderTriggerType.AFTER_DUE,
+            ReminderTriggerType.SCHEDULED,
+            ReminderTriggerType.STATUS_BASED
+        )
+    )
+
+    fun supportedTriggers(targetType: ReminderTargetType): List<ReminderTriggerType> =
+        supportedByTarget[targetType].orEmpty()
+
+    fun isSupported(targetType: ReminderTargetType, triggerType: ReminderTriggerType): Boolean =
+        supportedByTarget[targetType]?.contains(triggerType) == true
+
+    fun defaultTrigger(targetType: ReminderTargetType): ReminderTriggerType =
+        when (targetType) {
+            ReminderTargetType.ORDER -> ReminderTriggerType.AFTER_DUE
+            ReminderTargetType.PAYMENT -> ReminderTriggerType.STATUS_BASED
+            ReminderTargetType.PICKUP -> ReminderTriggerType.STATUS_BASED
+            ReminderTargetType.DELIVERY -> ReminderTriggerType.SCHEDULED
+            ReminderTargetType.OTHER -> ReminderTriggerType.AFTER_DUE
+        }
+
+    fun validationError(
+        targetType: ReminderTargetType,
+        triggerType: ReminderTriggerType
+    ): String? {
+        if (isSupported(targetType, triggerType)) return null
+        val allowedLabel = supportedTriggers(targetType).joinToString(", ") { it.name }
+        return when (targetType) {
+            ReminderTargetType.PAYMENT ->
+                "Pemicu ${triggerType.name} tidak didukung untuk target PAYMENT karena pembayaran tidak memiliki tanggal jatuh tempo/jadwal. Gunakan: $allowedLabel."
+            ReminderTargetType.PICKUP ->
+                "Pemicu ${triggerType.name} tidak didukung untuk target PICKUP karena pengambilan dievaluasi berdasarkan status siap diambil dan waktu selesai aktual. Gunakan: $allowedLabel."
+            ReminderTargetType.DELIVERY ->
+                "Pemicu ${triggerType.name} tidak didukung untuk target DELIVERY karena pengantaran dievaluasi berdasarkan target waktu (dueAt) tindak lanjut pengiriman. Gunakan: $allowedLabel."
+            else ->
+                "Kombinasi target ${targetType.name} dan pemicu ${triggerType.name} tidak didukung. Gunakan: $allowedLabel."
+        }
+    }
+}
+
 object DefaultReminderRules {
     data class Spec(
         val ruleCode: String,

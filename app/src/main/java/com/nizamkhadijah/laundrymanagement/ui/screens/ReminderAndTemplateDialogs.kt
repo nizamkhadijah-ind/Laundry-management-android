@@ -43,6 +43,7 @@ import com.nizamkhadijah.laundrymanagement.domain.model.MessageTemplate
 import com.nizamkhadijah.laundrymanagement.domain.model.MessageTemplateStatus
 import com.nizamkhadijah.laundrymanagement.domain.model.MessageTemplateVariables
 import com.nizamkhadijah.laundrymanagement.domain.model.ReminderInstanceItem
+import com.nizamkhadijah.laundrymanagement.domain.model.ReminderRuleCompatibility
 import com.nizamkhadijah.laundrymanagement.domain.model.ReminderTargetType
 import com.nizamkhadijah.laundrymanagement.domain.model.ReminderTriggerType
 import com.nizamkhadijah.laundrymanagement.ui.components.StatusIndicator
@@ -227,18 +228,37 @@ internal fun ReminderRuleFormDialog(
                     }
                 }
                 Text("Jenis Pemicu", style = MaterialTheme.typography.labelLarge)
+                val supportedTriggers = ReminderRuleCompatibility.supportedTriggers(form.targetType)
                 FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
-                    ReminderTriggerType.entries.forEach { trigger ->
+                    supportedTriggers.forEach { trigger ->
                         FilterChip(
                             selected = form.triggerType == trigger,
                             onClick = { onUpdate { it.copy(triggerType = trigger) } },
                             label = { Text(trigger.name) },
-                            modifier = Modifier.minimumInteractiveComponentSize()
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .testTag("rule_trigger_${trigger.name.lowercase(Locale.ROOT)}")
                         )
                     }
+                }
+                val triggerBasisNote = when (form.targetType) {
+                    ReminderTargetType.PAYMENT ->
+                        "Pembayaran tidak memiliki tanggal jatuh tempo; pemicu dihitung dari waktu pembayaran diterima saat status masih PENDING."
+                    ReminderTargetType.PICKUP ->
+                        "Pengambilan hanya dievaluasi berdasarkan status siap diambil dan waktu selesai aktual."
+                    ReminderTargetType.DELIVERY ->
+                        "Pengantaran dievaluasi berdasarkan target waktu (dueAt) tindak lanjut pengiriman."
+                    else -> null
+                }
+                triggerBasisNote?.let { note ->
+                    Text(
+                        text = note,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                 }
                 OutlinedTextField(
                     value = form.delayMinutesText,

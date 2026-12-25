@@ -83,6 +83,22 @@ interface ReminderInstanceDao {
         """
         SELECT * FROM reminder_instances
         WHERE business_id = :businessId
+          AND status IN ('PENDING', 'SHOWN')
+          AND (:afterId = '' OR id > :afterId)
+        ORDER BY id ASC
+        LIMIT :limit
+        """
+    )
+    fun listActiveAfterIdSync(
+        businessId: String,
+        afterId: String,
+        limit: Int
+    ): List<ReminderInstanceEntity>
+
+    @Query(
+        """
+        SELECT * FROM reminder_instances
+        WHERE business_id = :businessId
           AND status = 'PENDING'
           AND scheduled_at <= :nowUtc
         ORDER BY scheduled_at ASC, id ASC
@@ -93,6 +109,24 @@ interface ReminderInstanceDao {
         businessId: String,
         nowUtc: Long,
         limit: Int = 50
+    ): List<ReminderInstanceEntity>
+
+    @Query(
+        """
+        SELECT * FROM reminder_instances
+        WHERE business_id = :businessId
+          AND status = 'PENDING'
+          AND scheduled_at <= :nowUtc
+          AND (:afterId = '' OR id > :afterId)
+        ORDER BY id ASC
+        LIMIT :limit
+        """
+    )
+    fun listDuePendingAfterIdSync(
+        businessId: String,
+        nowUtc: Long,
+        afterId: String,
+        limit: Int
     ): List<ReminderInstanceEntity>
 
     @Query(

@@ -22,6 +22,7 @@ import com.nizamkhadijah.laundrymanagement.domain.model.ReminderInstanceItem
 import com.nizamkhadijah.laundrymanagement.domain.model.ReminderInstanceStatus
 import com.nizamkhadijah.laundrymanagement.domain.model.ReminderQueryResult
 import com.nizamkhadijah.laundrymanagement.domain.model.ReminderRule
+import com.nizamkhadijah.laundrymanagement.domain.model.ReminderRuleCompatibility
 import com.nizamkhadijah.laundrymanagement.domain.model.ReminderRuleMutationResult
 import com.nizamkhadijah.laundrymanagement.domain.model.ReminderTargetType
 import com.nizamkhadijah.laundrymanagement.domain.model.ReminderTriggerType
@@ -445,7 +446,15 @@ class ReminderNotificationViewModel(
 
     fun updateRuleForm(transform: (ReminderRuleFormState) -> ReminderRuleFormState) {
         _uiState.update { state ->
-            state.ruleForm?.let { state.copy(ruleForm = transform(it).copy(errorMessage = null)) } ?: state
+            state.ruleForm?.let { current ->
+                val updated = transform(current)
+                val normalizedTrigger = if (ReminderRuleCompatibility.isSupported(updated.targetType, updated.triggerType)) {
+                    updated.triggerType
+                } else {
+                    ReminderRuleCompatibility.defaultTrigger(updated.targetType)
+                }
+                state.copy(ruleForm = updated.copy(triggerType = normalizedTrigger, errorMessage = null))
+            } ?: state
         }
     }
 
@@ -478,6 +487,12 @@ class ReminderNotificationViewModel(
         }
         if (form.maximumRepeatsText.isNotBlank() && (maxRepeats == null || maxRepeats <= 0)) {
             updateRuleForm { it.copy(errorMessage = "Maksimal ulang harus angka > 0.") }
+            return
+        }
+        ReminderRuleCompatibility.validationError(form.targetType, form.triggerType)?.let { err ->
+            _uiState.update { state ->
+                state.copy(ruleForm = state.ruleForm?.copy(errorMessage = err))
+            }
             return
         }
 

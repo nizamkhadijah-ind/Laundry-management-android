@@ -56,6 +56,22 @@ interface CustomerFollowUpDao {
         offset: Int
     ): List<CustomerFollowUpEntity>
 
+    @Query(
+        """
+        SELECT * FROM customer_follow_ups
+        WHERE business_id = :businessId
+          AND status = 'PENDING'
+          AND (:afterId = '' OR id > :afterId)
+        ORDER BY id ASC
+        LIMIT :limit
+        """
+    )
+    fun listPendingAfterIdSync(
+        businessId: String,
+        afterId: String,
+        limit: Int
+    ): List<CustomerFollowUpEntity>
+
     @Query("SELECT COUNT(*) FROM customer_follow_ups")
     suspend fun countAll(): Int
 }

@@ -213,6 +213,22 @@ abstract class OrderDao {
 
     @Query(
         """
+        SELECT * FROM orders
+        WHERE business_id = :businessId
+          AND order_status NOT IN ('HANDED_OVER', 'CANCELLED')
+          AND (:afterId = '' OR id > :afterId)
+        ORDER BY id ASC
+        LIMIT :limit
+        """
+    )
+    abstract fun listActiveForRemindersAfterIdSync(
+        businessId: String,
+        afterId: String,
+        limit: Int
+    ): List<OrderEntity>
+
+    @Query(
+        """
         SELECT * FROM order_items
         WHERE business_id = :businessId
           AND order_id = :orderId

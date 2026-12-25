@@ -24,4 +24,21 @@ interface ReceivableReadDao {
         """
     )
     fun listOpenByBusinessSync(businessId: String, limit: Int = 200): List<ReceivableEntity>
+
+    @Query(
+        """
+        SELECT * FROM receivables
+        WHERE business_id = :businessId
+          AND status IN ('OPEN', 'PARTIAL')
+          AND outstanding_amount > 0
+          AND (:afterId = '' OR id > :afterId)
+        ORDER BY id ASC
+        LIMIT :limit
+        """
+    )
+    fun listOpenAfterIdSync(
+        businessId: String,
+        afterId: String,
+        limit: Int
+    ): List<ReceivableEntity>
 }

@@ -217,15 +217,17 @@ class M603ReminderEngineAndWorkerTest {
         )
 
         val firstRun = engine.evaluateBusiness(f.bizId, dispatchLocalNotifications = true)
-        assertTrue("Expected instances created > 0", firstRun.createdCount >= 6)
-        assertTrue("Expected notifications created > 0", firstRun.notificationsCreated >= 6)
+        assertEquals(9, firstRun.createdCount)
+        assertEquals(8, firstRun.notificationsCreated)
 
         val allInstances = db.reminderInstanceDao().listFilteredPagedSync(f.bizId, null, null, 50, 0)
         assertTrue(allInstances.any { it.reminderRuleId == "r-ord-after" && it.targetOrderId == "ord-overdue" })
         assertTrue(allInstances.any { it.reminderRuleId == "r-ord-before" && it.targetOrderId == "ord-before" })
         assertTrue(allInstances.any { it.reminderRuleId == "r-pay-pend" && it.targetPaymentId == "pay-pend" })
         assertTrue(allInstances.any { it.reminderRuleId == "r-pickup" && it.targetEntityId == "ord-ready" })
-        assertTrue(allInstances.any { it.reminderRuleId == "r-deliv" && it.targetEntityId == "fu-deliv" })
+        // Free-text description containing "antar" must NEVER classify a SERVICE follow-up as DELIVERY.
+        assertTrue(allInstances.none { it.reminderRuleId == "r-deliv" && it.targetEntityId == "fu-deliv" })
+        assertTrue(allInstances.any { it.reminderRuleId == "r-other" && it.targetEntityId == "fu-deliv" })
         assertTrue(allInstances.any { it.reminderRuleId == "r-other" && it.targetEntityId == "rec-1" })
         assertTrue(allInstances.any { it.reminderRuleId == "r-other" && it.targetEntityId == "fu-other" })
 

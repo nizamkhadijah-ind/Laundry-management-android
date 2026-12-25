@@ -214,6 +214,22 @@ abstract class PaymentDao {
 
     @Query(
         """
+        SELECT * FROM payments
+        WHERE business_id = :businessId
+          AND payment_status = 'PENDING'
+          AND (:afterId = '' OR id > :afterId)
+        ORDER BY id ASC
+        LIMIT :limit
+        """
+    )
+    abstract fun listPendingAfterIdSync(
+        businessId: String,
+        afterId: String,
+        limit: Int
+    ): List<PaymentEntity>
+
+    @Query(
+        """
         SELECT COUNT(*) FROM payments
         WHERE business_id = :businessId
         """

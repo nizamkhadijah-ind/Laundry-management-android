@@ -21,6 +21,7 @@ import com.nizamkhadijah.laundrymanagement.domain.model.ReminderInstanceItem
 import com.nizamkhadijah.laundrymanagement.domain.model.ReminderInstanceStatus
 import com.nizamkhadijah.laundrymanagement.domain.model.ReminderQueryResult
 import com.nizamkhadijah.laundrymanagement.domain.model.ReminderRule
+import com.nizamkhadijah.laundrymanagement.domain.model.ReminderRuleCompatibility
 import com.nizamkhadijah.laundrymanagement.domain.model.ReminderRuleMutationResult
 import com.nizamkhadijah.laundrymanagement.domain.model.ReminderTargetEntityTypes
 import com.nizamkhadijah.laundrymanagement.domain.model.ReminderTargetType
@@ -87,6 +88,8 @@ class ReminderRepositoryImpl(
         val normalizedCode = ruleCode.trim().uppercase(Locale.ROOT).replace(Regex("[^A-Z0-9_]+"), "_")
         val trimmedName = ruleName.trim()
         validateRuleInput(targetBusinessId, normalizedCode, trimmedName, delayMinutes, repeatIntervalMinutes, maximumRepeats)
+            ?.let { return ReminderRuleMutationResult.InvalidInput(it) }
+        ReminderRuleCompatibility.validationError(targetType, triggerType)
             ?.let { return ReminderRuleMutationResult.InvalidInput(it) }
 
         return executeOwnerRuleMutation(targetBusinessId) { auth ->
@@ -161,6 +164,10 @@ class ReminderRepositoryImpl(
         return executeOwnerRuleMutation(targetBusinessId) { auth ->
             val existing = ruleDao.getByIdSync(auth.businessId, trimmedRuleId)
                 ?: return@executeOwnerRuleMutation ReminderRuleMutationResult.NotFound
+            val existingTargetType = runCatching { ReminderTargetType.fromStorage(existing.targetType) }.getOrNull()
+                ?: return@executeOwnerRuleMutation ReminderRuleMutationResult.InvalidInput("Target aturan tidak dikenali.")
+            ReminderRuleCompatibility.validationError(existingTargetType, triggerType)
+                ?.let { return@executeOwnerRuleMutation ReminderRuleMutationResult.InvalidInput(it) }
             val now = maxOf(utcTimeProvider(), existing.createdAt)
             val updated = existing.copy(
                 ruleName = trimmedName,
@@ -643,7 +650,7 @@ class ReminderRepositoryImpl(
                     paymentId = payment?.id,
                     paymentNumber = payment?.paymentNumber,
                     amountText = payment?.let { ReminderEvaluationEngine.formatRupiah(it.netReceivedAmount) },
-                    dueAtUtc = payment?.receivedAt,
+                    dueAtUtc = null,
                     deliveryAttempts = attempts
                 )
             }
