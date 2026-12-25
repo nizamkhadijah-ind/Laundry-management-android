@@ -1271,4 +1271,56 @@
     <string name="startup_recovery_retry_cta">Coba Pulihkan Ulang</string>
     <string name="startup_recovery_retrying_cta">Memulihkan Data…</string>
     <string name="startup_recovery_close_cta">Tutup Aplikasi</string>
+
+    <!-- M6-03 Pengingat Pelanggan, Notifikasi & Template WhatsApp -->
+    <string name="notification_channel_reminders_name">Pengingat Operasional</string>
+    <string name="notification_channel_reminders_desc">Notifikasi lokal untuk pesanan hampir jatuh tempo, terlambat, pembayaran tertunda, piutang, dan tindak lanjut.</string>
+
+    <string name="more_item_reminders_title">Pengingat &amp; Template WhatsApp</string>
+    <string name="more_item_reminders_desc">Pantau pengingat otomatis, notifikasi internal, template pesan, dan riwayat WhatsApp manual</string>
+    <string name="more_item_reminders_badge">Aktif</string>
+    <string name="cd_open_notifications">Buka pengingat dan notifikasi</string>
+
+    <string name="reminder_hub_title">Pengingat &amp; Komunikasi</string>
+    <string name="reminder_hub_subtitle">Pengingat lokal offline, notifikasi dalam aplikasi, dan WhatsApp manual</string>
+    <string name="reminder_hub_back_cd">Kembali dari pengingat dan komunikasi</string>
+    <string name="reminder_hub_refresh_cd">Evaluasi dan muat ulang pengingat</string>
+
+    <string name="reminder_tab_reminders">Pengingat</string>
+    <string name="reminder_tab_notifications">Notifikasi</string>
+    <string name="reminder_tab_templates">Template</string>
+    <string name="reminder_tab_history">Riwayat</string>
+
+    <string name="reminder_permission_banner_title">Izin Notifikasi Lokal Belum Aktif</string>
+    <string name="reminder_permission_banner_desc">Pengingat tetap tercatat di dalam aplikasi, namun notifikasi Android tidak dapat tampil sebelum izin diaktifkan.</string>
+    <string name="reminder_permission_banner_cta">Izinkan Notifikasi</string>
+
+    <string name="reminder_empty_title">Belum Ada Pengingat</string>
+    <string name="reminder_empty_desc">Tidak ada pesanan, pembayaran, piutang, atau tindak lanjut yang cocok dengan filter saat ini.</string>
+    <string name="reminder_notification_empty_title">Belum Ada Notifikasi</string>
+    <string name="reminder_notification_empty_desc">Notifikasi internal akan muncul otomatis saat pengingat jatuh tempo.</string>
+    <string name="reminder_template_empty_title">Belum Ada Template Pesan</string>
+    <string name="reminder_template_empty_desc">Pemilik usaha dapat menambahkan template WhatsApp operasional.</string>
+    <string name="reminder_history_empty_title">Belum Ada Riwayat Komunikasi</string>
+    <string name="reminder_history_empty_desc">Pesan WhatsApp yang disiapkan atau dibuka akan tercatat di sini beserta status konfirmasinya.</string>
+
+    <string name="reminder_action_evaluate_now">Evaluasi Sekarang</string>
+    <string name="reminder_action_mark_all_read">Tandai Semua Dibaca</string>
+    <string name="reminder_action_add_rule">Tambah Aturan</string>
+    <string name="reminder_action_add_template">Tambah Template</string>
+    <string name="reminder_action_load_more">Muat Lebih Banyak</string>
+    <string name="reminder_action_send_wa">WhatsApp</string>
+    <string name="reminder_action_complete">Selesai</string>
+    <string name="reminder_action_dismiss">Abaikan</string>
+    <string name="reminder_action_open_source">Lihat Sumber</string>
+    <string name="reminder_rules_section_title">Aturan Pengingat</string>
+    <string name="reminder_rules_owner_note">Hanya OWNER aktif yang dapat menambah, mengubah, atau menonaktifkan aturan pengingat dan template.</string>
+
+    <string name="wa_composer_title">Kirim Pesan WhatsApp Manual</string>
+    <string name="wa_composer_manual_notice">Aplikasi hanya membuka WhatsApp dengan draf pesan. Status terkirim hanya dicatat setelah Anda menekan Sudah Terkirim.</string>
+    <string name="wa_composer_confirm_sent">Sudah Terkirim</string>
+    <string name="wa_composer_cancel_send">Batalkan</string>
+    <string name="wa_composer_open_wa">Buka WhatsApp</string>
+    <string name="wa_composer_copy">Salin Pesan</string>
+    <string name="wa_composer_promotional_blocked">Pesan promosi dinonaktifkan sampai persetujuan pemasaran (consent) pelanggan tersedia.</string>
 </resources>

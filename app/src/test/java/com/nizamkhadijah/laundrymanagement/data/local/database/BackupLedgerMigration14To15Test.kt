@@ -82,7 +82,7 @@ class BackupLedgerMigration14To15Test {
         }
 
         val migratedRoom = Room.databaseBuilder(context, AppDatabase::class.java, migratedName)
-            .addMigrations(AppDatabase.MIGRATION_14_15)
+            .addMigrations(AppDatabase.MIGRATION_14_15, AppDatabase.MIGRATION_15_16)
             .addCallback(AppDatabase.constraintCallback)
             .allowMainThreadQueries()
             .build()
@@ -96,8 +96,8 @@ class BackupLedgerMigration14To15Test {
             val migDb = migratedRoom.openHelper.writableDatabase
             val freshDb = freshRoom.openHelper.writableDatabase
 
-            assertEquals(15, migDb.version)
-            assertEquals(15, freshDb.version)
+            assertEquals(AppDatabase.DATABASE_VERSION, migDb.version)
+            assertEquals(AppDatabase.DATABASE_VERSION, freshDb.version)
 
             // Existing data preserved
             migDb.query("SELECT business_name FROM businesses WHERE id = 'biz-m15'").use { c ->

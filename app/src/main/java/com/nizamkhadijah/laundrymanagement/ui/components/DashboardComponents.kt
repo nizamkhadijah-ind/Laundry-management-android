@@ -25,11 +25,15 @@ import androidx.compose.material.icons.outlined.AddCircleOutline
 import androidx.compose.material.icons.outlined.CloudDone
 import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material.icons.outlined.LocalLaundryService
+import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.Refresh
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -59,6 +63,8 @@ fun DashboardHeroHeader(
     offlineLabel: String,
     isCompactLandscape: Boolean,
     isTabletWidth: Boolean,
+    unreadNotificationCount: Int = 0,
+    onOpenNotifications: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val headerShape = RoundedCornerShape(bottomStart = 28.dp, bottomEnd = 28.dp)
@@ -130,7 +136,18 @@ fun DashboardHeroHeader(
                         horizontalAlignment = Alignment.End,
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        HeaderStatusPill(label = offlineLabel)
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            if (onOpenNotifications != null) {
+                                HeaderNotificationBell(
+                                    unreadCount = unreadNotificationCount,
+                                    onClick = onOpenNotifications
+                                )
+                            }
+                            HeaderStatusPill(label = offlineLabel)
+                        }
                         Text(
                             text = formattedDate,
                             style = MaterialTheme.typography.labelMedium,
@@ -156,7 +173,13 @@ fun DashboardHeroHeader(
                             appName = appName,
                             modifier = Modifier.weight(1f)
                         )
-                        Spacer(modifier = Modifier.size(10.dp))
+                        if (onOpenNotifications != null) {
+                            HeaderNotificationBell(
+                                unreadCount = unreadNotificationCount,
+                                onClick = onOpenNotifications
+                            )
+                        }
+                        Spacer(modifier = Modifier.size(6.dp))
                         HeaderStatusPill(label = offlineLabel)
                     }
 
@@ -222,6 +245,37 @@ private fun HeaderIdentityChip(
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )
+    }
+}
+
+@Composable
+private fun HeaderNotificationBell(
+    unreadCount: Int,
+    onClick: () -> Unit
+) {
+    IconButton(
+        onClick = onClick,
+        modifier = Modifier.testTag("home_notifications_bell_button")
+    ) {
+        BadgedBox(
+            badge = {
+                if (unreadCount > 0) {
+                    Badge {
+                        Text(
+                            text = if (unreadCount > 99) "99+" else unreadCount.toString(),
+                            maxLines = 1
+                        )
+                    }
+                }
+            }
+        ) {
+            Icon(
+                imageVector = Icons.Outlined.Notifications,
+                contentDescription = stringResource(R.string.cd_open_notifications),
+                tint = Color.White,
+                modifier = Modifier.size(22.dp)
+            )
+        }
     }
 }
 

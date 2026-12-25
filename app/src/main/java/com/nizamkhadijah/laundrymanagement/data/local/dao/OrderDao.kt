@@ -196,6 +196,23 @@ abstract class OrderDao {
 
     @Query(
         """
+        SELECT * FROM orders
+        WHERE business_id = :businessId
+          AND order_status NOT IN ('HANDED_OVER', 'CANCELLED')
+        ORDER BY CASE WHEN estimated_completion_at IS NULL THEN 1 ELSE 0 END ASC,
+                 estimated_completion_at ASC,
+                 updated_at ASC,
+                 id ASC
+        LIMIT :limit
+        """
+    )
+    abstract fun listActiveForRemindersSync(
+        businessId: String,
+        limit: Int = 200
+    ): List<OrderEntity>
+
+    @Query(
+        """
         SELECT * FROM order_items
         WHERE business_id = :businessId
           AND order_id = :orderId

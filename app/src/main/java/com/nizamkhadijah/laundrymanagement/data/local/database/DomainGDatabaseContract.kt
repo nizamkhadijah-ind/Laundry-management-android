@@ -126,7 +126,7 @@ internal object DomainGDatabaseContract {
             tableName = "receipt_templates",
             createSql = "CREATE UNIQUE INDEX `ux_receipt_template_default_active` ON `receipt_templates` (`business_id`, `document_type`) WHERE `is_default` = 1 AND `status` = 'ACTIVE'"
         )
-    )
+    ) + DomainGM603DatabaseContract.canonicalPartialIndexSpecs
 
     private val sharedTriggerSpecs: List<ManagedTriggerSpec> = listOf(
         ManagedTriggerSpec(
@@ -734,15 +734,19 @@ internal object DomainGDatabaseContract {
 
     private val triggerSpecsV15: List<ManagedTriggerSpec> = triggerSpecsV14 + backupJobsTriggerSpecs
 
-    val canonicalTriggerSpecs: List<ManagedTriggerSpec> = triggerSpecsV15
+    private val triggerSpecsV16: List<ManagedTriggerSpec> = triggerSpecsV15 + DomainGM603DatabaseContract.canonicalTriggerSpecs
+
+    val canonicalTriggerSpecs: List<ManagedTriggerSpec> = triggerSpecsV16
 
     fun canonicalTriggerSpecsV14(): List<ManagedTriggerSpec> = triggerSpecsV14
 
+    fun canonicalTriggerSpecsV15(): List<ManagedTriggerSpec> = triggerSpecsV15
+
     fun canonicalTriggerSpecs(useV14G3Allowlist: Boolean = true): List<ManagedTriggerSpec> =
-        if (useV14G3Allowlist) triggerSpecsV15 else triggerSpecsV7ToV13
+        if (useV14G3Allowlist) triggerSpecsV16 else triggerSpecsV7ToV13
 
     init {
-        val duplicateTriggers = triggerSpecsV15.groupingBy { it.name }.eachCount().filterValues { it > 1 }
+        val duplicateTriggers = triggerSpecsV16.groupingBy { it.name }.eachCount().filterValues { it > 1 }
         require(duplicateTriggers.isEmpty()) {
             "Duplicate Domain G trigger names detected: ${duplicateTriggers.keys}"
         }

@@ -486,6 +486,14 @@ class HistoricalV14AppDatabase_Impl : HistoricalV14AppDatabase() {
     override fun financialTransactionDao(): FinancialTransactionDao = _financialTransactionDao.value
     override fun accountTransactionDao(): AccountTransactionDao = _accountTransactionDao.value
     override fun backupJobDao(): BackupJobDao = error("backupJobDao is not available in HistoricalV14AppDatabase")
+    override fun receivableReadDao(): com.nizamkhadijah.laundrymanagement.data.local.dao.ReceivableReadDao = error("receivableReadDao is not available in HistoricalV14AppDatabase")
+    override fun reminderRuleDao(): com.nizamkhadijah.laundrymanagement.data.local.dao.ReminderRuleDao = error("reminderRuleDao is not available in HistoricalV14AppDatabase")
+    override fun reminderInstanceDao(): com.nizamkhadijah.laundrymanagement.data.local.dao.ReminderInstanceDao = error("reminderInstanceDao is not available in HistoricalV14AppDatabase")
+    override fun reminderDeliveryAttemptDao(): com.nizamkhadijah.laundrymanagement.data.local.dao.ReminderDeliveryAttemptDao = error("reminderDeliveryAttemptDao is not available in HistoricalV14AppDatabase")
+    override fun notificationDao(): com.nizamkhadijah.laundrymanagement.data.local.dao.NotificationDao = error("notificationDao is not available in HistoricalV14AppDatabase")
+    override fun notificationDeliveryLogDao(): com.nizamkhadijah.laundrymanagement.data.local.dao.NotificationDeliveryLogDao = error("notificationDeliveryLogDao is not available in HistoricalV14AppDatabase")
+    override fun messageTemplateDao(): com.nizamkhadijah.laundrymanagement.data.local.dao.MessageTemplateDao = error("messageTemplateDao is not available in HistoricalV14AppDatabase")
+    override fun communicationLogDao(): com.nizamkhadijah.laundrymanagement.data.local.dao.CommunicationLogDao = error("communicationLogDao is not available in HistoricalV14AppDatabase")
 }
 
 private fun JSONArray.toStringListV14(): List<String> = buildList(length()) {

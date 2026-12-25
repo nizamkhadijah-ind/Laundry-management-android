@@ -94,6 +94,7 @@ class ZamiraWashApplication : Application() {
         _startupGateState.value = gate
         if (gate is ColdStartStartupGateState.Ready) {
             ensureAppLockRegistered()
+            appContainer.scheduleStartupReminderEvaluation()
         }
         return gate
     }

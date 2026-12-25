@@ -24,6 +24,7 @@ import com.nizamkhadijah.laundrymanagement.ui.navigation.ServiceCatalogUiActions
 import com.nizamkhadijah.laundrymanagement.ui.screens.ForcePinChangeScreen
 import com.nizamkhadijah.laundrymanagement.ui.screens.PendingRestoreRestartScreen
 import com.nizamkhadijah.laundrymanagement.ui.screens.PinLoginScreen
+import com.nizamkhadijah.laundrymanagement.ui.screens.ReminderUiActions
 import com.nizamkhadijah.laundrymanagement.ui.screens.SetupScreen
 import com.nizamkhadijah.laundrymanagement.ui.screens.StartupErrorScreen
 import com.nizamkhadijah.laundrymanagement.ui.screens.StartupLoadingScreen
@@ -41,6 +42,8 @@ import com.nizamkhadijah.laundrymanagement.ui.viewmodel.OnboardingProgressViewMo
 import com.nizamkhadijah.laundrymanagement.ui.viewmodel.OnboardingViewModel
 import com.nizamkhadijah.laundrymanagement.ui.viewmodel.OrderCreationViewModel
 import com.nizamkhadijah.laundrymanagement.ui.viewmodel.ReceiptViewModel
+import com.nizamkhadijah.laundrymanagement.ui.viewmodel.ReminderNotificationViewModel
+import com.nizamkhadijah.laundrymanagement.ui.viewmodel.ReminderNotificationViewModelFactory
 import com.nizamkhadijah.laundrymanagement.ui.viewmodel.ServiceCatalogViewModel
 import com.nizamkhadijah.laundrymanagement.ui.viewmodel.StartupUiState
 
@@ -152,6 +155,18 @@ class MainActivity : ComponentActivity() {
             restoreRepositoryProvider = { container.restoreRepository }
         )
     }
+    private val reminderNotificationViewModel: ReminderNotificationViewModel by viewModels {
+        val container = (application as ZamiraWashApplication).appContainer
+        ReminderNotificationViewModelFactory(
+            reminderRepository = container.reminderRepository,
+            notificationRepository = container.notificationRepository,
+            messageTemplateRepository = container.messageTemplateRepository,
+            communicationRepository = container.communicationRepository,
+            localNotificationDispatcher = container.localNotificationDispatcher,
+            whatsAppIntentLauncher = container.whatsAppIntentLauncher,
+            reminderScheduler = container.reminderScheduler
+        )
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -206,6 +221,7 @@ class MainActivity : ComponentActivity() {
             val financeUiState by financeViewModel.uiState.collectAsStateWithLifecycle()
             val receiptUiState by receiptViewModel.uiState.collectAsStateWithLifecycle()
             val backupUiState by backupViewModel.uiState.collectAsStateWithLifecycle()
+            val reminderUiState by reminderNotificationViewModel.uiState.collectAsStateWithLifecycle()
 
             val activeSessionUserKey = (startupState as? StartupUiState.Ready)?.let {
                 "${it.business.id}:${it.activeUser.id}:${it.activeUser.role}:${it.activeUser.status}:" +
@@ -228,6 +244,7 @@ class MainActivity : ComponentActivity() {
                 financeViewModel.resetForSessionChange()
                 receiptViewModel.resetForSessionChange()
                 backupViewModel.resetForSessionChange()
+                reminderNotificationViewModel.bindSession(ready?.activeUser)
                 licenseStatusViewModel.resetForSessionChange()
                 ready?.let {
                     licenseStatusViewModel.refresh(it.business.id)
@@ -269,7 +286,8 @@ class MainActivity : ComponentActivity() {
                 is StartupUiState.NeedsPinLogin,
                 is StartupUiState.MustChangePin -> true
                 is StartupUiState.Ready -> selectedDestination == MainDestination.BERANDA &&
-                    !onboardingProgressState.isOpen
+                    !onboardingProgressState.isOpen &&
+                    !reminderUiState.isOpen
                 StartupUiState.Loading,
                 is StartupUiState.PendingRestoreRestart,
                 is StartupUiState.Error -> false
@@ -1003,6 +1021,114 @@ class MainActivity : ComponentActivity() {
                                     onRequestCloseAppForRestart = { finishAndRemoveTask() },
                                     onDismissRestoreFeedback = backupViewModel::dismissRestoreFeedback,
                                     onDismissPostStartupRestoreOutcome = backupViewModel::dismissPostStartupRestoreOutcome
+                                )
+                            },
+                            reminderUiState = reminderUiState,
+                            reminderUiActions = remember(activeSessionUserKey) {
+                                ReminderUiActions(
+                                    onOpenHub = { tab ->
+                                        onboardingViewModel.onUserInteraction()
+                                        reminderNotificationViewModel.openHub(tab)
+                                    },
+                                    onCloseHub = {
+                                        onboardingViewModel.onUserInteraction()
+                                        reminderNotificationViewModel.closeHub()
+                                    },
+                                    onSelectTab = { tab ->
+                                        onboardingViewModel.onUserInteraction()
+                                        reminderNotificationViewModel.selectTab(tab)
+                                    },
+                                    onRefreshAndEvaluate = {
+                                        onboardingViewModel.onUserInteraction()
+                                        reminderNotificationViewModel.evaluateAndRefreshAll()
+                                    },
+                                    onPermissionResult = reminderNotificationViewModel::refreshPermissionStatus,
+                                    onDismissFeedback = reminderNotificationViewModel::dismissFeedback,
+                                    onSetReminderStatusFilter = reminderNotificationViewModel::setReminderStatusFilter,
+                                    onSetReminderTargetFilter = reminderNotificationViewModel::setReminderTargetFilter,
+                                    onLoadMoreReminders = reminderNotificationViewModel::loadMoreReminders,
+                                    onSelectReminder = reminderNotificationViewModel::selectReminder,
+                                    onCompleteReminder = { id ->
+                                        onboardingViewModel.onUserInteraction()
+                                        reminderNotificationViewModel.completeReminder(id)
+                                    },
+                                    onDismissReminder = { id ->
+                                        onboardingViewModel.onUserInteraction()
+                                        reminderNotificationViewModel.dismissReminder(id)
+                                    },
+                                    onOpenWhatsAppForReminder = { item ->
+                                        onboardingViewModel.onUserInteraction()
+                                        reminderNotificationViewModel.openWhatsAppForReminder(item)
+                                    },
+                                    onToggleOnlyUnread = reminderNotificationViewModel::toggleOnlyUnreadNotifications,
+                                    onLoadMoreNotifications = reminderNotificationViewModel::loadMoreNotifications,
+                                    onMarkNotificationRead = { id ->
+                                        onboardingViewModel.onUserInteraction()
+                                        reminderNotificationViewModel.markNotificationRead(id)
+                                    },
+                                    onMarkAllNotificationsRead = {
+                                        onboardingViewModel.onUserInteraction()
+                                        reminderNotificationViewModel.markAllNotificationsRead()
+                                    },
+                                    onOpenCreateRule = {
+                                        onboardingViewModel.onUserInteraction()
+                                        reminderNotificationViewModel.openCreateRuleForm()
+                                    },
+                                    onOpenEditRule = { rule ->
+                                        onboardingViewModel.onUserInteraction()
+                                        reminderNotificationViewModel.openEditRuleForm(rule)
+                                    },
+                                    onUpdateRuleForm = reminderNotificationViewModel::updateRuleForm,
+                                    onSaveRuleForm = {
+                                        onboardingViewModel.onUserInteraction()
+                                        reminderNotificationViewModel.saveRuleForm()
+                                    },
+                                    onCloseRuleForm = reminderNotificationViewModel::closeRuleForm,
+                                    onToggleRuleEnabled = { rule, enabled ->
+                                        onboardingViewModel.onUserInteraction()
+                                        reminderNotificationViewModel.toggleRuleEnabled(rule, enabled)
+                                    },
+                                    onOpenCreateTemplate = {
+                                        onboardingViewModel.onUserInteraction()
+                                        reminderNotificationViewModel.openCreateTemplateForm()
+                                    },
+                                    onOpenEditTemplate = { template ->
+                                        onboardingViewModel.onUserInteraction()
+                                        reminderNotificationViewModel.openEditTemplateForm(template)
+                                    },
+                                    onUpdateTemplateForm = reminderNotificationViewModel::updateTemplateForm,
+                                    onSaveTemplateForm = {
+                                        onboardingViewModel.onUserInteraction()
+                                        reminderNotificationViewModel.saveTemplateForm()
+                                    },
+                                    onCloseTemplateForm = reminderNotificationViewModel::closeTemplateForm,
+                                    onToggleTemplateStatus = { template, active ->
+                                        onboardingViewModel.onUserInteraction()
+                                        reminderNotificationViewModel.toggleTemplateStatus(template, active)
+                                    },
+                                    onOpenWhatsAppForTemplate = { template ->
+                                        onboardingViewModel.onUserInteraction()
+                                        reminderNotificationViewModel.openWhatsAppForTemplate(template)
+                                    },
+                                    onSelectComposerTemplate = reminderNotificationViewModel::selectComposerTemplate,
+                                    onUpdateComposerPhone = reminderNotificationViewModel::updateComposerPhone,
+                                    onUpdateComposerMessage = reminderNotificationViewModel::updateComposerMessage,
+                                    onOpenWhatsAppIntent = {
+                                        onboardingViewModel.onUserInteraction()
+                                        reminderNotificationViewModel.prepareAndOpenWhatsApp()
+                                    },
+                                    onCopyComposerMessage = reminderNotificationViewModel::copyComposerMessage,
+                                    onConfirmWhatsAppSent = {
+                                        onboardingViewModel.onUserInteraction()
+                                        reminderNotificationViewModel.confirmWhatsAppSent()
+                                    },
+                                    onCancelWhatsAppCommunication = {
+                                        onboardingViewModel.onUserInteraction()
+                                        reminderNotificationViewModel.cancelWhatsAppCommunication()
+                                    },
+                                    onCloseWhatsAppComposer = reminderNotificationViewModel::closeWhatsAppComposer,
+                                    onSetHistoryStatusFilter = reminderNotificationViewModel::setHistoryStatusFilter,
+                                    onLoadMoreHistory = reminderNotificationViewModel::loadMoreHistory
                                 )
                             }
                         )

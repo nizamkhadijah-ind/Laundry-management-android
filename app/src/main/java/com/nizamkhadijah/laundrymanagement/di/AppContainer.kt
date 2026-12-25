@@ -12,6 +12,10 @@ import com.nizamkhadijah.laundrymanagement.data.backup.FullBackupCoordinator
 import com.nizamkhadijah.laundrymanagement.data.backup.RestoreCoordinator
 import com.nizamkhadijah.laundrymanagement.data.local.database.AppDatabase
 import com.nizamkhadijah.laundrymanagement.data.local.database.DatabaseOperationCoordinator
+import com.nizamkhadijah.laundrymanagement.data.reminder.AndroidLocalNotificationDispatcher
+import com.nizamkhadijah.laundrymanagement.data.reminder.AndroidWhatsAppIntentLauncher
+import com.nizamkhadijah.laundrymanagement.data.reminder.ReminderEvaluationEngine
+import com.nizamkhadijah.laundrymanagement.data.reminder.ReminderScheduler
 import com.nizamkhadijah.laundrymanagement.debuglicense.DebugH2LicenseFeature
 import com.nizamkhadijah.laundrymanagement.data.repository.AttachmentRepository
 import com.nizamkhadijah.laundrymanagement.data.repository.AttachmentRepositoryImpl
@@ -21,12 +25,15 @@ import com.nizamkhadijah.laundrymanagement.data.repository.BusinessRepository
 import com.nizamkhadijah.laundrymanagement.data.repository.BusinessRepositoryImpl
 import com.nizamkhadijah.laundrymanagement.data.repository.BusinessSettingsRepository
 import com.nizamkhadijah.laundrymanagement.data.repository.BusinessSettingsRepositoryImpl
+import com.nizamkhadijah.laundrymanagement.data.repository.CommunicationRepositoryImpl
 import com.nizamkhadijah.laundrymanagement.data.repository.CustomerDepositTransferRepositoryImpl
 import com.nizamkhadijah.laundrymanagement.data.repository.CustomerRepository
 import com.nizamkhadijah.laundrymanagement.data.repository.CustomerRepositoryImpl
 import com.nizamkhadijah.laundrymanagement.data.repository.DeviceRepository
 import com.nizamkhadijah.laundrymanagement.data.repository.DeviceRepositoryImpl
 import com.nizamkhadijah.laundrymanagement.data.repository.HomeDashboardRepositoryImpl
+import com.nizamkhadijah.laundrymanagement.data.repository.MessageTemplateRepositoryImpl
+import com.nizamkhadijah.laundrymanagement.data.repository.NotificationRepositoryImpl
 import com.nizamkhadijah.laundrymanagement.data.repository.OnboardingProgressRepository
 import com.nizamkhadijah.laundrymanagement.data.repository.OnboardingProgressRepositoryImpl
 import com.nizamkhadijah.laundrymanagement.data.repository.OnboardingRepository
@@ -36,6 +43,7 @@ import com.nizamkhadijah.laundrymanagement.data.repository.ReceiptDocumentReposi
 import com.nizamkhadijah.laundrymanagement.data.repository.ReceiptDocumentRepositoryImpl
 import com.nizamkhadijah.laundrymanagement.data.repository.ReceiptTemplateRepository
 import com.nizamkhadijah.laundrymanagement.data.repository.ReceiptTemplateRepositoryImpl
+import com.nizamkhadijah.laundrymanagement.data.repository.ReminderRepositoryImpl
 import com.nizamkhadijah.laundrymanagement.data.repository.SecuritySettingsRepository
 import com.nizamkhadijah.laundrymanagement.data.repository.SecuritySettingsRepositoryImpl
 import com.nizamkhadijah.laundrymanagement.data.repository.ServiceCatalogRepository
@@ -111,6 +119,12 @@ import com.nizamkhadijah.laundrymanagement.domain.production.ProductionStageRepo
 import com.nizamkhadijah.laundrymanagement.domain.production.ProductionTaskRepository
 import com.nizamkhadijah.laundrymanagement.domain.production.ProductionWorkflowRepository
 import com.nizamkhadijah.laundrymanagement.domain.production.QualityControlRepository
+import com.nizamkhadijah.laundrymanagement.domain.reminder.CommunicationRepository
+import com.nizamkhadijah.laundrymanagement.domain.reminder.LocalNotificationDispatcher
+import com.nizamkhadijah.laundrymanagement.domain.reminder.MessageTemplateRepository
+import com.nizamkhadijah.laundrymanagement.domain.reminder.NotificationRepository
+import com.nizamkhadijah.laundrymanagement.domain.reminder.ReminderRepository
+import com.nizamkhadijah.laundrymanagement.domain.reminder.WhatsAppIntentLauncher
 import com.nizamkhadijah.laundrymanagement.domain.security.AppLockCoordinator
 import com.nizamkhadijah.laundrymanagement.domain.security.DataStoreInstallationIdentityStore
 import com.nizamkhadijah.laundrymanagement.domain.security.InstallationIdentityStore
@@ -583,6 +597,59 @@ class AppContainer(
         )
     }
 
+    val localNotificationDispatcher: LocalNotificationDispatcher by lazy {
+        AndroidLocalNotificationDispatcher(appContext)
+    }
+
+    val whatsAppIntentLauncher: WhatsAppIntentLauncher by lazy {
+        AndroidWhatsAppIntentLauncher(appContext)
+    }
+
+    val reminderScheduler: ReminderScheduler by lazy {
+        ReminderScheduler(appContext)
+    }
+
+    val reminderEvaluationEngine: ReminderEvaluationEngine by lazy {
+        ReminderEvaluationEngine(
+            database = database,
+            databaseOperationCoordinator = databaseOperationCoordinator,
+            localNotificationDispatcher = localNotificationDispatcher
+        )
+    }
+
+    val reminderRepository: ReminderRepository by lazy {
+        ReminderRepositoryImpl(
+            database = database,
+            sessionStore = processAuthSessionStore,
+            databaseOperationCoordinator = databaseOperationCoordinator,
+            evaluationEngine = reminderEvaluationEngine
+        )
+    }
+
+    val notificationRepository: NotificationRepository by lazy {
+        NotificationRepositoryImpl(
+            database = database,
+            sessionStore = processAuthSessionStore,
+            databaseOperationCoordinator = databaseOperationCoordinator
+        )
+    }
+
+    val messageTemplateRepository: MessageTemplateRepository by lazy {
+        MessageTemplateRepositoryImpl(
+            database = database,
+            sessionStore = processAuthSessionStore,
+            databaseOperationCoordinator = databaseOperationCoordinator
+        )
+    }
+
+    val communicationRepository: CommunicationRepository by lazy {
+        CommunicationRepositoryImpl(
+            database = database,
+            sessionStore = processAuthSessionStore,
+            databaseOperationCoordinator = databaseOperationCoordinator
+        )
+    }
+
     /**
      * Runs once per process from app startup without blocking the main thread or interfering
      * with an active backup job. Transitions any crashed RUNNING backup rows in Room -> FAILED.
@@ -598,6 +665,16 @@ class AppContainer(
         }
         return startupReconciliationScope.launch(dispatcher) {
             fullBackupRepository.reconcileStaleRunningJobsOnStartup()
+        }
+    }
+
+    fun scheduleStartupReminderEvaluation() {
+        if (coldStartRestoreActivationManager.hasUnstartedPendingActivation()) {
+            return
+        }
+        runCatching {
+            localNotificationDispatcher.ensureChannel()
+            reminderScheduler.schedulePeriodicEvaluation()
         }
     }
 

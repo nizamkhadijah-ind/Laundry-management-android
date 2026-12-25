@@ -116,6 +116,7 @@ dependencies {
     ksp(libs.androidx.room.compiler)
 
     implementation(libs.androidx.datastore.preferences)
+    implementation(libs.androidx.work.runtime.ktx)
     implementation(libs.erdtman.jcs)
 
     debugImplementation(libs.androidx.compose.ui.tooling)
@@ -125,6 +126,7 @@ dependencies {
     testImplementation(libs.robolectric)
     testImplementation(libs.androidx.test.core.ktx)
     testImplementation(libs.androidx.room.testing)
+    testImplementation(libs.androidx.work.testing)
 }
 
 // Resolve Robolectric's pre-instrumented Android SDK artifacts through Gradle's

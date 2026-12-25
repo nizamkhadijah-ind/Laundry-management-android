@@ -96,7 +96,9 @@ fun HomeScreen(
     refreshSessionKey: String = "",
     onRefresh: () -> Unit = {},
     onRetryCashInToday: () -> Unit = {},
-    onRetryOrdersToday: () -> Unit = {}
+    onRetryOrdersToday: () -> Unit = {},
+    unreadNotificationCount: Int = 0,
+    onOpenNotifications: (() -> Unit)? = null
 ) {
     var showUpcomingOrderDialog by remember { mutableStateOf(false) }
     val currentOnRefresh by rememberUpdatedState(onRefresh)
@@ -213,7 +215,9 @@ fun HomeScreen(
                             ?: stringResource(R.string.home_business_unconfigured),
                         offlineLabel = stringResource(R.string.status_offline_ready),
                         isCompactLandscape = isCompactLandscape,
-                        isTabletWidth = isTabletWidth
+                        isTabletWidth = isTabletWidth,
+                        unreadNotificationCount = unreadNotificationCount,
+                        onOpenNotifications = onOpenNotifications
                     )
                 }
 

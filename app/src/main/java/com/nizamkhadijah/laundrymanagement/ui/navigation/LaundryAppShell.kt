@@ -83,6 +83,8 @@ import com.nizamkhadijah.laundrymanagement.ui.screens.HomeScreen
 import com.nizamkhadijah.laundrymanagement.ui.screens.MoreScreen
 import com.nizamkhadijah.laundrymanagement.ui.screens.OnboardingProgressScreen
 import com.nizamkhadijah.laundrymanagement.ui.screens.OrdersScreen
+import com.nizamkhadijah.laundrymanagement.ui.screens.ReminderNotificationHubScreen
+import com.nizamkhadijah.laundrymanagement.ui.screens.ReminderUiActions
 import com.nizamkhadijah.laundrymanagement.ui.screens.ServiceCatalogScreen
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
@@ -106,6 +108,8 @@ import com.nizamkhadijah.laundrymanagement.ui.viewmodel.OnboardingProgressUiStat
 import com.nizamkhadijah.laundrymanagement.ui.viewmodel.OrderCreationUiState
 import com.nizamkhadijah.laundrymanagement.ui.viewmodel.OrderFilter
 import com.nizamkhadijah.laundrymanagement.ui.viewmodel.ReceiptUiState
+import com.nizamkhadijah.laundrymanagement.ui.viewmodel.ReminderHubTab
+import com.nizamkhadijah.laundrymanagement.ui.viewmodel.ReminderNotificationUiState
 import com.nizamkhadijah.laundrymanagement.ui.viewmodel.ServiceCatalogUiState
 
 internal enum class NavigationLayoutMode {
@@ -198,7 +202,9 @@ fun LaundryAppShell(
     h2JcsCanonicalizerProvider: () -> H2JcsCanonicalizer? = { null },
     onLicenseStateChanged: () -> Unit = {},
     backupUiState: BackupUiState = BackupUiState(),
-    backupUiActions: BackupUiActions = BackupUiActions()
+    backupUiActions: BackupUiActions = BackupUiActions(),
+    reminderUiState: ReminderNotificationUiState = ReminderNotificationUiState(),
+    reminderUiActions: ReminderUiActions = ReminderUiActions()
 ) {
     var isSqliteDiagnosticsOpen by rememberSaveable { mutableStateOf(false) }
     var isDeveloperToolsOpen by rememberSaveable { mutableStateOf(false) }
@@ -231,16 +237,21 @@ fun LaundryAppShell(
     val isOrderDetailVisible = selectedDestination == MainDestination.PESANAN &&
         !isOrderCreationVisible &&
         orderCreationUiState.isOrderDetailVisible
-    val isOnboardingProgressVisible = onboardingProgressUiState.isOpen && isActiveOwner
-    val isServiceCatalogVisible = !isOnboardingProgressVisible &&
+    val isReminderHubVisible = reminderUiState.isOpen && activeUser != null
+    val isOnboardingProgressVisible = !isReminderHubVisible &&
+        onboardingProgressUiState.isOpen && isActiveOwner
+    val isServiceCatalogVisible = !isReminderHubVisible &&
+        !isOnboardingProgressVisible &&
         selectedDestination == MainDestination.LAINNYA &&
         serviceCatalogUiState.isOpen
-    val isEmployeeManagementVisible = !isOnboardingProgressVisible &&
+    val isEmployeeManagementVisible = !isReminderHubVisible &&
+        !isOnboardingProgressVisible &&
         !isServiceCatalogVisible &&
         selectedDestination == MainDestination.LAINNYA &&
         employeeManagementUiState.isOpen &&
         isActiveOwner
-    val isBackupRestoreVisible = !isOnboardingProgressVisible &&
+    val isBackupRestoreVisible = !isReminderHubVisible &&
+        !isOnboardingProgressVisible &&
         !isServiceCatalogVisible &&
         !isEmployeeManagementVisible &&
         selectedDestination == MainDestination.LAINNYA &&
@@ -248,6 +259,7 @@ fun LaundryAppShell(
         isActiveOwner
     val isSqliteDiagnosticsVisible = DebugSqliteDiagnosticsFeature.isAvailable &&
         isSqliteDiagnosticsOpen &&
+        !isReminderHubVisible &&
         !isOnboardingProgressVisible &&
         !isServiceCatalogVisible &&
         !isEmployeeManagementVisible &&
@@ -255,6 +267,7 @@ fun LaundryAppShell(
         selectedDestination == MainDestination.LAINNYA
     val isDeveloperToolsVisible = DebugH2LicenseFeature.isAvailable &&
         isDeveloperToolsOpen &&
+        !isReminderHubVisible &&
         !isOnboardingProgressVisible &&
         !isServiceCatalogVisible &&
         !isEmployeeManagementVisible &&
@@ -270,6 +283,7 @@ fun LaundryAppShell(
             !isServiceCatalogVisible &&
             !isBackupRestoreVisible &&
             !isOnboardingProgressVisible &&
+            !isReminderHubVisible &&
             !isSqliteDiagnosticsVisible &&
             !isDeveloperToolsVisible
     ) {
@@ -284,6 +298,9 @@ fun LaundryAppShell(
                 onSelectDestination(MainDestination.BERANDA)
             }
         } else {
+            if (reminderUiState.isOpen) {
+                reminderUiActions.onCloseHub()
+            }
             if (onboardingProgressUiState.isOpen) {
                 onCloseOnboardingProgress()
             }
@@ -414,7 +431,9 @@ fun LaundryAppShell(
         onResumeSkippedOnboardingStep(code)
     }
 
-    val showStandardTopBar = selectedDestination != MainDestination.BERANDA || isOnboardingProgressVisible
+    val showStandardTopBar = selectedDestination != MainDestination.BERANDA ||
+        isOnboardingProgressVisible ||
+        isReminderHubVisible
 
     BoxWithConstraints(
         modifier = Modifier
@@ -545,6 +564,8 @@ fun LaundryAppShell(
                         onLicenseStateChanged = onLicenseStateChanged,
                         backupUiState = backupUiState,
                         backupUiActions = backupUiActions,
+                        reminderUiState = reminderUiState,
+                        reminderUiActions = reminderUiActions,
                         onUserInteraction = onUserInteraction,
                         modifier = Modifier
                             .fillMaxSize()
@@ -665,6 +686,8 @@ fun LaundryAppShell(
                             onLicenseStateChanged = onLicenseStateChanged,
                             backupUiState = backupUiState,
                             backupUiActions = backupUiActions,
+                            reminderUiState = reminderUiState,
+                            reminderUiActions = reminderUiActions,
                             onUserInteraction = onUserInteraction,
                             modifier = Modifier
                                 .fillMaxSize()
@@ -786,6 +809,8 @@ fun LaundryAppShell(
                             onLicenseStateChanged = onLicenseStateChanged,
                             backupUiState = backupUiState,
                             backupUiActions = backupUiActions,
+                            reminderUiState = reminderUiState,
+                            reminderUiActions = reminderUiActions,
                             onUserInteraction = onUserInteraction,
                             modifier = Modifier
                                 .fillMaxSize()
@@ -1111,11 +1136,35 @@ private fun DestinationContentHost(
     onLicenseStateChanged: () -> Unit,
     backupUiState: BackupUiState = BackupUiState(),
     backupUiActions: BackupUiActions = BackupUiActions(),
+    reminderUiState: ReminderNotificationUiState = ReminderNotificationUiState(),
+    reminderUiActions: ReminderUiActions = ReminderUiActions(),
     onUserInteraction: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val isFinanceAllowed = canAccessFinance(activeUser, activeSession)
     val isActiveOwner = activeUser?.role == UserRole.OWNER && activeUser.status == UserStatus.ACTIVE
+
+    if (reminderUiState.isOpen && activeUser != null) {
+        ReminderNotificationHubScreen(
+            activeUser = activeUser,
+            canAccessFinance = isFinanceAllowed,
+            uiState = reminderUiState,
+            actions = reminderUiActions.copy(
+                onNavigateToOrders = {
+                    onUserInteraction()
+                    onSelectDestination(MainDestination.PESANAN)
+                },
+                onNavigateToFinance = {
+                    onUserInteraction()
+                    if (isFinanceAllowed) {
+                        onSelectDestination(MainDestination.KEUANGAN)
+                    }
+                }
+            ),
+            modifier = modifier
+        )
+        return
+    }
 
     if (onboardingProgressUiState.isOpen && isActiveOwner) {
         OnboardingProgressScreen(
@@ -1160,6 +1209,11 @@ private fun DestinationContentHost(
                 onRetryOrdersToday = {
                     onUserInteraction()
                     onRetryHomeOrdersToday()
+                },
+                unreadNotificationCount = reminderUiState.unreadNotificationCount,
+                onOpenNotifications = {
+                    onUserInteraction()
+                    reminderUiActions.onOpenHub(ReminderHubTab.NOTIFICATIONS)
                 }
             )
             MainDestination.PESANAN -> OrdersScreen(
@@ -1404,6 +1458,11 @@ private fun DestinationContentHost(
                             onUserInteraction()
                             backupUiActions.onOpenBackupRestore()
                         },
+                        onOpenReminders = {
+                            onUserInteraction()
+                            reminderUiActions.onOpenHub(ReminderHubTab.REMINDERS)
+                        },
+                        unreadNotificationCount = reminderUiState.unreadNotificationCount,
                         onOpenSqliteDiagnostics = onOpenSqliteDiagnostics,
                         onOpenDeveloperTools = onOpenDeveloperTools
                     )

@@ -562,6 +562,51 @@ object AuditPayloadSerializer {
             "settlement_id",
             "idempotency_key",
             "payload_hash"
+        ),
+        AuditAction.REMINDER_RULE_CREATED to setOf(
+            "rule_code",
+            "target_type",
+            "trigger_type",
+            "delay_minutes",
+            "is_enabled"
+        ),
+        AuditAction.REMINDER_RULE_UPDATED to setOf(
+            "rule_name",
+            "trigger_type",
+            "delay_minutes",
+            "is_enabled"
+        ),
+        AuditAction.REMINDER_RULE_STATUS_CHANGED to setOf(
+            "is_enabled"
+        ),
+        AuditAction.REMINDER_INSTANCE_STATUS_CHANGED to setOf(
+            "status"
+        ),
+        AuditAction.MESSAGE_TEMPLATE_CREATED to setOf(
+            "template_code",
+            "message_category",
+            "status"
+        ),
+        AuditAction.MESSAGE_TEMPLATE_UPDATED to setOf(
+            "message_category",
+            "status"
+        ),
+        AuditAction.MESSAGE_TEMPLATE_STATUS_CHANGED to setOf(
+            "status"
+        ),
+        AuditAction.COMMUNICATION_PREPARED to setOf(
+            "channel",
+            "message_category",
+            "status"
+        ),
+        AuditAction.COMMUNICATION_OPENED to setOf(
+            "status"
+        ),
+        AuditAction.COMMUNICATION_CONFIRMED_SENT to setOf(
+            "status"
+        ),
+        AuditAction.COMMUNICATION_CANCELLED to setOf(
+            "status"
         )
     )
 

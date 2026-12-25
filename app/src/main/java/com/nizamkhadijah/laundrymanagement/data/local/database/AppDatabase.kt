@@ -60,6 +60,14 @@ import com.nizamkhadijah.laundrymanagement.data.local.dao.ProductionWorkflowDao
 import com.nizamkhadijah.laundrymanagement.data.local.dao.QualityCheckDao
 import com.nizamkhadijah.laundrymanagement.data.local.dao.QualityCheckFindingDao
 import com.nizamkhadijah.laundrymanagement.data.local.dao.ReworkJobDao
+import com.nizamkhadijah.laundrymanagement.data.local.dao.CommunicationLogDao
+import com.nizamkhadijah.laundrymanagement.data.local.dao.MessageTemplateDao
+import com.nizamkhadijah.laundrymanagement.data.local.dao.NotificationDao
+import com.nizamkhadijah.laundrymanagement.data.local.dao.NotificationDeliveryLogDao
+import com.nizamkhadijah.laundrymanagement.data.local.dao.ReceivableReadDao
+import com.nizamkhadijah.laundrymanagement.data.local.dao.ReminderDeliveryAttemptDao
+import com.nizamkhadijah.laundrymanagement.data.local.dao.ReminderInstanceDao
+import com.nizamkhadijah.laundrymanagement.data.local.dao.ReminderRuleDao
 import com.nizamkhadijah.laundrymanagement.data.local.dao.TaskDao
 import com.nizamkhadijah.laundrymanagement.data.local.dao.TaskAssigneeDao
 import com.nizamkhadijah.laundrymanagement.data.local.entity.AccountAdjustmentEntity
@@ -132,6 +140,13 @@ import com.nizamkhadijah.laundrymanagement.data.local.entity.ServiceEntity
 import com.nizamkhadijah.laundrymanagement.data.local.entity.ServiceVariantEntity
 import com.nizamkhadijah.laundrymanagement.data.local.entity.TaskAssigneeEntity
 import com.nizamkhadijah.laundrymanagement.data.local.entity.TaskEntity
+import com.nizamkhadijah.laundrymanagement.data.local.entity.CommunicationLogEntity
+import com.nizamkhadijah.laundrymanagement.data.local.entity.MessageTemplateEntity
+import com.nizamkhadijah.laundrymanagement.data.local.entity.NotificationDeliveryLogEntity
+import com.nizamkhadijah.laundrymanagement.data.local.entity.NotificationEntity
+import com.nizamkhadijah.laundrymanagement.data.local.entity.ReminderDeliveryAttemptEntity
+import com.nizamkhadijah.laundrymanagement.data.local.entity.ReminderInstanceEntity
+import com.nizamkhadijah.laundrymanagement.data.local.entity.ReminderRuleEntity
 import com.nizamkhadijah.laundrymanagement.data.local.entity.UserEntity
 import com.nizamkhadijah.laundrymanagement.data.local.entity.UserPermissionEntity
 import com.nizamkhadijah.laundrymanagement.data.local.entity.UserSessionEntity
@@ -210,9 +225,16 @@ import com.nizamkhadijah.laundrymanagement.data.local.entity.UserSessionEntity
         ReceiptTemplateEntity::class,
         ReceiptTemplateVersionEntity::class,
         ReceiptDocumentEntity::class,
-        BackupJobEntity::class
+        BackupJobEntity::class,
+        ReminderRuleEntity::class,
+        ReminderInstanceEntity::class,
+        ReminderDeliveryAttemptEntity::class,
+        NotificationEntity::class,
+        NotificationDeliveryLogEntity::class,
+        MessageTemplateEntity::class,
+        CommunicationLogEntity::class
     ],
-    version = 15,
+    version = 16,
     exportSchema = true
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -298,10 +320,18 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun financialTransactionDao(): FinancialTransactionDao
     abstract fun accountTransactionDao(): AccountTransactionDao
     abstract fun backupJobDao(): BackupJobDao
+    abstract fun receivableReadDao(): ReceivableReadDao
+    abstract fun reminderRuleDao(): ReminderRuleDao
+    abstract fun reminderInstanceDao(): ReminderInstanceDao
+    abstract fun reminderDeliveryAttemptDao(): ReminderDeliveryAttemptDao
+    abstract fun notificationDao(): NotificationDao
+    abstract fun notificationDeliveryLogDao(): NotificationDeliveryLogDao
+    abstract fun messageTemplateDao(): MessageTemplateDao
+    abstract fun communicationLogDao(): CommunicationLogDao
 
     companion object {
         const val DATABASE_NAME = "zamira_wash_local.db"
-        const val DATABASE_VERSION = 15
+        const val DATABASE_VERSION = 16
 
         private inline fun runLoggedMigration(
             fromVersion: Int,
@@ -780,6 +810,43 @@ abstract class AppDatabase : RoomDatabase() {
                 installConstraintTriggers(db)
 
                 assertForeignKeyCheckClean(db, "pasca migrasi v14 -> v15")
+                if (ownTransaction) {
+                    db.setTransactionSuccessful()
+                }
+            } finally {
+                if (ownTransaction) {
+                    db.endTransaction()
+                }
+            }
+        }
+
+        val MIGRATION_15_16 = object : Migration(15, 16) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                migrate15To16(db = db)
+            }
+        }
+
+        internal fun migrate15To16(
+            db: SupportSQLiteDatabase,
+            midMigrationHook: ((SupportSQLiteDatabase) -> Unit)? = null
+        ) = runLoggedMigration(15, 16, db) {
+            if (!db.inTransaction()) {
+                db.setForeignKeyConstraintsEnabled(true)
+            }
+            val ownTransaction = !db.inTransaction()
+            if (ownTransaction) {
+                db.beginTransaction()
+            }
+            try {
+                assertForeignKeyCheckClean(db, "preflight migrasi v15 -> v16")
+
+                DomainGM603DatabaseContract.execCreateTablesAndIndexes15To16(db)
+                midMigrationHook?.invoke(db)
+                installCanonicalPartialIndexes(db)
+                installConstraintTriggers(db)
+                DomainGM603DatabaseContract.seedDefaultRulesAndTemplates15To16(db)
+
+                assertForeignKeyCheckClean(db, "pasca migrasi v15 -> v16")
                 if (ownTransaction) {
                     db.setTransactionSuccessful()
                 }
@@ -1669,7 +1736,8 @@ abstract class AppDatabase : RoomDatabase() {
             MIGRATION_11_12,
             MIGRATION_12_13,
             MIGRATION_13_14,
-            MIGRATION_14_15
+            MIGRATION_14_15,
+            MIGRATION_15_16
         )
 
         @Volatile

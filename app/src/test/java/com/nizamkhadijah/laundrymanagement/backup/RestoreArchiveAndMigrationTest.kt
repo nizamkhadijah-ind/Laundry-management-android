@@ -133,8 +133,8 @@ class RestoreArchiveAndMigrationTest {
             )
             assertTrue("Expected ReadyForConfirmation, got $prep", prep is RestorePreparationResult.ReadyForConfirmation)
             val summary = (prep as RestorePreparationResult.ReadyForConfirmation).summary
-            assertEquals(15, summary.sourceSchemaVersion)
-            assertEquals(15, summary.targetSchemaVersion)
+            assertEquals(AppDatabase.DATABASE_VERSION, summary.sourceSchemaVersion)
+            assertEquals(AppDatabase.DATABASE_VERSION, summary.targetSchemaVersion)
             assertEquals(1, summary.attachmentCount)
             assertEquals(env.businessId, summary.businessId)
             assertEquals("Zamira Archive V15", summary.businessName)
@@ -183,7 +183,7 @@ class RestoreArchiveAndMigrationTest {
             assertTrue("Expected ReadyForConfirmation for v14->v15, got $prep", prep is RestorePreparationResult.ReadyForConfirmation)
             val summary = (prep as RestorePreparationResult.ReadyForConfirmation).summary
             assertEquals(14, summary.sourceSchemaVersion)
-            assertEquals(15, summary.targetSchemaVersion)
+            assertEquals(AppDatabase.DATABASE_VERSION, summary.targetSchemaVersion)
             assertEquals("Zamira V14 Lama", summary.businessName)
         }
     }
@@ -200,13 +200,14 @@ class RestoreArchiveAndMigrationTest {
                 businessName = "Zamira V16",
                 now = env.now
             )
+            val futureVersion = AppDatabase.DATABASE_VERSION + 1
             SQLiteDatabase.openDatabase(dbFile.path, null, SQLiteDatabase.OPEN_READWRITE).use { raw ->
-                raw.execSQL("PRAGMA user_version = 16")
+                raw.execSQL("PRAGMA user_version = $futureVersion")
             }
             val archiveFile = packageSqliteIntoArchive(
                 outDir = srcDir,
                 sqliteFile = dbFile,
-                schemaVersion = 16,
+                schemaVersion = futureVersion,
                 businessId = env.businessId,
                 password = TEST_PASSWORD
             )
@@ -434,14 +435,14 @@ class RestoreArchiveAndMigrationTest {
                 backupId = "bkp-bad-db",
                 createdAtUtcMillis = env.now,
                 appVersionName = "1.0.0",
-                schemaVersion = 15,
+                schemaVersion = AppDatabase.DATABASE_VERSION,
                 kdfAlgorithm = "PBKDF2_HMAC_SHA256",
                 kdfIterations = fastKdf.iterations,
                 database = ManifestDatabaseEntry(
                     archiveEntryPath = EncryptedBackupArchiveCodec.DATABASE_ENTRY_NAME,
                     sizeBytes = dbFile.length(),
                     sha256 = "0".repeat(64),
-                    userVersion = 15,
+                    userVersion = AppDatabase.DATABASE_VERSION,
                     integrityCheckPassed = true
                 ),
                 attachments = emptyList()
@@ -476,14 +477,14 @@ class RestoreArchiveAndMigrationTest {
                 backupId = "bkp-miss-att",
                 createdAtUtcMillis = env.now,
                 appVersionName = "1.0.0",
-                schemaVersion = 15,
+                schemaVersion = AppDatabase.DATABASE_VERSION,
                 kdfAlgorithm = "PBKDF2_HMAC_SHA256",
                 kdfIterations = fastKdf.iterations,
                 database = ManifestDatabaseEntry(
                     archiveEntryPath = EncryptedBackupArchiveCodec.DATABASE_ENTRY_NAME,
                     sizeBytes = dbFile.length(),
                     sha256 = sha256Hex(dbFile.readBytes()),
-                    userVersion = 15,
+                    userVersion = AppDatabase.DATABASE_VERSION,
                     integrityCheckPassed = true
                 ),
                 attachments = listOf(
@@ -532,14 +533,14 @@ class RestoreArchiveAndMigrationTest {
                 backupId = "bkp-bad-att",
                 createdAtUtcMillis = env.now,
                 appVersionName = "1.0.0",
-                schemaVersion = 15,
+                schemaVersion = AppDatabase.DATABASE_VERSION,
                 kdfAlgorithm = "PBKDF2_HMAC_SHA256",
                 kdfIterations = fastKdf.iterations,
                 database = ManifestDatabaseEntry(
                     archiveEntryPath = EncryptedBackupArchiveCodec.DATABASE_ENTRY_NAME,
                     sizeBytes = dbFile.length(),
                     sha256 = sha256Hex(dbFile.readBytes()),
-                    userVersion = 15,
+                    userVersion = AppDatabase.DATABASE_VERSION,
                     integrityCheckPassed = true
                 ),
                 attachments = listOf(
@@ -586,14 +587,14 @@ class RestoreArchiveAndMigrationTest {
                     backupId = "bkp-unsafe",
                     createdAtUtcMillis = env.now,
                     appVersionName = "1.0.0",
-                    schemaVersion = 15,
+                    schemaVersion = AppDatabase.DATABASE_VERSION,
                     kdfAlgorithm = "PBKDF2_HMAC_SHA256",
                     kdfIterations = fastKdf.iterations,
                     database = ManifestDatabaseEntry(
                         archiveEntryPath = EncryptedBackupArchiveCodec.DATABASE_ENTRY_NAME,
                         sizeBytes = dbBytes.size.toLong(),
                         sha256 = sha256Hex(dbBytes),
-                        userVersion = 15,
+                        userVersion = AppDatabase.DATABASE_VERSION,
                         integrityCheckPassed = true
                     ),
                     attachments = emptyList()
@@ -731,7 +732,7 @@ class RestoreArchiveAndMigrationTest {
                 val archive = packageSqliteIntoArchive(
                     outDir = srcDir,
                     sqliteFile = dbFile,
-                    schemaVersion = 15,
+                    schemaVersion = AppDatabase.DATABASE_VERSION,
                     businessId = env.businessId,
                     password = TEST_PASSWORD
                 )
@@ -769,7 +770,7 @@ class RestoreArchiveAndMigrationTest {
             val archive = packageSqliteIntoArchive(
                 outDir = srcDir,
                 sqliteFile = dbFile,
-                schemaVersion = 15,
+                schemaVersion = AppDatabase.DATABASE_VERSION,
                 businessId = env.businessId,
                 password = TEST_PASSWORD
             )
@@ -1135,14 +1136,14 @@ class RestoreArchiveAndMigrationTest {
             backupId = "bkp-${UUID.randomUUID()}",
             createdAtUtcMillis = env.now,
             appVersionName = "1.0.0",
-            schemaVersion = 15,
+            schemaVersion = AppDatabase.DATABASE_VERSION,
             kdfAlgorithm = "PBKDF2_HMAC_SHA256",
             kdfIterations = fastKdf.iterations,
             database = ManifestDatabaseEntry(
                 archiveEntryPath = EncryptedBackupArchiveCodec.DATABASE_ENTRY_NAME,
                 sizeBytes = dbFile.length(),
                 sha256 = sha256Hex(dbFile.readBytes()),
-                userVersion = 15,
+                userVersion = AppDatabase.DATABASE_VERSION,
                 integrityCheckPassed = true
             ),
             attachments = manifestAtts

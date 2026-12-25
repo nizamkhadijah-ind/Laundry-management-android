@@ -22,6 +22,7 @@ import androidx.compose.material.icons.outlined.Badge
 import androidx.compose.material.icons.outlined.Checklist
 import androidx.compose.material.icons.outlined.Inventory2
 import androidx.compose.material.icons.outlined.LocalOffer
+import androidx.compose.material.icons.outlined.NotificationsActive
 import androidx.compose.material.icons.outlined.Storefront
 import androidx.compose.material.icons.outlined.VerifiedUser
 import androidx.compose.material.icons.outlined.ExpandLess
@@ -97,6 +98,8 @@ fun MoreScreen(
     onOpenOnboardingProgress: () -> Unit = {},
     onOpenServiceCatalog: () -> Unit = {},
     onOpenBackupRestore: () -> Unit = {},
+    onOpenReminders: () -> Unit = {},
+    unreadNotificationCount: Int = 0,
     onOpenSqliteDiagnostics: () -> Unit = {},
     onOpenDeveloperTools: () -> Unit = {},
     modifier: Modifier = Modifier
@@ -154,7 +157,9 @@ fun MoreScreen(
                                 onLogout = onLogout
                             )
                             OperationsModuleGroup(
-                                onOpenServiceCatalog = onOpenServiceCatalog
+                                onOpenServiceCatalog = onOpenServiceCatalog,
+                                onOpenReminders = onOpenReminders,
+                                unreadNotificationCount = unreadNotificationCount
                             )
                             AppInfoCard()
                             if (DebugSqliteDiagnosticsFeature.isAvailable) {
@@ -239,7 +244,9 @@ fun MoreScreen(
 
                 item(key = "operations_group") {
                     OperationsModuleGroup(
-                        onOpenServiceCatalog = onOpenServiceCatalog
+                        onOpenServiceCatalog = onOpenServiceCatalog,
+                        onOpenReminders = onOpenReminders,
+                        unreadNotificationCount = unreadNotificationCount
                     )
                 }
 
@@ -634,7 +641,9 @@ private fun AutoLockOptionChip(
 
 @Composable
 private fun OperationsModuleGroup(
-    onOpenServiceCatalog: () -> Unit
+    onOpenServiceCatalog: () -> Unit,
+    onOpenReminders: () -> Unit,
+    unreadNotificationCount: Int
 ) {
     val upcomingLabel = stringResource(R.string.more_status_upcoming)
 
@@ -642,6 +651,69 @@ private fun OperationsModuleGroup(
         SectionHeader(
             title = stringResource(R.string.more_group_operations)
         )
+        Card(
+            onClick = onOpenReminders,
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 64.dp)
+                .minimumInteractiveComponentSize()
+                .testTag("more_reminders_button"),
+            shape = MaterialTheme.shapes.medium,
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f))
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Surface(
+                    shape = MaterialTheme.shapes.small,
+                    color = MaterialTheme.colorScheme.primaryContainer,
+                    modifier = Modifier.size(40.dp)
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = Icons.Outlined.NotificationsActive,
+                            contentDescription = stringResource(R.string.more_item_reminders_title),
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                }
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
+                    Text(
+                        text = stringResource(R.string.more_item_reminders_title),
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Text(
+                        text = stringResource(R.string.more_item_reminders_desc),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                StatusIndicator(
+                    label = if (unreadNotificationCount > 0) {
+                        "$unreadNotificationCount baru"
+                    } else {
+                        stringResource(R.string.more_item_reminders_badge)
+                    },
+                    tone = if (unreadNotificationCount > 0) StatusTone.WARNING else StatusTone.INFO
+                )
+                Icon(
+                    imageVector = Icons.AutoMirrored.Outlined.KeyboardArrowRight,
+                    contentDescription = stringResource(R.string.more_item_reminders_title),
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(20.dp)
+                )
+            }
+        }
         Card(
             onClick = onOpenServiceCatalog,
             modifier = Modifier
