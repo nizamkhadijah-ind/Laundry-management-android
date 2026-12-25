@@ -78,6 +78,7 @@ enum class CustomerFollowUpType {
     SERVICE,
     COMPLAINT,
     PAYMENT,
+    DELIVERY,
     OTHER;
 
     companion object {

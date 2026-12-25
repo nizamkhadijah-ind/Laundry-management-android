@@ -14,11 +14,16 @@ import com.nizamkhadijah.laundrymanagement.data.local.entity.ReminderRuleEntity
 import com.nizamkhadijah.laundrymanagement.data.local.entity.UserEntity
 import com.nizamkhadijah.laundrymanagement.data.local.entity.UserSessionEntity
 import com.nizamkhadijah.laundrymanagement.data.reminder.ReminderEvaluationEngine
+import com.nizamkhadijah.laundrymanagement.data.repository.CustomerRepositoryImpl
 import com.nizamkhadijah.laundrymanagement.data.repository.ReminderRepositoryImpl
 import com.nizamkhadijah.laundrymanagement.domain.model.BusinessStatus
+import com.nizamkhadijah.laundrymanagement.domain.model.CustomerFollowUpMutationResult
+import com.nizamkhadijah.laundrymanagement.domain.model.CustomerFollowUpStatus
+import com.nizamkhadijah.laundrymanagement.domain.model.CustomerFollowUpType
 import com.nizamkhadijah.laundrymanagement.domain.model.DefaultReminderRules
 import com.nizamkhadijah.laundrymanagement.domain.model.DeviceStatus
 import com.nizamkhadijah.laundrymanagement.domain.model.DeviceType
+import com.nizamkhadijah.laundrymanagement.domain.model.PendingFollowUpListResult
 import com.nizamkhadijah.laundrymanagement.domain.model.NotificationDeliveryStatus
 import com.nizamkhadijah.laundrymanagement.domain.model.NotificationErrorCodes
 import com.nizamkhadijah.laundrymanagement.domain.model.NotificationPriority
@@ -110,12 +115,22 @@ class M603ReminderSemanticsAndPaginationTest {
             createdAt = now
         )
 
+        // Domain enum round-trip for DELIVERY.
+        assertEquals(CustomerFollowUpType.DELIVERY, CustomerFollowUpType.fromStorage("DELIVERY"))
+        assertEquals(CustomerFollowUpType.DELIVERY, CustomerFollowUpType.fromStorageOrNull("DELIVERY"))
+        assertNull(CustomerFollowUpType.fromStorageOrNull("UNKNOWN_LEGACY"))
+
         val deliveryRow = row("DELIVERY", "Konfirmasi jadwal biasa")
         assertTrue(ReminderEvaluationEngine.isDeliveryFollowUp(deliveryRow))
         assertFalse(ReminderEvaluationEngine.isOtherFollowUp(deliveryRow))
 
+        val deliveryWithAntar = row("DELIVERY", "Tolong antar pagi")
+        assertTrue(ReminderEvaluationEngine.isDeliveryFollowUp(deliveryWithAntar))
+        assertFalse(ReminderEvaluationEngine.isOtherFollowUp(deliveryWithAntar))
+
         // Ordinary canonical follow-ups with delivery keywords in free-text description must NOT enter DELIVERY.
         listOf("SERVICE", "COMPLAINT", "PAYMENT", "OTHER").forEach { type ->
+            assertEquals(CustomerFollowUpType.valueOf(type), CustomerFollowUpType.fromStorage(type))
             val ordinary = row(type, "Tolong antar dan kirim delivery pengiriman ke rumah")
             assertFalse("$type must not be DELIVERY", ReminderEvaluationEngine.isDeliveryFollowUp(ordinary))
             assertTrue("$type must be OTHER", ReminderEvaluationEngine.isOtherFollowUp(ordinary))
@@ -130,74 +145,132 @@ class M603ReminderSemanticsAndPaginationTest {
     }
 
     @Test
-    fun `DELIVERY rule picks only structured DELIVERY follow-up, excludes free-text antar, and ignores completed or cancelled`() = runBlocking {
+    fun `DELIVERY follow-up works end-to-end via repository with canonical triggers active and isolates reminder categories`() = runBlocking {
         val now = 1_767_225_600_000L
         val db = openTempDb("m603_delivery_class")
         val raw = db.openHelper.writableDatabase
         val coordinator = DatabaseOperationCoordinator(isMainThread = { false })
+        val sessionStore = ProcessAuthSessionStore()
+        val customerRepo = CustomerRepositoryImpl(
+            database = db,
+            sessionStore = sessionStore,
+            databaseOperationCoordinator = coordinator,
+            utcTimeProvider = { now }
+        )
         val engine = ReminderEvaluationEngine(db, coordinator, silentDispatcher, utcTimeProvider = { now })
-        val f = seedTenant(db, now)
+        val f = seedTenantWithSession(db, sessionStore, now)
 
-        // Ordinary SERVICE follow-up mentioning "antar" / "kirim" / "delivery" in description.
-        db.customerFollowUpDao().insertSync(
-            CustomerFollowUpEntity(
-                id = "fu-service-antar",
-                businessId = f.bizId,
-                customerId = f.custId,
-                followUpType = "SERVICE",
-                description = "Antar kirim delivery pesanan bila pelanggan minta",
-                dueAt = now - 60_000L,
-                status = "PENDING",
-                assignedUserId = f.ownerId,
-                createdAt = now - 3_600_000L
-            )
-        )
-        // Completed and cancelled follow-ups must never generate active reminders.
-        db.customerFollowUpDao().insertSync(
-            CustomerFollowUpEntity(
-                id = "fu-completed",
-                businessId = f.bizId,
-                customerId = f.custId,
-                followUpType = "SERVICE",
-                description = "Antar selesai",
-                dueAt = now - 60_000L,
-                status = "COMPLETED",
-                assignedUserId = f.ownerId,
-                completedAt = now - 10_000L,
-                createdAt = now - 3_600_000L
-            )
-        )
-        db.customerFollowUpDao().insertSync(
-            CustomerFollowUpEntity(
-                id = "fu-cancelled",
-                businessId = f.bizId,
-                customerId = f.custId,
-                followUpType = "OTHER",
-                description = "Antar dibatalkan",
-                dueAt = now - 60_000L,
-                status = "CANCELLED",
-                assignedUserId = f.ownerId,
-                cancelledAt = now - 10_000L,
-                createdAt = now - 3_600_000L
-            )
+        // Confirm canonical insert/update guard triggers remain installed and active (no DROP TRIGGER workaround).
+        val activeTriggers = buildSet {
+            raw.query("SELECT name FROM sqlite_master WHERE type = 'trigger' AND name IN ('trg_b_customer_follow_ups_insert_guard', 'trg_b_customer_follow_ups_update_guard')").use { c ->
+                while (c.moveToNext()) add(c.getString(0))
+            }
+        }
+        assertEquals(
+            setOf("trg_b_customer_follow_ups_insert_guard", "trg_b_customer_follow_ups_update_guard"),
+            activeTriggers
         )
 
-        // Simulate a legacy/reconciled structured DELIVERY follow-up row solely inside this isolated temp test DB
-        // (schema v16 trigger currently allows only SERVICE/COMPLAINT/PAYMENT/OTHER).
-        raw.execSQL("DROP TRIGGER IF EXISTS trg_b_customer_follow_ups_insert_guard")
-        raw.execSQL(
-            """
-            INSERT INTO customer_follow_ups (
-                id, business_id, customer_id, follow_up_type, description, due_at, status,
-                assigned_user_id, completed_at, cancelled_at, created_at
-            ) VALUES
-                ('fu-structured-delivery', '${f.bizId}', '${f.custId}', 'DELIVERY', 'Jadwal kurir pagi', ${now - 60_000L}, 'PENDING', '${f.ownerId}', NULL, NULL, ${now - 3_600_000L}),
-                ('fu-structured-delivery-no-due', '${f.bizId}', '${f.custId}', 'DELIVERY', 'Tanpa target waktu', NULL, 'PENDING', '${f.ownerId}', NULL, NULL, ${now - 3_600_000L}),
-                ('fu-structured-delivery-done', '${f.bizId}', '${f.custId}', 'DELIVERY', 'Sudah terkirim', ${now - 60_000L}, 'COMPLETED', '${f.ownerId}', ${now - 10_000L}, NULL, ${now - 3_600_000L}),
-                ('fu-structured-delivery-cancel', '${f.bizId}', '${f.custId}', 'DELIVERY', 'Pengantaran batal', ${now - 60_000L}, 'CANCELLED', '${f.ownerId}', NULL, ${now - 10_000L}, ${now - 3_600_000L}),
-                ('fu-unknown-legacy', '${f.bizId}', '${f.custId}', 'UNKNOWN_LEGACY', 'Antar barang lama', ${now - 60_000L}, 'PENDING', '${f.ownerId}', NULL, NULL, ${now - 3_600_000L})
-            """.trimIndent()
-        )
+        // Canonical insert trigger must still reject unknown legacy follow_up_type values.
+        val unknownRejected = runCatching {
+            raw.execSQL(
+                """
+                INSERT INTO customer_follow_ups (
+                    id, business_id, customer_id, follow_up_type, description, due_at, status,
+                    assigned_user_id, completed_at, cancelled_at, created_at
+                ) VALUES (
+                    'fu-unknown-legacy', '${f.bizId}', '${f.custId}', 'UNKNOWN_LEGACY', 'Antar barang lama',
+                    ${now - 60_000L}, 'PENDING', '${f.ownerId}', NULL, NULL, ${now - 3_600_000L}
+                )
+                """.trimIndent()
+            )
+        }.isFailure
+        assertTrue("Canonical insert guard must reject UNKNOWN_LEGACY", unknownRejected)
+
+        // Existing follow-up types (SERVICE, COMPLAINT, PAYMENT, OTHER) remain creatable and readable.
+        val serviceAntar = (customerRepo.createFollowUp(
+            f.custId,
+            CustomerFollowUpType.SERVICE,
+            "Antar kirim delivery pesanan bila pelanggan minta",
+            now - 60_000L,
+            f.ownerId
+        ) as CustomerFollowUpMutationResult.Success).followUp
+        val complaintFu = (customerRepo.createFollowUp(
+            f.custId,
+            CustomerFollowUpType.COMPLAINT,
+            "Tindak lanjut komplain pelanggan",
+            now - 60_000L,
+            f.ownerId
+        ) as CustomerFollowUpMutationResult.Success).followUp
+        val paymentFu = (customerRepo.createFollowUp(
+            f.custId,
+            CustomerFollowUpType.PAYMENT,
+            "Konfirmasi pembayaran lunas",
+            now - 60_000L,
+            f.ownerId
+        ) as CustomerFollowUpMutationResult.Success).followUp
+        val otherAntar = (customerRepo.createFollowUp(
+            f.custId,
+            CustomerFollowUpType.OTHER,
+            "Catatan antar lainnya",
+            now - 60_000L,
+            f.ownerId
+        ) as CustomerFollowUpMutationResult.Success).followUp
+
+        // Create structured DELIVERY follow-ups through the real repository with canonical triggers active.
+        val deliveryPendingWithDue = (customerRepo.createFollowUp(
+            f.custId,
+            CustomerFollowUpType.DELIVERY,
+            "Jadwal kurir pagi",
+            now - 60_000L,
+            f.ownerId
+        ) as CustomerFollowUpMutationResult.Success).followUp
+        val deliveryWithAntarDesc = (customerRepo.createFollowUp(
+            f.custId,
+            CustomerFollowUpType.DELIVERY,
+            "Tolong antar ke depan gerbang",
+            now - 60_000L,
+            f.ownerId
+        ) as CustomerFollowUpMutationResult.Success).followUp
+        val deliveryNoDue = (customerRepo.createFollowUp(
+            f.custId,
+            CustomerFollowUpType.DELIVERY,
+            "Tanpa target waktu",
+            null,
+            f.ownerId
+        ) as CustomerFollowUpMutationResult.Success).followUp
+        val deliveryDone = (customerRepo.createFollowUp(
+            f.custId,
+            CustomerFollowUpType.DELIVERY,
+            "Sudah terkirim",
+            now - 60_000L,
+            f.ownerId
+        ) as CustomerFollowUpMutationResult.Success).followUp
+        val deliveryCancelled = (customerRepo.createFollowUp(
+            f.custId,
+            CustomerFollowUpType.DELIVERY,
+            "Pengantaran batal",
+            now - 60_000L,
+            f.ownerId
+        ) as CustomerFollowUpMutationResult.Success).followUp
+
+        assertEquals(CustomerFollowUpType.DELIVERY, deliveryPendingWithDue.followUpType)
+        assertEquals(CustomerFollowUpType.DELIVERY, deliveryWithAntarDesc.followUpType)
+        assertEquals(CustomerFollowUpStatus.COMPLETED, (customerRepo.completeFollowUp(deliveryDone.id) as CustomerFollowUpMutationResult.Success).followUp.status)
+        assertEquals(CustomerFollowUpStatus.CANCELLED, (customerRepo.cancelFollowUp(deliveryCancelled.id) as CustomerFollowUpMutationResult.Success).followUp.status)
+
+        // Reading back from DB maps all 5 canonical types accurately.
+        val pendingFromRepo = (customerRepo.listPendingFollowUps(limit = 50, offset = 0) as PendingFollowUpListResult.Success).followUps
+        val byId = pendingFromRepo.associateBy { it.id }
+        assertEquals(CustomerFollowUpType.DELIVERY, byId[deliveryPendingWithDue.id]?.followUpType)
+        assertEquals(CustomerFollowUpType.DELIVERY, byId[deliveryWithAntarDesc.id]?.followUpType)
+        assertEquals(CustomerFollowUpType.DELIVERY, byId[deliveryNoDue.id]?.followUpType)
+        assertEquals(CustomerFollowUpType.SERVICE, byId[serviceAntar.id]?.followUpType)
+        assertEquals(CustomerFollowUpType.COMPLAINT, byId[complaintFu.id]?.followUpType)
+        assertEquals(CustomerFollowUpType.PAYMENT, byId[paymentFu.id]?.followUpType)
+        assertEquals(CustomerFollowUpType.OTHER, byId[otherAntar.id]?.followUpType)
+        assertNull(byId[deliveryDone.id])
+        assertNull(byId[deliveryCancelled.id])
 
         db.reminderRuleDao().insertSync(
             ReminderRuleEntity("r-deliv", f.bizId, "DELIV_SCHED", "Jadwal Pengantaran", "DELIVERY", "SCHEDULED", 0, null, null, 1, now, now)
@@ -209,22 +282,27 @@ class M603ReminderSemanticsAndPaginationTest {
         engine.evaluateBusiness(f.bizId, dispatchLocalNotifications = false)
         val instances = db.reminderInstanceDao().listActiveAfterIdSync(f.bizId, "", 100)
 
-        // DELIVERY rule picks ONLY fu-structured-delivery (with non-null dueAt and PENDING status).
-        val delivIds = instances.filter { it.reminderRuleId == "r-deliv" }.map { it.targetEntityId }
-        assertEquals(listOf("fu-structured-delivery"), delivIds)
+        // DELIVERY rule picks ONLY PENDING structured DELIVERY follow-ups with non-null dueAt.
+        val delivIds = instances.filter { it.reminderRuleId == "r-deliv" }.map { it.targetEntityId }.toSet()
+        assertEquals(setOf(deliveryPendingWithDue.id, deliveryWithAntarDesc.id), delivIds)
 
-        // OTHER rule picks ONLY fu-service-antar (excludes DELIVERY, completed/cancelled, and UNKNOWN_LEGACY).
-        val otherIds = instances.filter { it.reminderRuleId == "r-other" }.map { it.targetEntityId }
-        assertEquals(listOf("fu-service-antar"), otherIds)
+        // OTHER rule picks ONLY non-DELIVERY canonical follow-ups (never DELIVERY, even with "antar" in description).
+        val otherIds = instances.filter { it.reminderRuleId == "r-other" }.map { it.targetEntityId }.toSet()
+        assertEquals(setOf(serviceAntar.id, complaintFu.id, paymentFu.id, otherAntar.id), otherIds)
 
-        // Transitioning fu-structured-delivery to COMPLETED cancels its active reminder.
-        raw.execSQL("DROP TRIGGER IF EXISTS trg_b_customer_follow_ups_update_guard")
-        raw.execSQL("UPDATE customer_follow_ups SET status = 'COMPLETED', completed_at = $now WHERE id = 'fu-structured-delivery'")
+        // Transitioning PENDING DELIVERY rows to COMPLETED and CANCELLED via repository cancels their active reminders.
+        assertTrue(customerRepo.completeFollowUp(deliveryPendingWithDue.id) is CustomerFollowUpMutationResult.Success)
+        assertTrue(customerRepo.cancelFollowUp(deliveryWithAntarDesc.id) is CustomerFollowUpMutationResult.Success)
+
         val cancelSummary = engine.evaluateBusiness(f.bizId, dispatchLocalNotifications = false)
-        assertEquals(1, cancelSummary.cancelledCount)
+        assertEquals(2, cancelSummary.cancelledCount)
         assertEquals(
             ReminderInstanceStatus.CANCELLED.name,
-            db.reminderInstanceDao().getByIdSync(f.bizId, instances.first { it.targetEntityId == "fu-structured-delivery" }.id)?.status
+            db.reminderInstanceDao().getByIdSync(f.bizId, instances.first { it.targetEntityId == deliveryPendingWithDue.id }.id)?.status
+        )
+        assertEquals(
+            ReminderInstanceStatus.CANCELLED.name,
+            db.reminderInstanceDao().getByIdSync(f.bizId, instances.first { it.targetEntityId == deliveryWithAntarDesc.id }.id)?.status
         )
     }
 

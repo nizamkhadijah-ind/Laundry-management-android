@@ -876,7 +876,6 @@ class ReminderEvaluationEngine(
     companion object {
         internal const val SOURCE_LIMIT = 200
         internal const val DUE_BATCH_LIMIT = 50
-        internal const val DELIVERY_FOLLOW_UP_TYPE = "DELIVERY"
         private val TERMINAL_ORDER_STATUSES = setOf("HANDED_OVER", "CANCELLED")
         private val IN_PROGRESS_ORDER_STATUSES = setOf("RECEIVED", "IN_PROGRESS")
         private val READY_ORDER_STATUSES = setOf("READY_FOR_HANDOVER", "PARTIALLY_HANDED_OVER")
@@ -885,21 +884,19 @@ class ReminderEvaluationEngine(
         /**
          * Classifies delivery follow-ups strictly via the structured `follow_up_type` column.
          * Free-text `description` is NEVER inspected for classification.
-         *
-         * Note: Room schema v16 trigger `trg_b_customer_follow_ups_insert_guard` currently restricts
-         * `follow_up_type` to ('SERVICE','COMPLAINT','PAYMENT','OTHER'); therefore no canonical
-         * `SERVICE`/`COMPLAINT`/`PAYMENT`/`OTHER` row is ever misclassified as DELIVERY.
          */
         internal fun isDeliveryFollowUp(followUp: CustomerFollowUpEntity): Boolean =
-            followUp.followUpType == DELIVERY_FOLLOW_UP_TYPE
+            CustomerFollowUpType.fromStorageOrNull(followUp.followUpType) == CustomerFollowUpType.DELIVERY
 
         /**
          * Matches only canonical non-delivery `CustomerFollowUpType` values (`SERVICE`,
-         * `COMPLAINT`, `PAYMENT`, `OTHER`). Returns false for `DELIVERY` and for unknown/legacy
+         * `COMPLAINT`, `PAYMENT`, `OTHER`). Explicitly excludes `DELIVERY` and unknown/legacy
          * values so they are never misclassified.
          */
-        internal fun isOtherFollowUp(followUp: CustomerFollowUpEntity): Boolean =
-            CustomerFollowUpType.fromStorageOrNull(followUp.followUpType) != null
+        internal fun isOtherFollowUp(followUp: CustomerFollowUpEntity): Boolean {
+            val parsed = CustomerFollowUpType.fromStorageOrNull(followUp.followUpType)
+            return parsed != null && parsed != CustomerFollowUpType.DELIVERY
+        }
 
         internal fun formatRupiah(amount: Long): String {
             val nf = NumberFormat.getCurrencyInstance(Locale.forLanguageTag("id-ID"))

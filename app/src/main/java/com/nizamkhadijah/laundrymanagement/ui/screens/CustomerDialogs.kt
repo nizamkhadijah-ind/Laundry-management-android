@@ -1026,6 +1026,7 @@ internal fun followUpTypeLabel(type: CustomerFollowUpType): String {
         CustomerFollowUpType.SERVICE -> stringResource(R.string.customer_followup_type_service)
         CustomerFollowUpType.COMPLAINT -> stringResource(R.string.customer_followup_type_complaint)
         CustomerFollowUpType.PAYMENT -> stringResource(R.string.customer_followup_type_payment)
+        CustomerFollowUpType.DELIVERY -> stringResource(R.string.customer_followup_type_delivery)
         CustomerFollowUpType.OTHER -> stringResource(R.string.customer_followup_type_other)
     }
 }

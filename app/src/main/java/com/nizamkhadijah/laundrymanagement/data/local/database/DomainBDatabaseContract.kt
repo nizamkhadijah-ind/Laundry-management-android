@@ -104,7 +104,7 @@ internal object DomainBDatabaseContract {
             tableName = "customer_follow_ups",
             createSql = """
                 CREATE TRIGGER trg_b_customer_follow_ups_insert_guard BEFORE INSERT ON customer_follow_ups
-                WHEN NEW.follow_up_type NOT IN ('SERVICE','COMPLAINT','PAYMENT','OTHER') OR NEW.status NOT IN ('PENDING','COMPLETED','CANCELLED') OR (NEW.status='PENDING' AND (NEW.completed_at IS NOT NULL OR NEW.cancelled_at IS NOT NULL)) OR (NEW.status='COMPLETED' AND (NEW.completed_at IS NULL OR NEW.cancelled_at IS NOT NULL)) OR (NEW.status='CANCELLED' AND (NEW.cancelled_at IS NULL OR NEW.completed_at IS NOT NULL))
+                WHEN NEW.follow_up_type NOT IN ('SERVICE','COMPLAINT','PAYMENT','DELIVERY','OTHER') OR NEW.status NOT IN ('PENDING','COMPLETED','CANCELLED') OR (NEW.status='PENDING' AND (NEW.completed_at IS NOT NULL OR NEW.cancelled_at IS NOT NULL)) OR (NEW.status='COMPLETED' AND (NEW.completed_at IS NULL OR NEW.cancelled_at IS NOT NULL)) OR (NEW.status='CANCELLED' AND (NEW.cancelled_at IS NULL OR NEW.completed_at IS NOT NULL))
                 BEGIN SELECT RAISE(ABORT, 'follow-up invariant'); END
             """.trimIndent()
         ),
@@ -113,7 +113,7 @@ internal object DomainBDatabaseContract {
             tableName = "customer_follow_ups",
             createSql = """
                 CREATE TRIGGER trg_b_customer_follow_ups_update_guard BEFORE UPDATE ON customer_follow_ups
-                WHEN NEW.follow_up_type NOT IN ('SERVICE','COMPLAINT','PAYMENT','OTHER') OR NEW.status NOT IN ('PENDING','COMPLETED','CANCELLED') OR (NEW.status='PENDING' AND (NEW.completed_at IS NOT NULL OR NEW.cancelled_at IS NOT NULL)) OR (NEW.status='COMPLETED' AND (NEW.completed_at IS NULL OR NEW.cancelled_at IS NOT NULL)) OR (NEW.status='CANCELLED' AND (NEW.cancelled_at IS NULL OR NEW.completed_at IS NOT NULL))
+                WHEN NEW.follow_up_type NOT IN ('SERVICE','COMPLAINT','PAYMENT','DELIVERY','OTHER') OR NEW.status NOT IN ('PENDING','COMPLETED','CANCELLED') OR (NEW.status='PENDING' AND (NEW.completed_at IS NOT NULL OR NEW.cancelled_at IS NOT NULL)) OR (NEW.status='COMPLETED' AND (NEW.completed_at IS NULL OR NEW.cancelled_at IS NOT NULL)) OR (NEW.status='CANCELLED' AND (NEW.cancelled_at IS NULL OR NEW.completed_at IS NOT NULL))
                 BEGIN SELECT RAISE(ABORT, 'follow-up invariant'); END
             """.trimIndent()
         ),

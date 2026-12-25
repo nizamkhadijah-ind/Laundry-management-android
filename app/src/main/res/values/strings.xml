@@ -568,6 +568,7 @@
     <string name="customer_followup_type_service">Layanan</string>
     <string name="customer_followup_type_complaint">Komplain</string>
     <string name="customer_followup_type_payment">Pembayaran</string>
+    <string name="customer_followup_type_delivery">Pengantaran</string>
     <string name="customer_followup_type_other">Lainnya</string>
     <string name="customer_followup_desc_label">Deskripsi Tindak Lanjut *</string>
     <string name="customer_followup_due_label">Target Waktu</string>
