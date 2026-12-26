@@ -811,14 +811,29 @@ class ExportRepositoryImpl(
 
         var resumedCount = 0
         for (job in queuedJobs) {
-            val enqueued = runCatching {
-                workScheduler.enqueueExportJob(
+            if (activeJobExecutionLocks[job.id]?.isLocked == true) {
+                continue
+            }
+            val stillQueued = runCatching {
+                withDbLock {
+                    database.runInTransaction(
+                        Callable {
+                            exportJobDao.getByIdSync(job.businessId, job.id)?.status == ExportJobEntity.STATUS_QUEUED
+                        }
+                    )
+                }
+            }.getOrDefault(false)
+            if (!stillQueued) {
+                continue
+            }
+            val woken = runCatching {
+                workScheduler.wakeUpQueuedExportJob(
                     businessId = job.businessId,
                     jobId = job.id
                 )
                 true
             }.getOrDefault(false)
-            if (enqueued) {
+            if (woken) {
                 resumedCount++
             }
         }

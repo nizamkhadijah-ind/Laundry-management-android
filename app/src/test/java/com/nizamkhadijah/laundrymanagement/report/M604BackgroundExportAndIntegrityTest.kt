@@ -735,6 +735,7 @@ class M604BackgroundExportAndIntegrityTest {
 
     private class NoOpExportWorkScheduler : ExportWorkScheduler {
         override fun enqueueExportJob(businessId: String, jobId: String) {}
+        override fun wakeUpQueuedExportJob(businessId: String, jobId: String) {}
         override fun cancelExportJob(jobId: String) {}
         override fun hasActiveScheduledWork(jobId: String): Boolean = false
     }

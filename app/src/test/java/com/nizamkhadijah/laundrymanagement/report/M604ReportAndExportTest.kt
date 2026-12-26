@@ -811,6 +811,11 @@ class M604ReportAndExportTest {
         override fun enqueueExportJob(businessId: String, jobId: String) {
             enqueuedJobIds += jobId
         }
+        override fun wakeUpQueuedExportJob(businessId: String, jobId: String) {
+            if (jobId !in enqueuedJobIds) {
+                enqueuedJobIds += jobId
+            }
+        }
         override fun cancelExportJob(jobId: String) {}
         override fun hasActiveScheduledWork(jobId: String): Boolean = jobId in enqueuedJobIds
     }

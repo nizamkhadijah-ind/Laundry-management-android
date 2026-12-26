@@ -1,6 +1,7 @@
 package com.nizamkhadijah.laundrymanagement.report
 
 import android.content.Context
+import android.os.Looper
 import android.util.Log
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
@@ -67,12 +68,15 @@ class M604RestartAndAuthRecoveryTest {
     private val jakartaZone = ZoneId.of("Asia/Jakarta")
     private val fixedNow = ZonedDateTime.of(2026, 4, 15, 14, 0, 0, 0, jakartaZone).toInstant().toEpochMilli()
     private var lastCapturedInputData: Data? = null
+    private var activeWorkerRepo: ExportRepositoryImpl? = null
 
     @Before
     fun setUp() {
         context = ApplicationProvider.getApplicationContext()
         lastCapturedInputData = null
-        // Hold scheduled WorkManager tasks in ENQUEUED queue so we can drive worker attempts deterministically
+        activeWorkerRepo = null
+        // Hold scheduled WorkManager tasks in ENQUEUED queue when activeWorkerRepo is null,
+        // or execute real ExportWorker when activeWorkerRepo is provided.
         val testWorkerFactory = object : WorkerFactory() {
             override fun createWorker(
                 appContext: Context,
@@ -81,8 +85,14 @@ class M604RestartAndAuthRecoveryTest {
             ): ListenableWorker? {
                 if (workerClassName == ExportWorker::class.java.name) {
                     lastCapturedInputData = workerParameters.inputData
-                    return object : Worker(appContext, workerParameters) {
-                        override fun doWork(): Result = Result.retry()
+                    val repoOverride = activeWorkerRepo
+                    if (repoOverride == null) {
+                        return object : Worker(appContext, workerParameters) {
+                            override fun doWork(): Result = Result.retry()
+                        }
+                    }
+                    return ExportWorker(appContext, workerParameters).apply {
+                        exportRepositoryOverride = repoOverride
                     }
                 }
                 return null
@@ -455,6 +465,388 @@ class M604RestartAndAuthRecoveryTest {
         assertTrue(originalBytes.contentEquals(validFile.readBytes()))
     }
 
+    @Test
+    fun `11 - worker returns retry before login causing real WorkManager backoff, then login wakes up and completes immediately without waiting`() = runBlocking {
+        val bizId = "biz-wakeup-real"
+        val ownerId = "owner-wakeup-real"
+        seedTenant(bizId, ownerId)
+
+        val sessionStore = ProcessAuthSessionStore().apply {
+            markAuthenticated(bizId, ownerId, role = UserRole.OWNER)
+        }
+        val wmScheduler = WorkManagerExportWorkScheduler(context)
+
+        // Process 1 requests export while worker factory holds work in ENQUEUED (or runs before login after restart)
+        activeWorkerRepo = null
+        val process1Repo = createRepo(sessionStore, wmScheduler)
+        val queued = process1Repo.requestExport(
+            session = sessionStore.getAuthenticatedSession()!!,
+            targetBusinessId = bizId,
+            exportType = ReportExportType.REPORT,
+            format = ReportExportFormat.CSV,
+            period = ReportPeriod.TODAY,
+            customRange = null
+        ) as ExportResult.Queued
+        val originalSnapshot = queued.job.filterSnapshotJson
+
+        // Process restart: session cleared, real ExportWorker wired in WorkManager
+        val restartedSessionStore = ProcessAuthSessionStore()
+        assertNull(restartedSessionStore.getAuthenticatedSession())
+        val process2Repo = createRepo(restartedSessionStore, wmScheduler)
+        activeWorkerRepo = process2Repo
+
+        // Trigger WorkManager execution while unauthenticated by replacing/enqueuing into a fresh worker attempt
+        // that actually invokes ExportWorker.doWork() -> Result.retry() -> real WorkManager exponential backoff
+        wmScheduler.cancelExportJob(queued.job.id)
+        val beforeEnqueueMs = System.currentTimeMillis()
+        wmScheduler.enqueueExportJob(bizId, queued.job.id)
+
+        var backedOffInfo: WorkInfo? = null
+        val retryDeadline = System.currentTimeMillis() + 5_000L
+        while (System.currentTimeMillis() < retryDeadline) {
+            org.robolectric.Shadows.shadowOf(Looper.getMainLooper()).idle()
+            val candidate = WorkManager.getInstance(context)
+                .getWorkInfosForUniqueWork(WorkManagerExportWorkScheduler.uniqueWorkName(queued.job.id))
+                .get()
+                .singleOrNull()
+            if (candidate != null && candidate.state == WorkInfo.State.ENQUEUED && candidate.runAttemptCount >= 1) {
+                backedOffInfo = candidate
+                break
+            }
+            Thread.sleep(20)
+        }
+        assertNotNull("Expected WorkManager work to enter retry backoff before login", backedOffInfo)
+        assertEquals(WorkInfo.State.ENQUEUED, backedOffInfo!!.state)
+        assertTrue(
+            "Expected runAttemptCount >= 1 after ExportWorker returned Result.retry()",
+            backedOffInfo.runAttemptCount >= 1
+        )
+        assertTrue(
+            "Expected WorkManager backoff delay (> 5s in future), actual=${backedOffInfo.nextScheduleTimeMillis - beforeEnqueueMs}",
+            backedOffInfo.nextScheduleTimeMillis > beforeEnqueueMs + 5_000L
+        )
+        assertEquals("QUEUED", db.exportJobDao().getByIdSync(bizId, queued.job.id)!!.status)
+        assertTrue(db.dataExportFileDao().listByBusinessSync(bizId).isEmpty())
+
+        // User logs in -> resumeQueuedExportsForSession MUST wake up backed-off job immediately without waiting 30s backoff!
+        restartedSessionStore.markAuthenticated(bizId, ownerId, role = UserRole.OWNER)
+        val loginStartMs = System.currentTimeMillis()
+        val resumed = process2Repo.resumeQueuedExportsForSession(restartedSessionStore.getAuthenticatedSession()!!)
+        assertEquals(1, resumed)
+
+        // Immediately (< 5s, nowhere near the 30s retry backoff) verify WorkInfo is SUCCEEDED and DB is COMPLETED
+        var infosAfterLogin: List<WorkInfo> = emptyList()
+        val finishDeadline = System.currentTimeMillis() + 5_000L
+        while (System.currentTimeMillis() < finishDeadline) {
+            org.robolectric.Shadows.shadowOf(Looper.getMainLooper()).idle()
+            infosAfterLogin = WorkManager.getInstance(context)
+                .getWorkInfosForUniqueWork(WorkManagerExportWorkScheduler.uniqueWorkName(queued.job.id))
+                .get()
+            val dbJob = db.exportJobDao().getByIdSync(bizId, queued.job.id)
+            if (infosAfterLogin.singleOrNull()?.state == WorkInfo.State.SUCCEEDED && dbJob?.status == "COMPLETED") {
+                break
+            }
+            Thread.sleep(20)
+        }
+        val elapsedAfterLoginMs = System.currentTimeMillis() - loginStartMs
+        assertTrue("Expected immediate wake-up completion well before 30s backoff, took ${elapsedAfterLoginMs}ms", elapsedAfterLoginMs < 5_000L)
+        assertEquals(1, infosAfterLogin.size)
+        assertEquals(WorkInfo.State.SUCCEEDED, infosAfterLogin.single().state)
+
+        val allJobs = db.exportJobDao().listByBusinessSync(bizId, 50, 0)
+        assertEquals(1, allJobs.size)
+        val completed = allJobs.single()
+        assertEquals(queued.job.id, completed.id)
+        assertEquals("COMPLETED", completed.status)
+        assertEquals(originalSnapshot, completed.filterSnapshot)
+
+        val g25Files = db.dataExportFileDao().listByBusinessSync(bizId)
+        assertEquals(1, g25Files.size)
+        val file = File(context.filesDir, g25Files.single().filePath)
+        assertTrue(file.exists())
+        assertEquals(g25Files.single().fileSizeBytes, file.length())
+        assertEquals(g25Files.single().checksumSha256, sha256Hex(file.readBytes()))
+
+        // Repeated login / repeated resume calls create zero duplicate jobs, zero duplicate files, zero duplicate G25
+        val resumedAgain = process2Repo.resumeQueuedExportsForSession(restartedSessionStore.getAuthenticatedSession()!!)
+        org.robolectric.Shadows.shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(0, resumedAgain)
+        assertEquals(1, db.exportJobDao().listByBusinessSync(bizId, 50, 0).size)
+        assertEquals(1, db.dataExportFileDao().listByBusinessSync(bizId).size)
+        assertEquals(1, File(context.filesDir, "exports/$bizId").listFiles()?.size ?: 0)
+    }
+
+    @Test
+    fun `12 - login wake-up does not cancel another validly RUNNING WorkManager job while waking backed-off job`() = runBlocking {
+        val bizId = "biz-running-safe"
+        val ownerId = "owner-running-safe"
+        seedTenant(bizId, ownerId)
+
+        val enteredRunning = CompletableDeferred<Unit>()
+        val releaseRunning = CompletableDeferred<Unit>()
+
+        val sessionStore = ProcessAuthSessionStore().apply {
+            markAuthenticated(bizId, ownerId, role = UserRole.OWNER)
+        }
+
+        // Re-initialize WorkManager with a multi-threaded executor so jobRunning stays in REAL WorkInfo.State.RUNNING
+        val executor = java.util.concurrent.Executors.newFixedThreadPool(4)
+        lateinit var repo: ExportRepositoryImpl
+        val multiThreadFactory = object : WorkerFactory() {
+            override fun createWorker(
+                appContext: Context,
+                workerClassName: String,
+                workerParameters: WorkerParameters
+            ): ListenableWorker? {
+                if (workerClassName == ExportWorker::class.java.name) {
+                    return ExportWorker(appContext, workerParameters).apply {
+                        exportRepositoryOverride = repo
+                    }
+                }
+                return null
+            }
+        }
+        WorkManagerTestInitHelper.initializeTestWorkManager(
+            context,
+            Configuration.Builder()
+                .setMinimumLoggingLevel(Log.DEBUG)
+                .setExecutor(executor)
+                .setWorkerFactory(multiThreadFactory)
+                .build()
+        )
+
+        try {
+            val wmScheduler = WorkManagerExportWorkScheduler(context)
+            repo = ExportRepositoryImpl(
+                context = context,
+                database = db,
+                reportRepository = ReportRepositoryImpl(db, coordinator, utcTimeProvider = { fixedNow }),
+                sessionProvider = { sessionStore.getAuthenticatedSession() },
+                workScheduler = wmScheduler,
+                databaseOperationCoordinator = coordinator,
+                utcTimeProvider = { fixedNow },
+                beforeWriteFinishHook = { hookJobId, _ ->
+                    if (hookJobId == "job-running-concurrent") {
+                        enteredRunning.complete(Unit)
+                        releaseRunning.await()
+                    }
+                }
+            )
+
+            // Seed job-running-concurrent and let WorkManager actually enter WorkInfo.State.RUNNING
+            db.exportJobDao().insertSync(
+                ExportJobEntity(
+                    "job-running-concurrent",
+                    bizId,
+                    "REPORT",
+                    "CSV",
+                    """{"version":1,"period":"TODAY","export_type":"REPORT","format":"CSV","timezone":"Asia/Jakarta","start_utc":${fixedNow - 3600_000},"end_utc":$fixedNow}""",
+                    "QUEUED",
+                    ownerId,
+                    null,
+                    null,
+                    fixedNow
+                )
+            )
+            wmScheduler.enqueueExportJob(bizId, "job-running-concurrent")
+            enteredRunning.await()
+
+            val runningWorkInfoBefore = WorkManager.getInstance(context)
+                .getWorkInfosForUniqueWork(WorkManagerExportWorkScheduler.uniqueWorkName("job-running-concurrent"))
+                .get()
+                .single()
+            assertEquals(WorkInfo.State.RUNNING, runningWorkInfoBefore.state)
+            val originalRunningWorkerUuid = runningWorkInfoBefore.id
+
+            // Now clear session temporarily, enqueue job-backed-off so it hits Result.retry() -> ENQUEUED backoff
+            sessionStore.clear()
+            db.exportJobDao().insertSync(
+                ExportJobEntity(
+                    "job-backed-off",
+                    bizId,
+                    "REPORT",
+                    "CSV",
+                    """{"version":1,"period":"TODAY","export_type":"REPORT","format":"CSV","timezone":"Asia/Jakarta","start_utc":${fixedNow - 3600_000},"end_utc":$fixedNow}""",
+                    "QUEUED",
+                    ownerId,
+                    null,
+                    null,
+                    fixedNow + 1
+                )
+            )
+            wmScheduler.enqueueExportJob(bizId, "job-backed-off")
+
+            // Wait until job-backed-off completes its pre-login attempt and lands in ENQUEUED with runAttemptCount >= 1
+            val backedOffDeadline = System.currentTimeMillis() + 5_000L
+            var backedOffReady = false
+            while (System.currentTimeMillis() < backedOffDeadline) {
+                org.robolectric.Shadows.shadowOf(Looper.getMainLooper()).idle()
+                val infos = WorkManager.getInstance(context)
+                    .getWorkInfosForUniqueWork(WorkManagerExportWorkScheduler.uniqueWorkName("job-backed-off"))
+                    .get()
+                val info = infos.firstOrNull()
+                if (info != null && info.state == WorkInfo.State.ENQUEUED && info.runAttemptCount >= 1) {
+                    backedOffReady = true
+                    break
+                }
+                Thread.sleep(25)
+            }
+            assertTrue("Expected job-backed-off to enter retry backoff before login", backedOffReady)
+
+            // User logs in -> resumeQueuedExportsForSession wakes up job-backed-off AND wakeUpQueuedExportJob on running job does NOT cancel it!
+            sessionStore.markAuthenticated(bizId, ownerId, role = UserRole.OWNER)
+            wmScheduler.wakeUpQueuedExportJob(bizId, "job-running-concurrent")
+            val resumed = repo.resumeQueuedExportsForSession(sessionStore.getAuthenticatedSession()!!)
+            assertEquals(1, resumed)
+
+            // Wait for job-backed-off to finish COMPLETED immediately while job-running-concurrent is STILL RUNNING
+            val completeDeadline = System.currentTimeMillis() + 5_000L
+            var backedOffCompleted = false
+            while (System.currentTimeMillis() < completeDeadline) {
+                org.robolectric.Shadows.shadowOf(Looper.getMainLooper()).idle()
+                val jobRow = db.exportJobDao().getByIdSync(bizId, "job-backed-off")
+                val info = WorkManager.getInstance(context)
+                    .getWorkInfosForUniqueWork(WorkManagerExportWorkScheduler.uniqueWorkName("job-backed-off"))
+                    .get()
+                    .firstOrNull()
+                if (jobRow?.status == "COMPLETED" && info?.state == WorkInfo.State.SUCCEEDED) {
+                    backedOffCompleted = true
+                    break
+                }
+                Thread.sleep(25)
+            }
+            assertTrue("Expected job-backed-off to complete after login wake-up", backedOffCompleted)
+
+            // Verify job-running-concurrent was NEVER cancelled and kept its exact WorkInfo UUID in RUNNING state
+            val runningWorkInfoStill = WorkManager.getInstance(context)
+                .getWorkInfosForUniqueWork(WorkManagerExportWorkScheduler.uniqueWorkName("job-running-concurrent"))
+                .get()
+                .single()
+            assertEquals(WorkInfo.State.RUNNING, runningWorkInfoStill.state)
+            assertEquals(originalRunningWorkerUuid, runningWorkInfoStill.id)
+            assertEquals("RUNNING", db.exportJobDao().getByIdSync(bizId, "job-running-concurrent")!!.status)
+
+            // Release job-running-concurrent and verify it finishes cleanly
+            releaseRunning.complete(Unit)
+            val runningDoneDeadline = System.currentTimeMillis() + 5_000L
+            var runningCompleted = false
+            while (System.currentTimeMillis() < runningDoneDeadline) {
+                org.robolectric.Shadows.shadowOf(Looper.getMainLooper()).idle()
+                val jobRow = db.exportJobDao().getByIdSync(bizId, "job-running-concurrent")
+                val info = WorkManager.getInstance(context)
+                    .getWorkInfosForUniqueWork(WorkManagerExportWorkScheduler.uniqueWorkName("job-running-concurrent"))
+                    .get()
+                    .firstOrNull()
+                if (jobRow?.status == "COMPLETED" && info?.state == WorkInfo.State.SUCCEEDED) {
+                    runningCompleted = true
+                    break
+                }
+                Thread.sleep(25)
+            }
+            assertTrue("Expected running job to finish cleanly after release", runningCompleted)
+            assertEquals(2, db.dataExportFileDao().listByBusinessSync(bizId).size)
+        } finally {
+            releaseRunning.complete(Unit)
+            executor.shutdownNow()
+        }
+    }
+
+    @Test
+    fun `13 - repeated logins while freshly ENQUEUED use KEEP without churning and dual workers claim atomically once`() = runBlocking {
+        val bizId = "biz-dup-atomic"
+        val ownerId = "owner-dup-atomic"
+        seedTenant(bizId, ownerId)
+
+        val sessionStore = ProcessAuthSessionStore().apply {
+            markAuthenticated(bizId, ownerId, role = UserRole.OWNER)
+        }
+
+        // Part A: Verify WorkManagerExportWorkScheduler preserves WorkInfo UUID (KEEP) on fresh ENQUEUED work (runAttemptCount == 0)
+        // when called repeatedly without backoff.
+        val wmScheduler = WorkManagerExportWorkScheduler(context)
+        val freshJobId = "job-fresh-keep"
+        activeWorkerRepo = null // WorkerFactory holds work in ENQUEUED (actually retry updates runAttemptCount to 1, so check 0-delay first via TestDriver or blocked constraint)
+        val keepWorkName = WorkManagerExportWorkScheduler.uniqueWorkName(freshJobId)
+        val freshRequest = androidx.work.OneTimeWorkRequestBuilder<ExportWorker>()
+            .setInputData(
+                Data.Builder()
+                    .putString(ExportWorker.KEY_BUSINESS_ID, bizId)
+                    .putString(ExportWorker.KEY_JOB_ID, freshJobId)
+                    .build()
+            )
+            .setConstraints(
+                androidx.work.Constraints.Builder()
+                    .setRequiredNetworkType(androidx.work.NetworkType.CONNECTED)
+                    .build()
+            )
+            .build()
+        WorkManager.getInstance(context)
+            .enqueueUniqueWork(keepWorkName, androidx.work.ExistingWorkPolicy.KEEP, freshRequest)
+            .result.get()
+        val initialFreshInfo = WorkManager.getInstance(context).getWorkInfosForUniqueWork(keepWorkName).get().single()
+        assertEquals(WorkInfo.State.ENQUEUED, initialFreshInfo.state)
+        assertEquals(0, initialFreshInfo.runAttemptCount)
+        wmScheduler.wakeUpQueuedExportJob(bizId, freshJobId)
+        val afterSecondWake = WorkManager.getInstance(context).getWorkInfosForUniqueWork(keepWorkName).get().single()
+        assertEquals("Fresh ENQUEUED work with runAttemptCount == 0 must preserve UUID via KEEP", initialFreshInfo.id, afterSecondWake.id)
+        wmScheduler.cancelExportJob(freshJobId)
+
+        // Part B: Concurrent workers race to claim the same QUEUED job
+        val trackingScheduler = TrackingScheduler()
+        val repo = createRepo(sessionStore, trackingScheduler)
+
+        val queued = repo.requestExport(
+            session = sessionStore.getAuthenticatedSession()!!,
+            targetBusinessId = bizId,
+            exportType = ReportExportType.REPORT,
+            format = ReportExportFormat.CSV,
+            period = ReportPeriod.TODAY,
+            customRange = null
+        ) as ExportResult.Queued
+
+        // Simulate two concurrent workers racing to claim the same QUEUED job
+        val workerA = buildExportWorker(bizId, queued.job.id, repo)
+        val workerB = buildExportWorker(bizId, queued.job.id, repo)
+        val deferredA = async(kotlinx.coroutines.Dispatchers.IO) { workerA.doWork() }
+        val deferredB = async(kotlinx.coroutines.Dispatchers.IO) { workerB.doWork() }
+        val resA = deferredA.await()
+        val resB = deferredB.await()
+        assertEquals(androidx.work.ListenableWorker.Result.success(), resA)
+        assertEquals(androidx.work.ListenableWorker.Result.success(), resB)
+
+        // Exactly 1 final file and 1 G25 record exist
+        val g25Files = db.dataExportFileDao().listByBusinessSync(bizId)
+        assertEquals(1, g25Files.size)
+        val filesOnDisk = File(context.filesDir, "exports/$bizId").listFiles()?.toList().orEmpty()
+        assertEquals(1, filesOnDisk.size)
+        assertEquals(g25Files.single().checksumSha256, sha256Hex(filesOnDisk.single().readBytes()))
+        assertEquals("COMPLETED", db.exportJobDao().getByIdSync(bizId, queued.job.id)!!.status)
+
+        // Also verify DB-level CAS prevents a second independent repo instance from claiming a RUNNING job
+        val secondJobId = "job-cas-running"
+        db.exportJobDao().insertSync(
+            ExportJobEntity(
+                secondJobId,
+                bizId,
+                "REPORT",
+                "CSV",
+                queued.job.filterSnapshotJson,
+                "QUEUED",
+                ownerId,
+                null,
+                null,
+                fixedNow + 2
+            )
+        )
+        assertEquals(1, db.exportJobDao().claimQueuedJobAsRunningSync(secondJobId, bizId, fixedNow + 5))
+        assertEquals(0, db.exportJobDao().claimQueuedJobAsRunningSync(secondJobId, bizId, fixedNow + 6))
+        val loserOutcome = repo.executeExportJob(secondJobId, bizId)
+        assertEquals(ExportExecutionOutcome.AlreadyRunning, loserOutcome)
+        assertNull(db.dataExportFileDao().getByJobIdSync(bizId, secondJobId))
+        // Still only 1 file on disk from the first job; losing worker wrote zero files or G25 metadata
+        assertEquals(1, File(context.filesDir, "exports/$bizId").listFiles()?.size ?: 0)
+    }
+
     private fun createRepo(
         sessionStore: ProcessAuthSessionStore,
         scheduler: ExportWorkScheduler
@@ -520,8 +912,15 @@ class M604RestartAndAuthRecoveryTest {
 
     private class TrackingScheduler : ExportWorkScheduler {
         val enqueued = mutableListOf<Pair<String, String>>()
+        val wokenUp = mutableListOf<Pair<String, String>>()
         override fun enqueueExportJob(businessId: String, jobId: String) {
             enqueued.add(businessId to jobId)
+        }
+        override fun wakeUpQueuedExportJob(businessId: String, jobId: String) {
+            wokenUp.add(businessId to jobId)
+            if (enqueued.none { it.second == jobId }) {
+                enqueued.add(businessId to jobId)
+            }
         }
         override fun cancelExportJob(jobId: String) {}
         override fun hasActiveScheduledWork(jobId: String): Boolean = enqueued.any { it.second == jobId }
