@@ -36,4 +36,13 @@ abstract class DataExportFileDao {
         """
     )
     abstract fun listByBusinessSync(businessId: String): List<DataExportFileEntity>
+
+    @Query(
+        """
+        SELECT * FROM data_export_files
+        WHERE business_id = :businessId
+        ORDER BY created_at DESC, rowid DESC
+        """
+    )
+    abstract fun observeByBusiness(businessId: String): Flow<List<DataExportFileEntity>>
 }

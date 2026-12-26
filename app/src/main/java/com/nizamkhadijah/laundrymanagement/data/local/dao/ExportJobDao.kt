@@ -57,8 +57,114 @@ abstract class ExportJobDao {
         completedAtUtc: Long?
     ): Int
 
+    @RepositoryOnlyDomainGDaoWrite
+    @OptIn(RepositoryOnlyDomainGDaoWrite::class)
+    internal fun claimQueuedJobAsRunningSync(
+        jobId: String,
+        businessId: String,
+        startedAtUtc: Long
+    ): Int {
+        return internalClaimQueuedJobAsRunningSync(
+            jobId = jobId,
+            businessId = businessId,
+            startedAtUtc = startedAtUtc
+        )
+    }
+
+    @Query(
+        """
+        UPDATE export_jobs
+        SET status = 'RUNNING',
+            started_at_utc = :startedAtUtc,
+            completed_at_utc = NULL
+        WHERE id = :jobId AND business_id = :businessId AND status = 'QUEUED'
+        """
+    )
+    protected abstract fun internalClaimQueuedJobAsRunningSync(
+        jobId: String,
+        businessId: String,
+        startedAtUtc: Long
+    ): Int
+
+    @RepositoryOnlyDomainGDaoWrite
+    @OptIn(RepositoryOnlyDomainGDaoWrite::class)
+    internal fun markRunningJobCompletedSync(
+        jobId: String,
+        businessId: String,
+        completedAtUtc: Long
+    ): Int {
+        return internalMarkRunningJobCompletedSync(
+            jobId = jobId,
+            businessId = businessId,
+            completedAtUtc = completedAtUtc
+        )
+    }
+
+    @Query(
+        """
+        UPDATE export_jobs
+        SET status = 'COMPLETED',
+            completed_at_utc = :completedAtUtc
+        WHERE id = :jobId AND business_id = :businessId AND status = 'RUNNING'
+        """
+    )
+    protected abstract fun internalMarkRunningJobCompletedSync(
+        jobId: String,
+        businessId: String,
+        completedAtUtc: Long
+    ): Int
+
+    @RepositoryOnlyDomainGDaoWrite
+    @OptIn(RepositoryOnlyDomainGDaoWrite::class)
+    internal fun markActiveJobFailedSync(
+        jobId: String,
+        businessId: String,
+        completedAtUtc: Long
+    ): Int {
+        return internalMarkActiveJobFailedSync(
+            jobId = jobId,
+            businessId = businessId,
+            completedAtUtc = completedAtUtc
+        )
+    }
+
+    @Query(
+        """
+        UPDATE export_jobs
+        SET status = 'FAILED',
+            completed_at_utc = :completedAtUtc
+        WHERE id = :jobId
+          AND business_id = :businessId
+          AND status IN ('QUEUED', 'RUNNING')
+        """
+    )
+    protected abstract fun internalMarkActiveJobFailedSync(
+        jobId: String,
+        businessId: String,
+        completedAtUtc: Long
+    ): Int
+
     @Query("SELECT * FROM export_jobs WHERE business_id = :businessId AND id = :jobId LIMIT 1")
     abstract fun getByIdSync(businessId: String, jobId: String): ExportJobEntity?
+
+    @Query(
+        """
+        SELECT * FROM export_jobs
+        WHERE business_id = :businessId
+          AND status IN ('QUEUED', 'RUNNING')
+        ORDER BY created_at DESC, rowid DESC
+        """
+    )
+    abstract fun listActiveByBusinessSync(businessId: String): List<ExportJobEntity>
+
+    @Query(
+        """
+        SELECT * FROM export_jobs
+        WHERE status IN ('QUEUED', 'RUNNING')
+        ORDER BY created_at ASC, rowid ASC
+        """
+    )
+    abstract fun listAllActiveJobsSync(): List<ExportJobEntity>
 
     @Query(
         """

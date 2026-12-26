@@ -81,11 +81,33 @@ fun ReportScreen(
         actions.onCloseReports()
     }
 
-    val safExportLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.CreateDocument(uiState.selectedExportFormat.mimeType)
+    val csvSafLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument(ReportExportFormat.CSV.mimeType)
     ) { uri ->
         onUserInteraction()
         actions.onSafExportUriSelected(uri)
+    }
+    val xlsxSafLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument(ReportExportFormat.XLSX.mimeType)
+    ) { uri ->
+        onUserInteraction()
+        actions.onSafExportUriSelected(uri)
+    }
+    val pdfSafLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument(ReportExportFormat.PDF.mimeType)
+    ) { uri ->
+        onUserInteraction()
+        actions.onSafExportUriSelected(uri)
+    }
+
+    fun launchSafForJob(jobId: String) {
+        val prepared = actions.onPrepareSafSaveForJob(jobId) ?: return
+        val (suggestedName, format) = prepared
+        when (format) {
+            ReportExportFormat.CSV -> csvSafLauncher.launch(suggestedName)
+            ReportExportFormat.XLSX -> xlsxSafLauncher.launch(suggestedName)
+            ReportExportFormat.PDF -> pdfSafLauncher.launch(suggestedName)
+        }
     }
 
     Scaffold(
@@ -560,33 +582,6 @@ fun ReportScreen(
                                 Button(
                                     onClick = {
                                         onUserInteraction()
-                                        val suggested = actions.onPrepareSafExport(
-                                            uiState.selectedExportType,
-                                            uiState.selectedExportFormat
-                                        )
-                                        if (suggested != null) {
-                                            safExportLauncher.launch(suggested)
-                                        }
-                                    },
-                                    enabled = !uiState.exportInProgress,
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .minimumInteractiveComponentSize()
-                                        .testTag("export_saf_button")
-                                ) {
-                                    Icon(Icons.Outlined.FileOpen, contentDescription = null)
-                                    Spacer(Modifier.width(8.dp))
-                                    Text(
-                                        stringResource(
-                                            R.string.report_export_saf_cta,
-                                            uiState.selectedExportFormat.name
-                                        )
-                                    )
-                                }
-
-                                OutlinedButton(
-                                    onClick = {
-                                        onUserInteraction()
                                         actions.onExportPrivateAppStorage(
                                             uiState.selectedExportType,
                                             uiState.selectedExportFormat
@@ -606,6 +601,27 @@ fun ReportScreen(
                                             uiState.selectedExportFormat.name
                                         )
                                     )
+                                }
+
+                                val latestCompletedJob = uiState.exportJobs.firstOrNull {
+                                    it.status == "COMPLETED" && it.file != null
+                                }
+                                if (latestCompletedJob != null) {
+                                    OutlinedButton(
+                                        onClick = {
+                                            onUserInteraction()
+                                            launchSafForJob(latestCompletedJob.id)
+                                        },
+                                        enabled = !uiState.exportInProgress,
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .minimumInteractiveComponentSize()
+                                            .testTag("export_saf_button")
+                                    ) {
+                                        Icon(Icons.Outlined.FileOpen, contentDescription = null)
+                                        Spacer(Modifier.width(8.dp))
+                                        Text(stringResource(R.string.report_export_saf_cta))
+                                    }
                                 }
 
                                 if (uiState.exportInProgress) {
@@ -752,31 +768,56 @@ fun ReportScreen(
                             }
                             HorizontalDivider(color = LaundryTheme.colors.border)
                             uiState.exportJobs.forEach { job ->
-                                Row(
+                                Column(
                                     modifier = Modifier.fillMaxWidth(),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.SpaceBetween
+                                    verticalArrangement = Arrangement.spacedBy(4.dp)
                                 ) {
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(
-                                            text = "${exportTypeLabel(job.exportType)} • ${job.fileFormat.name}",
-                                            style = MaterialTheme.typography.bodyMedium,
-                                            fontWeight = FontWeight.Medium
-                                        )
-                                        Text(
-                                            text = M2Formatting.formatTimestamp(job.createdAt),
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.SpaceBetween
+                                    ) {
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(
+                                                text = "${exportTypeLabel(job.exportType)} • ${job.fileFormat.name}",
+                                                style = MaterialTheme.typography.bodyMedium,
+                                                fontWeight = FontWeight.Medium
+                                            )
+                                            Text(
+                                                text = M2Formatting.formatTimestamp(job.createdAt),
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                        }
+                                        StatusIndicator(
+                                            label = job.status,
+                                            tone = when (job.status) {
+                                                "COMPLETED" -> StatusTone.SUCCESS
+                                                "FAILED" -> StatusTone.ERROR
+                                                else -> StatusTone.INFO
+                                            }
                                         )
                                     }
-                                    StatusIndicator(
-                                        label = job.status,
-                                        tone = when (job.status) {
-                                            "COMPLETED" -> StatusTone.SUCCESS
-                                            "FAILED" -> StatusTone.ERROR
-                                            else -> StatusTone.INFO
+                                    if (job.status == "COMPLETED" && job.file != null) {
+                                        TextButton(
+                                            onClick = {
+                                                onUserInteraction()
+                                                launchSafForJob(job.id)
+                                            },
+                                            enabled = !uiState.exportInProgress,
+                                            modifier = Modifier
+                                                .minimumInteractiveComponentSize()
+                                                .testTag("export_saf_job_${job.id}")
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Outlined.FileOpen,
+                                                contentDescription = null,
+                                                modifier = Modifier.size(18.dp)
+                                            )
+                                            Spacer(Modifier.width(6.dp))
+                                            Text(text = job.file.fileName)
                                         }
-                                    )
+                                    }
                                 }
                             }
                         }

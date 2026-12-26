@@ -216,6 +216,7 @@ class MainActivity : ComponentActivity() {
     private fun ReadyAppContent(zamiraApp: ZamiraWashApplication) {
         LaunchedEffect(Unit) {
             zamiraApp.appContainer.scheduleStartupBackupLedgerReconciliation()
+            zamiraApp.appContainer.scheduleStartupExportJobReconciliation()
         }
         val startupState by onboardingViewModel.startupState.collectAsStateWithLifecycle()
             val employeeManagementState by employeeManagementViewModel.uiState.collectAsStateWithLifecycle()
@@ -1170,9 +1171,9 @@ class MainActivity : ComponentActivity() {
                                     },
                                     onSelectExportType = reportViewModel::selectExportType,
                                     onSelectExportFormat = reportViewModel::selectExportFormat,
-                                    onPrepareSafExport = { type, format ->
+                                    onPrepareSafSaveForJob = { jobId ->
                                         onboardingViewModel.onUserInteraction()
-                                        reportViewModel.prepareSafExport(type, format)
+                                        reportViewModel.prepareSafSaveForJob(jobId)
                                     },
                                     onSafExportUriSelected = { uri ->
                                         onboardingViewModel.onUserInteraction()
@@ -1180,7 +1181,7 @@ class MainActivity : ComponentActivity() {
                                     },
                                     onExportPrivateAppStorage = { type, format ->
                                         onboardingViewModel.onUserInteraction()
-                                        reportViewModel.requestExport(type, format, safDestinationUri = null)
+                                        reportViewModel.requestExport(type, format)
                                     },
                                     onDismissFeedback = reportViewModel::dismissFeedback
                                 )

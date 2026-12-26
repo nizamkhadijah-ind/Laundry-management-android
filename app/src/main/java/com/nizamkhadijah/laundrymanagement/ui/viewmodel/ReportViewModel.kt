@@ -17,11 +17,13 @@ import com.nizamkhadijah.laundrymanagement.domain.repository.ExportJobRecord
 import com.nizamkhadijah.laundrymanagement.domain.repository.ExportRepository
 import com.nizamkhadijah.laundrymanagement.domain.repository.ExportResult
 import com.nizamkhadijah.laundrymanagement.domain.repository.ReportRepository
+import com.nizamkhadijah.laundrymanagement.domain.repository.SafCopyResult
 import com.nizamkhadijah.laundrymanagement.domain.security.ProcessAuthSessionStore
 import java.time.Instant
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.time.format.DateTimeParseException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -56,8 +58,8 @@ class ReportViewModel(
     private val _uiState = MutableStateFlow(ReportUiState())
     val uiState: StateFlow<ReportUiState> = _uiState.asStateFlow()
 
-    private var pendingSafExportType: ReportExportType? = null
-    private var pendingSafExportFormat: ReportExportFormat? = null
+    private var pendingSafJobId: String? = null
+    private var jobsObservationJob: Job? = null
 
     fun openReports() {
         _uiState.update {
@@ -68,20 +70,22 @@ class ReportViewModel(
                 errorMessage = null
             )
         }
+        startObservingExportJobs()
         loadReport()
-        loadExportJobs()
     }
 
     fun closeReports() {
         if (_uiState.value.exportInProgress) return
-        pendingSafExportType = null
-        pendingSafExportFormat = null
+        pendingSafJobId = null
+        jobsObservationJob?.cancel()
+        jobsObservationJob = null
         _uiState.update { it.copy(isOpen = false) }
     }
 
     fun resetForSessionChange() {
-        pendingSafExportType = null
-        pendingSafExportFormat = null
+        pendingSafJobId = null
+        jobsObservationJob?.cancel()
+        jobsObservationJob = null
         _uiState.value = ReportUiState()
     }
 
@@ -290,6 +294,22 @@ class ReportViewModel(
         }
     }
 
+    private fun startObservingExportJobs() {
+        val session = sessionStore.getAuthenticatedSession() ?: return
+        val businessId = session.businessId
+        if (businessId.isBlank()) return
+
+        jobsObservationJob?.cancel()
+        jobsObservationJob = viewModelScope.launch {
+            exportRepository.observeExportJobs(session, businessId, limit = 15)
+                .collect { jobs ->
+                    _uiState.update { state ->
+                        state.copy(exportJobs = jobs)
+                    }
+                }
+        }
+    }
+
     fun loadExportJobs() {
         val session = sessionStore.getAuthenticatedSession() ?: return
         val businessId = session.businessId
@@ -301,30 +321,32 @@ class ReportViewModel(
         }
     }
 
-    fun prepareSafExport(
-        exportType: ReportExportType = _uiState.value.selectedExportType,
-        format: ReportExportFormat = _uiState.value.selectedExportFormat
-    ): String? {
+    /**
+     * Prepares a completed internal export job to be copied to a user-selected SAF destination.
+     * Returns suggested filename + format MIME type, or null if no completed file is ready.
+     */
+    fun prepareSafSaveForJob(jobId: String): Pair<String, ReportExportFormat>? {
         val current = _uiState.value
-        if (current.exportInProgress || current.permissionDenied) return null
+        if (current.permissionDenied) return null
         val session = sessionStore.getAuthenticatedSession()
         if (session == null || session.businessId.isBlank()) {
-            _uiState.update { it.copy(errorMessage = "Sesi tidak valid untuk ekspor.") }
-            return null
-        }
-        if (current.summary?.actorRole == UserRole.EMPLOYEE && exportType != ReportExportType.REPORT) {
-            _uiState.update { it.copy(errorMessage = "Karyawan hanya diizinkan mengekspor ringkasan laporan.") }
-            return null
-        }
-        if (current.selectedPeriod == ReportPeriod.CUSTOM &&
-            (current.customRange == null || !current.customRange.isValid())
-        ) {
-            _uiState.update { it.copy(errorMessage = "Terapkan rentang tanggal kustom yang valid terlebih dahulu.") }
+            _uiState.update { it.copy(errorMessage = "Sesi tidak valid untuk menyimpan salinan SAF.") }
             return null
         }
 
-        pendingSafExportType = exportType
-        pendingSafExportFormat = format
+        val job = current.exportJobs.firstOrNull { it.id == jobId }
+        val file = job?.file
+        if (job == null || job.status != "COMPLETED" || file == null) {
+            _uiState.update { it.copy(errorMessage = "Pilih hasil ekspor yang sudah berstatus COMPLETED untuk disimpan ke SAF.") }
+            return null
+        }
+
+        if (current.summary?.actorRole == UserRole.EMPLOYEE && job.exportType != ReportExportType.REPORT) {
+            _uiState.update { it.copy(errorMessage = "Karyawan hanya diizinkan mengekspor ringkasan laporan.") }
+            return null
+        }
+
+        pendingSafJobId = job.id
         _uiState.update {
             it.copy(
                 exportSuccessMessage = null,
@@ -332,17 +354,14 @@ class ReportViewModel(
                 errorMessage = null
             )
         }
-        val dateStamp = LocalDate.now().format(DateTimeFormatter.BASIC_ISO_DATE)
-        return "zamira-${exportType.name.lowercase()}-${dateStamp}.${format.extension}"
+        return file.fileName to job.fileFormat
     }
 
     fun onSafExportUriSelected(uri: Uri?) {
-        val type = pendingSafExportType ?: _uiState.value.selectedExportType
-        val format = pendingSafExportFormat ?: _uiState.value.selectedExportFormat
-        pendingSafExportType = null
-        pendingSafExportFormat = null
+        val jobId = pendingSafJobId
+        pendingSafJobId = null
 
-        if (uri == null) {
+        if (uri == null || jobId.isNullOrBlank()) {
             _uiState.update {
                 it.copy(
                     exportInProgress = false,
@@ -353,14 +372,111 @@ class ReportViewModel(
             return
         }
 
-        requestExport(exportType = type, format = format, safDestinationUri = uri)
+        val session = sessionStore.getAuthenticatedSession()
+        if (session == null || session.businessId.isBlank()) {
+            _uiState.update {
+                it.copy(
+                    exportInProgress = false,
+                    errorMessage = "Sesi tidak valid untuk menyalin berkas SAF."
+                )
+            }
+            return
+        }
+
+        _uiState.update {
+            it.copy(
+                exportInProgress = true,
+                exportSuccessMessage = null,
+                wasSafExportCancelled = false,
+                errorMessage = null
+            )
+        }
+
+        viewModelScope.launch {
+            when (
+                val result = exportRepository.copyExportToSaf(
+                    session = session,
+                    targetBusinessId = session.businessId,
+                    jobId = jobId,
+                    safDestinationUri = uri
+                )
+            ) {
+                is SafCopyResult.Success -> {
+                    _uiState.update {
+                        it.copy(
+                            exportInProgress = false,
+                            wasSafExportCancelled = false,
+                            exportSuccessMessage = "Salinan SAF diverifikasi (${result.verifiedBytes} byte, SHA-256 cocok): ${result.file.fileName}"
+                        )
+                    }
+                }
+                SafCopyResult.Cancelled -> {
+                    _uiState.update {
+                        it.copy(
+                            exportInProgress = false,
+                            wasSafExportCancelled = true
+                        )
+                    }
+                }
+                SafCopyResult.PermissionDenied -> {
+                    _uiState.update {
+                        it.copy(
+                            exportInProgress = false,
+                            errorMessage = "Akses salinan SAF ditolak."
+                        )
+                    }
+                }
+                SafCopyResult.UnauthenticatedSession,
+                SafCopyResult.InvalidSession,
+                SafCopyResult.TenantMismatch -> {
+                    _uiState.update {
+                        it.copy(
+                            exportInProgress = false,
+                            permissionDenied = true,
+                            errorMessage = "Sesi kedaluwarsa atau tidak valid."
+                        )
+                    }
+                }
+                SafCopyResult.FileNotFound -> {
+                    _uiState.update {
+                        it.copy(
+                            exportInProgress = false,
+                            errorMessage = "Berkas internal ekspor tidak ditemukan."
+                        )
+                    }
+                }
+                is SafCopyResult.IntegrityMismatch -> {
+                    _uiState.update {
+                        it.copy(
+                            exportInProgress = false,
+                            errorMessage = result.message
+                        )
+                    }
+                }
+                is SafCopyResult.StorageError -> {
+                    _uiState.update {
+                        it.copy(
+                            exportInProgress = false,
+                            errorMessage = result.message
+                        )
+                    }
+                }
+            }
+        }
     }
 
     fun requestExport(
         exportType: ReportExportType = _uiState.value.selectedExportType,
-        format: ReportExportFormat = _uiState.value.selectedExportFormat,
-        safDestinationUri: Uri? = null
+        format: ReportExportFormat = _uiState.value.selectedExportFormat
     ) {
+        val current = _uiState.value
+        if (current.selectedPeriod == ReportPeriod.CUSTOM &&
+            (current.customRange == null || !current.customRange.isValid())
+        ) {
+            _uiState.update { it.copy(errorMessage = "Terapkan rentang tanggal kustom yang valid terlebih dahulu.") }
+            return
+        }
+
         val session = sessionStore.getAuthenticatedSession()
         if (session == null || session.businessId.isBlank()) {
             _uiState.update {
@@ -390,10 +506,20 @@ class ReportViewModel(
                     exportType = exportType,
                     format = format,
                     period = _uiState.value.selectedPeriod,
-                    customRange = _uiState.value.customRange,
-                    safDestinationUri = safDestinationUri
+                    customRange = _uiState.value.customRange
                 )
             ) {
+                is ExportResult.Queued -> {
+                    val jobs = exportRepository.getExportJobs(session, businessId, limit = 15, offset = 0)
+                    _uiState.update {
+                        it.copy(
+                            exportInProgress = false,
+                            exportJobs = jobs,
+                            wasSafExportCancelled = false,
+                            exportSuccessMessage = "Ekspor ${format.name} (${exportType.name}) dijadwalkan di latar belakang."
+                        )
+                    }
+                }
                 is ExportResult.Success -> {
                     val jobs = exportRepository.getExportJobs(session, businessId, limit = 15, offset = 0)
                     _uiState.update {
@@ -401,7 +527,7 @@ class ReportViewModel(
                             exportInProgress = false,
                             exportJobs = jobs,
                             wasSafExportCancelled = false,
-                            exportSuccessMessage = "Ekspor ${format.name} (${exportType.name}) berhasil disimpan: ${result.file.fileName}"
+                            exportSuccessMessage = "Ekspor ${format.name} (${exportType.name}) selesai: ${result.file.fileName}"
                         )
                     }
                 }

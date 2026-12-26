@@ -15,7 +15,7 @@ data class ReportUiActions(
     val onApplyCustomDateRange: () -> Unit = {},
     val onSelectExportType: (ReportExportType) -> Unit = {},
     val onSelectExportFormat: (ReportExportFormat) -> Unit = {},
-    val onPrepareSafExport: (ReportExportType, ReportExportFormat) -> String? = { _, _ -> null },
+    val onPrepareSafSaveForJob: (String) -> Pair<String, ReportExportFormat>? = { null },
     val onSafExportUriSelected: (Uri?) -> Unit = {},
     val onExportPrivateAppStorage: (ReportExportType, ReportExportFormat) -> Unit = { _, _ -> },
     val onDismissFeedback: () -> Unit = {}

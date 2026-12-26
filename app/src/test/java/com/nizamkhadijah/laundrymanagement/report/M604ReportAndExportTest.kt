@@ -7,6 +7,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 import androidx.sqlite.db.SupportSQLiteOpenHelper
 import androidx.sqlite.db.framework.FrameworkSQLiteOpenHelperFactory
 import androidx.test.core.app.ApplicationProvider
+import com.nizamkhadijah.laundrymanagement.data.export.ExportWorkScheduler
 import com.nizamkhadijah.laundrymanagement.data.local.dao.RepositoryOnlyDomainGDaoWrite
 import com.nizamkhadijah.laundrymanagement.data.local.database.AppDatabase
 import com.nizamkhadijah.laundrymanagement.data.local.database.DatabaseOperationCoordinator
@@ -23,10 +24,13 @@ import com.nizamkhadijah.laundrymanagement.domain.model.ReportPeriod
 import com.nizamkhadijah.laundrymanagement.domain.model.UserRole
 import com.nizamkhadijah.laundrymanagement.domain.model.UserStatus
 import com.nizamkhadijah.laundrymanagement.domain.repository.BusinessReportResult
+import com.nizamkhadijah.laundrymanagement.domain.repository.ExportExecutionOutcome
 import com.nizamkhadijah.laundrymanagement.domain.repository.ExportResult
+import com.nizamkhadijah.laundrymanagement.domain.repository.SafCopyResult
 import com.nizamkhadijah.laundrymanagement.domain.security.AuthenticatedOwnerSession
 import com.nizamkhadijah.laundrymanagement.domain.security.ProcessAuthSessionStore
 import com.nizamkhadijah.laundrymanagement.ui.viewmodel.ReportViewModel
+import java.io.InputStream
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -470,10 +474,21 @@ class M604ReportAndExportTest {
 
         insertEmployee(empA, bizA, "Kasir A", "0819000001", now = fixedNowMillis)
 
-        val reportRepo = ReportRepositoryImpl(db, coordinator, utcTimeProvider = { fixedNowMillis })
-        val exportRepo = ExportRepositoryImpl(context, db, reportRepo, coordinator, utcTimeProvider = { fixedNowMillis })
         val empSession = AuthenticatedOwnerSession(bizA, empA, role = UserRole.EMPLOYEE)
         val ownerSession = AuthenticatedOwnerSession(bizA, ownerA, role = UserRole.OWNER)
+        var activeSession: AuthenticatedOwnerSession? = ownerSession
+        val scheduler = RecordingExportWorkScheduler()
+
+        val reportRepo = ReportRepositoryImpl(db, coordinator, utcTimeProvider = { fixedNowMillis })
+        val exportRepo = ExportRepositoryImpl(
+            context = context,
+            database = db,
+            reportRepository = reportRepo,
+            sessionProvider = { activeSession },
+            workScheduler = scheduler,
+            databaseOperationCoordinator = coordinator,
+            utcTimeProvider = { fixedNowMillis }
+        )
 
         // Cross-tenant rejected
         assertEquals(BusinessReportResult.TenantMismatch, reportRepo.getBusinessReport(ownerSession, bizB, ReportPeriod.TODAY, null))
@@ -509,9 +524,10 @@ class M604ReportAndExportTest {
             nowUtcMillis = fixedNowMillis + 1L
         )
         assertTrue(reportRepo.getBusinessReport(empSession, bizA, ReportPeriod.TODAY, null) is BusinessReportResult.Success)
-        assertTrue(
-            exportRepo.requestExport(empSession, bizA, ReportExportType.REPORT, ReportExportFormat.CSV, ReportPeriod.TODAY, null) is ExportResult.Success
-        )
+        activeSession = empSession
+        val empQueued = exportRepo.requestExport(empSession, bizA, ReportExportType.REPORT, ReportExportFormat.CSV, ReportPeriod.TODAY, null) as ExportResult.Queued
+        assertEquals("QUEUED", empQueued.job.status)
+        assertTrue(exportRepo.executeExportJob(empQueued.job.id, bizA) is ExportExecutionOutcome.Completed)
         assertEquals(
             ExportResult.PermissionDenied,
             exportRepo.requestExport(empSession, bizA, ReportExportType.ORDERS, ReportExportFormat.CSV, ReportPeriod.TODAY, null)
@@ -526,15 +542,17 @@ class M604ReportAndExportTest {
         )
 
         // Owner allowed all export types and does NOT see tenant B rows
-        val ordersExport = exportRepo.requestExport(
+        activeSession = ownerSession
+        val ordersQueued = exportRepo.requestExport(
             ownerSession,
             bizA,
             ReportExportType.ORDERS,
             ReportExportFormat.CSV,
             ReportPeriod.TODAY,
             null
-        ) as ExportResult.Success
-        val csvContent = File(context.filesDir, ordersExport.file.filePath).readText()
+        ) as ExportResult.Queued
+        val ordersDone = exportRepo.executeExportJob(ordersQueued.job.id, bizA) as ExportExecutionOutcome.Completed
+        val csvContent = File(context.filesDir, ordersDone.file.filePath).readText()
         assertFalse(csvContent.contains("ord-b-secret"))
     }
 
@@ -580,14 +598,24 @@ class M604ReportAndExportTest {
             receivedAt = fixedNowMillis + 500L
         )
 
-        val reportRepo = ReportRepositoryImpl(db, coordinator, utcTimeProvider = { fixedNowMillis })
-        val exportRepo = ExportRepositoryImpl(context, db, reportRepo, coordinator, utcTimeProvider = { fixedNowMillis })
         val session = AuthenticatedOwnerSession(bizId, ownerId)
+        val scheduler = RecordingExportWorkScheduler()
+        val reportRepo = ReportRepositoryImpl(db, coordinator, utcTimeProvider = { fixedNowMillis })
+        val exportRepo = ExportRepositoryImpl(
+            context = context,
+            database = db,
+            reportRepository = reportRepo,
+            sessionProvider = { session },
+            workScheduler = scheduler,
+            databaseOperationCoordinator = coordinator,
+            utcTimeProvider = { fixedNowMillis }
+        )
 
         // 1. Paginated CSV (>200 orders)
-        val csvRes = exportRepo.requestExport(
+        val csvQueued = exportRepo.requestExport(
             session, bizId, ReportExportType.ORDERS, ReportExportFormat.CSV, ReportPeriod.TODAY, null
-        ) as ExportResult.Success
+        ) as ExportResult.Queued
+        val csvRes = exportRepo.executeExportJob(csvQueued.job.id, bizId) as ExportExecutionOutcome.Completed
         val csvFile = File(context.filesDir, csvRes.file.filePath)
         val csvLines = csvFile.readLines().filter { it.isNotBlank() }
         assertEquals(251, csvLines.size) // 1 header + 250 data rows
@@ -599,9 +627,10 @@ class M604ReportAndExportTest {
         assertEquals("Asia/Jakarta", snapshot.getString("timezone"))
 
         // 2. Valid XLSX OOXML zip
-        val xlsxRes = exportRepo.requestExport(
+        val xlsxQueued = exportRepo.requestExport(
             session, bizId, ReportExportType.REPORT, ReportExportFormat.XLSX, ReportPeriod.TODAY, null
-        ) as ExportResult.Success
+        ) as ExportResult.Queued
+        val xlsxRes = exportRepo.executeExportJob(xlsxQueued.job.id, bizId) as ExportExecutionOutcome.Completed
         val xlsxBytes = File(context.filesDir, xlsxRes.file.filePath).readBytes()
         assertEquals('P'.code.toByte(), xlsxBytes[0])
         assertEquals('K'.code.toByte(), xlsxBytes[1])
@@ -618,9 +647,10 @@ class M604ReportAndExportTest {
         assertEquals(sha256Hex(xlsxBytes), xlsxRes.file.checksumSha256)
 
         // 3. Valid PDF (orders >200 rows -> multi-page PDF)
-        val pdfRes = exportRepo.requestExport(
+        val pdfQueued = exportRepo.requestExport(
             session, bizId, ReportExportType.ORDERS, ReportExportFormat.PDF, ReportPeriod.TODAY, null
-        ) as ExportResult.Success
+        ) as ExportResult.Queued
+        val pdfRes = exportRepo.executeExportJob(pdfQueued.job.id, bizId) as ExportExecutionOutcome.Completed
         val pdfBytes = File(context.filesDir, pdfRes.file.filePath).readBytes()
         val pdfText = String(pdfBytes, Charsets.US_ASCII)
         assertTrue(pdfText.startsWith("%PDF-1.4"))
@@ -634,34 +664,47 @@ class M604ReportAndExportTest {
         val ownerId = "owner-saf"
         seedCoreTenant(bizId, ownerId, "cust-saf", now = fixedNowMillis)
         val session = AuthenticatedOwnerSession(bizId, ownerId)
+        val scheduler = RecordingExportWorkScheduler()
         val reportRepo = ReportRepositoryImpl(db, coordinator, utcTimeProvider = { fixedNowMillis })
 
-        // 1. SAF destination success
+        // 1. Background worker creates internal file + G25 relative path, then SAF copy + verification succeeds
         val safBuffer = ByteArrayOutputStream()
         val safUri = Uri.parse("content://com.sumberbarokah.zamira.test/export.csv")
         val safExportRepo = ExportRepositoryImpl(
             context = context,
             database = db,
             reportRepository = reportRepo,
+            sessionProvider = { session },
+            workScheduler = scheduler,
             databaseOperationCoordinator = coordinator,
             utcTimeProvider = { fixedNowMillis },
             safOutputStreamOpener = { uri ->
                 if (uri == safUri) safBuffer else null
+            },
+            safInputStreamOpener = { uri ->
+                if (uri == safUri) ByteArrayInputStream(safBuffer.toByteArray()) else null
             }
         )
-        val safRes = safExportRepo.requestExport(
-            session, bizId, ReportExportType.REPORT, ReportExportFormat.CSV, ReportPeriod.TODAY, null, safDestinationUri = safUri
-        ) as ExportResult.Success
-        assertEquals(safUri.toString(), safRes.file.filePath)
-        assertEquals(safBuffer.size().toLong(), safRes.file.fileSizeBytes)
-        assertEquals(sha256Hex(safBuffer.toByteArray()), safRes.file.checksumSha256)
+        val queued = safExportRepo.requestExport(
+            session, bizId, ReportExportType.REPORT, ReportExportFormat.CSV, ReportPeriod.TODAY, null
+        ) as ExportResult.Queued
+        val executed = safExportRepo.executeExportJob(queued.job.id, bizId) as ExportExecutionOutcome.Completed
+        assertTrue(executed.file.filePath.startsWith("exports/$bizId/"))
 
-        // 2. Storage full IOException -> FAILED job, 0 new file rows, 0 leftover tmp files
+        val safCopy = safExportRepo.copyExportToSaf(session, bizId, queued.job.id, safUri) as SafCopyResult.Success
+        assertEquals(executed.file.filePath, safCopy.file.filePath)
+        assertEquals(safBuffer.size().toLong(), safCopy.verifiedBytes)
+        assertEquals(sha256Hex(safBuffer.toByteArray()), safCopy.verifiedSha256)
+        assertTrue(File(context.filesDir, executed.file.filePath).exists())
+
+        // 2. SAF write IOException -> returns StorageError while preserving valid internal G25 file
         val failingSafUri = Uri.parse("content://com.sumberbarokah.zamira.test/full.csv")
-        val failingRepo = ExportRepositoryImpl(
+        val failingSafRepo = ExportRepositoryImpl(
             context = context,
             database = db,
             reportRepository = reportRepo,
+            sessionProvider = { session },
+            workScheduler = scheduler,
             databaseOperationCoordinator = coordinator,
             utcTimeProvider = { fixedNowMillis + 100L },
             safOutputStreamOpener = {
@@ -672,20 +715,13 @@ class M604ReportAndExportTest {
                 }
             }
         )
-        val failRes = failingRepo.requestExport(
-            session, bizId, ReportExportType.REPORT, ReportExportFormat.CSV, ReportPeriod.TODAY, null, safDestinationUri = failingSafUri
-        )
-        assertTrue(failRes is ExportResult.StorageError)
-        val jobs = safExportRepo.getExportJobs(session, bizId)
-        assertEquals(2, jobs.size)
-        assertTrue(jobs.any { it.status == "FAILED" })
-        assertEquals(1, safExportRepo.getExportFiles(session, bizId).size) // Only first succeeded file exists
+        val failRes = failingSafRepo.copyExportToSaf(session, bizId, queued.job.id, failingSafUri)
+        assertTrue(failRes is SafCopyResult.StorageError)
+        assertTrue(File(context.filesDir, executed.file.filePath).exists())
+        assertEquals(1, safExportRepo.getExportFiles(session, bizId).size)
 
         // 3. Orphan cleanup removes .tmp and untracked files, preserves valid tracked files
-        val localRes = safExportRepo.requestExport(
-            session, bizId, ReportExportType.REPORT, ReportExportFormat.CSV, ReportPeriod.TODAY, null
-        ) as ExportResult.Success
-        val trackedFile = File(context.filesDir, localRes.file.filePath)
+        val trackedFile = File(context.filesDir, executed.file.filePath)
         assertTrue(trackedFile.exists())
         val exportDir = trackedFile.parentFile!!
         val orphanTmp = File(exportDir, "dangling.csv.tmp").apply { writeText("partial") }
@@ -710,6 +746,7 @@ class M604ReportAndExportTest {
 
                 val sessionStore = ProcessAuthSessionStore()
                 sessionStore.markAuthenticated(bizId, ownerId, UserRole.OWNER)
+                val scheduler = RecordingExportWorkScheduler()
 
                 val reportRepo = ReportRepositoryImpl(
                     database = db,
@@ -721,6 +758,8 @@ class M604ReportAndExportTest {
                     context = context,
                     database = db,
                     reportRepository = reportRepo,
+                    sessionProvider = { sessionStore.getAuthenticatedSession() },
+                    workScheduler = scheduler,
                     databaseOperationCoordinator = coordinator,
                     ioDispatcher = testDispatcher,
                     utcTimeProvider = { fixedNowMillis }
@@ -741,11 +780,18 @@ class M604ReportAndExportTest {
                 advanceUntilIdle()
                 assertNotNull(vm.uiState.value.errorMessage)
 
-                // SAF cancellation (null URI)
+                // Schedule background export + complete worker -> prepareSafSaveForJob -> cancel SAF
                 vm.selectPeriod(ReportPeriod.THIS_MONTH)
                 advanceUntilIdle()
-                val suggested = vm.prepareSafExport(ReportExportType.REPORT, ReportExportFormat.CSV)
-                assertNotNull(suggested)
+                vm.requestExport(ReportExportType.REPORT, ReportExportFormat.CSV)
+                advanceUntilIdle()
+                val jobId = scheduler.enqueuedJobIds.single()
+                assertTrue(exportRepo.executeExportJob(jobId, bizId) is ExportExecutionOutcome.Completed)
+                vm.loadExportJobs()
+                advanceUntilIdle()
+
+                val prepared = vm.prepareSafSaveForJob(jobId)
+                assertNotNull(prepared)
                 vm.onSafExportUriSelected(null)
                 assertTrue(vm.uiState.value.wasSafExportCancelled)
                 assertNull(vm.uiState.value.exportSuccessMessage)
@@ -759,6 +805,15 @@ class M604ReportAndExportTest {
                 Dispatchers.resetMain()
             }
         }
+
+    private class RecordingExportWorkScheduler : ExportWorkScheduler {
+        val enqueuedJobIds = mutableListOf<String>()
+        override fun enqueueExportJob(businessId: String, jobId: String) {
+            enqueuedJobIds += jobId
+        }
+        override fun cancelExportJob(jobId: String) {}
+        override fun hasActiveScheduledWork(jobId: String): Boolean = jobId in enqueuedJobIds
+    }
 
     // -------------------------------------------------------------------------
     // Helpers

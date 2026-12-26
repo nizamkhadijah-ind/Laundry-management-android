@@ -1357,9 +1357,9 @@
     <string name="report_export_section_title">Ekspor Data</string>
     <string name="report_export_type_label">Jenis Data Ekspor</string>
     <string name="report_export_format_label">Format File</string>
-    <string name="report_export_saf_cta">Pilih Lokasi &amp; Ekspor %1$s (SAF)</string>
-    <string name="report_export_internal_cta">Ekspor Cepat %1$s ke Penyimpanan Aplikasi</string>
-    <string name="report_export_cancelled_message">Pemilihan lokasi ekspor dibatalkan. Tidak ada file yang ditulis.</string>
+    <string name="report_export_saf_cta">Simpan Salinan ke Lokasi Pilihan (SAF)</string>
+    <string name="report_export_internal_cta">Jadwalkan Ekspor %1$s di Latar Belakang</string>
+    <string name="report_export_cancelled_message">Penyimpanan ke SAF dibatalkan. Berkas ekspor internal tetap aman tersimpan.</string>
     <string name="report_export_history_title">Riwayat Ekspor Terbaru</string>
     <string name="report_dismiss_cta">Tutup</string>
 </resources>

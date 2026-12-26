@@ -58,6 +58,7 @@ import com.nizamkhadijah.laundrymanagement.data.repository.OrderCreationReposito
 import com.nizamkhadijah.laundrymanagement.data.repository.OrderReadRepositoryImpl
 import com.nizamkhadijah.laundrymanagement.domain.repository.ReportRepository
 import com.nizamkhadijah.laundrymanagement.data.repository.ReportRepositoryImpl
+import com.nizamkhadijah.laundrymanagement.data.export.WorkManagerExportWorkScheduler
 import com.nizamkhadijah.laundrymanagement.domain.repository.ExportRepository
 import com.nizamkhadijah.laundrymanagement.data.repository.ExportRepositoryImpl
 import com.nizamkhadijah.laundrymanagement.data.repository.RoomH2LicensePersistenceBoundary
@@ -148,6 +149,7 @@ class AppContainer(
 ) {
     private val appContext = context.applicationContext
     private val startupLedgerReconcileStarted = AtomicBoolean(false)
+    private val startupExportReconcileStarted = AtomicBoolean(false)
     private val startupReconciliationScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     val database: AppDatabase by lazy {
@@ -661,11 +663,17 @@ class AppContainer(
         )
     }
 
+    val exportWorkScheduler: WorkManagerExportWorkScheduler by lazy {
+        WorkManagerExportWorkScheduler(appContext)
+    }
+
     val exportRepository: ExportRepository by lazy {
         ExportRepositoryImpl(
             context = appContext,
             database = database,
             reportRepository = reportRepository,
+            sessionProvider = { processAuthSessionStore.getAuthenticatedSession() },
+            workScheduler = exportWorkScheduler,
             databaseOperationCoordinator = databaseOperationCoordinator
         )
     }
@@ -685,6 +693,24 @@ class AppContainer(
         }
         return startupReconciliationScope.launch(dispatcher) {
             fullBackupRepository.reconcileStaleRunningJobsOnStartup()
+        }
+    }
+
+    /**
+     * Runs once per process from app startup to reconcile stale RUNNING or orphaned
+     * QUEUED export_jobs left behind after force-close or device reboot.
+     */
+    fun scheduleStartupExportJobReconciliation(
+        dispatcher: CoroutineDispatcher = Dispatchers.IO
+    ): Job? {
+        if (coldStartRestoreActivationManager.hasUnstartedPendingActivation()) {
+            return null
+        }
+        if (!startupExportReconcileStarted.compareAndSet(false, true)) {
+            return null
+        }
+        return startupReconciliationScope.launch(dispatcher) {
+            exportRepository.reconcileStaleJobsOnStartup()
         }
     }
 
