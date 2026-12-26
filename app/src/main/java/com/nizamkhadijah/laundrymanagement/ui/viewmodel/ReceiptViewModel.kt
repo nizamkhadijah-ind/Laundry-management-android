@@ -18,6 +18,7 @@ import com.nizamkhadijah.laundrymanagement.domain.payment.PaymentRepository
 import com.nizamkhadijah.laundrymanagement.domain.receipt.ReceiptOutputChannel
 import com.nizamkhadijah.laundrymanagement.domain.receipt.ReceiptOutputHandler
 import com.nizamkhadijah.laundrymanagement.domain.receipt.ReceiptOutputResult
+import com.nizamkhadijah.laundrymanagement.domain.receipt.ThermalPrinterDiscoveryResult
 import com.nizamkhadijah.laundrymanagement.domain.receipt.UnavailableReceiptOutputHandler
 import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.CancellationException
@@ -620,6 +621,158 @@ class ReceiptViewModel(
                             outputFeedback = ReceiptOutputFeedback(
                                 channel = channel,
                                 message = "Gagal memproses output nota. Dokumen nota dan pembayaran tetap aman.",
+                                isUnavailable = false,
+                                isError = true
+                            )
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    fun openThermalPrinterPicker() {
+        val discovery = receiptOutputHandler.listPairedThermalPrinters()
+        when (discovery) {
+            is ThermalPrinterDiscoveryResult.Success -> {
+                _uiState.update {
+                    it.copy(
+                        isPrinterPickerVisible = true,
+                        pairedPrinters = discovery.devices,
+                        printerDiscoveryMessage = if (discovery.devices.isEmpty()) {
+                            "Belum ada printer thermal yang dipasangkan (paired)."
+                        } else {
+                            "Pilih printer Bluetooth yang akan digunakan."
+                        }
+                    )
+                }
+            }
+            ThermalPrinterDiscoveryResult.PermissionRequired -> {
+                _uiState.update {
+                    it.copy(
+                        isPrinterPickerVisible = false,
+                        outputFeedback = ReceiptOutputFeedback(
+                            channel = ReceiptOutputChannel.THERMAL_PRINTER,
+                            message = "Izin Bluetooth diperlukan untuk mencari printer thermal.",
+                            isUnavailable = false,
+                            isError = true
+                        )
+                    )
+                }
+            }
+            ThermalPrinterDiscoveryResult.BluetoothDisabled -> {
+                _uiState.update {
+                    it.copy(
+                        isPrinterPickerVisible = true,
+                        pairedPrinters = emptyList(),
+                        printerDiscoveryMessage = "Bluetooth sedang nonaktif. Aktifkan Bluetooth terlebih dahulu."
+                    )
+                }
+            }
+            ThermalPrinterDiscoveryResult.BluetoothUnavailable -> {
+                _uiState.update {
+                    it.copy(
+                        isPrinterPickerVisible = false,
+                        outputFeedback = ReceiptOutputFeedback(
+                            channel = ReceiptOutputChannel.THERMAL_PRINTER,
+                            message = "Printer thermal Bluetooth tidak tersedia pada konfigurasi perangkat ini.",
+                            isUnavailable = true,
+                            isError = false
+                        )
+                    )
+                }
+            }
+            is ThermalPrinterDiscoveryResult.Failed -> {
+                _uiState.update {
+                    it.copy(
+                        isPrinterPickerVisible = true,
+                        pairedPrinters = emptyList(),
+                        printerDiscoveryMessage = discovery.message
+                    )
+                }
+            }
+        }
+    }
+
+    fun dismissThermalPrinterPicker() {
+        _uiState.update {
+            it.copy(
+                isPrinterPickerVisible = false,
+                printerDiscoveryMessage = null
+            )
+        }
+    }
+
+    fun onBluetoothPermissionResult(granted: Boolean) {
+        if (granted) {
+            openThermalPrinterPicker()
+        } else {
+            _uiState.update {
+                it.copy(
+                    isPrinterPickerVisible = false,
+                    outputFeedback = ReceiptOutputFeedback(
+                        channel = ReceiptOutputChannel.THERMAL_PRINTER,
+                        message = "Izin Bluetooth ditolak. Aktifkan izin Perangkat Terdekat untuk mencetak.",
+                        isUnavailable = false,
+                        isError = true
+                    )
+                )
+            }
+        }
+    }
+
+    fun printToThermalPrinter(deviceAddress: String) {
+        val document = _uiState.value.previewDocument ?: return
+        val version = outputVersion.incrementAndGet()
+        outputJob?.cancel()
+        _uiState.update {
+            it.copy(
+                isPrinterPickerVisible = false,
+                outputInFlightChannel = ReceiptOutputChannel.THERMAL_PRINTER,
+                outputFeedback = null
+            )
+        }
+
+        outputJob = viewModelScope.launch {
+            try {
+                val result = receiptOutputHandler.printToThermalPrinter(deviceAddress, document)
+                if (outputVersion.get() != version) return@launch
+                val feedback = when (result) {
+                    is ReceiptOutputResult.Unavailable -> ReceiptOutputFeedback(
+                        channel = result.channel,
+                        message = result.message,
+                        isUnavailable = true,
+                        isError = false
+                    )
+                    is ReceiptOutputResult.Failed -> ReceiptOutputFeedback(
+                        channel = result.channel,
+                        message = result.message,
+                        isUnavailable = false,
+                        isError = true
+                    )
+                    is ReceiptOutputResult.Dispatched -> ReceiptOutputFeedback(
+                        channel = result.channel,
+                        message = result.message,
+                        isUnavailable = false,
+                        isError = false
+                    )
+                }
+                _uiState.update {
+                    it.copy(
+                        outputInFlightChannel = null,
+                        outputFeedback = feedback
+                    )
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                if (outputVersion.get() == version) {
+                    _uiState.update {
+                        it.copy(
+                            outputInFlightChannel = null,
+                            outputFeedback = ReceiptOutputFeedback(
+                                channel = ReceiptOutputChannel.THERMAL_PRINTER,
+                                message = "Gagal mencetak ke printer thermal. Dokumen nota dan pembayaran tetap aman.",
                                 isUnavailable = false,
                                 isError = true
                             )

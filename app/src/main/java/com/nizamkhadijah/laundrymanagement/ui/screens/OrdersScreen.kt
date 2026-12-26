@@ -61,6 +61,8 @@ import com.nizamkhadijah.laundrymanagement.ui.navigation.ReceiptUiActions
 import com.nizamkhadijah.laundrymanagement.ui.theme.LaundryTheme
 import com.nizamkhadijah.laundrymanagement.ui.util.M2Formatting
 import com.nizamkhadijah.laundrymanagement.ui.viewmodel.OrderCreationUiState
+import com.nizamkhadijah.laundrymanagement.ui.viewmodel.OrderExtendedPaymentActions
+import com.nizamkhadijah.laundrymanagement.ui.viewmodel.OrderExtendedPaymentUiState
 import com.nizamkhadijah.laundrymanagement.ui.viewmodel.OrderFilter
 import com.nizamkhadijah.laundrymanagement.ui.viewmodel.ReceiptUiState
 
@@ -73,7 +75,9 @@ fun OrdersScreen(
     orderCreationUiState: OrderCreationUiState = OrderCreationUiState(),
     orderCreationUiActions: OrderCreationUiActions = OrderCreationUiActions(),
     receiptUiState: ReceiptUiState = ReceiptUiState(),
-    receiptUiActions: ReceiptUiActions = ReceiptUiActions()
+    receiptUiActions: ReceiptUiActions = ReceiptUiActions(),
+    orderExtendedPaymentUiState: OrderExtendedPaymentUiState = OrderExtendedPaymentUiState(),
+    orderExtendedPaymentActions: OrderExtendedPaymentActions = OrderExtendedPaymentActions()
 ) {
     if (orderCreationUiState.isCreatingOrder) {
         OrderCreationFormScreen(
@@ -97,6 +101,8 @@ fun OrdersScreen(
             qcActions = orderCreationUiActions,
             receiptUiState = receiptUiState,
             receiptUiActions = receiptUiActions,
+            orderExtendedPaymentUiState = orderExtendedPaymentUiState,
+            orderExtendedPaymentActions = orderExtendedPaymentActions,
             modifier = modifier
         )
         return

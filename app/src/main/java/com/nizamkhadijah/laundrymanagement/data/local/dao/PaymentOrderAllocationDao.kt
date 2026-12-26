@@ -38,6 +38,22 @@ abstract class PaymentOrderAllocationDao {
         approvalReason: String
     ): Int
 
+    @Query(
+        """
+        UPDATE payment_order_allocations
+        SET allocation_status = 'REVERSED',
+            reversal_reason = :reversalReason
+        WHERE business_id = :businessId
+          AND id = :allocationId
+          AND allocation_status IN ('PENDING', 'CONFIRMED')
+        """
+    )
+    protected abstract fun markReversedRawSync(
+        businessId: String,
+        allocationId: String,
+        reversalReason: String
+    ): Int
+
     @RepositoryOnlyPaymentDaoWrite
     @OptIn(RepositoryOnlyPaymentDaoWrite::class)
     internal fun insertSync(
@@ -76,6 +92,42 @@ abstract class PaymentOrderAllocationDao {
             approvalReason = approvalReason
         )
     }
+
+    @RepositoryOnlyPaymentDaoWrite
+    @OptIn(RepositoryOnlyPaymentDaoWrite::class)
+    internal fun markReversedSync(
+        access: DomainDPaymentDaoWriteAccess,
+        businessId: String,
+        allocationId: String,
+        reversalReason: String
+    ): Int {
+        check(PaymentRepositoryImpl.isAuthorizedWriteAccess(access)) {
+            "Unauthorized direct call to PaymentOrderAllocationDao.markReversedSync."
+        }
+        require(reversalReason.isNotBlank()) {
+            "Reversal reason must not be blank"
+        }
+        return markReversedRawSync(
+            businessId = businessId,
+            allocationId = allocationId,
+            reversalReason = reversalReason.trim()
+        )
+    }
+
+    @Query(
+        """
+        SELECT * FROM payment_order_allocations
+        WHERE business_id = :businessId
+          AND allocation_status = 'PENDING'
+          AND approval_required = 1
+        ORDER BY created_at DESC, id DESC
+        LIMIT :limit
+        """
+    )
+    abstract fun listPendingApprovalByBusinessSync(
+        businessId: String,
+        limit: Int = 100
+    ): List<PaymentOrderAllocationEntity>
 
     @Query(
         """

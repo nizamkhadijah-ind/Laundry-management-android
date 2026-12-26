@@ -428,6 +428,24 @@ data class ApproveOrRejectOrderAllocationRequest(
     val reason: String
 )
 
+data class ReverseConfirmedPaymentRequest(
+    val businessId: String? = null,
+    val paymentId: String,
+    val reason: String
+)
+
+data class PendingApprovalAllocationSummary(
+    val allocationId: String,
+    val paymentId: String,
+    val paymentNumber: String,
+    val settlementId: String,
+    val orderId: String,
+    val orderNumber: String,
+    val payerName: String?,
+    val allocatedAmount: Long,
+    val createdAt: Long
+)
+
 data class PaymentHistoryQuery(
     val businessId: String? = null,
     val statusFilter: PaymentRecordStatus? = null,

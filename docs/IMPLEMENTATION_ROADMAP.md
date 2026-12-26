@@ -525,3 +525,14 @@ Audit source read-only menghasilkan status **M5-UI-03 NOT READY**. `FinanceScree
 Koreksi penting: infrastruktur G4/G5/G6 receipt document/template sudah tersedia, termasuk DAO/repository, payment-confirmed gate, snapshot historis, immutable reprint, dan test source. Namun UI receipt preview/history/template settings serta integrasi PDF/WhatsApp/Bluetooth belum dibuktikan. Permission-specific enforcement untuk penerbitan nota juga perlu dipastikan sebelum dipakai UI; session/active-user check saja tidak boleh diasumsikan menggantikan permission gate.
 
 Rincian bukti, gap, kontrak integrasi, dan acceptance: [M5_UI_03_INTEGRATION_AUDIT.md](M5_UI_03_INTEGRATION_AUDIT.md). Tidak ada source code atau CI yang diubah/dijalankan.
+
+## Addendum M5 — Penyelesaian Implementasi Keuangan MVP & Automated Acceptance (26 Desember 2026)
+
+Status implementasi dan verifikasi lokal pada Room schema **v17** (tidak diubah):
+
+- **M5-A (SELESAI — automated acceptance lulus):** Pembayaran tunai/non-tunai PENDING, konfirmasi/penolakan OWNER, output nota G6 (`AndroidReceiptOutputHandler`: PDF `PdfDocument` + `FileProvider`, WhatsApp/share intent, Bluetooth ESC/POS thermal 58mm/80mm + picker dialog), dan pengelolaan template nota G5.
+- **M5-B (SELESAI — automated acceptance lulus):** Alokasi multi-order/lintas pelanggan/payer, approval alokasi, dan reversal pembayaran terkonfirmasi (`PaymentReversalCoordinator`).
+- **M5-C (SELESAI — automated acceptance lulus):** Refund D12 (REQUESTED→APPROVED/REJECTED→PAID), piutang D13 + write-off D14 + penegakan DEC-082 (`credit_limit_amount`: `NULL` unlimited, `0` tanpa fasilitas, `>0` batas kustom), saldo deposit D15–D17 dan kredit D18–D19A beserta transfer saldo dan konsistensi `getOrderPaymentSummary()`.
+- **M5-D (SELESAI — automated acceptance lulus):** Akun keuangan D1, metode pembayaran D2, kategori & beban D9–D11 (`OWNER_ONLY`), transfer antar akun D21 + biaya, penyesuaian saldo D8A, pendanaan pemilik D22, opname kas kecil D23 (`OWNER_ONLY`), buku besar & rekonsiliasi D7/D8. **D20 `supplier_payments` tetap ditunda** sampai F6 tersedia.
+- **UI terintegrasi:** `FinanceScreen` 6 tab (Summary, Payments, Receivables & Balances, Accounts & Expenses, Control, Receipt Templates) dan `OrderExtendedPaymentSection` pada `OrderDetailScreen` (via `OrderExtendedPaymentViewModel` mandiri).
+- **Verifikasi lokal:** `:app:assembleDebug` **BUILD SUCCESSFUL**, `validate_reconstructed_schema.py` **PASS** (86 tabel, 203 FK, 284 CHECK, 175 trigger), seluruh suite baru M5 + regresi Batch A & Batch B lulus. **Belum diverifikasi:** eksekusi CI GitHub Actions, commit/push git (direktori `.git` tidak tersedia di workspace), render native `PdfDocument` dan printer thermal Bluetooth fisik.

@@ -42,6 +42,8 @@ import com.nizamkhadijah.laundrymanagement.ui.viewmodel.LicenseStatusViewModel
 import com.nizamkhadijah.laundrymanagement.ui.viewmodel.OnboardingProgressViewModel
 import com.nizamkhadijah.laundrymanagement.ui.viewmodel.OnboardingViewModel
 import com.nizamkhadijah.laundrymanagement.ui.viewmodel.OrderCreationViewModel
+import com.nizamkhadijah.laundrymanagement.ui.viewmodel.OrderExtendedPaymentActions
+import com.nizamkhadijah.laundrymanagement.ui.viewmodel.OrderExtendedPaymentViewModel
 import com.nizamkhadijah.laundrymanagement.ui.viewmodel.ReceiptViewModel
 import com.nizamkhadijah.laundrymanagement.ui.viewmodel.ReminderNotificationViewModel
 import com.nizamkhadijah.laundrymanagement.ui.viewmodel.ReminderNotificationViewModelFactory
@@ -139,14 +141,35 @@ class MainActivity : ComponentActivity() {
     }
     private val financeViewModel: FinanceViewModel by viewModels {
         val container = (application as ZamiraWashApplication).appContainer
-        FinanceViewModel.Factory { container.paymentRepository }
+        FinanceViewModel.Factory(
+            paymentRepositoryProvider = { container.paymentRepository },
+            refundRepositoryProvider = { container.refundRepository },
+            receivableRepositoryProvider = { container.receivableRepository },
+            customerBalanceRepositoryProvider = { container.customerBalanceRepository },
+            financeManagementRepositoryProvider = { container.financeManagementRepository },
+            receiptTemplateRepositoryProvider = { container.receiptTemplateRepository },
+            customerRepositoryProvider = { container.customerRepository }
+        )
     }
     private val receiptViewModel: ReceiptViewModel by viewModels {
         val container = (application as ZamiraWashApplication).appContainer
         ReceiptViewModel.Factory(
             receiptDocumentRepositoryProvider = { container.receiptDocumentRepository },
             paymentRepositoryProvider = { container.paymentRepository },
+            receiptOutputHandlerProvider = { container.receiptOutputHandler },
             userPermissionRepositoryProvider = { container.userPermissionRepository }
+        )
+    }
+    private val orderExtendedPaymentViewModel: OrderExtendedPaymentViewModel by viewModels {
+        val container = (application as ZamiraWashApplication).appContainer
+        OrderExtendedPaymentViewModel.Factory(
+            paymentRepositoryProvider = { container.paymentRepository },
+            refundRepositoryProvider = { container.refundRepository },
+            customerBalanceRepositoryProvider = { container.customerBalanceRepository },
+            onOrderPaymentMutated = {
+                orderCreationViewModel.retryOrderPaymentSummary()
+                financeViewModel.refresh()
+            }
         )
     }
     private val backupViewModel: BackupViewModel by viewModels {
@@ -231,6 +254,7 @@ class MainActivity : ComponentActivity() {
             val licenseUiState by licenseStatusViewModel.uiState.collectAsStateWithLifecycle()
             val financeUiState by financeViewModel.uiState.collectAsStateWithLifecycle()
             val receiptUiState by receiptViewModel.uiState.collectAsStateWithLifecycle()
+            val orderExtendedPaymentUiState by orderExtendedPaymentViewModel.uiState.collectAsStateWithLifecycle()
             val backupUiState by backupViewModel.uiState.collectAsStateWithLifecycle()
             val reminderUiState by reminderNotificationViewModel.uiState.collectAsStateWithLifecycle()
             val reportUiState by reportViewModel.uiState.collectAsStateWithLifecycle()
@@ -254,7 +278,9 @@ class MainActivity : ComponentActivity() {
                 orderCreationViewModel.syncSessionContext(ready?.activeUser)
                 homeViewModel.resetForSessionChange()
                 financeViewModel.resetForSessionChange()
+                financeViewModel.syncBusinessContext(ready?.business?.id)
                 receiptViewModel.resetForSessionChange()
+                orderExtendedPaymentViewModel.resetForSessionChange()
                 backupViewModel.resetForSessionChange()
                 reminderNotificationViewModel.bindSession(ready?.activeUser)
                 reportViewModel.resetForSessionChange()
@@ -268,6 +294,7 @@ class MainActivity : ComponentActivity() {
                 activeSessionUserKey,
                 orderCreationState.isOrderDetailVisible,
                 orderCreationState.selectedOrderId,
+                orderCreationState.selectedOrderDetail?.customerId,
                 orderCreationState.createdOrderPayments
             ) {
                 val ready = startupState as? StartupUiState.Ready
@@ -280,6 +307,15 @@ class MainActivity : ComponentActivity() {
                     activeUser = ready?.activeUser,
                     orderId = activeOrderId,
                     createdPaymentsForOrder = orderCreationState.createdOrderPayments
+                )
+                orderExtendedPaymentViewModel.bindOrderContext(
+                    orderId = activeOrderId,
+                    customerId = if (orderCreationState.isOrderDetailVisible) {
+                        orderCreationState.selectedOrderDetail?.customerId
+                    } else {
+                        null
+                    },
+                    role = ready?.activeUser?.role
                 )
             }
             LaunchedEffect(
@@ -908,6 +944,22 @@ class MainActivity : ComponentActivity() {
                                 onDismissIssueFeedback = {
                                     onboardingViewModel.onUserInteraction()
                                     receiptViewModel.dismissIssueFeedback()
+                                },
+                                onOpenPrinterPicker = {
+                                    onboardingViewModel.onUserInteraction()
+                                    receiptViewModel.openThermalPrinterPicker()
+                                },
+                                onDismissPrinterPicker = {
+                                    onboardingViewModel.onUserInteraction()
+                                    receiptViewModel.dismissThermalPrinterPicker()
+                                },
+                                onSelectThermalPrinter = { address ->
+                                    onboardingViewModel.onUserInteraction()
+                                    receiptViewModel.printToThermalPrinter(address)
+                                },
+                                onBluetoothPermissionResult = { granted ->
+                                    onboardingViewModel.onUserInteraction()
+                                    receiptViewModel.onBluetoothPermissionResult(granted)
                                 }
                             )
                         }
@@ -978,10 +1030,61 @@ class MainActivity : ComponentActivity() {
                             orderCreationUiActions = orderCreationUiActions,
                             receiptUiState = receiptUiState,
                             receiptUiActions = receiptUiActions,
+                            orderExtendedPaymentUiState = orderExtendedPaymentUiState,
+                            orderExtendedPaymentActions = remember(activeSessionUserKey) {
+                                OrderExtendedPaymentActions(
+                                    onRefresh = orderExtendedPaymentViewModel::refresh,
+                                    onDismissFeedback = orderExtendedPaymentViewModel::dismissFeedback,
+                                    onSubmitNonCashPending = orderExtendedPaymentViewModel::submitNonCashPending,
+                                    onPayWithDeposit = orderExtendedPaymentViewModel::payWithDeposit,
+                                    onPayWithCredit = orderExtendedPaymentViewModel::payWithCredit,
+                                    onRequestRefund = orderExtendedPaymentViewModel::requestRefund,
+                                    onReversePayment = orderExtendedPaymentViewModel::reversePayment
+                                )
+                            },
                             financeUiState = financeUiState,
                             onRefreshFinance = financeViewModel::refresh,
                             onRetryFinanceCashBalance = financeViewModel::retryCashBalance,
                             onRetryFinancePendingPayments = financeViewModel::retryPendingPayments,
+                            financeUiActions = remember(activeSessionUserKey) {
+                                com.nizamkhadijah.laundrymanagement.ui.viewmodel.FinanceUiActions(
+                                    onSelectTab = financeViewModel::selectTab,
+                                    onRefreshWorkspace = financeViewModel::loadWorkspace,
+                                    onDismissFeedback = financeViewModel::dismissFeedback,
+                                    onConfirmPendingPayment = financeViewModel::confirmPendingPayment,
+                                    onRejectPendingPayment = financeViewModel::rejectPendingPayment,
+                                    onReversePayment = financeViewModel::reversePayment,
+                                    onApproveRefund = financeViewModel::approveRefund,
+                                    onRejectRefund = financeViewModel::rejectRefund,
+                                    onPayRefund = financeViewModel::payRefund,
+                                    onWriteOffReceivable = financeViewModel::writeOffReceivable,
+                                    onCreateDepositAccount = financeViewModel::createDepositAccount,
+                                    onAdjustDeposit = financeViewModel::adjustDeposit,
+                                    onSetDepositStatus = financeViewModel::setDepositStatus,
+                                    onCreateCreditAccount = financeViewModel::createCreditAccount,
+                                    onAdjustCredit = financeViewModel::adjustCredit,
+                                    onSetCreditStatus = financeViewModel::setCreditStatus,
+                                    onSaveFinancialAccount = financeViewModel::saveFinancialAccount,
+                                    onSavePaymentMethod = financeViewModel::savePaymentMethod,
+                                    onSaveExpenseCategory = financeViewModel::saveExpenseCategory,
+                                    onCreateExpense = financeViewModel::createExpense,
+                                    onPayExpense = financeViewModel::payExpense,
+                                    onCreateAccountTransfer = financeViewModel::createAccountTransfer,
+                                    onCreateAccountAdjustment = financeViewModel::createAccountAdjustment,
+                                    onPostAccountAdjustment = financeViewModel::postAccountAdjustment,
+                                    onRejectAccountAdjustment = financeViewModel::rejectAccountAdjustment,
+                                    onCreateOwnerFunding = financeViewModel::createOwnerFunding,
+                                    onPostOwnerFunding = financeViewModel::postOwnerFunding,
+                                    onRejectOwnerFunding = financeViewModel::rejectOwnerFunding,
+                                    onRecordCashCount = financeViewModel::recordCashCount,
+                                    onApproveCashCount = financeViewModel::approveCashCount,
+                                    onRejectCashCount = financeViewModel::rejectCashCount,
+                                    onCreateReceiptTemplate = financeViewModel::createReceiptTemplate,
+                                    onPublishReceiptTemplateVersion = financeViewModel::publishReceiptTemplateVersion,
+                                    onSetDefaultReceiptTemplate = financeViewModel::setDefaultReceiptTemplate,
+                                    onSetReceiptTemplateStatus = financeViewModel::setReceiptTemplateStatus
+                                )
+                            },
                             databaseProvider = {
                                 (application as? ZamiraWashApplication)?.appContainer?.database
                             },

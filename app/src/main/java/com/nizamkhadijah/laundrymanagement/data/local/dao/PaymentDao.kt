@@ -56,6 +56,20 @@ abstract class PaymentDao {
         paymentId: String
     ): Int
 
+    @Query(
+        """
+        UPDATE payments
+        SET payment_status = 'REVERSED'
+        WHERE business_id = :businessId
+          AND id = :paymentId
+          AND payment_status = 'CONFIRMED'
+        """
+    )
+    protected abstract fun markReversedRawSync(
+        businessId: String,
+        paymentId: String
+    ): Int
+
     @RepositoryOnlyPaymentDaoWrite
     @OptIn(RepositoryOnlyPaymentDaoWrite::class)
     internal fun insertSync(
@@ -99,6 +113,22 @@ abstract class PaymentDao {
             "Unauthorized direct call to PaymentDao.markRejectedSync."
         }
         return markRejectedRawSync(
+            businessId = businessId,
+            paymentId = paymentId
+        )
+    }
+
+    @RepositoryOnlyPaymentDaoWrite
+    @OptIn(RepositoryOnlyPaymentDaoWrite::class)
+    internal fun markReversedSync(
+        access: DomainDPaymentDaoWriteAccess,
+        businessId: String,
+        paymentId: String
+    ): Int {
+        check(PaymentRepositoryImpl.isAuthorizedWriteAccess(access)) {
+            "Unauthorized direct call to PaymentDao.markReversedSync."
+        }
+        return markReversedRawSync(
             businessId = businessId,
             paymentId = paymentId
         )

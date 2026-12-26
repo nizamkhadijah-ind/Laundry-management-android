@@ -41,8 +41,15 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.core.content.ContextCompat
 import com.nizamkhadijah.laundrymanagement.R
 import com.nizamkhadijah.laundrymanagement.domain.model.ReceiptDocument
 import com.nizamkhadijah.laundrymanagement.domain.model.ReceiptDocumentType
@@ -63,6 +70,40 @@ internal fun ReceiptPreviewDialog(
     uiState: ReceiptUiState,
     actions: ReceiptUiActions
 ) {
+    val context = LocalContext.current
+    val btPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        actions.onBluetoothPermissionResult(granted)
+    }
+
+    if (uiState.isPrinterPickerVisible) {
+        ReceiptPrinterPickerDialog(
+            devices = uiState.pairedPrinters,
+            message = uiState.printerDiscoveryMessage,
+            isBusy = uiState.outputInFlightChannel != null,
+            onRefresh = actions.onOpenPrinterPicker,
+            onSelectDevice = { device -> actions.onSelectThermalPrinter(device.address) },
+            onDismiss = actions.onDismissPrinterPicker
+        )
+    }
+
+    val handlePrinterClick: () -> Unit = {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            val granted = ContextCompat.checkSelfPermission(
+                context,
+                Manifest.permission.BLUETOOTH_CONNECT
+            ) == PackageManager.PERMISSION_GRANTED
+            if (granted) {
+                actions.onOpenPrinterPicker()
+            } else {
+                btPermissionLauncher.launch(Manifest.permission.BLUETOOTH_CONNECT)
+            }
+        } else {
+            actions.onOpenPrinterPicker()
+        }
+    }
+
     Dialog(
         onDismissRequest = actions.onDismissPreview,
         properties = DialogProperties(usePlatformDefaultWidth = false)
@@ -145,7 +186,13 @@ internal fun ReceiptPreviewDialog(
                             )
                             ReceiptOutputSection(
                                 uiState = uiState,
-                                onRequestOutput = actions.onRequestOutput,
+                                onRequestOutput = { channel ->
+                                    if (channel == ReceiptOutputChannel.THERMAL_PRINTER) {
+                                        handlePrinterClick()
+                                    } else {
+                                        actions.onRequestOutput(channel)
+                                    }
+                                },
                                 onDismissFeedback = actions.onDismissOutputFeedback
                             )
                         }
@@ -485,8 +532,8 @@ private fun ReceiptOutputSection(
                     color = MaterialTheme.colorScheme.onSurface
                 )
                 StatusIndicator(
-                    label = stringResource(R.string.receipt_output_unavailable_badge),
-                    tone = StatusTone.NEUTRAL
+                    label = stringResource(R.string.receipt_output_ready_badge),
+                    tone = StatusTone.SUCCESS
                 )
             }
             Text(

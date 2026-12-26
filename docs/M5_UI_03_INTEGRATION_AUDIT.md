@@ -210,3 +210,10 @@ Klaim sebelumnya bahwa push sama sekali "tidak tersedia" **dikoreksi**: reposito
 - Karena dependency `androidx.compose.ui.test.junit4` tidak terpasang di `app/build.gradle.kts`, skenario navigasi/route guard diuji secara deterministik melalui `canAccessFinance`, `visibleDestinationsFor`, `resolveGuardedDestination`, dan `AppShellViewModelTest` tanpa memodifikasi Gradle dependencies.
 - Validasi penerimaan UI end-to-end di phone/tablet (portrait/landscape), perilaku printer fisik/Bluetooth, dan share intent WhatsApp tetap menjadi bagian **M5-UI-04** dan belum diklaim lulus.
 
+## 9. Pembaruan Integrasi UI & Output Nota M5 (26 Desember 2026)
+
+- **`FinanceScreen` diperluas ke 6 tab:** Ringkasan (mempertahankan seluruh testTag M5-UI-03B dan tidak menampilkan `"Rp 0"` saat loading), Pembayaran (PENDING non-tunai, refund, riwayat + reversal), Piutang & Saldo (D13/D14, deposit D15–D17, kredit D18–D19A), Akun & Biaya (D1/D2/D9–D11 `OWNER_ONLY`), Kontrol Kas (rekonsiliasi, D21, D8A, D22, D23 `OWNER_ONLY`), dan Template Nota (G5).
+- **`OrderDetailScreen` diperluas:** `OrderExtendedPaymentViewModel` + `OrderExtendedPaymentSection` ditambahkan tanpa menyentuh `OrderCreationViewModel.kt`, mendukung non-tunai PENDING, bayar deposit/kredit, riwayat pembayaran, pengajuan refund, dan reversal khusus Owner.
+- **Output nota Android (`AndroidReceiptOutputHandler`):** PDF thermal 58mm/80mm (`PdfDocument` + `FileProvider`), WhatsApp/share intent, dan cetak thermal ESC/POS via Bluetooth SPP dengan `BLUETOOTH_CONNECT` runtime flow serta `ReceiptPrinterPickerDialog`.
+- **Verifikasi tersisa pada perangkat fisik:** Cetak PDF native, intent WhatsApp aktual, koneksi RFCOMM ke printer thermal fisik 58mm/80mm, serta uji UI end-to-end di phone/tablet.
+

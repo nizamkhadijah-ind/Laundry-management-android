@@ -18,6 +18,20 @@ abstract class FinancialTransactionDao {
     @Insert(onConflict = OnConflictStrategy.ABORT)
     protected abstract fun insertRawSync(entity: FinancialTransactionEntity)
 
+    @Query(
+        """
+        UPDATE financial_transactions
+        SET status = 'REVERSED'
+        WHERE business_id = :businessId
+          AND id = :financialTransactionId
+          AND status = 'POSTED'
+        """
+    )
+    protected abstract fun markReversedRawSync(
+        businessId: String,
+        financialTransactionId: String
+    ): Int
+
     @RepositoryOnlyPaymentDaoWrite
     @OptIn(RepositoryOnlyPaymentDaoWrite::class)
     internal fun insertSync(
@@ -28,6 +42,22 @@ abstract class FinancialTransactionDao {
             "Unauthorized direct call to FinancialTransactionDao.insertSync."
         }
         insertRawSync(entity)
+    }
+
+    @RepositoryOnlyPaymentDaoWrite
+    @OptIn(RepositoryOnlyPaymentDaoWrite::class)
+    internal fun markReversedSync(
+        access: DomainDPaymentDaoWriteAccess,
+        businessId: String,
+        financialTransactionId: String
+    ): Int {
+        check(PaymentRepositoryImpl.isAuthorizedWriteAccess(access)) {
+            "Unauthorized direct call to FinancialTransactionDao.markReversedSync."
+        }
+        return markReversedRawSync(
+            businessId = businessId,
+            financialTransactionId = financialTransactionId
+        )
     }
 
     @Query(

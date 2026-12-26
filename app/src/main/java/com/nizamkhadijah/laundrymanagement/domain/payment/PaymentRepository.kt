@@ -60,6 +60,16 @@ interface PaymentRepository {
         request: ApproveOrRejectOrderAllocationRequest
     ): PaymentMutationResult<PaymentSettlementDetail>
 
+    suspend fun reverseConfirmedPayment(
+        request: ReverseConfirmedPaymentRequest
+    ): PaymentMutationResult<PaymentSettlementDetail> =
+        PaymentMutationResult.LifecycleRejected("Reversal pembayaran belum diimplementasikan.")
+
+    suspend fun listPendingApprovalAllocations(
+        requestedBusinessId: String? = null
+    ): PaymentReadResult<List<PendingApprovalAllocationSummary>> =
+        PaymentReadResult.Success(emptyList())
+
     suspend fun getSettlementDetail(
         settlementId: String,
         requestedBusinessId: String? = null

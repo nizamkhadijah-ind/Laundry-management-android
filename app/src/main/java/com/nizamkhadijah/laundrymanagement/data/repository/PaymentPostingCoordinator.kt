@@ -50,7 +50,9 @@ internal class PaymentPostingCoordinator(
     private val financialTransactionDao: FinancialTransactionDao,
     private val accountTransactionDao: AccountTransactionDao,
     private val uuidGenerator: () -> String,
-    private val failureInjectionHook: PaymentWriteFailureInjectionHook
+    private val failureInjectionHook: PaymentWriteFailureInjectionHook,
+    private val additionalOrderPaidAmount: (businessId: String, orderId: String) -> Long = { _, _ -> 0L },
+    private val onOrderReceivableSync: (businessId: String, orderId: String, nowUtc: Long) -> Unit = { _, _, _ -> }
 ) {
     fun validateAllocationTargetsSync(
         businessId: String,
@@ -332,7 +334,8 @@ internal class PaymentPostingCoordinator(
         updatedAtUtcMillis: Long
     ) {
         val order = paymentDao.getOrderByIdInBusinessSync(businessId, orderId) ?: return
-        val netPaid = paymentOrderAllocationDao.computeNetPaidForOrderSync(businessId, orderId)
+        val netPaid = paymentOrderAllocationDao.computeNetPaidForOrderSync(businessId, orderId) +
+            additionalOrderPaidAmount(businessId, orderId)
         val newStatus = when {
             netPaid <= 0L -> PaymentStatus.UNPAID
             netPaid >= order.grandTotal -> PaymentStatus.PAID
@@ -348,6 +351,7 @@ internal class PaymentPostingCoordinator(
                 updatedAt = effectiveUpdatedAt
             )
         }
+        onOrderReceivableSync(businessId, orderId, updatedAtUtcMillis)
     }
 
     fun tryCompleteSettlementIfEligibleSync(

@@ -238,3 +238,19 @@ DOC-046 dan DOC-047 kini menyediakan mapping Room Entity, FK komposit, DDL refer
 **Acceptance perangkat fisik:** Lenovo Idea Tab TB336FU, RAM 4 GB. Uji cash, transfer/QRIS manual confirmation, force close/restart, offline, PDF/share intent, serta printer Bluetooth yang benar-benar digunakan. Catat model printer, Android version, APK/commit SHA, langkah, expected/actual, log, dan PASS/FAIL. Build/CI tidak menggantikan uji fisik.
 
 **Batas cakupan:** TC-FIN-A-001–027 hanya meluluskan M5-A. M5-B harus menguji cross-order/customer/payer approval; M5-C harus menguji receivable/deposit/credit/refund; M5-D harus menguji multi-account/expense/transfer/adjustment/owner funding/cash count. Tidak ada klaim seluruh M5 lulus dari M5-A.
+
+## Hasil Eksekusi Automated Acceptance M5 (26 Desember 2026 — Lokal Robolectric API 36)
+
+| Batch / Suite | Status | Catatan |
+|---|---|---|
+| `PaymentNonCashAndReversalTest` (baru) | PASS | PENDING non-tunai, tolak konfirmasi karyawan, konfirmasi/penolakan/reversal OWNER, alokasi multi-order |
+| `RefundAndReceivableRepositoryTest` (baru) | PASS | Siklus refund D12, batas kredit DEC-082 (`NULL`/`0L`/`>0L`), write-off D14 |
+| `CustomerBalanceRepositoryTest` (baru) | PASS | Deposit/kredit D15–D19A, bayar order atomik, refund ke deposit, transfer kredit, `getOrderPaymentSummary()` |
+| `FinanceManagementRepositoryTest` (baru) | PASS | D1/D2/D8A/D9–D11/D21–D23, `OWNER_ONLY`, rekonsiliasi buku besar |
+| `AndroidReceiptOutputHandlerTest` (baru) | PASS (batas Robolectric) | ESC/POS bytes, flag template 58mm/80mm, WhatsApp intent, graceful fallback Bluetooth/PDF (render native `PdfDocument` perlu uji perangkat fisik) |
+| `FinanceExpandedUiAndOrderPaymentTest` (baru) | PASS | 6 tab `FinanceScreen`, tanpa `"Rp 0"` saat loading, `OrderExtendedPaymentSection`, `ReceiptPrinterPickerDialog` |
+| Regresi Batch A (`FinanceViewModelTest`, `FinanceDashboardUiTest`, `ReceiptUiTest`, `OrderDetailCashPaymentTest`) | PASS | Seluruh batch lulus bersama 6 suite baru (0 failed) |
+| Regresi Batch B (`PaymentRepositoryTest` 22, `CustomerDepositTransferRepositoryTest` 9, `ReceiptAndFinanceAuthorizationTest` 1, `ReceiptViewModelAndRepositoryTest` 7) | PASS | 39 tests, 0 failed, 0 skipped |
+| `AppDatabaseMigrationTest` | 8/10 PASS (2 pre-existing) | 2 asersi lama masih mengharapkan `DATABASE_VERSION = 15`, padahal skema aktif sudah **v17** sejak M6 |
+| `validate_reconstructed_schema.py` | PASS | 86 tabel, 203 FK, 284 CHECK, 175 trigger, 0 pelanggaran FK |
+| `:app:assembleDebug` | BUILD SUCCESSFUL | APK debug terkompilasi tanpa error |

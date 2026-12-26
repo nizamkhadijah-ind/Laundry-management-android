@@ -1362,4 +1362,12 @@
     <string name="report_export_cancelled_message">Penyimpanan ke SAF dibatalkan. Berkas ekspor internal tetap aman tersimpan.</string>
     <string name="report_export_history_title">Riwayat Ekspor Terbaru</string>
     <string name="report_dismiss_cta">Tutup</string>
+
+    <!-- M5 Receipt Output & Bluetooth Thermal Printer -->
+    <string name="receipt_output_ready_badge">Siap digunakan</string>
+    <string name="receipt_printer_picker_title">Pilih Printer Thermal Bluetooth</string>
+    <string name="receipt_printer_refresh_cd">Muat ulang daftar printer Bluetooth</string>
+    <string name="receipt_printer_empty_hint">Pastikan printer thermal sudah dipasangkan (paired) di Pengaturan Bluetooth perangkat Android.</string>
+    <string name="receipt_printer_print_cta">Cetak</string>
+    <string name="receipt_printer_permission_denied">Izin Bluetooth diperlukan untuk menampilkan dan mencetak ke printer thermal.</string>
 </resources>

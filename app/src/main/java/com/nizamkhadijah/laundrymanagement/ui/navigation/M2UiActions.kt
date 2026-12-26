@@ -259,6 +259,10 @@ data class ReceiptUiActions(
     val onDismissPreview: () -> Unit = {},
     val onRequestOutput: (com.nizamkhadijah.laundrymanagement.domain.receipt.ReceiptOutputChannel) -> Unit = {},
     val onDismissOutputFeedback: () -> Unit = {},
-    val onDismissIssueFeedback: () -> Unit = {}
+    val onDismissIssueFeedback: () -> Unit = {},
+    val onOpenPrinterPicker: () -> Unit = {},
+    val onDismissPrinterPicker: () -> Unit = {},
+    val onSelectThermalPrinter: (String) -> Unit = {},
+    val onBluetoothPermissionResult: (Boolean) -> Unit = {}
 )
 

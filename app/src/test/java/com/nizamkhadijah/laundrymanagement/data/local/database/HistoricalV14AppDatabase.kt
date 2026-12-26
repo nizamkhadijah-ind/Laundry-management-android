@@ -497,6 +497,16 @@ class HistoricalV14AppDatabase_Impl : HistoricalV14AppDatabase() {
     override fun exportJobDao(): com.nizamkhadijah.laundrymanagement.data.local.dao.ExportJobDao = error("exportJobDao is not available in HistoricalV14AppDatabase")
     override fun dataExportFileDao(): com.nizamkhadijah.laundrymanagement.data.local.dao.DataExportFileDao = error("dataExportFileDao is not available in HistoricalV14AppDatabase")
     override fun reportReadDao(): com.nizamkhadijah.laundrymanagement.data.local.dao.ReportReadDao = error("reportReadDao is not available in HistoricalV14AppDatabase")
+    override fun refundDao(): com.nizamkhadijah.laundrymanagement.data.local.dao.RefundDao = error("refundDao is not available in HistoricalV14AppDatabase")
+    override fun receivableDao(): com.nizamkhadijah.laundrymanagement.data.local.dao.ReceivableDao = error("receivableDao is not available in HistoricalV14AppDatabase")
+    override fun customerDepositDao(): com.nizamkhadijah.laundrymanagement.data.local.dao.CustomerDepositDao = error("customerDepositDao is not available in HistoricalV14AppDatabase")
+    override fun customerCreditDao(): com.nizamkhadijah.laundrymanagement.data.local.dao.CustomerCreditDao = error("customerCreditDao is not available in HistoricalV14AppDatabase")
+    override fun expenseDao(): com.nizamkhadijah.laundrymanagement.data.local.dao.ExpenseDao = error("expenseDao is not available in HistoricalV14AppDatabase")
+    override fun accountAdjustmentDao(): com.nizamkhadijah.laundrymanagement.data.local.dao.AccountAdjustmentDao = error("accountAdjustmentDao is not available in HistoricalV14AppDatabase")
+    override fun accountTransferDao(): com.nizamkhadijah.laundrymanagement.data.local.dao.AccountTransferDao = error("accountTransferDao is not available in HistoricalV14AppDatabase")
+    override fun ownerFundingDao(): com.nizamkhadijah.laundrymanagement.data.local.dao.OwnerFundingDao = error("ownerFundingDao is not available in HistoricalV14AppDatabase")
+    override fun cashCountDao(): com.nizamkhadijah.laundrymanagement.data.local.dao.CashCountDao = error("cashCountDao is not available in HistoricalV14AppDatabase")
+    override fun financeLedgerDao(): com.nizamkhadijah.laundrymanagement.data.local.dao.FinanceLedgerDao = error("financeLedgerDao is not available in HistoricalV14AppDatabase")
 }
 
 private fun JSONArray.toStringListV14(): List<String> = buildList(length()) {

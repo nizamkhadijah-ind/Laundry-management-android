@@ -607,6 +607,323 @@ object AuditPayloadSerializer {
         ),
         AuditAction.COMMUNICATION_CANCELLED to setOf(
             "status"
+        ),
+        AuditAction.PAYMENT_REJECTED to setOf(
+            "payment_id",
+            "settlement_id",
+            "payment_status"
+        ),
+        AuditAction.PAYMENT_REVERSED to setOf(
+            "payment_id",
+            "settlement_id",
+            "payment_status",
+            "net_received_amount",
+            "reversed_order_count",
+            "reversed_deposit_count",
+            "reversed_credit_count"
+        ),
+        AuditAction.PAYMENT_SETTLEMENT_CANCELLED to setOf(
+            "settlement_id",
+            "settlement_number",
+            "settlement_status"
+        ),
+        AuditAction.PAYMENT_ALLOCATION_APPROVED to setOf(
+            "allocation_id",
+            "payment_id",
+            "order_id",
+            "allocation_status"
+        ),
+        AuditAction.PAYMENT_ALLOCATION_REJECTED to setOf(
+            "allocation_id",
+            "payment_id",
+            "order_id",
+            "allocation_status"
+        ),
+        AuditAction.REFUND_REQUESTED to setOf(
+            "refund_number",
+            "payment_id",
+            "order_id",
+            "refund_amount",
+            "refund_method_id",
+            "refund_account_id",
+            "refund_status"
+        ),
+        AuditAction.REFUND_APPROVED to setOf(
+            "refund_number",
+            "refund_status",
+            "refund_amount"
+        ),
+        AuditAction.REFUND_REJECTED to setOf(
+            "refund_number",
+            "refund_status",
+            "refund_amount"
+        ),
+        AuditAction.REFUND_PAID to setOf(
+            "refund_number",
+            "payment_id",
+            "order_id",
+            "refund_amount",
+            "refund_account_id",
+            "refund_status",
+            "financial_transaction_id"
+        ),
+        AuditAction.RECEIVABLE_CREATED to setOf(
+            "receivable_number",
+            "customer_id",
+            "order_id",
+            "original_amount",
+            "outstanding_amount",
+            "due_date",
+            "status"
+        ),
+        AuditAction.RECEIVABLE_UPDATED to setOf(
+            "receivable_number",
+            "outstanding_amount",
+            "due_date",
+            "status"
+        ),
+        AuditAction.RECEIVABLE_WRITTEN_OFF to setOf(
+            "receivable_id",
+            "receivable_number",
+            "write_off_amount",
+            "new_outstanding_amount",
+            "status"
+        ),
+        AuditAction.CUSTOMER_DEPOSIT_ACCOUNT_CREATED to setOf(
+            "customer_id",
+            "deposit_number",
+            "status"
+        ),
+        AuditAction.CUSTOMER_DEPOSIT_ACCOUNT_STATUS_CHANGED to setOf(
+            "deposit_number",
+            "previous_status",
+            "new_status"
+        ),
+        AuditAction.CUSTOMER_DEPOSIT_USED to setOf(
+            "deposit_id",
+            "order_id",
+            "settlement_id",
+            "amount"
+        ),
+        AuditAction.CUSTOMER_DEPOSIT_REFUNDED to setOf(
+            "deposit_id",
+            "order_id",
+            "amount"
+        ),
+        AuditAction.CUSTOMER_DEPOSIT_ADJUSTED to setOf(
+            "deposit_id",
+            "direction",
+            "amount"
+        ),
+        AuditAction.CUSTOMER_DEPOSIT_REVERSED to setOf(
+            "deposit_id",
+            "reference_transaction_id",
+            "direction",
+            "amount"
+        ),
+        AuditAction.CUSTOMER_DEPOSIT_TRANSFER_COMPLETED to setOf(
+            "transfer_number",
+            "source_deposit_id",
+            "destination_deposit_id",
+            "amount",
+            "transfer_status"
+        ),
+        AuditAction.CUSTOMER_DEPOSIT_TRANSFER_CANCELLED to setOf(
+            "transfer_number",
+            "transfer_status"
+        ),
+        AuditAction.CUSTOMER_CREDIT_ACCOUNT_CREATED to setOf(
+            "customer_id",
+            "credit_number",
+            "status"
+        ),
+        AuditAction.CUSTOMER_CREDIT_ACCOUNT_STATUS_CHANGED to setOf(
+            "credit_number",
+            "previous_status",
+            "new_status"
+        ),
+        AuditAction.CUSTOMER_CREDIT_USED to setOf(
+            "credit_id",
+            "order_id",
+            "settlement_id",
+            "amount"
+        ),
+        AuditAction.CUSTOMER_CREDIT_ADJUSTED to setOf(
+            "credit_id",
+            "direction",
+            "amount"
+        ),
+        AuditAction.CUSTOMER_CREDIT_REVERSED to setOf(
+            "credit_id",
+            "reference_transaction_id",
+            "direction",
+            "amount"
+        ),
+        AuditAction.CUSTOMER_CREDIT_TRANSFER_CREATED to setOf(
+            "transfer_number",
+            "source_credit_id",
+            "destination_credit_id",
+            "amount",
+            "transfer_status"
+        ),
+        AuditAction.CUSTOMER_CREDIT_TRANSFER_COMPLETED to setOf(
+            "transfer_number",
+            "source_credit_id",
+            "destination_credit_id",
+            "amount",
+            "transfer_status"
+        ),
+        AuditAction.CUSTOMER_CREDIT_TRANSFER_CANCELLED to setOf(
+            "transfer_number",
+            "transfer_status"
+        ),
+        AuditAction.FINANCIAL_ACCOUNT_CREATED to setOf(
+            "account_code",
+            "account_name",
+            "account_type",
+            "opening_balance",
+            "is_default",
+            "status"
+        ),
+        AuditAction.FINANCIAL_ACCOUNT_UPDATED to setOf(
+            "account_code",
+            "account_name",
+            "account_type",
+            "is_default"
+        ),
+        AuditAction.FINANCIAL_ACCOUNT_STATUS_CHANGED to setOf(
+            "account_code",
+            "previous_status",
+            "new_status"
+        ),
+        AuditAction.PAYMENT_METHOD_CREATED to setOf(
+            "method_code",
+            "method_name",
+            "method_type",
+            "requires_manual_confirmation",
+            "default_account_id",
+            "status"
+        ),
+        AuditAction.PAYMENT_METHOD_UPDATED to setOf(
+            "method_code",
+            "method_name",
+            "method_type",
+            "requires_manual_confirmation",
+            "default_account_id"
+        ),
+        AuditAction.PAYMENT_METHOD_STATUS_CHANGED to setOf(
+            "method_code",
+            "previous_status",
+            "new_status"
+        ),
+        AuditAction.EXPENSE_CATEGORY_CREATED to setOf(
+            "category_code",
+            "category_name",
+            "status"
+        ),
+        AuditAction.EXPENSE_CATEGORY_UPDATED to setOf(
+            "category_code",
+            "category_name"
+        ),
+        AuditAction.EXPENSE_CATEGORY_STATUS_CHANGED to setOf(
+            "category_code",
+            "previous_status",
+            "new_status"
+        ),
+        AuditAction.EXPENSE_CREATED to setOf(
+            "expense_number",
+            "category_id",
+            "total_amount",
+            "payment_status"
+        ),
+        AuditAction.EXPENSE_UPDATED to setOf(
+            "expense_number",
+            "category_id",
+            "total_amount",
+            "payment_status"
+        ),
+        AuditAction.EXPENSE_PAYMENT_CONFIRMED to setOf(
+            "expense_id",
+            "financial_account_id",
+            "payment_method_id",
+            "paid_amount",
+            "payment_status",
+            "financial_transaction_id"
+        ),
+        AuditAction.ACCOUNT_TRANSFER_COMPLETED to setOf(
+            "transfer_number",
+            "from_account_id",
+            "to_account_id",
+            "transfer_amount",
+            "transfer_fee",
+            "transfer_status",
+            "financial_transaction_id"
+        ),
+        AuditAction.ACCOUNT_TRANSFER_CANCELLED to setOf(
+            "transfer_number",
+            "transfer_status"
+        ),
+        AuditAction.ACCOUNT_ADJUSTMENT_CREATED to setOf(
+            "adjustment_number",
+            "financial_account_id",
+            "direction",
+            "adjustment_category",
+            "amount",
+            "adjustment_status"
+        ),
+        AuditAction.ACCOUNT_ADJUSTMENT_POSTED to setOf(
+            "adjustment_number",
+            "financial_account_id",
+            "direction",
+            "adjustment_category",
+            "amount",
+            "adjustment_status",
+            "financial_transaction_id"
+        ),
+        AuditAction.ACCOUNT_ADJUSTMENT_REJECTED to setOf(
+            "adjustment_number",
+            "adjustment_status"
+        ),
+        AuditAction.OWNER_FUNDING_CREATED to setOf(
+            "transaction_number",
+            "owner_user_id",
+            "financial_account_id",
+            "owner_transaction_type",
+            "amount",
+            "transaction_status"
+        ),
+        AuditAction.OWNER_FUNDING_POSTED to setOf(
+            "transaction_number",
+            "owner_user_id",
+            "financial_account_id",
+            "owner_transaction_type",
+            "amount",
+            "transaction_status",
+            "financial_transaction_id"
+        ),
+        AuditAction.OWNER_FUNDING_REJECTED to setOf(
+            "transaction_number",
+            "transaction_status"
+        ),
+        AuditAction.CASH_COUNT_RECORDED to setOf(
+            "cash_count_number",
+            "financial_account_id",
+            "ledger_balance_snapshot",
+            "physical_amount",
+            "variance_amount",
+            "count_status"
+        ),
+        AuditAction.CASH_COUNT_ADJUSTED to setOf(
+            "cash_count_number",
+            "financial_account_id",
+            "variance_amount",
+            "account_adjustment_id",
+            "count_status"
+        ),
+        AuditAction.CASH_COUNT_REJECTED to setOf(
+            "cash_count_number",
+            "variance_amount",
+            "count_status"
         )
     )
 

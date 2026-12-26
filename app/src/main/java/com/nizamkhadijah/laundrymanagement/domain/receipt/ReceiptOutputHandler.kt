@@ -16,6 +16,19 @@ enum class ReceiptOutputChannel {
     THERMAL_PRINTER
 }
 
+data class ThermalPrinterDevice(
+    val name: String,
+    val address: String
+)
+
+sealed interface ThermalPrinterDiscoveryResult {
+    data class Success(val devices: List<ThermalPrinterDevice>) : ThermalPrinterDiscoveryResult
+    data object PermissionRequired : ThermalPrinterDiscoveryResult
+    data object BluetoothDisabled : ThermalPrinterDiscoveryResult
+    data object BluetoothUnavailable : ThermalPrinterDiscoveryResult
+    data class Failed(val message: String) : ThermalPrinterDiscoveryResult
+}
+
 sealed interface ReceiptOutputResult {
     val channel: ReceiptOutputChannel
     val message: String
@@ -41,12 +54,19 @@ interface ReceiptOutputHandler {
         channel: ReceiptOutputChannel,
         document: ReceiptDocument
     ): ReceiptOutputResult
+
+    fun listPairedThermalPrinters(): ThermalPrinterDiscoveryResult =
+        ThermalPrinterDiscoveryResult.BluetoothUnavailable
+
+    suspend fun printToThermalPrinter(
+        deviceAddress: String,
+        document: ReceiptDocument
+    ): ReceiptOutputResult = dispatch(ReceiptOutputChannel.THERMAL_PRINTER, document)
 }
 
 /**
- * Default safe adapter for M5-UI-03C: reports that PDF, WhatsApp/share, and
- * thermal printer integrations are not yet available, without simulating success
- * or mutating any persisted receipt or payment state.
+ * Default safe adapter when platform integrations are not attached (for example
+ * in isolated unit tests). Never simulates success or mutates persisted records.
  */
 class UnavailableReceiptOutputHandler : ReceiptOutputHandler {
     override suspend fun dispatch(
@@ -60,7 +80,7 @@ class UnavailableReceiptOutputHandler : ReceiptOutputHandler {
         }
         return ReceiptOutputResult.Unavailable(
             channel = channel,
-            message = "$label: Belum tersedia pada tahap ini."
+            message = "$label: Belum tersedia pada konfigurasi ini."
         )
     }
 }

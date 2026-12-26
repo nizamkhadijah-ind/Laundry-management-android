@@ -56,8 +56,20 @@ import com.nizamkhadijah.laundrymanagement.ui.components.MetricDisplay
 import com.nizamkhadijah.laundrymanagement.ui.theme.LaundryTheme
 import com.nizamkhadijah.laundrymanagement.ui.theme.LocalSemanticColors
 import com.nizamkhadijah.laundrymanagement.ui.util.M2Formatting
+import androidx.activity.compose.BackHandler
+import androidx.compose.material3.ScrollableTabRow
+import androidx.compose.material3.Tab
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.minimumInteractiveComponentSize
+import com.nizamkhadijah.laundrymanagement.ui.screens.finance.FinanceAccountsAndExpensesTab
+import com.nizamkhadijah.laundrymanagement.ui.screens.finance.FinanceControlTab
+import com.nizamkhadijah.laundrymanagement.ui.screens.finance.FinancePaymentsTab
+import com.nizamkhadijah.laundrymanagement.ui.screens.finance.FinanceReceiptTemplatesTab
+import com.nizamkhadijah.laundrymanagement.ui.screens.finance.FinanceReceivablesAndBalancesTab
 import com.nizamkhadijah.laundrymanagement.ui.viewmodel.CashBalanceMetricState
 import com.nizamkhadijah.laundrymanagement.ui.viewmodel.FinanceMetricFailure
+import com.nizamkhadijah.laundrymanagement.ui.viewmodel.FinanceTab
+import com.nizamkhadijah.laundrymanagement.ui.viewmodel.FinanceUiActions
 import com.nizamkhadijah.laundrymanagement.ui.viewmodel.FinanceUiState
 import com.nizamkhadijah.laundrymanagement.ui.viewmodel.PendingPaymentsMetricState
 
@@ -67,8 +79,12 @@ fun FinanceScreen(
     uiState: FinanceUiState = FinanceUiState(),
     onRefresh: () -> Unit = {},
     onRetryCashBalance: () -> Unit = {},
-    onRetryPendingPayments: () -> Unit = {}
+    onRetryPendingPayments: () -> Unit = {},
+    financeActions: FinanceUiActions = FinanceUiActions()
 ) {
+    if (uiState.activeTab != FinanceTab.SUMMARY) {
+        BackHandler { financeActions.onSelectTab(FinanceTab.SUMMARY) }
+    }
     val currentOnRefresh by rememberUpdatedState(onRefresh)
     val lifecycleOwner = LocalLifecycleOwner.current
 
@@ -130,71 +146,156 @@ fun FinanceScreen(
                 }
             }
 
-            item(key = "finance_summary_metrics") {
-                Card(
+            item(key = "finance_tabs") {
+                val tabs = FinanceTab.entries
+                val selectedIndex = tabs.indexOf(uiState.activeTab).coerceAtLeast(0)
+                ScrollableTabRow(
+                    selectedTabIndex = selectedIndex,
+                    edgePadding = 0.dp,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .testTag("finance_summary_card"),
-                    shape = MaterialTheme.shapes.medium,
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                        .testTag("finance_tab_row")
                 ) {
-                    BoxWithConstraints(
+                    tabs.forEach { tab ->
+                        Tab(
+                            selected = uiState.activeTab == tab,
+                            onClick = { financeActions.onSelectTab(tab) },
+                            text = { Text(tab.defaultLabel) },
+                            modifier = Modifier
+                                .heightIn(min = 48.dp)
+                                .minimumInteractiveComponentSize()
+                                .testTag("finance_tab_button_${tab.name.lowercase()}")
+                        )
+                    }
+                }
+            }
+
+            uiState.actionFeedback?.let { feedback ->
+                item(key = "finance_feedback_banner") {
+                    Surface(
+                        shape = LaundryTheme.shapes.card,
+                        color = if (feedback.isError) {
+                            MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.6f)
+                        } else {
+                            LaundryTheme.colors.success.copy(alpha = 0.14f)
+                        },
+                        border = BorderStroke(
+                            1.dp,
+                            if (feedback.isError) MaterialTheme.colorScheme.error else LaundryTheme.colors.success
+                        ),
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(16.dp)
+                            .testTag("finance_action_feedback")
                     ) {
-                        val sideBySide = maxWidth >= 440.dp
-                        if (sideBySide) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(16.dp),
-                                verticalAlignment = Alignment.Top
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp, vertical = 6.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = feedback.message,
+                                style = MaterialTheme.typography.bodySmall,
+                                modifier = Modifier.weight(1f)
+                            )
+                            TextButton(
+                                onClick = financeActions.onDismissFeedback,
+                                modifier = Modifier
+                                    .heightIn(min = 48.dp)
+                                    .minimumInteractiveComponentSize()
                             ) {
-                                CashBalanceMetricSection(
-                                    state = uiState.cashBalanceState,
-                                    onRetry = onRetryCashBalance,
-                                    modifier = Modifier.weight(1f)
-                                )
-                                VerticalDivider(
-                                    color = MaterialTheme.colorScheme.outlineVariant,
-                                    modifier = Modifier.height(78.dp)
-                                )
-                                PendingPaymentsMetricSection(
-                                    state = uiState.pendingPaymentsState,
-                                    onRetry = onRetryPendingPayments,
-                                    modifier = Modifier.weight(1f)
-                                )
-                            }
-                        } else {
-                            Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                                CashBalanceMetricSection(
-                                    state = uiState.cashBalanceState,
-                                    onRetry = onRetryCashBalance,
-                                    modifier = Modifier.fillMaxWidth()
-                                )
-                                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                                PendingPaymentsMetricSection(
-                                    state = uiState.pendingPaymentsState,
-                                    onRetry = onRetryPendingPayments,
-                                    modifier = Modifier.fillMaxWidth()
-                                )
+                                Text("Tutup")
                             }
                         }
                     }
                 }
             }
 
-            item(key = "finance_metrics_info") {
-                FinanceMetricsInfoCard()
-            }
+            when (uiState.activeTab) {
+                FinanceTab.SUMMARY -> {
+                    item(key = "finance_summary_metrics") {
+                        Card(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("finance_summary_card"),
+                            shape = MaterialTheme.shapes.medium,
+                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                        ) {
+                            BoxWithConstraints(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(16.dp)
+                            ) {
+                                val sideBySide = maxWidth >= 440.dp
+                                if (sideBySide) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(16.dp),
+                                        verticalAlignment = Alignment.Top
+                                    ) {
+                                        CashBalanceMetricSection(
+                                            state = uiState.cashBalanceState,
+                                            onRetry = onRetryCashBalance,
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                        VerticalDivider(
+                                            color = MaterialTheme.colorScheme.outlineVariant,
+                                            modifier = Modifier.height(78.dp)
+                                        )
+                                        PendingPaymentsMetricSection(
+                                            state = uiState.pendingPaymentsState,
+                                            onRetry = onRetryPendingPayments,
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                    }
+                                } else {
+                                    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                                        CashBalanceMetricSection(
+                                            state = uiState.cashBalanceState,
+                                            onRetry = onRetryCashBalance,
+                                            modifier = Modifier.fillMaxWidth()
+                                        )
+                                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                                        PendingPaymentsMetricSection(
+                                            state = uiState.pendingPaymentsState,
+                                            onRetry = onRetryPendingPayments,
+                                            modifier = Modifier.fillMaxWidth()
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
 
-            item(key = "finance_note") {
-                Text(
-                    text = stringResource(R.string.finance_currency_note),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+                    item(key = "finance_metrics_info") {
+                        FinanceMetricsInfoCard()
+                    }
+
+                    item(key = "finance_note") {
+                        Text(
+                            text = stringResource(R.string.finance_currency_note),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+                FinanceTab.PAYMENTS -> item(key = "finance_tab_payments_item") {
+                    FinancePaymentsTab(uiState.workspaceState, uiState.isBusy, financeActions)
+                }
+                FinanceTab.RECEIVABLES_BALANCES -> item(key = "finance_tab_receivables_item") {
+                    FinanceReceivablesAndBalancesTab(uiState.workspaceState, uiState.isBusy, financeActions)
+                }
+                FinanceTab.ACCOUNTS_EXPENSES -> item(key = "finance_tab_accounts_item") {
+                    FinanceAccountsAndExpensesTab(uiState.workspaceState, uiState.isBusy, financeActions)
+                }
+                FinanceTab.CONTROL -> item(key = "finance_tab_control_item") {
+                    FinanceControlTab(uiState.workspaceState, uiState.isBusy, financeActions)
+                }
+                FinanceTab.RECEIPT_TEMPLATES -> item(key = "finance_tab_templates_item") {
+                    FinanceReceiptTemplatesTab(uiState.workspaceState, uiState.isBusy, financeActions)
+                }
             }
 
             item(key = "finance_spacer") {

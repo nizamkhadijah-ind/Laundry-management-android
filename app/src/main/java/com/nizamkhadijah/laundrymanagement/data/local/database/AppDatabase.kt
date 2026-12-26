@@ -6,20 +6,27 @@ import androidx.room.Room
 import androidx.room.RoomDatabase
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
+import com.nizamkhadijah.laundrymanagement.data.local.dao.AccountAdjustmentDao
 import com.nizamkhadijah.laundrymanagement.data.local.dao.AccountTransactionDao
+import com.nizamkhadijah.laundrymanagement.data.local.dao.AccountTransferDao
 import com.nizamkhadijah.laundrymanagement.data.local.dao.AttachmentDao
 import com.nizamkhadijah.laundrymanagement.data.local.dao.AuditLogDao
+import com.nizamkhadijah.laundrymanagement.data.local.dao.CashCountDao
 import com.nizamkhadijah.laundrymanagement.data.local.dao.BackupJobDao
 import com.nizamkhadijah.laundrymanagement.data.local.dao.BusinessDao
 import com.nizamkhadijah.laundrymanagement.data.local.dao.BusinessSecuritySettingsDao
 import com.nizamkhadijah.laundrymanagement.data.local.dao.BusinessSettingDao
 import com.nizamkhadijah.laundrymanagement.data.local.dao.BusinessSettingVersionDao
+import com.nizamkhadijah.laundrymanagement.data.local.dao.CustomerCreditDao
 import com.nizamkhadijah.laundrymanagement.data.local.dao.CustomerDao
+import com.nizamkhadijah.laundrymanagement.data.local.dao.CustomerDepositDao
 import com.nizamkhadijah.laundrymanagement.data.local.dao.CustomerDepositTransferDao
 import com.nizamkhadijah.laundrymanagement.data.local.dao.CustomerFollowUpDao
 import com.nizamkhadijah.laundrymanagement.data.local.dao.CustomerNoteDao
 import com.nizamkhadijah.laundrymanagement.data.local.dao.CustomerPreferenceDao
 import com.nizamkhadijah.laundrymanagement.data.local.dao.DocumentNumberSequenceDao
+import com.nizamkhadijah.laundrymanagement.data.local.dao.ExpenseDao
+import com.nizamkhadijah.laundrymanagement.data.local.dao.FinanceLedgerDao
 import com.nizamkhadijah.laundrymanagement.data.local.dao.FinancialAccountDao
 import com.nizamkhadijah.laundrymanagement.data.local.dao.FinancialTransactionDao
 import com.nizamkhadijah.laundrymanagement.data.local.dao.LicenseCacheDao
@@ -66,7 +73,10 @@ import com.nizamkhadijah.laundrymanagement.data.local.dao.CommunicationLogDao
 import com.nizamkhadijah.laundrymanagement.data.local.dao.MessageTemplateDao
 import com.nizamkhadijah.laundrymanagement.data.local.dao.NotificationDao
 import com.nizamkhadijah.laundrymanagement.data.local.dao.NotificationDeliveryLogDao
+import com.nizamkhadijah.laundrymanagement.data.local.dao.OwnerFundingDao
+import com.nizamkhadijah.laundrymanagement.data.local.dao.ReceivableDao
 import com.nizamkhadijah.laundrymanagement.data.local.dao.ReceivableReadDao
+import com.nizamkhadijah.laundrymanagement.data.local.dao.RefundDao
 import com.nizamkhadijah.laundrymanagement.data.local.dao.ReminderDeliveryAttemptDao
 import com.nizamkhadijah.laundrymanagement.data.local.dao.ReminderInstanceDao
 import com.nizamkhadijah.laundrymanagement.data.local.dao.ReminderRuleDao
@@ -338,6 +348,16 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun exportJobDao(): ExportJobDao
     abstract fun dataExportFileDao(): DataExportFileDao
     abstract fun reportReadDao(): ReportReadDao
+    abstract fun refundDao(): RefundDao
+    abstract fun receivableDao(): ReceivableDao
+    abstract fun customerDepositDao(): CustomerDepositDao
+    abstract fun customerCreditDao(): CustomerCreditDao
+    abstract fun expenseDao(): ExpenseDao
+    abstract fun accountAdjustmentDao(): AccountAdjustmentDao
+    abstract fun accountTransferDao(): AccountTransferDao
+    abstract fun ownerFundingDao(): OwnerFundingDao
+    abstract fun cashCountDao(): CashCountDao
+    abstract fun financeLedgerDao(): FinanceLedgerDao
 
     companion object {
         const val DATABASE_NAME = "zamira_wash_local.db"

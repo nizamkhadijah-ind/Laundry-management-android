@@ -194,10 +194,13 @@ fun LaundryAppShell(
     orderCreationUiActions: OrderCreationUiActions = OrderCreationUiActions(),
     receiptUiState: ReceiptUiState = ReceiptUiState(),
     receiptUiActions: ReceiptUiActions = ReceiptUiActions(),
+    orderExtendedPaymentUiState: com.nizamkhadijah.laundrymanagement.ui.viewmodel.OrderExtendedPaymentUiState = com.nizamkhadijah.laundrymanagement.ui.viewmodel.OrderExtendedPaymentUiState(),
+    orderExtendedPaymentActions: com.nizamkhadijah.laundrymanagement.ui.viewmodel.OrderExtendedPaymentActions = com.nizamkhadijah.laundrymanagement.ui.viewmodel.OrderExtendedPaymentActions(),
     financeUiState: FinanceUiState = FinanceUiState(),
     onRefreshFinance: () -> Unit = {},
     onRetryFinanceCashBalance: () -> Unit = {},
     onRetryFinancePendingPayments: () -> Unit = {},
+    financeUiActions: com.nizamkhadijah.laundrymanagement.ui.viewmodel.FinanceUiActions = com.nizamkhadijah.laundrymanagement.ui.viewmodel.FinanceUiActions(),
     databaseProvider: () -> AppDatabase? = { null },
     databaseOperationCoordinatorProvider: () -> DatabaseOperationCoordinator? = { null },
     h2LicenseVerificationServiceProvider: () -> H2LicenseVerificationService? = { null },
@@ -552,10 +555,13 @@ fun LaundryAppShell(
                         orderCreationUiActions = orderCreationUiActions,
                         receiptUiState = receiptUiState,
                         receiptUiActions = receiptUiActions,
+                        orderExtendedPaymentUiState = orderExtendedPaymentUiState,
+                        orderExtendedPaymentActions = orderExtendedPaymentActions,
                         financeUiState = financeUiState,
                         onRefreshFinance = onRefreshFinance,
                         onRetryFinanceCashBalance = onRetryFinanceCashBalance,
                         onRetryFinancePendingPayments = onRetryFinancePendingPayments,
+                        financeUiActions = financeUiActions,
                         isSqliteDiagnosticsOpen = isSqliteDiagnosticsVisible,
                         onOpenSqliteDiagnostics = {
                             onUserInteraction()
@@ -676,10 +682,13 @@ fun LaundryAppShell(
                             orderCreationUiActions = orderCreationUiActions,
                             receiptUiState = receiptUiState,
                             receiptUiActions = receiptUiActions,
+                            orderExtendedPaymentUiState = orderExtendedPaymentUiState,
+                            orderExtendedPaymentActions = orderExtendedPaymentActions,
                             financeUiState = financeUiState,
                             onRefreshFinance = onRefreshFinance,
                             onRetryFinanceCashBalance = onRetryFinanceCashBalance,
                             onRetryFinancePendingPayments = onRetryFinancePendingPayments,
+                            financeUiActions = financeUiActions,
                             isSqliteDiagnosticsOpen = isSqliteDiagnosticsVisible,
                             onOpenSqliteDiagnostics = {
                                 onUserInteraction()
@@ -801,10 +810,13 @@ fun LaundryAppShell(
                             orderCreationUiActions = orderCreationUiActions,
                             receiptUiState = receiptUiState,
                             receiptUiActions = receiptUiActions,
+                            orderExtendedPaymentUiState = orderExtendedPaymentUiState,
+                            orderExtendedPaymentActions = orderExtendedPaymentActions,
                             financeUiState = financeUiState,
                             onRefreshFinance = onRefreshFinance,
                             onRetryFinanceCashBalance = onRetryFinanceCashBalance,
                             onRetryFinancePendingPayments = onRetryFinancePendingPayments,
+                            financeUiActions = financeUiActions,
                             isSqliteDiagnosticsOpen = isSqliteDiagnosticsVisible,
                             onOpenSqliteDiagnostics = {
                                 onUserInteraction()
@@ -1142,10 +1154,13 @@ private fun DestinationContentHost(
     orderCreationUiActions: OrderCreationUiActions,
     receiptUiState: ReceiptUiState = ReceiptUiState(),
     receiptUiActions: ReceiptUiActions = ReceiptUiActions(),
+    orderExtendedPaymentUiState: com.nizamkhadijah.laundrymanagement.ui.viewmodel.OrderExtendedPaymentUiState = com.nizamkhadijah.laundrymanagement.ui.viewmodel.OrderExtendedPaymentUiState(),
+    orderExtendedPaymentActions: com.nizamkhadijah.laundrymanagement.ui.viewmodel.OrderExtendedPaymentActions = com.nizamkhadijah.laundrymanagement.ui.viewmodel.OrderExtendedPaymentActions(),
     financeUiState: FinanceUiState,
     onRefreshFinance: () -> Unit,
     onRetryFinanceCashBalance: () -> Unit,
     onRetryFinancePendingPayments: () -> Unit,
+    financeUiActions: com.nizamkhadijah.laundrymanagement.ui.viewmodel.FinanceUiActions = com.nizamkhadijah.laundrymanagement.ui.viewmodel.FinanceUiActions(),
     isSqliteDiagnosticsOpen: Boolean,
     onOpenSqliteDiagnostics: () -> Unit,
     onCloseSqliteDiagnostics: () -> Unit,
@@ -1248,7 +1263,9 @@ private fun DestinationContentHost(
                 orderCreationUiState = orderCreationUiState,
                 orderCreationUiActions = orderCreationUiActions,
                 receiptUiState = receiptUiState,
-                receiptUiActions = receiptUiActions
+                receiptUiActions = receiptUiActions,
+                orderExtendedPaymentUiState = orderExtendedPaymentUiState,
+                orderExtendedPaymentActions = orderExtendedPaymentActions
             )
             MainDestination.PELANGGAN -> CustomersScreen(
                 searchQuery = customerSearchQuery,
@@ -1325,7 +1342,8 @@ private fun DestinationContentHost(
                         onRetryPendingPayments = {
                             onUserInteraction()
                             onRetryFinancePendingPayments()
-                        }
+                        },
+                        financeActions = financeUiActions
                     )
                 } else {
                     FinanceAccessDeniedScreen(

@@ -117,3 +117,14 @@ File `DomainDMigration11To12Test.kt` mencakup:
 ## 8. Batas audit
 
 Audit ini bersifat source inspection pada commit acuan. Tidak ada file aplikasi yang diubah, tidak ada schema/migration/test yang diubah, tidak ada CI yang dijalankan, dan tidak ada klaim uji fisik baru.
+
+## 9. Pembaruan Implementasi M5 (26 Desember 2026)
+
+Seluruh gap kode Domain D telah diimplementasikan tanpa mengubah schema Room v17, `applicationId`, `namespace`, atau menambah `PermissionCode` di luar `M5_FINANCE_PERMISSION_CONTRACT.md`:
+
+- **Non-tunai PENDING, konfirmasi/penolakan OWNER, dan reversal:** Diimplementasikan melalui `PaymentRepositoryImpl` dan `PaymentReversalCoordinator` dengan transaksi atomik Room. Pembuatan pembayaran non-tunai PENDING wajib memakai alokasi kosong (`PaymentAllocationsInput()`); alokasi ditetapkan saat konfirmasi OWNER.
+- **Perbaikan konsistensi yang ditemukan oleh Robolectric tests:**
+  1. `PaymentRepositoryImpl.openSettlementForBalancePaymentSync()` menormalisasi `payload_hash` ke SHA-256 hex 64 karakter huruf kecil agar lolos trigger D3A saat pembayaran order via deposit/kredit.
+  2. `PaymentRepositoryImpl.getOrderPaymentSummary()` kini menyertakan jumlah pembayaran deposit/kredit pada `netPaidAmount` dan `activeReservedAmount` sehingga konsisten dengan `PaymentPostingCoordinator`.
+  3. `OrderExtendedPaymentViewModel.submitNonCashPending()` mengirim alokasi kosong sesuai kontrak PENDING.
+- **D20 `supplier_payments`:** Tetap ditunda sampai domain F6 tersedia.

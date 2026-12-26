@@ -53,7 +53,9 @@ import com.nizamkhadijah.laundrymanagement.domain.payment.PaymentReadResult
 import com.nizamkhadijah.laundrymanagement.domain.payment.PaymentRecordStatus
 import com.nizamkhadijah.laundrymanagement.domain.payment.PaymentRepository
 import com.nizamkhadijah.laundrymanagement.domain.payment.PaymentSettlementDetail
+import com.nizamkhadijah.laundrymanagement.domain.payment.PendingApprovalAllocationSummary
 import com.nizamkhadijah.laundrymanagement.domain.payment.RejectPendingPaymentRequest
+import com.nizamkhadijah.laundrymanagement.domain.payment.ReverseConfirmedPaymentRequest
 import com.nizamkhadijah.laundrymanagement.domain.payment.SettlementStatus
 import com.nizamkhadijah.laundrymanagement.domain.numbering.DocumentNumberSequenceAllocator
 import com.nizamkhadijah.laundrymanagement.domain.security.AuditPayloadSerializer
@@ -167,7 +169,30 @@ class PaymentRepositoryImpl internal constructor(
         financialTransactionDao = financialTransactionDao,
         accountTransactionDao = accountTransactionDao,
         uuidGenerator = uuidGenerator,
-        failureInjectionHook = failureInjectionHook
+        failureInjectionHook = failureInjectionHook,
+        additionalOrderPaidAmount = { businessId, orderId ->
+            database.customerDepositDao().sumOrderPaymentsSync(businessId, orderId) +
+                database.customerCreditDao().sumOrderPaymentsSync(businessId, orderId)
+        },
+        onOrderReceivableSync = { businessId, orderId, nowUtc ->
+            ReceivableRepositoryImpl.syncOrderReceivableInternalSync(database, businessId, orderId, nowUtc)
+        }
+    )
+    private val reversalCoordinator = PaymentReversalCoordinator(
+        paymentWriteAccess = RepoWriteAccess,
+        paymentDao = paymentDao,
+        paymentOrderAllocationDao = paymentOrderAllocationDao,
+        paymentDepositAllocationDao = paymentDepositAllocationDao,
+        paymentCreditAllocationDao = paymentCreditAllocationDao,
+        financialTransactionDao = financialTransactionDao,
+        refundDao = database.refundDao(),
+        customerDepositDao = database.customerDepositDao(),
+        customerCreditDao = database.customerCreditDao(),
+        postingCoordinator = coordinator,
+        onOrderReceivableSync = { businessId, orderId, nowUtc ->
+            ReceivableRepositoryImpl.syncOrderReceivableInternalSync(database, businessId, orderId, nowUtc)
+        },
+        uuidGenerator = uuidGenerator
     )
 
     private val writeMutex = Mutex()
@@ -260,10 +285,17 @@ class PaymentRepositoryImpl internal constructor(
                     message = "Status pembayaran pesanan tidak valid."
                 )
             }
-            val activeReserved = paymentOrderAllocationDao.sumActiveReservedForOrderSync(
+            val balancePaid = database.customerDepositDao().sumOrderPaymentsSync(
+                businessId = actor.businessId,
+                orderId = order.id
+            ) + database.customerCreditDao().sumOrderPaymentsSync(
                 businessId = actor.businessId,
                 orderId = order.id
             )
+            val activeReserved = paymentOrderAllocationDao.sumActiveReservedForOrderSync(
+                businessId = actor.businessId,
+                orderId = order.id
+            ) + balancePaid
             val paidRefunds = paymentOrderAllocationDao.sumPaidRefundsForOrderSync(
                 businessId = actor.businessId,
                 orderId = order.id
@@ -271,7 +303,7 @@ class PaymentRepositoryImpl internal constructor(
             val netPaid = paymentOrderAllocationDao.computeNetPaidForOrderSync(
                 businessId = actor.businessId,
                 orderId = order.id
-            )
+            ) + balancePaid
             val collectibleCeiling = order.grandTotal + paidRefunds
             val outstanding = if (orderStatus == OrderStatus.CANCELLED) {
                 0L
@@ -764,6 +796,30 @@ class PaymentRepositoryImpl internal constructor(
                     message = "Gagal menolak pembayaran PENDING."
                 )
             }
+            auditLogDao.insertSync(
+                AuditLogEntity(
+                    id = requireUuid("audit_log"),
+                    businessId = actor.businessId,
+                    actorUserId = actor.userId,
+                    actorType = AuditActorType.USER.name,
+                    action = AuditAction.PAYMENT_REJECTED,
+                    entityType = AuditEntityType.PAYMENT,
+                    entityId = payment.id,
+                    beforeData = null,
+                    afterData = AuditPayloadSerializer.serializeForAction(
+                        AuditAction.PAYMENT_REJECTED,
+                        mapOf(
+                            "payment_id" to payment.id,
+                            "settlement_id" to payment.settlementId,
+                            "payment_status" to PAYMENT_REJECTED
+                        )
+                    ),
+                    reason = null,
+                    deviceId = null,
+                    correlationId = payment.settlementId,
+                    createdAt = utcTimeProvider().coerceAtLeast(0L)
+                )
+            )
 
             leaseInvalidationCheck()?.let { reason ->
                 throw PaymentPostingAbortException(reason.toPaymentMutationAuthFailure())
@@ -816,6 +872,30 @@ class PaymentRepositoryImpl internal constructor(
                     message = "Settlement tidak dapat dibatalkan pada status saat ini."
                 )
             }
+            auditLogDao.insertSync(
+                AuditLogEntity(
+                    id = requireUuid("audit_log"),
+                    businessId = actor.businessId,
+                    actorUserId = actor.userId,
+                    actorType = AuditActorType.USER.name,
+                    action = AuditAction.PAYMENT_SETTLEMENT_CANCELLED,
+                    entityType = AuditEntityType.PAYMENT_SETTLEMENT,
+                    entityId = settlement.id,
+                    beforeData = null,
+                    afterData = AuditPayloadSerializer.serializeForAction(
+                        AuditAction.PAYMENT_SETTLEMENT_CANCELLED,
+                        mapOf(
+                            "settlement_id" to settlement.id,
+                            "settlement_number" to settlement.settlementNumber,
+                            "settlement_status" to SETTLEMENT_CANCELLED
+                        )
+                    ),
+                    reason = null,
+                    deviceId = null,
+                    correlationId = settlement.id,
+                    createdAt = utcTimeProvider().coerceAtLeast(0L)
+                )
+            )
 
             leaseInvalidationCheck()?.let { reason ->
                 throw PaymentPostingAbortException(reason.toPaymentMutationAuthFailure())
@@ -907,10 +987,11 @@ class PaymentRepositoryImpl internal constructor(
             }
 
             if (request.approve) {
-                coordinator.recalculateOrderPaymentStatusSync(
+                recalculateOrderPaymentStatusAndReceivableSync(
+                    database = database,
                     businessId = actor.businessId,
                     orderId = allocation.orderId,
-                    updatedAtUtcMillis = nowUtcMillis
+                    updatedAtUtc = nowUtcMillis
                 )
                 coordinator.tryCompleteSettlementIfEligibleSync(
                     businessId = actor.businessId,
@@ -919,6 +1000,36 @@ class PaymentRepositoryImpl internal constructor(
                     completedAtUtcMillis = nowUtcMillis
                 )
             }
+            val auditAction = if (request.approve) {
+                AuditAction.PAYMENT_ALLOCATION_APPROVED
+            } else {
+                AuditAction.PAYMENT_ALLOCATION_REJECTED
+            }
+            auditLogDao.insertSync(
+                AuditLogEntity(
+                    id = requireUuid("audit_log"),
+                    businessId = actor.businessId,
+                    actorUserId = actor.userId,
+                    actorType = AuditActorType.USER.name,
+                    action = auditAction,
+                    entityType = AuditEntityType.PAYMENT_ORDER_ALLOCATION,
+                    entityId = allocation.id,
+                    beforeData = null,
+                    afterData = AuditPayloadSerializer.serializeForAction(
+                        auditAction,
+                        mapOf(
+                            "allocation_id" to allocation.id,
+                            "payment_id" to payment.id,
+                            "order_id" to allocation.orderId,
+                            "allocation_status" to targetStatus
+                        )
+                    ),
+                    reason = reason,
+                    deviceId = null,
+                    correlationId = payment.settlementId,
+                    createdAt = nowUtcMillis
+                )
+            )
 
             leaseInvalidationCheck()?.let { invalidReason ->
                 throw PaymentPostingAbortException(invalidReason.toPaymentMutationAuthFailure())
@@ -930,6 +1041,108 @@ class PaymentRepositoryImpl internal constructor(
                 )
             PaymentMutationResult.Success(data = detail, replayed = false)
         }
+    }
+
+    override suspend fun reverseConfirmedPayment(
+        request: ReverseConfirmedPaymentRequest
+    ): PaymentMutationResult<PaymentSettlementDetail> {
+        val paymentId = request.paymentId.trim()
+        val reason = request.reason.trim()
+        if (paymentId.isEmpty()) {
+            return PaymentMutationResult.ValidationFailure("payment_id", "ID pembayaran wajib diisi.")
+        }
+        if (reason.isEmpty()) {
+            return PaymentMutationResult.ValidationFailure("reason", "Alasan pembatalan (reversal) wajib diisi.")
+        }
+        val nowUtcMillis = utcTimeProvider()
+        if (nowUtcMillis < 0L) {
+            return PaymentMutationResult.ValidationFailure("reversed_at", "Waktu perangkat tidak valid.")
+        }
+        return executeAuthorizedMutation(
+            requestedBusinessId = request.businessId,
+            policy = PaymentAccessPolicy.OWNER_ONLY,
+            prepareBeforeDbLease = { Unit }
+        ) { actor, _, leaseInvalidationCheck ->
+            val owner = actor as PaymentAuthorizationActor.Owner
+            val payment = paymentDao.getByIdInBusinessSync(owner.businessId, paymentId)
+                ?: return@executeAuthorizedMutation PaymentMutationResult.NotFound(
+                    entityType = "payment",
+                    entityId = paymentId,
+                    message = "Pembayaran tidak ditemukan."
+                )
+            if (payment.paymentStatus == PAYMENT_REVERSED) {
+                val detail = assembler.loadSettlementDetailSync(owner.businessId, payment.settlementId)
+                    ?: return@executeAuthorizedMutation PaymentMutationResult.DatabaseFailure("Gagal memuat settlement.")
+                return@executeAuthorizedMutation PaymentMutationResult.Success(data = detail, replayed = true)
+            }
+            val outcome = reversalCoordinator.reverseConfirmedPaymentSync(
+                actor = owner,
+                paymentId = payment.id,
+                reversalReason = reason,
+                nowUtcMillis = nowUtcMillis
+            )
+            auditLogDao.insertSync(
+                AuditLogEntity(
+                    id = requireUuid("audit_log"),
+                    businessId = owner.businessId,
+                    actorUserId = owner.userId,
+                    actorType = AuditActorType.USER.name,
+                    action = AuditAction.PAYMENT_REVERSED,
+                    entityType = AuditEntityType.PAYMENT,
+                    entityId = payment.id,
+                    beforeData = null,
+                    afterData = AuditPayloadSerializer.serializeForAction(
+                        AuditAction.PAYMENT_REVERSED,
+                        mapOf(
+                            "payment_id" to payment.id,
+                            "settlement_id" to payment.settlementId,
+                            "payment_status" to PAYMENT_REVERSED,
+                            "net_received_amount" to payment.netReceivedAmount,
+                            "reversed_order_count" to outcome.affectedOrderIds.size,
+                            "reversed_deposit_count" to outcome.reversedDepositCount,
+                            "reversed_credit_count" to outcome.reversedCreditCount
+                        )
+                    ),
+                    reason = reason,
+                    deviceId = null,
+                    correlationId = payment.settlementId,
+                    createdAt = nowUtcMillis
+                )
+            )
+            leaseInvalidationCheck()?.let { invalidReason ->
+                throw PaymentPostingAbortException(invalidReason.toPaymentMutationAuthFailure())
+            }
+            val detail = assembler.loadSettlementDetailSync(owner.businessId, payment.settlementId)
+                ?: throw PaymentPostingAbortException(
+                    PaymentMutationResult.DatabaseFailure("Gagal memuat settlement setelah reversal.")
+                )
+            PaymentMutationResult.Success(data = detail, replayed = false)
+        }
+    }
+
+    override suspend fun listPendingApprovalAllocations(
+        requestedBusinessId: String?
+    ): PaymentReadResult<List<PendingApprovalAllocationSummary>> = executeAuthorizedRead(
+        requestedBusinessId = requestedBusinessId,
+        policy = PaymentAccessPolicy.OWNER_ONLY
+    ) { actor ->
+        val pending = paymentOrderAllocationDao.listPendingApprovalByBusinessSync(actor.businessId)
+        val items = pending.mapNotNull { alloc ->
+            val payment = paymentDao.getByIdInBusinessSync(actor.businessId, alloc.paymentId) ?: return@mapNotNull null
+            val order = paymentDao.getOrderByIdInBusinessSync(actor.businessId, alloc.orderId) ?: return@mapNotNull null
+            PendingApprovalAllocationSummary(
+                allocationId = alloc.id,
+                paymentId = payment.id,
+                paymentNumber = payment.paymentNumber,
+                settlementId = payment.settlementId,
+                orderId = order.id,
+                orderNumber = order.orderNumber,
+                payerName = payment.payerName,
+                allocatedAmount = alloc.allocatedAmount,
+                createdAt = alloc.createdAt
+            )
+        }
+        PaymentReadResult.Success(items)
     }
 
     override suspend fun getSettlementDetail(
@@ -2134,6 +2347,7 @@ class PaymentRepositoryImpl internal constructor(
         private const val SETTLEMENT_CANCELLED = "CANCELLED"
         private const val PAYMENT_PENDING = "PENDING"
         private const val PAYMENT_REJECTED = "REJECTED"
+        private const val PAYMENT_REVERSED = "REVERSED"
         private const val PREFIX_SETTLEMENT = "STL"
         private const val PREFIX_PAYMENT = "PAY"
         private const val DOC_NUMBER_PADDING_LENGTH = 6
@@ -2143,6 +2357,90 @@ class PaymentRepositoryImpl internal constructor(
 
         private fun confirmFtIdempotencyKey(confirmKey: String): String =
             "ft-confirm:$confirmKey"
+
+        @OptIn(RepositoryOnlyDomainDOrderPaymentStatusWrite::class)
+        internal fun recalculateOrderPaymentStatusAndReceivableSync(
+            database: AppDatabase,
+            businessId: String,
+            orderId: String,
+            updatedAtUtc: Long
+        ) {
+            val orderDao = database.orderDao()
+            val order = orderDao.getByIdInBusinessSync(businessId, orderId) ?: return
+            val d4NetPaid = database.paymentOrderAllocationDao().computeNetPaidForOrderSync(businessId, orderId)
+            val depositPaid = database.customerDepositDao().sumOrderPaymentsSync(businessId, orderId)
+            val creditPaid = database.customerCreditDao().sumOrderPaymentsSync(businessId, orderId)
+            val totalPaid = d4NetPaid + depositPaid + creditPaid
+            val newStatus = when {
+                totalPaid <= 0L -> PaymentStatus.UNPAID
+                totalPaid >= order.grandTotal -> PaymentStatus.PAID
+                else -> PaymentStatus.PARTIAL
+            }
+            if (order.paymentStatus != newStatus.name || order.updatedAt < updatedAtUtc) {
+                orderDao.updateOrderPaymentStatusSync(
+                    access = OrderPaymentStatusWriteAccess,
+                    businessId = businessId,
+                    orderId = orderId,
+                    paymentStatus = newStatus,
+                    updatedAt = maxOf(order.updatedAt, updatedAtUtc)
+                )
+            }
+            ReceivableRepositoryImpl.syncOrderReceivableInternalSync(database, businessId, orderId, updatedAtUtc)
+        }
+
+        @OptIn(RepositoryOnlyPaymentDaoWrite::class)
+        internal fun openSettlementForBalancePaymentSync(
+            database: AppDatabase,
+            businessId: String,
+            settlementId: String,
+            settlementNumber: String,
+            idempotencyKey: String,
+            payloadHash: String,
+            createdByUserId: String,
+            notes: String?,
+            createdAt: Long
+        ) {
+            val normalizedHash = if (payloadHash.length == 64 && payloadHash.all { it in '0'..'9' || it in 'a'..'f' }) {
+                payloadHash
+            } else {
+                val digest = java.security.MessageDigest.getInstance("SHA-256")
+                    .digest(payloadHash.toByteArray(Charsets.UTF_8))
+                digest.joinToString("") { "%02x".format(it) }
+            }
+            database.paymentSettlementDao().insertSync(
+                access = RepoWriteAccess,
+                entity = PaymentSettlementEntity(
+                    id = settlementId,
+                    businessId = businessId,
+                    settlementNumber = settlementNumber,
+                    idempotencyKey = idempotencyKey,
+                    payloadHash = normalizedHash,
+                    settlementStatus = SETTLEMENT_OPEN,
+                    createdByUserId = createdByUserId,
+                    completedByUserId = null,
+                    completedAt = null,
+                    notes = notes,
+                    createdAt = createdAt
+                )
+            )
+        }
+
+        @OptIn(RepositoryOnlyPaymentDaoWrite::class)
+        internal fun completeSettlementForBalancePaymentSync(
+            database: AppDatabase,
+            businessId: String,
+            settlementId: String,
+            completedByUserId: String,
+            completedAt: Long
+        ): Int {
+            return database.paymentSettlementDao().markCompletedSync(
+                access = RepoWriteAccess,
+                businessId = businessId,
+                settlementId = settlementId,
+                completedByUserId = completedByUserId,
+                completedAt = completedAt
+            )
+        }
 
         @RepositoryOnlyPaymentDaoWrite
         internal fun isAuthorizedWriteAccess(access: DomainDPaymentDaoWriteAccess): Boolean =

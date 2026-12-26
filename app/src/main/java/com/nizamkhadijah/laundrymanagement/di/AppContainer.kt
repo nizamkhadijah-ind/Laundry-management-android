@@ -12,6 +12,7 @@ import com.nizamkhadijah.laundrymanagement.data.backup.FullBackupCoordinator
 import com.nizamkhadijah.laundrymanagement.data.backup.RestoreCoordinator
 import com.nizamkhadijah.laundrymanagement.data.local.database.AppDatabase
 import com.nizamkhadijah.laundrymanagement.data.local.database.DatabaseOperationCoordinator
+import com.nizamkhadijah.laundrymanagement.data.receipt.AndroidReceiptOutputHandler
 import com.nizamkhadijah.laundrymanagement.data.reminder.AndroidLocalNotificationDispatcher
 import com.nizamkhadijah.laundrymanagement.data.reminder.AndroidWhatsAppIntentLauncher
 import com.nizamkhadijah.laundrymanagement.data.reminder.ReminderEvaluationEngine
@@ -38,7 +39,11 @@ import com.nizamkhadijah.laundrymanagement.data.repository.OnboardingProgressRep
 import com.nizamkhadijah.laundrymanagement.data.repository.OnboardingProgressRepositoryImpl
 import com.nizamkhadijah.laundrymanagement.data.repository.OnboardingRepository
 import com.nizamkhadijah.laundrymanagement.data.repository.OnboardingRepositoryImpl
+import com.nizamkhadijah.laundrymanagement.data.repository.CustomerBalanceRepositoryImpl
+import com.nizamkhadijah.laundrymanagement.data.repository.FinanceManagementRepositoryImpl
 import com.nizamkhadijah.laundrymanagement.data.repository.PaymentRepositoryImpl
+import com.nizamkhadijah.laundrymanagement.data.repository.ReceivableRepositoryImpl
+import com.nizamkhadijah.laundrymanagement.data.repository.RefundRepositoryImpl
 import com.nizamkhadijah.laundrymanagement.data.repository.ReceiptDocumentRepository
 import com.nizamkhadijah.laundrymanagement.data.repository.ReceiptDocumentRepositoryImpl
 import com.nizamkhadijah.laundrymanagement.data.repository.ReceiptTemplateRepository
@@ -114,7 +119,12 @@ import com.nizamkhadijah.laundrymanagement.domain.partner.SystemPartnerClock
 import com.nizamkhadijah.laundrymanagement.domain.partner.UncontractedCreditRuleBusinessValidator
 import com.nizamkhadijah.laundrymanagement.domain.partner.UnprovisionedPartnerProgramRuleSyncAuthenticator
 import com.nizamkhadijah.laundrymanagement.domain.partner.UtcCalendarCreditExpiryCalculator
+import com.nizamkhadijah.laundrymanagement.domain.finance.CustomerBalanceRepository
+import com.nizamkhadijah.laundrymanagement.domain.finance.FinanceManagementRepository
+import com.nizamkhadijah.laundrymanagement.domain.finance.ReceivableRepository
+import com.nizamkhadijah.laundrymanagement.domain.finance.RefundRepository
 import com.nizamkhadijah.laundrymanagement.domain.payment.PaymentRepository
+import com.nizamkhadijah.laundrymanagement.domain.receipt.ReceiptOutputHandler
 import com.nizamkhadijah.laundrymanagement.domain.production.DataStoreHandoverPolicyStore
 import com.nizamkhadijah.laundrymanagement.domain.production.DomainCCanonicalPayloadHasher
 import com.nizamkhadijah.laundrymanagement.domain.production.HandoverPolicyStore
@@ -339,6 +349,46 @@ class AppContainer(
             databaseOperationCoordinator = databaseOperationCoordinator,
             jcsCanonicalizer = h2JcsCanonicalizer
         )
+    }
+
+    val refundRepository: RefundRepository by lazy {
+        RefundRepositoryImpl(
+            database = database,
+            sessionStore = processAuthSessionStore,
+            documentNumberSequenceAllocator = documentNumberSequenceAllocator,
+            databaseOperationCoordinator = databaseOperationCoordinator
+        )
+    }
+
+    val receivableRepository: ReceivableRepository by lazy {
+        ReceivableRepositoryImpl(
+            database = database,
+            sessionStore = processAuthSessionStore,
+            documentNumberSequenceAllocator = documentNumberSequenceAllocator,
+            databaseOperationCoordinator = databaseOperationCoordinator
+        )
+    }
+
+    val customerBalanceRepository: CustomerBalanceRepository by lazy {
+        CustomerBalanceRepositoryImpl(
+            database = database,
+            sessionStore = processAuthSessionStore,
+            documentNumberSequenceAllocator = documentNumberSequenceAllocator,
+            databaseOperationCoordinator = databaseOperationCoordinator
+        )
+    }
+
+    val financeManagementRepository: FinanceManagementRepository by lazy {
+        FinanceManagementRepositoryImpl(
+            database = database,
+            sessionStore = processAuthSessionStore,
+            documentNumberSequenceAllocator = documentNumberSequenceAllocator,
+            databaseOperationCoordinator = databaseOperationCoordinator
+        )
+    }
+
+    val receiptOutputHandler: ReceiptOutputHandler by lazy {
+        AndroidReceiptOutputHandler(context = appContext)
     }
 
     val homeDashboardRepository: HomeDashboardRepository by lazy {

@@ -4,6 +4,7 @@ import com.nizamkhadijah.laundrymanagement.domain.model.ReceiptDocument
 import com.nizamkhadijah.laundrymanagement.domain.model.UserRole
 import com.nizamkhadijah.laundrymanagement.domain.payment.PaymentRecordStatus
 import com.nizamkhadijah.laundrymanagement.domain.receipt.ReceiptOutputChannel
+import com.nizamkhadijah.laundrymanagement.domain.receipt.ThermalPrinterDevice
 
 data class ReceiptPaymentTarget(
     val orderId: String,
@@ -56,7 +57,10 @@ data class ReceiptUiState(
     val canIssueOrderReceipt: Boolean = false,
     val orderReceiptHistoryState: ReceiptHistoryUiState = ReceiptHistoryUiState.Idle,
     val paymentReceiptHistoryState: ReceiptHistoryUiState = ReceiptHistoryUiState.Idle,
-    val selectedPaymentIdForHistory: String? = null
+    val selectedPaymentIdForHistory: String? = null,
+    val isPrinterPickerVisible: Boolean = false,
+    val pairedPrinters: List<ThermalPrinterDevice> = emptyList(),
+    val printerDiscoveryMessage: String? = null
 ) {
     val isAnyIssuing: Boolean
         get() = isIssuingOrderReceipt || issuingPaymentId != null

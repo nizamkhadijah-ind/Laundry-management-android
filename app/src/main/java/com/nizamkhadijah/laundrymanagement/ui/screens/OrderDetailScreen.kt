@@ -69,6 +69,8 @@ import com.nizamkhadijah.laundrymanagement.ui.navigation.ReceiptUiActions
 import com.nizamkhadijah.laundrymanagement.ui.theme.LaundryTheme
 import com.nizamkhadijah.laundrymanagement.ui.util.M2Formatting
 import com.nizamkhadijah.laundrymanagement.ui.viewmodel.OrderCreationUiState
+import com.nizamkhadijah.laundrymanagement.ui.viewmodel.OrderExtendedPaymentActions
+import com.nizamkhadijah.laundrymanagement.ui.viewmodel.OrderExtendedPaymentUiState
 import com.nizamkhadijah.laundrymanagement.ui.viewmodel.ReceiptUiState
 
 @Composable
@@ -84,7 +86,9 @@ fun OrderDetailScreen(
     onDismissProductionActionFeedback: () -> Unit = {},
     qcActions: OrderCreationUiActions = OrderCreationUiActions(),
     receiptUiState: ReceiptUiState = ReceiptUiState(),
-    receiptUiActions: ReceiptUiActions = ReceiptUiActions()
+    receiptUiActions: ReceiptUiActions = ReceiptUiActions(),
+    orderExtendedPaymentUiState: OrderExtendedPaymentUiState = OrderExtendedPaymentUiState(),
+    orderExtendedPaymentActions: OrderExtendedPaymentActions = OrderExtendedPaymentActions()
 ) {
     BackHandler(enabled = uiState.isOrderDetailVisible && !uiState.isCreatingOrder) {
         onBack()
@@ -243,6 +247,12 @@ fun OrderDetailScreen(
                                             uiState = uiState,
                                             actions = qcActions
                                         )
+                                        OrderExtendedPaymentSection(
+                                            outstandingAmount = uiState.orderPaymentSummary?.outstandingAmount ?: 0L,
+                                            canRecordPayment = uiState.canShowReceivePaymentButton,
+                                            extState = orderExtendedPaymentUiState,
+                                            actions = orderExtendedPaymentActions
+                                        )
                                     }
                                     OrderDetailReceiptCard(
                                         detail = detail,
@@ -311,6 +321,14 @@ fun OrderDetailScreen(
                                     detail = detail,
                                     uiState = uiState,
                                     actions = qcActions
+                                )
+                            }
+                            item(key = "order_detail_extended_payment") {
+                                OrderExtendedPaymentSection(
+                                    outstandingAmount = uiState.orderPaymentSummary?.outstandingAmount ?: 0L,
+                                    canRecordPayment = uiState.canShowReceivePaymentButton,
+                                    extState = orderExtendedPaymentUiState,
+                                    actions = orderExtendedPaymentActions
                                 )
                             }
                         }
