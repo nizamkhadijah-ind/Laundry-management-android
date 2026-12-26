@@ -717,9 +717,9 @@ class AppContainer(
 
     /**
      * Wakes up and resumes QUEUED export_jobs created by the newly authenticated user after
-     * login/unlock (immediately replacing any retry-backed-off ENQUEUED WorkManager job
-     * without cancelling running or unrelated jobs). Skips if cold-start restore activation
-     * is pending or if no authenticated session is present.
+     * login/unlock using a non-destructive wake-up WorkManager request (ExistingWorkPolicy.KEEP),
+     * never replacing or cancelling any running or unrelated export jobs. Skips if cold-start
+     * restore activation is pending or if no authenticated session is present.
      */
     fun scheduleResumeQueuedExportsAfterLogin(
         dispatcher: CoroutineDispatcher = Dispatchers.IO

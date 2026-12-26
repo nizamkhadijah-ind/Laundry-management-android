@@ -16,12 +16,13 @@ interface ExportWorkScheduler {
 
 /**
  * Persists background export jobs in WorkManager using unique per-job work names.
- * - Initial scheduling & startup reconciliation use ExistingWorkPolicy.KEEP so duplicate
- *   requests never execute the same job twice.
- * - Login wake-up uses targeted per-job inspection: if a specific job is ENQUEUED and
- *   waiting on retry backoff (runAttemptCount > 0 or future nextScheduleTimeMillis),
- *   it replaces ONLY that single unique job with an immediate zero-delay request;
- *   if it is RUNNING, it leaves it untouched; otherwise it uses ExistingWorkPolicy.KEEP.
+ * - Primary work (`zamira_export_job_<jobId>`) is ALWAYS scheduled with ExistingWorkPolicy.KEEP
+ *   and is never replaced or cancelled by login wake-up, eliminating TOCTOU cancellation races
+ *   against workers transitioning to RUNNING.
+ * - Login wake-up uses a dedicated non-destructive unique wake-up work name
+ *   (`zamira_export_wakeup_<jobId>`) with ExistingWorkPolicy.KEEP and TAG_EXPORT_WAKEUP.
+ *   Both workers synchronize safely via in-process per-job mutex and atomic Room CAS
+ *   (`QUEUED -> RUNNING`), so at most one worker ever writes the export file and G25 metadata.
  * WorkManager input stores only non-sensitive IDs (businessId, jobId); never credentials or tokens.
  */
 class WorkManagerExportWorkScheduler(
@@ -38,47 +39,73 @@ class WorkManagerExportWorkScheduler(
 
     override fun wakeUpQueuedExportJob(businessId: String, jobId: String) {
         val workManager = WorkManager.getInstance(context.applicationContext)
-        val workName = uniqueWorkName(jobId)
-        val infos = runCatching {
-            workManager.getWorkInfosForUniqueWork(workName).get()
+        val primaryName = uniqueWorkName(jobId)
+        val primaryInfos = runCatching {
+            workManager.getWorkInfosForUniqueWork(primaryName).get()
         }.getOrDefault(emptyList())
 
-        // Never cancel or interrupt a job that is already validly RUNNING in WorkManager.
-        if (infos.any { it.state == WorkInfo.State.RUNNING }) {
+        // Fast-path optimization only (not relied upon for safety, since we NEVER call REPLACE):
+        // skip scheduling wake-up if primary work is already RUNNING or freshly ENQUEUED without delay.
+        if (primaryInfos.any { it.state == WorkInfo.State.RUNNING }) {
+            return
+        }
+        val now = System.currentTimeMillis()
+        val hasImmediatePrimary = primaryInfos.any { info ->
+            info.state == WorkInfo.State.ENQUEUED &&
+                info.runAttemptCount == 0 &&
+                info.nextScheduleTimeMillis <= now + IMMEDIATE_SCHEDULE_TOLERANCE_MS
+        }
+        if (hasImmediatePrimary) {
             return
         }
 
-        val now = System.currentTimeMillis()
-        val isWaitingOnRetryOrDelay = infos.any { info ->
-            info.state == WorkInfo.State.ENQUEUED &&
-                (info.runAttemptCount > 0 || info.nextScheduleTimeMillis > now + IMMEDIATE_SCHEDULE_TOLERANCE_MS)
+        val hasActivePrimary = primaryInfos.any { info ->
+            info.state == WorkInfo.State.ENQUEUED ||
+                info.state == WorkInfo.State.RUNNING ||
+                info.state == WorkInfo.State.BLOCKED
         }
-        val policy = if (isWaitingOnRetryOrDelay) {
-            ExistingWorkPolicy.REPLACE
-        } else {
-            ExistingWorkPolicy.KEEP
+        if (!hasActivePrimary) {
+            // Primary work is absent or finished while DB is still QUEUED: restore primary work with KEEP.
+            workManager.enqueueUniqueWork(
+                primaryName,
+                ExistingWorkPolicy.KEEP,
+                buildExportWorkRequest(businessId = businessId, jobId = jobId)
+            )
+            return
         }
 
+        // Primary work is ENQUEUED in retry backoff/delay. Never REPLACE/cancel primaryName (it might
+        // concurrently transition to RUNNING). Instead enqueue an immediate non-destructive wake-up work
+        // with ExistingWorkPolicy.KEEP so repeated logins never churn and RUNNING work is never cancelled.
         workManager.enqueueUniqueWork(
-            workName,
-            policy,
-            buildExportWorkRequest(businessId = businessId, jobId = jobId)
+            wakeUpWorkName(jobId),
+            ExistingWorkPolicy.KEEP,
+            buildExportWorkRequest(
+                businessId = businessId,
+                jobId = jobId,
+                isWakeUp = true
+            )
         )
     }
 
     override fun cancelExportJob(jobId: String) {
         runCatching {
-            WorkManager.getInstance(context.applicationContext)
-                .cancelUniqueWork(uniqueWorkName(jobId))
+            val workManager = WorkManager.getInstance(context.applicationContext)
+            workManager.cancelUniqueWork(uniqueWorkName(jobId))
+            workManager.cancelUniqueWork(wakeUpWorkName(jobId))
         }
     }
 
     override fun hasActiveScheduledWork(jobId: String): Boolean {
         return runCatching {
-            val infos = WorkManager.getInstance(context.applicationContext)
-                .getWorkInfosForUniqueWork(uniqueWorkName(jobId))
-                .get()
-            infos.any { info ->
+            val workManager = WorkManager.getInstance(context.applicationContext)
+            val primaryActive = workManager.getWorkInfosForUniqueWork(uniqueWorkName(jobId)).get().any { info ->
+                info.state == WorkInfo.State.ENQUEUED ||
+                    info.state == WorkInfo.State.RUNNING ||
+                    info.state == WorkInfo.State.BLOCKED
+            }
+            if (primaryActive) return@runCatching true
+            workManager.getWorkInfosForUniqueWork(wakeUpWorkName(jobId)).get().any { info ->
                 info.state == WorkInfo.State.ENQUEUED ||
                     info.state == WorkInfo.State.RUNNING ||
                     info.state == WorkInfo.State.BLOCKED
@@ -86,23 +113,34 @@ class WorkManagerExportWorkScheduler(
         }.getOrDefault(false)
     }
 
-    private fun buildExportWorkRequest(businessId: String, jobId: String) =
-        OneTimeWorkRequestBuilder<ExportWorker>()
-            .setInputData(
-                Data.Builder()
-                    .putString(ExportWorker.KEY_BUSINESS_ID, businessId)
-                    .putString(ExportWorker.KEY_JOB_ID, jobId)
-                    .build()
-            )
-            .addTag(TAG_EXPORT_JOB)
-            .addTag(businessTag(businessId))
-            .build()
+    private fun buildExportWorkRequest(
+        businessId: String,
+        jobId: String,
+        isWakeUp: Boolean = false
+    ) = OneTimeWorkRequestBuilder<ExportWorker>()
+        .setInputData(
+            Data.Builder()
+                .putString(ExportWorker.KEY_BUSINESS_ID, businessId)
+                .putString(ExportWorker.KEY_JOB_ID, jobId)
+                .build()
+        )
+        .addTag(TAG_EXPORT_JOB)
+        .addTag(businessTag(businessId))
+        .apply {
+            if (isWakeUp) {
+                addTag(TAG_EXPORT_WAKEUP)
+            }
+        }
+        .build()
 
     companion object {
         const val TAG_EXPORT_JOB = "zamira_export_job"
+        const val TAG_EXPORT_WAKEUP = "zamira_export_wakeup"
         private const val IMMEDIATE_SCHEDULE_TOLERANCE_MS = 500L
 
         fun uniqueWorkName(jobId: String): String = "zamira_export_job_$jobId"
+
+        fun wakeUpWorkName(jobId: String): String = "zamira_export_wakeup_$jobId"
 
         fun businessTag(businessId: String): String = "zamira_export_biz_$businessId"
     }

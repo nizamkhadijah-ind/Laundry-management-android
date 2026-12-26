@@ -29,10 +29,11 @@ class ExportWorker(
             return Result.failure()
         }
 
+        val isWakeUpAttempt = WorkManagerExportWorkScheduler.TAG_EXPORT_WAKEUP in tags
         val repository = exportRepositoryOverride ?: run {
             val app = applicationContext as? ZamiraWashApplication ?: return Result.failure()
             if (app.startupGateState.value !is ColdStartStartupGateState.Ready) {
-                return Result.retry()
+                return if (isWakeUpAttempt) Result.success() else Result.retry()
             }
             app.appContainer.exportRepository
         }
@@ -42,7 +43,9 @@ class ExportWorker(
                 is ExportExecutionOutcome.Completed,
                 is ExportExecutionOutcome.AlreadyCompleted,
                 ExportExecutionOutcome.AlreadyRunning -> Result.success()
-                ExportExecutionOutcome.AwaitingAuthentication,
+                ExportExecutionOutcome.AwaitingAuthentication -> {
+                    if (isWakeUpAttempt) Result.success() else Result.retry()
+                }
                 ExportExecutionOutcome.RetryLater -> Result.retry()
                 ExportExecutionOutcome.AlreadyFailed,
                 ExportExecutionOutcome.JobNotFound,
