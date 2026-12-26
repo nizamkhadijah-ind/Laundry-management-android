@@ -246,15 +246,59 @@ class ExportRepositoryImpl(
                                 ExportJobEntity.STATUS_FAILED -> return@Callable ClaimOutcome.AlreadyFailed
                                 ExportJobEntity.STATUS_RUNNING -> return@Callable ClaimOutcome.AlreadyRunning
                                 ExportJobEntity.STATUS_QUEUED -> {
-                                    val claimed = exportJobDao.claimQueuedJobAsRunningSync(
-                                        jobId = trimmedJobId,
-                                        businessId = trimmedBusinessId,
-                                        startedAtUtc = utcTimeProvider()
-                                    )
-                                    if (claimed == 0) {
-                                        return@Callable ClaimOutcome.AlreadyRunning
+                                    val authCheck = revalidateWorkerAuthorizationSync(existingJob)
+                                    when (authCheck) {
+                                        WorkerAuthCheck.AwaitingAuthentication -> {
+                                            return@Callable ClaimOutcome.AwaitingAuthentication
+                                        }
+                                        is WorkerAuthCheck.Denied -> {
+                                            exportJobDao.markActiveJobFailedSync(
+                                                jobId = trimmedJobId,
+                                                businessId = trimmedBusinessId,
+                                                completedAtUtc = utcTimeProvider()
+                                            )
+                                            return@Callable ClaimOutcome.Failed(authCheck.reason)
+                                        }
+                                        is WorkerAuthCheck.Authorized -> {
+                                            val parsedSpec = parseSnapshotSpec(existingJob)
+                                            if (parsedSpec == null) {
+                                                exportJobDao.markActiveJobFailedSync(
+                                                    jobId = trimmedJobId,
+                                                    businessId = trimmedBusinessId,
+                                                    completedAtUtc = utcTimeProvider()
+                                                )
+                                                return@Callable ClaimOutcome.Failed(
+                                                    "Snapshot filter pekerjaan ekspor tidak valid."
+                                                )
+                                            }
+                                            if (authCheck.actorRole == UserRole.EMPLOYEE &&
+                                                parsedSpec.exportType != ReportExportType.REPORT
+                                            ) {
+                                                exportJobDao.markActiveJobFailedSync(
+                                                    jobId = trimmedJobId,
+                                                    businessId = trimmedBusinessId,
+                                                    completedAtUtc = utcTimeProvider()
+                                                )
+                                                return@Callable ClaimOutcome.Failed(
+                                                    "Izin karyawan hanya memperbolehkan ekspor ringkasan laporan."
+                                                )
+                                            }
+
+                                            val claimed = exportJobDao.claimQueuedJobAsRunningSync(
+                                                jobId = trimmedJobId,
+                                                businessId = trimmedBusinessId,
+                                                startedAtUtc = utcTimeProvider()
+                                            )
+                                            if (claimed == 0) {
+                                                return@Callable ClaimOutcome.AlreadyRunning
+                                            }
+                                            ClaimOutcome.Claimed(
+                                                job = existingJob,
+                                                activeContext = authCheck,
+                                                spec = parsedSpec
+                                            )
+                                        }
                                     }
-                                    ClaimOutcome.Claimed(existingJob)
                                 }
                                 else -> return@Callable ClaimOutcome.Failed("Status pekerjaan ekspor tidak dikenal.")
                             }
@@ -269,16 +313,23 @@ class ExportRepositoryImpl(
                 return@withLock ExportExecutionOutcome.Failed("Gagal memulai worker ekspor.", e)
             }
 
-            val claimedJob = when (claimResult) {
+            val claimedOutcome = when (claimResult) {
                 is ClaimOutcome.NotFound -> return@withLock ExportExecutionOutcome.JobNotFound
                 is ClaimOutcome.AlreadyCompleted -> {
                     return@withLock ExportExecutionOutcome.AlreadyCompleted(claimResult.job, claimResult.file)
                 }
                 ClaimOutcome.AlreadyRunning -> return@withLock ExportExecutionOutcome.AlreadyRunning
                 ClaimOutcome.AlreadyFailed -> return@withLock ExportExecutionOutcome.AlreadyFailed
+                ClaimOutcome.AwaitingAuthentication -> {
+                    return@withLock ExportExecutionOutcome.AwaitingAuthentication
+                }
                 is ClaimOutcome.Failed -> return@withLock ExportExecutionOutcome.Failed(claimResult.message)
-                is ClaimOutcome.Claimed -> claimResult.job
+                is ClaimOutcome.Claimed -> claimResult
             }
+
+            val claimedJob = claimedOutcome.job
+            val activeContext = claimedOutcome.activeContext
+            val parsedSpec = claimedOutcome.spec
 
             var registeredTempPath: String? = null
             var registeredFinalPath: String? = null
@@ -287,23 +338,6 @@ class ExportRepositoryImpl(
             var committed = false
 
             try {
-                val validated = revalidateWorkerAuthorization(claimedJob)
-                if (validated is WorkerAuthCheck.Denied) {
-                    markJobFailed(trimmedBusinessId, trimmedJobId)
-                    return@withLock ExportExecutionOutcome.Failed(validated.reason)
-                }
-                val activeContext = (validated as WorkerAuthCheck.Authorized)
-
-                val parsedSpec = parseSnapshotSpec(claimedJob)
-                if (parsedSpec == null) {
-                    markJobFailed(trimmedBusinessId, trimmedJobId)
-                    return@withLock ExportExecutionOutcome.Failed("Snapshot filter pekerjaan ekspor tidak valid.")
-                }
-
-                if (activeContext.actorRole == UserRole.EMPLOYEE && parsedSpec.exportType != ReportExportType.REPORT) {
-                    markJobFailed(trimmedBusinessId, trimmedJobId)
-                    return@withLock ExportExecutionOutcome.Failed("Izin karyawan hanya memperbolehkan ekspor ringkasan laporan.")
-                }
 
                 val exportsDir = File(context.filesDir, "exports/$trimmedBusinessId")
                 if (!exportsDir.exists() && !exportsDir.mkdirs()) {
@@ -651,6 +685,8 @@ class ExportRepositoryImpl(
             }
         } catch (e: CancellationException) {
             throw e
+        } catch (_: DatabaseMaintenanceInProgressException) {
+            return@withContext 0
         } catch (_: Exception) {
             return@withContext 0
         }
@@ -664,43 +700,129 @@ class ExportRepositoryImpl(
                 continue
             }
 
-            val isStale = when (job.status) {
-                ExportJobEntity.STATUS_RUNNING -> true
-                ExportJobEntity.STATUS_QUEUED -> {
-                    val sessionValidForJob = currentSession != null &&
-                        currentSession.businessId.trim() == job.businessId &&
-                        currentSession.ownerId.trim() == job.requestedByUserId
-                    !sessionValidForJob || !workScheduler.hasActiveScheduledWork(job.id)
-                }
-                else -> false
-            }
-
-            if (isStale) {
-                val updated = runCatching {
-                    cleanupCoordinationLock(job.businessId).withLock {
-                        val rows = withDbLock {
-                            database.runInTransaction(
-                                Callable {
-                                    exportJobDao.markActiveJobFailedSync(
-                                        jobId = job.id,
-                                        businessId = job.businessId,
-                                        completedAtUtc = utcTimeProvider()
-                                    )
-                                }
-                            )
+            when (job.status) {
+                ExportJobEntity.STATUS_RUNNING -> {
+                    val updated = runCatching {
+                        cleanupCoordinationLock(job.businessId).withLock {
+                            val rows = withDbLock {
+                                database.runInTransaction(
+                                    Callable {
+                                        val existingG25 = dataExportFileDao.getByJobIdSync(job.businessId, job.id)
+                                        if (existingG25 != null) {
+                                            exportJobDao.markRunningJobCompletedSync(
+                                                jobId = job.id,
+                                                businessId = job.businessId,
+                                                completedAtUtc = existingG25.createdAt
+                                            )
+                                        } else {
+                                            exportJobDao.markActiveJobFailedSync(
+                                                jobId = job.id,
+                                                businessId = job.businessId,
+                                                completedAtUtc = utcTimeProvider()
+                                            )
+                                        }
+                                    }
+                                )
+                            }
+                            workScheduler.cancelExportJob(job.id)
+                            deleteLeftoverTempFilesForJob(job.businessId, job.id)
+                            rows
                         }
-                        workScheduler.cancelExportJob(job.id)
-                        deleteLeftoverTempFilesForJob(job.businessId, job.id)
-                        rows
+                    }.getOrDefault(0)
+                    if (updated > 0) {
+                        reconciledCount++
                     }
-                }.getOrDefault(0)
-                if (updated > 0) {
-                    reconciledCount++
+                }
+
+                ExportJobEntity.STATUS_QUEUED -> {
+                    // Never mark QUEUED jobs FAILED merely because process auth session is not restored yet.
+                    // Never touch or re-schedule jobs belonging to a different active tenant or user.
+                    if (currentSession != null) {
+                        if (currentSession.businessId.trim() != job.businessId ||
+                            currentSession.ownerId.trim() != job.requestedByUserId
+                        ) {
+                            continue
+                        }
+                    }
+
+                    if (!workScheduler.hasActiveScheduledWork(job.id)) {
+                        val rescheduled = runCatching {
+                            workScheduler.enqueueExportJob(
+                                businessId = job.businessId,
+                                jobId = job.id
+                            )
+                            true
+                        }.getOrDefault(false)
+                        if (rescheduled) {
+                            reconciledCount++
+                        }
+                    }
                 }
             }
         }
 
         reconciledCount
+    }
+
+    override suspend fun resumeQueuedExportsForSession(
+        session: AuthenticatedOwnerSession
+    ): Int = withContext(ioDispatcher) {
+        coroutineContext.ensureActive()
+
+        val trimmedBusinessId = session.businessId.trim()
+        val trimmedUserId = session.ownerId.trim()
+        if (trimmedBusinessId.isEmpty() || trimmedUserId.isEmpty()) {
+            return@withContext 0
+        }
+
+        val liveSession = sessionProvider()
+        if (liveSession == null ||
+            liveSession.businessId.trim() != trimmedBusinessId ||
+            liveSession.ownerId.trim() != trimmedUserId
+        ) {
+            return@withContext 0
+        }
+
+        val queuedJobs = try {
+            withDbLock {
+                database.runInTransaction(
+                    Callable {
+                        val authResult = authHelper.authorizeActiveUserSync(
+                            session = liveSession,
+                            targetBusinessId = trimmedBusinessId,
+                            requireOwner = false
+                        )
+                        val auth = (authResult as? M603AuthSyncResult.Authorized)
+                            ?: return@Callable emptyList()
+                        exportJobDao.listQueuedByBusinessAndUserSync(
+                            businessId = auth.businessId,
+                            userId = auth.actorId
+                        )
+                    }
+                )
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: DatabaseMaintenanceInProgressException) {
+            return@withContext 0
+        } catch (_: Exception) {
+            return@withContext 0
+        }
+
+        var resumedCount = 0
+        for (job in queuedJobs) {
+            val enqueued = runCatching {
+                workScheduler.enqueueExportJob(
+                    businessId = job.businessId,
+                    jobId = job.id
+                )
+                true
+            }.getOrDefault(false)
+            if (enqueued) {
+                resumedCount++
+            }
+        }
+        resumedCount
     }
 
     override fun observeExportJobs(
@@ -885,53 +1007,47 @@ class ExportRepositoryImpl(
         }.getOrDefault(0)
     }
 
-    private suspend fun revalidateWorkerAuthorization(job: ExportJobEntity): WorkerAuthCheck {
+    private fun revalidateWorkerAuthorizationSync(job: ExportJobEntity): WorkerAuthCheck {
         val currentSession = sessionProvider()
-            ?: return WorkerAuthCheck.Denied("Sesi pengguna tidak aktif saat worker berjalan.")
+            ?: return WorkerAuthCheck.AwaitingAuthentication
         if (currentSession.businessId.trim() != job.businessId ||
             currentSession.ownerId.trim() != job.requestedByUserId
         ) {
             return WorkerAuthCheck.Denied("Sesi atau tenant aktif tidak lagi cocok dengan pembuat ekspor.")
         }
 
-        return withDbLock {
-            database.runInTransaction(
-                Callable {
-                    val authResult = authHelper.authorizeActiveUserSync(
-                        session = currentSession,
-                        targetBusinessId = job.businessId,
-                        requireOwner = false
-                    )
-                    val auth = when (authResult) {
-                        is M603AuthSyncResult.Authorized -> authResult
-                        is M603AuthSyncResult.Denied -> {
-                            return@Callable WorkerAuthCheck.Denied("Validasi ulang sesi/pengguna di worker gagal.")
-                        }
-                    }
-
-                    val exportType = runCatching { ReportExportType.valueOf(job.exportType) }.getOrNull()
-                    if (auth.actorRole == UserRole.EMPLOYEE) {
-                        val perm = userPermissionDao.getPermissionSync(
-                            businessId = auth.businessId,
-                            userId = auth.actorId,
-                            permissionCode = PermissionCode.REPORT_VIEW.name
-                        )
-                        if (perm == null || perm.isAllowed != 1 || exportType != ReportExportType.REPORT) {
-                            return@Callable WorkerAuthCheck.Denied("Izin ekspor karyawan telah dicabut atau tidak valid.")
-                        }
-                    }
-
-                    val business = businessDao.getBusinessByIdSync(auth.businessId)
-                        ?: return@Callable WorkerAuthCheck.Denied("Bisnis tidak ditemukan.")
-
-                    WorkerAuthCheck.Authorized(
-                        session = currentSession,
-                        businessName = business.businessName,
-                        actorRole = auth.actorRole
-                    )
-                }
-            )
+        val authResult = authHelper.authorizeActiveUserSync(
+            session = currentSession,
+            targetBusinessId = job.businessId,
+            requireOwner = false
+        )
+        val auth = when (authResult) {
+            is M603AuthSyncResult.Authorized -> authResult
+            is M603AuthSyncResult.Denied -> {
+                return WorkerAuthCheck.Denied("Validasi ulang sesi/pengguna di worker gagal.")
+            }
         }
+
+        val exportType = runCatching { ReportExportType.valueOf(job.exportType) }.getOrNull()
+        if (auth.actorRole == UserRole.EMPLOYEE) {
+            val perm = userPermissionDao.getPermissionSync(
+                businessId = auth.businessId,
+                userId = auth.actorId,
+                permissionCode = PermissionCode.REPORT_VIEW.name
+            )
+            if (perm == null || perm.isAllowed != 1 || exportType != ReportExportType.REPORT) {
+                return WorkerAuthCheck.Denied("Izin ekspor karyawan telah dicabut atau tidak valid.")
+            }
+        }
+
+        val business = businessDao.getBusinessByIdSync(auth.businessId)
+            ?: return WorkerAuthCheck.Denied("Bisnis tidak ditemukan.")
+
+        return WorkerAuthCheck.Authorized(
+            session = currentSession,
+            businessName = business.businessName,
+            actorRole = auth.actorRole
+        )
     }
 
     private fun parseSnapshotSpec(job: ExportJobEntity): ParsedSnapshotSpec? {
@@ -1233,9 +1349,14 @@ class ExportRepositoryImpl(
         data object NotFound : ClaimOutcome
         data object AlreadyRunning : ClaimOutcome
         data object AlreadyFailed : ClaimOutcome
+        data object AwaitingAuthentication : ClaimOutcome
         data class AlreadyCompleted(val job: ExportJobRecord, val file: DataFileRecord) : ClaimOutcome
         data class Failed(val message: String) : ClaimOutcome
-        data class Claimed(val job: ExportJobEntity) : ClaimOutcome
+        data class Claimed(
+            val job: ExportJobEntity,
+            val activeContext: WorkerAuthCheck.Authorized,
+            val spec: ParsedSnapshotSpec
+        ) : ClaimOutcome
     }
 
     private sealed interface CommitOutcome {
@@ -1244,6 +1365,7 @@ class ExportRepositoryImpl(
     }
 
     private sealed interface WorkerAuthCheck {
+        data object AwaitingAuthentication : WorkerAuthCheck
         data class Authorized(
             val session: AuthenticatedOwnerSession,
             val businessName: String,

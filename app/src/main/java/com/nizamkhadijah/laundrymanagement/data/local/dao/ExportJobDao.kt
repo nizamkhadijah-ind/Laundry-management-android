@@ -160,6 +160,17 @@ abstract class ExportJobDao {
     @Query(
         """
         SELECT * FROM export_jobs
+        WHERE business_id = :businessId
+          AND requested_by_user_id = :userId
+          AND status = 'QUEUED'
+        ORDER BY created_at ASC, rowid ASC
+        """
+    )
+    abstract fun listQueuedByBusinessAndUserSync(businessId: String, userId: String): List<ExportJobEntity>
+
+    @Query(
+        """
+        SELECT * FROM export_jobs
         WHERE status IN ('QUEUED', 'RUNNING')
         ORDER BY created_at ASC, rowid ASC
         """

@@ -261,6 +261,7 @@ class MainActivity : ComponentActivity() {
                 licenseStatusViewModel.resetForSessionChange()
                 ready?.let {
                     licenseStatusViewModel.refresh(it.business.id)
+                    zamiraApp.appContainer.scheduleResumeQueuedExportsAfterLogin()
                 }
             }
             LaunchedEffect(

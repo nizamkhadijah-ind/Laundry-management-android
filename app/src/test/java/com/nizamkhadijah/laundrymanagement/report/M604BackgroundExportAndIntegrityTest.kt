@@ -293,7 +293,7 @@ class M604BackgroundExportAndIntegrityTest {
     }
 
     @Test
-    fun `5 - startup recovery reconciles stale RUNNING and orphaned QUEUED jobs after process death`() = runBlocking {
+    fun `5 - startup recovery reconciles stale RUNNING and preserves or reschedules QUEUED jobs after process death`() = runBlocking {
         val bizId = "biz-rec"
         val ownerId = "owner-rec"
         seedTenant(bizId, ownerId)
@@ -317,21 +317,23 @@ class M604BackgroundExportAndIntegrityTest {
             writeText("half written")
         }
 
-        // Simulate cold start (no active session yet, no active WorkManager work)
+        // Simulate cold start (no active session yet, WorkManager lost QUEUED entry)
+        val wmScheduler = WorkManagerExportWorkScheduler(context)
         val repo = ExportRepositoryImpl(
             context = context,
             database = db,
             reportRepository = ReportRepositoryImpl(db, coordinator),
             sessionProvider = { null },
-            workScheduler = WorkManagerExportWorkScheduler(context),
+            workScheduler = wmScheduler,
             databaseOperationCoordinator = coordinator,
             utcTimeProvider = { fixedNow + 5000L }
         )
 
         val reconciled = repo.reconcileStaleJobsOnStartup()
-        assertEquals(2, reconciled)
+        assertEquals(2, reconciled) // 1 abandoned RUNNING failed + 1 lost QUEUED rescheduled
         assertEquals("FAILED", db.exportJobDao().getByIdSync(bizId, runningJobId)!!.status)
-        assertEquals("FAILED", db.exportJobDao().getByIdSync(bizId, queuedJobId)!!.status)
+        assertEquals("QUEUED", db.exportJobDao().getByIdSync(bizId, queuedJobId)!!.status)
+        assertTrue(wmScheduler.hasActiveScheduledWork(queuedJobId))
         assertEquals("COMPLETED", db.exportJobDao().getByIdSync(bizId, completedJobId)!!.status)
         assertFalse(staleRunningTmp.exists())
     }
@@ -625,15 +627,19 @@ class M604BackgroundExportAndIntegrityTest {
             utcTimeProvider = { fixedNow }
         )
 
-        // 19a. Job queued while logged in as ownerA, then session cleared before worker runs -> worker fails safely
+        // 19a. Job queued while logged in as ownerA, then session unavailable (process death) -> AwaitingAuthentication, stays QUEUED until re-login
         val q1 = exportRepo.requestExport(
             ownerSessionA, bizA, ReportExportType.REPORT, ReportExportFormat.CSV, ReportPeriod.TODAY, null
         ) as ExportResult.Queued
         currentSession = null
         val o1 = exportRepo.executeExportJob(q1.job.id, bizA)
-        assertTrue(o1 is ExportExecutionOutcome.Failed)
-        assertEquals("FAILED", db.exportJobDao().getByIdSync(bizA, q1.job.id)!!.status)
+        assertEquals(ExportExecutionOutcome.AwaitingAuthentication, o1)
+        assertEquals("QUEUED", db.exportJobDao().getByIdSync(bizA, q1.job.id)!!.status)
         assertTrue(db.dataExportFileDao().listByBusinessSync(bizA).isEmpty())
+        currentSession = ownerSessionA
+        val o1AfterLogin = exportRepo.executeExportJob(q1.job.id, bizA)
+        assertTrue(o1AfterLogin is ExportExecutionOutcome.Completed)
+        assertEquals("COMPLETED", db.exportJobDao().getByIdSync(bizA, q1.job.id)!!.status)
 
         // 19b. Cross-tenant / mismatched actor session when worker runs -> fails safely
         currentSession = ownerSessionA

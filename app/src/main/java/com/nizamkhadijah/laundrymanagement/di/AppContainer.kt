@@ -697,8 +697,9 @@ class AppContainer(
     }
 
     /**
-     * Runs once per process from app startup to reconcile stale RUNNING or orphaned
-     * QUEUED export_jobs left behind after force-close or device reboot.
+     * Runs once per process from app startup to reconcile stale RUNNING export_jobs
+     * left behind after force-close or reboot, while keeping QUEUED jobs intact and
+     * re-scheduling any missing WorkManager jobs via ExistingWorkPolicy.KEEP.
      */
     fun scheduleStartupExportJobReconciliation(
         dispatcher: CoroutineDispatcher = Dispatchers.IO
@@ -711,6 +712,23 @@ class AppContainer(
         }
         return startupReconciliationScope.launch(dispatcher) {
             exportRepository.reconcileStaleJobsOnStartup()
+        }
+    }
+
+    /**
+     * Resumes QUEUED export_jobs created by the newly authenticated user after login/unlock
+     * using WorkManager unique work (ExistingWorkPolicy.KEEP). Skips if cold-start restore
+     * activation is pending or if no authenticated session is present.
+     */
+    fun scheduleResumeQueuedExportsAfterLogin(
+        dispatcher: CoroutineDispatcher = Dispatchers.IO
+    ): Job? {
+        if (coldStartRestoreActivationManager.hasUnstartedPendingActivation()) {
+            return null
+        }
+        val session = processAuthSessionStore.getAuthenticatedSession() ?: return null
+        return startupReconciliationScope.launch(dispatcher) {
+            exportRepository.resumeQueuedExportsForSession(session)
         }
     }
 

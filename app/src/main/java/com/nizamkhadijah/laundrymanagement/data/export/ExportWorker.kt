@@ -42,6 +42,7 @@ class ExportWorker(
                 is ExportExecutionOutcome.Completed,
                 is ExportExecutionOutcome.AlreadyCompleted,
                 ExportExecutionOutcome.AlreadyRunning -> Result.success()
+                ExportExecutionOutcome.AwaitingAuthentication,
                 ExportExecutionOutcome.RetryLater -> Result.retry()
                 ExportExecutionOutcome.AlreadyFailed,
                 ExportExecutionOutcome.JobNotFound,

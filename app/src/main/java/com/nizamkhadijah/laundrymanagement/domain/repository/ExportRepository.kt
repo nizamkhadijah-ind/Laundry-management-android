@@ -49,6 +49,7 @@ sealed interface ExportExecutionOutcome {
     data object AlreadyRunning : ExportExecutionOutcome
     data object AlreadyFailed : ExportExecutionOutcome
     data object JobNotFound : ExportExecutionOutcome
+    data object AwaitingAuthentication : ExportExecutionOutcome
     data object RetryLater : ExportExecutionOutcome
     data class Failed(val message: String, val cause: Throwable? = null) : ExportExecutionOutcome
 }
@@ -108,11 +109,21 @@ interface ExportRepository {
     ): SafCopyResult
 
     /**
-     * Transitions stale RUNNING or orphaned QUEUED jobs left behind after a process kill /
-     * reboot to FAILED, cancels orphaned WorkManager entries, and cleans up their leftover
-     * temporary files.
+     * Reconciles export_jobs on startup without marking QUEUED jobs FAILED merely because
+     * process auth session has not been restored yet:
+     * - Abandoned RUNNING jobs (with no active in-process execution lock) are marked FAILED and
+     *   their temporary files cleaned up, preserving any valid G25 files.
+     * - QUEUED jobs remain QUEUED; active WorkManager work is preserved and lost WorkManager work
+     *   is safely re-scheduled using ExistingWorkPolicy.KEEP (never crossing tenants).
      */
     suspend fun reconcileStaleJobsOnStartup(): Int
+
+    /**
+     * Resumes existing QUEUED export jobs created by the newly authenticated user in their
+     * tenant via WorkManager unique work (ExistingWorkPolicy.KEEP), without creating new jobs,
+     * modifying filter snapshots, or touching other tenants.
+     */
+    suspend fun resumeQueuedExportsForSession(session: AuthenticatedOwnerSession): Int
 
     fun observeExportJobs(
         session: AuthenticatedOwnerSession,
