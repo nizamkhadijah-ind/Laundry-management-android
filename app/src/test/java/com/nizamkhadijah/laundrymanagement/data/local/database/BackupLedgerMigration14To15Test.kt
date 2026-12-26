@@ -82,7 +82,7 @@ class BackupLedgerMigration14To15Test {
         }
 
         val migratedRoom = Room.databaseBuilder(context, AppDatabase::class.java, migratedName)
-            .addMigrations(AppDatabase.MIGRATION_14_15, AppDatabase.MIGRATION_15_16)
+            .addMigrations(*AppDatabase.ALL_MIGRATIONS)
             .addCallback(AppDatabase.constraintCallback)
             .allowMainThreadQueries()
             .build()

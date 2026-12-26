@@ -20,6 +20,7 @@ import com.nizamkhadijah.laundrymanagement.ui.navigation.LaundryAppShell
 import com.nizamkhadijah.laundrymanagement.ui.navigation.MainDestination
 import com.nizamkhadijah.laundrymanagement.ui.navigation.OrderCreationUiActions
 import com.nizamkhadijah.laundrymanagement.ui.navigation.ReceiptUiActions
+import com.nizamkhadijah.laundrymanagement.ui.navigation.ReportUiActions
 import com.nizamkhadijah.laundrymanagement.ui.navigation.ServiceCatalogUiActions
 import com.nizamkhadijah.laundrymanagement.ui.screens.ForcePinChangeScreen
 import com.nizamkhadijah.laundrymanagement.ui.screens.PendingRestoreRestartScreen
@@ -44,6 +45,7 @@ import com.nizamkhadijah.laundrymanagement.ui.viewmodel.OrderCreationViewModel
 import com.nizamkhadijah.laundrymanagement.ui.viewmodel.ReceiptViewModel
 import com.nizamkhadijah.laundrymanagement.ui.viewmodel.ReminderNotificationViewModel
 import com.nizamkhadijah.laundrymanagement.ui.viewmodel.ReminderNotificationViewModelFactory
+import com.nizamkhadijah.laundrymanagement.ui.viewmodel.ReportViewModel
 import com.nizamkhadijah.laundrymanagement.ui.viewmodel.ServiceCatalogViewModel
 import com.nizamkhadijah.laundrymanagement.ui.viewmodel.StartupUiState
 
@@ -167,6 +169,14 @@ class MainActivity : ComponentActivity() {
             reminderScheduler = container.reminderScheduler
         )
     }
+    private val reportViewModel: ReportViewModel by viewModels {
+        val container = (application as ZamiraWashApplication).appContainer
+        ReportViewModel.Factory(
+            reportRepositoryProvider = { container.reportRepository },
+            exportRepositoryProvider = { container.exportRepository },
+            sessionStoreProvider = { container.processAuthSessionStore }
+        )
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -222,6 +232,7 @@ class MainActivity : ComponentActivity() {
             val receiptUiState by receiptViewModel.uiState.collectAsStateWithLifecycle()
             val backupUiState by backupViewModel.uiState.collectAsStateWithLifecycle()
             val reminderUiState by reminderNotificationViewModel.uiState.collectAsStateWithLifecycle()
+            val reportUiState by reportViewModel.uiState.collectAsStateWithLifecycle()
 
             val activeSessionUserKey = (startupState as? StartupUiState.Ready)?.let {
                 "${it.business.id}:${it.activeUser.id}:${it.activeUser.role}:${it.activeUser.status}:" +
@@ -245,6 +256,7 @@ class MainActivity : ComponentActivity() {
                 receiptViewModel.resetForSessionChange()
                 backupViewModel.resetForSessionChange()
                 reminderNotificationViewModel.bindSession(ready?.activeUser)
+                reportViewModel.resetForSessionChange()
                 licenseStatusViewModel.resetForSessionChange()
                 ready?.let {
                     licenseStatusViewModel.refresh(it.business.id)
@@ -1129,6 +1141,48 @@ class MainActivity : ComponentActivity() {
                                     onCloseWhatsAppComposer = reminderNotificationViewModel::closeWhatsAppComposer,
                                     onSetHistoryStatusFilter = reminderNotificationViewModel::setHistoryStatusFilter,
                                     onLoadMoreHistory = reminderNotificationViewModel::loadMoreHistory
+                                )
+                            },
+                            reportUiState = reportUiState,
+                            reportUiActions = remember(activeSessionUserKey) {
+                                ReportUiActions(
+                                    onOpenReports = {
+                                        onboardingViewModel.onUserInteraction()
+                                        reportViewModel.openReports()
+                                    },
+                                    onCloseReports = {
+                                        onboardingViewModel.onUserInteraction()
+                                        reportViewModel.closeReports()
+                                    },
+                                    onRefresh = {
+                                        onboardingViewModel.onUserInteraction()
+                                        reportViewModel.loadReport()
+                                    },
+                                    onSelectPeriod = { period ->
+                                        onboardingViewModel.onUserInteraction()
+                                        reportViewModel.selectPeriod(period)
+                                    },
+                                    onCustomStartDateChange = reportViewModel::onCustomStartDateChanged,
+                                    onCustomEndDateChange = reportViewModel::onCustomEndDateChanged,
+                                    onApplyCustomDateRange = {
+                                        onboardingViewModel.onUserInteraction()
+                                        reportViewModel.applyCustomDateRange()
+                                    },
+                                    onSelectExportType = reportViewModel::selectExportType,
+                                    onSelectExportFormat = reportViewModel::selectExportFormat,
+                                    onPrepareSafExport = { type, format ->
+                                        onboardingViewModel.onUserInteraction()
+                                        reportViewModel.prepareSafExport(type, format)
+                                    },
+                                    onSafExportUriSelected = { uri ->
+                                        onboardingViewModel.onUserInteraction()
+                                        reportViewModel.onSafExportUriSelected(uri)
+                                    },
+                                    onExportPrivateAppStorage = { type, format ->
+                                        onboardingViewModel.onUserInteraction()
+                                        reportViewModel.requestExport(type, format, safDestinationUri = null)
+                                    },
+                                    onDismissFeedback = reportViewModel::dismissFeedback
                                 )
                             }
                         )

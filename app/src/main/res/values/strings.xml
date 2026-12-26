@@ -1324,4 +1324,42 @@
     <string name="wa_composer_open_wa">Buka WhatsApp</string>
     <string name="wa_composer_copy">Salin Pesan</string>
     <string name="wa_composer_promotional_blocked">Pesan promosi dinonaktifkan sampai persetujuan pemasaran (consent) pelanggan tersedia.</string>
+
+    <!-- M6-04 Laporan & Ekspor Usaha -->
+    <string name="more_item_reports_title">Laporan &amp; Ekspor</string>
+    <string name="more_item_reports_desc">Lihat laporan operasional, keuangan, pelanggan, serta ekspor CSV, XLSX, dan PDF</string>
+    <string name="more_item_reports_badge">Siap</string>
+
+    <string name="report_screen_title">Laporan &amp; Ekspor Usaha</string>
+    <string name="report_screen_subtitle">Ringkasan operasional, keuangan terpisah, pelanggan, dan ekspor data</string>
+    <string name="report_back_cd">Kembali dari laporan dan ekspor</string>
+    <string name="report_refresh_cd">Muat ulang laporan</string>
+    <string name="report_period_section_title">Periode Laporan</string>
+    <string name="report_custom_range_title">Rentang Tanggal Kustom</string>
+    <string name="report_custom_start_label">Tanggal Mulai (YYYY-MM-DD)</string>
+    <string name="report_custom_end_label">Tanggal Akhir (YYYY-MM-DD)</string>
+    <string name="report_apply_custom_range_cta">Terapkan Rentang Tanggal</string>
+    <string name="report_permission_denied_title">Akses Ditolak</string>
+    <string name="report_permission_denied_desc">Anda tidak memiliki izin REPORT_VIEW untuk melihat laporan ini.</string>
+    <string name="report_operational_title">Laporan Operasional</string>
+    <string name="report_metric_total_orders">Total Pesanan</string>
+    <string name="report_metric_order_value_active">Nilai Pesanan (Non-Batal)</string>
+    <string name="report_metric_order_status_dist">Distribusi Status Pesanan</string>
+    <string name="report_metric_production_summary">Ringkasan Tahap Produksi</string>
+    <string name="report_metric_handover_summary">Ringkasan Serah Terima</string>
+    <string name="report_financial_title">Laporan Keuangan</string>
+    <string name="report_financial_separation_note">Delapan komponen dipisahkan secara tegas: penerimaan kas nyata hanya menghitung pembayaran CONFIRMED.</string>
+    <string name="report_customer_title">Laporan Pelanggan</string>
+    <string name="report_metric_new_customers">Pelanggan Baru</string>
+    <string name="report_metric_customers_with_orders">Pelanggan dengan Pesanan</string>
+    <string name="report_metric_repeat_customers">Pelanggan Berulang (&gt;1 Transaksi)</string>
+    <string name="report_metric_active_customers">Total Pelanggan Aktif</string>
+    <string name="report_export_section_title">Ekspor Data</string>
+    <string name="report_export_type_label">Jenis Data Ekspor</string>
+    <string name="report_export_format_label">Format File</string>
+    <string name="report_export_saf_cta">Pilih Lokasi &amp; Ekspor %1$s (SAF)</string>
+    <string name="report_export_internal_cta">Ekspor Cepat %1$s ke Penyimpanan Aplikasi</string>
+    <string name="report_export_cancelled_message">Pemilihan lokasi ekspor dibatalkan. Tidak ada file yang ditulis.</string>
+    <string name="report_export_history_title">Riwayat Ekspor Terbaru</string>
+    <string name="report_dismiss_cta">Tutup</string>
 </resources>

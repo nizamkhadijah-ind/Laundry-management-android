@@ -736,11 +736,15 @@ internal object DomainGDatabaseContract {
 
     private val triggerSpecsV16: List<ManagedTriggerSpec> = triggerSpecsV15 + DomainGM603DatabaseContract.canonicalTriggerSpecs
 
-    val canonicalTriggerSpecs: List<ManagedTriggerSpec> = triggerSpecsV16
+    private val triggerSpecsV17: List<ManagedTriggerSpec> = triggerSpecsV16 + DomainGM604DatabaseContract.canonicalTriggerSpecs
+
+    val canonicalTriggerSpecs: List<ManagedTriggerSpec> = triggerSpecsV17
 
     fun canonicalTriggerSpecsV14(): List<ManagedTriggerSpec> = triggerSpecsV14
 
     fun canonicalTriggerSpecsV15(): List<ManagedTriggerSpec> = triggerSpecsV15
+
+    fun canonicalTriggerSpecsV16(): List<ManagedTriggerSpec> = triggerSpecsV16
 
     fun canonicalTriggerSpecs(useV14G3Allowlist: Boolean = true): List<ManagedTriggerSpec> =
         if (useV14G3Allowlist) triggerSpecsV16 else triggerSpecsV7ToV13

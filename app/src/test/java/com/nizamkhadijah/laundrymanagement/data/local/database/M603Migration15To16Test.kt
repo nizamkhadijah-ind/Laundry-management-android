@@ -56,7 +56,7 @@ class M603Migration15To16Test {
         val freshName = isolatedDbName("fresh_16")
         val now = 1_767_225_600_000L
 
-        assertEquals(16, AppDatabase.DATABASE_VERSION)
+        assertTrue(AppDatabase.DATABASE_VERSION >= 16)
 
         createV15DatabaseFromExportedSchema(migratedName) { db ->
             db.execSQL(
@@ -101,8 +101,8 @@ class M603Migration15To16Test {
             val freshDb = freshRoom.openHelper.writableDatabase
 
             // Verify version
-            assertEquals(16, migDb.version)
-            assertEquals(16, freshDb.version)
+            assertEquals(AppDatabase.DATABASE_VERSION, migDb.version)
+            assertEquals(AppDatabase.DATABASE_VERSION, freshDb.version)
 
             // Historical data preserved
             migDb.query("SELECT business_name FROM businesses WHERE id = 'biz-m16'").use { c ->

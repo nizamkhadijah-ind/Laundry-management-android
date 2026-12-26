@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Assessment
 import androidx.compose.material.icons.outlined.Backup
 import androidx.compose.material.icons.outlined.Badge
 import androidx.compose.material.icons.outlined.Checklist
@@ -99,6 +100,7 @@ fun MoreScreen(
     onOpenServiceCatalog: () -> Unit = {},
     onOpenBackupRestore: () -> Unit = {},
     onOpenReminders: () -> Unit = {},
+    onOpenReports: () -> Unit = {},
     unreadNotificationCount: Int = 0,
     onOpenSqliteDiagnostics: () -> Unit = {},
     onOpenDeveloperTools: () -> Unit = {},
@@ -159,6 +161,7 @@ fun MoreScreen(
                             OperationsModuleGroup(
                                 onOpenServiceCatalog = onOpenServiceCatalog,
                                 onOpenReminders = onOpenReminders,
+                                onOpenReports = onOpenReports,
                                 unreadNotificationCount = unreadNotificationCount
                             )
                             AppInfoCard()
@@ -246,6 +249,7 @@ fun MoreScreen(
                     OperationsModuleGroup(
                         onOpenServiceCatalog = onOpenServiceCatalog,
                         onOpenReminders = onOpenReminders,
+                        onOpenReports = onOpenReports,
                         unreadNotificationCount = unreadNotificationCount
                     )
                 }
@@ -643,6 +647,7 @@ private fun AutoLockOptionChip(
 private fun OperationsModuleGroup(
     onOpenServiceCatalog: () -> Unit,
     onOpenReminders: () -> Unit,
+    onOpenReports: () -> Unit,
     unreadNotificationCount: Int
 ) {
     val upcomingLabel = stringResource(R.string.more_status_upcoming)
@@ -651,6 +656,65 @@ private fun OperationsModuleGroup(
         SectionHeader(
             title = stringResource(R.string.more_group_operations)
         )
+        Card(
+            onClick = onOpenReports,
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 64.dp)
+                .minimumInteractiveComponentSize()
+                .testTag("more_reports_button"),
+            shape = MaterialTheme.shapes.medium,
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f))
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Surface(
+                    shape = MaterialTheme.shapes.small,
+                    color = MaterialTheme.colorScheme.primaryContainer,
+                    modifier = Modifier.size(40.dp)
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = Icons.Outlined.Assessment,
+                            contentDescription = stringResource(R.string.more_item_reports_title),
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                }
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
+                    Text(
+                        text = stringResource(R.string.more_item_reports_title),
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Text(
+                        text = stringResource(R.string.more_item_reports_desc),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                StatusIndicator(
+                    label = stringResource(R.string.more_item_reports_badge),
+                    tone = StatusTone.INFO
+                )
+                Icon(
+                    imageVector = Icons.AutoMirrored.Outlined.KeyboardArrowRight,
+                    contentDescription = stringResource(R.string.more_item_reports_title),
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(20.dp)
+                )
+            }
+        }
         Card(
             onClick = onOpenReminders,
             modifier = Modifier

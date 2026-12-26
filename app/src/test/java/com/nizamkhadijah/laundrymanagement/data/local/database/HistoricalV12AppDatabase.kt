@@ -445,6 +445,9 @@ class HistoricalV12AppDatabase_Impl : HistoricalV12AppDatabase() {
     override fun paymentCreditAllocationDao(): PaymentCreditAllocationDao = error("paymentCreditAllocationDao is not available in HistoricalV12AppDatabase")
     override fun financialTransactionDao(): FinancialTransactionDao = error("financialTransactionDao is not available in HistoricalV12AppDatabase")
     override fun accountTransactionDao(): AccountTransactionDao = error("accountTransactionDao is not available in HistoricalV12AppDatabase")
+    override fun exportJobDao(): com.nizamkhadijah.laundrymanagement.data.local.dao.ExportJobDao = error("exportJobDao is not available in HistoricalV12AppDatabase")
+    override fun dataExportFileDao(): com.nizamkhadijah.laundrymanagement.data.local.dao.DataExportFileDao = error("dataExportFileDao is not available in HistoricalV12AppDatabase")
+    override fun reportReadDao(): com.nizamkhadijah.laundrymanagement.data.local.dao.ReportReadDao = error("reportReadDao is not available in HistoricalV12AppDatabase")
 }
 
 private fun JSONArray.toStringList(): List<String> = buildList(length()) {

@@ -56,6 +56,10 @@ import com.nizamkhadijah.laundrymanagement.data.repository.UserSessionRepository
 import com.nizamkhadijah.laundrymanagement.data.repository.UserSessionRepositoryImpl
 import com.nizamkhadijah.laundrymanagement.data.repository.OrderCreationRepositoryImpl
 import com.nizamkhadijah.laundrymanagement.data.repository.OrderReadRepositoryImpl
+import com.nizamkhadijah.laundrymanagement.domain.repository.ReportRepository
+import com.nizamkhadijah.laundrymanagement.data.repository.ReportRepositoryImpl
+import com.nizamkhadijah.laundrymanagement.domain.repository.ExportRepository
+import com.nizamkhadijah.laundrymanagement.data.repository.ExportRepositoryImpl
 import com.nizamkhadijah.laundrymanagement.data.repository.RoomH2LicensePersistenceBoundary
 import com.nizamkhadijah.laundrymanagement.data.repository.RoomH2LicenseProvisioningService
 import com.nizamkhadijah.laundrymanagement.data.repository.RoomPartnerCreditLedgerRepository
@@ -646,6 +650,22 @@ class AppContainer(
         CommunicationRepositoryImpl(
             database = database,
             sessionStore = processAuthSessionStore,
+            databaseOperationCoordinator = databaseOperationCoordinator
+        )
+    }
+
+    val reportRepository: ReportRepository by lazy {
+        ReportRepositoryImpl(
+            database = database,
+            databaseOperationCoordinator = databaseOperationCoordinator
+        )
+    }
+
+    val exportRepository: ExportRepository by lazy {
+        ExportRepositoryImpl(
+            context = appContext,
+            database = database,
+            reportRepository = reportRepository,
             databaseOperationCoordinator = databaseOperationCoordinator
         )
     }

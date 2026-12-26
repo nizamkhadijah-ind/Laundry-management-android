@@ -85,6 +85,7 @@ import com.nizamkhadijah.laundrymanagement.ui.screens.OnboardingProgressScreen
 import com.nizamkhadijah.laundrymanagement.ui.screens.OrdersScreen
 import com.nizamkhadijah.laundrymanagement.ui.screens.ReminderNotificationHubScreen
 import com.nizamkhadijah.laundrymanagement.ui.screens.ReminderUiActions
+import com.nizamkhadijah.laundrymanagement.ui.screens.ReportScreen
 import com.nizamkhadijah.laundrymanagement.ui.screens.ServiceCatalogScreen
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
@@ -110,6 +111,7 @@ import com.nizamkhadijah.laundrymanagement.ui.viewmodel.OrderFilter
 import com.nizamkhadijah.laundrymanagement.ui.viewmodel.ReceiptUiState
 import com.nizamkhadijah.laundrymanagement.ui.viewmodel.ReminderHubTab
 import com.nizamkhadijah.laundrymanagement.ui.viewmodel.ReminderNotificationUiState
+import com.nizamkhadijah.laundrymanagement.ui.viewmodel.ReportUiState
 import com.nizamkhadijah.laundrymanagement.ui.viewmodel.ServiceCatalogUiState
 
 internal enum class NavigationLayoutMode {
@@ -204,7 +206,9 @@ fun LaundryAppShell(
     backupUiState: BackupUiState = BackupUiState(),
     backupUiActions: BackupUiActions = BackupUiActions(),
     reminderUiState: ReminderNotificationUiState = ReminderNotificationUiState(),
-    reminderUiActions: ReminderUiActions = ReminderUiActions()
+    reminderUiActions: ReminderUiActions = ReminderUiActions(),
+    reportUiState: ReportUiState = ReportUiState(),
+    reportUiActions: ReportUiActions = ReportUiActions()
 ) {
     var isSqliteDiagnosticsOpen by rememberSaveable { mutableStateOf(false) }
     var isDeveloperToolsOpen by rememberSaveable { mutableStateOf(false) }
@@ -257,6 +261,13 @@ fun LaundryAppShell(
         selectedDestination == MainDestination.LAINNYA &&
         backupUiState.isOpen &&
         isActiveOwner
+    val isReportVisible = !isReminderHubVisible &&
+        !isOnboardingProgressVisible &&
+        !isServiceCatalogVisible &&
+        !isEmployeeManagementVisible &&
+        !isBackupRestoreVisible &&
+        selectedDestination == MainDestination.LAINNYA &&
+        reportUiState.isOpen
     val isSqliteDiagnosticsVisible = DebugSqliteDiagnosticsFeature.isAvailable &&
         isSqliteDiagnosticsOpen &&
         !isReminderHubVisible &&
@@ -264,6 +275,7 @@ fun LaundryAppShell(
         !isServiceCatalogVisible &&
         !isEmployeeManagementVisible &&
         !isBackupRestoreVisible &&
+        !isReportVisible &&
         selectedDestination == MainDestination.LAINNYA
     val isDeveloperToolsVisible = DebugH2LicenseFeature.isAvailable &&
         isDeveloperToolsOpen &&
@@ -272,6 +284,7 @@ fun LaundryAppShell(
         !isServiceCatalogVisible &&
         !isEmployeeManagementVisible &&
         !isBackupRestoreVisible &&
+        !isReportVisible &&
         !isSqliteDiagnosticsVisible &&
         selectedDestination == MainDestination.LAINNYA
 
@@ -282,6 +295,7 @@ fun LaundryAppShell(
             !isEmployeeManagementVisible &&
             !isServiceCatalogVisible &&
             !isBackupRestoreVisible &&
+            !isReportVisible &&
             !isOnboardingProgressVisible &&
             !isReminderHubVisible &&
             !isSqliteDiagnosticsVisible &&
@@ -312,6 +326,9 @@ fun LaundryAppShell(
             }
             if (dest != MainDestination.LAINNYA && backupUiState.isOpen && !backupUiState.isRunning) {
                 backupUiActions.onCloseBackupRestore()
+            }
+            if (dest != MainDestination.LAINNYA && reportUiState.isOpen && !reportUiState.exportInProgress) {
+                reportUiActions.onCloseReports()
             }
             if (dest != MainDestination.LAINNYA && isSqliteDiagnosticsOpen) {
                 isSqliteDiagnosticsOpen = false
@@ -566,6 +583,8 @@ fun LaundryAppShell(
                         backupUiActions = backupUiActions,
                         reminderUiState = reminderUiState,
                         reminderUiActions = reminderUiActions,
+                        reportUiState = reportUiState,
+                        reportUiActions = reportUiActions,
                         onUserInteraction = onUserInteraction,
                         modifier = Modifier
                             .fillMaxSize()
@@ -688,6 +707,8 @@ fun LaundryAppShell(
                             backupUiActions = backupUiActions,
                             reminderUiState = reminderUiState,
                             reminderUiActions = reminderUiActions,
+                            reportUiState = reportUiState,
+                            reportUiActions = reportUiActions,
                             onUserInteraction = onUserInteraction,
                             modifier = Modifier
                                 .fillMaxSize()
@@ -811,6 +832,8 @@ fun LaundryAppShell(
                             backupUiActions = backupUiActions,
                             reminderUiState = reminderUiState,
                             reminderUiActions = reminderUiActions,
+                            reportUiState = reportUiState,
+                            reportUiActions = reportUiActions,
                             onUserInteraction = onUserInteraction,
                             modifier = Modifier
                                 .fillMaxSize()
@@ -1138,6 +1161,8 @@ private fun DestinationContentHost(
     backupUiActions: BackupUiActions = BackupUiActions(),
     reminderUiState: ReminderNotificationUiState = ReminderNotificationUiState(),
     reminderUiActions: ReminderUiActions = ReminderUiActions(),
+    reportUiState: ReportUiState = ReportUiState(),
+    reportUiActions: ReportUiActions = ReportUiActions(),
     onUserInteraction: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -1417,6 +1442,12 @@ private fun DestinationContentHost(
                         onDismissRestoreFeedback = backupUiActions.onDismissRestoreFeedback,
                         onDismissPostStartupRestoreOutcome = backupUiActions.onDismissPostStartupRestoreOutcome
                     )
+                } else if (reportUiState.isOpen) {
+                    ReportScreen(
+                        uiState = reportUiState,
+                        actions = reportUiActions,
+                        onUserInteraction = onUserInteraction
+                    )
                 } else if (isSqliteDiagnosticsOpen && DebugSqliteDiagnosticsFeature.isAvailable) {
                     DebugSqliteDiagnosticsFeature.Screen(
                         databaseProvider = databaseProvider,
@@ -1461,6 +1492,10 @@ private fun DestinationContentHost(
                         onOpenReminders = {
                             onUserInteraction()
                             reminderUiActions.onOpenHub(ReminderHubTab.REMINDERS)
+                        },
+                        onOpenReports = {
+                            onUserInteraction()
+                            reportUiActions.onOpenReports()
                         },
                         unreadNotificationCount = reminderUiState.unreadNotificationCount,
                         onOpenSqliteDiagnostics = onOpenSqliteDiagnostics,
