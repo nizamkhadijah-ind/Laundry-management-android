@@ -100,7 +100,7 @@ Uji fisik:
 | Partner credit | E11–E15 lengkap sebagai fondasi lokal | Admin credit grant/reconciliation dan signed proof kontrak lintas app |
 | Recovery/security | Database backup dan trust boundaries eksisting | Reissue, device replacement, revoked/expired/replay acceptance |
 
-**Exit gate M7-01:** PASS untuk pemetaan current-state dan reuse/gap. M7-02 boleh dimulai setelah kontrak payload QR Laundry dan status tenant/entitlement yang akan dipakai Admin App dikonfirmasi terhadap DEC-167. Tidak ada perubahan schema yang dibenarkan sebelum kebutuhan dibuktikan.
+**Exit gate M7-01:** PASS untuk pemetaan current-state dan reuse/gap. M7-02 boleh dimulai: pola identitas tenant telah dikonfirmasi mengikuti POS dan kontrak Tenant Registry Admin App telah diperbarui. Final byte-level QR payload/signature tetap menjadi prasyarat M7-03/M7-04, bukan penghalang M7-02. Tidak ada perubahan schema yang dibenarkan sebelum kebutuhan dibuktikan.
 ### Urutan sub-milestone
 
 | Sub-milestone | Tabel | Ruang lingkup |
@@ -610,7 +610,7 @@ Status implementasi dan verifikasi lokal pada Room schema **v17** (tidak diubah)
 | Sub-milestone | Ruang lingkup | Exit gate |
 |---|---|---|
 | M7-01 — Current-state audit | Audit implementasi businesses, owner setup, registered device, H2 license cache, E11–E15, entitlement dan debug-license. Petakan reuse/gap; jangan membuat duplikasi tenant atau license cache. | Matriks requirement→file/table/use case/test; gap dan blocker terverifikasi. |
-| M7-02 — Tenant registration UX/domain | Form identitas pemilik/usaha, validasi, pembuatan tenant ID stabil, status DRAFT/PENDING/ACTIVE/REJECTED/EXPIRED, penyimpanan draft dan retry aman. | Tidak ada tenant ganda; validasi dan state transition diuji; data lama tetap utuh. |
+| M7-02 — Tenant registration UX/domain | Reuse form/setup usaha yang sudah ada; UUID tenant_id stabil yang sudah dibuat saat bisnis lokal dibuat menjadi businesses.id (jangan membuat ID kedua); status DRAFT/PENDING/ACTIVE/REJECTED/EXPIRED; draft dan retry aman; central_business_id tetap null sampai claim bertanda tangan diterima pada M7-05. | Tidak ada tenant ganda atau ID berubah saat retry; state transition diuji; data lama tetap utuh; tidak ada aktivasi pusat sebelum QR Response sah. |
 | M7-03 — QR Request protocol | Canonical payload, request/challenge, expiry, device/product binding, protocol version, one-time consumption dan replay protection. | Test valid, expired, tampered, duplicate, replay, wrong product/tenant/device, clock boundary. |
 | M7-04 — Admin App integration | Verifikasi QR Request, proses persetujuan dan pendaftaran tenant, pemilihan model/entitlement, penerbitan QR Response yang ditandatangani. | Kontrak protokol cocok dengan Platform Administrator App; private key tidak keluar dari Keystore; audit admin tersedia. |
 | M7-05 — License response verification | Verifikasi signature/key ID/canonical payload, binding request-challenge dan tenant-device-product, entitlement, expiry, serta penyimpanan license cache secara atomik. | Invalid response ditolak tanpa menimpa lisensi sah; replay/cross-device/cross-tenant ditolak. |
