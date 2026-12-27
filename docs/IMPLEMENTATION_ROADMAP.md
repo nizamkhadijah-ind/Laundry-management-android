@@ -620,7 +620,7 @@ Status implementasi dan verifikasi lokal pada Room schema **v17** (tidak diubah)
 
 
 
-**Catatan audit referensi POS untuk M7-03 (27 Desember 2026):** source POS aktual menggunakan `POSQR-REQ|v1|<base64url>` dengan 11 field berurutan dan serialisasi length-prefixed UTF-8; challenge 32 byte dari SecureRandom; TTL maksimal 10 menit. Request tidak memiliki signature. UI POS saat ini hanya menampilkan/menyalin teks payload, belum menampilkan QR bitmap. Belum ditemukan test khusus round-trip serializer request. Karena itu, jangan menganggap kata 'QR' berarti implementasi kamera/generator sudah tersedia dan jangan mengaktifkan adapter sebelum format Laundry serta test parser disepakati.
+**Catatan audit referensi POS untuk M7-03 (27 Desember 2026):** source POS aktual menggunakan `POSQR-REQ|v1|<base64url>` dengan 11 field berurutan dan serialisasi length-prefixed UTF-8; challenge 32 byte dari SecureRandom; TTL maksimal 10 menit. Request tidak memiliki signature. UI POS saat ini hanya menampilkan/menyalin teks payload, belum menampilkan QR bitmap. Belum ditemukan test khusus round-trip serializer request. Keputusan M7-03: Laundry memakai envelope `SBQR-REQ|v1|<base64url-payload-tanpa-padding>` dengan payload length-prefixed UTF-8, field order yang sama dengan POS, challenge 32 byte SecureRandom, TTL maksimal 10 menit, dan request unsigned. Kontrak request kini disepakati; implementasi generator QR bitmap Zamira, scanner/parser Admin, golden byte vectors, dan uji lintas aplikasi tetap belum dikerjakan. Jangan menganggap kata 'QR' berarti implementasi kamera/generator sudah tersedia.
 
 ### Batas dan larangan
 - Jangan mengubah applicationId com.sumberbarokah.zamira atau namespace com.nizamkhadijah.laundrymanagement.
