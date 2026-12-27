@@ -537,3 +537,53 @@ Status implementasi dan verifikasi lokal pada Room schema **v17** (tidak diubah)
 - **UI terintegrasi:** `FinanceScreen` 6 tab (Summary, Payments, Receivables & Balances, Accounts & Expenses, Control, Receipt Templates) dan `OrderExtendedPaymentSection` pada `OrderDetailScreen` (via `OrderExtendedPaymentViewModel` mandiri).
 - **Verifikasi lokal:** `:app:assembleDebug` **BUILD SUCCESSFUL**, `validate_reconstructed_schema.py` **PASS** (86 tabel, 203 FK, 284 CHECK, 175 trigger), seluruh suite baru M5 + regresi Batch A & Batch B lulus. **Belum diverifikasi:** eksekusi CI GitHub Actions, commit/push git (direktori `.git` tidak tersedia di workspace), render native `PdfDocument` dan printer thermal Bluetooth fisik.
 - **Audit Final M5 — Output PDF & Reversal (26 Desember 2026):** `AndroidReceiptOutputHandler` diperbaiki agar kegagalan membuka chooser PDF mengembalikan `ReceiptOutputResult.Failed` (pesan dibedakan dari kegagalan membuat PDF, file tetap disimpan, `CancellationException` dipropagasikan) serta nama file PDF unik & ter-sanitasi per `(businessId, id)` di dalam `cacheDir/receipts/` tanpa memperluas `FileProvider`. Pengujian terarah lulus: `AndroidReceiptOutputHandlerTest` (8/8 PASS via test seam `pdfFileWriter` karena keterbatasan stub `PdfDocument` Robolectric) dan `PaymentNonCashAndReversalTest` (7/7 PASS, mencakup reversal top-up deposit/kredit saldo cukup & tidak cukup, penolakan saat ada refund `PAID`, serta atomicity tanpa perubahan parsial). D20/F6 tetap ditunda; uji perangkat fisik belum dilakukan.
+
+
+## M7 — Pendaftaran Tenant, Verifikasi Admin, dan Aktivasi Komersial (POST-MVP)
+
+**Status:** BELUM DIIMPLEMENTASIKAN / direncanakan setelah acceptance MVP operasional. M7 tidak membatalkan kelulusan milestone M0–M6 dan tidak boleh mengulang atau merombak modul yang sudah lulus tanpa temuan blocker yang terbukti.
+
+**Tujuan:** menutup gap pendaftaran mandiri tenant dan aktivasi resmi melalui Platform Administrator App, dengan dua model komersial yang tetap terpisah.
+
+### Keputusan produk yang mengikat (DEC-167)
+- Pemilik mengisi identitas pemilik/usaha dari aplikasi Zamira Wash.
+- Aplikasi menghasilkan QR Request berisi product_id, tenant_id, device_id, request_id unik, challenge acak, versi protokol, dan expiry.
+- Platform Administrator App memindai QR Request; memvalidasi product, tenant, device, expiry, challenge, dan replay; administrator menyetujui/mendaftarkan tenant dan menentukan entitlement.
+- Admin App menerbitkan QR Response/lisensi bertanda tangan ECDSA P-256/SHA-256. Private key hanya berada di Android Keystore Admin App. Zamira Wash hanya memegang public key tepercaya.
+- Zamira Wash memindai QR Response dan memvalidasi signature, key ID, product/tenant/device binding, request/challenge, entitlement, dan masa berlaku. Status pending tidak boleh dianggap aktif.
+- Demo 14 hari dengan akses Premium berlaku untuk laundry umum dan laundry parfum.
+- Setelah demo: laundry umum menggunakan subscription; laundry parfum menggunakan partner credit per order (satu kredit untuk satu order berhasil, mengikuti lot/FEFO dan ledger yang telah ada).
+- Grace period 30 hari setelah entitlement berakhir; data, histori, backup, dan export tidak boleh dihapus/diblokir.
+- Harga paket, harga/durasi subscription berbayar, rasio/top-up kredit, dan unit economics tetap OPEN. Jangan membuat angka atau kebijakan default tanpa keputusan pengguna.
+
+### Urutan sub-milestone
+
+| Sub-milestone | Ruang lingkup | Exit gate |
+|---|---|---|
+| M7-01 — Current-state audit | Audit implementasi businesses, owner setup, registered device, H2 license cache, E11–E15, entitlement dan debug-license. Petakan reuse/gap; jangan membuat duplikasi tenant atau license cache. | Matriks requirement→file/table/use case/test; gap dan blocker terverifikasi. |
+| M7-02 — Tenant registration UX/domain | Form identitas pemilik/usaha, validasi, pembuatan tenant ID stabil, status DRAFT/PENDING/ACTIVE/REJECTED/EXPIRED, penyimpanan draft dan retry aman. | Tidak ada tenant ganda; validasi dan state transition diuji; data lama tetap utuh. |
+| M7-03 — QR Request protocol | Canonical payload, request/challenge, expiry, device/product binding, protocol version, one-time consumption dan replay protection. | Test valid, expired, tampered, duplicate, replay, wrong product/tenant/device, clock boundary. |
+| M7-04 — Admin App integration | Verifikasi QR Request, proses persetujuan dan pendaftaran tenant, pemilihan model/entitlement, penerbitan QR Response yang ditandatangani. | Kontrak protokol cocok dengan Platform Administrator App; private key tidak keluar dari Keystore; audit admin tersedia. |
+| M7-05 — License response verification | Verifikasi signature/key ID/canonical payload, binding request-challenge dan tenant-device-product, entitlement, expiry, serta penyimpanan license cache secara atomik. | Invalid response ditolak tanpa menimpa lisensi sah; replay/cross-device/cross-tenant ditolak. |
+| M7-06 — Subscription & partner-credit entitlement | Pisahkan subscription entitlement untuk laundry umum dari partner-credit entitlement untuk laundry parfum; demo Premium 14 hari dan grace 30 hari; reuse ledger kredit mitra yang ada. | Subscription tidak mengonsumsi partner credit; partner credit tidak memakai masa subscription sebagai saldo; batas data/backup/export teruji. |
+| M7-07 — Admin lifecycle & recovery | Renewal/extension, perubahan paket/model yang diizinkan, suspend/revoke, perangkat pengganti, request ulang, dan audit/recovery sesuai kontrak admin. | Tidak ada aktivasi lokal tanpa bukti sah; operasi idempotent dan dapat diaudit. |
+| M7-08 — Security, migration & physical acceptance | Audit seluruh alur, migration non-destruktif bila diperlukan, negative/security tests, offline/expiry/replay tests, lalu uji perangkat fisik. | CI pada commit kandidat, migration aman, dan checklist fisik PASS; keputusan aktivasi produksi terpisah. |
+
+### Batas dan larangan
+- Jangan mengubah applicationId com.sumberbarokah.zamira atau namespace com.nizamkhadijah.laundrymanagement.
+- Jangan mengubah makna E13–E15 partner-credit ledger atau menggabungkannya dengan Domain D customer credit/deposit/payment.
+- Jangan membuat subscription sebagai pengurang satu kredit per order.
+- Jangan menanam private signing key di Zamira Wash, source repository, BuildConfig, atau aset aplikasi.
+- Jangan menganggap debug/test license sebagai bukti lisensi produksi.
+- Jangan membuat backend/API baru atau mengasumsikan sinkronisasi online; protokol final mengikuti kontrak Platform Administrator App.
+- Jangan mengubah schema/migration sebelum M7-01 memetakan struktur aktif dan membuktikan kebutuhan perubahan.
+- Jangan memasukkan M7 sebagai pekerjaan yang harus diselesaikan agar M0–M6 dapat disebut selesai; M7 adalah milestone komersialisasi/onboarding pasca-MVP.
+
+### Uji perangkat fisik wajib
+- Pendaftaran baru dan draft yang dilanjutkan setelah force-close.
+- QR Request kedaluwarsa, dipindai dua kali, dan dipindai pada produk/perangkat salah.
+- QR Response valid, rusak, signature salah, replay, expired, serta terikat ke tenant/perangkat lain.
+- Aktivasi demo 14 hari dan batas hari ke-14/15.
+- Subscription expired + grace 30 hari; partner-credit habis + grace; backup/export tetap dapat dilakukan.
+- Offline, restart perangkat, jam perangkat berubah, dan retry/double tap.
+
