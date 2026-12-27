@@ -299,6 +299,11 @@ Aturan earning poin pelanggan/mitra dan redemption pada bagian sebelumnya merupa
 1. Pendaftaran tenant dimulai oleh pemilik di Zamira Wash; pendaftaran lokal menghasilkan status pending, bukan aktivasi otomatis.
 2. Zamira membuat UUID tenant_id lokal yang stabil dan menyimpannya sebagai businesses.id. Nilai ini tidak boleh diganti saat retry atau pembaruan profil.
 3. QR Request sekurang-kurangnya mengikat product_id, tenant_id (nilai businesses.id yang sama), device_id, request_id unik, challenge acak, protocol_version, dan expiry.
+   - Envelope final: `SBQR-REQ|v1|<base64url-payload-tanpa-padding>`.
+   - Payload ordered length-prefixed UTF-8, pola `<keyByteLength>:<key>=<valueByteLength>:<value>\n`, byte length dihitung dari UTF-8.
+   - Urutan field: `schema_version`, `request_id`, `challenge_id`, `issued_at`, `expires_at`, `product_id`, `tenant_id`, `device_id`, `device_fingerprint`, `request_type`, `current_sequence`.
+   - UUID request_id; challenge 32 byte SecureRandom; Base64URL tanpa padding; TTL maksimum 600.000 ms.
+   - QR Request tidak ditandatangani; wajib validasi ukuran, schema, waktu, challenge, product/tenant/device binding, replay, dan idempotency. QR Response wajib ECDSA P-256/SHA-256.
 4. Admin App tidak membuat tenant_id pengganti; Admin App membuat centralBusinessId internal terpisah. Untuk Laundry, centralBusinessId wajib dibawa sebagai claim bertanda tangan dalam QR Response bersama tenant_id produk yang sama. Zamira menyimpan centralBusinessId pada businesses.central_business_id hanya setelah signature dan seluruh binding tervalidasi; businesses.id tidak ditimpa.
 5. Hanya Platform Administrator App yang berwenang memvalidasi permintaan, mendaftarkan/menyetujui tenant, menetapkan model komersial/entitlement, dan menerbitkan QR Response/lisensi bertanda tangan ECDSA P-256/SHA-256.
 6. Zamira Wash wajib memverifikasi signature, key ID, product/tenant/device binding, request/challenge, entitlement, expiry, dan replay sebelum mengaktifkan tenant. Kegagalan validasi tidak boleh mengubah lisensi sah yang tersimpan.
