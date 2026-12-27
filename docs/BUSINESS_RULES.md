@@ -300,12 +300,12 @@ Aturan earning poin pelanggan/mitra dan redemption pada bagian sebelumnya merupa
 2. Zamira membuat UUID tenant_id lokal yang stabil dan menyimpannya sebagai businesses.id. Nilai ini tidak boleh diganti saat retry atau pembaruan profil.
 3. QR Request sekurang-kurangnya mengikat product_id, tenant_id (nilai businesses.id yang sama), device_id, request_id unik, challenge acak, protocol_version, dan expiry.
 4. Admin App tidak membuat tenant_id pengganti; Admin App membuat centralBusinessId internal terpisah yang dikembalikan melalui QR Response. Zamira menyimpan nilai tersebut pada businesses.central_business_id setelah verifikasi berhasil; businesses.id tidak ditimpa.
-3. Hanya Platform Administrator App yang berwenang memvalidasi permintaan, mendaftarkan/menyetujui tenant, menetapkan model komersial/entitlement, dan menerbitkan QR Response/lisensi bertanda tangan ECDSA P-256/SHA-256.
-4. Zamira Wash wajib memverifikasi signature, key ID, product/tenant/device binding, request/challenge, entitlement, expiry, dan replay sebelum mengaktifkan tenant. Kegagalan validasi tidak boleh mengubah lisensi sah yang tersimpan.
-5. Private signing key tidak boleh berada pada Zamira Wash atau repository; aplikasi produk hanya memegang public key tepercaya.
-6. Kedua model memperoleh demo 14 hari dengan akses Premium. Sesudah demo, laundry umum menggunakan subscription; laundry parfum menggunakan partner credit per order sesuai lot/FEFO.
-7. Subscription dan partner credit adalah entitlement berbeda. Subscription tidak mengurangi partner credit per order; partner credit tidak boleh diperlakukan sebagai masa langganan atau uang pelanggan.
-8. Grace period 30 hari hanya berlaku setelah langganan berbayar laundry umum berakhir; berakhirnya demo 14 hari bukan pemicu grace period. Laundry parfum tidak memiliki grace period saldo kredit: order baru dikunci saat tidak ada kredit lot eligible, sedangkan data dan backup tetap tersedia. Pembatasan operasional tidak boleh menghapus/mengunci data historis, backup, atau export.
+5. Hanya Platform Administrator App yang berwenang memvalidasi permintaan, mendaftarkan/menyetujui tenant, menetapkan model komersial/entitlement, dan menerbitkan QR Response/lisensi bertanda tangan ECDSA P-256/SHA-256.
+6. Zamira Wash wajib memverifikasi signature, key ID, product/tenant/device binding, request/challenge, entitlement, expiry, dan replay sebelum mengaktifkan tenant. Kegagalan validasi tidak boleh mengubah lisensi sah yang tersimpan.
+7. Private signing key tidak boleh berada pada Zamira Wash atau repository; aplikasi produk hanya memegang public key tepercaya.
+8. Kedua model memperoleh demo 14 hari dengan akses Premium. Sesudah demo, laundry umum menggunakan subscription; laundry parfum menggunakan partner credit per order sesuai lot/FEFO.
+9. Subscription dan partner credit adalah entitlement berbeda. Subscription tidak mengurangi partner credit per order; partner credit tidak boleh diperlakukan sebagai masa langganan atau uang pelanggan.
+10. Grace period 30 hari hanya berlaku setelah langganan berbayar laundry umum berakhir; berakhirnya demo 14 hari bukan pemicu grace period. Laundry parfum tidak memiliki grace period saldo kredit: order baru dikunci saat tidak ada kredit lot eligible, sedangkan data dan backup tetap tersedia. Pembatasan operasional tidak boleh menghapus/mengunci data historis, backup, atau export.
 9. Harga/durasi paket subscription, rasio/top-up partner credit, dan unit economics masih OPEN; implementasi tidak boleh menetapkan angka sendiri.
 10. Registrasi/aktivasi offline dapat menggunakan QR request-response, tetapi status pending tidak pernah menjadi entitlement aktif sebelum QR Response yang sah diverifikasi.
 
