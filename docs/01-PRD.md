@@ -53,7 +53,9 @@ Zamira Wash memiliki dua model komersial yang tidak boleh dicampur:
 ### 6.1 Pendaftaran dan aktivasi tenant
 
 1. Pemilik mendaftarkan usaha langsung di Zamira Wash dengan mengisi identitas pemilik dan usaha.
-2. Aplikasi membuat QR Request yang memuat sekurang-kurangnya product_id, tenant_id, device_id, request_id unik, challenge acak, versi protokol, dan waktu kedaluwarsa.
+2. Saat membuat record usaha lokal, Zamira menghasilkan UUID tenant_id yang stabil; nilai ini disimpan sebagai businesses.id dan tidak berubah selama identitas tenant tersebut masih berlaku.
+3. Aplikasi membuat QR Request yang memuat sekurang-kurangnya product_id, tenant_id (nilai businesses.id yang sama), device_id, request_id unik, challenge acak, versi protokol, dan waktu kedaluwarsa.
+4. Platform Administrator App mempertahankan tenant_id dari QR Request dan membuat centralBusinessId internal untuk record registry pusat. Setelah QR Response sah diterima, Zamira menyimpan centralBusinessId ke businesses.central_business_id; businesses.id tidak ditimpa.
 3. Pemilik menunjukkan QR Request kepada administrator untuk dipindai melalui Platform Administrator App.
 4. Platform Administrator App memvalidasi product, tenant, device, expiry, challenge, dan replay; administrator menyetujui/mendaftarkan tenant serta memilih model komersial dan entitlement.
 5. Platform Administrator App menerbitkan QR Response/lisensi bertanda tangan ECDSA P-256/SHA-256. Private key hanya berada di Android Keystore aplikasi administrator.
