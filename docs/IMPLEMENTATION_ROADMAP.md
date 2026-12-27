@@ -80,7 +80,7 @@ Uji fisik:
 - docs/05-API-CONTRACT.md Admin App menyebut model Laundry STANDARD_SUBSCRIPTION dan PERFUME_PARTNER_CREDIT, serta memisahkan subscription dari credit management.
 - Source path core/qr, feature/qrissuer, dan feature/tenants pada default branch saat audit masih berupa placeholder .gitkeep; belum ada implementasi QR issuer/tenant UI yang dapat dipakai untuk Laundry.
 - Karena itu, integrasi produksi tidak dapat dianggap selesai hanya dengan menambah scanner di Zamira Wash. Kontrak QR Laundry harus dipastikan kompatibel dengan adapter dan license issuer Admin App.
-- Ada perbedaan kontrak identitas tenant yang harus direkonsiliasi: implementasi POS saat ini membuat tenant UUID di aplikasi produk lalu mengirim tenantId pada QR Request; dokumen Admin App menyebut tenant ID dibuat oleh Admin App dan tidak boleh dikirim bebas dari UI. Untuk Zamira, jangan menimpa businesses.id atau mengarang central_business_id. M7-02 harus menetapkan apakah businesses.id menjadi client tenant reference yang dipetakan ke central_business_id, atau kontrak Admin App diubah agar menerima identitas tenant produk yang tervalidasi.
+- Keputusan identitas tenant telah ditetapkan mengikuti POS: Zamira membuat UUID tenant_id lokal yang stabil dan menyimpannya sebagai businesses.id; nilai yang sama dikirim pada QR Request. Admin App mempertahankan tenant_id tersebut dan membuat centralBusinessId internal terpisah (tenants.id pada database Admin App). Setelah QR Response sah diterima, Zamira menyimpan centralBusinessId pada businesses.central_business_id. businesses.id tidak boleh ditimpa. Kontrak Admin App telah diperbarui untuk menerima tenant_id produk hanya melalui QR Request yang tervalidasi; UI Admin App tidak boleh membuat atau mengetik tenant_id bebas.
 
 #### Koreksi aturan komersial yang mengikat
 - Demo Premium 14 hari berlaku untuk kedua model setelah lisensi demo yang sah diterima.
@@ -594,7 +594,9 @@ Status implementasi dan verifikasi lokal pada Room schema **v17** (tidak diubah)
 
 ### Keputusan produk yang mengikat (DEC-167)
 - Pemilik mengisi identitas pemilik/usaha dari aplikasi Zamira Wash.
-- Aplikasi menghasilkan QR Request berisi product_id, tenant_id, device_id, request_id unik, challenge acak, versi protokol, dan expiry.
+- Zamira membuat UUID tenant_id lokal yang stabil sebagai businesses.id; ID ini tidak dibuat ulang saat retry atau pembaruan profil.
+- Aplikasi menghasilkan QR Request berisi product_id, tenant_id (sama dengan businesses.id), device_id, request_id unik, challenge acak, versi protokol, dan expiry.
+- Admin App membuat centralBusinessId internal yang dipetakan ke businesses.central_business_id setelah QR Response sah diterima; businesses.id tetap tidak berubah.
 - Platform Administrator App memindai QR Request; memvalidasi product, tenant, device, expiry, challenge, dan replay; administrator menyetujui/mendaftarkan tenant dan menentukan entitlement.
 - Admin App menerbitkan QR Response/lisensi bertanda tangan ECDSA P-256/SHA-256. Private key hanya berada di Android Keystore Admin App. Zamira Wash hanya memegang public key tepercaya.
 - Zamira Wash memindai QR Response dan memvalidasi signature, key ID, product/tenant/device binding, request/challenge, entitlement, dan masa berlaku. Status pending tidak boleh dianggap aktif.
