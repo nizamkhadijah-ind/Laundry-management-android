@@ -282,3 +282,18 @@ Kas kecil menggunakan akun PETTY_CASH; top-up melalui transfer internal; pengelu
 ### Addendum keputusan scope loyalty — DEC-147/148 (14 Desember 2026)
 
 Loyalty pelanggan/mitra, point earning, dan redemption tetap merupakan kapabilitas produk fase lanjutan, bukan bagian rilis MVP awal. DEC-147 menunda earning pelanggan/mitra setelah full handover dan redemption ke milestone Domain E setelah MVP. DEC-148 menunda point earning dari credit-to-perfume exchange; sebelum aktivasi wajib diputuskan basis nilai ekonomi, rasio/batas, eligibility, anti-double-counting, fulfillment, cancellation/reversal, approval pusat, dan idempotency. Kredit transaksi dan poin tetap dua ledger berbeda. Jangan mengaktifkan UI, grant, atau redemption loyalty pada M4.
+
+
+## Addendum Pendaftaran Tenant dan Model Komersial — DEC-167 (27 Desember 2026)
+
+Zamira Wash mengikuti model pendaftaran Pos-Parfum-Refill. Pemilik mengisi data pemilik/usaha di aplikasi; aplikasi membentuk QR Request yang mengikat product_id, tenant_id, device_id, request_id unik, challenge acak, protocol_version, dan expiry. Platform Administrator App memindai dan memvalidasi request, mendaftarkan/menyetujui tenant, menetapkan entitlement, lalu menerbitkan QR Response/lisensi bertanda tangan ECDSA P-256/SHA-256. Zamira Wash memverifikasi signature, key ID, product/tenant/device binding, request/challenge, entitlement, expiry, dan replay sebelum tenant aktif. Private key tetap di Android Keystore Platform Administrator App; aplikasi produk hanya menyimpan public key tepercaya. Alur QR dapat offline; request yang belum mendapat response sah tetap pending.
+
+Dua model komersial dipertahankan dan tidak boleh dicampur:
+- Laundry umum: subscription setelah demo.
+- Laundry parfum: partner credit per order, satu kredit untuk satu order yang berhasil disimpan, dengan lot/FEFO dan ledger yang sudah ditetapkan.
+- Kedua model mendapat demo 14 hari dengan akses Premium.
+- Grace period 30 hari setelah entitlement berakhir; data, histori, backup, dan export tetap tersedia.
+- Harga/nama paket, durasi/harga subscription berbayar, rasio/top-up kredit, dan unit economics tetap OPEN.
+
+Addendum ini menetapkan requirement produk, bukan bukti bahwa alur sudah diimplementasikan atau terintegrasi. Implementasi dijadwalkan pada M7 pasca-MVP setelah audit current-state.
+
