@@ -47,7 +47,7 @@ Zamira Wash memiliki dua model komersial yang tidak boleh dicampur:
 - **Laundry umum — subscription:** tenant menggunakan paket berlangganan. Setelah masa demo berakhir, entitlement operasional memerlukan langganan aktif.
 - **Laundry parfum — partner credit:** satu order baru yang berhasil disimpan mengonsumsi satu kredit mitra sesuai lot yang eligible dan aturan FEFO. Kredit ini bukan uang, deposit pelanggan, customer credit Domain D, atau saldo pembayaran.
 - **Demo:** kedua jenis tenant memperoleh masa demo 14 hari dengan akses fitur Premium. Demo dimulai setelah aktivasi lisensi demo yang sah.
-- **Grace period:** masa tenggang 30 hari setelah langganan berbayar berakhir atau saldo kredit mitra habis/tidak lagi eligible; berakhirnya demo 14 hari bukan pemicu grace period. Selama pembatasan, data historis, backup, dan export tidak boleh dihapus atau dikunci.
+- **Grace period:** masa tenggang 30 hari hanya berlaku setelah langganan berbayar laundry umum berakhir; berakhirnya demo 14 hari bukan pemicu grace period. Model laundry parfum tidak memiliki grace period saldo kredit: order baru dikunci saat tidak ada kredit lot eligible, sedangkan data dan backup tetap tersedia. Selama pembatasan, data historis, backup, dan export tidak boleh dihapus atau dikunci.
 - **Parameter yang masih OPEN:** harga/nama paket, durasi dan harga langganan berbayar, rasio/top-up kredit, serta unit economics. Implementasi tidak boleh mengarang nilai tersebut.
 
 ### 6.1 Pendaftaran dan aktivasi tenant
