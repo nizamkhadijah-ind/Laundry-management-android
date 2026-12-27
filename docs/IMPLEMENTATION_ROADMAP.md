@@ -54,6 +54,52 @@ Uji fisik:
 
 **Acuan desain:** [ERD Induk Final](./ERD_INDUK_FINAL.md) dan [Kamus Data Kelompok A](./DATA_DICTIONARY_GROUP_A.md). ERD Induk adalah rancangan konseptual keseluruhan; implementasi hanya mengambil tabel sesuai milestone dan tidak boleh menebak detail fisik yang belum ditetapkan.
 
+### Hasil audit M7-01 — 27 Desember 2026
+
+**Status: AUDIT CURRENT-STATE SELESAI; IMPLEMENTASI INTEGRASI BELUM SIAP.** Pemeriksaan dilakukan terhadap source code default branch Zamira Wash dan repository Platform Administrator App. Tidak ada kode aplikasi yang diubah dalam audit ini.
+
+#### Fondasi yang dapat digunakan kembali di Zamira Wash
+- BusinessEntity / tabel businesses: sudah menyimpan central_business_id, business_status, registration_status, dan identity_verified_at.
+- BusinessRepositoryImpl dan OnboardingRepositoryImpl: pembuatan bisnis/pemilik lokal sudah tersedia.
+- RegisteredDeviceEntity / DeviceRepositoryImpl: registrasi perangkat lokal dan device status sudah tersedia.
+- LicenseCacheEntity, H2LicenseVerificationService, H2ClaimsValidator, H2JcsCanonicalizer, H2SignatureVerifier, dan RoomH2LicenseProvisioningService: trust boundary verifikasi lisensi ECDSA/JCS, penyimpanan cache, binding bisnis, dan pemeriksaan offline sudah tersedia.
+- E11–E15: profil mitra, lot kredit, ledger transaksi, alokasi penggunaan, validasi grant, expiry, dan FEFO sudah tersedia; jangan dibuat ulang.
+- OnboardingProgress* adalah checklist onboarding operasional, bukan registrasi tenant platform.
+
+#### Gap/blocker yang terbukti
+1. OnboardingRepositoryImpl membuat bisnis baru dengan centralBusinessId = null, businessStatus = ACTIVE, dan registrationStatus = LOCAL_ONLY. Dengan demikian, setup awal saat ini mengaktifkan bisnis lokal tanpa persetujuan platform.
+2. RegistrationStatus baru mencakup LOCAL_ONLY, PENDING, VERIFIED, dan REJECTED; belum ada alur status registrasi lengkap yang terikat request/response platform.
+3. OnboardingViewModel/SetupScreen menangani setup bisnis dan owner lokal; belum ada form pendaftaran platform, QR Request, QR Response scanner, atau state aktivasi pending.
+4. Manifest Zamira Wash tidak mendeklarasikan permission kamera dan Gradle tidak menunjukkan dependency scanner QR; belum ada bukti implementasi pemindaian QR pada aplikasi produk.
+5. H2 remote license source masih UnprovisionedH2LicenseRemoteSource; dokumentasi dan implementasi menyatakan endpoint/kontrak sinkronisasi lisensi pusat belum tersedia. LicenseStatusViewModel hanya read-only.
+6. license_cache adalah cache/verifikasi lisensi, bukan bukti bahwa QR activation workflow sudah tersedia.
+7. E11–E15 adalah partner-credit ledger; bukan subscription SaaS dan bukan registrasi tenant platform.
+
+#### Ketergantungan lintas repository: Platform Administrator App
+- Dokumen Admin App mencatat LAUNDRY_MANAGEMENT sebagai DISABLED_PENDING_CONTRACT; adapter Laundry tidak boleh menerbitkan QR sebelum kontrak produk diverifikasi.
+- docs/05-API-CONTRACT.md Admin App menyebut model Laundry STANDARD_SUBSCRIPTION dan PERFUME_PARTNER_CREDIT, serta memisahkan subscription dari credit management.
+- Source path core/qr, feature/qrissuer, dan feature/tenants pada default branch saat audit masih berupa placeholder .gitkeep; belum ada implementasi QR issuer/tenant UI yang dapat dipakai untuk Laundry.
+- Karena itu, integrasi produksi tidak dapat dianggap selesai hanya dengan menambah scanner di Zamira Wash. Kontrak QR Laundry harus dipastikan kompatibel dengan adapter dan license issuer Admin App.
+
+#### Koreksi aturan komersial yang mengikat
+- Demo Premium 14 hari berlaku untuk kedua model setelah lisensi demo yang sah diterima.
+- Grace period 30 hari hanya berlaku bagi laundry umum setelah langganan berbayar berakhir. Berakhirnya demo bukan pemicu grace period.
+- Laundry parfum tidak memiliki grace period saldo kredit. Saat tidak ada lot kredit eligible, order baru dikunci; data, histori, backup, dan export tetap tersedia.
+- Kredit mitra diberikan per lot, mengikuti expiry 12 bulan dan FEFO sesuai aturan E11–E15/Admin App. Tidak ada konsumsi kredit untuk model subscription.
+
+#### Matriks requirement → fondasi/gap
+| Area | Fondasi yang ada | Gap M7 |
+|---|---|---|
+| Tenant/business | businesses, owner setup | Registrasi platform, tenant ID pusat, status approval |
+| Device | registered_devices, local app-installation ID | Device ID dan binding yang cocok dengan kontrak QR Admin |
+| QR request | Belum ditemukan | Payload canonical, challenge, request ID, expiry, replay/idempotency |
+| QR response | H2 signature verifier untuk signed claims | Adapter QR Laundry, response binding dan scanner |
+| License | H2 cache, ECDSA/JCS, offline evaluator | Issuer Admin, trial/subscription lifecycle, activation handoff |
+| Subscription | Tidak ditemukan lifecycle SaaS produk lengkap di source | Entitlement umum, trial 14 hari, paid lifecycle, grace 30 hari |
+| Partner credit | E11–E15 lengkap sebagai fondasi lokal | Admin credit grant/reconciliation dan signed proof kontrak lintas app |
+| Recovery/security | Database backup dan trust boundaries eksisting | Reissue, device replacement, revoked/expired/replay acceptance |
+
+**Exit gate M7-01:** PASS untuk pemetaan current-state dan reuse/gap. M7-02 boleh dimulai setelah kontrak payload QR Laundry dan status tenant/entitlement yang akan dipakai Admin App dikonfirmasi terhadap DEC-167. Tidak ada perubahan schema yang dibenarkan sebelum kebutuhan dibuktikan.
 ### Urutan sub-milestone
 
 | Sub-milestone | Tabel | Ruang lingkup |
