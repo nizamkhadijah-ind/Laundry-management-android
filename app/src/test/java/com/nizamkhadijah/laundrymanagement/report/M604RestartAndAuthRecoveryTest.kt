@@ -41,6 +41,8 @@ import java.security.MessageDigest
 import java.time.ZoneId
 import java.time.ZonedDateTime
 import java.util.UUID
+import java.util.concurrent.ExecutorService
+import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
@@ -69,6 +71,7 @@ class M604RestartAndAuthRecoveryTest {
     private val fixedNow = ZonedDateTime.of(2026, 4, 15, 14, 0, 0, 0, jakartaZone).toInstant().toEpochMilli()
     private var lastCapturedInputData: Data? = null
     private var activeWorkerRepo: ExportRepositoryImpl? = null
+    private var workManagerInitialized = false
 
     @Before
     fun setUp() {
@@ -104,6 +107,7 @@ class M604RestartAndAuthRecoveryTest {
             .setWorkerFactory(testWorkerFactory)
             .build()
         WorkManagerTestInitHelper.initializeTestWorkManager(context, wmConfig)
+        workManagerInitialized = true
 
         val dbName = "m604_restart_${UUID.randomUUID()}.db".also { createdDbNames.add(it) }
         db = Room.databaseBuilder(context, AppDatabase::class.java, dbName)
@@ -117,9 +121,7 @@ class M604RestartAndAuthRecoveryTest {
 
     @After
     fun tearDown() {
-        runCatching {
-            WorkManager.getInstance(context).cancelAllWork().result.get()
-        }
+        shutdownWorkManager()
         if (::db.isInitialized) {
             db.close()
         }
@@ -129,6 +131,24 @@ class M604RestartAndAuthRecoveryTest {
         }
         createdDbNames.clear()
         File(context.filesDir, "exports").deleteRecursively()
+    }
+
+    private fun shutdownWorkManager(customExecutor: ExecutorService? = null) {
+        if (!workManagerInitialized) return
+        try {
+            WorkManager.getInstance(context).cancelAllWork().result.get()
+            if (customExecutor != null) {
+                customExecutor.shutdown()
+                if (!customExecutor.awaitTermination(5, TimeUnit.SECONDS)) {
+                    customExecutor.shutdownNow()
+                    customExecutor.awaitTermination(5, TimeUnit.SECONDS)
+                }
+            }
+            org.robolectric.Shadows.shadowOf(Looper.getMainLooper()).idle()
+        } finally {
+            WorkManagerTestInitHelper.closeWorkDatabase()
+            workManagerInitialized = false
+        }
     }
 
     @Test
@@ -617,6 +637,7 @@ class M604RestartAndAuthRecoveryTest {
                 return null
             }
         }
+        shutdownWorkManager()
         WorkManagerTestInitHelper.initializeTestWorkManager(
             context,
             Configuration.Builder()
@@ -625,6 +646,7 @@ class M604RestartAndAuthRecoveryTest {
                 .setWorkerFactory(multiThreadFactory)
                 .build()
         )
+        workManagerInitialized = true
 
         try {
             val wmScheduler = WorkManagerExportWorkScheduler(context)
@@ -758,7 +780,7 @@ class M604RestartAndAuthRecoveryTest {
             assertEquals(2, db.dataExportFileDao().listByBusinessSync(bizId).size)
         } finally {
             releaseRunning.complete(Unit)
-            executor.shutdownNow()
+            shutdownWorkManager(executor)
         }
     }
 
@@ -886,6 +908,7 @@ class M604RestartAndAuthRecoveryTest {
                 return null
             }
         }
+        shutdownWorkManager()
         WorkManagerTestInitHelper.initializeTestWorkManager(
             context,
             Configuration.Builder()
@@ -894,6 +917,7 @@ class M604RestartAndAuthRecoveryTest {
                 .setWorkerFactory(raceFactory)
                 .build()
         )
+        workManagerInitialized = true
 
         try {
             val wmScheduler = WorkManagerExportWorkScheduler(context)
@@ -1005,7 +1029,7 @@ class M604RestartAndAuthRecoveryTest {
             assertEquals(1, File(context.filesDir, "exports/$bizId").listFiles()?.size ?: 0)
         } finally {
             releaseWorkerGate.complete(Unit)
-            executor.shutdownNow()
+            shutdownWorkManager(executor)
         }
     }
 
@@ -1032,6 +1056,7 @@ class M604RestartAndAuthRecoveryTest {
                 return null
             }
         }
+        shutdownWorkManager()
         WorkManagerTestInitHelper.initializeTestWorkManager(
             context,
             Configuration.Builder()
@@ -1040,6 +1065,7 @@ class M604RestartAndAuthRecoveryTest {
                 .setWorkerFactory(multiFactory)
                 .build()
         )
+        workManagerInitialized = true
 
         try {
             val wmScheduler = WorkManagerExportWorkScheduler(context)
@@ -1142,7 +1168,7 @@ class M604RestartAndAuthRecoveryTest {
             assertEquals(1, files.size)
             assertEquals(g25Files.single().checksumSha256, sha256Hex(files.single().readBytes()))
         } finally {
-            executor.shutdownNow()
+            shutdownWorkManager(executor)
         }
     }
 

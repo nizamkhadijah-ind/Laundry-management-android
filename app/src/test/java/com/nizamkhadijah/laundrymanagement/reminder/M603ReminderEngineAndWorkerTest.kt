@@ -97,6 +97,12 @@ class M603ReminderEngineAndWorkerTest {
 
     @After
     fun tearDown() {
+        try {
+            androidx.work.WorkManager.getInstance(context).cancelAllWork().result.get()
+            org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+        } finally {
+            WorkManagerTestInitHelper.closeWorkDatabase()
+        }
         openDbs.forEach { it.close() }
         openDbs.clear()
         createdDbNames.forEach { dbName ->

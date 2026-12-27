@@ -126,8 +126,11 @@ class M604BackgroundExportAndIntegrityTest {
     fun tearDown() {
         activeWorkerRepository = null
         holdWorkInEnqueuedQueue = true
-        runCatching {
+        try {
             WorkManager.getInstance(context).cancelAllWork().result.get()
+            org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+        } finally {
+            WorkManagerTestInitHelper.closeWorkDatabase()
         }
         if (::db.isInitialized) {
             db.close()

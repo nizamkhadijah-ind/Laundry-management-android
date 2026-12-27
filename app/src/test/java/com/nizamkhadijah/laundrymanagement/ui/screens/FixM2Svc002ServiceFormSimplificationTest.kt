@@ -53,6 +53,8 @@ import com.nizamkhadijah.laundrymanagement.ui.theme.LaundryManagementTheme
 import com.nizamkhadijah.laundrymanagement.ui.viewmodel.HomeUiState
 import com.nizamkhadijah.laundrymanagement.ui.viewmodel.OrderFilter
 import com.nizamkhadijah.laundrymanagement.ui.viewmodel.ServiceCatalogTab
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.ViewModelStore
 import com.nizamkhadijah.laundrymanagement.ui.viewmodel.ServiceCatalogViewModel
 import java.io.File
 import java.time.Duration
@@ -61,6 +63,8 @@ import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestCoroutineScheduler
+import kotlinx.coroutines.test.TestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
@@ -86,11 +90,14 @@ import org.robolectric.shadows.ShadowDialog
 @Config(sdk = [36], qualifiers = "w411dp-h2400dp")
 class FixM2Svc002ServiceFormSimplificationTest {
 
-    private val testDispatcher = StandardTestDispatcher()
+    private lateinit var testScheduler: TestCoroutineScheduler
+    private lateinit var testDispatcher: TestDispatcher
     private lateinit var context: Context
 
     @Before
     fun setUp() {
+        testScheduler = TestCoroutineScheduler()
+        testDispatcher = StandardTestDispatcher(testScheduler)
         ShadowChoreographer.setPaused(true)
         ShadowChoreographer.setFrameDelay(Duration.ofMillis(16))
         Dispatchers.setMain(testDispatcher)
@@ -99,9 +106,47 @@ class FixM2Svc002ServiceFormSimplificationTest {
 
     @After
     fun tearDown() {
-        ShadowDialog.getLatestDialog()?.dismiss()
-        ShadowChoreographer.reset()
-        Dispatchers.resetMain()
+        try {
+            dismissShowingDialogs()
+            testScheduler.advanceUntilIdle()
+            Shadows.shadowOf(Looper.getMainLooper()).idle()
+        } finally {
+            ShadowChoreographer.reset()
+            Dispatchers.resetMain()
+        }
+    }
+
+    private fun dismissShowingDialogs() {
+        ShadowDialog.getShownDialogs().forEach { dialog ->
+            if (dialog.isShowing) {
+                dialog.dismiss()
+            }
+        }
+    }
+
+    private fun createCatalogViewModel(
+        viewModelStore: ViewModelStore,
+        repo: ServiceCatalogRepositoryImpl
+    ): ServiceCatalogViewModel {
+        return ViewModelProvider(
+            viewModelStore,
+            ServiceCatalogViewModel.Factory { repo }
+        )[ServiceCatalogViewModel::class.java]
+    }
+
+    private fun cleanupCatalogViewModel(
+        viewModelStore: ViewModelStore,
+        vm: ServiceCatalogViewModel?
+    ) {
+        try {
+            vm?.closeCatalog()
+            testScheduler.advanceUntilIdle()
+            Shadows.shadowOf(Looper.getMainLooper()).idle()
+        } finally {
+            viewModelStore.clear()
+            testScheduler.advanceUntilIdle()
+            Shadows.shadowOf(Looper.getMainLooper()).idle()
+        }
     }
 
     private data class Fixture(
@@ -211,15 +256,17 @@ class FixM2Svc002ServiceFormSimplificationTest {
     }
 
     @Test
-    fun `t1_2_3_5_6_10 - dropdowns display all options, toggling Lainnya shows and hides Keterangan Lainnya, and save button says Simpan Layanan`() = runTest {
+    fun `t1_2_3_5_6_10 - dropdowns display all options, toggling Lainnya shows and hides Keterangan Lainnya, and save button says Simpan Layanan`() = runTest(testDispatcher) {
         val fx = createFixture("dropdowns_and_labels")
+        val viewModelStore = ViewModelStore()
+        var vm: ServiceCatalogViewModel? = null
         try {
-            val vm = ServiceCatalogViewModel(fx.repo)
-            vm.openCatalog()
+            val catalogVm = createCatalogViewModel(viewModelStore, fx.repo).also { vm = it }
+            catalogVm.openCatalog()
             advanceUntilIdle()
-            vm.openAddServiceDialog()
+            catalogVm.openAddServiceDialog()
 
-            withInteractiveShell(fx.ownerUser, vm) { inspectWindows, clickTagInWindows ->
+            withInteractiveShell(fx.ownerUser, catalogVm) { inspectWindows, clickTagInWindows ->
                 // Check save button displays "Simpan Layanan" and NOT "Simpan Pelanggan" on Add
                 val initial = inspectWindows()
                 assertTrue(initial.tags.contains("catalog_service_submit_button"))
@@ -244,7 +291,7 @@ class FixM2Svc002ServiceFormSimplificationTest {
 
                 // T2: Select "Lainnya" -> displays "Keterangan Lainnya"
                 clickTagInWindows("catalog_service_category_lainnya")
-                assertEquals(FixedServiceCategory.LAINNYA, vm.uiState.value.serviceForm.selectedFixedCategory)
+                assertEquals(FixedServiceCategory.LAINNYA, catalogVm.uiState.value.serviceForm.selectedFixedCategory)
                 val lainnyaTree = inspectWindows()
                 assertTrue(lainnyaTree.tags.contains("catalog_service_other_note_input"))
                 assertTrue(lainnyaTree.texts.contains("Keterangan Lainnya"))
@@ -252,7 +299,7 @@ class FixM2Svc002ServiceFormSimplificationTest {
                 // T3: Select another category ("Sepatu") -> hides "Keterangan Lainnya"
                 clickTagInWindows("catalog_service_category_dropdown")
                 clickTagInWindows("catalog_service_category_sepatu")
-                assertEquals(FixedServiceCategory.SEPATU, vm.uiState.value.serviceForm.selectedFixedCategory)
+                assertEquals(FixedServiceCategory.SEPATU, catalogVm.uiState.value.serviceForm.selectedFixedCategory)
                 val sepatuTree = inspectWindows()
                 assertFalse(sepatuTree.tags.contains("catalog_service_other_note_input"))
                 assertFalse(sepatuTree.texts.contains("Keterangan Lainnya"))
@@ -265,7 +312,7 @@ class FixM2Svc002ServiceFormSimplificationTest {
                     assertTrue(unitExpanded.texts.contains(unit.labelId))
                 }
                 clickTagInWindows("catalog_service_unit_pair")
-                assertEquals(ServiceUnitCode.PAIR, vm.uiState.value.serviceForm.unitCode)
+                assertEquals(ServiceUnitCode.PAIR, catalogVm.uiState.value.serviceForm.unitCode)
 
                 // T5: Expand Pricing Mode dropdown -> all ServicePricingMode options available & clickable
                 clickTagInWindows("catalog_service_pricing_mode_dropdown")
@@ -275,35 +322,38 @@ class FixM2Svc002ServiceFormSimplificationTest {
                     assertTrue(modeExpanded.texts.contains(mode.labelId))
                 }
                 clickTagInWindows("catalog_service_mode_fixed")
-                assertEquals(ServicePricingMode.FIXED, vm.uiState.value.serviceForm.pricingMode)
+                assertEquals(ServicePricingMode.FIXED, catalogVm.uiState.value.serviceForm.pricingMode)
             }
         } finally {
+            cleanupCatalogViewModel(viewModelStore, vm)
             fx.db.close()
             deleteDbFiles(fx.dbName)
         }
     }
 
     @Test
-    fun `t4_8_9_10 - add and edit service with Lainnya persists Keterangan Lainnya, restores saved fields on edit, and shows Simpan Layanan`() = runTest {
+    fun `t4_8_9_10 - add and edit service with Lainnya persists Keterangan Lainnya, restores saved fields on edit, and shows Simpan Layanan`() = runTest(testDispatcher) {
         val fx = createFixture("add_edit_lainnya")
+        val viewModelStore = ViewModelStore()
+        var vm: ServiceCatalogViewModel? = null
         try {
-            val vm = ServiceCatalogViewModel(fx.repo)
-            vm.openCatalog()
+            val catalogVm = createCatalogViewModel(viewModelStore, fx.repo).also { vm = it }
+            catalogVm.openCatalog()
             advanceUntilIdle()
 
             // T8: Add service with category Lainnya + Keterangan Lainnya = "Cuci Karpet Mobil"
-            vm.openAddServiceDialog()
-            vm.onServiceCategoryChange(FixedServiceCategory.LAINNYA)
-            vm.onServiceOtherNoteChange("Cuci Karpet Mobil")
-            vm.onServiceCodeChange("KRM1")
-            vm.onServiceNameChange("Layanan Khusus Karpet")
-            vm.onServiceUnitChange(ServiceUnitCode.ITEM)
-            vm.onServicePricingModeChange(ServicePricingMode.FIXED)
-            vm.onServiceBasePriceChange("85000")
-            vm.submitServiceForm()
+            catalogVm.openAddServiceDialog()
+            catalogVm.onServiceCategoryChange(FixedServiceCategory.LAINNYA)
+            catalogVm.onServiceOtherNoteChange("Cuci Karpet Mobil")
+            catalogVm.onServiceCodeChange("KRM1")
+            catalogVm.onServiceNameChange("Layanan Khusus Karpet")
+            catalogVm.onServiceUnitChange(ServiceUnitCode.ITEM)
+            catalogVm.onServicePricingModeChange(ServicePricingMode.FIXED)
+            catalogVm.onServiceBasePriceChange("85000")
+            catalogVm.submitServiceForm()
             advanceUntilIdle()
 
-            val snapAfterAdd = vm.uiState.value.snapshot!!
+            val snapAfterAdd = catalogVm.uiState.value.snapshot!!
             val created = snapAfterAdd.services.first { it.serviceCode == "KRM1" }
             assertEquals(FixedServiceCategory.LAINNYA, snapAfterAdd.resolveFixedCategory(created.categoryId))
             assertEquals(ServiceUnitCode.ITEM, created.unitCode)
@@ -316,8 +366,8 @@ class FixM2Svc002ServiceFormSimplificationTest {
             assertEquals("Cuci Karpet Mobil", dbRow.description)
 
             // T4, T9, T10: Open Edit -> pre-populates Lainnya, Keterangan Lainnya, Unit, Pricing Mode, and button says Simpan Layanan
-            vm.openEditServiceDialog(created)
-            withInteractiveShell(fx.ownerUser, vm) { inspectWindows, _ ->
+            catalogVm.openEditServiceDialog(created)
+            withInteractiveShell(fx.ownerUser, catalogVm) { inspectWindows, _ ->
                 val editTree = inspectWindows()
                 assertTrue(editTree.tags.contains("catalog_service_other_note_input"))
                 assertTrue(editTree.texts.contains("Keterangan Lainnya"))
@@ -329,45 +379,48 @@ class FixM2Svc002ServiceFormSimplificationTest {
             }
 
             // Edit Keterangan Lainnya and pricing mode -> save -> verify persistence
-            vm.onServiceOtherNoteChange("Cuci Karpet Mobil & Jok")
-            vm.onServiceUnitChange(ServiceUnitCode.PCS)
-            vm.onServicePricingModeChange(ServicePricingMode.PER_UNIT)
-            vm.onServiceBasePriceChange("90000")
-            vm.submitServiceForm()
+            catalogVm.onServiceOtherNoteChange("Cuci Karpet Mobil & Jok")
+            catalogVm.onServiceUnitChange(ServiceUnitCode.PCS)
+            catalogVm.onServicePricingModeChange(ServicePricingMode.PER_UNIT)
+            catalogVm.onServiceBasePriceChange("90000")
+            catalogVm.submitServiceForm()
             advanceUntilIdle()
 
-            val updated = vm.uiState.value.snapshot!!.services.first { it.id == created.id }
-            assertEquals(FixedServiceCategory.LAINNYA, vm.uiState.value.snapshot!!.resolveFixedCategory(updated.categoryId))
+            val updated = catalogVm.uiState.value.snapshot!!.services.first { it.id == created.id }
+            assertEquals(FixedServiceCategory.LAINNYA, catalogVm.uiState.value.snapshot!!.resolveFixedCategory(updated.categoryId))
             assertEquals(ServiceUnitCode.PCS, updated.unitCode)
             assertEquals(ServicePricingMode.PER_UNIT, updated.pricingMode)
             assertEquals(90_000L, updated.basePrice)
             assertEquals("Cuci Karpet Mobil & Jok", updated.description)
         } finally {
+            cleanupCatalogViewModel(viewModelStore, vm)
             fx.db.close()
             deleteDbFiles(fx.dbName)
         }
     }
 
     @Test
-    fun `t7_14 - Tambah Varian button and variant edit or delete UI actions are removed with zero crashes`() = runTest {
+    fun `t7_14 - Tambah Varian button and variant edit or delete UI actions are removed with zero crashes`() = runTest(testDispatcher) {
         val fx = createFixture("no_variants_ui")
+        val viewModelStore = ViewModelStore()
+        var vm: ServiceCatalogViewModel? = null
         try {
-            val vm = ServiceCatalogViewModel(fx.repo)
-            vm.openCatalog()
+            val catalogVm = createCatalogViewModel(viewModelStore, fx.repo).also { vm = it }
+            catalogVm.openCatalog()
             advanceUntilIdle()
 
             // Create service and even seed a legacy variant in DB to ensure card still renders safely without variant UI controls
-            vm.openAddServiceDialog()
-            vm.onServiceCategoryChange(FixedServiceCategory.KILOAN)
-            vm.onServiceCodeChange("KLO1")
-            vm.onServiceNameChange("Cuci Setrika Kiloan")
-            vm.onServiceUnitChange(ServiceUnitCode.KG)
-            vm.onServicePricingModeChange(ServicePricingMode.PER_WEIGHT)
-            vm.onServiceBasePriceChange("8000")
-            vm.submitServiceForm()
+            catalogVm.openAddServiceDialog()
+            catalogVm.onServiceCategoryChange(FixedServiceCategory.KILOAN)
+            catalogVm.onServiceCodeChange("KLO1")
+            catalogVm.onServiceNameChange("Cuci Setrika Kiloan")
+            catalogVm.onServiceUnitChange(ServiceUnitCode.KG)
+            catalogVm.onServicePricingModeChange(ServicePricingMode.PER_WEIGHT)
+            catalogVm.onServiceBasePriceChange("8000")
+            catalogVm.submitServiceForm()
             advanceUntilIdle()
 
-            val service = vm.uiState.value.snapshot!!.services.single()
+            val service = catalogVm.uiState.value.snapshot!!.services.single()
             fx.db.serviceVariantDao().insertSync(
                 ServiceVariantEntity(
                     id = "legacy-var-1",
@@ -390,10 +443,10 @@ class FixM2Svc002ServiceFormSimplificationTest {
                     updatedAt = 2000L
                 )
             )
-            vm.refreshCatalog()
+            catalogVm.refreshCatalog()
             advanceUntilIdle()
 
-            withInteractiveShell(fx.ownerUser, vm) { inspectWindows, _ ->
+            withInteractiveShell(fx.ownerUser, catalogVm) { inspectWindows, _ ->
                 val screenTree = inspectWindows()
                 assertTrue(screenTree.tags.contains("service_catalog_screen"))
                 assertTrue(screenTree.tags.contains("catalog_service_card_${service.id}"))
@@ -406,14 +459,17 @@ class FixM2Svc002ServiceFormSimplificationTest {
                 assertNull(ShadowDialog.getLatestDialog())
             }
         } finally {
+            cleanupCatalogViewModel(viewModelStore, vm)
             fx.db.close()
             deleteDbFiles(fx.dbName)
         }
     }
 
     @Test
-    fun `t11_12_13 - legacy data, historical orders, order selection simulator, and subtotal or total calculations remain intact`() = runTest {
+    fun `t11_12_13 - legacy data, historical orders, order selection simulator, and subtotal or total calculations remain intact`() = runTest(testDispatcher) {
         val fx = createFixture("legacy_orders_pricing")
+        val viewModelStore = ViewModelStore()
+        var vm: ServiceCatalogViewModel? = null
         try {
             val now = fx.clock.addAndGet(1000L)
             // Seed legacy category, legacy service, legacy customer, and historical order + order_item snapshots
@@ -504,21 +560,21 @@ class FixM2Svc002ServiceFormSimplificationTest {
             )
 
             // T11: Legacy service and historical order remain readable
-            val vm = ServiceCatalogViewModel(fx.repo)
-            vm.openCatalog()
+            val catalogVm = createCatalogViewModel(viewModelStore, fx.repo).also { vm = it }
+            catalogVm.openCatalog()
             advanceUntilIdle()
 
-            val snapshot = vm.uiState.value.snapshot!!
+            val snapshot = catalogVm.uiState.value.snapshot!!
             val legacySvc = snapshot.services.first { it.id == "leg-svc-1" }
             assertEquals(FixedServiceCategory.LAINNYA, snapshot.resolveFixedCategory(legacySvc.categoryId))
             assertEquals("Stroller lipat kecil", legacySvc.description)
             assertEquals(1, fx.db.orderReferenceDao().countOrderItemsForServiceSync(fx.businessId, "leg-svc-1"))
 
             // Edit legacy service -> Keterangan Lainnya shows "Stroller lipat kecil" and historical FK is preserved
-            vm.openEditServiceDialog(legacySvc)
-            assertEquals("Stroller lipat kecil", vm.uiState.value.serviceForm.otherCategoryNote)
-            vm.onServiceBasePriceChange("50000")
-            vm.submitServiceForm()
+            catalogVm.openEditServiceDialog(legacySvc)
+            assertEquals("Stroller lipat kecil", catalogVm.uiState.value.serviceForm.otherCategoryNote)
+            catalogVm.onServiceBasePriceChange("50000")
+            catalogVm.submitServiceForm()
             advanceUntilIdle()
 
             val updatedLegacyDb = fx.db.serviceDao().getByIdSync(fx.businessId, "leg-svc-1")!!
@@ -537,22 +593,22 @@ class FixM2Svc002ServiceFormSimplificationTest {
             }
 
             // T12 & T13: Order/Simulator service selection & subtotal/total calculation unchanged
-            vm.openAddServiceDialog()
-            vm.onServiceCategoryChange(FixedServiceCategory.KILOAN)
-            vm.onServiceCodeChange("KLO2")
-            vm.onServiceNameChange("Cuci Kering")
-            vm.onServiceUnitChange(ServiceUnitCode.KG)
-            vm.onServicePricingModeChange(ServicePricingMode.PER_WEIGHT)
-            vm.onServiceBasePriceChange("7000")
-            vm.submitServiceForm()
+            catalogVm.openAddServiceDialog()
+            catalogVm.onServiceCategoryChange(FixedServiceCategory.KILOAN)
+            catalogVm.onServiceCodeChange("KLO2")
+            catalogVm.onServiceNameChange("Cuci Kering")
+            catalogVm.onServiceUnitChange(ServiceUnitCode.KG)
+            catalogVm.onServicePricingModeChange(ServicePricingMode.PER_WEIGHT)
+            catalogVm.onServiceBasePriceChange("7000")
+            catalogVm.submitServiceForm()
             advanceUntilIdle()
 
-            val kiloanSvc = vm.uiState.value.snapshot!!.services.first { it.serviceCode == "KLO2" }
-            vm.selectTab(ServiceCatalogTab.SIMULATOR)
-            vm.selectSimulatorService(kiloanSvc.id)
-            vm.onSimulatorWeightKgChange("2,5")
+            val kiloanSvc = catalogVm.uiState.value.snapshot!!.services.first { it.serviceCode == "KLO2" }
+            catalogVm.selectTab(ServiceCatalogTab.SIMULATOR)
+            catalogVm.selectSimulatorService(kiloanSvc.id)
+            catalogVm.onSimulatorWeightKgChange("2,5")
             advanceUntilIdle()
-            assertEquals(17_500L, vm.uiState.value.simulator.breakdown!!.finalTotal)
+            assertEquals(17_500L, catalogVm.uiState.value.simulator.breakdown!!.finalTotal)
 
             // Select legacy PCS service in simulator (qty = 3 * 50.000 + order fee 5.000 = 155.000)
             val orderFee = ServiceAdditionalFee(
@@ -572,7 +628,7 @@ class FixM2Svc002ServiceFormSimplificationTest {
             )
             val calc = ServicePricingCalculator.calculatePreview(
                 ServicePricingCalculator.PricePreviewInput(
-                    service = vm.uiState.value.snapshot!!.services.first { it.id == "leg-svc-1" },
+                    service = catalogVm.uiState.value.snapshot!!.services.first { it.id == "leg-svc-1" },
                     variant = null,
                     quantity = 3L,
                     actualWeightGrams = null,
@@ -584,9 +640,10 @@ class FixM2Svc002ServiceFormSimplificationTest {
 
             // Also verify Orders destination renders without crashing
             val ordersController = Robolectric.buildActivity(ComponentActivity::class.java).setup()
+            var ordersComposeView: ComposeView? = null
             try {
                 val activity = ordersController.get()
-                val composeView = ComposeView(activity)
+                val composeView = ComposeView(activity).also { ordersComposeView = it }
                 composeView.setContent {
                     LaundryManagementTheme {
                         LaundryAppShell(
@@ -599,8 +656,8 @@ class FixM2Svc002ServiceFormSimplificationTest {
                             customerSearchQuery = "",
                             onCustomerSearchQueryChange = {},
                             activeUser = fx.ownerUser,
-                            serviceCatalogUiState = vm.uiState.value,
-                            serviceCatalogUiActions = buildActions(vm)
+                            serviceCatalogUiState = catalogVm.uiState.value,
+                            serviceCatalogUiActions = buildActions(catalogVm)
                         )
                     }
                 }
@@ -608,10 +665,13 @@ class FixM2Svc002ServiceFormSimplificationTest {
                 stepFrames()
                 assertNotNull(findRootForTest(composeView))
             } finally {
+                dismissShowingDialogs()
+                ordersComposeView?.disposeComposition()
                 ordersController.pause().stop().destroy()
                 Shadows.shadowOf(Looper.getMainLooper()).idle()
             }
         } finally {
+            cleanupCatalogViewModel(viewModelStore, vm)
             fx.db.close()
             deleteDbFiles(fx.dbName)
         }
@@ -631,9 +691,10 @@ class FixM2Svc002ServiceFormSimplificationTest {
         ) -> Unit
     ) {
         val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup()
+        var shellComposeView: ComposeView? = null
         try {
             val activity = controller.get()
-            val composeView = ComposeView(activity)
+            val composeView = ComposeView(activity).also { shellComposeView = it }
             val actions = buildActions(vm)
             composeView.setContent {
                 val catalogState by vm.uiState.collectAsState()
@@ -689,8 +750,11 @@ class FixM2Svc002ServiceFormSimplificationTest {
 
             block(inspectWindows, clickTagInWindows)
         } finally {
-            ShadowDialog.getLatestDialog()?.dismiss()
+            dismissShowingDialogs()
+            shellComposeView?.disposeComposition()
+            stepFrames(2)
             controller.pause().stop().destroy()
+            testScheduler.advanceUntilIdle()
             Shadows.shadowOf(Looper.getMainLooper()).idle()
         }
     }
