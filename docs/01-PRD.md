@@ -40,7 +40,7 @@ ZAMIRA WASH adalah aplikasi operasional dan manajemen laundry untuk membantu pem
 - QR pelanggan, fitur lanjutan CRM, dan otomasi kompleks bukan prasyarat MVP.
 - OCR, AI generatif, dan fitur yang tidak terkait alur operasional inti tidak termasuk.
 
-## 6. Model Bisnis, Pendaftaran Tenant, dan Lisensi
+## 6. Model Bisnis, Pendaftaran Tenant, dan Lisensi (DEC-167)
 
 Zamira Wash memiliki dua model komersial yang tidak boleh dicampur:
 
