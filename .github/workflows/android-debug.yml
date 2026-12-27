@@ -71,7 +71,7 @@ jobs:
       - name: Build Debug APK and export Room schemas
         run: ./gradlew --no-daemon :app:assembleDebug
 
-      - name: Verify current Room schema v15 export
+      - name: Verify current Room schema export
         shell: bash
         run: |
           python3 - <<'PY'
@@ -79,12 +79,11 @@ jobs:
           import re
           from pathlib import Path
 
-          expected_version = 15
           database_source = Path(
               "app/src/main/java/com/nizamkhadijah/laundrymanagement/data/local/database/AppDatabase.kt"
           )
-          schema_path = Path(
-              "app/schemas/com.nizamkhadijah.laundrymanagement.data.local.database.AppDatabase/15.json"
+          schema_dir = Path(
+              "app/schemas/com.nizamkhadijah.laundrymanagement.data.local.database.AppDatabase"
           )
 
           if not database_source.is_file():
@@ -95,22 +94,30 @@ jobs:
               raise SystemExit(f"Room @Database annotation not found in {database_source}")
 
           annotation = source.split("@Database(", 1)[1].split(")", 1)[0]
-          match = re.search("version *= *([0-9]+)", annotation)
+          match = re.search(r"\bversion\s*=\s*([^\s,)]+)", annotation)
           if not match:
               raise SystemExit(
                   f"Could not determine Room @Database version from {database_source}"
               )
 
-          source_version = int(match.group(1))
-          if source_version != expected_version:
+          raw_version = match.group(1)
+          if not re.fullmatch(r"[0-9]+", raw_version):
               raise SystemExit(
-                  f"Expected AppDatabase Room version {expected_version}, "
-                  f"found {source_version} in {database_source}"
+                  f"Room @Database version must be a positive integer in {database_source}, "
+                  f"found {raw_version!r}"
               )
 
+          source_version = int(raw_version)
+          if source_version <= 0:
+              raise SystemExit(
+                  f"Room @Database version must be a positive integer in {database_source}, "
+                  f"found {source_version}"
+              )
+
+          schema_path = schema_dir / f"{source_version}.json"
           if not schema_path.is_file():
               raise SystemExit(
-                  f"Expected Room schema version {expected_version} file does not exist: {schema_path}"
+                  f"Expected Room schema version {source_version} file does not exist: {schema_path}"
               )
 
           try:
@@ -130,14 +137,14 @@ jobs:
               )
 
           schema_version = data["database"].get("version")
-          if type(schema_version) is not int or schema_version != expected_version:
+          if type(schema_version) is not int or schema_version != source_version:
               raise SystemExit(
-                  f"Expected database.version to be integer {expected_version} in {schema_path}, "
+                  f"Expected database.version to be integer {source_version} in {schema_path}, "
                   f"found {schema_version!r} ({type(schema_version).__name__})"
               )
 
           print(
-              f"Room schema v{expected_version} export verified: "
+              f"Room schema v{source_version} export verified: "
               f"{schema_path} (AppDatabase.version={source_version}, "
               f"database.version={schema_version})"
           )
