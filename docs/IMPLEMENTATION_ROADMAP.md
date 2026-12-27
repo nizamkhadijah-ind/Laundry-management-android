@@ -91,7 +91,7 @@ Uji fisik:
 #### Matriks requirement → fondasi/gap
 | Area | Fondasi yang ada | Gap M7 |
 |---|---|---|
-| Tenant/business | businesses, owner setup | Registrasi platform, tenant ID pusat, status approval |
+| Tenant/business | businesses, owner setup, stable local UUID | QR registration approval, centralBusinessId mapping, status transition |
 | Device | registered_devices, local app-installation ID | Device ID dan binding yang cocok dengan kontrak QR Admin |
 | QR request | Belum ditemukan | Payload canonical, challenge, request ID, expiry, replay/idempotency |
 | QR response | H2 signature verifier untuk signed claims | Adapter QR Laundry, response binding dan scanner |
