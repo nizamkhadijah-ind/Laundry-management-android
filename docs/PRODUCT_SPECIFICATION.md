@@ -292,7 +292,7 @@ Dua model komersial dipertahankan dan tidak boleh dicampur:
 - Laundry umum: subscription setelah demo.
 - Laundry parfum: partner credit per order, satu kredit untuk satu order yang berhasil disimpan, dengan lot/FEFO dan ledger yang sudah ditetapkan.
 - Kedua model mendapat demo 14 hari dengan akses Premium.
-- Grace period 30 hari setelah langganan berbayar berakhir atau saldo kredit mitra habis/tidak lagi eligible; berakhirnya demo 14 hari bukan pemicu grace period; data, histori, backup, dan export tetap tersedia.
+- Grace period 30 hari hanya berlaku setelah langganan berbayar laundry umum berakhir; berakhirnya demo 14 hari bukan pemicu grace period. Laundry parfum tidak memiliki grace period saldo kredit: order baru dikunci saat tidak ada kredit lot eligible, sedangkan data dan backup tetap tersedia; data, histori, backup, dan export tetap tersedia.
 - Harga/nama paket, durasi/harga subscription berbayar, rasio/top-up kredit, dan unit economics tetap OPEN.
 
 Addendum ini menetapkan requirement produk, bukan bukti bahwa alur sudah diimplementasikan atau terintegrasi. Implementasi dijadwalkan pada M7 pasca-MVP setelah audit current-state.
