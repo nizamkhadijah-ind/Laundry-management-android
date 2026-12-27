@@ -2,6 +2,9 @@ package com.nizamkhadijah.laundrymanagement.report
 
 import android.content.Context
 import android.net.Uri
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.ViewModelStore
 import androidx.room.Room
 import androidx.sqlite.db.SupportSQLiteDatabase
 import androidx.sqlite.db.SupportSQLiteOpenHelper
@@ -86,6 +89,8 @@ class M604ReportAndExportTest {
             .addMigrations(*AppDatabase.ALL_MIGRATIONS)
             .addCallback(AppDatabase.constraintCallback)
             .allowMainThreadQueries()
+            .setQueryExecutor { it.run() }
+            .setTransactionExecutor { it.run() }
             .build()
         coordinator = DatabaseOperationCoordinator(isMainThread = { false })
         File(context.filesDir, "exports").deleteRecursively()
@@ -739,6 +744,8 @@ class M604ReportAndExportTest {
         runTest {
             val testDispatcher = StandardTestDispatcher(testScheduler)
             Dispatchers.setMain(testDispatcher)
+            val viewModelStore = ViewModelStore()
+            var managedVm: ReportViewModel? = null
             try {
                 val bizId = "biz-vm"
                 val ownerId = "owner-vm"
@@ -764,7 +771,21 @@ class M604ReportAndExportTest {
                     ioDispatcher = testDispatcher,
                     utcTimeProvider = { fixedNowMillis }
                 )
-                val vm = ReportViewModel(reportRepo, exportRepo, sessionStore, utcTimeProvider = { fixedNowMillis })
+                val vm = ViewModelProvider(
+                    viewModelStore,
+                    object : ViewModelProvider.Factory {
+                        @Suppress("UNCHECKED_CAST")
+                        override fun <T : ViewModel> create(modelClass: Class<T>): T {
+                            return ReportViewModel(
+                                reportRepo,
+                                exportRepo,
+                                sessionStore,
+                                utcTimeProvider = { fixedNowMillis }
+                            ) as T
+                        }
+                    }
+                )[ReportViewModel::class.java]
+                managedVm = vm
 
                 vm.openReports()
                 advanceUntilIdle()
@@ -802,6 +823,9 @@ class M604ReportAndExportTest {
                 assertNull(vm.uiState.value.summary)
                 assertFalse(vm.uiState.value.wasSafExportCancelled)
             } finally {
+                managedVm?.resetForSessionChange()
+                viewModelStore.clear()
+                advanceUntilIdle()
                 Dispatchers.resetMain()
             }
         }

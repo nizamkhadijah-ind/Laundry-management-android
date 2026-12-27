@@ -160,13 +160,13 @@ internal class DebugTestLicenseViewModel(
                     }
                 }
 
+                onLicenseStateChanged()
                 _uiState.value = DebugTestLicenseUiState(
                     isLoading = false,
                     isIssuing = false,
                     snapshot = latestSnapshot,
                     feedback = nextFeedback
                 )
-                onLicenseStateChanged()
             } catch (e: CancellationException) {
                 throw e
             } catch (_: DatabaseMaintenanceInProgressException) {

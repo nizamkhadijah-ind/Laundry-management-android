@@ -99,8 +99,12 @@ import java.security.ProviderException
 import java.security.UnrecoverableEntryException
 import java.util.concurrent.atomic.AtomicLong
 import javax.crypto.spec.SecretKeySpec
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -1153,9 +1157,11 @@ class DebugTestLicenseProvisioningAndUiTest {
         Dispatchers.setMain(unconfinedDispatcher)
         val prefsFile = File(context.filesDir, "datastore/test_h2_ui_${System.nanoTime()}.preferences_pb")
         prefsFile.parentFile?.mkdirs()
+        val dataStoreScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
         TestAndroidKeyStoreHarness.withInstalledProvider {
             try {
                 val dataStore: DataStore<Preferences> = PreferenceDataStoreFactory.create(
+                    scope = dataStoreScope,
                     produceFile = { prefsFile }
                 )
                 val appProdRegistry = AppPinnedPublicKeyRegistry.fromConfiguration(BuildConfig.H2_PINNED_PUBLIC_KEYS)
@@ -1177,9 +1183,9 @@ class DebugTestLicenseProvisioningAndUiTest {
             licenseVm.refresh(bizId)
 
             val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup()
+            val composeView = ComposeView(controller.get())
             try {
                 val activity = controller.get()
-                val composeView = ComposeView(activity)
                 composeView.setContent {
                     val licenseUiState by licenseVm.uiState.collectAsState()
                     LaundryManagementTheme {
@@ -1276,6 +1282,7 @@ class DebugTestLicenseProvisioningAndUiTest {
                 Shadows.shadowOf(Looper.getMainLooper()).idle()
                 assertNull(findSemanticsNodeByTag(composeView, "developer_tools_screen"))
             } finally {
+                composeView.disposeComposition()
                 controller.pause().stop().destroy()
                 Shadows.shadowOf(Looper.getMainLooper()).idle()
             }
@@ -1283,9 +1290,10 @@ class DebugTestLicenseProvisioningAndUiTest {
             // Re-render LaundryAppShell on LAINNYA with refreshed LicenseStatusViewModel state
             // (matches OrderCreationViewModelTest.withRenderedRoot so SubcomposeLayout in MoreScreen lays out freshly)
             val refreshedController = Robolectric.buildActivity(ComponentActivity::class.java).setup()
+            val refreshedComposeView = ComposeView(refreshedController.get())
             try {
                 val activity = refreshedController.get()
-                val composeView = ComposeView(activity)
+                val composeView = refreshedComposeView
                 val updatedLicenseState = licenseVm.uiState.value
                 composeView.setContent {
                     LaundryManagementTheme {
@@ -1320,10 +1328,14 @@ class DebugTestLicenseProvisioningAndUiTest {
                 )
                 assertNotNull(findSemanticsNodeByTag(composeView, "more_license_status_infra_note"))
             } finally {
+                refreshedComposeView.disposeComposition()
                 refreshedController.pause().stop().destroy()
                 Shadows.shadowOf(Looper.getMainLooper()).idle()
             }
             } finally {
+                runBlocking {
+                    dataStoreScope.coroutineContext[Job]?.cancelAndJoin()
+                }
                 prefsFile.delete()
                 Dispatchers.setMain(testDispatcher)
             }
