@@ -58,7 +58,7 @@ Zamira Wash memiliki dua model komersial yang tidak boleh dicampur:
 4. Platform Administrator App mempertahankan tenant_id dari QR Request dan membuat centralBusinessId internal untuk record registry pusat. Setelah QR Response sah diterima, Zamira menyimpan centralBusinessId ke businesses.central_business_id; businesses.id tidak ditimpa.
 5. Pemilik menunjukkan QR Request kepada administrator untuk dipindai melalui Platform Administrator App.
 6. Platform Administrator App memvalidasi product, tenant, device, expiry, challenge, dan replay; administrator menyetujui/mendaftarkan tenant serta memilih model komersial dan entitlement.
-7. Platform Administrator App menerbitkan QR Response/lisensi bertanda tangan ECDSA P-256/SHA-256. Private key hanya berada di Android Keystore aplikasi administrator.
+7. Platform Administrator App menerbitkan QR Response/lisensi bertanda tangan ECDSA P-256/SHA-256. Untuk integrasi Laundry, response harus mengembalikan tenant_id produk tanpa perubahan dan membawa central_business_id sebagai claim bertanda tangan. Private key hanya berada di Android Keystore aplikasi administrator.
 8. Pemilik memindai QR Response di Zamira Wash. Aplikasi memverifikasi signature, key ID, product/tenant/device binding, request/challenge, entitlement, dan masa berlaku menggunakan public key tepercaya.
 9. Tenant baru aktif setelah seluruh pemeriksaan berhasil. QR Request yang belum memperoleh respons sah tetap berstatus pending dan tidak boleh memperoleh entitlement berbayar secara lokal.
 
