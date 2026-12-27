@@ -40,14 +40,35 @@ ZAMIRA WASH adalah aplikasi operasional dan manajemen laundry untuk membantu pem
 - QR pelanggan, fitur lanjutan CRM, dan otomasi kompleks bukan prasyarat MVP.
 - OCR, AI generatif, dan fitur yang tidak terkait alur operasional inti tidak termasuk.
 
-## 6. Model Bisnis dan Kredit Aplikasi
-- Satu order masuk mengonsumsi satu kredit aplikasi; kredit masuk menambah saldo.
-- Masa berlaku kredit 12 bulan sejak diterima.
-- Ketika kredit habis, aplikasi tetap dapat dibuka untuk akses data, backup/migrasi, dan penggunaan poin yang diizinkan; transaksi order baru dikunci.
-- Masa tenggang setelah kredit habis disediakan untuk backup/migrasi dan penggunaan poin.
-- Top-up kredit diperbolehkan. Saldo kredit/poin tidak boleh diedit langsung; koreksi melalui mekanisme beralasan, persetujuan yang sesuai, reversal, dan audit.
-- Pelanggan parfum dapat memperoleh fitur/reward sesuai paket; pelanggan umum berlangganan dapat memiliki kredit tanpa penukaran reward parfum. Parameter reward dapat dikonfigurasi kemudian.
-- Model produk kimia untuk kafe/restoran adalah arah jangka panjang, bukan cakupan implementasi MVP.
+## 6. Model Bisnis, Pendaftaran Tenant, dan Lisensi
+
+Zamira Wash memiliki dua model komersial yang tidak boleh dicampur:
+
+- **Laundry umum — subscription:** tenant menggunakan paket berlangganan. Setelah masa demo berakhir, entitlement operasional memerlukan langganan aktif.
+- **Laundry parfum — partner credit:** satu order baru yang berhasil disimpan mengonsumsi satu kredit mitra sesuai lot yang eligible dan aturan FEFO. Kredit ini bukan uang, deposit pelanggan, customer credit Domain D, atau saldo pembayaran.
+- **Demo:** kedua jenis tenant memperoleh masa demo 14 hari dengan akses fitur Premium. Demo dimulai setelah aktivasi lisensi demo yang sah.
+- **Grace period:** masa tenggang 30 hari setelah entitlement berakhir sesuai kebijakan produk. Selama pembatasan, data historis, backup, dan export tidak boleh dihapus atau dikunci.
+- **Parameter yang masih OPEN:** harga/nama paket, durasi dan harga langganan berbayar, rasio/top-up kredit, serta unit economics. Implementasi tidak boleh mengarang nilai tersebut.
+
+### 6.1 Pendaftaran dan aktivasi tenant
+
+1. Pemilik mendaftarkan usaha langsung di Zamira Wash dengan mengisi identitas pemilik dan usaha.
+2. Aplikasi membuat QR Request yang memuat sekurang-kurangnya product_id, tenant_id, device_id, request_id unik, challenge acak, versi protokol, dan waktu kedaluwarsa.
+3. Pemilik menunjukkan QR Request kepada administrator untuk dipindai melalui Platform Administrator App.
+4. Platform Administrator App memvalidasi product, tenant, device, expiry, challenge, dan replay; administrator menyetujui/mendaftarkan tenant serta memilih model komersial dan entitlement.
+5. Platform Administrator App menerbitkan QR Response/lisensi bertanda tangan ECDSA P-256/SHA-256. Private key hanya berada di Android Keystore aplikasi administrator.
+6. Pemilik memindai QR Response di Zamira Wash. Aplikasi memverifikasi signature, key ID, product/tenant/device binding, request/challenge, entitlement, dan masa berlaku menggunakan public key tepercaya.
+7. Tenant baru aktif setelah seluruh pemeriksaan berhasil. QR Request yang belum memperoleh respons sah tetap berstatus pending dan tidak boleh memperoleh entitlement berbayar secara lokal.
+
+QR adalah transportasi permintaan/respons, bukan bukti persetujuan dengan sendirinya. Implementasi wajib idempotent, menolak replay/expired/cross-tenant/cross-device response, dan tidak menaruh private key pada aplikasi produk. Alur QR dirancang dapat berlangsung offline; pengelolaan persetujuan dan penerbitan lisensi tetap berada pada Platform Administrator App.
+
+### 6.2 Pemisahan entitlement
+
+- SUBSCRIPTION berlaku untuk laundry umum dan divalidasi berdasarkan masa paket/langganan.
+- PARTNER_CREDIT berlaku untuk laundry parfum dan divalidasi berdasarkan lisensi/program mitra serta ketersediaan lot kredit.
+- Kedua model dapat menggunakan demo 14 hari Premium, tetapi setelah demo aturan komersialnya berbeda.
+- Status langganan tidak boleh dihitung dari saldo kredit; saldo kredit tidak boleh dihitung dari masa langganan.
+- Pemakaian satu kredit per order hanya berlaku untuk model PARTNER_CREDIT. Model SUBSCRIPTION tidak mengurangi kredit mitra per order.
 
 ## 7. Cakupan Operasional
 - Berat kilo dicatat presisi; input lokal memakai format Indonesia (contoh 2,5 kg).
