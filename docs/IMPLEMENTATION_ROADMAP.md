@@ -80,6 +80,7 @@ Uji fisik:
 - docs/05-API-CONTRACT.md Admin App menyebut model Laundry STANDARD_SUBSCRIPTION dan PERFUME_PARTNER_CREDIT, serta memisahkan subscription dari credit management.
 - Source path core/qr, feature/qrissuer, dan feature/tenants pada default branch saat audit masih berupa placeholder .gitkeep; belum ada implementasi QR issuer/tenant UI yang dapat dipakai untuk Laundry.
 - Karena itu, integrasi produksi tidak dapat dianggap selesai hanya dengan menambah scanner di Zamira Wash. Kontrak QR Laundry harus dipastikan kompatibel dengan adapter dan license issuer Admin App.
+- Ada perbedaan kontrak identitas tenant yang harus direkonsiliasi: implementasi POS saat ini membuat tenant UUID di aplikasi produk lalu mengirim tenantId pada QR Request; dokumen Admin App menyebut tenant ID dibuat oleh Admin App dan tidak boleh dikirim bebas dari UI. Untuk Zamira, jangan menimpa businesses.id atau mengarang central_business_id. M7-02 harus menetapkan apakah businesses.id menjadi client tenant reference yang dipetakan ke central_business_id, atau kontrak Admin App diubah agar menerima identitas tenant produk yang tervalidasi.
 
 #### Koreksi aturan komersial yang mengikat
 - Demo Premium 14 hari berlaku untuk kedua model setelah lisensi demo yang sah diterima.
