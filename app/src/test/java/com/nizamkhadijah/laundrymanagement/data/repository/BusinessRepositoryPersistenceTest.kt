@@ -445,11 +445,13 @@ class BusinessRepositoryPersistenceTest {
 
         val failingDao = object : BusinessDao {
             override suspend fun getPrimaryBusiness(): BusinessEntity? = error("unused")
+            override fun getPrimaryBusinessSync(): BusinessEntity? = error("unused")
             override fun getBusinessByIdSync(id: String): BusinessEntity? = error("unused")
             override fun observePrimaryBusiness(): Flow<BusinessEntity?> = error("unused")
             override suspend fun count(): Int = throw IllegalStateException("Simulasi gagal baca database")
             override suspend fun insert(business: BusinessEntity) = error("unused")
             override suspend fun update(business: BusinessEntity): Int = error("unused")
+            override fun updateRegistrationStatusToPendingSync(businessId: String, updatedAt: Long): Int = error("unused")
         }
         val failingRepository = BusinessRepositoryImpl(
             businessDao = failingDao,
@@ -481,11 +483,13 @@ class BusinessRepositoryPersistenceTest {
     fun `A_hasPrimaryBusiness propagates CancellationException without returning NotFound`() = runBlocking {
         val cancellingDao = object : BusinessDao {
             override suspend fun getPrimaryBusiness(): BusinessEntity? = error("unused")
+            override fun getPrimaryBusinessSync(): BusinessEntity? = error("unused")
             override fun getBusinessByIdSync(id: String): BusinessEntity? = error("unused")
             override fun observePrimaryBusiness(): Flow<BusinessEntity?> = error("unused")
             override suspend fun count(): Int = throw CancellationException("Coroutine cancelled")
             override suspend fun insert(business: BusinessEntity) = error("unused")
             override suspend fun update(business: BusinessEntity): Int = error("unused")
+            override fun updateRegistrationStatusToPendingSync(businessId: String, updatedAt: Long): Int = error("unused")
         }
         val cancellingRepository = BusinessRepositoryImpl(
             businessDao = cancellingDao,
@@ -778,11 +782,13 @@ class BusinessRepositoryPersistenceTest {
         val coordinator = DatabaseOperationCoordinator(isMainThread = { false })
         val failingDao = object : BusinessDao {
             override suspend fun getPrimaryBusiness(): BusinessEntity? = throw IllegalStateException("fail-get")
+            override fun getPrimaryBusinessSync(): BusinessEntity? = error("unused")
             override fun getBusinessByIdSync(id: String): BusinessEntity? = error("unused")
             override fun observePrimaryBusiness(): Flow<BusinessEntity?> = error("unused")
             override suspend fun count(): Int = throw IllegalStateException("fail-count")
             override suspend fun insert(business: BusinessEntity) = throw IllegalStateException("fail-insert")
             override suspend fun update(business: BusinessEntity): Int = throw IllegalStateException("fail-update")
+            override fun updateRegistrationStatusToPendingSync(businessId: String, updatedAt: Long): Int = error("unused")
         }
         val failingRepo = BusinessRepositoryImpl(
             businessDao = failingDao,

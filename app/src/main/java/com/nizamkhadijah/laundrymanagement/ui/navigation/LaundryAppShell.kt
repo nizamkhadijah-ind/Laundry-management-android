@@ -87,6 +87,8 @@ import com.nizamkhadijah.laundrymanagement.ui.screens.ReminderNotificationHubScr
 import com.nizamkhadijah.laundrymanagement.ui.screens.ReminderUiActions
 import com.nizamkhadijah.laundrymanagement.ui.screens.ReportScreen
 import com.nizamkhadijah.laundrymanagement.ui.screens.ServiceCatalogScreen
+import com.nizamkhadijah.laundrymanagement.ui.screens.TenantRegistrationQrScreen
+import com.nizamkhadijah.laundrymanagement.ui.screens.TenantRegistrationUiActions
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import com.nizamkhadijah.laundrymanagement.domain.model.AutoLockDurationOption
@@ -113,6 +115,7 @@ import com.nizamkhadijah.laundrymanagement.ui.viewmodel.ReminderHubTab
 import com.nizamkhadijah.laundrymanagement.ui.viewmodel.ReminderNotificationUiState
 import com.nizamkhadijah.laundrymanagement.ui.viewmodel.ReportUiState
 import com.nizamkhadijah.laundrymanagement.ui.viewmodel.ServiceCatalogUiState
+import com.nizamkhadijah.laundrymanagement.ui.viewmodel.TenantRegistrationUiState
 
 internal enum class NavigationLayoutMode {
     BOTTOM_BAR,
@@ -211,7 +214,9 @@ fun LaundryAppShell(
     reminderUiState: ReminderNotificationUiState = ReminderNotificationUiState(),
     reminderUiActions: ReminderUiActions = ReminderUiActions(),
     reportUiState: ReportUiState = ReportUiState(),
-    reportUiActions: ReportUiActions = ReportUiActions()
+    reportUiActions: ReportUiActions = ReportUiActions(),
+    tenantRegistrationUiState: TenantRegistrationUiState = TenantRegistrationUiState(),
+    tenantRegistrationUiActions: TenantRegistrationUiActions = TenantRegistrationUiActions()
 ) {
     var isSqliteDiagnosticsOpen by rememberSaveable { mutableStateOf(false) }
     var isDeveloperToolsOpen by rememberSaveable { mutableStateOf(false) }
@@ -291,6 +296,18 @@ fun LaundryAppShell(
         !isSqliteDiagnosticsVisible &&
         selectedDestination == MainDestination.LAINNYA
 
+    val isTenantRegistrationVisible = tenantRegistrationUiState.isOpen &&
+        isActiveOwner &&
+        !isReminderHubVisible &&
+        !isOnboardingProgressVisible &&
+        !isServiceCatalogVisible &&
+        !isEmployeeManagementVisible &&
+        !isBackupRestoreVisible &&
+        !isReportVisible &&
+        !isSqliteDiagnosticsVisible &&
+        !isDeveloperToolsVisible &&
+        selectedDestination == MainDestination.LAINNYA
+
     BackHandler(
         enabled = selectedDestination != MainDestination.BERANDA &&
             !isOrderCreationVisible &&
@@ -302,7 +319,8 @@ fun LaundryAppShell(
             !isOnboardingProgressVisible &&
             !isReminderHubVisible &&
             !isSqliteDiagnosticsVisible &&
-            !isDeveloperToolsVisible
+            !isDeveloperToolsVisible &&
+            !isTenantRegistrationVisible
     ) {
         onUserInteraction()
         onSelectDestination(MainDestination.BERANDA)
@@ -338,6 +356,9 @@ fun LaundryAppShell(
             }
             if (dest != MainDestination.LAINNYA && isDeveloperToolsOpen) {
                 isDeveloperToolsOpen = false
+            }
+            if (dest != MainDestination.LAINNYA && tenantRegistrationUiState.isOpen) {
+                tenantRegistrationUiActions.onCloseScreen()
             }
             onSelectDestination(dest)
         }
@@ -591,6 +612,8 @@ fun LaundryAppShell(
                         reminderUiActions = reminderUiActions,
                         reportUiState = reportUiState,
                         reportUiActions = reportUiActions,
+                        tenantRegistrationUiState = tenantRegistrationUiState,
+                        tenantRegistrationUiActions = tenantRegistrationUiActions,
                         onUserInteraction = onUserInteraction,
                         modifier = Modifier
                             .fillMaxSize()
@@ -718,6 +741,8 @@ fun LaundryAppShell(
                             reminderUiActions = reminderUiActions,
                             reportUiState = reportUiState,
                             reportUiActions = reportUiActions,
+                            tenantRegistrationUiState = tenantRegistrationUiState,
+                            tenantRegistrationUiActions = tenantRegistrationUiActions,
                             onUserInteraction = onUserInteraction,
                             modifier = Modifier
                                 .fillMaxSize()
@@ -846,6 +871,8 @@ fun LaundryAppShell(
                             reminderUiActions = reminderUiActions,
                             reportUiState = reportUiState,
                             reportUiActions = reportUiActions,
+                            tenantRegistrationUiState = tenantRegistrationUiState,
+                            tenantRegistrationUiActions = tenantRegistrationUiActions,
                             onUserInteraction = onUserInteraction,
                             modifier = Modifier
                                 .fillMaxSize()
@@ -1178,6 +1205,8 @@ private fun DestinationContentHost(
     reminderUiActions: ReminderUiActions = ReminderUiActions(),
     reportUiState: ReportUiState = ReportUiState(),
     reportUiActions: ReportUiActions = ReportUiActions(),
+    tenantRegistrationUiState: TenantRegistrationUiState = TenantRegistrationUiState(),
+    tenantRegistrationUiActions: TenantRegistrationUiActions = TenantRegistrationUiActions(),
     onUserInteraction: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -1484,6 +1513,15 @@ private fun DestinationContentHost(
                         onUserInteraction = onUserInteraction,
                         databaseOperationCoordinatorProvider = databaseOperationCoordinatorProvider
                     )
+                } else if (tenantRegistrationUiState.isOpen && isActiveOwner) {
+                    TenantRegistrationQrScreen(
+                        uiState = tenantRegistrationUiState,
+                        onCreateRequest = tenantRegistrationUiActions.onCreateRequest,
+                        onRegenerateExpiredRequest = tenantRegistrationUiActions.onRegenerateExpiredRequest,
+                        onRefreshExpiry = tenantRegistrationUiActions.onRefreshExpiry,
+                        onClose = tenantRegistrationUiActions.onCloseScreen,
+                        onUserInteraction = onUserInteraction
+                    )
                 } else {
                     MoreScreen(
                         activeUser = activeUser,
@@ -1517,7 +1555,11 @@ private fun DestinationContentHost(
                         },
                         unreadNotificationCount = reminderUiState.unreadNotificationCount,
                         onOpenSqliteDiagnostics = onOpenSqliteDiagnostics,
-                        onOpenDeveloperTools = onOpenDeveloperTools
+                        onOpenDeveloperTools = onOpenDeveloperTools,
+                        onOpenTenantRegistration = {
+                            onUserInteraction()
+                            tenantRegistrationUiActions.onOpenScreen()
+                        }
                     )
                 }
             }

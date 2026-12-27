@@ -24,6 +24,7 @@ import androidx.compose.material.icons.outlined.Checklist
 import androidx.compose.material.icons.outlined.Inventory2
 import androidx.compose.material.icons.outlined.LocalOffer
 import androidx.compose.material.icons.outlined.NotificationsActive
+import androidx.compose.material.icons.outlined.QrCode2
 import androidx.compose.material.icons.outlined.Storefront
 import androidx.compose.material.icons.outlined.VerifiedUser
 import androidx.compose.material.icons.outlined.ExpandLess
@@ -104,6 +105,7 @@ fun MoreScreen(
     unreadNotificationCount: Int = 0,
     onOpenSqliteDiagnostics: () -> Unit = {},
     onOpenDeveloperTools: () -> Unit = {},
+    onOpenTenantRegistration: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val isActiveOwner = activeUser?.role == UserRole.OWNER && activeUser.status == UserStatus.ACTIVE
@@ -200,7 +202,11 @@ fun MoreScreen(
                                 onSelectBackgroundAutoLock = onSelectBackgroundAutoLock
                             )
                             TeamPartnerModuleGroup()
-                            LocalLicenseStatusGroup(licenseUiState = licenseUiState)
+                            LocalLicenseStatusGroup(
+                                licenseUiState = licenseUiState,
+                                isActiveOwner = isActiveOwner,
+                                onOpenTenantRegistration = onOpenTenantRegistration
+                            )
                             BusinessSettingsGroup()
                         }
                     }
@@ -259,7 +265,11 @@ fun MoreScreen(
                 }
 
                 item(key = "local_license_status_group") {
-                    LocalLicenseStatusGroup(licenseUiState = licenseUiState)
+                    LocalLicenseStatusGroup(
+                        licenseUiState = licenseUiState,
+                        isActiveOwner = isActiveOwner,
+                        onOpenTenantRegistration = onOpenTenantRegistration
+                    )
                 }
 
                 item(key = "business_settings_group") {
@@ -1275,7 +1285,9 @@ private fun AppInfoCard() {
 
 @Composable
 private fun LocalLicenseStatusGroup(
-    licenseUiState: LocalLicenseUiState
+    licenseUiState: LocalLicenseUiState,
+    isActiveOwner: Boolean,
+    onOpenTenantRegistration: () -> Unit
 ) {
     val snapshot = licenseUiState.snapshot
     val category = snapshot?.statusCategory ?: H2LocalLicenseStatusCategory.NOT_AVAILABLE
@@ -1432,6 +1444,27 @@ private fun LocalLicenseStatusGroup(
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
+                        )
+                    }
+                }
+
+                if (isActiveOwner) {
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                    FilledTonalButton(
+                        onClick = onOpenTenantRegistration,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                            .testTag("more_open_tenant_registration_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.QrCode2,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.size(8.dp))
+                        Text(
+                            text = stringResource(R.string.more_license_open_registration_cta)
                         )
                     }
                 }

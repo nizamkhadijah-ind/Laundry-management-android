@@ -1370,4 +1370,35 @@
     <string name="receipt_printer_empty_hint">Pastikan printer thermal sudah dipasangkan (paired) di Pengaturan Bluetooth perangkat Android.</string>
     <string name="receipt_printer_print_cta">Cetak</string>
     <string name="receipt_printer_permission_denied">Izin Bluetooth diperlukan untuk menampilkan dan mencetak ke printer thermal.</string>
+
+    <!-- M7-03 QR Tenant Registration Request -->
+    <string name="more_license_open_registration_cta">Registrasi Perangkat (QR)</string>
+    <string name="tenant_reg_title">Registrasi Tenant (QR)</string>
+    <string name="tenant_reg_subtitle">Permintaan pendaftaran bisnis ke aplikasi pusat</string>
+    <string name="tenant_reg_back_cd">Kembali ke pengaturan lainnya</string>
+    <string name="tenant_reg_loading">Memuat status registrasi tenant…</string>
+    <string name="tenant_reg_working">Memproses permintaan QR…</string>
+    <string name="tenant_reg_status_label">Status Registrasi</string>
+    <string name="tenant_reg_status_local_only">Lokal Saja</string>
+    <string name="tenant_reg_status_pending">Menunggu Verifikasi</string>
+    <string name="tenant_reg_status_verified">Terverifikasi</string>
+    <string name="tenant_reg_status_rejected">Ditolak</string>
+    <string name="tenant_reg_status_unknown">Belum Dimuat</string>
+    <string name="tenant_reg_tenant_id_label">Tenant ID (Lokal Stabil)</string>
+    <string name="tenant_reg_device_id_label">Device ID Protokol</string>
+    <string name="tenant_reg_expiry_label">Berlaku Hingga</string>
+    <string name="tenant_reg_qr_instruction">Tunjukkan QR ini ke Admin App Zamira untuk proses verifikasi. QR bersifat tidak bertanda tangan dan belum memverifikasi tenant.</string>
+    <string name="tenant_reg_qr_image_cd">Kode QR permintaan registrasi tenant</string>
+    <string name="tenant_reg_unsigned_notice">Permintaan QR ini belum ditandatangani (unsigned) dan tidak boleh dianggap sebagai bukti verifikasi maupun lisensi aktif.</string>
+    <string name="tenant_reg_unsigned_notice_cd">Informasi keamanan QR</string>
+    <string name="tenant_reg_empty_title">Belum Ada QR Registrasi Aktif</string>
+    <string name="tenant_reg_empty_desc">Buat QR permintaan registrasi agar bisnis dan perangkat ini dapat didaftarkan melalui Admin App.</string>
+    <string name="tenant_reg_create_cta">Buat QR Registrasi</string>
+    <string name="tenant_reg_expired_title">QR Registrasi Kedaluwarsa</string>
+    <string name="tenant_reg_expired_desc">Masa berlaku permintaan QR selama 10 menit telah habis. Buat QR baru untuk melanjutkan pendaftaran tanpa menghapus riwayat lama.</string>
+    <string name="tenant_reg_regenerate_cta">Buat Ulang QR Registrasi</string>
+    <string name="tenant_reg_verified_title">Tenant Sudah Terverifikasi</string>
+    <string name="tenant_reg_verified_desc">Bisnis ini sudah berstatus terverifikasi sehingga tidak memerlukan QR registrasi baru.</string>
+    <string name="tenant_reg_error_cd">Kesalahan registrasi tenant</string>
+    <string name="tenant_reg_conflict_cd">Konflik perangkat utama</string>
 </resources>

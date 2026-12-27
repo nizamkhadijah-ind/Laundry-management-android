@@ -144,6 +144,8 @@ import com.nizamkhadijah.laundrymanagement.domain.security.AppLockCoordinator
 import com.nizamkhadijah.laundrymanagement.domain.security.DataStoreInstallationIdentityStore
 import com.nizamkhadijah.laundrymanagement.domain.security.InstallationIdentityStore
 import com.nizamkhadijah.laundrymanagement.domain.security.PinHasher
+import com.nizamkhadijah.laundrymanagement.data.repository.TenantRegistrationRepositoryImpl
+import com.nizamkhadijah.laundrymanagement.domain.repository.TenantRegistrationRepository
 import com.nizamkhadijah.laundrymanagement.domain.security.ProcessAuthSessionStore
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.CoroutineDispatcher
@@ -276,6 +278,14 @@ class AppContainer(
 
     val deviceRepository: DeviceRepository by lazy {
         DeviceRepositoryImpl(
+            database = database,
+            installationIdentityStore = installationIdentityStore,
+            databaseOperationCoordinator = databaseOperationCoordinator
+        )
+    }
+
+    val tenantRegistrationRepository: TenantRegistrationRepository by lazy {
+        TenantRegistrationRepositoryImpl(
             database = database,
             installationIdentityStore = installationIdentityStore,
             databaseOperationCoordinator = databaseOperationCoordinator

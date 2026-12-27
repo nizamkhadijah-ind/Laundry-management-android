@@ -83,6 +83,7 @@ import com.nizamkhadijah.laundrymanagement.data.local.dao.ReminderRuleDao
 import com.nizamkhadijah.laundrymanagement.data.local.dao.ReportReadDao
 import com.nizamkhadijah.laundrymanagement.data.local.dao.TaskDao
 import com.nizamkhadijah.laundrymanagement.data.local.dao.TaskAssigneeDao
+import com.nizamkhadijah.laundrymanagement.data.local.dao.TenantRegistrationRequestDao
 import com.nizamkhadijah.laundrymanagement.data.local.entity.AccountAdjustmentEntity
 import com.nizamkhadijah.laundrymanagement.data.local.entity.AccountTransactionEntity
 import com.nizamkhadijah.laundrymanagement.data.local.entity.AccountTransferEntity
@@ -165,6 +166,7 @@ import com.nizamkhadijah.laundrymanagement.data.local.entity.UserPermissionEntit
 import com.nizamkhadijah.laundrymanagement.data.local.entity.UserSessionEntity
 import com.nizamkhadijah.laundrymanagement.data.local.entity.ExportJobEntity
 import com.nizamkhadijah.laundrymanagement.data.local.entity.DataExportFileEntity
+import com.nizamkhadijah.laundrymanagement.data.local.entity.TenantRegistrationRequestEntity
 
 @Database(
     entities = [
@@ -249,9 +251,10 @@ import com.nizamkhadijah.laundrymanagement.data.local.entity.DataExportFileEntit
         MessageTemplateEntity::class,
         CommunicationLogEntity::class,
         ExportJobEntity::class,
-        DataExportFileEntity::class
+        DataExportFileEntity::class,
+        TenantRegistrationRequestEntity::class
     ],
-    version = 17,
+    version = 18,
     exportSchema = true
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -358,10 +361,11 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun ownerFundingDao(): OwnerFundingDao
     abstract fun cashCountDao(): CashCountDao
     abstract fun financeLedgerDao(): FinanceLedgerDao
+    abstract fun tenantRegistrationRequestDao(): TenantRegistrationRequestDao
 
     companion object {
         const val DATABASE_NAME = "zamira_wash_local.db"
-        const val DATABASE_VERSION = 17
+        const val DATABASE_VERSION = 18
 
         private inline fun runLoggedMigration(
             fromVersion: Int,
@@ -862,6 +866,12 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_17_18 = object : Migration(17, 18) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                migrate17To18(db = db)
+            }
+        }
+
         internal fun migrate15To16(
             db: SupportSQLiteDatabase,
             midMigrationHook: ((SupportSQLiteDatabase) -> Unit)? = null
@@ -912,6 +922,35 @@ abstract class AppDatabase : RoomDatabase() {
                 installConstraintTriggers(db)
 
                 assertForeignKeyCheckClean(db, "pasca migrasi v16 -> v17")
+                if (ownTransaction) {
+                    db.setTransactionSuccessful()
+                }
+            } finally {
+                if (ownTransaction) {
+                    db.endTransaction()
+                }
+            }
+        }
+
+        internal fun migrate17To18(
+            db: SupportSQLiteDatabase,
+            midMigrationHook: ((SupportSQLiteDatabase) -> Unit)? = null
+        ) = runLoggedMigration(17, 18, db) {
+            if (!db.inTransaction()) {
+                db.setForeignKeyConstraintsEnabled(true)
+            }
+            val ownTransaction = !db.inTransaction()
+            if (ownTransaction) {
+                db.beginTransaction()
+            }
+            try {
+                assertForeignKeyCheckClean(db, "preflight migrasi v17 -> v18")
+
+                TenantRegistrationDatabaseContract.execCreateTablesAndIndexes17To18(db)
+                midMigrationHook?.invoke(db)
+                installConstraintTriggers(db)
+
+                assertForeignKeyCheckClean(db, "pasca migrasi v17 -> v18")
                 if (ownTransaction) {
                     db.setTransactionSuccessful()
                 }
@@ -1450,7 +1489,8 @@ abstract class AppDatabase : RoomDatabase() {
             DomainGDatabaseContract.canonicalTriggerSpecs +
             DomainHAndEM3DatabaseContract.canonicalTriggerSpecs +
             DomainCDatabaseContract.canonicalTriggerSpecs +
-            DomainDDatabaseContract.canonicalTriggerSpecs
+            DomainDDatabaseContract.canonicalTriggerSpecs +
+            TenantRegistrationDatabaseContract.canonicalTriggerSpecs
 
         private val canonicalTriggerSpecsLegacyG3: List<ManagedTriggerSpec> =
             canonicalTriggerSpecs.filterNot {
@@ -1463,7 +1503,8 @@ abstract class AppDatabase : RoomDatabase() {
                 DomainGDatabaseContract.canonicalPartialIndexSpecs +
                 DomainHAndEM3DatabaseContract.canonicalPartialIndexSpecs +
                 DomainCDatabaseContract.canonicalPartialIndexSpecs +
-                DomainDDatabaseContract.canonicalPartialIndexSpecs
+                DomainDDatabaseContract.canonicalPartialIndexSpecs +
+                TenantRegistrationDatabaseContract.canonicalPartialIndexSpecs
 
         internal fun canonicalTriggerSpecs(useV14G3Allowlist: Boolean = true): List<ManagedTriggerSpec> =
             if (useV14G3Allowlist) canonicalTriggerSpecs else canonicalTriggerSpecsLegacyG3
@@ -1803,7 +1844,8 @@ abstract class AppDatabase : RoomDatabase() {
             MIGRATION_13_14,
             MIGRATION_14_15,
             MIGRATION_15_16,
-            MIGRATION_16_17
+            MIGRATION_16_17,
+            MIGRATION_17_18
         )
 
         @Volatile

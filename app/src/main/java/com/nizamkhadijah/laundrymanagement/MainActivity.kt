@@ -48,8 +48,10 @@ import com.nizamkhadijah.laundrymanagement.ui.viewmodel.ReceiptViewModel
 import com.nizamkhadijah.laundrymanagement.ui.viewmodel.ReminderNotificationViewModel
 import com.nizamkhadijah.laundrymanagement.ui.viewmodel.ReminderNotificationViewModelFactory
 import com.nizamkhadijah.laundrymanagement.ui.viewmodel.ReportViewModel
+import com.nizamkhadijah.laundrymanagement.ui.screens.TenantRegistrationUiActions
 import com.nizamkhadijah.laundrymanagement.ui.viewmodel.ServiceCatalogViewModel
 import com.nizamkhadijah.laundrymanagement.ui.viewmodel.StartupUiState
+import com.nizamkhadijah.laundrymanagement.ui.viewmodel.TenantRegistrationViewModel
 
 class MainActivity : ComponentActivity() {
 
@@ -138,6 +140,10 @@ class MainActivity : ComponentActivity() {
     private val licenseStatusViewModel: LicenseStatusViewModel by viewModels {
         val container = (application as ZamiraWashApplication).appContainer
         LicenseStatusViewModel.Factory { container.h2LicenseProvisioningService }
+    }
+    private val tenantRegistrationViewModel: TenantRegistrationViewModel by viewModels {
+        val container = (application as ZamiraWashApplication).appContainer
+        TenantRegistrationViewModel.Factory { container.tenantRegistrationRepository }
     }
     private val financeViewModel: FinanceViewModel by viewModels {
         val container = (application as ZamiraWashApplication).appContainer
@@ -252,6 +258,7 @@ class MainActivity : ComponentActivity() {
             val selectedOrderFilter by appShellViewModel.selectedOrderFilter.collectAsStateWithLifecycle()
             val customerSearchQuery by appShellViewModel.customerSearchQuery.collectAsStateWithLifecycle()
             val licenseUiState by licenseStatusViewModel.uiState.collectAsStateWithLifecycle()
+            val tenantRegistrationUiState by tenantRegistrationViewModel.uiState.collectAsStateWithLifecycle()
             val financeUiState by financeViewModel.uiState.collectAsStateWithLifecycle()
             val receiptUiState by receiptViewModel.uiState.collectAsStateWithLifecycle()
             val orderExtendedPaymentUiState by orderExtendedPaymentViewModel.uiState.collectAsStateWithLifecycle()
@@ -285,6 +292,7 @@ class MainActivity : ComponentActivity() {
                 reminderNotificationViewModel.bindSession(ready?.activeUser)
                 reportViewModel.resetForSessionChange()
                 licenseStatusViewModel.resetForSessionChange()
+                tenantRegistrationViewModel.resetForSessionChange()
                 ready?.let {
                     licenseStatusViewModel.refresh(it.business.id)
                     zamiraApp.appContainer.scheduleResumeQueuedExportsAfterLogin()
@@ -1288,6 +1296,30 @@ class MainActivity : ComponentActivity() {
                                         reportViewModel.requestExport(type, format)
                                     },
                                     onDismissFeedback = reportViewModel::dismissFeedback
+                                )
+                            },
+                            tenantRegistrationUiState = tenantRegistrationUiState,
+                            tenantRegistrationUiActions = remember(activeSessionUserKey) {
+                                TenantRegistrationUiActions(
+                                    onOpenScreen = {
+                                        onboardingViewModel.onUserInteraction()
+                                        tenantRegistrationViewModel.openScreen()
+                                    },
+                                    onCloseScreen = {
+                                        onboardingViewModel.onUserInteraction()
+                                        tenantRegistrationViewModel.closeScreen()
+                                    },
+                                    onCreateRequest = {
+                                        onboardingViewModel.onUserInteraction()
+                                        tenantRegistrationViewModel.createRequest()
+                                    },
+                                    onRegenerateExpiredRequest = {
+                                        onboardingViewModel.onUserInteraction()
+                                        tenantRegistrationViewModel.regenerateExpiredRequest()
+                                    },
+                                    onRefreshExpiry = {
+                                        tenantRegistrationViewModel.refreshExpiry()
+                                    }
                                 )
                             }
                         )

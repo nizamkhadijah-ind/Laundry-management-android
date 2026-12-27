@@ -146,9 +146,9 @@ class M604ReportAndExportTest {
             val migDb = migratedRoom.openHelper.writableDatabase
             val freshDb = freshRoom.openHelper.writableDatabase
 
-            assertEquals(17, AppDatabase.DATABASE_VERSION)
-            assertEquals(17, migDb.version)
-            assertEquals(17, freshDb.version)
+            assertTrue(AppDatabase.DATABASE_VERSION >= 17)
+            assertEquals(AppDatabase.DATABASE_VERSION, migDb.version)
+            assertEquals(AppDatabase.DATABASE_VERSION, freshDb.version)
 
             migDb.query("SELECT business_name FROM businesses WHERE id = 'biz-m17'").use { c ->
                 assertTrue(c.moveToFirst())

@@ -15,6 +15,9 @@ interface BusinessDao {
     @Query("SELECT * FROM businesses ORDER BY created_at ASC LIMIT 1")
     suspend fun getPrimaryBusiness(): BusinessEntity?
 
+    @Query("SELECT * FROM businesses ORDER BY created_at ASC LIMIT 1")
+    fun getPrimaryBusinessSync(): BusinessEntity?
+
     @Query("SELECT * FROM businesses WHERE id = :id LIMIT 1")
     fun getBusinessByIdSync(id: String): BusinessEntity?
 
@@ -29,6 +32,17 @@ interface BusinessDao {
 
     @Update
     suspend fun update(business: BusinessEntity): Int
+
+    @Query(
+        """
+        UPDATE businesses
+        SET registration_status = 'PENDING',
+            updated_at = :updatedAt
+        WHERE id = :businessId
+          AND registration_status != 'VERIFIED'
+        """
+    )
+    fun updateRegistrationStatusToPendingSync(businessId: String, updatedAt: Long): Int
 
     @Transaction
     suspend fun insertIfEmpty(business: BusinessEntity): Boolean {
