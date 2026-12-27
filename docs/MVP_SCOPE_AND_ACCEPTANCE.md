@@ -73,3 +73,9 @@ Bukti minimal: commit/diff yang dapat diperiksa; hasil build/test aktual bila re
 ## Addendum scope loyalty — DEC-147/148 (14 Desember 2026)
 
 Customer/partner point earning dan redemption ditunda dari rilis MVP awal ke milestone Domain E setelah MVP (DEC-147). Point earning dari credit-to-perfume exchange juga ditunda (DEC-148). Karena itu fitur loyalty tidak menjadi acceptance atau release blocker M0–M6 awal dan tidak boleh ditambahkan ke M4. Kapabilitas jangka panjang tetap tercatat; formula, eligibility, expiry, reversal, approval, dan idempotency harus diputuskan sebelum milestone Domain E loyalty.
+
+
+## Addendum — Batas MVP vs Pendaftaran Tenant (DEC-167)
+
+M0–M6 tetap merupakan MVP operasional lokal dan tidak dibuka ulang hanya karena pendaftaran tenant belum tersedia. Pendaftaran mandiri, verifikasi Platform Administrator App, QR Request/Response, aktivasi lisensi, subscription komersial, dan lifecycle entitlement dikelompokkan sebagai **M7 POST-MVP**. Kedua model bisnis tetap menjadi requirement produk: laundry umum memakai subscription; laundry parfum memakai partner credit per order. Keduanya memperoleh demo 14 hari Premium dan grace period 30 hari setelah entitlement berakhir. M7 harus mengaudit dan menggunakan ulang fondasi businesses, device, H2 license cache, dan E11–E15 bila sesuai; tidak boleh menduplikasi tenant/license/credit ledger. Lihat DEC-167 dan IMPLEMENTATION_ROADMAP.md M7.
+
