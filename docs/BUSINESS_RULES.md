@@ -292,3 +292,18 @@ Aturan earning poin pelanggan/mitra dan redemption pada bagian sebelumnya merupa
 - M5-C tetap bagian Keuangan MVP: piutang, deposit, saldo titipan, kredit, refund, dan transfer saldo pelanggan.
 - M5-D tetap bagian Keuangan MVP: multi-akun, expense, transfer rekening, adjustment, modal/pinjaman pemilik, dan kas kecil.
 - Pembagian milestone mengatur urutan implementasi, bukan penghapusan atau pemindahan scope keluar MVP.
+
+
+## Pendaftaran Tenant dan Entitlement Komersial — DEC-167
+
+1. Pendaftaran tenant dimulai oleh pemilik di Zamira Wash; pendaftaran lokal menghasilkan status pending, bukan aktivasi otomatis.
+2. QR Request sekurang-kurangnya mengikat product_id, tenant_id, device_id, request_id unik, challenge acak, protocol_version, dan expiry.
+3. Hanya Platform Administrator App yang berwenang memvalidasi permintaan, mendaftarkan/menyetujui tenant, menetapkan model komersial/entitlement, dan menerbitkan QR Response/lisensi bertanda tangan ECDSA P-256/SHA-256.
+4. Zamira Wash wajib memverifikasi signature, key ID, product/tenant/device binding, request/challenge, entitlement, expiry, dan replay sebelum mengaktifkan tenant. Kegagalan validasi tidak boleh mengubah lisensi sah yang tersimpan.
+5. Private signing key tidak boleh berada pada Zamira Wash atau repository; aplikasi produk hanya memegang public key tepercaya.
+6. Kedua model memperoleh demo 14 hari dengan akses Premium. Sesudah demo, laundry umum menggunakan subscription; laundry parfum menggunakan partner credit per order sesuai lot/FEFO.
+7. Subscription dan partner credit adalah entitlement berbeda. Subscription tidak mengurangi partner credit per order; partner credit tidak boleh diperlakukan sebagai masa langganan atau uang pelanggan.
+8. Grace period 30 hari setelah entitlement berakhir. Pembatasan operasional tidak boleh menghapus/mengunci data historis, backup, atau export.
+9. Harga/durasi paket subscription, rasio/top-up partner credit, dan unit economics masih OPEN; implementasi tidak boleh menetapkan angka sendiri.
+10. Registrasi/aktivasi offline dapat menggunakan QR request-response, tetapi status pending tidak pernah menjadi entitlement aktif sebelum QR Response yang sah diverifikasi.
+
