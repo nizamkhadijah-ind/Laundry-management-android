@@ -303,7 +303,7 @@ Aturan earning poin pelanggan/mitra dan redemption pada bagian sebelumnya merupa
 5. Private signing key tidak boleh berada pada Zamira Wash atau repository; aplikasi produk hanya memegang public key tepercaya.
 6. Kedua model memperoleh demo 14 hari dengan akses Premium. Sesudah demo, laundry umum menggunakan subscription; laundry parfum menggunakan partner credit per order sesuai lot/FEFO.
 7. Subscription dan partner credit adalah entitlement berbeda. Subscription tidak mengurangi partner credit per order; partner credit tidak boleh diperlakukan sebagai masa langganan atau uang pelanggan.
-8. Grace period 30 hari setelah langganan berbayar berakhir atau saldo kredit mitra habis/tidak lagi eligible; berakhirnya demo 14 hari bukan pemicu grace period. Pembatasan operasional tidak boleh menghapus/mengunci data historis, backup, atau export.
+8. Grace period 30 hari hanya berlaku setelah langganan berbayar laundry umum berakhir; berakhirnya demo 14 hari bukan pemicu grace period. Laundry parfum tidak memiliki grace period saldo kredit: order baru dikunci saat tidak ada kredit lot eligible, sedangkan data dan backup tetap tersedia. Pembatasan operasional tidak boleh menghapus/mengunci data historis, backup, atau export.
 9. Harga/durasi paket subscription, rasio/top-up partner credit, dan unit economics masih OPEN; implementasi tidak boleh menetapkan angka sendiri.
 10. Registrasi/aktivasi offline dapat menggunakan QR request-response, tetapi status pending tidak pernah menjadi entitlement aktif sebelum QR Response yang sah diverifikasi.
 
