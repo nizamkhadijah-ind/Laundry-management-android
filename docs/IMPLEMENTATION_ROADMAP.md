@@ -553,7 +553,7 @@ Status implementasi dan verifikasi lokal pada Room schema **v17** (tidak diubah)
 - Zamira Wash memindai QR Response dan memvalidasi signature, key ID, product/tenant/device binding, request/challenge, entitlement, dan masa berlaku. Status pending tidak boleh dianggap aktif.
 - Demo 14 hari dengan akses Premium berlaku untuk laundry umum dan laundry parfum.
 - Setelah demo: laundry umum menggunakan subscription; laundry parfum menggunakan partner credit per order (satu kredit untuk satu order berhasil, mengikuti lot/FEFO dan ledger yang telah ada).
-- Grace period 30 hari setelah langganan berbayar berakhir atau saldo kredit mitra habis/tidak lagi eligible; berakhirnya demo 14 hari bukan pemicu grace period; data, histori, backup, dan export tidak boleh dihapus/diblokir.
+- Grace period 30 hari hanya berlaku setelah langganan berbayar laundry umum berakhir; berakhirnya demo 14 hari bukan pemicu grace period. Laundry parfum tidak memiliki grace period saldo kredit: order baru dikunci saat tidak ada kredit lot eligible, sedangkan data dan backup tetap tersedia; data, histori, backup, dan export tidak boleh dihapus/diblokir.
 - Harga paket, harga/durasi subscription berbayar, rasio/top-up kredit, dan unit economics tetap OPEN. Jangan membuat angka atau kebijakan default tanpa keputusan pengguna.
 
 ### Urutan sub-milestone
@@ -584,6 +584,6 @@ Status implementasi dan verifikasi lokal pada Room schema **v17** (tidak diubah)
 - QR Request kedaluwarsa, dipindai dua kali, dan dipindai pada produk/perangkat salah.
 - QR Response valid, rusak, signature salah, replay, expired, serta terikat ke tenant/perangkat lain.
 - Aktivasi demo 14 hari dan batas hari ke-14/15.
-- Subscription expired + grace 30 hari; partner-credit habis + grace; backup/export tetap dapat dilakukan.
+- Subscription laundry umum expired + grace 30 hari; partner-credit laundry parfum habis tanpa grace (order baru terkunci); backup/export tetap dapat dilakukan.
 - Offline, restart perangkat, jam perangkat berubah, dan retry/double tap.
 
