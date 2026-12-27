@@ -553,7 +553,7 @@ Status implementasi dan verifikasi lokal pada Room schema **v17** (tidak diubah)
 - Zamira Wash memindai QR Response dan memvalidasi signature, key ID, product/tenant/device binding, request/challenge, entitlement, dan masa berlaku. Status pending tidak boleh dianggap aktif.
 - Demo 14 hari dengan akses Premium berlaku untuk laundry umum dan laundry parfum.
 - Setelah demo: laundry umum menggunakan subscription; laundry parfum menggunakan partner credit per order (satu kredit untuk satu order berhasil, mengikuti lot/FEFO dan ledger yang telah ada).
-- Grace period 30 hari setelah entitlement berakhir; data, histori, backup, dan export tidak boleh dihapus/diblokir.
+- Grace period 30 hari setelah langganan berbayar berakhir atau saldo kredit mitra habis/tidak lagi eligible; berakhirnya demo 14 hari bukan pemicu grace period; data, histori, backup, dan export tidak boleh dihapus/diblokir.
 - Harga paket, harga/durasi subscription berbayar, rasio/top-up kredit, dan unit economics tetap OPEN. Jangan membuat angka atau kebijakan default tanpa keputusan pengguna.
 
 ### Urutan sub-milestone
