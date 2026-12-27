@@ -673,7 +673,7 @@ class DomainGMigration13To14Test {
 
                 val migPartials = readPartialIndices(migSql)
                 val freshPartials = readPartialIndices(freshSql)
-                assertEquals(AppDatabase.canonicalPartialIndexSpecs().size, migPartials.size)
+                assertEquals(HistoricalV14AppDatabase.canonicalPartialIndexSpecsV14().size, migPartials.size)
                 assertEquals(freshPartials, migPartials)
                 assertTrue(migPartials.containsKey("ux_receipt_template_default_active"))
 
