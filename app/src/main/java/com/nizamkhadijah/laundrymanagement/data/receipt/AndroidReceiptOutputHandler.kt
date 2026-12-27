@@ -28,7 +28,9 @@ import java.io.FileOutputStream
 import java.io.IOException
 import java.net.URLEncoder
 import java.nio.charset.StandardCharsets
+import java.security.MessageDigest
 import java.util.UUID
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -43,14 +45,29 @@ import kotlinx.coroutines.withContext
  * - Thermal Printer: discovers paired Bluetooth devices (using `BLUETOOTH_CONNECT` on API 31+)
  *   and sends ESC/POS commands over standard RFCOMM SPP UUID.
  */
-class AndroidReceiptOutputHandler(
+class AndroidReceiptOutputHandler internal constructor(
     private val context: Context,
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
     private val launcher: (Intent) -> Unit = { intent ->
         intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         context.startActivity(intent)
-    }
+    },
+    private val pdfFileWriter: ((ReceiptDocument, File) -> Unit)? = null
 ) : ReceiptOutputHandler {
+
+    constructor(
+        context: Context,
+        ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
+        launcher: (Intent) -> Unit = { intent ->
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            context.startActivity(intent)
+        }
+    ) : this(
+        context = context,
+        ioDispatcher = ioDispatcher,
+        launcher = launcher,
+        pdfFileWriter = null
+    )
 
     override suspend fun dispatch(
         channel: ReceiptOutputChannel,
@@ -95,12 +112,26 @@ class AndroidReceiptOutputHandler(
      * Renders the immutable receipt snapshot to a thermal-width PDF in `cacheDir/receipts/`.
      */
     fun renderPdfToFile(document: ReceiptDocument): File {
+        val targetFile = resolvePdfOutputFile(document)
+        val writer = pdfFileWriter
+        if (writer != null) {
+            writer(document, targetFile)
+            return targetFile
+        }
+        writePdfDocument(document, targetFile)
+        return targetFile
+    }
+
+    private fun resolvePdfOutputFile(document: ReceiptDocument): File {
         val receiptsDir = File(context.cacheDir, RECEIPTS_CACHE_SUBDIR).apply { mkdirs() }
-        val safeDocNo = document.documentNumber
-            .replace(Regex("[^A-Za-z0-9_-]"), "_")
-            .take(64)
-            .ifBlank { "receipt_${document.id.take(8)}" }
-        val targetFile = File(receiptsDir, "$safeDocNo.pdf")
+        val targetFile = File(receiptsDir, buildPdfFileName(document))
+        check(targetFile.canonicalFile.parentFile == receiptsDir.canonicalFile) {
+            "Path file PDF berada di luar direktori cache receipts."
+        }
+        return targetFile
+    }
+
+    private fun writePdfDocument(document: ReceiptDocument, targetFile: File) {
 
         val lines = ReceiptTextFormatter.buildPlainTextLines(document)
         val paperWidth = document.parsedSnapshot.templateConfig.paperWidth
@@ -152,13 +183,40 @@ class AndroidReceiptOutputHandler(
         } finally {
             pdfDocument.close()
         }
-        return targetFile
+    }
+
+    private fun buildPdfFileName(document: ReceiptDocument): String {
+        val safeDocNo = sanitizeFileNameComponent(document.documentNumber, maxLength = 48)
+            .ifBlank { "receipt" }
+        val safeDocId = sanitizeFileNameComponent(document.id, maxLength = 48)
+            .ifBlank { "doc" }
+        val identityHash = sha256ShortHex("${document.businessId}\u0000${document.id}")
+        return "${safeDocNo}_${safeDocId}_$identityHash.pdf"
+    }
+
+    private fun sanitizeFileNameComponent(raw: String, maxLength: Int): String =
+        raw.replace(Regex("[^A-Za-z0-9_-]"), "_")
+            .trim('_')
+            .take(maxLength)
+
+    private fun sha256ShortHex(input: String): String {
+        val digest = MessageDigest.getInstance("SHA-256")
+            .digest(input.toByteArray(StandardCharsets.UTF_8))
+        return buildString(12) {
+            for (i in 0 until 6) {
+                val value = digest[i].toInt() and 0xFF
+                append(HEX_CHARS[value ushr 4])
+                append(HEX_CHARS[value and 0x0F])
+            }
+        }
     }
 
     private suspend fun exportAndSharePdf(document: ReceiptDocument): ReceiptOutputResult =
         withContext(ioDispatcher) {
-            runCatching {
-                val pdfFile = renderPdfToFile(document)
+            val pdfFile: File
+            val chooser: Intent
+            try {
+                pdfFile = renderPdfToFile(document)
                 val uri: Uri = FileProvider.getUriForFile(
                     context,
                     "${context.packageName}.fileprovider",
@@ -170,20 +228,33 @@ class AndroidReceiptOutputHandler(
                     putExtra(Intent.EXTRA_SUBJECT, "Nota ${document.documentNumber}")
                     addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                 }
-                val chooser = Intent.createChooser(shareIntent, "Bagikan PDF Nota")
-                withContext(Dispatchers.Main.immediate) {
-                    runCatching { launcher(chooser) }
-                }
-                ReceiptOutputResult.Dispatched(
+                chooser = Intent.createChooser(shareIntent, "Bagikan PDF Nota")
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                return@withContext ReceiptOutputResult.Failed(
                     channel = ReceiptOutputChannel.PDF,
-                    message = "PDF ${pdfFile.name} berhasil dibuat dan siap dibagikan."
-                )
-            }.getOrElse { error ->
-                ReceiptOutputResult.Failed(
-                    channel = ReceiptOutputChannel.PDF,
-                    message = "Gagal membuat PDF nota: ${error.message ?: "kesalahan tidak dikenal"}."
+                    message = "Gagal membuat PDF nota: ${e.message ?: "kesalahan tidak dikenal"}."
                 )
             }
+
+            try {
+                withContext(Dispatchers.Main.immediate) {
+                    launcher(chooser)
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                return@withContext ReceiptOutputResult.Failed(
+                    channel = ReceiptOutputChannel.PDF,
+                    message = "PDF ${pdfFile.name} berhasil dibuat, tetapi gagal membuka dialog berbagi: ${e.message ?: "kesalahan tidak dikenal"}."
+                )
+            }
+
+            ReceiptOutputResult.Dispatched(
+                channel = ReceiptOutputChannel.PDF,
+                message = "PDF ${pdfFile.name} berhasil dibuat dan siap dibagikan."
+            )
         }
 
     private suspend fun shareViaWhatsAppOrChooser(document: ReceiptDocument): ReceiptOutputResult =
@@ -362,6 +433,7 @@ class AndroidReceiptOutputHandler(
 
     companion object {
         const val RECEIPTS_CACHE_SUBDIR = "receipts"
+        private const val HEX_CHARS = "0123456789abcdef"
         val SPP_UUID: UUID = UUID.fromString("00001101-0000-1000-8000-00805F9B34FB")
     }
 }

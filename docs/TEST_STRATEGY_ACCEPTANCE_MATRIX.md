@@ -243,11 +243,11 @@ DOC-046 dan DOC-047 kini menyediakan mapping Room Entity, FK komposit, DDL refer
 
 | Batch / Suite | Status | Catatan |
 |---|---|---|
-| `PaymentNonCashAndReversalTest` (baru) | PASS | PENDING non-tunai, tolak konfirmasi karyawan, konfirmasi/penolakan/reversal OWNER, alokasi multi-order |
+| `PaymentNonCashAndReversalTest` | PASS (7/7, 0 failed) | PENDING non-tunai, tolak konfirmasi karyawan, konfirmasi/penolakan/reversal OWNER, alokasi multi-order, reversal top-up deposit/kredit (saldo cukup & tidak cukup), penolakan reversal dengan refund `PAID`, dan verifikasi atomicity tanpa perubahan parsial |
 | `RefundAndReceivableRepositoryTest` (baru) | PASS | Siklus refund D12, batas kredit DEC-082 (`NULL`/`0L`/`>0L`), write-off D14 |
 | `CustomerBalanceRepositoryTest` (baru) | PASS | Deposit/kredit D15–D19A, bayar order atomik, refund ke deposit, transfer kredit, `getOrderPaymentSummary()` |
 | `FinanceManagementRepositoryTest` (baru) | PASS | D1/D2/D8A/D9–D11/D21–D23, `OWNER_ONLY`, rekonsiliasi buku besar |
-| `AndroidReceiptOutputHandlerTest` (baru) | PASS (batas Robolectric) | ESC/POS bytes, flag template 58mm/80mm, WhatsApp intent, graceful fallback Bluetooth/PDF (render native `PdfDocument` perlu uji perangkat fisik) |
+| `AndroidReceiptOutputHandlerTest` | PASS (8/8, 0 failed — batas Robolectric) | ESC/POS bytes, flag template 58mm/80mm, WhatsApp intent, fallback Bluetooth, `Dispatched` saat launcher sukses, `Failed` + PDF tetap ada saat launcher gagal (pesan error dibedakan), propagasi `CancellationException`, serta nama file PDF ter-sanitasi unik antar-business di `cacheDir/receipts/` (memakai test seam `pdfFileWriter` karena stub `PdfDocument` Robolectric melempar `document is closed!`; render native `PdfDocument` dan uji perangkat fisik belum dilakukan) |
 | `FinanceExpandedUiAndOrderPaymentTest` (baru) | PASS | 6 tab `FinanceScreen`, tanpa `"Rp 0"` saat loading, `OrderExtendedPaymentSection`, `ReceiptPrinterPickerDialog` |
 | Regresi Batch A (`FinanceViewModelTest`, `FinanceDashboardUiTest`, `ReceiptUiTest`, `OrderDetailCashPaymentTest`) | PASS | Seluruh batch lulus bersama 6 suite baru (0 failed) |
 | Regresi Batch B (`PaymentRepositoryTest` 22, `CustomerDepositTransferRepositoryTest` 9, `ReceiptAndFinanceAuthorizationTest` 1, `ReceiptViewModelAndRepositoryTest` 7) | PASS | 39 tests, 0 failed, 0 skipped |

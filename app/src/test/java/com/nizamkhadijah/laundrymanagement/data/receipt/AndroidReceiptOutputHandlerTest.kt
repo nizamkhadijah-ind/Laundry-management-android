@@ -1,7 +1,9 @@
 package com.nizamkhadijah.laundrymanagement.data.receipt
 
+import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
+import androidx.core.content.FileProvider
 import androidx.test.core.app.ApplicationProvider
 import com.nizamkhadijah.laundrymanagement.domain.model.ReceiptDocument
 import com.nizamkhadijah.laundrymanagement.domain.model.ReceiptDocumentType
@@ -11,11 +13,15 @@ import com.nizamkhadijah.laundrymanagement.domain.model.ReceiptTemplateConfig
 import com.nizamkhadijah.laundrymanagement.domain.receipt.ReceiptOutputChannel
 import com.nizamkhadijah.laundrymanagement.domain.receipt.ReceiptOutputResult
 import com.nizamkhadijah.laundrymanagement.domain.receipt.ThermalPrinterDiscoveryResult
+import java.io.File
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -32,18 +38,39 @@ class AndroidReceiptOutputHandlerTest {
     private val launchedIntents = mutableListOf<Intent>()
     private lateinit var handler: AndroidReceiptOutputHandler
 
+    private val stubPdfWriter: (ReceiptDocument, File) -> Unit = { document, targetFile ->
+        targetFile.writeBytes("%PDF-1.4\n% ${document.businessId}/${document.id}\n%%EOF\n".toByteArray())
+    }
+
     @Before
     fun setUp() {
         context = ApplicationProvider.getApplicationContext()
+        clearFileProviderCache()
         launchedIntents.clear()
+        File(context.cacheDir, AndroidReceiptOutputHandler.RECEIPTS_CACHE_SUBDIR).deleteRecursively()
         handler = AndroidReceiptOutputHandler(
             context = context,
             ioDispatcher = Dispatchers.Unconfined,
-            launcher = { launchedIntents.add(it) }
+            launcher = { launchedIntents.add(it) },
+            pdfFileWriter = stubPdfWriter
         )
     }
 
-    private fun sampleDoc(width: ReceiptPaperWidth, showPhone: Boolean = true): ReceiptDocument {
+    private fun clearFileProviderCache() {
+        // Robolectric allocates a unique temp dataDir per test method while FileProvider caches
+        // its PathStrategy statically by authority name across the JVM.
+        val cacheField = FileProvider::class.java.getDeclaredField("sCache")
+        cacheField.isAccessible = true
+        (cacheField.get(null) as? MutableMap<*, *>)?.clear()
+    }
+
+    private fun sampleDoc(
+        width: ReceiptPaperWidth,
+        showPhone: Boolean = true,
+        businessId: String = "biz-1",
+        docId: String = "doc-${width.widthMm}",
+        documentNumber: String = "RCP-OUT-${width.widthMm}"
+    ): ReceiptDocument {
         val config = ReceiptTemplateConfig(
             paperWidth = width,
             showBusinessName = true,
@@ -63,13 +90,13 @@ class AndroidReceiptOutputHandlerTest {
         val snapshot = ReceiptSnapshot(
             schemaVersion = 1,
             documentType = ReceiptDocumentType.PAYMENT_RECEIPT,
-            documentNumber = "RCP-OUT-${width.widthMm}",
+            documentNumber = documentNumber,
             sourceId = "pay-1",
             sourceNumber = "PAY-0001",
             templateId = "tpl-1",
             templateVersionId = "tplv-1",
             templateVersionNumber = 1L,
-            businessId = "biz-1",
+            businessId = businessId,
             businessName = "ZAMIRA WASH",
             businessAddress = "Jl. Melati 1",
             businessPhone = "08123456789",
@@ -90,8 +117,8 @@ class AndroidReceiptOutputHandlerTest {
             templateConfig = config
         )
         return ReceiptDocument(
-            id = "doc-${width.widthMm}",
-            businessId = "biz-1",
+            id = docId,
+            businessId = businessId,
             documentNumber = snapshot.documentNumber,
             documentType = ReceiptDocumentType.PAYMENT_RECEIPT,
             templateVersionId = "tplv-1",
@@ -129,7 +156,7 @@ class AndroidReceiptOutputHandlerTest {
     }
 
     @Test
-    fun `formatter adapts width for 58mm and 80mm and pdf dispatch fails gracefully without native renderer`() = runBlocking {
+    fun `formatter adapts width for 58mm and 80mm`() {
         assertEquals(32, ReceiptTextFormatter.lineWidthChars(ReceiptPaperWidth.THERMAL_58MM))
         assertEquals(48, ReceiptTextFormatter.lineWidthChars(ReceiptPaperWidth.THERMAL_80MM))
 
@@ -138,9 +165,143 @@ class AndroidReceiptOutputHandlerTest {
         assertTrue(pdf58Lines.isNotEmpty() && pdf80Lines.isNotEmpty())
         assertTrue(pdf58Lines.any { it.contains("-".repeat(32)) })
         assertTrue(pdf80Lines.any { it.contains("-".repeat(48)) })
+    }
 
-        val pdfRes = handler.dispatch(ReceiptOutputChannel.PDF, sampleDoc(ReceiptPaperWidth.THERMAL_58MM))
-        assertTrue(pdfRes is ReceiptOutputResult.Dispatched || pdfRes is ReceiptOutputResult.Failed)
+    @Test
+    fun `pdf dispatch returns Dispatched when launcher succeeds and stores file in cache receipts`() = runBlocking {
+        val receiptsDir = File(context.cacheDir, AndroidReceiptOutputHandler.RECEIPTS_CACHE_SUBDIR)
+        val doc = sampleDoc(
+            width = ReceiptPaperWidth.THERMAL_58MM,
+            businessId = "biz-success",
+            docId = "doc-success-1",
+            documentNumber = "RCP-SUCCESS-01"
+        )
+
+        val pdfRes = handler.dispatch(ReceiptOutputChannel.PDF, doc)
+
+        assertTrue("Expected Dispatched, got $pdfRes", pdfRes is ReceiptOutputResult.Dispatched)
+        assertEquals(1, launchedIntents.size)
+        val matchedFiles = receiptsDir.listFiles { file ->
+            file.isFile && file.name.startsWith("RCP-SUCCESS-01_doc-success-1_") && file.name.endsWith(".pdf")
+        }.orEmpty()
+        assertEquals("Expected one generated PDF file", 1, matchedFiles.size)
+        val pdfFile = matchedFiles.single()
+        assertTrue(pdfFile.exists() && pdfFile.length() > 0L)
+        assertEquals(receiptsDir.canonicalFile, pdfFile.canonicalFile.parentFile)
+    }
+
+    @Test
+    fun `pdf dispatch returns Failed and keeps generated pdf when launcher throws exception`() = runBlocking {
+        val receiptsDir = File(context.cacheDir, AndroidReceiptOutputHandler.RECEIPTS_CACHE_SUBDIR)
+        val failingHandler = AndroidReceiptOutputHandler(
+            context = context,
+            ioDispatcher = Dispatchers.Unconfined,
+            launcher = { throw ActivityNotFoundException("Tidak ada aplikasi berbagi PDF") },
+            pdfFileWriter = stubPdfWriter
+        )
+        val doc = sampleDoc(
+            width = ReceiptPaperWidth.THERMAL_58MM,
+            businessId = "biz-fail-launch",
+            docId = "doc-fail-launch-1",
+            documentNumber = "RCP-FAILSHARE-01"
+        )
+
+        val pdfRes = failingHandler.dispatch(ReceiptOutputChannel.PDF, doc)
+
+        assertTrue("Expected Failed, got $pdfRes", pdfRes is ReceiptOutputResult.Failed)
+        val message = (pdfRes as ReceiptOutputResult.Failed).message
+        assertTrue("Message should note PDF creation succeeded: $message", message.contains("berhasil dibuat"))
+        assertTrue("Message should distinguish share dialog failure: $message", message.contains("gagal membuka dialog berbagi"))
+        assertTrue("Message should include cause: $message", message.contains("Tidak ada aplikasi berbagi PDF"))
+
+        val matchedFiles = receiptsDir.listFiles { file ->
+            file.isFile && file.name.startsWith("RCP-FAILSHARE-01_doc-fail-launch-1_") && file.name.endsWith(".pdf")
+        }.orEmpty()
+        assertEquals("Generated PDF should remain for retry sharing", 1, matchedFiles.size)
+        val pdfFile = matchedFiles.single()
+        assertTrue(pdfFile.exists() && pdfFile.length() > 0L)
+        assertEquals(receiptsDir.canonicalFile, pdfFile.canonicalFile.parentFile)
+    }
+
+    @Test
+    fun `pdf dispatch returns distinct creation error and does not invoke launcher when rendering fails`() = runBlocking {
+        var launcherCalled = false
+        val renderFailingHandler = AndroidReceiptOutputHandler(
+            context = context,
+            ioDispatcher = Dispatchers.Unconfined,
+            launcher = { launcherCalled = true },
+            pdfFileWriter = { _, _ -> throw IllegalStateException("storage full") }
+        )
+        val doc = sampleDoc(
+            width = ReceiptPaperWidth.THERMAL_58MM,
+            businessId = "biz-fail-render",
+            docId = "doc-fail-render-1",
+            documentNumber = "RCP-FAILRENDER-01"
+        )
+
+        val pdfRes = renderFailingHandler.dispatch(ReceiptOutputChannel.PDF, doc)
+
+        assertFalse("Launcher must not be invoked when PDF rendering fails", launcherCalled)
+        assertTrue("Expected Failed, got $pdfRes", pdfRes is ReceiptOutputResult.Failed)
+        val message = (pdfRes as ReceiptOutputResult.Failed).message
+        assertTrue("Message should report PDF creation failure: $message", message.contains("Gagal membuat PDF nota"))
+        assertFalse("Message must not report share failure: $message", message.contains("gagal membuka dialog berbagi"))
+        assertTrue("Message should include cause: $message", message.contains("storage full"))
+    }
+
+    @Test
+    fun `pdf dispatch propagates CancellationException from launcher`() = runBlocking {
+        val cancellingHandler = AndroidReceiptOutputHandler(
+            context = context,
+            ioDispatcher = Dispatchers.Unconfined,
+            launcher = { throw CancellationException("dispatch cancelled") },
+            pdfFileWriter = stubPdfWriter
+        )
+        val doc = sampleDoc(
+            width = ReceiptPaperWidth.THERMAL_58MM,
+            businessId = "biz-cancel",
+            docId = "doc-cancel-1",
+            documentNumber = "RCP-CANCEL-01"
+        )
+
+        try {
+            cancellingHandler.dispatch(ReceiptOutputChannel.PDF, doc)
+            fail("Expected CancellationException to propagate")
+        } catch (expected: CancellationException) {
+            assertEquals("dispatch cancelled", expected.message)
+        }
+    }
+
+    @Test
+    fun `two documents from different businesses with same document number use distinct sanitized paths inside cache receipts`() {
+        val receiptsDir = File(context.cacheDir, AndroidReceiptOutputHandler.RECEIPTS_CACHE_SUBDIR)
+        val docBizA = sampleDoc(
+            width = ReceiptPaperWidth.THERMAL_58MM,
+            businessId = "biz-alpha",
+            docId = "doc/alpha:01",
+            documentNumber = "RCP/2026/0001 .."
+        )
+        val docBizB = sampleDoc(
+            width = ReceiptPaperWidth.THERMAL_58MM,
+            businessId = "biz-beta",
+            docId = "doc/beta:01",
+            documentNumber = "RCP/2026/0001 .."
+        )
+
+        val fileA = handler.renderPdfToFile(docBizA)
+        val fileB = handler.renderPdfToFile(docBizB)
+
+        assertTrue(fileA.exists() && fileA.length() > 0L)
+        assertTrue(fileB.exists() && fileB.length() > 0L)
+        assertNotEquals(fileA.canonicalPath, fileB.canonicalPath)
+        assertEquals(receiptsDir.canonicalFile, fileA.canonicalFile.parentFile)
+        assertEquals(receiptsDir.canonicalFile, fileB.canonicalFile.parentFile)
+        assertTrue(fileA.name.contains("RCP_2026_0001"))
+        assertTrue(fileB.name.contains("RCP_2026_0001"))
+        assertFalse(fileA.name.contains(".."))
+        assertFalse(fileB.name.contains(".."))
+        assertFalse(fileA.name.contains(" "))
+        assertFalse(fileB.name.contains(" "))
     }
 
     @Test

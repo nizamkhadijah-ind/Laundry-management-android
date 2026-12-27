@@ -6,14 +6,22 @@ import com.nizamkhadijah.laundrymanagement.data.local.database.AppDatabase
 import com.nizamkhadijah.laundrymanagement.data.local.database.DatabaseOperationCoordinator
 import com.nizamkhadijah.laundrymanagement.data.repository.PaymentTestFixture.DEFAULT_TIME_MS
 import com.nizamkhadijah.laundrymanagement.data.repository.PaymentTestFixture.openInMemoryDb
+import com.nizamkhadijah.laundrymanagement.data.repository.PaymentTestFixture.queryTableCountForBusiness
 import com.nizamkhadijah.laundrymanagement.data.repository.PaymentTestFixture.seedOrder
 import com.nizamkhadijah.laundrymanagement.data.repository.PaymentTestFixture.seedStandardPaymentTenant
+import com.nizamkhadijah.laundrymanagement.domain.finance.FinanceMutationResult
+import com.nizamkhadijah.laundrymanagement.domain.finance.PayOrderWithBalanceInput
+import com.nizamkhadijah.laundrymanagement.domain.finance.ProcessRefundDecisionInput
+import com.nizamkhadijah.laundrymanagement.domain.finance.RefundStatus
+import com.nizamkhadijah.laundrymanagement.domain.finance.RequestRefundInput
 import com.nizamkhadijah.laundrymanagement.domain.model.UserRole
 import com.nizamkhadijah.laundrymanagement.domain.numbering.DocumentNumberSequenceAllocator
 import com.nizamkhadijah.laundrymanagement.domain.order.PaymentStatus
 import com.nizamkhadijah.laundrymanagement.domain.payment.ConfirmNonCashPaymentRequest
 import com.nizamkhadijah.laundrymanagement.domain.payment.CreatePaymentComponentInput
 import com.nizamkhadijah.laundrymanagement.domain.payment.CreateSettlementWithPaymentsRequest
+import com.nizamkhadijah.laundrymanagement.domain.payment.CreditAllocationInput
+import com.nizamkhadijah.laundrymanagement.domain.payment.DepositAllocationInput
 import com.nizamkhadijah.laundrymanagement.domain.payment.OrderAllocationInput
 import com.nizamkhadijah.laundrymanagement.domain.payment.PaymentAllocationsInput
 import com.nizamkhadijah.laundrymanagement.domain.payment.PaymentAuthFailureReason
@@ -43,17 +51,37 @@ class PaymentNonCashAndReversalTest {
     private lateinit var db: AppDatabase
     private lateinit var sessionStore: ProcessAuthSessionStore
     private lateinit var repo: PaymentRepositoryImpl
+    private lateinit var balanceRepo: CustomerBalanceRepositoryImpl
+    private lateinit var refundRepo: RefundRepositoryImpl
 
     @Before
     fun setUp() {
         context = ApplicationProvider.getApplicationContext()
         db = openInMemoryDb(context)
         sessionStore = ProcessAuthSessionStore()
+        val allocator = DocumentNumberSequenceAllocator(db)
+        val coord = DatabaseOperationCoordinator(isMainThread = { false })
         repo = PaymentRepositoryImpl(
             database = db,
             sessionStore = sessionStore,
-            documentNumberSequenceAllocator = DocumentNumberSequenceAllocator(db),
-            databaseOperationCoordinator = DatabaseOperationCoordinator(isMainThread = { false }),
+            documentNumberSequenceAllocator = allocator,
+            databaseOperationCoordinator = coord,
+            ioDispatcher = Dispatchers.IO,
+            utcTimeProvider = { DEFAULT_TIME_MS + 60_000L }
+        )
+        balanceRepo = CustomerBalanceRepositoryImpl(
+            database = db,
+            sessionStore = sessionStore,
+            documentNumberSequenceAllocator = allocator,
+            databaseOperationCoordinator = coord,
+            ioDispatcher = Dispatchers.IO,
+            utcTimeProvider = { DEFAULT_TIME_MS + 60_000L }
+        )
+        refundRepo = RefundRepositoryImpl(
+            database = db,
+            sessionStore = sessionStore,
+            documentNumberSequenceAllocator = allocator,
+            databaseOperationCoordinator = coord,
             ioDispatcher = Dispatchers.IO,
             utcTimeProvider = { DEFAULT_TIME_MS + 60_000L }
         )
@@ -204,4 +232,325 @@ class PaymentNonCashAndReversalTest {
         assertEquals(PaymentStatus.PAID, (repo.getOrderPaymentSummary(t.orderId) as PaymentReadResult.Success).data.paymentStatus)
         assertEquals(PaymentStatus.PAID, (repo.getOrderPaymentSummary(order2Id) as PaymentReadResult.Success).data.paymentStatus)
     }
+
+    @Test
+    fun `owner reverses deposit top-up payment when deposit balance is sufficient`() = runBlocking {
+        val t = seedStandardPaymentTenant(db, suffix = "revdepok", orderGrandTotal = 100_000L, cashOpeningBalance = 20_000L)
+        sessionStore.markAuthenticated(t.businessId, t.ownerId, UserRole.OWNER, t.ownerSessionId)
+
+        val topUpRes = repo.createSettlementWithPayments(
+            CreateSettlementWithPaymentsRequest(
+                settlementIdempotencyKey = "stl-dep-topup-ok",
+                components = listOf(
+                    CreatePaymentComponentInput(
+                        idempotencyKey = "pay-dep-topup-ok",
+                        paymentMethodId = t.cashMethodId,
+                        financialAccountId = t.cashAccountId,
+                        payerType = PaymentPayerType.CUSTOMER,
+                        payerCustomerId = t.customerId,
+                        receivedAmount = 75_000L,
+                        allocations = PaymentAllocationsInput(
+                            depositAllocations = listOf(DepositAllocationInput(t.depositId, 75_000L))
+                        )
+                    )
+                )
+            )
+        )
+        assertTrue("Expected Success, got $topUpRes", topUpRes is PaymentMutationResult.Success)
+        val paymentId = (topUpRes as PaymentMutationResult.Success).data.payments.single().id
+        assertEquals(75_000L, db.customerDepositDao().computeBalanceSync(t.businessId, t.depositId))
+        assertEquals(75_000L, db.financialAccountDao().computePostedLedgerDeltaSync(t.businessId, t.cashAccountId))
+        assertEquals(1, queryTableCountForBusiness(db, "payment_deposit_allocations", t.businessId))
+
+        val reverseRes = repo.reverseConfirmedPayment(
+            ReverseConfirmedPaymentRequest(paymentId = paymentId, reason = "Salah input top-up deposit")
+        )
+        assertTrue("Expected Success, got $reverseRes", reverseRes is PaymentMutationResult.Success)
+        val reversedPayment = (reverseRes as PaymentMutationResult.Success).data.payments.single()
+        assertEquals(PaymentRecordStatus.REVERSED, reversedPayment.paymentStatus)
+
+        assertEquals(0L, db.customerDepositDao().computeBalanceSync(t.businessId, t.depositId))
+        assertEquals(0L, db.financialAccountDao().computePostedLedgerDeltaSync(t.businessId, t.cashAccountId))
+        assertEquals("REVERSED", queryFtStatusForPayment(t.businessId, paymentId))
+        assertEquals(1, queryTableCountForBusiness(db, "payment_deposit_allocations", t.businessId))
+        assertEquals(2, queryTableCountForBusiness(db, "customer_deposit_transactions", t.businessId))
+        assertEquals(1, countDepositReversalRows(t.businessId, t.depositId))
+        val orderAfter = (repo.getOrderPaymentSummary(t.orderId) as PaymentReadResult.Success).data
+        assertEquals(PaymentStatus.UNPAID, orderAfter.paymentStatus)
+        assertEquals(0L, orderAfter.netPaidAmount)
+    }
+
+    @Test
+    fun `owner reverses credit top-up payment when credit balance is sufficient`() = runBlocking {
+        val t = seedStandardPaymentTenant(db, suffix = "revcrdok", orderGrandTotal = 100_000L, cashOpeningBalance = 20_000L)
+        sessionStore.markAuthenticated(t.businessId, t.ownerId, UserRole.OWNER, t.ownerSessionId)
+
+        val topUpRes = repo.createSettlementWithPayments(
+            CreateSettlementWithPaymentsRequest(
+                settlementIdempotencyKey = "stl-crd-topup-ok",
+                components = listOf(
+                    CreatePaymentComponentInput(
+                        idempotencyKey = "pay-crd-topup-ok",
+                        paymentMethodId = t.cashMethodId,
+                        financialAccountId = t.cashAccountId,
+                        payerType = PaymentPayerType.CUSTOMER,
+                        payerCustomerId = t.customerId,
+                        receivedAmount = 60_000L,
+                        allocations = PaymentAllocationsInput(
+                            creditAllocations = listOf(CreditAllocationInput(t.creditId, 60_000L))
+                        )
+                    )
+                )
+            )
+        )
+        assertTrue("Expected Success, got $topUpRes", topUpRes is PaymentMutationResult.Success)
+        val paymentId = (topUpRes as PaymentMutationResult.Success).data.payments.single().id
+        assertEquals(60_000L, db.customerCreditDao().computeBalanceSync(t.businessId, t.creditId))
+        assertEquals(60_000L, db.financialAccountDao().computePostedLedgerDeltaSync(t.businessId, t.cashAccountId))
+        assertEquals(1, queryTableCountForBusiness(db, "payment_credit_allocations", t.businessId))
+
+        val reverseRes = repo.reverseConfirmedPayment(
+            ReverseConfirmedPaymentRequest(paymentId = paymentId, reason = "Salah input top-up kredit")
+        )
+        assertTrue("Expected Success, got $reverseRes", reverseRes is PaymentMutationResult.Success)
+        val reversedPayment = (reverseRes as PaymentMutationResult.Success).data.payments.single()
+        assertEquals(PaymentRecordStatus.REVERSED, reversedPayment.paymentStatus)
+
+        assertEquals(0L, db.customerCreditDao().computeBalanceSync(t.businessId, t.creditId))
+        assertEquals(0L, db.financialAccountDao().computePostedLedgerDeltaSync(t.businessId, t.cashAccountId))
+        assertEquals("REVERSED", queryFtStatusForPayment(t.businessId, paymentId))
+        assertEquals(1, queryTableCountForBusiness(db, "payment_credit_allocations", t.businessId))
+        assertEquals(2, queryTableCountForBusiness(db, "customer_credit_transactions", t.businessId))
+        assertEquals(1, countCreditReversalRows(t.businessId, t.creditId))
+        val orderAfter = (repo.getOrderPaymentSummary(t.orderId) as PaymentReadResult.Success).data
+        assertEquals(PaymentStatus.UNPAID, orderAfter.paymentStatus)
+        assertEquals(0L, orderAfter.netPaidAmount)
+    }
+
+    @Test
+    fun `owner reversal of deposit top-up is rejected without partial changes when balance is insufficient`() = runBlocking {
+        val t = seedStandardPaymentTenant(db, suffix = "revdepno", orderGrandTotal = 100_000L, cashOpeningBalance = 0L)
+        sessionStore.markAuthenticated(t.businessId, t.ownerId, UserRole.OWNER, t.ownerSessionId)
+
+        val topUpRes = repo.createSettlementWithPayments(
+            CreateSettlementWithPaymentsRequest(
+                settlementIdempotencyKey = "stl-dep-topup-used",
+                components = listOf(
+                    CreatePaymentComponentInput(
+                        idempotencyKey = "pay-dep-topup-used",
+                        paymentMethodId = t.cashMethodId,
+                        financialAccountId = t.cashAccountId,
+                        payerType = PaymentPayerType.CUSTOMER,
+                        payerCustomerId = t.customerId,
+                        receivedAmount = 80_000L,
+                        allocations = PaymentAllocationsInput(
+                            depositAllocations = listOf(DepositAllocationInput(t.depositId, 80_000L))
+                        )
+                    )
+                )
+            )
+        )
+        assertTrue("Expected Success, got $topUpRes", topUpRes is PaymentMutationResult.Success)
+        val paymentId = (topUpRes as PaymentMutationResult.Success).data.payments.single().id
+
+        val spendRes = balanceRepo.payOrderWithDeposit(
+            PayOrderWithBalanceInput(
+                accountId = t.depositId,
+                orderId = t.orderId,
+                amount = 50_000L,
+                settlementIdempotencyKey = "dep-spend-1"
+            )
+        )
+        assertTrue("Expected Success, got $spendRes", spendRes is FinanceMutationResult.Success)
+
+        val depositTxCountBefore = queryTableCountForBusiness(db, "customer_deposit_transactions", t.businessId)
+        val depositAllocCountBefore = queryTableCountForBusiness(db, "payment_deposit_allocations", t.businessId)
+        val ftCountBefore = queryTableCountForBusiness(db, "financial_transactions", t.businessId)
+        val atCountBefore = queryTableCountForBusiness(db, "account_transactions", t.businessId)
+
+        val reverseRes = repo.reverseConfirmedPayment(
+            ReverseConfirmedPaymentRequest(paymentId = paymentId, reason = "Coba reversal setelah terpakai")
+        )
+        assertTrue("Expected NotEligible, got $reverseRes", reverseRes is PaymentMutationResult.NotEligible)
+        assertEquals("INSUFFICIENT_DEPOSIT_BALANCE", (reverseRes as PaymentMutationResult.NotEligible).reason)
+
+        assertEquals("CONFIRMED", queryPaymentStatus(t.businessId, paymentId))
+        assertEquals("POSTED", queryFtStatusForPayment(t.businessId, paymentId))
+        assertEquals(depositTxCountBefore, queryTableCountForBusiness(db, "customer_deposit_transactions", t.businessId))
+        assertEquals(depositAllocCountBefore, queryTableCountForBusiness(db, "payment_deposit_allocations", t.businessId))
+        assertEquals(ftCountBefore, queryTableCountForBusiness(db, "financial_transactions", t.businessId))
+        assertEquals(atCountBefore, queryTableCountForBusiness(db, "account_transactions", t.businessId))
+        assertEquals(0, countDepositReversalRows(t.businessId, t.depositId))
+        assertEquals(30_000L, db.customerDepositDao().computeBalanceSync(t.businessId, t.depositId))
+        assertEquals(80_000L, db.financialAccountDao().computePostedLedgerDeltaSync(t.businessId, t.cashAccountId))
+        val orderAfter = (repo.getOrderPaymentSummary(t.orderId) as PaymentReadResult.Success).data
+        assertEquals(PaymentStatus.PARTIAL, orderAfter.paymentStatus)
+        assertEquals(50_000L, orderAfter.netPaidAmount)
+    }
+
+    @Test
+    fun `owner reversal of credit top-up is rejected without partial changes when balance is insufficient`() = runBlocking {
+        val t = seedStandardPaymentTenant(db, suffix = "revcrdno", orderGrandTotal = 100_000L, cashOpeningBalance = 0L)
+        sessionStore.markAuthenticated(t.businessId, t.ownerId, UserRole.OWNER, t.ownerSessionId)
+
+        val topUpRes = repo.createSettlementWithPayments(
+            CreateSettlementWithPaymentsRequest(
+                settlementIdempotencyKey = "stl-crd-topup-used",
+                components = listOf(
+                    CreatePaymentComponentInput(
+                        idempotencyKey = "pay-crd-topup-used",
+                        paymentMethodId = t.cashMethodId,
+                        financialAccountId = t.cashAccountId,
+                        payerType = PaymentPayerType.CUSTOMER,
+                        payerCustomerId = t.customerId,
+                        receivedAmount = 80_000L,
+                        allocations = PaymentAllocationsInput(
+                            creditAllocations = listOf(CreditAllocationInput(t.creditId, 80_000L))
+                        )
+                    )
+                )
+            )
+        )
+        assertTrue("Expected Success, got $topUpRes", topUpRes is PaymentMutationResult.Success)
+        val paymentId = (topUpRes as PaymentMutationResult.Success).data.payments.single().id
+
+        val spendRes = balanceRepo.payOrderWithCredit(
+            PayOrderWithBalanceInput(
+                accountId = t.creditId,
+                orderId = t.orderId,
+                amount = 50_000L,
+                settlementIdempotencyKey = "crd-spend-1"
+            )
+        )
+        assertTrue("Expected Success, got $spendRes", spendRes is FinanceMutationResult.Success)
+
+        val creditTxCountBefore = queryTableCountForBusiness(db, "customer_credit_transactions", t.businessId)
+        val creditAllocCountBefore = queryTableCountForBusiness(db, "payment_credit_allocations", t.businessId)
+        val ftCountBefore = queryTableCountForBusiness(db, "financial_transactions", t.businessId)
+        val atCountBefore = queryTableCountForBusiness(db, "account_transactions", t.businessId)
+
+        val reverseRes = repo.reverseConfirmedPayment(
+            ReverseConfirmedPaymentRequest(paymentId = paymentId, reason = "Coba reversal kredit setelah terpakai")
+        )
+        assertTrue("Expected NotEligible, got $reverseRes", reverseRes is PaymentMutationResult.NotEligible)
+        assertEquals("INSUFFICIENT_CREDIT_BALANCE", (reverseRes as PaymentMutationResult.NotEligible).reason)
+
+        assertEquals("CONFIRMED", queryPaymentStatus(t.businessId, paymentId))
+        assertEquals("POSTED", queryFtStatusForPayment(t.businessId, paymentId))
+        assertEquals(creditTxCountBefore, queryTableCountForBusiness(db, "customer_credit_transactions", t.businessId))
+        assertEquals(creditAllocCountBefore, queryTableCountForBusiness(db, "payment_credit_allocations", t.businessId))
+        assertEquals(ftCountBefore, queryTableCountForBusiness(db, "financial_transactions", t.businessId))
+        assertEquals(atCountBefore, queryTableCountForBusiness(db, "account_transactions", t.businessId))
+        assertEquals(0, countCreditReversalRows(t.businessId, t.creditId))
+        assertEquals(30_000L, db.customerCreditDao().computeBalanceSync(t.businessId, t.creditId))
+        assertEquals(80_000L, db.financialAccountDao().computePostedLedgerDeltaSync(t.businessId, t.cashAccountId))
+        val orderAfter = (repo.getOrderPaymentSummary(t.orderId) as PaymentReadResult.Success).data
+        assertEquals(PaymentStatus.PARTIAL, orderAfter.paymentStatus)
+        assertEquals(50_000L, orderAfter.netPaidAmount)
+    }
+
+    @Test
+    fun `owner reversal is rejected without partial changes when payment has a PAID refund`() = runBlocking {
+        val t = seedStandardPaymentTenant(db, suffix = "revpaidref", orderGrandTotal = 100_000L, cashOpeningBalance = 200_000L)
+        sessionStore.markAuthenticated(t.businessId, t.ownerId, UserRole.OWNER, t.ownerSessionId)
+
+        val payRes = repo.createSettlementWithPayments(
+            CreateSettlementWithPaymentsRequest(
+                settlementIdempotencyKey = "stl-pay-with-refund",
+                components = listOf(
+                    CreatePaymentComponentInput(
+                        idempotencyKey = "pay-with-refund",
+                        paymentMethodId = t.cashMethodId,
+                        financialAccountId = t.cashAccountId,
+                        payerType = PaymentPayerType.CUSTOMER,
+                        payerCustomerId = t.customerId,
+                        receivedAmount = 100_000L,
+                        allocations = PaymentAllocationsInput(
+                            orderAllocations = listOf(OrderAllocationInput(t.orderId, 100_000L))
+                        )
+                    )
+                )
+            )
+        )
+        assertTrue("Expected Success, got $payRes", payRes is PaymentMutationResult.Success)
+        val paymentId = (payRes as PaymentMutationResult.Success).data.payments.single().id
+
+        val reqRefund = refundRepo.requestRefund(
+            RequestRefundInput(
+                paymentId = paymentId,
+                orderId = t.orderId,
+                refundAmount = 40_000L,
+                refundMethodId = t.cashMethodId,
+                refundAccountId = t.cashAccountId,
+                reason = "Refund sebagian cucian batal"
+            )
+        )
+        assertTrue("Expected Success, got $reqRefund", reqRefund is FinanceMutationResult.Success)
+        val refundId = (reqRefund as FinanceMutationResult.Success).data.id
+        val approved = refundRepo.approveRefund(ProcessRefundDecisionInput(refundId = refundId))
+        assertTrue("Expected Success, got $approved", approved is FinanceMutationResult.Success)
+        val paid = refundRepo.payRefund(ProcessRefundDecisionInput(refundId = refundId))
+        assertTrue("Expected Success, got $paid", paid is FinanceMutationResult.Success)
+        assertEquals(RefundStatus.PAID, (paid as FinanceMutationResult.Success).data.refundStatus)
+
+        val ftCountBefore = queryTableCountForBusiness(db, "financial_transactions", t.businessId)
+        val atCountBefore = queryTableCountForBusiness(db, "account_transactions", t.businessId)
+        val orderAllocBefore = db.paymentOrderAllocationDao().listByPaymentSync(t.businessId, paymentId)
+        val ledgerDeltaBefore = db.financialAccountDao().computePostedLedgerDeltaSync(t.businessId, t.cashAccountId)
+
+        val reverseRes = repo.reverseConfirmedPayment(
+            ReverseConfirmedPaymentRequest(paymentId = paymentId, reason = "Coba reversal setelah refund PAID")
+        )
+        assertTrue("Expected NotEligible, got $reverseRes", reverseRes is PaymentMutationResult.NotEligible)
+        assertEquals("HAS_PAID_REFUND", (reverseRes as PaymentMutationResult.NotEligible).reason)
+
+        assertEquals("CONFIRMED", queryPaymentStatus(t.businessId, paymentId))
+        assertEquals("POSTED", queryFtStatusForPayment(t.businessId, paymentId))
+        assertEquals(ftCountBefore, queryTableCountForBusiness(db, "financial_transactions", t.businessId))
+        assertEquals(atCountBefore, queryTableCountForBusiness(db, "account_transactions", t.businessId))
+        assertEquals(ledgerDeltaBefore, db.financialAccountDao().computePostedLedgerDeltaSync(t.businessId, t.cashAccountId))
+        val orderAllocAfter = db.paymentOrderAllocationDao().listByPaymentSync(t.businessId, paymentId)
+        assertEquals(orderAllocBefore.size, orderAllocAfter.size)
+        assertTrue(orderAllocAfter.all { it.allocationStatus == "CONFIRMED" && it.reversalReason == null })
+        val orderAfter = (repo.getOrderPaymentSummary(t.orderId) as PaymentReadResult.Success).data
+        assertEquals(PaymentStatus.PARTIAL, orderAfter.paymentStatus)
+        assertEquals(60_000L, orderAfter.netPaidAmount)
+        assertEquals(40_000L, orderAfter.paidRefundsAmount)
+    }
+
+    private fun queryPaymentStatus(businessId: String, paymentId: String): String =
+        db.openHelper.writableDatabase.query(
+            "SELECT payment_status FROM payments WHERE business_id = ? AND id = ? LIMIT 1",
+            arrayOf(businessId, paymentId)
+        ).use { cursor ->
+            assertTrue("Payment $paymentId not found", cursor.moveToFirst())
+            cursor.getString(0)
+        }
+
+    private fun queryFtStatusForPayment(businessId: String, paymentId: String): String =
+        db.openHelper.writableDatabase.query(
+            "SELECT status FROM financial_transactions WHERE business_id = ? AND payment_id = ? LIMIT 1",
+            arrayOf(businessId, paymentId)
+        ).use { cursor ->
+            assertTrue("Financial transaction for $paymentId not found", cursor.moveToFirst())
+            cursor.getString(0)
+        }
+
+    private fun countDepositReversalRows(businessId: String, depositId: String): Int =
+        db.openHelper.writableDatabase.query(
+            "SELECT COUNT(*) FROM customer_deposit_transactions WHERE business_id = ? AND deposit_id = ? AND transaction_type = 'REVERSAL' AND direction = 'OUT'",
+            arrayOf(businessId, depositId)
+        ).use { cursor ->
+            cursor.moveToFirst()
+            cursor.getInt(0)
+        }
+
+    private fun countCreditReversalRows(businessId: String, creditId: String): Int =
+        db.openHelper.writableDatabase.query(
+            "SELECT COUNT(*) FROM customer_credit_transactions WHERE business_id = ? AND credit_id = ? AND transaction_type = 'REVERSAL' AND direction = 'OUT'",
+            arrayOf(businessId, creditId)
+        ).use { cursor ->
+            cursor.moveToFirst()
+            cursor.getInt(0)
+        }
 }
