@@ -42,9 +42,13 @@ import com.nizamkhadijah.laundrymanagement.ui.theme.LaundryManagementTheme
 import java.io.File
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicLong
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.ViewModelStore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestCoroutineScheduler
+import kotlinx.coroutines.test.TestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
@@ -69,19 +73,26 @@ import org.robolectric.annotation.Config
 @Config(sdk = [36], qualifiers = "w411dp-h1200dp")
 class AutoLockAndSessionUiTest {
 
-    private val testDispatcher = StandardTestDispatcher()
+    private lateinit var testScheduler: TestCoroutineScheduler
+    private lateinit var testDispatcher: TestDispatcher
     private lateinit var context: Context
 
     @Before
     fun setUp() {
+        testScheduler = TestCoroutineScheduler()
+        testDispatcher = StandardTestDispatcher(testScheduler)
         Dispatchers.setMain(testDispatcher)
         context = ApplicationProvider.getApplicationContext()
     }
 
     @After
     fun tearDown() {
-        Shadows.shadowOf(Looper.getMainLooper()).idle()
-        Dispatchers.resetMain()
+        try {
+            testScheduler.advanceUntilIdle()
+            Shadows.shadowOf(Looper.getMainLooper()).idle()
+        } finally {
+            Dispatchers.resetMain()
+        }
     }
 
     @Test
@@ -124,7 +135,7 @@ class AutoLockAndSessionUiTest {
     }
 
     @Test
-    fun `M1_04_idle auto-lock, background auto-lock, cold start under NEVER policy, and multi-user PinLoginScreen work end-to-end`() = runTest {
+    fun `M1_04_idle auto-lock, background auto-lock, cold start under NEVER policy, and multi-user PinLoginScreen work end-to-end`() = runTest(testDispatcher) {
         val dbFile = File(context.cacheDir, "autolock_ui_${UUID.randomUUID()}.db")
         val walFile = File("${dbFile.absolutePath}-wal")
         val shmFile = File("${dbFile.absolutePath}-shm")
@@ -132,6 +143,9 @@ class AutoLockAndSessionUiTest {
 
         try {
             val db = Room.databaseBuilder(context, AppDatabase::class.java, dbFile.absolutePath)
+                .allowMainThreadQueries()
+                .setQueryExecutor { it.run() }
+                .setTransactionExecutor { it.run() }
                 .addMigrations(
                     AppDatabase.MIGRATION_1_2,
                     AppDatabase.MIGRATION_2_3,
@@ -140,6 +154,8 @@ class AutoLockAndSessionUiTest {
                     AppDatabase.MIGRATION_5_6
                 )
                 .build()
+            val vm1Store = ViewModelStore()
+            val vmColdStore = ViewModelStore()
             try {
                 val monoClock = AtomicLong(1_000L)
                 val utcClock = AtomicLong(1_735_689_600_000L)
@@ -148,32 +164,35 @@ class AutoLockAndSessionUiTest {
                 val coordinator = AppLockCoordinator(monotonicClockMillis = { monoClock.get() })
                 val fakeScheduler = FakeIdleTimerScheduler()
 
-                val onboardingRepo = OnboardingRepositoryImpl(db, fastHasher, Dispatchers.IO, databaseOperationCoordinator = DatabaseOperationCoordinator(isMainThread = { false }))
+                val onboardingRepo = OnboardingRepositoryImpl(db, fastHasher, testDispatcher, databaseOperationCoordinator = DatabaseOperationCoordinator(isMainThread = { false }))
                 val deviceRepo = DeviceRepositoryImpl(
                     database = db,
                     installationIdentityStore = installStore,
-                    ioDispatcher = Dispatchers.IO,
+                    ioDispatcher = testDispatcher,
                     utcTimeProvider = { utcClock.getAndIncrement() },
                     databaseOperationCoordinator = DatabaseOperationCoordinator(isMainThread = { false })
                 )
-                val sessionRepo = UserSessionRepositoryImpl(db, sessionStore, DatabaseOperationCoordinator(isMainThread = { false }), fastHasher, Dispatchers.IO, { utcClock.getAndIncrement() })
+                val sessionRepo = UserSessionRepositoryImpl(db, sessionStore, DatabaseOperationCoordinator(isMainThread = { false }), fastHasher, testDispatcher, { utcClock.getAndIncrement() })
                 val settingsRepo = SecuritySettingsRepositoryImpl(
                     database = db,
                     sessionStore = sessionStore,
                     databaseOperationCoordinator = DatabaseOperationCoordinator(isMainThread = { false }),
-                    ioDispatcher = Dispatchers.IO,
+                    ioDispatcher = testDispatcher,
                     utcTimeProvider = { utcClock.getAndIncrement() }
                 )
 
-                val vm1 = OnboardingViewModel(
-                    onboardingRepository = onboardingRepo,
-                    sessionStore = sessionStore,
-                    deviceRepository = deviceRepo,
-                    userSessionRepository = sessionRepo,
-                    securitySettingsRepository = settingsRepo,
-                    appLockCoordinator = coordinator,
-                    idleTimerScheduler = fakeScheduler
-                )
+                val vm1 = ViewModelProvider(
+                    vm1Store,
+                    OnboardingViewModel.Factory(
+                        onboardingRepositoryProvider = { onboardingRepo },
+                        sessionStoreProvider = { sessionStore },
+                        deviceRepositoryProvider = { deviceRepo },
+                        userSessionRepositoryProvider = { sessionRepo },
+                        securitySettingsRepositoryProvider = { settingsRepo },
+                        appLockCoordinatorProvider = { coordinator },
+                        idleTimerSchedulerProvider = { fakeScheduler }
+                    )
+                )[OnboardingViewModel::class.java]
                 awaitCondition { vm1.startupState.value is StartupUiState.NeedsFullSetup }
 
                 vm1.onBusinessNameChanged("Zamira Wash")
@@ -210,26 +229,33 @@ class AutoLockAndSessionUiTest {
                     s?.autoLockSettings == AutoLockSettings(AutoLockDurationOption.NEVER, AutoLockDurationOption.NEVER)
                 }
 
+                // Tear down prior process ViewModel cleanly before simulating cold start
+                vm1Store.clear()
+                testScheduler.advanceUntilIdle()
+
                 // Cold start / fresh process STILL requires PIN even though both policies are NEVER
                 val coldSessionStore = ProcessAuthSessionStore()
                 val coldCoordinator = AppLockCoordinator(monotonicClockMillis = { monoClock.get() })
-                val coldSessionRepo = UserSessionRepositoryImpl(db, coldSessionStore, DatabaseOperationCoordinator(isMainThread = { false }), fastHasher, Dispatchers.IO, { utcClock.getAndIncrement() })
+                val coldSessionRepo = UserSessionRepositoryImpl(db, coldSessionStore, DatabaseOperationCoordinator(isMainThread = { false }), fastHasher, testDispatcher, { utcClock.getAndIncrement() })
                 val coldSettingsRepo = SecuritySettingsRepositoryImpl(
                     database = db,
                     sessionStore = coldSessionStore,
                     databaseOperationCoordinator = DatabaseOperationCoordinator(isMainThread = { false }),
-                    ioDispatcher = Dispatchers.IO,
+                    ioDispatcher = testDispatcher,
                     utcTimeProvider = { utcClock.getAndIncrement() }
                 )
-                val vmCold = OnboardingViewModel(
-                    onboardingRepository = onboardingRepo,
-                    sessionStore = coldSessionStore,
-                    deviceRepository = deviceRepo,
-                    userSessionRepository = coldSessionRepo,
-                    securitySettingsRepository = coldSettingsRepo,
-                    appLockCoordinator = coldCoordinator,
-                    idleTimerScheduler = fakeScheduler
-                )
+                val vmCold = ViewModelProvider(
+                    vmColdStore,
+                    OnboardingViewModel.Factory(
+                        onboardingRepositoryProvider = { onboardingRepo },
+                        sessionStoreProvider = { coldSessionStore },
+                        deviceRepositoryProvider = { deviceRepo },
+                        userSessionRepositoryProvider = { coldSessionRepo },
+                        securitySettingsRepositoryProvider = { coldSettingsRepo },
+                        appLockCoordinatorProvider = { coldCoordinator },
+                        idleTimerSchedulerProvider = { fakeScheduler }
+                    )
+                )[OnboardingViewModel::class.java]
                 awaitCondition { vmCold.startupState.value is StartupUiState.NeedsPinLogin }
                 val coldLogin = vmCold.startupState.value as StartupUiState.NeedsPinLogin
                 assertEquals(PinLockMode.COLD_START, coldLogin.lockMode)
@@ -331,6 +357,9 @@ class AutoLockAndSessionUiTest {
                     coldSettingsRepo.updateIdleAutoLock(business.id, AutoLockDurationOption.NEVER)
                 )
             } finally {
+                vm1Store.clear()
+                vmColdStore.clear()
+                testScheduler.advanceUntilIdle()
                 db.close()
             }
         } finally {
@@ -341,7 +370,7 @@ class AutoLockAndSessionUiTest {
     }
 
     @Test
-    fun `M1_04_audit_lock and logout database failures stay fail-closed, show error feedback, and preserve session history`() = runTest {
+    fun `M1_04_audit_lock and logout database failures stay fail-closed, show error feedback, and preserve session history`() = runTest(testDispatcher) {
         val dbFile = File(context.cacheDir, "session_fail_ui_${UUID.randomUUID()}.db")
         val walFile = File("${dbFile.absolutePath}-wal")
         val shmFile = File("${dbFile.absolutePath}-shm")
@@ -349,6 +378,9 @@ class AutoLockAndSessionUiTest {
 
         try {
             val db = Room.databaseBuilder(context, AppDatabase::class.java, dbFile.absolutePath)
+                .allowMainThreadQueries()
+                .setQueryExecutor { it.run() }
+                .setTransactionExecutor { it.run() }
                 .addMigrations(
                     AppDatabase.MIGRATION_1_2,
                     AppDatabase.MIGRATION_2_3,
@@ -357,6 +389,7 @@ class AutoLockAndSessionUiTest {
                     AppDatabase.MIGRATION_5_6
                 )
                 .build()
+            val vmStore = ViewModelStore()
             try {
                 val utcClock = AtomicLong(1_735_689_600_000L)
                 val monoClock = AtomicLong(1_000L)
@@ -365,20 +398,20 @@ class AutoLockAndSessionUiTest {
                 val coordinator = AppLockCoordinator(monotonicClockMillis = { monoClock.get() })
                 val fakeScheduler = FakeIdleTimerScheduler()
 
-                val onboardingRepo = OnboardingRepositoryImpl(db, fastHasher, Dispatchers.IO, databaseOperationCoordinator = DatabaseOperationCoordinator(isMainThread = { false }))
+                val onboardingRepo = OnboardingRepositoryImpl(db, fastHasher, testDispatcher, databaseOperationCoordinator = DatabaseOperationCoordinator(isMainThread = { false }))
                 val deviceRepo = DeviceRepositoryImpl(
                     database = db,
                     installationIdentityStore = installStore,
-                    ioDispatcher = Dispatchers.IO,
+                    ioDispatcher = testDispatcher,
                     utcTimeProvider = { utcClock.getAndIncrement() },
                     databaseOperationCoordinator = DatabaseOperationCoordinator(isMainThread = { false })
                 )
-                val realSessionRepo = UserSessionRepositoryImpl(db, sessionStore, DatabaseOperationCoordinator(isMainThread = { false }), fastHasher, Dispatchers.IO, { utcClock.getAndIncrement() })
+                val realSessionRepo = UserSessionRepositoryImpl(db, sessionStore, DatabaseOperationCoordinator(isMainThread = { false }), fastHasher, testDispatcher, { utcClock.getAndIncrement() })
                 val settingsRepo = SecuritySettingsRepositoryImpl(
                     database = db,
                     sessionStore = sessionStore,
                     databaseOperationCoordinator = DatabaseOperationCoordinator(isMainThread = { false }),
-                    ioDispatcher = Dispatchers.IO,
+                    ioDispatcher = testDispatcher,
                     utcTimeProvider = { utcClock.getAndIncrement() }
                 )
 
@@ -400,15 +433,18 @@ class AutoLockAndSessionUiTest {
                     }
                 }
 
-                val vm = OnboardingViewModel(
-                    onboardingRepository = onboardingRepo,
-                    sessionStore = sessionStore,
-                    deviceRepository = deviceRepo,
-                    userSessionRepository = controllableSessionRepo,
-                    securitySettingsRepository = settingsRepo,
-                    appLockCoordinator = coordinator,
-                    idleTimerScheduler = fakeScheduler
-                )
+                val vm = ViewModelProvider(
+                    vmStore,
+                    OnboardingViewModel.Factory(
+                        onboardingRepositoryProvider = { onboardingRepo },
+                        sessionStoreProvider = { sessionStore },
+                        deviceRepositoryProvider = { deviceRepo },
+                        userSessionRepositoryProvider = { controllableSessionRepo },
+                        securitySettingsRepositoryProvider = { settingsRepo },
+                        appLockCoordinatorProvider = { coordinator },
+                        idleTimerSchedulerProvider = { fakeScheduler }
+                    )
+                )[OnboardingViewModel::class.java]
                 awaitCondition { vm.startupState.value is StartupUiState.NeedsFullSetup }
 
                 vm.onBusinessNameChanged("Zamira FailSafe")
@@ -465,6 +501,8 @@ class AutoLockAndSessionUiTest {
                     logoutErrorRendered.texts.contains(context.getString(R.string.pin_lock_subtitle_logout))
                 )
             } finally {
+                vmStore.clear()
+                testScheduler.advanceUntilIdle()
                 db.close()
             }
         } finally {
@@ -509,9 +547,10 @@ class AutoLockAndSessionUiTest {
 
     private fun renderStateTagsAndTexts(state: StartupUiState.NeedsPinLogin): RenderedTree {
         val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup()
+        var renderedView: ComposeView? = null
         try {
             val activity = controller.get()
-            val composeView = ComposeView(activity)
+            val composeView = ComposeView(activity).also { renderedView = it }
             composeView.setContent {
                 LaundryManagementTheme {
                     PinLoginScreen(
@@ -536,6 +575,7 @@ class AutoLockAndSessionUiTest {
             collectTagsAndTexts(root, tags, texts)
             return RenderedTree(tags = tags, texts = texts)
         } finally {
+            renderedView?.disposeComposition()
             controller.pause().stop().destroy()
             Shadows.shadowOf(Looper.getMainLooper()).idle()
         }
@@ -546,9 +586,10 @@ class AutoLockAndSessionUiTest {
         viewModel: OnboardingViewModel
     ): Set<String> {
         val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup()
+        var renderedView: ComposeView? = null
         try {
             val activity = controller.get()
-            val composeView = ComposeView(activity)
+            val composeView = ComposeView(activity).also { renderedView = it }
             composeView.setContent {
                 LaundryManagementTheme {
                     LaundryAppShell(
@@ -592,6 +633,7 @@ class AutoLockAndSessionUiTest {
             assertTrue(chip5m!!.config.getOrNull(SemanticsProperties.Disabled) != null)
             return tags
         } finally {
+            renderedView?.disposeComposition()
             controller.pause().stop().destroy()
             Shadows.shadowOf(Looper.getMainLooper()).idle()
         }

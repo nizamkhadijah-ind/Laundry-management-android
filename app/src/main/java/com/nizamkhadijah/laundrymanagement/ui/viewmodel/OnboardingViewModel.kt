@@ -76,6 +76,7 @@ class OnboardingViewModel(
     val startupState: StateFlow<StartupUiState> = _startupState.asStateFlow()
 
     private val sessionTransitionMutex = Mutex()
+    private val autoLockSettingsUpdateMutex = Mutex()
     private var startupLoadJob: Job? = null
 
     @Volatile
@@ -916,33 +917,36 @@ class OnboardingViewModel(
     private fun updateAutoLockSetting(
         block: suspend (SecuritySettingsRepository, String) -> AutoLockSettingsResult
     ) {
-        val readyState = _startupState.value as? StartupUiState.Ready ?: return
+        if (_startupState.value !is StartupUiState.Ready) return
         val settingsRepo = securitySettingsRepository ?: return
         viewModelScope.launch {
-            when (val result = block(settingsRepo, readyState.business.id)) {
-                is AutoLockSettingsResult.Success -> {
-                    appLockCoordinator?.updateSettings(result.settings)
-                    _startupState.update { current ->
-                        if (current is StartupUiState.Ready) {
-                            current.copy(autoLockSettings = result.settings, settingsFeedbackMessage = null)
-                        } else {
-                            current
+            autoLockSettingsUpdateMutex.withLock {
+                val readyState = _startupState.value as? StartupUiState.Ready ?: return@withLock
+                when (val result = block(settingsRepo, readyState.business.id)) {
+                    is AutoLockSettingsResult.Success -> {
+                        appLockCoordinator?.updateSettings(result.settings)
+                        _startupState.update { current ->
+                            if (current is StartupUiState.Ready) {
+                                current.copy(autoLockSettings = result.settings, settingsFeedbackMessage = null)
+                            } else {
+                                current
+                            }
                         }
+                        scheduleNextIdleEvaluation()
                     }
-                    scheduleNextIdleEvaluation()
-                }
-                AutoLockSettingsResult.ActorNotActiveOwner -> {
-                    setReadyFeedback("Hanya akun OWNER aktif yang dapat mengubah pengaturan auto-lock.")
-                }
-                AutoLockSettingsResult.UnauthenticatedSession,
-                AutoLockSettingsResult.InvalidSession -> {
-                    lockCurrentSession()
-                }
-                is AutoLockSettingsResult.StorageError -> {
-                    setReadyFeedback(result.message)
-                }
-                else -> {
-                    setReadyFeedback("Pengaturan auto-lock tidak dapat diperbarui.")
+                    AutoLockSettingsResult.ActorNotActiveOwner -> {
+                        setReadyFeedback("Hanya akun OWNER aktif yang dapat mengubah pengaturan auto-lock.")
+                    }
+                    AutoLockSettingsResult.UnauthenticatedSession,
+                    AutoLockSettingsResult.InvalidSession -> {
+                        lockCurrentSession()
+                    }
+                    is AutoLockSettingsResult.StorageError -> {
+                        setReadyFeedback(result.message)
+                    }
+                    else -> {
+                        setReadyFeedback("Pengaturan auto-lock tidak dapat diperbarui.")
+                    }
                 }
             }
         }
