@@ -296,6 +296,8 @@ Aturan earning poin pelanggan/mitra dan redemption pada bagian sebelumnya merupa
 
 ## Pendaftaran Tenant dan Entitlement Komersial — DEC-167
 
+**Spesifikasi wire QR Response yang mengikat:** [QR_RESPONSE_CONTRACT_LAUNDRY.md](QR_RESPONSE_CONTRACT_LAUNDRY.md). Dokumen tersebut menetapkan envelope `SBQR-RES|v1|`, claims H2 schema v2, JCS, ECDSA P-256/SHA-256 DER, seluruh binding tenant/device/request/challenge, dan batas ukuran. Ketentuan ini berlaku khusus Laundry dan tidak mengubah kontrak POS Parfum.
+
 1. Pendaftaran tenant dimulai oleh pemilik di Zamira Wash; pendaftaran lokal menghasilkan status pending, bukan aktivasi otomatis.
 2. Zamira membuat UUID tenant_id lokal yang stabil dan menyimpannya sebagai businesses.id. Nilai ini tidak boleh diganti saat retry atau pembaruan profil.
 3. QR Request sekurang-kurangnya mengikat product_id, tenant_id (nilai businesses.id yang sama), device_id, request_id unik, challenge acak, protocol_version, dan expiry.
