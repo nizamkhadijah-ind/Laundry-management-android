@@ -18,7 +18,7 @@ import java.util.Base64
  *    and reject empty segments or hidden delimiters.
  * 3. Strictly decode Base64URL claims without padding and verify canonical encoding.
  * 4. Strictly decode standard RFC 4648 Base64 signature with canonical padding.
- * 5. Enforce decoded claims size (<= 1,500 bytes) and DER signature size (<= 72 bytes).
+ * 5. Enforce decoded claims size (<= 1,500 bytes) and DER signature size (8..72 bytes).
  * 6. Perform strict UTF-8 decoding, reject UTF-8 BOM, and reject empty/blank claims.
  * 7. Preserve exact [TenantQrResponseEnvelope.rawClaimsJson] without re-serialization or reordering.
  *
@@ -126,6 +126,13 @@ object TenantQrResponseDecoder {
             return failure(
                 TenantQrResponseError.INVALID_BASE64,
                 "Signature QR response kosong."
+            )
+        }
+
+        if (signatureBytes.size < TenantQrResponseContract.MIN_SIGNATURE_DER_BYTES) {
+            return failure(
+                TenantQrResponseError.SIGNATURE_TOO_SHORT,
+                "Ukuran signature DER (${signatureBytes.size} byte) kurang dari batas minimum ${TenantQrResponseContract.MIN_SIGNATURE_DER_BYTES} byte."
             )
         }
 

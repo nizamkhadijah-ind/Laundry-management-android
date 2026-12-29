@@ -322,4 +322,37 @@ class TenantQrResponseDecoderTest {
     fun `20 whitespace-only claims JSON is rejected with EMPTY_CLAIMS`() {
         assertFailure(buildWire(encodedClaims = encodeClaims("   \n\t  ")), TenantQrResponseError.EMPTY_CLAIMS)
     }
+
+    // 21. Signature kurang dari batas minimum 8 byte (1..7 byte) ditolak
+    @Test
+    fun `21 signature shorter than min 8 bytes is rejected with SIGNATURE_TOO_SHORT`() {
+        for (size in 1 until TenantQrResponseContract.MIN_SIGNATURE_DER_BYTES) {
+            val shortSig = ByteArray(size) { 0x30 }
+            val wire = buildWire(encodedSignature = encodeSig(shortSig))
+            assertFailure(wire, TenantQrResponseError.SIGNATURE_TOO_SHORT)
+        }
+
+        // Explicit 7-byte boundary check (just below minimum 8 bytes)
+        val sig7Bytes = ByteArray(TenantQrResponseContract.MIN_SIGNATURE_DER_BYTES - 1) { i -> (i + 1).toByte() }
+        assertFailure(buildWire(encodedSignature = encodeSig(sig7Bytes)), TenantQrResponseError.SIGNATURE_TOO_SHORT)
+    }
+
+    // 22. Signature tepat pada batas minimum 8 byte lolos pemeriksaan ukuran
+    @Test
+    fun `22 signature at exact min 8 bytes passes size validation`() {
+        val sig8Bytes = ByteArray(TenantQrResponseContract.MIN_SIGNATURE_DER_BYTES) { i ->
+            when (i) {
+                0 -> 0x30
+                1 -> 6
+                else -> (i + 1).toByte()
+            }
+        }
+        val wire = buildWire(encodedSignature = encodeSig(sig8Bytes))
+
+        val result = TenantQrResponseDecoder.decode(wire)
+        assertTrue("Expected Success but got $result", result is TenantQrResponseDecodeResult.Success)
+        val envelope = (result as TenantQrResponseDecodeResult.Success).envelope
+        assertEquals(TenantQrResponseContract.MIN_SIGNATURE_DER_BYTES, envelope.signatureBytes.size)
+        assertArrayEquals(sig8Bytes, envelope.signatureBytes)
+    }
 }

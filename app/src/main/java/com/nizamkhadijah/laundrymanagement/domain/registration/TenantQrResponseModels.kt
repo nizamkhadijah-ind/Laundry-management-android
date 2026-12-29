@@ -23,6 +23,7 @@ object TenantQrResponseContract {
     const val MAX_WIRE_BYTES = 2_200
     const val MAX_CLAIMS_BYTES = 1_500
     const val MAX_CLAIMS_BASE64URL_LENGTH = 2_000
+    const val MIN_SIGNATURE_DER_BYTES = 8
     const val MAX_SIGNATURE_DER_BYTES = 72
     const val MAX_SIGNATURE_BASE64_LENGTH = 96
 }
@@ -66,6 +67,7 @@ enum class TenantQrResponseError {
     EMPTY_SEGMENT,
     WIRE_TOO_LARGE,
     CLAIMS_TOO_LARGE,
+    SIGNATURE_TOO_SHORT,
     SIGNATURE_TOO_LARGE,
     INVALID_BASE64URL,
     INVALID_BASE64,
